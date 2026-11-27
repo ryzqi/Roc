@@ -113,17 +113,24 @@ export function ModelPicker({
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!open || list === null) return;
+    const column = containerRef.current?.closest<HTMLElement>('.assistant-composer');
     const fitViewport = (): void => {
       list.style.translate = 'none';
-      const bounds = list.getBoundingClientRect();
       const gutter = Number.parseFloat(getComputedStyle(list).getPropertyValue('--shadow-popover-gutter')) || 0;
-      const shift = bounds.left < gutter ? gutter - bounds.left :
-        bounds.right > window.innerWidth - gutter ? window.innerWidth - gutter - bounds.right : 0;
-      list.style.translate = `${shift}px 0`;
+      const columnBounds = column?.getBoundingClientRect();
+      const left = Math.max(gutter, columnBounds?.left ?? 0);
+      const right = Math.min(window.innerWidth - gutter, columnBounds?.right ?? window.innerWidth);
+      // Dark shadows need more room. Shrink before shifting so preserving the
+      // window gutter never pushes the menu across the assistant's left edge.
+      list.style.maxWidth = `${Math.max(0, Math.min(list.offsetParent?.clientWidth ?? 320, right - left))}px`;
+      const bounds = list.getBoundingClientRect();
+      const fittedLeft = Math.max(left, Math.min(bounds.left, right - bounds.width));
+      list.style.translate = `${fittedLeft - bounds.left}px 0`;
     };
     fitViewport();
     const resize = new ResizeObserver(fitViewport);
     resize.observe(list);
+    if (column) resize.observe(column);
     window.addEventListener('resize', fitViewport);
     return () => {
       resize.disconnect();

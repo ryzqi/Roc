@@ -10,7 +10,7 @@
 .literature-import-other { font-size: var(--font-meta-size); color: var(--muted); }
 .literature-import-other > summary { width: fit-content; min-height: var(--control-height-compact); padding: 4px; cursor: pointer; }
 .literature-import-other > button { margin-block-start: 4px; }
-.literature-import-content { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 20px; overflow: auto; padding: 24px; scrollbar-gutter: stable; line-height: 1.65; overflow-wrap: anywhere; }
+.literature-import-content { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 20px; overflow: auto; padding: 24px; scrollbar-gutter: stable; overscroll-behavior: contain; line-height: 1.65; overflow-wrap: anywhere; }
 .literature-import-content :where(input, textarea, select) { max-width: 100%; }
 .literature-import-content :where(div, label, fieldset) { min-width: 0; }
 .literature-import-content textarea { min-height: 160px; }

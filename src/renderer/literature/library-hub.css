@@ -14,8 +14,8 @@
 .library-hub-canvas { position: relative; min-inline-size: 0; }
 .reading-pipeline-inspector > .reading-disclosure-body { padding: var(--space-3) 0 0; border: 0; gap: var(--space-2); }
 .reading-pipeline-inspector h3 { font-size: var(--font-ui-size); font-weight: var(--font-weight-semibold); }
-.reading-pipeline-stage-slot { block-size: 80px; overflow: auto; scrollbar-gutter: stable; }
-.literature-processing-stage-slot { block-size: 56px; overflow: auto; scrollbar-gutter: stable; }
+.reading-pipeline-stage-slot { block-size: 80px; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.literature-processing-stage-slot { block-size: 56px; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 @container literature-hub (max-width: 640px) {
   .library-hub-action > span { display: none; }
   .literature-toolbar .literature-actions { gap: var(--space-1); }

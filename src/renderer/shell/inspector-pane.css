@@ -45,7 +45,7 @@
 
 .inspector-pane-header button:hover { background: var(--overlay-hover); color: var(--ink-primary); }
 .inspector-pane-header button:active { background: var(--overlay-active); }
-.inspector-pane-scroll { flex: 1; min-block-size: 0; overflow: auto; scrollbar-gutter: stable; }
+.inspector-pane-scroll { flex: 1; min-block-size: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .inspector-pane-placeholder { margin: auto; padding: var(--space-4); color: var(--ink-muted); font-size: var(--font-meta-size); }
 .inspector-pane-backdrop { position: fixed; pointer-events: none; background: var(--overlay-backdrop); }
 .inspector-pane-overlay { inline-size: 340px; max-inline-size: 100vw; }

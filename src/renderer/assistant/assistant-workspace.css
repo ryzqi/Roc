@@ -9,7 +9,7 @@
 .session-row { gap: var(--space-1); margin-block-end: var(--space-1); }
 .session-row > button:first-child { min-block-size: var(--list-row-height); padding: var(--space-1) var(--space-2); }
 .assistant-composer { padding: var(--panel-padding); }
-.assistant-composer-input { min-block-size: 40px; max-block-size: 160px; overflow-y: auto; }
+.assistant-composer-input { min-block-size: 40px; max-block-size: 160px; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .session-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; overflow-wrap: anywhere; line-height: 1.5; }
 .session-browser :is(button,input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .assistant-status-pill { min-block-size: 28px; }

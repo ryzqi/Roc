@@ -1,0 +1,176 @@
+import {after, before, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import electronPath from 'electron';
+import {_electron, expect} from '@playwright/test';
+import tailwindcss from '@tailwindcss/vite';
+import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
+
+let directory, app, page, clip;
+const errors = [];
+
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'roc-choice-controls-'));
+  clip = await readFile('.agents/skills/desktop-agent-ui/scripts/clip-audit.js', 'utf8');
+  await buildViteRenderer({directory, plugins: [tailwindcss()],
+    style: 'html,body,#root{height:100%;margin:0}body{background:var(--surface-base);color:var(--ink-primary)}main{padding:32px;max-width:600px}section{margin-block:16px}#reading{height:180px;overflow:auto}',
+    script: `
+      import React,{useState} from 'react';
+      import {createRoot} from 'react-dom/client';
+      import {flushSync} from 'react-dom';
+      import {LazyMotion,domAnimation} from 'motion/react';
+      import {MotionPreferenceProvider} from './src/renderer/shared/motion-preference';
+      import {SegmentedControl} from './src/renderer/shared/SegmentedControl';
+      import {SelectMenu} from './src/renderer/shared/SelectMenu';
+      import {DisclosurePanel} from './src/renderer/shared/DisclosurePanel';
+      import './src/renderer/styles/index.css';
+      const options=[{value:'alpha',label:'Alpha'},{value:'beta',label:'Beta',disabled:true},{value:'gamma',label:'Gamma'}];
+      const many=Array.from({length:12},(_,i)=>({value:String(i),label:'项目 '+i,group:i<6?'常用':'更多'}));
+      function Harness(){
+        const [value,setValue]=useState('alpha'),[manyValue,setManyValue]=useState('9');
+        const [open,setOpen]=useState(false),[disabled,setDisabled]=useState(false);
+        window.disable=()=>flushSync(()=>setDisabled(true));
+        window.closeDisclosure=()=>flushSync(()=>setOpen(false));
+        return <main>
+          <SegmentedControl ariaLabel="阅读视图" value={value} options={options} onChange={setValue} testId="choice-segments"/>
+          <section><SelectMenu label="文献类型" value={value} options={options} onChange={setValue} disabled={disabled} testId="choice-select"/></section>
+          <section><SelectMenu label="项目" value={manyValue} options={many} onChange={setManyValue} testId="choice-search"/></section>
+          <div id="reading" data-testid="choice-reading" className="ui-scroll-region"><div style={{height:600}}>正文滚动锚点</div></div>
+          <DisclosurePanel summary="检索详情" open={open} onOpenChange={setOpen} testId="choice-disclosure"><input aria-label="备注" defaultValue="保留草稿"/></DisclosurePanel>
+          <button data-testid="choice-after">后续操作</button>
+        </main>;
+      }
+      const root=createRoot(document.getElementById('root'));let key=0;
+      window.mount=()=>flushSync(()=>root.render(<LazyMotion features={domAnimation}><MotionPreferenceProvider><Harness key={++key}/></MotionPreferenceProvider></LazyMotion>));
+      window.mount();
+    `});
+  await writeFile(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');
+    app.setPath('userData',${JSON.stringify(join(directory, 'data'))});
+    app.whenReady().then(()=>new BrowserWindow({show:true,width:780,height:700}).loadFile(${JSON.stringify(join(directory,'index.html'))}));`);
+  app = await _electron.launch({executablePath: electronPath, args: [join(directory, 'main.cjs')]});
+  page = await app.firstWindow();
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.waitForFunction(() => typeof window.mount === 'function');
+});
+
+after(async () => {
+  try { await app?.close(); } finally { if(directory) await rm(directory,{recursive:true,force:true}); }
+  assert.deepEqual(errors, []);
+});
+
+async function mount(){await page.evaluate(()=>window.mount());}
+
+test('segments rove focus, skip disabled choices, wrap and reverse in RTL',async()=>{
+  await mount();
+  const radios=page.getByRole('radiogroup',{name:'阅读视图'});
+  await radios.getByRole('radio',{name:'Alpha'}).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(radios.getByRole('radio',{name:'Gamma'})).toBeFocused();
+  await expect(radios.getByRole('radio',{name:'Gamma'})).toHaveAttribute('aria-checked','true');
+  await page.keyboard.press('ArrowRight');
+  await expect(radios.getByRole('radio',{name:'Alpha'})).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(radios.getByRole('radio',{name:'Gamma'})).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(radios.getByRole('radio',{name:'Alpha'})).toBeFocused();
+  await radios.evaluate(element=>element.dir='rtl');
+  await page.keyboard.press('ArrowLeft');
+  await expect(radios.getByRole('radio',{name:'Gamma'})).toBeFocused();
+  assert.equal(await radios.locator('[tabindex="0"]').count(),1);
+});
+
+test('menu is portaled, typeahead skips disabled values, Escape restores focus and geometry',async()=>{
+  await mount();
+  await page.getByTestId('choice-reading').evaluate(element=>element.scrollTop=80);
+  const measure=()=>page.getByTestId('choice-reading').evaluate(element=>({rect:element.getBoundingClientRect().toJSON(),scroll:element.scrollTop}));
+  const before=await measure();
+  await page.getByTestId('choice-select').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option',{name:'Alpha',exact:true})).toBeFocused();
+  await page.keyboard.press('g');
+  await expect(page.getByRole('option',{name:'Gamma',exact:true})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('choice-select')).toHaveAttribute('data-value','gamma');
+  await expect(page.getByTestId('choice-select')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('option',{name:'Gamma',exact:true})).toBeFocused();
+  assert.equal(await page.getByTestId('choice-select-menu').evaluate(element=>element.closest('#root')),null);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('choice-select')).toBeFocused();
+  assert.deepEqual(await measure(),before);
+});
+
+test('search filters, preserves selection on empty results and protects IME Enter',async()=>{
+  await mount();
+  await page.getByTestId('choice-search').click();
+  const input=page.getByRole('textbox',{name:'搜索项目'});
+  await expect(input).toBeFocused();
+  assert.equal(await page.getByRole('option',{name:'项目 9',exact:true}).evaluate(element=>{
+    const option=element.getBoundingClientRect(),list=element.closest('[role="listbox"]').getBoundingClientRect();
+    return option.top>=list.top&&option.bottom<=list.bottom;
+  }),true,'opening a searchable menu reveals the current selection');
+  await input.fill('不存在');
+  await expect(page.getByRole('status')).toHaveText('无匹配选项');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('choice-search')).toHaveAttribute('data-value','9');
+  await input.fill('项目 11');
+  await input.dispatchEvent('compositionstart');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('choice-search-menu')).toBeVisible();
+  await input.dispatchEvent('compositionend');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('choice-search-menu')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option',{name:'项目 11'})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('choice-search')).toHaveAttribute('data-value','11');
+});
+
+test('disabling an open menu isolates retained exit pixels immediately',async()=>{
+  await mount();
+  await page.getByTestId('choice-select').click();
+  await expect(page.getByRole('option',{name:'Alpha',exact:true})).toBeFocused();
+  const inert=await page.evaluate(()=>{window.disable();return document.querySelector('[data-testid="choice-select-menu"]').inert;});
+  assert.equal(inert,true);
+  await expect(page.getByTestId('choice-select-menu')).toHaveCount(0);
+  await expect(page.getByTestId('choice-select')).toBeDisabled();
+});
+
+test('disclosure retains drafts and returns focus when externally collapsed',async()=>{
+  await mount();
+  const trigger=page.getByRole('button',{name:'检索详情'});
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded','true');
+  await page.getByRole('textbox',{name:'备注'}).fill('编辑后草稿');
+  await page.evaluate(()=>window.closeDisclosure());
+  await expect(trigger).toBeFocused();
+  await expect(page.getByTestId('choice-disclosure-body')).toHaveAttribute('inert','');
+  await trigger.click();
+  await expect(page.getByRole('textbox',{name:'备注'})).toHaveValue('编辑后草稿');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.getByTestId('choice-disclosure-body')).toHaveAttribute('data-immediate','true');
+  const properties=await page.getByTestId('choice-disclosure-body').evaluate(element=>getComputedStyle(element).transitionProperty);
+  assert.ok(!properties.includes('grid-template-rows'),properties);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+});
+
+test('menus keep shadows and focus rings inside narrow dark and light viewports',async()=>{
+  await mount();
+  await mkdir('.artifacts/ui-motion-wave1',{recursive:true});
+  for(const theme of ['light','dark']){
+    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(380,650));
+    await page.getByTestId('choice-search').click();
+    await expect(page.getByTestId('choice-search-menu')).toHaveAttribute('data-state','open');
+    await expect(page.getByTestId('choice-search-menu').locator('.anchored-popover-surface')).toHaveCSS('opacity','1');
+    const result=await page.evaluate(source=>(0,eval)(source)({viewport:true}),clip);
+    assert.equal(result.cut,0,JSON.stringify(result));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.screenshot({path:'.artifacts/ui-motion-wave1/choices-'+theme+'.png'});
+    await page.keyboard.press('Escape');
+  }
+});

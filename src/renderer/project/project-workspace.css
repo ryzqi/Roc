@@ -25,7 +25,7 @@
 .project-portal :is(button, input, summary):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 @media (max-height: 400px) {
   /* At high zoom, let search scroll away before it consumes the entire result area. */
-  .project-portal { overflow-y: auto; scrollbar-gutter: stable; }
+  .project-portal { overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
   .project-portal-scroll { flex: none; overflow: visible; }
 }
 @container project-portal (max-width: 560px) {

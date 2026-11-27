@@ -19,7 +19,6 @@
 
   .chrome-control:not(:disabled):active {
     background: var(--overlay-active);
-    transform: translateY(1px);
   }
 
   .chrome-control[aria-pressed='true'],
@@ -45,7 +44,7 @@
    Keep their targets intact and let the rail reveal each focused action. */
 [data-testid='activity-rail'] {
   min-block-size: 0;
-  overflow-y: auto;
+  overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
   scroll-padding-block: var(--space-2);
 }
 
@@ -60,7 +59,7 @@
   inline-size: min(256px, calc(100vi - 120px));
   max-block-size: calc(100dvb - 88px);
   overflow: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable; overscroll-behavior: contain;
   border: 0.5px solid var(--border-default);
   border-radius: var(--r-card);
   padding: 4px;
@@ -70,7 +69,7 @@
   opacity: 0;
   transform: translateY(-3px);
   transition-property: opacity, transform, display, overlay;
-  transition-duration: var(--duration-fast);
+  transition-duration: var(--duration-exit);
   transition-timing-function: var(--ease-exit);
   transition-behavior: allow-discrete;
 }
@@ -85,8 +84,8 @@
 .titlebar-layout-menu:popover-open {
   opacity: 1;
   transform: translateY(0);
-  transition-duration: var(--duration-base);
-  transition-timing-function: var(--ease-soft);
+  transition-duration: var(--duration-overlay);
+  transition-timing-function: var(--ease-apple-out);
 }
 
 .titlebar-project-menu[inert],

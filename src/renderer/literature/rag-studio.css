@@ -32,10 +32,10 @@
 .rag-source-unavailable { padding: 4px 8px; color: var(--muted); font-size: var(--font-meta-size); }
 .rag-feedback { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; margin-top: 8px; font-size: var(--font-meta-size); }
 .rag-feedback svg { flex-shrink: 0; align-self: flex-start; margin-top: 4px; }
-.rag-body { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-wrap: anywhere; padding: 16px 24px; scrollbar-gutter: stable; }
+.rag-body { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-wrap: anywhere; padding: 16px 24px; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .rag-results-layout { display: grid; min-height: 0; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr); }
 .rag-results-layout[data-has-evidence='true'] { grid-template-columns: minmax(0, 7fr) minmax(240px, 3fr); }
-.rag-evidence-sidebar { min-height: 0; min-width: 0; overflow-y: auto; border-inline-start: .5px solid var(--line); padding: 16px 12px; scrollbar-gutter: stable; }
+.rag-evidence-sidebar { min-height: 0; min-width: 0; overflow-y: auto; border-inline-start: .5px solid var(--line); padding: 16px 12px; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .rag-evidence-heading { display: flex; justify-content: space-between; gap: 8px; font-size: var(--font-body-size); font-weight: var(--font-weight-medium); }
 .rag-evidence-heading > span, .rag-evidence-status, .rag-evidence-location { color: var(--muted); font-size: var(--font-meta-size); }
 .rag-evidence-status { margin-block: 8px; }
@@ -52,7 +52,6 @@
 .rag-results-heading strong { font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
 .rag-result-details { font-size: var(--font-meta-size); }
 .rag-result-details summary, .rag-hit-ranking summary { min-height: 28px; padding-block: 4px; color: var(--muted); cursor: pointer; }
-.rag-result-details[open] { flex-basis: 100%; }
 .rag-result-details > div { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 0; }
 .rag-hit-list { margin: 0; padding: 0; list-style: none; }
 .rag-hit { padding: 20px 0; border-bottom: .5px solid var(--line); }

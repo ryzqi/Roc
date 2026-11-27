@@ -1,4 +1,4 @@
-.tools-git-panel { container: git-tools / inline-size; overflow-y: auto; }
+.tools-git-panel { container: git-tools / inline-size; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .tools-git-header { padding: 4px; }
 .tools-git-commit { padding: 4px; }
 .tools-git-workspace { display: grid; grid-template-rows: minmax(100px, 2fr) minmax(160px, 3fr); min-height: 260px; flex: 1; }
@@ -30,6 +30,6 @@
 .tools-file-view-controls button[aria-pressed=true] { background: var(--overlay-active); color: var(--ink); }
 .tools-file-view-controls button:enabled:hover { background: var(--overlay-hover); }
 .tools-file-view-controls button:enabled:active { background: var(--overlay-active); color: var(--ink); }
-.tools-markdown-preview { height: 100%; overflow: auto; padding: 24px clamp(16px, 4vw, 48px); }
+.tools-markdown-preview { height: 100%; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: 24px clamp(16px, 4vw, 48px); }
 .tools-markdown-preview > .scientific-markdown { max-width: 80ch; margin-inline: auto; }
 .tools-file-sidebar { min-width: 0; }

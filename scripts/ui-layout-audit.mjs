@@ -459,7 +459,11 @@ try {
       await selectDestination(page, view);
       for (const tab of tabs) {
         await page.getByTestId(tab === 'graph' ? 'literature-open-graph' : `literature-subview-${tab}`).click();
-        await page.getByTestId(`literature-panel-${tab}`).waitFor({state: 'visible'});
+        // The active library list can live in the shell sidebar or the canvas.
+        // Browsing intentionally keeps the document reader hidden until a paper opens.
+        const activePanel = tab === 'reader' ? page.locator('[data-testid="literature-list"]:visible')
+          : page.getByTestId(`literature-panel-${tab}`);
+        await activePanel.waitFor({state: 'visible'});
         if (view === 'library') await assertControlVisible(await literatureImportControl(page));
         await capture(page, `${view}-${tab}-${viewport.id}`);
       }

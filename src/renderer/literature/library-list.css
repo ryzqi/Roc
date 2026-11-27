@@ -47,7 +47,7 @@
 .library-loading-rows > div { display: flex; align-items: center; height: 64px; padding: var(--space-3); }
 .library-loading-rows > div > span { display: block; width: 70%; height: 12px; border-radius: var(--r-control); background: var(--surface-strong); }
 .library-list-body:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.library-plain-list { height: 100%; overflow-y: auto; scrollbar-gutter: stable; padding-inline: var(--space-1); }
+.library-plain-list { height: 100%; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding-inline: var(--space-1); }
 .library-virtual-list { scrollbar-gutter: stable; }
 .library-virtual-list [role=list] { padding-inline: var(--space-1); }
 .library-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 92px; position: relative; align-items: center; min-width: 0; height: 64px; contain: layout style; border-radius: var(--r-control); }

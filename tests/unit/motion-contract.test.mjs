@@ -35,7 +35,7 @@ test('existing overlay and selection exports share the current event scale', () 
   assert.deepEqual([
     tabIndicatorTransition.duration, popoverTransition.duration,
     modalPopTransition.duration, drawerTransition.duration, scrimTransition.duration
-  ], [0.22, 0.22, 0.22, 0.22, 0.22]);
+  ], [0.20, 0.20, 0.22, 0.22, 0.22]);
 });
 
 test('every event settles within 300ms and exit never outlasts entry', () => {
@@ -81,7 +81,7 @@ test('content handoffs respect selection direction without animating geometry', 
     assert.equal(variants.animate.y, 0);
     assert.equal(variants.exit.y, direction * -4);
     assert.equal(variants.animate.transition.duration, 0.15);
-    assert.equal(variants.exit.transition.duration, 0.11);
+    assert.equal(variants.exit.transition.duration, 0.13);
     for (const variant of Object.values(variants)) {
       for (const property of ['width', 'height', 'top', 'left', 'margin', 'padding']) {
         assert.equal(variant[property], undefined);
@@ -92,8 +92,8 @@ test('content handoffs respect selection direction without animating geometry', 
 
 test('error feedback ends at rest without repeating and number movement stays local', () => {
   const error = getMotionVariants('error', false);
-  assert.deepEqual(error.animate.x, [0, -4, 4, -2, 2, 0]);
-  assert.equal(error.animate.transition.duration, 0.26);
+  assert.deepEqual(error.animate.x, [0, -3, 3, -2, 2, 0]);
+  assert.equal(error.animate.transition.duration, 0.24);
   assert.equal(error.animate.transition.repeat, undefined);
   assert.equal(getMotionVariants('number', false, 1).animate.transition.duration, 0.18);
   assert.equal(getMotionVariants('number', false, -1).initial.y, -4);

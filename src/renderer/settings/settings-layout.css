@@ -33,8 +33,7 @@
     height: calc(100dvh - 2 * var(--space-2));
   }
   .settings-layout {
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
     scroll-padding-block: var(--space-2);
   }
   .settings-content, .settings-form-scroll { flex: none; }

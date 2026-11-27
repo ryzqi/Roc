@@ -16,12 +16,13 @@
 | icon / number | 同位图标交叉淡入；计数仅个位过渡 | 结果必须来自真实回执；新计数立即可访问 |
 | removal / error | 移除像素短暂消隐；新错误原位短微震 | 退出像素立即 inert；错误正文保持，不延迟业务提交 |
 | drag | 指针位置直接映射宽度，RAF 合并重复输入 | 不加 tween；释放或键盘结束才持久化；Escape 还原起点且不写中间值 |
-| disclosure | 原生 `details` 保持双向展开与读屏语义 | 不做尺寸动画，立即反映 open 状态并保持滚动锚点 |
+| disclosure | 工具栏使用锚定浮层；独立短卡片使用受控 `DisclosurePanel` | 虚拟行以 `immediate` 直接更新高度；原生 `details` 保留键盘和读屏语义 |
 
 `motionTransitions` 与 `getMotionTransition` / `getMotionVariants` 是唯一 JS 时序入口；
-CSS 毫秒与 Motion 秒值由合同检查对应。微交互 90ms、快速 150ms、浮层进入 220ms、
-退出 150ms、内容进入 150ms / 退出 110ms；图标 140ms、移除 110ms、数字 180ms、
-错误 260ms，全部单次过渡不超过 300ms。弹簧使用 duration 与 bounce:0，避免物理
+CSS 毫秒与 Motion 秒值由合同检查对应。微交互 90ms、快速 150ms、浮层进入 200ms、
+模态和抽屉进入 220ms、统一退出 130ms、内容进入 150ms；图标 140ms、数字 180ms、
+独立短卡片展开 180ms、错误 240ms，全部单次过渡不超过 300ms。CSS 进入使用
+`--ease-apple-out`，旧 `--ease-soft` 仅作为兼容别名。弹簧使用 duration 与 bounce:0，避免物理
 弹簧尾部超出预算。遮罩沿用所属 modal/drawer 的同一进退时序。
 
 活动栏、画布导航与文献分段共用 `SelectionIndicator`，以 `useId` 隔离 layout identity。
@@ -86,7 +87,7 @@ ResourceStatus 身份。方向取自列表当前可见排序中的前后位置�
 批量栏与 Undo 退出同样隔离交互；六秒撤销窗口和焦点所有权
 仍由原业务 hook 决定。复制使用请求序号与卸载守卫，旧回执不能覆盖最新结果。
 
-列表删除立即提交真实成员关系；可见旧行最多保留 110ms 的 inert 装饰副本，
+列表删除立即提交真实成员关系；可见旧行最多保留 130ms 的 inert 装饰副本，
 移除全部 ID/test hooks，不保留 React 事件。后续行最多移动两行距离，测量最多 30
 可见行，不改 Virtuoso 定位 wrapper。新变更、滚动、缩放或减少动态效果立即取消；
 筛选不生成删除副本，大集合筛选只轻淡入。滚动用 passive capture 与 scrollend

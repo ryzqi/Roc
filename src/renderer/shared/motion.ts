@@ -3,20 +3,22 @@ import type { TargetAndTransition, Transition, Variants } from 'motion/react';
 /** CSS uses milliseconds; this explicit seconds mapping is checked by the contract test. */
 export const motionDurationSeconds = {
   micro: 0.09,
+  exit: 0.13,
   fast: 0.15,
+  disclosure: 0.18,
   base: 0.22,
-  overlay: 0.22,
+  overlay: 0.20,
   legacySlow: 0.28,
   icon: 0.14,
-  removal: 0.11,
-  error: 0.26,
+  removal: 0.13,
+  error: 0.24,
   number: 0.18,
   reduced: 0.1
 } as const;
 
 export const motionEasing = {
   standard: [0.2, 0, 0, 1],
-  soft: [0.16, 1, 0.3, 1],
+  'apple-out': [0.22, 1, 0.36, 1],
   exit: [0.4, 0, 1, 1]
 } as const;
 
@@ -41,12 +43,12 @@ export type EffectiveMotionTransition = Transition & { reduceMotion: boolean };
 /** Presentation only: input, request identity, focus and presence stay with the owner. */
 export const motionTransitions = {
   feedback: { duration: motionDurationSeconds.fast, ease: motionEasing.standard },
-  selection: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
+  selection: { type: 'spring', bounce: 0, duration: motionDurationSeconds.overlay },
   popover: { type: 'spring', bounce: 0, duration: motionDurationSeconds.overlay },
   modal: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
-  drawer: { type: 'spring', bounce: 0, duration: motionDurationSeconds.overlay },
+  drawer: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
   'content-handoff': { duration: motionDurationSeconds.fast, ease: motionEasing.standard },
-  'list-small': { duration: motionDurationSeconds.base, ease: motionEasing.soft },
+  'list-small': { duration: motionDurationSeconds.base, ease: motionEasing['apple-out'] },
   icon: { type: 'spring', bounce: 0, duration: motionDurationSeconds.icon },
   removal: { duration: motionDurationSeconds.removal, ease: motionEasing.exit },
   error: { duration: motionDurationSeconds.error, ease: motionEasing.standard },
@@ -65,8 +67,7 @@ export function getMotionTransition(
   if (phase === 'exit') {
     return {
       type: 'tween',
-      duration: ['removal', 'content-handoff', 'error', 'number'].includes(event) ? motionDurationSeconds.removal
-        : event === 'icon' ? motionDurationSeconds.icon : motionDurationSeconds.fast,
+      duration: motionDurationSeconds.exit,
       ease: motionEasing.exit,
       reduceMotion: false
     };
@@ -91,7 +92,7 @@ export function getMotionVariants(
   } else {
     switch (event) {
       case 'popover':
-        initial = { opacity: 0, y: 4, scale: 0.98 };
+        initial = { opacity: 0, y: 4, scale: 0.97 };
         animate = { opacity: 1, y: 0, scale: 1 };
         exit = { ...initial };
         break;
@@ -117,7 +118,7 @@ export function getMotionVariants(
         exit = { opacity: 0, y: -4 };
         break;
       case 'icon':
-        initial = { opacity: 0, scale: 0.7 };
+        initial = { opacity: 0, scale: 0.72 };
         animate = { opacity: 1, scale: 1 };
         exit = { ...initial };
         break;
@@ -128,7 +129,7 @@ export function getMotionVariants(
         break;
       case 'error':
         initial = { opacity: 1, x: 0 };
-        animate = { opacity: 1, x: [0, -4, 4, -2, 2, 0] };
+        animate = { opacity: 1, x: [0, -3, 3, -2, 2, 0] };
         exit = { opacity: 0, x: 0 };
         break;
       case 'feedback':

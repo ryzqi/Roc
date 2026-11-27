@@ -23,6 +23,7 @@ type PopoverContentProps = {
   placement?: Placement;
   role?: 'dialog' | 'menu';
   returnFocusRef?: RefObject<HTMLElement | null>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
 };
 
 export type AnchoredPopoverProps = PopoverContentProps & (
@@ -43,7 +44,7 @@ function readLength(name: string): number {
  */
 export function AnchoredPopover({
   open, onOpenChange, label, testId, children, className, renderTrigger, anchor,
-  placement = 'bottom-end', role = 'dialog', returnFocusRef
+  placement = 'bottom-end', role = 'dialog', returnFocusRef, initialFocusRef
 }: AnchoredPopoverProps): React.JSX.Element {
   const overlayId = useId();
   const [metrics, setMetrics] = useState({gutter: 0, gap: 0});
@@ -104,7 +105,8 @@ export function AnchoredPopover({
   return <>
     {renderTrigger?.({...getReferenceProps(), ref: setReference, type: 'button'})}
     {isMounted ? <FloatingPortal>
-      <FloatingFocusManager context={context} modal={false} disabled={!open || !isPositioned} returnFocus={returnFocusRef ?? true}>
+      <FloatingFocusManager context={context} modal={false} disabled={!open || !isPositioned}
+        initialFocus={initialFocusRef ?? 0} returnFocus={returnFocusRef ?? true}>
         <div ref={refs.setFloating}
           {...getFloatingProps({
             onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {

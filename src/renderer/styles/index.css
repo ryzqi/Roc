@@ -234,8 +234,7 @@
   .ui-modal-layout > [role='dialog'] {
     max-height: calc(100dvh - 2 * var(--space-2));
     max-width: calc(100vw - 2 * var(--space-2));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
     scroll-padding-block: var(--space-2);
   }
   .ui-modal-layout > [role='dialog'] > .ui-scroll-region {
@@ -264,8 +263,8 @@
     opacity: 0;
     transform: translateX(var(--workspace-pane-offset));
     transition-property: opacity, transform, display;
-    transition-duration: var(--duration-overlay);
-    transition-timing-function: var(--ease-soft);
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-apple-out);
     transition-behavior: allow-discrete;
   }
 
@@ -276,15 +275,15 @@
 
   .workspace-pane[data-floating='true'][data-open='false'],
   .workspace-scrim[data-open='false'] {
-    transition-duration: var(--duration-fast);
+    transition-duration: var(--duration-exit);
     transition-timing-function: var(--ease-exit);
   }
 
   .workspace-scrim {
     opacity: 0;
     transition-property: opacity, display;
-    transition-duration: var(--duration-overlay);
-    transition-timing-function: var(--ease-soft);
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-apple-out);
     transition-behavior: allow-discrete;
   }
 
@@ -534,8 +533,7 @@
   min-block-size: 48px;
   max-block-size: min(200px, 30dvh);
   line-height: 1.5;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
 }
 
 .assistant-attachment-strip::view-transition-group(*) {
@@ -717,12 +715,15 @@
 }
 
 /* Press feedback uses the individual scale property; anchoring transforms stay intact. */
-:is(.ui-press, .library-icon-button, .library-import-button) {
+:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) {
   transition: scale var(--duration-micro) var(--ease-standard), background-color var(--duration-micro) var(--ease-standard), color var(--duration-micro) var(--ease-standard);
 }
-:is(.ui-press, .library-icon-button, .library-import-button):enabled:active { scale: .97; }
+:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button):enabled:active { scale: .97; }
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true'])
-  :is(.ui-press, .library-icon-button, .library-import-button) { scale: 1 !important; }
+  :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) { scale: 1 !important; }
 @media (prefers-reduced-motion: reduce) {
-  :is(.ui-press, .library-icon-button, .library-import-button) { scale: 1 !important; }
+  :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) { scale: 1 !important; }
 }
+
+/* Utility scroll containers reserve the same gutter as named panel regions. */
+:where(.overflow-auto, .overflow-y-auto, .overflow-scroll, .overflow-y-scroll) { scrollbar-gutter: stable; overscroll-behavior: contain; min-inline-size: 0; min-block-size: 0; }

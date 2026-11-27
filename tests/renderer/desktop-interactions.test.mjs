@@ -841,6 +841,39 @@ test('model popover stays inside the minimum assistant column', async () => {
   }
 });
 
+test('model popover preserves its shadow gutter at the right window edge in both themes', async () => {
+  const composer = page.getByTestId('assistant-composer');
+  const original = await composer.evaluate(element => ({
+    parent: element.parentElement.getAttribute('style'), theme: document.documentElement.dataset.theme
+  }));
+  try {
+    await composer.evaluate(element => {
+      Object.assign(element.parentElement.style, {position: 'fixed', right: '0', bottom: '20px', width: '280px'});
+    });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(theme => {document.documentElement.dataset.theme = theme;}, theme);
+      await composer.getByTestId('assistant-model-settings').click();
+      const menu = composer.getByTestId('assistant-model-picker');
+      await menu.waitFor();
+      const bounds = await menu.boundingBox();
+      const column = await composer.boundingBox();
+      const gutter = await menu.evaluate(element => Number.parseFloat(getComputedStyle(element).getPropertyValue('--shadow-popover-gutter')));
+      const viewport = await page.evaluate(() => innerWidth);
+      assert.ok(bounds.x >= column.x && bounds.x + bounds.width <= column.x + column.width,
+        `${theme}: menu ${JSON.stringify(bounds)} outside column ${JSON.stringify(column)}`);
+      assert.ok(bounds.x + bounds.width <= viewport - gutter + 1, `${theme}: shadow remains inside window`);
+      await page.keyboard.press('Escape');
+    }
+  } finally {
+    await page.keyboard.press('Escape');
+    await composer.evaluate((element, original) => {
+      element.parentElement.setAttribute('style', original.parent ?? '');
+      if (original.theme) document.documentElement.dataset.theme = original.theme;
+      else delete document.documentElement.dataset.theme;
+    }, original);
+  }
+});
+
 test('modal keyboard navigation includes native disclosure and editing controls and skips unavailable controls', async () => {
   await page.getByTestId('open-focus-dialog').click();
   const panel = page.getByTestId('focus-dialog-panel');

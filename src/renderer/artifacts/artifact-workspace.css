@@ -25,7 +25,7 @@
 .artifact-workspace dt { color: var(--muted); }
 .artifact-workspace :where(pre) { max-width: 100%; }
 .artifact-workspace :where([data-testid="artifact-inspector-content"]) { gap: 16px; }
-.artifact-protocol-list { max-height: 220px; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-1); border: .5px solid var(--line); border-radius: var(--radius-control); scroll-padding-block: var(--space-1); }
+.artifact-protocol-list { max-height: 220px; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: var(--space-1); border: .5px solid var(--line); border-radius: var(--radius-control); scroll-padding-block: var(--space-1); }
 .artifact-protocol-list button { border-color: transparent; border-radius: var(--r-chip); }
 .artifact-protocol-list button[aria-pressed="true"] { background: var(--overlay-active); color: var(--ink-primary); }
 .artifact-protocol-list button { min-height: 40px; }
