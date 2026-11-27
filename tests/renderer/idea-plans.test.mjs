@@ -114,6 +114,7 @@ async function scene(f = fixture(), writable = true) {
   await page.evaluate(({request, writable}) => mount(request, writable), {
     request: {projectId: f.project.id, artifactId: f.artifactId, expectedVersion: null}, writable
   });
+  await page.getByTestId('artifact-plan-toggle').click();
   await page.getByTestId('artifact-idea-plans').waitFor();
   return f;
 }
@@ -254,7 +255,10 @@ test('post-observation revision retains negative evidence, audited power and unc
   const second = history(f).items[0];
   assert.deepEqual(second.version.request.body.sampleSize.parameters, {alpha: '0.05', power: '0.8'});
   assert.deepEqual(second.version.request.body.metrics, first.version.request.body.metrics);
-  await expect(page.getByText('Synthetic contradictory observation', {exact: false}).first()).toBeVisible();
+  await page.getByTestId('artifact-tab-verification').click();
+  await expect(page.getByRole('region',{name:'工件证据来源'}).getByText('Synthetic contradictory observation', {exact: false})).toBeVisible();
+  await page.getByTestId('artifact-tab-content').click();
+  await page.getByRole('button',{name:'方法计划',exact:true}).click();
   await enter('artifact-idea-plan-revise');
   await page.getByLabel('观察时序声明', {exact: true}).selectOption('before_data');
   await page.getByLabel('计划修订原因', {exact: true}).fill('Attempt to erase observation timing');

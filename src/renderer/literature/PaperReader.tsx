@@ -1,7 +1,8 @@
 import { useVisiblePolling } from '../shared/view-activity';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {AnimatePresence} from 'motion/react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
-import { Check, CircleAlert, ClipboardCopy, Download, FileSearch, Loader2, Pencil, Save, ScanLine, Sparkles, Square, Timer, Type, X } from 'lucide-react';
+import { CircleAlert, Download, FileSearch, Loader2, Pencil, Save, ScanLine, Sparkles, Square, Timer, Type, X } from 'lucide-react';
 import type { ResearchDocument, ResearchParseTier } from '../../shared/types';
 import { useWorkspaceScope } from '../app/workspace-scope';
 import { useAsyncResource } from '../app/use-async-resource';
@@ -13,11 +14,21 @@ import { deriveCitationKey, formatDoi, isCitationKeyValid } from './format';
 import { downloadModels, getModelsStatus } from '../shared/research-models-store';
 import type { LiteratureStore } from './use-literature-store';
 import {useReaderDocument} from './use-reader-document';
+import {useReadingScrollAnchor} from './use-reading-scroll-anchor';
 import type {ReadingTranslationGuard} from './ReadingTranslationPanel';
 import {requestReadingChange} from './reading-interactions';
 import './reading.css';
 import {ResourceStatus} from './ResourceStatus';
+import {ReaderInspector, type ReaderInspectorTab} from './ReaderInspector';
+import {ReaderTranslationRegion} from './ReaderTranslationRegion';
+import {ToolPopover} from '../shared/ToolPopover';
+import {SelectMenu} from '../shared/SelectMenu';
+import {SegmentedControl} from '../shared/SegmentedControl';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
+import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {ReaderEvidencePanel} from './ReaderEvidencePanel';
+import {ActionButton} from '../shared/form-ui';
+import {ActionStatus} from '../shared/action-status';
 
 const PaperDeepKnowledge = retryableLazy(() => import('./PaperDeepKnowledge'));
 const ReadingDiscoveryPanel = retryableLazy(() => import('./ReadingDiscoveryPanel'));
@@ -85,6 +96,7 @@ export function PaperReader({
   const scope = useWorkspaceScope();
   const copy = useCopyFeedback();
   const readerRoot = useRef<HTMLDivElement>(null);
+  const preserveSourceAnchor = useReadingScrollAnchor(readerRoot);
   const reader = useReaderDocument(literature, focusParseId);
   const activeDocument = reader.document;
   const activeDocumentId = activeDocument?.id ?? null;
@@ -101,7 +113,7 @@ export function PaperReader({
   const [readingMode, setReadingMode] = useState<'parsed' | 'original' | 'compare'>('parsed');
   const comparePdf = readingMode === 'compare';
   const [notesOpen,setNotesOpen]=useState(false),[notesVisited,setNotesVisited]=useState(false);
-  const [inspectorTab, setInspectorTab] = useState<'notes' | 'citations' | 'evidence' | 'deep'>('notes');
+  const [inspectorTab, setInspectorTab] = useState<ReaderInspectorTab>('notes');
   const revealNotes = (): void => {setInspectorTab('notes'); setNotesVisited(true); setNotesOpen(true);};
   useEffect(() => {
     if (focusRequestId > 0 || focusParseId !== null || focusLocator !== null) {
@@ -113,13 +125,13 @@ export function PaperReader({
   const [translation,setTranslation]=useState<{id:string;segments:{label:string;text:string}[];label:string}|null>(null);
   const translationGuardRef=useRef<ReadingTranslationGuard|null>(null);
   const [blockFilter,setBlockFilter]=useState('all'),[selectedText,setSelectedText]=useState('');
-  const addNote=(text:string):void=>{setNoteSeed({id:crypto.randomUUID(),text});revealNotes();};
+  const addNote=(text:string):void=>{if(!scope.writable)return;setNoteSeed({id:crypto.randomUUID(),text});revealNotes();};
   const changeTranslation=(proceed:()=>void):void=>{
     if(translationGuardRef.current)translationGuardRef.current.request(proceed);
     else proceed();
   };
   const translate=(segments:{label:string;text:string}[],label:string):void=>
-    changeTranslation(()=>setTranslation({id:crypto.randomUUID(),segments,label}));
+    changeTranslation(()=>preserveSourceAnchor(()=>setTranslation({id:crypto.randomUUID(),segments,label})));
   const [pdfSelection, setPdfSelection] = useState<{parseId: string; blockId: string; locationIndex: number} | null>(null);
   useEffect(() => {
     if (focusRequestId === 0) return;
@@ -127,18 +139,18 @@ export function PaperReader({
     setBlockFilter('all');
   }, [focusRequestId]);
   const [openAsset, setOpenAsset] = useState<string | null>(null);
-  const [discoveryOpen,setDiscoveryOpen]=useState(false);
+  const [networkTab, setNetworkTab] = useState<'discovery' | 'relations'>('discovery');
+  const [resourceTab, setResourceTab] = useState<'resources' | 'huggingface' | 'openreview'>('resources');
+  const [evidenceTab, setEvidenceTab] = useState<'citations' | 'evidence' | 'deep'>('citations');
+  const [metadataOpen, setMetadataOpen] = useState(false);
+  const [parseOpen, setParseOpen] = useState(false);
   useEffect(()=>{changeTranslation(()=>setTranslation(null));setSelectedText('');setNoteSeed(null);},[selected?.id]);
-  const [relationsOpen, setRelationsOpen] = useState(false);
-  const [resourcesOpen, setResourcesOpen] = useState(false);
   const [resourcesLocked, setResourcesLocked] = useState(false);
   const resourcesLockRef = useRef(false);
   const onResourcesLock = useCallback((value: boolean) => {resourcesLockRef.current = value; setResourcesLocked(value);}, []);
-  const [huggingFaceOpen, setHuggingFaceOpen] = useState(false);
   const [huggingFaceLocked, setHuggingFaceLocked] = useState(false);
   const huggingFaceLockRef = useRef(false);
   const onHuggingFaceLock = useCallback((value: boolean) => {huggingFaceLockRef.current = value; setHuggingFaceLocked(value);}, []);
-  const [openReviewOpen, setOpenReviewOpen] = useState(false);
   const [openReviewLocked, setOpenReviewLocked] = useState(false);
   const openReviewLockRef = useRef(false);
   const onOpenReviewLock = useCallback((value: boolean) => {openReviewLockRef.current = value; setOpenReviewLocked(value);}, []);
@@ -262,10 +274,8 @@ export function PaperReader({
     requestReadingChange(literature.projectId ?? '', () => setReadingMode(mode));
   };
   const revealDisclosure = (testId: string): void => {
-    const summary = readerRoot.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-    const details = summary?.closest('details');
-    if (details !== null && details !== undefined) details.open = true;
-    summary?.focus({preventScroll: true});
+    if (testId === 'reader-tools-disclosure') setMetadataOpen(true);
+    else if (testId === 'reader-parse-disclosure') setParseOpen(true);
   };
   // `null` when the record carries no DOI — never a placeholder, and never the
   // bibliography copy when the metadata one is missing (they are equal by contract:
@@ -427,10 +437,10 @@ export function PaperReader({
             data-testid="reader-copy-bibtex"
             className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
-            {copy.copied ? <Check size={11} aria-hidden="true" /> : <ClipboardCopy size={11} aria-hidden="true" />}
+            <CopyFeedbackIcon copied={copy.copied} size={14}/>
             {copy.copied ? '已复制' : '复制 BibTeX'}
           </button>
-          <button
+          {scope.writable ? <button
             type="button"
             disabled={actionBusy || !scope.writable}
             onClick={exportBibtexToWorkspace}
@@ -440,8 +450,8 @@ export function PaperReader({
           >
             <Save size={11} aria-hidden="true" />
             导出 .bib 到工作区
-          </button>
-          <button
+          </button> : null}
+          {scope.writable ? <button
             type="button"
             disabled={actionBusy || !scope.writable}
             onClick={() => setKeyDraft(selected.bibliography.citationKey)}
@@ -450,7 +460,7 @@ export function PaperReader({
           >
             <Pencil size={11} aria-hidden="true" />
             修改引用键
-          </button>
+          </button> : null}
         {keyDraft === null ? null : (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="reader-key-editor">
             <input
@@ -458,10 +468,10 @@ export function PaperReader({
               onChange={(event) => setKeyDraft(event.target.value)}
               aria-label="引用 key"
               data-testid="reader-key-input"
-              disabled={!scope.writable}
+              readOnly={!scope.writable}
               className="h-[var(--control-height-compact)] min-w-0 max-w-full flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 font-mono text-ink text-[length:var(--font-micro-size)]"
             />
-            <button
+            {scope.writable ? <button
               type="button"
               disabled={actionBusy || !scope.writable}
               onClick={saveCitationKey}
@@ -469,8 +479,8 @@ export function PaperReader({
               className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
             >
               保存
-            </button>
-            <button
+            </button> : null}
+            {scope.writable ? <button
               type="button"
               disabled={!scope.writable}
               onClick={() => setKeyDraft(deriveCitationKey({
@@ -482,7 +492,7 @@ export function PaperReader({
               className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink"
             >
               推导
-            </button>
+            </button> : null}
             <button
               type="button"
               onClick={() => setKeyDraft(null)}
@@ -498,51 +508,72 @@ export function PaperReader({
     </div>
   </section>;
 
-  const inspectorTabs = [{id: 'notes', label: '笔记'}, {id: 'citations', label: '引用'}, {id: 'evidence', label: '证据'}, {id: 'deep', label: '深读'}] as const;
-  const chooseInspectorTab = (tab: typeof inspectorTab): void => {
+  const inspectorLocked = resourcesLocked || huggingFaceLocked || openReviewLocked;
+  const chooseInspectorTab = (tab: ReaderInspectorTab): void => {
+    if (resourcesLockRef.current || huggingFaceLockRef.current || openReviewLockRef.current) return;
     setInspectorTab(tab);
     if (tab === 'notes') setNotesVisited(true);
   };
   const toggleInspector = <button type="button" aria-expanded={notesOpen} aria-controls="reader-inspector"
-    data-testid="reader-inspector-toggle" onClick={() => {
+    disabled={inspectorLocked} data-testid="reader-inspector-toggle" onClick={() => {
+      if (resourcesLockRef.current || huggingFaceLockRef.current || openReviewLockRef.current) return;
       if (!notesOpen && inspectorTab === 'notes') setNotesVisited(true);
       setNotesOpen(!notesOpen);
-    }}>{notesOpen ? '关闭检视器' : '笔记 / 引用 / 证据 / 深读'}</button>;
-  const inspector = (notesOpen || notesVisited) && literature.projectId ? <aside id="reader-inspector" hidden={!notesOpen}
-    className="reading-paper-notes" aria-label="文献检视器" data-testid="reader-inspector">
-    <div className="reading-toolbar reading-inspector-tabs" role="tablist" aria-label="文献检视内容">
-      {inspectorTabs.map((tab, index) => <button key={tab.id} type="button" role="tab" id={`reader-inspector-tab-${tab.id}`}
-        aria-controls={`reader-inspector-panel-${tab.id}`} aria-selected={inspectorTab === tab.id}
-        tabIndex={inspectorTab === tab.id ? 0 : -1} onClick={() => chooseInspectorTab(tab.id)} onKeyDown={event => {
-          const next = event.key === 'ArrowRight' ? (index + 1) % inspectorTabs.length
-            : event.key === 'ArrowLeft' ? (index + inspectorTabs.length - 1) % inspectorTabs.length
-              : event.key === 'Home' ? 0 : event.key === 'End' ? inspectorTabs.length - 1 : null;
-          if (next === null) return;
-          event.preventDefault(); chooseInspectorTab(inspectorTabs[next].id);
-          event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-        }}>{tab.label}</button>)}
-    </div>
-    <div className="reading-inspector-panel" role="tabpanel" id="reader-inspector-panel-notes" aria-labelledby="reader-inspector-tab-notes"
-      hidden={inspectorTab !== 'notes'}>
-      {notesVisited ? <LazyBoundary fallback={<p role="status">加载笔记…</p>}><ReadingNotesPanel key={literature.projectId}
+    }}>{notesOpen ? '关闭检视器' : '文献检视器'}</button>;
+  const inspector = (notesOpen || notesVisited) && literature.projectId ? <ReaderInspector
+    open={notesOpen} activeTab={inspectorTab} locked={inspectorLocked} onTabChange={chooseInspectorTab}
+    onClose={() => {
+      if (resourcesLockRef.current || huggingFaceLockRef.current || openReviewLockRef.current) return;
+      setNotesOpen(false);
+    }} tabs={[
+      {id: 'notes', label: '笔记', content: notesVisited ? <LazyBoundary fallback={<p role="status">加载笔记…</p>}><ReadingNotesPanel key={literature.projectId}
         client={literature.client} projectId={literature.projectId}
         items={literature.items.some(item => item.id === selected.id) ? literature.items : [selected, ...literature.items]}
-        itemId={selected.id} writable={scope.writable} seed={noteSeed} onReveal={revealNotes} onSeedConsumed={() => setNoteSeed(null)}/></LazyBoundary> : null}
-    </div>
-    <div className="reading-inspector-panel" role="tabpanel" id="reader-inspector-panel-citations" aria-labelledby="reader-inspector-tab-citations"
-      hidden={inspectorTab !== 'citations'}>{citationControls}</div>
-    <div className="reading-inspector-panel" role="tabpanel" id="reader-inspector-panel-evidence" aria-labelledby="reader-inspector-tab-evidence"
-      hidden={inspectorTab !== 'evidence'}>
-      {inspectorTab === 'evidence' ? <ReaderEvidencePanel key={selected.id} literature={literature}/> : null}
-    </div>
-    <div className="reading-inspector-panel" role="tabpanel" id="reader-inspector-panel-deep" aria-labelledby="reader-inspector-tab-deep"
-      hidden={inspectorTab !== 'deep'}>
-      {inspectorTab === 'deep' && activeDocumentId ? <LazyBoundary fallback={<p role="status">加载深读…</p>}>
-        <PaperDeepKnowledge key={JSON.stringify([literature.projectId, activeDocumentId])} client={literature.client}
-          projectId={literature.projectId} documentId={activeDocumentId}/>
-      </LazyBoundary> : <p className="text-xs text-muted">选择文档后可深入阅读。</p>}
-    </div>
-  </aside> : null;
+        itemId={selected.id} writable={scope.writable} seed={noteSeed} onReveal={revealNotes} onSeedConsumed={() => setNoteSeed(null)}/></LazyBoundary> : null},
+      {id: 'evidence', label: '证据与引用', content: <>
+        <SegmentedControl ariaLabel="证据与引用内容" value={evidenceTab} onChange={setEvidenceTab} size="compact"
+          options={[{value: 'citations', label: '引用'}, {value: 'evidence', label: '证据'}, {value: 'deep', label: '深读'}]}/>
+        <div className="reading-inspector-panel" hidden={evidenceTab !== 'citations'}>{citationControls}</div>
+        {inspectorTab === 'evidence' && evidenceTab === 'evidence' ? <ReaderEvidencePanel key={selected.id} literature={literature}/> : null}
+        {inspectorTab === 'evidence' && evidenceTab === 'deep' ? activeDocumentId ? <LazyBoundary fallback={<p role="status">加载深读…</p>}>
+          <PaperDeepKnowledge key={JSON.stringify([literature.projectId, activeDocumentId])} client={literature.client}
+            projectId={literature.projectId} documentId={activeDocumentId}/>
+        </LazyBoundary> : <p className="text-xs text-muted">选择文档后可深入阅读。</p> : null}
+      </>},
+      {id: 'network', label: '关联网络', content: <>
+        <SegmentedControl ariaLabel="关联网络内容" value={networkTab} onChange={setNetworkTab} size="compact"
+          options={[{value: 'discovery', label: '引文发现'}, {value: 'relations', label: '学术关系'}]}/>
+        <div className="reading-inspector-scroll">
+        {inspectorTab === 'network' && networkTab === 'discovery' ? <LazyBoundary fallback={<p role="status">加载引文发现…</p>}><ReadingDiscoveryPanel key={`${literature.projectId}:${selected.id}`} client={literature.client} projectId={literature.projectId} itemId={selected.id} writable={scope.writable} onImported={literature.reload}/></LazyBoundary> : null}
+        {inspectorTab === 'network' && networkTab === 'relations' ? <LazyBoundary fallback={<p role="status">载入学术关系…</p>}>
+          <ScholarlyRelationsPanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
+            projectId={literature.projectId} item={selected} writable={scope.writable}/>
+        </LazyBoundary> : null}
+        </div>
+      </>},
+      {id: 'resources', label: '外部资源', content: <>
+        <SegmentedControl ariaLabel="资源服务" value={resourceTab} size="compact" onChange={tab => {
+          if (resourcesLockRef.current || huggingFaceLockRef.current || openReviewLockRef.current) return;
+          setResourceTab(tab);
+        }} options={[{value: 'resources', label: '科研资源', disabled: inspectorLocked},
+          {value: 'huggingface', label: 'Hugging Face', disabled: inspectorLocked},
+          {value: 'openreview', label: 'OpenReview', disabled: inspectorLocked}]}/>
+        <div className="reading-inspector-scroll">
+        {inspectorTab === 'resources' && resourceTab === 'resources' ? <LazyBoundary fallback={<p role="status">载入科研资源…</p>}>
+          <ResearchResourcesPanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
+            projectId={literature.projectId} writable={scope.writable} onLockChange={onResourcesLock}/>
+        </LazyBoundary> : null}
+        {inspectorTab === 'resources' && resourceTab === 'huggingface' ? <LazyBoundary fallback={<p role="status">载入 Hugging Face…</p>}>
+          <HuggingFacePanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
+            projectId={literature.projectId} writable={scope.writable} onLockChange={onHuggingFaceLock}/>
+        </LazyBoundary> : null}
+        {inspectorTab === 'resources' && resourceTab === 'openreview' ? <LazyBoundary fallback={<p role="status">载入 OpenReview…</p>}>
+          <OpenReviewPanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
+            projectId={literature.projectId} writable={scope.writable} onLockChange={onOpenReviewLock}/>
+        </LazyBoundary> : null}
+        </div>
+      </>}
+    ]}/> : null;
 
   return (
     <div ref={readerRoot} className="reading-paper flex h-full min-h-0 min-w-0 flex-col" data-testid="paper-reader" data-library-item={selected.id} data-notes-open={notesOpen} data-reading-mode={readingMode}>
@@ -558,8 +589,8 @@ export function PaperReader({
         </p>
         </div>
         <div className="reading-paper-header-actions">
-        <details className="reading-disclosure reading-paper-details">
-          <summary data-testid="reader-tools-disclosure">文献信息</summary>
+        {!scope.writable ? <span className="text-muted text-[length:var(--font-meta-size)]" data-testid="reader-readonly">只读</span> : null}
+        <ToolPopover label="文献信息" triggerTestId="reader-tools-disclosure" testId="reader-metadata-popover" open={metadataOpen} onOpenChange={setMetadataOpen}>
           <div className="reading-disclosure-body">
         <p className="break-words text-ink">{paperTitle}</p>
         <p className="break-words text-muted">{paperAuthors}</p>
@@ -583,32 +614,9 @@ export function PaperReader({
           )}
           {selected.archived ? <span className="text-[var(--st-warn)]">已归档</span> : null}
         </p>
-        <div className="flex flex-wrap items-center gap-1.5" data-testid="reader-actions">
-          <button type="button" className="rounded-control border-[0.5px] border-line px-2 py-1" aria-expanded={discoveryOpen} disabled={!literature.projectId} onClick={()=>setDiscoveryOpen(!discoveryOpen)}>引文发现 / 批量入库</button>
-          <button type="button" disabled={literature.projectId === null} aria-expanded={relationsOpen}
-            onClick={() => setRelationsOpen(current => !current)} data-testid="reader-scholarly-toggle"
-            className="min-h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40">
-            学术关系
-          </button>
-          <button type="button" disabled={literature.projectId === null || resourcesLocked} aria-expanded={resourcesOpen}
-            onClick={() => {if (!resourcesLockRef.current) setResourcesOpen(current => !current);}} data-testid="reader-resources-toggle"
-            className="min-h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40">
-            科研资源
-          </button>
-          <button type="button" disabled={literature.projectId === null || huggingFaceLocked} aria-expanded={huggingFaceOpen}
-            onClick={() => {if (!huggingFaceLockRef.current) setHuggingFaceOpen(current => !current);}} data-testid="reader-hf-toggle"
-            className="min-h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40">
-            Hugging Face
-          </button>
-          <button type="button" disabled={literature.projectId === null || openReviewLocked} aria-expanded={openReviewOpen}
-            onClick={() => {if (!openReviewLockRef.current) setOpenReviewOpen(current => !current);}} data-testid="reader-openreview-toggle"
-            className="min-h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40">
-            OpenReview
-          </button>
-        </div>
           </div>
-        </details>
-        <ResourceStatus key={JSON.stringify([literature.projectId, selected.id])} itemId={selected.id} document={activeDocument}
+        </ToolPopover>
+        <ResourceStatus key={JSON.stringify([literature.projectId, selected.id])} itemId={selected.id} document={activeDocument} presentation="popover"
           onMetadata={() => revealDisclosure('reader-tools-disclosure')}
           onPdf={() => {
             if (activeDocument?.mediaType === 'application/pdf') changeReadingMode('original');
@@ -633,26 +641,6 @@ export function PaperReader({
           读取更新版本
         </button>
       </div>}
-
-      {(discoveryOpen || relationsOpen || resourcesOpen || huggingFaceOpen || openReviewOpen) && literature.projectId !== null ? <div className="reading-resource-panels">
-        {discoveryOpen?<LazyBoundary fallback={<p role="status">加载引文发现…</p>}><ReadingDiscoveryPanel key={`${literature.projectId}:${selected.id}`} client={literature.client} projectId={literature.projectId} itemId={selected.id} writable={scope.writable} onImported={literature.reload}/></LazyBoundary>:null}
-        {relationsOpen ? <LazyBoundary fallback={<p role="status" className="px-3 py-2 text-muted">载入学术关系</p>}>
-          <ScholarlyRelationsPanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
-            projectId={literature.projectId} item={selected} writable={scope.writable}/>
-        </LazyBoundary> : null}
-        {resourcesOpen ? <LazyBoundary fallback={<p role="status" className="px-3 py-2 text-muted">载入科研资源</p>}>
-          <ResearchResourcesPanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
-            projectId={literature.projectId} writable={scope.writable} onLockChange={onResourcesLock}/>
-        </LazyBoundary> : null}
-        {huggingFaceOpen ? <LazyBoundary fallback={<p role="status" className="px-3 py-2 text-muted">载入 Hugging Face</p>}>
-          <HuggingFacePanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
-            projectId={literature.projectId} writable={scope.writable} onLockChange={onHuggingFaceLock}/>
-        </LazyBoundary> : null}
-        {openReviewOpen ? <LazyBoundary fallback={<p role="status" className="px-3 py-2 text-muted">载入 OpenReview</p>}>
-          <OpenReviewPanel key={`${literature.projectId}:${selected.id}`} client={literature.client}
-            projectId={literature.projectId} writable={scope.writable} onLockChange={onOpenReviewLock}/>
-        </LazyBoundary> : null}
-      </div> : null}
 
       {documents.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -707,29 +695,27 @@ export function PaperReader({
           {activeDocument?.mediaType === 'application/pdf' ? (
             <>
               <div role="group" aria-label="阅读视图" className="reading-view-switch">
-                <button type="button" data-testid="reader-original-pdf" aria-pressed={showOriginal && !showParsed}
-                  onClick={() => changeReadingMode('original')}>原文</button>
-                <button type="button" data-testid="reader-parsed-text" aria-pressed={!showOriginal}
-                  disabled={reader.parsed === null} onClick={() => changeReadingMode('parsed')}>解析</button>
-                <button type="button" data-testid="reader-compare-pdf" aria-pressed={comparePdf && showParsed}
-                  disabled={reader.parsed === null} onClick={() => changeReadingMode(comparePdf ? 'parsed' : 'compare')}>对照</button>
+                <button type="button" className="ui-press relative isolate" data-testid="reader-original-pdf" aria-pressed={showOriginal && !showParsed}
+                  onClick={() => changeReadingMode('original')}>{showOriginal && !showParsed ? <SelectionIndicator layoutId="reader-view-selection" testId="reader-view-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}原文</button>
+                <button type="button" className="ui-press relative isolate" data-testid="reader-parsed-text" aria-pressed={!showOriginal}
+                  disabled={reader.parsed === null} onClick={() => changeReadingMode('parsed')}>{!showOriginal ? <SelectionIndicator layoutId="reader-view-selection" testId="reader-view-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}解析</button>
+                <button type="button" className="ui-press relative isolate" data-testid="reader-compare-pdf" aria-pressed={comparePdf && showParsed}
+                  disabled={reader.parsed === null} onClick={() => changeReadingMode(comparePdf ? 'parsed' : 'compare')}>{comparePdf && showParsed ? <SelectionIndicator layoutId="reader-view-selection" testId="reader-view-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}对照</button>
               </div>
               {comparePdf && selectedPdfBlock !== null && content !== null && content.blocks.find(block => block.id === selectedPdfBlock)!.locations.length > 1 ? (
-                <label className="flex items-center gap-1 text-[length:var(--font-meta-size)]">块位置
-                  <select aria-label="解析块位置" value={selectedPdfLocation} onChange={event => {
-                    const next = {parseId: reader.parsed!.run.id, blockId: selectedPdfBlock, locationIndex: Number(event.target.value)};
-                    requestReadingChange(literature.projectId ?? '', () => setPdfSelection(next));
-                  }} className="rounded-control border-[0.5px] border-line bg-surface px-1">
-                    {content.blocks.find(block => block.id === selectedPdfBlock)!.locations.map((location, index) => (
-                      <option key={index} value={index}>第 {location.page} 页，位置 {index + 1}</option>
-                    ))}
-                  </select>
-                </label>
+                <ToolPopover label="其他原文位置" testId="reader-block-locations">
+                  {content.blocks.find(block => block.id === selectedPdfBlock)!.locations.map((location, index) => <button
+                    key={index} type="button" className="ui-press block w-full rounded-control p-2 text-start hover:bg-[var(--overlay-hover)]"
+                    aria-pressed={selectedPdfLocation === index} onClick={() => requestReadingChange(literature.projectId ?? '', () =>
+                      setPdfSelection({parseId: reader.parsed!.run.id, blockId: selectedPdfBlock, locationIndex: index}))}>
+                    第 {location.page} 页，位置 {index + 1}
+                  </button>)}
+                </ToolPopover>
               ) : null}
             </>
           ) : null}
-          <details className="reading-disclosure reading-parse-details" key={activeDocumentId} open={activeDocument?.status !== 'ready' ? true : undefined}>
-            <summary data-testid="reader-parse-disclosure">处理{activeDocument !== null && activeDocument.status !== 'ready' ? <span className="text-muted">{STATUS_LABELS[activeDocument.status]}</span> : null}</summary>
+          {activeDocument !== null && activeDocument.status !== 'ready' ? <span role="status" className="reading-parse-status" data-testid="reader-parse-status">{STATUS_LABELS[activeDocument.status]}</span> : null}
+          <ToolPopover label="处理" triggerTestId="reader-parse-disclosure" testId="reader-parse-popover" open={parseOpen} onOpenChange={setParseOpen}>
           {activeDocument === null ? null : (
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line px-3 py-2 text-[length:var(--font-meta-size)]">
               <span className="text-muted" data-testid="reader-document-status" data-status={activeDocument.status}>
@@ -737,11 +723,10 @@ export function PaperReader({
               </span>
               {activeDocument.status === 'parsing' ? (
                 <>
-                  <span className="flex items-center gap-1 text-muted text-[length:var(--font-micro-size)]">
-                    <Loader2 size={11} aria-hidden="true" className="animate-spin" />
+                  <ActionStatus state="pending" className="text-muted text-[length:var(--font-micro-size)]">
                     正在解析文档…
-                  </span>
-                  <button
+                  </ActionStatus>
+                  {scope.writable ? <button
                     type="button"
                     disabled={literature.action.pending || activeDocument.activeParseId === null}
                     onClick={() => {
@@ -756,44 +741,23 @@ export function PaperReader({
                   >
                     <Square size={11} aria-hidden="true" />
                     取消解析
-                  </button>
+                  </button> : null}
                 </>
               ) : (
                 <>
-                  <label className="flex items-center gap-1 text-muted" title="解析档位">
-                    <span className="sr-only">解析档位</span>
-                    <select
-                      value={parseTier}
-                      disabled={literature.parseInFlight !== null || literature.projectId === null}
-                      onChange={(event) => setParseTier(event.target.value as ResearchParseTier)}
-                      data-testid="reader-parse-tier"
-                      className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line bg-surface px-1 text-ink text-[length:var(--font-micro-size)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-40"
-                    >
-                      {TIER_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value} title={option.title}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
+                  {scope.writable ? <SegmentedControl ariaLabel="解析档位" value={parseTier} onChange={setParseTier}
+                    testId="reader-parse-tier" disabled={literature.parseInFlight !== null || literature.projectId === null}
+                    options={TIER_OPTIONS} size="compact"/> : null}
+                  {scope.writable ? <ActionButton variant="unstyled" loading={literature.parseInFlight === activeDocument.id} loadingLabel="启动解析…"
                     type="button"
                     disabled={literature.parseInFlight !== null || literature.projectId === null}
                     onClick={() => void literature.startParse(activeDocument.id, parseTier)}
                     data-testid="reader-start-parse"
                     className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                   >
-                  {literature.parseInFlight === activeDocument.id ? (
-                    <Loader2 size={11} aria-hidden="true" className="animate-spin" />
-                  ) : (
-                    <Download size={11} aria-hidden="true" />
-                  )}
-                  {literature.parseInFlight === activeDocument.id
-                    ? '启动解析…'
-                    : activeDocument.status === 'ready'
-                      ? '重新解析'
-                      : '解析'}
-                  </button>
+                  <Download size={11} aria-hidden="true" />
+                  {activeDocument.status === 'ready' ? '重新解析' : '解析'}
+                  </ActionButton> : null}
                 </>
               )}
               {activeDocument.error === null ? null : (
@@ -834,7 +798,7 @@ export function PaperReader({
               解析模型：{modelsState.label}
             </span>
             {modelsState.canDownload && !modelsState.ready ? (
-              <button
+              <ActionButton variant="unstyled" loading={modelsState.downloading || downloadPending} loadingLabel="下载中…"
                 type="button"
                 disabled={modelsState.downloading || downloadPending}
                 onClick={startModelDownload}
@@ -842,13 +806,8 @@ export function PaperReader({
                 title="首次使用需下载解析模型，文件较大。"
                 className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
               >
-                {modelsState.downloading || downloadPending ? (
-                  <Loader2 size={10} aria-hidden="true" className="animate-spin" />
-                ) : (
-                  <Download size={10} aria-hidden="true" />
-                )}
-                {modelsState.downloading || downloadPending ? '下载中…' : '下载解析模型'}
-              </button>
+                <Download size={10} aria-hidden="true" />下载解析模型
+              </ActionButton>
             ) : null}
             {modelsState.modelCount === 0 ? null : (
               <span className="font-mono text-subtle" data-testid="reader-models-count">
@@ -861,8 +820,8 @@ export function PaperReader({
               决定什么时候占机器。只处理本文献下还没有当前结果的文档，已解析的仍需在单篇上
               显式「重新解析」，避免一次点击把整个库的块全部换代、连带证据引用失效。
             */}
-            {pendingReparseCount === 0 && reparsePending === null ? null : (
-              <button
+            {!scope.writable || (pendingReparseCount === 0 && reparsePending === null) ? null : (
+              <ActionButton variant="unstyled" loading={reparsePending !== null} loadingLabel={`正在重解析 ${(reparsePending?.ok ?? 0) + (reparsePending?.failed ?? 0)}…`}
                 type="button"
                 disabled={!modelsState.ready || reparsePending !== null}
                 onClick={() => void startReparseAll()}
@@ -870,34 +829,27 @@ export function PaperReader({
                 title="按当前档位重新解析所有还没有解析结果的文档。"
                 className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
               >
-                {reparsePending === null ? null : <Loader2 size={10} aria-hidden="true" className="animate-spin" />}
-                {reparsePending === null
-                  ? `重解析待处理文档（${pendingReparseCount}）`
-                  : `正在重解析 ${reparsePending.ok + reparsePending.failed}…`}
-              </button>
+                {`重解析待处理文档（${pendingReparseCount}）`}
+              </ActionButton>
             )}
           </div>
 
-          </details>
-            <details className="reading-disclosure reading-extra-tools"><summary data-testid="reader-reading-tools">工具</summary><div className="reading-toolbar">
-            <select aria-label="结构化阅读分类" value={blockFilter} onChange={event=>{
-              const filter=event.target.value;
-              requestReadingChange(literature.projectId ?? '',()=>{setBlockFilter(filter);setReadingMode('parsed');});
-            }}>
-              <option value="all">全部内容</option><option value="heading">章节</option><option value="figure">图</option><option value="table">表格</option><option value="formula">公式</option><option value="algorithm">算法</option>
-            </select>
-            <select aria-label="跳转章节" value="" onChange={event=>{
-              const id=event.target.value;
-              requestReadingChange(literature.projectId ?? '',()=>{
-                setBlockFilter('all');setReadingMode('parsed');
-                requestAnimationFrame(()=>document.getElementById(`reader-block-${id}`)?.scrollIntoView({block:'start'}));
-              });
-            }}>
-              <option value="">跳转章节</option>{blocks.filter(block=>block.kind==='heading').map(block=><option key={block.id} value={block.id}>{block.text}</option>)}
-            </select>
+          </ToolPopover>
+            <ToolPopover label="工具" triggerTestId="reader-reading-tools" testId="reader-tools-popover"><div className="reading-toolbar">
+            <SelectMenu label="结构化阅读分类" value={blockFilter} onChange={filter => {
+              requestReadingChange(literature.projectId ?? '', () => {setBlockFilter(filter); setReadingMode('parsed');});
+            }} options={[{value: 'all', label: '全部内容'}, {value: 'heading', label: '章节'}, {value: 'figure', label: '图'}, {value: 'table', label: '表格'}, {value: 'formula', label: '公式'}, {value: 'algorithm', label: '算法'}]}/>
+            <ToolPopover label="跳转章节" testId="reader-outline-popover">
+              {blocks.filter(block => block.kind === 'heading').map(block => <button key={block.id} type="button"
+                className="ui-press block w-full rounded-control p-2 text-start hover:bg-[var(--overlay-hover)]"
+                onClick={() => requestReadingChange(literature.projectId ?? '', () => {
+                  setBlockFilter('all'); setReadingMode('parsed');
+                  requestAnimationFrame(() => document.getElementById(`reader-block-${block.id}`)?.scrollIntoView({block: 'start'}));
+                })}>{block.text}</button>)}
+            </ToolPopover>
             <button type="button" disabled={!blocks.length} onClick={()=>translate(blocks.filter(block=>block.text.trim()).map(block=>({label:`${block.label}，${block.locator}`,text:block.text})),'解析全文翻译')}>翻译解析全文</button>
-            <button type="button" disabled={!blocks.length} onClick={()=>void copy.copy(blocks.map(block=>block.kind==='heading'?`## ${block.text}`:block.kind==='formula'?`$$\n${block.text}\n$$`:block.text).join('\n\n'))}>复制 Markdown</button>
-          <button
+            <button type="button" disabled={!blocks.length} onClick={()=>void copy.copy(blocks.map(block=>block.kind==='heading'?`## ${block.text}`:block.kind==='formula'?`$$\n${block.text}\n$$`:block.text).join('\n\n'))}><CopyFeedbackIcon copied={copy.copied} size={13}/>复制 Markdown</button>
+          <ActionButton variant="unstyled" loading={literature.assistant.pending} loadingLabel="问助手"
             type="button"
             disabled={actionBusy || literature.assistant.pending}
             onClick={askAssistant}
@@ -905,13 +857,9 @@ export function PaperReader({
             title="就这条文献向助手提问"
             className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
-            {literature.assistant.pending ? (
-              <Loader2 size={11} aria-hidden="true" className="animate-spin" />
-            ) : (
-              <Sparkles size={11} aria-hidden="true" />
-            )}
+            <Sparkles size={11} aria-hidden="true" />
             问助手
-          </button>
+          </ActionButton>
           <button
             type="button"
             onClick={() => setLargeText((current) => !current)}
@@ -924,17 +872,12 @@ export function PaperReader({
             {largeText ? '标准' : '大号'}
           </button>
 
-            </div></details>
+            </div></ToolPopover>
             {selectedText?<><button type="button" disabled={!scope.writable} onClick={()=>addNote(`> ${selectedText.replace(/\n/g,'\n> ')}`)}>选区存为笔记</button>
               <button type="button" onClick={()=>translate([{label:'解析文本选区',text:selectedText}],'选区翻译')}>翻译选区</button></>:null}
           </div>
           </div>
-          <div className="reading-translation-region" hidden={!translation}>
-          {translation && literature.projectId?<LazyBoundary fallback={<p role="status">加载翻译…</p>}><ReadingTranslationPanel key={translation.id} client={literature.client} projectId={literature.projectId}
-            segments={translation.segments} label={translation.label} writable={scope.writable}
-            transitionGuardRef={translationGuardRef} onNote={addNote} onClose={()=>setTranslation(null)}/></LazyBoundary>:null}
-          </div>
-          <div className="reading-workspace">
+          <div className="reading-workspace" data-translating={translation !== null}>
           <div className="reading-primary">
           {!reader.loading && showOriginal && activeDocument !== null && literature.projectId !== null ? (
             <div className={`reading-original ${showParsed ? 'reading-original-compare' : ''}`}>
@@ -1044,9 +987,9 @@ export function PaperReader({
                         {comparingAsset ? '收起解析图像' : '核对解析图像'}
                       </button>}
                     <div className="reading-toolbar reading-block-actions">
-                      <button type="button" disabled={!scope.writable||block.isBlank} onClick={()=>addNote(`## ${block.label}\n\n${block.text}\n\n${block.locator}`)}>摘录到笔记</button>
+                      {scope.writable ? <button type="button" disabled={block.isBlank} onClick={()=>addNote(`## ${block.label}\n\n${block.text}\n\n${block.locator}`)}>摘录到笔记</button> : null}
                       <button type="button" disabled={block.isBlank} onClick={()=>translate([{label:block.label,text:block.text}],'内容块翻译')}>翻译</button>
-                      <button type="button" disabled={block.isBlank} onClick={()=>void copy.copy(block.text)}>复制{block.kind==='formula'?' LaTeX':''}</button>
+                      <button type="button" disabled={block.isBlank} onClick={()=>void copy.copy(block.text)}><CopyFeedbackIcon copied={copy.copied} size={13}/>复制{block.kind==='formula'?' LaTeX':''}</button>
                     </div>
                     {activeDocument?.mediaType === 'application/pdf' ? (
                       <button type="button" disabled={content.blocks[index].locations.length === 0}
@@ -1065,6 +1008,14 @@ export function PaperReader({
             )}
           </div>
           </div>
+          <AnimatePresence>
+          {translation && literature.projectId?<ReaderTranslationRegion key={translation.id}
+            onClose={()=>changeTranslation(()=>preserveSourceAnchor(()=>setTranslation(null)))}>
+            <LazyBoundary fallback={<p role="status">加载翻译…</p>}><ReadingTranslationPanel client={literature.client} projectId={literature.projectId}
+            segments={translation.segments} label={translation.label} writable={scope.writable}
+            transitionGuardRef={translationGuardRef} onNote={addNote} onClose={()=>preserveSourceAnchor(()=>setTranslation(null))}/></LazyBoundary>
+          </ReaderTranslationRegion>:null}
+          </AnimatePresence>
           {inspector}
           </div>
 

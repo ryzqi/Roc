@@ -7,6 +7,7 @@ import electronPath from 'electron';
 import {_electron, expect} from '@playwright/test';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
+import {chooseOption} from './fixtures/choose-option.mjs';
 
 let directory, app, page;
 const errors = [];
@@ -143,11 +144,20 @@ test('knowledge modules load on first entry and hidden graphs release the projec
 
 test('reader pipeline opens the actual index task manager and knowledge pages in the existing workspace', async () => {
   await page.evaluate(() => window.openObject({kind:'reader',libraryItemId:'paper'}));
+  await page.getByTestId('reader-content-area').waitFor();
+  const primary = await page.getByTestId('reader-content-area').boundingBox();
   await page.getByTestId('reader-pipeline-toggle').click();
-  await expect(page.getByTestId('reader-resource-status')).toHaveJSProperty('open', true);
+  await expect(page.getByTestId('reader-pipeline-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('pipeline-stage-index')).toBeVisible();
   await page.getByTestId('pipeline-stage-index').focus();
   await expect(page.getByTestId('pipeline-stage-index')).toBeFocused(); await page.keyboard.press('Enter');
+  await expect(page.getByTestId('reader-pipeline-details')).toContainText('向量索引：待核验');
+  assert.deepEqual(await page.getByTestId('reader-content-area').boundingBox(),primary,'pipeline details preserve the reading viewport');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('reader-pipeline-toggle')).toBeFocused();
+  await expect(page.getByTestId('reader-pipeline-popover')).toBeHidden();
+  assert.deepEqual(await page.getByTestId('reader-content-area').boundingBox(),primary,'closing pipeline preserves the reading viewport');
+  await page.getByTestId('reader-pipeline-toggle').click();
   await expect(page.getByTestId('reader-pipeline-details')).toContainText('向量索引：待核验');
   await page.getByRole('button',{name:'查看索引任务',exact:true}).click();
   await expect(page.getByTestId('literature-subview-rag')).toHaveAttribute('aria-selected','true');
@@ -155,6 +165,7 @@ test('reader pipeline opens the actual index task manager and knowledge pages in
   await expect(page.getByTestId('rag-no-jobs')).toBeVisible();
   await page.getByRole('button',{name:'返回检索',exact:true}).click();
   await page.evaluate(() => window.openObject({kind:'reader',libraryItemId:'paper'}));
+  await page.getByTestId('reader-pipeline-toggle').click();
   await page.getByTestId('pipeline-stage-wiki').click();
   await expect(page.getByTestId('reader-pipeline-details')).toContainText('知识页：未确认生成');
   await page.getByRole('button',{name:'查看知识页',exact:true}).click();
@@ -192,7 +203,7 @@ test('literature keeps full reading width, with reachable navigation at narrow a
     await expect(page.getByTestId('reader-title')).toHaveText('Second paper for navigation');
     await expect(page.getByTestId('literature-toggle-navigation')).toHaveAttribute('aria-expanded','false');
     await expect(page.getByLabel('选择当前文献')).toBeFocused();
-    await page.getByLabel('选择当前文献').selectOption('paper');
+    await chooseOption(page.getByLabel('选择当前文献'),'paper');
     await expect(page.getByTestId('reader-title')).toContainText('Understanding');
   }
 });
@@ -280,7 +291,7 @@ test('sidebar and canvas share one visible literature list without losing local 
     await expect(importer).toHaveCount(1);
     await expect(localList.getByTestId('literature-import-open')).toBeVisible();
     await localList.getByTestId('literature-filter-toggle').click();
-    await page.getByTestId('literature-filter-popover').getByLabel('已加载结果排序').selectOption('title');
+    await chooseOption(page.getByTestId('literature-filter-popover').getByLabel('已加载结果排序'),'title');
     await page.keyboard.press('Escape');
     await page.evaluate(()=>window.setContextDrawerOpen(true));
     await expect(page.getByTestId('fixture-context-library')).toBeVisible();

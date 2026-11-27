@@ -13,6 +13,7 @@ import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {createCanvas, loadImage} from '@napi-rs/canvas';
 import {createPerformancePdf, performancePdfPageCount} from '../../scripts/lib/research-pdf-performance-fixture.mjs';
 import {makeReport, saveReport, summarizeRows} from '../../scripts/performance/report-lib.mjs';
+import {chooseOption, choiceByLabel, choiceValue} from './fixtures/choose-option.mjs';
 
 let api, directory, app, page, active, irModule, structureModule;
 const fixtures = [], calls = [], errors = [];
@@ -420,16 +421,26 @@ test('reader pipeline keyboard actions disclose metadata and real parsing contro
   await expect(metadataStage).toBeVisible();
   await metadataStage.focus(); await expect(metadataStage).toBeFocused();
   await page.keyboard.press('Enter');
+  const metadataPopover = page.getByTestId('reader-metadata-popover');
+  await expect(metadata).toHaveAttribute('aria-expanded', 'true');
+  await expect(metadataPopover).toBeVisible();
+  await expect.poll(() => metadataPopover.evaluate(element => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(metadataPopover).toBeHidden();
   await expect(metadata).toBeFocused();
-  assert.equal(await metadata.evaluate(summary => summary.closest('details').open), true);
   const parse = page.getByTestId('reader-parse-disclosure');
   const parseStage = page.getByTestId('pipeline-stage-parse');
   await expect(parseStage).toBeVisible();
   await parseStage.focus(); await expect(parseStage).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(parse).toBeFocused();
-  assert.equal(await parse.evaluate(summary => summary.closest('details').open), true);
+  const parsePopover = page.getByTestId('reader-parse-popover');
+  await expect(parse).toHaveAttribute('aria-expanded', 'true');
+  await expect(parsePopover).toBeVisible();
+  await expect.poll(() => parsePopover.evaluate(element => element.contains(document.activeElement))).toBe(true);
   await expect(page.getByTestId('paper-reader')).toHaveAttribute('data-reading-mode', 'parsed');
+  await page.keyboard.press('Escape');
+  await expect(parsePopover).toBeHidden();
+  await expect(parse).toBeFocused();
   assert.equal(await f.changes(), before);
 });
 
@@ -1013,7 +1024,15 @@ test('keyboard PDF page-block selection retains the exact cross-page location an
   await publishReverseLayout(f,{crossPage:true});const before=await f.changes();
   await mount(f);await textEquals('Explicit synthetic Left');
   await page.locator('[data-block-id="reverse-left"] [data-testid="reader-block-source"]').click();await waitForOriginal();
-  await page.getByRole('combobox',{name:'解析块位置'}).selectOption('1');await waitForOriginal();
+  const locations = page.getByRole('button', {name: '其他原文位置', exact: true});
+  await locations.click();
+  const secondLocation = page.getByTestId('reader-block-locations')
+    .getByRole('button', {name: '第 2 页，位置 2', exact: true});
+  await secondLocation.click();
+  await expect(secondLocation).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(locations).toBeFocused();
+  await waitForOriginal();
   assert.equal(await page.getByRole('spinbutton',{name:'PDF 页码'}).inputValue(),'2');
   const open=page.getByTestId('reader-pdf-page-blocks');
   await open.focus();await page.keyboard.press('Enter');
@@ -1024,7 +1043,7 @@ test('keyboard PDF page-block selection retains the exact cross-page location an
     document.activeElement.dataset.focused==='true');
   await waitForOriginal();
   assert.equal(await page.getByRole('spinbutton',{name:'PDF 页码'}).inputValue(),'2');
-  assert.equal(await page.getByRole('combobox',{name:'解析块位置'}).inputValue(),'1');
+  await expect(page.getByTestId('reader-pdf-region')).toHaveAttribute('data-source-location-index', '1');
   assert.equal(await f.changes(),before);
   await page.getByTestId('reader-compare-pdf').click();await page.waitForFunction(()=>window.liveWorkers===0);
 });
@@ -1146,7 +1165,7 @@ test('captured cross-page source preserves its selected location through origina
   const source=f.repository.evidence.inspectEvidence(evidence.id,f.project.id),before=await f.changes();
   assert.equal(source.sourceLocator.locations.length,2);
   await mountSource(f,source);await waitForOriginal();
-  await page.getByRole('combobox',{name:'证据原文位置',exact:true}).selectOption('1');await waitForOriginal();
+  await chooseOption(choiceByLabel(page, '证据原文位置', {exact: true}), '1');await waitForOriginal();
   assert.equal(await page.getByRole('spinbutton',{name:'PDF 页码'}).inputValue(),'2');
   await page.getByTestId('reader-pdf-page-blocks').click();
   const target=page.getByRole('button',{name:'定位到Left synthetic:reverse-left 位置2',exact:true});
@@ -1154,7 +1173,7 @@ test('captured cross-page source preserves its selected location through origina
   await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='artifact-document-source-block');
   await waitForOriginal();
   assert.equal(await page.getByRole('spinbutton',{name:'PDF 页码'}).inputValue(),'2');
-  assert.equal(await page.getByRole('combobox',{name:'证据原文位置',exact:true}).inputValue(),'1');
+  assert.equal(await choiceValue(choiceByLabel(page, '证据原文位置', {exact: true})), '1');
   assert.equal(await f.changes(),before);
   await page.getByTestId(`artifact-document-source-toggle-${evidence.id}`).click();await page.waitForFunction(()=>window.liveWorkers===0);
 });
@@ -1507,7 +1526,7 @@ test('annotation save serializes synchronous form submissions and blocks transit
 test('annotation capture serializes synchronous clicks and keeps its pending source mounted through reread', async () => {
   const f = await realPdfScene();
   await openAnnotationReader(f); await pageNote();
-  await page.getByRole('combobox', {name: '批注解析块', exact: true}).selectOption(f.collected.data.content.blocks[0].id);
+  await chooseOption(choiceByLabel(page, '批注解析块', {exact: true}), f.collected.data.content.blocks[0].id);
   await page.getByRole('textbox', {name: '批注说明', exact: true}).fill('Exact capture source');
   await page.getByRole('button', {name: '保存批注', exact: true}).click();
   await page.getByTestId('reader-annotation-saved').waitFor();
@@ -1586,11 +1605,11 @@ test('actual rotated PDF pointer selection saves its measured region and explici
   assert.equal(await page.getByTestId('reader-pdf-selection-drag').isVisible(),true);
   await page.mouse.up();
   await page.getByTestId('reader-annotation-form').waitFor();
-  assert.equal(await page.getByRole('combobox',{name:'批注解析块',exact:true}).inputValue(),'');
+  assert.equal(await choiceValue(choiceByLabel(page, '批注解析块', {exact: true})), '');
   assert.equal(await page.getByTestId('reader-pdf-block-candidates').count(),0);
   assert.equal(await f.changes(),before);
-  await page.getByRole('combobox',{name:'批注解析块',exact:true}).selectOption(f.collected.data.content.blocks[0].id);
-  await page.getByRole('combobox',{name:'批注类型',exact:true}).selectOption('number');
+  await chooseOption(choiceByLabel(page, '批注解析块', {exact: true}), f.collected.data.content.blocks[0].id);
+  await chooseOption(choiceByLabel(page, '批注类型', {exact: true}), 'number');
   await page.getByRole('textbox',{name:'批注说明',exact:true}).fill('核对原 PDF 中的数字 2，批注不代表科学确认。');
   await page.getByRole('button',{name:'保存批注',exact:true}).click();
   await page.getByTestId('reader-annotation-saved').waitFor();
@@ -1661,7 +1680,7 @@ test('keyboard page-only annotation records no invented region or block; region 
   await page.getByText('此页未保存测量坐标，批注仅记录页。',{exact:true}).waitFor();
   assert.equal(await page.getByRole('textbox',{name:'批注说明',exact:true}).evaluate(element=>element===document.activeElement),true);
   await page.keyboard.type('记录原文页上的单位问题');
-  await page.getByRole('combobox',{name:'批注类型',exact:true}).selectOption('unit');
+  await chooseOption(choiceByLabel(page, '批注类型', {exact: true}), 'unit');
   const save=page.getByRole('button',{name:'保存批注',exact:true});await save.focus();await page.keyboard.press('Enter');
   await page.getByTestId('reader-annotation-saved').waitFor();
   const note=f.repository.documentAnnotations.list({projectId:f.project.id,documentId:f.actual.id,parseId:'actual-original-parse'})[0];
@@ -1675,7 +1694,7 @@ test('keyboard page-only annotation records no invented region or block; region 
 
 test('annotation save and capture failures retain exact retry IDs and actual index/source refusals leave zero writes', async () => {
   const f=await realPdfScene();await openAnnotationReader(f);await pageNote();
-  await page.getByRole('combobox',{name:'批注解析块',exact:true}).selectOption(f.collected.data.content.blocks[0].id);
+  await chooseOption(choiceByLabel(page, '批注解析块', {exact: true}), f.collected.data.content.blocks[0].id);
   await page.getByRole('textbox',{name:'批注说明',exact:true}).fill('核对公式和原始数字');
   const original=await readFile(join(f.root,'source.pdf'));
   await writeFile(join(f.root,'source.pdf'),'Task-owned source corruption');
@@ -1707,8 +1726,8 @@ test('late annotation save acknowledgment cannot cross projects and reopening re
   const ready=new Promise(resolve=>{first.deferReady=resolve;});first.defer='createDocumentAnnotation';
   await page.getByRole('button',{name:'保存批注',exact:true}).click();await ready;
   await page.getByRole('button',{name:'保存中…',exact:true}).waitFor();
-  assert.equal(await page.getByRole('combobox',{name:'批注解析块',exact:true}).isDisabled(),true);
-  assert.equal(await page.getByRole('combobox',{name:'批注类型',exact:true}).isDisabled(),true);
+  assert.equal(await choiceByLabel(page, '批注解析块', {exact: true}).isDisabled(), true);
+  assert.equal(await choiceByLabel(page, '批注类型', {exact: true}).isDisabled(), true);
   assert.equal(await page.getByRole('textbox',{name:'批注说明',exact:true}).isDisabled(),true);
   const oldWrites=await first.changes(),other=await realPdfScene();
   await openAnnotationReader(other);
@@ -1727,7 +1746,7 @@ test('late annotation save acknowledgment cannot cross projects and reopening re
 
 test('captured annotation reads exact historical parse and original after reparse with readonly Evidence source entry', async () => {
   const f=await realPdfScene();await openAnnotationReader(f);await pageNote();
-  await page.getByRole('combobox',{name:'批注解析块',exact:true}).selectOption(f.collected.data.content.blocks[0].id);
+  await chooseOption(choiceByLabel(page, '批注解析块', {exact: true}), f.collected.data.content.blocks[0].id);
   await page.getByRole('textbox',{name:'批注说明',exact:true}).fill('Fixed old parse note');
   await page.getByRole('button',{name:'保存批注',exact:true}).click();await page.getByTestId('reader-annotation-saved').waitFor();
   await page.getByRole('button',{name:'捕获所选块为证据',exact:true}).click();
@@ -1986,8 +2005,8 @@ test('asset text comparison and original PDF fit light800 dark1099 with one PNG 
   assert.equal(await page.getByTestId('reader-block-asset-image').count(),1);
   assert.equal(await page.evaluate(()=>window.liveWorkers),1);
   await pageNote();
-  await page.getByRole('combobox',{name:'批注解析块',exact:true}).selectOption('synthetic-formula');
-  await page.getByRole('combobox',{name:'批注类型',exact:true}).selectOption('formula');
+  await chooseOption(choiceByLabel(page, '批注解析块', {exact: true}), 'synthetic-formula');
+  await chooseOption(choiceByLabel(page, '批注类型', {exact: true}), 'formula');
   await page.getByRole('textbox',{name:'批注说明',exact:true}).fill('公式文本需要核查，保留对应原文和解析图像。');
   await page.getByRole('button',{name:'保存批注',exact:true}).click();await page.getByTestId('reader-annotation-saved').waitFor();
   const note=f.repository.documentAnnotations.list({projectId:f.project.id,documentId:f.actual.id,parseId:'synthetic-asset-parse'})[0];

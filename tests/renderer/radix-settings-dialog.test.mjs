@@ -335,7 +335,7 @@ test('short settings viewport reveals navigation, form fields, textarea and save
       await page.evaluate(theme => {window.mount();document.documentElement.dataset.theme = theme;}, theme);
       await page.getByTestId('activity-settings').click();
       await page.keyboard.press('Tab');
-      for (const id of ['settings-search', 'settings-domain-select', 'settings-section-select']) {
+      for (const id of ['settings-search', 'settings-section-models']) {
         await assertScrollableControlVisible(page.getByTestId(id));
       }
       await selectSection('app');
@@ -454,12 +454,10 @@ test('short shared confirmation reveals its complete actions and preserves cance
 });
 
 async function clickSection(section) {
-  const domain = domainBySection[section];
-  const compactDomain = page.getByTestId('settings-domain-select');
-  const compact = page.getByTestId('settings-section-select');
-  if (await compact.count()) {
-    if (await compactDomain.inputValue() !== domain) await compactDomain.selectOption(domain);
-    await compact.selectOption(section);
+  if (await page.getByTestId('settings-section-pills').count()) {
+    const tab = page.getByTestId('settings-section-' + section);
+    await assertScrollableControlVisible(tab);
+    await tab.press('Enter');
     return;
   }
   await page.getByTestId('settings-search').fill(labelBySection[section]);
@@ -470,7 +468,7 @@ async function clickSection(section) {
 }
 async function selectSection(section) {
   await page.waitForFunction(() => window.matchMedia('(max-width: 719px)').matches
-    ? document.querySelector('[data-testid="settings-section-select"]') !== null
+    ? document.querySelector('[data-testid="settings-section-pills"]') !== null
     : document.querySelector('[data-testid="settings-sections"]') !== null);
   await clickSection(section);
   await page.getByTestId('settings-section-' + section + '-body').waitFor();
@@ -605,17 +603,29 @@ test('settings search retains native editing keys and section navigation stays o
   await expect(page.getByTestId('settings-panel')).toHaveCount(1);
   await expect(page.getByTestId('settings-panel')).toHaveAttribute('id', 'settings-panel-models');
   await expect(page.getByTestId('settings-panel').locator('input, select, button').first()).toBeEnabled();
+  await search.fill('Hooks');
+  const wide = page.getByTestId('settings-sections');
+  assert.equal(await wide.locator('[role="tab"][aria-selected=true]').count(), 0, 'filtered wide results must not pretend to be selected');
+  await search.focus();
+  for (let index = 0; index <= await wide.getByRole('button').count(); index++) await page.keyboard.press('Tab');
+  await expect(wide.getByRole('tab', {name: 'Hooks', exact: true})).toBeFocused();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.getByTestId('settings-panel').getAttribute('id'), 'settings-panel-hooks');
+  await search.fill('');
+  await clickSection('models');
   await search.fill('没有该设置');
   await page.getByTestId('settings-search-empty').waitFor();
   await page.setViewportSize({width: 640, height: 850});
   const compactSearch = page.getByTestId('settings-search');
   await compactSearch.fill('Hooks');
-  const compact = page.getByTestId('settings-section-select');
-  assert.equal(await compact.inputValue(), '', 'a filtered-out section must not appear selected');
-  await compact.selectOption('hooks');
+  const compact = page.getByTestId('settings-section-pills');
+  assert.equal(await compact.locator('[aria-selected=true]').count(), 0, 'a filtered-out section must not appear selected');
+  await compactSearch.focus(); await page.keyboard.press('Tab');
+  await expect(compact.getByRole('tab', {name: 'Hooks', exact: true})).toBeFocused();
+  await page.keyboard.press('Enter');
   assert.equal(await page.getByTestId('settings-panel').getAttribute('id'), 'settings-panel-hooks');
   await compactSearch.fill('没有该设置');
-  assert.equal(await compact.isDisabled(), true);
+  assert.equal(await compact.getByRole('tab').count(), 0);
   await page.getByTestId('settings-search-empty').waitFor();
   await page.setViewportSize({width: 900, height: 850});
   await page.keyboard.press('Escape');
@@ -727,22 +737,24 @@ test('compact navigation keeps all sections, drafts and keyboard focus across wi
   await page.setViewportSize({width: 640, height: 850});
   await page.evaluate(() => window.mount());
   await page.getByTestId('activity-settings').click();
-  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'settings-section-select');
-  assert.equal(await page.getByTestId('settings-section-select').locator('option').count(), 13);
+  await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab');
+  assert.equal(await page.getByTestId('settings-section-pills').getByRole('tab').count(), 13);
   await selectSection('app');
   await page.getByTestId('settings-open-at-login').check();
-  assert.match(await page.getByTestId('settings-section-select').locator('option:checked').textContent(), /未保存/u);
+  assert.match(await page.getByTestId('settings-section-pills').locator('[aria-selected=true]').textContent(), /未保存/u);
   await selectSection('backup');
   await selectSection('app');
   assert.equal(await page.getByTestId('settings-open-at-login').isChecked(), true);
-  await page.getByTestId('settings-section-select').focus();
+  await page.getByTestId('settings-section-app').focus();
   await page.setViewportSize({width: 900, height: 850});
+  await page.getByTestId('settings-sections').waitFor({state: 'visible'});
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'settings-section-app');
   await page.keyboard.press('Home');
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'settings-section-app');
   await page.setViewportSize({width: 640, height: 850});
-  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'settings-section-select');
-  assert.equal(await page.getByTestId('settings-section-select').inputValue(), 'app');
+  await page.getByTestId('settings-section-pills').waitFor({state: 'visible'});
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'settings-section-app');
+  await expect(page.getByTestId('settings-section-app')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('settings-discard-draft').click();
   await page.getByTestId('settings-discard-confirm').click();
   await page.getByTestId('settings-discard-panel').waitFor({state: 'detached'});

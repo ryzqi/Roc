@@ -103,6 +103,7 @@ const editor = () => page.getByTestId('artifact-journal-editor'), report = () =>
 const text = (label, value) => editor().getByRole('textbox', {name: label, exact: true}).fill(value);
 const select = (label, value) => editor().getByRole('combobox', {name: label, exact: true}).selectOption(value);
 async function openReport() {
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-journal-toggle').focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-journal-hash').waitFor();
 }

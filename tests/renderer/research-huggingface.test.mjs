@@ -1,3 +1,4 @@
+import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -40,6 +41,7 @@ before(async () => {
     const client={api:{research:Object.fromEntries(${JSON.stringify(Object.keys(channels))}.map(method=>[method,input=>window.callMain(method,input)]))}};
     client.api.research.listAcquisition=async()=>({ok:true,data:{jobs:[],total:0,nextOffset:null}});
     client.api.research.onLibraryChanged=()=>()=>{};
+    client.api.research.listReadingNotes=async()=>({ok:true,data:[]});
     client.api.research.getModelsStatus=async()=>({ok:true,data:{ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}});
     const root=createRoot(document.getElementById('root'));let generation=0;
     window.unmountHarness=()=>flushSync(()=>root.unmount());
@@ -47,7 +49,7 @@ before(async () => {
     window.navigateAway=()=>requestNavigation({page:'project',projectId:'another-project'},()=>window.navigations++);
     function Harness({initial}){const [state,setState]=useState(initial);window.updateReader=state=>flushSync(()=>setState(state));
       window.requestReaderChange=next=>requestReadingChange(state.projectId,()=>flushSync(()=>setState(next)));
-      const store={client,...state,documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
+      const store={client,...state,items:[state.selected],documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
       const scope={client,projectId:state.projectId,writable:state.writable,workspacePath:'/synthetic',workspaceStatus:'ready',workspaceError:null};
       return <WorkspaceScopeProvider value={scope}><PaperReader literature={store} openInFilesView={()=>{}} onClearFocus={()=>{}}/></WorkspaceScopeProvider>;
     }
@@ -134,8 +136,8 @@ async function scene(metadataFields = {}) {
 }
 const state = (f, overrides = {}) => ({projectId: f.project.id, selected: f.item, writable: true, ...overrides});
 async function mount(f, overrides = {}) {active = f; await page.evaluate(value => window.mountReader(value), state(f, overrides)); await page.getByTestId('reader-title').waitFor();}
-async function open() {
-  if (!await page.getByTestId('reader-tools-disclosure').evaluate(node => node.parentElement.open)) await page.getByTestId('reader-tools-disclosure').click();await page.getByTestId('reader-hf-toggle').click(); await page.getByTestId('reader-hf-panel').waitFor();}
+async function open() { await openReaderResources(page, 'huggingface'); }
+
 async function capture() {
   await page.getByRole('textbox', {name: 'Hub 仓库', exact: true}).fill(identity.repo);
   await page.getByRole('textbox', {name: '提交 SHA', exact: true}).fill(identity.revision);
@@ -156,7 +158,7 @@ test('Hub capture synchronously freezes its actual reader toggle and sends one r
   f.holdReply = 'captureHuggingFace'; f.replyStarted = deferred(); f.replyHold = deferred();
   await page.evaluate(() => {
     const submit = [...document.querySelectorAll('button')].find(button => button.textContent === '查询并保存 Hub 元数据');
-    submit.click(); submit.click(); document.querySelector('[data-testid="reader-hf-toggle"]').click();
+    submit.click(); submit.click(); document.querySelector('[data-testid="reader-inspector-toggle"]').click();
   });
   await f.replyStarted.promise;
   assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'captureHuggingFace').length, 1);
@@ -194,7 +196,7 @@ test('reviewed Hub download start synchronously freezes file selection and its p
     submit.click(); submit.click();
     document.querySelector('[data-testid="reader-hf-files"] input').click();
     [...document.querySelectorAll('button')].find(button => button.textContent === '查询并保存 Hub 元数据').click();
-    document.querySelector('[data-testid="reader-hf-toggle"]').click();
+    document.querySelector('[data-testid="reader-inspector-toggle"]').click();
   });
   await f.replyStarted.promise;
   assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'startHuggingFaceDownload').length, 1);
@@ -242,7 +244,7 @@ test('Hub query and reviewed file drafts protect unload and reading changes with
   await page.getByTestId('literature-editor-discard-confirm').click();
   assert.equal(await page.evaluate(() => window.navigations), 0);
   await page.evaluate(() => window.removeEventListener('roc:before-navigate', window.otherVeto));
-  await expect(page.getByTestId('reader-hf-toggle')).toBeEnabled();
+  await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
 });
 
 test('reader lazy capture preserves immutable revision, unknown and explicit access fields and never downloads metadata', async () => {
@@ -263,11 +265,13 @@ test('explicit empty inventory, failed observations and failed reads retain dist
   const empty = await scene({siblings: []}); await mount(empty); await open(); await capture();
   await page.getByText('来源报告 0 个文件', {exact: true}).waitFor(); assert.equal(await page.getByRole('checkbox').count(), 0);
   const failed = await scene(); failed.errorStatus = 404; await mount(failed); await open(); await capture();
-  await page.getByText('元数据不可用', {exact: true}).first().waitFor(); await page.getByText('文件数量未知', {exact: true}).waitFor();
+  await page.getByTestId('reader-hf-history').locator('summary').click();
+  await page.getByTestId('reader-hf-history').getByText('元数据不可用', {exact: true}).waitFor();
+  await page.getByText('文件数量未知', {exact: true}).waitFor();
   assert.equal(failed.downloadNetwork.length, 0);
   const broken = await scene(); await mount(broken); await open(); await capture(); broken.failRead = 'getHuggingFaceObservation';
   await page.getByRole('button', {name: 'Hub 文件下一页', exact: true}).isDisabled();
-  await page.getByTestId('reader-hf-toggle').click(); await page.getByTestId('reader-hf-toggle').click(); await saved();
+  await openReaderResources(page); await open(); await saved();
   await page.getByRole('button', {name: '重试 Hub 文件读取', exact: true}).waitFor();
   assert.equal(await page.getByRole('button', {name: '批准并下载所选文件', exact: true}).isEnabled(), false);
   broken.failRead = null; await page.getByRole('button', {name: '重试 Hub 文件读取', exact: true}).click();
@@ -280,7 +284,7 @@ test('uncertain metadata reply retains the exact request and scope lock through 
   await page.getByRole('textbox', {name: '提交 SHA', exact: true}).fill(identity.revision);
   await page.getByRole('button', {name: '查询并保存 Hub 元数据', exact: true}).click();
   await page.getByRole('button', {name: '重试原 Hub 请求', exact: true}).waitFor();
-  assert.equal(await page.getByTestId('reader-hf-toggle').isEnabled(), false);
+  assert.equal(await page.getByTestId('reader-inspector-toggle').isEnabled(), false);
   await page.getByRole('button', {name: '重试原 Hub 请求', exact: true}).click(); await page.getByTestId('reader-hf-observation').waitFor();
   const entries = calls.filter(call => call.projectId === f.project.id && call.method === 'captureHuggingFace');
   assert.deepEqual(entries[0].input, entries[1].input); assert.equal(f.network.length, 1);
@@ -291,7 +295,7 @@ test('uncertain metadata reply retains the exact request and scope lock through 
   await page.getByRole('button', {name: '放弃原 Hub 请求', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
-  await expect(page.getByTestId('reader-hf-toggle')).toBeEnabled();
+  await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
 });
 
 test('paged file selection survives pages, enforces20 files and dirty review cannot be discarded by history or collapse', async () => {
@@ -301,7 +305,7 @@ test('paged file selection survives pages, enforces20 files and dirty review can
   await page.getByRole('button', {name: 'Hub 文件下一页', exact: true}).click();
   await page.getByRole('checkbox', {name: /data\/file-50.csv/}).check();
   assert.match(await page.getByTestId('reader-hf-selected').innerText(), /file-0.csv.*file-50.csv/);
-  assert.equal(await page.getByTestId('reader-hf-toggle').isEnabled(), false);
+  assert.equal(await page.getByTestId('reader-inspector-toggle').isEnabled(), false);
   await page.getByTestId('reader-hf-history').locator('summary').click();
   assert.equal(await page.getByTestId('reader-hf-history').getByRole('button', {name: /元数据已保存/}).isEnabled(), false);
   await page.getByRole('button', {name: 'Hub 文件上一页', exact: true}).click();
@@ -310,7 +314,7 @@ test('paged file selection survives pages, enforces20 files and dirty review can
   await page.getByRole('button', {name: '放弃下载审核', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
-  await expect(page.getByTestId('reader-hf-toggle')).toBeEnabled();
+  await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
 });
 
 test('reviewed keyboard start binds main actor and real verified bytes while a lost reply replays exactly without duplicate GET', async () => {
@@ -340,7 +344,7 @@ test('actual cancellation retains the first verified file, reports real terminal
   assert.equal(await page.getByTestId('reader-hf-verified-files').locator('li').count(), 1);
   await page.evaluate(value => window.updateReader(value), state(f, {writable: false}));
   assert.equal(await page.getByRole('button', {name: '批准并下载所选文件', exact: true}).isEnabled(), false);
-  await page.getByTestId('reader-hf-toggle').click(); await page.getByTestId('reader-hf-toggle').click(); await saved();
+  await openReaderResources(page); await open(); await saved();
   await page.getByTestId('reader-hf-download-history').getByRole('button', {name: /下载已取消/}).click();
   await page.getByTestId('reader-hf-download-receipt').getByText('下载已取消', {exact: true}).waitFor(); assert.equal(f.downloadNetwork.length, 2);
 });
@@ -392,13 +396,16 @@ test('650px light/dark keyboard focus and8 clip states pass inside the shared bo
     await page.screenshot({path: join(artifacts, `${theme}-650.png`)});
   }
   await writeFile(join(artifacts, 'clip-audits.json'), JSON.stringify(receipts, null, 2) + '\n');
-  await page.getByTestId('reader-resources-toggle').click(); await page.getByText('尚无资源观察', {exact: true}).waitFor();
-  const layout = await page.getByTestId('paper-reader').evaluate(reader => {
-    const hf = reader.querySelector('[data-testid="reader-hf-panel"]'), resources = reader.querySelector('[data-testid="reader-resources-panel"]');
-    const scroller = hf.parentElement; return {same: resources.parentElement === scroller, height: scroller.clientHeight,
-      reader: reader.clientHeight, overflow: getComputedStyle(scroller).overflowY};
+  const primary = page.locator('.reading-primary');
+  const before = await primary.boundingBox();
+  await openReaderResources(page); await page.getByText('尚无资源观察', {exact: true}).waitFor();
+  assert.equal(await page.getByTestId('reader-hf-panel').count(), 0);
+  const layout = await page.getByTestId('reader-resources-panel').evaluate(panel => {
+    const scroller = panel.parentElement, inspector = panel.closest('[data-testid="reader-inspector"]');
+    return {height: scroller.clientHeight, inspectorHeight: inspector.clientHeight, overflow: getComputedStyle(scroller).overflowY};
   });
-  assert.equal(layout.same, true); assert.equal(layout.overflow, 'auto'); assert.ok(layout.height <= layout.reader * .55 + 1);
+  assert.equal(layout.overflow, 'auto'); assert.ok(layout.height <= layout.inspectorHeight);
+  assert.deepEqual(await primary.boundingBox(), before);
 });
 
 test('download history keeps one retry action after a failed refresh', async () => {

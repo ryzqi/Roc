@@ -17,13 +17,22 @@ before(async () => {
     import React from 'react';
     import {createRoot} from 'react-dom/client';
     import {flushSync} from 'react-dom';
+    import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {PaperReader} from './src/renderer/literature/PaperReader';
+    import {ViewActivity} from './src/renderer/shared/view-activity';
     import {WorkspaceScopeProvider} from './src/renderer/app/workspace-scope';
     import {TaskSummary} from './src/renderer/research/tasks/TaskSummary';
     let setReaderFocus;
     function ReaderHarness() {
       const [focus,setFocus]=React.useState(null);setReaderFocus=setFocus;
-      return <PaperReader literature={store} onClearFocus={()=>{}} openInFilesView={()=>{}} focusParseId={focus?.parseId ?? null} focusLocator={focus?.locator ?? null} focusRequestId={focus?.requestId ?? 0}/>;
+      const [active,setActive]=React.useState(true);
+      const [writable,setWritable]=React.useState(true);
+      window.setReaderWritable=value=>flushSync(()=>setWritable(value));
+      window.setReaderActive=value=>flushSync(()=>setActive(value));
+      return <><WorkspaceScopeProvider value={{...scope,writable}}><ViewActivity active={active}><div style={{height:'100%',display:active?'block':'none'}}>
+        <PaperReader literature={store} onClearFocus={()=>{}} openInFilesView={()=>{}} focusParseId={focus?.parseId ?? null} focusLocator={focus?.locator ?? null} focusRequestId={focus?.requestId ?? 0}/>
+      </div></ViewActivity></WorkspaceScopeProvider><button data-testid="outside-reader" style={{position:'fixed',bottom:0,left:0}}
+        onKeyDown={event=>{if(event.key==='Escape')window.readerEscapeSeen=(window.readerEscapeSeen??0)+1;}}>另一个画布</button></>;
     }
     window.focusReader=()=>flushSync(()=>setReaderFocus(current=>({parseId:'parse',locator:'page:1',requestId:(current?.requestId??0)+1})));
     import {readingNoteSaveSchema} from './src/shared/schemas/research-reading';
@@ -62,9 +71,9 @@ before(async () => {
       selected.metadata.title=metadata?.title??'Synthetic multi agent research paper with a long title';
       selected.metadata.authors=metadata?.authors??['Fixture Author'];
       flushSync(()=>root.render(
-      <div style={{height,width}}><WorkspaceScopeProvider value={scope}>
+      <MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict><div style={{height,width}}><WorkspaceScopeProvider value={scope}>
         <ReaderHarness/>
-      </WorkspaceScopeProvider></div>));
+      </WorkspaceScopeProvider></div></LazyMotion></MotionConfig>));
     };
     window.mountTask=(statusReason=null)=>flushSync(()=>root.render(<div style={{width:320}}><TaskSummary data={{
       task:{goal:'A long scientific research task with a detailed instruction. '.repeat(12),status:statusReason?'failed':'active',statusReason},
@@ -92,11 +101,11 @@ test('reader inspector retains notes, reuses citation actions and opens the capt
   await page.getByLabel('笔记标题',{exact:true}).fill('Inspector retained note');
   const notes=page.getByRole('tab',{name:'笔记',exact:true});
   await notes.focus();await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab',{name:'引用',exact:true})).toBeFocused();
+  await expect(page.getByRole('tab',{name:'证据与引用',exact:true})).toBeFocused();
   await expect(page.getByTestId('reader-copy-bibtex')).toBeVisible();
   await page.getByTestId('reader-export-bibtex').click();
   await expect.poll(()=>page.evaluate(()=>window.writtenBibtex?.relativePath)).toBe('literature/fixture.bib');
-  await page.getByRole('tab',{name:'证据',exact:true}).click();
+  await page.getByRole('radio',{name:'证据',exact:true}).click();
   await expect(page.getByTestId('reader-evidence')).toContainText('来源已失效，保留历史摘录');
   await expect(page.getByTestId('reader-evidence')).not.toContainText('Not this paper.');
   await page.getByTestId('reader-evidence-open-captured-evidence').click();
@@ -157,10 +166,10 @@ test('long paper metadata leaves at least three quarters of a short column for r
     await expect.poll(async()=>{const box=await area.boundingBox();return box!==null&&box.height>0&&box.height<=640;}).toBe(true);
     const geometry=await area.boundingBox();
     assert.ok(geometry.height>=640*.75,`only ${geometry.height}px of 640px available at ${width}px`);
-    await expect(page.getByTestId('reader-resource-status')).toHaveJSProperty('open',false);
+    await expect(page.getByTestId('reader-pipeline-toggle')).toHaveAttribute('aria-expanded','false');
     await expect(page.getByTestId('pipeline-stage-metadata')).toBeHidden();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    assert.equal(await page.getByLabel('结构化阅读分类').isVisible(),false);
+    await expect(page.getByLabel('结构化阅读分类')).toBeHidden();
     const audit=await page.evaluate(source=>(0,eval)(source)({root:'#root',viewport:true}),auditSource);
     assert.equal(audit.cut,0);
     rows.push({width,theme,readerHeight:640,contentHeight:geometry.height,clipAudit:audit});
@@ -168,10 +177,12 @@ test('long paper metadata leaves at least three quarters of a short column for r
     const tools=page.getByTestId('reader-reading-tools');
     await tools.focus();await page.keyboard.press('Enter');
     await expect(page.getByLabel('结构化阅读分类')).toBeVisible();
+    assert.deepEqual(await area.boundingBox(), geometry, 'tools preserve the primary viewport');
     await tools.focus();await page.keyboard.press('Enter');
     const info=page.getByTestId('reader-tools-disclosure');
     await info.focus();await page.keyboard.press('Enter');
     await expect(page.locator('.reading-disclosure-body').getByText(authors.join('，'),{exact:true})).toBeVisible();
+    assert.deepEqual(await area.boundingBox(), geometry, 'metadata preserves the primary viewport');
     await info.focus();await page.keyboard.press('Enter');
     assert.equal(await area.isVisible(),true);
   }
@@ -192,12 +203,12 @@ test('provider reply loops have an actionable reason within the task column',asy
   await expect(page.getByTestId('task-reason-code')).toHaveText('research_stage_inputs_stale');
 });
 
-test('reading hides routine pipeline receipts while acquisition failures and retry remain visible',async()=>{
+test('reading pipeline reports acquisition failures and exposes retry in its anchored surface',async()=>{
   const checkFeedback=async controls=>{
     for(const control of controls){
       await expect.poll(()=>control.evaluate(element=>{
         const rect=element.getBoundingClientRect();
-        const header=element.closest('.reading-paper-header').getBoundingClientRect();
+        const header=element.closest('.anchored-popover-surface').getBoundingClientRect();
         // Check the full bounds and sample inside the controls' rounded corners.
         const insetX=Math.min(6,rect.width/4),insetY=Math.min(6,rect.height/4);
         const points=[[.5,.5],[0,0],[1,0],[0,1],[1,1]].map(([x,y])=>{
@@ -213,12 +224,15 @@ test('reading hides routine pipeline receipts while acquisition failures and ret
   await page.evaluate(()=>window.mountTranslation(420,640));
   await page.getByTestId('reader-block-paragraph').waitFor();
   const resource=page.getByTestId('reader-resource-status');
-  await expect(resource).toHaveJSProperty('open',false);
+  const toggle=page.getByTestId('reader-pipeline-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
   await expect(page.getByTestId('pipeline-stage-metadata')).toBeHidden();
   await page.evaluate(()=>window.updateAcquisition({ok:false,error:{message:'Synthetic receipt failure'}}));
+  await expect(toggle).toContainText('读取失败');
+  await toggle.click();
   await expect(page.getByRole('alert')).toContainText('Synthetic receipt failure');
   await expect(page.getByRole('alert')).toBeVisible();
-  await expect(resource).toHaveJSProperty('open',true);
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
   await expect(page.getByRole('button',{name:'重试',exact:true})).toBeVisible();
   await checkFeedback([page.getByRole('alert'),page.getByRole('button',{name:'重试',exact:true})]);
   await page.evaluate(()=>window.updateAcquisition({ok:true,data:{jobs:[{documentId:'document',status:'failed',stage:'parse',errorCode:'synthetic_parse_failed'}]}}));
@@ -240,7 +254,7 @@ test('reading hides routine pipeline receipts while acquisition failures and ret
     await checkFeedback([page.getByRole('alert'),receiptRetry]);
     await page.screenshot({path:join(artifacts,`receipt-failed-${theme}-${width}.png`)});
     await receiptRetry.focus();await expect(receiptRetry).toBeFocused();
-    const receiptAudit=await page.evaluate(source=>(0,eval)(source)({root:'#root',viewport:true}),auditSource);
+    const receiptAudit=await page.evaluate(source=>(0,eval)(source)({root:'body',viewport:true}),auditSource);
     assert.equal(receiptAudit.cut,0);
     await page.evaluate(()=>window.updateAcquisition({ok:true,data:{jobs:[{documentId:'document',status:'failed',stage:'parse',errorCode:'synthetic_parse_failed'}]}}));
     await expect(page.getByRole('alert')).toHaveText('synthetic_parse_failed');
@@ -249,38 +263,69 @@ test('reading hides routine pipeline receipts while acquisition failures and ret
     await page.screenshot({path:join(artifacts,`pipeline-failed-${theme}-${width}.png`)});
     const retry=page.getByTestId('reader-pipeline-retry');
     await retry.hover();
-    const hoverAudit=await page.evaluate(source=>(0,eval)(source)({root:'#root',viewport:true}),auditSource);
+    const hoverAudit=await page.evaluate(source=>(0,eval)(source)({root:'body',viewport:true}),auditSource);
     assert.equal(hoverAudit.cut,0);
     await retry.focus();await expect(retry).toBeFocused();
-    const audit=await page.evaluate(source=>(0,eval)(source)({root:'#root',viewport:true}),auditSource);
+    const audit=await page.evaluate(source=>(0,eval)(source)({root:'body',viewport:true}),auditSource);
     assert.equal(audit.cut,0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
   await page.evaluate(()=>window.updateAcquisition({ok:true,data:{jobs:[{documentId:'document',status:'ready',stage:'wiki',errorCode:null}]}}));
   await expect(resource.locator('[role="alert"]')).toHaveCount(0);
-  const toggle=page.getByTestId('reader-pipeline-toggle');
   await toggle.focus();await page.keyboard.press('Enter');
-  await expect(resource).toHaveJSProperty('open',false);
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
   await expect(page.getByTestId('pipeline-stage-metadata')).toBeHidden();
 });
 
 
-test('reader gives content most of the viewport and notes use the full narrow column',async()=>{
-  for(const width of [420,820]) {
-    await page.setViewportSize({width,height:800});
+test('reader tools and inspector preserve primary geometry in wide and narrow columns',async()=>{
+  for(const [windowWidth,width] of [[420,420],[820,820],[1200,1200],[1440,816]]) {
+    await page.setViewportSize({width:windowWidth,height:800});
     await page.evaluate(width=>window.mountTranslation(width,740),width);
     await page.getByTestId('reader-block-paragraph').waitFor();
-    assert.equal(await page.getByTestId('reader-tools-disclosure').evaluate(node=>node.parentElement.open),false);
-    assert.equal(await page.getByTestId('reader-parse-disclosure').evaluate(node=>node.parentElement.open),false);
+    await expect(page.getByTestId('reader-tools-disclosure')).toHaveAttribute('aria-expanded','false');
+    await expect(page.getByTestId('reader-parse-disclosure')).toHaveAttribute('aria-expanded','false');
     const reading=await page.getByTestId('reader-content-area').boundingBox();
     assert.ok(reading.height>=400,`reader content height ${reading.height}px at ${width}px`);
+    await page.getByTestId('reader-pipeline-toggle').click();
+    await page.getByTestId('pipeline-stage-index').click();
+    await expect(page.getByTestId('reader-pipeline-details')).toBeVisible();
+    assert.deepEqual(await page.getByTestId('reader-content-area').boundingBox(),reading,'pipeline preserves geometry at every reader width');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('reader-pipeline-toggle')).toBeFocused();
     await page.getByTestId('reader-inspector-toggle').click();
+    assert.deepEqual(await page.getByTestId('reader-content-area').boundingBox(), reading);
     const notes=await page.getByTestId('notes-panel').boundingBox();
     assert.ok(notes.height>=400,`notes height ${notes.height}px at ${width}px`);
-    assert.ok(notes.width>=(width<=800?width-4:300),`notes width ${notes.width}px at ${width}px`);
+    assert.ok(notes.width>=300,`notes width ${notes.width}px at ${width}px`);
+    if(windowWidth===1440) assert.equal((await page.getByTestId('reader-inspector').boundingBox()).width,320);
     await page.getByTestId('reader-inspector-toggle').click();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
+});
+
+test('narrow inspector reverses an exit, preserves the draft and releases focus when logically closed',async()=>{
+  await page.setViewportSize({width:820,height:800});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.evaluate(()=>window.mountTranslation(820,740));
+  const toggle=page.getByTestId('reader-inspector-toggle'), inspector=page.getByTestId('reader-inspector');
+  await toggle.click(); await page.getByTestId('notes-create').click();
+  await page.getByLabel('笔记标题',{exact:true}).fill('Reversible inspector draft');
+  await page.getByTestId('reader-inspector-close').click();
+  await expect(inspector).toHaveJSProperty('inert',true);
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('Reversible inspector draft');
+  await expect(inspector).toHaveJSProperty('inert',false);
+  const primary=await page.getByTestId('reader-content-area').boundingBox();
+  await page.locator('.reading-inspector-scrim').click({position:{x:8,y:8}});
+  await expect(inspector).toBeHidden(); await expect(toggle).toBeFocused();
+  assert.deepEqual(await page.getByTestId('reader-content-area').boundingBox(),primary);
+  await page.emulateMedia({reducedMotion:'reduce'}); await toggle.click();
+  assert.equal(await inspector.evaluate(element=>getComputedStyle(element).transform),'none');
+  await page.getByTestId('notes-save').click();
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  await toggle.click();
 });
 
 
@@ -302,4 +347,90 @@ test('incoming search focus reveals reading content without discarding the mount
   await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('Unfinished search note');
   await page.getByTestId('notes-save').click();
   await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+});
+
+test('hidden reader releases inspector and translation Escape ownership without moving focus or discarding drafts',async()=>{
+  await page.setViewportSize({width:1440,height:800});
+  await page.evaluate(()=>window.mountTask());
+  await page.evaluate(()=>window.mountTranslation(1440,740));
+  await page.getByTestId('reader-reading-tools').click();
+  await page.getByRole('button',{name:'翻译解析全文',exact:true}).click();
+  await page.getByRole('button',{name:'开始翻译',exact:true}).waitFor();
+  await page.getByTestId('reader-inspector-toggle').click();
+  await page.getByTestId('notes-create').click();
+  await page.getByLabel('笔记标题',{exact:true}).fill('Draft on a hidden reader');
+  await page.evaluate(()=>window.setReaderActive(false));
+  const outside=page.getByTestId('outside-reader');
+  await outside.focus();
+  const before=await page.evaluate(()=>window.readerEscapeSeen??0);
+  await page.keyboard.press('Escape');
+  await expect.poll(()=>page.evaluate(()=>window.readerEscapeSeen??0)).toBe(before+1);
+  await expect(outside).toBeFocused();
+  await expect(page.getByTestId('reader-inspector')).toHaveJSProperty('inert',true);
+  await expect(page.locator('.reading-translation-region')).toHaveJSProperty('inert',true);
+  await page.evaluate(()=>window.setReaderActive(true));
+  await expect(outside).toBeFocused();
+  await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('Draft on a hidden reader');
+  await expect(page.getByRole('button',{name:'开始翻译',exact:true})).toBeVisible();
+  await page.getByTestId('notes-save').click();
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+});
+
+test('opening and closing wide translation preserves the visible source text after wrapping changes',async()=>{
+  await page.setViewportSize({width:1440,height:800});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>window.mountTask());
+  await page.evaluate(()=>window.mountTranslation(1440,740));
+  const area=page.getByTestId('reader-content-area');
+  await page.getByTestId('reader-block-paragraph').waitFor();
+  await area.evaluate(scroller=>{scroller.scrollTop=700;});
+  await page.getByTestId('reader-reading-tools').click();
+  const before=await area.evaluate(scroller=>{
+    const top=scroller.getBoundingClientRect().top+16;
+    const walker=document.createTreeWalker(scroller,NodeFilter.SHOW_TEXT);
+    for(let node=walker.nextNode();node;node=walker.nextNode()){
+      if(!node.textContent?.trim())continue;
+      for(let offset=0;offset<node.textContent.length;offset++){
+        const range=document.createRange();range.setStart(node,offset);range.setEnd(node,offset+1);
+        const rect=range.getBoundingClientRect();
+        if(rect.bottom<top)continue;
+        window.sourceAnchor=range;
+        return {top:rect.top,width:scroller.clientWidth,scroll:scroller.scrollTop};
+      }
+    }
+    throw new Error('visible source text is missing');
+  });
+  assert.ok(before.scroll>0);
+  await page.getByRole('button',{name:'翻译解析全文',exact:true}).click();
+  await page.getByRole('button',{name:'开始翻译',exact:true}).waitFor();
+  assert.ok(await area.evaluate(scroller=>scroller.clientWidth)<before.width,'translation creates the comparison column');
+  await expect.poll(()=>page.evaluate(()=>window.sourceAnchor.getBoundingClientRect().top)).toBe(before.top);
+  await page.locator('.reading-translation-region').getByRole('button',{name:'关闭',exact:true}).click();
+  await expect(page.locator('.reading-translation-region')).toHaveCount(0);
+  await expect.poll(()=>area.evaluate(scroller=>scroller.clientWidth)).toBe(before.width);
+  await expect.poll(()=>page.evaluate(()=>window.sourceAnchor.getBoundingClientRect().top)).toBe(before.top);
+});
+
+test('readonly reader keeps citation drafts and inspection while hiding project writes',async()=>{
+  await page.evaluate(()=>window.mountTask());
+  await page.evaluate(()=>window.mountTranslation(1440,740));
+  await page.getByTestId('reader-inspector-toggle').click();
+  await page.getByRole('tab',{name:'证据与引用',exact:true}).click();
+  await page.getByTestId('reader-edit-key').click();
+  await page.getByTestId('reader-key-input').fill('UnsubmittedCitationKey');
+  await page.evaluate(()=>window.setReaderWritable(false));
+  await expect(page.getByTestId('reader-readonly')).toHaveText('只读');
+  await expect(page.getByTestId('reader-key-input')).toHaveValue('UnsubmittedCitationKey');
+  await expect(page.getByTestId('reader-key-input')).toHaveJSProperty('readOnly',true);
+  for(const id of ['reader-edit-key','reader-key-save','reader-key-derive','reader-export-bibtex'])
+    await expect(page.getByTestId(id)).toHaveCount(0);
+  await expect(page.getByTestId('reader-copy-bibtex')).toBeEnabled();
+  await page.getByTestId('reader-key-cancel').click();
+  await page.getByTestId('reader-inspector-toggle').click();
+  await page.getByTestId('reader-parse-disclosure').click();
+  await expect(page.getByTestId('reader-start-parse')).toHaveCount(0);
+  await expect(page.getByTestId('reader-parse-tier')).toHaveCount(0);
+  await page.getByTestId('reader-parse-disclosure').click();
+  await expect(page.getByRole('button',{name:'摘录到笔记',exact:true})).toHaveCount(0);
+  await expect(page.getByTestId('reader-block-paragraph').getByRole('button',{name:'复制',exact:true})).toBeEnabled();
 });

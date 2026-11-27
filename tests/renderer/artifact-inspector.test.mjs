@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {Annotation, Command, END, MemorySaver, START, StateGraph} from '@langchain/langgraph';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,6 +49,8 @@ before(async()=>{
       const [request,setRequest]=useState(null);
       const [embedded,setEmbedded]=useState(false);
       const [selected,setSelected]=useState(true);
+      const [writable,setWritable]=useState(true);
+      window.setInspectorWritable=value=>flushSync(()=>setWritable(value));
       window.setInspectorSelected=value=>flushSync(()=>setSelected(value));
       window.setEmbeddedInspector=value=>flushSync(()=>setEmbedded(value));
       window.closeInspectorDock=()=>requestArtifactInspectorChange(()=>setRequest(null));
@@ -74,7 +77,7 @@ before(async()=>{
         <ViewActivity active={selected}>
         {request===null ? null : <ArtifactInspector key={JSON.stringify(request)} client={client}
           presentation={embedded ? 'embedded' : 'drawer'}
-          selection={{kind:'stage',request,onReviewContext:context=>reviewCallback?.(context)}} writable={true}
+          selection={{kind:'stage',request,onReviewContext:context=>reviewCallback?.(context)}} writable={writable}
           readingLocations={readingLocations} reviewDrafts={reviewDrafts}
           onClose={()=>setRequest(null)} onOpenTask={taskId=>{window.tasks.push(taskId);setRequest(null);}}/>}</ViewActivity></div></main>;
     }
@@ -211,9 +214,10 @@ async function scene({long=false,managed=false,experiment=false,child=false}={})
   await page.evaluate(({link,approval})=>mount(link,approval),{link:f.link,approval:f.approval});
   return f;
 }
-async function openArtifact() {
+async function openArtifact(panel = 'relations') {
   await page.getByTestId('assistant-gate-artifact').last().focus();await page.keyboard.press('Enter');
-  await page.getByTestId('artifact-inspector-content').waitFor({state:'visible'});
+  await page.getByTestId('artifact-tab-content').waitFor({state:'visible'});
+  if(panel === 'relations') await page.getByTestId('artifact-tab-verification').click();
   await page.waitForFunction(()=>{
     const panel=document.querySelector('[data-testid="artifact-inspector-panel"]');
     return panel&&getComputedStyle(panel).transform==='none'&&getComputedStyle(panel).opacity==='1';
@@ -257,8 +261,8 @@ async function proposeRelation(f,kind='supports',condition='') {
   const claim=await openRelationClaim(f);
   await activateRendered(page.locator(`[data-reading-key="relation-proposal-summary:${claim.id}"]`));
   assert.equal(await page.getByTestId(`artifact-relation-propose-${claim.id}`).isDisabled(),true);
-  await page.getByTestId(`artifact-relation-source-${claim.id}`).selectOption('inspector-evidence');
-  await page.getByTestId(`artifact-relation-kind-${claim.id}`).selectOption(kind);
+  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`),'inspector-evidence');
+  await chooseOption(page.getByTestId(`artifact-relation-kind-${claim.id}`),kind);
   if(condition!=='')await page.getByTestId(`artifact-relation-condition-${claim.id}`).fill(condition);
   await page.waitForFunction(id=>!document.querySelector(`[data-testid="${id}"]`).disabled,`artifact-relation-propose-${claim.id}`);
   await activateRendered(page.getByTestId(`artifact-relation-propose-${claim.id}`));
@@ -266,11 +270,31 @@ async function proposeRelation(f,kind='supports',condition='') {
   return f.repository.evidence.relations.list({projectId:f.project.id,claimId:claim.id}).at(-1);
 }
 
+test('readonly inspector retains relation drafts and discard while hiding review and proposal writes',async()=>{
+  const f=await scene();await openArtifact();
+  const claim=await openRelationClaim(f);
+  await activateRendered(page.locator(`[data-reading-key="relation-proposal-summary:${claim.id}"]`));
+  await page.getByTestId(`artifact-relation-condition-${claim.id}`).fill('Retained readonly condition');
+  const before=f.db.prepare('SELECT total_changes()').pluck().get();
+  await page.evaluate(()=>window.setInspectorWritable(false));
+  assert.equal(await page.getByTestId('artifact-inspector-readonly').innerText(),'只读');
+  assert.equal(await page.getByTestId(`artifact-relation-condition-${claim.id}`).inputValue(),'Retained readonly condition');
+  assert.equal(await page.getByTestId(`artifact-relation-condition-${claim.id}`).evaluate(node=>node.readOnly),true);
+  assert.equal(await page.getByTestId(`artifact-relation-propose-${claim.id}`).count(),0);
+  assert.equal(await page.getByTestId(`artifact-relation-proposal-discard-${claim.id}`).isVisible(),true);
+  assert.equal(await page.getByTestId('artifact-inspector-refresh').count(),1);
+  assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
+  await page.evaluate(()=>window.setInspectorWritable(true));
+  await activateRendered(page.getByTestId(`artifact-relation-proposal-discard-${claim.id}`));
+  await page.getByTestId('artifact-draft-discard-confirm').click();
+  await page.getByTestId('artifact-draft-discard-panel').waitFor({state:'detached'});
+});
+
 test('keyboard source selection creates a real proposal, human confirmation refreshes versions, and the original gate needs new context',async()=>{
   const f=await scene(),before=f.db.prepare('SELECT total_changes()').pluck().get();
   await openArtifact();await page.getByTestId('artifact-relations-matrix').waitFor();
   assert.match(await page.getByTestId('artifact-relations-matrix').innerText(),/确认 0/u);
-  await page.getByTestId('artifact-relations-filter').selectOption('weak');
+  await chooseOption(page.getByTestId('artifact-relations-filter'),'weak');
   assert.equal(await page.getByTestId('artifact-relations-matrix').count(),1);
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
   const proposed=await proposeRelation(f);
@@ -288,9 +312,9 @@ test('keyboard source selection creates a real proposal, human confirmation refr
   assert.equal(f.repository.evidence.getClaim(confirmed.claimId).status,'hypothesis');
   assert.ok(reads.some(read=>read.relation==='reviewEvidenceRelation'&&JSON.stringify(read.input)===JSON.stringify(expected)));
   assert.match(await page.getByTestId('artifact-relations-matrix').innerText(),/确认 1/u);
-  await page.getByTestId('artifact-relations-filter').selectOption('weak');
+  await chooseOption(page.getByTestId('artifact-relations-filter'),'weak');
   assert.match(await page.getByTestId('artifact-relations').innerText(),/没有符合条件/u);
-  await page.getByTestId('artifact-relations-filter').selectOption('all');await openRelationClaim(f);
+  await chooseOption(page.getByTestId('artifact-relations-filter'),'all');await openRelationClaim(f);
   const after=f.db.prepare('SELECT total_changes()').pluck().get();
   await activateRendered(page.getByTestId(`artifact-relation-history-${proposed.id}`));
   await page.getByTestId(`artifact-relation-${proposed.id}`).getByText(/版本 2，已确认/u).waitFor();
@@ -311,12 +335,12 @@ test('contradictions, required qualification conditions and rejected decisions s
   const contradicts=await proposeRelation(f,'contradicts');
   await activateRendered(page.getByTestId(`artifact-relation-confirm-${contradicts.id}`));
   const claim=await recaptureRelations(f);
-  await page.getByTestId('artifact-relations-filter').selectOption('conflict');
+  await chooseOption(page.getByTestId('artifact-relations-filter'),'conflict');
   assert.match(await page.getByTestId('artifact-relations-matrix').innerText(),/确认 1/u);
-  await page.getByTestId('artifact-relations-filter').selectOption('all');await openRelationClaim(f);
+  await chooseOption(page.getByTestId('artifact-relations-filter'),'all');await openRelationClaim(f);
   await activateRendered(page.locator(`[data-reading-key="relation-proposal-summary:${claim.id}"]`));
-  await page.getByTestId(`artifact-relation-source-${claim.id}`).selectOption('inspector-evidence');
-  await page.getByTestId(`artifact-relation-kind-${claim.id}`).selectOption('qualifies');
+  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`),'inspector-evidence');
+  await chooseOption(page.getByTestId(`artifact-relation-kind-${claim.id}`),'qualifies');
   assert.equal(await page.getByTestId(`artifact-relation-propose-${claim.id}`).isDisabled(),true);
   await page.getByTestId(`artifact-relation-condition-${claim.id}`).fill('仅适用于保存的样本，单位与原文一致。');
   await activateRendered(page.getByTestId(`artifact-relation-propose-${claim.id}`));
@@ -327,9 +351,9 @@ test('contradictions, required qualification conditions and rejected decisions s
   await activateRendered(page.getByTestId(`artifact-relation-reject-${qualifies.id}`));
   await recaptureRelations(f);
   assert.equal(f.repository.evidence.relations.get(qualifies.id,f.project.id).status,'rejected');
-  await page.getByTestId('artifact-relations-filter').selectOption('pending');
+  await chooseOption(page.getByTestId('artifact-relations-filter'),'pending');
   assert.match(await page.getByTestId('artifact-relations').innerText(),/没有符合条件/u);
-  await page.getByTestId('artifact-relations-filter').selectOption('weak');
+  await chooseOption(page.getByTestId('artifact-relations-filter'),'weak');
   assert.equal(await page.getByTestId('artifact-relations-matrix').count(),1,'confirmed contradiction does not create confirmed support');
 });
 
@@ -348,7 +372,7 @@ test('source invalidation after display refuses a real decision without writes a
   assert.match(await page.getByTestId(`artifact-relation-${proposed.id}`).innerText(),/来源已失效/u);
   assert.equal(await page.getByTestId(`artifact-relation-confirm-${proposed.id}`).count(),0);
   await activateRendered(page.locator(`[data-reading-key="relation-proposal-summary:${claim.id}"]`));
-  await page.getByTestId(`artifact-relation-source-${claim.id}`).selectOption('inspector-evidence');
+  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`),'inspector-evidence');
   await page.getByText('此来源已失效，不能提议新关系。',{exact:true}).waitFor();
   assert.equal(await page.getByTestId(`artifact-relation-propose-${claim.id}`).isDisabled(),true);
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
@@ -410,10 +434,12 @@ test('assistant identity links inspect real saved content and source then return
   const f=await scene(),before=f.db.prepare('SELECT total_changes()').pluck().get();
   assert.equal(reads.length,0);
   await openArtifact();
+  await page.getByTestId('artifact-tab-content').click();
   assert.deepEqual(reads[0],{projectId:f.project.id,artifactId:f.link.artifactId,expectedVersion:f.link.expectedVersion});
   assert.match(await page.getByTestId('artifact-inspector-content').innerText(),/Actual persisted markdown/u);
   assert.match(await page.getByTestId('artifact-inspector-content').innerText(),/假设/u);
-  assert.match(await page.getByTestId('artifact-inspector-panel').innerText(),/等待人工审核/u);
+  assert.match(await page.getByTestId('artifact-inspector-panel').innerText(),/待你确认/u);
+  await page.getByTestId('artifact-tab-verification').click();
   await page.locator('details > summary').filter({hasText:'Original synthetic source'}).click();
   await page.getByText('An actual retained synthetic source excerpt.',{exact:true}).waitFor();
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
@@ -437,6 +463,7 @@ test('source invalidation changes the actual snapshot and requires explicit new-
   await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-inspector-recapture"]'));
   assert.notEqual(reads.at(-1).expectedVersion,f.link.expectedVersion);
   assert.match(await page.getByTestId('artifact-inspector-panel').innerText(),/来源引用已失效/u);
+  await page.getByTestId('artifact-tab-verification').click();
   await page.locator('details > summary').filter({hasText:'Original synthetic source'}).click();
   await page.getByText('An actual retained synthetic source excerpt.',{exact:true}).waitFor();
   assert.throws(()=>f.repository.evidence.getEvidence('inspector-evidence',f.project.id),/research_evidence_reference_superseded/u);
@@ -453,7 +480,8 @@ test('same saved version restores native source expansion reading scroll and foc
     key:document.activeElement.dataset.readingKey}));
   await page.keyboard.press('Escape');await page.getByTestId('artifact-inspector').waitFor({state:'detached'});
   await page.getByTestId('assistant-gate-artifact').last().focus();await page.keyboard.press('Enter');
-  await page.getByTestId('artifact-inspector-content').waitFor();
+  await page.getByTestId('artifact-tab-verification').waitFor();
+  if (await page.getByTestId('artifact-tab-verification').getAttribute('aria-selected') !== 'true') await page.getByTestId('artifact-tab-verification').click();
   await page.waitForFunction(({top,key})=>{
     const body=document.querySelector('[data-reading-key="refresh"]').parentElement.parentElement.parentElement;
     return Math.abs(body.scrollTop-top)<2&&document.activeElement.dataset.readingKey===key;
@@ -486,7 +514,8 @@ test('hidden embedded inspector releases readonly DOM and restores the same vers
   assert.equal(await page.getByTestId('artifact-inspector-raw-snapshot').count(),0);
   assert.equal(await page.locator('blockquote').count(),0);
   await page.evaluate(()=>window.setInspectorSelected(true));
-  await page.getByTestId('artifact-inspector-content').waitFor();
+  await page.getByTestId('artifact-tab-verification').waitFor();
+  if (await page.getByTestId('artifact-tab-verification').getAttribute('aria-selected') !== 'true') await page.getByTestId('artifact-tab-verification').click();
   await page.waitForFunction(top=>{
     const body=document.querySelector('[data-reading-key="refresh"]').parentElement.parentElement.parentElement;
     return Math.abs(body.scrollTop-top)<2;
@@ -531,6 +560,7 @@ test('source drawer supports keyboard reading and fixed chrome at light dark 110
   await scene({long:true});await openArtifact();
   await page.getByTestId('artifact-inspector-scrim').click({position:{x:4,y:4}});
   assert.equal(await page.getByTestId('artifact-inspector-panel').isVisible(),true,'artifact form backdrop keeps its context open');
+  await page.getByTestId('artifact-tab-verification').click();
   await page.locator('details > summary').filter({hasText:'Original synthetic source'}).click();
   for(const theme of ['light','dark'])for(const width of [1100,1099,800,420]){
     await page.setViewportSize({width,height:900});
@@ -661,6 +691,7 @@ async function openMigrationSource(f,{current=true}={}) {
   await expandMigrationSource(f);
 }
 async function expandMigrationSource(f) {
+  if (await page.getByTestId('artifact-tab-verification').getAttribute('aria-selected') !== 'true') await page.getByTestId('artifact-tab-verification').click();
   const summary=page.locator(`[data-reading-key="evidence-summary:${f.source.id}"]`);
   await summary.waitFor({state:'visible'});
   if(!await summary.evaluate(element=>element.parentElement.open)) await activateRendered(summary);
@@ -825,7 +856,8 @@ test('late migration reads and successful pending capture cannot affect another 
   await page.getByText('该工件尚无已保存的角色正文。',{exact:true}).waitFor();finishRead();
   assert.equal(await page.getByTestId('artifact-source-migrations').count(),0);
   await page.evaluate(request=>selectArtifact(request),{projectId:f.project.id,artifactId:f.link.artifactId,expectedVersion:null});
-  await page.getByTestId('artifact-inspector-content').waitFor();
+  await page.getByTestId('artifact-tab-verification').waitFor();
+  if (await page.getByTestId('artifact-tab-verification').getAttribute('aria-selected') !== 'true') await page.getByTestId('artifact-tab-verification').click();
   assert.equal(await page.locator(`[data-reading-key="evidence:${f.source.id}"]`).evaluate(element=>element.open),true,
     'replacing the selected artifact preserves its expanded source for the return visit');
   await expandMigrationSource(f);
@@ -938,6 +970,7 @@ function reviewedUiSource(f) {
     expectedClaimVersion:claim.version,expectedSourceDigest:proposed.sourceDigest,decision:'confirm',note:null},{kind:'user',id:'synthetic-original-ui-review'});
 }
 async function expandReplacementSource(f) {
+  if (await page.getByTestId('artifact-tab-verification').getAttribute('aria-selected') !== 'true') await page.getByTestId('artifact-tab-verification').click();
   const summary=page.locator(`[data-reading-key="evidence-summary:${f.source.id}"]`);
   await summary.waitFor({state:'visible'});
   if(!await summary.evaluate(element=>element.parentElement.open))await activateRendered(summary);
@@ -1080,7 +1113,8 @@ test('late replacement history and committed pending selection cannot change ano
   await page.getByText('该工件尚无已保存的角色正文。',{exact:true}).waitFor();finishRead();
   assert.equal(await page.getByTestId('artifact-source-replacements').count(),0);
   await page.evaluate(request=>selectArtifact(request),{projectId:f.project.id,artifactId:f.link.artifactId,expectedVersion:null});
-  await page.getByTestId('artifact-inspector-content').waitFor();await expandReplacementSource(f);
+  await page.getByTestId('artifact-tab-verification').waitFor();
+  if (await page.getByTestId('artifact-tab-verification').getAttribute('aria-selected') !== 'true') await page.getByTestId('artifact-tab-verification').click();await expandReplacementSource(f);
   const selection=await chooseReplacement(target.evidence.id);
   await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-source-replacement-save"]').disabled);
   f.deferRelation='replaceEvidenceSource';delete f.finishRelation;
@@ -1194,6 +1228,7 @@ test('a missing figure caption is saved through real IPC and still requires huma
     const panel=document.querySelector('[data-testid="artifact-inspector-panel"]');
     return panel&&getComputedStyle(panel).transform==='none'&&getComputedStyle(panel).opacity==='1';
   });
+  await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-relations').waitFor();
   await activateRendered(page.getByText('补充图注声明',{exact:true}));
   assert.equal(await page.getByTestId('artifact-caption-save').isDisabled(),true);
@@ -1202,7 +1237,7 @@ test('a missing figure caption is saved through real IPC and still requires huma
    await activateRendered(page.getByText('补充图注声明',{exact:true}));
    assert.equal(await page.getByTestId('artifact-caption-content').inputValue(),
      'A descriptive engineering fixture caption; no efficacy claim.', 'collapsing a caption must preserve authored text');
-  await page.getByTestId('artifact-caption-source').selectOption(evidence.id);
+  await chooseOption(page.getByTestId('artifact-caption-source'),evidence.id);
   await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-caption-save"]').disabled);
   await activateRendered(page.getByTestId('artifact-caption-save'));
   await page.getByTestId('artifact-inspector-recapture').waitFor();
@@ -1293,7 +1328,7 @@ test('artifact draft protection covers real navigation and native unload',async(
 
 test('artifact draft protection freezes filters that would remove the active relation editor',async()=>{
   const {claim}=await draftRelation();
-  assert.equal(await page.getByTestId('artifact-relations-filter').isDisabled(),true);
+  assert.equal(await page.getByTestId('artifact-relations-filter').getAttribute('aria-disabled'),'true');
   assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(),true);
   assert.equal(await page.getByTestId(`artifact-relation-condition-${claim.id}`).isDisabled(),false,
     'the editor owning the draft remains editable');

@@ -1,6 +1,6 @@
 import {useCallback, useLayoutEffect, useRef} from 'react';
 import type {ResearchArtifactInspectRequest} from '../../shared/schemas/research-artifact-inspector';
-import type {ArtifactReadingLocations, ProductionFileLocation} from './artifact-reading-location';
+import type {ArtifactInspectorPanel, ArtifactReadingLocations, ProductionFileLocation} from './artifact-reading-location';
 
 export function useArtifactReadingLocation(
   request: Pick<ResearchArtifactInspectRequest, 'projectId' | 'artifactId'>,
@@ -8,7 +8,8 @@ export function useArtifactReadingLocation(
   locations: ArtifactReadingLocations,
   productionOpen: boolean,
   restoreFocus = true,
-  selected = true
+  selected = true,
+  panel?: ArtifactInspectorPanel
 ) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const productionFileRef = useRef<{version: string | undefined; location: ProductionFileLocation} | null>(null);
@@ -34,6 +35,7 @@ export function useArtifactReadingLocation(
       focusKey: active instanceof HTMLElement && body.contains(active) ? active.dataset.readingKey ?? null : null,
       textScrollTop: body.querySelector('[data-testid="artifact-production-text"]')?.scrollTop ?? 0,
       productionOpen: current.productionOpen,
+      panel,
       productionFile: current.productionOpen && productionFileRef.current?.version === current.version ?
         productionFileRef.current.location : null
     });

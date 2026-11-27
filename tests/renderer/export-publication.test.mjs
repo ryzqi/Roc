@@ -125,6 +125,7 @@ const editor=()=>page.getByTestId('artifact-export-editor'),review=()=>page.getB
 const text=(label,value)=>(label==='发布日期'?editor().getByLabel(label,{exact:true}):editor().getByRole('textbox',{name:label,exact:true})).fill(value);
 const select=(label,value)=>editor().getByRole('combobox',{name:label,exact:true}).selectOption(value);
 async function open() {
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-export-toggle').focus(); await page.keyboard.press('Enter');
   await review().waitFor(); await page.getByTestId('artifact-export-inputs-load').waitFor();
 }
@@ -268,6 +269,7 @@ test('draft inactive archived and client-readonly scenes cannot prepare or cance
     const f=await scene({stage:state==='inactive'?'writing':'export'});
     if(state==='archived'){f.db.prepare("UPDATE research_projects SET status='archived' WHERE id=?").run(f.project.id);await page.evaluate(request=>mount(request),f.request);}
     if(state==='readonly')await page.evaluate(()=>setWritable(false));
+    await page.getByTestId('artifact-tab-delivery').click();
     await page.getByTestId('artifact-export-toggle').click(); await review().waitFor();
     assert.equal(await page.getByTestId('artifact-export-inputs-load').count(),0,state);
     await page.getByTestId('artifact-export-history-load').click(); await review().getByText('此稿件没有已保存导出。',{exact:true}).waitFor();

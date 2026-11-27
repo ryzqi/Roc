@@ -4,6 +4,7 @@ import {useWorkspaceScope} from '../app/workspace-scope';
 import {useAsyncResource} from '../app/use-async-resource';
 import {runIpcAction} from '../app/loaded-state';
 import {useVisiblePolling} from '../shared/view-activity';
+import {ToolPopover} from '../shared/ToolPopover';
 import {PipelineProgress} from './PipelineProgress';
 import {acquisitionPipelineStage, literaturePipeline, type PipelineStage} from './pipeline-state';
 import {canRetryAcquisition, changeLiteratureProcessing} from './literature-processing';
@@ -16,10 +17,11 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
   itemId: string; document: ResearchDocument | null;
   onMetadata: () => void; onPdf: () => void; onParse: () => void;
   onKnowledge: (target: 'index' | 'wiki') => void;
-  presentation?: 'disclosure' | 'inspector';
+  presentation?: 'disclosure' | 'inspector' | 'popover';
 }): React.JSX.Element {
   const scope = useWorkspaceScope();
   const [selected, setSelected] = useState<PipelineStage['id'] | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   // Document hydration must preserve the disclosure and keyboard focus. Only mutation
   // receipts change identity; a late retry cannot publish after switching away and back.
   const retryKey = JSON.stringify([scope.projectId, itemId, document?.id ?? null]);
@@ -97,25 +99,30 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
       {receipt.error === null ? '正在核验处理阶段…' : '处理阶段暂不可核验'}
     </p> : <PipelineProgress stages={stages} selected={selected} onSelect={stage => {
       setSelected(stage);
+      if (stage === 'metadata' || ((stage === 'pdf' || stage === 'parse') && document !== null)) setPopoverOpen(false);
       if (stage === 'metadata') onMetadata();
       if (stage === 'pdf' && document !== null) onPdf();
       if (stage === 'parse' && document !== null) onParse();
     }}/>}
-    <div className={presentation === 'inspector' ? 'reading-pipeline-stage-slot' : undefined}>
+    <div className={presentation !== 'disclosure' ? 'reading-pipeline-stage-slot' : undefined}>
     {current === undefined ? null : <div data-testid="reader-pipeline-details" className="flex flex-wrap items-center gap-2 text-[length:var(--font-meta-size)]" aria-label={`${current.label}详情`}>
       <span className="text-muted">{current.label}：{current.state}</span>
       {selected !== 'pdf' || document !== null ? null : <button type="button" className={buttonClass} disabled={!scope.writable || pending}
         onClick={onPdf}>添加 PDF</button>}
       {selected !== 'parse' || document?.error == null ? null : <span className="break-words text-[var(--st-bad)]">{document.error}</span>}
       {selected !== 'index' && selected !== 'wiki' ? null : <button type="button" className={buttonClass} disabled={scope.projectId === null}
-        onClick={() => onKnowledge(selected)}>{selected === 'index' ? '查看索引任务' : '查看知识页'}</button>}
+        onClick={() => {setPopoverOpen(false); onKnowledge(selected);}}>{selected === 'index' ? '查看索引任务' : '查看知识页'}</button>}
     </div>}
     </div>
     </>;
-  return presentation === 'inspector' ? <section data-testid="reader-resource-status" className="reading-pipeline-inspector" aria-label="文献处理阶段">
+  const inspector = <section data-testid="reader-resource-status" className="reading-pipeline-inspector" aria-label="文献处理阶段">
     <h3>处理阶段</h3>
     <div className="reading-disclosure-body">{body}</div>
-  </section> : <details ref={disclosure} data-testid="reader-resource-status" className="reading-disclosure reading-pipeline-details">
+  </section>;
+  if (presentation === 'popover') return <ToolPopover open={popoverOpen} onOpenChange={setPopoverOpen}
+    label={`处理阶段${error !== null ? '（重试失败）' : receipt.error !== null ? '（读取失败）' : failedStage ? `（${failedStage.label}${failedStage.state}）` : ''}`}
+    triggerTestId="reader-pipeline-toggle" testId="reader-pipeline-popover">{inspector}</ToolPopover>;
+  return presentation === 'inspector' ? inspector : <details ref={disclosure} data-testid="reader-resource-status" className="reading-disclosure reading-pipeline-details">
     <summary data-testid="reader-pipeline-toggle">处理阶段{receipt.error !== null ? <span>读取失败</span> :
       failedStage ? <span>{failedStage.label}{failedStage.state}</span> : null}</summary>
     <div className="reading-disclosure-body">{body}</div>

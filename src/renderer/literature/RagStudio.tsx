@@ -4,7 +4,7 @@ import { useViewSelected, useVisiblePolling } from '../shared/view-activity';
 import {KnowledgeJobs} from './KnowledgeJobs';
 import {ReadingViewBoundary} from './ReadingViewBoundary';
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Bookmark, Check, ChevronDown, ClipboardCopy, DatabaseZap, ExternalLink, FlaskConical, Loader2, Play, RefreshCw, Search, Settings2, Square } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bookmark, DatabaseZap, ExternalLink, FlaskConical, Loader2, Play, RefreshCw, Search, Settings2, Square } from 'lucide-react';
 import type { ResearchIndexedFile, ResearchIndexJob, ResearchIndexStatus, ResearchKnowledgeSearchHit } from '../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
 import { useWorkspaceScope } from '../app/workspace-scope';
@@ -21,6 +21,10 @@ import type { LiteratureStore } from './use-literature-store';
 import {RagEvidenceSidebar} from './RagEvidenceSidebar';
 import {useRagSearch} from './use-rag-search';
 import './rag-studio.css';
+import {ToolPopover} from '../shared/ToolPopover';
+import {SegmentedControl} from '../shared/SegmentedControl';
+import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
+import {AnimatedCount} from '../shared/AnimatedCount';
 
 const ScientificMarkdown = retryableLazy(() => import('./ScientificMarkdown'));
 
@@ -235,7 +239,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   const revision = status?.settings.revision ?? null;
 
   const runControl = async (intent: IndexIntent): Promise<void> => {
-    if (controlInFlight.current || projectId === null || revision === null) {
+    if (!scope.writable || controlInFlight.current || projectId === null || revision === null) {
       return;
     }
     controlInFlight.current = true;
@@ -331,6 +335,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   };
 
   const captureHit = (hit: ResearchKnowledgeSearchHit): void => {
+    if (!scope.writable) return;
     setNote(null);
     void literature.captureChunkEvidence(hit.chunkId).then((ok) => {
       if (ok) {
@@ -340,6 +345,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   };
 
   const saveHitAsNote = (hit: ResearchKnowledgeSearchHit): void => {
+    if (!scope.writable) return;
     setNote(null);
     void literature
       .saveKnowledgeNote({
@@ -380,6 +386,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
             <ArrowLeft size={16} aria-hidden="true" />
           </button> : <Search size={18} aria-hidden="true" className="text-muted" />}
           <h2>{indexOpen ? '管理索引' : '问我的资料'}</h2>
+          {!scope.writable ? <span className="text-muted" data-testid="rag-readonly">只读</span> : null}
         </div>
         {indexOpen ? null : <button type="button" className="rag-button" onClick={() => setIndexOpen(true)} data-testid="rag-index-toggle">
           <DatabaseZap size={14} aria-hidden="true" />
@@ -401,7 +408,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
               </span>}
             </div>
         <div className="ml-auto flex items-center gap-1">
-          <ActionButton
+          {scope.writable ? <ActionButton
             variant="unstyled"
             aria-label="增量扫描"
             loading={controlIntent?.action === 'scan'}
@@ -413,8 +420,8 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           >
             <RefreshCw size={12} aria-hidden="true" />
             增量扫描
-          </ActionButton>
-          <ActionButton
+          </ActionButton> : null}
+          {scope.writable ? <ActionButton
             variant="unstyled"
             aria-label="重建"
             loading={controlIntent?.action === 'rebuild'}
@@ -426,8 +433,8 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           >
             <Play size={12} aria-hidden="true" />
             重建
-          </ActionButton>
-          <ActionButton
+          </ActionButton> : null}
+          {scope.writable ? <ActionButton
             variant="unstyled"
             aria-label={status?.phase === 'paused' ? '继续' : '暂停'}
             loading={controlIntent?.action === 'pause' || controlIntent?.action === 'resume'}
@@ -439,7 +446,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           >
             <Square size={12} aria-hidden="true" />
             {status?.phase === 'paused' ? '继续' : '暂停'}
-          </ActionButton>
+          </ActionButton> : null}
         </div>
           </section>
           {statusResource.status === 'error' ? <ErrorBar error={{level: 'page', message: statusResource.error ?? '读取索引状态失败', retry: reloadStatus}} /> : null}
@@ -517,7 +524,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                       <p className="tabular-nums">索引代次 {job.generation}</p>
                     </details>
                   </div>
-                  <ActionButton
+                  {scope.writable ? <ActionButton
                     variant="unstyled"
                     aria-label="重试"
                     loading={controlIntent?.action === 'retry' && controlIntent.fileId === job.fileId}
@@ -528,7 +535,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                     className="rag-button rag-open-source"
                   >
                     重试
-                  </ActionButton>
+                  </ActionButton> : null}
                 </li>
               ))}
             </ul>
@@ -569,14 +576,13 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
             </dl>
           )}
           {status === null ? null : (
-            <details className="rag-result-details mt-2" data-testid="rag-index-diagnostics">
-              <summary>索引诊断</summary>
+            <ToolPopover label="查看诊断信息" triggerTestId="rag-index-diagnostics" testId="rag-index-diagnostics-popover">
               <dl className="rag-settings-grid py-1">
                 <dt className="text-subtle">阶段</dt><dd className="font-mono text-ink">{status.phase}</dd>
                 <dt className="text-subtle">设置修订</dt><dd className="tabular-nums text-ink">{status.settings.revision}</dd>
                 <dt className="text-subtle">索引代次</dt><dd className="tabular-nums text-ink">{status.generation}</dd>
               </dl>
-            </details>
+            </ToolPopover>
           )}
           {status === null ? null : status.error === null ? null : (
             <p role="alert" className="mt-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
@@ -617,15 +623,11 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                 className="text-muted" testId="rag-ask-status">
                 {asking || literature.assistant.pending ? searching ? '正在检索证据…' : '正在移交助手…' : '答案在助手中生成'}
               </ActionStatus>
-              <details className="rag-options" data-testid="rag-search-options">
-                <summary><Settings2 size={13} aria-hidden="true" />检索选项<ChevronDown size={12} aria-hidden="true" /></summary>
-                <fieldset disabled={searching || asking}>
-                  <legend>排序方式</legend>
-                  <label><input type="radio" name="rag-ranking" value="semantic" checked={rerank === 'semantic'} onChange={() => setRerank('semantic')} />语义精排</label>
-                  <label><input type="radio" name="rag-ranking" value="none" checked={rerank === 'none'} onChange={() => setRerank('none')} />关键词与语义融合</label>
-                </fieldset>
-                <p>检索范围：项目文献、笔记与工作区文件</p>
-              </details>
+              <ToolPopover label="检索选项" triggerTestId="rag-search-options" testId="rag-search-options-popover">
+                <SegmentedControl ariaLabel="排序方式" value={rerank} disabled={searching || asking} onChange={setRerank}
+                  options={[{value: 'semantic', label: '语义精排'}, {value: 'none', label: '关键词与语义融合'}]}/>
+                <p className="mt-2 text-muted">检索范围：项目文献、笔记与工作区文件</p>
+              </ToolPopover>
             </div>
             <ActionStatus className="rag-availability text-muted" testId="rag-availability"
               state={statusResource.error ? 'error' : status === null || busy ? 'pending' : 'idle'}>
@@ -653,15 +655,14 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                 title={searching ? '正在查找相关内容…' : '输入问题，查找项目资料'} testId="rag-search-empty" />
             ) : <>
               <div className="rag-results-heading">
-                <ActionStatus state="success" className="min-w-0 break-words"><strong>{result.displayHits.length} 条结果</strong><span className="ml-2 text-muted">“{result.query}”</span></ActionStatus>
-                <details className="rag-result-details" data-testid="rag-result-details" data-reading-detail="result">
-                  <summary>检索详情</summary>
+                <ActionStatus state="success" className="min-w-0 break-words"><strong><AnimatedCount value={result.displayHits.length}/> 条结果</strong><span className="ml-2 text-muted">“{result.query}”</span></ActionStatus>
+                <ToolPopover label="检索详情" triggerTestId="rag-result-details" testId="rag-result-details-popover">
                   <div className="text-muted" data-testid="rag-search-meta">
                     <p>科研检索 {result.rounds.length} 轮，原文命中 {result.hits.length} 条，其他资料 {result.legacy?.hits.length ?? 0} 条</p>
                     <p>来源版本已核对；科学支持关系仍需核验。</p>
                     <p>用时 {Math.round(result.elapsedMs)} ms</p>
                   </div>
-                </details>
+                </ToolPopover>
               </div>
               {result.displayHits.length === 0 ? <EmptyState compact icon={Search} title="没有找到相关内容" description="修改关键词，或在管理索引中检查资料。"
                 action={{label: '修改查询', onClick: () => queryRef.current?.focus()}} testId="rag-no-hits" /> : (
@@ -688,13 +689,13 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                         </button> : <span className="rag-source-unavailable">此来源暂无可定位原文</span>}
                         <ActionButton variant="unstyled" onClick={() => {hitCopy.copy(hit.content); setCopiedChunkId(hit.chunkId);}}
                           data-testid={`rag-hit-copy-${hit.chunkId}`} className="rag-button">
-                          {hitCopy.copied && copiedChunkId === hit.chunkId ? <Check size={13} aria-hidden="true" /> : <ClipboardCopy size={13} aria-hidden="true" />}
+                          <CopyFeedbackIcon copied={hitCopy.copied && copiedChunkId === hit.chunkId} size={13}/>
                           {hitCopy.copied && copiedChunkId === hit.chunkId ? '已复制' : '复制'}
                         </ActionButton>
-                        <ActionButton variant="unstyled" disabled={literature.action.pending || !scope.writable || hit.sourceType === 'scientific'} title={hit.sourceType === 'scientific' ? '请从阅读器核验原文后存为证据' : undefined} onClick={() => captureHit(hit)}
-                          data-testid={`rag-hit-capture-${hit.chunkId}`} className="rag-button"><FlaskConical size={13} aria-hidden="true" />存为证据</ActionButton>
-                        <ActionButton variant="unstyled" disabled={literature.action.pending || !scope.writable} onClick={() => saveHitAsNote(hit)}
-                          data-testid={`rag-hit-save-${hit.chunkId}`} className="rag-button"><Bookmark size={13} aria-hidden="true" />写入知识库</ActionButton>
+                        {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending || !scope.writable || hit.sourceType === 'scientific'} title={hit.sourceType === 'scientific' ? '请从阅读器核验原文后存为证据' : undefined} onClick={() => captureHit(hit)}
+                          data-testid={`rag-hit-capture-${hit.chunkId}`} className="rag-button"><FlaskConical size={13} aria-hidden="true" />存为证据</ActionButton> : null}
+                        {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending || !scope.writable} onClick={() => saveHitAsNote(hit)}
+                          data-testid={`rag-hit-save-${hit.chunkId}`} className="rag-button"><Bookmark size={13} aria-hidden="true" />写入知识库</ActionButton> : null}
                       </footer>
                       <details className="rag-hit-ranking" data-reading-detail={`ranking:${hit.chunkId}`}><summary>匹配依据</summary>
                         <span>融合分数 {hit.rrfScore.toFixed(4)}</span>

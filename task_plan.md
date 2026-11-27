@@ -4,10 +4,10 @@
 Implement the staged UI and motion refactor described in `roc_ui_motion_refactor_plan.md`, preserving the existing Electron shell and committing each completed wave.
 
 ## Next Step
-Integrate Wave 2 core surfaces, preserve Wave 1 geometry fixes, verify and commit.
+Integrate the prepared Wave 3 main patch and its readonly/undo follow-ups; resolve test overlaps while preserving Wave 2 navigation. Run integrated regressions and commit Wave 3.
 
 ## Current Phase
-Wave 2
+Wave 3
 
 ## Phases
 
@@ -19,16 +19,16 @@ Wave 2
 - **Status:** complete
 
 ### Phase 2: Wave 2 — Core workspace surfaces
-- [ ] Refactor reader inspector and artifact inspector
-- [ ] Migrate settings and literature high-frequency controls
-- [ ] Run focused renderer regressions
-- **Status:** in_progress
+- [x] Refactor reader inspector and artifact inspector
+- [x] Migrate settings and literature high-frequency controls
+- [x] Run focused renderer regressions
+- **Status:** complete
 
 ### Phase 3: Wave 3 — Risk and vocabulary cleanup
 - [ ] Add undo/confirm protection to destructive actions
 - [ ] Remove internal identifiers from primary UI
 - [ ] Migrate remaining select controls and loading affordances
-- **Status:** pending
+- **Status:** in_progress
 
 ### Phase 4: Wave 4 — Motion coverage and streaming performance
 - [ ] Extend selection/copy/count motion primitives

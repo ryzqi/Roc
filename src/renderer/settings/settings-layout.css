@@ -39,3 +39,8 @@
   .settings-content, .settings-form-scroll { flex: none; }
   .settings-form-scroll { overflow: visible; }
 }
+
+.settings-navigation-pills { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--space-2); mask-image: linear-gradient(to right, transparent, black 8px, black calc(100% - 8px), transparent); }
+.settings-navigation-pills button { flex: 0 0 auto; min-height: var(--control-height); padding: var(--space-1) var(--space-3); border-radius: var(--r-control); white-space: nowrap; }
+.settings-navigation-pills button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.settings-navigation-pills button:disabled { opacity: .4; }

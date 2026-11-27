@@ -103,6 +103,7 @@ async function makeFeedback() {
   zip.end(); return done;
 }
 async function openExternal() {
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-collaboration-toggle').click();
   await page.getByTestId('artifact-collaboration-external').click();
   await page.getByTestId('artifact-external-experiments').waitFor();
@@ -113,6 +114,7 @@ test('Word originals merge explicitly and a waiting external experiment survives
   await writeFile(join(f.root, 'review.docx'), await makeFeedback());
   await launch();
   assert.deepEqual(calls.map(call => call.method), ['inspectArtifact']);
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-collaboration-toggle').focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-collaboration-feedback').click();
   const feedback = page.getByTestId('artifact-feedback');
@@ -127,6 +129,7 @@ test('Word originals merge explicitly and a waiting external experiment survives
   assert.deepEqual(f.repository.evidence.listClaims({projectId, artifactId: f.artifact.id}).map(claim => claim.content), f.claims.map(claim => claim.content));
   const response = f.repository.responseMatrix.inspect({projectId, artifactId: f.artifact.id, expectedHash: null});
   assert.equal(response.report.externalComments.length, 1); assert.equal(response.report.externalComments[0].comment, 'Report the sample size.');
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-response-toggle').focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-response-hash').waitFor();
   await page.getByTestId('artifact-response-edit').click();
@@ -136,7 +139,8 @@ test('Word originals merge explicitly and a waiting external experiment survives
   await expect(original.getByRole('textbox', {name: '原始审稿意见', exact: true})).toHaveValue('Report the sample size.');
   await expect(original.getByRole('textbox', {name: '原始审稿意见', exact: true})).toHaveAttribute('readonly', '');
   await expect(original.getByRole('combobox', {name: '人工处理状态', exact: true})).toHaveValue('open');
-  await page.getByTestId('artifact-response-toggle').click();
+  await page.getByTestId('artifact-tab-delivery').click();
+  await page.getByTestId('artifact-collaboration-toggle').click();
   await page.getByTestId('artifact-collaboration-external').click();
   const external = page.getByTestId('artifact-external-experiments');
   await external.getByRole('button', {name: '新建外部实验合同', exact: true}).click();

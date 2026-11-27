@@ -1,3 +1,4 @@
+import {DisclosurePanel} from '../shared/DisclosurePanel';
 import {useState} from 'react';
 import type {MonitorAlert, MonitorCheck, MonitorQuery, MonitorSource} from '../../shared/schemas/research-monitors';
 import type {RocClient} from '../shared/roc-client';
@@ -35,15 +36,16 @@ export function MonitorQueryView({query}: {query: MonitorQuery}): React.JSX.Elem
 function MonitorRawSource({source}: {source: MonitorSource}): React.JSX.Element {
   const selected = useViewSelected();
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}><summary className="cursor-pointer text-muted">请求回执与来源快照</summary>
+  return <DisclosurePanel open={open} onOpenChange={setOpen} summary="请求回执与来源快照">
     {open && selected ? <pre className="max-w-full whitespace-pre-wrap break-all py-2 text-[length:var(--font-meta-size)]">{JSON.stringify(source, null, 2)}</pre> : null}
-  </details>;
+  </DisclosurePanel>;
+
 }
 export function MonitorCheckView({check}: {check: MonitorCheck}): React.JSX.Element {
   const selected = useViewSelected();
   const [open, setOpen] = useState(false);
-  return <details className="py-2" data-testid="literature-monitor-check" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer break-words">{monitorStatus[check.status]} / 新增提醒 {check.alertCount} / {check.startedAt}</summary>
+  return <DisclosurePanel open={open} onOpenChange={setOpen} className="py-2" testId="literature-monitor-check"
+    summary={<span>{monitorStatus[check.status]} / 新增提醒 {check.alertCount} / {check.startedAt}</span>}>
     {open ? <><dl className="break-all space-y-1 py-2"><dt>检查 ID</dt><dd>{check.id}</dd><dt>触发</dt><dd>{check.trigger === 'manual' ? '手动' : '计划'}</dd>
       <dt>查询版本</dt><dd>{check.queryVersion}</dd>
       <dt>结束时间</dt><dd>{check.finishedAt ?? '尚未结束'}</dd><dt>新增提醒</dt><dd>{check.alertCount}</dd>
@@ -64,7 +66,7 @@ export function MonitorCheckView({check}: {check: MonitorCheck}): React.JSX.Elem
       </div>) : null}
       <MonitorRawSource source={source}/>
     </details>)}</> : null}
-  </details>;
+  </DisclosurePanel>;
 }
 export default function MonitorHistory({client, projectId, monitorId, queryVersion, refresh, locked, writable, onAcknowledge}: {
   client: RocClient; projectId: string; monitorId: string; queryVersion: number; refresh: number;
@@ -100,8 +102,8 @@ export default function MonitorHistory({client, projectId, monitorId, queryVersi
             <dt>原始字段</dt><dd>{value.field}</dd><dt>来源类型</dt><dd>{value.providerType ?? '未报告'}</dd>
             <dt>目标 DOI</dt><dd>{value.subjectDoi ?? '未报告'}</dd><dt>通知 DOI</dt><dd>{value.noticeDoi ?? '未报告'}</dd>
             <dt>检查 ID</dt><dd>{value.checkId}</dd><dt>来源哈希</dt><dd>{value.sourceHash}</dd></dl></details>
-          {value.acknowledgement === null ? <button type="button" className={monitorButton} disabled={!writable || locked}
-            onClick={() => onAcknowledge(value)}>标为已读</button> : <p>已读 / {value.acknowledgement.at}</p>}
+          {value.acknowledgement === null ? writable ? <button type="button" className={monitorButton} disabled={locked}
+            onClick={() => {if (writable && !locked) onAcknowledge(value);}}>标为已读</button> : null : <p>已读 / {value.acknowledgement.at}</p>}
         </li>)}</ul>}
         <MonitorPager label="提醒历史" offset={alertOffset} nextOffset={alerts.data.nextOffset} setOffset={setAlertOffset} disabled={locked || alerts.status === 'loading'}/></>}
       <p className="py-1 text-muted">已读仅记录阅读状态；提醒不修改已批准结论。</p>

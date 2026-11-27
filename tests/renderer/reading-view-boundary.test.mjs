@@ -59,10 +59,10 @@ async function suspend(){
   await expect(page.getByTestId('heavy-content')).toHaveCount(0);
 }
 const position=()=>page.locator('.reading-scroll').evaluate(node=>node.scrollTop);
-const settledDisclosure=open=>page.waitForFunction(open=>{
-  const node=document.querySelector('details');
-  return node?.open===open&&getComputedStyle(node,'::details-content').opacity===(open?'1':'0');
-},open);
+const settledDisclosure=async open=>{
+  await expect(page.locator('details')).toHaveJSProperty('open',open);
+  await page.locator('details p').waitFor({state:open?'visible':'hidden'});
+};
 
 test('late readonly content restores the pre-hide scroll and details without focusing the resumed view',async()=>{
   await suspend();await page.getByTestId('other').focus();
@@ -80,11 +80,9 @@ test('late readonly content restores the pre-hide scroll and details without foc
   await expect(page.getByTestId('other')).toBeFocused();
   await expect.poll(()=>page.evaluate(()=>readingObservers)).toBe(0);
 });
-test('restored disclosures retain native animated toggles and subsequent reader scrolling',async()=>{
+test('restored disclosures retain native toggles and subsequent reader scrolling',async()=>{
   await suspend();await page.evaluate(()=>updateReading({active:true,ready:true}));
   await settledDisclosure(true);await expect.poll(position).toBe(280);
-  const duration=await page.locator('details').evaluate(node=>getComputedStyle(node,'::details-content').transitionDuration);
-  assert.ok(duration.split(',').some(value=>Number.parseFloat(value)>0));
   await page.evaluate(()=>document.querySelector('.reading-scroll').scrollTop=0);
   await page.locator('summary').click();await settledDisclosure(false);
   await page.locator('summary').click();await settledDisclosure(true);

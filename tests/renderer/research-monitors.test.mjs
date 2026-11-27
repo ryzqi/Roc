@@ -296,8 +296,8 @@ test('existing hub loads monitor reads only on first visit and creates real sear
   await page.getByRole('button', {name: '标为已读', exact: true}).click();
   await page.getByTestId('literature-monitor-alert').getByText(/^已读/).waitFor();
   const checkView = page.getByTestId('literature-monitor-check').first();
-  assert.doesNotMatch(await checkView.locator('summary').first().innerText(),/查询版本/);
-  await checkView.locator('summary').first().click();
+  assert.doesNotMatch(await checkView.locator(':scope > button').innerText(),/查询版本/);
+  await checkView.locator(':scope > button').click();
   await checkView.getByTestId('literature-monitor-source').locator('summary').first().click();
   await expect(checkView).toContainText('来源报告结束');
   await checkView.getByText('请求回执与来源快照',{exact:true}).click();
@@ -332,7 +332,8 @@ test('DOI target selection binds project item revision and first retraction/corr
   await page.getByRole('button', {name: '保存查询版本', exact: true}).click();
   await expect(page.getByRole('textbox', {name: '监控名称', exact: true})).toHaveValue('Safety');
   const diagnostics = page.getByTestId('literature-monitor-diagnostics');
-  await diagnostics.locator('summary').focus(); await page.keyboard.press('Enter');
+  await expect(diagnostics.locator('dd').first()).toHaveText('2');
+  await diagnostics.locator('summary').focus(); await expect(diagnostics.locator('summary')).toBeFocused(); await page.keyboard.press('Enter');
   await expect(diagnostics.getByText('2', {exact: true}).first()).toBeVisible();
 });
 
@@ -453,13 +454,20 @@ test('partial provider errors retain real unknown observations and old safety al
   const monitor = f.save('Safety monitor', null, {kind: 'updates', itemId: target.id, itemRevision: target.revision, doi: target.metadata.doi});
   await f.check(monitor); f.errorHost = 'api.openalex.org'; f.noNotice = true; f.tick(); await f.check(monitor);
   await mount(f); await open(); await select('Safety monitor');
-  const latest = page.getByTestId('literature-monitor-check').first(); await latest.locator('summary').first().click();
+  const latest = page.getByTestId('literature-monitor-check').first(); await latest.locator(':scope > button').click();
   await expect(latest).toContainText('部分完成'); await latest.getByTestId('literature-monitor-source').first().locator('summary').first().click();
   await expect(latest).toContainText('literature_provider_http_429');
   assert.equal(await page.getByTestId('literature-monitor-alert').count(), 2);
   assert.equal(await page.getByText('正常', {exact: true}).count(), 0);
   await page.evaluate(value => window.updateHub(value), state(f, {writable: false}));
-  await expect(page.getByRole('button', {name: '标为已读', exact: true}).first()).toBeDisabled();
+  await expect(page.getByRole('button', {name: '标为已读', exact: true})).toHaveCount(0);
+  await expect(page.getByTestId('literature-monitor-alert')).toHaveCount(2);
+  await expect(latest).toContainText('部分完成');
+  for(const label of ['查询版本','检查历史','提醒历史']){
+    await expect(page.getByRole('button', {name: `${label}上一页`, exact: true, includeHidden:true})).toHaveCount(1);
+    await expect(page.getByRole('button', {name: `${label}下一页`, exact: true, includeHidden:true})).toHaveCount(1);
+  }
+  assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'acknowledgeMonitorAlert').length,0);
 });
 
 test('wide and narrow light/dark monitor layouts preserve drafts, keyboard and disclosure without clipped shadows', async () => {
@@ -479,7 +487,7 @@ test('wide and narrow light/dark monitor layouts preserve drafts, keyboard and d
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     for (const phase of ['default', 'hover', 'disclosure', 'settled']) {
       if (phase === 'hover') await page.getByRole('button', {name: '立即检查', exact: true}).hover();
-      if (phase === 'disclosure') await page.getByTestId('literature-monitor-check').first().locator('summary').first().click();
+      if (phase === 'disclosure') await page.getByTestId('literature-monitor-check').first().locator(':scope > button').click();
       if (phase === 'settled') await page.getByRole('button', {name: '刷新检查与提醒', exact: true}).click();
       await page.locator('.monitor-detail').evaluate(element => element.scrollTop = 0);
       const receipt = await page.evaluate(source => (0, eval)(`(${source})`)({root: '[data-testid="literature-hub"]', viewport: true}), audit);

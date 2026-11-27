@@ -21,21 +21,23 @@ before(async () => {
   await mkdir(artifacts, {recursive: true});
   await buildViteRenderer({directory, script: `
     import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
+    import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {PaperReader} from ${JSON.stringify(join(process.cwd(), 'src/renderer/literature/PaperReader'))};
     import {WorkspaceScopeProvider} from ${JSON.stringify(join(process.cwd(), 'src/renderer/app/workspace-scope'))};
     const methods=${JSON.stringify(Object.keys(channels))};
     const client={api:{research:Object.fromEntries(methods.map(method=>[method,input=>window.readHost(method,input)]))}};
     client.api.research.listAcquisition=async()=>({ok:true,data:{jobs:[],total:0,nextOffset:null}});
     client.api.research.onLibraryChanged=()=>()=>{};
+    client.api.research.listReadingNotes=async()=>({ok:true,data:[]});
     client.api.research.getModelsStatus=async()=>({ok:true,data:{ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}});
     const root=createRoot(document.getElementById('root'));let generation=0;
     function Harness({initial}){const [state,setState]=useState(initial);
       window.updateReader=state=>flushSync(()=>setState(state));
-      const store={client,...state,documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
+      const store={client,...state,items:[state.selected],documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
       const scope={client,projectId:state.projectId,writable:state.writable,workspacePath:'/synthetic',workspaceStatus:'ready',workspaceError:null};
       return <WorkspaceScopeProvider value={scope}><PaperReader literature={store} openInFilesView={()=>{}} onClearFocus={()=>{}}/></WorkspaceScopeProvider>;
     }
-    window.mountReader=initial=>flushSync(()=>root.render(<Harness key={++generation} initial={initial}/>));
+    window.mountReader=initial=>flushSync(()=>root.render(<MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict><Harness key={++generation} initial={initial}/></LazyMotion></MotionConfig>));
   `, style: `html,body,#root{height:100%;margin:0}body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,sans-serif}`});
   await writeFile(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');
     app.setPath('userData',${JSON.stringify(join(directory, 'data'))});
@@ -122,8 +124,8 @@ async function mount(f, overrides = {}) {
   await page.getByTestId('reader-title').waitFor();
 }
 async function open() {
-  if (!await page.getByTestId('reader-tools-disclosure').evaluate(node => node.parentElement.open)) await page.getByTestId('reader-tools-disclosure').click();
-  await page.getByTestId('reader-scholarly-toggle').click();
+  await openReaderInspector(page, 'network');
+  await page.getByRole('radio', {name: '学术关系', exact: true}).click();
   await page.getByTestId('reader-scholarly-panel').waitFor();
 }
 async function capture() {
@@ -314,3 +316,4 @@ test('scholarly history keeps one retry action after a failed refresh', async ()
   await expect(history.getByRole('alert')).toHaveCount(0);
   await expect(history.getByRole('button',{name:'刷新历史',exact:true})).toBeVisible();
 });
+import {openReaderInspector} from './fixtures/reader-inspector.mjs';

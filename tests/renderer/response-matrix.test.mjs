@@ -109,6 +109,7 @@ const report = () => page.getByTestId('artifact-response-matrix');
 const editor = () => page.getByTestId('artifact-response-editor');
 const row = () => page.getByTestId('artifact-response-row');
 async function openReport() {
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-response-toggle').focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-response-hash').waitFor();
 }

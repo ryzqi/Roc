@@ -83,8 +83,10 @@ test('keyboard impact repair retains independent artifacts and an exact lost-rep
   const retainedBefore = f.repository.getArtifact(f.retained.id);
   const retainedVersion = f.repository.inspectArtifact({projectId: f.project.id, artifactId: f.retained.id, expectedVersion: null}).snapshot.version;
   await page.evaluate(request => window.mount(request), request);
+  await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-impact-toggle').waitFor();
   assert.deepEqual(calls.map(call => call.method), ['inspectArtifact']);
+  await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-impact-toggle').focus(); await page.keyboard.press('Enter');
   const panel = page.getByTestId('artifact-impact');
   await expect(panel.getByRole('region', {name: '受影响工件'})).toContainText(f.source.id);

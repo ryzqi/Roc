@@ -22,6 +22,16 @@
 - `ROC_SMOKE_TARGET=dist ROC_UI_AUDIT_DIR=.artifacts/ui-motion-wave1/layout-final pnpm audit:layout`：通过。覆盖两种主题、8 种窗口尺寸、普通/减少动态效果和原生 125%/200%/400% 缩放；2097 次控件检查，全部场景 `cut=0`。报告与截图位于 `.artifacts/ui-motion-wave1/layout-final/`。已检查暗色最窄助手列与浅色窄窗设置截图。
 - 审计的阅读列表定位改为当前可见的 `literature-list`，兼容列表在侧栏或画布中的既有布局；仍要求唯一可见列表。
 
+## Wave 2
+
+阅读器四组 Inspector、二级工具浮层、翻译对照及原文字符锚点已集成；工件检查器收敛为按内容类型显示的三组导航。Wiki、RAG、关系、监控历史及窄窗设置使用共享选择控件，目标七个入口文件已无原生 `<select>`。
+
+- 最后一次回归发现 440px 窗口的内联处理阶段挤压标题至零宽。改为 `ResourceStatus` 持有状态的浮层，关闭期间保留请求、选中阶段和失败回执。
+- 实际 Electron 回归：阅读布局 12/12；文献工作区与处理 33/33；监控 15/15；补充工件/阅读 19/19；设置搜索和紧凑导航 2/2。其它受影响工件、Wiki、资源与 PDF 套件的通过记录、修正过的失败及准确命令见 [Wave 2 验证记录](wave2-validation.md)。完整设置及全仓回归留到后续控件迁移后执行。
+- 集成根目录再次执行 `node node_modules/typescript/lib/tsc.js --noEmit -p tsconfig.json`、`node node_modules/electron-vite/bin/electron-vite.js build --logLevel error`、`node scripts/check-renderer-chunks.mjs`：通过，eager JS 627173 bytes / 36 files。
+- `node scripts/ui-audit/audit-motion-rules.mjs src/renderer`：436 files / 0 violations；`python3 scripts/ui-audit/audit-design-rules.py src/renderer`：302 files / 已实现规则 0 violations；`git diff --check` 通过。
+- 已检查暗色 420px 工件检查器、浅色 1100px 关系编辑器、暗色 640px 设置截图；阅读测试覆盖浮层开闭矩形不变、焦点、降动效、源文字符锚点及 portal 裁切。
+
 ## 尚待验证
 
-Wave 2–4 尚未集成；最终全量单元/渲染回归、原生缩放、五轮动效和业务性能基准将在集成后执行。尚无证据支持流式 RAF P95 小于 16ms 的结论。
+Wave 3–4 尚未集成；最终全量单元/渲染回归、原生缩放、五轮动效和业务性能基准将在集成后执行。尚无证据支持流式 RAF P95 小于 16ms 的结论。

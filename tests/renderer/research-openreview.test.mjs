@@ -1,3 +1,4 @@
+import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
@@ -31,12 +32,13 @@ before(async () => {
     const client={api:{research:Object.fromEntries(${JSON.stringify(Object.keys(channels))}.map(method=>[method,input=>window.callMain(method,input)]))}};
     client.api.research.listAcquisition=async()=>({ok:true,data:{jobs:[],total:0,nextOffset:null}});
     client.api.research.onLibraryChanged=()=>()=>{};
+    client.api.research.listReadingNotes=async()=>({ok:true,data:[]});
     client.api.research.getModelsStatus=async()=>({ok:true,data:{ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}});
     const root=createRoot(document.getElementById('root'));let generation=0;
     window.unmountHarness=()=>flushSync(()=>root.unmount());
     function Harness({initial}){const [state,setState]=useState(initial);window.updateReader=state=>flushSync(()=>setState(state));
       window.requestReaderChange=next=>requestReadingChange(state.projectId,()=>flushSync(()=>setState(next)));
-      const store={client,...state,documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
+      const store={client,...state,items:[state.selected],documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
       const scope={client,projectId:state.projectId,writable:state.writable,workspacePath:'/synthetic',workspaceStatus:'ready',workspaceError:null};
       return <WorkspaceScopeProvider value={scope}><PaperReader literature={store} openInFilesView={()=>{}} onClearFocus={()=>{}}/></WorkspaceScopeProvider>;
     }
@@ -120,8 +122,8 @@ async function scene() {
 }
 const state = (f, changes = {}) => ({projectId: f.project.id, selected: f.item, writable: true, ...changes});
 async function mount(f, changes = {}) {active = f; await page.evaluate(value => window.mountReader(value), state(f, changes));}
-async function open() {
-  if (!await page.getByTestId('reader-tools-disclosure').evaluate(node => node.parentElement.open)) await page.getByTestId('reader-tools-disclosure').click();await page.getByTestId('reader-openreview-toggle').click(); await page.getByTestId('reader-openreview-panel').waitFor();}
+async function open() { await openReaderResources(page, 'openreview'); }
+
 async function query(kind = 'note', target = 'Paper1') {
   await page.getByRole('combobox', {name: '查询范围'}).selectOption(kind);
   await page.getByRole('textbox', {name: kind === 'invitation' ? 'Invitation 标识' : 'Note 或论坛 ID', exact: true}).fill(target);
@@ -138,7 +140,7 @@ test('OpenReview capture synchronously freezes its reader toggle and submits one
   f.holdReply = 'captureOpenReview'; f.replyStarted = deferred(); f.replyHold = deferred();
   await page.evaluate(() => {
     const submit = [...document.querySelectorAll('button')].find(button => button.textContent === '查询并保存公开来源');
-    submit.click(); submit.click(); document.querySelector('[data-testid="reader-openreview-toggle"]').click();
+    submit.click(); submit.click(); document.querySelector('[data-testid="reader-inspector-toggle"]').click();
   });
   await f.replyStarted.promise;
   assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'captureOpenReview').length, 1);
@@ -258,7 +260,7 @@ test('lost capture reply locks original request and retries exactly once without
   await page.getByRole('textbox', {name: 'Note 或论坛 ID', exact: true}).fill('Paper1');
   await page.getByRole('button', {name: '查询并保存公开来源', exact: true}).click();
   await page.getByRole('button', {name: '重试原 OpenReview 请求', exact: true}).waitFor();
-  assert.equal(await page.getByTestId('reader-openreview-toggle').isEnabled(), false);
+  assert.equal(await page.getByTestId('reader-inspector-toggle').isEnabled(), false);
   assert.equal(await page.getByRole('textbox', {name: 'Note 或论坛 ID', exact: true}).isEnabled(), false);
   await page.getByRole('button', {name: '重试原 OpenReview 请求', exact: true}).click(); await page.getByTestId('reader-openreview-entry').waitFor();
   const requests = calls.filter(call => call.projectId === f.project.id && call.method === 'captureOpenReview');
@@ -270,7 +272,7 @@ test('lost capture reply locks original request and retries exactly once without
   await page.getByRole('button', {name: '放弃原 OpenReview 请求', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
-  await expect(page.getByTestId('reader-openreview-toggle')).toBeEnabled();
+  await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
 });
 
 test('dirty query locks history/collapse until explicit discard, while history pages remain readable after archive', async () => {
@@ -278,7 +280,7 @@ test('dirty query locks history/collapse until explicit discard, while history p
   await mount(f); await open(); await page.getByTestId('reader-openreview-history').getByRole('button', {name: /公开来源已保存/}).first().waitFor();
   assert.equal(await page.getByTestId('reader-openreview-history').getByRole('button', {name: /公开来源已保存/}).count(), 20);
   await page.getByRole('textbox', {name: 'Note 或论坛 ID', exact: true}).fill('https://openreview.net/forum?id=Paper1');
-  assert.equal(await page.getByTestId('reader-openreview-toggle').isEnabled(), false);
+  assert.equal(await page.getByTestId('reader-inspector-toggle').isEnabled(), false);
   assert.equal(await page.getByRole('button', {name: 'OpenReview 历史下一页', exact: true}).isEnabled(), false);
   await page.getByRole('button', {name: '查询并保存公开来源', exact: true}).click();
   await page.getByText('填写合法的 OpenReview Note 或论坛 ID。', {exact: true}).waitFor();
@@ -287,7 +289,7 @@ test('dirty query locks history/collapse until explicit discard, while history p
   await page.getByRole('button', {name: '放弃查询修改', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
-  await expect(page.getByTestId('reader-openreview-toggle')).toBeEnabled();
+  await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
   await page.getByRole('button', {name: 'OpenReview 历史下一页', exact: true}).click();
   await expect(page.getByTestId('reader-openreview-history').getByRole('button', {name: /公开来源已保存/})).toHaveCount(1);
 });
@@ -345,11 +347,14 @@ test('650px light/dark focus, source disclosure and eight clip states pass in th
     assert.ok(layout.scroll <= layout.width); await page.screenshot({path: join(artifacts, `${theme}-650.png`)});
   }
   await writeFile(join(artifacts, 'clip-audits.json'), JSON.stringify(receipts, null, 2) + '\n');
-  await page.getByTestId('reader-resources-toggle').click(); await page.getByText('尚无资源观察', {exact: true}).waitFor();
-  const layout = await page.getByTestId('paper-reader').evaluate(reader => {
-    const panel = reader.querySelector('[data-testid="reader-openreview-panel"]'), resources = reader.querySelector('[data-testid="reader-resources-panel"]');
-    const scroller = panel.parentElement; return {same: resources.parentElement === scroller, height: scroller.clientHeight,
-      reader: reader.clientHeight, overflow: getComputedStyle(scroller).overflowY};
+  const primary = page.locator('.reading-primary');
+  const before = await primary.boundingBox();
+  await openReaderResources(page); await page.getByText('尚无资源观察', {exact: true}).waitFor();
+  assert.equal(await page.getByTestId('reader-openreview-panel').count(), 0);
+  const layout = await page.getByTestId('reader-resources-panel').evaluate(panel => {
+    const scroller = panel.parentElement, inspector = panel.closest('[data-testid="reader-inspector"]');
+    return {height: scroller.clientHeight, inspectorHeight: inspector.clientHeight, overflow: getComputedStyle(scroller).overflowY};
   });
-  assert.equal(layout.same, true); assert.equal(layout.overflow, 'auto'); assert.ok(layout.height <= layout.reader * .55 + 1);
+  assert.equal(layout.overflow, 'auto'); assert.ok(layout.height <= layout.inspectorHeight);
+  assert.deepEqual(await primary.boundingBox(), before);
 });

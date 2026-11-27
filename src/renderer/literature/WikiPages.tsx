@@ -1,6 +1,9 @@
 import { useVisiblePolling } from '../shared/view-activity';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowLeft, BookOpen, Plus, RefreshCw, Search} from 'lucide-react';
+import {SegmentedControl} from '../shared/SegmentedControl';
+import {SelectMenu} from '../shared/SelectMenu';
+import {ToolPopover} from '../shared/ToolPopover';
 import {EmptyState} from '../shell/EmptyState';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
 import './knowledge-workspace.css';
@@ -57,20 +60,15 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
         <input type="search" aria-label="搜索持久页面" value={query} disabled={locked}
           onChange={event => {setQuery(event.target.value); setOffset(0); setBrowsing(true);}} placeholder="搜索知识页面"/>
       </label>
-      <label className="flex min-w-0 items-center gap-2 whitespace-nowrap text-xs">层级
-        <select className={field} aria-label="筛选知识层级" value={layer} disabled={locked}
-          onChange={event => {setLayer(event.target.value as typeof layer); setOffset(0); setBrowsing(true);}}>
-          <option value="">全部层级</option>{Object.entries(layers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <label className="flex min-w-0 items-center gap-2 whitespace-nowrap text-xs">模板
-        <select className={field} aria-label="筛选页面模板" value={template} disabled={locked}
-          onChange={event => {setTemplate(event.target.value as typeof template); setOffset(0); setBrowsing(true);}}>
-          <option value="">全部模板</option>{templateEntries.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <button type="button" className={formPrimaryButtonClass} disabled={locked || !writable}
-        onClick={() => {onLock(true); setCreating(true); setBrowsing(false);}}><Plus size={14} aria-hidden="true"/>新建主题页</button>
+      <SegmentedControl ariaLabel="筛选知识层级" value={layer} disabled={locked} size="compact"
+        onChange={next => {setLayer(next); setOffset(0); setBrowsing(true);}}
+        options={[{value: '', label: '全部层级'}, ...Object.entries(layers).map(([value, label]) => ({value: value as keyof typeof layers, label}))]}/>
+      <SelectMenu label="筛选页面模板" value={template} disabled={locked}
+        onChange={next => {setTemplate(next); setOffset(0); setBrowsing(true);}}
+        options={[{value: '', label: '全部模板'}, ...templateEntries.map(([value, label]) => ({value, label}))]}/>
+      {writable ? <button type="button" className={formPrimaryButtonClass} disabled={locked}
+        onClick={() => {if (!writable) return; onLock(true); setCreating(true); setBrowsing(false);}}><Plus size={14} aria-hidden="true"/>新建主题页</button> :
+        <span className="text-muted" data-testid="wiki-readonly">只读</span>}
       <ActionButton variant="compact" loading={pages.status === 'loading'} loadingLabel={<span className="sr-only">正在刷新列表…</span>}
         onClick={pages.reload} aria-label="刷新列表" title="刷新列表"><RefreshCw size={14} aria-hidden="true"/></ActionButton>
     </header>
@@ -106,7 +104,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
           onClick={() => setBrowsing(true)}><ArrowLeft size={14} aria-hidden="true"/>返回页面目录</button>
         <div className="knowledge-detail-scroll"><div className="knowledge-reading-column">
         {creating ? <CreatePage client={client} projectId={projectId} snapshot={snapshot} writable={writable}
-          onClose={() => {setCreating(false); setBrowsing(selected === null);}} onCreated={id => {
+          defaultTemplate={template && template !== 'paper_source' ? template : layer === 'L2' ? 'concept' : 'research_synthesis'} onClose={() => {setCreating(false); setBrowsing(selected === null);}} onCreated={id => {
             setSelected(id); setCreating(false); setLayer(''); setTemplate(''); setQuery(''); setOffset(0); pages.reload();
           }}/> :
           selected === null ? <EmptyState icon={BookOpen} title="选择一页知识"/> :
@@ -120,20 +118,20 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
 
 type CreateDraft = {title: string; kind: 'topic' | 'comparison' | 'dispute';
   template: Exclude<WikiTemplate, 'paper_source'>; evidenceIds: string[]; claimIds: string[]};
-const emptyCreateDraft = (): CreateDraft => ({title: '', kind: 'topic', template: 'research_synthesis', evidenceIds: [], claimIds: []});
+const emptyCreateDraft = (template: CreateDraft['template']): CreateDraft => ({title: '', kind: 'topic', template, evidenceIds: [], claimIds: []});
 
-function CreatePage({client, projectId, snapshot, writable, onClose, onCreated}: Pick<Props, 'client' | 'projectId' | 'snapshot' | 'writable'> & {
-  onClose: () => void; onCreated: (id: string) => void}): React.JSX.Element {
-  const [draft, setDraft] = useState<CreateDraft>(emptyCreateDraft);
+function CreatePage({client, projectId, snapshot, writable, defaultTemplate, onClose, onCreated}: Pick<Props, 'client' | 'projectId' | 'snapshot' | 'writable'> & {
+  defaultTemplate: CreateDraft['template']; onClose: () => void; onCreated: (id: string) => void}): React.JSX.Element {
+  const [draft, setDraft] = useState<CreateDraft>(() => emptyCreateDraft(defaultTemplate));
   const current = useRef(draft), submitting = useRef(false), mounted = useRef(true);
   const {title, kind, template, evidenceIds, claimIds} = draft;
   const [filter, setFilter] = useState(''), [offset, setOffset] = useState(0);
   const create = useAsyncAction((value: CreateDraft) => client.api.research.createWiki({projectId, ...value}), {label: '创建 Wiki 页'});
   const editor = useLiteratureEditor({label: 'Wiki 主题草稿', dirty: () => current.current.title !== '' ||
-    current.current.kind !== 'topic' || current.current.template !== 'research_synthesis' ||
+    current.current.kind !== 'topic' || current.current.template !== defaultTemplate ||
     current.current.evidenceIds.length + current.current.claimIds.length > 0,
     busy: () => submitting.current, discard: () => {
-      current.current = emptyCreateDraft(); setDraft(current.current); create.reset(); editor.notify();
+      current.current = emptyCreateDraft(defaultTemplate); setDraft(current.current); create.reset(); editor.notify();
     }});
   useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const change = (patch: Partial<CreateDraft>): void => {
@@ -147,7 +145,7 @@ function CreatePage({client, projectId, snapshot, writable, onClose, onCreated}:
     try {
       const result = await create.run(value);
       if (!mounted.current || !result.ok) return;
-      current.current = emptyCreateDraft(); onCreated(result.data.page.id);
+      current.current = emptyCreateDraft(defaultTemplate); onCreated(result.data.page.id);
     } finally {
       submitting.current = false;
       if (mounted.current) editor.notify();
@@ -158,16 +156,16 @@ function CreatePage({client, projectId, snapshot, writable, onClose, onCreated}:
     `${source.evidence.title}\n${source.evidence.excerpt}`.toLowerCase().includes(filter.toLowerCase()));
   return <form className="space-y-3" data-testid="wiki-create" aria-busy={create.pending} onSubmit={event => {event.preventDefault(); void submit();}}>
     <h3 className="text-[length:var(--font-h3-size)] font-medium">新建主题页</h3>
-    <label className="flex flex-col gap-1.5 text-xs">标题<input aria-label="页面标题" className={field} value={title} maxLength={300} required disabled={disabled} onChange={event => change({title: event.target.value})}/></label>
-    <label className="flex flex-col gap-1.5 text-xs">页面类型<select aria-label="页面类型" className={field} value={kind} disabled={disabled}
-      onChange={event => change({kind: event.target.value as typeof kind})}><option value="topic">主题</option><option value="comparison">比较</option><option value="dispute">争议</option></select></label>
-    <label className="flex flex-col gap-1.5 text-xs">页面模板<select aria-label="页面模板" className={field} value={template} disabled={disabled}
-      onChange={event => change({template: event.target.value as typeof template})}>
-      {templateEntries.filter(([value]) => value !== 'paper_source').map(([value, label]) => <option key={value} value={value}>
-        {value === 'research_synthesis' ? 'L3' : 'L2'} {label}
-      </option>)}
-    </select></label>
-    <label className="flex flex-col gap-1.5 text-xs">选择原始证据（最多 50 条）<input aria-label="筛选原始证据" className={field} value={filter} disabled={disabled}
+    <label className="flex flex-col gap-1.5 text-xs">标题<input aria-label="页面标题" className={field} value={title} maxLength={300} required readOnly={!writable} disabled={create.pending} onChange={event => change({title: event.target.value})}/></label>
+    {writable ? <ToolPopover label="更改模板" disabled={disabled}>
+      <div className="flex flex-col gap-3">
+        <SegmentedControl ariaLabel="页面类型" value={kind} disabled={disabled} onChange={next => change({kind: next})}
+          options={[{value: 'topic', label: '主题'}, {value: 'comparison', label: '比较'}, {value: 'dispute', label: '争议'}]}/>
+        <SelectMenu label="页面模板" value={template} disabled={disabled} onChange={next => change({template: next})}
+          options={templateEntries.filter((entry): entry is [Exclude<WikiTemplate, 'paper_source'>, string] => entry[0] !== 'paper_source').map(([value, label]) => ({value, label}))}/>
+      </div>
+    </ToolPopover> : null}
+    <label className="flex flex-col gap-1.5 text-xs">选择原始证据（最多 50 条）<input aria-label="筛选原始证据" className={field} value={filter} disabled={create.pending}
       onChange={event => {setFilter(event.target.value); setOffset(0);}}/></label>
     <div className="ui-scroll-region max-h-52 rounded-control border-[0.5px] border-line p-2">
       {choices.slice(offset, offset + 20).map(source => <label key={source.evidence.id} className="flex items-start gap-2 py-1 text-xs">
@@ -190,8 +188,8 @@ function CreatePage({client, projectId, snapshot, writable, onClose, onCreated}:
             current.current.claimIds.filter(id => id !== claim.id)})}/><span>{claim.content.slice(0, 200)}</span></label>)}
     </details>
     {create.error && <ActionStatus state="error">{create.error}</ActionStatus>}
-    <div className="flex flex-wrap gap-2"><ActionButton variant="primary" type="submit" aria-label="创建草稿" loading={create.pending} loadingLabel="正在创建草稿…"
-      disabled={disabled || title.trim() === '' || evidenceIds.length + claimIds.length === 0}>创建草稿</ActionButton>
+    <div className="flex flex-wrap gap-2">{writable ? <ActionButton variant="primary" type="submit" aria-label="创建草稿" loading={create.pending} loadingLabel="正在创建草稿…"
+      disabled={disabled || title.trim() === '' || evidenceIds.length + claimIds.length === 0}>创建草稿</ActionButton> : null}
       <button type="button" className={button} disabled={create.pending} onClick={() => editor.request(onClose, '继续将放弃尚未创建的 Wiki 主题草稿。')}>取消</button></div>
   </form>;
 }
@@ -253,11 +251,11 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
         loadingLabel="正在刷新页面…" onClick={page.reload}>刷新页面</ActionButton>
       <details className="knowledge-maintenance"><summary>页面操作</summary>
         <div className="knowledge-maintenance-actions">
-      <ActionButton variant="compact" aria-label="重新编译" loading={compile.pending} loadingLabel="正在提交编译…"
-        disabled={!writable || locked || ['running', 'queued'].includes(data.page.job?.status ?? '')}
-        onClick={() => {void mutate(() => compile.run(data.page.revision));}}>重新编译</ActionButton>
-      {data.paperJob && <ActionButton variant="compact" aria-label="重新生成论文卡片" loading={retryPaper.pending} loadingLabel="正在提交生成…"
-        disabled={!writable || locked || ['running', 'queued'].includes(data.paperJob.status)}
+      {writable && <ActionButton variant="compact" aria-label="重新编译" loading={compile.pending} loadingLabel="正在提交编译…"
+        disabled={locked || ['running', 'queued'].includes(data.page.job?.status ?? '')}
+        onClick={() => {void mutate(() => compile.run(data.page.revision));}}>重新编译</ActionButton>}
+      {writable && data.paperJob && <ActionButton variant="compact" aria-label="重新生成论文卡片" loading={retryPaper.pending} loadingLabel="正在提交生成…"
+        disabled={locked || ['running', 'queued'].includes(data.paperJob.status)}
         onClick={() => {void mutate(() => retryPaper.run());}}>重新生成论文卡片</ActionButton>}
       <button className={button} disabled={locked} aria-expanded={historyOpen} onClick={() => setHistoryOpen(value => !value)}>修订历史</button>
         </div>
@@ -265,14 +263,14 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
       <details className="knowledge-maintenance" data-testid="wiki-page-diagnostics"><summary>页面诊断</summary>
         <p className="break-all py-2 text-xs tabular-nums text-subtle">草稿修订 r{data.page.revision}</p>
       </details>
-      {onAskAssistant && <button className={button} disabled={locked} onClick={() => onAskAssistant(
+      {writable && onAskAssistant && <button className={button} disabled={locked} onClick={() => onAskAssistant(
         `请用 research_wiki_read 读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
     </div>
     {synthesize.pending && <ActionStatus state="pending" testId="wiki-synthesis-status">正在更新助手章节…</ActionStatus>}
     {(page.error || compile.error || retryPaper.error || synthesize.error || data.page.job?.error || data.paperJob?.error) &&
       <ActionStatus state="error">{page.error ?? compile.error ?? retryPaper.error ?? synthesize.error ?? data.page.job?.error ?? data.paperJob?.error}</ActionStatus>}
     {historyOpen && <History key={data.page.revision} client={client} projectId={projectId} pageId={pageId} currentRevision={data.page.revision}
-      writable={writable && !locked} onPending={onHistoryPending} onChanged={() => {page.reload(); onChanged();}}/>}
+      writable={writable} locked={locked} onPending={onHistoryPending} onChanged={() => {page.reload(); onChanged();}}/>}
     {(data.page.kind === 'comparison' || data.page.kind === 'dispute') && <ClaimComparisonPanel client={client} projectId={projectId}/>}
     {checks.length > 0 && <details className="knowledge-page-checks" data-testid="wiki-page-lint"><summary className="cursor-pointer">
       <span className="inline-flex flex-wrap gap-x-2"><span>来源待处理</span><span className="tabular-nums text-subtle">{checks.length} 项</span></span>
@@ -283,18 +281,18 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
       onClose={() => setEdit(null)} onSaved={() => {setEdit(null); page.reload(); onChanged();}}/> :
       <div>{data.current?.sections.slice(sectionOffset, sectionOffset + 10).map(section => <section key={section.id} className="knowledge-section">
         <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words text-[length:var(--font-h3-size)] font-medium">{section.title}</h3>
-          <button className={`${button} shrink-0`} disabled={!writable || pending} onClick={() => {
-            if (editor.busy()) return;
+          {writable && <button className={`${button} shrink-0`} disabled={pending} onClick={() => {
+            if (!writable || editor.busy()) return;
             onEditing(true); setEdit({section, page: data});
-          }}>编辑章节</button></div>
+          }}>编辑章节</button>}</div>
         <p className="flex flex-wrap gap-x-2 text-xs text-subtle">
           <span>{section.owner === 'human' ? '人工维护' : '生成草稿'}</span>
           {section.status === 'stale' && <span>依据已改变，待更新</span>}
         </p>
-        {section.owner === 'assistant' && section.status === 'stale' && <button className={button} disabled={!writable || pending}
+        {writable && section.owner === 'assistant' && section.status === 'stale' && <button className={button} disabled={pending}
           onClick={() => {void mutate(() => synthesize.run(data, section.id));}}>更新此助手章节</button>}
-        {onAskAssistant && data.page.kind !== 'source' && section.owner !== 'human' && Boolean(section.paperKnowledgeSources?.length) &&
-          <button className={button} disabled={!writable || pending} onClick={() => onAskAssistant(
+        {writable && onAskAssistant && data.page.kind !== 'source' && section.owner !== 'human' && Boolean(section.paperKnowledgeSources?.length) &&
+          <button className={button} disabled={pending} onClick={() => onAskAssistant(
             `请为此 Wiki 章节补充新论文来源。当前操作上下文：${JSON.stringify({projectId, pageId,
               sectionIds: [section.id], expectedRevision: data.page.revision, expectedBasisDigest: data.basisDigest,
               existingPaperKnowledgeSources: section.paperKnowledgeSources})}。先用 research_wiki_read 核对当前修订，读取相关新论文已发布的科研知识代次；` +
@@ -369,18 +367,17 @@ function SectionEditor({client, projectId, data, section, writable, onClose, onS
       if (mounted.current) editor.notify();
     }
   };
-  const disabled = !writable || save.pending;
   return <form className="space-y-3" data-testid="wiki-section-editor" aria-busy={save.pending} onSubmit={event => {event.preventDefault(); void submit();}}>
-    <label className="flex flex-col gap-1.5 text-xs">章节标题<input aria-label="章节标题" className={field} value={title} maxLength={300} required disabled={disabled} onChange={event => change({title: event.target.value})}/></label>
+    <label className="flex flex-col gap-1.5 text-xs">章节标题<input aria-label="章节标题" className={field} value={title} maxLength={300} required readOnly={!writable} disabled={save.pending} onChange={event => change({title: event.target.value})}/></label>
     <div className="knowledge-editor-preview">
-      <label className="flex min-w-0 flex-col gap-2 text-xs">章节正文<textarea aria-label="章节正文" className={`${field} min-h-64 resize-y py-2`} value={body} maxLength={6000} required disabled={disabled} onChange={event => change({body: event.target.value})}/></label>
+      <label className="flex min-w-0 flex-col gap-2 text-xs">章节正文<textarea aria-label="章节正文" className={`${field} min-h-64 resize-y py-2`} value={body} maxLength={6000} required readOnly={!writable} disabled={save.pending} onChange={event => change({body: event.target.value})}/></label>
       <section className="knowledge-live-preview" aria-label="章节实时预览" data-testid="wiki-section-preview">
         <h4>实时预览</h4><LazyBoundary fallback={<p className="whitespace-pre-wrap">{body}</p>}><ScientificMarkdown text={body}/></LazyBoundary>
       </section>
     </div>
     {save.error && <ActionStatus state="error">{save.error}</ActionStatus>}
-    <div className="flex flex-wrap gap-2"><ActionButton variant="primary" type="submit" aria-label="保存人工章节" loading={save.pending}
-      loadingLabel="正在保存人工章节…" disabled={disabled || !body.trim() || !title.trim()}>保存人工章节</ActionButton>
+    <div className="flex flex-wrap gap-2">{writable && <ActionButton variant="primary" type="submit" aria-label="保存人工章节" loading={save.pending}
+      loadingLabel="正在保存人工章节…" disabled={save.pending || !body.trim() || !title.trim()}>保存人工章节</ActionButton>}
       <button type="button" className={button} disabled={save.pending} onClick={() => editor.request(onClose, '继续将放弃尚未保存的 Wiki 人工章节。')}>取消编辑</button></div>
   </form>;
 }
@@ -412,8 +409,8 @@ function PaperOriginal({client, projectId, source}: {client: RocClient; projectI
   </details>;
 }
 
-function History({client, projectId, pageId, currentRevision, writable, onPending, onChanged}: {
-  client: RocClient; projectId: string; pageId: string; currentRevision: number; writable: boolean;
+function History({client, projectId, pageId, currentRevision, writable, locked, onPending, onChanged}: {
+  client: RocClient; projectId: string; pageId: string; currentRevision: number; writable: boolean; locked: boolean;
   onPending: (value: boolean) => void; onChanged: () => void
 }): React.JSX.Element {
   const [offset, setOffset] = useState(0), [selected, setSelected] = useState<number | null>(null);
@@ -429,7 +426,7 @@ function History({client, projectId, pageId, currentRevision, writable, onPendin
     return () => {mounted.current = false; onPending(false);};
   }, [onPending]);
   const restore = async (): Promise<void> => {
-    if (!writable || submitting.current || selected === null || selected === currentRevision || old.data === null) return;
+    if (!writable || locked || submitting.current || selected === null || selected === currentRevision || old.data === null) return;
     submitting.current = true; onPending(true);
     try {
       const result = await rollback.run(selected);
@@ -440,7 +437,7 @@ function History({client, projectId, pageId, currentRevision, writable, onPendin
     }
   };
   return <section className="space-y-2 border-t-[0.5px] border-line pt-3" data-testid="wiki-history">
-    <p className="text-xs">恢复会新增修订并保留旧依据；旧来源仍需核查。生成章节在下一次来源更新时可能重新编译。</p>
+    {writable && <p className="text-xs">恢复会新增修订并保留旧依据；旧来源仍需核查。生成章节在下一次来源更新时可能重新编译。</p>}
     {history.status === 'loading' && <ActionStatus state="pending" className="text-xs">正在读取修订历史…</ActionStatus>}
     <div className="flex flex-wrap gap-2">{history.data?.map(item => <button key={item.revision} className={`${button} aria-pressed:bg-[var(--overlay-active)]`}
       aria-pressed={selected === item.revision} disabled={rollback.pending} onClick={() => setSelected(item.revision)}>
@@ -454,8 +451,8 @@ function History({client, projectId, pageId, currentRevision, writable, onPendin
       <p className="flex flex-wrap gap-x-2 text-xs"><span className="tabular-nums">历史 r{old.data.revision}</span><span>以下为当时保存的内容与引用 ID</span></p>
       {old.data.sections.map(section => <div key={section.id}><h4>{section.title}</h4><p className="whitespace-pre-wrap break-words text-xs">{section.body}</p>
         <p className="break-all text-xs text-subtle">引用：{section.evidenceIds.join('、') || '无'}</p></div>)}</div>}
-    {selected !== null && selected !== currentRevision && <ActionButton variant="compact" aria-label={`恢复 r${selected} 为新修订`}
-      loading={rollback.pending} loadingLabel={`正在恢复 r${selected}…`} disabled={!writable || rollback.pending || old.data === null}
+    {writable && selected !== null && selected !== currentRevision && <ActionButton variant="compact" aria-label={`恢复 r${selected} 为新修订`}
+      loading={rollback.pending} loadingLabel={`正在恢复 r${selected}…`} disabled={locked || rollback.pending || old.data === null}
       onClick={() => {void restore();}}>恢复 r{selected} 为新修订</ActionButton>}
   </section>;
 }

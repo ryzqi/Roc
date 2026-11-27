@@ -148,6 +148,8 @@ async function scene(c = canvas(), writable = true) {
   active = {}; calls.length = 0;
   const request = {projectId: f.project.id, artifactId: c.artifact.id, expectedVersion: null};
   await page.evaluate(({request, writable}) => mount(request, writable), {request, writable});
+  await page.getByTestId('artifact-tab-verification').click();
+  await page.getByTestId('artifact-outcome-toggle').click();
   await page.getByTestId('artifact-idea-outcomes').waitFor(); return c;
 }
 async function choose(c) {
@@ -174,7 +176,7 @@ test('keyboard outcome selection has no implicit result reads or verdict and sav
   assert.equal(await page.getByLabel('Latency mean 实测指标', {exact: true}).inputValue(), '');
   await fill();
   assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(), true);
-  assert.equal(await page.getByTestId('artifact-idea-plan-revise').isDisabled(), true);
+  assert.equal(await page.getByTestId('artifact-tab-content').isDisabled(), true);
   await page.keyboard.press('Escape'); await page.getByTestId('artifact-draft-discard-panel').waitFor();
   await page.getByTestId('artifact-draft-discard-cancel').click();
   await page.getByTestId('artifact-draft-discard-panel').waitFor({state:'detached'});
@@ -289,6 +291,8 @@ test('late result and save replies cannot restore an earlier Canvas or clear a n
   await page.getByTestId('artifact-idea-outcome-save').click();
   while (!held.finish) await new Promise(done => setTimeout(done, 20));
   const other = await scene();
+  await page.getByTestId('artifact-tab-content').click();
+  await page.getByTestId('artifact-plan-toggle').click();
   await page.getByTestId('artifact-idea-plan-revise').click();
   await page.getByLabel('可证伪条件', {exact: true}).fill('New scope unsaved content.');
   held.finish();

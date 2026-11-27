@@ -129,6 +129,7 @@ async function scene({long = false, bibliography = false, waiting = false} = {})
   return f;
 }
 async function openCoverage() {
+  await page.getByTestId('artifact-tab-verification').click();
   const toggle = page.getByTestId('artifact-citation-coverage-toggle');
   await toggle.focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-citation-coverage-hash').waitFor();
@@ -371,6 +372,7 @@ test('bibliography-only drift beyond the artifact snapshot is visible and requir
 
 test('late coverage from a previous project cannot appear in the newly selected artifact', async () => {
   const first = await scene(); first.held = true; first.holdReady = Promise.withResolvers();
+  await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-citation-coverage-toggle').click();
   await coverage().getByRole('status').waitFor();
   await first.holdReady.promise;

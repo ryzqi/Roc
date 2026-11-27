@@ -147,6 +147,7 @@ const report = () => page.getByTestId('artifact-figure-consistency');
 const editor = () => page.getByTestId('artifact-figure-consistency-editor');
 const fields = () => page.getByTestId('artifact-figure-consistency-fields');
 async function openReport() {
+  await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-figure-consistency-toggle').focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-figure-consistency-hash').waitFor();
 }

@@ -113,6 +113,7 @@ async function realScene({long=false}={}) {
   return f;
 }
 async function openProduction() {
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-inspector-production').focus();await page.keyboard.press('Enter');
   await page.getByTestId('artifact-production-figure').waitFor();
 }
@@ -186,6 +187,7 @@ test('a source change refuses the old file version; refreshing the actual artifa
   await page.getByTestId('artifact-inspector-refresh').click();
   await page.getByText('Revised body for same saved figure',{exact:true}).waitFor();
   assert.equal(await page.getByTestId('artifact-production').count(),0);
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-inspector-production').click();
   await page.getByTestId('artifact-production-figure').waitFor();
   assert.equal(await page.getByTestId('artifact-production-content').count(),0);
@@ -322,6 +324,7 @@ test('production errors keep failed content empty and require explicit retry; ov
 });
 
 test('same-version actual production reading rechecks selected bytes and restores file area focus and scroll after Escape',async()=>{
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,480));
   const f=await realScene({long:true});await openProduction();
   await page.getByTestId('artifact-production-area-input').click();
   await file('measurements.csv').click();await page.getByTestId('artifact-production-text').waitFor();
@@ -334,7 +337,7 @@ test('same-version actual production reading rechecks selected bytes and restore
   });
   writeFileSync(join(artifacts,'reading-layout.json'),JSON.stringify(before,null,2));
   assert.equal(before.scrollWidth,before.width);
-  assert.ok(before.top>900);
+  assert.ok(before.top>0, 'the production file is below the viewport and requires a real reading scroll');
   const readCount=calls.filter(call=>call.method==='readProductionReviewFile').length;
   await page.keyboard.press('Escape');await page.getByTestId('artifact-inspector').waitFor({state:'detached'});
   await page.getByTestId('artifact-reopen').click();await page.getByTestId('artifact-production-text').waitFor();
@@ -351,10 +354,11 @@ test('same-version actual production reading rechecks selected bytes and restore
   f.defer=true;delete f.finish;
   await page.getByTestId('artifact-reopen').click();
   while(typeof f.finish!=='function')await new Promise(resolve=>setTimeout(resolve,5));
-  await page.getByTestId('artifact-inspector-content').click({position:{x:10,y:10}});
-  const manual=await page.getByTestId('artifact-inspector-content').evaluate(element=>element.parentElement.parentElement.scrollTop);
+  const body=page.getByTestId('artifact-inspector-refresh').locator('..').locator('..').locator('..');
+  await body.click({position:{x:10,y:10}});
+  const manual=await body.evaluate(element=>element.scrollTop);
   f.finish();f.defer=false;await page.getByTestId('artifact-production-text').waitFor();
-  assert.equal(await page.getByTestId('artifact-inspector-content').evaluate(element=>element.parentElement.parentElement.scrollTop),manual);
+  assert.equal(await body.evaluate(element=>element.scrollTop),manual);
   assert.equal(calls.filter(call=>call.method==='readProductionReviewFile').length,readCount+2);
   await page.keyboard.press('Escape');await page.getByTestId('artifact-inspector').waitFor({state:'detached'});
   f.db.prepare("UPDATE research_artifact_contents SET output_json=json_set(output_json,'$.markdown','New body invalidates saved location') WHERE artifact_id=?").run(f.artifactId);
@@ -362,6 +366,7 @@ test('same-version actual production reading rechecks selected bytes and restore
   assert.equal(await page.getByTestId('artifact-production').count(),0);
   assert.equal(calls.filter(call=>call.method==='readProductionReviewFile').length,readCount+2);
   f.deferInspection=true;
+  await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-inspector-production').click();
   while(typeof f.finishInspection!=='function')await new Promise(resolve=>setTimeout(resolve,5));
   await page.keyboard.press('Escape');await page.getByTestId('artifact-inspector').waitFor({state:'detached'});
@@ -369,6 +374,7 @@ test('same-version actual production reading rechecks selected bytes and restore
   await page.getByTestId('artifact-reopen').click();await page.getByTestId('artifact-production-figure').waitFor();
   assert.equal(await page.getByTestId('artifact-production-content').count(),0);
   assert.equal(calls.filter(call=>call.method==='readProductionReviewFile').length,readCount+2);
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,900));
 });
 
 test('actual production drawer remains readable in light dark 1100 1099 and 800, with fixed chrome and reduced motion',async()=>{

@@ -9,6 +9,8 @@ import type {ResearchClaim} from '../../shared/types';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
+import {SegmentedControl} from '../shared/SegmentedControl';
+import {SelectMenu} from '../shared/SelectMenu';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
 type Snapshot = z.infer<typeof researchArtifactInspectionSchema>;
@@ -44,17 +46,11 @@ export function ArtifactRelations({client, snapshot, current, onChanged}: {
     (filter === 'conflict' && row.conflict) || (filter === 'pending' && row.pending));
   return <section aria-label="主张与证据关系" data-testid="artifact-relations" className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2">
     <h2 className="font-medium">主张与证据关系</h2>
-    {canReview && snapshot.artifact.stage === 'figure' && !snapshot.claims.some(claim => claim.subjectType === 'figure') ?
-      <FigureCaptionClaim client={client} snapshot={snapshot} onChanged={onChanged}/> : null}
-    <label className="flex items-center gap-2 text-muted"><span className="shrink-0">查看</span>
-      <select value={filter} disabled={guard.locked()} onChange={event => {
-        if (!guard.locked()) setFilter(event.target.value);
-      }} data-testid="artifact-relations-filter"
-        data-reading-key="relations-filter" className={inputClass}>
-        <option value="all">全部主张</option><option value="weak">未确认支持</option>
-        <option value="conflict">已确认反对</option><option value="pending">存在待审核提议</option>
-      </select>
-    </label>
+    {snapshot.artifact.stage === 'figure' && !snapshot.claims.some(claim => claim.subjectType === 'figure') ?
+      <FigureCaptionClaim client={client} snapshot={snapshot} writable={canReview} onChanged={onChanged}/> : null}
+    <SegmentedControl ariaLabel="查看主张" value={filter} disabled={guard.locked()} size="compact"
+      testId="artifact-relations-filter" onChange={next => {if (!guard.locked()) setFilter(next);}}
+      options={[{value: 'all', label: '全部主张'}, {value: 'weak', label: '未确认支持'}, {value: 'conflict', label: '已确认反对'}, {value: 'pending', label: '待审核提议'}]}/>
     <p className="text-muted text-[length:var(--font-meta-size)]">仅统计当前版本的人工确认与待审核提议；历史关联不计为支持。</p>
     {visible.length === 0 ? <p className="text-muted">没有符合条件的主张。</p> : <>
       <table className="w-full table-fixed text-left" data-testid="artifact-relations-matrix">
@@ -90,25 +86,26 @@ export function ArtifactRelations({client, snapshot, current, onChanged}: {
           {relations.length === 0 ? <p className="text-muted">尚无关系提议。</p> : relations.map(relation =>
             <RelationRecord key={relation.id} client={client} relation={relation}
               canReview={canReview && isCurrent(relation, snapshot, claim)} onChanged={onChanged}/>)}
-          {canReview ? <RelationProposal client={client} snapshot={snapshot} claim={claim} onChanged={onChanged}/> : null}
+          <RelationProposal client={client} snapshot={snapshot} claim={claim} writable={canReview} onChanged={onChanged}/>
         </div>
       </details>)}
     </>}
   </section>;
 }
 
-function FigureCaptionClaim({client, snapshot, onChanged}: {
-  client: RocClient; snapshot: Snapshot; onChanged: () => void
+function FigureCaptionClaim({client, snapshot, writable, onChanged}: {
+  client: RocClient; snapshot: Snapshot; writable: boolean; onChanged: () => void
 }): React.JSX.Element {
   const [revealed, setRevealed] = useState(false);
+  if (!writable && !revealed) return <></>;
   return <details onToggle={event => {if (event.currentTarget.open) setRevealed(true);}}>
     <summary className="cursor-pointer">补充图注声明</summary>
-    {revealed ? <FigureCaptionForm client={client} snapshot={snapshot} onChanged={onChanged}/> : null}
+    {revealed ? <FigureCaptionForm client={client} snapshot={snapshot} writable={writable} onChanged={onChanged}/> : null}
   </details>;
 }
 
-function FigureCaptionForm({client, snapshot, onChanged}: {
-  client: RocClient; snapshot: Snapshot; onChanged: () => void
+function FigureCaptionForm({client, snapshot, writable, onChanged}: {
+  client: RocClient; snapshot: Snapshot; writable: boolean; onChanged: () => void
 }): React.JSX.Element {
   const projectId = snapshot.artifact.projectId;
   const [content, setContent] = useState('');
@@ -131,16 +128,12 @@ function FigureCaptionForm({client, snapshot, onChanged}: {
   }, {label: '保存图注声明'});
   return <div className="mt-2 flex flex-col gap-2" data-testid="artifact-caption-form">
     <label className="flex flex-col gap-1 text-muted">图注声明
-      <textarea className={`${inputClass} min-h-24 resize-y`} value={content} maxLength={20000} disabled={save.pending || draft.locked}
+      <textarea className={`${inputClass} min-h-24 resize-y`} value={content} maxLength={20000} readOnly={!writable} disabled={save.pending || draft.locked}
         data-testid="artifact-caption-content" onChange={event => setContent(event.target.value)}/>
     </label>
-    <label className="flex flex-col gap-1 text-muted">证据来源
-      <select className={inputClass} value={evidenceId} disabled={save.pending || draft.locked || evidence.status !== 'ready'}
-        data-testid="artifact-caption-source" onChange={event => setEvidenceId(event.target.value)}>
-        <option value="">选择已保存证据</option>
-        {evidence.data?.map(item => <option key={item.id} value={item.id}>{item.title}，{item.locator}</option>)}
-      </select>
-    </label>
+    <SelectMenu label="证据来源" value={evidenceId} disabled={!writable || save.pending || draft.locked || evidence.status !== 'ready'}
+      testId="artifact-caption-source" onChange={setEvidenceId}
+      options={[{value: '', label: '选择已保存证据'}, ...(evidence.data ?? []).map(item => ({value: item.id, label: `${item.title}，${item.locator}`}))]}/>
     {evidence.status === 'loading' || source.status === 'loading' ? <p role="status">正在读取来源…</p> : null}
     {evidence.error === null ? null : <div><p role="alert">{evidence.error}</p><button type="button" className={button} onClick={evidence.reload}>重读证据</button></div>}
     {source.error === null ? null : <div><p role="alert">{source.error}</p><button type="button" className={button} onClick={source.reload}>重读来源</button></div>}
@@ -148,14 +141,14 @@ function FigureCaptionForm({client, snapshot, onChanged}: {
       <blockquote className="whitespace-pre-wrap break-words">{selected.evidence.excerpt}</blockquote>
       {selected.referenceStatus === 'recorded' ? null : <p role="alert">此来源已失效。</p>}
     </>}
-    <button type="button" className={`${button} self-start`} disabled={!valid || save.pending || draft.locked}
+    {writable ? <button type="button" className={`${button} self-start`} disabled={!valid || save.pending || draft.locked}
       data-testid="artifact-caption-save" onClick={async () => {
-        if (busy.current || draft.isLocked() || !valid) return;
+        if (!writable || busy.current || draft.isLocked() || !valid) return;
         busy.current = true;
         const outcome = await save.run(); busy.current = false;
         if (outcome.ok) changed(draft.saved);
       }}>
-      {save.pending ? '正在保存…' : '保存图注声明'}</button>
+      {save.pending ? '正在保存…' : '保存图注声明'}</button> : null}
     <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-caption-discard" onDiscard={() => {
       setContent(''); setEvidenceId(''); draft.reset({content: '', evidenceId: ''}); save.reset();
     }}/>
@@ -220,19 +213,19 @@ function RelationRecord({client, relation, canReview, onChanged}: {
         </LazyBoundary>}
       </>}
     </details>
-    {relation.status !== 'proposed' ? null : canReview ? <div className="mt-1 flex flex-col gap-2">
+    {relation.status !== 'proposed' ? null : canReview || draft.dirty || review.pending ? <div className="mt-1 flex flex-col gap-2">
       <label className="flex flex-col gap-1 text-muted">审核说明（可空）
-        <textarea value={note} maxLength={10000} disabled={review.pending || draft.locked} onChange={event => setNote(event.target.value)}
+        <textarea value={note} maxLength={10000} readOnly={!canReview} disabled={review.pending || draft.locked} onChange={event => setNote(event.target.value)}
           data-testid={`artifact-relation-note-${relation.id}`} className={`${inputClass} min-h-16 resize-y`}/>
       </label>
-      <div className="flex flex-wrap gap-2">{(['confirm', 'reject'] as const).map(decision =>
+      {canReview ? <div className="flex flex-wrap gap-2">{(['confirm', 'reject'] as const).map(decision =>
         <button key={decision} type="button" className={button} disabled={review.pending || draft.locked}
           data-testid={`artifact-relation-${decision}-${relation.id}`} onClick={async () => {
             if (busy.current || draft.isLocked() || !canReview) return;
             busy.current = true;
             const outcome = await review.run(decision); busy.current = false;
             if (outcome.ok) changed(draft.saved);
-          }}>{decision === 'confirm' ? '确认此关系' : '拒绝此关系'}</button>)}</div>
+          }}>{decision === 'confirm' ? '确认此关系' : '拒绝此关系'}</button>)}</div> : null}
       <ArtifactDraftDiscard dirty={draft.dirty} testId={`artifact-relation-discard-${relation.id}`} onDiscard={() => {
         setNote(''); draft.reset({note: ''}); review.reset();
       }}/>
@@ -252,8 +245,8 @@ function RelationRecord({client, relation, canReview, onChanged}: {
   </article>;
 }
 
-function RelationProposal({client, snapshot, claim, onChanged}: {
-  client: RocClient; snapshot: Snapshot; claim: ResearchClaim; onChanged: () => void
+function RelationProposal({client, snapshot, claim, writable, onChanged}: {
+  client: RocClient; snapshot: Snapshot; claim: ResearchClaim; writable: boolean; onChanged: () => void
 }): React.JSX.Element {
   const [evidenceId, setEvidenceId] = useState('');
   const [kind, setKind] = useState<'supports' | 'contradicts' | 'qualifies' | 'depends_on' | 'supersedes'>('supports');
@@ -273,17 +266,14 @@ function RelationProposal({client, snapshot, claim, onChanged}: {
   const valid = source.status === 'ready' && source.data !== null && source.data.source.evidence.id === evidenceId &&
     source.data.source.referenceStatus === 'recorded' && (kind !== 'qualifies' || condition.trim() !== '') &&
     (kind !== 'supersedes' || previousId !== '');
+  if (!writable && !draft.dirty && !proposal.pending) return <></>;
   return <details data-reading-key={`relation-proposal:${claim.id}`}>
     <summary data-reading-key={`relation-proposal-summary:${claim.id}`} className="cursor-pointer">新增关系提议</summary>
     <div className="mt-2 flex flex-col gap-2">
-      <label className="flex flex-col gap-1 text-muted">证据来源
-        <select className={inputClass} value={evidenceId} disabled={proposal.pending || draft.locked}
-          data-testid={`artifact-relation-source-${claim.id}`} onChange={event => setEvidenceId(event.target.value)}>
-          <option value="">选择已保存证据</option>
-          {snapshot.evidence.map(item => <option key={item.evidence.id} value={item.evidence.id}>{item.evidence.title}
-            {item.referenceStatus === 'superseded' ? '（旧来源已失效）' : ''}</option>)}
-        </select>
-      </label>
+      <SelectMenu label="证据来源" value={evidenceId} disabled={!writable || proposal.pending || draft.locked}
+        testId={`artifact-relation-source-${claim.id}`} onChange={setEvidenceId}
+        options={[{value: '', label: '选择已保存证据'}, ...snapshot.evidence.map(item => ({value: item.evidence.id,
+          label: `${item.evidence.title}${item.referenceStatus === 'superseded' ? '（旧来源已失效）' : ''}`}))]}/>
       {source.status === 'loading' ? <p role="status">正在读取固定来源…</p> : null}
       {source.error === null ? null : <div><p role="alert" className="text-[var(--st-warn)]">{source.error}</p>
         <button type="button" className={button} onClick={source.reload}>重读来源</button></div>}
@@ -292,32 +282,25 @@ function RelationProposal({client, snapshot, claim, onChanged}: {
         <blockquote className="whitespace-pre-wrap break-words">{source.data.source.evidence.excerpt}</blockquote>
         {source.data.source.referenceStatus === 'recorded' ? null : <p role="alert" className="text-[var(--st-warn)]">此来源已失效，不能提议新关系。</p>}
       </>}
-      <label className="flex flex-col gap-1 text-muted">关系类型
-        <select value={kind} disabled={proposal.pending || draft.locked} className={inputClass}
-          data-testid={`artifact-relation-kind-${claim.id}`} onChange={event => setKind(event.target.value as typeof kind)}>
-          {(['supports', 'contradicts', 'qualifies', 'depends_on', 'supersedes'] as const).map(value => <option key={value} value={value}>{kinds[value]}</option>)}
-        </select>
-      </label>
+      <SelectMenu label="关系类型" value={kind} disabled={!writable || proposal.pending || draft.locked}
+        testId={`artifact-relation-kind-${claim.id}`} onChange={setKind}
+        options={(['supports', 'contradicts', 'qualifies', 'depends_on', 'supersedes'] as const).map(value => ({value, label: kinds[value]}))}/>
       <label className="flex flex-col gap-1 text-muted">{kind === 'qualifies' ? '适用条件（必填）' : '适用条件（可空）'}
-        <textarea value={condition} maxLength={10000} disabled={proposal.pending || draft.locked} className={`${inputClass} min-h-16 resize-y`}
+        <textarea value={condition} maxLength={10000} readOnly={!writable} disabled={proposal.pending || draft.locked} className={`${inputClass} min-h-16 resize-y`}
           data-testid={`artifact-relation-condition-${claim.id}`} onChange={event => setCondition(event.target.value)}/>
       </label>
-      {kind !== 'supersedes' ? null : <label className="flex flex-col gap-1 text-muted">替代的旧关系
-        <select value={previousId} disabled={proposal.pending || draft.locked} className={inputClass}
-          data-testid={`artifact-relation-previous-${claim.id}`} onChange={event => setPreviousId(event.target.value)}>
-          <option value="">选择旧关系</option>
-          {snapshot.relations.filter(relation => relation.claimId === claim.id && relation.claimVersion === claim.version &&
-            ['confirmed', 'historical'].includes(relation.status)).map(relation => <option key={relation.id} value={relation.id}>
-            {kinds[relation.kind]}：{relation.source.evidence.title}</option>)}
-        </select>
-      </label>}
-      <button type="button" className={`${button} self-start`} disabled={!valid || proposal.pending || draft.locked}
+      {kind !== 'supersedes' ? null : <SelectMenu label="替代的旧关系" value={previousId} disabled={!writable || proposal.pending || draft.locked}
+        testId={`artifact-relation-previous-${claim.id}`} onChange={setPreviousId}
+        options={[{value: '', label: '选择旧关系'}, ...snapshot.relations.filter(relation => relation.claimId === claim.id && relation.claimVersion === claim.version &&
+          ['confirmed', 'historical'].includes(relation.status)).map(relation => ({value: relation.id,
+          label: `${kinds[relation.kind]}：${relation.source.evidence.title}`}))]}/>}
+      {writable ? <button type="button" className={`${button} self-start`} disabled={!valid || proposal.pending || draft.locked}
         data-testid={`artifact-relation-propose-${claim.id}`} onClick={async () => {
-          if (busy.current || draft.isLocked() || !valid) return;
+          if (!writable || busy.current || draft.isLocked() || !valid) return;
           busy.current = true;
           const outcome = await proposal.run(); busy.current = false;
           if (outcome.ok) changed(draft.saved);
-        }}>保存提议，待人工审核</button>
+        }}>保存提议，待人工审核</button> : null}
       <ArtifactDraftDiscard dirty={draft.dirty} testId={`artifact-relation-proposal-discard-${claim.id}`} onDiscard={() => {
         setEvidenceId(''); setKind('supports'); setCondition(''); setPreviousId('');
         draft.reset({evidenceId: '', kind: 'supports', condition: '', previousId: ''}); proposal.reset();

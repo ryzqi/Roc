@@ -33,7 +33,7 @@
 .rag-feedback { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; margin-top: 8px; font-size: var(--font-meta-size); }
 .rag-feedback svg { flex-shrink: 0; align-self: flex-start; margin-top: 4px; }
 .rag-body { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-wrap: anywhere; padding: 16px 24px; scrollbar-gutter: stable; overscroll-behavior: contain; }
-.rag-results-layout { display: grid; min-height: 0; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr); }
+.rag-results-layout { position: relative; display: grid; min-height: 0; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr); }
 .rag-results-layout[data-has-evidence='true'] { grid-template-columns: minmax(0, 7fr) minmax(240px, 3fr); }
 .rag-evidence-sidebar { min-height: 0; min-width: 0; overflow-y: auto; border-inline-start: .5px solid var(--line); padding: 16px 12px; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .rag-evidence-heading { display: flex; justify-content: space-between; gap: 8px; font-size: var(--font-body-size); font-weight: var(--font-weight-medium); }
@@ -74,8 +74,8 @@
 .rag-settings-grid { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(0, 3fr); gap: 8px 12px; font-size: var(--font-meta-size); }
 .rag-settings-grid dd { overflow-wrap: anywhere; }
 @container rag-studio (max-width: 899px) {
-  .rag-results-layout[data-has-evidence='true'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .rag-evidence-sidebar { grid-row: 1; max-height: 240px; padding: 4px 12px; border-inline-start: 0; border-bottom: .5px solid var(--line); }
+  .rag-results-layout[data-has-evidence='true'] { grid-template-columns: minmax(0, 1fr); padding-top: 36px; }
+  .rag-evidence-sidebar { position: absolute; inset-block-start: 0; inset-inline: 0; z-index: 2; max-height: 70%; padding: 4px 12px; border-inline-start: 0; border-bottom: .5px solid var(--line); background: var(--surface); }
   .rag-evidence-heading { display: none; }
   .rag-evidence-toggle { display: flex; width: 100%; justify-content: space-between; }
   .rag-evidence-sidebar[data-open='false'] .rag-evidence-list { display: none; }

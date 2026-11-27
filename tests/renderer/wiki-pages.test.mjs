@@ -4,7 +4,7 @@ import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron, expect} from '@playwright/test';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {unknownExperiment, createResearchFixture, loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 let directory,artifacts,captures,app,page,api,active,windowId;
@@ -20,7 +20,7 @@ before(async()=>{
   captures=process.env.ROC_UI_CAPTURE_DIR??join(directory,'captures');
   mkdirSync(artifacts,{recursive:true});mkdirSync(captures,{recursive:true});
   await buildViteRenderer({directory,script:`
-    import React from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
+    import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {WikiWorkspace} from './src/renderer/literature/WikiWorkspace';
     import {requestNavigation} from './src/renderer/app/navigation-guard';
@@ -30,12 +30,17 @@ before(async()=>{
     const client={api:{research:Object.fromEntries(methods.map(method=>[method,input=>{
       window.wikiCalls.push({method,input});return window.fromMain(method,input);
     }]))}};
+    function Harness({projectId,snapshot,initialWritable}){
+      const [writable,setWritable]=useState(initialWritable);
+      window.setWikiWritable=value=>flushSync(()=>setWritable(value));
+      return <WikiWorkspace client={client} projectId={projectId} snapshot={snapshot} writable={writable} claims={snapshot.claims}
+        evidence={snapshot.sources.map(s=>s.evidence)} libraryItems={[]} onOpenClaim={()=>{}}
+        onAskAssistant={prompt=>window.promptForAssistant=prompt}/>;
+    }
     let generation=0;
     window.mount=(projectId,snapshot,writable=true)=>{window.wikiCalls=[];window.navigations=0;flushSync(()=>root.render(
-      <MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict><WikiWorkspace key={++generation}
-      client={client} projectId={projectId} snapshot={snapshot} writable={writable} claims={snapshot.claims}
-      evidence={snapshot.sources.map(s=>s.evidence)} libraryItems={[]} onOpenClaim={()=>{}}
-      onAskAssistant={prompt=>window.promptForAssistant=prompt}/></LazyMotion></MotionConfig>));};
+      <MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict><Harness key={++generation}
+      projectId={projectId} snapshot={snapshot} initialWritable={writable}/></LazyMotion></MotionConfig>));};
     window.navigateAway=()=>requestNavigation({page:'research',projectId:'another-project',view:'literature',
       tool:null,openFile:null,assistantOpen:false,newProject:false},()=>{window.navigations++;
         flushSync(()=>root.render(null));});
@@ -78,7 +83,7 @@ async function scene() {
 test('real Electron/IPC: capture → create theme → edit human section → invalidate → compile → inspect history and rollback',async()=>{
   const f=await scene();
   await page.getByRole('button',{name:'新建主题页',exact:true}).focus();await page.keyboard.press('Enter');
-  await page.getByLabel('页面标题',{exact:true}).fill('跨文献比较草稿');await page.getByLabel('页面类型',{exact:true}).selectOption('comparison');
+  await page.getByLabel('页面标题',{exact:true}).fill('跨文献比较草稿');await page.getByRole('button',{name:'更改模板',exact:true}).click();await page.getByRole('radio',{name:'比较',exact:true}).click();await page.keyboard.press('Escape');
   await page.getByTestId('wiki-create').getByRole('checkbox').first().check();await page.getByRole('button',{name:'创建草稿',exact:true}).click();
   const detail=page.getByTestId('wiki-page-detail');await detail.getByText('跨文献比较草稿',{exact:true}).waitFor();
   await detail.getByRole('button',{name:'刷新页面',exact:true}).click();await detail.getByTestId('wiki-section-body').waitFor();
@@ -186,17 +191,20 @@ test('routine audit notes stay out of reading while source problems remain acces
 });
 test('layer and template filters query real persisted pages and template creation retains draft protection',async()=>{
   const f=await scene();
-  await page.getByLabel('筛选知识层级',{exact:true}).selectOption('L1');
+  await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio',{name:/^L1 /}).click();
   await page.waitForFunction(()=>window.wikiCalls.some(call=>call.method==='searchWiki'&&call.input.layers?.[0]==='L1'));
   await page.getByTestId('wiki-page-row').getByText('L1',{exact:true}).waitFor();
   await page.getByRole('button',{name:'新建主题页',exact:true}).click();
+  await page.getByRole('button',{name:'更改模板',exact:true}).click();
   const template=page.getByLabel('页面模板',{exact:true});
-  assert.equal(await template.inputValue(),'research_synthesis');
-  assert.deepEqual(await template.locator('option').evaluateAll(options=>options.map(option=>option.value)),
+  assert.equal(await template.getAttribute('data-value'),'research_synthesis');
+  await template.click();
+  assert.deepEqual(await page.getByRole('option').evaluateAll(options=>options.map(option=>option.dataset.value)),
     ['concept','method','equation','algorithm','dataset','metric','protocol','research_synthesis']);
-  await template.selectOption('method');
+  await page.getByRole('option',{name:'方法',exact:true}).click();
+  await page.keyboard.press('Escape');
   assert.equal(await unloadPrevented(),true,'A template-only draft must be protected');
-  assert.equal(await page.getByLabel('筛选知识层级',{exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio').evaluateAll(nodes=>nodes.every(node=>node.disabled)),true);
   assert.equal(await page.getByLabel('筛选页面模板',{exact:true}).isDisabled(),true);
   await page.getByLabel('页面标题',{exact:true}).fill('方法模板回归');
   await page.getByTestId('wiki-create').getByRole('checkbox').first().check();
@@ -204,19 +212,19 @@ test('layer and template filters query real persisted pages and template creatio
   await page.getByTestId('wiki-page-detail').getByRole('heading',{name:'方法模板回归',exact:true}).waitFor();
   const created=(await f.repository.wiki.search(f.project.id,'',0,{templates:['method']})).pages[0];
   assert.equal(created.layer,'L2');assert.equal(created.template,'method');
-  assert.equal(await page.getByLabel('筛选知识层级',{exact:true}).inputValue(),'','Creation reveals the new page outside an old filter');
+  assert.equal(await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio',{name:'全部层级',exact:true}).getAttribute('aria-checked'),'true');
   const calls=await page.evaluate(()=>window.wikiCalls);
   assert.equal(calls.find(call=>call.method==='createWiki').input.template,'method');
-  await page.getByLabel('筛选知识层级',{exact:true}).selectOption('L2');
-  await page.getByLabel('筛选页面模板',{exact:true}).selectOption('method');
+  await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio',{name:/^L2 /}).click();
+  await page.getByLabel('筛选页面模板',{exact:true}).click();await page.getByRole('option',{name:'方法',exact:true}).click();
   await page.getByLabel('搜索持久页面',{exact:true}).fill('方法模板');
   await page.waitForFunction(()=>window.wikiCalls.some(call=>call.method==='searchWiki'&&call.input.query==='方法模板'&&
     call.input.layers?.[0]==='L2'&&call.input.templates?.[0]==='method'&&call.input.offset===0));
   await page.getByTestId('wiki-page-row').filter({hasText:'方法模板回归'}).waitFor();
   assert.equal(await page.getByTestId('wiki-page-row').count(),1);
-  await page.getByLabel('筛选知识层级',{exact:true}).selectOption('L3');
+  await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio',{name:/^L3 /}).click();
   await page.getByText('没有符合筛选条件的页面。',{exact:true}).waitFor();
-  await page.getByLabel('筛选知识层级',{exact:true}).selectOption('L2');
+  await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio',{name:/^L2 /}).click();
   await page.getByTestId('wiki-page-row').filter({hasText:'方法模板回归'}).waitFor();
   const auditSource=readFileSync('scripts/ui-audit/clip-audit.js','utf8');
   for(const theme of ['light','dark']){
@@ -226,8 +234,9 @@ test('layer and template filters query real persisted pages and template creatio
       getComputedStyle(node).backgroundColor===getComputedStyle(document.body).backgroundColor));
     const audit=await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
     assert.equal(audit.cut,0);assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
-    await page.getByLabel('筛选知识层级',{exact:true}).focus();
-    assert.equal(await page.getByLabel('筛选知识层级',{exact:true}).evaluate(node=>getComputedStyle(node).outlineStyle),'solid');
+    await page.keyboard.press('Tab');
+    await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio',{name:/^L2 /}).focus();
+    assert.equal(await page.getByRole('radiogroup',{name:'筛选知识层级',exact:true}).getByRole('radio',{name:/^L2 /}).evaluate(node=>getComputedStyle(node).outlineStyle),'solid');
     await page.screenshot({path:join(captures,`templates-${theme}-380.png`)});
   }
   await page.setViewportSize({width:1100,height:800});
@@ -243,8 +252,14 @@ test('stale edits retain typed text and expose conflict; read-only and no-projec
   await page.getByTestId('literature-editor-discard').getByRole('button',{name:'放弃录入并继续',exact:true}).click();
   await page.getByTestId('literature-editor-discard').waitFor({state:'detached'});
   await page.evaluate(({projectId,snapshot})=>window.mount(projectId,snapshot,false),{projectId:f.project.id,snapshot:f.repository.evidence.wikiSnapshot(f.project.id)});
-  assert.equal(await page.getByRole('button',{name:'新建主题页',exact:true}).isDisabled(),true);
-  await page.getByTestId('wiki-page-row').click();assert.equal(await page.getByRole('button',{name:'编辑章节',exact:true}).isDisabled(),true);
+  await expect(page.getByRole('button',{name:'新建主题页',exact:true})).toHaveCount(0);
+  await expect(page.getByTestId('wiki-readonly')).toHaveCount(1);
+  await page.getByTestId('wiki-page-row').click();await expect(page.getByRole('button',{name:'编辑章节',exact:true})).toHaveCount(0);
+  await detail.locator('summary').filter({hasText:'页面操作'}).click();
+  for(const name of ['重新编译','重新生成论文卡片','交给助手综合','更新此助手章节','用新论文更新此节'])
+    await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'修订历史',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'刷新页面',exact:true})).toBeEnabled();
   await page.evaluate(()=>window.mount(null,{claims:[],sources:[],relations:[],papers:[]}));await page.getByText('选择研究项目以维护持久 Wiki 页面。',{exact:true}).waitFor();
 });
 
@@ -269,6 +284,35 @@ async function unloadPrevented() {
 }
 const discard=()=>page.getByTestId('literature-editor-discard');
 for(const kind of ['create','section']){
+  test(`Wiki ${kind} retains its exact draft and hides submission when permission becomes readonly`,async()=>{
+    const editor=await openEditor(kind);
+    const submitName=kind==='create'?'创建草稿':'保存人工章节';
+    const input=page.getByLabel(editor.field,{exact:true});
+    await page.evaluate(()=>window.setWikiWritable(false));
+    await expect(input).toHaveValue(editor.value);
+    await expect(input).toHaveAttribute('readonly','');
+    await expect(input).toBeEnabled();
+    await expect(page.getByTestId('wiki-readonly')).toHaveCount(1);
+    await expect(page.getByRole('button',{name:'新建主题页',exact:true})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:submitName,exact:true})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:editor.cancel,exact:true})).toBeEnabled();
+    if(kind==='create'){
+      await expect(page.getByRole('button',{name:'更改模板',exact:true})).toHaveCount(0);
+      await expect(page.getByTestId(editor.form).getByRole('checkbox').first()).toBeChecked();
+      await expect(page.getByRole('button',{name:'前 20 条',exact:true})).toHaveCount(1);
+      await expect(page.getByRole('button',{name:'后 20 条',exact:true})).toHaveCount(1);
+    }else await expect(page.getByTestId('wiki-section-preview')).toContainText(editor.value);
+    await page.getByTestId(editor.form).evaluate(form=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    assert.equal(await page.evaluate(method=>window.wikiCalls.filter(call=>call.method===method).length,editor.method),0);
+    assert.equal(await unloadPrevented(),true);
+    await page.evaluate(()=>window.setWikiWritable(true));
+    await expect(input).toHaveValue(editor.value);
+    await expect(input).not.toHaveAttribute('readonly','');
+    await expect(page.getByRole('button',{name:submitName,exact:true})).toBeEnabled();
+    await page.getByRole('button',{name:editor.cancel,exact:true}).click();
+    await discard().getByRole('button',{name:'放弃录入并继续',exact:true}).click();
+    await page.getByTestId(editor.form).waitFor({state:'detached'});
+  });
   test(`Wiki ${kind} draft protects explicit cancel, hidden canvas and native unload`,async()=>{
     const editor=await openEditor(kind);
     assert.equal(await unloadPrevented(),true);
@@ -339,6 +383,24 @@ for(const kind of ['create','section']){
     assert.equal(await unloadPrevented(),false);
   });
 }
+test('Wiki readonly history keeps the inspected revision and paging while hiding restoration',async()=>{
+  await openEditor('section');
+  await page.getByRole('button',{name:'保存人工章节',exact:true}).click();
+  await page.getByTestId('wiki-section-editor').waitFor({state:'detached'});
+  await page.getByTestId('wiki-page-detail').locator('summary').filter({hasText:'页面操作'}).click();
+  await page.getByRole('button',{name:'修订历史',exact:true}).click();
+  await page.getByRole('button',{name:'r1 来源编译',exact:true}).click();
+  const content=page.getByTestId('wiki-history-content');
+  await expect(content).toContainText('Original exact synthetic evidence.');
+  await expect(page.getByRole('button',{name:'恢复 r1 为新修订',exact:true})).toBeEnabled();
+  await page.evaluate(()=>window.setWikiWritable(false));
+  await expect(content).toContainText('Original exact synthetic evidence.');
+  await expect(page.getByRole('button',{name:'恢复 r1 为新修订',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'较新修订',exact:true})).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'更早修订',exact:true})).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'r1 来源编译',exact:true})).toBeEnabled();
+  assert.equal(await page.evaluate(()=>window.wikiCalls.filter(call=>call.method==='rollbackWiki').length),0);
+});
 for(const kind of ['compile','history']){
   test(`Wiki ${kind} same-event actions run once and keep their receipt in the current project`,async()=>{
     let f;

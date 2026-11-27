@@ -82,6 +82,7 @@ before(async () => {
         flushSync(()=>root.render(options.strict?<React.StrictMode>{content}</React.StrictMode>:content));
       };
       window.switchRetrievalProject=render;
+      window.setRetrievalWritable=value=>{scope.writable=value;render('p1');};
       window.unmountRetrieval=()=>flushSync(()=>root.render(null));
       render('p1');
     };
@@ -104,9 +105,9 @@ after(async()=>{
 test('query is primary, management loads on demand and returning keeps search results and focus',async()=>{
   assert.deepEqual(await page.evaluate(()=>[window.calls.files,window.calls.jobs,window.calls.sourceJobs]),[0,0,0]);
   await expect(page.getByTestId('rag-index-panel')).toHaveCount(0);
-  await page.getByTestId('rag-search-options').locator('summary').click();
+  await page.getByTestId('rag-search-options').click();
   await page.getByRole('radio',{name:'关键词与语义融合'}).check();
-  await page.getByTestId('rag-search-options').locator('summary').click();
+  await page.getByTestId('rag-search-options').click();
   await page.getByTestId('rag-query').fill('attention energy');
   await page.getByTestId('rag-query').press('Enter');
   await expect(page.getByTestId('rag-hit-paper-hit')).toBeVisible();
@@ -121,12 +122,14 @@ test('query is primary, management loads on demand and returning keeps search re
   await page.waitForFunction(()=>window.calls.files===1&&window.calls.jobs===1&&window.calls.sourceJobs===1);
   await expect(page.getByTestId('rag-counts')).toContainText('2 个工作区文件，已索引 2');
   const diagnostics=page.getByTestId('rag-index-diagnostics');
-  assert.equal(await diagnostics.evaluate(node=>node.open),false);
-  await expect(diagnostics.locator('dd').first()).toBeHidden();
-  await diagnostics.locator('summary').focus();await page.keyboard.press('Enter');
-  await expect(diagnostics.locator('dd').first()).toBeVisible();
-  await expect(diagnostics.locator('dd')).toHaveText(['idle','7','2']);
-  await page.keyboard.press('Enter');
+  const diagnosticsPanel=page.getByTestId('rag-index-diagnostics-popover');
+  await expect(diagnostics).toHaveAttribute('aria-expanded','false');
+  await expect(diagnosticsPanel).toBeHidden();
+  await diagnostics.focus();await page.keyboard.press('Enter');
+  await expect(diagnosticsPanel.locator('dd').first()).toBeVisible();
+  await expect(diagnosticsPanel.locator('dd')).toHaveText(['idle','7','2']);
+  await page.keyboard.press('Escape');
+  await expect(diagnostics).toBeFocused();
   await page.getByTestId('rag-scan').click();
   assert.deepEqual(await page.evaluate(()=>window.calls.controls),[{projectId:'p1',action:'scan',expectedRevision:7}]);
   await page.getByRole('button',{name:'返回检索'}).click();
@@ -206,12 +209,13 @@ test('failed retrieval keeps the last evidence and its original query visible', 
   await expect(page.getByTestId('rag-search-error')).toHaveCount(0);
 });
 
-test('hidden retrieval releases readonly markup while retaining query, selection, expansion, details and scroll', async () => {
+test('hidden retrieval closes tool popovers while retaining query, selection, expansion, source details and scroll', async () => {
   await page.setViewportSize({width:1100,height:760});
   await page.getByTestId('rag-evidence-file-hit').click();
   await page.getByTestId('rag-hit-paper-hit').getByRole('button',{name:'展开原文',exact:true}).click();
-  await page.getByTestId('rag-result-details').locator('summary').click();
   await page.getByTestId('rag-hit-paper-hit').locator('.rag-hit-ranking summary').click();
+  await page.getByTestId('rag-result-details').click();
+  await expect(page.getByTestId('rag-result-details-popover')).toBeVisible();
   const top=await page.getByTestId('rag-results').evaluate(node=>{node.scrollTop=160;return node.scrollTop;});
   assert.ok(top>0);
   const before=await page.evaluate(()=>window.calls.search.length);
@@ -223,14 +227,14 @@ test('hidden retrieval releases readonly markup while retaining query, selection
   await expect(page.getByTestId('rag-hit-paper-hit').locator('.katex').first()).toBeVisible();
   await expect(page.getByTestId('rag-hit-paper-hit').getByRole('button',{name:'收起原文',exact:true})).toBeVisible();
   await expect(page.getByTestId('rag-evidence-file-hit')).toHaveAttribute('aria-current','true');
-  await expect(page.getByTestId('rag-result-details')).toHaveAttribute('open','');
+  await expect(page.getByTestId('rag-result-details')).toHaveAttribute('aria-expanded','false');
+  await expect(page.getByTestId('rag-result-details-popover')).toBeHidden();
   await expect(page.getByTestId('rag-hit-paper-hit').locator('.rag-hit-ranking')).toHaveAttribute('open','');
   await expect.poll(()=>page.getByTestId('rag-results').evaluate(node=>node.scrollTop)).toBe(top);
   await expect(page.getByTestId('outside-retrieval')).toBeFocused();
   await expect(page.getByTestId('rag-query')).toHaveValue('attention energy');
   assert.equal(await page.evaluate(()=>window.calls.search.length),before);
   await page.getByTestId('rag-hit-paper-hit').getByRole('button',{name:'收起原文',exact:true}).click();
-  await page.getByTestId('rag-result-details').locator('summary').click();
 });
 
 test('search results retain usable space in narrow and wide canvases with both themes',async()=>{
@@ -265,6 +269,21 @@ test('search results retain usable space in narrow and wide canvases with both t
     }
   }
   assert.deepEqual(errors,[]);
+});
+
+test('readonly retrieval retains source inspection and copy while hiding evidence, note and index writes',async()=>{
+  await page.evaluate(()=>window.setRetrievalWritable(false));
+  await expect(page.getByTestId('rag-readonly')).toHaveText('只读');
+  await expect(page.getByTestId('rag-hit-capture-paper-hit')).toHaveCount(0);
+  await expect(page.getByTestId('rag-hit-save-paper-hit')).toHaveCount(0);
+  await page.getByTestId('rag-hit-copy-paper-hit').click();
+  await expect.poll(()=>page.evaluate(()=>window.copiedText)).toContain('energy');
+  await expect(page.getByTestId('rag-hit-open-paper-hit')).toBeEnabled();
+  await page.getByTestId('rag-index-toggle').click();
+  for(const id of ['rag-scan','rag-rebuild','rag-toggle-pause'])await expect(page.getByTestId(id)).toHaveCount(0);
+  await expect(page.getByTestId('rag-counts')).toBeVisible();
+  await page.getByRole('button',{name:'返回检索',exact:true}).click();
+  await page.evaluate(()=>window.setRetrievalWritable(true));
 });
 
 test('empty results give a next step without exposing technical diagnostics by default',async()=>{

@@ -121,6 +121,7 @@ async function scene({long = false, waiting = false} = {}) {
 const report = () => page.getByTestId('artifact-consistency');
 const editor = () => page.getByTestId('artifact-consistency-editor');
 async function openReport() {
+  await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-consistency-toggle').focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-consistency-hash').waitFor();
 }
@@ -329,6 +330,7 @@ test('new parent and changed source refuse saves while preserving the draft unti
 test('a report for a newer artifact hides old-snapshot content and requires artifact refresh', async () => {
   const f = await scene();
   await declare(f, 1);
+  await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-consistency-toggle').click();
   await page.getByTestId('artifact-consistency-artifact-changed').waitFor();
   for (const id of ['artifact-consistency-hash', 'artifact-consistency-edit', 'artifact-consistency-unmapped']) {

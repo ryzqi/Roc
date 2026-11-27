@@ -71,7 +71,7 @@ before(async () => {
     window.renderResource = () => flushSync(()=>root.render(<ViewActivity active={active}>
       <WorkspaceScopeProvider value={{client,projectId,writable}}>
         <ResourceStatus key={JSON.stringify([projectId,resourceItemId])}
-          itemId={resourceItemId} document={resourceDocument}
+          itemId={resourceItemId} document={resourceDocument} presentation={resourcePresentation}
           onMetadata={()=>calls.push({method:'metadata'})} onPdf={()=>calls.push({method:'pdf'})}
           onParse={()=>calls.push({method:'parse'})} onKnowledge={target=>calls.push({method:'openKnowledge',input:target})}/>
       </WorkspaceScopeProvider>
@@ -79,6 +79,7 @@ before(async () => {
     window.mountResource = (options={}) => {
       mount(options);clear();
       window.resourceItemId='item-a';
+      window.resourcePresentation=options.presentation??'disclosure';
       window.resourceDocument=options.metadataOnly?null:{id:'document-a',status:'ready',currentParseId:'parse-a',error:null};
       if(options.metadataOnly)window.response=()=>({jobs:[],total:0,nextOffset:null});
       renderResource();
@@ -365,6 +366,30 @@ test('reader retry failure reopens a manually folded pending request without mov
   await expect(resource).toHaveJSProperty('open', true);
   await expect(toggle).toBeFocused();
   assert.equal(await count('retryAcquisition'), 1);
+});
+
+test('reader pipeline popover retains selected stage and pending retry across Escape, with failures available on reopen', async () => {
+  await page.evaluate(() => window.mountResource({presentation:'popover'}));
+  const trigger = page.getByTestId('reader-pipeline-toggle');
+  await trigger.click();
+  await page.getByTestId('pipeline-stage-index').click();
+  await page.evaluate(() => held.add('retryAcquisition'));
+  await page.getByTestId('reader-pipeline-retry').click();
+  await expect(page.getByTestId('reader-pipeline-retry')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(page.getByTestId('reader-pipeline-popover')).toBeHidden();
+  await trigger.click();
+  await expect(page.getByTestId('pipeline-stage-index')).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByTestId('reader-pipeline-retry')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('reader-pipeline-popover')).toBeHidden();
+  await page.evaluate(() => resolveNext('retryAcquisition',{ok:false,error:{message:'Retained retry failure'}}));
+  await expect(trigger).toContainText('重试失败');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(page.getByTestId('reader-pipeline-popover').getByRole('alert').filter({hasText:'Retained retry failure'})).toBeVisible();
+  assert.equal(await count('retryAcquisition'),1);
 });
 
 test('reader document hydration retains the open trajectory, selected stage and keyboard focus', async () => {

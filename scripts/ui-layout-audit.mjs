@@ -192,12 +192,12 @@ async function assertFormLayout(panel) {
 async function selectSettingsSection(page, section) {
   const domain = Object.keys(SETTINGS_SECTIONS).find(id => SETTINGS_SECTIONS[id].includes(section));
   assert.ok(domain, `settings section ${section} has a domain`);
-  const compact = page.getByTestId('settings-section-select');
+  const compact = page.getByTestId('settings-section-pills');
   if (await compact.isVisible()) {
-    const domainSelect = page.getByTestId('settings-domain-select');
-    if (await domainSelect.inputValue() !== domain) await domainSelect.selectOption(domain);
-    await assertControlVisible(compact);
-    await compact.selectOption(section);
+    const sectionButton = page.getByTestId(`settings-section-${section}`);
+    await assertControlVisible(sectionButton);
+    if (nativeZoomFactor === null) await sectionButton.click();
+    else await sectionButton.press('Enter');
   } else {
     const domainButton = page.getByTestId(`settings-domain-${domain}`);
     if (await domainButton.getAttribute('aria-pressed') !== 'true') {

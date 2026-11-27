@@ -1,3 +1,4 @@
+import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
@@ -35,13 +36,14 @@ before(async () => {
     const client={api:{research:Object.fromEntries(${JSON.stringify(Object.keys(channels))}.map(method=>[method,input=>window.callMain(method,input)]))}};
     client.api.research.listAcquisition=async()=>({ok:true,data:{jobs:[],total:0,nextOffset:null}});
     client.api.research.onLibraryChanged=()=>()=>{};
+    client.api.research.listReadingNotes=async()=>({ok:true,data:[]});
     client.api.research.getModelsStatus=async()=>({ok:true,data:{ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}});
     const root=createRoot(document.getElementById('root'));let generation=0;
     window.unmountHarness=()=>flushSync(()=>root.unmount());
     function Harness({initial}){const [state,setState]=useState(initial);
       window.updateReader=state=>flushSync(()=>setState(state));
       window.requestReaderChange=next=>requestReadingChange(state.projectId,()=>flushSync(()=>setState(next)));
-      const store={client,...state,documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
+      const store={client,...state,items:[state.selected],documents:[],action:{pending:false,error:null},assistant:{pending:false,error:null},parseInFlight:null};
       const scope={client,projectId:state.projectId,writable:state.writable,workspacePath:'/synthetic',workspaceStatus:'ready',workspaceError:null};
       return <WorkspaceScopeProvider value={scope}><PaperReader literature={store} openInFilesView={()=>{}} onClearFocus={()=>{}}/></WorkspaceScopeProvider>;
     }
@@ -137,10 +139,8 @@ async function mount(f, overrides = {}) {
   active = f; await page.evaluate(value => window.mountReader(value), state(f, overrides));
   await page.getByTestId('reader-title').waitFor();
 }
-async function open() {
-  if (!await page.getByTestId('reader-tools-disclosure').evaluate(node => node.parentElement.open)) await page.getByTestId('reader-tools-disclosure').click();
-  await page.getByTestId('reader-resources-toggle').click(); await page.getByTestId('reader-resources-panel').waitFor();
-}
+async function open() { await openReaderResources(page, 'resources'); }
+
 async function capture() {
   await page.getByLabel('数据集或软件 DOI', {exact: true}).fill(doi);
   await page.getByRole('button', {name: '查询并保存资源', exact: true}).focus(); await page.keyboard.press('Enter');
@@ -162,7 +162,7 @@ test('resource capture is synchronous and its actual reader toggle cannot unmoun
   f.holdReply = 'captureResource'; f.replyStarted = deferred(); f.replyHold = deferred();
   await page.evaluate(() => {
     const capture = [...document.querySelectorAll('button')].find(button => button.textContent === '查询并保存资源');
-    capture.click(); capture.click(); document.querySelector('[data-testid="reader-resources-toggle"]').click();
+    capture.click(); capture.click(); document.querySelector('[data-testid="reader-inspector-toggle"]').click();
   });
   await f.replyStarted.promise;
   assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'captureResource').length, 1);
@@ -276,7 +276,7 @@ test('an uncertain capture fixes request identity until exact retry or explicit 
   await page.getByRole('button', {name: '查询并保存资源', exact: true}).click();
   await page.getByRole('button', {name: '重试原资源请求', exact: true}).waitFor();
   assert.equal(await page.getByLabel('数据集或软件 DOI', {exact: true}).isEnabled(), false);
-  assert.equal(await page.getByTestId('reader-resources-toggle').isEnabled(), false);
+  assert.equal(await page.getByTestId('reader-inspector-toggle').isEnabled(), false);
   await page.getByRole('button', {name: '重试原资源请求', exact: true}).click();
   await page.getByTestId('reader-resource-observation').waitFor();
   const requests = calls.filter(call => call.projectId === f.project.id && call.method === 'captureResource');
@@ -290,7 +290,7 @@ test('an uncertain capture fixes request identity until exact retry or explicit 
   assert.equal(await page.getByRole('button', {name: '重试原资源请求', exact: true}).isEnabled(), false);
   await page.getByRole('button', {name: '开始新资源请求', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
-  await expect(page.getByTestId('reader-resources-toggle')).toBeEnabled();
+  await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
   assert.equal(f.resources.history({projectId: f.project.id, doi: null, offset: 0, limit: 20}).total, 2);
 });
 
@@ -300,7 +300,7 @@ test('keyboard association uses actual main identity, locks pending controls and
   const workflow = f.repository.getWorkflow(f.project.id);
   await page.getByRole('button', {name: '保存人工关联', exact: true}).focus(); await page.keyboard.press('Enter');
   await f.replyStarted.promise;
-  assert.equal(await page.getByTestId('reader-resources-toggle').isEnabled(), false);
+  assert.equal(await page.getByTestId('reader-inspector-toggle').isEnabled(), false);
   assert.equal(await page.getByRole('textbox', {name: '关联依据', exact: true}).isEnabled(), false);
   assert.equal(await page.getByRole('button', {name: '查询并保存资源', exact: true}).isEnabled(), false);
   f.holdReply = null; f.replyHold.release();
@@ -420,11 +420,10 @@ test('narrow light/dark resource controls preserve keyboard focus and all disclo
       if (mode === 'hover') await page.getByRole('button', {name: '查询并保存资源', exact: true}).hover();
       if (mode === 'expanded') await rights.locator('summary').click();
       await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
-      if (mode === 'expanded' || mode === 'settled') await page.waitForFunction(() => {
-        const element = document.querySelector('[data-testid="reader-resource-rights"]');
-        const style = getComputedStyle(element, '::details-content');
-        return style.opacity === '1' && Number.parseFloat(style.blockSize) >= element.querySelector('ul').getBoundingClientRect().height;
-      });
+      if (mode === 'expanded' || mode === 'settled') {
+        await expect(rights.locator('ul')).toBeVisible();
+        await expect.poll(()=>rights.evaluate(element=>element.querySelector('ul').getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom + 1)).toBe(true);
+      }
       const result = await page.evaluate(code => {
         const audit = (0, eval)(`(${code})`);
         return audit({root: '[data-testid="reader-resources-panel"]', viewport: true});
@@ -442,22 +441,23 @@ test('narrow light/dark resource controls preserve keyboard focus and all disclo
   await writeFile(join(artifacts, 'clip-audits.json'), JSON.stringify(receipts, null, 2) + '\n');
 });
 
-test('both reader disclosures share one bounded scroller and leave document content reachable', async () => {
+test('reader resource and network tabs share a bounded inspector without displacing the document', async () => {
   const f = scene(); await mount(f); await open(); await capture();
-  await page.getByTestId('reader-scholarly-toggle').click();
+  const primary = page.locator('.reading-primary');
+  const before = await primary.boundingBox();
+  await openReaderInspector(page, 'network');
+  await page.getByRole('radio', {name: '学术关系', exact: true}).click();
   await page.getByTestId('reader-scholarly-panel').getByText('尚无保存记录', {exact: true}).waitFor();
-  const layout = await page.getByTestId('paper-reader').evaluate(reader => {
-    const resources = reader.querySelector('[data-testid="reader-resources-panel"]');
-    const scholarly = reader.querySelector('[data-testid="reader-scholarly-panel"]');
-    const scroller = resources.parentElement;
-    return {sameParent: scholarly.parentElement === scroller, height: scroller.clientHeight, readerHeight: reader.clientHeight,
+  assert.equal(await page.getByTestId('reader-resources-panel').count(), 0);
+  const layout = await page.getByTestId('reader-scholarly-panel').evaluate(panel => {
+    const scroller = panel.parentElement, inspector = panel.closest('[data-testid="reader-inspector"]');
+    return {height: scroller.clientHeight, inspectorHeight: inspector.clientHeight,
       overflow: getComputedStyle(scroller).overflowY, scroll: scroller.scrollHeight};
   });
-  assert.equal(layout.sameParent, true);
   assert.equal(layout.overflow, 'auto');
-  assert.ok(layout.height <= layout.readerHeight * 0.55 + 1);
-  assert.ok(layout.scroll > layout.height);
-  await page.getByText('这条文献还没有文档', {exact: true}).waitFor();
+  assert.ok(layout.height <= layout.inspectorHeight);
+  assert.deepEqual(await primary.boundingBox(), before);
+  await expect(page.getByTestId('reader-no-document')).toBeVisible();
   assert.equal(f.network.length, 1);
 });
 
