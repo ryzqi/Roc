@@ -1,9 +1,11 @@
+import {CopyFeedbackIcon} from '../../shared/CopyFeedbackIcon';
 import {SelectMenu} from '../../shared/SelectMenu';
+import {StatusBadge} from '../../shared/StatusBadge';
 import {useRef, useState} from 'react';
 import type {ResearchExperimentResultGet, ResearchExperimentResultReceipt} from '../../../shared/schemas/research-experiment-results';
 import type {ResearchResultDerivation, ResearchResultDerivationRequest} from '../../../shared/schemas/research-result-derivation';
 import {useAsyncAction, useAsyncResource} from '../../app/use-async-resource';
-import {formSecondaryButtonClass} from '../../shared/form-ui';
+import {ActionButton, formSecondaryButtonClass} from '../../shared/form-ui';
 import {useCopyFeedback} from '../../shared/hooks/use-copy-feedback';
 import type {RocClient} from '../../shared/roc-client';
 import {useArtifactEditorGuard, useArtifactEditorStatus} from '../artifact-editor-guard';
@@ -70,7 +72,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
           options={[{value: '', label: readList.status === 'loading' ? '正在读取稿件…' : '选择已保存稿件'},
             ...artifacts.map(value => ({value: value.id, label: value.title}))]}/>
       </div>
-      {artifact.status === 'loading' || responses.status === 'loading' ? <p role="status">正在读取稿件与意见…</p> : null}
+      {artifact.status === 'loading' || responses.status === 'loading' ? <p role="status"><StatusBadge tone="processing" label="正在读取稿件与意见…"/></p> : null}
       {comments.length === 0 ? null : <div className="flex min-w-0 flex-col gap-1 text-muted"><span>审稿意见</span>
         <SelectMenu label="审稿意见" value={commentId} disabled={guard.busy()} onChange={setCommentId} className="h-[var(--control-height)] w-full [&>span]:truncate"
           options={[{value: '', label: '不生成回复草稿'},
@@ -78,7 +80,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
       </div>}
     </> : null}
     {metricIds.length === 0 ? <p role="status" className="text-muted">请选择至少一个指标。</p> : null}
-    {read.status === 'loading' ? <p role="status">正在核对来源并生成材料…</p> : null}
+    {read.status === 'loading' ? <p role="status"><StatusBadge tone="processing" label="正在核对来源并生成材料…"/></p> : null}
     {[readList.error, artifact.error, responses.error, read.error].filter(error => error !== null).map((error, index) =>
       <p key={index} role="alert" className="break-words text-[var(--st-warn)]">{error}</p>)}
     {read.error === null ? null : <button type="button" className={`${button} self-start`} onClick={read.reload}>重新核对来源</button>}
@@ -131,12 +133,12 @@ function FigureSource({client, base, figure, writable}: {client: RocClient; base
   return <div className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
     <div className="flex flex-wrap items-center gap-2">
       <span className="min-w-0 break-words">绘图源（{figure.unit}）</span>
-      <button type="button" disabled={!writable || locked || prepare.pending} className={button}
+      {writable ? <ActionButton variant="compact" disabled={locked || prepare.pending} loading={prepare.pending} loadingLabel="正在生成…"
         data-testid="artifact-experiment-figure-prepare" onClick={() => {
-          if (busy.current || isLocked()) return;
+          if (!writable || busy.current || isLocked()) return;
           busy.current = true;
           void prepare.run().then(result => {busy.current = false; if (result.ok) setPath(result.data.sourcePath);});
-        }}>{prepare.pending ? '正在生成…' : '生成绘图源文件'}</button>
+        }}>生成绘图源文件</ActionButton> : null}
     </div>
     {prepare.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{prepare.error}</p>}
     {path === null ? null : <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -149,7 +151,7 @@ function FigureSource({client, base, figure, writable}: {client: RocClient; base
 function CopyMaterial({label, value}: {label: string; value: string}): React.JSX.Element {
   const copy = useCopyFeedback();
   return <>
-    <button type="button" className={`${button} self-start`} onClick={() => copy.copy(value)}>{copy.copied ? '已复制' : label}</button>
+    <button type="button" className={`${button} self-start`} onClick={() => copy.copy(value)}><CopyFeedbackIcon copied={copy.copied}/>{copy.copied ? '已复制' : label}</button>
     {copy.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{copy.error}</p>}
   </>;
 }

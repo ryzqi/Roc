@@ -236,7 +236,8 @@ test('dirty study drafts can remove a report and undo it without losing a later 
   await tid('draft-undo').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-study-group"]')?.querySelectorAll('li').length === 2);
   assert.equal(await page.getByLabel('研究 1名称', {exact: true}).inputValue(), 'Updated study name after report removal');
-  assert.equal(await tid('draft-undo').count(), 0);
+  assert.equal(await tid('draft-undo').evaluateAll(elements => elements.every(element => element.disabled && Boolean(element.closest('[inert]')))), true);
+  await tid('draft-undo').waitFor({state: 'detached', timeout: 1000});
   assert.equal(f.changes(), before);
   await tid('artifact-review-studies-save').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-studies-current"]')?.textContent.includes('版本 2'));

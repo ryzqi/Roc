@@ -1,0 +1,25 @@
+/* Only the named content region is captured. The live document remains interactive. */
+html[data-content-handoff]::view-transition { pointer-events: none; }
+html[data-content-handoff]::view-transition-group(*) {
+  /* Content height can change; never interpolate the reader's geometry or scale PDF pixels. */
+  animation: none;
+}
+html[data-content-handoff]::view-transition-old(*),
+html[data-content-handoff]::view-transition-new(*) {
+  animation-duration: var(--duration-fast);
+  animation-timing-function: var(--ease-standard);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+}
+html[data-content-handoff]::view-transition-old(*) { animation-name: roc-content-out; }
+html[data-content-handoff]::view-transition-new(*) { animation-name: roc-content-in; }
+html[data-content-handoff="reduced"]::view-transition-old(*),
+html[data-content-handoff="reduced"]::view-transition-new(*) { animation-duration: var(--duration-reduced); }
+html[data-content-handoff="reduced"]::view-transition-new(*) { animation-name: roc-content-fade-in; }
+@keyframes roc-content-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes roc-content-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes roc-content-out { from { opacity: 1; } to { opacity: 0; } }

@@ -51,14 +51,14 @@ before(async () => {
         window.openedFiles = [];
         window.deleteRequests = [];
         window.mountFileTree = () => flushSync(() => root.render(
-          React.createElement(FileTreeView, {
+          React.createElement(React.StrictMode, null, React.createElement(FileTreeView, {
             client,
             workspacePathKey: workspacePath,
             projectId: 'virtualized-tree-test',
             selectedPath: null,
             onOpenFile: relativePath => window.openedFiles.push(relativePath),
             onRequestDelete: relativePath => window.deleteRequests.push(relativePath)
-          })
+          }))
         ));
       `,
       resolveDir: process.cwd(),
@@ -108,6 +108,21 @@ test('virtualized rows request deletion for the clicked or keyboard-active file 
   await page.keyboard.press('Meta+Backspace');
   assert.deepEqual(await page.evaluate(() => window.deleteRequests), ['file-299.txt', 'file-299.txt']);
   assert.deepEqual(await page.evaluate(() => window.openedFiles), []);
+});
+
+test('native virtual scrolling pauses hover decoration and restores it without moving keyboard focus', async () => {
+  await page.getByTestId('file-tree-scroll').focus();
+  const result = await page.evaluate(async () => {
+    const scroll = document.querySelector('[data-testid="file-tree-scroll"]');
+    const root = document.querySelector('[data-testid="file-tree"]');
+    const active = document.activeElement;
+    const scrolled = new Promise(resolve => scroll.addEventListener('scroll', resolve, {once: true}));
+    scroll.scrollTop = scroll.scrollTop > 1000 ? 640 : 2000;
+    await scrolled;
+    return {paused: root.dataset.scrolling, focusRetained: active === document.activeElement};
+  });
+  assert.deepEqual(result, {paused: 'true', focusRetained: true});
+  await page.waitForFunction(() => !document.querySelector('[data-testid="file-tree"]').hasAttribute('data-scrolling'));
 });
 
 after(async () => {

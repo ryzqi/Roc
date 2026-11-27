@@ -126,7 +126,7 @@
 
   /* Elevation: dialog viewport gutters reserve blur + absolute offset. */
   --shadow-modal: 0 18px 42px rgba(0, 0, 0, 0.34);
-  --skeleton-duration: 2s;
+  --skeleton-duration: var(--loading-breathe-duration);
   --skeleton-stagger: 90ms;
   --shadow-modal-gutter-inline: 42px;
   --shadow-modal-gutter-block: 60px;

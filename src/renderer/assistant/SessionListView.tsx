@@ -1,3 +1,4 @@
+import {useScrollPause} from '../shared/hooks/use-scroll-pause';
 import { useState } from 'react';
 import { MessagesSquare, Plus, Search, Trash2 } from 'lucide-react';
 import type { RocClient } from '../shared/roc-client';
@@ -35,6 +36,7 @@ export function SessionListView({
   onStartNewThread,
   onThreadDeleted
 }: SessionListViewProps): React.JSX.Element {
+  const scrollPause = useScrollPause<HTMLUListElement>();
   const threads = useChatThreads(client);
   const [query, setQuery] = useState('');
   const shown = threads.threads.filter(thread => thread.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
@@ -47,7 +49,7 @@ export function SessionListView({
           type="button"
           onClick={onStartNewThread}
           data-testid="session-new"
-          className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+          className="ui-press flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
         >
           <Plus size={11} aria-hidden="true" />
           <span className="text-[length:var(--font-meta-size)]">新建会话</span>
@@ -68,7 +70,7 @@ export function SessionListView({
           <button
             type="button"
             onClick={threads.reload}
-            className="mt-2 h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+            className="ui-press mt-2 h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
           >
             <span className="text-[length:var(--font-meta-size)]">重试</span>
           </button>
@@ -77,11 +79,11 @@ export function SessionListView({
       <label className="session-search">
         <Search size={14} aria-hidden="true"/>
         <input aria-label="搜索会话" placeholder="搜索会话" value={query} onChange={event => setQuery(event.target.value)}/>
-        {query ? <button type="button" onClick={() => setQuery('')}>清空</button> : null}
+        {query ? <button className="ui-press" type="button" onClick={() => setQuery('')}>清空</button> : null}
       </label>
       {threads.threads.length === 0 ? <EmptyState compact icon={MessagesSquare} title="暂无会话" testId="sidebar-empty-sessions"/> : null}
       {threads.threads.length > 0 && shown.length === 0 ? <p role="status" className="px-3 py-4 text-muted">没有匹配的会话</p> : null}
-      <ul className="session-results min-h-0 flex-1 overflow-y-auto py-1">
+      <ul ref={scrollPause} className="session-results min-h-0 flex-1 overflow-y-auto py-1">
         {shown.map((thread) => {
           const active = thread.id === activeThreadId;
           return (
@@ -93,9 +95,9 @@ export function SessionListView({
                 data-testid={`session-row-${thread.id}`}
                 aria-current={active ? 'true' : undefined}
                 className={
-                  active
+                  ['ui-press', active
                     ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-control bg-accent-soft px-2 py-1 text-left active:bg-[var(--accent-soft-strong)]'
-                    : 'flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-control px-2 py-1 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
+                    : 'flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-control px-2 py-1 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'].join(' ')
                 }
               >
                 <span className="session-title text-[length:var(--font-meta-size)]">{thread.title}</span>
@@ -109,7 +111,7 @@ export function SessionListView({
                 onClick={() => setPendingDelete({ id: thread.id, title: thread.title })}
                 aria-label={`删除会话 ${thread.title}`}
                 data-testid={`session-delete-${thread.id}`}
-                className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-subtle hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] disabled:opacity-40"
+                className="ui-press mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-subtle hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] disabled:opacity-40"
               >
                 <Trash2 size={11} aria-hidden="true" />
               </button>

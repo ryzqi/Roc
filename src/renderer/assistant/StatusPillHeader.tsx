@@ -1,3 +1,4 @@
+import {AnimatedCount} from '../shared/AnimatedCount';
 import {StatusBadge} from '../shared/StatusBadge';
 import { Bot, ChevronDown, Minimize2, Plus } from 'lucide-react';
 import type { ChatRunState } from './run-state';
@@ -30,7 +31,7 @@ export function StatusPillHeader({projectName, conversationTitle, stageLabel, ru
         <StatusBadge tone="processing" label={summary} compact/>
       </span> : null}
       {statusLabel === null ? <span className="min-w-0 truncate">{summary}</span> : <span className="min-w-0 truncate" data-testid="assistant-run-status" data-status={runStatus}>{summary}</span>}
-      <span className="sr-only" data-testid="assistant-message-count">{messageCount} 条</span>
+      <span className="shrink-0 tabular-nums" aria-hidden="true" data-testid="assistant-message-count"><AnimatedCount value={messageCount}/> 条</span>
       <ChevronDown size={11} aria-hidden="true" className={`shrink-0 transition-transform motion-reduce:transition-none ${timelineOpen ? 'rotate-180' : ''}`} />
     </button>
   </header>;

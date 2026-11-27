@@ -201,6 +201,7 @@ test('literature keeps full reading width, with reachable navigation at narrow a
     }
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('reader-title')).toHaveText('Second paper for navigation');
+    assert.equal((await page.getByTestId('paper-reader').boundingBox()).y, bounds.y, 'paper title length must not resize its toolbar');
     await expect(page.getByTestId('literature-toggle-navigation')).toHaveAttribute('aria-expanded','false');
     await expect(page.getByRole('button', {name:'选择当前文献',exact:true})).toBeFocused();
     await chooseOption(page.getByRole('button', {name:'选择当前文献',exact:true}),'paper');

@@ -43,7 +43,7 @@ function WorkspacePane({ open, floating, inactive = false, side, title, testId, 
       {ownHeader ? null : <header className="flex h-10 shrink-0 items-center justify-between border-b-[0.5px] border-line px-3">
         <span className="font-medium">{title}</span>
         <button type="button" aria-label={`关闭${title}`} title={`关闭${title} (Esc)`} data-testid={`${testId}-drawer-close`}
-          onClick={onClose} className="grid size-7 place-items-center rounded-control text-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]">
+          onClick={onClose} className="ui-press grid size-7 place-items-center rounded-control text-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]">
           <X size={16} aria-hidden="true" />
         </button>
       </header>}

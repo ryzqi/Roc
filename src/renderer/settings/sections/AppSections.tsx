@@ -1,6 +1,6 @@
 import { ContentPreferences } from './ContentPreferences';
-import {useState} from 'react';
-import {Check, ClipboardCopy} from 'lucide-react';
+import {useCopyFeedback} from '../../shared/hooks/use-copy-feedback';
+import {CopyFeedbackIcon} from '../../shared/CopyFeedbackIcon';
 import { PreferenceRow } from '../PreferenceRow';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
 import type { ThemeOverride } from '../../app/ui-state';
@@ -21,8 +21,7 @@ import {
   NumberField,
   FormNote,
   FormSection,
-  TextField,
-  formSecondaryButtonClass
+  TextField
 } from '../../shared/form-ui';
 
 /**
@@ -49,11 +48,7 @@ export function AppSection({
 }): React.JSX.Element {
   const draft = store.draft;
   const app = useAsyncResource('settings:app-status', () => getAppStatus(store.client), { label: '读取应用状态' });
-  const [metricsCopied, setMetricsCopied] = useState(false);
-  const copyMetrics = useAsyncAction(async () => {
-    await navigator.clipboard.writeText(exportUxMetrics());
-    return {ok: true as const, data: null};
-  }, {label: '复制会话诊断'});
+  const copyMetrics = useCopyFeedback();
 
   if (draft === null) {
     return <FormNote testId="settings-app-unavailable">设置尚未读取完成。</FormNote>;
@@ -143,12 +138,9 @@ export function AppSection({
         <div className="grid justify-items-start gap-2 pt-2">
           <p className="text-muted text-[length:var(--font-meta-size)]">最多 500 条页面访问与操作记录，仅保留事件类型、界面和相对时间。</p>
           <ActionButton variant="compact" loading={copyMetrics.pending} loadingLabel="正在复制"
-            data-testid="settings-copy-ux-metrics" onClick={() => {
-              setMetricsCopied(false);
-              void copyMetrics.run().then(result => setMetricsCopied(result.ok));
-            }}>
-            {metricsCopied ? <Check size={14} aria-hidden="true" /> : <ClipboardCopy size={14} aria-hidden="true" />}
-            {metricsCopied ? '已复制诊断' : '复制诊断记录'}
+            data-testid="settings-copy-ux-metrics" onClick={() => copyMetrics.copy(exportUxMetrics())}>
+            <CopyFeedbackIcon copied={copyMetrics.copied}/>
+            {copyMetrics.copied ? '已复制诊断' : '复制诊断记录'}
           </ActionButton>
           {copyMetrics.error ? <p role="alert" className="break-words text-[var(--st-bad)] text-[length:var(--font-meta-size)]">复制失败：{copyMetrics.error}</p> : null}
         </div>
@@ -304,8 +296,10 @@ export function TasksSection({ store }: { store: SettingsStore }): React.JSX.Ele
           <KeyValueRow label="常驻" value={trayStatus === null ? '读取中…' : trayStatus.residentEnabled ? '已启用' : '未启用'} testId="settings-resident" />
         </dl>
         <div className="mt-1 flex items-center gap-2">
-          <button
-            type="button"
+          <ActionButton
+            variant="compact"
+            loading={pause.pending}
+            loadingLabel="正在暂停后台执行"
             data-testid="settings-background-pause"
             disabled={pause.pending || trayStatus === null || trayStatus.backgroundPaused}
             onClick={() => {
@@ -315,12 +309,13 @@ export function TasksSection({ store }: { store: SettingsStore }): React.JSX.Ele
                 }
               });
             }}
-            className={formSecondaryButtonClass}
           >
             暂停后台执行
-          </button>
-          <button
-            type="button"
+          </ActionButton>
+          <ActionButton
+            variant="compact"
+            loading={resume.pending}
+            loadingLabel="正在恢复后台执行"
             data-testid="settings-background-resume"
             disabled={resume.pending || trayStatus === null || !trayStatus.backgroundPaused}
             onClick={() => {
@@ -330,10 +325,9 @@ export function TasksSection({ store }: { store: SettingsStore }): React.JSX.Ele
                 }
               });
             }}
-            className={formSecondaryButtonClass}
           >
             恢复后台执行
-          </button>
+          </ActionButton>
         </div>
         {pause.error === null ? null : (
           <FormNote tone="warn" testId="settings-background-pause-error">

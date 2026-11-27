@@ -52,12 +52,10 @@
   block-size: 12px;
 }
 .status-badge { transition: color var(--duration-base) var(--ease-standard), background-color var(--duration-base) var(--ease-standard); }
-.status-badge__track { display: flex; align-items: center; justify-content: center; opacity: 1; transition: opacity var(--duration-fast) var(--ease-standard); }
-.status-badge__confirmation { position: absolute; inset: 0; opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
-.status-badge__confirmation path { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset var(--duration-base) var(--ease-standard); }
+.status-badge__track { display: flex; align-items: center; justify-content: center; opacity: 1; transition: opacity var(--duration-icon) var(--ease-standard); }
+.status-badge__confirmation { position: absolute; inset: 0; opacity: 0; transition: opacity var(--duration-icon) var(--ease-standard); }
 .status-badge[data-ready=true] .status-badge__track { opacity: 0; }
 .status-badge[data-ready=true] .status-badge__confirmation { opacity: 1; }
-.status-badge[data-ready=true] .status-badge__confirmation path { stroke-dashoffset: 0; }
 
 .status-badge__dot {
   inline-size: 8px;

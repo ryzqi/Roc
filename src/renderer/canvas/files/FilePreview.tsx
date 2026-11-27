@@ -1,13 +1,14 @@
+import { CopyFeedbackIcon } from '../../shared/CopyFeedbackIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
-import { Copy, FileWarning, Save, X } from 'lucide-react';
+import { FileWarning, Save, X } from 'lucide-react';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
 import { ErrorBar } from '../../shell/ErrorBar';
 import { EmptyState } from '../../shell/EmptyState';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import { ActionButton, formPrimaryButtonClass, formSecondaryButtonClass } from '../../shared/form-ui';
-import {ActionStatus} from '../../shared/action-status';
+import {ActionStatus, TransientStatus} from '../../shared/action-status';
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
 import { formatBytes } from '../../shared/format';
 import { isEditablePreviewKind, previewKindFor } from '../../workspace/paths';
@@ -124,7 +125,7 @@ function OrdinaryFilePreview({
   const reportingRef = useRef({ onDirtyChange, onSavingChange });
   reportingRef.current = { onDirtyChange, onSavingChange };
   const [savedContent, setSavedContent] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saveReceipt, setSaveReceipt] = useState<number | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const copy = useCopyFeedback();
 
@@ -172,7 +173,7 @@ function OrdinaryFilePreview({
       return;
     }
     setSavedContent(draft);
-    setSavedAt(result.data.recoveryPoint.createdAt);
+    setSaveReceipt(previous => (previous ?? 0) + 1);
     textResource.reload();
   }, [draft, dirty, editable, onSavingChange, saveAction, textResource]);
 
@@ -297,11 +298,10 @@ function OrdinaryFilePreview({
           <span className="text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="file-preview-dirty">
             未保存
           </span>
-        ) : savedAt === null ? null : (
-          <ActionStatus state="success" className="text-[var(--st-ok)] text-[length:var(--font-micro-size)]" testId="file-preview-saved">
-            已保存
-          </ActionStatus>
-        )}
+        ) : null}
+        <TransientStatus completionId={saveReceipt} hidden={dirty} className="text-[var(--st-ok)] text-[length:var(--font-micro-size)]" testId="file-preview-saved">
+          已保存
+        </TransientStatus>
         {onClose === undefined ? null : (
           <button
             type="button"
@@ -326,7 +326,7 @@ function OrdinaryFilePreview({
           data-testid="file-preview-copy"
           className={formSecondaryButtonClass}
         >
-          <Copy size={11} aria-hidden="true" />
+          <CopyFeedbackIcon copied={copy.copied} size={12} />
           <span className="text-[length:var(--font-micro-size)]">{copy.copied ? '已复制' : '复制'}</span>
         </button>
 

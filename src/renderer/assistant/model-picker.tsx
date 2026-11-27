@@ -1,3 +1,4 @@
+import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {StatusBadge} from '../shared/StatusBadge';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Settings2 } from 'lucide-react';
@@ -67,6 +68,7 @@ export function ModelPicker({
   const listRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const manageRef = useRef<HTMLButtonElement | null>(null);
+  const selectionId = useId();
   const listId = useId();
 
   const close = useCallback((returnFocus: boolean) => {
@@ -206,7 +208,7 @@ export function ModelPicker({
         aria-label={`默认模型：${label}`}
         title="切换默认模型"
         data-testid="assistant-model-settings"
-        className="flex h-[var(--control-height-compact)] w-full min-w-0 items-center gap-1 rounded-control px-1 text-left text-text text-[length:var(--font-micro-size)] transition-colors ui-motion-fast hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+        className="ui-press flex h-[var(--control-height-compact)] w-full min-w-0 items-center gap-1 rounded-control px-1 text-left text-text text-[length:var(--font-micro-size)] transition-colors ui-motion-fast hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
       >
         {pending ? (
           <span className="inline-flex size-3 shrink-0 items-center justify-center" aria-hidden="true">
@@ -268,7 +270,7 @@ export function ModelPicker({
                 onOpenSettings();
               }}
               data-testid="assistant-model-picker-manage"
-              className="ml-auto flex min-h-6 items-center gap-1 rounded-control px-2 text-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+              className="ui-press ml-auto flex min-h-6 items-center gap-1 rounded-control px-2 text-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
             >
               <Settings2 size={10} aria-hidden="true" />
               管理模型
@@ -309,11 +311,12 @@ export function ModelPicker({
                         }}
                         data-testid={`assistant-model-picker-option-${choice.key}`}
                         className={
-                          selected
-                            ? 'flex items-center gap-2 bg-[var(--overlay-active)] px-2 py-1 text-start text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring'
-                            : 'flex items-center gap-2 px-2 py-1 text-left text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring disabled:opacity-40'
+                          ['ui-press', selected
+                            ? 'relative isolate flex items-center gap-2 px-2 py-1 text-start text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring'
+                            : 'relative isolate flex items-center gap-2 px-2 py-1 text-left text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring disabled:opacity-40'].join(' ')
                         }
                       >
+                        {selected ? <SelectionIndicator layoutId={selectionId} testId="assistant-model-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                         <span className="min-w-0 flex-1 truncate text-[length:var(--font-meta-size)]">{choice.label}</span>
                         {choice.enabled ? null : (
                           <span className="shrink-0 text-subtle text-[length:var(--font-micro-size)]">已停用</span>

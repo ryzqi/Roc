@@ -1,7 +1,8 @@
 import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import type {ResearchWikiSnapshot} from '../../shared/schemas/research-wiki';
 import { useMemo, useState } from 'react';
-import { ArrowLeft, BookMarked, Bot, CalendarClock, Check, ClipboardCopy, Layers, Link2, Search, X } from 'lucide-react';
+import { ArrowLeft, BookMarked, Bot, CalendarClock, Layers, Link2, Search, X } from 'lucide-react';
 import type { ResearchClaim, ResearchEvidence, ResearchLibraryItem } from '../../shared/types';
 import { useCopyFeedback } from '../shared/hooks/use-copy-feedback';
 import { EmptyState } from '../shell/EmptyState';
@@ -339,7 +340,7 @@ export function WikiView({
                   data-testid="wiki-copy-markdown"
                   className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
                 >
-                  {copy.copied ? <Check size={11} aria-hidden="true" /> : <ClipboardCopy size={11} aria-hidden="true" />}
+                  <CopyFeedbackIcon copied={copy.copied} size={12}/>
                   {copy.copied ? '已复制' : '复制'}
                 </button>
               </header>

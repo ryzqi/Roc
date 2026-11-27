@@ -1,4 +1,6 @@
 import {SegmentedControl} from '../shared/SegmentedControl';
+import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
+import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {PDFDocumentProxy} from 'pdfjs-dist';
 import type {ReadingHighlight} from '../../shared/schemas/research-reading';
@@ -16,6 +18,10 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
   selection:PdfTextSelection|null;writable:boolean;highlights:ReadingHighlight[];onHighlights:(rows:ReadingHighlight[])=>void;
   onQuery:(query:string)=>void;onNote:(text:string)=>void;onTranslate:(segments:TranslationSegment[],label:string)=>void;
 }):React.JSX.Element {
+  const copy = useCopyFeedback();
+  const selectionIdentity = selection === null ? null : JSON.stringify([projectId,documentId,sourceHash,page,selection.text,selection.rects]);
+  const [copySelection,setCopySelection] = useState<string|null>(null);
+  const selectionCopied = copy.copied && copySelection === selectionIdentity;
   const [outline,setOutline]=useState<OutlineItem[]>([]),[panel,setPanel]=useState<'outline'|'highlights'|null>(null);
   const [query,setQuery]=useState(''),[matches,setMatches]=useState<{page:number;count:number}[]>([]),[searching,setSearching]=useState(false);
   const [error,setError]=useState<string|null>(null),[operation,setOperation]=useState<ReadingAction|null>(null),[note,setNote]=useState(''),[color,setColor]=useState<ReadingHighlight['color']>('yellow');
@@ -55,6 +61,7 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
     finally{busyRef.current=false;if(alive.current)setOperation(null);}
   };
   const saveHighlight=async(value:ReadingHighlight):Promise<void>=>{
+    if(!writable)return;
     const {revision,createdAt,...record}=value;
     const result=await client.api.research.saveReadingHighlight({...record,expectedRevision:revision});
     if(!result.ok)throw new Error(result.error.message);
@@ -89,19 +96,20 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
     {selection?<div className="reading-toolbar" data-testid="reader-selection-actions">
       <span className="max-w-40 truncate" title={selection.text}>{selection.text}</span>
       <ActionButton variant="unstyled" aria-label="复制选区" disabled={busy} loading={operation?.kind==='copy'} loadingLabel="正在复制选区"
-        onClick={()=>void run(()=>navigator.clipboard.writeText(selection.text),{kind:'copy'})}>复制选区</ActionButton>
-      <button type="button" disabled={!writable} onClick={()=>onNote(`> ${selection.text.replace(/\n/g,'\n> ')}\n\n第 ${page} 页`)}>摘录到笔记</button>
+        onClick={()=>void run(async()=>{setCopySelection(selectionIdentity);await copy.copy(selection.text);},{kind:'copy'})}><CopyFeedbackIcon copied={selectionCopied}/>{selectionCopied?'已复制选区':'复制选区'}</ActionButton>
+      {writable?<button type="button" onClick={()=>{if(writable)onNote(`> ${selection.text.replace(/\n/g,'\n> ')}\n\n第 ${page} 页`);}}>摘录到笔记</button>:null}
       <button type="button" onClick={()=>onTranslate([{label:`第 ${page} 页选区`,text:selection.text}],'选区翻译')}>翻译选区</button>
-      <SegmentedControl ariaLabel="高亮颜色" value={color} disabled={busy} onChange={setColor} size="compact"
+      <SegmentedControl ariaLabel="高亮颜色" value={color} disabled={!writable||busy} onChange={setColor} size="compact"
         options={[{value:'yellow',label:'黄色'},{value:'green',label:'绿色'},{value:'blue',label:'蓝色'},{value:'pink',label:'粉色'}]}/>
-      <input aria-label="高亮备注" placeholder="高亮备注（可选）" maxLength={10000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)}/>
-      <ActionButton variant="unstyled" aria-label="保存高亮" disabled={!writable||busy||!selection.rects.length}
+      <input aria-label="高亮备注" placeholder="高亮备注（可选）" maxLength={10000} value={note} readOnly={!writable} disabled={busy} onChange={event=>setNote(event.target.value)}/>
+      {writable?<ActionButton variant="unstyled" aria-label="保存高亮" disabled={busy||!selection.rects.length}
         loading={operation?.kind==='highlight'&&operation.id===null} loadingLabel="正在保存高亮" onClick={()=>void run(async()=>{
         await saveHighlight({id:crypto.randomUUID(),projectId,documentId,sourceHash,page,text:selection.text,note,color,rects:selection.rects,revision:0,createdAt:'',archived:false});
         if(alive.current)setNote('');
-      },{kind:'highlight',id:null})}>保存高亮</ActionButton>
+      },{kind:'highlight',id:null})}>保存高亮</ActionButton>:null}
     </div>:null}
     {busy?<ActionStatus state="pending" icon={null} className="p-2" testId="reader-pdf-feedback">{operationLabel}</ActionStatus>:null}
+    {copy.error&&copySelection===selectionIdentity?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{copy.error}</ActionStatus>:null}
     {error?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{error}</ActionStatus>:null}
     {panel==='outline'?<nav aria-label="PDF 目录" className="max-h-48 overflow-auto border-b-[0.5px] border-line p-2">
       {outline.length?outline.map((item,index)=><button type="button" key={index} className="block w-full rounded-control py-1 text-left hover:bg-[var(--overlay-hover)]" style={{paddingInlineStart:8+item.depth*12}} onClick={()=>navigate(item.page)}>{item.title}，{item.page}</button>):<p className="text-muted">原 PDF 未提供目录。</p>}
@@ -109,11 +117,11 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
     {panel==='highlights'?<div className="max-h-56 overflow-auto border-b-[0.5px] border-line p-2">
       {highlights.length?highlights.map(row=><div key={row.id} className="mb-2 border-b-[0.5px] border-line pb-2">
         <button type="button" className="block text-left" onClick={()=>navigate(row.page)}>第 {row.page} 页，{row.text}</button>
-        <textarea aria-label={`第 ${row.page} 页高亮备注`} className="w-full rounded-control border-[0.5px] border-line bg-surface p-1" defaultValue={row.note} disabled={!writable||busy||row.archived}
-          onBlur={event=>{if(event.target.value!==row.note)void run(()=>saveHighlight({...row,note:event.target.value}),{kind:'highlight',id:row.id});}}/>
-        <ActionButton variant="unstyled" aria-label={row.archived?'恢复高亮':'归档高亮'} disabled={!writable||busy}
+        <textarea aria-label={`第 ${row.page} 页高亮备注`} className="w-full rounded-control border-[0.5px] border-line bg-surface p-1" defaultValue={row.note} readOnly={!writable||row.archived} disabled={busy}
+          onBlur={event=>{if(writable&&!row.archived&&event.target.value!==row.note)void run(()=>saveHighlight({...row,note:event.target.value}),{kind:'highlight',id:row.id});}}/>
+        {writable?<ActionButton variant="unstyled" aria-label={row.archived?'恢复高亮':'归档高亮'} disabled={busy}
           loading={operation?.kind==='highlight'&&operation.id===row.id} loadingLabel="正在更新高亮"
-          onClick={()=>void run(()=>saveHighlight({...row,archived:!row.archived}),{kind:'highlight',id:row.id})}>{row.archived?'恢复高亮':'归档高亮'}</ActionButton>
+          onClick={()=>void run(()=>saveHighlight({...row,archived:!row.archived}),{kind:'highlight',id:row.id})}>{row.archived?'恢复高亮':'归档高亮'}</ActionButton>:null}
       </div>):<p className="text-muted">在 PDF 中选择文字以创建高亮。</p>}
     </div>:null}
   </details>;

@@ -207,7 +207,7 @@ test('application session diagnostics copy only the bounded anonymous events and
   assert.ok(payload.events.every(event => Object.keys(event).sort().join(',') === 'elapsedMs,event,surface'));
   assert.ok(payload.events.every(event => event.event === 'screen_open' && event.surface === 'overview'));
   await page.evaluate(() => window.refuseCopy());
-  await expect(disclosure.getByRole('alert')).toContainText('Clipboard denied');
+  await expect(disclosure.getByRole('alert')).toContainText('剪贴板不可用，请手动复制。');
   await copy.click();
   await page.evaluate(() => window.finishCopy());
   await expect(copy).toContainText('已复制诊断');

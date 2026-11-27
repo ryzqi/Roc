@@ -1301,11 +1301,10 @@ test('single project removal is keyboard accessible, Undo restores focus, and ol
   await expect(page.getByTestId('literature-undo-toast')).toHaveCount(0);
   assert.equal(calls(await snapshot(), 'linkLibraryItem').length, before);
   await page.evaluate(() => window.fixture.setScope({writable: false}));
-  for (const id of ['literature-import-open', 'literature-ask-paper-3']) {
-    await expect(page.getByTestId(id)).toBeDisabled();
-  }
+  await expect(page.getByTestId('literature-import-open')).toHaveCount(0);
+  await expect(page.getByTestId('literature-ask-paper-3')).toBeDisabled();
   const readonlyRemove = await openRowMenu('paper-3');
-  await expect(readonlyRemove).toBeDisabled();
+  await expect(readonlyRemove).toHaveCount(0);
   await expect(page.getByTestId('literature-row-menu-read')).toBeEnabled();
   await expect(page.getByTestId('literature-row-menu-copy')).toBeEnabled();
   await page.keyboard.press('Escape');

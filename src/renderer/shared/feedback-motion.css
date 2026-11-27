@@ -1,0 +1,10 @@
+.ui-error-motion {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--duration-disclosure) var(--ease-standard);
+}
+.ui-error-motion__clip { display: block; min-block-size: 0; overflow: hidden; padding-inline: 3px; margin-inline: -3px; }
+@starting-style { .ui-error-motion { grid-template-rows: 0fr; } }
+.ui-error-motion:is([data-immediate='true'], [data-motion-reduced='true']) { transition: none; }
+.ui-transient-status { display: inline-flex; min-inline-size: 0; }

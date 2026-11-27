@@ -37,7 +37,7 @@ before(async () => {
     function CopyFixture() {
       const copy=useCopyFeedback();
       window.copyValue=copy.copy;
-      return <button data-testid="copy-feedback" onClick={()=>copy.copy('citation')}>
+      return <button data-testid="copy-feedback" aria-busy={copy.pending} onClick={()=>copy.copy('citation')}>
         <CopyFeedbackIcon copied={copy.copied}/><span data-testid="copy-label">{copy.copied?'已复制':'复制'}</span>
         {copy.error?<span role="alert">{copy.error}</span>:null}
       </button>;
@@ -117,11 +117,16 @@ test('copy feedback follows the latest clipboard receipt and ignores stale and u
     return first;
   });
   await expect(page.getByTestId('copy-label')).toHaveText('复制');
+  await expect(page.getByTestId('copy-feedback')).toHaveAttribute('aria-busy', 'true');
   await page.evaluate(first => window.settleCopy(first + 1), first);
   await expect(page.getByTestId('copy-label')).toHaveText('已复制');
+  await expect(page.getByTestId('copy-feedback')).toHaveAttribute('aria-busy', 'false');
   await page.evaluate(first => window.settleCopy(first, false), first);
   await expect(page.getByTestId('copy-label')).toHaveText('已复制');
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.waitForTimeout(1750);
+  await expect(page.getByTestId('copy-label')).toHaveText('已复制');
+  await expect(page.getByTestId('copy-label')).toHaveText('复制');
   const pending = await page.evaluate(() => {
     const index = window.copyRequests.length;
     window.copyValue('unmounted');window.mount('empty');window.mount('copy');
@@ -180,24 +185,27 @@ test('fast loading avoids a flash and delayed skeletons match eight real row tra
   await expect(page.locator('.library-loading-rows')).toHaveCount(0);
 });
 
-test('only the changed units glyph moves and both retained digits react to reduced motion', async () => {
+test('counts retain unchanged digit slots and stop immediately in reduced motion', async () => {
   await mount('count');
   const result = await page.evaluate(async () => {
     const count = document.querySelector('[data-testid="count"] > span');
     const visual = count.querySelector('[aria-hidden="true"]');
-    const prefix = visual.firstElementChild;
+    const unchanged = [...visual.children].slice(0, -1).map(slot => slot.firstElementChild);
     const before = count.getBoundingClientRect();
     window.setCount(129);
     await new Promise(requestAnimationFrame);
-    const during = {label:count.querySelector('.sr-only').textContent,prefix:prefix.textContent,
-      prefixSame:prefix===visual.firstElementChild,glyphs:visual.lastElementChild.children.length};
+    const during = {label:count.querySelector('.sr-only').textContent,
+      unchangedSame:unchanged.every((glyph,index)=>glyph===visual.children[index].firstElementChild),
+      glyphs:[...visual.children].map(slot=>slot.children.length)};
     document.getElementById('root').dataset.reducedMotion = 'true';
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
-    return {during,transforms:[...visual.lastElementChild.children].map(node=>getComputedStyle(node).transform),
+    return {during,transforms:[...visual.querySelectorAll('[data-count-place] > span')].map(node=>getComputedStyle(node).transform),
+      reducedGlyphs:[...visual.children].map(slot=>slot.children.length),
       width:count.getBoundingClientRect().width,beforeWidth:before.width};
   });
-  assert.deepEqual(result.during, {label:'129',prefix:'12',prefixSame:true,glyphs:2});
+  assert.deepEqual(result.during, {label:'129',unchangedSame:true,glyphs:[1,1,2]});
+  assert.deepEqual(result.reducedGlyphs, [1,1,1]);
   assert.equal(result.width, result.beforeWidth);
   assert.ok(result.transforms.every(transform => transform === 'none'), JSON.stringify(result));
   await expect.poll(() => page.getByTestId('count').ariaSnapshot()).toBe('- text: "129"');

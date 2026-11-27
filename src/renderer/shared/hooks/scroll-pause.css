@@ -1,0 +1,6 @@
+[data-scrolling='true'] :is([role='option'], [role='treeitem'], .session-row button) {
+  transition: none;
+}
+[data-scrolling='true'] :is([role='option'], [role='treeitem'], .session-row button):hover:not([aria-selected='true']):not([aria-current='true']):not(:focus-visible) {
+  background-color: transparent;
+}

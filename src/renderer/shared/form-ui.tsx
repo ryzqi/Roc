@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ComponentPropsWithRef, type InputHTMLA
 import { AlertTriangle, Info, LoaderCircle } from 'lucide-react';
 import { useImeGuard } from './hooks/use-ime-guard';
 import { ChoiceField } from './ChoiceField';
+import {ErrorMotion} from './ErrorMotion';
 
 /**
  * Shared form primitives (extracted in P9 from P8's `settings/settings-ui.tsx`).
@@ -56,7 +57,7 @@ const actionButtonClasses = {
   primary: formPrimaryButtonClass,
   secondary: formButtonClass,
   compact: formSecondaryButtonClass,
-  unstyled: ''
+  unstyled: 'ui-press'
 };
 
 /** Controlled presentation only: the caller owns pending state and command guards. */
@@ -132,8 +133,10 @@ export function Field({
       </div>
       {issue === undefined || issue === null ? null : (
         <span className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
-          <AlertTriangle size={11} aria-hidden="true" className="mt-0.5 shrink-0" />
-          {issue}
+          <ErrorMotion inline errorId={issue} contentClassName="flex min-w-0 items-start gap-1">
+            <AlertTriangle size={11} aria-hidden="true" className="mt-0.5 shrink-0" />
+            {issue}
+          </ErrorMotion>
         </span>
       )}
     </div>
@@ -157,7 +160,9 @@ function FieldFeedback({id, description, issue}: {id: string; description?: stri
     {description === undefined ? null : <span id={`${id}-description`} className="text-subtle text-[length:var(--font-meta-size)]">{description}</span>}
     {issue === undefined || issue === null ? null : (
       <span id={`${id}-issue`} className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
-        <AlertTriangle size={11} aria-hidden="true" className="mt-0.5 shrink-0" />{issue}
+        <ErrorMotion inline errorId={issue} contentClassName="flex min-w-0 items-start gap-1">
+          <AlertTriangle size={11} aria-hidden="true" className="mt-0.5 shrink-0" />{issue}
+        </ErrorMotion>
       </span>
     )}
   </>;

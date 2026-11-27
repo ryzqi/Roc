@@ -1,17 +1,17 @@
 import {useId, useRef, type ReactNode} from 'react';
 import {X} from 'lucide-react';
-import {m} from 'motion/react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
-import {getMotionVariants} from '../shared/motion';
+import {useContentHandoff} from '../shared/use-content-handoff';
 import {useEffectiveReducedMotion} from '../shared/motion-preference';
-import {useViewSelected} from '../shared/view-activity';
+import {ViewActivity, useViewSelected} from '../shared/view-activity';
 import {useOverlayBehavior, OverlayFocusRestore} from '../shell/use-overlay-behavior';
 
 export type ReaderInspectorTab = 'notes' | 'evidence' | 'network' | 'resources';
 
 /** One fixed inspector slot; hiding panes preserves notes and resource drafts. */
-export function ReaderInspector({open, activeTab, tabs, locked, onTabChange, onClose}: {
-  open: boolean; activeTab: ReaderInspectorTab;
+export function ReaderInspector({open, activeTab, tabs, locked, scopeKey, prepareTab, onTabChange, onClose}: {
+  open: boolean; activeTab: ReaderInspectorTab; scopeKey: string;
+  prepareTab: (tab: ReaderInspectorTab) => Promise<void>;
   tabs: ReadonlyArray<{id: ReaderInspectorTab; label: string; content: ReactNode}>;
   locked: boolean; onTabChange: (tab: ReaderInspectorTab) => void; onClose: () => void;
 }): React.JSX.Element {
@@ -20,6 +20,16 @@ export function ReaderInspector({open, activeTab, tabs, locked, onTabChange, onC
   const selected = useViewSelected();
   const visible = open && selected;
   const panelRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const handoff = useContentHandoff({active: visible, scopeKey, regionRef: contentRef});
+  const current = useRef({activeTab, locked, onTabChange});
+  current.current = {activeTab, locked, onTabChange};
+  const chooseTab = (tab: ReaderInspectorTab): void => {
+    if (tab === activeTab) { handoff.cancel(); return; }
+    if (locked) return;
+    handoff.run(() => current.current.onTabChange(tab), {prepare: () => prepareTab(tab),
+      canCommit: () => !current.current.locked && current.current.activeTab === activeTab});
+  };
   useOverlayBehavior({open: visible, panelRef, overlayId: id, layer: 'ambient', modal: false, inertBackground: false,
     manageFocus: false, captureEscape: true, canClose: () => !locked, onRequestClose: onClose});
   return <>
@@ -36,18 +46,22 @@ export function ReaderInspector({open, activeTab, tabs, locked, onTabChange, onC
       {tabs.map((tab, index) => <button key={tab.id} type="button" role="tab" id={`reader-inspector-tab-${tab.id}`}
         aria-controls={`reader-inspector-panel-${tab.id}`} aria-selected={activeTab === tab.id}
         className="ui-press relative isolate" disabled={locked} tabIndex={activeTab === tab.id ? 0 : -1}
-        onClick={() => onTabChange(tab.id)} onKeyDown={event => {
+        onClick={() => chooseTab(tab.id)} onKeyDown={event => {
           const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
           if (next === null) return;
-          event.preventDefault(); onTabChange(tabs[next].id);
+          event.preventDefault(); chooseTab(tabs[next].id);
           event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
         }}>
         {activeTab === tab.id ? <SelectionIndicator layoutId={`${id}-selection`} testId="reader-inspector-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}{tab.label}
       </button>)}
     </div>
-    {tabs.map(tab => <m.div key={tab.id} className="reading-inspector-panel" role="tabpanel"
-      variants={getMotionVariants('content-handoff', reducedMotion, 1)} initial={false}
-      animate={visible && activeTab === tab.id ? 'animate' : 'initial'}
-      id={`reader-inspector-panel-${tab.id}`} aria-labelledby={`reader-inspector-tab-${tab.id}`} hidden={activeTab !== tab.id}>{tab.content}</m.div>)}
+    <div ref={contentRef} className="reading-inspector-panel" aria-busy={handoff.preparing || undefined}>
+      {tabs.map(tab => <div key={tab.id} className="reading-inspector-panel" role="tabpanel"
+        id={`reader-inspector-panel-${tab.id}`} aria-labelledby={`reader-inspector-tab-${tab.id}`}
+        hidden={activeTab !== tab.id} inert={!visible || activeTab !== tab.id}
+        aria-hidden={!visible || activeTab !== tab.id ? true : undefined}>
+        <ViewActivity active={visible && activeTab === tab.id}>{tab.content}</ViewActivity>
+      </div>)}
+    </div>
   </aside></>;
 }

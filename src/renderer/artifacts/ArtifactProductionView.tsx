@@ -11,6 +11,11 @@ const ExperimentSourceView=retryableLazy(async()=>({default:(await import('./pro
 const FigureSourceView=retryableLazy(async()=>({default:(await import('./production/FigureSourceView')).FigureSourceView}));
 const ExportSourceView=retryableLazy(async()=>({default:(await import('./production/ExportSourceView')).ExportSourceView}));
 
+/** The source kind arrives with the existing async receipt; prepare its possible modules without reading data. */
+export async function preloadArtifactProduction(attempt: object): Promise<void> {
+  await Promise.all([ExperimentSourceView, FigureSourceView, ExportSourceView].map(view => view.preload(attempt)));
+}
+
 function SourceView({input,client,request,writable}: {
   input: ResearchProductionInput;client: RocClient;request: ResearchArtifactInspectRequest;writable: boolean
 }): React.JSX.Element {

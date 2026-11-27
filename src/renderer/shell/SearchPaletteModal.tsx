@@ -1,3 +1,5 @@
+import {useScrollPause} from '../shared/hooks/use-scroll-pause';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { ModalShell } from './ModalShell';
@@ -58,6 +60,8 @@ export function SearchPaletteModal({
   const composingRef = useRef(false);
   const compositionEndedAt = useRef(Number.NEGATIVE_INFINITY);
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
+  const scrollPause = useScrollPause<HTMLDivElement>();
+  const selectionId = useId();
   const resultsId = useId();
   const hasQuery = query.trim().length > 0;
 
@@ -180,7 +184,7 @@ export function SearchPaletteModal({
                 onQueryChange('');
                 inputRef.current?.focus({ preventScroll: true });
               }}
-              className="min-h-6 shrink-0 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+              className="ui-press min-h-6 shrink-0 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
             >
               清空
             </button>
@@ -188,6 +192,7 @@ export function SearchPaletteModal({
         </div>
 
         <div
+          ref={scrollPause}
           id={resultsId}
           role="listbox"
           aria-label="搜索结果"
@@ -247,11 +252,12 @@ export function SearchPaletteModal({
                             }}
                             data-testid={`search-item-${item.id}`}
                             className={
-                              active
-                                ? 'flex w-full flex-col items-start rounded-control bg-accent-soft px-2 py-1.5 text-left active:bg-[var(--accent-soft-strong)]'
-                                : 'flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
+                              ['ui-press', active
+                                ? 'relative isolate flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left active:bg-[var(--accent-soft-strong)]'
+                                : 'relative isolate flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'].join(' ')
                             }
                           >
+                            {active ? <SelectionIndicator layoutId={selectionId} testId="search-result-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                             <span className="search-palette-result-title text-ink">{item.title}</span>
                             {item.subtitle === undefined ? null : (
                               <span className="w-full truncate text-muted text-[length:var(--font-micro-size)]">

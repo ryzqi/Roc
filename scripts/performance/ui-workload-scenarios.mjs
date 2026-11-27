@@ -92,7 +92,11 @@ export async function runUiWorkloads({app, page, report, save, sustainedStream =
         await library.getByTestId('literature-search').fill(`Scale${count} literature`);
         await library.getByTestId('literature-search').press('Enter');
         await page.waitForFunction(count => {
-          const text = document.querySelector('#literature-navigation [data-testid="literature-count"]')?.textContent ?? '';
+          const counter = document.querySelector('#literature-navigation [data-testid="literature-count"]')?.cloneNode(true);
+          // AnimatedCount exposes one authoritative accessible value alongside
+          // aria-hidden entering/exiting digits. Do not count those pixels twice.
+          counter?.querySelectorAll('[aria-hidden="true"]').forEach(node => node.remove());
+          const text = counter?.textContent ?? '';
           return text.replaceAll(',', '').includes(`/ ${count} 条`);
         }, count);
         const queryReadyMs = performance.now() - started;
@@ -101,13 +105,26 @@ export async function runUiWorkloads({app, page, report, save, sustainedStream =
         const more = library.getByTestId('literature-load-more');
         while (await more.count() > 0) {
           assert.ok(pagesLoaded <= Math.ceil(count / 200), 'library_pagination_did_not_advance');
-          const previous = await library.getByTestId('literature-count').textContent();
+          const previous = await library.getByTestId('literature-count').evaluate(element => {
+            const counter = element.cloneNode(true);
+            counter.querySelectorAll('[aria-hidden="true"]').forEach(node => node.remove());
+            return counter.textContent;
+          });
           await more.click();
-          await page.waitForFunction(previous => document.querySelector('#literature-navigation [data-testid="literature-count"]')?.textContent !== previous, previous);
+          await page.waitForFunction(previous => {
+            const counter = document.querySelector('#literature-navigation [data-testid="literature-count"]')?.cloneNode(true);
+            counter?.querySelectorAll('[aria-hidden="true"]').forEach(node => node.remove());
+            return counter !== undefined && counter.textContent !== previous;
+          }, previous);
           pagesLoaded++;
         }
         const allPagesReadyMs = performance.now() - loadStarted;
-        assert.equal((await library.getByTestId('literature-count').textContent()).replaceAll(',', ''),
+        const loadedCount = await library.getByTestId('literature-count').evaluate(element => {
+          const counter = element.cloneNode(true);
+          counter.querySelectorAll('[aria-hidden="true"]').forEach(node => node.remove());
+          return counter.textContent;
+        });
+        assert.equal(loadedCount.replaceAll(',', ''),
           `已加载 ${count} / ${count} 条`, 'all_library_pages_loaded');
         const body = library.getByTestId('literature-list-body');
         await body.focus();

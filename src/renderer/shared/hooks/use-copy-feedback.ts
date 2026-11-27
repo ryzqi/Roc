@@ -10,12 +10,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type CopyFeedback = {
   copied: boolean;
+  pending: boolean;
   error: string | null;
-  copy: (value: string) => void;
+  copy: (value: string) => Promise<boolean>;
 };
 
-export function useCopyFeedback(resetAfterMs = 1500): CopyFeedback {
+export function useCopyFeedback(resetAfterMs = 2500): CopyFeedback {
   const [copied, setCopied] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const generation = useRef(0);
@@ -34,30 +36,33 @@ export function useCopyFeedback(resetAfterMs = 1500): CopyFeedback {
   );
 
   const copy = useCallback(
-    (value: string) => {
+    async (value: string): Promise<boolean> => {
       const request = ++generation.current;
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      setPending(true);
+      setCopied(false);
+      setError(null);
+      let succeeded = false;
+      try {
+        await navigator.clipboard.writeText(value);
+        if (!mounted.current || request !== generation.current) return false;
+        setCopied(true);
+        setError(null);
+        succeeded = true;
+      } catch {
+        if (!mounted.current || request !== generation.current) return false;
+        setCopied(false);
+        setError('剪贴板不可用，请手动复制。');
       }
-      void (async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          if (!mounted.current || request !== generation.current) return;
-          setCopied(true);
-          setError(null);
-        } catch {
-          if (!mounted.current || request !== generation.current) return;
-          setCopied(false);
-          setError('剪贴板不可用，请手动复制。');
-        }
-        timerRef.current = window.setTimeout(() => {
-          if (mounted.current && request === generation.current) setCopied(false);
-          timerRef.current = null;
-        }, resetAfterMs);
-      })();
+      setPending(false);
+      timerRef.current = window.setTimeout(() => {
+        if (mounted.current && request === generation.current) setCopied(false);
+        timerRef.current = null;
+      }, resetAfterMs);
+      return succeeded;
     },
     [resetAfterMs]
   );
 
-  return { copied, error, copy };
+  return { copied, pending, error, copy };
 }

@@ -291,6 +291,10 @@ test('settings restores the recent section and domain only after a guarded navig
 });
 
 async function assertScrollableControlVisible(control) {
+  // A native content handoff temporarily paints browser snapshots. Audit the
+  // live controls once that bounded transition has handed painting back.
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-content-handoff'),
+    undefined, {timeout: 1000});
   await control.scrollIntoViewIfNeeded();
   await control.focus();
   const problems = await control.evaluate(element => {
@@ -612,7 +616,7 @@ test('settings search retains native editing keys and section navigation stays o
   for (let index = 0; index <= await wide.getByRole('button').count(); index++) await page.keyboard.press('Tab');
   await expect(wide.getByRole('tab', {name: 'Hooks', exact: true})).toBeFocused();
   await page.keyboard.press('Enter');
-  assert.equal(await page.getByTestId('settings-panel').getAttribute('id'), 'settings-panel-hooks');
+  await expect(page.getByTestId('settings-panel')).toHaveAttribute('id', 'settings-panel-hooks');
   await search.fill('');
   await clickSection('models');
   await search.fill('没有该设置');
@@ -625,7 +629,7 @@ test('settings search retains native editing keys and section navigation stays o
   await compactSearch.focus(); await page.keyboard.press('Tab');
   await expect(compact.getByRole('tab', {name: 'Hooks', exact: true})).toBeFocused();
   await page.keyboard.press('Enter');
-  assert.equal(await page.getByTestId('settings-panel').getAttribute('id'), 'settings-panel-hooks');
+  await expect(page.getByTestId('settings-panel')).toHaveAttribute('id', 'settings-panel-hooks');
   await compactSearch.fill('没有该设置');
   assert.equal(await compact.getByRole('tab').count(), 0);
   await page.getByTestId('settings-search-empty').waitFor();

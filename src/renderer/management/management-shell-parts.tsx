@@ -1,3 +1,4 @@
+import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type {AppViewId} from '../app/routes';
 import { Brain, Clock, Cpu, Sparkles, type LucideIcon } from 'lucide-react';
@@ -70,6 +71,7 @@ export function ManagementTabStrip({
    */
   testIdPrefix: string;
 }): React.JSX.Element {
+  const selectionId = useId();
   const selectTab = (tab: ManagementTabId, tablist?: HTMLDivElement): void => {
     if (tab === activeTab) return;
     requestManagementEditorChange(() => {
@@ -123,10 +125,11 @@ export function ManagementTabStrip({
             data-testid={`${testIdPrefix}-tab-${tab.id}`}
             className={
               selected
-                ? 'flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] bg-surface px-2 font-[var(--font-weight-medium)] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
-                : 'flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
+                ? 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 font-[var(--font-weight-medium)] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
+                : 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
             }
           >
+            {selected ? <SelectionIndicator layoutId={selectionId} testId="mgmt-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
             <Icon size={12} aria-hidden="true" className={selected ? tab.iconClass : 'text-subtle'} />
             <span className="text-[length:var(--font-meta-size)]">{tab.label}</span>
           </button>
@@ -249,7 +252,7 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
           aria-selected={active === entry.id} aria-controls={`${id}-${entry.id}-panel`} tabIndex={active === entry.id ? 0 : -1}
           title={entry.id === 'python' ? 'Python 环境' : undefined}
           data-category={entry.id} data-testid={`${testIdPrefix}-task-category-${entry.id}`} disabled={store?.busy}
-          onClick={() => selectCategory(entry.id)}>{entry.label}</button>)}
+          className="relative isolate" onClick={() => selectCategory(entry.id)}>{active === entry.id ? <SelectionIndicator layoutId={`${id}-category`} testId="mgmt-category-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}{entry.label}</button>)}
       </div>
       {/* Keep editors mounted so hidden drafts, pending operations and their navigation guards survive category changes. */}
       <div role="tabpanel" id={`${id}-overview-panel`} aria-labelledby={`${id}-overview-tab`} hidden={active !== 'overview'}>

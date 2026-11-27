@@ -1,9 +1,12 @@
 .ui-segmented {
+  --segmented-height: var(--control-height);
   display: inline-flex;
   align-items: stretch;
   min-inline-size: 0;
   max-inline-size: 100%;
-  block-size: var(--control-height);
+  /* A horizontal scrollbar needs its own space instead of shrinking hit targets. */
+  block-size: auto;
+  min-block-size: var(--segmented-height);
   overflow-x: auto;
   gap: var(--space-1);
   padding: 0;
@@ -12,12 +15,13 @@
   color: var(--ink-secondary);
   font-size: var(--font-meta-size);
 }
-.ui-segmented[data-size='compact'] { block-size: var(--control-height-compact); }
+.ui-segmented[data-size='compact'] { --segmented-height: var(--control-height-compact); }
 .ui-segmented-option {
   position: relative;
   isolation: isolate;
   display: inline-flex;
   flex: 1 0 auto;
+  min-block-size: calc(var(--segmented-height) - 1px);
   align-items: center;
   justify-content: center;
   gap: var(--space-1);

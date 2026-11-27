@@ -1,5 +1,6 @@
 import {SelectMenu} from '../shared/SelectMenu';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import { AlertCircle, ArrowLeft, NotebookPen, Radar, Bell, BookOpen, Database, Layers, Loader2, PanelLeft, PanelRight, Plus, Search, Share2 } from 'lucide-react';
 import { ViewActivity, useViewActive } from '../shared/view-activity';
@@ -75,6 +76,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
   const [monitorLock, setMonitorLock] = useState(false);
   const monitorLockRef = useRef(false);
   const onMonitorLock = useCallback((locked: boolean) => {monitorLockRef.current = locked; setMonitorLock(locked);}, []);
+  const selectionId = useId();
   const hubRef = useRef<HTMLDivElement>(null);
   const libraryCanvasRef = useRef<HTMLDivElement>(null);
   const inspectorTriggerRef = useRef<HTMLButtonElement>(null);
@@ -241,10 +243,11 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
                 data-testid={`literature-subview-${entry.id}`}
                 className={
                   selected
-                    ? `${SUB_TAB_BASE} bg-[var(--surface-card-hover)] font-semibold text-ink`
-                    : `${SUB_TAB_BASE} text-muted hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-50`
+                    ? `${SUB_TAB_BASE} relative isolate font-semibold text-ink`
+                    : `${SUB_TAB_BASE} relative isolate text-muted hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-50`
                 }
               >
+                {selected ? <SelectionIndicator layoutId={selectionId} testId="literature-tab-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                 <Icon size={13} aria-hidden="true" className={entry.iconClass} />
                 <span>{entry.label}</span>
               </button>
@@ -309,6 +312,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
                   ? [{value: store.selected.id, label: libraryItemTitle(store.selected)}] : []),
                 ...store.items.map(item => ({value: item.id, label: libraryItemTitle(item)}))
               ]}/>
+
       </div> : null}
 
       <div ref={libraryCanvasRef} id="literature-active-panel" role="tabpanel"

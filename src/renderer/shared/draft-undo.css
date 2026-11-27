@@ -17,7 +17,14 @@
   color: var(--ink-primary);
   font-size: var(--font-ui-size);
   box-shadow: var(--shadow-popover);
-  animation: draft-undo-enter var(--duration-fast) var(--ease-standard);
+  opacity: 1;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
-@keyframes draft-undo-enter { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ui-draft-undo { animation: none; } }
+.ui-draft-undo[data-open='false'] {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: var(--duration-exit);
+  transition-timing-function: var(--ease-exit);
+}
+@starting-style { .ui-draft-undo[data-open='true'] { opacity: 0; } }
+.ui-draft-undo[data-motion-reduced='true'] { transition-duration: var(--duration-reduced); }

@@ -346,30 +346,12 @@
     scroll-padding-inline: var(--space-1);
   }
 
-  .ui-skeleton {
-    --skeleton-angle: 105deg;
-    --skeleton-from: 100%;
-    --skeleton-to: 0%;
-  }
-
-  .ui-skeleton:dir(rtl) {
-    --skeleton-angle: 255deg;
-    --skeleton-from: 0%;
-    --skeleton-to: 100%;
-  }
-
   .ui-skeleton > * {
     background-color: var(--overlay-hover);
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .ui-skeleton[data-motion='wave'] > * {
-      background-image: linear-gradient(var(--skeleton-angle), transparent 25%, var(--overlay-active) 50%, transparent 75%);
-      background-size: 250% 100%;
-      animation: ui-skeleton-sweep var(--skeleton-duration) linear infinite;
-      animation-delay: calc(var(--skeleton-index) * var(--skeleton-stagger));
-    }
-
+    .ui-skeleton[data-motion='wave'] > *,
     .ui-skeleton[data-motion='lockstep'] > * {
       animation: ui-skeleton-breathe var(--skeleton-duration) ease-in-out infinite;
     }
@@ -438,11 +420,6 @@
     -webkit-app-region: drag;
     user-select: none;
   }
-}
-
-@keyframes ui-skeleton-sweep {
-  from { background-position: var(--skeleton-from) 0; }
-  to { background-position: var(--skeleton-to) 0; }
 }
 
 @keyframes ui-skeleton-breathe {
@@ -716,9 +693,9 @@
 
 /* Press feedback uses the individual scale property; anchoring transforms stay intact. */
 :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) {
-  transition: scale var(--duration-micro) var(--ease-standard), background-color var(--duration-micro) var(--ease-standard), color var(--duration-micro) var(--ease-standard);
+  transition: scale var(--duration-micro) var(--ease-standard), background-color var(--duration-micro) var(--ease-standard), color var(--duration-micro) var(--ease-standard), border-color var(--duration-micro) var(--ease-standard);
 }
-:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button):enabled:active { scale: .97; }
+:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button):enabled:not([aria-disabled='true']):active { scale: .97; }
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true'])
   :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) { scale: 1 !important; }
 @media (prefers-reduced-motion: reduce) {

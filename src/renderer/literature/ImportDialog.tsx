@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import type { LiteratureSearchResult, LiteratureCandidate } from '../../shared/schemas/literature-import';
 import type { LiteratureImportActions } from './use-literature-import-actions';
@@ -8,7 +9,7 @@ import { ConfirmDialog } from '../shell/ConfirmDialog';
 import { BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
 import { runIpcAction } from '../app/loaded-state';
 import { ActionButton, formInputClass, formSecondaryButtonClass } from '../shared/form-ui';
-import { ActionStatus } from '../shared/action-status';
+import { ActionStatus, TransientStatus } from '../shared/action-status';
 import type { ImportTabRequest } from './hub-route';
 import type { LiteratureSearchSource } from './library-store';
 import type { LiteratureImportOutcome } from './use-literature-store';
@@ -117,6 +118,7 @@ function outcomeMessage(outcome: LiteratureImportOutcome, tab: ImportTabRequest)
 
 export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null {
   const { open, onClose, writable = true } = props;
+  const selectionId = useId();
   const writableRef = useRef(writable);
   writableRef.current = writable;
   const zoteroJob = useZoteroImportJob(props.client, props.projectId, props.onZoteroImported);
@@ -125,7 +127,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
   const method = tab === 'bibliography' ? 'zotero' : tab === 'manual' ? null : tab;
   const [operation, setOperation] = useState<LocalOperation | null>(null);
   const pending = operation !== null;
-  const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string; receiptId?: string; registered?: boolean } | null>(null);
   const [savedDrafts, setSavedDrafts] = useState<Partial<Record<ImportTabRequest, string>>>({});
   const [discardOpen, setDiscardOpen] = useState(false);
   const [zoteroDirty, setZoteroDirty] = useState(false);
@@ -315,7 +317,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
       ? JSON.stringify([documentPaths, documentTarget, documentMetadataMode, '', null])
       : draftSignatures[tab];
     await perform('import', action, outcome => {
-      setMessage(outcomeMessage(outcome, submittedTab));
+      setMessage({...outcomeMessage(outcome, submittedTab), receiptId: crypto.randomUUID()});
       if (outcome.ok && signature !== undefined) setSavedDrafts(current => ({ ...current, [submittedTab]: signature }));
     });
   };
@@ -345,7 +347,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
       setDocumentTitle('');
       setDocumentKeyOverride(null);
       setActiveBatchId(result.id);
-      setMessage({tone: 'ok', text: `已登记 ${result.entries.length} 份文档，可关闭此窗口。请在文件保存后再移动原件。`});
+      setMessage({tone: 'ok', receiptId: result.id, registered: true, text: `已登记 ${result.entries.length} 份文档，可关闭此窗口。请在文件保存后再移动原件。`});
     });
   };
 
@@ -393,7 +395,8 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               <button key={entry.id} type="button" role="tab" aria-selected={entry.id === method}
                 tabIndex={entry.id === method || (method === null && index === 0) ? 0 : -1}
                 onClick={() => selectTab(entry.id)} data-testid={`literature-import-tab-${entry.id}`}
-                className="literature-import-method">
+                className="literature-import-method relative isolate">
+                {entry.id === method ? <SelectionIndicator layoutId={selectionId} testId="literature-import-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                 {entry.label}
               </button>
             ))}
@@ -847,13 +850,14 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
           </ActionStatus>
         ) : null}
 
-        {message === null ? null : (
+        {message === null ? null : message.tone === 'ok' ? <div className="text-[length:var(--font-meta-size)] text-[var(--st-ok)]">
+          <TransientStatus completionId={message.receiptId ?? null} announce={false}>{message.registered ? '导入任务已登记' : '导入操作已完成'}</TransientStatus>
+          <p role="status" data-testid="literature-import-message">{message.text}</p>
+        </div> : (
           <ActionStatus
-            state={message.tone === 'ok' ? 'success' : 'error'}
+            state="error" errorId={message.receiptId}
             testId="literature-import-message"
-            className={`text-[length:var(--font-meta-size)] ${
-              message.tone === 'ok' ? 'text-[var(--st-ok)]' : 'text-[var(--st-bad)]'
-            }`}
+            className="text-[length:var(--font-meta-size)] text-[var(--st-bad)]"
           >
             {message.text}
           </ActionStatus>

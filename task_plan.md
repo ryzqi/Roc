@@ -4,10 +4,10 @@
 Implement the staged UI and motion refactor described in `roc_ui_motion_refactor_plan.md`, preserving the existing Electron shell and committing each completed wave.
 
 ## Next Step
-Commit verified Wave 3. Apply the frozen Wave 4 patch and readiness increment, then measure the real 5000/5000 workload and run final acceptance checks.
+Implementation and acceptance are complete. Wave 1/2/3 commits are 4f40fa7, 6c096f1 and 739f815; the commit containing this record delivers Wave 4. Final build/static audits pass, unit is 3128 pass / one existing skip, and complete affected-file renderer reruns resolve every initial failure (1247 distinct cases). Final layout passes all 783 scenes / 2305 control checks with cut=0. All 15 independent performance runs pass; long-stream cross-run RAF P95 is 10.2ms. Exact commands and remaining physical-device/soak limits are in docs/ux-motion/wave4-validation.md. No further implementation step remains in this plan.
 
 ## Current Phase
-Wave 3
+Complete
 
 ## Phases
 
@@ -31,15 +31,16 @@ Wave 3
 - **Status:** complete
 
 ### Phase 4: Wave 4 — Motion coverage and streaming performance
-- [ ] Extend selection/copy/count motion primitives
-- [ ] Convert activity disclosures
-- [ ] Memoize streaming markdown blocks and batch RAF updates
-- **Status:** pending
+- [x] Extend selection/copy/count motion primitives
+- [x] Convert activity disclosures
+- [x] Memoize streaming markdown blocks and batch RAF updates
+- [x] Complete final regression, layout and five-round performance acceptance
+- **Status:** complete
 
 ### Phase 5: Delivery
-- [ ] Run required checks for completed waves
-- [ ] Review commits and report remaining gaps
-- **Status:** pending
+- [x] Run required checks for completed waves
+- [x] Review changes and record commands, results and remaining gaps
+- **Status:** complete
 
 ## Decisions Made
 | Decision | Rationale |

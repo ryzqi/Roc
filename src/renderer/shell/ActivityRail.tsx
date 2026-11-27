@@ -1,5 +1,6 @@
 import { FileText, Moon, RotateCcw, Settings, Sun, SunMoon } from 'lucide-react';
 import { m } from 'motion/react';
+import {IconTransition} from '../shared/IconTransition';
 import { THEME_LABELS } from '../app/hooks/useThemeSync';
 import type { AppViewId } from '../app/routes';
 import type { ThemeOverride } from '../app/ui-state';
@@ -25,7 +26,7 @@ export function ActivityRail({ view, onNavigate, themeOverride, onCycleTheme, on
         <button type="button" onClick={onCycleTheme} className="chrome-control size-9"
           aria-label={`切换外观，当前${themeLabel}`} aria-keyshortcuts="Meta+D"
           title={`切换外观（⌘D），当前${themeLabel}`} data-testid="activity-theme">
-          <ThemeIcon size={16} aria-hidden="true" />
+          <IconTransition identity={themeOverride} size={16}><ThemeIcon size={16}/></IconTransition>
         </button>
         <button type="button" onClick={onResetLayout} className="chrome-control size-9" disabled={view === null}
           aria-label="重置布局" title="重置布局" data-testid="activity-reset-layout">

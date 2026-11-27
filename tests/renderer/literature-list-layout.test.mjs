@@ -32,6 +32,7 @@ before(async()=>{
         const [all,setAll]=useState(()=>Array.from({length:count},(_,index)=>record(count===1?'paper-layout':'paper-'+index,index)));
         const [category,setCategory]=useState(null),[selectedId,setSelected]=useState(initialSelection),[query,setQuery]=useState(''),[includeArchived,setIncludeArchived]=useState(false),[status,setStatus]=useState('ready');
         const [projectId,setProjectId]=useState('project-layout'),[shown,setShown]=useState(true);
+        const [writable,setWritable]=useState(true);window.setLibraryWritable=value=>flushSync(()=>setWritable(value));
         const items=useMemo(()=>all.filter(item=>item.metadata.title.includes(query)),[all,query]);
         const client=useMemo(()=>({api:{research:{exportBibliography:async()=>({ok:true,data:{content:'bibtex'}})}}}),[]);
         window.setCategory=setCategory;window.selectExternally=setSelected;
@@ -41,7 +42,7 @@ before(async()=>{
         window.replaceLibraryResults=removedId=>flushSync(()=>{setAll(current=>current.filter(item=>item.id!==removedId));setQuery('Agent');});
         window.reverseLibraryTitles=()=>setAll(current=>current.map((item,index)=>({...item,
           metadata:{...item.metadata,title:String(current.length-index)+' Agent paper'}})));
-        const store={items,status,error:status==='error'?'Library unavailable':null,query,selectedId,projectId,includeArchived,writable:true,
+        const store={items,status,error:status==='error'?'Library unavailable':null,query,selectedId,projectId,includeArchived,writable,
           total:items.length,hasMore:false,loadingMore:false,loadMoreError:null,loadMore:()=>{},requestImport:()=>{window.importRequested=true;},
           documentsStatus:'ready',documents:[{libraryItemId:selectedId,currentParseId:'parse',status:'ready'}],
           action:{error:null},assistant:{pending:false,error:null},setQuery,reload:()=>{window.reloads++;setStatus('ready');},setIncludeArchived,select:id=>{window.opened.push(id);setSelected(id);},
@@ -139,6 +140,28 @@ test('empty and failed literature lists keep one import and one reload action',a
   await reload.click();
   assert.equal(await page.evaluate(()=>window.reloads),1);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('readonly literature hides importing and removal while keeping filters, reading and copying',async()=>{
+  await page.evaluate(()=>mount());
+  await page.evaluate(()=>window.setLibraryWritable(false));
+  await expect(page.getByTestId('literature-import-open')).toHaveCount(0);
+  const row=page.getByTestId('literature-row-paper-layout');
+  await row.click({button:'right'});
+  const menu=page.getByTestId('literature-row-menu');
+  await expect(menu).toBeVisible();
+  for(const name of ['从当前项目移除','永久删除文献'])
+    await expect(menu.getByRole('menuitem',{name,exact:true})).toHaveCount(0);
+  await expect(menu.getByRole('menuitem',{name:/复制引用键/})).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await row.focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(()=>window.opened),['paper-layout']);
+  await openFilters();
+  await expect(page.getByTestId('literature-refresh')).toBeEnabled();
+  await expect(page.getByTestId('literature-archived-toggle')).toBeEnabled();
+  await closeFilters();
+  assert.equal(await page.evaluate(()=>window.importRequested),false);
 });
 
 test('literature search shows one outer focus ring for mouse and keyboard focus',async()=>{

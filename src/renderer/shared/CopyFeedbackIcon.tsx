@@ -1,13 +1,11 @@
 import {Check, Copy} from 'lucide-react';
-import {useEffectiveReducedMotion} from './motion-preference';
+import {IconTransition} from './IconTransition';
 import './copy-feedback-icon.css';
 
 /** Both glyphs occupy one stable slot; feedback follows the clipboard receipt. */
 export function CopyFeedbackIcon({copied, size = 14}: {copied: boolean; size?: number}): React.JSX.Element {
-  const reduced = useEffectiveReducedMotion();
-  return <span className="copy-feedback-icon" data-copied={copied}
-    data-motion-reduced={reduced || undefined} aria-hidden="true" style={{width: size, height: size}}>
-    <span className="copy-feedback-icon__copy"><Copy size={size}/></span>
-    <span className="copy-feedback-icon__check"><Check size={size}/></span>
-  </span>;
+  return <IconTransition identity={copied ? 'copied' : 'copy'} size={size} className="copy-feedback-icon"
+    glyphClassName={copied ? 'copy-feedback-icon__check' : 'copy-feedback-icon__copy'}>
+    {copied ? <Check size={size}/> : <Copy size={size}/>}
+  </IconTransition>;
 }

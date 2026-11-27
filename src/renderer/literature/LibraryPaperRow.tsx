@@ -16,7 +16,7 @@ export type LibraryRowActions = {
   open: (id: string) => void;
   read: (id: string) => void;
   ask: (item: ResearchLibraryItem) => void;
-  copy: (value: string) => void;
+  copy: (item: ResearchLibraryItem) => void;
   check: (id: string, checked: boolean) => void;
   remove: (items: readonly ResearchLibraryItem[]) => void;
   menu: (item: ResearchLibraryItem, target: HTMLElement, point?: {x: number; y: number}) => void;
@@ -68,7 +68,7 @@ export const LibraryPaperRow = memo(function LibraryPaperRow({
         }
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (event.key === 'Enter' && hasReader) {event.preventDefault(); actions.read(item.id);}
-        else if (event.key.toLowerCase() === 'c') {event.preventDefault(); actions.copy(item.bibliography.citationKey);}
+        else if (event.key.toLowerCase() === 'c') {event.preventDefault(); actions.copy(item);}
         else if (event.key.toLowerCase() === 'a' && canAsk) {event.preventDefault(); actions.ask(item);}
         else if (event.key === ' ' && selecting) {event.preventDefault(); actions.check(item.id, !checked);}
       }}>

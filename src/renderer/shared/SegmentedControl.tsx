@@ -44,8 +44,17 @@ export function SegmentedControl<T extends string>({
           : (index + (backward ? -1 : 1) + enabled.length) % enabled.length;
         const next = enabled[nextIndex];
         onChange(next.value);
-        Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])
-          .find(button => button.dataset.value === next.value)?.focus({preventScroll: true});
+        const group = root.current;
+        const button = Array.from(group?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])
+          .find(button => button.dataset.value === next.value);
+        button?.focus({preventScroll: true});
+        if (group && button) {
+          // Reveal the focused choice without moving an enclosing reader or form.
+          const bounds = group.getBoundingClientRect(), choice = button.getBoundingClientRect();
+          const left = bounds.left + group.clientLeft, right = left + group.clientWidth;
+          const delta = choice.left < left ? choice.left - left : choice.right > right ? choice.right - right : 0;
+          if (delta !== 0) group.scrollBy({left: delta, behavior: 'instant'});
+        }
       }}>
       {option.value === value ? <SelectionIndicator layoutId={`${id}-selection`}
         className="ui-choice-indicator" testId={`${testId ?? id}-indicator`} /> : null}

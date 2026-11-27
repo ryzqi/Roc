@@ -1,3 +1,4 @@
+import {AnimatedCount} from '../shared/AnimatedCount';
 import {ArrowUpRight, RefreshCw} from 'lucide-react';
 import {ActionButton} from '../shared/form-ui';
 import {ActionStatus} from '../shared/action-status';
@@ -28,14 +29,14 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
             {source.loaded === 0 ? '正在读取…' : '正在更新…'}
           </ActionStatus> : null}
           {source.status !== 'loading' || source.loaded > 0 ?
-            <span className="tabular-nums">{source.hasMore ? `近期 ${source.loaded} 项` : `${source.loaded} 项`}{source.hasMore && source.total !== null ? ` / 共 ${source.total} 项` : ''}</span> : null}
+            <span className="tabular-nums">{source.hasMore ? '近期 ' : ''}<AnimatedCount value={source.loaded}/> 项{source.hasMore && source.total !== null ? <> / 共 <AnimatedCount value={source.total}/> 项</> : null}</span> : null}
         </>}
       </div>)}
     </div>
     {TASK_CENTER_GROUPS.map(group => {
       const rows = center.rows.filter(row => row.group === group.id);
       return <section key={group.id} className="task-center-group" aria-label={group.label} data-testid={`${testIdPrefix}-task-group-${group.id}`}>
-        <h4 className="flex items-center gap-2 text-ink"><span>{group.label}</span><span className="text-muted tabular-nums">{center.partial ? '已加载 ' : ''}{rows.length} 项</span></h4>
+        <h4 className="flex items-center gap-2 text-ink"><span>{group.label}</span><span className="text-muted tabular-nums">{center.partial ? '已加载 ' : ''}<AnimatedCount value={rows.length}/> 项</span></h4>
         {rows.length === 0 ? <p className="task-center-empty">{center.loading ? '正在读取任务…' : center.partial ? '已加载范围内暂无任务' : '暂无任务'}</p> :
           <ul className="task-center-list">{rows.map(row => <li key={row.key}>
             <button type="button" className="task-center-row" data-testid={`${testIdPrefix}-task-open-${row.key}`} disabled={disabled} onClick={() => onOpen(row)}>

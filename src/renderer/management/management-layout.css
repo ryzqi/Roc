@@ -10,7 +10,7 @@
 .management-tasks { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 .management-task-categories { display: flex; flex-wrap: wrap; gap: var(--space-1); border-bottom: .5px solid var(--line); padding-bottom: var(--space-2); }
 .management-task-categories button { min-height: 32px; padding: var(--space-1) var(--space-3); border-radius: var(--r-control); color: var(--muted); font-size: var(--font-meta-size); }
-.management-task-categories button[aria-selected="true"] { color: var(--ink); background: var(--overlay-active); font-weight: var(--font-weight-medium); }
+.management-task-categories button[aria-selected="true"] { color: var(--ink); font-weight: var(--font-weight-medium); }
 .management-task-categories button:enabled:hover { color: var(--ink); background: var(--overlay-hover); }
 .management-task-categories button:enabled:active { background: var(--overlay-active); }
 .management-task-categories button:disabled { opacity: .5; }

@@ -1,4 +1,6 @@
+import { AnimatedCount } from '../shared/AnimatedCount';
 import { useId, useRef, useState } from 'react';
+import {IconTransition} from '../shared/IconTransition';
 import { Bot, Check, ChevronDown, Columns2, FolderOpen, GitBranch, PanelLeft, PanelLeftClose, PencilLine, Search, Sliders, Telescope, X } from 'lucide-react';
 import type { LayoutPreset } from '../app/routes';
 import './chrome.css';
@@ -63,7 +65,9 @@ export function WindowChrome({
           aria-label={sidebarCollapsed ? '展开上下文抽屉' : '收起上下文抽屉'} aria-pressed={!sidebarCollapsed && inProject}
           aria-keyshortcuts="Meta+B" title={sidebarCollapsed ? '展开上下文抽屉（⌘B）' : '收起上下文抽屉（⌘B）'}
           data-testid="titlebar-toggle-sidebar" className={`no-drag chrome-control shrink-0 ${inProject ? '' : 'hidden'}`}>
-          {sidebarCollapsed ? <PanelLeft size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
+          <IconTransition identity={sidebarCollapsed ? 'closed' : 'open'} size={16}>
+            {sidebarCollapsed ? <PanelLeft size={16}/> : <PanelLeftClose size={16}/>}
+          </IconTransition>
         </button>
         {inProject ? <>
           <button type="button" popoverTarget={menuId} aria-label="切换项目" title={projectName ?? '切换项目'}
@@ -129,7 +133,7 @@ export function WindowChrome({
             className="no-drag chrome-control min-w-0" data-testid="titlebar-git">
             <GitBranch size={14} aria-hidden="true" className="shrink-0 text-[var(--icon-git)]" />
             <span dir="ltr" className="hidden truncate font-mono min-[920px]:block" data-testid="titlebar-branch">{branch}</span>
-            {gitChangeCount !== null && gitChangeCount > 0 ? <span dir="ltr" aria-hidden="true" className="tabular-nums">{gitChangeCount.toLocaleString('zh-CN')}</span> : null}
+            {gitChangeCount !== null && gitChangeCount > 0 ? <span dir="ltr" aria-hidden="true" className="tabular-nums"><AnimatedCount value={gitChangeCount}/></span> : null}
           </button>
           <button type="button" popoverTarget={layoutMenuId} aria-label="工作布局" title="工作布局"
             className="no-drag chrome-control shrink-0" data-testid="titlebar-layout">

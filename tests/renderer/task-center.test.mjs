@@ -56,7 +56,7 @@ test('task center groups authoritative sources, scopes background work and expos
   assert.deepEqual(await page.evaluate(()=>window.center.counts),{current:2,pending:2,completed:1,failed:1});
   assert.equal(await page.evaluate(()=>window.center.label),'近期 执行 2 / 待批准 1');
   await expect(page.getByTestId('mgmt-task-open-background:other-workspace')).toHaveCount(0);
-  await expect(page.getByTestId('mgmt-task-source-literature')).toContainText('近期 2 项 / 共 58 项');
+  await expect.poll(() => page.getByTestId('mgmt-task-source-literature').ariaSnapshot()).toContain('近期 2 项 / 共 58 项');
   await expect(page.getByTestId('mgmt-task-source-background')).toContainText('当前工作区');
   for(const key of ['research:approval','background:background-failure','literature:blocked']) {
     await page.getByTestId('mgmt-task-open-'+key).focus();await page.keyboard.press('Enter');

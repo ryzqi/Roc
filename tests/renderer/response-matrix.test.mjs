@@ -112,7 +112,11 @@ const editor = () => page.getByTestId('artifact-response-editor');
 const row = () => page.getByTestId('artifact-response-row');
 async function openReport() {
   await page.getByTestId('artifact-tab-delivery').click();
-  await page.getByTestId('artifact-response-toggle').focus(); await page.keyboard.press('Enter');
+  const toggle = page.getByTestId('artifact-response-toggle');
+  await toggle.waitFor({state: 'visible'});
+  await toggle.focus();
+  assert.equal(await toggle.evaluate(element => document.activeElement === element), true, 'response entry owns keyboard focus');
+  await page.keyboard.press('Enter');
   await page.getByTestId('artifact-response-hash-trigger').waitFor();
 }
 async function openEditor() {

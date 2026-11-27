@@ -204,6 +204,7 @@ test('only current messages and running ancestors keep busy feedback, with reduc
   const current = page.getByTestId('assistant-current-fixture');
   const history = page.getByTestId('assistant-history-fixture');
   const icons = '[data-testid^="assistant-activity-"][data-testid$="-icon"]';
+  const busyBadges = scope => scope.locator(`${icons} .status-badge[data-tone="processing"]`);
   const animationNames = scope => scope.locator(icons).evaluateAll(elements =>
     elements.map(element => getComputedStyle(element).animationName));
   await page.emulateMedia({reducedMotion:'no-preference'});
@@ -255,6 +256,7 @@ test('only current messages and running ancestors keep busy feedback, with reduc
     await expect(summary).toContainText('成功');
     await expect(current.locator('[aria-busy="true"]')).toHaveCount(1);
     await expect(current.getByRole('status')).toHaveCount(1);
+    await expect(busyBadges(current)).toHaveCount(1);
     await expect(current.getByTestId('assistant-activity-subagent').first()).not.toHaveAttribute('aria-busy');
     await expect(current.getByTestId('assistant-activity-subagent').last()).not.toHaveAttribute('aria-busy');
     await expect(current.getByTestId('assistant-activity-subagent-summary').last()).toContainText('运行中');
@@ -262,6 +264,7 @@ test('only current messages and running ancestors keep busy feedback, with reduc
     await page.evaluate(blocks => window.setActivity(blocks), finished);
     await expect(current.locator('[aria-busy="true"]')).toHaveCount(0);
     await expect(current.getByRole('status')).toHaveCount(0);
+    await expect(busyBadges(current)).toHaveCount(0);
     assert.deepEqual(await animationNames(current), Array(6).fill('none'));
     await expect(current.getByTestId('assistant-activity-tool-summary').first()).toContainText('开始');
     await expect(summary).toBeFocused();

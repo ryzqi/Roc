@@ -51,9 +51,11 @@ before(async () => {
       getPage:()=>Promise.resolve({getTextContent:()=>Promise.resolve({items:[{str:'Synthetic PDF',hasEOL:false}]})})};
     function Highlights() {
       const [rows,setRows] = useState([]);
+      const [writable,setWritable] = useState(true);
+      window.setPdfWritable=value=>flushSync(()=>setWritable(value));
       return <PdfReadingTools client={client} projectId="fixture" documentId="document" sourceHash={'a'.repeat(64)}
         pdf={pdf} page={1} navigate={()=>{}} selection={{text:'Selected source',rects:[[0.1,0.1,0.3,0.05]]}}
-        writable={true} highlights={rows} onHighlights={setRows} onQuery={()=>{}} onNote={()=>{}} onTranslate={()=>{}}/>;
+        writable={writable} highlights={rows} onHighlights={setRows} onQuery={()=>{}} onNote={()=>{}} onTranslate={()=>{}}/>;
     }
     function Translation() {
       const guard = useRef(null),[source,setSource] = useState('First source');
@@ -110,6 +112,38 @@ test('highlight writes are single flight and freeze the submitted note and color
   await expect(page.getByLabel('高亮备注',{exact:true})).toHaveValue('');
   await page.getByRole('button',{name:'高亮 1',exact:true}).click();
   await expect(page.getByLabel('第 1 页高亮备注',{exact:true})).toHaveValue('Submitted remark');
+  assert.deepEqual(pageErrors,[]);
+});
+
+test('readonly PDF tools retain highlight drafts and reading actions without blur writes',async()=>{
+  await mount('pdf');
+  await page.getByLabel('高亮备注',{exact:true}).fill('Saved note');
+  await page.getByRole('button',{name:'保存高亮',exact:true}).click();
+  await page.evaluate(()=>window.resolveHighlight());
+  await page.getByRole('button',{name:'高亮 1',exact:true}).click();
+  await page.getByLabel('高亮备注',{exact:true}).fill('Unsubmitted new note');
+  await page.getByRole('radiogroup',{name:'高亮颜色',exact:true}).getByRole('radio',{name:'绿色',exact:true}).click();
+  const existing=page.getByLabel('第 1 页高亮备注',{exact:true});
+  await existing.fill('Unblurred existing note');
+  await page.evaluate(()=>window.setPdfWritable(false));
+  for(const name of ['摘录到笔记','保存高亮','归档高亮','恢复高亮'])
+    await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
+  await expect(existing).toHaveValue('Unblurred existing note');
+  await expect(existing).toHaveAttribute('readonly','');
+  await expect(existing).toBeEnabled();
+  await expect(page.getByLabel('高亮备注',{exact:true})).toHaveValue('Unsubmitted new note');
+  await expect(page.getByRole('radio',{name:'绿色',exact:true})).toHaveAttribute('aria-checked','true');
+  await expect(page.getByRole('button',{name:'复制选区',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'翻译选区',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'第 1 页，Selected source',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.highlightCalls),1);
+  await page.getByLabel('查找 PDF 全文',{exact:true}).fill('Synthetic');
+  await expect(page.getByText('1 处 / 1 页',{exact:true})).toBeVisible();
+  await page.evaluate(()=>window.setPdfWritable(true));
+  await expect(existing).toHaveValue('Unblurred existing note');
+  await expect(existing).not.toHaveAttribute('readonly','');
+  await expect(page.getByRole('button',{name:'保存高亮',exact:true})).toBeEnabled();
+  assert.equal(await page.evaluate(()=>window.highlightCalls),1);
   assert.deepEqual(pageErrors,[]);
 });
 

@@ -1,3 +1,4 @@
+import {DisclosureBody} from '../../shared/DisclosurePanel';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
@@ -134,14 +135,16 @@ export function ActivityBlockShell({
             aria-hidden="true"
             className={
               open
-                ? 'shrink-0 rotate-180 text-subtle transition-transform ui-motion-fast motion-reduce:transition-none'
-                : 'shrink-0 text-subtle transition-transform ui-motion-fast motion-reduce:transition-none'
+                ? 'shrink-0 rotate-180 text-subtle'
+                : 'shrink-0 text-subtle'
             }
           />
         ) : null}
       </summary>
-      {/* Keep visited content mounted so native disclosure can animate closed. */}
-      {open || hasOpened ? children : null}
+      {/* Virtual transcript rows change height once; arrow and body switch together. */}
+      <DisclosureBody open={open} immediate>
+        {open || hasOpened ? children : null}
+      </DisclosureBody>
     </details>
   );
 }

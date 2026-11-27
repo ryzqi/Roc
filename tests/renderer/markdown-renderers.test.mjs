@@ -168,6 +168,29 @@ before(async () => {
       mount('current-root', React.createElement(MarkdownView, { text }));
       mount('candidate-root', React.createElement(CandidateStatic, { text }));
     };
+    window.mountStreamingPair = text => {
+      mount('current-root', React.createElement(StreamingMarkdownView, {text, isStreaming: true}));
+      mount('candidate-root', React.createElement('div', {className: 'roc-prose'},
+        React.createElement(Streamdown, {animated: false, isAnimating: true, components: markdownComponents}, text)));
+    };
+    window.updateOptimized = (text, isStreaming = true) =>
+      mount('current-root', React.createElement(StreamingMarkdownView, {text, isStreaming}));
+    window.clearOptimized = () => mount('current-root', null);
+    window.holdPresentationFrames = () => {
+      const originalRequest = window.requestAnimationFrame, originalCancel = window.cancelAnimationFrame;
+      const pending = new Map(), cancelled = [];let nextHandle = -1;
+      window.requestAnimationFrame = callback => {const handle = nextHandle--;pending.set(handle, callback);return handle;};
+      window.cancelAnimationFrame = handle => {
+        if (pending.delete(handle)) cancelled.push(handle);else originalCancel.call(window, handle);
+      };
+      return {pending, cancelled,
+        flush() {
+          const callbacks = [...pending.values()];pending.clear();
+          flushSync(() => callbacks.forEach(callback => callback(performance.now())));
+        },
+        restore() {window.requestAnimationFrame = originalRequest;window.cancelAnimationFrame = originalCancel;}
+      };
+    };
     window.mountCodeBlock = (source, language) => mount(
       'candidate-root',
       React.createElement(CodeBlock, {
@@ -275,7 +298,7 @@ before(async () => {
   });
   writeFileSync(
     join(tempDir, 'index.html'),
-    '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="styles.css"><body><div id="current-root"></div><div id="candidate-root"></div><div id="transition-scroll" style="height: 280px; width: 680px; overflow: auto"><div id="transition-root"></div></div><script src="renderer.js"></script></body>'
+    '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="renderer.css"><body><div id="current-root"></div><div id="candidate-root"></div><div id="transition-scroll" style="height: 280px; width: 680px; overflow: auto"><div id="transition-root"></div></div><script src="renderer.js"></script></body>'
   );
   writeFileSync(
     join(tempDir, 'main.cjs'),
@@ -465,4 +488,172 @@ test('code highlighting renders forged HTML as source text', async () => {
   assert.equal(result.scripts, 0);
   assert.deepEqual(result.eventAttributes, []);
   assert.equal(result.pwned, false);
+});
+
+test('code copy reports clipboard rejection and confirms only a successful receipt', async () => {
+  await page.evaluate(() => {
+    window.mountPair('plain text');
+    window.mountCodeBlock('const answer = 42;', 'js');
+    Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {
+      writeText: async () => {throw new Error('Clipboard denied');}
+    }});
+  });
+  await page.getByTestId('assistant-code-copy').click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await page.getByRole('alert').textContent(), '剪贴板不可用，请手动复制。');
+  assert.equal(await page.getByTestId('assistant-code-copy').getAttribute('aria-label'), '复制代码');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {
+      writeText: async text => {window.copiedCode = text;}
+    }});
+  });
+  await page.getByTestId('assistant-code-copy').click();
+  await page.getByRole('alert').waitFor({state: 'detached'});
+  assert.equal(await page.evaluate(() => window.copiedCode), 'const answer = 42;');
+  assert.equal(await page.getByTestId('assistant-code-copy').getAttribute('aria-label'), '已复制');
+});
+
+test('frame-coalesced streaming preserves the upstream parser across ambiguous boundaries', async () => {
+  const cases = [
+    'A [reference][paper].\n\nSecond paragraph.\n\n[paper]: https://example.com/paper',
+    '- first item\n\n  continued paragraph\n\n- second item\n\nTail',
+    '~~~markdown\n```js\nconst x = 1;\n```\n~~~\n\nAfter fence.',
+    '| Name | Value |\n| --- | ---: |\n| x | **2** |\n\nFollowing text.',
+    'Footnote.[^a]\n\n[^a]: paragraph one\n\n    paragraph two\n\nNext paragraph.',
+    '> first line\n>\n> continued quote\n\n    indented code\n\nText with $x$ and **unfinished'
+  ];
+  for (const markdown of cases) {
+    for (let end = 1; end < markdown.length + 8; end += 8) {
+      const chunk = markdown.slice(0, end);
+      await page.evaluate(text => window.mountStreamingPair(text), chunk);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const optimized = await page.evaluate(() => window.snapshot('current-root'));
+      const baseline = await page.evaluate(() => window.snapshot('candidate-root'));
+      assert.deepEqual(optimized.nodes, baseline.nodes, `streaming parity at ${end}: ${markdown}`);
+    }
+  }
+});
+
+test('plain streaming blocks match upstream Markdown at syntax and whitespace boundaries', async () => {
+  const cases = [
+    'Plain text grows by suffix.', '第一段文字。追加的文字。', 'مرحبا بالعالم',
+    'Unicode e\u0301 and \u00a0 space', 'Trailing ASCII spaces  ', 'Trailing NBSP\u00a0',
+    '1.', '1. ', '1. first', '1) first', '999999999. item', '001. item',
+    '- first\n\n- second', '1. first\n\n2. second', '- parent\n\n  - child\n\n  - child two',
+    'www.example.com', 'WWW.example.com/path', 'domain.example', 'mail@example.com',
+    'https://example.com', 'Amp &amp; entity', 'Null\u0000character', 'Tab\tcontent',
+    'Leading **bold**', 'Leading *emphasis', 'A [reference][p]\n\n[p]: https://example.com',
+    'Heading\n===', 'Heading\n---', '  indented', 'Line\nnext',
+    'Text <b>HTML</b>', 'Escaped \\* marker', 'Text `inline` code', 'Text ~~deleted~~',
+    '![image](https://roc-test.invalid/image.png)', 'Emoji 👩🏽‍💻 text'
+  ];
+  for (const markdown of cases) {
+    await page.evaluate(() => window.clearOptimized());
+    await page.evaluate(text => window.mountStreamingPair(text), markdown);
+    await page.waitForFunction(() => window.imagesLoaded('#current-root img, #candidate-root img'));
+    const optimized = await page.evaluate(() => window.snapshot('current-root'));
+    const upstream = await page.evaluate(() => window.snapshot('candidate-root'));
+    assert.deepEqual(optimized.nodes, upstream.nodes, `upstream paragraph parity: ${JSON.stringify(markdown)}`);
+    const raw = await page.evaluate(() => ['current-root', 'candidate-root'].map(id =>
+      [...document.querySelectorAll('#' + id + ' p')].map(node => node.textContent)));
+    assert.deepEqual(raw[0], raw[1], `exact paragraph whitespace: ${JSON.stringify(markdown)}`);
+  }
+});
+
+test('plain-text appends preserve the native selection and text node while replacements and rich syntax stay current', async () => {
+  const initial = 'Native selection keeps this prefix intact.';
+  await page.evaluate(text => {window.clearOptimized(); window.updateOptimized(text);}, initial);
+  await page.evaluate(() => {
+    const node = document.querySelector('#current-root p').firstChild;
+    const range = document.createRange(); range.setStart(node, 0); range.setEnd(node, 16);
+    const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    window.streamingTextNode = node;
+  });
+  const appended = initial + ' Additional streamed text.';
+  await page.evaluate(text => window.updateOptimized(text), appended);
+  await page.waitForFunction(text => document.querySelector('#current-root p').textContent === text, appended);
+  const selection = await page.evaluate(() => ({
+    sameNode: window.streamingTextNode === document.querySelector('#current-root p').firstChild,
+    text: window.getSelection().toString(), anchor: window.getSelection().anchorOffset,
+    focus: window.getSelection().focusOffset
+  }));
+  assert.deepEqual(selection, {sameNode: true, text: initial.slice(0, 16), anchor: 0, focus: 16});
+  for (const text of [appended + ' **bold**', 'Replacement paragraph', 'Replacement paragraph with [link](https://example.com)', '']) {
+    await page.evaluate(value => window.mountStreamingPair(value), text);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const optimized = await page.evaluate(() => window.snapshot('current-root'));
+    const upstream = await page.evaluate(() => window.snapshot('candidate-root'));
+    assert.deepEqual(optimized.nodes, upstream.nodes);
+  }
+});
+
+test('settled paragraphs keep DOM identity while bursts coalesce and completion flushes immediately', async () => {
+  const prefix = Array.from({length: 30}, (_, index) => `Frozen paragraph ${index}.`).join('\n\n');
+  await page.evaluate(text => window.mountStreamingPair(text), `${prefix}\n\nTail`);
+  await page.waitForFunction(() => document.querySelector('#current-root p')?.textContent === 'Frozen paragraph 0.');
+  await page.evaluate(() => {
+    window.frozenParagraphs = [...document.querySelectorAll('#current-root p')].slice(0, 28);
+  });
+  const beforeFrame = await page.evaluate(text => {
+    const before = document.querySelector('#current-root .roc-prose').textContent;
+    for (let index = 1; index <= 25; index++) window.updateOptimized(text + index);
+    return {before, after: document.querySelector('#current-root .roc-prose').textContent};
+  }, `${prefix}\n\nTail `);
+  assert.equal(beforeFrame.after, beforeFrame.before, 'burst must wait for a single frame presentation');
+  await page.waitForFunction(() => document.querySelector('#current-root .roc-prose').textContent.endsWith('Tail 25'));
+  assert.equal(await page.evaluate(() => window.frozenParagraphs.every((node, index) =>
+    node === document.querySelectorAll('#current-root p')[index])), true, 'settled blocks must retain DOM identity');
+  const completed = await page.evaluate(text => {
+    window.updateOptimized(text + 'pending');
+    window.updateOptimized(text + 'complete', false);
+    return document.querySelector('#current-root .roc-prose').textContent;
+  }, `${prefix}\n\nTail `);
+  assert.ok(completed.endsWith('Tail complete'), 'completion cannot wait behind an animation frame');
+});
+
+test('a nonappend replacement wins immediately over a queued stream frame and remains authoritative afterward', async () => {
+  const result = await page.evaluate(() => {
+    window.clearOptimized();window.mountStreamingPair('Original paragraph');
+    const frames = window.holdPresentationFrames();
+    const text = () => document.querySelector('#current-root .roc-prose').textContent;
+    try {
+      window.updateOptimized('Original paragraph with a queued suffix');
+      const queued = frames.pending.size, before = text();
+      window.updateOptimized('Replacement answer with **current** content.');
+      const replaced = text();
+      frames.flush();const afterFrame = text();
+      window.updateOptimized('Replacement answer with **current** content. Latest tail.');
+      frames.flush();
+      return {queued,before,replaced,afterFrame,afterAppend:text(),pending:frames.pending.size};
+    } finally {frames.restore();}
+  });
+  assert.equal(result.queued,1,'precondition: the old append is waiting for a presentation frame');
+  assert.equal(result.before,'Original paragraph');
+  assert.equal(result.replaced,'Replacement answer with current content.');
+  assert.equal(result.afterFrame,result.replaced,'the queued frame must not restore the superseded text');
+  assert.equal(result.afterAppend,'Replacement answer with current content. Latest tail.');
+  assert.equal(result.pending,0);
+});
+
+test('unmounting streaming text cancels its queued frame before a new answer mounts', async () => {
+  const result = await page.evaluate(() => {
+    window.clearOptimized();window.updateOptimized('Outgoing answer');
+    const frames = window.holdPresentationFrames();
+    try {
+      window.updateOptimized('Outgoing answer with pending text');
+      const handles = [...frames.pending.keys()];
+      window.clearOptimized();
+      const unmounted = document.querySelector('#current-root .roc-prose') === null;
+      const remaining = frames.pending.size, cancelled = [...frames.cancelled];
+      window.updateOptimized('Fresh answer');
+      frames.flush();
+      return {handles,unmounted,remaining,cancelled,text:document.querySelector('#current-root .roc-prose').textContent};
+    } finally {frames.restore();}
+  });
+  assert.equal(result.handles.length,1,'precondition: the outgoing answer has a queued frame');
+  assert.equal(result.unmounted,true);assert.equal(result.remaining,0);
+  assert.deepEqual(result.cancelled,result.handles,'unmount must cancel the exact pending request');
+  assert.equal(result.text,'Fresh answer');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.locator('#current-root .roc-prose').textContent(),'Fresh answer');
 });

@@ -153,5 +153,9 @@ test('undo receipt expires in six seconds and remains inside the desktop viewpor
   await page.clock.fastForward(5999);
   await expect(page.getByTestId('draft-undo-toast')).toBeVisible();
   await page.clock.fastForward(1);
+  await expect(page.getByTestId('draft-undo-toast')).toHaveAttribute('data-open','false');
+  await expect(page.getByTestId('draft-undo-toast')).toHaveAttribute('inert','');
+  await expect(page.getByTestId('draft-undo')).toBeDisabled();
+  await page.clock.fastForward(130);
   await expect(page.getByTestId('draft-undo-toast')).toHaveCount(0);
 });

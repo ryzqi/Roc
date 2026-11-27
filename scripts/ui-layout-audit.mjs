@@ -135,6 +135,10 @@ async function literatureImportControl(page) {
 }
 
 async function assertControlVisible(control) {
+  // Native handoff snapshots briefly own painting after the target DOM commits.
+  // Audit the live controls after that bounded handoff, including at native zoom.
+  await control.page().waitForFunction(() => !document.documentElement.hasAttribute('data-content-handoff'),
+    undefined, {timeout: 1000});
   // Native textarea focus only reveals its caret. Scroll the full control into
   // view first, as a user can, then measure its focus outline against each pane.
   await control.scrollIntoViewIfNeeded();
@@ -185,7 +189,9 @@ async function assertControlVisible(control) {
 async function assertFormLayout(panel) {
   const width = await panel.evaluate(element => ({client: element.clientWidth, scroll: element.scrollWidth}));
   assert.ok(width.scroll <= width.client + 1, `${await panel.getAttribute('data-testid')}: no horizontal form overflow (${JSON.stringify(width)})`);
-  const controls = panel.locator('input:visible:not(:disabled), select:visible:not(:disabled), textarea:visible:not(:disabled)');
+  // ChoiceField keeps an aria-hidden input for native form validity. Its real
+  // interaction targets are the menu trigger or individual segmented radios.
+  const controls = panel.locator(':is(input:not([aria-hidden="true"]), select, textarea, button.ui-select-trigger, button[role="radio"]):visible:not(:disabled)');
   for (const control of await controls.all()) await assertControlVisible(control);
 }
 

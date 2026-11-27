@@ -154,3 +154,50 @@ test('manuscript and comment menus preserve keyboard focus, control height and e
   await expect(comment).toHaveAttribute('data-value', '');
   assert.deepEqual(await calls('prepareResultFigureSource'), []);
 });
+
+test('figure preparation blocks duplicate writes and navigation, exposes failure and permits a successful retry', async () => {
+  await scene();
+  const prepare = page.getByTestId('artifact-experiment-figure-prepare');
+  await expect(prepare).toBeEnabled();
+  await prepare.evaluate(element => {element.click(); element.click(); window.navigateAway();});
+  await expect(prepare).toBeDisabled();
+  await expect(prepare).toHaveAttribute('aria-busy', 'true');
+  const input = {...base, metricIds: ['accuracy'], sourceHash};
+  assert.deepEqual(await calls('prepareResultFigureSource'), [input]);
+  assert.equal(await page.evaluate(() => window.navigations), 0);
+  await expect(page.getByRole('button', {name: '核对正文与回复', exact: true})).toBeDisabled();
+  await page.evaluate(() => window.finishPrepare({ok: false, error: {code: 'write_failed', message: '绘图源写入失败'}}));
+  await expect(page.getByRole('alert')).toHaveText('绘图源写入失败');
+  await expect(prepare).toBeEnabled();
+  await expect(prepare).not.toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByTestId('artifact-experiment-figure-source-path')).toHaveCount(0);
+  await page.evaluate(() => window.navigateAway());
+  assert.equal(await page.evaluate(() => window.navigations), 1);
+  await prepare.focus();
+  await page.keyboard.press('Enter');
+  await expect(prepare).toBeDisabled();
+  assert.deepEqual(await calls('prepareResultFigureSource'), [input, input]);
+  await page.evaluate(() => window.finishPrepare({ok: true, data: {sourcePath: 'figures/accuracy.tsv'}}));
+  await expect(page.getByTestId('artifact-experiment-figure-source-path')).toHaveText('figures/accuracy.tsv');
+  await expect(page.getByRole('button', {name: '复制路径', exact: true})).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(prepare).toBeEnabled();
+  await page.evaluate(() => window.setDerivationWritable(false));
+  await expect(prepare).toHaveCount(0);
+  await expect(page.getByTestId('artifact-experiment-figure-source-path')).toHaveText('figures/accuracy.tsv');
+  await expect(page.getByRole('button', {name: '复制路径', exact: true})).toBeEnabled();
+  await expect(page.getByRole('button', {name: '核对正文与回复', exact: true})).toBeEnabled();
+  assert.deepEqual(await calls('prepareResultFigureSource'), [input, input]);
+});
+
+test('a failed source preview can be retried without writing a figure source', async () => {
+  await scene({failPreview: true});
+  await expect(page.getByRole('alert')).toHaveText('来源暂时不可用');
+  await expect(page.getByTestId('artifact-experiment-methods')).toHaveCount(0);
+  await expect(page.getByTestId('artifact-experiment-figure-prepare')).toHaveCount(0);
+  await page.getByRole('button', {name: '重新核对来源', exact: true}).click();
+  await expect(page.getByTestId('artifact-experiment-methods')).toHaveText('方法：无稿件，无审稿意见');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  assert.deepEqual(await calls('previewResultDerivation'), Array(2).fill({...base, metricIds: ['accuracy']}));
+  assert.deepEqual(await calls('prepareResultFigureSource'), []);
+});

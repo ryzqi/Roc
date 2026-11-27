@@ -1,6 +1,7 @@
 import {useUndoAction} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
-import {useEffect,useRef,useState} from 'react';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
+import {useEffect, useId,useRef,useState} from 'react';
 import {Radar,Rss,RefreshCw,Pin,Check} from 'lucide-react';
 import type {RadarArticle,RadarFeed} from '../../shared/schemas/research-reading';
 import type {RocClient} from '../shared/roc-client';
@@ -24,6 +25,7 @@ export default function AcademicRadarPanel(props:Props):React.JSX.Element {
   </LiteratureEditorBoundary>;
 }
 function AcademicRadarContent({client,projectId,writable,active,onImported}:Props):React.JSX.Element {
+  const selectionId = useId();
   const viewSelected=useViewSelected(),readingRoot=useRef<HTMLElement>(null);
   const [source,setSource]=useState<Source>('feeds'),[feedId,setFeedId]=useState<string|null>(null),[unread,setUnread]=useState(false);
   const [filter,setFilter]=useState(''),[type,setType]=useState('all'),[selected,setSelected]=useState<Set<string>>(new Set());
@@ -156,13 +158,13 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
     {removal.notice}
     <section ref={readingRoot} className="radar-workspace flex h-full min-h-0 flex-col" data-detail={article!==null} data-testid="radar-panel" aria-label="学术雷达">
     <div className="reading-toolbar" role="tablist" aria-label="发现来源"><Radar size={15} aria-hidden="true"/>{tabs.map((tab,index)=><button type="button" role="tab" aria-selected={source===tab.id} tabIndex={source===tab.id?0:-1} key={tab.id}
-      disabled={busy} className={source===tab.id?'bg-[var(--accent-soft)] text-accent-ink':''} onClick={()=>selectSource(tab.id)}
+      disabled={busy} className="relative isolate" onClick={()=>selectSource(tab.id)}
       onKeyDown={event=>{
         if(pending.current||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
         const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:null;
         if(next===null)return;event.preventDefault();selectSource(tabs[next]!.id);
         event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({preventScroll:true});
-      }}>{tab.label}</button>)}</div>
+      }}>{source===tab.id ? <SelectionIndicator layoutId={selectionId} testId="radar-source-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}{tab.label}</button>)}</div>
     {source==='cool'||source==='modelscope'?<RadarBrowser key={source} client={client} projectId={projectId} writable={writable} source={source} active={active&&viewSelected} onImported={onImported}
       onBusyChange={value=>{pending.current=value;if(mounted.current){setBusy(value);guard.notify();}}}/>:<>
       <div className="radar-controls">

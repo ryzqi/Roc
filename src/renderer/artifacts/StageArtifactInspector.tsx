@@ -1,12 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import {m} from 'motion/react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
-import {getMotionVariants} from '../shared/motion';
-import {useEffectiveReducedMotion} from '../shared/motion-preference';
+import {useContentHandoff} from '../shared/use-content-handoff';
 import {ToolPopover} from '../shared/ToolPopover';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
-import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
+import { LazyBoundary, retryableLazy, useLazyPreload, type LazyPreloadable } from '../shell/LazyBoundary';
 import type {ResearchArtifactInspectRequest} from '../../shared/schemas/research-artifact-inspector';
 import type {ResearchGateReviewContext} from '../../shared/schemas/research-gate-review';
 import type {RocClient} from '../shared/roc-client';
@@ -21,7 +19,10 @@ import {useViewSelected} from '../shared/view-activity';
 import {ArtifactReadingBoundary} from './ArtifactReadingBoundary';
 
 const StageContent = retryableLazy(async () => ({default: (await import('./ArtifactStageContent')).ArtifactStageContent}));
-const ProductionView = retryableLazy(async () => ({default: (await import('./ArtifactProductionView')).ArtifactProductionView}));
+const ProductionView = retryableLazy(async () => {
+  const module = await import('./ArtifactProductionView');
+  return {default: module.ArtifactProductionView, preload: module.preloadArtifactProduction};
+});
 const Relations = retryableLazy(async () => ({default: (await import('./ArtifactRelations')).ArtifactRelations}));
 const IdeaPlans = retryableLazy(async () => ({default: (await import('./IdeaPlans')).IdeaPlans}));
 const IdeaOutcomes = retryableLazy(async () => ({default: (await import('./IdeaOutcomes')).IdeaOutcomes}));
@@ -39,6 +40,13 @@ import {useArtifactEditorActivity, useArtifactEditorGuard} from './artifact-edit
 type InspectorTab = 'content' | 'verification' | 'delivery';
 const panelTabs: Record<InspectorPanel, InspectorTab> = {content: 'content', outline: 'content', plans: 'content', outcomes: 'verification', impact: 'verification', coverage: 'verification', consistency: 'verification', figure: 'verification', relations: 'verification', collaboration: 'delivery', response: 'delivery', journal: 'delivery', export: 'delivery', production: 'delivery'};
 
+const panelModules: Record<InspectorPanel, LazyPreloadable> = {
+  content: StageContent, outline: ArgumentOutline, plans: IdeaPlans, outcomes: IdeaOutcomes,
+  relations: Relations, impact: Impact, coverage: CitationCoverage, consistency: Consistency,
+  figure: FigureConsistency, collaboration: Collaboration, response: ResponseMatrix,
+  journal: JournalCompliance, export: ExportReview, production: ProductionView
+};
+
 const button = `${formSecondaryButtonClass} border-[0.5px]`;
 
 export function StageArtifactInspector({client, request, writable, onClose, onOpenTask, onReviewContext, readingLocations, embedded = false}: {
@@ -47,7 +55,8 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
   embedded?: boolean;
 }): React.JSX.Element {
   const selected = useViewSelected();
-  const reducedMotion = useEffectiveReducedMotion();
+  const preloadPanel = useLazyPreload();
+  const contentRef = useRef<HTMLDivElement>(null);
   const versionCopy = useCopyFeedback();
   const baseline = useRef(request.expectedVersion);
   const read = useAsyncResource(`artifact:inspect:${JSON.stringify(request)}`,
@@ -84,11 +93,6 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
   const [panelChoice, setPanelChoice] = useState<{panel: InspectorPanel; version: string} | null>(null);
   const requestedPanel = panelChoice?.panel ?? (savedLocation?.version === snapshot?.version ? savedLocation?.panel ?? (savedLocation?.productionOpen ? 'production' : 'content') : 'content');
   const navigationId = useId();
-  const changePanel = (panel: InspectorPanel): void => {
-    if (guard.locked() || panel === activePanel) return;
-    reading.save();
-    if (snapshot !== undefined) setPanelChoice({panel, version: snapshot.version});
-  };
   const panels = ([
     {id: 'content', label: '正文', testId: 'artifact-content-toggle', available: true},
     {id: 'outline', label: '论证大纲', testId: 'artifact-outline-toggle', available: ['reading_notes', 'manuscript'].includes(snapshot?.artifact.kind ?? '')},
@@ -114,7 +118,24 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
     ...(panels.some(panel => panelTabs[panel.id] === 'delivery') ? [{id: 'delivery' as const, label: '协作与交付'}] : [])
   ];
   const reading = useArtifactReadingLocation(request, snapshot?.version, readingLocations, productionOpen, !embedded, selected, activePanel);
-  const close = (): void => {if (guard.busy()) return; reading.save(); onClose();};
+  const handoff = useContentHandoff({active: selected,
+    scopeKey: JSON.stringify([request.projectId, request.artifactId, snapshot?.version]), regionRef: contentRef});
+  const current = useRef({activePanel, guard, reading, snapshot, panels});
+  current.current = {activePanel, guard, reading, snapshot, panels};
+  const changePanel = (panel: InspectorPanel): void => {
+    if (panel === activePanel) { handoff.cancel(); return; }
+    if (guard.locked() || snapshot === undefined) return;
+    const version = snapshot.version;
+    handoff.run(() => {
+      current.current.reading.save();
+      setPanelChoice({panel, version});
+    }, {prepare: () => preloadPanel([panelModules[panel]]), canCommit: () => {
+      const state = current.current;
+      return !state.guard.locked() && state.snapshot?.version === version && state.activePanel === activePanel &&
+        state.panels.some(candidate => candidate.id === panel);
+    }});
+  };
+  const close = (): void => {if (guard.busy()) return; handoff.cancel(); reading.save(); onClose();};
   const review = useAsyncResource(reviewNonce > 0 ? `gate:${JSON.stringify(request)}:${reviewNonce}` : null,
     () => {
       if (snapshot === undefined) throw new Error('research_artifact_snapshot_required');
@@ -217,8 +238,8 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
               data-testid={panel.testId} onClick={() => changePanel(panel.id)}>{panel.label}</button>)}
           </div>
         </div>
-        <m.div key={activePanel} role="tabpanel" id={`${navigationId}-panel`} aria-labelledby={`${navigationId}-${activeTab}`}
-          variants={getMotionVariants('content-handoff', reducedMotion, 1)} initial="initial" animate="animate">
+        <div key={activePanel} ref={contentRef} role="tabpanel" id={`${navigationId}-panel`}
+          aria-labelledby={`${navigationId}-${activeTab}`} aria-busy={handoff.preparing || undefined}>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
           <dt>工件状态</dt><dd>{statuses[snapshot.artifact.status]}</dd>
           <dt>确认状态</dt><dd>{snapshot.stage.gateApproved ? '已确认通过' :
@@ -355,7 +376,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         <details data-reading-key="raw-snapshot" className="text-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-pointer">工件与来源快照原文</summary>
           {!selected ? null : <pre data-testid="artifact-inspector-raw-snapshot" className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(snapshot, null, 2)}</pre>}
         </details>
-        </m.div>
+        </div>
       </>}
     </div>
   </ModalShell></ArtifactReadingBoundary>;

@@ -1,7 +1,8 @@
 import {SegmentedControl} from '../shared/SegmentedControl';
+import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, useIsPresent} from 'motion/react';
-import {AlertCircle, BookOpen, Copy, FilePlus2, ListChecks, Loader2, RefreshCw, Search, SlidersHorizontal, Sparkles, Trash2, Unlink, X} from 'lucide-react';
+import {AlertCircle, BookOpen, FilePlus2, ListChecks, Loader2, RefreshCw, Search, SlidersHorizontal, Sparkles, Trash2, Unlink, X} from 'lucide-react';
 import type {ResearchLibraryItem} from '../../shared/types';
 import type {LibraryVirtualizedRowsHandle} from './LibraryVirtualizedRows';
 import type {LiteratureStore} from './use-literature-store';
@@ -101,6 +102,14 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
   };
   const removal = useLibraryRemoval(literature);
   const copy = useCopyFeedback();
+  const [copyReceipt, setCopyReceipt] = useState<{scope: ListScope; id: string; key: string} | null>(null);
+  const copyItem = (item: ResearchLibraryItem): void => {
+    if (!isCurrent()) return;
+    setCopyReceipt({scope, id: item.id, key: item.bibliography.citationKey});
+    void copy.copy(item.bibliography.citationKey);
+  };
+  const currentCopy = copyReceipt?.scope === scope && literature.items.some(item =>
+    item.id === copyReceipt.id && item.bibliography.citationKey === copyReceipt.key);
   const [searchDraft, setSearchDraft] = useState(literature.query);
   const [sort, setSort] = useState<SortOrder>('updated');
   const [statusGroup, setStatusGroup] = useState<LibraryStatusGroup>('all');
@@ -212,8 +221,8 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     else rowRefs.current.get(literature.selectedId!)?.scrollIntoView({block: 'nearest'});
   }, [selectedIndex, literature.projectId, literature.selectedId, literature.query, sort, entryType, statusGroup, virtualize, virtualizerReady]);
 
-  const currentRef = useRef({literature, scope, selectionKey, focusKey, items, virtualize, onOpenItem, onReadItem, removal, copy});
-  currentRef.current = {literature, scope, selectionKey, focusKey, items, virtualize, onOpenItem, onReadItem, removal, copy};
+  const currentRef = useRef({literature, scope, selectionKey, focusKey, items, virtualize, onOpenItem, onReadItem, removal, copyItem});
+  currentRef.current = {literature, scope, selectionKey, focusKey, items, virtualize, onOpenItem, onReadItem, removal, copyItem};
   const focusRow = useCallback((index: number, ownsFocus?: () => boolean): void => {
     const current = currentRef.current;
     const item = current.items[index];
@@ -327,7 +336,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     },
     read(id) {currentRef.current.onReadItem?.(id);},
     ask(item) {void currentRef.current.literature.askAssistantAboutItem?.(item);},
-    copy(value) {currentRef.current.copy.copy(value);},
+    copy(item) {currentRef.current.copyItem(item);},
     check(id, checked) {
       const current = currentRef.current;
       setSelection(previous => {
@@ -352,13 +361,16 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
   const menuActions: ContextMenuAction[] = currentMenu === null ? [] : [
     {id: 'read', label: '阅读文献', icon: <BookOpen size={14}/>, shortcut: 'Enter',
       disabled: onReadItem === undefined, onSelect: () => {if (isCurrent()) onReadItem?.(currentMenu.item.id);}},
-    {id: 'copy', label: '复制引用键', icon: <Copy size={14}/>, shortcut: 'C',
-      onSelect: () => {if (isCurrent()) copy.copy(currentMenu.item.bibliography.citationKey);}},
+    {id: 'copy', label: '复制引用键', icon: <CopyFeedbackIcon
+      key={JSON.stringify([currentMenu.item.id, currentMenu.item.bibliography.citationKey])}
+      copied={Boolean(currentCopy && copy.copied && copyReceipt?.id === currentMenu.item.id
+        && copyReceipt.key === currentMenu.item.bibliography.citationKey)}/>, shortcut: 'C',
+      onSelect: () => copyItem(currentMenu.item)},
     {id: 'ask', label: '问 AI', icon: <Sparkles size={14}/>, shortcut: 'A', disabled: !canAsk,
       onSelect: () => {if (isCurrent()) void literature.askAssistantAboutItem(currentMenu.item);}},
-    {id: 'remove', label: '从当前项目移除', icon: <Unlink size={14}/>, danger: true,
-      disabled: !canRemove || removal.pending || !currentMenu.item.projectIds.includes(literature.projectId!),
-      onSelect: () => {if (isCurrent()) removal.remove([currentMenu.item]);}},
+    ...(canRemove ? [{id: 'remove', label: '从当前项目移除', icon: <Unlink size={14}/>, danger: true,
+      disabled: removal.pending || !currentMenu.item.projectIds.includes(literature.projectId!),
+      onSelect: () => {if (isCurrent()) removal.remove([currentMenu.item]);}}] : []),
     ...(writable ? [{id: 'delete', label: '永久删除文献', icon: <Trash2 size={14}/>, danger: true,
       disabled: deletion.pending || removal.pending,
       onSelect: () => {
@@ -393,7 +405,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
   const unfilteredEmpty = literature.status === 'ready' && literature.items.length === 0 &&
     literature.query.trim().length === 0 && entryType === null && !literature.includeArchived;
   const currentIngestion = ingestion?.scope === scope ? ingestion : null;
-  const feedbackError = currentIngestion?.error ?? removal.error ?? copy.error ?? (showActionError ? literature.action.error : null);
+  const feedbackError = currentIngestion?.error ?? removal.error ?? (currentCopy ? copy.error : null) ?? (showActionError ? literature.action.error : null);
   const renderRow = (_index: number, item: ResearchLibraryItem): React.JSX.Element => <LibraryPaperRow item={item}
     selected={item.id === literature.selectedId} selecting={selecting} checked={checkedIds.has(item.id)}
     tabIndex={item.id === tabStopId ? 0 : -1} hasReader={onReadItem !== undefined} canAsk={canAsk && !literature.assistant?.pending}
@@ -490,10 +502,10 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
           </AnchoredPopover>
         </div>
       </>}
-      <button type="button" onClick={onRequestImport} disabled={!writable} className="library-import-button"
+      {writable ? <button type="button" onClick={() => {if (writable) onRequestImport();}} className="library-import-button"
         aria-label="导入文献" title="导入文献" data-testid="literature-import-open">
         <FilePlus2 size={14} aria-hidden="true"/><span>导入</span>
-      </button>
+      </button> : null}
     </div>
     <div ref={listBodyRef} className="library-list-body" data-testid="literature-list-body" role="group"
       aria-label="文献列表导航" tabIndex={-1} onKeyDown={event => {
@@ -543,9 +555,9 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
         onRemove={() => removal.remove(checkedItems)} onClear={clearSelection}/></LibraryPresence> : null}
       {removal.undoCount > 0 ? <LibraryPresence key="undo"><div className="library-undo-toast" data-testid="literature-undo-toast" role="status">
         <span>已移除 {removal.undoCount.toLocaleString('zh-CN')} 篇</span>
-        <button type="button" onClick={event => undoRemoval(event.currentTarget)} disabled={removal.pending} data-testid="literature-undo">
+        {writable ? <button type="button" onClick={event => undoRemoval(event.currentTarget)} disabled={removal.pending} data-testid="literature-undo">
           {removal.pending ? '正在恢复…' : '撤销'}
-        </button>
+        </button> : null}
         <button type="button" onClick={removal.dismiss} aria-label="关闭撤销提示" className="library-icon-button"><X size={14} aria-hidden="true"/></button>
       </div></LibraryPresence> : null}
       </AnimatePresence>
@@ -558,7 +570,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
       {literature.documentStatusesError
         ? <div data-testid="literature-status-error"><ErrorBar error={{level: 'page', message: literature.documentStatusesError,
           retry: literature.reloadDocumentStatuses}}/></div> : null}
-      {copy.copied ? <p className="library-ingestion-status" role="status">已复制引用键</p> : null}
+      {currentCopy && copy.copied ? <p className="library-ingestion-status" role="status">已复制引用键</p> : null}
       {deleteNotice?.scope === scope ? <p className="library-ingestion-status" role="status">{deleteNotice.message}</p> : null}
       {currentIngestion?.pending ? <p className="library-ingestion-status" role="status"><Loader2 size={14} aria-hidden="true"/>正在导入 PDF / DOI…</p> : null}
     </div>
@@ -609,26 +621,45 @@ function BulkCitationActions({items, literature, isCurrent, canRemove, pendingRe
   canRemove: boolean; pendingRemoval: boolean; onRemove: () => void; onClear: () => void;
 }): React.JSX.Element {
   const present = useIsPresent();
-  const {copied, error, copy} = useCopyFeedback();
+  const citationCopy = useCopyFeedback();
+  const bibliographyCopy = useCopyFeedback();
+  const selectionIdentity = JSON.stringify(items.map(item => [item.id, item.updatedAt, item.bibliography.citationKey]));
+  const currentSelection = useRef(selectionIdentity);
+  currentSelection.current = selectionIdentity;
+  const [citationReceipt, setCitationReceipt] = useState<string | null>(null);
+  const [bibliographyReceipt, setBibliographyReceipt] = useState<string | null>(null);
+  const citationCopied = citationCopy.copied && citationReceipt === selectionIdentity;
+  const bibliographyCopied = bibliographyCopy.copied && bibliographyReceipt === selectionIdentity;
   const mounted = useRef(false);
   useEffect(() => {mounted.current = present; return () => {mounted.current = false;};}, [present]);
   const exportAction = useAsyncAction(() => literature.client.api.research.exportBibliography({
     ids: items.map(item => item.id), format: 'bibtex'
   }), {label: '导出引用'});
   return <div className="library-bulk-pill" data-testid="literature-bulk-actions">
-    <span role="status" className="library-bulk-count">{copied ? '已复制' : `已选 ${items.length.toLocaleString('zh-CN')} 篇`}</span>
-    <ActionButton variant="compact" disabled={exportAction.pending}
-      onClick={() => copy(items.map(item => item.bibliography.citationKey).join(','))}>复制引用键</ActionButton>
-    <ActionButton variant="compact" loading={exportAction.pending} loadingLabel="正在导出…"
+    <span role="status" className="library-bulk-count">{citationCopied ? '引用键已复制' : bibliographyCopied ? 'BibTeX 已复制' : `已选 ${items.length.toLocaleString('zh-CN')} 篇`}</span>
+    <ActionButton variant="compact" disabled={exportAction.pending || bibliographyCopy.pending} loading={citationCopy.pending} loadingLabel="正在复制…"
       onClick={() => {
         if (!isCurrent()) return;
-        void exportAction.run().then(result => {if (mounted.current && isCurrent() && result.ok) copy(result.data.content);});
-      }}><Copy size={14} aria-hidden="true"/>复制 BibTeX</ActionButton>
+        setCitationReceipt(selectionIdentity);
+        void citationCopy.copy(items.map(item => item.bibliography.citationKey).join(','));
+      }}><CopyFeedbackIcon copied={citationCopied}/>复制引用键</ActionButton>
+    <ActionButton variant="compact" disabled={citationCopy.pending} loading={exportAction.pending || bibliographyCopy.pending}
+      loadingLabel={exportAction.pending ? '正在导出…' : '正在复制…'}
+      onClick={() => {
+        if (!isCurrent()) return;
+        setBibliographyReceipt(null);
+        void exportAction.run().then(async result => {
+          if (!mounted.current || !isCurrent() || currentSelection.current !== selectionIdentity || !result.ok) return;
+          const copied = await bibliographyCopy.copy(result.data.content);
+          if (mounted.current && isCurrent() && currentSelection.current === selectionIdentity && copied) setBibliographyReceipt(selectionIdentity);
+        });
+      }}><CopyFeedbackIcon copied={bibliographyCopied}/>复制 BibTeX</ActionButton>
     {canRemove ? <button type="button" className="library-bulk-remove" disabled={pendingRemoval}
       data-testid="literature-bulk-remove" onClick={onRemove}><Unlink size={14} aria-hidden="true"/><span>移除</span></button> : null}
     <button type="button" className="library-icon-button" onClick={onClear} aria-label="清除选择" data-testid="literature-bulk-clear">
       <X size={14} aria-hidden="true"/>
     </button>
-    {error === null && exportAction.error === null ? null : <p role="alert" className="library-bulk-error">{error ?? exportAction.error}</p>}
+    {citationCopy.error === null && bibliographyCopy.error === null && exportAction.error === null ? null :
+      <p role="alert" className="library-bulk-error">{citationCopy.error ?? bibliographyCopy.error ?? exportAction.error}</p>}
   </div>;
 }

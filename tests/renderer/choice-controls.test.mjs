@@ -23,6 +23,8 @@ before(async () => {
       import {LazyMotion,domAnimation} from 'motion/react';
       import {MotionPreferenceProvider} from './src/renderer/shared/motion-preference';
       import {SegmentedControl} from './src/renderer/shared/SegmentedControl';
+      import {ChoiceField} from './src/renderer/shared/ChoiceField';
+      import {formInputClass} from './src/renderer/shared/form-ui';
       import {SelectMenu} from './src/renderer/shared/SelectMenu';
       import {DisclosurePanel} from './src/renderer/shared/DisclosurePanel';
       import './src/renderer/styles/index.css';
@@ -35,6 +37,9 @@ before(async () => {
         window.closeDisclosure=()=>flushSync(()=>setOpen(false));
         return <main>
           <SegmentedControl ariaLabel="阅读视图" value={value} options={options} onChange={setValue} testId="choice-segments"/>
+          <section><ChoiceField aria-label="表单视图" value={value} onChange={setValue} className={formInputClass} data-testid="choice-form-segments">
+            {options.map(option=><option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+          </ChoiceField></section>
           <section><SelectMenu label="文献类型" value={value} options={options} onChange={setValue} disabled={disabled} testId="choice-select"/></section>
           <section><SelectMenu label="项目" value={manyValue} options={many} onChange={setManyValue} testId="choice-search"/></section>
           <div id="reading" data-testid="choice-reading" className="ui-scroll-region"><div style={{height:600}}>正文滚动锚点</div></div>
@@ -80,6 +85,45 @@ test('segments rove focus, skip disabled choices, wrap and reverse in RTL',async
   await page.keyboard.press('ArrowLeft');
   await expect(radios.getByRole('radio',{name:'Gamma'})).toBeFocused();
   assert.equal(await radios.locator('[tabindex="0"]').count(),1);
+});
+
+test('segmented targets retain their height when a narrow group needs a horizontal scrollbar',async()=>{
+  for (const theme of ['light','dark']) {
+    for (const size of ['compact','default']) {
+      for (const testId of ['choice-segments','choice-form-segments']) {
+        await mount();
+        await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+        const group=page.getByTestId(testId);
+        await group.evaluate((element,size)=>{element.dataset.size=size;},size);
+        const before=await group.getByRole('radio').first().evaluate(element=>element.getBoundingClientRect().height);
+        await group.evaluate(element=>{element.style.inlineSize='100px';});
+        const geometry=await group.evaluate(element=>({
+          scrollWidth:element.scrollWidth,clientWidth:element.clientWidth,clientHeight:element.clientHeight,
+          heights:Array.from(element.querySelectorAll('button'),button=>button.getBoundingClientRect().height)
+        }));
+        assert.ok(geometry.scrollWidth>geometry.clientWidth,'fixture has horizontal overflow');
+        assert.ok(geometry.heights.every(height=>height>=24&&height>=before),
+          `${theme}/${size}: scrollbar must not consume the button target ${JSON.stringify({before,...geometry})}`);
+        assert.ok(geometry.heights.every(height=>height<=geometry.clientHeight),
+          `${testId}: the full target fits above the horizontal scrollbar ${JSON.stringify(geometry)}`);
+        for (const direction of ['ltr','rtl']) {
+          await group.evaluate((element,direction)=>{element.dir=direction;element.scrollLeft=0;},direction);
+          const first=group.getByRole('radio',{name:'Alpha'}),last=group.getByRole('radio',{name:'Gamma'});
+          await first.focus();
+          await page.keyboard.press('End');
+          await expect(last).toBeFocused();
+          await expect(last).toHaveAttribute('aria-checked','true');
+          const visible=await last.evaluate(button=>{
+            const group=button.closest('[role="radiogroup"]'),bounds=group.getBoundingClientRect(),rect=button.getBoundingClientRect();
+            const left=bounds.left+group.clientLeft;
+            return {left:rect.left,right:rect.right,visibleLeft:left,visibleRight:left+group.clientWidth};
+          });
+          assert.ok(visible.left>=visible.visibleLeft-1&&visible.right<=visible.visibleRight+1,
+            `${direction}: keyboard selection must be visible ${JSON.stringify(visible)}`);
+        }
+      }
+    }
+  }
 });
 
 test('menu is portaled, typeahead skips disabled values, Escape restores focus and geometry',async()=>{

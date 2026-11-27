@@ -1,8 +1,9 @@
-import {StatusBadge} from '../shared/StatusBadge';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useImeGuard } from '../shared/hooks/use-ime-guard';
 import { ArrowUp, Image as ImageIcon, Paperclip, Square, X } from 'lucide-react';
+import {StatusBadge} from '../shared/StatusBadge';
 import { errorMessage } from '../app/loaded-state';
 import type { ChatImageAttachment, ChatRunMode } from '../../shared/types';
 import type { AssistantComposerDraft, AssistantComposerDraftUpdater } from './composer-draft';
@@ -226,6 +227,7 @@ export function AssistantComposer({
   const attachmentIds = useRef(new WeakMap<RendererImageAttachment, string>());
   const dragDepthRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const selectionId = useId();
   const suggestionsRef = useRef<HTMLUListElement | null>(null);
   const skillById = useMemo(() => new Map(skills.map((skill) => [skill.id, skill])), [skills]);
   const trigger = useMemo(
@@ -497,7 +499,7 @@ export function AssistantComposer({
                         attachments: current.attachments.filter((item) => item !== attachment)
                       }), document.activeElement === event.currentTarget)
                     }
-                    className="flex size-7 shrink-0 items-center justify-center rounded-control text-subtle enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
+                    className="ui-press flex size-7 shrink-0 items-center justify-center rounded-control text-subtle enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
                   >
                     <X size={12} aria-hidden="true" />
                   </button>
@@ -552,11 +554,12 @@ export function AssistantComposer({
                 onClick={() => applyCompletion(`/${skill.id}`)}
                 data-testid={`assistant-skill-suggestion-${skill.id}`}
                 className={
-                  index === selectedSuggestionIndex
-                    ? 'flex w-full items-center gap-2 bg-[var(--overlay-hover)] px-2 py-1 text-left'
-                    : 'flex w-full items-center gap-2 px-2 py-1 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
+                  ['ui-press', index === selectedSuggestionIndex
+                    ? 'relative isolate flex w-full items-center gap-2 px-2 py-1 text-left'
+                    : 'relative isolate flex w-full items-center gap-2 px-2 py-1 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'].join(' ')
                 }
               >
+                {index === selectedSuggestionIndex ? <SelectionIndicator layoutId={selectionId} testId="assistant-suggestion-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                 <span className="min-w-0 truncate font-mono text-[length:var(--font-meta-size)]" dir="ltr">/{skill.id}</span>
                 <span className="min-w-0 flex-1 truncate text-muted text-[length:var(--font-micro-size)]">{skill.name}</span>
               </button>
@@ -687,9 +690,9 @@ export function AssistantComposer({
                     }}
                     data-testid={`assistant-composer-mode-${item.id}`}
                     className={
-                      selected
+                      ['ui-press', selected
                         ? 'flex h-[var(--control-height-compact)] items-center rounded-chip bg-[var(--overlay-active)] px-2 text-ink active:bg-[var(--accent-soft-strong)]'
-                        : 'flex h-[var(--control-height-compact)] items-center rounded-chip px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]'
+                        : 'flex h-[var(--control-height-compact)] items-center rounded-chip px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]'].join(' ')
                     }
                   >
                     <span className="text-[length:var(--font-micro-size)]">{item.label}</span>
@@ -713,7 +716,7 @@ export function AssistantComposer({
                     aria-disabled={stopping}
                     aria-busy={stopping}
                     data-testid="assistant-composer-stop"
-                    className="flex h-[var(--control-height)] items-center gap-1 rounded-control border-[0.5px] border-line px-3 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] aria-disabled:opacity-60"
+                    className="ui-press flex h-[var(--control-height)] items-center gap-1 rounded-control border-[0.5px] border-line px-3 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] aria-disabled:opacity-60"
                   >
                     {stopping ? <span className="inline-flex size-[11px] shrink-0 items-center justify-center" aria-hidden="true">
                       <StatusBadge tone="processing" label="正在停止" compact/>
@@ -751,7 +754,7 @@ export function AssistantComposer({
                 input.onchange = () => { void addFiles([...(input.files ?? [])], 'drop'); };
                 input.click();
               }}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
+              className="ui-press flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
             >
               <Paperclip size={13} aria-hidden="true" />
             </button>

@@ -1,3 +1,5 @@
+import {useScrollPause} from '../../shared/hooks/use-scroll-pause';
+import {SelectionIndicator} from '../../shared/SelectionIndicator';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
@@ -171,6 +173,8 @@ export function FileTreeView({
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [pendingFocusPath, setPendingFocusPath] = useState<string | null>(null);
   const typeAhead = useRef({ prefix: '', at: 0 });
+  const scrollPause = useScrollPause<HTMLDivElement>();
+  const selectionId = useId();
   const treeId = useId();
 
   const virtualise = tree.rows.length > VIRTUALISE_THRESHOLD;
@@ -386,6 +390,7 @@ export function FileTreeView({
 
   const renderRow = useCallback((_index: number, row: FileTreeRow): React.JSX.Element => (
     <TreeRow
+      selectionId={selectionId}
       key={row.entry.relativePath}
       row={row}
       busy={tree.loading.has(row.entry.relativePath)}
@@ -404,7 +409,7 @@ export function FileTreeView({
         onRequestDelete(row.entry.relativePath);
       } : undefined}
     />
-  ), [activePath, activateRow, onRequestDelete, onRowFocused, registerRowRef, selectedPath, tree.errors, tree.loading, tree.rows.length, treeFocused]);
+  ), [activePath, activateRow, onRequestDelete, onRowFocused, registerRowRef, selectedPath, selectionId, tree.errors, tree.loading, tree.rows.length, treeFocused]);
 
   if (workspacePathKey === null) {
     return <EmptyState compact title="未选择工作区" testId="file-tree-no-workspace" />;
@@ -458,7 +463,7 @@ export function FileTreeView({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="file-tree">
+    <div ref={scrollPause} className="flex h-full min-h-0 flex-col" data-testid="file-tree">
       <div className="flex shrink-0 items-center gap-1 border-b-[0.5px] border-line-soft px-2 py-1">
         <span className="min-w-0 flex-1 truncate tabular-nums text-subtle text-[length:var(--font-micro-size)]">
           {tree.rows.length.toLocaleString('zh-CN')} 项
@@ -467,7 +472,7 @@ export function FileTreeView({
         <button
           type="button"
           onClick={tree.collapseAll}
-          className="min-h-[var(--control-height-compact)] rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+          className="ui-press min-h-[var(--control-height-compact)] rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
           data-testid="file-tree-collapse-all"
         >
           <span className="text-[length:var(--font-micro-size)]">折叠</span>
@@ -477,7 +482,7 @@ export function FileTreeView({
           onClick={tree.reload}
           aria-label="刷新文件树"
           data-testid="file-tree-refresh"
-          className="grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+          className="ui-press grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
         >
           <RefreshCw size={14} aria-hidden="true" />
         </button>
@@ -544,6 +549,7 @@ export function FileTreeView({
  * directory `aria-expanded` wiring have a single home.
  */
 function TreeRow({
+  selectionId,
   row,
   busy,
   selected,
@@ -557,6 +563,7 @@ function TreeRow({
   onFocused,
   onContextMenu
 }: {
+  selectionId: string;
   row: FileTreeRow;
   busy: boolean;
   selected: boolean;
@@ -593,13 +600,14 @@ function TreeRow({
         onFocus={onFocused}
         onContextMenu={onContextMenu}
         className={
-          selected
-            ? `flex h-[var(--file-row-height)] w-full items-center gap-1 bg-accent-soft pr-2 text-left ${activeOutline}`
-            : `flex h-[var(--file-row-height)] w-full items-center gap-1 pr-2 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] ${activeOutline}`
+          ['ui-press', selected
+            ? `relative isolate flex h-[var(--file-row-height)] w-full items-center gap-1 pr-2 text-left ${activeOutline}`
+            : `relative isolate flex h-[var(--file-row-height)] w-full items-center gap-1 pr-2 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] ${activeOutline}`].join(' ')
         }
         style={{ paddingLeft: 6 + row.depth * 12 }}
         title={row.entry.relativePath}
       >
+        {selected ? <SelectionIndicator layoutId={selectionId} testId="file-tree-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
         {directory ? (
           row.expanded ? (
             <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-subtle" />

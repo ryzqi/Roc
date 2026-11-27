@@ -1,10 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { ActionStatus } from '../shared/action-status';
+import {motionDurationSeconds} from '../shared/motion';
 
 /**
  * Deferred loading indicator.
  *
- * Shows nothing for the first 200ms so a fast chunk load does not flash a
+ * Shows nothing for the first 150ms so a fast chunk load does not flash a
  * placeholder, then renders a compact skeleton and status. Used by both the canvas view
  * host and the lazily loaded overlays.
  *
@@ -22,9 +23,9 @@ const rows = ['w-1/3', 'w-full', 'w-2/3'];
 
 export function DelayedFallback({
   label = '正在加载视图…',
-  delayMs = 200,
+  delayMs = motionDurationSeconds.fast * 1000,
   testId = 'view-loading',
-  motion = 'wave'
+  motion = 'lockstep'
 }: DelayedFallbackProps): React.JSX.Element | null {
   const [visible, setVisible] = useState(false);
 

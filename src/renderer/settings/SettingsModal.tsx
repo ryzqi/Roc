@@ -1,5 +1,4 @@
 import { Fragment, useId, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { m } from 'motion/react';
 import {
   AlertTriangle,
   ArchiveRestore,
@@ -19,8 +18,8 @@ import {
 } from 'lucide-react';
 import { RadixSettingsConfirmDialog, RadixSettingsDialogShell } from './radix-dialog-pilot';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
-import { getMotionTransition } from '../shared/motion';
-import { useEffectiveReducedMotion } from '../shared/motion-preference';
+import {ErrorMotion} from '../shared/ErrorMotion';
+import {useContentHandoff} from '../shared/use-content-handoff';
 import { EmptyState } from '../shell/EmptyState';
 import { readSettingsSection, writeSettingsSection, type ThemeOverride } from '../app/ui-state';
 import type { RocClient } from '../shared/roc-client';
@@ -186,7 +185,6 @@ function renderPanel(
 }
 
 export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
-  const reducedMotion = useEffectiveReducedMotion();
   const store = useSettingsStore(props.client, props.projectId);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
     const recent = readSettingsSection();
@@ -198,8 +196,8 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   const [closeAfterDiscard, setCloseAfterDiscard] = useState(false);
   const editorGuard = useSettingsEditorGuards();
   const navigationContinuation = useRef<(() => void) | null>(null);
-  const current = useRef({ open: props.open, store });
-  current.current = { open: props.open, store };
+  const current = useRef({ open: props.open, store, activeSection });
+  current.current = { open: props.open, store, activeSection };
   const [impactOpen, setImpactOpen] = useState(false);
   const [saveAttempted, setSaveAttempted] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -207,6 +205,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   const restoreNavigationFocus = useRef(false);
   const [compactNavigation, setCompactNavigation] = useState(() => window.matchMedia('(max-width: 719px)').matches);
   const panelRef = useRef<HTMLDivElement>(null);
+  const handoff = useContentHandoff({active: props.open, scopeKey: props.projectId ?? 'global', regionRef: panelRef});
   const [focusIssue, setFocusIssue] = useState(false);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 719px)');
@@ -301,8 +300,11 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
       }
     };
     if (store.save.isPending()) return;
-    if (id === activeSection) select();
-    else editorGuard.context.request(select);
+    if (id === activeSection) { handoff.cancel(); select(); }
+    // An accepted transient discard commits before the final live guard check.
+    else editorGuard.context.request(() => handoff.run(select, {prepare: async () => {}, canCommit: () =>
+      current.current.activeSection === activeSection && !current.current.store.save.isPending() &&
+      !editorGuard.busy() && !editorGuard.dirty()}));
   };
 
   const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -421,7 +423,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
               <nav aria-label="设置领域" className="settings-domains mt-2 grid gap-1">
                 {SETTINGS_DOMAINS.map(domain => <button key={domain.id} type="button" disabled={busy} data-testid={`settings-domain-${domain.id}`} aria-pressed={activeDomain === domain.id}
                   onClick={() => { setSearchQuery(''); const first = domain.sectionIds[0]; if (first !== undefined) selectSection(first); }}
-                  className="settings-domain-item flex min-h-8 items-center justify-between rounded-control px-2 text-start text-ink-muted enabled:hover:bg-[var(--overlay-hover)] aria-[pressed=true]:bg-[var(--overlay-active)] aria-[pressed=true]:text-ink-primary focus-visible:outline-2 focus-visible:outline-focus-ring">
+                  className="ui-press settings-domain-item flex min-h-8 items-center justify-between rounded-control px-2 text-start text-ink-muted enabled:hover:bg-[var(--overlay-hover)] aria-[pressed=true]:bg-[var(--overlay-active)] aria-[pressed=true]:text-ink-primary focus-visible:outline-2 focus-visible:outline-focus-ring">
                   <span>{domain.label}</span><span className="text-[length:var(--font-micro-size)] tabular-nums">{domain.sectionIds.length}</span>
                 </button>)}
               </nav>
@@ -449,9 +451,9 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                       title={sectionDirty ? `${section.label}：有未保存的修改` : section.label}
                       data-testid={`settings-section-${section.id}`}
                       className={
-                        selected
+                        ['ui-press', selected
                           ? 'relative isolate flex shrink-0 items-center gap-2 rounded-control px-3 text-start font-[var(--font-weight-medium)] text-ink-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50'
-                          : 'relative isolate flex shrink-0 items-center gap-2 rounded-control px-3 text-start text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50'
+                          : 'relative isolate flex shrink-0 items-center gap-2 rounded-control px-3 text-start text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50'].join(' ')
                       }
                     >
                       {selected ? <SelectionIndicator layoutId={`${selectionId}-wide`} testId="settings-selection-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}
@@ -486,12 +488,15 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                 data-testid="settings-save-error"
                 className="mt-2 flex items-start gap-1.5 rounded-card border-[0.5px] border-[var(--st-bad-line)] px-2 py-1.5 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
               >
-                <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
-                <span className="min-w-0">{store.save.error}</span>
+                <ErrorMotion inline errorId={store.save.error}>
+                  <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">{store.save.error}</span>
+                </ErrorMotion>
               </p>
             )}
 
             {saveAttempted && issueEntries.length > 0 ? (
+              <ErrorMotion errorId={issueEntries.map(({issue}) => `${issue.path}:${issue.message}`).join('\n')} contentClassName="min-w-0">
               <ul
                 role="alert"
                 data-testid="settings-field-issues"
@@ -512,7 +517,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                           onClick={() => {
                             selectSection(section, true);
                           }}
-                          className="mr-1 underline decoration-dotted"
+                          className="ui-press mr-1 underline decoration-dotted"
                           data-testid={`settings-issue-jump-${section}`}
                         >
                           {SETTINGS_SECTIONS.find((entry) => entry.id === section)?.label ?? section}
@@ -523,14 +528,12 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                   </li>
                 ))}
               </ul>
+              </ErrorMotion>
             ) : null}
 
-            <m.div
+            <div
               key={activeSection}
               ref={panelRef}
-              initial={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={getMotionTransition('content-handoff', reducedMotion)}
               role="tabpanel"
               id={`settings-panel-${activeSection}`}
               aria-labelledby={`settings-tab-${activeSection}`}
@@ -540,7 +543,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
               data-testid="settings-panel"
             >
               <div className="settings-form-content">{renderPanel(activeSection, store, props)}</div>
-            </m.div>
+            </div>
 
             <StickySaveBar dirtyCount={dirtyCount} savedAt={store.savedAt} highImpactCount={impacts.length} busy={busy} saving={store.save.pending} transientDirty={transientDirty}
               onDiscard={() => setDiscardIntent('reset')} onSave={requestSave} />

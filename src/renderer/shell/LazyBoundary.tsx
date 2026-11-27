@@ -1,27 +1,50 @@
-import { Component, Suspense, createContext, lazy, useContext, type ComponentType, type ReactNode } from 'react';
+import { Component, Suspense, createContext, useCallback, useContext, type ComponentType, type ReactNode } from 'react';
 import { errorMessage } from '../app/loaded-state';
 import { ErrorBar } from './ErrorBar';
 
 const initialAttempt = {};
 const LazyAttempt = createContext<object>(initialAttempt);
 
-/**
- * A rejected React.lazy caches its failure. Keep component identity stable during
- * suspense, and create a fresh lazy only after this region explicitly retries.
- */
+export type LazyPreloadable = { preload: (attempt: object) => Promise<void> };
+type LazyModule<Props extends object> = {
+  default: ComponentType<Props>;
+  /** Modules mounted automatically by this view, including data-dependent children. */
+  preload?: (attempt: object) => Promise<void>;
+};
+
+/** A stable, per-retry Suspense resource also supports preparing without mounting. */
 export function retryableLazy<Props extends object>(
-  load: () => Promise<{ default: ComponentType<Props> }>
-): ComponentType<Props> {
-  const attempts = new WeakMap<object, ComponentType<Props>>();
-  return function RetryableContent(props: Props): React.JSX.Element {
-    const attempt = useContext(LazyAttempt);
-    let Content = attempts.get(attempt);
-    if (Content === undefined) {
-      Content = lazy(load);
-      attempts.set(attempt, Content);
-    }
-    return <Content {...props} />;
+  load: () => Promise<LazyModule<Props>>
+): ComponentType<Props> & LazyPreloadable {
+  type Attempt = { promise: Promise<LazyModule<Props>>; module?: LazyModule<Props>; failed: boolean; error?: unknown };
+  const attempts = new WeakMap<object, Attempt>();
+  const getAttempt = (key: object): Attempt => {
+    let attempt = attempts.get(key);
+    if (attempt !== undefined) return attempt;
+    const entry: Attempt = { promise: Promise.resolve().then(load), failed: false };
+    entry.promise = entry.promise.then(module => { entry.module = module; return module; }, error => {
+      entry.failed = true; entry.error = error; throw error;
+    });
+    attempts.set(key, entry);
+    return entry;
   };
+  function RetryableContent(props: Props): React.JSX.Element {
+    const attempt = getAttempt(useContext(LazyAttempt));
+    if (attempt.failed) throw attempt.error;
+    if (attempt.module === undefined) throw attempt.promise;
+    const Content = attempt.module.default;
+    return <Content {...props} />;
+  }
+  return Object.assign(RetryableContent, { preload: async (attempt: object): Promise<void> => {
+    const module = await getAttempt(attempt).promise;
+    await module.preload?.(attempt);
+  }});
+}
+
+/** Match the attempt inherited by a newly mounted local LazyBoundary. */
+export function useLazyPreload(): (contents: readonly LazyPreloadable[]) => Promise<void> {
+  const attempt = useContext(LazyAttempt);
+  return useCallback(async contents => { await Promise.all(contents.map(content => content.preload(attempt))); }, [attempt]);
 }
 
 export type LazyBoundaryProps = {
@@ -67,7 +90,7 @@ class ContentBoundary extends Component<BoundaryProps, BoundaryState> {
       return renderError === undefined ? content : renderError(content);
     }
     return <LazyAttempt.Provider value={this.state.attempt ?? this.props.parentAttempt}>
-      <Suspense fallback={active ? fallback : null}>{children}</Suspense>
+      <Suspense fallback={active ? <><span hidden data-lazy-pending="true"/>{fallback}</> : null}>{children}</Suspense>
     </LazyAttempt.Provider>;
   }
 }

@@ -1,7 +1,7 @@
 import { useVisiblePolling } from '../shared/view-activity';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {AnimatePresence} from 'motion/react';
-import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
+import { LazyBoundary, retryableLazy, useLazyPreload } from '../shell/LazyBoundary';
 import { CircleAlert, Download, FileSearch, Loader2, Pencil, Save, ScanLine, Sparkles, Square, Timer, Type, X } from 'lucide-react';
 import type { ResearchDocument, ResearchParseTier } from '../../shared/types';
 import { useWorkspaceScope } from '../app/workspace-scope';
@@ -94,6 +94,7 @@ export function PaperReader({
   const selected = literature.selected;
   const documents = literature.documents;
   const scope = useWorkspaceScope();
+  const preloadInspector = useLazyPreload();
   const copy = useCopyFeedback();
   const readerRoot = useRef<HTMLDivElement>(null);
   const preserveSourceAnchor = useReadingScrollAnchor(readerRoot);
@@ -522,6 +523,16 @@ export function PaperReader({
     }}>{notesOpen ? '关闭检视器' : '文献检视器'}</button>;
   const inspector = (notesOpen || notesVisited) && literature.projectId ? <ReaderInspector
     open={notesOpen} activeTab={inspectorTab} locked={inspectorLocked} onTabChange={chooseInspectorTab}
+    scopeKey={JSON.stringify([literature.projectId, selected.id, activeDocumentId, evidenceTab, networkTab, resourceTab])}
+    prepareTab={tab => {
+      switch (tab) {
+        case 'notes': return preloadInspector([ReadingNotesPanel]);
+        case 'evidence': return preloadInspector(evidenceTab === 'deep' && activeDocumentId ? [PaperDeepKnowledge] : []);
+        case 'network': return preloadInspector([networkTab === 'discovery' ? ReadingDiscoveryPanel : ScholarlyRelationsPanel]);
+        case 'resources': return preloadInspector([resourceTab === 'resources' ? ResearchResourcesPanel :
+          resourceTab === 'huggingface' ? HuggingFacePanel : OpenReviewPanel]);
+      }
+    }}
     onClose={() => {
       if (resourcesLockRef.current || huggingFaceLockRef.current || openReviewLockRef.current) return;
       setNotesOpen(false);

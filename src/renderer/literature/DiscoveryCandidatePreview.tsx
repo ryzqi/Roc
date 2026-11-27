@@ -1,5 +1,6 @@
+import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useEffect, useRef} from 'react';
-import {ArrowLeft, Check, Copy} from 'lucide-react';
+import {ArrowLeft} from 'lucide-react';
 import type {LiteratureCandidate} from '../../shared/schemas/literature-import';
 import {ActionButton, formButtonClass} from '../shared/form-ui';
 import {ActionStatus} from '../shared/action-status';
@@ -33,7 +34,7 @@ export function DiscoveryCandidatePreview({candidate, onBack, revealed, onAdd, p
         <dt>来源链接</dt><dd>{url ?? '未提供'}</dd>
       </dl>
       {url ? <button type="button" className={formButtonClass} onClick={() => copy.copy(url)}>
-        {copy.copied ? <Check size={14} aria-hidden="true"/> : <Copy size={14} aria-hidden="true"/>}
+        <CopyFeedbackIcon copied={copy.copied}/>
         {copy.copied ? '已复制链接' : '复制来源链接'}
       </button> : null}
       {copy.error ? <ActionStatus state="error">{copy.error}</ActionStatus> : null}

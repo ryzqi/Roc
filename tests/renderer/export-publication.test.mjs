@@ -127,7 +127,11 @@ const text=(label,value)=>(label==='发布日期'?editor().getByLabel(label,{exa
 const select=(label,value)=>chooseOption(choiceByLabel(editor(), label, {exact:true}), value);
 async function open() {
   await page.getByTestId('artifact-tab-delivery').click();
-  await page.getByTestId('artifact-export-toggle').focus(); await page.keyboard.press('Enter');
+  const toggle = page.getByTestId('artifact-export-toggle');
+  await toggle.waitFor({state: 'visible'});
+  await toggle.focus();
+  assert.equal(await toggle.evaluate(element => document.activeElement === element), true, 'export entry owns keyboard focus');
+  await page.keyboard.press('Enter');
   await review().waitFor(); await page.getByTestId('artifact-export-inputs-load').waitFor();
 }
 async function capture(template='default:en') {

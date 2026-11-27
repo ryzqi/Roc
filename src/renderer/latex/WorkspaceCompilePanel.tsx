@@ -7,7 +7,7 @@ import { useAsyncAction } from '../app/use-async-resource';
 import { primaryButtonClass } from './panel-shell';
 import {WorkspaceProblems} from './WorkspaceProblems';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {ActionStatus, TransientStatus} from '../shared/action-status';
 
 type Props = {
   client: RocClient;
@@ -31,7 +31,7 @@ export function WorkspaceCompilePanel({ client, projectId, writable, files, befo
   const [requestId, setRequestId] = useState<string | null>(null);
   const [cancelRequested, setCancelRequested] = useState(false);
   const [result, setResult] = useState<WorkspaceLatexCompileResult | null>(null);
-  const [exported, setExported] = useState<string | null>(null);
+  const [exported, setExported] = useState<{id: string; path: string} | null>(null);
   const requireProject = (): string => {
     if (projectId === null) throw new Error('请先选择研究项目。');
     return projectId;
@@ -94,7 +94,7 @@ export function WorkspaceCompilePanel({ client, projectId, writable, files, befo
         <button type="button" className="authoring-secondary" disabled={busy} onClick={() => onPreview(output.outputPath!)}><FileText size={14} aria-hidden="true" />预览 PDF</button>
         <ActionButton variant="unstyled" className="authoring-secondary" disabled={busy || exportPdf.pending}
           loading={exportPdf.pending} loadingLabel="正在导出…" data-testid="writing-export"
-          onClick={() => { setExported(null); void exportPdf.run(output.outputPath!, output.pdfHash!).then(response => { if (response.ok) setExported(response.data.path); }); }}>
+          onClick={() => { setExported(null); void exportPdf.run(output.outputPath!, output.pdfHash!).then(response => { if (response.ok && response.data.path !== null) setExported({id: crypto.randomUUID(), path: response.data.path}); }); }}>
           <Download size={14} aria-hidden="true" />导出 PDF
         </ActionButton>
       </> : null}
@@ -110,7 +110,10 @@ export function WorkspaceCompilePanel({ client, projectId, writable, files, befo
       {result.outputPath ? <span className="authoring-output-path" title={result.outputPath}>{result.outputPath}</span> : null}
     </ActionStatus> : null}
     {error ? <ActionStatus state="error" className="mt-2 w-full text-muted">{error}</ActionStatus> : null}
-    {exported ? <ActionStatus state="success" className="mt-2 w-full text-muted">已导出至 {exported}</ActionStatus> : null}
+    {exported ? <div className="mt-2 text-muted">
+      <TransientStatus completionId={exported.id} announce={false}>导出完成</TransientStatus>
+      <p role="status">已导出至 <span className="authoring-output-path" title={exported.path}>{exported.path}</span></p>
+    </div> : null}
   </section>}
   {children}
   {result !== null && result.diagnostics.length > 0 ? <WorkspaceProblems key={result.requestId} result={result} onDiagnostic={onDiagnostic}/> : null}

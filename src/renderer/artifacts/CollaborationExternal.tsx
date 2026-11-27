@@ -1,5 +1,6 @@
 import {useDraftUndo} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
+import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useRef, useState} from 'react';
 import {researchExternalExperimentCreateSchema, type ResearchExternalExperimentCreate, type ResearchExternalExperimentRecord,
   type ResearchExternalExperimentBind, type ResearchExternalExperimentPreviewResult, type ResearchExternalExperimentImport} from '../../shared/schemas/research-external-experiments';
@@ -141,7 +142,7 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
       <p className="mt-2 whitespace-pre-wrap break-words">{original.instructions}</p>
       <p className="break-all font-mono text-muted">{contractId}，{record.contract.snapshotHash}</p>
       <ul className="mt-2 space-y-1">{original.definitions.map(metric => <li key={metric.id} className="break-words">{metric.label}：{metric.definition}（{metric.unit}）</li>)}</ul>
-      <button type="button" className={`${button} mt-2`} onClick={() => copy.copy(handoff)}>{copy.copied ? '已复制' : '复制交接信息'}</button>
+      <button type="button" className={`${button} mt-2`} onClick={() => copy.copy(handoff)}><CopyFeedbackIcon copied={copy.copied}/>{copy.copied ? '已复制' : '复制交接信息'}</button>
     </details>
     {record.binding === null ? <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1 text-muted">外部执行方<input className={formInputClass} maxLength={300} value={provider} onChange={event => {setProvider(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>

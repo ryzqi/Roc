@@ -1,6 +1,6 @@
 import type {OpenResearchArtifact, ReadResearchGateContext} from '../../artifacts/artifact-interactions';
 import { memo, useCallback, useEffect, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { CopyFeedbackIcon } from '../../shared/CopyFeedbackIcon';
 import type { ChatPendingInterrupt, ChatResumeDecision } from '../../../shared/types';
 import type { ChatTranscriptActivityBlock, ChatTranscriptMessage } from '../transcript';
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
@@ -240,6 +240,7 @@ function CopyAnswerButton({ content }: { content: string }): React.JSX.Element {
   const copy = useCopyFeedback();
   const label = copy.copied ? '已复制回答' : '复制回答';
   return (
+    <>
     <button
       type="button"
       aria-label={label}
@@ -248,12 +249,10 @@ function CopyAnswerButton({ content }: { content: string }): React.JSX.Element {
       onClick={() => copy.copy(content)}
       className="flex h-6 w-6 items-center justify-center self-start rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
     >
-      {copy.copied ? (
-        <Check size={12} aria-hidden="true" className="text-[var(--st-ok)]" />
-      ) : (
-        <Copy size={12} aria-hidden="true" />
-      )}
+      <CopyFeedbackIcon copied={copy.copied} size={12} />
     </button>
+    {copy.error ? <p role="alert" className="text-[var(--st-bad)] text-[length:var(--font-meta-size)]">{copy.error}</p> : null}
+    </>
   );
 }
 

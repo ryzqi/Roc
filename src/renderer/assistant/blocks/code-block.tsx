@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { CopyFeedbackIcon } from '../../shared/CopyFeedbackIcon';
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
 import { highlightCodeTokens, type CodeToken } from '../syntax-highlight';
 
@@ -120,11 +120,7 @@ export function CodeBlock({ children, className }: CodeBlockProps): React.JSX.El
           data-testid="assistant-code-copy"
           className="flex h-6 items-center gap-1 rounded-control px-1.5 text-[var(--code-header-text)] hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
-          {copy.copied ? (
-            <Check size={11} aria-hidden="true" className="text-[var(--st-ok)]" />
-          ) : (
-            <Copy size={11} aria-hidden="true" />
-          )}
+          <CopyFeedbackIcon copied={copy.copied} size={12} />
           <span className="text-[length:var(--font-micro-size)]">{copy.copied ? '已复制' : '复制'}</span>
         </button>
       </div>
@@ -136,6 +132,7 @@ export function CodeBlock({ children, className }: CodeBlockProps): React.JSX.El
       >
         {tokens === null ? <code>{codeText}</code> : <HighlightedCode tokens={tokens} />}
       </pre>
+      {copy.error ? <p role="alert" className="px-2 py-1 text-[var(--st-bad)] text-[length:var(--font-meta-size)]">{copy.error}</p> : null}
     </div>
   );
 }
