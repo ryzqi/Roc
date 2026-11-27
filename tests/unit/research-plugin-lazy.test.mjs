@@ -96,6 +96,8 @@ test('current manifest declares unique schemas and every capability is registere
     assert.equal(new Set(capabilities.map(descriptor => descriptor.name)).size, capabilities.length);
     assertScientificCapabilities(current.plugin);
     assertAcquisitionCapabilities(current.plugin);
+    assert.deepEqual(capabilities.filter(descriptor => descriptor.name.startsWith('research.documentImportBatch.'))
+      .map(descriptor => descriptor.name), ['start', 'list', 'read', 'retry'].map(action => `research.documentImportBatch.${action}`));
     await current.initialize();
     for (const descriptor of current.plugin.manifest.capabilities) {
       assert.equal(descriptor.version, versionTwoCapabilities.has(descriptor.name) ? '2.0.0' : '1.0.0', descriptor.name);
