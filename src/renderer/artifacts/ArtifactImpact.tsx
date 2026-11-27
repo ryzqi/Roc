@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import type {ResearchStage} from '../../shared/types';
@@ -101,9 +102,11 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
         </label> : <p className="break-words">{artifact.title}（{STAGE_LABELS[artifact.stage]}）</p>}
         {!editing ? null : <span className="text-muted">{statusOf(artifact.artifactId) === 'superseded' ? '历史工件' :
           requiredIds.includes(artifact.artifactId) ? '直接依赖，需一并修复' : '仅记录为运行上下文，可选'}</span>}
-        <p className="break-all text-muted">{artifact.artifactId}</p>
+        <TechnicalDetails><p className="break-all">{artifact.artifactId}</p>
+          {artifact.reasons.map((reason,index) => <p key={index} className="break-all">{reason.subjectId}</p>)}
+        </TechnicalDetails>
         <ul className="flex min-w-0 flex-col gap-1 text-muted">{artifact.reasons.map((reason, index) => <li key={index}>
-          <p className="break-words">{reason.detail}</p><span className="break-all">{reason.subjectId}</span>
+          <p className="break-words">{reason.detail}</p>
         </li>)}</ul>
       </li>)}</ul>
     </section>
@@ -124,12 +127,15 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
         </div>}
         {stages.map(stage => <fieldset key={stage} disabled={locked || start.pending} className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 font-medium">{STAGE_LABELS[stage]}阶段输入</legend>
-          {candidates.map(artifact => <label key={artifact.id} className="flex min-w-0 items-start gap-2">
-            <input type="checkbox" className="mt-1 shrink-0" checked={inputs[stage]?.includes(artifact.id) ?? false}
-              onChange={event => {const checked = event.target.checked; setInputs(previous => ({...previous,
-                [stage]: checked ? [...previous[stage] ?? [], artifact.id] : previous[stage]?.filter(id => id !== artifact.id) ?? []})); start.reset();}}/>
-            <span className="min-w-0 break-words">{artifact.title}<span className="block break-all text-muted">{artifact.id}</span></span>
-          </label>)}
+          {candidates.map(artifact => <div key={artifact.id} className="flex min-w-0 flex-col gap-1">
+            <label className="flex min-w-0 items-start gap-2">
+              <input type="checkbox" className="mt-1 shrink-0" checked={inputs[stage]?.includes(artifact.id) ?? false}
+                onChange={event => {const checked = event.target.checked; setInputs(previous => ({...previous,
+                  [stage]: checked ? [...previous[stage] ?? [], artifact.id] : previous[stage]?.filter(id => id !== artifact.id) ?? []})); start.reset();}}/>
+              <span className="min-w-0 break-words">{artifact.title}<span className="block text-muted">{STAGE_LABELS[artifact.stage]}</span></span>
+            </label>
+            <TechnicalDetails><p className="break-all">工件标识 {artifact.id}</p></TechnicalDetails>
+          </div>)}
           {candidates.length > 0 || artifacts.status !== 'ready' ? null : <p className="text-muted">没有可选的已批准输入。</p>}
           <p className="text-muted">此前修复阶段的新产物会自动加入；其余输入需明确选择。</p>
         </fieldset>)}

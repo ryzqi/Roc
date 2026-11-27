@@ -1,3 +1,4 @@
+import {SelectMenu} from '../shared/SelectMenu';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import { AlertCircle, ArrowLeft, NotebookPen, Radar, Bell, BookOpen, Database, Layers, Loader2, PanelLeft, PanelRight, Plus, Search, Share2 } from 'lucide-react';
@@ -77,7 +78,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
   const hubRef = useRef<HTMLDivElement>(null);
   const libraryCanvasRef = useRef<HTMLDivElement>(null);
   const inspectorTriggerRef = useRef<HTMLButtonElement>(null);
-  const paperPickerRef = useRef<HTMLSelectElement>(null);
+  const paperPickerRef = useRef<HTMLButtonElement>(null);
   const browsing = subView === 'reader' && readerMode === 'browse';
   const navigationOpen = subView === 'reader' && !scope.contextDrawerOpen &&
     (browsing || (navigationOverride ?? (!narrow && store.selected === null)));
@@ -300,21 +301,14 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           <PanelLeft size={14} aria-hidden="true" />
           文献列表
         </button>}
-            <select
-              ref={paperPickerRef}
-              aria-label="选择当前文献"
-              value={store.selectedId ?? ""}
-              disabled={store.items.length === 0 && store.selected === null}
-              onChange={(event) => selectPaper(event.target.value || null)}
-              className="h-8 min-w-0 flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 text-ink text-[length:var(--font-meta-size)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50"
-            >
-              <option value="">选择一篇文献</option>
-              {store.selected !== null && !store.items.some(item => item.id === store.selected?.id) ?
-                <option value={store.selected.id}>{libraryItemTitle(store.selected)}</option> : null}
-              {store.items.map((item) => (
-                <option key={item.id} value={item.id}>{libraryItemTitle(item)}</option>
-              ))}
-            </select>
+            <SelectMenu triggerRef={paperPickerRef} label="选择当前文献" value={store.selectedId ?? ''}
+              disabled={store.items.length === 0 && store.selected === null} onChange={value => selectPaper(value || null)}
+              className="h-8 min-w-0 flex-1 [&>span]:truncate" options={[
+                {value: '', label: '选择一篇文献'},
+                ...(store.selected !== null && !store.items.some(item => item.id === store.selected?.id)
+                  ? [{value: store.selected.id, label: libraryItemTitle(store.selected)}] : []),
+                ...store.items.map(item => ({value: item.id, label: libraryItemTitle(item)}))
+              ]}/>
       </div> : null}
 
       <div ref={libraryCanvasRef} id="literature-active-panel" role="tabpanel"

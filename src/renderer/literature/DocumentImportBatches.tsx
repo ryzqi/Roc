@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {DocumentImportBatch} from '../../shared/schemas/research-document-import-batch';
 import {runIpcAction} from '../app/loaded-state';
@@ -76,14 +77,14 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
     <section aria-label="文档导入批次" className="flex flex-col gap-2">
       {history.length > 0 && <label className="flex items-center gap-2">
         <span>导入记录</span>
-        <select className={formInputClass} value={selected ?? history[0]?.id} onChange={event => {
-          setSelected(event.target.value);
+        <ChoiceField className={formInputClass} value={selected ?? history[0]?.id} onChange={choiceValue => {
+          setSelected(choiceValue);
           setBatch(null);
         }}>
           {history.map(entry => <option key={entry.id} value={entry.id}>
             {new Date(entry.createdAt).toLocaleString()} · {entry.total} 份
           </option>)}
-        </select>
+        </ChoiceField>
       </label>}
       {(offset > 0 || history.length === pageSize) && <div className="flex gap-2">
         <ActionButton disabled={offset === 0} onClick={() => {setSelected(null); setBatch(null); setOffset(offset - pageSize);}}>上一批记录</ActionButton>
@@ -101,7 +102,7 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
             </li>)}
           </ul>
         </details>
-        {writable && failed > 0 && <ActionButton loading={retrying} onClick={() => {
+        {writable && failed > 0 && (writable ? <ActionButton loading={retrying} onClick={() => {
           setRetrying(true);
           void runIpcAction(() => client.api.research.retryDocumentImportBatch({projectId, batchId: batch.id})).then(result => {
             setRetrying(false);
@@ -109,7 +110,7 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
             setBatch(result.data);
             setRefresh(value => value + 1);
           });
-        }}>重试失败文档</ActionButton>}
+        }}>重试失败文档</ActionButton> : null)}
       </>}
     </section>
   );

@@ -1,7 +1,8 @@
+import {StatusBadge} from '../shared/StatusBadge';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useImeGuard } from '../shared/hooks/use-ime-guard';
-import { ArrowUp, Image as ImageIcon, Loader2, Paperclip, Square, X } from 'lucide-react';
+import { ArrowUp, Image as ImageIcon, Paperclip, Square, X } from 'lucide-react';
 import { errorMessage } from '../app/loaded-state';
 import type { ChatImageAttachment, ChatRunMode } from '../../shared/types';
 import type { AssistantComposerDraft, AssistantComposerDraftUpdater } from './composer-draft';
@@ -714,7 +715,9 @@ export function AssistantComposer({
                     data-testid="assistant-composer-stop"
                     className="flex h-[var(--control-height)] items-center gap-1 rounded-control border-[0.5px] border-line px-3 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] aria-disabled:opacity-60"
                   >
-                    {stopping ? <Loader2 size={11} aria-hidden="true" className="motion-safe:animate-spin" /> : <Square size={11} aria-hidden="true" />}
+                    {stopping ? <span className="inline-flex size-[11px] shrink-0 items-center justify-center" aria-hidden="true">
+                      <StatusBadge tone="processing" label="正在停止" compact/>
+                    </span> : <Square size={11} aria-hidden="true" />}
                     {stopping ? '正在停止…' : '停止'}
                   </button>
                 ) : null}

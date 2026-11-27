@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import { useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -58,7 +60,10 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
         '对应当前提取与来源' : '框架引用的提取或来源已变化'}</p>
       <p className="break-words">{read.data.snapshot.request.reviewNote}</p>
       <p className="text-muted break-words">审核人 {read.data.snapshot.reviewer.name} {read.data.snapshot.reviewer.id}</p>
-      <p className="text-muted break-all">记录人 {read.data.snapshot.actor.id} {read.data.snapshot.recordedAt}</p>
+      <p className="text-muted">记录时间 {read.data.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-quality-plan-details-toggle">
+        <p className="break-all">记录来源标识 {read.data.snapshot.actor.id}</p>
+      </TechnicalDetails>
       <details><summary className="cursor-pointer text-muted">冻结的逐域定义与准确版本</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(read.data.snapshot, null, 2)}</pre>
       </details>
@@ -71,7 +76,7 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
           onPending={value => {setAssessmentPending(value); onPending(value);}} />
       </LazyBoundary>}
     </section>}
-    {!editable ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-quality-plan-form" onSubmit={event => {
+    {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-quality-plan-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || !editable || draft.isLocked() || !complete || selected === undefined) return;
       const body = {projectId, corpusId, hitId, extractionId, expectedExtractionHash: extraction.snapshotHash, framework: selected,
@@ -85,31 +90,31 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
         busy.current = false; onPending(false); if (result.ok) {draft.saved(); read.reload();}
       });
     }}>
-      <fieldset disabled={create.pending || draft.locked} className="flex flex-col gap-3">
+      <fieldset disabled={!editable || create.pending || draft.locked} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-muted">协议声明的质量框架
-          <select required aria-label="协议声明的质量框架" className={`${formInputClass} border-[0.5px]`} value={frameworkIndex}
-            onChange={event => {setFrameworkIndex(event.target.value); create.reset();}}>
+          <ChoiceField required aria-label="协议声明的质量框架" className={`${formInputClass} border-[0.5px]`} value={frameworkIndex}
+            onChange={choiceValue => {setFrameworkIndex(choiceValue); create.reset();}}>
             <option value="">明确选择已声明框架</option>
             {frameworks.map((framework, index) => <option key={index} value={index}>{framework.framework} {framework.version}</option>)}
-          </select>
+          </ChoiceField>
         </label>
-        <ReviewQualityDefinition domains={domains} overall={overall} documentationNote={documentationNote}
+        <ReviewQualityDefinition writable={editable && !create.pending && !draft.locked} domains={domains} overall={overall} documentationNote={documentationNote}
           onDomains={value => {setDomains(value); create.reset();}} onOverall={value => {setOverall(value); create.reset();}}
           onDocumentation={value => {setDocumentationNote(value); create.reset();}} />
         <label className="flex flex-col gap-1 text-muted">框架审核人
-          <select required aria-label="框架审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
-            onChange={event => {setReviewerId(event.target.value); create.reset();}}>
+          <ChoiceField required aria-label="框架审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+            onChange={choiceValue => {setReviewerId(choiceValue); create.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
               .map(reviewer => [reviewer.id, reviewer])).values()].map(reviewer => <option key={reviewer.id} value={reviewer.id}>{reviewer.name} {reviewer.id}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         <label className="flex flex-col gap-1 text-muted">框架审核说明
           <textarea required aria-label="框架审核说明" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); create.reset();}} />
         </label>
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
-          data-testid="artifact-review-quality-plan-create">确认并冻结质量框架</button>
+        {editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+          data-testid="artifact-review-quality-plan-create">确认并冻结质量框架</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-quality-plan-discard" onDiscard={() => {
         const next = {frameworkIndex: '', reviewerId: '', reviewNote: '', documentationNote: '', domains: [blankQualityDomain()], overall: ['', '']};

@@ -1,3 +1,4 @@
+import {chooseOption, choiceOptions, choiceValue} from './fixtures/choose-option.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -266,7 +267,11 @@ after(async () => {
 });
 
 const ready = () => page.getByTestId('task-status').waitFor();
-const openDiagnostics = () => page.getByTestId('mgmt-task-diagnostics').locator(':scope > summary').click();
+const openDiagnostics = async () => {
+  const diagnostic = page.getByTestId('mgmt-task-diagnostics');
+  if (await diagnostic.getAttribute('open') === null) await diagnostic.locator(':scope > summary').click();
+  await expect(diagnostic).toHaveAttribute('open', '');
+};
 
 test('runs task rows preserve unsaved facts and keyboard selection keeps the authoritative task identity', async () => {
   await page.evaluate(() => {
@@ -468,21 +473,24 @@ test('facts submit and state changes lock synchronously and failed saves retain 
     reset(); factSaveDeferred = deferred();
     listResponse.data.tasks.push(makeData('project-a', 'task-b').task); mountDrawer();
   });
-  await page.getByTestId('mgmt-task-fact-kind').selectOption('correction');
+  await chooseOption(page.getByTestId('mgmt-task-fact-kind'), 'correction');
   await page.getByTestId('mgmt-task-fact-content').fill('保持这份纠正的原文');
+  await page.getByTestId('mgmt-task-select').click();
+  await page.locator('[role="option"][data-value="task-b"]').waitFor();
   await page.evaluate(() => {
+    const taskOption = document.querySelector('[role="option"][data-value="task-b"]');
     const form = document.querySelector('[data-testid="mgmt-task-fact-save"]').form;
     form.requestSubmit(); form.requestSubmit();
-    const select = document.querySelector('[data-testid="mgmt-task-select"]');
-    select.value = 'task-b'; select.dispatchEvent(new Event('change', {bubbles: true}));
+    taskOption.click();
   });
+  await expect(page.getByTestId('mgmt-task-select')).toBeDisabled();
   await page.waitForFunction(() => calls.some(row => row.method === 'facts-save'));
   assert.equal(await page.evaluate(() => calls.filter(row => row.method === 'facts-save').length), 1);
   assert.deepEqual(await page.evaluate(() => opened), []);
   await page.evaluate(() => factSaveDeferred.resolve({ok: false, error: {message: 'revision changed'}}));
   await page.getByRole('alert').filter({hasText: 'revision changed'}).waitFor();
   assert.equal(await page.getByTestId('mgmt-task-fact-content').inputValue(), '保持这份纠正的原文');
-  assert.equal(await page.getByTestId('mgmt-task-fact-kind').inputValue(), 'correction');
+  assert.equal(await choiceValue(page.getByTestId('mgmt-task-fact-kind')), 'correction');
   await page.evaluate(() => {
     reset(); factSaveDeferred = deferred();
     factsResponse.data.snapshot = {revision: 1, entries: [{
@@ -511,13 +519,13 @@ test('facts draft protects task selection, native unload and composed project na
     const event = new Event('beforeunload', {cancelable: true});
     return !window.dispatchEvent(event);
   }), true);
-  await page.getByTestId('mgmt-task-select').selectOption('task-b');
+  await chooseOption(page.getByTestId('mgmt-task-select'), 'task-b');
   const discard = page.getByTestId('mgmt-editor-discard');
   await discard.waitFor();
   assert.deepEqual(await page.evaluate(() => opened), []);
   await discard.getByRole('button', {name: '继续编辑', exact: true}).click();
   assert.equal(await page.getByTestId('mgmt-task-fact-content').inputValue(), '切换前保留的任务事实');
-  assert.equal(await page.getByTestId('mgmt-task-select').inputValue(), 'task-a');
+  assert.equal(await choiceValue(page.getByTestId('mgmt-task-select')), 'task-a');
   await page.evaluate(() => {setNavigationVeto(true); navigateProject();});
   await discard.waitFor();
   await discard.getByRole('button', {name: '放弃修改并继续', exact: true}).click();
@@ -562,8 +570,9 @@ test('task and event cursor pages reject repeated same-event loads and manual re
   await page.waitForFunction(() => !document.querySelector('[data-testid="mgmt-task-events-more"]') &&
     !document.querySelector('[data-testid="mgmt-task-list-more"]'));
   assert.equal(await page.getByTestId('mgmt-task-event').count(), 51);
-  assert.equal(await page.getByTestId('mgmt-task-select').locator('option[value="task-a"]').count(), 1);
-  assert.equal(await page.getByTestId('mgmt-task-select').locator('option[value="task-b"]').count(), 1);
+  const taskChoices = await choiceOptions(page.getByTestId('mgmt-task-select'));
+  assert.equal(taskChoices.filter(option => option.value === 'task-a').length, 1);
+  assert.equal(taskChoices.filter(option => option.value === 'task-b').length, 1);
   await page.evaluate(() => {window.detailRead = deferred(); response = detailRead.promise;});
   const refresh = page.getByTestId('mgmt-task-refresh');
   await refresh.click();
@@ -741,10 +750,10 @@ test('cancellation keeps cleanup pending after terminal invalidation and display
     await expect(page.getByTestId(`canvas-task-row-${id}`)).toContainText(label);
   }
   await page.evaluate(() => mountDrawer());
-  const options = page.getByTestId('mgmt-task-select').locator('option');
-  await expect(options.filter({hasText: '等待清理 / 正在取消'})).toHaveCount(1);
-  await expect(options.filter({hasText: '清理待确认 / 资源清理未确认'})).toHaveCount(1);
-  await expect(options.filter({hasText: '取消已确认 / 已取消'})).toHaveCount(1);
+  const options = await choiceOptions(page.getByTestId('mgmt-task-select'));
+  for (const label of ['等待清理 / 正在取消', '清理待确认 / 资源清理未确认', '取消已确认 / 已取消']) {
+    assert.equal(options.filter(option => option.label === label).length, 1);
+  }
   assert.deepEqual(await page.evaluate(() => listResponse.data.tasks.map(task => task.status)), ['cancelled', 'cancelled', 'cancelled']);
 });
 
@@ -864,15 +873,17 @@ test('project task cursor loads another page and new-task invalidation refreshes
     listResponse = {ok: true, data: {tasks: [makeData('project-a', 'task-b', 'chat-b').task], nextTaskId: 'task-b', hasMore: false}};
   });
   await page.getByTestId('mgmt-task-list-more').click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="mgmt-task-select"] option').length === 3);
+  await expect.poll(async () => (await choiceOptions(page.getByTestId('mgmt-task-select'))).map(option => option.value))
+    .toEqual(['', 'task-a', 'task-b']);
   assert.equal(await page.evaluate(() => calls.filter(call => call.method === 'list').at(-1).request.afterTaskId), 'task-a');
   await page.evaluate(() => {
     listResponse = {ok: true, data: {tasks: [makeData('project-a', 'task-c', 'chat-c').task], nextTaskId: 'task-c', hasMore: false}};
     emit('task-c');
   });
-  await page.waitForFunction(() => document.querySelector('[data-testid="mgmt-task-select"]').textContent.includes('task-c'));
+  await expect.poll(async () => (await choiceOptions(page.getByTestId('mgmt-task-select'))).map(option => option.value))
+    .toEqual(['', 'task-c']);
   assert.equal(await page.evaluate(() => calls.filter(call => call.method === 'list').at(-1).request.afterTaskId), null);
-  assert.equal(await page.getByTestId('mgmt-task-select').locator('option[value="task-b"]').count(), 0);
+  assert.equal((await choiceOptions(page.getByTestId('mgmt-task-select'))).some(option => option.value === 'task-b'), false);
   await page.evaluate(() => { mountDrawer('task-c'); });
   await page.getByText('research_task_diagnostics_identity_mismatch', {exact: true}).waitFor();
   assert.equal(await page.getByTestId('mgmt-task-tree').count(), 0);
@@ -954,7 +965,7 @@ test('review queries show truthful task execution status and only complete cover
 test('facts panel saves user corrections with fixed revision, retains history and exposes source expiry', async () => {
   await page.evaluate(() => {reset(); mountDrawer();});
   await page.getByTestId('mgmt-task-fact-content').waitFor();
-  await page.getByTestId('mgmt-task-fact-kind').selectOption('correction');
+  await chooseOption(page.getByTestId('mgmt-task-fact-kind'), 'correction');
   await page.getByTestId('mgmt-task-fact-content').fill('评估阈值纠正为 5，保留负面结果。');
   await page.getByTestId('mgmt-task-fact-save').focus();
   await page.keyboard.press('Enter');

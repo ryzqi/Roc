@@ -78,6 +78,7 @@ test('review tools and frozen manifest share exact read, proposal and owned-quer
     assert.deepEqual(tools.map(value => value.name).sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(value => value.name).sort());
     const descriptors = api.RESEARCH_TOOL_DESCRIPTORS.filter(value => value.name.startsWith('research_review_'));
     assert.deepEqual(descriptors.map(value => [value.name, value.effectClass, value.executionScopes]), [
+      ['research_review_writing_impact', 'none', ['main', 'subagent']],
       ['research_review_read', 'none', ['main', 'subagent']],
       ['research_review_suggest_title', 'external_call', ['main']],
       ['research_review_suggest_fulltext', 'external_call', ['main']],

@@ -1,6 +1,7 @@
+import {ActionButton} from '../../shared/form-ui';
 import '../tools-workspace.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FilePlus2, Loader2, Search, X } from 'lucide-react';
+import { FilePlus2, Search, X } from 'lucide-react';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
@@ -322,15 +323,15 @@ export function FileSidebarPanel({
           data-testid="file-create-name"
           className="h-[var(--control-height-compact)] min-w-0 flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 text-ink placeholder:text-subtle"
         />
-        <button
+        <ActionButton variant="unstyled" loading={createAction.pending}
           type="submit"
           disabled={createAction.pending || draftName.trim().length === 0}
           data-testid="file-create-submit"
           className="inline-flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control bg-[var(--fill-strong)] px-2 text-[var(--fill-strong-text)] hover:bg-[var(--fill-strong-hover)] active:opacity-90 disabled:opacity-50"
         >
-          {createAction.pending ? <Loader2 size={12} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : null}
+
           {createAction.pending ? '创建中…' : '创建'}
-        </button>
+        </ActionButton>
         <button
           type="button"
           disabled={createAction.pending}

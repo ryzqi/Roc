@@ -7,6 +7,7 @@ import {
 import {OVERLAY_Z_INDEX} from './overlay-stack';
 import {useOverlayBehavior} from './use-overlay-behavior';
 import {useFloatingSurfacePresence} from './use-floating-surface-presence';
+import {useViewSelected} from '../shared/view-activity';
 import './anchored-popover.css';
 
 export type AnchoredPopoverTriggerProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -43,9 +44,14 @@ function readLength(name: string): number {
  * scrolling or changing the list's geometry.
  */
 export function AnchoredPopover({
-  open, onOpenChange, label, testId, children, className, renderTrigger, anchor,
+  open: requestedOpen, onOpenChange, label, testId, children, className, renderTrigger, anchor,
   placement = 'bottom-end', role = 'dialog', returnFocusRef, initialFocusRef
 }: AnchoredPopoverProps): React.JSX.Element {
+  const selected = useViewSelected();
+  const open = requestedOpen && selected;
+  useLayoutEffect(() => {
+    if (!selected && requestedOpen) onOpenChange(false);
+  }, [selected, requestedOpen, onOpenChange]);
   const overlayId = useId();
   const [metrics, setMetrics] = useState({gutter: 0, gap: 0});
   useLayoutEffect(() => {

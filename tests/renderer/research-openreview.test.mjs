@@ -1,4 +1,5 @@
 import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
+import {choiceByLabel, chooseOption} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
@@ -125,7 +126,7 @@ async function mount(f, changes = {}) {active = f; await page.evaluate(value => 
 async function open() { await openReaderResources(page, 'openreview'); }
 
 async function query(kind = 'note', target = 'Paper1') {
-  await page.getByRole('combobox', {name: '查询范围'}).selectOption(kind);
+  await chooseOption(choiceByLabel(page, '查询范围'), kind);
   await page.getByRole('textbox', {name: kind === 'invitation' ? 'Invitation 标识' : 'Note 或论坛 ID', exact: true}).fill(target);
   await page.getByRole('button', {name: '查询并保存公开来源', exact: true}).click();
   await page.getByTestId('reader-openreview-entries').locator('li').first().waitFor();
@@ -184,15 +185,32 @@ test('OpenReview query drafts protect native unload and require confirmation bef
   await expect(page.getByTestId('paper-reader')).toHaveAttribute('data-library-item', 'another-source');
 });
 
-test('lazy reader captures public Note wrappers, unknown venue/license and source dates with no workflow acceptance', async () => {
+test('lazy reader keeps public Note content visible and exact source identifiers in technical details', async () => {
   const f = await scene(); const workflow = f.repository.getWorkflow(f.project.id);
   await mount(f); assert.equal(calls.filter(call => call.projectId === f.project.id).length, 0);
   await open(); await page.getByText('尚无 OpenReview 观察', {exact: true}).waitFor(); await query();
-  await page.getByTestId('reader-openreview-entry').locator('summary').click();
+  const entry = page.getByTestId('reader-openreview-entry');
+  const saved = f.observations.history({projectId: f.project.id, offset: 0, limit: 20}).records[0];
+  const original = f.observations.read({projectId: f.project.id, observationId: saved.id, offset: 0, limit: 20}).entries[0];
+  await expect(entry.locator(':scope > summary')).toContainText('Synthetic submission');
+  await expect(entry.locator(':scope > summary')).not.toContainText('Paper1');
+  await entry.locator(':scope > summary').click();
   await expect(page.getByTestId('reader-openreview-content')).toContainText('Synthetic author');
   await page.getByText('字段读者：everyone', {exact: true}).waitFor();
-  const fields = await page.getByTestId('reader-openreview-entry').locator('dd').allTextContents();
+  await expect(entry).not.toContainText(original.sourceHash);
+  await expect(entry.getByText('Paper1', {exact: true})).toHaveCount(0);
+  const primary = page.locator('.reading-primary'), bounds = await primary.boundingBox();
+  const trigger = entry.getByRole('button', {name: '技术详情', exact: true});
+  await trigger.focus(); await trigger.press('Enter');
+  const details = page.getByRole('dialog', {name: '技术详情', exact: true});
+  await expect(details.getByTestId('reader-openreview-entry-id')).toHaveText('Paper1');
+  await expect(details.getByTestId('reader-openreview-source-hash')).toHaveText(original.sourceHash);
+  const fields = await details.locator('dd').allTextContents();
   assert.ok(fields.includes('Synthetic.org/2026')); assert.ok(fields.includes('2')); assert.ok(fields.includes('未报告'));
+  assert.deepEqual(await primary.boundingBox(), bounds);
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0); await expect(trigger).toBeFocused();
+  await expect(page.getByTestId('reader-openreview-content')).toContainText('Synthetic author');
   await page.getByText('公开意见未核查；当前 Note 与修改差量分别保存。', {exact: true}).waitFor();
   assert.equal(f.network.length, 1); assert.deepEqual(f.repository.getWorkflow(f.project.id), workflow);
   assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_evidence').pluck().get(), 0);
@@ -203,6 +221,7 @@ test('explicit forum/invitation/Edit queries retain unclassified replies and exa
     const f = await scene(); await mount(f); await open(); await query(kind, kind === 'invitation' ? 'Synthetic.org/2026/-/Comment' : 'Paper1');
     await page.getByTestId('reader-openreview-entry').first().locator('summary').click();
     if (kind === 'edits') {
+      await expect(page.getByTestId('reader-openreview-entry').locator(':scope > summary')).not.toContainText('Edit1');
       await page.getByTestId('reader-openreview-delta').waitFor();
       const delta = await page.getByTestId('reader-openreview-delta').innerText();
       assert.match(delta, /Synthetic revised title/); assert.match(delta, /"delete": true/);
@@ -221,12 +240,12 @@ test('saved20 entry pages and provider50 cursor pages remain independent even wh
   const f = await scene(); await mount(f); await open(); await query('forum');
   assert.equal(await page.getByTestId('reader-openreview-entries').locator('li').count(), 20);
   await page.getByRole('button', {name: 'OpenReview 记录下一页', exact: true}).click();
-  await page.getByTestId('reader-openreview-entry').first().getByText('Reply20', {exact: true}).waitFor();
+  await page.getByTestId('reader-openreview-entry').first().getByText('Synthetic comment 20', {exact: true}).waitFor();
   await page.getByRole('button', {name: 'OpenReview 记录下一页', exact: true}).click();
-  await page.getByTestId('reader-openreview-entry').first().getByText('Reply40', {exact: true}).waitFor();
+  await page.getByTestId('reader-openreview-entry').first().getByText('Synthetic comment 40', {exact: true}).waitFor();
   assert.equal(await page.getByTestId('reader-openreview-entries').locator('li').count(), 10);
   await page.getByRole('button', {name: '查询并保存下一来源页', exact: true}).click();
-  await page.getByTestId('reader-openreview-entry').getByText('Reply50', {exact: true}).waitFor();
+  await page.getByTestId('reader-openreview-entry').getByText('Synthetic comment 50', {exact: true}).waitFor();
   assert.equal(await page.getByTestId('reader-openreview-entries').locator('li').count(), 1);
   assert.equal(await page.getByRole('button', {name: '查询并保存下一来源页', exact: true}).count(), 0);
   const captures = calls.filter(call => call.projectId === f.project.id && call.method === 'captureOpenReview');
@@ -251,7 +270,7 @@ test('empty page, provider failure and read errors retain distinct states and al
   await page.getByRole('button', {name: '重试 OpenReview 来源读取', exact: true}).waitFor();
   broken.failRead = null; await page.getByRole('button', {name: '重试 OpenReview 来源读取', exact: true}).click();
   await page.getByTestId('reader-openreview-entry').waitFor();
-  assert.equal(await page.getByRole('button', {name: '查询并保存公开来源', exact: true}).isEnabled(), false);
+  await expect(page.getByRole('button', {name: '查询并保存公开来源', exact: true})).toHaveCount(0);
   assert.equal(broken.network.length, 1);
 });
 
@@ -268,7 +287,7 @@ test('lost capture reply locks original request and retries exactly once without
   f.dropReply = 'captureOpenReview'; await page.getByRole('button', {name: '查询并保存公开来源', exact: true}).click();
   await page.getByRole('button', {name: '重试原 OpenReview 请求', exact: true}).waitFor();
   await page.evaluate(value => window.updateReader(value), state(f, {writable: false}));
-  assert.equal(await page.getByRole('button', {name: '重试原 OpenReview 请求', exact: true}).isEnabled(), false);
+  await expect(page.getByRole('button', {name: '重试原 OpenReview 请求', exact: true})).toHaveCount(0);
   await page.getByRole('button', {name: '放弃原 OpenReview 请求', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
@@ -344,7 +363,8 @@ test('650px light/dark focus, source disclosure and eight clip states pass in th
     await page.getByRole('textbox', {name: 'Note 或论坛 ID', exact: true}).focus();
     assert.notEqual(await page.getByRole('textbox', {name: 'Note 或论坛 ID', exact: true}).evaluate(node => getComputedStyle(node).outlineStyle), 'none');
     const layout = await page.getByTestId('reader-openreview-panel').evaluate(node => ({width: node.clientWidth, scroll: node.scrollWidth}));
-    assert.ok(layout.scroll <= layout.width); await page.screenshot({path: join(artifacts, `${theme}-650.png`)});
+    assert.ok(layout.scroll <= layout.width, JSON.stringify({theme,...layout}));
+    await page.screenshot({path: join(artifacts, `${theme}-650.png`)});
   }
   await writeFile(join(artifacts, 'clip-audits.json'), JSON.stringify(receipts, null, 2) + '\n');
   const primary = page.locator('.reading-primary');

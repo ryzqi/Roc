@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import type {RocClient} from '../shared/roc-client';
@@ -44,8 +45,8 @@ export function ArtifactConsistency({client, snapshot, writable, locked: externa
         {Object.entries({已映射: result.report.counts.mapped, 数值一致: result.report.counts.consistent,
           数值不一致: result.report.counts.inconsistent, 主张已变化: result.report.counts.changed,
           未映射数值: result.report.counts.unmappedValues}).map(([label, value]) => <div className="contents" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-        <dt>报告 SHA-256</dt><dd className="break-all font-mono text-[length:var(--font-meta-size)]" data-testid="artifact-consistency-hash">{result.reportHash}</dd>
       </dl>
+      <TechnicalDetails label="版本详情" testId="artifact-consistency-hash-trigger"><p className="break-all font-mono" data-testid="artifact-consistency-hash">{result.reportHash}</p></TechnicalDetails>
       <p className="text-muted">数值一致不代表科学批准。图稿说明的数值不代表实际绘制数据已核对。</p>
       <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-consistency-unmapped">
         {result.report.unmappedLocations.map(value => <li className="break-words" key={`${value.claimId}:${value.start}:${value.end}`}>
@@ -60,8 +61,8 @@ export function ArtifactConsistency({client, snapshot, writable, locked: externa
         </li>)}
       </ul>
       {result.report.review === null ? <p className="text-muted">尚无保存的数值审核。</p> : <ConsistencyReceipt receipt={result.report.review}/>}
-      <button type="button" className={`${button} self-start`} disabled={locked || !matchesArtifact || result.status !== 'current'}
-        data-testid="artifact-consistency-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起映射编辑' : '编辑数值映射'}</button>
+      {writable || editing ? <button type="button" className={`${button} self-start`} disabled={locked || !matchesArtifact || result.status !== 'current'}
+        data-testid="artifact-consistency-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起映射编辑' : '编辑数值映射'}</button> : null}
       {!editing ? null : <ConsistencyEditor key={result.reportHash} client={client} snapshot={snapshot} report={result.report}
         writable={writable && !externalLocked && matchesArtifact && result.status === 'current'}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}}

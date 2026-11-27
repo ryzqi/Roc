@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import { useEffect, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -57,14 +59,14 @@ export function ReviewDedupInspector({client, protocol, projectId, corpusId, wri
       <div className="grid grid-cols-2 gap-2">
         {([['left', '记录 A', leftHitId], ['right', '记录 B', rightHitId]] as const).map(([side, label, value]) =>
           <label key={side} className="flex min-w-0 flex-col gap-1 text-muted">{label}
-            <select aria-label={label} className={`${formInputClass} border-[0.5px]`} disabled={pending || selectionLocked} value={value ?? ''} onChange={event => {
+            <ChoiceField aria-label={label} className={`${formInputClass} border-[0.5px]`} disabled={pending || selectionLocked} value={value ?? ''} onChange={choiceValue => {
               if (guard.locked()) return;
-              const id = event.target.value === '' ? null : event.target.value;
+              const id = choiceValue === '' ? null : choiceValue;
               if (side === 'left') setLeftHitId(id); else setRightHitId(id);
             }}>
               <option value="">选择原始记录</option>
               {corpus.snapshot.hits.map((hit, index) => <option key={hit.id} value={hit.id}>原始命中 {index + 1} 查询记录 {hit.recordIndex + 1}</option>)}
-            </select>
+            </ChoiceField>
           </label>)}
       </div>
       {leftHitId === null || rightHitId === null ? <p className="text-muted">选择两个原始命中核对报告身份。</p> :
@@ -82,7 +84,7 @@ export function ReviewDedupInspector({client, protocol, projectId, corpusId, wri
             }}>版本 {item.snapshot.version} {item.snapshot.request.decision === 'duplicate' ? '同一报告' : '不同报告'} {item.snapshot.request.reason}</button>
         </li>)}</ul>
       </section>
-      {dedup.freeze === null ? !editable ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" onSubmit={event => {
+      {dedup.freeze === null ? (!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" onSubmit={event => {
         event.preventDefault();
         if (busy.current || !editable || draft.isLocked()) return;
         const body = {projectId, corpusId, expectedCorpusHash: corpus.snapshotHash,
@@ -97,19 +99,22 @@ export function ReviewDedupInspector({client, protocol, projectId, corpusId, wri
         });
       }}>
         <label className="flex flex-col gap-1 text-muted">整轮去重审核说明
-          <textarea required aria-label="整轮去重审核说明" maxLength={10000} rows={3} value={reviewNote} disabled={pending || draft.locked}
+          <textarea required aria-label="整轮去重审核说明" maxLength={10000} rows={3} value={reviewNote} disabled={!editable || pending || draft.locked}
             className={`${formInputClass} border-[0.5px] h-auto py-1 resize-y`} onChange={event => {setReviewNote(event.target.value); freeze.reset();}} />
         </label>
         <p className="text-muted">冻结使用当前全部 {dedup.decisions.length} 项决定；未声明重复的原始命中保留用于筛选。</p>
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={pending || draft.locked || reviewNote.trim() === ''}
-          data-testid="artifact-review-dedup-freeze">确认并冻结去重结果</button>
+        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={pending || draft.locked || reviewNote.trim() === ''}
+          data-testid="artifact-review-dedup-freeze">确认并冻结去重结果</button> : null) : null}
         <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-dedup-discard" onDiscard={() => {
           setReviewNote(''); freeze.reset(); draft.reset('');
         }} />
       </form> : <section className="flex flex-col gap-1" data-testid="artifact-review-dedup-frozen">
         <h3 className="font-medium">去重已冻结</h3>
         <p className="tabular-nums">原始记录 {dedup.freeze.identifiedRecords} = 重复移除 {dedup.freeze.removedDuplicates} + 待筛选 {dedup.freeze.recordsToScreen}</p>
-        <p className="text-muted break-all">审核人 {dedup.freeze.actor.id} {dedup.freeze.frozenAt}</p>
+        <p className="text-muted">冻结时间 {dedup.freeze.frozenAt}</p>
+        <TechnicalDetails label="来源校验信息" testId="artifact-review-dedup-freeze-details-toggle">
+          <p className="break-all">审核来源标识 {dedup.freeze.actor.id}</p>
+        </TechnicalDetails>
         <p className="break-words">{dedup.freeze.request.reviewNote}</p>
       </section>}
       {dedup.freeze === null ? null : <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked}

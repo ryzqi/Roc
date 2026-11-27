@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchReviewProtocolInspection, ResearchReviewProtocolSaveRequest, ResearchReviewProtocolFreezeRequest} from '../../shared/schemas/research-systematic-review';
 import {researchReviewProtocolSaveRequestSchema} from '../../shared/schemas/research-systematic-review';
@@ -21,6 +22,7 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
     saveRequestId: crypto.randomUUID(), freezeRequestId: crypto.randomUUID()
   });
   const [validation, setValidation] = useState<string[] | null>(null);
+  const [showRetainedDraft, setShowRetainedDraft] = useState(false);
   const busy = useRef(false);
   const activity = useArtifactEditorStatus({
     label: '综述协议', dirty: false, unloadDirty: drafts.has(draftKey), pending: () => busy.current
@@ -31,6 +33,8 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
   const freeze = useAsyncAction((input: ResearchReviewProtocolFreezeRequest) => client.api.research.freezeReviewProtocol(input), {label: '冻结综述协议'});
   const pending = save.pending || freeze.pending;
   const editable = writable && (current === null || current.isLatest) && draft.editing;
+  const historicalDraft = draft.editing && current !== null && !current.isLatest;
+  const displayDraft = draft.editing && (!historicalDraft || showRetainedDraft);
   const update = (change: Partial<ReviewProtocolDraft>): void => {
     if (busy.current || activity.isLocked()) return;
     const next = {...draft, ...change, saveRequestId: crypto.randomUUID(), freezeRequestId: crypto.randomUUID()};
@@ -48,16 +52,25 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted" data-testid="artifact-review-protocol-state">
         <dt>协议状态</dt><dd>{current.freeze === null ? '草稿' : '已冻结'}{current.isLatest ? ' 当前版本' : ' 历史版本'}</dd>
         <dt>版本</dt><dd>{current.version.version}</dd>
-        <dt>记录人</dt><dd className="break-all">{current.version.actor.id}</dd>
         <dt>记录时间</dt><dd>{current.version.recordedAt}</dd>
         {current.version.deviationReason === null ? null : <><dt>修订说明</dt><dd className="break-words">{current.version.deviationReason}</dd></>}
-        {current.freeze === null ? null : <><dt>审核人</dt><dd className="break-all">{current.freeze.actor.id}</dd>
-          <dt>冻结时间</dt><dd>{current.freeze.frozenAt}</dd><dt>审核说明</dt><dd className="break-words">{current.freeze.request.reviewNote}</dd></>}
+        {current.freeze === null ? null : <><dt>冻结时间</dt><dd>{current.freeze.frozenAt}</dd>
+          <dt>审核说明</dt><dd className="break-words">{current.freeze.request.reviewNote}</dd></>}
       </dl>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-protocol-details-toggle">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+          <dt>记录来源标识</dt><dd className="break-all">{current.version.actor.id}</dd>
+          {current.freeze === null ? null : <><dt>审核来源标识</dt><dd className="break-all">{current.freeze.actor.id}</dd></>}
+        </dl>
+      </TechnicalDetails>
       {!writable || !current.isLatest || draft.editing ? null : <button type="button" className={`${button} self-start`}
         disabled={pending || activity.locked} data-testid="artifact-review-revise" onClick={() => update({editing: true})}>修订协议</button>}
     </>}
-    {!draft.editing || (!editable && current !== null) ? null : <p role="status" data-testid="artifact-review-draft-status">未保存草稿</p>}
+    {!draft.editing ? null : <p role="status" data-testid="artifact-review-draft-status">{displayDraft ? '未保存草稿' : '未保存草稿已保留'}</p>}
+    {!historicalDraft ? null : <button type="button" className={`${button} self-start`}
+      data-testid="artifact-review-retained-draft-toggle" onClick={() => setShowRetainedDraft(value => !value)}>
+      {showRetainedDraft ? '返回历史版本' : '查看未保存草稿'}
+    </button>}
     <form onSubmit={event => {
       event.preventDefault();
       if (!editable || busy.current || activity.isLocked()) return;
@@ -72,14 +85,14 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
       }
       begin(); void save.run(parsed.data).then(finish);
     }} className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-save-form">
-      <ReviewProtocolFields body={editable || current === null ? draft.body : current.version.body} disabled={!editable || pending || activity.locked}
+      <ReviewProtocolFields writable={editable} body={displayDraft || current === null ? draft.body : current.version.body} disabled={!editable || pending || activity.locked}
         onChange={body => update({body})} />
-      {!editable || current === null ? null : <label className="flex flex-col gap-1 text-muted">修订原因
-        <textarea aria-label="修订原因" required maxLength={10000} rows={3} disabled={pending || activity.locked} value={draft.deviationReason}
+      {!displayDraft || current === null ? null : <label className="flex flex-col gap-1 text-muted">修订原因
+        <textarea aria-label="修订原因" required maxLength={10000} rows={3} disabled={!editable || pending || activity.locked} value={draft.deviationReason}
           className={`${formInputClass} border-[0.5px] h-auto py-1 resize-y`} onChange={event => update({deviationReason: event.target.value})} />
       </label>}
-      {!editable ? null : <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={pending || activity.locked}
-        data-testid="artifact-review-save">{pending ? '正在保存…' : current === null ? '保存协议草稿' : '保存新版本'}</button>}
+      {!editable ? null : (writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={pending || activity.locked}
+        data-testid="artifact-review-save">{pending ? '正在保存…' : current === null ? '保存协议草稿' : '保存新版本'}</button> : null)}
     </form>
     {validation === null ? null : <ul role="alert" className="text-[var(--st-warn)] break-words">{validation.map((issue, at) => <li key={at}>{issue}</li>)}</ul>}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
@@ -95,8 +108,8 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
           <textarea aria-label="人工审核说明" required maxLength={10000} disabled={pending || activity.locked} rows={3} className={`${formInputClass} border-[0.5px] h-auto py-1 resize-y`}
             value={draft.reviewNote} onChange={event => update({reviewNote: event.target.value})} />
         </label>
-        <button type="submit" disabled={pending || activity.locked || draft.reviewNote.trim() === ''} className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
-          data-testid="artifact-review-freeze">确认并冻结此版本</button>
+        {writable ? <button type="submit" disabled={pending || activity.locked || draft.reviewNote.trim() === ''} className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+          data-testid="artifact-review-freeze">确认并冻结此版本</button> : null}
       </form>}
     {freeze.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{freeze.error}</p>}
   </section>;

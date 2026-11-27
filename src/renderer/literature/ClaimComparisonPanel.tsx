@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
@@ -23,11 +24,11 @@ export function ClaimComparisonPanel({client, projectId}: {client: RocClient; pr
     <div className="flex flex-wrap gap-2">
       {(['left', 'right'] as const).map(side => <label key={side} className="flex min-w-0 flex-1 flex-col gap-1">
         {side === 'left' ? '主张 A' : '主张 B'}
-        <select aria-label={side === 'left' ? '主张 A' : '主张 B'} className={formInputClass}
+        <ChoiceField aria-label={side === 'left' ? '主张 A' : '主张 B'} className={formInputClass}
           value={side === 'left' ? leftId : rightId} disabled={compare.pending}
-          onChange={event => {setResult(null); (side === 'left' ? setLeft : setRight)(event.target.value);}}>
+          onChange={choiceValue => {setResult(null); (side === 'left' ? setLeft : setRight)(choiceValue);}}>
           <option value="">选择主张</option>{claims.data?.map(claim => <option key={claim.id} value={claim.id}>{claim.content.slice(0, 100)}</option>)}
-        </select>
+        </ChoiceField>
       </label>)}
       <button className={`${formSecondaryButtonClass} self-end`} disabled={!leftId || !rightId || leftId === rightId || compare.pending}
         onClick={async () => {setResult(null); const outcome = await compare.run(); if (outcome.ok) setResult(outcome.data);}}>比较条件</button>

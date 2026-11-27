@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchReviewExtractionInspection} from '../../shared/schemas/research-review-extraction';
 import type {ResearchReviewFullTextFrozenPhase} from '../../shared/schemas/research-review-fulltext-screening';
@@ -77,14 +79,17 @@ function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent,
         '对应当前框架、提取与来源' : '评价引用的提取或来源已变化'}</p>
       <p className="break-words">{parent.snapshot.request.reviewNote}</p>
       <p className="text-muted break-words">审核人 {parent.snapshot.reviewer.name} {parent.snapshot.reviewer.id}</p>
-      <p className="text-muted break-all">记录人 {parent.snapshot.actor.id} {parent.snapshot.recordedAt}</p>
-      <details><summary className="cursor-pointer text-muted">逐域判断与准确 Evidence</summary>
+      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-quality-assessment-details-toggle">
+        <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
+      </TechnicalDetails>
+      <details><summary className="cursor-pointer text-muted">逐域判断与准确 证据</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
       </details>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`} data-testid="artifact-review-quality-assessment-revise"
         disabled={draft.locked} onClick={() => {if (!draft.isLocked()) setEditing(true);}}>修订人工质量评价</button>}
     </section>}
-    {!writable || !editing ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-quality-assessment-form" onSubmit={event => {
+    {(!writable || !editing) && !draft.dirty ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-quality-assessment-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || !writable || draft.isLocked() || !complete) return;
       const body = {projectId, corpusId, extractionId, qualityPlanId, expectedPlanHash: plan.snapshotHash,
@@ -101,19 +106,19 @@ function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent,
         busy.current = false; onPending(false); if (result.ok) {draft.saved(); onSaved();}
       });
     }}>
-      <fieldset disabled={save.pending || draft.locked} className="flex flex-col gap-3">
-        {definition.domains.map(domain => <ReviewQualityJudgement key={domain.id} label={domain.label} question={domain.question}
+      <fieldset disabled={!writable || save.pending || draft.locked} className="flex flex-col gap-3">
+        {definition.domains.map(domain => <ReviewQualityJudgement writable={writable} key={domain.id} label={domain.label} question={domain.question}
           choices={domain.judgements} sources={extraction.snapshot.sources} value={domains[domain.id]!}
           onChange={value => {setDomains({...domains, [domain.id]: value}); save.reset();}} />)}
-        <ReviewQualityJudgement label="总体评价" question="按冻结框架明确记录总体判断" choices={definition.overallJudgements}
+        <ReviewQualityJudgement writable={writable} label="总体评价" question="按冻结框架明确记录总体判断" choices={definition.overallJudgements}
           sources={extraction.snapshot.sources} value={overall} onChange={value => {setOverall(value); save.reset();}} />
         <label className="flex flex-col gap-1 text-muted">质量评价审核人
-          <select required aria-label="质量评价审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
-            onChange={event => {setReviewerId(event.target.value); save.reset();}}>
+          <ChoiceField required aria-label="质量评价审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+            onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
               .map(reviewer => [reviewer.id, reviewer])).values()].map(reviewer => <option key={reviewer.id} value={reviewer.id}>{reviewer.name} {reviewer.id}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         <label className="flex flex-col gap-1 text-muted">质量评价审核说明
           <textarea required aria-label="质量评价审核说明" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
@@ -123,8 +128,8 @@ function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent,
           <textarea required aria-label="质量评价修订原因" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
-          data-testid="artifact-review-quality-assessment-save">保存人工质量评价</button>
+        {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+          data-testid="artifact-review-quality-assessment-save">保存人工质量评价</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-quality-assessment-discard" onDiscard={() => {
         const next = {reviewerId: parent?.snapshot.request.reviewerId ?? '', reviewNote: parent?.snapshot.request.reviewNote ?? '', revisionReason: '',

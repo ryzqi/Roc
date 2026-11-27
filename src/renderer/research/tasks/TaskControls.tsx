@@ -1,5 +1,5 @@
+import {ActionButton} from '../../shared/form-ui';
 import { useEffect, useRef, useState } from 'react';
-import {Loader2} from 'lucide-react';
 import type { ResearchTaskDiagnostics } from '../../../shared/schemas/research-task-diagnostics';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { formSecondaryButtonClass } from '../../shared/form-ui';
@@ -59,20 +59,20 @@ export function TaskControls({ client, data, onChanged, surface = 'tasks' }: {
     <div className="grid gap-1" data-testid="task-controls" aria-busy={pending}>
       <div className="flex flex-wrap gap-2">
         {status === 'active' || status === 'waiting_approval' ? (
-          <button type="button" className={formSecondaryButtonClass} disabled={pending}
-            data-testid="task-pause" onClick={() => run('pause')}>{action.pending && intent === 'pause' ? <Loader2 size={12} aria-hidden="true" className="animate-spin" /> : null}暂停任务</button>
+          <ActionButton variant="unstyled" loading={action.pending && intent === 'pause'} type="button" className={formSecondaryButtonClass} disabled={pending}
+            data-testid="task-pause" onClick={() => run('pause')}>暂停任务</ActionButton>
         ) : null}
         {status !== 'completed' && status !== 'cancelled' ? (
-          <button type="button" className={formSecondaryButtonClass} disabled={pending}
-            data-testid="task-cancel" onClick={() => { if (!running.current) setCancelTarget(taskKey); }}>{action.pending && intent === 'cancel' ? <Loader2 size={12} aria-hidden="true" className="animate-spin" /> : null}取消整个任务</button>
+          <ActionButton variant="unstyled" loading={action.pending && intent === 'cancel'} type="button" className={formSecondaryButtonClass} disabled={pending}
+            data-testid="task-cancel" onClick={() => { if (!running.current) setCancelTarget(taskKey); }}>取消整个任务</ActionButton>
         ) : null}
         {canContinue ? (
-          <button type="button" className={formSecondaryButtonClass} disabled={pending}
-            data-testid="task-continue" onClick={() => run('continue')}>{action.pending && intent === 'continue' ? <Loader2 size={12} aria-hidden="true" className="animate-spin" /> : null}继续任务</button>
+          <ActionButton variant="unstyled" loading={action.pending && intent === 'continue'} type="button" className={formSecondaryButtonClass} disabled={pending}
+            data-testid="task-continue" onClick={() => run('continue')}>继续任务</ActionButton>
         ) : null}
         {data.canRestoreApproval && !unconfirmed ? (
-          <button type="button" className={formSecondaryButtonClass} disabled={pending}
-            data-testid="task-restore-approval" onClick={() => run('restoreApproval')}>{action.pending && intent === 'restoreApproval' ? <Loader2 size={12} aria-hidden="true" className="animate-spin" /> : null}恢复审批</button>
+          <ActionButton variant="unstyled" loading={action.pending && intent === 'restoreApproval'} type="button" className={formSecondaryButtonClass} disabled={pending}
+            data-testid="task-restore-approval" onClick={() => run('restoreApproval')}>恢复审批</ActionButton>
         ) : null}
       </div>
       {pending ? (

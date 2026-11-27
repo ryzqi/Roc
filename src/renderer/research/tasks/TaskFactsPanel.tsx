@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../../shared/TechnicalDetails';
+import {ChoiceField} from '../../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {TaskFactsSave} from '../../../shared/schemas/research-task-facts';
 import {useAsyncAction, useAsyncResource} from '../../app/use-async-resource';
@@ -88,7 +90,8 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
               : source.kind === 'document' ? `${source.documentId} / ${source.sourceHash} / ${source.parseId ?? '未解析'}`
                 : `${source.executionKind} / ${source.executionId} / ${source.manifestHash}`;
             return <li key={index} className="break-all">
-              {sourceLabels[source.kind]} {locator}
+              {sourceLabels[source.kind]} {source.kind === 'user' ? locator :
+                <TechnicalDetails label="来源校验信息"><p className="break-all">{locator}</p></TechnicalDetails>}
               {freshness?.state === 'expired' ? <span className="ml-2 text-[var(--st-warn)]">出处已失效：{reasons[freshness.reason ?? ''] ?? freshness.reason}</span> : null}
             </li>;
           })}
@@ -109,14 +112,14 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
         sources: [{kind: 'user', locator: '用户在任务事实面板录入'}]}], true);
     }}>
       <label className="grid gap-1"><span className="text-subtle">记录类型</span>
-        <select className={formSelectClass} value={kind} disabled={locked} data-testid="mgmt-task-fact-kind"
-          onChange={event => {
+        <ChoiceField className={formSelectClass} value={kind} disabled={locked} data-testid="mgmt-task-fact-kind"
+          onChange={choiceValue => {
             if (saving.current) return;
-            fields.current.kind = event.target.value as Fact['kind'];
+            fields.current.kind = choiceValue as Fact['kind'];
             setKind(fields.current.kind);
           }}>
           {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        </ChoiceField>
       </label>
       <label className="grid gap-1"><span className="text-subtle">事实内容</span>
         <textarea className={formTextAreaClass} value={content} disabled={locked} maxLength={2000} rows={3}
@@ -133,7 +136,8 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
       {history.error === null ? null : <p role="alert">{history.error}</p>}
       {history.status === 'loading' ? <p role="status">读取历史中…</p> : null}
       {history.data?.snapshots.map(snapshot => <details key={snapshot.revision}>
-        <summary className="cursor-pointer text-subtle">版本 {snapshot.revision} / {snapshot.createdAt} / {snapshot.savedBy.id}</summary>
+        <summary className="cursor-pointer text-subtle">版本 {snapshot.revision} / {snapshot.createdAt}</summary>
+        <p className="break-all text-subtle">记录来源标识 {snapshot.savedBy.id}</p>
         <ul className="grid gap-1 pt-2">{snapshot.entries.map(entry => <li key={entry.id} className="whitespace-pre-wrap break-words">
           {kinds[entry.kind]} / {states[entry.state]}：{entry.content}
         </li>)}</ul>

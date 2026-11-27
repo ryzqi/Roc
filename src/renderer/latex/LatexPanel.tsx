@@ -1,5 +1,7 @@
+import {ActionButton} from '../shared/form-ui';
+import {ChoiceField} from '../shared/ChoiceField';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Code2, FileText, Loader2, PanelLeft, Save } from 'lucide-react';
+import { Code2, FileText, PanelLeft, Save } from 'lucide-react';
 import type { FilePreviewResult } from '../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
 import { useWorkspaceScope } from '../app/workspace-scope';
@@ -343,14 +345,14 @@ export function LatexPanel(): React.JSX.Element {
           setDraft(baseline);
           action?.proceed();
         }} className="rounded-control border-[0.5px] border-line px-3 py-1">放弃修改</button>
-        <button type="button" disabled={save.pending || !canEdit} onClick={() => {
+        {canEdit ? <button type="button" disabled={save.pending || !canEdit} onClick={() => {
           const action = pendingLeave;
           void saveDraft().then((saved) => {
             if (!saved) return;
             setPendingLeave(null);
             action?.proceed();
           });
-        }} className={primaryButtonClass}>{save.pending ? '正在保存…' : pendingLeave?.kind === 'unload' ? '保存' : '保存并继续'}</button>
+        }} className={primaryButtonClass}>{save.pending ? '正在保存…' : pendingLeave?.kind === 'unload' ? '保存' : '保存并继续'}</button> : null}
       </>}
     >
       <p className="text-ink">{selectedPath} 有未保存的修改。放弃后无法恢复这些修改。{pendingLeave?.kind === 'unload' ? '处理后请重试关闭或刷新窗口。' : ''}</p>
@@ -373,18 +375,18 @@ export function LatexPanel(): React.JSX.Element {
 
       <label className="authoring-file-picker">
         <span className="shrink-0 text-muted text-[length:var(--font-meta-size)]">文稿</span>
-        <select
+        <ChoiceField
           aria-label="选择文稿文件"
           value={selectedPath ?? ""}
           disabled={compiling || save.pending}
-          onChange={(event) => onSelect(event.target.value === "" ? null : event.target.value)}
+          onChange={choiceValue => onSelect(choiceValue === "" ? null : choiceValue)}
           className="h-8 min-w-0 flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 text-ink text-[length:var(--font-meta-size)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
           <option value="">选择文稿文件</option>
           {entries.map((file) => (
             <option key={file.path} value={file.path}>{file.path}</option>
           ))}
-        </select>
+        </ChoiceField>
       </label>
       <nav
         aria-label="文稿文件"
@@ -451,11 +453,11 @@ export function LatexPanel(): React.JSX.Element {
                 className="rounded-control px-2 py-1 text-muted hover:bg-[var(--overlay-hover)] disabled:opacity-50">
                 重新读取
               </button>
-              <button type="button" data-testid="production-latex-save" disabled={!canEdit || save.pending || compiling || !dirty}
+              {canEdit ? <ActionButton variant="unstyled" loading={save.pending} type="button" data-testid="production-latex-save" disabled={!canEdit || save.pending || compiling || !dirty}
                 onClick={() => void saveDraft()} className="authoring-secondary" title="保存 (⌘S)">
-                {save.pending ? <Loader2 size={14} aria-hidden="true" className="mr-1 inline animate-spin motion-reduce:animate-none" /> :
+                {save.pending ? null :
                   <Save size={14} aria-hidden="true" className="mr-1 inline" />}{save.pending ? '保存中…' : '保存'}
-              </button>
+              </ActionButton> : null}
             </header>
             {preview.status === 'loading' ? <InlineHint text="正在读取文件…" /> : null}
             {preview.status === 'error' ? (

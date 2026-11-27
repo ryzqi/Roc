@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState,useEffect,useDeferredValue,useRef} from 'react';
 import {EditorContent, Node, nodeInputRule, useEditor, type Editor} from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -44,43 +45,52 @@ export default function ReadingNoteEditor({markdown,editable,titles,onChange,onL
   const previewMarkdown=useDeferredValue(markdown);
   const [mathPosition,setMathPosition]=useState<{pos:number;block:boolean}|null>(null);
   const formulaIme=useImeGuard();
+  const live=useRef({editable,onChange,onLink});live.current={editable,onChange,onLink};
   const editor=useEditor({extensions:[StarterKit.configure({link:{openOnClick:false}}),Markdown,WikiLink,TableKit,
     Placeholder.configure({placeholder:'写下问题、方法与发现。输入 / 插入内容，[[标题]] 链接笔记。'}),
     Mathematics.configure({katexOptions:{throwOnError:false,trust:false,maxExpand:1000},
-      inlineOptions:{onClick:(node,pos)=>{setFormulaOpen(true);setFormula(String(node.attrs.latex));setMathPosition({pos,block:false});}},
-      blockOptions:{onClick:(node,pos)=>{setFormulaOpen(true);setFormula(String(node.attrs.latex));setMathPosition({pos,block:true});}}})],
+      inlineOptions:{onClick:(node,pos)=>{if(!live.current.editable)return;setFormulaOpen(true);setFormula(String(node.attrs.latex));setMathPosition({pos,block:false});}},
+      blockOptions:{onClick:(node,pos)=>{if(!live.current.editable)return;setFormulaOpen(true);setFormula(String(node.attrs.latex));setMathPosition({pos,block:true});}}})],
     content:markdown,contentType:'markdown',editable,shouldRerenderOnTransaction:false,
     editorProps:{attributes:{'aria-label':'笔记正文',role:'textbox','aria-multiline':'true','data-testid':'notes-editor'},
+      handleDOMEvents:{keydown:(_view,event)=>{
+        if(event.isComposing || event.key!=='Enter' || !(event.target instanceof HTMLElement))return false;
+        const target=event.target.closest<HTMLElement>('[data-wiki-link]');
+        if(!target)return false;
+        event.preventDefault();live.current.onLink(target.dataset.wikiLink!);return true;
+      }},
       handleKeyDown:(_view,event)=>{
         if(event.isComposing)return false;
-        if(event.key==='/' && _view.state.selection.$from.parentOffset===0){setSlash(true);return true;}
+        if(live.current.editable && event.key==='/' && _view.state.selection.$from.parentOffset===0){setSlash(true);return true;}
         if(event.key==='Escape'){setSlash(false);return false;}
-        if(event.key==='Enter' && event.target instanceof HTMLElement){const target=event.target.closest<HTMLElement>('[data-wiki-link]');
-          if(target){onLink(target.dataset.wikiLink!);return true;}}
         return false;
       },handleClick:(_view,_pos,event)=>{
         const target=(event.target as HTMLElement).closest<HTMLElement>('[data-wiki-link]');
-        if(target){onLink(target.dataset.wikiLink!);return true;}return false;
-      }},onUpdate:({editor})=>onChange(editor.getMarkdown())});
+        if(target){live.current.onLink(target.dataset.wikiLink!);return true;}return false;
+      }},onUpdate:({editor})=>{if(live.current.editable)live.current.onChange(editor.getMarkdown());}});
   useEffect(()=>{editor?.setEditable(editable&&!source);},[editor,editable,source]);
   if(!editor)return <p role="status">加载编辑器…</p>;
   return <ReadingViewBoundary selected={selected} identity={markdown} containerRef={root}
     scrollSelectors={['.reading-preview-pane .scientific-markdown','.reading-source-input','.reading-rich-text']}>
     <div ref={root} className="reading-editor flex min-h-0 flex-1 flex-col" data-mode={source?'source':'rich'}>
     <div className="reading-toolbar" role="toolbar" aria-label="笔记格式">
+      {editable?<>
       <button type="button" disabled={!editable||source} onClick={()=>editor.chain().focus().toggleBold().run()} aria-label="粗体"><b>B</b></button>
       <button type="button" disabled={!editable||source} onClick={()=>editor.chain().focus().toggleItalic().run()} aria-label="斜体"><i>I</i></button>
       <button type="button" disabled={!editable||source} onClick={()=>setSlash(value=>!value)} aria-expanded={slash}>/ 插入</button>
       <button type="button" disabled={!editable||source} aria-expanded={formulaOpen} onClick={()=>setFormulaOpen(value=>!value)}>公式</button>
-      <select aria-label="插入笔记链接" disabled={!editable||source} value="" onChange={event=>{if(event.target.value)editor.chain().focus().insertContent({type:'wikiLink',attrs:{title:event.target.value}}).run();}}>
+      <ChoiceField aria-label="插入笔记链接" disabled={!editable||source} value="" onChange={choiceValue =>{if(choiceValue)editor.chain().focus().insertContent({type:'wikiLink',attrs:{title:choiceValue}}).run();}}>
         <option value="">[[双链]]</option>{titles.map(title=><option key={title}>{title}</option>)}
-      </select>
+      </ChoiceField>
+      </>:null}
       <button type="button" onClick={()=>{if(source)editor.commands.setContent(markdown,{contentType:'markdown',emitUpdate:false});setSlash(false);setMathPosition(null);setSource(!source);}} aria-pressed={source}>Markdown 源码</button>
+      {editable?<>
       <button type="button" disabled={!editable||source} aria-label="撤销" onClick={()=>editor.chain().focus().undo().run()}>撤销</button>
       <button type="button" disabled={!editable||source} aria-label="重做" onClick={()=>editor.chain().focus().redo().run()}>重做</button>
+      </>:null}
     </div>
-    {slash&&!source?<div className="reading-toolbar" aria-label="插入块">{actions.map(action=><button type="button" key={action.label} disabled={!editable} onClick={()=>{action.run(editor);setSlash(false);}}>{action.label}</button>)}</div>:null}
-    {formulaOpen&&!source?<div className="reading-formula-composer"><form className="reading-toolbar" onCompositionStart={formulaIme.onCompositionStart} onCompositionEnd={formulaIme.onCompositionEnd}
+    {editable&&slash&&!source?<div className="reading-toolbar" aria-label="插入块">{actions.map(action=><button type="button" key={action.label} disabled={!editable} onClick={()=>{action.run(editor);setSlash(false);}}>{action.label}</button>)}</div>:null}
+    {editable&&formulaOpen&&!source?<div className="reading-formula-composer"><form className="reading-toolbar" onCompositionStart={formulaIme.onCompositionStart} onCompositionEnd={formulaIme.onCompositionEnd}
       onKeyDown={event=>{if(event.key==='Enter'&&formulaIme.shouldIgnoreKeyDown(event))event.preventDefault();}}
       onSubmit={event=>{event.preventDefault();if(!editable||source||!formula.trim())return;
       if(mathPosition){editor.chain().focus().setNodeSelection(mathPosition.pos).updateAttributes(mathPosition.block?'blockMath':'inlineMath',{latex:formula}).run();}

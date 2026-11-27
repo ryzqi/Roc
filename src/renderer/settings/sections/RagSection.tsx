@@ -1,3 +1,5 @@
+import {ChoiceField} from '../../shared/ChoiceField';
+import {ToolPopover} from '../../shared/ToolPopover';
 import {RerankerSettings} from './RerankerSettings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
@@ -220,14 +222,13 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
           )}
         </header>
         {indexStatus === null ? null : (
-          <details className="text-subtle text-[length:var(--font-micro-size)]" data-testid="settings-index-diagnostics">
-            <summary className="cursor-pointer">索引诊断</summary>
+          <ToolPopover label="查看诊断信息" triggerTestId="settings-index-diagnostics-toggle" testId="settings-index-diagnostics">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 pt-1">
               <dt>阶段</dt><dd className="font-mono">{indexStatus.phase}</dd>
               <dt>设置修订</dt><dd className="tabular-nums">{indexStatus.settings.revision}</dd>
               <dt>索引代次</dt><dd className="tabular-nums">{indexStatus.generation}</dd>
             </dl>
-          </details>
+          </ToolPopover>
         )}
 
         {store.projectId === null ? (
@@ -291,10 +292,10 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
               />
               <label className="flex w-[260px] flex-col gap-0.5">
                 <span className="text-subtle text-[length:var(--font-micro-size)]">嵌入配置</span>
-                <select
+                <ChoiceField
                   value={index.embeddingConfigId ?? ''}
-                  onChange={(event) => {
-                    const next = event.target.value;
+                  onChange={choiceValue => {
+                    const next = choiceValue;
                     updateIndex((target) => void (target.embeddingConfigId = next.length === 0 ? null : next));
                   }}
                   data-testid="settings-index-embedding"
@@ -307,7 +308,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
                       {config.keyConfigured ? '' : '（缺少密钥）'}
                     </option>
                   ))}
-                </select>
+                </ChoiceField>
               </label>
             </div>
           </>

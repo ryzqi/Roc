@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
@@ -127,13 +128,18 @@ before(async () => {
         <TerminalSessionView client={client} projectId="fixture" workspacePath="/synthetic" writable />
       </div></ViewActivity>;
     }
+    function GitFixture(){
+      const [writable,setWritable]=useState(true);
+      window.setGitWritable=value=>flushSync(()=>setWritable(value));
+      return <GitPanel client={client} workspacePath="/synthetic" writable={writable} layout="drawer" />;
+    }
     let epoch = 0;
     window.unmount = () => flushSync(() => root.render(null));
     window.mount = mode => {
       window.unmount();
       const child = mode === 'latex' ? <WritingFixture /> : mode === 'file' ?
         <FilePreview client={client} projectId="fixture" workspacePath="/synthetic" relativePath="notes.md" writable /> :
-        mode === 'git' ? <GitPanel client={client} workspacePath="/synthetic" writable layout="drawer" /> :
+        mode === 'git' ? <GitFixture /> :
         <TerminalFixture />;
       flushSync(() => root.render(<MotionConfig reducedMotion="always"><LazyMotion features={domMax} strict>
         <WorkspaceScopeProvider value={scope}><main key={++epoch} style={{height: '100%', minWidth: 0}}>{child}</main></WorkspaceScopeProvider>
@@ -167,8 +173,8 @@ async function audit() {
 }
 
 async function selectFile(path) {
-  const picker = page.getByRole('combobox', {name: '选择文稿文件'});
-  if (await picker.isVisible()) await picker.selectOption(path);
+  const picker = choiceByLabel(page, '选择文稿文件');
+  if (await picker.isVisible()) await chooseOption(picker, path);
   else await page.getByTestId('production-latex-file-' + path).click();
   await expect(page.getByTestId('production-latex-content')).toBeVisible();
 }
@@ -516,6 +522,28 @@ test('bottom problems retain drafts and readable locations in both themes and de
       await audit();
     }
   } finally {await page.evaluate(()=>{window.compileMode='ready';window.mount('latex');});}
+});
+
+test('readonly Git preserves the commit draft and keeps branch and diff inspection', async () => {
+  await page.evaluate(() => window.mount('git'));
+  await expect(page.getByTestId('git-diff')).toContainText('new result');
+  const draft = page.getByTestId('git-commit-message');
+  await draft.fill('Retained commit message');
+  await page.evaluate(() => window.setGitWritable(false));
+  await expect(draft).toHaveValue('Retained commit message');
+  await expect(draft).toHaveAttribute('readonly', '');
+  for (const id of ['git-push', 'git-commit', 'git-stage-selected', 'git-stage-notes.md', 'git-discard-notes.md']) {
+    await expect(page.getByTestId(id)).toHaveCount(0);
+  }
+  await expect(page.getByTestId('git-readonly-note')).toBeVisible();
+  await page.getByTestId('git-current-branch').click();
+  await expect(page.getByTestId('git-branch-list')).toContainText('main');
+  await expect(page.getByTestId('git-branch-create')).toHaveCount(0);
+  await page.getByTestId('git-branch-close').click();
+  await page.getByTestId('git-select-notes.md').click();
+  await expect(page.getByTestId('git-diff')).toContainText('new result');
+  await page.evaluate(() => window.setGitWritable(true));
+  await expect(draft).toHaveValue('Retained commit message');
 });
 
 test('Git gives the diff more space without losing the commit draft or file selection', async () => {

@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../../shared/TechnicalDetails';
+import {ChoiceField} from '../../shared/ChoiceField';
 import { useEffect, useRef, useState } from 'react';
 import { FlaskConical, RotateCcw } from 'lucide-react';
 import type { PilotProfile } from '../../../shared/schemas/harness-pilot';
@@ -95,16 +97,16 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
 
       <label className="flex max-w-[520px] flex-col gap-0.5">
         <span className="text-subtle text-[length:var(--font-micro-size)]">配置文件</span>
-        <select
+        <ChoiceField
           value={profile}
-          onChange={(event) => setProfile(event.target.value as PilotProfile)}
+          onChange={choiceValue => setProfile(choiceValue as PilotProfile)}
           data-testid="settings-pilot-profile"
           className={formSelectClass}
           disabled={busy}
         >
           <option value="read-only">{profileLabels['read-only']}</option>
           <option value="low-side-effect">{profileLabels['low-side-effect']}</option>
-        </select>
+        </ChoiceField>
       </label>
 
       <div className="flex flex-wrap gap-3">
@@ -155,10 +157,10 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
           data-testid="settings-pilot-last-run"
         >
           <span className="text-subtle text-[length:var(--font-micro-size)]">最近一次试点运行</span>
-          <span>
+          <TechnicalDetails label="运行详情"><p>
             <span className="font-mono">{data.lastRun.runId}</span>，{data.lastRun.profile ?? '无配置'}，分桶{' '}
             <span className="tabular-nums">{data.lastRun.bucket.toLocaleString('zh-CN')}</span>，{data.lastRun.state}
-          </span>
+          </p></TechnicalDetails>
           <span className="text-subtle">当次披露：{data.lastRun.disclosure}</span>
         </div>
       )}

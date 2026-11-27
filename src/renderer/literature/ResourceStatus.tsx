@@ -91,8 +91,8 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
         {job?.errorCode ? <p role="alert" className="text-[var(--st-bad)]">{job.errorCode}</p> :
           failedStage ? <p className="text-muted">{failedStage.label}：{failedStage.state}</p> : null}
       </div>
-      {failedStage ? <button type="button" className={buttonClass} disabled={!scope.writable || scope.projectId === null || pending}
-        data-testid="reader-pipeline-retry" onClick={() => void retry()}>{pending ? '正在提交…' : `重试${failedStage.label}`}</button> : null}
+      {failedStage ? (scope.writable ? <button type="button" className={buttonClass} disabled={!scope.writable || scope.projectId === null || pending}
+        data-testid="reader-pipeline-retry" onClick={() => void retry()}>{pending ? '正在提交…' : `重试${failedStage.label}`}</button> : null) : null}
     </div> : null}
     {notice === null ? null : <p role="status" className="text-muted">{notice}</p>}
     {receipt.data === null ? <p role="status" className="text-[length:var(--font-meta-size)] text-muted">
@@ -107,8 +107,8 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
     <div className={presentation !== 'disclosure' ? 'reading-pipeline-stage-slot' : undefined}>
     {current === undefined ? null : <div data-testid="reader-pipeline-details" className="flex flex-wrap items-center gap-2 text-[length:var(--font-meta-size)]" aria-label={`${current.label}详情`}>
       <span className="text-muted">{current.label}：{current.state}</span>
-      {selected !== 'pdf' || document !== null ? null : <button type="button" className={buttonClass} disabled={!scope.writable || pending}
-        onClick={onPdf}>添加 PDF</button>}
+      {selected !== 'pdf' || document !== null ? null : (scope.writable ? <button type="button" className={buttonClass} disabled={!scope.writable || pending}
+        onClick={onPdf}>添加 PDF</button> : null)}
       {selected !== 'parse' || document?.error == null ? null : <span className="break-words text-[var(--st-bad)]">{document.error}</span>}
       {selected !== 'index' && selected !== 'wiki' ? null : <button type="button" className={buttonClass} disabled={scope.projectId === null}
         onClick={() => {setPopoverOpen(false); onKnowledge(selected);}}>{selected === 'index' ? '查看索引任务' : '查看知识页'}</button>}

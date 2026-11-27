@@ -74,7 +74,12 @@ test('overview opens the authoritative destination without starting or resuming 
     if(state.label) await expect(page.getByTestId('overview-current-task')).toContainText(state.label);
     await action.click();assert.deepEqual(await page.evaluate(()=>window.actions),[{kind:'task',id:'blocked'}]);
   }
-  await page.evaluate(()=>window.mount({archived:true}));await expect(action).toBeDisabled();
+  await page.evaluate(()=>window.mount({archived:true}));await expect(action).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'导入 PDF',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'打开写作',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.actions),[{kind:'view',view:'writing'}]);
+  await page.evaluate(()=>window.mount({archived:true,tasks:[window.task('saved','completed')],taskError:'任务暂时不可读取'}));
+  await expect(action).toHaveText('查看任务');
 });
 
 test('overview shows real task reasons, artifact kinds and the partial history boundary',async()=>{

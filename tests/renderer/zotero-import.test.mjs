@@ -1,3 +1,5 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {chooseOption, choiceOptions} from './fixtures/choose-option.mjs';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync} from 'node:fs';
@@ -349,7 +351,7 @@ async function connect() {
 const row = key => page.locator(`[data-testid="literature-zotero-object"][data-item-key="${key}"]`);
 async function preview(limit = '30') {
   await connect();
-  await page.getByTestId('literature-zotero-limit').selectOption(limit);
+  await chooseOption(page.getByTestId('literature-zotero-limit'), limit);
   await page.getByTestId('literature-zotero-preview').click();
   await page.getByTestId('literature-zotero-object').first().waitFor();
 }
@@ -558,8 +560,8 @@ test('Zotero import keyboard path reviews paginated groups collections and sourc
   await page.getByRole('button',{name:'下一页群组',exact:true}).click();
   await page.getByTestId('literature-zotero-library-group-120').check();
   await page.getByRole('button',{name:'下一页集合',exact:true}).click();
-  await page.getByTestId('literature-zotero-collection').selectOption('COLL0020');
-  await page.getByTestId('literature-zotero-limit').selectOption('30');
+  await chooseOption(page.getByTestId('literature-zotero-collection'), 'COLL0020');
+  await chooseOption(page.getByTestId('literature-zotero-limit'), '30');
   await page.getByTestId('literature-zotero-preview').click();
   await row('ITEM0000').waitFor();
   const input=await page.evaluate(()=>calls.find(call=>call.method==='preview').input);
@@ -775,7 +777,7 @@ test('sync UI restores a paused pending page and actual import receipts before e
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
   await open();
   await connect();
-  await page.getByTestId('literature-zotero-limit').selectOption('30');
+  await chooseOption(page.getByTestId('literature-zotero-limit'), '30');
   await page.getByTestId('literature-zotero-sync-start').focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('[data-testid="literature-zotero-sync"]').textContent.includes('核对中'));
@@ -837,7 +839,7 @@ test('sync cannot acknowledge undisplayed objects or failed reads and checkpoint
   for(const scenario of [{syncPageError:true},{syncPageError:'reset'},{syncReadError:true},{syncAckError:true},{}]){
     await open(scenario);
     await connect();
-    await page.getByTestId('literature-zotero-limit').selectOption('50');
+    await chooseOption(page.getByTestId('literature-zotero-limit'), '50');
     await page.getByTestId('literature-zotero-sync-start').click();
     await page.waitForFunction(()=>document.querySelector('[data-testid="literature-zotero-sync"]').textContent.includes('核对中'));
     await page.getByTestId('literature-zotero-preview').click();
@@ -885,7 +887,7 @@ test('late sync lookup from the previous collection cannot replace the current s
   await open({staleSyncFind:true});
   await connect();
   await page.waitForFunction(()=>typeof finishSyncFind==='function');
-  await page.getByTestId('literature-zotero-collection').selectOption('COLL0001');
+  await chooseOption(page.getByTestId('literature-zotero-collection'), 'COLL0001');
   await page.waitForFunction(()=>calls.some(call=>call.method==='syncFind' && call.input.collectionKey==='COLL0001'));
   await page.evaluate(()=>finishSyncFind());
   assert.equal(await page.getByTestId('literature-zotero-sync-resume').count(),0);
@@ -959,7 +961,7 @@ test('source-state UI displays truthful membership trash missing and version out
   for(const [sourceCurrent,expected] of cases){
     await open({reviewDifference:true,sourceCurrent});
     await connect();
-    await page.getByTestId('literature-zotero-collection').selectOption('COLL0000');
+    await chooseOption(page.getByTestId('literature-zotero-collection'), 'COLL0000');
     await page.getByTestId('literature-zotero-preview').click();
     await row('ITEM0000').waitFor();
     const previous=await originalSource();
@@ -1028,7 +1030,7 @@ test('failed current-source checks preserve valid observations; damaged reads re
       await page.waitForFunction(()=>typeof finishSourceObserve==='function');
     }else await page.waitForFunction(()=>typeof finishSourceRead==='function');
     await page.evaluate(deferred=>window.finishOldSource=deferred==='sourceReadDeferred' ? window.finishSourceRead : window.finishSourceObserve,deferred);
-    await page.getByTestId('literature-zotero-collection').selectOption('COLL0001');
+    await chooseOption(page.getByTestId('literature-zotero-collection'), 'COLL0001');
     await page.evaluate(()=>finishOldSource());
     assert.equal(await page.getByTestId('literature-zotero-source-state').count(),0);
     await page.getByTestId('literature-zotero-preview').click();
@@ -1098,7 +1100,7 @@ test('attachment steps disclose exact input scope, native cancellation and retry
   const grantInputs=await page.evaluate(()=>calls.filter(call=>call.method==='attachmentGrant').map(call=>call.input));
   assert.notEqual(grantInputs[0].requestId,grantInputs[1].requestId);
   assert.deepEqual(Object.keys(grantInputs[1]).sort(),['inspectionId','projectId','requestId']);
-  await attachment.getByTestId('literature-zotero-attachment-destination').selectOption('library_only');
+  await chooseOption(attachment.getByTestId('literature-zotero-attachment-destination'), 'library_only');
   await attachment.getByTestId('literature-zotero-attachment-import').click();
   await attachment.getByText('Synthetic attachment transaction failed',{exact:true}).waitFor();
   assert.equal(await attachment.getByTestId('literature-zotero-attachment-receipt').count(),0);
@@ -1107,7 +1109,7 @@ test('attachment steps disclose exact input scope, native cancellation and retry
   await attachment.getByTestId('literature-zotero-attachment-receipt').waitFor();
   assert.match(await attachment.innerText(),/已导入 file.pdf/u);
   assert.match(await attachment.innerText(),/仅文库，已导入，尚未解析/u);
-  assert.match(await attachment.innerText(),new RegExp('内容 SHA-256 '+'d'.repeat(64),'u'));
+  assert.match(await readTechnicalText(attachment.getByRole('button', {name: '来源校验信息', exact: true})),new RegExp('内容 SHA-256 '+'d'.repeat(64),'u'));
   const imports=await page.evaluate(()=>calls.filter(call=>call.method==='attachmentImport').map(call=>call.input));
   assert.deepEqual(imports[0],imports[1]);
   assert.equal(imports[1].destination,'library_only');
@@ -1233,7 +1235,7 @@ test('old attachment responses stay tied to source scope and library-only inputs
   let previous=await originalSource(),detail=await attachments(previous);
   await detail.getByTestId('literature-zotero-children-read').click();
   await page.waitForFunction(()=>typeof finishChildren==='function');
-  await page.getByTestId('literature-zotero-collection').selectOption('COLL0001');
+  await chooseOption(page.getByTestId('literature-zotero-collection'), 'COLL0001');
   await page.evaluate(()=>finishChildren());
   assert.equal(await page.getByTestId('literature-zotero-child').count(),0);
   await open({reviewDifference:true,projectId:null,attachmentImportDeferred:true});
@@ -1242,7 +1244,7 @@ test('old attachment responses stay tied to source scope and library-only inputs
   let attachment=child('ATTACH00');
   await attachment.getByTestId('literature-zotero-attachment-check').click();
   await attachment.getByTestId('literature-zotero-attachment-grant').click();
-  const options=await attachment.getByTestId('literature-zotero-attachment-destination').locator('option').allTextContents();
+  const options=(await choiceOptions(attachment.getByTestId('literature-zotero-attachment-destination'))).map(option=>option.label);
   assert.deepEqual(options,['仅文库']);
   await attachment.getByTestId('literature-zotero-attachment-import').click();
   await page.waitForFunction(()=>typeof finishAttachmentImport==='function');

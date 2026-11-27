@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import { useMemo } from 'react';
 import { modelOptions } from '../settings-rules';
 import type { SettingsStore } from '../settings-scope';
@@ -34,10 +35,10 @@ export function DefaultModelSection({ store }: { store: SettingsStore }): React.
     >
       <label className="flex max-w-[420px] flex-col gap-0.5">
         <span className="text-subtle text-[length:var(--font-micro-size)]">默认模型</span>
-        <select
+        <ChoiceField
           value={current ?? ''}
-          onChange={(event) => {
-            const next = event.target.value;
+          onChange={choiceValue => {
+            const next = choiceValue;
             store.update((draftState) => {
               draftState.defaultModelId = next.length === 0 ? null : next;
             });
@@ -51,7 +52,7 @@ export function DefaultModelSection({ store }: { store: SettingsStore }): React.
               {option.label}
             </option>
           ))}
-        </select>
+        </ChoiceField>
       </label>
 
       {resolvable ? null : (

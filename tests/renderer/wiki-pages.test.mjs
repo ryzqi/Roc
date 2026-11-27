@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -114,12 +115,14 @@ test('real Electron/IPC: capture → create theme → edit human section → inv
   await status.getByText('历史恢复',{exact:true}).waitFor();
   assert.match(await status.innerText(),/比较\s+草稿\s+已编译\s+历史恢复/);
   assert.doesNotMatch(await status.innerText(),/r\d+/);
-  const diagnostics=detail.getByTestId('wiki-page-diagnostics');
+  const diagnostics=page.getByTestId('wiki-page-diagnostics');
   const revisionText=diagnostics.getByText(`草稿修订 r${f.repository.wiki.read(f.project.id,topic.id).page.revision}`,{exact:true});
-  assert.equal(await diagnostics.evaluate(node=>node.open),false);
+  await expect(detail.getByTestId('wiki-page-diagnostics-toggle')).toHaveAttribute('aria-expanded','false');
   assert.equal(await revisionText.isVisible(),false);
-  await diagnostics.locator('summary').focus();await page.keyboard.press('Enter');
+  await detail.getByTestId('wiki-page-diagnostics-toggle').focus();await page.keyboard.press('Enter');
   await revisionText.waitFor({state:'visible'});
+  await page.keyboard.press('Escape');
+  await expect(detail.getByTestId('wiki-page-diagnostics-toggle')).toBeFocused();
   assert.match(await detail.getByTestId('wiki-page-lint').innerText(),/失效/);
   assert.equal(f.repository.wiki.read(f.project.id,topic.id).current.reason,'rollback');
   const search = page.getByLabel('搜索持久页面');
@@ -141,8 +144,8 @@ test('real Electron/IPC: capture → create theme → edit human section → inv
     status:'hypothesis',evidenceIds:[current.id],experiment:{...experiment,dataset:'Dataset Y'}});
   const comparison=page.getByTestId('wiki-claim-comparison');
   await comparison.locator('summary').click();
-  await comparison.getByLabel('主张 A',{exact:true}).selectOption(left.id);
-  await comparison.getByLabel('主张 B',{exact:true}).selectOption(right.id);
+  await chooseOption(comparison.getByLabel('主张 A',{exact:true}), left.id);
+  await chooseOption(comparison.getByLabel('主张 B',{exact:true}), right.id);
   await comparison.getByRole('button',{name:'比较条件',exact:true}).click();
   await comparison.getByRole('status').getByText(/条件差异/).waitFor();
   assert.match(await comparison.innerText(),/Dataset X/);
@@ -230,8 +233,16 @@ test('layer and template filters query real persisted pages and template creatio
   for(const theme of ['light','dark']){
     await page.setViewportSize({width:380,height:800});
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
-    await page.waitForFunction(()=>[...document.querySelectorAll('select[aria-label^="筛选"]')].every(node=>
-      getComputedStyle(node).backgroundColor===getComputedStyle(document.body).backgroundColor));
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() => {
+      const controls = [...document.querySelectorAll('.ui-select-trigger[aria-label^="筛选"],.ui-segmented[aria-label^="筛选"]')];
+      const background = getComputedStyle(document.body).backgroundColor;
+      return controls.length === 2 && controls.every(node => {
+        const style = getComputedStyle(node);
+        return style.color !== background && (node.matches('.ui-segmented')
+          ? style.backgroundColor === 'rgba(0, 0, 0, 0)' : style.backgroundColor === background);
+      });
+    });
     const audit=await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
     assert.equal(audit.cut,0);assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
     await page.keyboard.press('Tab');

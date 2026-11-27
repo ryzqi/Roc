@@ -1,3 +1,5 @@
+import {ChoiceField} from '../shared/ChoiceField';
+import {ToolPopover} from '../shared/ToolPopover';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ResearchLibraryItem} from '../../shared/types';
 import {monitorSaveSchema, type MonitorSave, type MonitorQuery, type MonitorVersion, type ResearchMonitor,
@@ -44,12 +46,13 @@ const sources: Array<{id: Extract<MonitorQuery, {kind: 'search'}>['search']['sou
   {id: 'arxiv', label: 'arXiv'}, {id: 'pubmed', label: 'PubMed'}, {id: 'europe_pmc', label: 'Europe PMC'},
   {id: 'openreview', label: 'OpenReview'}, {id: 'acl', label: 'ACL Anthology'}, {id: 'dblp', label: 'DBLP'}, {id: 'cvf', label: 'CVF'}
 ];
-function initialDraft(monitor: ResearchMonitor | null, version: MonitorVersion | null) {
+export type MonitorDefaults = {title: string; sources?: Extract<MonitorQuery, {kind: 'search'}>['search']['sources']};
+function initialDraft(monitor: ResearchMonitor | null, version: MonitorVersion | null, defaults?: MonitorDefaults) {
   const query = version?.query;
-  return {title: monitor?.title ?? '', cadence: monitor?.cadence ?? 'weekly' as ResearchMonitor['cadence'],
+  return {title: monitor?.title ?? defaults?.title.slice(0, 200) ?? '', cadence: monitor?.cadence ?? 'weekly' as ResearchMonitor['cadence'],
     kind: query?.kind ?? 'search' as MonitorQuery['kind'],
-    search: query?.kind === 'search' ? query.search.query : '',
-    sources: query?.kind === 'search' ? query.search.sources : ['openalex', 'crossref'] as Extract<MonitorQuery, {kind: 'search'}>['search']['sources'],
+    search: query?.kind === 'search' ? query.search.query : defaults?.title ?? '',
+    sources: query?.kind === 'search' ? query.search.sources : defaults?.sources ?? ['openalex', 'crossref'] as Extract<MonitorQuery, {kind: 'search'}>['search']['sources'],
     limit: query?.kind === 'search' ? String(query.search.limit) : '10',
     maxPages: query?.kind === 'search' ? String(query.search.maxPages) : '1',
     yearFrom: query?.kind === 'search' && query.search.yearFrom !== undefined ? String(query.search.yearFrom) : '',
@@ -61,12 +64,13 @@ function initialDraft(monitor: ResearchMonitor | null, version: MonitorVersion |
     cvf: query?.kind === 'search' ? query.search.collections?.cvf ?? '' : '',
     target: query?.kind === 'updates' ? query : null as Extract<MonitorQuery, {kind: 'updates'}> | null};
 }
-export default function MonitorEditor({client, projectId, items, writable, active, monitor, version, onLockChange, onSaved}: {
+export default function MonitorEditor({client, projectId, items, writable, active, monitor, version, defaults, onLockChange, onSaved}: {
   client: RocClient; projectId: string; items: ResearchLibraryItem[]; writable: boolean; active: boolean;
   monitor: ResearchMonitor | null; version: MonitorVersion | null; onLockChange: (locked: boolean) => void;
+  defaults?: MonitorDefaults;
   onSaved: (value: ResearchMonitor) => void;
 }): React.JSX.Element {
-  const [draft, setDraft] = useState(() => initialDraft(monitor, version));
+  const [draft, setDraft] = useState(() => initialDraft(monitor, version, defaults));
   const [dirty, setDirty] = useState(false);
   const [command, setCommand] = useState<Command | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -158,7 +162,7 @@ export default function MonitorEditor({client, projectId, items, writable, activ
   };
   const discard = (): void => {
     dirtyRef.current = false; commandRef.current = null; reportLock();
-    setDraft(initialDraft(monitor, version)); setDirty(false); setCommand(null); action.reset(); cancel.reset();
+    setDraft(initialDraft(monitor, version, defaults)); setDirty(false); setCommand(null); action.reset(); cancel.reset();
     setValidation(null); setNote(null); reload();
   };
   const eligible = items.filter(item => !item.archived && item.projectIds.includes(projectId) && item.metadata.doi !== null);
@@ -171,27 +175,27 @@ export default function MonitorEditor({client, projectId, items, writable, activ
       <dt>状态</dt><dd>{monitor.status === 'active' ? '已启用' : '已暂停'}</dd>
       <dt>下次检查</dt><dd>{monitor.nextCheckAt}</dd>
     </dl>
-      <details className="text-muted" data-testid="literature-monitor-diagnostics"><summary className="cursor-pointer">监控诊断</summary>
+      <ToolPopover label="查看诊断信息" triggerTestId="literature-monitor-diagnostics-toggle" testId="literature-monitor-diagnostics">
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1">
           <dt>查询版本</dt><dd className="tabular-nums">{monitor.queryVersion}</dd>
           <dt>控制版本</dt><dd className="tabular-nums">{monitor.revision}</dd>
           {running === undefined ? null : <><dt>当前检查 ID</dt><dd className="break-all">{running.id}</dd></>}
         </dl>
-      </details>
+      </ToolPopover>
     </>}
     {monitor?.lastError === null || monitor === null ? null : <p role="alert" className="break-all">{monitor.lastError}</p>}
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(100px,auto)] gap-2">
       <label>监控名称<input className={fieldStyle} aria-label="监控名称" value={draft.title} maxLength={200} disabled={!editable}
         onChange={event => change({title: event.target.value})}/></label>
-      <label>检查频率<select className={fieldStyle} value={draft.cadence} disabled={!editable}
-        onChange={event => change({cadence: event.target.value as ResearchMonitor['cadence']})}>
+      <label>检查频率<ChoiceField className={fieldStyle} value={draft.cadence} disabled={!editable}
+        onChange={choiceValue => change({cadence: choiceValue as ResearchMonitor['cadence']})}>
         <option value="daily">每日</option><option value="weekly">每周</option>
-      </select></label>
+      </ChoiceField></label>
     </div>
-    <label className="block">监控类型<select className={fieldStyle} value={draft.kind} disabled={!editable}
-      onChange={event => change({kind: event.target.value as MonitorQuery['kind']})}>
+    <label className="block">监控类型<ChoiceField className={fieldStyle} value={draft.kind} disabled={!editable}
+      onChange={choiceValue => change({kind: choiceValue as MonitorQuery['kind']})}>
       <option value="search">新论文检索</option><option value="updates">文献撤稿与勘误</option>
-    </select></label>
+    </ChoiceField></label>
     {draft.kind === 'search' ? <>
       <label className="block">检索式<input className={fieldStyle} value={draft.search} maxLength={1000} disabled={!editable}
         onChange={event => change({search: event.target.value})}/></label>
@@ -210,22 +214,22 @@ export default function MonitorEditor({client, projectId, items, writable, activ
         <label>截止年份<input className={fieldStyle} type="number" min={1000} max={9999} value={draft.yearTo} disabled={!editable} onChange={event => change({yearTo: event.target.value})}/></label>
         <label className="min-w-0">起始日期<input className={fieldStyle} type="date" value={draft.dateFrom} disabled={!editable} onChange={event => change({dateFrom: event.target.value})}/></label>
         <label className="min-w-0">截止日期<input className={fieldStyle} type="date" value={draft.dateTo} disabled={!editable} onChange={event => change({dateTo: event.target.value})}/></label>
-        <label className="col-span-2">结果排序<select className={fieldStyle} aria-label="结果排序" value={draft.rerank} disabled={!editable} onChange={event => change({rerank: event.target.value})}>
+        <label className="col-span-2">结果排序<ChoiceField className={fieldStyle} aria-label="结果排序" value={draft.rerank} disabled={!editable} onChange={choiceValue => change({rerank: choiceValue})}>
           <option value="">默认融合排序</option><option value="none">融合排序</option><option value="lexical">词项相关性与多样性</option>
-        </select></label>
+        </ChoiceField></label>
         <p className="col-span-2 text-muted">日期与年份同时填写时取交集。arXiv 按提交日期筛选；其他来源按各自的发表日期筛选。</p>
       </div></details>
       {monitor === null ? <p className="text-muted">首次成功检索建立基线；后续发现新论文时提醒。</p> : null}
     </> : <>
-      <label className="block">目标文献<select className={fieldStyle} value={draft.target === null ? '' : `${draft.target.itemId}:${draft.target.itemRevision}`} disabled={!editable}
-        onChange={event => {
-          const item = eligible.find(value => `${value.id}:${value.revision}` === event.target.value);
+      <label className="block">目标文献<ChoiceField className={fieldStyle} value={draft.target === null ? '' : `${draft.target.itemId}:${draft.target.itemRevision}`} disabled={!editable}
+        onChange={choiceValue => {
+          const item = eligible.find(value => `${value.id}:${value.revision}` === choiceValue);
           change({target: item === undefined ? null : {kind: 'updates', itemId: item.id, itemRevision: item.revision, doi: item.metadata.doi!}});
         }}><option value="">选择项目内 DOI 文献</option>
         {draft.target !== null && !eligible.some(item => item.id === draft.target!.itemId && item.revision === draft.target!.itemRevision) ?
           <option value={`${draft.target.itemId}:${draft.target.itemRevision}`}>已绑定目标 / {draft.target.doi}</option> : null}
         {eligible.map(item => <option key={item.id} value={`${item.id}:${item.revision}`}>{item.metadata.title} / {item.metadata.doi}</option>)}
-      </select></label>
+      </ChoiceField></label>
       {draft.target === null ? null : <details className="text-muted" data-testid="literature-monitor-target-details">
         <summary className="cursor-pointer">目标文献版本</summary>
         <p className="break-all py-1">{draft.target.doi} / 文献版本 {draft.target.itemRevision}</p>
@@ -234,21 +238,21 @@ export default function MonitorEditor({client, projectId, items, writable, activ
       {targetChanged ? <p role="alert">目标文献已变化；重新选择后保存新的查询版本。</p> : null}
     </>}
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={monitorButton} disabled={!editable || !targetCurrent || (monitor !== null && !dirty)} onClick={save}>
-        {action.pending && command?.kind === 'save' ? '保存监控中' : '保存查询版本'}</button>
+      {writable ? <button type="button" className={monitorButton} disabled={!editable || !targetCurrent || (monitor !== null && !dirty)} onClick={save}>
+        {action.pending && command?.kind === 'save' ? '保存监控中' : '保存查询版本'}</button> : null}
       {!busy && (dirty || command !== null) ? <button type="button" className={monitorButton}
         onClick={() => editor.request(discard, '尚未保存的监控查询和原请求将被放弃。')}>放弃监控修改</button> : null}
-      {!busy && command !== null ? <button type="button" className={monitorButton} disabled={!writable} onClick={() => void submit(command)}>重试原监控请求</button> : null}
+      {!busy && command !== null ? (writable ? <button type="button" className={monitorButton} disabled={!writable} onClick={() => void submit(command)}>重试原监控请求</button> : null) : null}
       {monitor === null ? null : <>
-        <button type="button" className={monitorButton} disabled={!writable || locked} onClick={() => void submit({kind: 'control', input: {
+        {writable ? <button type="button" className={monitorButton} disabled={!writable || locked} onClick={() => void submit({kind: 'control', input: {
           projectId, monitorId: monitor.id, expectedRevision: monitor.revision, requestId: crypto.randomUUID(),
           action: monitor.status === 'active' ? 'pause' : 'resume'
-        }})}>{monitor.status === 'active' ? '暂停监控' : '恢复监控'}</button>
-        <button type="button" className={monitorButton} disabled={!writable || locked || running !== undefined || !targetCurrent}
+        }})}>{monitor.status === 'active' ? '暂停监控' : '恢复监控'}</button> : null}
+        {writable ? <button type="button" className={monitorButton} disabled={!writable || locked || running !== undefined || !targetCurrent}
           onClick={() => void submit({kind: 'check', input: {projectId, monitorId: monitor.id,
-            expectedRevision: monitor.revision, requestId: crypto.randomUUID()}})}>立即检查</button>
+            expectedRevision: monitor.revision, requestId: crypto.randomUUID()}})}>立即检查</button> : null}
         <button type="button" className={monitorButton} onClick={reload}>刷新检查与提醒</button>
-        {running === undefined ? null : <button type="button" className={monitorButton} disabled={!writable || cancel.pending}
+        {running === undefined || !writable ? null : <button type="button" className={monitorButton} disabled={cancel.pending}
           onClick={() => void stop()}>取消当前检查</button>}
       </>}
     </div>

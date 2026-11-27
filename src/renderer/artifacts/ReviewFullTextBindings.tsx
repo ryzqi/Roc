@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import { useEffect, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -61,7 +62,10 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
         <p className="tabular-nums">需获取报告 {phase.freeze.authority.counts.reportsToSeek} = 未获取 {phase.freeze.authority.counts.not_retrieved}
           {' + '}全文纳入 {phase.freeze.authority.counts.included}{' + '}全文排除 {phase.freeze.authority.counts.excluded}</p>
         <p className="break-words">{phase.freeze.request.reviewNote}</p>
-        <p className="text-muted break-all">审核人 {phase.freeze.actor.id} {phase.freeze.frozenAt}</p>
+        <p className="text-muted">冻结时间 {phase.freeze.frozenAt}</p>
+        <TechnicalDetails label="来源校验信息" testId="artifact-review-fulltext-freeze-details-toggle">
+          <p className="break-all">审核来源标识 {phase.freeze.actor.id}</p>
+        </TechnicalDetails>
         {phase.sourcesCurrent ? null : <p className="text-[var(--st-warn)]">冻结后的来源引用已变化，旧审查收据保留。</p>}
         <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked} data-testid="artifact-review-extractions-inspect"
           onClick={() => {if (!guard.locked()) setExtractionsOpen(true);}}>核查证据提取</button>
@@ -106,7 +110,7 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
           writable={editable && !bindingPending && !freeze.pending}
           onPending={value => {setEligibilityPending(value); onPending(value);}} onSaved={read.reload} />}
       </div>}
-      {!editable ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2"
+      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2"
         data-testid="artifact-review-full-freeze-form" onSubmit={event => {
           event.preventDefault();
           if (busy.current || pending || !editable || !complete || draft.isLocked()) return;
@@ -120,12 +124,12 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
           });
         }}>
         <label className="flex flex-col gap-1 text-muted">全文整轮审核说明
-          <textarea required aria-label="全文整轮审核说明" maxLength={10000} rows={3} disabled={pending || draft.locked}
+          <textarea required aria-label="全文整轮审核说明" maxLength={10000} rows={3} disabled={!editable || pending || draft.locked}
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={reviewNote}
             onChange={event => {setReviewNote(event.target.value); freeze.reset();}} />
         </label>
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
-          disabled={pending || draft.locked || !complete || reviewNote.trim() === ''} data-testid="artifact-review-full-freeze">确认并冻结整轮全文审查</button>
+        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+          disabled={pending || draft.locked || !complete || reviewNote.trim() === ''} data-testid="artifact-review-full-freeze">确认并冻结整轮全文审查</button> : null) : null}
         <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-full-freeze-discard" onDiscard={() => {
           setReviewNote(''); freeze.reset(); draft.reset('');
         }} />

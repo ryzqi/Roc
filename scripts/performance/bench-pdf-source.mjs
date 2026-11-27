@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption} from '../../tests/renderer/fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -40,7 +41,7 @@ try {
   });
   await navigate('literature');
   await page.getByTestId('literature-hub').waitFor();
-  const picker = page.getByRole('combobox', {name: '选择当前文献', exact: true});
+  const picker = choiceByLabel(page, '选择当前文献', {exact: true});
   await page.evaluate(() => {
     const native = window.fetch.bind(window);
     window.fetch = async (...args) => {
@@ -94,11 +95,13 @@ try {
     };
     await closeSidebarDrawer();
     await picker.waitFor({state: 'visible'});
-    await page.waitForFunction(id => [...document.querySelector('[aria-label="选择当前文献"]').options].some(option => option.value === id),
-      imported.data.libraryItemId);
+    await picker.click();
+    await page.getByRole('listbox', {name:'选择当前文献',exact:true})
+      .locator(`[role="option"][data-value="${imported.data.libraryItemId}"]`).waitFor();
+    await page.keyboard.press('Escape');
     const rows = [];
     for (let sample = 0; sample < options.samples; sample++) {
-      await picker.selectOption('');
+      await chooseOption(picker, '');
       await page.getByTestId('reader-pdf').waitFor({state: 'detached'});
       await app.evaluate(() => {globalThis.gc?.();});
       await page.evaluate(() => {window.gc?.(); window.__sourceBytes = 0; window.__sourceFullBuffer = 0; window.__sourceRequests = [];});
@@ -111,7 +114,7 @@ try {
         }, 20);
       });
       const started = performance.now();
-      await picker.selectOption(imported.data.libraryItemId);
+      await chooseOption(picker, imported.data.libraryItemId);
       await page.getByTestId('paper-reader').waitFor();
       await closeSidebarDrawer();
       await page.getByTestId('reader-compare-pdf').click();
@@ -132,7 +135,7 @@ try {
         processWorkingSetSumBytes: processes.processes.reduce((sum, row) => sum + row.workingSetBytes, 0),
         ranges: browser.requests.filter(row => row.range !== null).length, requests: browser.requests});
       console.log(JSON.stringify({size, sample: sample + 1, firstRasterMs, sourceBytes: browser.sourceBytes, ranges: rows.at(-1).ranges}));
-      await picker.selectOption('');
+      await chooseOption(picker, '');
       await page.getByTestId('reader-pdf').waitFor({state: 'detached'});
     }
     report.scenarios.push({id: `${size / 1024 / 1024}-mib-open-close`, samples: rows, summary: summarizeRows(rows)});

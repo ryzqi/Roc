@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import type {z} from 'zod';
 import type {translationSettingsSchema} from '../../shared/schemas/research-reading';
@@ -95,10 +96,10 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
   const error=resource.error??saveAction.error??translateAction.error;
   const {target,provider,region,baseUrl,model,apiKey}=draft;
   return <section className="max-h-[55%] min-h-0 overflow-auto border-b-[0.5px] border-line" data-testid="reader-translation" aria-label="阅读翻译">
-    <div className="reading-toolbar"><strong>{label}</strong><select aria-label="翻译目标语言" value={target} disabled={!ready||busy} onChange={event=>updateDraft({target:event.target.value})}>
-      <option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="de">Deutsch</option><option value="fr">Français</option></select>
-      <ActionButton variant="unstyled" aria-label="开始翻译" disabled={!ready||busy||dirty()} loading={operation==='translating'}
-        loadingLabel={stopping?'等待当前段返回':'正在翻译'} onClick={()=>void translate()}>开始翻译</ActionButton>
+    <div className="reading-toolbar"><strong>{label}</strong><ChoiceField aria-label="翻译目标语言" value={target} disabled={!ready||busy} onChange={choiceValue =>updateDraft({target:choiceValue})}>
+      <option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="de">Deutsch</option><option value="fr">Français</option></ChoiceField>
+      {writable ? <ActionButton variant="unstyled" aria-label="开始翻译" disabled={!ready||busy||dirty()} loading={operation==='translating'}
+        loadingLabel={stopping?'等待当前段返回':'正在翻译'} onClick={()=>void translate()}>开始翻译</ActionButton> : null}
       <ActionButton variant="unstyled" aria-expanded={settings} disabled={!ready||busy} onClick={()=>{
         if(settings)request(()=>{settingsRef.current=false;setSettings(false);});
         else {settingsRef.current=true;setSettings(true);}
@@ -109,7 +110,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       }}>停止后续翻译</ActionButton>:null}
       <ActionButton variant="unstyled" disabled={operation==='saving'} onClick={()=>request(onClose)}>关闭</ActionButton>
     </div>
-    {settings?<fieldset disabled={busy} className="reading-toolbar"><select aria-label="翻译渠道" value={provider} onChange={event=>changeProvider(event.target.value as Provider)}>{Object.entries(providers).map(([id,value])=><option key={id} value={id}>{value.label}</option>)}</select>
+    {settings?<fieldset disabled={busy} className="reading-toolbar"><ChoiceField aria-label="翻译渠道" value={provider} onChange={choiceValue =>changeProvider(choiceValue as Provider)}>{Object.entries(providers).map(([id,value])=><option key={id} value={id}>{value.label}</option>)}</ChoiceField>
       {!['google','tencent'].includes(provider)?<><input aria-label="翻译 API 地址" value={baseUrl} onChange={event=>updateDraft({baseUrl:event.target.value})}/>{provider==='openai'?<input aria-label="翻译模型" placeholder="模型名称" value={model} onChange={event=>updateDraft({model:event.target.value})}/>:null}{provider==='azure'?<input aria-label="Azure 区域" placeholder="例如 eastasia" value={region} onChange={event=>updateDraft({region:event.target.value})}/>:null}
       <input aria-label="翻译 API Key" type="password" autoComplete="off" placeholder={configured?'已保存；留空保留':'API Key'} value={apiKey} onChange={event=>updateDraft({apiKey:event.target.value})}/></>:null}
       <ActionButton variant="unstyled" aria-label="保存翻译设置" loading={operation==='saving'} loadingLabel="正在保存翻译设置"
@@ -126,8 +127,8 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       dirty()?'请先保存翻译设置':output.length?`已翻译 ${output.length} / ${segments.length} 段`:
       `${providers[baseline.current?.provider??provider].label}，${segments.length} 段`}</ActionStatus>
     {output.map((part,index)=><div key={index} className="grid grid-cols-2 gap-3 border-b-[0.5px] border-line p-3"><div><b>{part.label}，原文</b><p className="mt-1 whitespace-pre-wrap">{part.source}</p></div><div><b>译文</b><p className="mt-1 whitespace-pre-wrap">{part.text}</p></div></div>)}
-    {output.length?<div className="reading-toolbar"><ActionButton variant="unstyled" disabled={!writable}
-      onClick={()=>onNote(output.map(part=>`## ${part.label}\n\n${part.text}`).join('\n\n'))}>译文存为笔记</ActionButton></div>:null}
+    {output.length?<div className="reading-toolbar">{writable ? <ActionButton variant="unstyled" disabled={!writable}
+      onClick={()=>onNote(output.map(part=>`## ${part.label}\n\n${part.text}`).join('\n\n'))}>译文存为笔记</ActionButton> : null}</div>:null}
     <ConfirmDialog open={confirmation!==null} title="放弃翻译设置草稿？" message={confirmation?.message??''}
       confirmLabel="放弃草稿" confirmDisabled={operation==='saving'} testId="translation-discard-dialog"
       onCancel={()=>setConfirmation(null)} onConfirm={()=>{

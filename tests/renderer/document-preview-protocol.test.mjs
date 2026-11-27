@@ -5,6 +5,7 @@ import {mkdtemp, readFile, realpath, rm, symlink, writeFile, mkdir} from 'node:f
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
+import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import electronPath from 'electron';
 import {_electron} from '@playwright/test';
@@ -32,15 +33,15 @@ before(async () => {
     export {documentSourceRequest} from ${JSON.stringify(join(process.cwd(), 'src/main/plugins/research/document-source-request.ts'))};
     export {ResearchDocumentService} from ${JSON.stringify(join(process.cwd(), 'src/main/plugins/research/document-service.ts'))};
   `);
-  await build({entryPoints: [join(directory, 'protocol-entry.ts')], outfile: join(directory, 'protocol.cjs'),
-    bundle: true, platform: 'node', format: 'cjs', external: ['electron'], logLevel: 'silent'});
+  await build({entryPoints: [join(directory, 'protocol-entry.ts')], outfile: join(directory, 'protocol.mjs'),
+    bundle: true, platform: 'node', format: 'esm', packages: 'external', logLevel: 'silent'});
   await writeFile(join(directory, 'index.html'), '<html><body>Document protocol runtime check</body></html>');
-  await writeFile(join(directory, 'main.cjs'), `
-    const {app,BrowserWindow,protocol}=require('electron');
+  await writeFile(join(directory, 'main.mjs'), `
+    import {app,BrowserWindow,protocol} from 'electron';
+    import * as api from ${JSON.stringify(pathToFileURL(join(directory, 'protocol.mjs')).href)};
     app.setPath('userData',${JSON.stringify(join(directory, 'user-data'))});
     global.requests=[];global.refuse=false;
     global.original=Buffer.from(${JSON.stringify(sourceBytes.toString('base64'))},'base64');
-    const api=require(${JSON.stringify(join(directory, 'protocol.cjs'))});
     global.protocolRequests=[];global.nativeSourceAborts=0;
     const handle=protocol.handle.bind(protocol);
     protocol.handle=(scheme,callback)=>handle(scheme,request=>{
@@ -75,7 +76,7 @@ before(async () => {
       await new BrowserWindow({show:false,width:800,height:600}).loadFile(${JSON.stringify(join(directory, 'index.html'))});
     });
   `);
-  app = await _electron.launch({executablePath: electronPath, args: [join(directory, 'main.cjs')]});
+  app = await _electron.launch({executablePath: electronPath, args: [join(directory, 'main.mjs')]});
   page = await app.firstWindow();
 });
 after(async () => {

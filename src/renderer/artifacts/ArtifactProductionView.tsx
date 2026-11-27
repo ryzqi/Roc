@@ -29,10 +29,10 @@ export function ArtifactProductionView({client,request,writable,initialLocation,
   const production=useAsyncResource(`production:review:${JSON.stringify(request)}`,()=>{
     if(request.expectedVersion===null) throw new Error('research_production_review_version_required');
     return client.api.research.inspectProductionReview({...request,expectedVersion:request.expectedVersion});
-  },{label:'核对生产文件'});
+  },{label:'核对生成产物'});
   const input=production.status==='ready'?production.data:null;
   return <section className="flex flex-col gap-3 border-t-[0.5px] border-line pt-3" aria-label="生产工件" data-testid="artifact-production">
-    {production.status==='loading'?<p role="status">正在核对保存的生产文件…</p>:null}
+    {production.status==='loading'?<p role="status">正在核对保存的生成产物…</p>:null}
     {production.error===null?null:<div className="flex flex-col items-start gap-2">
       <p role="alert" className="break-words text-[var(--st-warn)]">{production.error}</p>
       <button type="button" className={formSecondaryButtonClass} onClick={production.reload}>重试文件核对</button>

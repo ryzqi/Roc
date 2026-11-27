@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
@@ -412,8 +413,7 @@ test('reader document hydration retains the open trajectory, selected stage and 
 test('reader retry is readonly-safe and cannot apply another document receipt or a late prior-scope result', async () => {
   await mountResource({readonly:true});
   await page.getByTestId('pipeline-stage-index').click();
-  await expect(page.getByTestId('reader-pipeline-retry')).toBeDisabled();
-  await page.getByTestId('reader-pipeline-retry').evaluate(button => button.click());
+  await expect(page.getByTestId('reader-pipeline-retry')).toHaveCount(0);
   assert.equal(await count('retryAcquisition'), 0);
   await page.evaluate(() => {resourceDocument={...resourceDocument,id:'different-document'};renderResource();});
   await expect(page.getByTestId('reader-resource-status')).toHaveJSProperty('open', true);
@@ -461,7 +461,7 @@ test('reader retry ignores a late receipt after switching documents and returnin
 test('acquisition preferences save explicit consent and receipt shows actual version/license at desktop size', async () => {
   await mount(); await expand();
   await page.getByRole('button', {name:'获取偏好', exact:true}).click();
-  await page.getByLabel('PDF 版本偏好').selectOption('published');
+  await chooseOption(page.getByLabel('PDF 版本偏好'), 'published');
   await page.getByLabel('Unpaywall 联系邮箱（可选）').fill('contact@example.org');
   await page.getByRole('button', {name:'保存获取偏好', exact:true}).click();
   await expect(page.getByText('获取偏好已保存。')).toBeVisible();
@@ -643,10 +643,10 @@ test('unmount ignores a late mutation result and unsubscribes from project chang
   assert.equal(await count('documentsChanged'), changed);
 });
 
-test('readonly project permits document navigation and disables all mutations, including after a held picker', async () => {
+test('readonly project permits document navigation and hides mutation actions, including after a held picker', async () => {
   await mount({readonly:true}); await expand();
   for (const name of ['重试处理：Paper a','取消处理：Paper a','手动补充 PDF：Paper a']) {
-    await expect(page.getByRole('button',{name,exact:true})).toBeDisabled();
+    await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
   }
   await page.getByRole('button',{name:'打开 PDF：Paper a',exact:true}).click();
   assert.equal(await count('openPdf'),1);

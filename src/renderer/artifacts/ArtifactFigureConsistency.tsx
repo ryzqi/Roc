@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import type {RocClient} from '../shared/roc-client';
@@ -43,10 +44,12 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
         {Object.entries({场景数值位置: result.report.counts.numericLocations, 数值一致: result.report.counts.consistent,
           数值不一致: result.report.counts.inconsistent, 主张已变化: result.report.counts.changed, 未映射: result.report.counts.unmapped})
           .map(([label, value]) => <div className="contents" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-        <dt>图稿清单 SHA-256</dt><dd className="break-all font-mono text-[length:var(--font-meta-size)]">{result.report.figure.manifestHash}</dd>
-        <dt>场景 SHA-256</dt><dd className="break-all font-mono text-[length:var(--font-meta-size)]">{result.report.trace.file.sha256}</dd>
-        <dt>报告 SHA-256</dt><dd className="break-all font-mono text-[length:var(--font-meta-size)]" data-testid="artifact-figure-consistency-hash">{result.reportHash}</dd>
       </dl>
+      <TechnicalDetails label="版本详情" testId="artifact-figure-consistency-hash-trigger"><dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+        <dt>图稿清单 SHA-256</dt><dd className="break-all font-mono">{result.report.figure.manifestHash}</dd>
+        <dt>场景 SHA-256</dt><dd className="break-all font-mono">{result.report.trace.file.sha256}</dd>
+        <dt>报告 SHA-256</dt><dd className="break-all font-mono" data-testid="artifact-figure-consistency-hash">{result.reportHash}</dd>
+      </dl></TechnicalDetails>
       <p className="text-muted">场景数据一致不代表科学批准，也不验证最终像素位置。</p>
       <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-figure-consistency-locations">
         {result.report.locations.map(({binding, calculation, current}) => <li className="break-words"
@@ -57,8 +60,8 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
         </li>)}
       </ul>
       {result.report.review === null ? <p className="text-muted">尚无保存的图稿数据审核。</p> : <FigureConsistencyReceipt receipt={result.report.review}/>}
-      <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
-        data-testid="artifact-figure-consistency-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起图稿映射编辑' : '编辑图稿数据映射'}</button>
+      {writable || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
+        data-testid="artifact-figure-consistency-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起图稿映射编辑' : '编辑图稿数据映射'}</button> : null}
       <FigureConsistencyEditor key={result.reportHash} client={client} snapshot={snapshot} report={result.report} editing={editing}
         writable={writable && matchesArtifact && result.status === 'current'} externalLocked={externalLocked}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}} onSaved={onSaved}/>

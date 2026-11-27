@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import { useRef, useState, type ReactNode } from 'react';
 import { Download, FileText, Play, Square } from 'lucide-react';
 import type { WorkspaceLatexCompileResult } from '../../shared/schemas/research-production';
@@ -73,16 +74,16 @@ export function WorkspaceCompilePanel({ client, projectId, writable, files, befo
   return <>{projectId === null ? null : <section className="authoring-compile" aria-label="文稿编译" data-testid="writing-compile-panel">
     <div className="authoring-compile-toolbar">
       <label className="authoring-entry"><span>主文件</span>
-        <select aria-label="编译主文件" value={entryPath} disabled={busy || candidates.length === 0}
-          onChange={event => setSelectedEntry(event.target.value)}>
+        <ChoiceField aria-label="编译主文件" value={entryPath} disabled={busy || candidates.length === 0}
+          onChange={choiceValue => setSelectedEntry(choiceValue)}>
           {candidates.length === 0 ? <option value="">没有 LaTeX 主文件</option> : candidates.map(file => <option key={file.path} value={file.path}>{file.path}</option>)}
-        </select>
+        </ChoiceField>
       </label>
-      <ActionButton variant="unstyled" className={primaryButtonClass} disabled={busy || !writable || !entryPath}
+      {writable ? <ActionButton variant="unstyled" className={primaryButtonClass} disabled={busy || !writable || !entryPath}
         loading={busy} loadingLabel={requestId === null ? '正在保存…' : '正在编译…'}
         data-testid="writing-compile" onClick={() => void run()}>
         <Play size={14} aria-hidden="true" />编译
-      </ActionButton>
+      </ActionButton> : null}
       {requestId !== null ? <ActionButton variant="unstyled" className="authoring-secondary"
         loading={cancel.pending || cancelRequested} loadingLabel="正在取消…"
         disabled={cancel.pending || cancelRequested}

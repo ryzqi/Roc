@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
-import {ChevronLeft, ChevronRight, Loader2, ScanLine, ZoomIn, ZoomOut} from 'lucide-react';
+import {ChevronLeft, ChevronRight, ScanLine, ZoomIn, ZoomOut} from 'lucide-react';
+import {StatusBadge} from '../shared/StatusBadge';
 import {getDocument, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type RenderTask} from 'pdfjs-dist';
 import PdfWorkerPort from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
 import type {ResearchDocument, ResearchDocumentParse} from '../../shared/types';
@@ -390,7 +391,7 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
             </li>)}</ul>}
         </div>}
         <div ref={areaRef} className="relative w-full">
-          {failure !== null || currentPaint !== null ? null : <p role="status" className="flex items-center gap-1 text-muted"><Loader2 size={14} className="animate-spin"/>读取原文…</p>}
+          {failure !== null || currentPaint !== null ? null : <div role="status"><StatusBadge tone="neutral" label="读取原文…"/></div>}
           <div className="relative w-fit" style={{visibility: failure === null && currentPaint !== null ? 'visible' : 'hidden'}} data-testid="reader-pdf-page"
               onClick={event => {
                 if (skipClick.current) {skipClick.current = false; return;}

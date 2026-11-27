@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {ResearchReviewLink} from '../../shared/schemas/research-review-links';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
 import type {ResearchReviewCorpusInspection} from '../../shared/schemas/research-review-corpus';
@@ -88,7 +89,7 @@ function ProtocolBody({protocol}: {protocol: ResearchReviewProtocolInspection}):
     <h3 className="font-medium whitespace-pre-wrap break-words">{body.question}</h3>
     <p className="text-muted">版本 {protocol.version.version} {protocol.isLatest ? '当前版本' : '历史版本'}
       {' '}{protocol.freeze === null ? '草稿' : '已冻结'}</p>
-    <p className="break-all text-muted text-[length:var(--font-meta-size)]">版本 SHA-256 {protocol.versionHash}</p>
+    <TechnicalDetails label="来源校验信息"><p className="break-all text-muted text-[length:var(--font-meta-size)]">版本 SHA-256 {protocol.versionHash}</p></TechnicalDetails>
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       <dt className="text-muted">发表年份</dt><dd>{body.publicationYears.from ?? '不限'} 至 {body.publicationYears.to ?? '不限'}</dd>
       <dt className="text-muted">标题摘要审核</dt><dd>{body.screening.titleAbstractReviewers} 人</dd>
@@ -166,9 +167,14 @@ function QueryBody({client, search, protocol}: {
       <dt className="text-muted">分页上限</dt><dd>每页 {parameters.limit} 条，最多 {parameters.maxPages} 页</dd>
       <dt className="text-muted">发表年份</dt><dd>{parameters.yearFrom ?? '不限'} 至 {parameters.yearTo ?? '不限'}</dd>
       <dt className="text-muted">协议版本</dt><dd>{protocol.version.version} {protocol.isLatest ? '当前版本' : '历史版本'}</dd>
-      <dt className="text-muted">调用来源</dt><dd className="break-all">{snapshot.actor.kind === 'agent' ? '助手' : '人工'} {snapshot.actor.id}</dd>
-      <dt className="text-muted">查询 ID</dt><dd className="break-all">{snapshot.id}</dd>
+      <dt className="text-muted">调用来源</dt><dd>{snapshot.actor.kind === 'agent' ? '助手' : '人工'}</dd>
     </dl>
+    <TechnicalDetails label="来源校验信息" testId="artifact-review-query-details-toggle">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        <dt>调用来源标识</dt><dd className="break-all">{snapshot.actor.id}</dd>
+        <dt>查询 ID</dt><dd className="break-all">{snapshot.id}</dd>
+      </dl>
+    </TechnicalDetails>
     {search.receipt?.errorCode == null ? null :
       <p role="alert" className="break-words text-[var(--st-warn)]">{search.receipt.errorCode}</p>}
     <details data-reading-key="review-query-receipt"><summary className="cursor-pointer text-muted">准确请求、来源与终态回执</summary>

@@ -59,8 +59,8 @@ export function ReviewInspector({client, request, writable, drafts, readingLocat
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={pending || locked || protocols.status === 'loading' || protocol.status === 'loading'}
           data-testid="artifact-review-refresh" onClick={() => {if (!guard.locked()) {protocols.reload(); protocol.reload();}}}>刷新综述</button>
-        <button type="button" className={button} disabled={!writable || pending || locked} data-testid="artifact-review-new"
-          onClick={() => select({kind: 'new'})}>新建协议</button>
+        {writable ? <button type="button" className={button} disabled={!writable || pending || locked} data-testid="artifact-review-new"
+          onClick={() => select({kind: 'new'})}>新建协议</button> : null}
       </div>
       {!writable ? <p role="note">项目已归档，综述仅可阅读。</p> : null}
       {pending ? <p role="status">正在保存人工操作…</p> : null}

@@ -1,5 +1,6 @@
+import {ActionButton} from '../../shared/form-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, GitBranch, Loader2, Plus, X } from 'lucide-react';
+import { Check, GitBranch, Plus, X } from 'lucide-react';
 import type { GitBranchListResult } from '../../../shared/types';
 import type { RocClient } from '../../shared/roc-client';
 import { filterGitBranches } from '../../workspace/git-store';
@@ -142,12 +143,6 @@ function BranchControls({
         className="h-[var(--control-height-compact)] w-full rounded-control border-[0.5px] border-line bg-surface px-2 text-ink placeholder:text-subtle"
       />
 
-      {readOnly ? (
-        <p role="note" className="text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="git-branch-readonly-note">
-          项目已归档，仅可阅读：不能创建或切换分支。
-        </p>
-      ) : null}
-
       {action.error === null ? null : (
         <ErrorBar error={{ level: 'page', message: action.error }} onDismiss={action.reset} />
       )}
@@ -160,29 +155,30 @@ function BranchControls({
         ) : (
           visibleBranches.map((branch) => (
             <li key={branch.name}>
-              <button
+              {readOnly ? <div className="flex min-h-[var(--control-height-compact)] items-center gap-2 px-2">
+                <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{branch.name}</span>
+                {branch.current ? <span className="text-subtle text-[length:var(--font-micro-size)]">当前</span> : null}
+              </div> : <ActionButton variant="unstyled" loading={locked}
                 type="button"
                 disabled={locked || readOnly || branch.current}
                 onClick={() => void run({ kind: 'checkout', name: branch.name })}
                 data-testid={`git-branch-option-${branch.name}`}
                 className="flex h-[var(--control-height-compact)] w-full items-center gap-2 rounded-control px-2 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-60"
               >
-                {locked ? (
-                  <Loader2 size={12} aria-hidden="true" className="animate-spin text-muted" />
-                ) : branch.current ? (
+                {branch.current ? (
                   <Check size={12} aria-hidden="true" className="text-[var(--st-ok)]" />
                 ) : (
                   <span className="w-3 shrink-0" aria-hidden="true" />
                 )}
                 <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{branch.name}</span>
                 {branch.current ? <span className="text-subtle text-[length:var(--font-micro-size)]">当前</span> : null}
-              </button>
+              </ActionButton>}
             </li>
           ))
         )}
       </ul>
 
-      <div className="flex items-center gap-1.5 border-t-[0.5px] border-line-soft pt-2">
+      {writable || draft.length > 0 ? <div className="flex items-center gap-1.5 border-t-[0.5px] border-line-soft pt-2">
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -195,13 +191,14 @@ function BranchControls({
               void create();
             }
           }}
-          disabled={locked || readOnly}
+          disabled={locked}
+          readOnly={readOnly}
           placeholder="新分支名称"
           aria-label="新分支名称"
           data-testid="git-branch-create-input"
           className="h-[var(--control-height-compact)] min-w-0 flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 font-mono text-ink placeholder:text-subtle"
         />
-        <label className="flex shrink-0 items-center gap-1 text-muted text-[length:var(--font-micro-size)]">
+        {writable ? <><label className="flex shrink-0 items-center gap-1 text-muted text-[length:var(--font-micro-size)]">
           <input
             type="checkbox"
             checked={checkoutAfterCreate}
@@ -220,8 +217,8 @@ function BranchControls({
         >
           <Plus size={11} aria-hidden="true" />
           创建
-        </button>
-      </div>
+        </button></> : null}
+      </div> : null}
     </section>
   );
 }

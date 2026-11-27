@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {ScientificSource} from '../../shared/schemas/research-scientific-facts';
 import type {WikiPaperKnowledgeSource} from '../../shared/schemas/research-wiki-pages';
@@ -66,10 +67,10 @@ export function ScientificDocumentSource({client, projectId, reference, source, 
       {read.error ? <ErrorBar error={{level: 'blocked', message: read.error, retry: read.reload}}/> : null}
       {loaded === null ? null : <>
         {locator.locations.length > 1 ? <label className="flex flex-wrap items-center gap-2 text-xs">来源位置
-          <select className={formInputClass} aria-label="科研来源位置" value={locationIndex}
-            onChange={event => {setLocationIndex(Number(event.target.value)); setSelection(null);}}>
+          <ChoiceField className={formInputClass} aria-label="科研来源位置" value={locationIndex}
+            onChange={choiceValue => {setLocationIndex(Number(choiceValue)); setSelection(null);}}>
             {locator.locations.map((location, index) => <option key={index} value={index}>第 {location.page} 页，位置 {index + 1}</option>)}
-          </select>
+          </ChoiceField>
         </label> : null}
         {focus === null || focus.bbox === null ? <p className="text-xs text-muted">未记录精确区域，仅定位原始页。</p> : null}
         {loaded.document.mediaType !== 'application/pdf' ? <p className="text-xs text-muted">此来源没有 PDF 原文。</p> :

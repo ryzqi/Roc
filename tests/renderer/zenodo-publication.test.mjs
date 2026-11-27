@@ -1,3 +1,5 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
@@ -75,7 +77,7 @@ const button=name=>page.getByRole('button',{name,exact:true});
 async function prepare({save=true}={}){
   await button('审查新的 Zenodo 准备').click();const editor=page.getByTestId('artifact-zenodo-editor');
   await editor.getByRole('checkbox',{name:'archive / paper.zip',exact:false}).check();await editor.getByLabel('上传名 paper.zip',{exact:true}).fill('paper.zip');
-  await editor.getByLabel('Zenodo 环境',{exact:true}).selectOption('sandbox');await editor.getByLabel('出版类型',{exact:true}).selectOption('preprint');
+  await chooseOption(editor.getByLabel('Zenodo 环境',{exact:true}), 'sandbox');await chooseOption(editor.getByLabel('出版类型',{exact:true}), 'preprint');
   for(const [label,value]of[['Zenodo 标题','Synthetic UI publication'],['Zenodo 说明','Task-created isolated engineering acceptance.'],['Zenodo 发布日期','2026-11-06'],['Zenodo 许可 ID','cc-by-4.0'],['Zenodo 版本','fixture-1'],['作者 1 姓名','Synthetic Author']])await editor.getByLabel(label,{exact:true}).fill(value);
   for(const label of['已检查隐私，允许所选内容公开','已核对全部文件的公开许可','已核对作者与署名授权'])await editor.getByRole('checkbox',{name:label,exact:true}).check();
   await button('预览并核对拟上传文件').click();await page.getByTestId('artifact-zenodo-local-preview').waitFor();
@@ -99,7 +101,10 @@ test('local preparation requires explicit files, metadata and declarations, lock
   await button('重试同一准备请求').click();await page.getByTestId('artifact-zenodo-operation').waitFor();
   const attempts=calls.filter(value=>value.method==='prepareZenodo');assert.deepEqual(attempts[0].input,attempts[1].input);
   assert.equal(f.provider.calls.length,0);assert.equal(f.preparations.list({projectId:f.project.id,offset:0,limit:20}).total,1);
-  assert.match(await page.getByTestId('artifact-zenodo-receipt').innerText(),new RegExp(hash(f.bytes,'md5')));
+  const receipt=page.getByTestId('artifact-zenodo-receipt');
+  assert.doesNotMatch(await receipt.innerText(),new RegExp(hash(f.bytes,'md5')));
+  assert.match(await readTechnicalText(receipt.getByRole('list',{name:'拟上传文件',exact:true})
+    .getByRole('button',{name:'来源校验信息',exact:true})),new RegExp(hash(f.bytes,'md5')));
 });
 test('complete remote review and independent main human grant precede publishing; unknown replies query without repeat POST',async()=>{
   const f=await scene();await prepare();await start();assert.equal(f.provider.records.size,1);assert.equal(f.provider.uploads.length,1);
@@ -120,13 +125,13 @@ test('lost approval reply reuses the exact immutable grant, while local and remo
   f.source='original';const remote=[...f.provider.records.values()][0];remote.metadata.title='Changed remotely';await button('查询远端实际状态').click();await page.getByText('research_zenodo_remote_metadata_changed',{exact:true}).waitFor();await expect(button('使用该批准公开发布')).toHaveCount(0);
 });
 test('credential entry is transient, environment scoped and masked; archive retains readonly history',async()=>{
-  const f=await scene();await page.getByLabel('凭据环境',{exact:true}).selectOption('production');await page.getByText('该环境没有保存凭据',{exact:true}).waitFor();
+  const f=await scene();await chooseOption(page.getByLabel('凭据环境',{exact:true}), 'production');await page.getByText('该环境没有保存凭据',{exact:true}).waitFor();
   const input=page.getByLabel('Zenodo 访问令牌',{exact:true});await input.fill('task-created-private-input');await expect(button('关闭工件')).toBeDisabled();
   assert.equal(await input.getAttribute('type'),'password');await button('加密保存凭据').click();await expect(input).toHaveValue('');await page.getByText('凭据已加密保存',{exact:true}).waitFor();
   assert.equal(f.secretValues.get('zenodo-production'),'task-created-private-input');assert.equal(await page.locator('body').innerText().then(text=>text.includes('task-created-private-input')),false);
   assert.equal(await page.evaluate(()=>Object.keys(localStorage).length),0);await button('清除该环境凭据').click();await page.getByText('该环境没有保存凭据',{exact:true}).waitFor();
   await prepare();await start();f.repository.updateProject({id:f.project.id,status:'archived'});await page.evaluate(()=>setWritable(false));
-  await button('读取 Zenodo 历史').click();await page.getByRole('region',{name:'远端操作历史',exact:true}).waitFor();await expect(button('保存独立公开批准')).toBeDisabled();assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,0);
+  await button('读取 Zenodo 历史').click();await page.getByRole('region',{name:'远端操作历史',exact:true}).waitFor();await expect(button('保存独立公开批准')).toHaveCount(0);assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,0);
 });
 test('history pages retain exact preparation identity and selecting an existing preparation never creates another remote record',async()=>{
   const f=await scene();await prepare();await start();await button('读取 Zenodo 历史').click();const preparationRegion=page.getByRole('region',{name:'本地准备历史',exact:true});await preparationRegion.waitFor();

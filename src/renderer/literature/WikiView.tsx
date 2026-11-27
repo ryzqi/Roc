@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {ResearchWikiSnapshot} from '../../shared/schemas/research-wiki';
 import { useMemo, useState } from 'react';
 import { ArrowLeft, BookMarked, Bot, CalendarClock, Check, ClipboardCopy, Layers, Link2, Search, X } from 'lucide-react';
@@ -362,8 +363,12 @@ export function WikiView({
                       {card.relations.map(relation => <p key={relation.id} className="break-words text-muted text-[length:var(--font-meta-size)]">
                         {RELATION_LABELS[relation.kind]}：{DECISION_LABELS[relation.status]}
                         {relation.condition ? `；条件：${relation.condition}` : ''}
-                        {relation.reviewer ? `；审核人：${relation.reviewer.id}` : ''}
+                        {relation.reviewer ? '；已人工审核' : ''}
                       </p>)}
+                      <TechnicalDetails>
+                        <p className="break-all">证据标识 {card.id}</p>
+                        {card.relations.map(relation => relation.reviewer === null ? null : <p key={relation.id} className="break-all">审核人标识 {relation.reviewer.id}</p>)}
+                      </TechnicalDetails>
                       <p className="line-clamp-3 text-muted text-[length:var(--font-micro-size)]">{card.excerpt}</p>
                       <p className="font-mono text-subtle text-[length:var(--font-micro-size)]">
                         {card.sourceType}，{card.locator}

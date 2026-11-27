@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption} from '../../tests/renderer/fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import { _electron as electron } from '@playwright/test';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -114,7 +115,7 @@ try {
   if (await page.getByTestId('context-drawer').isVisible()) await page.getByTestId('titlebar-toggle-sidebar').click();
   await page.getByTestId('literature-hub').getByTestId('literature-refresh').click();
   await page.setViewportSize(viewport);
-  const picker = page.getByRole('combobox', { name: '选择当前文献', exact: true });
+  const picker = choiceByLabel(page, '选择当前文献', {exact: true});
   await picker.waitFor({ state: 'visible' });
   // Wait for responsive layout before dismissing its retained sidebar.
   if (await page.getByTestId('sidebar-drawer').isVisible()) {
@@ -137,7 +138,7 @@ try {
     const initial = await page.evaluate(() => window.__rocRasterAllocations);
     const started = performance.now();
     await navigate('literature');
-    await picker.selectOption(document.libraryItemId);
+    await chooseOption(picker, document.libraryItemId);
     await page.getByTestId('paper-reader').waitFor();
     // Original source mode is available before parsing; comparison requires a
     // parsed document and is only used by the frozen legacy renderer fixture.
@@ -152,7 +153,7 @@ try {
       processWorkingSetSumBytes: metrics.processes.reduce((sum, process) => sum + process.workingSetBytes, 0) });
     // Canvas views remain mounted while hidden. Closing the current selection
     // exercises the real Reader teardown instead of mistaking navigation for it.
-    await picker.selectOption('');
+    await chooseOption(picker, '');
     await page.getByTestId('reader-pdf').waitFor({ state: 'detached' });
     await navigate('overview');
     processSamples.push(await sampleElectronProcesses(app));
@@ -169,7 +170,7 @@ try {
   } else report.scenarios.push({ id: '400-page-open-close', samples: rows, summary: summarizeRows(rows) });
   if (pageTurns > 0) {
     await navigate('literature');
-    await picker.selectOption(document.libraryItemId);
+    await chooseOption(picker, document.libraryItemId);
     await page.getByTestId('paper-reader').waitFor();
     await showSourcePdf();
     await waitForPdf();
@@ -200,7 +201,7 @@ try {
       summary: summarizeRows(measurement.result), measurement});
     processSamples.push(await sampleElectronProcesses(app));
     saveReport(options.outputPath, report);
-    await picker.selectOption('');
+    await chooseOption(picker, '');
     await page.getByTestId('reader-pdf').waitFor({state: 'detached'});
   }
   const started = performance.now();
@@ -220,7 +221,7 @@ try {
   report.scenarios.push({ id: 'hidden-parser-ipc-competition', samples: busyRows, summary: summarizeRows(busyRows) });
   await reopenWindow();
   await navigate('literature');
-  await picker.selectOption(document.libraryItemId);
+  await chooseOption(picker, document.libraryItemId);
   await page.getByTestId('paper-reader').waitFor();
   if (nativeReopen) {
     // Select through the compact picker first, then expose the actual composer.

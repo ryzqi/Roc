@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {formInputClass} from '../shared/form-ui';
 
 export type ConsistencyRuleFieldsValue = {unit: string; conversion: string; scale: string; offset: string;
@@ -14,11 +15,11 @@ export function ConsistencyRuleFields({fields, onChange}: {fields: ConsistencyRu
     </label>;
   const select = (name: keyof ConsistencyRuleFieldsValue, label: string, options: Record<string, string>): React.JSX.Element =>
     <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
-      <select aria-label={label} className={`${formInputClass} border-[0.5px]`} value={fields[name]}
-        onChange={event => onChange(name, event.target.value)}>
+      <ChoiceField aria-label={label} className={`${formInputClass} border-[0.5px]`} value={fields[name]}
+        onChange={choiceValue => onChange(name, choiceValue)}>
         <option value="">请选择</option>
         {Object.entries(options).map(([value, valueLabel]) => <option key={value} value={value}>{valueLabel}</option>)}
-      </select>
+      </ChoiceField>
     </label>;
   return <>
     {text('unit', '展示单位')}

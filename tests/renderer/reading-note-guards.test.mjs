@@ -1,3 +1,4 @@
+import {chooseOption,choiceOptions} from './fixtures/choose-option.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -20,14 +21,15 @@ before(async () => {
     import {ViewActivity} from './src/renderer/shared/view-activity';
     import { readingNoteSaveSchema, readingNoteExportSchema, readingNoteDeleteSchema } from './src/shared/schemas/research-reading';
     const root = createRoot(document.getElementById('root'));
-    let session = 0, stored;
+    let session = 0, stored, related = [];
+    const notes = () => [...(stored?[stored]:[]),...related];
     const client = {api:{research:{
       listReadingNotes: () => {
         window.listCalls++;
         if (window.listMode === 'throw') throw new Error('Synthetic reread transport failure');
         if (window.listMode === 'refuse') return Promise.resolve({ok:false,error:{message:'Synthetic reread refused'}});
-        if (window.listMode === 'pending') return new Promise(resolve => {window.resolveList = () => resolve({ok:true,data:[stored]});});
-        return Promise.resolve({ok:true,data:stored?[stored]:[]});
+        if (window.listMode === 'pending') return new Promise(resolve => {window.resolveList = () => resolve({ok:true,data:notes()});});
+        return Promise.resolve({ok:true,data:notes()});
       },
       saveReadingNote: raw => {
         const {expectedRevision,...input} = readingNoteSaveSchema.parse(raw);
@@ -60,18 +62,24 @@ before(async () => {
         return Promise.resolve({ok:true,data:{path:'/tmp/synthetic-note.md'}});
       }
     }}};
-    function RetainedNotes({writable}) {
+    function RetainedNotes({writable:initialWritable}) {
       const [active,setActive]=useState(true);
+      const [writable,setWritable]=useState(initialWritable),[seed,setSeed]=useState(null);
       window.setNotesActive=value=>flushSync(()=>setActive(value));
+      window.setNotesWritable=value=>flushSync(()=>setWritable(value));
+      window.setNotesSeed=value=>flushSync(()=>setSeed(value));
       return <div style={{height:620,width:620}}><button data-testid="outside-notes" style={{position:'fixed',top:0,right:0}}>Other workspace</button><ViewActivity active={active}>
-        <div hidden={!active} style={{height:'100%'}}><ReadingNotesPanel client={client} projectId="fixture" items={[]} writable={writable}/></div>
+        <div hidden={!active} style={{height:'100%'}}><ReadingNotesPanel client={client} projectId="fixture" items={[]} writable={writable}
+          seed={seed} onSeedConsumed={()=>{window.seedConsumed++;setSeed(null);}}/></div>
       </ViewActivity></div>;
     }
-    window.mountNotes = (writable = true) => {
+    window.mountNotes = (writable = true, withLinks = false) => {
       window.listMode = window.saveMode = window.exportMode = window.deleteMode = 'ready';
-      window.listCalls = window.saveCalls = window.exportCalls = window.deleteCalls = 0;
+      window.listCalls = window.saveCalls = window.exportCalls = window.deleteCalls = window.seedConsumed = 0;
       stored = {id:'note',projectId:'fixture',itemId:null,title:'Stored note',markdown:'Stored body',
         archived:false,revision:1,links:[],createdAt:'2026-11-10',updatedAt:'2026-11-10'};
+      related = withLinks ? [{...stored,id:'linked',title:'Linked note',markdown:'Linked body'}] : [];
+      if (withLinks) stored.markdown = '[[Missing note]]\\n\\n[[Linked note]]';
       flushSync(() => root.render(<LazyMotion features={domAnimation}><MotionConfig reducedMotion="user">
         <RetainedNotes key={++session} writable={writable}/>
       </MotionConfig></LazyMotion>));
@@ -93,7 +101,7 @@ after(async () => {
 async function openStoredNote() {
   pageErrors.length = 0;
   await page.evaluate(() => window.mountNotes());
-  await page.getByLabel('选择笔记', { exact: true }).selectOption('note');
+  await chooseOption(page.getByLabel('选择笔记', { exact: true }), 'note');
   await expect(page.getByLabel('笔记标题', { exact: true })).toHaveValue('Stored note');
   await page.getByTestId('notes-options').click();
 }
@@ -153,7 +161,7 @@ test('note deletion requires confirmation, blocks duplicate requests and removes
   await page.evaluate(()=>window.resolveDelete());
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('笔记标题',{exact:true})).toHaveCount(0);
-  await expect(page.getByLabel('选择笔记',{exact:true}).locator('option[value="note"]')).toHaveCount(0);
+  await expect.poll(async()=> (await choiceOptions(page.getByLabel('选择笔记',{exact:true}))).some(option=>option.value==='note')).toBe(false);
   await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('笔记已删除');
   assert.equal(await page.evaluate(()=>window.saveCalls),0);
   assert.deepEqual(pageErrors,[]);
@@ -179,11 +187,90 @@ test('failed note deletion preserves unsaved drafts and never resumes stale auto
   assert.deepEqual(pageErrors,[]);
 });
 
-test('deletion stays disabled for read-only projects', async () => {
+test('read-only notes hide writes and retain source reading and export', async () => {
+  pageErrors.length = 0;
   await page.evaluate(()=>window.mountNotes(false));
-  await page.getByLabel('选择笔记',{exact:true}).selectOption('note');
+  await chooseOption(page.getByLabel('选择笔记',{exact:true}), 'note');
   await page.getByTestId('notes-options').click();
-  await expect(page.getByTestId('notes-delete')).toBeDisabled();
+  await expect(page.getByTestId('notes-delete')).toHaveCount(0);
+  await expect(page.getByTestId('notes-save')).toHaveCount(0);
+  await expect(page.getByTestId('notes-create')).toHaveCount(0);
+  for (const name of ['粗体','斜体','/ 插入','公式','撤销','重做','归档笔记']) {
+    await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
+  }
+  await expect(page.getByLabel('插入笔记链接',{exact:true})).toHaveCount(0);
+  await expect(page.getByTestId('notes-editor')).toHaveAttribute('contenteditable','false');
+  await expect(page.getByRole('button',{name:'导出 .md',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Markdown 源码',exact:true}).click();
+  await expect(page.getByLabel('Markdown 源码',{exact:true})).toHaveValue('Stored body');
+  await expect(page.getByLabel('Markdown 源码',{exact:true})).toHaveAttribute('readonly','');
+  assert.deepEqual(pageErrors,[]);
+});
+
+test('revoking note write access retains the draft until a confirmed successful reread', async () => {
+  await openStoredNote();
+  await page.getByRole('button',{name:'Markdown 源码',exact:true}).click();
+  const source=page.getByLabel('Markdown 源码',{exact:true});
+  await source.fill('Unsaved local evidence');
+  await page.evaluate(()=>window.setNotesWritable(false));
+  await expect(source).toHaveValue('Unsaved local evidence');
+  await expect(source).toHaveAttribute('readonly','');
+  await expect(page.getByLabel('笔记标题',{exact:true})).toHaveAttribute('readonly','');
+  await expect(page.getByTestId('notes-save')).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(()=>window.saveCalls),0);
+  assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('roc:before-navigate',{cancelable:true}))),false);
+  await page.getByRole('button',{name:'放弃草稿并重读',exact:true}).click();
+  const confirmation=page.getByTestId('notes-discard-dialog');
+  await expect(confirmation.getByRole('button',{name:'取消',exact:true})).toBeFocused();
+  await confirmation.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(source).toHaveValue('Unsaved local evidence');
+  await page.evaluate(()=>{window.listMode='refuse';});
+  await page.getByRole('button',{name:'放弃草稿并重读',exact:true}).click();
+  await confirmation.getByRole('button',{name:'放弃草稿并重读',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('Synthetic reread refused');
+  await expect(source).toHaveValue('Unsaved local evidence');
+  await page.evaluate(()=>{window.listMode='ready';});
+  await page.getByRole('button',{name:'放弃草稿并重读',exact:true}).click();
+  await confirmation.getByRole('button',{name:'放弃草稿并重读',exact:true}).click();
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  await page.getByRole('button',{name:'Markdown 源码',exact:true}).click();
+  await expect(page.getByLabel('Markdown 源码',{exact:true})).toHaveValue('Stored body');
+  assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('roc:before-navigate',{cancelable:true}))),true);
+  assert.equal(await page.evaluate(()=>window.saveCalls),0);
+  assert.deepEqual(pageErrors,[]);
+});
+
+test('read-only wiki links open existing notes without creating missing targets', async () => {
+  pageErrors.length = 0;
+  await page.evaluate(()=>window.mountNotes(false,true));
+  await chooseOption(page.getByLabel('选择笔记',{exact:true}), 'note');
+  await page.getByRole('link',{name:'[[Missing note]]',exact:true}).click();
+  await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('Stored note');
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  await expect(page.getByRole('alert')).toContainText('只读');
+  assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('roc:before-navigate',{cancelable:true}))),true);
+  await page.getByRole('link',{name:'[[Linked note]]',exact:true}).press('Enter');
+  await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('Linked note');
+  await expect(page.getByTestId('notes-editor')).toContainText('Linked body');
+  assert.equal(await page.evaluate(()=>window.saveCalls),0);
+  assert.deepEqual(pageErrors,[]);
+});
+
+test('read-only notes defer an incoming excerpt until write access returns', async () => {
+  pageErrors.length = 0;
+  await page.evaluate(()=>window.mountNotes(false));
+  await chooseOption(page.getByLabel('选择笔记',{exact:true}), 'note');
+  await page.evaluate(()=>window.setNotesSeed({id:'pending-excerpt',text:'Retained excerpt'}));
+  await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('Stored note');
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  assert.equal(await page.evaluate(()=>window.seedConsumed),0);
+  assert.equal(await page.evaluate(()=>window.saveCalls),0);
+  await page.evaluate(()=>window.setNotesWritable(true));
+  await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('阅读摘录');
+  await expect(page.getByTestId('notes-editor')).toContainText('Retained excerpt');
+  assert.equal(await page.evaluate(()=>window.seedConsumed),1);
+  assert.deepEqual(pageErrors,[]);
 });
 
 test('rereading a conflicted note confirms discard, freezes replacement and retains the draft on failure', async () => {

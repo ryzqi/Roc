@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {openReviewCaptureSchema, type OpenReviewCapture, type OpenReviewQuery, type OpenReviewSummary} from '../../shared/schemas/research-openreview';
 import type {RocClient} from '../shared/roc-client';
@@ -95,22 +96,22 @@ function OpenReviewContent({client, projectId, writable, onLockChange}: Props): 
     run();
   };
   return <section aria-label="OpenReview 公开来源" className="space-y-3 px-3 py-2 text-[length:var(--font-body-size)]" data-testid="reader-openreview-panel">
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-      <label>查询范围<select value={kind} disabled={busy || uncertain || !writable} className={inputStyle}
-        onChange={event => changeDraft({kind: event.target.value as OpenReviewQuery['kind']})}>
+    <div className="grid min-w-0 grid-cols-1 gap-2">
+      <label className="flex min-w-0 flex-col gap-1">查询范围<ChoiceField value={kind} disabled={busy || uncertain || !writable} className={inputStyle}
+        onChange={choiceValue => changeDraft({kind: choiceValue as OpenReviewQuery['kind']})}>
         {Object.entries(openReviewQueryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
-      <label>{kind === 'invitation' ? 'Invitation 标识' : 'Note 或论坛 ID'}<input value={target} className={inputStyle}
+      </ChoiceField></label>
+      <label className="flex min-w-0 flex-col gap-1">{kind === 'invitation' ? 'Invitation 标识' : 'Note 或论坛 ID'}<input value={target} className={inputStyle}
         disabled={busy || uncertain || !writable} maxLength={kind === 'invitation' ? 512 : 128}
         onChange={event => changeDraft({target: event.target.value})}/></label>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={scholarlyButton} disabled={!writable || busy || uncertain || target === ''}
-        onClick={create}>{capture.pending ? '查询 OpenReview 中' : '查询并保存公开来源'}</button>
+      {writable ? <button type="button" className={scholarlyButton} disabled={!writable || busy || uncertain || target === ''}
+        onClick={create}>{capture.pending ? '查询 OpenReview 中' : '查询并保存公开来源'}</button> : null}
       {capture.pending && request !== null ? <button type="button" className={scholarlyButton} disabled={cancel.pending}
         onClick={() => void stop()}>取消 OpenReview 查询</button> : null}
       {!busy && request !== null ? <>
-        <button type="button" className={scholarlyButton} disabled={!writable} onClick={() => void submit(request)}>重试原 OpenReview 请求</button>
+        {writable ? <button type="button" className={scholarlyButton} disabled={!writable} onClick={() => void submit(request)}>重试原 OpenReview 请求</button> : null}
         <button type="button" className={scholarlyButton}
           onClick={() => editor.request(discard, '尚未保存的 OpenReview 查询和原请求将被放弃。')}>放弃原 OpenReview 请求</button>
       </> : null}

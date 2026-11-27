@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Circle, CircleAlert, LoaderCircle, Square } from 'lucide-react';
+import { Square } from 'lucide-react';
+import {StatusBadge} from '../../shared/StatusBadge';
 import { pythonEnvironmentActivePhases, type ResearchPythonEnvironmentOperation } from '../../../shared/schemas/research-python-environments';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
 import { FormSection, formSecondaryButtonClass } from '../../shared/form-ui';
@@ -56,7 +57,6 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
   const pending = prepare.pending || cancel.pending;
   const failed = operation?.phase === 'failed' || operation?.phase === 'interrupted';
   const ready = operation?.phase === 'ready' || (operation === null && data?.environment != null);
-  const Icon = active || pending ? LoaderCircle : ready ? CheckCircle2 : failed ? CircleAlert : Circle;
 
   useEffect(() => {
     if (!active || resource.status !== 'ready') return;
@@ -82,8 +82,8 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p role="status" aria-atomic="true" data-testid="mgmt-python-status" className="flex min-w-0 items-center gap-2 text-ink">
-              <Icon size={14} aria-hidden="true" className={`shrink-0${active || pending ? ' motion-safe:animate-spin' : ''}`} />
-              {cancel.pending ? '正在取消准备' : prepare.pending ? '正在提交准备任务' : operation !== null ? phaseLabels[operation.phase] : ready ? '环境已就绪' : '环境尚未准备'}
+              <StatusBadge tone={active || pending ? 'processing' : ready ? 'ready' : failed ? 'danger' : 'neutral'}
+                label={cancel.pending ? '正在取消准备' : prepare.pending ? '正在提交准备任务' : operation !== null ? phaseLabels[operation.phase] : ready ? '环境已就绪' : '环境尚未准备'}/>
             </p>
             {writable ? active ? (
               <button type="button" data-testid="mgmt-python-cancel" disabled={pending}

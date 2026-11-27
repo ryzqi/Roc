@@ -1,3 +1,5 @@
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import type {ResearchIdeaPlanBody} from '../../shared/schemas/research-idea-plans';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 
@@ -14,13 +16,15 @@ export function PlanText({label, value, onChange, required = true, rows = 2}: {
   </label>;
 }
 
-export function IdeaPlanFields({body, parameters, onParameters, onChange, disabled, observationChoice, onObservationChoice}: {
+export function IdeaPlanFields({body, parameters, onParameters, onChange, writable, disabled, observationChoice, onObservationChoice}: {
   body: ResearchIdeaPlanBody; parameters: string; onParameters: (value: string) => void;
   observationChoice: ResearchIdeaPlanBody['observation']['kind'] | ''; onObservationChoice: (value: ResearchIdeaPlanBody['observation']['kind'] | '') => void;
-  onChange: (body: ResearchIdeaPlanBody) => void; disabled: boolean
+  onChange: (body: ResearchIdeaPlanBody) => void; writable: boolean; disabled: boolean
 }): React.JSX.Element {
   const update = (change: Partial<ResearchIdeaPlanBody>): void => onChange({...body, ...change});
-  return <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
+  const undo = useDraftUndo(body, onChange, !writable || disabled);
+  return <fieldset disabled={!writable || disabled} className="flex min-w-0 flex-col gap-3">
+    {undo.notice}
     <div className="flex flex-col gap-1"><span className="text-muted">Canvas 假设</span>
       <p className="break-words text-ink" data-testid="artifact-idea-plan-hypothesis">{body.hypothesis}</p>
     </div>
@@ -33,32 +37,32 @@ export function IdeaPlanFields({body, parameters, onParameters, onChange, disabl
             value={metric[key]} rows={key === 'definition' || key === 'expectedOutcome' ? 2 : 1}
             onChange={value => update({metrics: body.metrics.map((item, i) => i === index ? {...item, [key]: value} : item)})}/>)}
         <label className="flex flex-col gap-1 text-muted">指标 {index + 1} 方向
-          <select aria-label={`指标 ${index + 1} 方向`} className={input} value={metric.direction}
-            onChange={event => update({metrics: body.metrics.map((item, i) => i === index ?
-              {...item, direction: event.target.value as typeof metric.direction} : item)})}>
+          <ChoiceField aria-label={`指标 ${index + 1} 方向`} className={input} value={metric.direction}
+            onChange={choiceValue => update({metrics: body.metrics.map((item, i) => i === index ?
+              {...item, direction: choiceValue as typeof metric.direction} : item)})}>
             <option value="higher">越高越好</option><option value="lower">越低越好</option><option value="neutral">无优劣方向</option>
-          </select>
+          </ChoiceField>
         </label>
-        <button type="button" className={button} disabled={body.metrics.length === 1}
-          onClick={() => update({metrics: body.metrics.filter((_, i) => i !== index)})}>移除指标 {index + 1}</button>
+        {writable ? <button type="button" className={button} disabled={body.metrics.length === 1}
+          onClick={() => undo.remove({...body, metrics: body.metrics.filter((_, i) => i !== index)}, "已移除指标")}>移除指标 {index + 1}</button> : null}
       </div>)}
-      <button type="button" className={button} disabled={body.metrics.length >= 100} onClick={() => update({
+      {writable ? <button type="button" className={button} disabled={body.metrics.length >= 100} onClick={() => update({
         metrics: [...body.metrics, {id: '', label: '', definition: '', unit: '', direction: 'neutral', expectedOutcome: ''}]
-      })}>添加指标</button>
+      })}>添加指标</button> : null}
     </section>
     <PlanText label="数据计划" value={body.dataPlan} onChange={dataPlan => update({dataPlan})}/>
     <PlanText label="实验设计" value={body.design} onChange={design => update({design})}/>
     <PlanText label="分析计划" value={body.analysisPlan} onChange={analysisPlan => update({analysisPlan})}/>
     <label className="flex flex-col gap-1 text-muted">观察时序声明
-      <select aria-label="观察时序声明" required className={input} value={observationChoice}
-        onChange={event => {
-          const value = event.target.value as typeof observationChoice;
+      <ChoiceField aria-label="观察时序声明" required className={input} value={observationChoice}
+        onChange={choiceValue => {
+          const value = choiceValue as typeof observationChoice;
           onObservationChoice(value);
           if (value !== '') update({observation: value === 'before_data' ? {kind: 'before_data'} : {kind: 'after_data', evidenceIds: []}});
         }}>
         <option value="">请选择此版本的观察时序</option>
         <option value="before_data">观察数据前计划</option><option value="after_data">观察数据后计划</option>
-      </select>
+      </ChoiceField>
     </label>
     <p className="text-muted">时序由人工声明，不构成独立预注册证明。</p>
     {body.observation.kind === 'before_data' ? null : <PlanText label="已观察证据 ID（逗号分隔）"
@@ -72,19 +76,19 @@ export function IdeaPlanFields({body, parameters, onParameters, onChange, disabl
           <PlanText key={key} label={`对比 ${index + 1} ${['证据 ID', '相似之处', '差异'][at]}`} value={comparison[key]}
             onChange={value => update({novelty: {...body.novelty,
               comparisons: body.novelty.comparisons.map((item, i) => i === index ? {...item, [key]: value} : item)}})}/>)}
-        <button type="button" className={button} onClick={() => update({novelty: {...body.novelty,
-          comparisons: body.novelty.comparisons.filter((_, i) => i !== index)}})}>移除对比 {index + 1}</button>
+        {writable ? <button type="button" className={button} onClick={() => undo.remove({...body, novelty: {...body.novelty,
+          comparisons: body.novelty.comparisons.filter((_, i) => i !== index)}}, "已移除对比")}>移除对比 {index + 1}</button> : null}
       </div>)}
-      <button type="button" className={button} disabled={body.novelty.comparisons.length >= 100}
+      {writable ? <button type="button" className={button} disabled={body.novelty.comparisons.length >= 100}
         onClick={() => update({novelty: {...body.novelty,
-          comparisons: [...body.novelty.comparisons, {evidenceId: '', similarities: '', differences: ''}]}})}>添加文献对比</button>
+          comparisons: [...body.novelty.comparisons, {evidenceId: '', similarities: '', differences: ''}]}})}>添加文献对比</button> : null}
     </section>
     <label className="flex flex-col gap-1 text-muted">样本量与功效
-      <select aria-label="样本量与功效" className={input} value={body.sampleSize.kind}
-        onChange={event => update({sampleSize: event.target.value === 'not_calculated' ? {kind: 'not_calculated', reason: ''} :
+      <ChoiceField aria-label="样本量与功效" className={input} value={body.sampleSize.kind}
+        onChange={choiceValue => update({sampleSize: choiceValue === 'not_calculated' ? {kind: 'not_calculated', reason: ''} :
           {kind: 'calculated', method: '', parameters: {}, value: Number.NaN, evidenceIds: [], reviewNote: ''}})}>
         <option value="not_calculated">尚未计算</option><option value="calculated">记录已审核计算</option>
-      </select>
+      </ChoiceField>
     </label>
     {body.sampleSize.kind === 'not_calculated' ? <PlanText label="未计算原因" value={body.sampleSize.reason}
       onChange={reason => update({sampleSize: {kind: 'not_calculated', reason}})}/> : <>

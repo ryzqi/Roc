@@ -48,13 +48,13 @@ export function SubmissionProfiles({client, projectId, artifactId, artifactVersi
     </div>}
     {selected === null ? null : <div className="flex min-w-0 flex-col gap-2">
       <p className="break-words text-muted">已选：{selected.snapshot.request.profile.journal}，规则 {selected.snapshot.request.profile.version}</p>
-      <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={!writable || pending} onClick={() => guard.request(() => {
+      {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={!writable || pending} onClick={() => guard.request(() => {
         onDirty(false); onFill(selected);
-      }, '填入规则将放弃投稿配置修改。')}>填入期刊规则</button>
+      }, '填入规则将放弃投稿配置修改。')}>填入期刊规则</button> : null}
     </div>}
     {profile === null ? <p className="text-muted">保存当前期刊规则后，可将它们存为可复用投稿配置。</p> : <>
       <p className="break-words text-muted">使用当前已保存的 {profile.journal} 规则。</p>
-      <ResearchProposalPicker client={client} projectId={projectId} artifactId={artifactId} artifactVersion={artifactVersion}
+      <ResearchProposalPicker writable={writable} client={client} projectId={projectId} artifactId={artifactId} artifactVersion={artifactVersion}
         kind="submission_profile" disabled={!writable || dirty || pending}
         matches={proposal => proposal.kind === 'submission_profile' && JSON.stringify(proposal.payload.profile) === JSON.stringify(profile) &&
           (proposal.payload.parent === null || list.data?.items.some(item => item.snapshot.id === proposal.payload.parent?.versionId && item.snapshotHash === proposal.payload.parent.versionHash) === true)}
@@ -80,7 +80,7 @@ export function SubmissionProfiles({client, projectId, artifactId, artifactVersi
         <label className="flex flex-col gap-1 text-muted">必要补充文件（相对路径，每行一项）
           <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} value={draft.supplementPaths} onChange={event => change({...draft, supplementPaths: event.target.value})}/>
         </label>
-        <button type="button" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-submission-profile-save" onClick={() => {
+        {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-submission-profile-save" onClick={() => {
           if (busy.current) return;
           const parsed = researchSubmissionProfileSaveSchema.safeParse({projectId, requestId: requestId.current,
             profileId: selected?.snapshot.profileId ?? null, parent: selected === null ? null : {versionId: selected.snapshot.id, versionHash: selected.snapshotHash},
@@ -91,7 +91,7 @@ export function SubmissionProfiles({client, projectId, artifactId, artifactVersi
           void save.run(parsed.data).then(result => {busy.current = false; onPending(false); if (result.ok) {
             setSelected(result.data); setDirty(false); onDirty(false); requestId.current = crypto.randomUUID(); list.reload();
           }});
-        }}>{pending ? '正在保存…' : selected === null ? '保存为投稿配置' : '保存配置新版本'}</button>
+        }}>{pending ? '正在保存…' : selected === null ? '保存为投稿配置' : '保存配置新版本'}</button> : null}
       </fieldset>
     </>}
     {[list.error, get.error, save.error, validation].filter(error => error !== null).map((error, index) => <p role="alert" key={index} className="break-words text-[var(--st-warn)]">{error}</p>)}

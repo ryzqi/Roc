@@ -1,3 +1,5 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -157,27 +159,27 @@ async function review(run,id) {
 }
 async function openResult(receipt) {
   await page.getByTestId('artifact-experiment-result-list').click();
-  const button=page.getByTestId('artifact-experiment-result-select').filter({hasText:receipt.snapshot.id});
+  const button=page.locator(`[data-testid="artifact-experiment-result-select"][data-result-id="${receipt.snapshot.id}"]`);
   await button.waitFor();await button.focus();await page.keyboard.press('Enter');
   await page.getByText('已复核实际运行、输出与审核回执。',{exact:true}).waitFor();
 }
 async function compareRun(run,receipt) {
   await page.getByLabel('对照运行 ID',{exact:true}).fill(run.id);
   await page.getByTestId('artifact-experiment-comparison-list').focus();await page.keyboard.press('Enter');
-  await page.getByLabel('对照结果回执').selectOption(receipt.snapshot.id);
+  await chooseOption(page.getByLabel('对照结果回执'), receipt.snapshot.id);
   await page.getByTestId('artifact-experiment-compare').focus();await page.keyboard.press('Enter');
   await page.getByTestId('artifact-experiment-comparison-result').waitFor();
 }
 async function fillReview() {
   await page.getByLabel('mean指标名称',{exact:true}).fill(definition.label);
   await page.getByLabel('mean指标定义',{exact:true}).fill(definition.definition);
-  await page.getByLabel('mean指标方向',{exact:true}).selectOption('lower');
+  await chooseOption(page.getByLabel('mean指标方向',{exact:true}), 'lower');
   for(const [label,value] of [['统计方法',method.name],['方法选择理由',method.rationale],['方法假设',method.assumptions],['分析限制',method.limitations]])
     await page.getByLabel(label,{exact:true}).fill(value);
 }
 async function openReview() {
   await page.getByTestId('artifact-experiment-result-review-open').click();
-  await page.getByLabel('指标输出文件').selectOption('metrics.json');
+  await chooseOption(page.getByLabel('指标输出文件'), 'metrics.json');
   await page.getByTestId('artifact-experiment-result-form').waitFor();
 }
 test('metric review drafts protect output replacement, collapse, shell selection, navigation and native unload',async()=>{
@@ -232,7 +234,7 @@ test('metric review save synchronously blocks collapse and shell navigation and 
 test('metric evidence write registers synchronous host pending and preserves its exact result hash',async()=>{
   const receipt=await review(first,'host-pending');
   await scene();await openResult(receipt);
-  await page.getByLabel('证据指标',{exact:true}).selectOption('mean');
+  await chooseOption(page.getByLabel('证据指标',{exact:true}), 'mean');
   active.defer='captureExperimentResultEvidence';const held=active;
   await page.evaluate(()=>{
     const form=document.querySelector('[data-testid="artifact-experiment-metric-evidence"]');
@@ -254,7 +256,7 @@ test('keyboard review freezes actual negative metrics and main-window method rec
   assert.deepEqual(calls.map(value=>value.method),['inspectProductionReview']);
   await page.getByTestId('artifact-experiment-result-review-open').focus();await page.keyboard.press('Enter');
   assert.deepEqual(calls.map(value=>value.method),['inspectProductionReview']);
-  await page.getByLabel('指标输出文件').selectOption('metrics.json');
+  await chooseOption(page.getByLabel('指标输出文件'), 'metrics.json');
   await page.getByTestId('artifact-experiment-result-form').waitFor();
   assert.equal(await page.getByTestId('artifact-experiment-result-save').isDisabled(),true);
   assert.match(await page.getByTestId('artifact-experiment-result-form').innerText(),/-2 ms/u);
@@ -265,9 +267,11 @@ test('keyboard review freezes actual negative metrics and main-window method rec
   assert.equal(receipt.snapshot.actor.id,`window:${windowId}`);
   assert.deepEqual(receipt.snapshot.request.method,method);assert.deepEqual(receipt.snapshot.request.definitions,[definition]);
   assert.equal(receipt.snapshot.result.metrics[0].value,-2);assert.equal(receipt.snapshot.result.metrics[0].sampleSize,3);
-  const text=await page.getByTestId('artifact-experiment-result-receipt').innerText();
+  const receiptView=page.getByTestId('artifact-experiment-result-receipt'),text=await receiptView.innerText();
   assert.match(text,/标准差 1 ms/u);assert.match(text,/未估计：未估计区间/u);assert.match(text,/未设置对照组/u);
-  assert.match(text,new RegExp(first.id,'u'));assert.match(text,new RegExp(receipt.snapshot.execution.source.sha256,'u'));
+  assert.equal(text.includes(receipt.snapshot.actor.id),false);assert.equal(text.includes(first.id),false);
+  const metadata=await readTechnicalText(receiptView.getByRole('button', {name: '来源校验信息', exact: true}));
+  assert.ok(metadata.includes(receipt.snapshot.actor.id));assert.ok(metadata.includes(first.id));assert.ok(metadata.includes(receipt.snapshot.execution.source.sha256));
   assert.equal(calls.filter(value=>value.method==='reviewExperimentResult').length,1);
   assert.equal(f.repository.getArtifact(first.artifactId).status,'draft');
 });
@@ -311,11 +315,11 @@ test('actual repeat is comparable, changed parameters are explicit and both sign
 });
 test('invalid actual output cannot open a success form; read-only scope cannot write an audit',async()=>{
   await scene();await page.getByTestId('artifact-experiment-result-review-open').click();
-  await page.getByLabel('指标输出文件').selectOption('wrong.json');
+  await chooseOption(page.getByLabel('指标输出文件'), 'wrong.json');
   await page.getByRole('alert').waitFor();
   assert.equal(await page.getByTestId('artifact-experiment-result-form').count(),0);
   assert.equal(calls.some(value=>value.method==='reviewExperimentResult'),false);
-  await scene(first,false);assert.equal(await page.getByTestId('artifact-experiment-result-review-open').isDisabled(),true);
+  await scene(first,false);assert.equal(await page.getByTestId('artifact-experiment-result-review-open').count(),0);
   assert.equal(calls.some(value=>value.method==='reviewExperimentResult'),false);
 });
 test('a changed source refuses exact saved result and compare without showing historical data as current proof',async()=>{
@@ -326,7 +330,7 @@ test('a changed source refuses exact saved result and compare without showing hi
   try {
     await page.getByLabel('对照运行 ID',{exact:true}).fill(scaled.id);
     await page.getByTestId('artifact-experiment-comparison-list').click();
-    await page.getByLabel('对照结果回执').selectOption(c.snapshot.id);
+    await chooseOption(page.getByLabel('对照结果回执'), c.snapshot.id);
     await page.getByTestId('artifact-experiment-compare').click();
     await page.getByRole('alert').waitFor();
     assert.equal(await page.getByTestId('artifact-experiment-comparison-result').count(),0);
@@ -345,11 +349,11 @@ test('late history and verification responses cannot enter a newly selected run'
     await scene();
     if(method==='getExperimentResult') {
       await page.getByTestId('artifact-experiment-result-list').click();
-      await page.getByTestId('artifact-experiment-result-select').filter({hasText:a.snapshot.id}).waitFor();
+      await page.locator(`[data-testid="artifact-experiment-result-select"][data-result-id="${a.snapshot.id}"]`).waitFor();
     }
     active.defer=method;const held=active;
     if(method==='listExperimentResults')await page.getByTestId('artifact-experiment-result-list').click();
-    else await page.getByTestId('artifact-experiment-result-select').filter({hasText:a.snapshot.id}).click();
+    else await page.locator(`[data-testid="artifact-experiment-result-select"][data-result-id="${a.snapshot.id}"]`).click();
     while(typeof held.finish!=='function')await new Promise(done=>setTimeout(done,10));
     await scene(repeat);held.finish();
     await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-experiment-result-receipt"]'));
@@ -359,7 +363,7 @@ test('late history and verification responses cannot enter a newly selected run'
 });
 test('reply-loss retry keeps the exact manual request and stores one receipt; pending writes disable the form',async()=>{
   await scene();await page.getByTestId('artifact-experiment-result-review-open').click();
-  await page.getByLabel('指标输出文件').selectOption('metrics.json');
+  await chooseOption(page.getByLabel('指标输出文件'), 'metrics.json');
   await page.getByTestId('artifact-experiment-result-form').waitFor();await fillReview();
   const count=f.repository.experimentResults.list({projectId:f.project.id,runId:first.id,offset:0,limit:20}).total;
   active.loseReply='reviewExperimentResult';
@@ -381,14 +385,14 @@ test('paged history loads exact later receipts and a late comparison cannot rest
   await scene(repeat);await page.getByTestId('artifact-experiment-result-list').click();
   await page.getByTestId('artifact-experiment-result-select').first().waitFor();
   assert.equal(await page.getByTestId('artifact-experiment-result-select').count(),20);
-  assert.equal(await page.getByTestId('artifact-experiment-result-select').filter({hasText:earliest.snapshot.id}).count(),0);
+  assert.equal(await page.locator(`[data-testid="artifact-experiment-result-select"][data-result-id="${earliest.snapshot.id}"]`).count(),0);
   await page.getByRole('button',{name:'下一页指标回执',exact:true}).click();
-  await page.getByTestId('artifact-experiment-result-select').filter({hasText:earliest.snapshot.id}).click();
+  await page.locator(`[data-testid="artifact-experiment-result-select"][data-result-id="${earliest.snapshot.id}"]`).click();
   await page.getByText('已复核实际运行、输出与审核回执。',{exact:true}).waitFor();
   const other=await review(scaled,'pagination-right');
   await page.getByLabel('对照运行 ID',{exact:true}).fill(scaled.id);
   await page.getByTestId('artifact-experiment-comparison-list').click();
-  await page.getByLabel('对照结果回执').selectOption(other.snapshot.id);
+  await chooseOption(page.getByLabel('对照结果回执'), other.snapshot.id);
   active.defer='compareExperimentResults';const held=active;
   await page.getByTestId('artifact-experiment-compare').click();
   while(typeof held.finish!=='function')await new Promise(done=>setTimeout(done,10));
@@ -404,7 +408,7 @@ test('keyboard metric capture survives reply loss and opens the exact result and
   assert.equal(calls.filter(value=>value.method==='captureExperimentResultEvidence').length,0);
   const capture=page.getByTestId('artifact-experiment-metric-evidence-save');
   assert.equal(await capture.isDisabled(),true);
-  await page.getByLabel('证据指标',{exact:true}).selectOption('mean');
+  await chooseOption(page.getByLabel('证据指标',{exact:true}), 'mean');
   const before=f.repository.evidence.list(f.project.id).length;
   active.loseReply='captureExperimentResultEvidence';
   await capture.focus();await page.keyboard.press('Enter');
@@ -419,7 +423,7 @@ test('keyboard metric capture survives reply loss and opens the exact result and
   const evidence=f.repository.evidence.list(f.project.id)[0],source=f.repository.evidence.inspectEvidence(evidence.id,f.project.id);
   assert.equal(f.repository.evidence.list(f.project.id).length,before+1);
   assert.equal(JSON.parse(evidence.excerpt).source.resultId,receipt.snapshot.id);
-  assert.match(await page.getByTestId('artifact-experiment-metric-evidence-saved').innerText(),new RegExp(evidence.id));
+  assert.match(await readTechnicalText(page.getByTestId('artifact-experiment-metric-evidence-saved').getByRole('button', {name:'来源校验信息', exact:true})),new RegExp(evidence.id));
   const requests=calls.filter(value=>value.method==='captureExperimentResultEvidence').map(value=>value.input);
   assert.deepEqual(requests[0],requests[1]);
   active={};calls.length=0;
@@ -445,7 +449,7 @@ test('keyboard metric capture survives reply loss and opens the exact result and
     await page.screenshot({path:join(output,'failure.png'),fullPage:true});
     throw error;
   }
-  assert.match(await page.getByTestId('artifact-experiment-result-receipt').innerText(),new RegExp(receipt.snapshotHash));
+  assert.match(await readTechnicalText(page.getByTestId('artifact-experiment-result-receipt').getByRole('button', {name: '来源校验信息', exact: true})),new RegExp(receipt.snapshotHash));
   await page.getByTestId('artifact-experiment-evidence-output-toggle').focus();await page.keyboard.press('Enter');
   const actual=page.getByTestId('artifact-experiment-evidence-output');
   await actual.waitFor();

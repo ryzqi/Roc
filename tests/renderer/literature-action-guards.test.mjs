@@ -1,4 +1,5 @@
 import {after, before, test} from 'node:test';
+import {choiceByLabel} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -56,7 +57,7 @@ before(async () => {
       listRadarFeeds:input => call('listRadarFeeds',input,[...radarFeeds.values()]),
       listRadarArticles:input => call('listRadarArticles',input,rows),
       saveRadarFeed:input => call('saveRadarFeed',input,{...feed(input.id),title:input.title,url:input.url,
-        revision:input.expectedRevision+1}).then(result=>{
+        pinned:input.pinned,archived:input.archived,revision:input.expectedRevision+1}).then(result=>{
           if(result.ok)radarFeeds.set(result.data.id,result.data);return result;
         }),
       refreshRadarFeed:input => call('refreshRadarFeed',input,{}),
@@ -87,6 +88,11 @@ before(async () => {
         forgetDeletedItems:ids=>{window.forgotten.push(...ids);setItems(current=>current.filter(item=>!ids.includes(item.id)));}};
       return <LiteratureScopeProvider value={library}><LibraryList writable={options.renderWritable} onRequestImport={()=>{}}/></LiteratureScopeProvider>;
     }
+    function RadarFixture({onImported}) {
+      const [writable,setWritable]=useState(true);
+      window.setRadarWritable=value=>flushSync(()=>setWritable(value));
+      return <AcademicRadarPanel client={client} projectId="project-a" writable={writable} active onImported={onImported}/>;
+    }
     window.mountPanels = kind => {
       clear(); window.calls=[]; window.pending=[]; window.held=new Set(); window.imported=0;
       window.forgotten=[];
@@ -96,7 +102,7 @@ before(async () => {
         {kind==='discovery'
           ? <ReadingDiscoveryPanel client={client} projectId="project-a" itemId="item-a" writable onImported={onImported}/>
           :kind==='library'?<LibraryFixture/>
-          : <AcademicRadarPanel client={client} projectId="project-a" writable active onImported={onImported}/>}
+          : <RadarFixture onImported={onImported}/>}
       </Retained></LazyMotion></MotionConfig>));
     };
     window.resolveNext = (method,response) => {
@@ -151,7 +157,7 @@ test('discovery serializes repeated requests before React disables the controls'
     button.click(); button.click();
   });
   assert.equal(await count('discoverReadingRelations'),1);
-  await expect(page.getByLabel('引文方向')).toBeDisabled();
+  await expect(choiceByLabel(page, '引文方向').getByRole('radio').first()).toBeDisabled();
   await page.evaluate(() => resolveNext('discoverReadingRelations',{ok:true,data:discovery}));
   await expect(page.getByRole('button',{name:'发现论文',exact:true})).toBeEnabled();
 });
@@ -313,6 +319,55 @@ test('RSS shortcut subscription preserves the unrelated form draft and source ta
   await page.keyboard.press('ArrowLeft');
   await expect(rss).toBeFocused();await expect(rss).toHaveAttribute('tabindex','0');
   await expect(page.getByLabel('订阅名称',{exact:true})).toHaveValue('Draft feed');
+});
+
+test('RSS archive undo restores only archived state with the latest saved revision', async () => {
+  await mount('radar'); await page.getByText('管理订阅',{exact:true}).click();
+  const row = page.getByLabel('重命名 feed-a',{exact:true}).locator('..');
+  await row.getByRole('button',{name:'移除',exact:true}).click();
+  await expect(page.getByTestId('draft-undo-toast')).toContainText('已移除订阅');
+  assert.equal(await page.evaluate(()=>radarFeeds.get('feed-a').archived),true);
+  await page.evaluate(()=>{
+    const saved=radarFeeds.get('feed-a');
+    radarFeeds.set('feed-a',{...saved,title:'Later name',pinned:true,revision:saved.revision+1});
+  });
+  await page.getByTestId('draft-undo').click();
+  await expect(page.getByTestId('draft-undo-toast')).toHaveCount(0);
+  assert.deepEqual(await page.evaluate(()=>{
+    const {title,pinned,archived,revision}=radarFeeds.get('feed-a');
+    return {title,pinned,archived,revision};
+  }),{title:'Later name',pinned:true,archived:false,revision:4});
+  assert.equal(await page.evaluate(()=>calls.filter(call=>call.method==='saveRadarFeed').at(-1).input.expectedRevision),3);
+});
+
+test('RSS archive undo rechecks permission after its read and can retry after access returns', async () => {
+  await mount('radar'); await page.getByText('管理订阅',{exact:true}).click();
+  const row=page.getByLabel('重命名 feed-a',{exact:true}).locator('..');
+  await row.getByRole('button',{name:'移除',exact:true}).click();
+  await expect(row.getByRole('button',{name:'恢复',exact:true})).toBeEnabled();
+  await expect(page.getByTestId('draft-undo-toast')).toContainText('已移除订阅');
+  assert.equal(await count('saveRadarFeed'),1);
+  await page.evaluate(()=>held.add('listRadarFeeds'));
+  await page.getByTestId('draft-undo').click();
+  await expect.poll(()=>page.evaluate(()=>pending.filter(entry=>entry.method==='listRadarFeeds').length)).toBe(1);
+  await expect(page.getByTestId('draft-undo')).toHaveAttribute('aria-busy','true');
+  await page.evaluate(()=>{
+    window.setRadarWritable(false);
+    resolveNext('listRadarFeeds',{ok:true,data:[...radarFeeds.values()]});
+  });
+  await expect(page.getByTestId('draft-undo-toast').getByRole('alert')).toHaveText('当前无法恢复订阅');
+  await expect(page.getByTestId('draft-undo')).toBeDisabled();
+  assert.equal(await count('saveRadarFeed'),1);
+  assert.equal(await page.evaluate(()=>radarFeeds.get('feed-a').archived),true);
+  await page.evaluate(()=>navigateAway());
+  assert.equal(await page.evaluate(()=>navigations),1,'failed undo must release its pending navigation guard');
+  await page.evaluate(()=>{held.delete('listRadarFeeds');window.setRadarWritable(true);});
+  await expect(page.getByTestId('draft-undo')).toBeEnabled();
+  await page.getByTestId('draft-undo').click();
+  await expect(page.getByTestId('draft-undo-toast')).toHaveCount(0);
+  assert.equal(await count('saveRadarFeed'),2);
+  assert.equal(await page.evaluate(()=>radarFeeds.get('feed-a').archived),false);
+  assert.equal(await page.evaluate(()=>calls.filter(call=>call.method==='saveRadarFeed').at(-1).input.expectedRevision),2);
 });
 
 test('RSS rename draft has explicit save, one pending request and preserves failure for exact retry', async () => {

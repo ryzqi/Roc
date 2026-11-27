@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchReviewFullTextBindingInspection, ResearchReviewFullTextBindingSave} from '../../shared/schemas/research-review-fulltext';
 import type {RocClient} from '../shared/roc-client';
@@ -65,15 +67,21 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
       <p className="text-muted">{parent.referenceStatus === 'superseded' ? '所选来源已变化' : parent.referenceStatus === 'current' ? '当前来源引用' : '未获取全文'}</p>
       <p className="break-words">{parent.snapshot.request.outcome.kind === 'retrieved' ? parent.snapshot.request.outcome.relationNote : parent.snapshot.request.outcome.reason}</p>
       {parent.snapshot.source === null ? null : <p className="break-words">{parent.snapshot.source.filename}
-        {' '}{parent.snapshot.source.parse === null ? '仅原文件' : `解析 ${parent.snapshot.source.parse.id}`}</p>}
-      <p className="text-muted break-all">记录人 {parent.snapshot.actor.id} {parent.snapshot.recordedAt}</p>
+        {' '}{parent.snapshot.source.parse === null ? '仅原文件' : '已解析'}</p>}
+      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-fulltext-binding-details-toggle">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+          <dt>记录来源标识</dt><dd className="break-all">{parent.snapshot.actor.id}</dd>
+          {parent.snapshot.source?.parse == null ? null : <><dt>解析标识</dt><dd className="break-all">{parent.snapshot.source.parse.id}</dd></>}
+        </dl>
+      </TechnicalDetails>
       <details><summary className="cursor-pointer text-muted">保存的来源与版本</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
       </details>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`}
         disabled={draft.locked} data-testid="artifact-review-fulltext-binding-revise" onClick={() => {if (!draft.isLocked()) setEditing(true);}}>修订全文获取与来源</button>}
     </section>}
-    {!writable || !editing ? null : <form className="flex flex-col gap-2" data-testid="artifact-review-fulltext-binding-form" onSubmit={event => {
+    {(!writable || !editing) && !draft.dirty ? null : <form className="flex flex-col gap-2" data-testid="artifact-review-fulltext-binding-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || draft.isLocked() || !writable || raw.status !== 'ready' || kind === '' || (kind === 'retrieved' && selection === null)) return;
       const outcome: ResearchReviewFullTextBindingSave['outcome'] = kind === 'not_retrieved' ?
@@ -89,12 +97,12 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
         busy.current = false; onPending(false); if (result.ok) {draft.saved(); onSaved();}
       });
     }}>
-      <fieldset disabled={save.pending || draft.locked || raw.status !== 'ready'} className="flex flex-col gap-2">
+      <fieldset disabled={!writable || save.pending || draft.locked || raw.status !== 'ready'} className="flex flex-col gap-2">
         <label className="flex flex-col gap-1 text-muted">全文获取状态
-          <select required aria-label="全文获取状态" className={input} value={kind}
-            onChange={event => {setKind(event.target.value as typeof kind); save.reset();}}>
+          <ChoiceField required aria-label="全文获取状态" className={input} value={kind}
+            onChange={choiceValue => {setKind(choiceValue as typeof kind); save.reset();}}>
             <option value="">选择人工获取状态</option><option value="retrieved">已获取并选择来源</option><option value="not_retrieved">未获取全文</option>
-          </select>
+          </ChoiceField>
         </label>
         {kind !== 'not_retrieved' ? null : <label className="flex flex-col gap-1 text-muted">未获取全文原因
           <textarea required aria-label="未获取全文原因" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
@@ -104,30 +112,30 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
           <label className="flex flex-col gap-1 text-muted">查找已有项目文献
             <input aria-label="查找已有项目文献" maxLength={1000} className={input} value={queryInput} onChange={event => setQueryInput(event.target.value)} />
           </label>
-          <button type="button" className={`${button} self-start`} onClick={() => {setQuery(queryInput); setLibraryId(''); setDocumentId(''); setParseMode(''); library.reload();}}>查找文献</button>
+          {writable ? <button type="button" className={`${button} self-start`} onClick={() => {setQuery(queryInput); setLibraryId(''); setDocumentId(''); setParseMode(''); library.reload();}}>查找文献</button> : null}
           <p className="text-muted">显示最多500条匹配文献</p>
           {library.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{library.error}</p>}
           <label className="flex flex-col gap-1 text-muted">全文对应已有文献
-            <select required aria-label="全文对应已有文献" className={input} disabled={library.status !== 'ready'} value={libraryId}
-              onChange={event => {setLibraryId(event.target.value); setDocumentId(''); setParseMode(''); save.reset();}}>
+            <ChoiceField required aria-label="全文对应已有文献" className={input} disabled={library.status !== 'ready'} value={libraryId}
+              onChange={choiceValue => {setLibraryId(choiceValue); setDocumentId(''); setParseMode(''); save.reset();}}>
               <option value="">人工选择已有文献</option>
               {library.status !== 'ready' ? null : library.data!.map(item => <option key={item.id} value={item.id}>{item.metadata.title}</option>)}
-            </select>
+            </ChoiceField>
           </label>
           {documents.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{documents.error}</p>}
           <label className="flex flex-col gap-1 text-muted">全文原文件
-            <select required aria-label="全文原文件" className={input} disabled={documents.status !== 'ready'} value={documentId}
-              onChange={event => {setDocumentId(event.target.value); setParseMode(''); save.reset();}}>
+            <ChoiceField required aria-label="全文原文件" className={input} disabled={documents.status !== 'ready'} value={documentId}
+              onChange={choiceValue => {setDocumentId(choiceValue); setParseMode(''); save.reset();}}>
               <option value="">选择已有原文件</option>
               {documents.status !== 'ready' ? null : documents.data!.map(item => <option key={item.id} value={item.id}>{item.filename} {item.status}</option>)}
-            </select>
+            </ChoiceField>
           </label>
           <label className="flex flex-col gap-1 text-muted">全文绑定版本
-            <select required aria-label="全文绑定版本" className={input} disabled={document === undefined} value={parseMode}
-              onChange={event => {setParseMode(event.target.value as typeof parseMode); save.reset();}}>
+            <ChoiceField required aria-label="全文绑定版本" className={input} disabled={document === undefined} value={parseMode}
+              onChange={choiceValue => {setParseMode(choiceValue as typeof parseMode); save.reset();}}>
               <option value="">明确选择绑定版本</option><option value="original">仅绑定原文件</option>
               {document?.currentParseId === null || document === undefined ? null : <option value="current">原文件与当前解析 {document.currentParseId}</option>}
-            </select>
+            </ChoiceField>
           </label>
           {preview.status !== 'loading' ? null : <p role="status">正在读取准确解析版本…</p>}
           {preview.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{preview.error}</p>}
@@ -140,9 +148,9 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
           <textarea required aria-label="全文绑定修订原因" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
           disabled={kind === '' || (kind === 'retrieved' && selection === null)}
-          data-testid="artifact-review-fulltext-binding-save">保存人工全文获取与来源绑定</button>
+          data-testid="artifact-review-fulltext-binding-save">保存人工全文获取与来源绑定</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-fulltext-binding-discard" onDiscard={() => {
         const outcome = parent?.snapshot.request.outcome;

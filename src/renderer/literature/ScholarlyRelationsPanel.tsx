@@ -27,11 +27,12 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
     {label: '读取学术关系历史'});
   const busy = capture.pending || cancel.pending;
   const historyNext = history.data?.nextOffset ?? null;
+  const canWrite = writable && !item.archived && item.projectIds.includes(projectId);
   const blocked = !writable ? '项目只读' : item.archived ? '文献已归档' :
     !item.projectIds.includes(projectId) ? '文献未关联当前项目' : item.metadata.doi === null ? '文献缺少 DOI' :
     sources.length === 0 ? '请选择来源' : null;
   const submit = async (input: ScholarlyCapture): Promise<void> => {
-    if (capturePending.current || cancelPending.current || !mounted.current) return;
+    if (!canWrite || item.metadata.doi === null || capturePending.current || cancelPending.current || !mounted.current) return;
     capturePending.current = true;
     requestRef.current = input;
     setRequest(input);
@@ -81,13 +82,13 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
       </label>)}
     </fieldset>
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={scholarlyButton} disabled={busy || blocked !== null} onClick={() => query()}>
+      {canWrite ? <button type="button" className={scholarlyButton} disabled={busy || blocked !== null} onClick={() => query()}>
         {capture.pending ? '查询中' : '查询并保存'}
-      </button>
+      </button> : null}
       {capture.pending && request !== null ? <button type="button" className={scholarlyButton}
         disabled={cancel.pending} onClick={() => void stop()}>取消查询</button> : null}
-      {!busy && request !== null && capture.error !== null ? <button type="button" className={scholarlyButton}
-        disabled={!writable} onClick={() => void submit(request)}>重试原请求</button> : null}
+      {!busy && request !== null && capture.error !== null && canWrite ? <button type="button" className={scholarlyButton}
+        disabled={item.metadata.doi === null} onClick={() => void submit(request)}>重试原请求</button> : null}
       {blocked === null ? null : <span className="text-muted">{blocked}</span>}
     </div>
     <p className="text-muted text-[length:var(--font-meta-size)]">来源观察不构成科研审批。未报告撤稿不等于没有撤稿。</p>
@@ -120,7 +121,7 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
       </>}
     </details>
     {selected === null ? null : <ScholarlySnapshotView key={selected.id} client={client} snapshot={selected}
-      currentRevision={item.revision} busy={busy} canQuery={writable && !item.archived && item.projectIds.includes(projectId) && item.metadata.doi !== null}
+      currentRevision={item.revision} busy={busy} canQuery={canWrite && item.metadata.doi !== null}
       onNextPage={(offset, limit) => query(offset, ['semantic_scholar'], limit)}/>}
   </section>;
 }

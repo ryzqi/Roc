@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -290,9 +291,9 @@ export function McpSection({
             </label>
             <label>
               <span className="sr-only">筛选服务</span>
-              <select
+              <ChoiceField
                 value={filter}
-                onChange={(event) => setFilter(event.target.value as Filter)}
+                onChange={choiceValue => setFilter(choiceValue as Filter)}
                 className={formInputClass}
                 data-testid="mgmt-mcp-filter"
               >
@@ -300,7 +301,7 @@ export function McpSection({
                 <option value="enabled">已启用</option>
                 <option value="disabled">已停用</option>
                 <option value="issues">需处理</option>
-              </select>
+              </ChoiceField>
             </label>
             <button
               type="button"

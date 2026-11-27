@@ -1,5 +1,6 @@
+import {StatusBadge} from '../../shared/StatusBadge';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GitBranch, History, LoaderCircle, RefreshCw, Upload, X } from 'lucide-react';
+import { GitBranch, History, RefreshCw, Upload, X } from 'lucide-react';
 import { BACKEND_ERROR_CODES } from '../../app/loaded-state';
 import type { RocClient } from '../../shared/roc-client';
 import { ErrorBar } from '../../shell/ErrorBar';
@@ -141,13 +142,11 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
     <div className="tools-git-header flex shrink-0 items-center gap-1.5">
       <button
         type="button"
-        // Branch create/checkout rewrite the working tree, so they are behind the
-        // same read-only gate as stage/commit (M-1).
-        disabled={busy || !writable || workspacePath === null}
+        disabled={busy || workspacePath === null}
         onClick={() => setBranchOpen((open) => !open)}
         data-testid="git-current-branch"
         aria-expanded={branchOpen}
-        title={writable ? '切换或创建分支' : '项目已归档，仅可阅读'}
+        title={writable ? '切换或创建分支' : '查看分支'}
         className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-40"
       >
         <GitBranch size={13} aria-hidden="true" className="shrink-0" />
@@ -166,14 +165,10 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
           title={git.cancellingPush ? '正在请求取消当前推送' : '停止当前推送'}
           className="flex min-h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-muted hover:text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline focus-visible:outline-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
-          {git.cancellingPush ? (
-            <span className="inline-flex shrink-0 motion-safe:animate-spin">
-              <LoaderCircle size={12} aria-hidden="true" />
-            </span>
-          ) : <X size={12} aria-hidden="true" />}
-          <span className="text-[length:var(--font-micro-size)]">{git.cancellingPush ? '请求取消中…' : '取消'}</span>
+          {git.cancellingPush ? <StatusBadge tone="processing" label="请求取消中…"/> : <><X size={12} aria-hidden="true" />
+            <span className="text-[length:var(--font-micro-size)]">取消</span></>}
         </button>
-      ) : (
+      ) : writable ? (
         <button
           type="button"
           disabled={busy || !writable || workspacePath === null}
@@ -185,7 +180,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
           <Upload size={12} aria-hidden="true" />
           <span className="text-[length:var(--font-micro-size)]">推送</span>
         </button>
-      )}
+      ) : null}
       <ActionButton
         variant="unstyled"
         disabled={busy || workspacePath === null}
@@ -201,7 +196,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
     </div>
   );
 
-  const commitBox = (
+  const commitBox = writable || commitMessage.length > 0 ? (
     <div className="tools-git-commit flex shrink-0 flex-col gap-1.5">
       <textarea
         value={commitMessage}
@@ -213,14 +208,15 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
           else commitDrafts.set(workspacePath, message);
           setCommitMessage(message);
         }}
-        disabled={busy || !writable}
+        disabled={busy}
+        readOnly={!writable}
         placeholder="提交信息（必填）"
         aria-label="提交信息"
         rows={1}
         data-testid="git-commit-message"
         className="w-full resize-none rounded-control border-[0.5px] border-line bg-surface px-2 py-1.5 text-ink placeholder:text-subtle disabled:opacity-60"
       />
-      <div className="flex items-center gap-2">
+      {writable ? <div className="flex items-center gap-2">
         <ActionButton
           variant="unstyled"
           disabled={!commitState.enabled}
@@ -235,9 +231,9 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         <span className="min-w-0 flex-1 truncate text-muted text-[length:var(--font-micro-size)]">
           {commitState.enabled || git.pending === 'commit' ? '' : commitState.reason}
         </span>
-      </div>
+      </div> : null}
     </div>
-  );
+  ) : null;
 
   const historySection = (
     <section className="mt-3 border-t-[0.5px] border-line-soft pt-2" data-testid="git-history">
@@ -358,7 +354,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
     <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2" data-testid="git-change-scroll">
       {writable ? null : (
         <p role="note" className="mb-1 px-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="git-readonly-note">
-          项目已归档，仅可阅读：暂存、提交、推送与丢弃都不可用。
+          项目已归档，只读
         </p>
       )}
       {git.diffStat !== null && git.diffStat.trim().length > 0 ? (
@@ -438,19 +434,19 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
       {footer}
 
       <ConfirmDialog
-        open={discardTarget !== null}
+        open={writable && discardTarget !== null}
         title="丢弃改动？"
         message={`将丢弃 ${discardTarget ?? ''} 中未提交的改动。`}
         detail="已暂存的内容也会一并丢弃，无法撤销。"
         confirmLabel="丢弃改动"
         pending={git.pending === 'discard'}
-        confirmDisabled={busy}
+        confirmDisabled={busy || !writable}
         error={git.actionError}
         tone="destructive"
         testId="git-discard-confirm"
         onCancel={() => { git.clearActionError(); setDiscardTarget(null); }}
         onConfirm={async () => {
-          if (discardTarget !== null && await git.discard(discardTarget)) setDiscardTarget(null);
+          if (writable && discardTarget !== null && await git.discard(discardTarget)) setDiscardTarget(null);
         }}
       />
     </div>

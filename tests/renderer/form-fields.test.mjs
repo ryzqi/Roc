@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
@@ -91,8 +92,8 @@ test('fields keep names separate from descriptions and connect current errors',a
   assert.equal(new Set(ids).size,ids.length);
   await expect(page.getByTestId('field-checkbox')).toHaveAccessibleName('启用供应商');
   await expect(page.getByTestId('field-checkbox')).toHaveAccessibleDescription('停用后保留配置。');
-  await page.getByTestId('field-select').selectOption('second');
-  await expect(page.getByTestId('field-select')).toHaveValue('second');
+  await chooseOption(page.getByTestId('field-select'), 'second');
+  await expect.poll(() => choiceValue(page.getByTestId('field-select'))).toBe('second');
   await page.evaluate(()=>window.renderFixture('fields'));
   for(const [kind,,description] of fields) {
     const field=page.getByTestId('field-'+kind);
@@ -179,7 +180,7 @@ test('field gallery preserves layout and native focus in both themes and densiti
       assert.equal(await field.evaluate(element=>element.matches(':focus-visible')),true);
       assert.equal(await field.evaluate(element=>getComputedStyle(element).outlineWidth),'2px');
       assert.equal(await page.getByTestId('fields-gallery').evaluate(element=>element.scrollWidth>element.clientWidth),false);
-      const controls=await page.locator('input:not([type="checkbox"]),select').evaluateAll(elements=>elements.map(element=>({height:element.getBoundingClientRect().height,fontSize:parseFloat(getComputedStyle(element).fontSize)})));
+      const controls=await page.locator('input:not([type="checkbox"]):not([aria-hidden="true"]),.ui-select-trigger,[role="radiogroup"]').evaluateAll(elements=>elements.map(element=>({height:element.getBoundingClientRect().height,fontSize:parseFloat(getComputedStyle(element).fontSize)})));
       assert.ok(controls.every(control=>control.height===(density==='compact'?32:36)&&control.fontSize>=12));
       const audit=await page.evaluate(source=>(0,eval)(source)({viewport:true}),clipSource);
       assert.equal(audit.cut,0,JSON.stringify({theme,density,width,issues:audit.issues}));

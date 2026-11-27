@@ -1,5 +1,6 @@
+import {StatusBadge} from '../shared/StatusBadge';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Loader2, Settings2 } from 'lucide-react';
+import { Check, ChevronDown, Settings2 } from 'lucide-react';
 
 /**
  * 默认模型选择器（P10 把模型切换从助手头部挪到输入区下方）。
@@ -208,7 +209,9 @@ export function ModelPicker({
         className="flex h-[var(--control-height-compact)] w-full min-w-0 items-center gap-1 rounded-control px-1 text-left text-text text-[length:var(--font-micro-size)] transition-colors ui-motion-fast hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
       >
         {pending ? (
-          <Loader2 size={12} aria-hidden="true" className="shrink-0 animate-spin text-muted" />
+          <span className="inline-flex size-3 shrink-0 items-center justify-center" aria-hidden="true">
+            <StatusBadge tone="processing" label="正在切换模型" compact/>
+          </span>
         ) : (
           <Settings2 size={12} aria-hidden="true" className="shrink-0 text-muted" />
         )}

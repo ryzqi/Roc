@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import type {RocClient} from '../shared/roc-client';
@@ -44,8 +45,8 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
         <dt>未处理</dt><dd>{result.report.openCommentIds.length}</dd>
         <dt>{result.report.reviewCurrent ? '已处理' : '历史已处理'}</dt><dd>{result.report.addressedCommentIds.length}</dd>
         <dt>{result.report.reviewCurrent ? '未采纳' : '历史未采纳'}</dt><dd>{result.report.declinedCommentIds.length}</dd>
-        <dt>报告 SHA-256</dt><dd className="break-all font-mono text-[length:var(--font-meta-size)]" data-testid="artifact-response-hash">{result.reportHash}</dd>
       </dl>
+      <TechnicalDetails label="版本详情" testId="artifact-response-hash-trigger"><p className="break-all font-mono" data-testid="artifact-response-hash">{result.reportHash}</p></TechnicalDetails>
       {result.report.review === null ? <p className="text-muted">尚无保存的审稿矩阵。</p> : <>
         {!result.report.reviewCurrent ? <p role="alert" className="text-[var(--st-warn)]" data-testid="artifact-response-source-changed">
           修改稿或证据已变化。以下为历史人工判断，需要重新核对。
@@ -57,8 +58,8 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
         </ul>
         <ResponseMatrixReceipt receipt={result.report.review}/>
       </>}
-      <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
-        data-testid="artifact-response-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起矩阵编辑' : '编辑审稿矩阵'}</button>
+      {(writable && result.report.canEdit) || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
+        data-testid="artifact-response-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起矩阵编辑' : '编辑审稿矩阵'}</button> : null}
       {!editing ? null : <ResponseMatrixEditor key={result.reportHash} client={client} snapshot={snapshot} report={result.report}
         writable={writable && result.report.canEdit && !externalLocked && result.status === 'current'}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}} onSaved={onSaved}/>}

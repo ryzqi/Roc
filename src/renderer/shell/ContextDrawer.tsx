@@ -1,5 +1,6 @@
+import {StatusBadge} from '../shared/StatusBadge';
 import { useMemo, useState } from 'react';
-import { ChevronDown, CircleHelp, FileText, FolderOpen, FolderTree, ListChecks, Loader2, RotateCcw, type LucideIcon } from 'lucide-react';
+import { ChevronDown, CircleHelp, FileText, FolderOpen, FolderTree, ListChecks, RotateCcw, type LucideIcon } from 'lucide-react';
 import type { AppViewId } from '../app/routes';
 import { useAsyncResource } from '../app/use-async-resource';
 import { readRecentProjectIds } from '../app/ui-state';
@@ -87,8 +88,7 @@ function WritingFiles({
   if (binding.status === 'binding') {
     return (
       <p className="flex items-center gap-2 px-3 py-4 text-muted" role="status" data-testid="sidebar-files-binding">
-        <Loader2 size={13} aria-hidden="true" className="animate-spin" />
-        正在绑定工作目录…
+        <StatusBadge tone="processing" label="正在绑定工作目录…"/>
       </p>
     );
   }

@@ -1,5 +1,7 @@
+import {ActionButton} from '../shared/form-ui';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {FilePlus2,Link2,Loader2,NotebookPen,Trash2} from 'lucide-react';
+import {FilePlus2,Link2,NotebookPen,Trash2} from 'lucide-react';
 import type {ReadingNote} from '../../shared/schemas/research-reading';
 import type {ResearchLibraryItem} from '../../shared/types';
 import type {RocClient} from '../shared/roc-client';
@@ -81,29 +83,30 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   };
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useEffect(()=>{
-    if(!dirty || pending || conflict || !draft?.title.trim())return;
+    if(!writable || !dirty || pending || conflict || !draft?.title.trim())return;
     const timer=setTimeout(()=>void save(),900);return()=>clearTimeout(timer);
-  },[dirty,pending,conflict,draft,save]);
+  },[writable,dirty,pending,conflict,draft,save]);
   useEffect(()=>{
     if(!dirty && operation!=='delete')return;
-    const navigation=(event:Event):void=>{event.preventDefault();onReveal?.();setError(operation==='delete'?'请先完成或取消删除笔记。':'笔记尚未保存。保存成功后可切换工作区。');};
+    const navigation=(event:Event):void=>{event.preventDefault();onReveal?.();setError(operation==='delete'?'请先完成或取消删除笔记。':writable?'笔记尚未保存。保存成功后可切换工作区。':'未保存草稿已保留。请先放弃草稿并重读，再切换工作区。');};
     const unload=(event:BeforeUnloadEvent):void=>{event.preventDefault();event.returnValue='';};
     window.addEventListener(BEFORE_NAVIGATE,navigation);window.addEventListener('beforeunload',unload);
     return()=>{window.removeEventListener(BEFORE_NAVIGATE,navigation);window.removeEventListener('beforeunload',unload);};
-  },[dirty,operation,onReveal]);
+  },[dirty,operation,onReveal,writable]);
   const open=(note:ReadingNote):void=>{if(dirty || saving.current || operationRef.current!==null){setError('请先保存当前笔记。');return;}setDraft(note);setBaseline(note);setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);};
   const create=(title='未命名笔记',markdown=''):void=>{
+    if(!writable)return;
     if(dirty || saving.current || operationRef.current!==null){setError('请先保存当前笔记。');return;}
     const existing=list.data??[];let candidate=title;let number=2;while(existing.some(note=>note.title===candidate && !note.archived))candidate=`${title} ${number++}`;
     setBaseline(null);setDraft({id:crypto.randomUUID(),title:candidate,markdown,itemId,archived:false});setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);
   };
   useEffect(()=>{
-    if(!seed || seed.id===lastSeed.current || list.status!=='ready' || dirty || pending)return;
+    if(!writable || !seed || seed.id===lastSeed.current || list.status!=='ready' || dirty || pending)return;
     lastSeed.current=seed.id;create('阅读摘录',seed.text);onSeedConsumed?.();
-  },[seed,list.status,dirty,pending]);
+  },[writable,seed,list.status,dirty,pending]);
   const link=(title:string):void=>{
     const note=list.data?.find(note=>!note.archived && note.title.toLocaleLowerCase()===title.toLocaleLowerCase());
-    if(note)open(note);else create(title);
+    if(note)open(note);else if(writable)create(title);else setError('该链接的笔记尚未创建，只读状态下无法新建。');
   };
   const backlinks=(list.data??[]).filter(note=>!note.archived && note.id!==draft?.id && note.links.some(title=>title.toLocaleLowerCase()===draft?.title.toLocaleLowerCase()));
   const visibleNotes=(list.data??[]).filter(note=>(archived||!note.archived)&&(!itemId||note.itemId===itemId)&&`${note.title} ${note.markdown}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
@@ -114,7 +117,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
     <header className="reading-toolbar reading-notes-header">
       <NotebookPen size={15} aria-hidden="true"/><h2>阅读笔记</h2>
       <span className="tabular-nums text-muted">{visibleNotes.length.toLocaleString('zh-CN')} 篇</span>
-      <button type="button" disabled={!writable || dirty || pending} onClick={()=>create()} data-testid="notes-create"><FilePlus2 size={13} aria-hidden="true"/>新建</button>
+      {writable ? <button type="button" disabled={!writable || dirty || pending} onClick={()=>create()} data-testid="notes-create"><FilePlus2 size={13} aria-hidden="true"/>新建</button> : null}
     </header>
     {list.error?<p role="alert" className="p-2">{list.error}<button type="button" onClick={list.reload}>重试</button></p>:null}
     <div className="reading-notes-workspace">
@@ -123,9 +126,9 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
           <input aria-label="搜索笔记" placeholder="搜索笔记" value={filter} onChange={event=>setFilter(event.target.value)}/>
           <label><input type="checkbox" checked={archived} onChange={event=>setArchived(event.target.checked)}/>含归档</label>
         </div>
-        <select className="reading-notes-picker" aria-label="选择笔记" value={draft?.id??''} disabled={dirty||pending} onChange={event=>{const note=list.data?.find(note=>note.id===event.target.value);if(note)open(note);}}>
+        <ChoiceField className="reading-notes-picker" aria-label="选择笔记" value={draft?.id??''} disabled={dirty||pending} onChange={choiceValue =>{const note=list.data?.find(note=>note.id===choiceValue);if(note)open(note);}}>
           <option value="">选择笔记</option>{visibleNotes.map(note=><option key={note.id} value={note.id}>{note.archived?'[归档] ':''}{note.title}</option>)}
-        </select>
+        </ChoiceField>
         <ul className="reading-notes-list">
           {selected?visibleNotes.map(note=><li key={note.id}><button type="button" disabled={dirty||pending} aria-current={draft?.id===note.id?'true':undefined} onClick={()=>open(note)}>
             <strong>{note.title}</strong>
@@ -138,30 +141,31 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
       <div className="reading-note-detail">
         <div className="reading-toolbar reading-note-savebar">
           <span role="status" className="text-muted">{operation==='delete'?(deleting?'删除中…':'等待确认删除'):operation==='export'?'导出中…':operation==='reload'?'重读中…':busy?'保存中…':conflict?'保存未完成':dirty?'未保存':draft?'已保存':deleted?'笔记已删除':list.status==='loading'?'读取笔记…':'未选择笔记'}</span>
-          {draft?<button type="button" disabled={!writable||pending||!draft.title.trim()} aria-busy={busy} onClick={()=>void save()} data-testid="notes-save">
-            {busy?<Loader2 size={13} className="animate-spin" aria-hidden="true"/>:null}{busy?'保存中…':'保存 ⌘S'}</button>:null}
+          {draft?(writable ? <ActionButton variant="unstyled" loading={busy} type="button" disabled={!writable||pending||!draft.title.trim()} aria-busy={busy} onClick={()=>void save()} data-testid="notes-save">
+            {busy?null:null}{busy?'保存中…':'保存 ⌘S'}</ActionButton> : null):null}
         </div>
         {error||exportNote.error||reread.error?<p role="alert" className="p-2 text-[var(--st-warn)]">{error??exportNote.error??reread.error}</p>:null}
         {!draft?<div className="reading-notes-empty"><NotebookPen size={28} aria-hidden="true"/><h3>记录阅读中的发现</h3><p>选择一篇笔记，或新建笔记。</p></div>:<>
-          <input className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} disabled={!writable||draft.archived||operation==='reload'||operation==='delete'} onChange={event=>setDraft({...draft,title:event.target.value})}/>
+          <input className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable} disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable)setDraft({...draft,title:event.target.value});}}/>
           <details className="reading-disclosure reading-note-options">
             <summary data-testid="notes-options">笔记信息</summary>
             <div className="reading-toolbar">
-              <label>关联文献 <select aria-label="关联文献" value={draft.itemId??''} disabled={!writable||draft.archived||operation==='reload'||operation==='delete'} onChange={event=>setDraft({...draft,itemId:event.target.value||null})}>
+              <label>关联文献 <ChoiceField aria-label="关联文献" value={draft.itemId??''} disabled={!writable||draft.archived||operation==='reload'||operation==='delete'} onChange={choiceValue =>setDraft({...draft,itemId:choiceValue||null})}>
                 <option value="">独立笔记</option>{items.map(item=><option key={item.id} value={item.id}>{item.metadata.title}</option>)}
-              </select></label>
+              </ChoiceField></label>
               <button type="button" disabled={dirty||pending||!baseline} onClick={()=>void exportStoredNote()}>导出 .md</button>
-              <button type="button" disabled={!writable||pending} onClick={()=>setDraft({...draft,archived:!draft.archived})}>{draft.archived?'恢复笔记':'归档笔记'}</button>
-              <button type="button" disabled={!writable||pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><Trash2 size={13} aria-hidden="true"/>删除笔记</button>
+              {writable ? <button type="button" disabled={!writable||pending} onClick={()=>setDraft({...draft,archived:!draft.archived})}>{draft.archived?'恢复笔记':'归档笔记'}</button> : null}
+              {writable ? <button type="button" disabled={!writable||pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><Trash2 size={13} aria-hidden="true"/>删除笔记</button> : null}
             </div>
           </details>
-          {conflict?<div className="reading-toolbar">
+          {!writable&&dirty?<p className="p-2 text-muted">当前为只读，未保存草稿已保留。可复制内容，或放弃草稿并重读。</p>:null}
+          {conflict||(!writable&&dirty)?<div className="reading-toolbar">
             <button type="button" disabled={pending} onClick={()=>setDiscardOpen(true)}>放弃草稿并重读</button>
-            <button type="button" disabled={pending} onClick={()=>{setBaseline(null);setDraft({...draft,id:crypto.randomUUID(),title:`${draft.title}（副本）`});setConflict(false);}}>将草稿另存为副本</button>
+            {writable ? <button type="button" disabled={pending} onClick={()=>{setBaseline(null);setDraft({...draft,id:crypto.randomUUID(),title:`${draft.title}（副本）`});setConflict(false);}}>将草稿另存为副本</button> : null}
           </div>:null}
           <ReadingNoteEditor key={`${draft.id}:${session}:${draft.archived}`} markdown={draft.markdown} editable={writable&&!draft.archived&&operation!=='reload'&&operation!=='delete'}
             titles={(list.data??[]).filter(note=>!note.archived&&note.id!==draft.id).map(note=>note.title)}
-            onChange={markdown=>setDraft(current=>current?{...current,markdown}:current)} onLink={link}/>
+            onChange={markdown=>{if(writable)setDraft(current=>current?{...current,markdown}:current);}} onLink={link}/>
           {backlinks.length?<details className="reading-disclosure reading-note-backlinks"><summary><Link2 size={13} aria-hidden="true"/>反向链接 {backlinks.length}</summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></details>:null}
         </>}
       </div>

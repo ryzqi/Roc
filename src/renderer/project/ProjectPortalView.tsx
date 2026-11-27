@@ -1,6 +1,7 @@
+import {StatusBadge} from '../shared/StatusBadge';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './project-workspace.css';
-import { LayoutGrid, List, Loader2, Plus, Search } from 'lucide-react';
+import { LayoutGrid, List, Plus, Search } from 'lucide-react';
 import type { ResearchProject } from '../../shared/types';
 import { readProjectView, writeProjectView, readRecentProjectIds, type ProjectView } from '../app/ui-state';
 import { projectStageLabel } from './project-store';
@@ -396,8 +397,7 @@ export function ProjectPortalView({
           {projects.list.status === 'error' && projects.list.data === null ? null :
           projects.list.status === 'loading' && projects.list.data === null ? (
             <div className="flex items-center gap-2 px-1 py-6 text-muted" role="status">
-              <Loader2 size={14} aria-hidden="true" className="animate-spin" />
-              正在读取科研项目…
+              <StatusBadge tone="processing" label="正在读取科研项目…"/>
             </div>
           ) : all.length === 0 ? (
             <EmptyState

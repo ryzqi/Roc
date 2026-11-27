@@ -1,3 +1,5 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -132,7 +134,7 @@ async function openCoverage() {
   await page.getByTestId('artifact-tab-verification').click();
   const toggle = page.getByTestId('artifact-citation-coverage-toggle');
   await toggle.focus(); await page.keyboard.press('Enter');
-  await page.getByTestId('artifact-citation-coverage-hash').waitFor();
+  await page.getByTestId('artifact-citation-coverage-hash-trigger').waitFor();
 }
 const coverage = () => page.getByTestId('artifact-citation-coverage');
 const editor = () => page.getByTestId('artifact-citation-review-editor');
@@ -159,10 +161,10 @@ test('human directness save locks the whole review, preserves exact reply-loss r
   await page.getByTestId('artifact-inspector-review').click();
   await page.getByTestId('artifact-inspector-return-review').waitFor();
   assert.equal(await page.getByTestId('artifact-inspector-return-review').isDisabled(), false);
-  const hash = await page.getByTestId('artifact-citation-coverage-hash').innerText();
+  const hash = await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash');
   await openReview();
-  assert.equal(await editor().getByRole('combobox', {name: '引用直接性', exact: true}).inputValue(), '');
-  await editor().getByRole('combobox', {name: '引用直接性', exact: true}).selectOption('unsupported');
+  assert.equal(await choiceValue(choiceByLabel(editor(), '引用直接性', {exact: true})), '');
+  await chooseOption(choiceByLabel(editor(), '引用直接性', {exact: true}), 'unsupported');
   for (const id of ['artifact-inspector-refresh', 'artifact-inspector-review', 'artifact-inspector-return-review',
     'artifact-citation-coverage-toggle', 'artifact-citation-coverage-refresh']) assert.equal(await page.getByTestId(id).isDisabled(), true);
   await page.getByTestId('artifact-inspector-close').click();
@@ -175,7 +177,7 @@ test('human directness save locks the whole review, preserves exact reply-loss r
   await page.getByTestId('artifact-draft-discard-panel').waitFor({state: 'detached'});
   await page.getByTestId('artifact-inspector-scrim').click({position: {x: 5, y: 5}});
   assert.equal(await page.getByTestId('artifact-draft-discard-panel').count(), 0, 'form backdrop does not request dismissal');
-  assert.equal(await editor().getByRole('combobox', {name: '引用直接性', exact: true}).inputValue(), 'unsupported');
+  assert.equal(await choiceValue(choiceByLabel(editor(), '引用直接性', {exact: true})), 'unsupported');
   assert.equal(await editor().count(), 1);
   await page.getByTestId('artifact-citation-review-save').click();
   assert.equal(await editor().getByRole('textbox', {name: '引用直接性审核理由'}).evaluate(element => element.validity.valueMissing), true);
@@ -184,7 +186,7 @@ test('human directness save locks the whole review, preserves exact reply-loss r
   f.heldWrite = true; f.loseReply = true; f.writeReady = Promise.withResolvers();
   await page.getByTestId('artifact-citation-review-save').click();
   await f.writeReady.promise;
-  assert.equal(await editor().getByRole('combobox', {name: '引用直接性', exact: true}).isDisabled(), true);
+  assert.equal(await choiceByLabel(editor(), '引用直接性', {exact: true}).isDisabled(), true);
   assert.equal(await page.getByTestId('artifact-citation-review-discard').isDisabled(), true);
   assert.equal(f.db.prepare('SELECT count(*) FROM research_citation_reviews').pluck().get(), 1);
   const beforeRetry = f.changes(), first = calls.find(call => call.method === 'saveCitationReview').input;
@@ -194,15 +196,16 @@ test('human directness save locks the whole review, preserves exact reply-loss r
   assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(), true);
   await page.getByTestId('artifact-citation-review-save').focus(); await page.keyboard.press('Enter');
   await editor().waitFor({state: 'hidden'});
-  await page.getByTestId('artifact-citation-coverage-hash').waitFor();
+  await page.getByTestId('artifact-citation-coverage-hash-trigger').waitFor();
   assert.deepEqual(calls.filter(call => call.method === 'saveCitationReview').map(call => call.input), [first, first]);
   assert.equal(f.changes(), beforeRetry);
-  assert.notEqual(await page.getByTestId('artifact-citation-coverage-hash').innerText(), hash);
+  assert.notEqual(await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash'), hash);
   assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(), false);
   assert.equal(await page.getByTestId('artifact-inspector-return-review').isDisabled(), true);
   await openReview();
   assert.match(await editor().innerText(), /不支持该主张，审核版本 1/u);
-  assert.match(await editor().innerText(), /window:72/u);
+  assert.doesNotMatch(await editor().innerText(), /window:72/u);
+  assert.match(await readTechnicalText(editor().getByTestId('artifact-citation-review-receipt').getByRole('button', {name: '版本详情', exact: true})), /window:72/u);
   assert.match(await editor().innerText(), /The entire retained excerpt/u);
   const result = new api.ResearchCitationCoverageService(f.repository).inspect({
     projectId: f.project.id, artifactId: f.artifactId, expectedHash: null});
@@ -222,7 +225,7 @@ test('historical directness pages expose complete immutable receipts and hide th
   await history.waitFor();
   assert.equal(await history.getByTestId('artifact-citation-review-receipt').count(), 10);
   assert.match(await history.innerText(), /历史来源未按当前版本复核/u);
-  assert.match(await history.innerText(), new RegExp(receipts.at(-1).snapshotHash, 'u'));
+  assert.match(await readTechnicalText(history.getByTestId('artifact-citation-review-receipt').first().getByRole('button', {name: '版本详情', exact: true})), new RegExp(receipts.at(-1).snapshotHash, 'u'));
   f.heldHistory = true; f.historyReady = Promise.withResolvers();
   await page.getByTestId('artifact-citation-review-history-next').click();
   await f.historyReady.promise;
@@ -241,7 +244,7 @@ test('historical directness pages expose complete immutable receipts and hide th
 
 test('source-bound report conflicts keep a dirty draft until explicit discard and read-only scopes send no review writes', async () => {
   const f = await scene(); await openCoverage(); await openReview();
-  await editor().getByRole('combobox', {name: '引用直接性', exact: true}).selectOption('direct');
+  await chooseOption(choiceByLabel(editor(), '引用直接性', {exact: true}), 'direct');
   await editor().getByRole('textbox', {name: '引用直接性审核理由'}).fill('Compared the current excerpt in full.');
   f.confirm();
   await page.getByTestId('artifact-citation-review-save').click();
@@ -255,24 +258,24 @@ test('source-bound report conflicts keep a dirty draft until explicit discard an
   await page.getByTestId('artifact-inspector-recapture').waitFor();
   await page.getByTestId('artifact-inspector-recapture').click();
   await page.getByTestId('artifact-inspector-recapture').waitFor({state: 'hidden'});
-  await page.getByTestId('artifact-citation-coverage-hash').waitFor(); await openReview();
+  await page.getByTestId('artifact-citation-coverage-hash-trigger').waitFor(); await openReview();
   await page.evaluate(() => setWritable(false));
-  assert.equal(await page.getByTestId('artifact-citation-review-save').isDisabled(), true);
-  assert.equal(await editor().getByRole('combobox', {name: '引用直接性', exact: true}).isDisabled(), true);
+  assert.equal(await page.getByTestId('artifact-citation-review-save').count(), 0);
+  assert.equal(await choiceByLabel(editor(), '引用直接性', {exact: true}).isDisabled(), true);
   const savedCalls = calls.filter(call => call.method === 'saveCitationReview').length;
   for (const state of ['approved', 'archived']) {
     if (state === 'approved') f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(f.artifactId);
     else f.db.prepare("UPDATE research_projects SET status='archived' WHERE id=?").run(f.project.id);
     await page.evaluate(request => mount(request), f.request);
     await page.getByTestId('artifact-inspector-content').waitFor(); await openCoverage(); await openReview();
-    assert.equal(await page.getByTestId('artifact-citation-review-save').isDisabled(), true);
+    assert.equal(await page.getByTestId('artifact-citation-review-save').count(), 0);
   }
   assert.equal(calls.filter(call => call.method === 'saveCitationReview').length, savedCalls);
 });
 
 test('a late saved citation review cannot refresh or populate a newly selected project', async () => {
   const first = await scene(); await openCoverage(); await openReview();
-  await editor().getByRole('combobox', {name: '引用直接性', exact: true}).selectOption('indirect');
+  await chooseOption(choiceByLabel(editor(), '引用直接性', {exact: true}), 'indirect');
   await editor().getByRole('textbox', {name: '引用直接性审核理由'}).fill('The retained source requires an inference.');
   first.heldWrite = true; first.writeReady = Promise.withResolvers();
   await page.getByTestId('artifact-citation-review-save').click(); await first.writeReady.promise;
@@ -282,7 +285,7 @@ test('a late saved citation review cannot refresh or populate a newly selected p
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(calls.filter(call => call.method === 'inspectArtifact').length, reads);
   assert.equal(await editor().count(), 0);
-  assert.equal(await page.getByTestId('artifact-citation-coverage-hash').innerText(),
+  assert.equal(await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash'),
     new api.ResearchCitationCoverageService(second.repository).inspect({
       projectId: second.project.id, artifactId: second.artifactId, expectedHash: null}).reportHash);
 });
@@ -302,8 +305,8 @@ test('manuscript coverage loads only on demand and keyboard exposes actual citat
   await source.focus(); await page.keyboard.press('Enter');
   await coverage().getByText(f.source.excerpt, {exact: true}).waitFor({state: 'visible'});
   assert.match(await coverage().innerText(), /block:3/u);
-  assert.match(await coverage().innerText(), new RegExp(f.source.sourceVersion, 'u'));
-  await page.getByTestId('artifact-citation-coverage-filter').selectOption('issues');
+  assert.match(await readTechnicalText(source.locator('..').getByRole('button', {name: '来源校验信息', exact: true})), new RegExp(f.source.sourceVersion, 'u'));
+  await chooseOption(page.getByTestId('artifact-citation-coverage-filter'), 'issues');
   assert.equal(await page.getByTestId('artifact-citation-paragraph-0-0').count(), 1);
   assert.equal(f.changes(), before);
   assert.equal(f.repository.getArtifact(f.artifactId).status, 'draft');
@@ -311,11 +314,11 @@ test('manuscript coverage loads only on demand and keyboard exposes actual citat
 
 test('human relation change produces a stale report until artifact refresh, and pending refresh hides previous data', async () => {
   const f = await scene(); await openCoverage();
-  const hash = await page.getByTestId('artifact-citation-coverage-hash').innerText();
+  const hash = await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash');
   f.confirm(); f.held = true; f.holdReady = Promise.withResolvers();
   await page.getByTestId('artifact-citation-coverage-refresh').click();
   await coverage().getByRole('status').waitFor();
-  assert.equal(await page.getByTestId('artifact-citation-coverage-hash').count(), 0);
+  assert.equal(await page.getByTestId('artifact-citation-coverage-hash-trigger').count(), 0);
   assert.equal(await page.getByTestId('artifact-citation-coverage-refresh').isDisabled(), true);
   await f.holdReady.promise;
   assert.equal(calls.at(-1).input.expectedHash, hash);
@@ -323,12 +326,10 @@ test('human relation change produces a stale report until artifact refresh, and 
   await page.getByTestId('artifact-citation-coverage-artifact-changed').waitFor();
   assert.equal(await page.getByTestId('artifact-citation-coverage-recapture').isDisabled(), true);
   await page.getByTestId('artifact-inspector-refresh').click();
-  await page.waitForFunction(previous =>
-    document.querySelector('[data-testid="artifact-citation-coverage-hash"]')?.textContent !== previous &&
-    document.querySelector('[data-testid="artifact-citation-coverage-hash"]') !== null, hash);
-  await page.getByTestId('artifact-citation-coverage-filter').selectOption('unreviewed');
+  await page.getByTestId('artifact-citation-coverage-hash-trigger').waitFor();
+  await chooseOption(page.getByTestId('artifact-citation-coverage-filter'), 'unreviewed');
   await coverage().getByText('没有符合条件的段落。', {exact: true}).waitFor();
-  assert.notEqual(await page.getByTestId('artifact-citation-coverage-hash').innerText(), hash);
+  assert.notEqual(await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash'), hash);
 });
 
 test('invalidated source and missing manuscript errors remove successful report content and permit retry', async () => {
@@ -339,22 +340,22 @@ test('invalidated source and missing manuscript errors remove successful report 
   await page.getByTestId('artifact-citation-coverage-refresh').click();
   await coverage().getByRole('alert').waitFor();
   assert.match(await coverage().getByRole('alert').innerText(), /先保存正文/u);
-  assert.equal(await page.getByTestId('artifact-citation-coverage-hash').count(), 0);
+  assert.equal(await page.getByTestId('artifact-citation-coverage-hash-trigger').count(), 0);
   assert.equal(f.changes(), before);
   f.db.prepare('INSERT INTO research_manuscripts (artifact_id,project_id,sections_json,latex,content_hash,claims_hash,updated_at) VALUES (?,?,?,?,?,?,?)')
     .run(row.artifact_id, row.project_id, row.sections_json, row.latex, row.content_hash, row.claims_hash, row.updated_at);
   await page.getByTestId('artifact-citation-coverage-refresh').click();
-  await page.getByTestId('artifact-citation-coverage-hash').waitFor();
+  await page.getByTestId('artifact-citation-coverage-hash-trigger').waitFor();
   f.repository.evidence.invalidateChunksOf(f.source.documentId);
   await page.getByTestId('artifact-citation-coverage-refresh').click();
   await coverage().getByRole('alert').waitFor();
   assert.match(await coverage().getByRole('alert').innerText(), /引用来源已失效/u);
-  assert.equal(await page.getByTestId('artifact-citation-coverage-hash').count(), 0);
+  assert.equal(await page.getByTestId('artifact-citation-coverage-hash-trigger').count(), 0);
 });
 
 test('bibliography-only drift beyond the artifact snapshot is visible and requires explicit report recapture', async () => {
   const f = await scene({bibliography: true}); await openCoverage();
-  const first = await page.getByTestId('artifact-citation-coverage-hash').innerText();
+  const first = await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash');
   const version = f.repository.inspectArtifact({...f.request}).snapshot.version;
   f.repository.library.setCitationKey(f.item.id, f.item.revision, 'revised2026');
   assert.equal(f.repository.inspectArtifact({...f.request}).snapshot.version, version);
@@ -364,7 +365,7 @@ test('bibliography-only drift beyond the artifact snapshot is visible and requir
   assert.equal(await page.getByTestId('artifact-citation-coverage-artifact-changed').count(), 0);
   assert.equal(await page.getByTestId('artifact-citation-coverage-recapture').isDisabled(), false);
   assert.match(await coverage().innerText(), /书目版本 2，引用键 revised2026/u);
-  assert.notEqual(await page.getByTestId('artifact-citation-coverage-hash').innerText(), first);
+  assert.notEqual(await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash'), first);
   await page.getByTestId('artifact-citation-coverage-recapture').focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-citation-coverage-recapture').waitFor({state: 'hidden'});
   assert.equal(f.changes(), before);
@@ -380,7 +381,7 @@ test('late coverage from a previous project cannot appear in the newly selected 
   first.held = false; first.release();
   await openCoverage();
   assert.equal(calls.at(-1).input.projectId, second.project.id);
-  assert.equal(await page.getByTestId('artifact-citation-coverage-hash').innerText(),
+  assert.equal(await readTechnicalText(page.getByTestId('artifact-citation-coverage-hash-trigger'), 'artifact-citation-coverage-hash'),
     new api.ResearchCitationCoverageService(second.repository).inspect({
       projectId: second.project.id, artifactId: second.artifactId, expectedHash: null
     }).reportHash);
@@ -390,7 +391,7 @@ test('long citation source and native disclosures fit both narrow themes with re
   await scene({long: true}); await openCoverage();
   await page.getByTestId('artifact-citation-paragraph-0-0').locator('summary').click();
   await openReview();
-  await editor().getByRole('combobox', {name: '引用直接性', exact: true}).selectOption('indirect');
+  await chooseOption(choiceByLabel(editor(), '引用直接性', {exact: true}), 'indirect');
   await editor().getByRole('textbox', {name: '引用直接性审核理由'}).fill('完整原文与当前段落存在推断差距，需要逐项说明。'.repeat(30));
   const auditSource = readFileSync(join(process.cwd(), 'scripts/ui-audit/clip-audit.js'), 'utf8');
   await page.setViewportSize({width: 650, height: 900}); await page.emulateMedia({reducedMotion: 'reduce'});
@@ -398,7 +399,7 @@ test('long citation source and native disclosures fit both narrow themes with re
     await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
     await coverage().getByRole('heading', {name: '正文引用覆盖', exact: true}).scrollIntoViewIfNeeded();
     const labelLayout = await page.getByTestId('artifact-citation-coverage-filter').evaluate(select => {
-      const text = select.parentElement.querySelector('span');
+      const text = select.closest('label').querySelector(':scope > span');
       const range = document.createRange();
       range.selectNodeContents(text);
       const labelRect = text.getBoundingClientRect(), selectRect = select.getBoundingClientRect();
@@ -426,14 +427,16 @@ test('long citation source and native disclosures fit both narrow themes with re
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({path: join(artifacts, `${theme}-650.png`)});
     await editor().getByRole('heading', {name: '人工引用直接性审核'}).scrollIntoViewIfNeeded();
-    const formLayout = await editor().evaluate(element => {
+    const invalidControls = await editor().evaluate(element => {
       const bounds = element.getBoundingClientRect();
-      return [...element.querySelectorAll('select,textarea')].every(input => {
+      return [...element.querySelectorAll('select,.ui-select-trigger,[role="radiogroup"],textarea')].flatMap(input => {
         const rect = input.getBoundingClientRect();
-        return rect.width > 100 && rect.left >= bounds.left && rect.right <= bounds.right;
+        return rect.width > 100 && rect.left >= bounds.left && rect.right <= bounds.right ? []
+          : [{label: input.getAttribute('aria-label') ?? input.textContent, width: rect.width, left: rect.left, right: rect.right,
+            bounds: {left: bounds.left, right: bounds.right}}];
       });
     });
-    assert.equal(formLayout, true);
+    assert.deepEqual(invalidControls, []);
     const formAudit = await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
     assert.equal(formAudit.cut, 0);
     assert.equal(formAudit.hidden, 3);

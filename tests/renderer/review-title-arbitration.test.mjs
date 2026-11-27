@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -145,10 +146,10 @@ async function select() {
 }
 async function fill(f,outcome=include) {
   const form=tid('artifact-review-title-arbitration-form');
-  await form.getByLabel('标题摘要仲裁人',{exact:true}).selectOption(f.input.adjudicator.id);
-  await form.getByLabel('筛选决定',{exact:true}).selectOption(outcome.decision);
+  await chooseOption(form.getByLabel('标题摘要仲裁人',{exact:true}), f.input.adjudicator.id);
+  await chooseOption(form.getByLabel('筛选决定',{exact:true}), outcome.decision);
   if(outcome.decision==='include')await form.getByRole('checkbox').check();
-  else await form.getByLabel('主要排除准则',{exact:true}).selectOption(outcome.exclusionCriterionId);
+  else await chooseOption(form.getByLabel('主要排除准则',{exact:true}), outcome.exclusionCriterionId);
   await form.getByLabel('筛选理由',{exact:true}).fill(outcome.reason);
 }
 async function save() {

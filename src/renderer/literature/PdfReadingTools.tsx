@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../shared/SegmentedControl';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {PDFDocumentProxy} from 'pdfjs-dist';
 import type {ReadingHighlight} from '../../shared/schemas/research-reading';
@@ -91,8 +92,8 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
         onClick={()=>void run(()=>navigator.clipboard.writeText(selection.text),{kind:'copy'})}>复制选区</ActionButton>
       <button type="button" disabled={!writable} onClick={()=>onNote(`> ${selection.text.replace(/\n/g,'\n> ')}\n\n第 ${page} 页`)}>摘录到笔记</button>
       <button type="button" onClick={()=>onTranslate([{label:`第 ${page} 页选区`,text:selection.text}],'选区翻译')}>翻译选区</button>
-      <select aria-label="高亮颜色" value={color} disabled={busy} onChange={event=>setColor(event.target.value as ReadingHighlight['color'])}>
-        <option value="yellow">黄色</option><option value="green">绿色</option><option value="blue">蓝色</option><option value="pink">粉色</option></select>
+      <SegmentedControl ariaLabel="高亮颜色" value={color} disabled={busy} onChange={setColor} size="compact"
+        options={[{value:'yellow',label:'黄色'},{value:'green',label:'绿色'},{value:'blue',label:'蓝色'},{value:'pink',label:'粉色'}]}/>
       <input aria-label="高亮备注" placeholder="高亮备注（可选）" maxLength={10000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)}/>
       <ActionButton variant="unstyled" aria-label="保存高亮" disabled={!writable||busy||!selection.rects.length}
         loading={operation?.kind==='highlight'&&operation.id===null} loadingLabel="正在保存高亮" onClick={()=>void run(async()=>{

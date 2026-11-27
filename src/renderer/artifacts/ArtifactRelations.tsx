@@ -185,14 +185,15 @@ function RelationRecord({client, relation, canReview, onChanged}: {
     <p className="break-words text-muted">{source.evidence.title}，{source.evidence.locator}</p>
     <blockquote className="whitespace-pre-wrap break-words">{source.evidence.excerpt}</blockquote>
     {relation.condition === null ? null : <p className="whitespace-pre-wrap break-words">适用条件：{relation.condition}</p>}
-    {relation.proposer === null ? null : <p className="break-all text-muted">{relation.proposer.kind === 'agent' ? '模型提出的关系推断' : '用户提出'}
-      {' '}{relation.proposer.id}</p>}
-    {relation.reviewer === null ? null : <p className="break-all text-muted">审核人 {relation.reviewer.id}，{relation.reviewedAt}</p>}
+    {relation.proposer === null ? null : <p className="break-all text-muted">{relation.proposer.kind === 'agent' ? '模型提出的关系推断' : '用户提出'}</p>}
+    {relation.reviewer === null ? null : <p className="break-all text-muted">人工审核，{relation.reviewedAt}</p>}
     {relation.decisionNote === null ? null : <p className="whitespace-pre-wrap break-words text-muted">审核说明：{relation.decisionNote}</p>}
     {relation.invalidatedReason === null ? null : <p className="text-[var(--st-warn)]">{reasons[relation.invalidatedReason]}</p>}
     <details data-reading-key={`relation-source:${relation.id}`} className="text-muted">
       <summary data-reading-key={`relation-source-summary:${relation.id}`} className="cursor-pointer">固定来源与版本</summary>
       <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-[length:var(--font-meta-size)]">
+        {relation.proposer === null ? null : <><dt>提议人标识</dt><dd className="break-all">{relation.proposer.id}</dd></>}
+        {relation.reviewer === null ? null : <><dt>审核人标识</dt><dd className="break-all">{relation.reviewer.id}</dd></>}
         <dt>证据</dt><dd className="break-all">{relation.evidenceId}</dd>
         <dt>来源版本</dt><dd className="break-all">{source.evidence.sourceVersion}</dd>
         <dt>主张版本</dt><dd>{relation.claimVersion}</dd>

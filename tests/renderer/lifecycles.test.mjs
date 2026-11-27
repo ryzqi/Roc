@@ -157,6 +157,7 @@ before(async () => {
   `);
   writeFileSync(join(dir, 'main.cjs'), `
     const { app, BrowserWindow } = require('electron');
+    app.commandLine.appendSwitch('force-device-scale-factor', '2');
     app.setPath('userData', ${JSON.stringify(join(dir, 'data'))});
     app.whenReady().then(() => {
       const w = new BrowserWindow({show: false});
@@ -1778,12 +1779,32 @@ async function unmountDisclosure() {
 async function returnToDisclosure() {
   await page.waitForFunction(() => document.querySelector('[data-testid="virtuoso-item-list"]')
     ?.checkVisibility({visibilityProperty: true}));
-  // A re-windowed transcript owns two initial end-alignment frames.
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // These cases inspect disclosure state after virtual unmount/remount. Wait for
+  // the list's measured viewport before programmatic navigation; native input
+  // interrupting an in-flight alignment has its own regression below.
+  await settledDisclosureScroll();
   await page.getByTestId('assistant-transcript').evaluate(node => {node.scrollTop = 0;});
   await page.getByTestId('assistant-message-assistant').waitFor({state: 'visible'}).catch(async error => {
     throw new Error(`Disclosure return position: ${JSON.stringify(await transcriptMetrics())}`, {cause: error});
   });
+}
+
+async function settledDisclosureScroll() {
+  return page.getByTestId('assistant-transcript').evaluate(node => new Promise((resolve, reject) => {
+    const signature = () => `${node.scrollTop}:${node.scrollHeight}`;
+    let previous = signature(), since = performance.now(), frame = 0;
+    const timeout = window.setTimeout(() => {
+      cancelAnimationFrame(frame);
+      reject(new Error('Disclosure transcript measurements did not settle'));
+    }, 2_000);
+    const settle = () => {
+      const current = signature(), now = performance.now();
+      if (current !== previous) {previous = current; since = now;}
+      if (now - since >= 200) {window.clearTimeout(timeout); resolve(node.scrollTop);}
+      else frame = requestAnimationFrame(settle);
+    };
+    frame = requestAnimationFrame(settle);
+  }));
 }
 
 for (const kind of ['reasoning', 'bare-reasoning', 'subagent']) {
@@ -1847,6 +1868,132 @@ for (const kind of ['tool', 'hook', 'subagent']) {
     await expect(page.getByTestId(receiptId)).not.toHaveAttribute('open');
   });
 }
+
+for (const input of ['wheel', 'Home']) {
+  test(`native ${input} retains history while a failed receipt is remeasured and native or explicit latest resumes following`, async () => {
+    await app.evaluate(({BrowserWindow}) => {
+      BrowserWindow.getAllWindows()[0].show();
+      BrowserWindow.getAllWindows()[0].focus();
+    });
+    const retryMessage = failed => disclosureMessage([{
+      id:'native-retry-hook',kind:'hook_call',event:'PreToolUse',handlerId:'policy',
+      status:failed?'blocked':'running',durationMs:null,message:failed?'目标不在授权范围':null,
+      additionalContext:null,requestContinue:null,commandDisplay:'check workspace'
+    }]);
+    await mountDisclosureTranscript(retryMessage(true));
+    const scroller = page.getByTestId('assistant-transcript');
+    await scroller.evaluate(node => {node.tabIndex = 0; node.focus({preventScroll:true});});
+    await scroller.hover({position:{x:20,y:100}});
+    const receipt = page.getByTestId('assistant-activity-hook');
+    const summary = page.getByTestId('assistant-activity-hook-summary');
+    await summary.focus();await page.keyboard.press('Enter');
+    await expect(receipt).not.toHaveAttribute('open');
+    await unmountDisclosure();
+    await updateDisclosureMessage(retryMessage(false));
+    await updateDisclosureMessage(retryMessage(true));
+    await returnToDisclosure();
+    await expect(receipt).toHaveAttribute('open','');
+    await summary.click();
+    await unmountDisclosure();
+    await updateDisclosureMessage({...retryMessage(true),content:'同一次失败的补充回执'});
+    await scroller.evaluate(node => node.focus({preventScroll:true}));
+    if (input === 'wheel') await page.mouse.wheel(0,-40_000);
+    else await page.keyboard.press('Home');
+    const samples = await scroller.evaluate(node => new Promise(resolve => {
+      const started = performance.now(), rows = [];
+      const sample = () => {
+        rows.push({elapsed:performance.now()-started,top:node.scrollTop,height:node.scrollHeight});
+        if (performance.now()-started >= 600) resolve(rows);
+        else requestAnimationFrame(sample);
+      };
+      sample();
+    }));
+    assert.equal(samples.at(-1).top,0,`Native ${input} must retain the history viewport: ${JSON.stringify(samples)}`);
+    await expect(page.getByTestId('assistant-message-assistant')).toBeVisible();
+    await expect(receipt).not.toHaveAttribute('open');
+    // A thumb drag can resume after the short measurement handoff without a new
+    // pointerdown. The native scroll event must still re-enable tail following.
+    await scroller.evaluate(node => {node.scrollTop = node.scrollHeight;});
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-testid="assistant-transcript"]');
+      return node.scrollHeight-node.clientHeight-node.scrollTop <= 2;
+    });
+    await settledDisclosureScroll();
+    await page.evaluate(() => renderDisclosureTranscript({messages:[...disclosureProps.messages,{
+      key:'native-bottom-follow-output',source:'live',role:'assistant',content:'回到底部后的实时回执',
+      reasoning:null,blocks:[],interrupts:[],isStreaming:true
+    }]}));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-testid="assistant-transcript"]');
+      return node.scrollHeight-node.clientHeight-node.scrollTop <= 2 &&
+        node.textContent.includes('回到底部后的实时回执');
+    });
+    await scroller.evaluate(node => node.focus({preventScroll:true}));
+    if (input === 'wheel') await page.mouse.wheel(0,-40_000);
+    else await page.keyboard.press('Home');
+    await expect(receipt).toBeVisible();
+    await settledDisclosureScroll();
+    await page.getByTestId('assistant-scroll-bottom').click();
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-testid="assistant-transcript"]');
+      return node.scrollHeight-node.clientHeight-node.scrollTop <= 2;
+    });
+    await settledDisclosureScroll();
+    await page.evaluate(() => renderDisclosureTranscript({messages:[...disclosureProps.messages,{
+      key:'native-follow-output',source:'live',role:'assistant',content:'新的实时回执',
+      reasoning:null,blocks:[],interrupts:[],isStreaming:true
+    }]}));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-testid="assistant-transcript"]');
+      return node.scrollHeight-node.clientHeight-node.scrollTop <= 2 &&
+        node.textContent.includes('新的实时回执');
+    });
+  });
+}
+
+test('native transcript handoff preserves half-pixel positions through a continuous scroll without feedback loops', async () => {
+  await app.evaluate(({BrowserWindow}) => {
+    BrowserWindow.getAllWindows()[0].show();
+    BrowserWindow.getAllWindows()[0].focus();
+  });
+  await page.evaluate(() => {
+    clearHook();
+    mountTranscript({threadId:'fractional-scroll',messages:Array.from({length:80},(_,index)=>({
+      key:`fractional-history-${index}`,source:'persisted',role:'user',content:`历史记录 ${index}`,
+      reasoning:null,blocks:[],interrupts:[],isStreaming:false
+    })),prependRevision:0,trimRevision:0,windowEpoch:0,tailTrimmed:false,hasMoreBefore:false,
+    loadingOlder:false,loadOlder:async()=>{},onJumpToLatest:async()=>{},onOpenArtifact:()=>{},onReadGateContext:async()=>null});
+  });
+  const scroller = page.getByTestId('assistant-transcript');
+  await settledDisclosureScroll();
+  assert.equal(await page.evaluate(() => devicePixelRatio),2);
+  assert.equal(await scroller.evaluate(node => {node.scrollTop=1000.5;return node.scrollTop;}),1000.5);
+  await settledDisclosureScroll();
+  await scroller.evaluate(node => {
+    window.fractionalScrollEvents=[];
+    node.addEventListener('scroll',()=>window.fractionalScrollEvents.push(node.scrollTop));
+  });
+  await scroller.hover({position:{x:10,y:80}});
+  await page.mouse.down();
+  try {
+    const samples = await scroller.evaluate(async node => {
+      const rows=[];
+      for(let index=0;index<8;index++){
+        const requested=1000.5+index*.5;
+        node.scrollTop=requested;
+        const accepted=node.scrollTop;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        rows.push({requested,accepted,observed:node.scrollTop});
+      }
+      return rows;
+    });
+    assert.deepEqual(samples.map(({requested})=>requested),samples.map(({accepted})=>accepted));
+    assert.deepEqual(samples.map(({requested})=>requested),samples.map(({observed})=>observed),JSON.stringify(samples));
+    assert.equal(await settledDisclosureScroll(),1004);
+    assert.ok(await page.evaluate(()=>fractionalScrollEvents.length)<=10,
+      `Native positions must not generate a scroll feedback loop: ${JSON.stringify(await page.evaluate(()=>fractionalScrollEvents))}`);
+  } finally {await page.mouse.up();}
+});
 
 test('virtual reasoning preserves a manual reopen that cancels its pending completion collapse', async () => {
   const reasoning = streaming => disclosureMessage([

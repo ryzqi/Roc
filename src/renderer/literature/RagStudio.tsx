@@ -519,10 +519,9 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                       <span title={job.path} className="min-w-0 flex-1 break-all font-mono text-ink">{job.path}</span>
                     </div>
                     {job.finishedAt === null ? null : <time dateTime={job.finishedAt} className="mt-1 block break-all tabular-nums text-subtle text-[length:var(--font-micro-size)]">{job.finishedAt}</time>}
-                    <details className="mt-1 text-subtle text-[length:var(--font-micro-size)]" data-testid={`rag-job-diagnostics-${job.id}`}>
-                      <summary className="cursor-pointer">作业诊断</summary>
+                    <ToolPopover label="查看诊断信息" triggerTestId={`rag-job-diagnostics-toggle-${job.id}`} testId={`rag-job-diagnostics-${job.id}`}>
                       <p className="tabular-nums">索引代次 {job.generation}</p>
-                    </details>
+                    </ToolPopover>
                   </div>
                   {scope.writable ? <ActionButton
                     variant="unstyled"

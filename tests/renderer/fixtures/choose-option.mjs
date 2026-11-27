@@ -1,5 +1,6 @@
 /** Exercise the visible shared control; native support is for surfaces not yet migrated. */
 export async function chooseOption(control, selection) {
+  control = choiceControl(control);
   const tag = await control.evaluate(element => element.tagName);
   if (tag === 'SELECT') return control.selectOption(selection);
   const option = typeof selection === 'string' ? {value: selection} : selection;
@@ -27,12 +28,14 @@ async function openedChoices(control) {
 }
 
 export async function choiceValue(control) {
+  control = choiceControl(control);
   return control.evaluate(element => element.tagName === 'SELECT' ? element.value
     : element.getAttribute('role') === 'radiogroup' ? element.querySelector('[aria-checked="true"]')?.dataset.value ?? ''
       : element.dataset.value ?? '');
 }
 
 export async function choiceOptions(control) {
+  control = choiceControl(control);
   if (await control.evaluate(element => element.tagName === 'SELECT')) return control.locator('option').evaluateAll(elements => elements.map(element => ({value: element.value, label: element.textContent, disabled: element.disabled})));
   if (await control.getAttribute('role') === 'radiogroup') return control.getByRole('radio').evaluateAll(elements => elements.map(element => ({value: element.dataset.value, label: element.textContent, disabled: element.disabled})));
   await control.click();
@@ -44,4 +47,10 @@ export async function choiceOptions(control) {
 export function choiceByLabel(root, name, options = {}) {
   const query = {name, ...options};
   return root.getByRole('radiogroup', query).or(root.getByRole('button', query)).or(root.getByRole('combobox', query));
+}
+
+function choiceControl(control) {
+  // A menu dialog and its listbox share the field label after opening. Keep the
+  // caller's scope while resolving only the actual form control.
+  return control.and(control.page().locator('select, button[aria-haspopup="dialog"], [role="radiogroup"]'));
 }

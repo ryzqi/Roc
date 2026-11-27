@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {ResearchReviewReportInspection} from '../../shared/schemas/research-review-report';
 
 type Row = ResearchReviewReportInspection['body']['evidenceTable'][number];
@@ -5,7 +6,10 @@ type Status = ResearchReviewReportInspection['evidenceStatus'][number];
 export function ReviewReportEvidence({row, status}: {row: Row; status: Status}): React.JSX.Element {
   const extraction = row.extraction?.snapshot;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-review-report-evidence-row">
-    <p className="text-muted break-all">原始命中 {row.hit.recordIndex + 1} {row.hit.id}</p>
+    <p className="text-muted">原始命中 {row.hit.recordIndex + 1}</p>
+    <TechnicalDetails label="来源校验信息" testId="artifact-review-report-hit-details-toggle">
+      <p className="break-all">原始命中标识 {row.hit.id}</p>
+    </TechnicalDetails>
     {extraction === undefined ? <p>尚未提取</p> : <>
       <h4 className="font-medium">提取版本 {extraction.version}</h4>
       <p className="text-muted">{status.extraction!.referenceStatus === 'current' ? '提取来源引用当前有效' : '提取来源引用已变化'}</p>
@@ -18,7 +22,9 @@ export function ReviewReportEvidence({row, status}: {row: Row; status: Status}):
           <dt className="font-medium">{label} 单位 {field.unit ?? '未声明'}</dt>
           <dd className="whitespace-pre-wrap break-words">{value.kind === 'number' ? value.number : value.kind === 'text' ? value.text :
             value.kind === 'missing' ? `原文未报告：${value.reason}` : `无法判断：${value.reason}`}</dd>
-          <dd className="text-muted break-all">{field.evidence.map(ref => `Evidence ${ref.id} SHA-256 ${ref.expectedHash}`).join('\n')}</dd>
+          <dd><TechnicalDetails label="来源校验信息"><p className="whitespace-pre-wrap break-all">
+            {field.evidence.map(ref => `证据 ${ref.id} SHA-256 ${ref.expectedHash}`).join('\n')}
+          </p></TechnicalDetails></dd>
         </div>;
       })}</dl>
       <details data-reading-key={`review-report-extraction:${row.hit.id}`}><summary className="cursor-pointer text-muted">字段及原文定位的完整提取</summary>

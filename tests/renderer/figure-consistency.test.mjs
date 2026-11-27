@@ -1,3 +1,5 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -149,10 +151,10 @@ const fields = () => page.getByTestId('artifact-figure-consistency-fields');
 async function openReport() {
   await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-figure-consistency-toggle').focus(); await page.keyboard.press('Enter');
-  await page.getByTestId('artifact-figure-consistency-hash').waitFor();
+  await page.getByTestId('artifact-figure-consistency-hash-trigger').waitFor();
 }
 async function selectMark(f) {
-  await page.getByRole('combobox', {name: '场景标记', exact: true}).selectOption(f.mark.name);
+  await chooseOption(choiceByLabel(page, '场景标记', {exact: true}), f.mark.name);
   await page.getByTestId('artifact-figure-consistency-page').waitFor();
 }
 async function openEditor(f) {
@@ -160,27 +162,25 @@ async function openEditor(f) {
   await selectMark(f); await fields().waitFor();
 }
 async function fillMapping(f, {item = '0', unit = 'ms', conversion = 'identity', add = true} = {}) {
-  await fields().getByRole('combobox', {name: '场景数据项', exact: true}).selectOption(item);
-  await fields().getByRole('combobox', {name: '数据通道与字段', exact: true}).selectOption('y');
-  await fields().getByRole('combobox', {name: '图稿指标主张', exact: true}).selectOption(f.claim.id);
-  await fields().getByRole('combobox', {name: '图稿指标证据', exact: true}).selectOption(f.evidence.id);
+  await chooseOption(choiceByLabel(fields(), '场景数据项', {exact: true}), item);
+  await chooseOption(choiceByLabel(fields(), '数据通道与字段', {exact: true}), 'y');
+  await chooseOption(choiceByLabel(fields(), '图稿指标主张', {exact: true}), f.claim.id);
+  await chooseOption(choiceByLabel(fields(), '图稿指标证据', {exact: true}), f.evidence.id);
   await fields().getByText('来源指标 mean：2 ms', {exact: true}).waitFor();
   await fields().getByRole('textbox', {name: '展示单位', exact: true}).fill(unit);
-  await fields().getByRole('combobox', {name: '单位转换', exact: true}).selectOption(conversion);
+  await chooseOption(choiceByLabel(fields(), '单位转换', {exact: true}), conversion);
   if (conversion === 'affine') {
     await fields().getByRole('spinbutton', {name: '转换比例', exact: true}).fill('0.001');
     await fields().getByRole('spinbutton', {name: '转换偏移', exact: true}).fill('0');
     await fields().getByRole('textbox', {name: '转换理由', exact: true}).fill('Milliseconds divided by one thousand.');
   }
-  await fields().getByRole('combobox', {name: '舍入规则', exact: true}).selectOption('none');
+  await chooseOption(choiceByLabel(fields(), '舍入规则', {exact: true}), 'none');
   await fields().getByRole('spinbutton', {name: '绝对容差', exact: true}).fill('0');
   await fields().getByRole('spinbutton', {name: '相对容差', exact: true}).fill('0');
   await fields().getByRole('textbox', {name: '容差理由', exact: true}).fill('Exact explicit rule.');
   if (add) {
     await page.getByTestId('artifact-figure-consistency-add').click();
-    await fields().getByRole('combobox', {name: '场景数据项', exact: true}).evaluate(element => {
-      if (element.value !== '') throw new Error('candidate did not clear');
-    });
+    assert.equal(await choiceValue(choiceByLabel(fields(), '场景数据项', {exact: true})), '');
     await editor().getByRole('textbox', {name: '图稿数据审核理由', exact: true}).fill('Human review of the actual compiled datum and synthetic stored metric.');
   }
 }
@@ -200,7 +200,7 @@ test('opt-in actual figure drawer preserves mappings across pages and retries ex
     'artifact-figure-consistency-history-open', 'artifact-figure-consistency-page-next']) {
     assert.equal(await page.getByTestId(id).isDisabled(), true, id);
   }
-  assert.equal(await page.getByRole('combobox', {name: '场景标记', exact: true}).isDisabled(), true);
+  assert.equal(await choiceByLabel(page, '场景标记', {exact: true}).isDisabled(), true);
   await page.getByTestId('artifact-inspector-close').click();
   await page.getByTestId('artifact-draft-discard-panel').waitFor();
   await page.getByTestId('artifact-draft-discard-cancel').click();
@@ -211,7 +211,7 @@ test('opt-in actual figure drawer preserves mappings across pages and retries ex
   await page.getByTestId('artifact-draft-discard-panel').waitFor({state:'detached'});
   await page.getByTestId('artifact-inspector-scrim').click({position: {x: 5, y: 5}});
   assert.equal(await page.getByTestId('artifact-draft-discard-panel').count(), 0, 'form backdrop does not request dismissal');
-  assert.equal(await page.getByRole('combobox', {name: '场景标记', exact: true}).inputValue(), f.mark.name);
+  assert.equal(await choiceValue(choiceByLabel(page, '场景标记', {exact: true})), f.mark.name);
   assert.equal(await fields().count(), 1);
   await fields().getByRole('spinbutton', {name: '绝对容差', exact: true}).fill('');
   await page.getByTestId('artifact-figure-consistency-add').click();
@@ -235,7 +235,7 @@ test('opt-in actual figure drawer preserves mappings across pages and retries ex
   await editor().getByRole('alert').waitFor();
   await page.getByTestId('artifact-figure-consistency-save').click();
   await page.getByTestId('artifact-figure-consistency-fields').waitFor({state: 'hidden'});
-  await page.getByTestId('artifact-figure-consistency-hash').waitFor();
+  await page.getByTestId('artifact-figure-consistency-hash-trigger').waitFor();
   assert.deepEqual(calls.filter(value => value.method === 'saveFigureConsistencyReview').map(value => value.input), [request, request]);
   assert.equal(f.changes(), retryBefore);
   assert.deepEqual(saved.snapshot.actor, {kind: 'user', id: 'window:73'});
@@ -256,7 +256,7 @@ test('new parent or actual trace drift refuses a save, keeps draft and leaves st
     assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(), true);
     await page.getByTestId('artifact-figure-consistency-discard').click();
     await page.getByTestId('artifact-figure-consistency-refresh').click(); await report().getByRole('alert').waitFor();
-    assert.equal(await page.getByTestId('artifact-figure-consistency-hash').count(), 0);
+    assert.equal(await page.getByTestId('artifact-figure-consistency-hash-trigger').count(), 0);
     await page.getByTestId('artifact-figure-consistency-history-open').click();
     const history = page.getByTestId('artifact-figure-consistency-history'); await history.waitFor();
     assert.match(await history.innerText(), /历史来源未按当前版本复核/u);
@@ -280,12 +280,14 @@ test('paged stored history has exact complete receipts and approved archived rea
   await raw.locator('summary').focus(); await page.keyboard.press('Enter'); await raw.locator('pre').waitFor({state: 'visible'});
   assert.deepEqual(JSON.parse(await raw.locator('pre').innerText()), receipts[0]);
   await openEditor(f); await page.evaluate(() => setWritable(false));
-  assert.equal(await page.getByTestId('artifact-figure-consistency-save').isDisabled(), true);
+  assert.equal(await page.getByTestId('artifact-figure-consistency-save').count(), 0);
   for (const state of ['approved', 'archived']) {
     if (state === 'approved') f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(f.artifactId);
     else f.db.prepare("UPDATE research_projects SET status='archived' WHERE id=?").run(f.project.id);
-    await page.evaluate(request => mount(request), f.selection); await openReport(); await openEditor(f);
-    assert.equal(await page.getByTestId('artifact-figure-consistency-save').isDisabled(), true);
+    await page.evaluate(request => mount(request), f.selection); await openReport();
+    assert.equal(await page.getByTestId('artifact-figure-consistency-edit').count(), 0);
+    assert.equal(await page.getByTestId('artifact-figure-consistency-save').count(), 0);
+    await chooseOption(choiceByLabel(page, '场景标记', {exact: true}), f.mark.name);
     await page.getByTestId('artifact-figure-consistency-page').waitFor();
   }
   assert.equal(calls.filter(value => value.method === 'saveFigureConsistencyReview').length, 0);
@@ -302,18 +304,18 @@ test('late report page metric and save replies cannot populate or refresh a new 
   const late = second.hold('inspectFigureConsistency');
   await page.getByTestId('artifact-figure-consistency-refresh').click(); await late.ready.promise;
   const third = await scene(); await openReport(); second.holds.delete('inspectFigureConsistency'); late.release();
-  assert.equal(await page.getByTestId('artifact-figure-consistency-hash').innerText(), (await third.inspect({markName: null, offset: 0, limit: 20})).reportHash);
+  assert.equal(await readTechnicalText(page.getByTestId('artifact-figure-consistency-hash-trigger'), 'artifact-figure-consistency-hash'), (await third.inspect({markName: null, offset: 0, limit: 20})).reportHash);
   await openEditor(third);
   const metric = third.hold('getExperimentResultEvidence');
-  await fields().getByRole('combobox', {name: '图稿指标主张', exact: true}).selectOption(third.claim.id);
-  await fields().getByRole('combobox', {name: '图稿指标证据', exact: true}).selectOption(third.evidence.id); await metric.ready.promise;
+  await chooseOption(choiceByLabel(fields(), '图稿指标主张', {exact: true}), third.claim.id);
+  await chooseOption(choiceByLabel(fields(), '图稿指标证据', {exact: true}), third.evidence.id); await metric.ready.promise;
   const fourth = await scene(); await openReport();
   third.holds.delete('getExperimentResultEvidence'); metric.release(); await openEditor(fourth);
   assert.equal(await fields().getByText('来源指标 mean：2 ms', {exact: true}).count(), 0);
   await page.getByTestId('artifact-figure-consistency-edit').click();
   const sceneRead = fourth.hold('inspectFigureConsistency');
-  await page.getByRole('combobox', {name: '场景标记', exact: true}).selectOption('');
-  await page.getByRole('combobox', {name: '场景标记', exact: true}).selectOption(fourth.mark.name); await sceneRead.ready.promise;
+  await chooseOption(choiceByLabel(page, '场景标记', {exact: true}), '');
+  await chooseOption(choiceByLabel(page, '场景标记', {exact: true}), fourth.mark.name); await sceneRead.ready.promise;
   const fifth = await scene(); await openReport(); fourth.holds.delete('inspectFigureConsistency'); sceneRead.release();
   assert.equal(await page.getByTestId('artifact-figure-consistency-items').count(), 0);
   await openEditor(fifth); await fillMapping(fifth);
@@ -322,15 +324,15 @@ test('late report page metric and save replies cannot populate or refresh a new 
 
 test('a newer scene page hides data until the whole artifact is refreshed', async () => {
   const f = await scene(); await openReport(); await declare(f, 1);
-  await page.getByRole('combobox', {name: '场景标记', exact: true}).selectOption(f.mark.name);
+  await chooseOption(choiceByLabel(page, '场景标记', {exact: true}), f.mark.name);
   await page.getByTestId('artifact-figure-consistency-scene').getByRole('alert').waitFor();
   assert.equal(await page.getByTestId('artifact-figure-consistency-items').count(), 0);
   assert.equal(await fields().count(), 0);
   await page.getByTestId('artifact-figure-consistency-refresh').click();
   await report().getByText('工件已变化，请先刷新工件。', {exact: true}).waitFor();
-  assert.equal(await page.getByTestId('artifact-figure-consistency-hash').count(), 0);
+  assert.equal(await page.getByTestId('artifact-figure-consistency-hash-trigger').count(), 0);
   await page.getByTestId('artifact-inspector-refresh').click();
-  await page.getByTestId('artifact-figure-consistency-hash').waitFor(); await selectMark(f);
+  await page.getByTestId('artifact-figure-consistency-hash-trigger').waitFor(); await selectMark(f);
   assert.equal(await page.getByTestId('artifact-figure-consistency-items').locator('li').count(), 2);
 });
 
@@ -373,16 +375,19 @@ test('actual scene and long conversion controls fit both narrow themes with redu
     }
     assert.equal(await page.getByTestId('artifact-inspector-panel').evaluate(element => element.scrollWidth <= element.clientWidth), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    assert.equal(await editor().evaluate(element => {
+    const invalidControls = await editor().evaluate(element => {
       const bounds = element.getBoundingClientRect();
-      return [...element.querySelectorAll('select,input,textarea')].every(input => {
+      return [...element.querySelectorAll('select,.ui-select-trigger,[role="radiogroup"],input:not([aria-hidden="true"]),textarea')].flatMap(input => {
         const rect = input.getBoundingClientRect();
-        return rect.width > 100 && rect.left >= bounds.left && rect.right <= bounds.right;
+        return rect.width > 100 && rect.left >= bounds.left && rect.right <= bounds.right ? []
+          : [{label: input.getAttribute('aria-label') ?? input.textContent, width: rect.width, left: rect.left, right: rect.right,
+            bounds: {left: bounds.left, right: bounds.right}}];
       });
-    }), true);
+    });
+    assert.deepEqual(invalidControls, []);
     await page.getByTestId('artifact-figure-consistency-fields').getByRole('spinbutton', {name: '转换比例', exact: true}).scrollIntoViewIfNeeded();
     await page.screenshot({path: join(artifacts, `${theme}-fields-650.png`)});
-    await page.getByRole('combobox', {name: '场景标记', exact: true}).scrollIntoViewIfNeeded();
+    await choiceByLabel(page, '场景标记', {exact: true}).scrollIntoViewIfNeeded();
     await page.screenshot({path: join(artifacts, `${theme}-scene-650.png`)});
     await editor().getByRole('textbox', {name: '图稿数据审核理由'}).focus();
     await page.getByTestId('artifact-figure-consistency-save').scrollIntoViewIfNeeded();

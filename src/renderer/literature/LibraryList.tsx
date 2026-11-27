@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../shared/SegmentedControl';
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, useIsPresent} from 'motion/react';
 import {AlertCircle, BookOpen, Copy, FilePlus2, ListChecks, Loader2, RefreshCw, Search, SlidersHorizontal, Sparkles, Trash2, Unlink, X} from 'lucide-react';
@@ -10,7 +11,7 @@ import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
 import {ContextMenu, type ContextMenuAction} from '../shell/ContextMenu';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
-import {ActionButton, formSecondaryButtonClass, formSelectClass} from '../shared/form-ui';
+import {ActionButton, formSecondaryButtonClass} from '../shared/form-ui';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
 import {useAsyncAction} from '../app/use-async-resource';
 import {libraryItemTitle} from './format';
@@ -460,12 +461,12 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
                 <span className="library-filter-label">已加载文献状态</span>
                 <LibraryStatusSegments value={statusGroup} counts={statusCounts} onChange={setStatusGroup} inFilter/>
               </div>
-              <label className="library-filter-field"><span>已加载结果排序</span>
-                <select aria-label="已加载结果排序" value={sort} onChange={event => setSort(event.target.value as SortOrder)}
-                  data-testid="literature-sort" className={formSelectClass}>
-                  <option value="updated">最近更新</option><option value="year">发表年份</option><option value="title">文献题名</option>
-                </select>
-              </label>
+              <div className="library-filter-field"><span>已加载结果排序</span>
+                <SegmentedControl ariaLabel="已加载结果排序" value={sort} onChange={setSort}
+                  testId="literature-sort" size="compact" options={[
+                    {value: 'updated', label: '最近更新'}, {value: 'year', label: '发表年份'}, {value: 'title', label: '文献题名'}
+                  ]}/>
+              </div>
               <label className="library-filter-option">
                 <input type="checkbox" checked={literature.includeArchived}
                   onChange={event => literature.setIncludeArchived(event.target.checked)} data-testid="literature-archived-toggle"/>

@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -187,7 +188,7 @@ async function fillGroup(f,position=1,indices=f.includedIndices,id='study-one') 
   await page.getByLabel(`${label}ID`,{exact:true}).fill(id);await page.getByLabel(`${label}名称`,{exact:true}).fill(`Synthetic ${id==='study-one'?'study one':id}`);
   await page.getByLabel(`${label}身份理由`,{exact:true}).fill('Synthetic explicit human investigation identity');
   for(const index of indices) {
-    await page.getByLabel(`${label}纳入报告`,{exact:true}).selectOption(f.corpus.snapshot.hits[index].id);
+    await chooseOption(page.getByLabel(`${label}纳入报告`,{exact:true}), f.corpus.snapshot.hits[index].id);
     await page.getByLabel(`${label}报告原文说明`,{exact:true}).fill('Synthetic human identifies this investigation in the bound original report');
     await tid('artifact-review-study-group').filter({has:page.getByRole('heading',{name:label,exact:true})}).getByTestId('artifact-review-study-report-add').click();
   }
@@ -217,9 +218,35 @@ test('study drafts retain unjoined report notes and reject saving them as comple
   await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-studies-current"]')?.textContent.includes('版本 2'));
   assert.deepEqual(f.studies.get(f.get).snapshot.request.groups, groups(f).groups);
 });
+
+test('dirty study drafts can remove a report and undo it without losing a later name edit', async () => {
+  const f = await fixture();
+  f.studies.save(groups(f), actor);
+  await mount(f);
+  await tid('artifact-review-studies-revise').click();
+  await page.getByLabel('归组修订原因', {exact: true}).fill('Review the report membership of this study.');
+  const group = tid('artifact-review-study-group');
+  const remove = group.getByRole('button', {name: '移除此报告关联', exact: true});
+  const before = f.changes();
+  assert.equal(await remove.count(), 2);
+  await remove.first().click();
+  assert.equal(await remove.count(), 1);
+  await page.getByLabel('研究 1名称', {exact: true}).fill('Updated study name after report removal');
+  assert.equal(await tid('draft-undo').isEnabled(), true);
+  await tid('draft-undo').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-study-group"]')?.querySelectorAll('li').length === 2);
+  assert.equal(await page.getByLabel('研究 1名称', {exact: true}).inputValue(), 'Updated study name after report removal');
+  assert.equal(await tid('draft-undo').count(), 0);
+  assert.equal(f.changes(), before);
+  await tid('artifact-review-studies-save').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-studies-current"]')?.textContent.includes('版本 2'));
+  const saved = f.studies.get(f.get).snapshot.request.groups[0];
+  assert.equal(saved.label, 'Updated study name after report removal');
+  assert.deepEqual(saved.reports, groups(f).groups[0].reports);
+});
 async function fill(f) {
   if(f.includedIndices.length>0)await fillGroup(f);
-  await page.getByLabel('归组审核人',{exact:true}).selectOption(f.reviewerIds[0]);
+  await chooseOption(page.getByLabel('归组审核人',{exact:true}), f.reviewerIds[0]);
   await page.getByLabel('归组审核说明',{exact:true}).fill(groups(f).reviewNote);
 }
 async function save() {await tid('artifact-review-studies-save').click();await tid('artifact-review-studies-current').waitFor();}
@@ -237,9 +264,9 @@ test('unreviewed studies remain unreported until human groups two exact included
 
 test('incomplete report membership and duplicate member selection cannot submit a complete study declaration',async()=>{
   const f=await fixture();await mount(f);await fillGroup(f,1,[0]);
-  await page.getByLabel('归组审核人',{exact:true}).selectOption(f.reviewerIds[0]);await page.getByLabel('归组审核说明',{exact:true}).fill(groups(f).reviewNote);
+  await chooseOption(page.getByLabel('归组审核人',{exact:true}), f.reviewerIds[0]);await page.getByLabel('归组审核说明',{exact:true}).fill(groups(f).reviewNote);
   assert.equal(await tid('artifact-review-studies-save').isDisabled(),true);
-  await page.getByLabel('研究 1纳入报告',{exact:true}).selectOption(f.corpus.snapshot.hits[0].id);
+  await chooseOption(page.getByLabel('研究 1纳入报告',{exact:true}), f.corpus.snapshot.hits[0].id);
   await page.getByLabel('研究 1报告原文说明',{exact:true}).fill('Synthetic repeated member cannot add a second duplicate');
   assert.equal(await tid('artifact-review-study-report-add').isDisabled(),true);assert.equal(f.studies.get(f.get),null);
 });

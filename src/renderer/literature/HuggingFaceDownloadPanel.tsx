@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {HfSummary} from '../../shared/schemas/research-huggingface';
 import {hfDownloadStartSchema, type HfDownloadStart, type HfDownloadReceipt} from '../../shared/schemas/research-huggingface-downloads';
@@ -24,7 +25,7 @@ export function HuggingFaceDownloadReceiptView({receipt}: {receipt: HfDownloadRe
     </dl>
     {receipt.files.length === 0 ? <p className="text-muted">尚无已验证文件</p> : <ul className="space-y-1" data-testid="reader-hf-verified-files">
       {receipt.files.map(file => <li key={file.storageName} className="break-all">
-        <p className="tabular-nums">{file.source.path}（{file.source.size.toLocaleString('zh-CN')} 字节）</p><p className="font-mono text-muted">SHA-256 {file.sha256}</p>
+        <p className="tabular-nums">{file.source.path}（{file.source.size.toLocaleString('zh-CN')} 字节）</p><TechnicalDetails label="来源校验信息"><p className="font-mono text-muted">SHA-256 {file.sha256}</p></TechnicalDetails>
       </li>)}
     </ul>}
     <details data-testid="reader-hf-download-authorization"><summary className="cursor-pointer text-muted">固定授权与请求回执</summary>
@@ -159,10 +160,10 @@ export default function HuggingFaceDownloadPanel({client, observation, paths, se
       <label className="block">许可与文件审核<textarea value={review} className={field} rows={2} maxLength={8192}
         disabled={!writable || frozen} onChange={event => changeDraft({review: event.target.value})}/></label>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={scholarlyButton} disabled={!writable || !sourceReady || frozen || paths.length === 0 || review.trim() === ''}
-          onClick={create}>{start.pending ? '提交下载中' : '批准并下载所选文件'}</button>
-        {!busy && request !== null ? <button type="button" className={scholarlyButton} disabled={!writable}
-          onClick={() => void submit(request)}>重试原下载请求</button> : null}
+        {writable ? <button type="button" className={scholarlyButton} disabled={!writable || !sourceReady || frozen || paths.length === 0 || review.trim() === ''}
+          onClick={create}>{start.pending ? '提交下载中' : '批准并下载所选文件'}</button> : null}
+        {!busy && request !== null ? (writable ? <button type="button" className={scholarlyButton} disabled={!writable}
+          onClick={() => void submit(request)}>重试原下载请求</button> : null) : null}
         {dirty || request !== null ? <button type="button" className={scholarlyButton} disabled={busy}
           onClick={() => editor.request(clear, '所选文件、下载上限、超时、许可审核和原下载请求将被放弃。')}>放弃下载审核</button> : null}
       </div>

@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
 import type {ResearchReviewScreeningFrozenPhase, ResearchReviewScreeningArbitrationSave} from '../../shared/schemas/research-review-screening';
@@ -46,11 +48,14 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
       <p className="text-muted">{parent.currentDecisionSet ? '对应当前全部审核决定' : '原审核决定已变化，此仲裁不适用于当前集合'}</p>
       <p className="break-words">{parent.snapshot.request.outcome.reason}</p>
       <p className="text-muted break-words">仲裁人 {parent.snapshot.adjudicator.name} {parent.snapshot.adjudicator.id}</p>
-      <p className="text-muted break-all">记录人 {parent.snapshot.actor.id} {parent.snapshot.recordedAt}</p>
+      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-title-arbitration-details-toggle">
+        <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
+      </TechnicalDetails>
       {!writable || !eligible || editing ? null : <button type="button" className={`${button} self-start`}
         disabled={editor.locked} data-testid="artifact-review-title-arbitration-revise" onClick={() => {if (!editor.isLocked()) setEditing(true);}}>修订当前集合仲裁</button>}
     </section>}
-    {!canEdit ? null : <form className="flex flex-col gap-2" data-testid="artifact-review-title-arbitration-form" onSubmit={event => {
+    {(!canEdit) && !editor.dirty ? null : <form className="flex flex-col gap-2" data-testid="artifact-review-title-arbitration-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || editor.isLocked() || !canEdit || reviewerId !== adjudicator.id || draft.decision === '' || draft.decision === 'uncertain') return;
       const body = {projectId, corpusId, expectedPlanHash: phase.plan.snapshotHash, phase: 'title_abstract' as const, hitId: item.hit.id,
@@ -66,13 +71,13 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
         busy.current = false; onPending(false); if (result.ok) {editor.saved(); onSaved();}
       });
     }}>
-      <fieldset disabled={save.pending || editor.locked} className="flex flex-col gap-2">
+      <fieldset disabled={!canEdit || save.pending || editor.locked} className="flex flex-col gap-2">
         <label className="flex flex-col gap-1 text-muted">标题摘要仲裁人
-          <select required aria-label="标题摘要仲裁人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
-            onChange={event => {setReviewerId(event.target.value); save.reset();}}>
+          <ChoiceField required aria-label="标题摘要仲裁人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+            onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明仲裁人</option>
             <option value={adjudicator.id}>{adjudicator.name} {adjudicator.id}</option>
-          </select>
+          </ChoiceField>
         </label>
         <ReviewScreeningOutcome protocol={protocol} value={draft} allowUncertain={false}
           onChange={value => {setDraft(value); save.reset();}} />
@@ -81,9 +86,9 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={revisionReason}
             onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
           disabled={reviewerId === '' || draft.decision === '' || (draft.decision === 'include' && draft.inclusionCriterionIds.length === 0)}
-          data-testid="artifact-review-title-arbitration-save">保存当前审核集合仲裁</button>
+          data-testid="artifact-review-title-arbitration-save">保存当前审核集合仲裁</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={editor.dirty} testId="artifact-review-title-arbitration-discard" onDiscard={() => {
         const next = {draft: screeningOutcomeDraft(parent?.snapshot.request.outcome ?? null), reviewerId: '', revisionReason: ''};

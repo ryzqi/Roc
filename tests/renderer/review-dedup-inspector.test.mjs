@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -104,20 +105,21 @@ async function mount(f, writable = true) {
   await page.waitForFunction(() => !document.querySelector('[data-testid="artifact-review-dedup-refresh"]').disabled);
 }
 async function select(f, left = 0, right = 4) {
-  await tid('artifact-review-dedup').getByLabel('记录 A', {exact: true}).selectOption(f.corpus.snapshot.hits[left].id);
-  await tid('artifact-review-dedup').getByLabel('记录 B', {exact: true}).selectOption(f.corpus.snapshot.hits[right].id);
+  await chooseOption(tid('artifact-review-dedup').getByLabel('记录 A', {exact: true}), f.corpus.snapshot.hits[left].id);
+  await chooseOption(tid('artifact-review-dedup').getByLabel('记录 B', {exact: true}), f.corpus.snapshot.hits[right].id);
   await tid('artifact-review-duplicate-editor').waitFor();
   await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-duplicate-editor"]')?.textContent.includes('Controlled paper'));
 }
 async function fill(decision = 'duplicate', reason = 'Synthetic human compared both original metadata reports') {
   const editor = tid('artifact-review-duplicate-editor');
-  await editor.getByLabel('去重决定', {exact: true}).selectOption(decision);
+  await chooseOption(editor.getByLabel('去重决定', {exact: true}), decision);
   await editor.getByLabel('去重规则', {exact: true}).fill('Explicit synthetic report identity review');
   await editor.getByLabel('规则版本', {exact: true}).fill('engineering-v1');
   await editor.getByLabel('核查理由', {exact: true}).fill(reason);
 }
 async function save() {
   await tid('artifact-review-duplicate-save').click();
+  if (await tid('artifact-review-duplicate-confirm-confirm').isVisible()) await tid('artifact-review-duplicate-confirm-confirm').click();
   await tid('artifact-review-duplicate-current').waitFor();
 }
 async function freeze(note = 'Synthetic human reviewed all original records and every current pair decision') {
@@ -202,6 +204,7 @@ test('lost pair and freeze replies replay exact immutable requests without dupli
   const f = await fixture(); await mount(f); await select(f); await fill();
   const start = calls.length; f.loseReply = 'saveReviewDuplicateDecision';
   await tid('artifact-review-duplicate-save').click();
+  await tid('artifact-review-duplicate-confirm-confirm').click();
   await page.getByRole('alert').filter({hasText: 'reply lost'}).waitFor();
   await save();
   const writes = calls.slice(start).filter(call => call.method === 'saveReviewDuplicateDecision');

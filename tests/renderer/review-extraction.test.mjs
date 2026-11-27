@@ -1,3 +1,4 @@
+import {chooseOption, choiceOptions, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -165,18 +166,21 @@ async function select() {
   await tid('artifact-review-extraction-select').first().focus();await page.keyboard.press('Enter');await tid('artifact-review-extraction-editor').waitFor();
 }
 async function evidence(f,label) {
-  await page.getByLabel(`${label}原文证据`,{exact:true}).selectOption(f.evidence.id);
+  await chooseOption(page.getByLabel(`${label}原文证据`,{exact:true}), f.evidence.id);
   const field=tid('artifact-review-extraction-field').filter({has:page.getByRole('heading',{name:label,exact:true})});
   await field.getByText('对应所选全文来源',{exact:false}).waitFor();await field.getByTestId('artifact-review-extraction-evidence-add').click();
+  const reference=await field.locator(`[data-evidence-id=${JSON.stringify(f.evidence.id)}]`).innerText();
+  assert.ok(reference.includes(f.evidence.title));assert.ok(reference.includes(f.evidence.locator));
+  assert.equal(reference.includes(f.reference.expectedHash),false);
 }
 async function fill(f,{kind='number',value='1',studyKind='text',reason='Synthetic source does not report this field'}={}) {
-  await page.getByLabel('提取审核人',{exact:true}).selectOption(f.reviewerIds[0]);
-  await page.getByLabel('研究设计值类型',{exact:true}).selectOption(studyKind);
+  await chooseOption(page.getByLabel('提取审核人',{exact:true}), f.reviewerIds[0]);
+  await chooseOption(page.getByLabel('研究设计值类型',{exact:true}), studyKind);
   if(studyKind==='text')await page.getByLabel('研究设计文本',{exact:true}).fill(f.protocol.version.body.qualityAssessment[0].studyDesign);
   else await page.getByLabel('研究设计原因',{exact:true}).fill('Synthetic source study design cannot be classified');
   await evidence(f,'研究设计');
   const label=f.protocol.version.body.extractionFields[0].label;
-  await page.getByLabel(`${label}值类型`,{exact:true}).selectOption(kind);
+  await chooseOption(page.getByLabel(`${label}值类型`,{exact:true}), kind);
   if(kind==='number')await page.getByLabel(`${label}数值`,{exact:true}).fill(value);
   else if(kind==='text')await page.getByLabel(`${label}文本`,{exact:true}).fill(value);
   else await page.getByLabel(`${label}原因`,{exact:true}).fill(reason);
@@ -218,7 +222,7 @@ test('blank numeric input cannot submit zero and required evidence must be expli
 
 test('exact-parent extraction revision preserves original values, units, Evidence and native immutable history',async()=>{
   const f=await fixture();await mount(f);await select();await fill(f);await save();const first=f.extractions.list(f.get)[0];
-  await tid('artifact-review-extraction-revise').click();await page.getByLabel('Group mean difference值类型',{exact:true}).selectOption('unjudgeable');
+  await tid('artifact-review-extraction-revise').click();await chooseOption(page.getByLabel('Group mean difference值类型',{exact:true}), 'unjudgeable');
   await page.getByLabel('Group mean difference原因',{exact:true}).fill('Synthetic later audit cannot judge the reported outcome. '.repeat(100));
   await page.getByLabel('提取修订原因',{exact:true}).fill('Synthetic human explicitly revises earlier numeric interpretation');await save();
   await page.waitForFunction(()=>document.querySelector('[data-testid="artifact-review-extraction-current"]')?.textContent.includes('版本 2'));
@@ -261,7 +265,7 @@ test('pending actual extraction keeps current fields and source refs visible but
 
 test('superseded actual Evidence is readable as history but cannot be added to a new field',async()=>{
   const f=await fixture();f.repository.evidence.invalidateEvidence(f.evidence.id,f.project.id);await mount(f);await select();
-  await page.getByLabel('研究设计原文证据',{exact:true}).selectOption(f.evidence.id);
+  await chooseOption(page.getByLabel('研究设计原文证据',{exact:true}), f.evidence.id);
   await page.getByText('来源失效或不对应所选全文',{exact:false}).waitFor();
   assert.equal(await tid('artifact-review-extraction-evidence-add').isDisabled(),true);
   assert.equal(f.extractions.list(f.get).length,0);
@@ -281,9 +285,11 @@ test('required fields remain present and optional unitless fields require explic
   const f=await fixture({protocolBody:body});await mount(f);await select();await fill(f);
   assert.equal(await page.getByLabel('Synthetic optional description值类型',{exact:true}).count(),0);
   await page.getByLabel('记录可选字段 Synthetic optional description',{exact:true}).check();
-  assert.equal(await page.getByLabel('Synthetic optional description值类型',{exact:true}).locator('option[value="number"]').count(),0);
+  const kinds = await choiceOptions(page.getByLabel('Synthetic optional description值类型',{exact:true}));
+  assert.ok(kinds.some(option => option.value === 'missing'));
+  assert.equal(kinds.some(option => option.value === 'number'), false);
   assert.equal(await tid('artifact-review-extraction-save').isDisabled(),true);
-  await page.getByLabel('Synthetic optional description值类型',{exact:true}).selectOption('missing');
+  await chooseOption(page.getByLabel('Synthetic optional description值类型',{exact:true}), 'missing');
   await page.getByLabel('Synthetic optional description原因',{exact:true}).fill('Synthetic human could not find this description in the source');
   await evidence(f,'Synthetic optional description');await save();
   const fields=f.extractions.list(f.get)[0].snapshot.request.fields;
@@ -295,9 +301,9 @@ test('late prior-project extraction list and Evidence inspection cannot appear o
     const f=await fixture(),next=await fixture();await f.extractions.save(f.extract(),actor);await mount(f);
     const begun=new Promise(resolve=>{f.started=resolve;});f.deferMethod=method;
     if(method==='listReviewExtractions')await tid('artifact-review-extractions-refresh').click();
-    else {await select();await tid('artifact-review-extraction-revise').click();await page.getByLabel('研究设计原文证据',{exact:true}).selectOption(f.evidence.id);}
+    else {await select();await tid('artifact-review-extraction-revise').click();await chooseOption(page.getByLabel('研究设计原文证据',{exact:true}), f.evidence.id);}
     await begun;await mount(next);await select();f.deferMethod=null;f.release();
-    await page.waitForFunction(()=>document.querySelector('[aria-label="研究设计原文证据"]')?.value==='');
+    assert.equal(await choiceValue(page.getByLabel('研究设计原文证据', {exact: true})), '');
     assert.equal(await tid('artifact-review-extraction-current').count(),0);assert.equal(await tid('artifact-review-extraction-evidence-add').count(),0);
     assert.equal(await tid('artifact-review-extraction-save').isDisabled(),true);
   }

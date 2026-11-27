@@ -1,4 +1,5 @@
-import {chooseOption} from './fixtures/choose-option.mjs';
+import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {Annotation, Command, END, MemorySaver, START, StateGraph} from '@langchain/langgraph';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -261,8 +262,8 @@ async function proposeRelation(f,kind='supports',condition='') {
   const claim=await openRelationClaim(f);
   await activateRendered(page.locator(`[data-reading-key="relation-proposal-summary:${claim.id}"]`));
   assert.equal(await page.getByTestId(`artifact-relation-propose-${claim.id}`).isDisabled(),true);
-  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`),'inspector-evidence');
-  await chooseOption(page.getByTestId(`artifact-relation-kind-${claim.id}`),kind);
+  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`), 'inspector-evidence');
+  await chooseOption(page.getByTestId(`artifact-relation-kind-${claim.id}`), kind);
   if(condition!=='')await page.getByTestId(`artifact-relation-condition-${claim.id}`).fill(condition);
   await page.waitForFunction(id=>!document.querySelector(`[data-testid="${id}"]`).disabled,`artifact-relation-propose-${claim.id}`);
   await activateRendered(page.getByTestId(`artifact-relation-propose-${claim.id}`));
@@ -294,7 +295,7 @@ test('keyboard source selection creates a real proposal, human confirmation refr
   const f=await scene(),before=f.db.prepare('SELECT total_changes()').pluck().get();
   await openArtifact();await page.getByTestId('artifact-relations-matrix').waitFor();
   assert.match(await page.getByTestId('artifact-relations-matrix').innerText(),/确认 0/u);
-  await chooseOption(page.getByTestId('artifact-relations-filter'),'weak');
+  await chooseOption(page.getByTestId('artifact-relations-filter'), 'weak');
   assert.equal(await page.getByTestId('artifact-relations-matrix').count(),1);
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
   const proposed=await proposeRelation(f);
@@ -312,9 +313,9 @@ test('keyboard source selection creates a real proposal, human confirmation refr
   assert.equal(f.repository.evidence.getClaim(confirmed.claimId).status,'hypothesis');
   assert.ok(reads.some(read=>read.relation==='reviewEvidenceRelation'&&JSON.stringify(read.input)===JSON.stringify(expected)));
   assert.match(await page.getByTestId('artifact-relations-matrix').innerText(),/确认 1/u);
-  await chooseOption(page.getByTestId('artifact-relations-filter'),'weak');
+  await chooseOption(page.getByTestId('artifact-relations-filter'), 'weak');
   assert.match(await page.getByTestId('artifact-relations').innerText(),/没有符合条件/u);
-  await chooseOption(page.getByTestId('artifact-relations-filter'),'all');await openRelationClaim(f);
+  await chooseOption(page.getByTestId('artifact-relations-filter'), 'all');await openRelationClaim(f);
   const after=f.db.prepare('SELECT total_changes()').pluck().get();
   await activateRendered(page.getByTestId(`artifact-relation-history-${proposed.id}`));
   await page.getByTestId(`artifact-relation-${proposed.id}`).getByText(/版本 2，已确认/u).waitFor();
@@ -335,12 +336,12 @@ test('contradictions, required qualification conditions and rejected decisions s
   const contradicts=await proposeRelation(f,'contradicts');
   await activateRendered(page.getByTestId(`artifact-relation-confirm-${contradicts.id}`));
   const claim=await recaptureRelations(f);
-  await chooseOption(page.getByTestId('artifact-relations-filter'),'conflict');
+  await chooseOption(page.getByTestId('artifact-relations-filter'), 'conflict');
   assert.match(await page.getByTestId('artifact-relations-matrix').innerText(),/确认 1/u);
-  await chooseOption(page.getByTestId('artifact-relations-filter'),'all');await openRelationClaim(f);
+  await chooseOption(page.getByTestId('artifact-relations-filter'), 'all');await openRelationClaim(f);
   await activateRendered(page.locator(`[data-reading-key="relation-proposal-summary:${claim.id}"]`));
-  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`),'inspector-evidence');
-  await chooseOption(page.getByTestId(`artifact-relation-kind-${claim.id}`),'qualifies');
+  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`), 'inspector-evidence');
+  await chooseOption(page.getByTestId(`artifact-relation-kind-${claim.id}`), 'qualifies');
   assert.equal(await page.getByTestId(`artifact-relation-propose-${claim.id}`).isDisabled(),true);
   await page.getByTestId(`artifact-relation-condition-${claim.id}`).fill('仅适用于保存的样本，单位与原文一致。');
   await activateRendered(page.getByTestId(`artifact-relation-propose-${claim.id}`));
@@ -351,9 +352,9 @@ test('contradictions, required qualification conditions and rejected decisions s
   await activateRendered(page.getByTestId(`artifact-relation-reject-${qualifies.id}`));
   await recaptureRelations(f);
   assert.equal(f.repository.evidence.relations.get(qualifies.id,f.project.id).status,'rejected');
-  await chooseOption(page.getByTestId('artifact-relations-filter'),'pending');
+  await chooseOption(page.getByTestId('artifact-relations-filter'), 'pending');
   assert.match(await page.getByTestId('artifact-relations').innerText(),/没有符合条件/u);
-  await chooseOption(page.getByTestId('artifact-relations-filter'),'weak');
+  await chooseOption(page.getByTestId('artifact-relations-filter'), 'weak');
   assert.equal(await page.getByTestId('artifact-relations-matrix').count(),1,'confirmed contradiction does not create confirmed support');
 });
 
@@ -372,7 +373,7 @@ test('source invalidation after display refuses a real decision without writes a
   assert.match(await page.getByTestId(`artifact-relation-${proposed.id}`).innerText(),/来源已失效/u);
   assert.equal(await page.getByTestId(`artifact-relation-confirm-${proposed.id}`).count(),0);
   await activateRendered(page.locator(`[data-reading-key="relation-proposal-summary:${claim.id}"]`));
-  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`),'inspector-evidence');
+  await chooseOption(page.getByTestId(`artifact-relation-source-${claim.id}`), 'inspector-evidence');
   await page.getByText('此来源已失效，不能提议新关系。',{exact:true}).waitFor();
   assert.equal(await page.getByTestId(`artifact-relation-propose-${claim.id}`).isDisabled(),true);
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
@@ -729,8 +730,8 @@ test('migration inspector requires current recapture and an explicit keyboard ta
   const before=f.db.prepare('SELECT total_changes()').pluck().get();
   await openMigrationSource(f,{current:false});
   let candidate=await openMigrationCandidate(f);
-  assert.equal(await candidate.getByTestId('artifact-source-migration-capture').isDisabled(),true);
-  assert.equal(await candidate.getByTestId('artifact-source-migration-reject').isDisabled(),true);
+  assert.equal(await candidate.getByTestId('artifact-source-migration-capture').count(),0);
+  assert.equal(await candidate.getByTestId('artifact-source-migration-reject').count(),0);
   assert.equal(await candidate.locator('input:checked').count(),0);
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
   await activateRendered(page.getByTestId('artifact-inspector-recapture'));
@@ -982,7 +983,7 @@ async function expandReplacementSource(f) {
 async function chooseReplacement(targetId) {
   const select=page.getByTestId('artifact-source-replacement-target');
   await select.waitFor({state:'visible'});
-  await select.selectOption(targetId);
+  await chooseOption(select, targetId);
   const selection=page.getByTestId('artifact-source-replacement-selection');
   await selection.getByText(/新来源，/u).waitFor({state:'visible'});
   return selection;
@@ -994,6 +995,49 @@ async function openReplacementHistory(id) {
   await details.locator(':scope > div').waitFor({state:'visible'});
   return details;
 }
+
+for (const kind of ['migration', 'replacement']) {
+  test(`readonly ${kind} retains its source note and navigation guard until explicit discard`, async () => {
+    const f = await scene({managed: true});
+    let region;
+    if (kind === 'migration') {
+      f.reparse('inspector-readonly-candidate');
+      await openMigrationSource(f);
+      region = await openMigrationCandidate(f);
+    } else {
+      const target = replacementUiDocument(f);
+      await openArtifact(); await expandReplacementSource(f);
+      region = await chooseReplacement(target.evidence.id);
+    }
+    const note = region.getByTestId(`artifact-source-${kind}-note`);
+    const value = `Keep the ${kind} note after write access is revoked.`;
+    await note.fill(value);
+    const before = f.db.prepare('SELECT total_changes()').pluck().get();
+    const navigationCount = await page.evaluate(() => window.navigations);
+    await page.evaluate(() => window.setInspectorWritable(false));
+    assert.equal(await note.inputValue(), value);
+    assert.equal(await note.isDisabled(), true);
+    for (const action of kind === 'migration' ? ['capture', 'reject'] : ['save']) {
+      assert.equal(await region.getByTestId(`artifact-source-${kind}-${action}`).count(), 0);
+    }
+    const discard = region.getByTestId(`artifact-source-${kind}-discard`);
+    assert.equal(await discard.isEnabled(), true);
+    await page.evaluate(() => window.navigateAway());
+    await page.getByTestId('artifact-draft-discard-panel').waitFor();
+    await page.getByTestId('artifact-draft-discard-cancel').click();
+    await page.getByTestId('artifact-draft-discard-panel').waitFor({state: 'detached'});
+    assert.equal(await note.inputValue(), value);
+    assert.equal(await page.evaluate(() => window.navigations), navigationCount);
+    await discard.click();
+    await page.getByTestId('artifact-draft-discard-confirm').click();
+    await page.getByTestId('artifact-draft-discard-panel').waitFor({state: 'detached'});
+    assert.equal(await note.inputValue(), '');
+    await page.evaluate(() => window.navigateAway());
+    assert.equal(await page.evaluate(() => window.navigations), navigationCount + 1);
+    assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(), before);
+  });
+}
+
 async function settleReplacementLayout() {
   await page.waitForFunction(()=>{
     const root=document.querySelector('[data-testid="artifact-source-replacements"]');
@@ -1017,13 +1061,13 @@ test('replacement inspector requires explicit current source selection and saves
   await page.getByTestId('artifact-inspector-recapture').waitFor({state:'detached'});
   await expandReplacementSource(f);
   const select=page.getByTestId('artifact-source-replacement-target');await select.waitFor({state:'visible'});
-  assert.equal(await select.inputValue(),'');
+  assert.equal(await choiceValue(select),'');
   assert.equal(await page.getByTestId('artifact-source-replacement-save').count(),0);
   const before=f.db.prepare('SELECT total_changes()').pluck().get();
   const selection=await chooseReplacement(target.evidence.id);
   await selection.getByTestId('artifact-source-replacement-save').waitFor({state:'visible'});
   await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-source-replacement-save"]').disabled);
-  assert.match(await selection.innerText(),new RegExp(target.document.sourceHash));
+  assert.match(await readTechnicalText(selection.getByRole('button', {name:'来源校验信息', exact:true}).last()),new RegExp(target.document.sourceHash));
   assert.match(await selection.innerText(),/A different actual synthetic source statement/u);
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
   await selection.getByTestId('artifact-source-replacement-note').fill('明确选择新附件；原主张仍需重新审核。');
@@ -1237,7 +1281,7 @@ test('a missing figure caption is saved through real IPC and still requires huma
    await activateRendered(page.getByText('补充图注声明',{exact:true}));
    assert.equal(await page.getByTestId('artifact-caption-content').inputValue(),
      'A descriptive engineering fixture caption; no efficacy claim.', 'collapsing a caption must preserve authored text');
-  await chooseOption(page.getByTestId('artifact-caption-source'),evidence.id);
+  await chooseOption(page.getByTestId('artifact-caption-source'), evidence.id);
   await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-caption-save"]').disabled);
   await activateRendered(page.getByTestId('artifact-caption-save'));
   await page.getByTestId('artifact-inspector-recapture').waitFor();

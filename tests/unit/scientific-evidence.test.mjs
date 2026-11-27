@@ -28,9 +28,13 @@ const savedContext = async f => {
 };
 const rawStatements = context => {
   const table = context.evidence.find(e => e.object.kind === 'table');
+  assert.ok(table, 'fixture context must retain the complete selected table');
   const cell = table.object.cells.find(c => c.text === '90');
+  assert.ok(cell, 'fixture context must retain the selected original cell');
   const equation = context.evidence.find(e => e.object.kind === 'equation');
+  assert.ok(equation, 'fixture context must retain the complete selected equation');
   const source = table.passages.find(p => p.text.includes('Original method'));
+  assert.ok(source, 'fixture context must retain the original method passage');
   return [
     {id:'quote', kind:'quote', evidenceId:table.id, sourceLocator:source.sourceLocator,
       start:0, end:source.text.length, text:source.text},
@@ -215,11 +219,13 @@ test('actual Agent tools bind project scope and full search/context handles thro
       projectId:f.project.id, signal:controller.signal});
     const call = (key, args) => tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(args);
     await assert.rejects(call('search', {query:'Table 3', projectId:'foreign'}), /schema|unrecognized/i);
-    const search = await call('search', {query:'Table 3 Equation (7) Figure 2'});
+    // Request the production planner's complex evidence budget for all three complete objects.
+    const search = await call('search', {query:'Explain the method and results in Table 3, Equation (7), and Figure 2'});
     assert.equal(search.plan.scope.projectId, f.project.id);
     assert.equal(search.supportStatus, 'requires_validation');
     const candidateIds = search.candidates.filter(c => ['table_row_group', 'equation', 'figure'].includes(c.objectType)).map(c => c.id);
     const context = await call('context', {searchId:search.searchId, candidateIds, budget:{maxTokens:64_000}});
+    assert.deepEqual(context.omissions, []);
     const validation = await call('validate', {searchId:search.searchId, contextId:context.contextId,
       statements:rawStatements(context)});
     assert.equal(validation.canAnswerAsFacts, true);
@@ -248,10 +254,11 @@ test('research role tools use the same receipts and check the running worker aro
     const tools = f.withWorker(() => api.createResearchRoleTools({run:f.run, context, repository:f.repository,
       capabilities:capability(f), signal:controller.signal}));
     const call = (name, args) => f.withWorker(() => tools.find(t => t.name === name).invoke(args));
-    const search = await call('search_scientific_knowledge', {query:'Table 3 Equation (7)'});
+    const search = await call('search_scientific_knowledge', {query:'Explain the method and results in Table 3 and Equation (7)'});
     const data = await call('read_scientific_context', {searchId:search.searchId,
       candidateIds:search.candidates.filter(c => ['table_row_group','equation'].includes(c.objectType)).map(c => c.id),
       budget:{maxTokens:64_000}});
+    assert.deepEqual(data.omissions, []);
     assert.equal((await call('validate_scientific_evidence',
       {searchId:search.searchId, contextId:data.contextId, statements:rawStatements(data)})).canAnswerAsFacts, true);
     context.inputs = [];

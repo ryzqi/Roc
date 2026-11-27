@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useRef, useState} from 'react';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
 import type {
@@ -40,7 +41,10 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
       <h4 className="font-medium">人工决定 {screeningDecisions[parent.snapshot.request.outcome.decision]} 版本 {parent.snapshot.version}</h4>
       <p className="break-words">{parent.snapshot.request.outcome.reason}</p>
       <p className="text-muted break-words">审核人 {parent.snapshot.reviewer.name} {parent.snapshot.reviewer.id}</p>
-      <p className="text-muted break-all">记录人 {parent.snapshot.actor.id} {parent.snapshot.recordedAt}</p>
+      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-title-details-toggle">
+        <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
+      </TechnicalDetails>
       <details><summary className="cursor-pointer text-muted">决定准则与准确引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify(parent.snapshot.request, null, 2)}
@@ -80,11 +84,14 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
       </div>
     </section>
     {considered === null ? null : <div className="flex flex-col gap-1">
-      <p className="text-muted break-all">已参考建议 {considered.id}</p>
+      <p className="text-muted">已参考建议</p>
+      <TechnicalDetails label="建议引用信息" testId="artifact-review-title-suggestion-details-toggle">
+        <p className="break-all">建议标识 {considered.id}</p>
+      </TechnicalDetails>
       {!canEdit ? null : <button type="button" className={`${button} self-start`} disabled={save.pending || editor.locked}
         onClick={() => {if (!busy.current && !editor.isLocked()) {setConsidered(null); save.reset();}}}>清除建议引用</button>}
     </div>}
-    {!canEdit ? null : <form className="flex flex-col gap-2" data-testid="artifact-review-title-form" onSubmit={event => {
+    {(!canEdit) && !editor.dirty ? null : <form className="flex flex-col gap-2" data-testid="artifact-review-title-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || editor.isLocked() || !canEdit || draft.decision === '') return;
       const body = {projectId, corpusId, expectedPlanHash: plan.snapshotHash, hitId, phase: 'title_abstract' as const,
@@ -99,16 +106,16 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
         busy.current = false; onPending(false); if (result.ok) {editor.saved(); onSaved();}
       });
     }}>
-      <fieldset disabled={save.pending || editor.locked} className="flex flex-col gap-2">
+      <fieldset disabled={!canEdit || save.pending || editor.locked} className="flex flex-col gap-2">
         <ReviewScreeningOutcome protocol={protocol} value={draft} allowUncertain onChange={value => {setDraft(value); save.reset();}} />
         {parent === null ? null : <label className="flex flex-col gap-1 text-muted">筛选修订原因
           <textarea required aria-label="筛选修订原因" maxLength={10000} rows={3}
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={revisionReason}
             onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
           disabled={draft.decision === '' || (draft.decision === 'include' && draft.inclusionCriterionIds.length === 0)}
-          data-testid="artifact-review-title-save">保存标题摘要人工决定</button>
+          data-testid="artifact-review-title-save">保存标题摘要人工决定</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={editor.dirty} testId="artifact-review-title-decision-discard" onDiscard={() => {
         const next = {draft: screeningOutcomeDraft(parent?.snapshot.request.outcome ?? null), revisionReason: '',

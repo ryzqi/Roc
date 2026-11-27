@@ -1,3 +1,5 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -5,7 +7,7 @@ import {auditReviewInspector} from './fixtures/audit-review-inspector.mjs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron, expect} from '@playwright/test';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {reviewSearchPayloadFixture} from '../unit/fixtures/research-review-search.mjs';
 import {loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
@@ -141,15 +143,15 @@ async function select(index=0) {
   await tid('artifact-review-fulltext-binding').getByText('摘要未提供',{exact:true}).waitFor();
 }
 async function retrieved(f,mode='current',note='Synthetic human explicitly relates the selected original document to this exact search hit') {
-  const form=tid('artifact-review-fulltext-binding-form');await form.getByLabel('全文获取状态',{exact:true}).selectOption('retrieved');
-  await form.getByLabel('全文对应已有文献',{exact:true}).selectOption(f.document.libraryItemId);
-  await form.getByLabel('全文原文件',{exact:true}).selectOption(f.document.id);
-  await form.getByLabel('全文绑定版本',{exact:true}).selectOption(mode);
+  const form=tid('artifact-review-fulltext-binding-form');await chooseOption(form.getByLabel('全文获取状态',{exact:true}), 'retrieved');
+  await chooseOption(form.getByLabel('全文对应已有文献',{exact:true}), f.document.libraryItemId);
+  await chooseOption(form.getByLabel('全文原文件',{exact:true}), f.document.id);
+  await chooseOption(form.getByLabel('全文绑定版本',{exact:true}), mode);
   await form.getByLabel('原文件与命中关联说明',{exact:true}).fill(note);
   await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-review-fulltext-binding-save"]').disabled);
 }
 async function notRetrieved(note='Synthetic human declares the original full text could not be obtained') {
-  const form=tid('artifact-review-fulltext-binding-form');await form.getByLabel('全文获取状态',{exact:true}).selectOption('not_retrieved');
+  const form=tid('artifact-review-fulltext-binding-form');await chooseOption(form.getByLabel('全文获取状态',{exact:true}), 'not_retrieved');
   await form.getByLabel('未获取全文原因',{exact:true}).fill(note);
 }
 async function save() {
@@ -169,6 +171,20 @@ test('actual PDF and current parse bind to the exact included original hit throu
   assert.equal(binding.snapshot.request.hitId,f.corpus.snapshot.hits[0].id);assert.equal(binding.snapshot.request.expectedTitleFreezeHash,f.title.freezeHash);
   assert.equal(binding.snapshot.source.parse.id,f.selection.parseId);assert.equal(binding.snapshot.source.parse.hash,f.selection.parseHash);
   assert.equal(binding.snapshot.actor.id,`window:${windowId}`);assert.equal(f.db.prepare('SELECT count(*) FROM research_library').pluck().get(),1);
+  const current=tid('artifact-review-fulltext-binding-current'),trigger=tid('artifact-review-fulltext-binding-details-toggle');
+  const visible=await current.innerText();
+  assert.ok(visible.includes(binding.snapshot.source.filename));assert.ok(visible.includes('已解析'));
+  assert.equal(visible.includes(binding.snapshot.actor.id),false);assert.equal(visible.includes(binding.snapshot.source.parse.id),false);
+  await trigger.focus();const bounds=await current.boundingBox(),unchanged=f.changes();await page.keyboard.press('Enter');
+  const surface=page.locator(`[id=${JSON.stringify(await trigger.getAttribute('aria-controls'))}]`);
+  await expect(surface).toBeVisible();
+  await expect(surface.getByText(binding.snapshot.actor.id,{exact:true})).toBeVisible();
+  await expect(surface.getByText(binding.snapshot.source.parse.id,{exact:true})).toBeVisible();
+  assert.deepEqual(await current.boundingBox(),bounds);
+  await expect.poll(() => surface.locator('.anchored-popover-surface').evaluate(element => getComputedStyle(element).opacity)).toBe('1');
+  await page.screenshot({path:join(artifacts,'fulltext-binding-source-details.png')});
+  await page.keyboard.press('Escape');await expect(surface).toBeHidden();await expect(trigger).toBeFocused();
+  assert.equal(f.changes(),unchanged);
   const phase=f.fullFreezing.getPhase(f.fullPhase);assert.equal(phase.counts.pending,1);assert.equal(phase.counts.included,0);
 });
 
@@ -226,7 +242,7 @@ test('held actual source commit keeps its form and blocks source fields, record 
 
 test('real unavailable project source list is an explicit error rather than an empty successful choice and cannot admit a binding',async()=>{
   const f=await fixture();await mount(f);await select();f.failMethod='listLibrary';f.readFailure={code:'synthetic_list_unavailable',message:'Synthetic actual source list unavailable'};
-  await page.getByLabel('全文获取状态',{exact:true}).selectOption('retrieved');await page.getByRole('alert').filter({hasText:'source list unavailable'}).waitFor();
+  await chooseOption(page.getByLabel('全文获取状态',{exact:true}), 'retrieved');await page.getByRole('alert').filter({hasText:'source list unavailable'}).waitFor();
   assert.equal(await tid('artifact-review-fulltext-binding-save').isDisabled(),true);assert.equal(await page.getByLabel('全文对应已有文献',{exact:true}).isDisabled(),true);
   f.failMethod=null;f.readFailure=null;await tid('artifact-review-fulltext-binding-form').getByRole('button',{name:'查找文献',exact:true}).click();
   await retrieved(f);await save();
@@ -236,7 +252,9 @@ test('archived history retains exact superseded parse and original relation note
   const f=await fixture();await f.fulltexts.save(f.retrieved(),actor);f.reparse();f.db.prepare("UPDATE research_projects SET status='archived' WHERE id=?").run(f.project.id);
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(650,860));await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   const before=f.changes();await mount(f,false);await select();await tid('artifact-review-fulltext-binding-current').waitFor();
-  assert.match(await tid('artifact-review-fulltext-binding-current').innerText(),/所选来源已变化/u);assert.match(await tid('artifact-review-fulltext-binding-current').innerText(),/fulltext-parse/u);
+  assert.match(await tid('artifact-review-fulltext-binding-current').innerText(),/所选来源已变化/u);
+  assert.equal((await tid('artifact-review-fulltext-binding-current').innerText()).includes('fulltext-parse'),false);
+  assert.match(await readTechnicalText(tid('artifact-review-fulltext-binding-details-toggle')),/fulltext-parse/u);
   assert.equal(await tid('artifact-review-fulltext-binding-form').count(),0);assert.equal(await tid('artifact-review-fulltext-binding-revise').count(),0);assert.equal(f.changes(),before);
   await audit('fulltext-archived-dark-narrow');
 });
@@ -256,9 +274,9 @@ test('late actual preview from a prior project cannot expose its document or ena
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,900));await page.evaluate(()=>document.documentElement.dataset.theme='light');
   const a=await fixture(),b=await fixture();await mount(a);await select();
   const begun=new Promise(resolve=>{a.started=resolve;});a.deferMethod='previewDocument';
-  const form=tid('artifact-review-fulltext-binding-form');await form.getByLabel('全文获取状态',{exact:true}).selectOption('retrieved');
-  await form.getByLabel('全文对应已有文献',{exact:true}).selectOption(a.document.libraryItemId);
-  await form.getByLabel('全文原文件',{exact:true}).selectOption(a.document.id);await form.getByLabel('全文绑定版本',{exact:true}).selectOption('current');await begun;
+  const form=tid('artifact-review-fulltext-binding-form');await chooseOption(form.getByLabel('全文获取状态',{exact:true}), 'retrieved');
+  await chooseOption(form.getByLabel('全文对应已有文献',{exact:true}), a.document.libraryItemId);
+  await chooseOption(form.getByLabel('全文原文件',{exact:true}), a.document.id);await chooseOption(form.getByLabel('全文绑定版本',{exact:true}), 'current');await begun;
   await mount(b);await select();await notRetrieved('Synthetic current project lacks obtained fulltext');await save();
   const current=await tid('artifact-review-fulltext-binding-current').innerText();a.deferMethod=null;a.release();
   assert.equal(await tid('artifact-review-fulltext').count(),1);assert.equal(await tid('artifact-review-fulltext-binding-current').innerText(),current);

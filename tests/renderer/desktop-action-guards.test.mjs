@@ -50,10 +50,12 @@ before(async () => {
     const scope = {client, projectId: 'project-a', writable: true, openSettings: () => {}};
     function BranchHarness() {
       const [workspacePath, setWorkspacePath] = useState('/research');
+      const [writable, setWritable] = useState(true);
       window.setBranchWorkspace = setWorkspacePath;
+      window.setBranchWritable = value => flushSync(() => setWritable(value));
       return <GitBranchSwitcher client={client} workspacePath={workspacePath} currentBranch="main"
         branchInfo={{branches: [{name: 'main', current: true}, {name: 'feature', current: false}]}}
-        writable busy={false} onClose={() => {window.branchClosed++;}}
+        writable={writable} busy={false} onClose={() => {window.branchClosed++;}}
         onCheckoutBranch={async name => {window.branchMutations.push({name}); return true;}}
         onCreateBranch={async (name, checkout) => {window.branchMutations.push({name, checkout}); return true;}} />;
     }
@@ -163,6 +165,25 @@ test('native branch confirmation failures remain visible and allow another decis
   await expect(page.getByTestId('git-branch-option-feature')).toBeEnabled();
   assert.deepEqual(await page.evaluate(() => window.branchMutations), []);
   assert.equal(await page.evaluate(() => window.branchClosed), 0);
+});
+
+test('readonly branch controls retain a draft and reject a pending native confirmation', async () => {
+  await page.evaluate(() => window.mount('branch'));
+  const draft = page.getByTestId('git-branch-create-input');
+  await draft.fill('retained-branch');
+  await page.getByTestId('git-branch-create').click();
+  await page.evaluate(() => window.setBranchWritable(false));
+  await expect(page.getByTestId('git-branch-create')).toHaveCount(0);
+  await expect(page.getByTestId('git-branch-option-feature')).toHaveCount(0);
+  await expect(page.getByTestId('git-branch-list')).toContainText('feature');
+  await page.evaluate(() => window.finishConfirm({ok: true, data: {confirmed: true}}));
+  await expect(draft).toBeEnabled();
+  await expect(draft).toHaveAttribute('readonly', '');
+  await expect(draft).toHaveValue('retained-branch');
+  await draft.press('Enter');
+  assert.deepEqual(await page.evaluate(() => window.branchMutations), []);
+  await page.evaluate(() => window.setBranchWritable(true));
+  await expect(draft).toHaveValue('retained-branch');
 });
 
 test('a native decision from the previous workspace cannot mutate the new workspace', async () => {

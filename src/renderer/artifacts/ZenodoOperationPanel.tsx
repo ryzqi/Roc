@@ -63,8 +63,8 @@ export function ZenodoOperationPanel({client,preparation,initial,writable,onDirt
     {operation===null?<>
       <p>创建草稿会上传清单中的全部文件，并写入公开关联标识。正式环境的最终发布将公开这些内容。</p>
       <p>{credential.status==='ready'?(credential.data!.stored?'该环境凭据已保存':'该环境尚未保存凭据'):'正在读取凭据状态…'}</p>
-      <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={locked||!writable||credential.status!=='ready'||!credential.data!.stored}
-        onClick={()=>run({kind:'start',input:{projectId:preparation.projectId,preparationId:preparation.id,requestId:startId.current,expectedPreparationHash:preparation.contentHash}})}>创建草稿并上传文件</button>
+      <div className="flex flex-wrap gap-2">{writable ? <button type="button" className={button} disabled={locked||!writable||credential.status!=='ready'||!credential.data!.stored}
+        onClick={()=>run({kind:'start',input:{projectId:preparation.projectId,preparationId:preparation.id,requestId:startId.current,expectedPreparationHash:preparation.contentHash}})}>创建草稿并上传文件</button> : null}
         <button type="button" className={button} disabled={locked} onClick={credential.reload}>刷新凭据状态</button></div>
     </>:<>
       {operation.status!=='ready'?null:<label className="flex items-start gap-2"><input type="checkbox" disabled={locked||!writable} checked={confirmed} onChange={event=>{
@@ -76,14 +76,14 @@ export function ZenodoOperationPanel({client,preparation,initial,writable,onDirt
           if(busy.current||cancelBusy.current)return;busy.current=true;reportPending();void read.run().then(result=>{busy.current=false;if(!mounted.current)return;reportPending();if(!result.ok)return;setOperation(result.data);setCommand(null);onDirty(false);setConfirmed(false);setReviewed(null);action.reset();onSaved();});
         }}>读取已保存状态</button>
         {operation.remoteId===null||['publish_requested','publish_unknown','published'].includes(operation.status)?null:
-          <button type="button" className={button} disabled={locked||!writable} onClick={()=>run({kind:'resume',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision}})}>核对草稿并补传缺失文件</button>}
+          (writable ? <button type="button" className={button} disabled={locked||!writable} onClick={()=>run({kind:'resume',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision}})}>核对草稿并补传缺失文件</button> : null)}
         {operation.status!=='ready'?null:<>
-          <button type="button" className={button} disabled={locked||!writable||!confirmed||!reviewValid} onClick={()=>run({kind:'approve',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision,requestId:crypto.randomUUID(),expectedRemoteHash:operation.remote!.contentHash,expectedPreparationHash:preparation.contentHash,confirmPublic:true}})}>保存独立公开批准</button>
-          <button type="button" className={`${formPrimaryButtonClass} border-[0.5px]`} disabled={locked||!writable||!approved} onClick={()=>run({kind:'publish',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision,approvalId:operation.approval!.id}})}>使用该批准公开发布</button>
+          {writable ? <button type="button" className={button} disabled={locked||!writable||!confirmed||!reviewValid} onClick={()=>run({kind:'approve',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision,requestId:crypto.randomUUID(),expectedRemoteHash:operation.remote!.contentHash,expectedPreparationHash:preparation.contentHash,confirmPublic:true}})}>保存独立公开批准</button> : null}
+          {writable ? <button type="button" className={`${formPrimaryButtonClass} border-[0.5px]`} disabled={locked||!writable||!approved} onClick={()=>run({kind:'publish',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision,approvalId:operation.approval!.id}})}>使用该批准公开发布</button> : null}
         </>}
       </div>
     </>}
-    {command===null||pending?null:<button type="button" className={`${button} self-start`} disabled={!writable&&command.kind!=='refresh'} onClick={()=>run(command)}>重试同一远端请求</button>}
+    {command===null||pending?null:(writable ? <button type="button" className={`${button} self-start`} disabled={!writable&&command.kind!=='refresh'} onClick={()=>run(command)}>重试同一远端请求</button> : null)}
     {!action.pending||!writable?null:<button type="button" className={`${button} self-start`} disabled={cancel.pending} onClick={()=>{
       if(cancelBusy.current||!busy.current)return;
       cancelBusy.current=true;reportPending();

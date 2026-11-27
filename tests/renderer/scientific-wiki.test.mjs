@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile, mkdir} from 'node:fs/promises';
@@ -201,12 +202,12 @@ test('real knowledge search: kind/type/alias, raw values, complete conditions, d
   await page.getByTestId('wiki-scientific-table').waitFor();
   assert.equal(await page.getByTestId('wiki-scientific-table').locator('td[rowspan="2"]').innerText(), 'Original baseline');
   assert.deepEqual(await page.getByTestId('wiki-scientific-table').locator('td').allTextContents(), ['Original baseline', '90', '91']);
-  await page.getByLabel('科研知识类型').selectOption('experimental_result');
+  await chooseOption(page.getByLabel('科研知识类型'), 'experimental_result');
   await rows().first().waitFor(); assert.equal(await rows().count(), 1);
   const other = f.repository.createProject({title: 'Isolated UI project', description: '', workspacePath: join(f.root, 'other')});
   await page.evaluate(projectId => window.updateScope({projectId, documentIds: []}), other.id);
   await page.getByText('没有当前有效的匹配记录。', {exact: true}).waitFor();
-  assert.equal(await record().count(), 0); assert.equal(await page.getByLabel('科研知识类型').inputValue(), '');
+  assert.equal(await record().count(), 0); assert.equal(await choiceValue(page.getByLabel('科研知识类型')), '');
   assert.equal(calls.filter(call => call.projectId === other.id && call.method === 'searchWikiKnowledge').at(-1).input.offset, 0);
 });
 
@@ -239,7 +240,7 @@ test('typed neighbors are lazy, use 10-row pages and select actual endpoints', a
   const f = await scene(), candidates = scientificWikiCandidates(f.ir);
   candidates.relations = Array.from({length: 12}, (_, index) => ({...structuredClone(candidates.relations[0]), id: `relation-${index}`}));
   await publish(f, candidates); await mount(f, 'panel');
-  await page.getByLabel('科研知识类型').selectOption('Experiment');
+  await chooseOption(page.getByLabel('科研知识类型'), 'Experiment');
   await rows().first().click(); await record().waitFor();
   assert.equal(searched(f).filter(call => call.input.kind === 'relation').length, 0);
   await page.getByRole('button', {name: '展开科研关系', exact: true}).focus(); await page.keyboard.press('Enter');
@@ -249,10 +250,10 @@ test('typed neighbors are lazy, use 10-row pages and select actual endpoints', a
   await neighbors.getByRole('button', {name: '后 10 条关系', exact: true}).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="wiki-scientific-neighbors"] li').length === 2);
   assert.equal(searched(f).at(-1).input.offset, 10); assert.ok(searched(f).at(-1).input.basisDigest);
-  await page.getByLabel('科研邻居关系类型').selectOption('USES');
+  await chooseOption(page.getByLabel('科研邻居关系类型'), 'USES');
   await page.getByText('没有当前有效的科研关系。', {exact: true}).waitFor();
   assert.equal(searched(f).at(-1).input.offset, 0); assert.equal(searched(f).at(-1).input.basisDigest, null);
-  await page.getByLabel('科研邻居关系类型').selectOption('EVALUATES_WITH');
+  await chooseOption(page.getByLabel('科研邻居关系类型'), 'EVALUATES_WITH');
   await neighbors.getByRole('button', {name: 'F1', exact: true}).first().click();
   await record().getByRole('heading', {name: 'F1', exact: true}).waitFor();
 });
@@ -425,8 +426,16 @@ test('persisted explanations distinguish provenance, model advice and human revi
   for (const theme of ['light', 'dark']) {
     await page.setViewportSize({width: 380, height: 850});
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
-    await page.waitForFunction(() => [...document.querySelectorAll('select[aria-label^="筛选"]')].every(node =>
-      getComputedStyle(node).backgroundColor === getComputedStyle(document.body).backgroundColor));
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() => {
+      const controls = [...document.querySelectorAll('.ui-select-trigger[aria-label^="筛选"],.ui-segmented[aria-label^="筛选"]')];
+      const background = getComputedStyle(document.body).backgroundColor;
+      return controls.length === 2 && controls.every(node => {
+        const style = getComputedStyle(node);
+        return style.color !== background && (node.matches('.ui-segmented')
+          ? style.backgroundColor === 'rgba(0, 0, 0, 0)' : style.backgroundColor === background);
+      });
+    });
     const audit = await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
     assert.equal(audit.cut, 0); assert.equal(await page.evaluate(() => document.body.scrollWidth > innerWidth), false);
     if (process.env.ROC_UI_CAPTURE_DIR) {

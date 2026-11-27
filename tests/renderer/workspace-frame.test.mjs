@@ -221,6 +221,7 @@ test('floating panes reverse during exit, isolate input immediately and retain d
   const pane=page.locator('[data-workspace-pane="sidebar"]');
   await expect(pane).toHaveAttribute('data-open','true');
   await expect(page.getByTestId('sidebar-drawer-close')).toBeFocused();
+  await expect(pane).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
   await page.getByTestId('context-action').focus();
   const closing=await pane.evaluate(async element=>{
     window.retainedPane=element;
@@ -259,7 +260,10 @@ test('floating panes reverse during exit, isolate input immediately and retain d
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-workspace-pane="assistant"]')).toHaveCSS('display','none');
   await page.getByTestId('titlebar-toggle-assistant').click();
-  await expect(page.getByTestId('assistant-drawer')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+  await expect(page.getByTestId('assistant-drawer')).toHaveCSS('transform','none');
+  await expect(page.getByTestId('assistant-drawer')).toHaveCSS('opacity','1');
+  assert.equal(await page.getByTestId('assistant-drawer').evaluate(element =>
+    !element.inert && !element.getAnimations().some(animation => animation.transitionProperty === 'transform')),true);
   await expect(page.getByTestId('assistant-draft')).toHaveValue('修改后问题');
   await page.keyboard.press('Escape');
   await page.emulateMedia({reducedMotion:'no-preference'});

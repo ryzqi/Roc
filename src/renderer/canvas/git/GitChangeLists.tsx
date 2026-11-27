@@ -78,7 +78,7 @@ function ChangeRow({
           : 'flex items-center gap-1.5 rounded-control pr-1 hover:bg-[var(--overlay-hover)]'
       }
     >
-      {selectable ? (
+      {selectable && writable ? (
         <button
           type="button"
           role="checkbox"
@@ -111,7 +111,7 @@ function ChangeRow({
         <span className="shrink-0 text-subtle text-[length:var(--font-micro-size)]">{label}</span>
       </button>
 
-      <div className="flex shrink-0 items-center">
+      {writable ? <div className="flex shrink-0 items-center">
         {staged ? (
           <button
             type="button"
@@ -145,7 +145,7 @@ function ChangeRow({
         >
           丢弃
         </button>
-      </div>
+      </div> : null}
     </div>
   );
 }
@@ -230,7 +230,7 @@ export function GitChangeLists({
       <Group
         title="未暂存"
         count={groups.unstaged.length}
-        actions={
+        actions={writable ?
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -259,7 +259,7 @@ export function GitChangeLists({
             >
               <span className="text-[length:var(--font-micro-size)]">清空</span>
             </button>
-          </div>
+          </div> : null
         }
       >
         {groups.unstaged.length === 0 ? (

@@ -1,3 +1,5 @@
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import {researchExternalExperimentCreateSchema, type ResearchExternalExperimentCreate, type ResearchExternalExperimentRecord,
   type ResearchExternalExperimentBind, type ResearchExternalExperimentPreviewResult, type ResearchExternalExperimentImport} from '../../shared/schemas/research-external-experiments';
@@ -23,9 +25,10 @@ export function CollaborationExternal(props: CollaborationProps): React.JSX.Elem
   const record = useAsyncResource(selectedId === null ? null : `external-experiment:${projectId}:${selectedId}`,
     () => client.api.research.getExternalExperiment({projectId, contractId: selectedId!}), {label: '读取实验交接合同'});
   return <section className="flex min-w-0 flex-col gap-3" aria-label="外部实验交接与回传" data-testid="artifact-external-experiments">
-    <button type="button" className={`${button} self-start`} disabled={!writable || guard.busy()} onClick={() => guard.request(() => {
-      setCreating(!creating); setSelectedId(null);
-    }, '切换将放弃当前外部实验表单修改。')}>{creating ? '收起新合同' : '新建外部实验合同'}</button>
+    {writable || creating ? <button type="button" className={`${button} self-start`} disabled={guard.busy()} onClick={() => {
+      if (!creating && !writable) return;
+      guard.request(() => {setCreating(!creating); setSelectedId(null);}, '切换将放弃当前外部实验表单修改。');
+    }}>{creating ? '收起新合同' : '新建外部实验合同'}</button> : null}
     {!creating ? null : <ExternalContractForm {...props} onCreated={record => {
       setCreating(false); setSelectedId(record.contract.snapshot.id); list.reload();
     }}/>}
@@ -55,8 +58,10 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
   const status = useArtifactEditorStatus({label: '外部实验合同', dirty, pending: () => busy.current});
   const save = useAsyncAction((request: ResearchExternalExperimentCreate) => client.api.research.createExternalExperiment(request), {label: '保存外部实验合同'});
   const change = (): void => {setDirty(true); setValidation(null); save.reset(); requestId.current = crypto.randomUUID();};
+  const undo = useDraftUndo({definitions, expectedFiles}, next => {setDefinitions(next.definitions); setExpectedFiles(next.expectedFiles); change();}, !writable || save.pending || status.locked);
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-external-contract-form">
-    <ResearchProposalPicker client={client} projectId={snapshot.artifact.projectId} artifactId={snapshot.artifact.id} artifactVersion={snapshot.version}
+    {undo.notice}
+    <ResearchProposalPicker writable={writable} client={client} projectId={snapshot.artifact.projectId} artifactId={snapshot.artifact.id} artifactVersion={snapshot.version}
       kind="external_experiment" disabled={!writable || dirty || status.locked || save.pending} onPick={proposal => {
         if (proposal.kind !== 'external_experiment') return;
         setTitle(proposal.payload.title); setInstructions(proposal.payload.instructions); setDefinitions(structuredClone(proposal.payload.definitions));
@@ -74,27 +79,27 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
           }}/>
         </label>)}
         <label className="flex flex-col gap-1 text-muted">指标 {index + 1} 方向
-          <select className={formInputClass} value={metric.direction} onChange={event => {
-            const direction = event.target.value as MetricDraft['direction']; setDefinitions(values => values.map((value, position) => position === index ? {...value, direction} : value)); change();
-          }}><option value="">请选择</option><option value="higher">越高越好</option><option value="lower">越低越好</option><option value="neutral">中性</option></select>
+          <ChoiceField className={formInputClass} value={metric.direction} onChange={choiceValue => {
+            const direction = choiceValue as MetricDraft['direction']; setDefinitions(values => values.map((value, position) => position === index ? {...value, direction} : value)); change();
+          }}><option value="">请选择</option><option value="higher">越高越好</option><option value="lower">越低越好</option><option value="neutral">中性</option></ChoiceField>
         </label>
-        <button type="button" className={`${button} self-start`} disabled={definitions.length === 1} onClick={() => {setDefinitions(values => values.filter((_, position) => position !== index)); change();}}>移除此指标</button>
+        {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length === 1} onClick={() => {undo.remove({definitions: definitions.filter((_, position) => position !== index), expectedFiles}, "已移除指标");}}>移除此指标</button> : null}
       </fieldset>)}
-      <button type="button" className={`${button} self-start`} disabled={definitions.length >= 100} onClick={() => {setDefinitions([...definitions, metricDraft()]); change();}}>添加预期指标</button>
+      {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length >= 100} onClick={() => {setDefinitions([...definitions, metricDraft()]); change();}}>添加预期指标</button> : null}
       <details className="min-w-0"><summary className="cursor-pointer text-muted">约定回传文件</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {expectedFiles.map(file => <div key={file.path} className="flex min-w-0 items-start gap-2"><span className="min-w-0 break-all">{file.role}：{file.path}</span>
-            <button type="button" className={button} onClick={() => {setExpectedFiles(expectedFiles.filter(value => value.path !== file.path)); change();}}>移除文件</button></div>)}
+            {writable ? <button type="button" className={button} onClick={() => {undo.remove({definitions, expectedFiles: expectedFiles.filter(value => value.path !== file.path)}, "已移除文件");}}>移除文件</button> : null}</div>)}
           <label className="flex flex-col gap-1 text-muted">约定文件相对路径<input className={formInputClass} value={filePath} onChange={event => {setFilePath(event.target.value); change();}}/></label>
-          <label className="flex flex-col gap-1 text-muted">文件用途<select className={formInputClass} value={role} onChange={event => setRole(event.target.value as typeof role)}>
+          <label className="flex flex-col gap-1 text-muted">文件用途<ChoiceField className={formInputClass} value={role} onChange={choiceValue => setRole(choiceValue as typeof role)}>
             <option value="input">输入数据</option><option value="output">输出结果</option><option value="source">分析源代码</option><option value="environment">运行环境</option>
-          </select></label>
-          <button type="button" className={`${button} self-start`} disabled={filePath.trim() === '' || expectedFiles.length >= 20} onClick={() => {
+          </ChoiceField></label>
+          {writable ? <button type="button" className={`${button} self-start`} disabled={filePath.trim() === '' || expectedFiles.length >= 20} onClick={() => {
             setExpectedFiles([...expectedFiles, {path: filePath.trim(), role}]); setFilePath(''); change();
-          }}>加入约定文件</button>
+          }}>加入约定文件</button> : null}
         </div>
       </details>
-      <button type="button" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-external-contract-save" onClick={() => {
+      {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-external-contract-save" onClick={() => {
         if (busy.current || status.isLocked()) return;
         if (filePath.trim() !== '') {setValidation('请加入或清空待添加的约定文件。'); return;}
         const parsed = researchExternalExperimentCreateSchema.safeParse({projectId: snapshot.artifact.projectId, artifactId: snapshot.artifact.id,
@@ -102,7 +107,7 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
         if (!parsed.success) {setValidation('请填写完整交接要求与指标；指标 ID、文件路径不能重复。'); return;}
         busy.current = true;
         void save.run(parsed.data).then(result => {busy.current = false; if (result.ok) {setDirty(false); onCreated(result.data);}});
-      }}>{save.pending ? '正在保存合同…' : '保存交接合同'}</button>
+      }}>{save.pending ? '正在保存合同…' : '保存交接合同'}</button> : null}
     </fieldset>
     <ArtifactDraftDiscard dirty={dirty} testId="artifact-external-contract-discard" onDiscard={() => {
       setTitle(snapshot.artifact.title); setInstructions(''); setDefinitions([metricDraft()]); setExpectedFiles([]); setFilePath(''); setDirty(false); setValidation(null); save.reset();
@@ -141,13 +146,13 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
     {record.binding === null ? <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1 text-muted">外部执行方<input className={formInputClass} maxLength={300} value={provider} onChange={event => {setProvider(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>
       <label className="flex flex-col gap-1 text-muted">外部任务编号<input className={formInputClass} maxLength={300} value={externalId} onChange={event => {setExternalId(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>
-      <button type="button" className={`${button} self-start`} disabled={provider.trim() === '' || externalId.trim() === ''} data-testid="artifact-external-bind" onClick={() => {
+      {writable ? <button type="button" className={`${button} self-start`} disabled={provider.trim() === '' || externalId.trim() === ''} data-testid="artifact-external-bind" onClick={() => {
         if (busy.current || status.isLocked()) return;
         busy.current = true;
         void bind.run({projectId, contractId, expectedRecordHash: record.recordHash, requestId: bindId.current, provider, externalId}).then(result => {
           busy.current = false; if (result.ok) {setDirty(false); onReload();}
         });
-      }}>{bind.pending ? '正在记录…' : '记录编号并等待回传'}</button>
+      }}>{bind.pending ? '正在记录…' : '记录编号并等待回传'}</button> : null}
     </fieldset> : <>
       <p className="break-words text-muted">执行方 {record.binding.request.provider}，外部编号 {record.binding.request.externalId}</p>
       <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
@@ -171,12 +176,12 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
           <label className="flex items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" checked={confirmed} onChange={event => {setConfirmed(event.target.checked); setDirty(true);}}/>
             <span>已核对报告的方法、环境及实际回传文件</span>
           </label>
-          <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!confirmed} data-testid="artifact-external-import" onClick={() => {
+          {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!confirmed} data-testid="artifact-external-import" onClick={() => {
             if (busy.current || status.isLocked()) return;
             busy.current = true;
             void save.run({projectId, contractId, resultPath: preview.resultPath, expectedRecordHash: preview.recordHash,
               expectedResultHash: preview.original.sha256, requestId: importId.current}).then(result => {busy.current = false; if (result.ok) {setDirty(false); onReload();}});
-          }}>{save.pending ? '正在保存报告…' : '保存为未独立验证的外部报告'}</button>
+          }}>{save.pending ? '正在保存报告…' : '保存为未独立验证的外部报告'}</button> : null}
         </>}
       </fieldset>
     </>}

@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef,useState,useEffect} from 'react';
 import type {z} from 'zod';
 import type {RadarArticle,readingDiscoveryResultSchema} from '../../shared/schemas/research-reading';
@@ -48,13 +49,13 @@ export default function ReadingDiscoveryPanel({client,projectId,itemId,writable,
   const selectable=(article:RadarArticle):boolean=>!article.importedItemId;
   return <section className="p-3" data-testid="reader-discovery" aria-label="引文发现">
     <div className="reading-toolbar">
-      <select aria-label="引文方向" disabled={busy} value={direction} onChange={event=>{if(pending.current)return;setDirection(event.target.value as typeof direction);setResult(null);setSelected(new Set());setError(null);setStatus('');}}>
+      <ChoiceField aria-label="引文方向" disabled={busy} value={direction} onChange={choiceValue =>{if(pending.current)return;setDirection(choiceValue as typeof direction);setResult(null);setSelected(new Set());setError(null);setStatus('');}}>
         <option value="references">参考文献</option><option value="citations">引用本文</option>
-      </select>
+      </ChoiceField>
       <button type="button" disabled={busy||!writable} onClick={()=>void load(false)}>发现论文</button>
       <button type="button" disabled={busy||!writable} onClick={()=>void load(true)}>重新获取</button>
       <button type="button" disabled={busy||!result} onClick={()=>{if(!pending.current)setSelected(new Set((result?.articles??[]).filter(selectable).map(article=>article.id)));}}>全选</button>
-      <button type="button" className="tabular-nums" disabled={busy||!writable||!selected.size} onClick={()=>void importSelected()}>批量入库 ({selected.size.toLocaleString('zh-CN')})</button>
+      {writable ? <button type="button" className="tabular-nums" disabled={busy||!writable||!selected.size} onClick={()=>void importSelected()}>批量入库 ({selected.size.toLocaleString('zh-CN')})</button> : null}
     </div>
     {busy?<p role="status">正在处理…</p>:null}{error?<p role="alert" className="whitespace-pre-wrap text-[var(--st-warn)]">{error}</p>:null}{status?<p role="status">{status}</p>:null}
     {result?<><p className="tabular-nums text-muted">{result.source}，{result.articles.length.toLocaleString('zh-CN')} 篇，{result.cached?'本地缓存':'刚刚获取'}</p>

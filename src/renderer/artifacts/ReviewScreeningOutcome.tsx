@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
 import type {ResearchReviewScreeningDecisionSave, ResearchReviewScreeningArbitrationSave} from '../../shared/schemas/research-review-screening';
 import {formInputClass} from '../shared/form-ui';
@@ -36,12 +37,12 @@ export function ReviewScreeningOutcome({protocol, value, onChange, allowUncertai
   const input = `${formInputClass} border-[0.5px]`;
   return <>
     <label className="flex flex-col gap-1 text-muted">筛选决定
-      <select required aria-label="筛选决定" className={input} value={value.decision}
-        onChange={event => onChange({...value, decision: event.target.value as ScreeningOutcomeDraft['decision']})}>
+      <ChoiceField required aria-label="筛选决定" className={input} value={value.decision}
+        onChange={choiceValue => onChange({...value, decision: choiceValue as ScreeningOutcomeDraft['decision']})}>
         <option value="">选择人工决定</option>
         <option value="include">纳入</option><option value="exclude">排除</option>
         {!allowUncertain ? null : <option value="uncertain">无法判断</option>}
-      </select>
+      </ChoiceField>
     </label>
     {value.decision !== 'include' ? null : <fieldset className="flex flex-col gap-1">
       <legend className="text-muted">符合的纳入准则</legend>
@@ -53,11 +54,11 @@ export function ReviewScreeningOutcome({protocol, value, onChange, allowUncertai
       </label>)}
     </fieldset>}
     {value.decision !== 'exclude' ? null : <label className="flex flex-col gap-1 text-muted">主要排除准则
-      <select required aria-label="主要排除准则" className={input} value={value.exclusionCriterionId}
-        onChange={event => onChange({...value, exclusionCriterionId: event.target.value})}>
+      <ChoiceField required aria-label="主要排除准则" className={input} value={value.exclusionCriterionId}
+        onChange={choiceValue => onChange({...value, exclusionCriterionId: choiceValue})}>
         <option value="">选择一个主要原因</option>
         {protocol.version.body.exclusionCriteria.map(criterion => <option key={criterion.id} value={criterion.id}>{criterion.text} {criterion.id}</option>)}
-      </select>
+      </ChoiceField>
     </label>}
     <label className="flex flex-col gap-1 text-muted">筛选理由
       <textarea required aria-label="筛选理由" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}

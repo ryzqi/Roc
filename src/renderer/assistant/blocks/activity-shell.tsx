@@ -1,5 +1,6 @@
+import {StatusBadge} from '../../shared/StatusBadge';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 
 /**
  * Shared shell for the collapsed "activity" blocks (T4.4): tool calls, hooks,
@@ -78,7 +79,6 @@ export function ActivityBlockShell({
   expandable = true,
   children
 }: ActivityBlockShellProps): React.JSX.Element {
-  const StatusIcon = busy ? LoaderCircle : Icon;
   const [hasOpened, setHasOpened] = useState(open);
   useEffect(() => {
     if (open) setHasOpened(true);
@@ -111,9 +111,10 @@ export function ActivityBlockShell({
           if (expandable) onToggle(!open);
         }}
       >
-        <span data-testid={`${testId}-icon`}
-          className={busy ? 'inline-flex shrink-0 motion-safe:animate-spin' : 'inline-flex shrink-0'}>
-          <StatusIcon size={13} aria-hidden="true" strokeWidth={1.75} className={TONE_ICON[tone]} />
+        <span data-testid={`${testId}-icon`} aria-hidden="true"
+          className="inline-flex size-[13px] shrink-0 items-center justify-center">
+          {busy ? <StatusBadge tone="processing" label={statusLabel ?? '正在执行'} compact/> :
+            <Icon size={13} aria-hidden="true" strokeWidth={1.75} className={TONE_ICON[tone]} />}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]" title={title}>
           {title}

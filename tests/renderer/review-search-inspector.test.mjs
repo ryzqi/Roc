@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -158,9 +159,9 @@ test('actual per-query main execution keeps exact frozen parameters and manual a
     assert.equal(run.snapshot.parameters.yearFrom, 2020); assert.equal(run.snapshot.parameters.limit, 2);
     assert.equal(run.rawRecordCount, 4); assert.equal(run.coverageComplete, true);
   }
-  await page.getByLabel('语料来源 1-1').selectOption(runs.find(run => run.snapshot.request.queryIndex === 0).snapshot.id);
+  await chooseOption(page.getByLabel('语料来源 1-1'), runs.find(run => run.snapshot.request.queryIndex === 0).snapshot.id);
   assert.equal(await tid('artifact-review-corpus-create').isDisabled(), true);
-  await page.getByLabel('语料来源 1-2').selectOption(runs.find(run => run.snapshot.request.queryIndex === 1).snapshot.id);
+  await chooseOption(page.getByLabel('语料来源 1-2'), runs.find(run => run.snapshot.request.queryIndex === 1).snapshot.id);
   await tid('artifact-review-corpus-create').click(); await tid('artifact-review-corpus').waitFor();
   const corpus = f.corpora.list({projectId: f.project.id, versionId: f.protocol.version.id, limit: 100})[0];
   assert.equal(corpus.identifiedRecords, 8); assert.equal(corpus.searchCoverageComplete, true);
@@ -195,7 +196,7 @@ test('partial coverage remains visible; explicit retry binds predecessor and fix
   const f = fixture({count: 4, maxPages: 1}); await mount(f); await execute(0, '结果不完整');
   const original = f.reviews.list({projectId: f.project.id, versionId: f.protocol.version.id, limit: 100})[0];
   assert.match(await query(0).innerText(), /检索覆盖不完整/u);
-  await page.getByLabel('语料来源 1-1').selectOption(original.snapshot.id);
+  await chooseOption(page.getByLabel('语料来源 1-1'), original.snapshot.id);
   assert.match(await tid('artifact-review-search').innerText(), /所选检索覆盖不完整/u);
   await tid('artifact-review-corpus-create').click(); await tid('artifact-review-corpus').waitFor();
   assert.equal(f.corpora.list({projectId: f.project.id, versionId: f.protocol.version.id, limit: 100})[0].searchCoverageComplete, false);
@@ -242,7 +243,7 @@ test('lost start and corpus replies reuse exact requests after actual commits wi
   assert.equal(f.db.prepare('SELECT count(*) FROM research_review_searches').pluck().get(), 1);
   assert.equal(f.calls.length, 2);
   const run = f.reviews.list({projectId: f.project.id, versionId: f.protocol.version.id, limit: 100})[0];
-  await page.getByLabel('语料来源 1-1').selectOption(run.snapshot.id);
+  await chooseOption(page.getByLabel('语料来源 1-1'), run.snapshot.id);
   f.loseReply = 'createReviewCorpus'; await tid('artifact-review-corpus-create').click();
   await page.getByRole('alert').filter({hasText: 'reply lost'}).waitFor();
   await tid('artifact-review-corpus-create').click(); await tid('artifact-review-corpus').waitFor();

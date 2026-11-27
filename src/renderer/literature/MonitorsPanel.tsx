@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {ResearchLibraryItem} from '../../shared/types';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncResource} from '../app/use-async-resource';
-import MonitorEditor from './MonitorEditor';
+import MonitorEditor, {type MonitorDefaults} from './MonitorEditor';
 import {monitorButton, MonitorReadState, MonitorPager} from './MonitorHistory';
 import {LiteratureEditorBoundary} from './literature-editor-guard';
 import {useViewSelected} from '../shared/view-activity';
@@ -38,6 +38,26 @@ function MonitorsContent({client, projectId, items, writable, active, onLockChan
   const versions = useAsyncResource(selected === null ? null : JSON.stringify([projectId, selected]),
     () => client.api.research.getMonitorVersions({projectId, monitorId: selected!, offset: 0, limit: 20}), {label: '读取当前查询'});
   const currentVersion = versions.data?.records.find(value => value.version === monitor.data?.queryVersion);
+  const defaults = useAsyncResource<MonitorDefaults>(creating ? `monitor:defaults:${projectId}` : null, async () => {
+    const [project, recent] = await Promise.all([
+      client.api.research.getProject({id: projectId}),
+      client.api.research.getMonitors({projectId, offset: 0, limit: 20})
+    ]);
+    if (!project.ok) return project;
+    if (!recent.ok) return recent;
+    const records = [...recent.data.records];
+    let nextOffset = recent.data.nextOffset;
+    while (nextOffset !== null) {
+      const page = await client.api.research.getMonitors({projectId, offset: nextOffset, limit: 20});
+      if (!page.ok) return page;
+      records.push(...page.data.records); nextOffset = page.data.nextOffset;
+    }
+    const latest = records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    const previous = latest ? await client.api.research.getMonitorVersions({projectId, monitorId: latest.id, offset: 0, limit: 20}) : null;
+    if (previous !== null && !previous.ok) return previous;
+    const query = previous?.ok ? previous.data.records.find(value => value.version === latest?.queryVersion)?.query : null;
+    return {ok: true, data: {title: project.data.title, ...(query?.kind === 'search' ? {sources: query.search.sources} : {})}};
+  }, {label: '读取监控默认信息'});
   const refresh = (): void => {list.reload(); monitor.reload(); versions.reload();};
   const select = (id: string | null): void => {
     if (lockRef.current) return;
@@ -48,8 +68,8 @@ function MonitorsContent({client, projectId, items, writable, active, onLockChan
     <section ref={readingRoot} aria-label="文献监控" data-testid="literature-monitors" className="monitor-workspace" data-detail={selected !== null || creating}>
     <header className="monitor-toolbar">
       <div><h2>文献监控</h2></div>
-      <button className={monitorButton} type="button" disabled={!writable || locked}
-        onClick={() => select(null)}>新建监控</button>
+      {writable ? <button className={monitorButton} type="button" disabled={!writable || locked}
+        onClick={() => select(null)}>新建监控</button> : null}
       <button className={monitorButton} type="button" disabled={locked} onClick={() => {if (!lockRef.current) refresh();}}>刷新监控</button>
       {!writable ? <span className="text-muted">项目只读</span> : null}
     </header>
@@ -77,7 +97,10 @@ function MonitorsContent({client, projectId, items, writable, active, onLockChan
         }}>返回监控列表</button>
         <h3 ref={detailHeading} tabIndex={-1}>{creating ? '设置监控' : monitor.data?.title ?? '监控详情'}</h3>
       </div> : <div className="monitor-empty"><h3>选择一项监控</h3></div>}
-    {creating ? <MonitorEditor key="new" client={client} projectId={projectId} items={items} writable={writable}
+    {creating && defaults.status === 'loading' ? <p role="status">正在读取项目与最近使用的来源…</p> : null}
+    {creating && defaults.error !== null ? <p role="alert" className="text-st-bad">未能读取默认信息：{defaults.error}。请手动填写。</p> : null}
+    {creating && defaults.status !== 'loading' ? <MonitorEditor key="new" client={client} projectId={projectId} items={items} writable={writable}
+      defaults={defaults.data ?? undefined}
       active={active} monitor={null} version={null} onLockChange={lock}
       onSaved={value => {setCreating(false); setSelected(value.id); refresh();}}/> : null}
     {selected === null ? null : <>

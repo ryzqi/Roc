@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import { useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchEvidence} from '../../shared/types';
@@ -52,16 +54,16 @@ export function ArtifactDocumentSource({client, evidence, locator}: {
   const assetKey = JSON.stringify([key, selected.blockId]);
   const comparingAsset = assetSelection === assetKey;
   return <section className="mt-2 flex min-w-0 flex-col gap-2" data-testid="artifact-document-source" aria-label="证据原文固定版本">
-    <p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">解析 {locator.parseId}，SHA-256 {locator.parseHash}</p>
+    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">解析 {locator.parseId}，SHA-256 {locator.parseHash}</p></TechnicalDetails>
     {read.status !== 'loading' ? null : <p role="status">读取证据原文…</p>}
     {read.error === null ? null : <ErrorBar error={{level: 'blocked', message: read.error, retry: read.reload}}/>}
     {loaded === null || block === undefined ? null : <>
       {block.locations.length <= 1 ? null : <label className="flex items-center gap-1 text-muted">块位置
-        <select aria-label="证据原文位置" value={selected.locationIndex}
+        <ChoiceField aria-label="证据原文位置" value={selected.locationIndex}
           className="rounded-control border-[0.5px] border-line bg-surface px-1"
-          onChange={event => setSelection({key, blockId: selected.blockId, locationIndex: Number(event.target.value)})}>
+          onChange={choiceValue => setSelection({key, blockId: selected.blockId, locationIndex: Number(choiceValue)})}>
           {block.locations.map((location,index) => <option key={index} value={index}>第 {location.page} 页，位置 {index + 1}</option>)}
-        </select>
+        </ChoiceField>
       </label>}
       {loaded.document.mediaType !== 'application/pdf' ? <p role="note" className="text-muted">此来源没有 PDF 原文，以下为保存版本的解析块。</p> :
         <div className="h-[480px] min-h-0 min-w-0 border-[0.5px] border-line">

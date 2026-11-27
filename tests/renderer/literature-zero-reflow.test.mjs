@@ -300,7 +300,8 @@ test('non-modal filter Tab order traverses its controls, reaches import and rapi
   await expect(popover.getByTestId('literature-status-filter-all')).toBeFocused();
   for (const testId of ['literature-sort', 'literature-archived-toggle', 'literature-multiselect', 'literature-refresh']) {
     await page.keyboard.press('Tab');
-    await expect(popover.getByTestId(testId)).toBeFocused();
+    const control=popover.getByTestId(testId);
+    await expect(testId==='literature-sort' ? control.getByRole('radio',{checked:true}) : control).toBeFocused();
     await expect(popover).toBeVisible();
   }
   await page.keyboard.press('Tab');

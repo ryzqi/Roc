@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../../shared/TechnicalDetails';
 import {useState} from 'react';
 import type {ResearchExperimentExecution} from '../../../shared/schemas/research-experiments';
 import type {ResearchExperimentResultGet} from '../../../shared/schemas/research-experiment-results';
@@ -39,11 +40,11 @@ export function ExperimentResults({client,run,request,writable}: {
   return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-experiment-results">
     <h2 className="font-medium">指标审核与比较</h2>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={button} disabled={!canReview||guard.busy()||(!reviewOpen&&guard.locked())} aria-expanded={reviewOpen}
+      {writable ? <button type="button" className={button} disabled={!canReview||guard.busy()||(!reviewOpen&&guard.locked())} aria-expanded={reviewOpen}
         data-testid="artifact-experiment-result-review-open" onClick={()=>{
           if(reviewOpen)guard.request(()=>setReviewOpen(false));
           else if(!guard.locked())setReviewOpen(true);
-        }}>{reviewOpen?'收起指标审核':'审核指标输出'}</button>
+        }}>{reviewOpen?'收起指标审核':'审核指标输出'}</button> : null}
       <button type="button" className={button} disabled={history.status==='loading'||guard.busy()} data-testid="artifact-experiment-result-list"
         onClick={()=>loadHistory(0)}>读取指标回执</button>
     </div>
@@ -53,14 +54,14 @@ export function ExperimentResults({client,run,request,writable}: {
     {history.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status!=='ready'||history.data===null||historyChoice===null?null:<>
       <p className="text-muted tabular-nums">历史回执 {history.data.total.toLocaleString()} 份。选中后复核实际来源。</p>
-      <ul className="flex min-w-0 flex-col gap-2">{history.data.items.map(receipt=><li key={receipt.snapshot.id} className="flex min-w-0 flex-col gap-1">
+      <ul className="flex min-w-0 flex-col gap-2">{history.data.items.map((receipt,index)=><li key={receipt.snapshot.id} className="flex min-w-0 flex-col gap-1">
         <button type="button" className={`${button} h-auto min-h-[var(--control-height-compact)] break-all text-left`}
-          aria-pressed={selection?.resultId===receipt.snapshot.id} data-testid="artifact-experiment-result-select"
+          aria-pressed={selection?.resultId===receipt.snapshot.id} data-testid="artifact-experiment-result-select" data-result-id={receipt.snapshot.id}
           disabled={guard.busy()}
           onClick={()=>{if(!guard.busy())setSelection({projectId:run.projectId,resultId:receipt.snapshot.id,expectedHash:receipt.snapshotHash});}}>
-          {receipt.snapshot.recordedAt} {receipt.snapshot.id}
+          回执 {historyChoice.offset + index + 1}，{receipt.snapshot.recordedAt}
         </button>
-        <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">SHA-256 {receipt.snapshotHash}</p>
+        <TechnicalDetails label="来源校验信息"><p className="break-all">结果标识 {receipt.snapshot.id}</p><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">SHA-256 {receipt.snapshotHash}</p></TechnicalDetails>
       </li>)}</ul>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={historyChoice.offset===0||guard.busy()} onClick={()=>loadHistory(historyChoice.offset-pageSize)}>上一页指标回执</button>

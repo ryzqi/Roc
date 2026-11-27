@@ -1,5 +1,6 @@
+import {ActionButton} from '../../shared/form-ui';
 import { useRef, useState } from 'react';
-import { Download, LoaderCircle, Upload } from 'lucide-react';
+import { Download, Upload } from 'lucide-react';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { useTransientSettingsEditor } from '../settings-editor-guard';
 import { RadixSettingsConfirmDialog } from '../radix-dialog-pilot';
@@ -92,7 +93,7 @@ export function BackupSection({
             <Download size={14} aria-hidden="true" />
             生成快照
           </button>
-          <button
+          <ActionButton variant="unstyled" loading={writeSnapshot.pending}
             type="button"
             data-testid="settings-export-write"
             title="快照不含密钥"
@@ -110,9 +111,8 @@ export function BackupSection({
             }}
             className={formSecondaryButtonClass}
           >
-            {writeSnapshot.pending ? <LoaderCircle size={12} aria-hidden="true" className="motion-safe:animate-spin" /> : null}
             {writeSnapshot.pending ? '写入中…' : '写入工作目录'}
-          </button>
+          </ActionButton>
         </div>
         {written ? <p role="status" data-testid="settings-export-written" className="text-muted">已写入 {exportFileName}</p> : null}
         {writeSnapshot.error === null ? null : (

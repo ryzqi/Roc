@@ -291,7 +291,7 @@ test('uncertain metadata reply retains the exact request and scope lock through 
   f.dropReply = 'captureHuggingFace'; await page.getByRole('button', {name: '查询并保存 Hub 元数据', exact: true}).click();
   await page.getByRole('button', {name: '重试原 Hub 请求', exact: true}).waitFor();
   await page.evaluate(value => window.updateReader(value), state(f, {writable: false}));
-  assert.equal(await page.getByRole('button', {name: '重试原 Hub 请求', exact: true}).isEnabled(), false);
+  assert.equal(await page.getByRole('button', {name: '重试原 Hub 请求', exact: true}).count(), 0);
   await page.getByRole('button', {name: '放弃原 Hub 请求', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
@@ -343,7 +343,7 @@ test('actual cancellation retains the first verified file, reports real terminal
   assert.equal(receipt.files.length, 1); assert.ok(receipt.lastRecordedTransferredBytes > receipt.verifiedBytes);
   assert.equal(await page.getByTestId('reader-hf-verified-files').locator('li').count(), 1);
   await page.evaluate(value => window.updateReader(value), state(f, {writable: false}));
-  assert.equal(await page.getByRole('button', {name: '批准并下载所选文件', exact: true}).isEnabled(), false);
+  assert.equal(await page.getByRole('button', {name: '批准并下载所选文件', exact: true}).count(), 0);
   await openReaderResources(page); await open(); await saved();
   await page.getByTestId('reader-hf-download-history').getByRole('button', {name: /下载已取消/}).click();
   await page.getByTestId('reader-hf-download-receipt').getByText('下载已取消', {exact: true}).waitFor(); assert.equal(f.downloadNetwork.length, 2);

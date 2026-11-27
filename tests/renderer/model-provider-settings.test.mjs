@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue, choiceOptions} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -111,7 +112,9 @@ test('empty settings distinguish loading and support adding the first provider b
   await page.keyboard.press('Enter');
   await page.getByTestId('settings-provider-name').waitFor();
   assert.equal(await page.evaluate(() => window.currentDraft.providers.length), 1);
-  assert.equal(await page.getByTestId('settings-provider-type').locator('option').count(), 7);
+  await page.getByRole('button', {name: '高级选项', exact: true}).click();
+  assert.equal((await choiceOptions(page.getByTestId('settings-provider-type'))).length, 7);
+  await page.keyboard.press('Escape');
   await page.getByTestId('settings-provider-name').fill('My provider');
   await page.getByTestId('settings-provider-endpoint').fill('https://private.example/v1');
   assert.equal(await page.evaluate(() => window.currentDraft.providers[0].name), 'My provider');
@@ -126,7 +129,9 @@ test('former built-ins allow edits, cancel removal and remove their default-mode
     }), type);
     assert.equal(await page.getByTestId('settings-provider-builtin').count(), 0);
     assert.equal(await page.getByTestId('settings-provider-name').isEnabled(), true);
+    await page.getByRole('button', {name: '高级选项', exact: true}).click();
     assert.equal(await page.getByTestId('settings-provider-type').isEnabled(), true);
+    await page.keyboard.press('Escape');
     assert.equal(await page.getByTestId('settings-provider-endpoint').isEnabled(), true);
     await page.getByTestId('settings-provider-name').fill('Edited ' + type);
     await page.getByTestId('settings-provider-endpoint').fill('https://edited.example/v1');
@@ -139,6 +144,26 @@ test('former built-ins allow edits, cancel removal and remove their default-mode
     assert.deepEqual(await page.evaluate(() => window.currentDraft), { providers: [], defaultModelId: null });
     assert.equal(await page.getByTestId('settings-provider-add').isVisible(), true);
   }
+});
+
+test('provider protocol follows recognized URLs and respects an explicit override', async () => {
+  await page.evaluate(() => window.mount({providers: [], defaultModelId: null}));
+  await page.getByTestId('settings-provider-add').click();
+  await page.getByTestId('settings-provider-endpoint').fill('https://api.anthropic.com');
+  assert.equal(await page.evaluate(() => window.currentDraft.providers[0].type), 'anthropic_compatible');
+  assert.match(await page.getByTestId('settings-provider-protocol-status').textContent(), /已自动识别协议/u);
+  await page.getByRole('button', {name: '高级选项', exact: true}).click();
+  await chooseOption(page.getByTestId('settings-provider-type'), 'custom');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('settings-provider-endpoint').fill('https://api.openai.com/v1');
+  assert.equal(await page.evaluate(() => window.currentDraft.providers[0].type), 'custom');
+  await page.getByRole('button', {name: '高级选项', exact: true}).click();
+  await page.getByRole('button', {name: '恢复自动识别'}).click();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => window.currentDraft.providers[0].type), 'openai_compatible');
+  await page.getByTestId('settings-provider-secret-input').fill('sk-ant-synthetic');
+  assert.equal(await page.evaluate(() => window.currentDraft.providers[0].type), 'anthropic_compatible');
+  assert.equal(await page.evaluate(() => JSON.stringify(window.currentDraft).includes('sk-ant-synthetic')), false);
 });
 
 test('empty state fits light and dark desktop layouts', async () => {
@@ -165,12 +190,12 @@ function seededProviders() {
 test('provider switches confirm sensitive draft loss and pending replies follow provider identity after a shared list replacement', async () => {
   await page.evaluate(seed => window.mount(seed), seededProviders());
   await page.getByTestId('settings-provider-secret-input').fill('temporary-key');
-  await page.getByTestId('settings-provider-select').selectOption('second');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'second');
   await page.getByTestId('settings-editor-discard-panel').waitFor();
   await page.getByTestId('settings-editor-discard-cancel').click();
   await page.getByTestId('settings-editor-discard-panel').waitFor({state:'detached'});
   assert.equal(await page.getByTestId('settings-provider-secret-input').inputValue(), 'temporary-key');
-  await page.getByTestId('settings-provider-select').selectOption('second');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'second');
   await page.getByTestId('settings-editor-discard-confirm').click();
   await page.getByTestId('settings-editor-discard-panel').waitFor({state:'detached'});
   assert.equal(await page.getByTestId('settings-provider-secret-input').inputValue(), '');
@@ -215,7 +240,7 @@ test('connectivity never reports a previous provider or tests an unsaved endpoin
   assert.equal(await page.getByTestId('settings-test-provider').getAttribute('aria-busy'), 'true');
   assert.equal(await page.getByTestId('settings-test-provider').textContent(), '测试中…');
   assert.equal(await page.getByTestId('settings-test-provider').locator('svg[aria-hidden="true"]').isVisible(), true);
-  await page.getByTestId('settings-provider-select').selectOption('second');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'second');
   await page.evaluate(() => window.finishTest());
   assert.equal(await page.getByTestId('settings-test-result').count(), 0);
   await page.getByTestId('settings-provider-endpoint').fill('https://edited.example/v1');
@@ -286,14 +311,14 @@ test('field feedback follows provider identity after selection and array reorder
   await page.evaluate(seed => window.mount(seed), seed);
   const endpoint = page.getByTestId('settings-provider-endpoint');
   await expect(endpoint).not.toHaveAttribute('aria-invalid', 'true');
-  await page.getByTestId('settings-provider-select').selectOption('second');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'second');
   await expect(endpoint).toHaveAccessibleDescription('接入地址不能为空。');
   await page.evaluate(() => window.replaceDraft({...window.currentDraft, providers: [...window.currentDraft.providers].reverse()}));
-  await expect(page.getByTestId('settings-provider-select')).toHaveValue('second');
+  await expect.poll(() => choiceValue(page.getByTestId('settings-provider-select'))).toBe('second');
   await expect(endpoint).toHaveAccessibleDescription('接入地址不能为空。');
-  await page.getByTestId('settings-provider-select').selectOption('first');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'first');
   await expect(endpoint).not.toHaveAttribute('aria-invalid', 'true');
-  await page.getByTestId('settings-provider-select').selectOption('second');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'second');
   await endpoint.fill('https://second.example/v1');
   await expect(endpoint).not.toHaveAttribute('aria-invalid', 'true');
 });

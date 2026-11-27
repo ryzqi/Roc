@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import {ArrowLeft, Network} from 'lucide-react';
 import {EmptyState} from '../shell/EmptyState';
@@ -55,9 +56,9 @@ function KnowledgeScope({client, projectId, documentIds = noDocuments, graph = f
           value={query} maxLength={300} placeholder="名称、别名或原始内容" onChange={event => setQuery(event.target.value)}/>
       </label>
       <label className="flex shrink-0 items-center gap-2 text-xs"><span className="whitespace-nowrap">类型</span>
-        <select aria-label="科研知识类型" className={formInputClass} value={type} onChange={event => setType(event.target.value)}>
+        <ChoiceField aria-label="科研知识类型" className={formInputClass} value={type} onChange={choiceValue => setType(choiceValue)}>
           <option value="">全部类型</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        </ChoiceField>
       </label>
       {kind === 'fact' ? <details className="w-full"><summary className="cursor-pointer text-xs">实验条件筛选</summary>
         <div className="flex flex-wrap gap-2 pt-2">

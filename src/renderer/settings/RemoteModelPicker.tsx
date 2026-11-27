@@ -1,5 +1,6 @@
+import {ActionButton} from '../shared/form-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, LoaderCircle, Search } from 'lucide-react';
+import { Download, Search } from 'lucide-react';
 import type { RemoteModelEntry } from '../../shared/types';
 import { useAsyncResource } from '../app/use-async-resource';
 import { FormNote, TextField, formButtonClass, formPrimaryButtonClass } from '../shared/form-ui';
@@ -184,7 +185,7 @@ export function RemoteModelPicker({
               testId={`${testId}-endpoint`}
             />
           </div>
-          <button
+          <ActionButton variant="unstyled" loading={pending}
             type="button"
             data-testid={`${testId}-fetch`}
             disabled={!canFetch}
@@ -202,9 +203,9 @@ export function RemoteModelPicker({
             }}
             className={`${formButtonClass} inline-flex items-center gap-1`}
           >
-            {pending ? <LoaderCircle size={12} aria-hidden="true" className="motion-safe:animate-spin" /> : <Download size={12} aria-hidden="true" />}
+            {pending ? null : <Download size={12} aria-hidden="true" />}
             {pending ? '拉取中…' : '拉取'}
-          </button>
+          </ActionButton>
         </div>
 
         <TextField label="API Key" type="password" value={apiKey} disabled={pending}

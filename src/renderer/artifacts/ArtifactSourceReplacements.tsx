@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchInspectedEvidence} from '../../shared/schemas/research-evidence-source';
 import type {ResearchSourceReplacementInspection, ResearchSourceReplacementRequest} from '../../shared/schemas/research-source-replacements';
@@ -17,9 +19,9 @@ export function ArtifactSourceReplacements({client, source, canDecide, onChanged
   const {projectId, id: evidenceId} = source.evidence;
   const history = useAsyncResource(`source-replacements:${projectId}:${evidenceId}`,
     () => client.api.research.listSourceReplacements({projectId, evidenceId}), {label: '读取来源替代历史'});
-  const choices = useAsyncResource(canDecide ? `source-replacement-choices:${projectId}:${evidenceId}` : null,
-    () => client.api.research.listEvidence({projectId}), {label: '读取本项目证据'});
   const [targetId, setTargetId] = useState('');
+  const choices = useAsyncResource(canDecide || targetId !== '' ? `source-replacement-choices:${projectId}:${evidenceId}` : null,
+    () => client.api.research.listEvidence({projectId}), {label: '读取本项目证据'});
   const [pending, setPending] = useState(false);
   const guard = useArtifactEditorGuard();
   return <section aria-label="来源替代" data-testid="artifact-source-replacements" className="mt-3 flex min-w-0 flex-col gap-2">
@@ -36,31 +38,33 @@ export function ArtifactSourceReplacements({client, source, canDecide, onChanged
     {history.status !== 'ready' || history.data === null ? null : history.data.length === 0 ?
       <p className="text-muted">没有保存的前后来源关联。</p> : history.data.map(inspection =>
         <ReplacementHistory key={inspection.replacement.id} inspection={inspection} evidenceId={evidenceId}/>)}
-    {!canDecide ? <p className="text-muted">重新核对当前工件后再选择；归档项目只读。</p> : <>
+    {!canDecide ? <p className="text-muted">重新核对当前工件后再选择；归档项目只读。</p> : null}
+    {canDecide || targetId !== '' ? <>
       {choices.status === 'loading' ? <p role="status">正在读取本项目证据…</p> : null}
       {choices.error === null ? null : <p role="alert" className="text-st-bad">{choices.error}
         <button type="button" className={`${button} ml-2`} onClick={choices.reload}>重试读取证据</button></p>}
       {choices.status !== 'ready' || choices.data === null ? null : <>
         <label className="flex min-w-0 flex-col gap-1 text-muted">选择新来源证据
-          <select className={input} value={targetId} disabled={pending || guard.locked()} data-testid="artifact-source-replacement-target"
-            data-reading-key={`source-replacement-target:${evidenceId}`} onChange={event => {
-              if (!guard.locked()) setTargetId(event.target.value);
+          <ChoiceField className={input} value={targetId} disabled={!canDecide || pending || guard.locked()} data-testid="artifact-source-replacement-target"
+            data-reading-key={`source-replacement-target:${evidenceId}`} onChange={choiceValue => {
+              if (canDecide && !guard.locked()) setTargetId(choiceValue);
             }}>
             <option value="">请选择证据</option>
             {choices.data.filter(evidence => evidence.id !== evidenceId).map(evidence =>
-              <option key={evidence.id} value={evidence.id}>{evidence.title}，{evidence.locator}，{evidence.id}</option>)}
-          </select>
+              <option key={evidence.id} value={evidence.id}>{evidence.title}，{evidence.locator}</option>)}
+          </ChoiceField>
         </label>
         <p className="text-muted">同名或相似文本不代表替代关系。</p>
-        {targetId === '' ? null : <ReplacementSelection key={targetId} client={client} projectId={projectId}
-          evidenceId={evidenceId} targetId={targetId} onChanged={onChanged} onPending={setPending}/>}
       </>}
-    </>}
+      {targetId === '' ? null : <ReplacementSelection key={targetId} client={client} projectId={projectId}
+        evidenceId={evidenceId} targetId={targetId} canDecide={canDecide} onChanged={onChanged} onPending={setPending}/>}
+    </> : null}
   </section>;
 }
 
-function ReplacementSelection({client, projectId, evidenceId, targetId, onChanged, onPending}: {
-  client: RocClient; projectId: string; evidenceId: string; targetId: string; onChanged: () => void; onPending: (pending: boolean) => void
+function ReplacementSelection({client, projectId, evidenceId, targetId, canDecide, onChanged, onPending}: {
+  client: RocClient; projectId: string; evidenceId: string; targetId: string; canDecide: boolean;
+  onChanged: () => void; onPending: (pending: boolean) => void
 }): React.JSX.Element {
   const original = useAsyncResource(`replacement-original:${projectId}:${evidenceId}:${targetId}`,
     () => client.api.research.inspectEvidence({projectId, evidenceId}), {label: '核对旧来源'});
@@ -91,7 +95,7 @@ function ReplacementSelection({client, projectId, evidenceId, targetId, onChange
   const valid = original.status === 'ready' && target.status === 'ready' && destination?.referenceStatus === 'recorded' &&
     (documents || validRerun);
   const submit = async (): Promise<void> => {
-    if (busy.current || draft.isLocked() || !valid) return;
+    if (!canDecide || busy.current || draft.isLocked() || !valid) return;
     const fields = {projectId, evidenceId, targetEvidenceId: targetId,
       kind: rerun ? 'experiment_rerun' as const : 'document_replacement' as const,
       expectedSourceDigest: original.data!.sourceDigest, expectedTargetDigest: target.data!.sourceDigest,
@@ -126,14 +130,14 @@ function ReplacementSelection({client, projectId, evidenceId, targetId, onChange
     {source === undefined || destination === undefined || documents || rerun || sameDocument ? null :
       <p role="alert">需要两个托管文档，或两个已完成实验的证据。</p>}
     <label className="flex min-w-0 flex-col gap-1 text-muted">替代说明
-      <textarea rows={2} maxLength={10000} className={input} value={note} disabled={action.pending || draft.locked}
+      <textarea rows={2} maxLength={10000} className={input} value={note} disabled={!canDecide || action.pending || draft.locked}
         data-testid="artifact-source-replacement-note" data-reading-key={`source-replacement-note:${evidenceId}:${targetId}`}
         onChange={event => setNote(event.target.value)}/>
     </label>
-    <button type="button" className={`${button} self-start`} disabled={!valid || action.pending || draft.locked}
+    {canDecide ? <button type="button" className={`${button} self-start`} disabled={!valid || action.pending || draft.locked}
       data-testid="artifact-source-replacement-save" onClick={() => {void submit();}}>
       {rerun ? '确认重跑前后关联' : '确认替代旧来源'}
-    </button>
+    </button> : null}
     <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-source-replacement-discard" onDiscard={() => {
       setNote(''); draft.reset({note: ''}); action.reset();
     }}/>
@@ -149,14 +153,16 @@ function SelectedSource({label, source, digest}: {
     data-reading-key={`replacement-source:${label}:${source.evidence.id}`}>
     <summary className="cursor-pointer break-words">{label}，{source.evidence.title}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-1">
-      <p className="break-all text-muted">证据 {source.evidence.id}，{source.referenceStatus === 'recorded' ? '引用有效' : '引用已失效'}</p>
+      <p className="text-muted">{source.referenceStatus === 'recorded' ? '引用有效' : '引用已失效'}</p>
       <p className="break-words">{source.evidence.locator}</p>
       <blockquote className="whitespace-pre-wrap break-words">{source.evidence.excerpt}</blockquote>
-      <p className="break-all text-muted">来源版本 {source.evidence.sourceVersion}</p>
-      {source.sourceLocator === null ? null : <p className="break-all text-muted">
-        文档 {source.sourceLocator.documentId}，解析 {source.sourceLocator.parseId}，原文 SHA-256 {source.sourceLocator.sourceHash}
-      </p>}
-      <p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">来源摘要 SHA-256 {digest}</p>
+      <TechnicalDetails label="来源校验信息">
+        <p className="break-all text-muted">证据 {source.evidence.id}，来源版本 {source.evidence.sourceVersion}</p>
+        {source.sourceLocator === null ? null : <p className="break-all text-muted">
+          文档 {source.sourceLocator.documentId}，解析 {source.sourceLocator.parseId}，原文 SHA-256 {source.sourceLocator.sourceHash}
+        </p>}
+        <p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">来源摘要 SHA-256 {digest}</p>
+      </TechnicalDetails>
     </div>
   </details>;
 }

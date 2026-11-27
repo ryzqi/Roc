@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -184,13 +185,17 @@ function assessment(f,requestId='assessment-original') {
 async function fill(f,{kind='judged'}={}) {
   const definition=f.qualityPlan.snapshot.request.definition;
   for(const [label,choices] of [...definition.domains.map(domain=>[domain.label,domain.judgements]),['总体评价',definition.overallJudgements]]) {
-    await page.getByLabel(`${label}判断类型`,{exact:true}).selectOption(kind);
-    if(kind==='judged')await page.getByLabel(`${label}判断类别`,{exact:true}).selectOption(label==='总体评价'?choices[1]:choices[0]);
+    await chooseOption(page.getByLabel(`${label}判断类型`,{exact:true}), kind);
+    if(kind==='judged')await chooseOption(page.getByLabel(`${label}判断类别`,{exact:true}), label==='总体评价'?choices[1]:choices[0]);
     await page.getByLabel(`${label}理由`,{exact:true}).fill(label==='总体评价'?'Synthetic explicit overall judgement independent of domains':'Synthetic explicit human domain judgement');
-    await page.getByLabel(`${label}提取证据`,{exact:true}).selectOption(f.evidence.id);
-    await tid('artifact-review-quality-judgement').filter({has:page.getByRole('heading',{name:label,exact:true})}).getByTestId('artifact-review-quality-evidence-add').click();
+    await chooseOption(page.getByLabel(`${label}提取证据`,{exact:true}), f.evidence.id);
+    const judgement=tid('artifact-review-quality-judgement').filter({has:page.getByRole('heading',{name:label,exact:true})});
+    await judgement.getByTestId('artifact-review-quality-evidence-add').click();
+    const reference=await judgement.locator(`[data-evidence-id=${JSON.stringify(f.evidence.id)}]`).innerText();
+    assert.ok(reference.includes(f.evidence.title));assert.ok(reference.includes(f.evidence.locator));
+    assert.equal(reference.includes(f.reference.expectedHash),false);
   }
-  await page.getByLabel('质量评价审核人',{exact:true}).selectOption(f.reviewerIds[0]);
+  await chooseOption(page.getByLabel('质量评价审核人',{exact:true}), f.reviewerIds[0]);
   await page.getByLabel('质量评价审核说明',{exact:true}).fill(assessment(f).reviewNote);
 }
 async function save() {await tid('artifact-review-quality-assessment-save').click();await tid('artifact-review-quality-assessment-current').waitFor();}
@@ -198,7 +203,7 @@ const audit = label => auditReviewInspector(page, artifacts, label);
 
 test('explicit domain and overall judgements preserve exact frozen choices and extraction Evidence without automatic aggregation',async()=>{
   const f=await fixture();await mount(f);await select();
-  assert.equal(await page.getByLabel('Declared methods判断类型',{exact:true}).inputValue(),'');
+  assert.equal(await choiceValue(page.getByLabel('Declared methods判断类型',{exact:true})),'');
   assert.equal(await tid('artifact-review-quality-assessment-save').isDisabled(),true);const start=calls.length;
   await fill(f);await audit('assessment-default');await tid('artifact-review-quality-assessment-save').hover();await audit('assessment-hover');await save();
   const saved=f.qualityAssessments.get(f.assessmentGet),expected=assessment(f);
@@ -227,7 +232,7 @@ test('each domain and overall requires explicit Evidence and reasons with no imp
 test('precise parent revision preserves earlier categorical judgement and complete immutable history',async()=>{
   const f=await fixture();await mount(f);await select();await fill(f);await save();const first=f.qualityAssessments.get(f.assessmentGet);
   await tid('artifact-review-quality-assessment-revise').click();
-  await page.getByLabel('总体评价判断类型',{exact:true}).selectOption('unjudgeable');
+  await chooseOption(page.getByLabel('总体评价判断类型',{exact:true}), 'unjudgeable');
   await page.getByLabel('总体评价理由',{exact:true}).fill('Synthetic later human audit cannot judge overall source quality. '.repeat(100));
   await page.getByLabel('质量评价修订原因',{exact:true}).fill('Synthetic human explicitly revises overall judgement');await save();
   await page.waitForFunction(()=>document.querySelector('[data-testid="artifact-review-quality-assessment-current"]')?.textContent.includes('版本 2'));
@@ -297,7 +302,7 @@ test('late prior-project assessment cannot replace the next exact framework read
   const begun=new Promise(resolve=>{f.started=resolve;});f.deferMethod='getReviewQualityAssessment';await tid('artifact-review-quality-assessment-refresh').click();
   await begun;await mount(next);await select();f.deferMethod=null;f.release();await tid('artifact-review-quality-assessment-form').waitFor();
   assert.equal(await tid('artifact-review-quality-assessment-current').count(),0);
-  assert.equal(await page.getByLabel('Declared methods判断类型',{exact:true}).inputValue(),'');
+  assert.equal(await choiceValue(page.getByLabel('Declared methods判断类型',{exact:true})),'');
 });
 
 test('archived changed-source assessment retains exact original categories/Evidence and read-only history at dark narrow size',async()=>{

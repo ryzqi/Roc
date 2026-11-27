@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -112,7 +113,8 @@ before(async () => {
               getIndexStatus: async () => ok({settings: {
                 projectId: 'project-1', revision: 1, kinds: ['markdown'], include: ['**/*'],
                 exclude: [], watch: true, paused: false, embeddingConfigId: null
-              }}),
+              }, generation: 7, workspacePath: '/tmp/roc-settings-index-fixture', phase: 'idle', error: null,
+                lastScanAt: null, counts: {total: 3, queued: 0, running: 0, ready: 3, failed: 0}}),
               saveIndexSettings: async request => ok({settings: request}),
               listEmbeddingConfigs: async () => ok([
                 {id: 'embedding-one', name: 'Embedding one', baseUrl: 'https://models.invalid/v1',
@@ -125,7 +127,7 @@ before(async () => {
           }};
         }
 
-        function Harness({client, routeClose}) {
+        function Harness({client, routeClose, projectId}) {
           const [open, setOpen] = useState(false);
           const [ambientOpen, setAmbientOpen] = useState(false);
           const [themeOverride, setThemeOverride] = useState('system');
@@ -144,7 +146,7 @@ before(async () => {
             }, '设置'),
             React.createElement(SettingsModal, {
               open: routeClose ? route.page === 'settings' : open,
-              client, projectId: null, workspacePath: null, themeOverride,
+              client, projectId, workspacePath: null, themeOverride,
               onThemeOverrideChange: setThemeOverride, onResetUiPreferences: () => { window.resetCount++; },
               onClose: () => routeClose ? navigate({...route, page: 'research'}) : setOpen(false)
             }),
@@ -194,7 +196,7 @@ before(async () => {
           if (navigationGuard) window.addEventListener(BEFORE_NAVIGATE, navigationGuard);
         };
         let generation = 0;
-        window.mount = (providers = [], routeClose = false, preserveSection = false) => {
+        window.mount = (providers = [], routeClose = false, preserveSection = false, projectId = null) => {
           if (!preserveSection) writeSettingsSection('models');
           window.setNavigationGuard(null);
           window.navigationGuardCalls = 0;
@@ -209,7 +211,7 @@ before(async () => {
           window.embeddingRequests = [];
           flushSync(() => root.render(React.createElement(MotionConfig, {reducedMotion: 'user'},
             React.createElement(LazyMotion, {features: domMax, strict: true},
-              React.createElement(Harness, {key: ++generation, client: createClient(providers), routeClose})
+              React.createElement(Harness, {key: ++generation, client: createClient(providers), routeClose, projectId})
             )
           )));
         };
@@ -632,22 +634,24 @@ test('settings search retains native editing keys and section navigation stays o
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
 });
 
-test('Escape closes an open native settings select before the settings dialog', async () => {
+test('Escape closes an open settings choice menu before the settings dialog', async () => {
   await page.setViewportSize({width: 900, height: 850});
-  await page.evaluate(() => window.mount());
+  await page.evaluate(providers => window.mount(providers), [{...modelProviders[0],
+    models: Array.from({length: 4}, (_, index) => ({...modelProviders[0].models[0], id: `escape-model-${index}`}))}]);
   await page.getByTestId('activity-settings').click();
-  await selectSection('guardrail');
-  const select = page.getByTestId('settings-approval-mode');
-  const original = await select.inputValue();
+  await selectSection('default-model');
+  const select = page.getByTestId('settings-default-model-select');
+  const original = await choiceValue(select);
   await select.click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="settings-approval-mode"]')?.matches(':open'));
+  await page.getByRole('listbox').waitFor({state: 'visible'});
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('[data-testid="settings-approval-mode"]')?.matches(':open'));
-  assert.equal(await page.getByTestId('settings-modal-panel').count(), 1, 'first Escape only closes the native picker');
-  assert.equal(await select.inputValue(), original);
+  await page.getByRole('listbox').waitFor({state: 'hidden'});
+  assert.equal(await page.getByTestId('settings-modal-panel').count(), 1, 'first Escape only closes the choice menu');
+  assert.equal(await choiceValue(select), original);
   assert.equal(await select.evaluate(element => document.activeElement === element), true);
   await page.keyboard.press('Escape');
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
+  await page.evaluate(() => window.mount());
 });
 
 test('discard requires confirmation, retains settings, and appearance changes apply immediately', async () => {
@@ -786,12 +790,12 @@ test('transient provider drafts survive settings close, section and provider cha
   await page.getByTestId('settings-editor-discard-cancel').click();
   await page.getByTestId('settings-editor-discard-panel').waitFor({state: 'detached'});
   assert.equal(await input.inputValue(), 'transient fixture credential');
-  await page.getByTestId('settings-provider-select').selectOption('provider-two');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'provider-two');
   await page.getByTestId('settings-editor-discard-panel').waitFor();
-  assert.equal(await page.getByTestId('settings-provider-select').inputValue(), 'provider-one');
+  assert.equal(await choiceValue(page.getByTestId('settings-provider-select')), 'provider-one');
   await page.getByTestId('settings-editor-discard-confirm').click();
   await page.getByTestId('settings-editor-discard-panel').waitFor({state: 'detached'});
-  assert.equal(await page.getByTestId('settings-provider-select').inputValue(), 'provider-two');
+  assert.equal(await choiceValue(page.getByTestId('settings-provider-select')), 'provider-two');
   assert.equal(await input.inputValue(), '');
   await page.keyboard.press('Escape');
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
@@ -818,6 +822,33 @@ test('transient settings writes block unmount and expose failure without losing 
   await page.getByTestId('settings-provider-secret-error').waitFor();
   assert.equal(await page.getByTestId('settings-provider-secret-input').inputValue(), 'pending fixture credential');
   await page.evaluate(() => window.mount());
+});
+
+test('index diagnostics open above the configuration without moving it and Escape returns to the trigger', async () => {
+  await page.setViewportSize({width: 900, height: 850});
+  await page.evaluate(() => window.mount([], false, false, 'project-1'));
+  await page.getByTestId('activity-settings').click();
+  await selectSection('rag');
+  const trigger = page.getByTestId('settings-index-diagnostics-toggle');
+  const configuration = page.getByTestId('settings-index-kinds');
+  await configuration.waitFor();
+  await trigger.focus();
+  const before = await configuration.boundingBox();
+  assert.ok(before && before.width > 100 && before.height > 0);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  const diagnostics = page.getByTestId('settings-index-diagnostics');
+  await expect(diagnostics).toBeVisible();
+  await expect(diagnostics.getByText('idle', {exact: true})).toBeVisible();
+  await expect(diagnostics.getByText('7', {exact: true})).toBeVisible();
+  assert.deepEqual(await configuration.boundingBox(), before);
+  await page.keyboard.press('Escape');
+  await expect(diagnostics).toBeHidden();
+  await expect(trigger).toBeFocused();
+  assert.deepEqual(await configuration.boundingBox(), before);
+  await expect(page.getByTestId('settings-modal-panel')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
 });
 
 test('embedding drafts are protected across configuration, section and close transitions', async () => {

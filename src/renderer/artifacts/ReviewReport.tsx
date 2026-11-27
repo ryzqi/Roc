@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useState} from 'react';
 import type {ResearchReviewReportInspection} from '../../shared/schemas/research-review-report';
 import type {RocClient} from '../shared/roc-client';
@@ -38,7 +39,7 @@ export function ReviewReportBody({report}: {report: ResearchReviewReportInspecti
   if (!selected) return null;
   const evidenceStatus = new Map(report.evidenceStatus.map(status => [status.hitId, status]));
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-report-body">
-    <p className="text-muted break-all">正文 SHA-256 {report.bodyHash}</p>
+    <TechnicalDetails label="来源校验信息"><p className="text-muted break-all">正文 SHA-256 {report.bodyHash}</p></TechnicalDetails>
     <p className="text-muted">{report.currentProtocol ? '对应当前冻结协议' : '协议版本已变化'} {report.sourcesCurrent ? '全文来源引用当前有效' : '全文来源引用已变化'}</p>
     <p className={body.searchCoverageComplete ? 'text-muted' : 'text-[var(--st-warn)]'}>{body.searchCoverageComplete ?
       '已声明查询的分页覆盖完整' : '已声明查询仍有检索覆盖缺口'}</p>

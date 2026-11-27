@@ -1,4 +1,5 @@
 import type {ScientificEvidenceReference, ScientificReviewInspection} from '../../shared/schemas/research-scientific-review';
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 
 const verdicts = {supports: '支持建议', qualifies: '需要限定', contradicts: '反驳建议',
   unrelated: '与主张无关', insufficient: '证据不足', unable_to_verify: '无法核验'};
@@ -14,7 +15,8 @@ function References({items, report}: {items: ScientificEvidenceReference[]; repo
     {items.map((item, index) => {
       const source = report.input.evidence.find(source => source.evidence.id === item.evidenceId);
       return <li key={`${item.evidenceId}:${index}`} className="min-w-0">
-        <p className="break-words text-muted">{source?.evidence.title ?? item.evidenceId}，字符 {item.start}–{item.end}</p>
+        <p className="break-words text-muted">{source?.evidence.title ?? '来源不可用'}，字符 {item.start}–{item.end}</p>
+        {source === undefined ? <TechnicalDetails label="来源校验信息"><p className="break-all">证据 {item.evidenceId}</p></TechnicalDetails> : null}
         <blockquote className="whitespace-pre-wrap break-words">{item.quote}</blockquote>
         <p className="break-all text-muted">{source?.evidence.locator}</p>
       </li>;

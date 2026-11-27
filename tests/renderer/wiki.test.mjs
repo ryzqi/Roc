@@ -23,6 +23,7 @@ before(async () => {
     import {KnowledgeJobs} from './src/renderer/literature/KnowledgeJobs';
     import {WikiView} from './src/renderer/literature/WikiView';
     import {researchKnowledgeSearchResultSchema} from './src/shared/schemas/research';
+    import {scientificQueryResultSchema} from './src/shared/schemas/research-scientific-query';
     const client = {api:{research:{
       listLibraryPage: async () => ({ok:true,data:{items:[],total:0,hasMore:false,nextCursor:null}}),
       getLibraryItem: async ({id}) => id === 'missing' ? ({ok:false,error:{message:'Item missing'}}) :
@@ -40,14 +41,18 @@ before(async () => {
       const list=async()=>({ok:true,data:[]});
       const client={api:{research:{knowledgeJobs:list,listIndexedFiles:list,listIndexJobs:list,
         getIndexStatus:async()=>({ok:false,error:{message:'Synthetic index unavailable'}}),
-        searchKnowledge:async input=>{window.searchInput=input;return {ok:true,data:researchKnowledgeSearchResultSchema.parse({
+        queryScientificKnowledge:async input=>{window.searchInput=input;return {ok:true,data:scientificQueryResultSchema.parse({
+          version:'roc-scientific-query/1',query:input.query,projectId:input.projectId,intent:[],
+          searchSnapshotId:'wiki-rerank-snapshot',retrievalReceiptId:'wiki-rerank-receipt',
+          hits:[],sourceRefs:[],rounds:[],degradation:['仅返回关键词结果'],stopReason:'complete',elapsedMs:1,
+          legacy:researchKnowledgeSearchResultSchema.parse({
           query:input.query,hits:[],keywordCount:0,vectorCount:0,embeddingModel:null,generatedAt:'2026-11-08',
           ranking:{schemaVersion:3,ranker:'rrf-v1-k60',candidateLimit:80,
             route:{intent:'general',documentId:null,diversify:false},
             reranker:{status:'config_missing',model:null,configHash:null,elapsedMs:0},
             degradation:'rate_limit',inputHash:'0'.repeat(64),projectId:'p1',limit:input.limit,embedding:null,
             coverage:{keyword:'no_results',vector:'not_searched'},candidates:[]}
-        })};}}}};
+        })})};}}}};
       flushSync(()=>root.render(React.createElement(WorkspaceScopeProvider,{value:{client,writable:true}},
         React.createElement(RagStudio,{literature:{client,projectId:'p1',assistant:{pending:false,error:null,threadId:null},askAssistant:async()=>{},action:{error:null}},openInFilesView(){},onOpenInReader(){}}))));
     };
@@ -254,13 +259,23 @@ test('source embedding retry admits one synchronous request, retains a refusal a
 
 test('retrieval exposes optional reranking and sends the selected mode through IPC',async()=>{
   await page.evaluate(()=>window.mountRag());
-  await page.getByTestId('rag-search-options').locator('summary').click();
-  await page.getByRole('radio',{name:'语义精排',exact:true}).check();
+  await page.getByTestId('rag-search-options').click();
+  await page.getByRole('radio',{name:'关键词与语义融合',exact:true}).focus();await page.keyboard.press('Enter');
+  await expect(page.getByRole('radio',{name:'关键词与语义融合',exact:true})).toBeChecked();
+  await page.keyboard.press('Escape');
   await page.getByTestId('rag-query').fill('注意力机制');
+  await page.getByTestId('rag-search').focus();await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>window.searchInput?.rerank==='none');
+  await page.getByTestId('rag-search-options').click();
+  await page.getByRole('radio',{name:'语义精排',exact:true}).focus();await page.keyboard.press('Enter');
+  await expect(page.getByRole('radio',{name:'语义精排',exact:true})).toBeChecked();
+  await page.keyboard.press('Escape');
   await page.getByTestId('rag-search').focus();await page.keyboard.press('Enter');
   await page.waitForFunction(()=>window.searchInput?.rerank==='semantic');
   assert.equal(await page.evaluate(()=>window.searchInput.limit),20);
-  await page.getByTestId('rag-degraded').getByText(/仅返回关键词结果/).waitFor();
+  const degraded=page.getByTestId('rag-degraded');
+  await degraded.locator('summary').focus();await page.keyboard.press('Enter');
+  await expect(degraded).toContainText('仅返回关键词结果');
 });
 
 test('indexed retrieval isolates table scrolling and keeps long paths, failure details and keyboard retry readable in narrow panes',async()=>{
@@ -274,8 +289,7 @@ test('indexed retrieval isolates table scrolling and keeps long paths, failure d
   const fixture=await page.evaluate(()=>window.indexLayoutFixture);
   const diagnostic=page.getByTestId('rag-job-diagnostics-layout-job');
   const generation=diagnostic.locator('p');
-  await expect(generation).toHaveText('索引代次 2');
-  await expect(generation).toBeHidden();
+  await expect(diagnostic).toHaveCount(0);
   for(const theme of ['light','dark']){
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     for(const width of [1100,380]){
@@ -337,11 +351,14 @@ test('indexed retrieval isolates table scrolling and keeps long paths, failure d
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(()=>document.activeElement?.scrollLeft>0);
   assert.ok(await region.evaluate(el=>el.scrollLeft)>scrollBefore);
-  await diagnostic.locator('summary').focus();
+  const diagnosticTrigger=page.getByTestId('rag-job-diagnostics-toggle-layout-job');
+  await diagnosticTrigger.focus();
   await page.keyboard.press('Enter');
   await expect(generation).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(generation).toBeHidden();
+  await expect(generation).toHaveText('索引代次 2');
+  await page.keyboard.press('Escape');
+  await expect(diagnostic).toHaveCount(0);
+  await expect(diagnosticTrigger).toBeFocused();
   const file=page.getByTestId('rag-file-layout-file');
   assert.equal(await file.locator('td').first().getAttribute('title'),fixture.path);
   assert.match(await file.innerText(),/synthetic_runtime_fixture_with_long_error_code/u);

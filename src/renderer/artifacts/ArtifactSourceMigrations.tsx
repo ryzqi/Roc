@@ -84,6 +84,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
           <dt>原来源</dt><dd className="break-all">{proposal.sourceDigest}</dd>
           <dt>目标原文</dt><dd className="break-all">{proposal.targetSourceHash}</dd>
           <dt>目标解析</dt><dd className="break-all">{proposal.targetParseHash}</dd>
+          <dt>目标块</dt><dd className="break-all">{proposal.targets.map(target => target.block.id).join('、')}</dd>
         </dl>
       </details>
       {proposal.targets.length === 0 ? <p className="text-muted">正文已改变，不能自动迁移定位。</p> :
@@ -99,7 +100,6 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
               <span className="block break-words">{target.block.locator}{target.textSpan ? `；原文字符 ${target.textSpan.start + 1}–${target.textSpan.end}` : ''}</span>
               <span className="block text-muted">{target.block.locations.length === 0 ? '未提供页或区域' :
                 `解析页 ${[...new Set(target.block.locations.map(location => location.page))].join('、')}`}</span>
-              <span className="block break-all text-muted">块 {target.block.id}</span>
               <span className="block whitespace-pre-wrap break-words">{target.textSpan ? target.block.text.slice(target.textSpan.start, target.textSpan.end) : target.block.text}</span>
             </span>
           </label>)}
@@ -111,12 +111,12 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
             onChange={event => setNote(event.target.value)} data-testid="artifact-source-migration-note"
             data-reading-key={`source-migration-note:${proposal.id}`}/>
         </label>
-        <div className="flex flex-wrap gap-2">
+        {canDecide ? <div className="flex flex-wrap gap-2">
           <button type="button" className={button} disabled={!canCapture || chunkId === null}
             data-testid="artifact-source-migration-capture" onClick={() => {void submit('capture');}}>捕获选中块</button>
-          <button type="button" className={button} disabled={!canDecide || action.pending || draft.locked}
+          <button type="button" className={button} disabled={action.pending || draft.locked}
             data-testid="artifact-source-migration-reject" onClick={() => {void submit('reject');}}>拒绝此候选</button>
-        </div>
+        </div> : null}
         <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-source-migration-discard" onDiscard={() => {
           setChunkId(null); setNote(''); draft.reset({chunkId: null, note: ''}); action.reset();
         }}/>

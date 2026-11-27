@@ -1,4 +1,5 @@
-import { Bot, ChevronDown, Loader2, Minimize2, Plus } from 'lucide-react';
+import {StatusBadge} from '../shared/StatusBadge';
+import { Bot, ChevronDown, Minimize2, Plus } from 'lucide-react';
 import type { ChatRunState } from './run-state';
 
 export type StatusPillHeaderProps = {
@@ -25,7 +26,9 @@ export function StatusPillHeader({projectName, conversationTitle, stageLabel, ru
     {onNewThread === undefined ? null : <button type="button" onClick={onNewThread} aria-label="新建会话" title="新建会话" data-testid="assistant-new-thread" className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"><Plus size={14} aria-hidden="true" /></button>}
     {onResetWidth === undefined ? null : <button type="button" onClick={onResetWidth} aria-label="重置助手宽度" title="重置助手宽度" data-testid="assistant-reset-width" className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"><Minimize2 size={13} aria-hidden="true" /></button>}
     <button type="button" onClick={onToggleTimeline} aria-label={`${summary}，${messageCount} 条消息`} aria-expanded={timelineOpen} aria-controls="assistant-execution-timeline" data-testid="assistant-status-pill" className={`assistant-status-pill flex min-w-0 max-w-[48%] items-center gap-1 rounded-control px-2 py-1 text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] ${failed ? 'text-[var(--st-bad)]' : 'text-ink-muted'}`} title={`${summary}，${messageCount} 条消息`}>
-      {running ? <Loader2 size={11} aria-hidden="true" className="shrink-0 animate-spin" /> : null}
+      {running ? <span className="inline-flex size-[11px] shrink-0 items-center justify-center" aria-hidden="true">
+        <StatusBadge tone="processing" label={summary} compact/>
+      </span> : null}
       {statusLabel === null ? <span className="min-w-0 truncate">{summary}</span> : <span className="min-w-0 truncate" data-testid="assistant-run-status" data-status={runStatus}>{summary}</span>}
       <span className="sr-only" data-testid="assistant-message-count">{messageCount} 条</span>
       <ChevronDown size={11} aria-hidden="true" className={`shrink-0 transition-transform motion-reduce:transition-none ${timelineOpen ? 'rotate-180' : ''}`} />

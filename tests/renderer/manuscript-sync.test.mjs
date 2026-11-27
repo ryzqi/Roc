@@ -1,3 +1,4 @@
+import {chooseOption, choiceOptions, choiceValue} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -90,8 +91,8 @@ test('writing canvas preserves the editor draft while applying selected changes 
   const opener = page.getByTestId('writing-manuscript-sync');
   await opener.focus(); await page.keyboard.press('Enter');
   const dialog = page.getByTestId('writing-sync-panel');
-  await expect(dialog.getByRole('option', {name: /Synthetic manuscript/u})).toBeAttached();
-  await expect(dialog.getByRole('option', {name: /Figure hidden/u})).toHaveCount(0);
+  await expect.poll(async () => (await choiceOptions(dialog.getByLabel('正文工件'))).map(option => option.value)).toEqual(['original']);
+  assert.match((await choiceOptions(dialog.getByLabel('正文工件')))[0].label, /Synthetic manuscript/u);
   await dialog.getByLabel('LaTeX 路径').fill(binding.texPath);
   await dialog.getByLabel('BibTeX 路径').fill(binding.bibPath);
   await dialog.getByRole('button', {name: '绑定已有文件'}).click();
@@ -99,7 +100,7 @@ test('writing canvas preserves the editor draft while applying selected changes 
   const apply = dialog.getByTestId('writing-sync-apply');
   await expect(apply).toBeDisabled();
   await dialog.getByRole('checkbox', {name: change.label}).check();
-  await dialog.getByLabel('添加项目证据').selectOption('new-evidence');
+  await chooseOption(dialog.getByLabel('添加项目证据'), 'new-evidence');
   await dialog.getByRole('button', {name: '移除证据'}).first().click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('artifact-draft-discard')).toBeVisible();
@@ -123,7 +124,7 @@ test('writing canvas preserves the editor draft while applying selected changes 
   assert.deepEqual(request.changes, [{id: change.id, evidenceIds: ['new-evidence']}]);
   assert.equal(request.expectedPreviewHash, hash);
   await page.evaluate(() => window.finishApply());
-  await expect(dialog.getByLabel('正文工件')).toHaveValue('revision');
+  await expect.poll(() => choiceValue(dialog.getByLabel('正文工件'))).toBe('revision');
   await expect(dialog.getByRole('checkbox', {name: remaining.label})).not.toBeChecked();
   await dialog.getByRole('button', {name: '核对正文工件'}).click();
   assert.deepEqual(await page.evaluate(() => window.calls.find(call => call.method === 'openArtifact').input), {

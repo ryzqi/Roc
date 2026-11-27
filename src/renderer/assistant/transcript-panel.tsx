@@ -93,6 +93,10 @@ export function ChatTranscriptPanel({
 }: ChatTranscriptPanelProps): React.JSX.Element {
   const reducedMotion = useEffectiveReducedMotion();
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
+  const scrollerRef = useRef<HTMLElement | null>(null);
+  const manualScrollPending = useRef(false);
+  const manualScrollTimer = useRef<number | null>(null);
+  const [followOutput, setFollowOutput] = useState(true);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const initialFollowPending = useRef(true);
   const initialFollowMessageCount = useRef<number | null>(messages.length === 0 ? null : messages.length);
@@ -123,6 +127,8 @@ export function ChatTranscriptPanel({
     previousEpochRef.current = windowEpoch;
     initialFollowPending.current = true;
     initialFollowMessageCount.current = messages.length === 0 ? null : messages.length;
+    manualScrollPending.current = false;
+    setFollowOutput(true);
     setIsAtBottom(true);
     initialWindowRef.current = buildTranscriptVirtuosoWindow({
       firstItemIndex: virtualIndex,
@@ -157,6 +163,8 @@ export function ChatTranscriptPanel({
 
   const handleScrollBottomClick = useCallback((): void => {
     if (loadingLatest) return;
+    manualScrollPending.current = false;
+    setFollowOutput(true);
     if (tailTrimmed) {
       void onJumpToLatest();
       return;
@@ -190,19 +198,59 @@ export function ChatTranscriptPanel({
     };
   }, [handleScrollBottomClick, jumpToLatestRequest, messages.length, threadId, windowEpoch]);
 
-  function cancelSubmissionJump(): void {
+  const setScrollerRef = useCallback((scroller: HTMLElement | Window | null): void => {
+    scrollerRef.current = scroller instanceof HTMLElement ? scroller : null;
+  }, []);
+
+  useEffect(() => () => {
+    if (manualScrollTimer.current !== null) window.clearTimeout(manualScrollTimer.current);
+  }, []);
+
+  function preserveManualViewport(scroller: HTMLElement): void {
+    // Virtuoso 4.18 cancels a previous index retry when a new index target is
+    // issued. A same-position smooth target completes synchronously, leaving
+    // no new retry to compete with the browser's subsequent native scrolling.
+    // Its scroll adapter rounds up: normalize only for this synchronous cancel,
+    // then restore subpixels before paint. Never round each native scroll event.
+    const top = scroller.scrollTop;
+    const integerTop = Math.max(0, Math.floor(top));
+    if (integerTop !== top) scroller.scrollTop = integerTop;
+    try {
+      virtuosoRef.current?.scrollToIndex({index: 0, align: 'start', behavior: 'smooth', offset: integerTop});
+    } finally {
+      if (integerTop !== top) scroller.scrollTop = top;
+    }
+    if (manualScrollTimer.current !== null) window.clearTimeout(manualScrollTimer.current);
+    // Clicking or pressing a key may leave the viewport at the bottom. Resume
+    // following after that input settles; actual bottom recovery is immediate.
+    manualScrollTimer.current = window.setTimeout(() => {
+      if (manualScrollPending.current && scrollerRef.current === scroller
+        && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) {
+        setFollowOutput(true);
+      }
+      manualScrollPending.current = false;
+      manualScrollTimer.current = null;
+    }, 200);
+  }
+
+  function requestManualScroll(): void {
+    initialFollowPending.current = false;
     submissionJumpPending.current = false;
+    manualScrollPending.current = true;
+    setFollowOutput(false);
+    if (scrollerRef.current !== null) preserveManualViewport(scrollerRef.current);
   }
 
   return (
     <div className="relative min-h-0 flex-1" data-testid="assistant-transcript-host"
-      onWheelCapture={cancelSubmissionJump} onPointerDownCapture={cancelSubmissionJump}
+      onWheelCapture={requestManualScroll} onPointerDownCapture={requestManualScroll}
       onKeyDownCapture={event => {
-        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) cancelSubmissionJump();
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) requestManualScroll();
       }}>
       <Virtuoso
         key={`${threadId === null ? 'none' : threadId}:${windowEpoch}:${messages.length === 0 ? 'empty' : 'loaded'}`}
         ref={virtuosoRef}
+        scrollerRef={setScrollerRef}
         className="h-full ui-scroll-region"
         data-testid="assistant-transcript"
         data-message-count={messages.length}
@@ -220,10 +268,18 @@ export function ChatTranscriptPanel({
           : {index: initialWindowRef.current.initialTopMostItemIndex, align: 'end'}}
         computeItemKey={(_index, message) => message.key}
         increaseViewportBy={240}
-        // Virtuoso owns the bottom/scroll-in-progress decision. Feeding its
-        // transient resize notification back as `false` cancels tail following
-        // while a retained history window is being measured.
-        followOutput="auto"
+        // Only native input suspends following, not transient resize notices
+        // while Virtuoso measures a retained history window.
+        followOutput={followOutput ? 'auto' : false}
+        onScrollCapture={event => {
+          const scroller = event.currentTarget;
+          // A paused scrollbar drag can resume without another pointerdown.
+          // Bottom recovery outlives the short measurement-retry handoff.
+          if (!followOutput && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) {
+            manualScrollPending.current = false;
+            setFollowOutput(true);
+          }
+        }}
         atBottomStateChange={setIsAtBottom}
         itemContent={(_index, message) => (
           <MessageDisclosureProvider state={disclosure.current.messages.get(message.key)!}>

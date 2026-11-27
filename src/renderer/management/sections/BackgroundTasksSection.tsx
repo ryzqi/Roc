@@ -1,6 +1,8 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import '../management-layout.css';
 import { useMemo, useState } from 'react';
-import { CalendarClock, LoaderCircle, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { CalendarClock, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import {StatusBadge} from '../../shared/StatusBadge';
 import type { TaskStatus } from '../../../shared/types';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import { FormNote, FormSection, KeyValueRow, formInputClass, formSecondaryButtonClass, formTextAreaClass } from '../../shared/form-ui';
@@ -119,11 +121,11 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           </label>
           <label>
             <span className="sr-only">任务状态</span>
-            <select value={statusFilter} onChange={event => setStatusFilter(event.target.value as TaskStatus | 'all')}
+            <ChoiceField value={statusFilter} onChange={choiceValue => setStatusFilter(choiceValue as TaskStatus | 'all')}
               className={formInputClass} data-testid="mgmt-tasks-status-filter">
               <option value="all">全部状态</option>
               {Object.entries(taskStatusLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
-            </select>
+            </ChoiceField>
           </label>
         </div>}
 
@@ -263,7 +265,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                       </button>
                     ) : null}
                     {tasks.action.pending ? <span role="status" className="management-background-pending">
-                      <LoaderCircle size={14} className="motion-safe:animate-spin" aria-hidden="true" />处理中…
+                      <StatusBadge tone="processing" label="处理中…"/>
                     </span> : null}
                   </div> : null}
                 </li>
@@ -363,10 +365,10 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           <div className="form-grid">
             <label className="flex flex-col gap-0.5">
               <span className="text-subtle text-[length:var(--font-micro-size)]">触发方式</span>
-              <select
+              <ChoiceField
                 value={draft.triggerType}
-                onChange={(event) =>
-                  tasks.setDraft({ ...draft, triggerType: event.target.value as TaskDraft['triggerType'] })
+                onChange={choiceValue =>
+                  tasks.setDraft({ ...draft, triggerType: choiceValue as TaskDraft['triggerType'] })
                 }
                 data-testid="mgmt-task-draft-trigger"
                 className={formInputClass}
@@ -374,7 +376,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                 <option value="manual">手动</option>
                 <option value="once">一次</option>
                 <option value="cron">周期（cron）</option>
-              </select>
+              </ChoiceField>
             </label>
             <label className="flex flex-col gap-0.5">
               <span className="text-subtle text-[length:var(--font-micro-size)]">触发描述</span>

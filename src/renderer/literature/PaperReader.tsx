@@ -873,7 +873,7 @@ export function PaperReader({
           </button>
 
             </div></ToolPopover>
-            {selectedText?<><button type="button" disabled={!scope.writable} onClick={()=>addNote(`> ${selectedText.replace(/\n/g,'\n> ')}`)}>选区存为笔记</button>
+            {selectedText?<>{scope.writable ? <button type="button" onClick={()=>addNote(`> ${selectedText.replace(/\n/g,'\n> ')}`)}>选区存为笔记</button> : null}
               <button type="button" onClick={()=>translate([{label:'解析文本选区',text:selectedText}],'选区翻译')}>翻译选区</button></>:null}
           </div>
           </div>

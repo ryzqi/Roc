@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchExportExecution} from '../../shared/schemas/research-exports';
 import {isSubmissionExtraPath, researchSubmissionPrepareSchema, type ResearchSubmissionReceipt, type ResearchSubmissionPrepare} from '../../shared/schemas/research-submission';
@@ -41,21 +42,21 @@ export function SubmissionPanel({client, record, writable, onDirty, onPending}: 
   return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" aria-label="期刊投稿包" data-testid="artifact-submission">
     <fieldset disabled={!writable || active} className="flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1 text-muted">投稿配置
-        <select className={formInputClass} value={profileId} onChange={event => {setProfileId(event.target.value); change();}}>
+        <ChoiceField className={formInputClass} value={profileId} onChange={choiceValue => {setProfileId(choiceValue); change();}}>
           <option value="">选择确切配置版本</option>
           {profiles.data?.items.map(profile => <option key={profile.snapshot.id} value={profile.snapshot.id}>
             {profile.snapshot.request.profile.journal}，{profile.snapshot.request.profile.articleType}，版本 {profile.snapshot.version}
           </option>)}
-        </select>
+        </ChoiceField>
       </label>
       {profiles.data === null ? null : <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={profilesOffset === 0} onClick={() => {setProfilesOffset(profilesOffset - 10); setProfileId('');}}>上一页配置</button>
         <button type="button" className={button} disabled={profilesOffset + 10 >= profiles.data.total} onClick={() => {setProfilesOffset(profilesOffset + 10); setProfileId('');}}>下一页配置</button>
       </div>}
       <label className="flex flex-col gap-1 text-muted">投稿版本
-        <select className={formInputClass} value={mode} onChange={event => {setMode(event.target.value as typeof mode); change();}}>
+        <ChoiceField className={formInputClass} value={mode} onChange={choiceValue => {setMode(choiceValue as typeof mode); change();}}>
           <option value="named">署名版</option><option value="anonymous">匿名版</option>
-        </select>
+        </ChoiceField>
       </label>
       {requirements === null || matchesMode ? null : <p role="alert" className="text-[var(--st-warn)]">此配置要求{requirements?.anonymous ? '匿名版' : '署名版'}。</p>}
       <label className="flex flex-col gap-1 text-muted">投稿包标题
@@ -73,7 +74,7 @@ export function SubmissionPanel({client, record, writable, onDirty, onPending}: 
         </label>)}
         <p className="text-muted">所选文件在投稿包中的路径以 extras/ 开头。</p>
       </fieldset>}
-      <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!matchesMode || profile.data === null || record.sourceHash === null || receipt !== null}
+      {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!matchesMode || profile.data === null || record.sourceHash === null || receipt !== null}
         data-testid="artifact-submission-prepare" onClick={() => {
           if (busy.current || profile.data === null || record.sourceHash === null) return;
           const parsed = researchSubmissionPrepareSchema.safeParse({projectId, exportId, expectedSourceHash: record.sourceHash,
@@ -85,7 +86,7 @@ export function SubmissionPanel({client, record, writable, onDirty, onPending}: 
           void prepare.run(parsed.data).then(result => {busy.current = false; onPending(false); if (result.ok) {
             setReceipt(result.data); setPrivateTerms(''); onDirty(false); if (offset !== null) history.reload();
           }});
-        }}>{active ? '正在编译投稿包…' : '生成并预检投稿包'}</button>
+        }}>{active ? '正在编译投稿包…' : '生成并预检投稿包'}</button> : null}
     </fieldset>
     {[profiles.error, profile.error, prepare.error, history.error, get.error, validation].filter(error => error !== null)
       .map((error, index) => <p key={index} role="alert" className="break-words text-[var(--st-warn)]">{error}</p>)}

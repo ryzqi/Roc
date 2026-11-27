@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption, choiceValue, choiceOptions} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
@@ -36,6 +37,7 @@ before(async () => {
     import {ViewActivity} from ${JSON.stringify(join(process.cwd(), 'src/renderer/shared/view-activity'))};
     const client={api:{research:Object.fromEntries(${JSON.stringify(Object.keys(channels))}.map(method=>[method,input=>window.callMain(method,input)]))}};
     client.api.research.getModelsStatus=async()=>({ok:true,data:{ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}});
+    client.api.research.getProject=input=>window.readProject(input);
     // The shared hub also mounts the processing panel; this monitor fixture has no acquisition jobs.
     client.api.research.listAcquisition=async()=>({ok:true,data:{jobs:[],total:0,nextOffset:null}});
     client.api.research.onLibraryChanged=()=>()=>{};
@@ -60,6 +62,7 @@ before(async () => {
     app.whenReady().then(()=>new BrowserWindow({show:false,width:1000,height:900}).loadFile(${JSON.stringify(join(directory, 'index.html'))}));`);
   app = await _electron.launch({executablePath: electronPath, args: [join(directory, 'main.cjs')]});
   page = await app.firstWindow(); page.setDefaultTimeout(6000); page.on('pageerror', error => errors.push(error.message));
+  await page.exposeFunction('readProject', async () => ({ok:true,data:active.project}));
   await page.exposeFunction('callMain', async (method, input) => {
     const f = active; calls.push({projectId: f.project.id, method, input});
     api.parseIpcRequestArgs(channels[method], [input]);
@@ -184,16 +187,16 @@ test('editing monitor metadata preserves frozen dates and explicit or omitted re
     const monitor = f.save('Dated monitor', null, query);
     await mount(f); await open(); await select('Dated monitor');
     const diagnostics=page.getByTestId('literature-monitor-diagnostics');
-    assert.equal(await diagnostics.evaluate(node=>node.open),false);
+    await expect(page.getByTestId('literature-monitor-diagnostics-toggle')).toHaveAttribute('aria-expanded','false');
     await expect(diagnostics.locator('dd').first()).toBeHidden();
-    await diagnostics.locator('summary').focus();await page.keyboard.press('Enter');
+    await page.getByTestId('literature-monitor-diagnostics-toggle').focus();await page.keyboard.press('Enter');
     await expect(diagnostics.locator('dd').first()).toBeVisible();
     await expect(diagnostics.locator('dd')).toHaveText([String(monitor.queryVersion),String(monitor.revision)]);
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
     await page.getByText('检索范围', {exact: true}).click();
     await expect(page.getByLabel('起始日期', {exact: true})).toHaveValue('2024-11-19');
     await expect(page.getByLabel('截止日期', {exact: true})).toHaveValue('2026-11-19');
-    await expect(page.getByLabel('结果排序', {exact: true})).toHaveValue(rerank ?? '');
+    await expect.poll(() => choiceValue(page.getByLabel('结果排序', {exact: true}))).toBe(rerank ?? '');
     await expect(page.getByLabel('ACL 集合（必填，如 2025.acl）', {exact: true})).toHaveValue('2025.acl');
     await expect(page.getByLabel('CVF 集合（必填，如 CVPR2025）', {exact: true})).toHaveValue('CVPR2025');
     await page.getByRole('textbox', {name: '监控名称', exact: true}).fill('Renamed dated monitor');
@@ -219,7 +222,7 @@ test('monitor date controls reject disjoint year bounds and save corrected dates
   assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'saveMonitor').length, 0);
   await page.getByLabel('截止日期', {exact: true}).fill('2026-11-19');
   await page.getByLabel('起始日期', {exact: true}).fill('2026-01-19');
-  await page.getByLabel('结果排序', {exact: true}).selectOption('lexical');
+  await chooseOption(page.getByLabel('结果排序', {exact: true}), 'lexical');
   await page.getByRole('button', {name: '保存查询版本', exact: true}).click();
   await expect(page.getByRole('button', {name: '立即检查', exact: true})).toBeEnabled();
   assert.deepEqual(f.monitors.version(f.project.id, monitor.id, 2).query.search, {
@@ -267,7 +270,15 @@ test('monitor cancellation has an independent synchronous boundary while the rea
 });
 
 test('monitor drafts protect native unload and project navigation and explicit discard requires a decision', async () => {
-  const f = scene(); await mount(f); await open(); await page.getByRole('button', {name: '新建监控', exact: true}).click();
+  const f = scene();
+  f.save('Older search', null, {kind: 'search', search: {query: 'Older query', sources: ['openalex'], limit: 10, maxPages: 1}});
+  f.save('Recent search', null, {kind: 'search', search: {query: 'Recent query', sources: ['crossref', 'arxiv'], limit: 10, maxPages: 1}});
+  await mount(f); await open(); await page.getByRole('button', {name: '新建监控', exact: true}).click();
+  await expect(page.getByRole('textbox', {name: '监控名称', exact: true})).toHaveValue(f.project.title);
+  await expect(page.getByRole('textbox', {name: '检索式', exact: true})).toHaveValue(f.project.title);
+  await expect(page.getByRole('checkbox', {name: 'Crossref', exact: true})).toBeChecked();
+  await expect(page.getByRole('checkbox', {name: 'arXiv', exact: true})).toBeChecked();
+  await expect(page.getByRole('checkbox', {name: 'OpenAlex', exact: true})).not.toBeChecked();
   await page.getByRole('textbox', {name: '监控名称', exact: true}).fill('未保存的监控');
   assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), true);
   await page.getByRole('button', {name: '放弃监控修改', exact: true}).click();
@@ -279,7 +290,7 @@ test('monitor drafts protect native unload and project navigation and explicit d
   await page.getByTestId('literature-editor-discard').waitFor();
   assert.equal(await page.evaluate(() => window.navigations), 0);
   await page.getByTestId('literature-editor-discard-confirm').click();
-  await expect(page.getByRole('textbox', {name: '监控名称', exact: true})).toHaveValue('');
+  await expect(page.getByRole('textbox', {name: '监控名称', exact: true})).toHaveValue(f.project.title);
   assert.equal(await page.evaluate(() => window.navigations), 1);
 });
 
@@ -318,9 +329,9 @@ test('DOI target selection binds project item revision and first retraction/corr
   f.items = f.items.map(value => f.repository.library.get(value.id));
   await mount(f); await open(); await page.getByRole('button', {name: '新建监控', exact: true}).click();
   await page.getByRole('textbox', {name: '监控名称', exact: true}).fill('Safety');
-  await page.getByRole('combobox', {name: '监控类型'}).selectOption('updates');
-  const target = page.getByRole('combobox', {name: '目标文献'}); assert.equal(await target.locator('option').count(), 2);
-  await target.selectOption(`${item.id}:${item.revision}`); await page.getByRole('button', {name: '保存查询版本', exact: true}).click(); await check();
+  await chooseOption(choiceByLabel(page, '监控类型'), 'updates');
+  const target = choiceByLabel(page, '目标文献'); assert.equal((await choiceOptions(target)).length, 2);
+  await chooseOption(target, `${item.id}:${item.revision}`); await page.getByRole('button', {name: '保存查询版本', exact: true}).click(); await check();
   assert.equal(await page.getByTestId('literature-monitor-alert').count(), 2);
   const saved = calls.find(call => call.projectId === f.project.id && call.method === 'saveMonitor').input;
   assert.deepEqual(saved.query, {kind: 'updates', itemId: item.id, itemRevision: item.revision, doi: item.metadata.doi});
@@ -328,12 +339,13 @@ test('DOI target selection binds project item revision and first retraction/corr
   f.items = [changed]; await page.evaluate(value => window.updateHub(value), state(f));
   await page.getByText('目标文献已变化；重新选择后保存新的查询版本。', {exact: true}).waitFor();
   await expect(page.getByRole('button', {name: '立即检查', exact: true})).toBeDisabled();
-  await target.selectOption(`${changed.id}:${changed.revision}`);
+  await chooseOption(target, `${changed.id}:${changed.revision}`);
   await page.getByRole('button', {name: '保存查询版本', exact: true}).click();
   await expect(page.getByRole('textbox', {name: '监控名称', exact: true})).toHaveValue('Safety');
+  await expect(page.getByRole('textbox', {name: '监控名称', exact: true})).toBeEnabled();
   const diagnostics = page.getByTestId('literature-monitor-diagnostics');
+  await page.getByTestId('literature-monitor-diagnostics-toggle').focus();await page.keyboard.press('Enter');
   await expect(diagnostics.locator('dd').first()).toHaveText('2');
-  await diagnostics.locator('summary').focus(); await expect(diagnostics.locator('summary')).toBeFocused(); await page.keyboard.press('Enter');
   await expect(diagnostics.getByText('2', {exact: true}).first()).toBeVisible();
 });
 
@@ -374,8 +386,12 @@ test('running checks expose real durable ID and cancellation signal before termi
   await expect(page.getByText('检查中',{exact:true})).toBeVisible();
   const diagnostics=page.getByTestId('literature-monitor-diagnostics');
   assert.equal(await diagnostics.getByText(checkId,{exact:true}).isVisible(),false);
-  await diagnostics.locator('summary').focus();await page.keyboard.press('Enter');
+  await page.getByTestId('literature-monitor-diagnostics-toggle').focus();await page.keyboard.press('Enter');
   await expect(diagnostics.getByText(checkId,{exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.evaluate(value => window.updateHub(value), state(f, {writable:false}));
+  await expect(page.getByRole('button', {name: '取消当前检查', exact: true})).toHaveCount(0);
+  await page.evaluate(value => window.updateHub(value), state(f));
   await page.getByRole('button', {name: '取消当前检查', exact: true}).click(); await f.abortObserved.promise;
   await page.getByText('主进程已接收取消信号；等待检查终态。', {exact: true}).waitFor();
   assert.equal(f.db.prepare('SELECT status FROM research_monitor_checks WHERE id=?').pluck().get(checkId), 'running');
@@ -420,7 +436,7 @@ test('dirty and uncertain editors lock selection/tabs and retain drafts when pro
   await expect(page.getByTestId('literature-monitor-list').getByRole('button', {name: /Other monitor/})).toBeDisabled();
   await page.evaluate(value => window.updateHub(value), state(f, {writable: false}));
   await expect(page.getByRole('textbox', {name: '监控名称', exact: true})).toHaveValue('Retained draft');
-  await expect(page.getByRole('button', {name: '保存查询版本', exact: true})).toBeDisabled();
+  await expect(page.getByRole('button', {name: '保存查询版本', exact: true})).toHaveCount(0);
   await page.getByRole('button', {name: '放弃监控修改', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-subview-search')).toBeEnabled();

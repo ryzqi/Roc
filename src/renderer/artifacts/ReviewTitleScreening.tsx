@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import { useEffect, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -53,7 +55,10 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
       {phase.freeze === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-title-frozen">
         <h3 className="font-medium">标题摘要筛选已冻结</h3>
         <p className="break-words">{phase.freeze.request.reviewNote}</p>
-        <p className="text-muted break-all">审核人 {phase.freeze.actor.id} {phase.freeze.frozenAt}</p>
+        <p className="text-muted">冻结时间 {phase.freeze.frozenAt}</p>
+        <TechnicalDetails label="来源校验信息" testId="artifact-review-title-freeze-details-toggle">
+          <p className="break-all">审核来源标识 {phase.freeze.actor.id}</p>
+        </TechnicalDetails>
         <button type="button" className={`${button} self-start`} disabled={pending || locked}
           data-testid="artifact-review-fulltext-inspect" onClick={() => {if (!guard.locked()) setFullOpen(true);}}>核查全文获取与资格筛选</button>
         {!fullOpen ? null : <LazyBoundary fallback={<p role="status">正在加载全文核查…</p>}>
@@ -69,7 +74,9 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
             {offset + index + 1}. 原始命中 {item.hit.recordIndex + 1} {screeningStatuses[item.status]}
             {' '}审核 {item.decisions.length}/{plan.snapshot.request.titleAbstractReviewers.length} 建议 {item.suggestionCount}
           </button>
-          <p className="text-muted break-all">{item.hit.id}</p>
+          <TechnicalDetails label="来源校验信息" testId="artifact-review-title-hit-details-toggle">
+            <p className="break-all">原始命中标识 {item.hit.id}</p>
+          </TechnicalDetails>
         </li>)}</ol>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={pending || offset === 0} onClick={() => setOffset(offset - 10)}>上一页记录</button>
@@ -82,7 +89,7 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
           client={client} protocol={protocol} phase={phase} item={selected} writable={editable && !freeze.pending}
           onPending={value => {setRecordPending(value); onPending(value);}} onSaved={phaseRead.reload} />
       </div>}
-      {!editable ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2"
+      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2"
         data-testid="artifact-review-title-freeze-form" onSubmit={event => {
           event.preventDefault();
           if (busy.current || draft.isLocked() || !editable || pending || phase.counts.pending !== 0 || phase.counts.uncertain !== 0 || phase.counts.conflict !== 0) return;
@@ -96,13 +103,13 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
           });
         }}>
         <label className="flex flex-col gap-1 text-muted">标题摘要整轮审核说明
-          <textarea required aria-label="标题摘要整轮审核说明" disabled={pending || draft.locked} maxLength={10000} rows={3}
+          <textarea required aria-label="标题摘要整轮审核说明" disabled={!editable || pending || draft.locked} maxLength={10000} rows={3}
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={reviewNote}
             onChange={event => {setReviewNote(event.target.value); freeze.reset();}} />
         </label>
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
           disabled={pending || draft.locked || reviewNote.trim() === '' || phase.counts.pending !== 0 || phase.counts.uncertain !== 0 || phase.counts.conflict !== 0}
-          data-testid="artifact-review-title-freeze">确认并冻结整轮标题摘要筛选</button>
+          data-testid="artifact-review-title-freeze">确认并冻结整轮标题摘要筛选</button> : null) : null}
         <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-title-discard" onDiscard={() => {
           setReviewNote(''); freeze.reset(); draft.reset('');
         }} />
@@ -141,12 +148,12 @@ function ReviewTitleRecord({client, protocol, phase, item, writable, onPending, 
         </pre>
       </details>
       <label className="flex flex-col gap-1 text-muted">标题摘要审核人
-        <select aria-label="标题摘要审核人" className={`${formInputClass} border-[0.5px]`} disabled={pending || locked} value={reviewerId}
-          onChange={event => {if (!guard.locked()) setReviewerId(event.target.value);}}>
+        <ChoiceField aria-label="标题摘要审核人" className={`${formInputClass} border-[0.5px]`} disabled={pending || locked} value={reviewerId}
+          onChange={choiceValue => {if (!guard.locked()) setReviewerId(choiceValue);}}>
           <option value="">选择已声明审核人</option>
           {plan.snapshot.request.titleAbstractReviewers.map(reviewer => <option key={reviewer.id} value={reviewer.id}>
             {reviewer.name} {reviewer.id}</option>)}
-        </select>
+        </ChoiceField>
       </label>
       {reviewerId === '' ? null : <ReviewTitleDecision key={`title-decision:${reviewerId}:${parent?.snapshotHash ?? 'new'}`}
         client={client} protocol={protocol} plan={plan} hitId={item.hit.id} reviewerId={reviewerId} parent={parent}

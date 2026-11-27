@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import { NumberField, CheckboxField, FormNote, FormSection, formInputClass } from '../../shared/form-ui';
 import type { SettingsStore } from '../settings-scope';
 
@@ -30,11 +31,11 @@ export function GuardrailSection({ store }: { store: SettingsStore }): React.JSX
     >
       <label className="flex max-w-[420px] flex-col gap-0.5">
         <span className="text-subtle text-[length:var(--font-micro-size)]">工具审批模式</span>
-        <select
+        <ChoiceField
           value={draft.permissions.mode}
-          onChange={(event) =>
+          onChange={choiceValue =>
             store.update((next) => {
-              next.permissions.mode = event.target.value === 'fully_automatic' ? 'fully_automatic' : 'default';
+              next.permissions.mode = choiceValue === 'fully_automatic' ? 'fully_automatic' : 'default';
             })
           }
           data-testid="settings-approval-mode"
@@ -42,7 +43,7 @@ export function GuardrailSection({ store }: { store: SettingsStore }): React.JSX
         >
           <option value="default">默认</option>
           <option value="fully_automatic">全自动</option>
-        </select>
+        </ChoiceField>
       </label>
 
       {draft.permissions.mode === 'fully_automatic' ? (

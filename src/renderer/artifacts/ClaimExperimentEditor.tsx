@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchClaim} from '../../shared/types';
 import type {RocClient} from '../shared/roc-client';
@@ -22,25 +23,25 @@ export function ClaimExperimentEditor({client, claim, writable, onChanged}: {
     <p className="mt-2 text-xs text-muted">缺失信息填 unknown。修改条件会使当前关系失效，需要重新审核。</p>
     <div className="mt-2 grid grid-cols-2 gap-2">
       {(Object.keys(experimentLabels) as Array<keyof typeof experimentLabels>).map(key => <label key={key} className="flex flex-col gap-1">
-        {experimentLabels[key]}{key === 'finding' ? <select className={formInputClass} value={fields.finding} disabled={!writable || busy.current || draft.locked}
-          onChange={event => setFields({...fields, finding: event.target.value as typeof fields.finding})}>
+        {experimentLabels[key]}{key === 'finding' ? <ChoiceField className={formInputClass} value={fields.finding} disabled={!writable || busy.current || draft.locked}
+          onChange={choiceValue => setFields({...fields, finding: choiceValue as typeof fields.finding})}>
           <option value="unknown">unknown</option><option value="improves">提升</option><option value="no_improvement">未提升</option><option value="worsens">下降</option>
-        </select> : <input className={formInputClass} value={fields[key]} maxLength={1000} disabled={!writable || save.pending || draft.locked}
+        </ChoiceField> : <input className={formInputClass} value={fields[key]} maxLength={1000} disabled={!writable || save.pending || draft.locked}
           onChange={event => setFields({...fields, [key]: event.target.value})}/>}
       </label>)}
     </div>
-    {writable && <div className="mt-2 flex gap-2">
-      <button className={formSecondaryButtonClass} disabled={save.pending || draft.locked || !draft.dirty || fields.value.trim() === '' ||
+    <div className="mt-2 flex gap-2">
+      {writable ? <button className={formSecondaryButtonClass} disabled={save.pending || draft.locked || !draft.dirty || fields.value.trim() === '' ||
         (fields.value.trim() !== 'unknown' && !Number.isFinite(Number(fields.value)))} onClick={async () => {
-        if (busy.current || draft.isLocked()) return;
+        if (!writable || busy.current || draft.isLocked()) return;
         busy.current = true; const result = await save.run(); busy.current = false;
         if (result.ok) {draft.saved(); onChanged();}
-      }}>保存实验条件</button>
+      }}>保存实验条件</button> : null}
       <ArtifactDraftDiscard dirty={draft.dirty} testId={`artifact-experiment-discard-${claim.id}`} onDiscard={() => {
         const original = {...claim.experiment, value: String(claim.experiment.value)};
         setFields(original); draft.reset(original); save.reset();
       }}/>
-    </div>}
+    </div>
     {save.error && <p role="alert">{save.error}</p>}
   </details>;
 }

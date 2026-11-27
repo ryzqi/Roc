@@ -1,3 +1,6 @@
+import {ChoiceField} from '../../shared/ChoiceField';
+import {AnchoredPopover} from '../../shell/AnchoredPopover';
+import {inferProviderType} from '../provider-inference';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { ProviderConfig, ProviderTestResult, RemoteModelEntry } from '../../../shared/types';
@@ -6,6 +9,7 @@ import { useAsyncAction } from '../../app/use-async-resource';
 import { RadixSettingsConfirmDialog } from '../radix-dialog-pilot';
 import {
   CREATABLE_PROVIDER_TYPES,
+  DEFAULT_PROVIDER_ENDPOINTS,
   PROVIDER_TYPE_LABELS,
   createModelDraft,
   createModelDraftFromRemote,
@@ -48,8 +52,8 @@ export function ModelsSection({ store }: { store: SettingsStore }): React.JSX.El
         {provider === null ? null : (
           <label className="flex min-w-0 flex-col gap-1.5">
             <span className="text-muted text-[length:var(--font-meta-size)]">供应商</span>
-            <select value={provider.id} disabled={busy} onChange={(event) => {
-              const id = event.target.value;
+            <ChoiceField value={provider.id} disabled={busy} onChange={choiceValue => {
+              const id = choiceValue;
               if (id !== provider.id) transition(() => setSelectedId(id));
             }}
               data-testid="settings-provider-select" className={formInputClass}>
@@ -58,7 +62,7 @@ export function ModelsSection({ store }: { store: SettingsStore }): React.JSX.El
                   {entry.name || entry.id}{entry.enabled ? '' : '（已停用）'}
                 </option>
               ))}
-            </select>
+            </ChoiceField>
           </label>
         )}
         <button type="button" data-testid="settings-provider-add" className={formButtonClass}
@@ -99,6 +103,12 @@ function ModelAdvancedOptions({ hasIssue, testId, children }: {
 }
 
 function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: SettingsStore }): React.JSX.Element {
+  const [protocolOpen, setProtocolOpen] = useState(false);
+  const [manualProtocol, setManualProtocol] = useState(() => {
+    const inferred = inferProviderType(provider.endpoint);
+    return inferred !== provider.type;
+  });
+  const editorBusy = useSettingsEditorBusy();
   // Validation paths use array positions; resolve the selected identity on every
   // render so replacing or reordering the shared draft cannot move its feedback.
   const providerIndex = store.draft?.providers.findIndex((entry) => entry.id === provider.id);
@@ -155,20 +165,52 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
       <div className="form-grid">
         <TextField label="名称" value={provider.name} onChange={(name) => patchProvider((entry) => void (entry.name = name))}
           issue={issueFor('name')} testId="settings-provider-name" />
-        <SelectField label="类型" value={provider.type}
-          options={CREATABLE_PROVIDER_TYPES.map((type) => ({ value: type, label: PROVIDER_TYPE_LABELS[type] }))}
-          issue={issueFor('type')}
-          onChange={(type) => patchProvider((entry) => void (entry.type = type))} testId="settings-provider-type" />
       </div>
       <TextField label="接入地址" value={provider.endpoint}
         issue={issueFor('endpoint')}
-        onChange={(endpoint) => patchProvider((entry) => void (entry.endpoint = endpoint))} testId="settings-provider-endpoint" />
+        onChange={(endpoint) => patchProvider((entry) => {
+          entry.endpoint = endpoint;
+          const inferred = inferProviderType(endpoint, secretInput);
+          if (!manualProtocol && inferred !== null) entry.type = inferred;
+        })} testId="settings-provider-endpoint" />
+      <div className="form-action-row">
+        <span className="text-muted" data-testid="settings-provider-protocol-status">
+          {PROVIDER_TYPE_LABELS[provider.type]}{manualProtocol ? '（手动设置）' : inferProviderType(provider.endpoint, secretInput) === provider.type ? '（已自动识别协议）' : ''}
+        </span>
+        <AnchoredPopover label="高级选项" open={protocolOpen && !editorBusy} onOpenChange={setProtocolOpen}
+          renderTrigger={props => <button {...props} disabled={editorBusy} className={formSecondaryButtonClass}>高级选项</button>}>
+          <div className="flex min-w-0 flex-col gap-3 p-3">
+            <SelectField label="连接协议" value={provider.type} disabled={editorBusy}
+              options={CREATABLE_PROVIDER_TYPES.map(type => ({value: type, label: PROVIDER_TYPE_LABELS[type]}))}
+              issue={issueFor('type')} onChange={type => {
+                if (editorBusy) return;
+                setManualProtocol(true); patchProvider(entry => void (entry.type = type));
+              }} testId="settings-provider-type"/>
+            <button type="button" disabled={editorBusy || !manualProtocol} className={formSecondaryButtonClass} onClick={() => {
+              if (editorBusy) return;
+              setManualProtocol(false);
+              const inferred = inferProviderType(provider.endpoint, secretInput);
+              if (inferred !== null) patchProvider(entry => void (entry.type = inferred));
+            }}>恢复自动识别</button>
+          </div>
+        </AnchoredPopover>
+      </div>
+      {issueFor('type') ? <FormNote tone="warn">{issueFor('type')}</FormNote> : null}
       <CheckboxField label="启用供应商" checked={provider.enabled}
         onChange={(enabled) => patchProvider((entry) => void (entry.enabled = enabled))} testId="settings-provider-enabled" />
 
       <div className="flex flex-col gap-2 border-t-[0.5px] border-line pt-4">
         <div className="form-action-row">
-          <TextField label="API Key" type="password" value={secretInput} onChange={setSecretInput}
+          <TextField label="API Key" type="password" value={secretInput} onChange={secret => {
+            setSecretInput(secret);
+            if (manualProtocol) return;
+            const defaultEndpoint = DEFAULT_PROVIDER_ENDPOINTS[provider.type];
+            const inferred = inferProviderType(provider.endpoint === defaultEndpoint ? '' : provider.endpoint, secret);
+            if (inferred !== null) patchProvider(entry => {
+              if (entry.endpoint === defaultEndpoint && DEFAULT_PROVIDER_ENDPOINTS[inferred]) entry.endpoint = DEFAULT_PROVIDER_ENDPOINTS[inferred]!;
+              entry.type = inferred;
+            });
+          }}
             disabled={setSecret.pending || clearSecret.pending}
             placeholder={stored ? '输入新密钥以替换' : '输入密钥'} testId="settings-provider-secret-input" />
           <ActionButton data-testid="settings-provider-secret-save" loading={setSecret.pending} loadingLabel="保存中…"
@@ -271,11 +313,11 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
         <div className="form-action-row">
           <label className="flex min-w-0 flex-col gap-1.5">
             <span className="text-muted text-[length:var(--font-meta-size)]">测试模型</span>
-            <select value={testModelId ?? ''} data-testid="settings-test-model" className={formInputClass}
-              onChange={(event) => { setSelectedTestModel(event.target.value); setTestResult(null); test.reset(); }}>
+            <ChoiceField value={testModelId ?? ''} data-testid="settings-test-model" className={formInputClass}
+              onChange={choiceValue => { setSelectedTestModel(choiceValue); setTestResult(null); test.reset(); }}>
               {testModelOptions.length === 0 ? <option value="">无可测试模型</option> : null}
               {testModelOptions.map((model) => <option key={model.key} value={model.key}>{model.label}</option>)}
-            </select>
+            </ChoiceField>
           </label>
           <ActionButton data-testid="settings-test-provider" loading={test.pending} loadingLabel="测试中…"
             disabled={test.pending || testModelId === null || !saved} aria-describedby={!saved ? 'settings-test-save-required' : undefined}

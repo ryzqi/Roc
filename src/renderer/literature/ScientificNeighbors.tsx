@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {RocClient} from '../shared/roc-client';
 import type {ScientificEntity} from '../../shared/schemas/research-scientific-entities';
@@ -18,11 +19,11 @@ export function ScientificNeighbors(props: Props): React.JSX.Element {
   const [type, setType] = useState<ScientificRelation['type'] | ''>('');
   return <section className="min-w-0 space-y-2" aria-label="类型化科研关系">
     <label className="flex flex-wrap items-center gap-2 text-xs">关系类型
-      <select className={formInputClass} aria-label="科研邻居关系类型" value={type}
-        onChange={event => setType(event.target.value as typeof type)}>
+      <ChoiceField className={formInputClass} aria-label="科研邻居关系类型" value={type}
+        onChange={choiceValue => setType(choiceValue as typeof type)}>
         <option value="">全部关系</option>
         {Object.entries(scientificRelationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
+      </ChoiceField>
     </label>
     <NeighborPage key={JSON.stringify([props.projectId, props.entity.id, props.entity.candidateId, type])}
       {...props} type={type}/>

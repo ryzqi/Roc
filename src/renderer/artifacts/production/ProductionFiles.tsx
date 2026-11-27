@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../../shared/TechnicalDetails';
 import {useEffect, useState} from 'react';
 import type {ResearchArtifactInspectRequest} from '../../../shared/schemas/research-artifact-inspector';
 import type {ResearchProductionInput} from '../../../shared/schemas/research-production-inputs';
@@ -23,7 +24,7 @@ export function ProductionFiles({client,input,request,initialLocation,onLocation
   const [selected,setSelected]=useState<File|null>(initialLocation?.selected ?? null);
   useEffect(()=>{onLocationChange({area,selected});},[area,selected,onLocationChange]);
   const files=input.files.filter(file=>file.area===area);
-  return <section className="flex flex-col gap-2" aria-label="保存的生产文件">
+  return <section className="flex flex-col gap-2" aria-label="保存的生成产物">
     <div className="flex flex-wrap gap-1" aria-label="文件区域">
       {areaOrder.filter(value=>input.files.some(file=>file.area===value)).map(value=>
         <button type="button" key={value} aria-pressed={area===value} data-testid={`artifact-production-area-${value}`}
@@ -43,7 +44,7 @@ export function ProductionFiles({client,input,request,initialLocation,onLocation
               onClick={()=>setSelected(file)}>{file.path}</button>
             <span className="shrink-0 tabular-nums text-muted text-[length:var(--font-meta-size)]">{file.size.toLocaleString('zh-CN')} B</span>
           </div>
-          <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">SHA-256 {file.sha256}</p>
+          <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">SHA-256 {file.sha256}</p></TechnicalDetails>
           {file.size>previewLimit?<p className="text-muted">超过 4 MiB 预览上限。</p>:
             type==='pdf'?<p className="text-muted">PDF 定位预览入口尚未接入。</p>:
             type==='zip'?<p className="text-muted">交付压缩包只展示保存的校验信息。</p>:null}
@@ -63,7 +64,7 @@ function ProductionFileContent({client, request, file, title}: {
     if(request.expectedVersion===null) throw new Error('research_production_file_selection_required');
     return client.api.research.readProductionReviewFile({projectId:request.projectId,artifactId:request.artifactId,
       expectedVersion:request.expectedVersion,area:file.area,path:file.path,expectedFileHash:file.sha256});
-  },{label:'读取生产文件'});
+  },{label:'读取生成产物'});
   const content=read.status==='ready'?read.data:null;
   return <>
     {read.status==='loading'?<p role="status">正在读取选定文件…</p>:null}
@@ -74,8 +75,8 @@ function ProductionFileContent({client, request, file, title}: {
     </div>}
     {content===null?null:<section className="flex flex-col gap-2" data-testid="artifact-production-content">
       <h3 className="break-all font-medium">{content.file.path}</h3>
-      <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">已校验 SHA-256 {content.file.sha256}</p>
-      {content.encoding==='utf8'?<pre tabIndex={0} aria-label="保存的生产文件正文" data-testid="artifact-production-text"
+      <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">已校验 SHA-256 {content.file.sha256}</p></TechnicalDetails>
+      {content.encoding==='utf8'?<pre tabIndex={0} aria-label="保存的生成产物正文" data-testid="artifact-production-text"
         data-reading-key="production-text"
         className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words font-mono text-[length:var(--font-meta-size)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring">{content.content}</pre>:
         rasterTypes.get(extension(content.file.path))===undefined?<p className="text-muted">文件是二进制内容，当前没有对应预览类型。</p>:

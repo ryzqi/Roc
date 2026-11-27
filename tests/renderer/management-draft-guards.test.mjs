@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
@@ -448,7 +449,7 @@ test('background task list filters without dropping drafts and discloses only se
   await expect(page.getByTestId('mgmt-task-select-a')).toHaveCount(0);
   await expect(page.getByTestId('mgmt-task-select-b')).toBeVisible();
   await expect(page.getByTestId('mgmt-tasks-summary')).toHaveText('1 / 2 个任务');
-  await page.getByTestId('mgmt-tasks-status-filter').selectOption('paused');
+  await chooseOption(page.getByTestId('mgmt-tasks-status-filter'), 'paused');
   await expect(page.getByTestId('mgmt-tasks-empty')).toContainText('没有符合条件');
   await page.getByTestId('mgmt-tasks-clear-filters').click();
   await expect(page.getByTestId('mgmt-task-select-a')).toHaveAttribute('aria-pressed', 'true');

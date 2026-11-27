@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {LiteratureAcquisitionSettings} from '../../shared/schemas/literature-acquisition';
 import type {RocClient} from '../shared/roc-client';
@@ -29,18 +30,18 @@ function PreferencesForm({client, initial, writable}: {
   }}>
     <p className="text-muted">全文获取偏好适用于所有项目，在下次来源解析时生效。已下载副本保留。</p>
     <label className="flex flex-wrap items-center gap-2">PDF 版本偏好
-      <select className={control} value={preference} disabled={!writable || action.pending} onChange={event => {
-        setPreference(event.target.value as LiteratureAcquisitionSettings['versionPreference']); setSaved(false);
+      <ChoiceField className={control} value={preference} disabled={!writable || action.pending} onChange={choiceValue => {
+        setPreference(choiceValue as LiteratureAcquisitionSettings['versionPreference']); setSaved(false);
       }}>
         <option value="balanced">按来源顺序</option><option value="published">优先正式发表版</option><option value="preprint">优先预印本</option>
-      </select>
+      </ChoiceField>
     </label>
     <label className="flex flex-wrap items-center gap-2">Unpaywall 联系邮箱（可选）
       <input className={`${control} flex-1`} type="email" maxLength={254} value={email} autoComplete="off" disabled={!writable || action.pending}
         onChange={event => {setEmail(event.target.value); setSaved(false);}}/>
     </label>
     <p className="text-muted">填写后，找不到或无法下载全文时会向 Unpaywall 发送 DOI 和此邮箱。清空即可停用。</p>
-    <button className={control} disabled={!writable || action.pending}>保存获取偏好</button>
+    {writable ? <button className={control} disabled={!writable || action.pending}>保存获取偏好</button> : null}
     {action.error ? <p role="alert">{action.error}</p> : null}
     {saved ? <p role="status">获取偏好已保存。</p> : null}
   </form>;

@@ -159,9 +159,9 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
           </div>
           <div className="flex flex-wrap gap-1">
             {job.receipt?.relativePath ? <button type="button" className={buttonClass} onClick={() => {if (job.receipt?.relativePath) onOpenPdf(job.receipt.relativePath);}} aria-label={`打开 PDF：${job.title}`}>打开 PDF</button> : null}
-            {canRetryAcquisition(job) ? <ActionButton variant="unstyled" data-processing-retry className={buttonClass} disabled={!writable || pending !== null} onClick={() => void act(job, 'retry')} aria-label={`重试处理：${job.title}`}>重试</ActionButton> : null}
-            {canCancelAcquisition(job) ? <ActionButton variant="unstyled" className={buttonClass} disabled={!writable || pending !== null} onClick={() => void act(job, 'cancel')} aria-label={`取消处理：${job.title}`}>取消处理</ActionButton> : null}
-            {canRetryAcquisition(job) ? <ActionButton variant="unstyled" className={buttonClass} disabled={!writable || pending !== null} onClick={() => void act(job, 'attach')} aria-label={`手动补充 PDF：${job.title}`}>手动补充 PDF</ActionButton> : null}
+            {canRetryAcquisition(job) ? (writable ? <ActionButton variant="unstyled" data-processing-retry className={buttonClass} disabled={!writable || pending !== null} onClick={() => void act(job, 'retry')} aria-label={`重试处理：${job.title}`}>重试</ActionButton> : null) : null}
+            {writable && canCancelAcquisition(job) ? <ActionButton variant="unstyled" className={buttonClass} disabled={pending !== null} onClick={() => void act(job, 'cancel')} aria-label={`取消处理：${job.title}`}>取消处理</ActionButton> : null}
+            {canRetryAcquisition(job) ? (writable ? <ActionButton variant="unstyled" className={buttonClass} disabled={!writable || pending !== null} onClick={() => void act(job, 'attach')} aria-label={`手动补充 PDF：${job.title}`}>手动补充 PDF</ActionButton> : null) : null}
             {pending === job.id ? <ActionStatus state="pending" className="self-center text-muted">正在提交…</ActionStatus> : null}
           </div>
         </li>)}

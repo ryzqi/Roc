@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -165,12 +166,12 @@ async function scene({single=false,...options}={}) {
 async function select(f,reviewer=0) {
   await tid('artifact-review-fulltext-select').first().focus();await page.keyboard.press('Enter');
   await tid('artifact-review-full-source-block').first().waitFor();
-  await page.getByLabel('全文资格审核人',{exact:true}).selectOption(f.reviewerIds[reviewer]);await tid('artifact-review-full-decision').waitFor();
+  await chooseOption(page.getByLabel('全文资格审核人',{exact:true}), f.reviewerIds[reviewer]);await tid('artifact-review-full-decision').waitFor();
 }
 async function fill(outcome=include) {
-  const form=tid('artifact-review-full-form');await form.getByLabel('筛选决定',{exact:true}).selectOption(outcome.decision);
+  const form=tid('artifact-review-full-form');await chooseOption(form.getByLabel('筛选决定',{exact:true}), outcome.decision);
   if(outcome.decision==='include')await form.getByRole('checkbox').check();
-  if(outcome.decision==='exclude')await form.getByLabel('主要排除准则',{exact:true}).selectOption(outcome.exclusionCriterionId);
+  if(outcome.decision==='exclude')await chooseOption(form.getByLabel('主要排除准则',{exact:true}), outcome.exclusionCriterionId);
   await form.getByLabel('筛选理由',{exact:true}).fill(outcome.reason);
 }
 async function save() {await tid('artifact-review-full-save').click();await tid('artifact-review-full-current').waitFor();}
@@ -198,7 +199,7 @@ test('actual fixed fulltext blocks and PDF.js protocol canvas are read before a 
 
 test('two declared fulltext reviewers create pending then true conflict with separate title counts and no automatic whole-round freeze',async()=>{
   const f=await scene();await mount(f);await select(f);await fill();await save();assert.equal(f.fullFreezing.getPhase(f.fullPhase).items[0].status,'pending');
-  await page.getByLabel('全文资格审核人',{exact:true}).selectOption(f.reviewerIds[1]);await fill(exclude);await save();
+  await chooseOption(page.getByLabel('全文资格审核人',{exact:true}), f.reviewerIds[1]);await fill(exclude);await save();
   const phase=f.fullFreezing.getPhase(f.fullPhase);assert.equal(phase.counts.conflict,1);assert.equal(phase.freeze,null);
   assert.match(await tid('artifact-review-fulltext-counts').innerText(),/冲突 1/u);assert.equal(f.freezing.getPhase(f.phase).counts.excluded,1);
 });
@@ -216,7 +217,7 @@ test('exact fulltext human revision preserves old uncertain judgment and fixed s
 test('considering a real source-bound suggestion keeps the human outcome independent and preserves exact proposal provenance',async()=>{
   const f=await scene({single:true});const proposal=await f.fullScreening.suggest({...f.target(0,'full-proposal'),outcome:include},origin);
   await mount(f);await select(f);await tid('artifact-review-full-consider').click();
-  assert.equal(await tid('artifact-review-full-form').getByLabel('筛选决定',{exact:true}).inputValue(),'');await fill(uncertain);await save();
+  assert.equal(await choiceValue(tid('artifact-review-full-form').getByLabel('筛选决定',{exact:true})),'');await fill(uncertain);await save();
   const human=f.fullFreezing.getPhase(f.fullPhase).items[0].decisions[0];assert.deepEqual(human.snapshot.request.outcome,uncertain);
   assert.deepEqual(human.snapshot.request.consideredSuggestion,{id:proposal.snapshot.id,expectedHash:proposal.snapshotHash});
   assert.equal(f.fullFreezing.getPhase(f.fullPhase).counts.included,0);

@@ -7,6 +7,7 @@ import { _electron as electron } from '@playwright/test';
 import { createSmokePaths, seedSmokeWorkspace } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
 import { navigate } from './lib/gate-harness.mjs';
+import { choiceOptions } from '../tests/renderer/fixtures/choose-option.mjs';
 
 // Deterministic model + academic responses; real Electron, IPC, agent harness,
 // bibliography normalization, SQLite, keyword index and live renderer refresh.
@@ -136,7 +137,9 @@ try {
     // At narrow canvas widths the mounted list is hidden in favor of a picker.
     // Both surfaces must receive the event-driven update without navigation.
     await page.locator(`[data-testid="literature-hub"] [data-testid="literature-row-${items[0].id}"]`).waitFor({ state: 'attached' });
-    await page.locator(`[data-testid="literature-hub"] select[aria-label="选择当前文献"] option[value="${items[0].id}"]`).waitFor({ state: 'attached' });
+    const picker = page.getByRole('button', {name:'选择当前文献',exact:true});
+    const pickerOptions = await choiceOptions(picker);
+    assert.equal(pickerOptions.some(option => option.value === items[0].id), true);
     assert.equal(unwrap(await page.evaluate((libraryItemId) => window.roc.research.listDocuments({ libraryItemId }), items[0].id)).length, 0);
     const processing = unwrap(await page.evaluate((projectId) => window.roc.research.listAcquisition({projectId,
       destination: 'current_project', offset: 0, limit: 20}), project.id));

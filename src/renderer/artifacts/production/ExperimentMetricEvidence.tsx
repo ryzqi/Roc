@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../../shared/TechnicalDetails';
+import {ChoiceField} from '../../shared/ChoiceField';
 import {useEffect,useRef,useState} from 'react';
 import type {ResearchExperimentResultReceipt} from '../../../shared/schemas/research-experiment-results';
 import type {ResearchEvidence} from '../../../shared/types';
@@ -26,21 +28,22 @@ export function ExperimentMetricEvidence({client,receipt,writable}:{
   }}>
     <fieldset disabled={!writable||save.pending||status.locked} className="flex min-w-0 flex-col gap-2">
       <label className="flex flex-col gap-1 text-muted">证据指标
-        <select aria-label="证据指标" className={`${formInputClass} border-[0.5px]`} value={metricId}
-          onChange={event=>{if(busy.current||status.isLocked())return;setMetricId(event.target.value);setEvidence(null);save.reset();}}>
+        <ChoiceField aria-label="证据指标" className={`${formInputClass} border-[0.5px]`} value={metricId}
+          onChange={choiceValue =>{if(busy.current||status.isLocked())return;setMetricId(choiceValue);setEvidence(null);save.reset();}}>
           <option value="">选择固定回执中的指标</option>
           {receipt.snapshot.request.definitions.map(metric=><option key={metric.id} value={metric.id}>{metric.label} ({metric.id})</option>)}
-        </select>
+        </ChoiceField>
       </label>
-      <button type="submit" className={`${formSecondaryButtonClass} border-[0.5px] self-start`}
-        disabled={metricId===''} data-testid="artifact-experiment-metric-evidence-save">{save.pending?'正在保存指标证据…':'保存指标为证据'}</button>
+      {writable ? <button type="submit" className={`${formSecondaryButtonClass} border-[0.5px] self-start`}
+        disabled={metricId===''} data-testid="artifact-experiment-metric-evidence-save">{save.pending?'正在保存指标证据…':'保存指标为证据'}</button> : null}
     </fieldset>
     {save.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
     {evidence===null?null:<div data-testid="artifact-experiment-metric-evidence-saved" className="flex min-w-0 flex-col gap-1">
       <p role="status">指标证据已保存。</p>
-      <p className="break-all select-text">{evidence.id}</p>
       <p className="break-all text-muted">{evidence.locator}</p>
-      <p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">来源版本 {evidence.sourceVersion}</p>
+      <TechnicalDetails label="来源校验信息"><p className="break-all">证据 {evidence.id}</p>
+        <p className="break-all font-mono">来源版本 {evidence.sourceVersion}</p>
+      </TechnicalDetails>
     </div>}
   </form>;
 }

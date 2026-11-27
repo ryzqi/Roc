@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import type {ResearchJournalInspection} from '../../shared/schemas/research-journal-compliance';
@@ -39,7 +40,7 @@ export function ArtifactJournalCompliance({client, snapshot, writable, locked: e
         <button type="button" className={button} disabled={locked} data-testid="artifact-journal-recapture"
           onClick={() => {setEditing(false); baseline.current = result.reportHash; read.reload();}}>按当前版本核对投稿</button>
       </div>}
-      <p className="break-all font-mono text-muted" data-testid="artifact-journal-hash">报告 SHA-256：{result.reportHash}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-journal-hash-trigger"><p className="break-all font-mono text-muted" data-testid="artifact-journal-hash">报告 SHA-256：{result.reportHash}</p></TechnicalDetails>
       {result.report.selection === null ? <p className="text-muted">尚未选择期刊规则。</p> : <>
         <p className="break-words">{result.report.selection.profile.journal}，{result.report.selection.profile.articleType}，{result.report.selection.profile.submissionStage}</p>
         <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-journal-checks">
@@ -53,8 +54,8 @@ export function ArtifactJournalCompliance({client, snapshot, writable, locked: e
           <p className="text-muted">保存的规则与当前材料一致。论文接受仍需人工决定。</p>}
         <JournalReceipt receipt={result.report.review}/>
       </>}
-      <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
-        data-testid="artifact-journal-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起规则编辑' : '编辑投稿规则'}</button>
+      {writable || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
+        data-testid="artifact-journal-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起规则编辑' : '编辑投稿规则'}</button> : null}
       {!editing ? null : <JournalEditor key={result.reportHash} client={client} report={result.report}
         writable={writable && !externalLocked && result.status === 'current'}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}} onSaved={onSaved}/>}
@@ -72,11 +73,11 @@ export function ArtifactJournalCompliance({client, snapshot, writable, locked: e
     {history.status !== 'ready' || history.data === null || offset === null ? null : <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-journal-history">
       <p className="text-muted">保存回执，共 {history.data.total} 版。历史材料未按当前来源复核。</p>
       {read.status !== 'error' || offset !== 0 || history.data.items.length === 0 || restored !== null ? null :
-        <button type="button" className={`${button} self-start`} disabled={locked} data-testid="artifact-journal-repair" onClick={() => {
+        (writable ? <button type="button" className={`${button} self-start`} disabled={locked} data-testid="artifact-journal-repair" onClick={() => {
           const review = history.data!.items[0]!;
           setRestored({projectId, artifactId, artifactVersion: snapshot.version, selection: review.snapshot.request.selection,
             material: null, materialHash: null, checks: [], review, reviewCurrent: false});
-        }}>编辑最新保存规则并重新检查</button>}
+        }}>编辑最新保存规则并重新检查</button> : null)}
       {history.data.items.map(receipt => <JournalReceipt key={receipt.snapshot.id} receipt={receipt}/>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={locked || offset === 0} data-testid="artifact-journal-history-prev"

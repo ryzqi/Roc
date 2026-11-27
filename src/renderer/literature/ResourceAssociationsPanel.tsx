@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ResourceSummary} from '../../shared/schemas/research-resources';
 import type {ResourceTarget, ResourceAssociationSave, ResourceAssociationResult} from '../../shared/schemas/research-resource-associations';
@@ -67,19 +68,19 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
     {resource.status !== 'ok' ? <p>失败观察不能关联到论文或实验</p> : <>
       <fieldset disabled={!writable || locked} className="space-y-2">
         <label className="block">目标类型
-          <select className={control} value={kind} onChange={event => {
+          <ChoiceField className={control} value={kind} onChange={choiceValue => {
             if (!writable || submitting.current || requestRef.current !== null) return;
             fields.current.target = false; reportLock();
-            setKind(event.target.value as ResourceTarget['kind']); setTargetOffset(0); setTarget(null); setSaved(null);
-          }}><option value="literature">论文</option><option value="experiment">已完成的托管实验</option></select>
+            setKind(choiceValue as ResourceTarget['kind']); setTargetOffset(0); setTarget(null); setSaved(null);
+          }}><option value="literature">论文</option><option value="experiment">已完成的托管实验</option></ChoiceField>
         </label>
         {targets.status === 'loading' ? <p role="status">读取目标版本中</p> : null}
         {targets.error === null ? null : <p role="alert">{targets.error}</p>}
         <label className="block">目标版本
-          <select className={control} value={target === null ? '' : JSON.stringify(target.target)}
-            disabled={targets.status !== 'ready' || targets.data === null} onChange={event => {
+          <ChoiceField className={control} value={target === null ? '' : JSON.stringify(target.target)}
+            disabled={targets.status !== 'ready' || targets.data === null} onChange={choiceValue => {
             if (!writable || submitting.current || requestRef.current !== null || targets.data === null) return;
-            const choice = targets.data.records.find(record => JSON.stringify(record.target) === event.target.value);
+            const choice = targets.data.records.find(record => JSON.stringify(record.target) === choiceValue);
             fields.current.target = choice !== undefined; reportLock();
             setTarget(choice === undefined ? null : choice); setSaved(null);
           }}>
@@ -87,7 +88,7 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
             {targets.data?.records.map(record => <option key={JSON.stringify(record.target)} value={JSON.stringify(record.target)}>
               {record.title} {record.target.kind === 'literature' ? `论文版本 ${record.target.expectedRevision}` : record.target.runId}
             </option>)}
-          </select>
+          </ChoiceField>
         </label>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={scholarlyButton} disabled={targetOffset === 0 || target !== null}
@@ -108,11 +109,11 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
           <pre className="whitespace-pre-wrap break-all text-muted text-[length:var(--font-meta-size)]">{JSON.stringify(target.target, null, 2)}</pre></details>}
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={scholarlyButton} disabled={!writable || locked || target === null || rationale.trim() === ''}
+        {writable ? <button type="button" className={scholarlyButton} disabled={!writable || locked || target === null || rationale.trim() === ''}
           onClick={() => void submit({projectId: resource.projectId, requestId: crypto.randomUUID(), resourceId: resource.id,
-            resourceHash: resource.contentHash, target: target!.target, rationale})}>{save.pending ? '保存关联中' : '保存人工关联'}</button>
-        {request === null || save.pending ? null : <button type="button" className={scholarlyButton} disabled={!writable}
-          onClick={() => void submit(request)}>重试原关联请求</button>}
+            resourceHash: resource.contentHash, target: target!.target, rationale})}>{save.pending ? '保存关联中' : '保存人工关联'}</button> : null}
+        {request === null || save.pending ? null : (writable ? <button type="button" className={scholarlyButton} disabled={!writable}
+          onClick={() => void submit(request)}>重试原关联请求</button> : null)}
         {dirty ? <button type="button" className={scholarlyButton} disabled={save.pending}
           onClick={() => editor.request(discard, '尚未保存的目标版本、关联依据和原请求将被放弃。')}>放弃关联草稿并刷新</button> : null}
       </div>

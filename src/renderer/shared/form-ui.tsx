@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode } from 'react';
 import { AlertTriangle, Info, LoaderCircle } from 'lucide-react';
 import { useImeGuard } from './hooks/use-ime-guard';
+import { ChoiceField } from './ChoiceField';
 
 /**
  * Shared form primitives (extracted in P9 from P8's `settings/settings-ui.tsx`).
@@ -372,14 +373,14 @@ export function SelectField<T extends string>({
   return (
     <label className="flex min-w-0 flex-col gap-1.5" data-testid={`${testId}-field`}>
       <FieldLabel id={id} label={label} />
-      <select
+      <ChoiceField
         id={id}
         aria-labelledby={`${id}-label`}
         aria-describedby={fieldDescriptionIds(id, description, issue)}
         aria-invalid={hasIssue || undefined}
         value={value}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value as T)}
+        onChange={(next) => onChange(next as T)}
         data-testid={testId}
         className={formSelectClass}
       >
@@ -388,7 +389,7 @@ export function SelectField<T extends string>({
             {option.label}
           </option>
         ))}
-      </select>
+      </ChoiceField>
       <FieldFeedback id={id} description={description} issue={issue} />
     </label>
   );

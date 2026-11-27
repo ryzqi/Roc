@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {ZoteroReview, ZoteroItem} from '../../shared/schemas/research-zotero';
 import type {ZoteroChildrenPage} from '../../shared/schemas/research-zotero-attachment';
@@ -107,12 +109,12 @@ function Attachment({item, jobs, source}: {item: ZoteroItem; jobs: ZoteroAttachm
       <p className="break-all" role="status">已授权读取一个文件：{state.grant.selectedPath}</p>
       {state.receipt === null ? <>
         <label className="flex flex-col gap-1">导入范围
-          <select className={`${formInputClass} border-[0.5px]`} value={state.importRequest?.destination ?? destination}
+          <ChoiceField className={`${formInputClass} border-[0.5px]`} value={state.importRequest?.destination ?? destination}
             disabled={busy || state.importRequest !== null} data-testid="literature-zotero-attachment-destination"
-            onChange={event => setDestination(event.target.value as typeof destination)}>
+            onChange={choiceValue => setDestination(choiceValue as typeof destination)}>
             <option value="library_only">仅文库</option>
             {jobs.projectId === null ? null : <option value="current_project">文库与当前项目</option>}
-          </select>
+          </ChoiceField>
         </label>
         <button type="button" className={`${formPrimaryButtonClass} self-start border-[0.5px]`} disabled={busy}
           data-testid="literature-zotero-attachment-import" onClick={() => void jobs.importFile(source, destination)}>
@@ -121,7 +123,7 @@ function Attachment({item, jobs, source}: {item: ZoteroItem; jobs: ZoteroAttachm
       </> : <div role="status" data-testid="literature-zotero-attachment-receipt">
         <p>已导入 {state.receipt.document.filename}</p>
         <p>{state.receipt.destinationProjectId === null ? '仅文库' : '文库与当前项目'}，{documentStates[state.receipt.document.status]}</p>
-        <p className="break-all">内容 SHA-256 {state.receipt.document.sourceHash}</p>
+        <TechnicalDetails label="来源校验信息"><p className="break-all">内容 SHA-256 {state.receipt.document.sourceHash}</p></TechnicalDetails>
         <details><summary className="cursor-pointer">附件导入回执</summary>
           <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(state.receipt, null, 2)}</pre>
         </details>

@@ -1,6 +1,7 @@
+import {ActionButton} from '../shared/form-ui';
 import { useVisiblePolling } from '../shared/view-activity';
 import {useEffect, useRef, useState} from 'react';
-import {Loader2} from 'lucide-react';
+import {} from 'lucide-react';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncResource, useAsyncAction} from '../app/use-async-resource';
 import {formSecondaryButtonClass} from '../shared/form-ui';
@@ -29,18 +30,18 @@ export function KnowledgeJobs({client, projectId}: {client: RocClient; projectId
   useVisiblePolling(jobs.reload, 3000, jobs.data?.some(job => job.status === 'queued' || job.status === 'running') ?? false);
   return <section className="border-b-[0.5px] border-line p-4" data-testid="rag-source-jobs">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[length:var(--font-body-size)] font-medium">文献与实验索引任务</h3>
-      <button type="button" className={formSecondaryButtonClass} disabled={jobs.status === 'loading'} onClick={jobs.reload}>
-        {jobs.status === 'loading' ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : null}刷新任务
-      </button></div>
+      <ActionButton variant="unstyled" loading={jobs.status === 'loading'} type="button" className={formSecondaryButtonClass} disabled={jobs.status === 'loading'} onClick={jobs.reload}>
+        {jobs.status === 'loading' ? null : null}刷新任务
+      </ActionButton></div>
     {jobs.error && <p role="alert">{jobs.error}</p>}{retry.error && <p role="alert">{retry.error}</p>}
     {jobs.data === null && !jobs.error && <p role="status" className="text-xs text-subtle">正在读取任务…</p>}
     {jobs.data?.length===0 && <p className="text-xs text-subtle">当前没有任务。</p>}
     <ul>{jobs.data?.map(job=><li key={job.documentId} className="flex items-start justify-between gap-2 py-2 text-xs">
       <div className="min-w-0"><p className="flex flex-wrap gap-x-2 break-words"><span>{job.title}</span><span className="text-subtle">{labels[job.status]}</span></p>
         {job.error && <p className="break-words text-subtle">{job.error}</p>}</div>
-      {(job.status==='failed'||job.status==='blocked') && <button type="button" className={formSecondaryButtonClass}
+      {(job.status==='failed'||job.status==='blocked') && <ActionButton variant="unstyled" loading={retry.pending} type="button" className={formSecondaryButtonClass}
         disabled={retry.pending} onClick={()=>{void runRetry({documentId:job.documentId,generation:job.generation});}}>
-          {retry.pending ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : null}重试</button>}
+          重试</ActionButton>}
     </li>)}</ul>
     <div className="flex flex-wrap items-center gap-2 text-xs"><button type="button" className={formSecondaryButtonClass} disabled={offset===0 || jobs.status === 'loading'}
       onClick={()=>setOffset(value=>Math.max(0,value-50))}>上一页</button><span className="tabular-nums">第 {(offset/50+1).toLocaleString()} 页{jobs.data ? `，本页 ${jobs.data.length} 项` : ''}</span>

@@ -54,7 +54,7 @@ export default function OpenReviewObservationView({client, observation, writable
           onClick={() => setOffset(read.data!.nextOffset!)}>OpenReview 记录下一页</button>
       </div>
     </>}
-    {observation.nextAfter === null ? null : <button type="button" className={scholarlyButton} disabled={!writable || !sourceReady}
-      onClick={onNextPage}>查询并保存下一来源页</button>}
+    {observation.nextAfter === null ? null : (writable ? <button type="button" className={scholarlyButton} disabled={!writable || !sourceReady}
+      onClick={onNextPage}>查询并保存下一来源页</button> : null)}
   </section>;
 }

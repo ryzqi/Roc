@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
@@ -133,7 +134,7 @@ test('translation output leaves a usable sibling reader and note region in a con
   await page.getByTestId('notes-save').click();
   assert.equal(await page.evaluate(()=>window.savedNote?.title),'Synthetic layout regression');
   await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
-  await page.getByLabel('选择笔记',{exact:true}).selectOption({label:'Synthetic layout regression'});
+  await chooseOption(page.getByLabel('选择笔记',{exact:true}), {label:'Synthetic layout regression'});
   await page.getByLabel('笔记标题',{exact:true}).fill('Synthetic reopened note');
   await page.getByTestId('notes-save').click();
   await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
@@ -432,5 +433,13 @@ test('readonly reader keeps citation drafts and inspection while hiding project 
   await expect(page.getByTestId('reader-parse-tier')).toHaveCount(0);
   await page.getByTestId('reader-parse-disclosure').click();
   await expect(page.getByRole('button',{name:'摘录到笔记',exact:true})).toHaveCount(0);
+  await page.getByTestId('reader-block-paragraph').evaluate(element => {
+    const text = element.querySelector('.reading-block-text') ?? element;
+    const range = document.createRange();range.selectNodeContents(text);
+    const selection = window.getSelection();selection.removeAllRanges();selection.addRange(range);
+    element.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+  });
+  await expect(page.getByRole('button',{name:'翻译选区',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'选区存为笔记',exact:true})).toHaveCount(0);
   await expect(page.getByTestId('reader-block-paragraph').getByRole('button',{name:'复制',exact:true})).toBeEnabled();
 });

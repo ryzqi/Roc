@@ -1,5 +1,6 @@
+import {ActionButton} from '../shared/form-ui';
 import { useEffect, useId, useRef, useState } from 'react';
-import { FolderOpen, Loader2 } from 'lucide-react';
+import { FolderOpen, } from 'lucide-react';
 import type { ResearchProject } from '../../shared/types';
 import { truncateMiddle } from '../shared/format';
 import { ModalShell } from '../shell/ModalShell';
@@ -215,11 +216,11 @@ export function ProjectFormDialog({
           data-testid="project-form-cancel" className={formButtonClass}>
           取消
         </button>
-        <button type="submit" form={formId} disabled={busy} aria-busy={pending}
+        <ActionButton variant="unstyled" loading={pending} type="submit" form={formId} disabled={busy} aria-busy={pending}
           data-testid="project-form-submit" className={formPrimaryButtonClass}>
-          {pending ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
+
           {pending ? '正在保存…' : mode === 'create' ? '创建项目' : '保存修改'}
-        </button>
+        </ActionButton>
       </>}
     >
       <form
@@ -333,7 +334,7 @@ export function ProjectFormDialog({
                 truncateMiddle(values.workspacePath, 48)
               )}
             </span>
-            <button
+            <ActionButton variant="unstyled" loading={pickingWorkspace}
               type="button"
               onClick={() => void pickWorkspace()}
               disabled={busy}
@@ -341,10 +342,10 @@ export function ProjectFormDialog({
               aria-busy={pickingWorkspace}
               className="flex min-h-[var(--control-height)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line px-2 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
             >
-              {pickingWorkspace ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> :
+              {pickingWorkspace ? null :
                 <FolderOpen size={14} aria-hidden="true" />}
               选择目录
-            </button>
+            </ActionButton>
           </div>
           {errors.workspacePath === undefined ? null : (
             <span role="alert" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]" data-testid="project-form-workspace-error">

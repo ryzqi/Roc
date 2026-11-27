@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import { useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchDocument, ResearchDocumentParse} from '../../shared/types';
@@ -84,12 +85,12 @@ export function ReviewFullTextEligibility({client, protocol, phase, item, writab
           </div>}
         </>}
         <label className="flex flex-col gap-1 text-muted">全文资格审核人
-          <select aria-label="全文资格审核人" className={`${formInputClass} border-[0.5px]`} disabled={pending || selectionLocked} value={reviewerId}
-            onChange={event => {if (!guard.locked()) setReviewerId(event.target.value);}}>
+          <ChoiceField aria-label="全文资格审核人" className={`${formInputClass} border-[0.5px]`} disabled={pending || selectionLocked} value={reviewerId}
+            onChange={choiceValue => {if (!guard.locked()) setReviewerId(choiceValue);}}>
             <option value="">选择已声明全文审核人</option>
             {phase.plan.snapshot.request.fullTextReviewers.map(reviewer => <option key={reviewer.id} value={reviewer.id}>
               {reviewer.name} {reviewer.id}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         {reviewerId === '' || binding === null ? null : <ReviewFullTextDecision
           key={`full-decision:${binding.snapshotHash}:${reviewerId}:${parent?.snapshotHash ?? 'new'}`}

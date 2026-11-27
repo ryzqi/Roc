@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import {useEffect,useRef,useState} from 'react';
 import {researchExperimentResultFileSchema,type ResearchExperimentResultReview,type ResearchExperimentResultReceipt} from '../../../shared/schemas/research-experiment-results';
 import type {ResearchExperimentExecution} from '../../../shared/schemas/research-experiments';
@@ -26,12 +27,12 @@ export function ExperimentResultReview({client,run,request,writable,onSaved}: {
   },{label:'读取实际指标输出'});
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-experiment-result-review">
     <label className="flex flex-col gap-1 text-muted">指标输出文件
-      <select className={input} value={path} disabled={guard.locked()}
-        onChange={event=>{if(!guard.locked())setPath(event.target.value);}} aria-label="指标输出文件">
+      <ChoiceField className={input} value={path} disabled={guard.locked()}
+        onChange={choiceValue =>{if(!guard.locked())setPath(choiceValue);}} aria-label="指标输出文件">
         <option value="">选择保存的输出文件</option>
         {run.files.filter(value=>value.area==='output'&&value.size<=1024*1024).map(value=>
           <option key={value.path} value={value.path}>{value.path}</option>)}
-      </select>
+      </ChoiceField>
     </label>
     {preview.status==='loading'?<p role="status">正在核对实际指标输出…</p>:null}
     {preview.error===null?null:<>
@@ -77,7 +78,7 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
       if(result.ok){draft.saved();onSaved(result.data);}
     });
   }}>
-    <ResearchProposalPicker client={client} projectId={run.projectId} artifactId={request.artifactId}
+    <ResearchProposalPicker writable={writable} client={client} projectId={run.projectId} artifactId={request.artifactId}
       artifactVersion={request.expectedVersion!} kind="experiment_result" targetKey={`${run.id}:${file.path}:${file.sha256}`}
       disabled={!writable||draft.dirty||draft.locked||save.pending}
       matches={proposal=>proposal.kind==='experiment_result'&&proposal.payload.runId===run.id&&proposal.payload.resultPath===file.path&&
@@ -104,12 +105,12 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
             }}/>
         </label>)}
         <label className="flex flex-col gap-1 text-muted">{metric.id}指标方向
-          <select required aria-label={`${metric.id}指标方向`} className={input} value={definitions[index]!.direction} onChange={event=>{
+          <ChoiceField required aria-label={`${metric.id}指标方向`} className={input} value={definitions[index]!.direction} onChange={choiceValue =>{
             if(busy.current||draft.isLocked())return;
-            setDefinitions(values=>values.map((value,i)=>i===index?{...value,direction:event.target.value}:value));save.reset();
+            setDefinitions(values=>values.map((value,i)=>i===index?{...value,direction:choiceValue}:value));save.reset();
           }}>
             <option value="">选择方向</option><option value="higher">越高越好</option><option value="lower">越低越好</option><option value="neutral">中性</option>
-          </select>
+          </ChoiceField>
         </label>
       </section>)}
       {(Object.keys(methodLabels) as Array<keyof typeof methodLabels>).map(field=><label key={field} className="flex flex-col gap-1 text-muted">
@@ -120,8 +121,8 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
             setMethod({...method,[field]:event.target.value});save.reset();
           }}/>
       </label>)}
-      <button type="submit" disabled={!complete} className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
-        data-testid="artifact-experiment-result-save">{save.pending?'正在保存审核…':'保存人工指标审核'}</button>
+      {writable ? <button type="submit" disabled={!complete} className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        data-testid="artifact-experiment-result-save">{save.pending?'正在保存审核…':'保存人工指标审核'}</button> : null}
     </fieldset>
     <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-experiment-result-discard" onDiscard={()=>{
       const definitions=initialDefinitions();

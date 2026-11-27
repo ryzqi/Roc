@@ -1,3 +1,6 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import {researchArgumentOutlineSaveSchema, type ResearchArgumentOutlineInspection, type ResearchArgumentOutlineSave,
@@ -54,14 +57,19 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
   const update = (changes: Partial<Section>): void => {
     setSections(sections.map(value => value.id === selectedId ? {...value, ...changes} : value)); change();
   };
+  const undo = useDraftUndo(sections, next => {setSections(next); setSelectedId(current => next.some(value => value.id === current) ? current : next[0]?.id ?? ''); change();}, !canEdit || save.pending);
   return <>
+    {undo.notice}
     {!current ? <p role="alert" className="text-[var(--st-warn)]">来源工件已变化，请刷新工件。</p> : null}
     <details className="min-w-0" data-testid="artifact-outline-matrix">
       <summary className="cursor-pointer font-medium">证据矩阵（{matrix.length.toLocaleString()} 项主张）</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-3">{matrix.map(row => <MatrixClaim key={row.claim.id} client={client} row={row} onReload={onReload}/>)}</div>
     </details>
-    {latest === null ? null : <p className="text-muted tabular-nums">大纲版本 {latest.snapshot.version}，{inspection.latestCurrent ? '依据当前' : '依据已变化，需修订'}，记录人 {latest.snapshot.actor.id}</p>}
-    <ResearchProposalPicker client={client} projectId={projectId} artifactId={artifactId} artifactVersion={inspection.artifactVersion}
+    {latest === null ? null : <>
+      <p className="text-muted tabular-nums">大纲版本 {latest.snapshot.version}，{inspection.latestCurrent ? '依据当前' : '依据已变化，需修订'}，{latest.snapshot.recordedAt}</p>
+      <TechnicalDetails><p className="break-all">记录人标识 {latest.snapshot.actor.id}</p></TechnicalDetails>
+    </>}
+    <ResearchProposalPicker writable={writable} client={client} projectId={projectId} artifactId={artifactId} artifactVersion={inspection.artifactVersion}
       kind="argument_outline" disabled={!canEdit || dirty || save.pending}
       onPick={proposal => {if (proposal.kind !== 'argument_outline') return;
         setSections(draftSections(proposal.payload.sections)); setSelectedId(proposal.payload.sections[0]?.id ?? '');
@@ -79,15 +87,15 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
     }}>
       <fieldset disabled={!canEdit || save.pending} className="flex min-w-0 flex-col gap-3">
         <label className="flex min-w-0 flex-col gap-1 text-muted">章节
-          <select className={formInputClass} value={selectedId} onChange={event => setSelectedId(event.target.value)}>
+          <ChoiceField className={formInputClass} value={selectedId} onChange={choiceValue => setSelectedId(choiceValue)}>
             {sections.length === 0 ? <option value="">尚无章节</option> : null}
             {sections.map((section, index) => <option key={section.id} value={section.id}>{index + 1} {section.title || '未命名章节'}</option>)}
-          </select>
+          </ChoiceField>
         </label>
-        <button type="button" className={`${button} self-start`} disabled={sections.length >= 100} onClick={() => {
+        {canEdit ? <button type="button" className={`${button} self-start`} disabled={sections.length >= 100} onClick={() => {
           const section = {id: crypto.randomUUID(), title: '', question: '', claimIds: [], conditions: '', gaps: ''};
           setSections([...sections, section]); setSelectedId(section.id); change();
-        }}>添加章节</button>
+        }}>添加章节</button> : null}
         {section === undefined ? null : <>
           {(['title', 'question'] as const).map(field => <label key={field} className="flex min-w-0 flex-col gap-1 text-muted">
             {field === 'title' ? '章节标题' : '本节问题'}
@@ -106,8 +114,9 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
               </label>;
             })}
             {section.claimIds.filter(id => !matrix.some(row => row.claim.id === id)).map(id => <div key={id} className="flex min-w-0 flex-col items-start gap-2">
-              <p className="break-all text-muted">主张已不在当前矩阵：{id}</p>
-              <button type="button" className={button} onClick={() => update({claimIds: section.claimIds.filter(value => value !== id)})}>移除此主张</button>
+              <p className="text-muted">主张已不在当前矩阵</p>
+              <TechnicalDetails><p className="break-all">主张标识 {id}</p></TechnicalDetails>
+              {canEdit ? <button type="button" className={button} onClick={() => undo.remove(sections.map(value => value.id === section.id ? {...value, claimIds: section.claimIds.filter(value => value !== id)} : value), "已移除主张")}>移除此主张</button> : null}
             </div>)}
           </fieldset>
           {(['conditions', 'gaps'] as const).map(field => <label key={field} className="flex min-w-0 flex-col gap-1 text-muted">
@@ -116,13 +125,13 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
               onChange={event => update({[field]: event.target.value})}/>
           </label>)}
           <div className="flex flex-wrap gap-2">
-            {[-1, 1].map(direction => <button key={direction} type="button" className={button}
+            {[-1, 1].map(direction => (canEdit ? <button key={direction} type="button" className={button}
               disabled={sections.indexOf(section) + direction < 0 || sections.indexOf(section) + direction >= sections.length}
               onClick={() => {const next = [...sections], index = next.indexOf(section); [next[index], next[index + direction]] = [next[index + direction]!, section]; setSections(next); change();}}>
               {direction < 0 ? '上移章节' : '下移章节'}
-            </button>)}
-            <button type="button" className={button} onClick={() => {const next = sections.filter(value => value.id !== section.id);
-              setSections(next); setSelectedId(next[0]?.id ?? ''); change();}}>移除章节</button>
+            </button> : null))}
+            {canEdit ? <button type="button" className={button} onClick={() => {const next = sections.filter(value => value.id !== section.id);
+              undo.remove(next, "已移除章节");}}>移除章节</button> : null}
           </div>
         </>}
         <label className="flex min-w-0 flex-col gap-1 text-muted">大纲修订理由
@@ -130,13 +139,14 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
             onChange={event => {setRationale(event.target.value); change();}}/>
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={formPrimaryButtonClass} disabled={!dirty} data-testid="artifact-outline-save">保存大纲</button>
-          <button type="button" className={button} disabled={!dirty} onClick={() => {
+          {canEdit ? <button type="submit" className={formPrimaryButtonClass} disabled={!dirty} data-testid="artifact-outline-save">保存大纲</button> : null}
+
+        </div>
+      </fieldset>
+      <button type="button" className={button} disabled={!dirty || save.pending || status.locked} onClick={() => {
             setSections(draftSections(latest?.snapshot.request.sections ?? [])); setSelectedId(latest?.snapshot.request.sections[0]?.id ?? '');
             setRationale(''); setDirty(false); setValidation(null); save.reset(); request.current = crypto.randomUUID();
           }}>放弃大纲修改</button>
-        </div>
-      </fieldset>
       {save.pending ? <p role="status">正在保存大纲…</p> : null}
       {[validation, save.error].filter(error => error !== null).map((error, index) => <p role="alert" key={index} className="text-[var(--st-warn)]">{error}</p>)}
     </form>
@@ -210,32 +220,32 @@ function OutlineMaterialize({client, snapshot, inspection, writable, onSaved}: P
   }, {label: '从大纲生成正文'});
   const canWrite = writable && ['writing', 'revision'].includes(snapshot.currentStage);
   return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2">
-    <button type="button" className={`${button} self-start`} disabled={!canWrite || status.locked || materialize.pending}
-      onClick={() => guard.request(() => {setOpen(!open); setDirty(false);}, '收起将放弃正文目标选择。')}>从大纲生成正文</button>
+    {canWrite || open ? <button type="button" className={`${button} self-start`} disabled={status.locked || materialize.pending}
+      onClick={() => guard.request(() => {setOpen(!open); setDirty(false);}, '收起将放弃正文目标选择。')}>从大纲生成正文</button> : null}
     {!canWrite ? <p className="text-muted">请在写作或修订阶段生成正文。</p> : null}
     {!open ? null : <>
       <fieldset disabled={!canWrite || status.locked || materialize.pending} className="flex min-w-0 flex-col gap-3">
         <label className="flex min-w-0 flex-col gap-1 text-muted">正文目标
-          <select className={formInputClass} value={targetId} onChange={event => {setTargetId(event.target.value); setDirty(true); setResult(null); materialize.reset();}}>
+          <ChoiceField className={formInputClass} value={targetId} onChange={choiceValue => {setTargetId(choiceValue); setDirty(true); setResult(null); materialize.reset();}}>
             <option value="">新建待审核正文</option>
             {targets.data?.filter(artifact => artifact.kind === 'manuscript' && artifact.stage === snapshot.currentStage && artifact.status === 'draft')
               .map(artifact => <option key={artifact.id} value={artifact.id}>替换结构：{artifact.title}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         {targetId !== '' ? <p className="text-muted">将使用大纲章节替换所选草稿的正文结构。</p> : <label className="flex min-w-0 flex-col gap-1 text-muted">新正文标题
           <input className={formInputClass} maxLength={300} value={title} onChange={event => {setTitle(event.target.value); setDirty(true); setResult(null); materialize.reset();}}/>
         </label>}
-        <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={title.trim() === '' || result !== null}
+        {canWrite ? <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={title.trim() === '' || result !== null}
           data-testid="artifact-outline-materialize" onClick={() => {
             if (busy.current || status.isLocked()) return;
             busy.current = true;
             void materialize.run().then(reply => {busy.current = false; if (reply.ok) {setResult(reply.data); setDirty(false);}});
-          }}>{materialize.pending ? '正在保存正文…' : '确认生成待审核正文'}</button>
+          }}>{materialize.pending ? '正在保存正文…' : '确认生成待审核正文'}</button> : null}
       </fieldset>
       {[targets.error, materialize.error].filter(error => error !== null).map((error, index) => <p key={index} role="alert" className="text-[var(--st-warn)]">{error}</p>)}
       {result === null ? null : <div className="flex min-w-0 flex-col gap-2" data-testid="artifact-outline-materialized">
         <p role="status">正文已保存，尚待证据审核与阶段批准。</p>
-        <p className="break-all text-muted">{result.artifactId}</p>
+        <TechnicalDetails><p className="break-all">{result.artifactId}</p></TechnicalDetails>
         <button type="button" className={`${button} self-start`} onClick={onSaved}>刷新当前工件</button>
       </div>}
     </>}

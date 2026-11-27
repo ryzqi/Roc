@@ -1,3 +1,5 @@
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import {researchResponseMatrixSaveSchema, type ResearchResponseMatrixInspection, type ResearchResponseMatrixSave} from '../../shared/schemas/research-response-matrix';
@@ -28,6 +30,7 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
   const availableFindings = report.scientificReviews.flatMap(review => review.output.kind === 'reviewer'
     ? review.output.findings.filter(finding => !rows.some(row => row.finding?.artifactId === review.artifactId && row.finding.findingId === finding.id))
       .map(finding => ({review, finding})) : []);
+  const undo = useDraftUndo(rows, next => {setRows(next); setSelected(current => next.some(value => value.commentId === current) ? current : next[0]?.commentId ?? ''); setCandidateDirty(false); change();}, !writable || save.pending);
   return <form className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-response-editor" onSubmit={event => {
     event.preventDefault();
     if (!writable || busy.current) return;
@@ -47,16 +50,17 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
       if (reply.ok) {setDirty(false); onDirty(false); onSaved();}
     });
   }}>
-    <ResearchProposalPicker client={client} projectId={report.projectId} artifactId={report.artifactId}
+    {undo.notice}
+    <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
       artifactVersion={report.artifactVersion} kind="response_matrix" disabled={!writable || dirty || save.pending}
       onPick={proposal => {if (proposal.kind !== 'response_matrix') return;
         const next = structuredClone(proposal.payload.rows);
         setRows(next); setSelected(next[0]?.commentId ?? ''); setRationale(proposal.payload.rationale); change();}}/>
     <fieldset disabled={!writable || save.pending} className="flex min-w-0 flex-col gap-3">
       {availableFindings.length === 0 ? null : <label className="flex min-w-0 flex-col gap-1 text-muted">纳入独立审稿意见
-        <select aria-label="纳入独立审稿意见" className={`${formInputClass} border-[0.5px]`} value=""
-          disabled={!writable || save.pending || candidateDirty || rows.length >= 200} onChange={event => {
-            const item = availableFindings.find(item => `${item.review.artifactId}:${item.finding.id}` === event.target.value);
+        <ChoiceField aria-label="纳入独立审稿意见" className={`${formInputClass} border-[0.5px]`} value=""
+          disabled={!writable || save.pending || candidateDirty || rows.length >= 200} onChange={choiceValue => {
+            const item = availableFindings.find(item => `${item.review.artifactId}:${item.finding.id}` === choiceValue);
             if (item === undefined) return;
             const commentId = crypto.randomUUID();
             setRows(previous => [...previous, {commentId, reviewer: item.review.producer.role, comment: item.finding.observation,
@@ -68,45 +72,45 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
           {availableFindings.map(({review, finding}) => <option key={`${review.artifactId}:${finding.id}`} value={`${review.artifactId}:${finding.id}`}>
             {review.status === 'stale' ? '历史意见：' : ''}{review.producer.role}：{finding.observation}
           </option>)}
-        </select>
+        </ChoiceField>
       </label>}
       <label className="flex min-w-0 flex-col gap-1 text-muted">选择审稿意见
-        <select aria-label="选择审稿意见" className={`${formInputClass} border-[0.5px]`} value={selected} disabled={!writable || save.pending || candidateDirty}
-          onChange={event => setSelected(event.target.value)}>
+        <ChoiceField aria-label="选择审稿意见" className={`${formInputClass} border-[0.5px]`} value={selected} disabled={!writable || save.pending || candidateDirty}
+          onChange={choiceValue => setSelected(choiceValue)}>
           <option value="">请选择</option>
           {rows.map(item => <option key={item.commentId} value={item.commentId}>
             {item.reviewer.length === 0 ? '新审稿人' : item.reviewer}，{responseStatusLabels[item.status]}：{item.comment.length === 0 ? '新意见' : item.comment}
           </option>)}
-        </select>
+        </ChoiceField>
       </label>
-      <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={!writable || save.pending || candidateDirty || rows.length >= 200}
+      {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={!writable || save.pending || candidateDirty || rows.length >= 200}
         data-testid="artifact-response-new" onClick={() => {
           const commentId = crypto.randomUUID();
           setRows(previous => [...previous, {commentId, reviewer: '', comment: '', status: 'open', response: '', locations: [], evidenceIds: []}]);
           setSelected(commentId); change();
-        }}>录入新意见</button>
+        }}>录入新意见</button> : null}
       {row === undefined ? null : <>
-        <ResponseMatrixRow key={`${row.commentId}:${nonce}`} row={row} original={row.finding !== undefined || initial.some(item => item.commentId === row.commentId)}
+        <ResponseMatrixRow writable={writable} key={`${row.commentId}:${nonce}`} row={row} original={row.finding !== undefined || initial.some(item => item.commentId === row.commentId)}
           snapshot={snapshot} report={report} disabled={!writable || save.pending}
           onChange={value => {setRows(previous => previous.map(item => item.commentId === value.commentId ? value : item)); change();}}
           onCandidate={value => {setCandidateDirty(value); if (value) change();}}/>
-        {initial.some(item => item.commentId === row.commentId) ? null : <button type="button" className={`${formSecondaryButtonClass} self-start`}
-          data-testid="artifact-response-remove-new" onClick={() => {setRows(previous => previous.filter(item => item.commentId !== row.commentId));
-            setSelected(''); setCandidateDirty(false); change();}}>移除未保存意见</button>}
+        {initial.some(item => item.commentId === row.commentId) ? null : (writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`}
+          data-testid="artifact-response-remove-new" onClick={() => {undo.remove(rows.filter(item => item.commentId !== row.commentId), "已移除未保存意见");}}>移除未保存意见</button> : null)}
       </>}
       <label className="flex min-w-0 flex-col gap-1 text-muted">矩阵修订理由
         <textarea required rows={4} maxLength={12000} aria-label="矩阵修订理由" className={`${formTextAreaClass} border-[0.5px] font-sans`}
           value={rationale} onChange={event => {setRationale(event.target.value); change();}}/>
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={formPrimaryButtonClass} data-testid="artifact-response-save">保存审稿矩阵</button>
-        <button type="button" className={formSecondaryButtonClass} disabled={!dirty} data-testid="artifact-response-discard"
+        {writable ? <button type="submit" className={formPrimaryButtonClass} data-testid="artifact-response-save">保存审稿矩阵</button> : null}
+
+      </div>
+    </fieldset>
+      <button type="button" className={formSecondaryButtonClass} disabled={!dirty || save.pending} data-testid="artifact-response-discard"
           onClick={() => {setRows(initial); setSelected(initial[0]?.commentId ?? ''); setRationale(''); setDirty(false); setCandidateDirty(false);
             onDirty(false); setNonce(value => value + 1); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();}}>
           放弃矩阵修改
         </button>
-      </div>
-    </fieldset>
     {!writable ? <p className="text-muted">当前工件只读。</p> : null}
     {save.pending ? <p role="status">正在保存审稿矩阵，请等待回执。</p> : null}
     {validation === null ? null : <p role="alert" className="text-[var(--st-warn)]">{validation}</p>}

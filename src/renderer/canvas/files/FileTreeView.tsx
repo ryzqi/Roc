@@ -1,7 +1,8 @@
+import {StatusBadge} from '../../shared/StatusBadge';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
 import { useContentPreferences } from '../../app/use-content-preferences';
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, RefreshCw } from 'lucide-react';
 import type { VirtuosoHandle } from 'react-virtuoso';
 import type { FileEntry } from '../../../shared/types';
 import type { RocClient } from '../../shared/roc-client';
@@ -132,7 +133,9 @@ function iconClassFor(row: FileTreeRow): string {
 
 function RowIcon({ row, busy }: { row: FileTreeRow; busy: boolean }): React.JSX.Element {
   if (busy) {
-    return <Loader2 size={12} aria-hidden="true" className="shrink-0 animate-spin text-muted" />;
+    return <span className="inline-flex size-3 shrink-0 items-center justify-center" aria-hidden="true">
+      <StatusBadge tone="processing" label="正在读取目录" compact/>
+    </span>;
   }
   if (row.entry.type === 'directory') {
     return row.expanded ? (
@@ -445,8 +448,7 @@ export function FileTreeView({
   if (tree.loadingRoot && tree.rows.length === 0) {
     return (
       <p className="flex items-center gap-2 px-3 py-4 text-muted" role="status" data-testid="file-tree-loading">
-        <Loader2 size={13} aria-hidden="true" className="animate-spin" />
-        正在读取文件树…
+        <StatusBadge tone="processing" label="正在读取文件树…"/>
       </p>
     );
   }
@@ -510,14 +512,12 @@ export function FileTreeView({
         {virtualise ? (
           scrollParent === null ? (
             <p className="flex items-center gap-2 px-3 py-2 text-muted" role="status" data-testid="file-tree-virtualizer-loading">
-              <Loader2 size={13} aria-hidden="true" className="animate-spin" />
-              正在准备大型文件树…
+              <StatusBadge tone="processing" label="正在准备大型文件树…"/>
             </p>
           ) : (
             <LazyBoundary fallback={
               <p className="flex items-center gap-2 px-3 py-2 text-muted" role="status" data-testid="file-tree-virtualizer-loading">
-                <Loader2 size={13} aria-hidden="true" className="animate-spin" />
-                正在准备大型文件树…
+                <StatusBadge tone="processing" label="正在准备大型文件树…"/>
               </p>
             }>
               <LazyFileTreeVirtualizedRows

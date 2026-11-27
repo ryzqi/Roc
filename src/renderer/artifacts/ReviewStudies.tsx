@@ -1,3 +1,6 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchReviewFullTextFrozenPhase} from '../../shared/schemas/research-review-fulltext-screening';
 import type {ResearchReviewStudiesSave, ResearchReviewStudiesInspection} from '../../shared/schemas/research-review-studies';
@@ -60,21 +63,26 @@ function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSave
     group.reason.trim() !== '' && group.reports.length > 0 && group.pendingReport.hitId === '' && group.pendingReport.sourceNote === '') &&
     new Set(groups.map(group => group.studyId.trim())).size === groups.length &&
     reviewerId !== '' && reviewNote.trim() !== '' && (parent === null || revisionReason.trim() !== '');
+  const undo = useDraftUndo(groups, next => {setGroups(next); save.reset();}, save.pending || draft.locked || !writable);
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-studies-editor">
+    {undo.notice}
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-studies-current">
       <h3 className="font-medium">已保存人工研究归组 版本 {parent.snapshot.version}</h3>
       <p className="tabular-nums">纳入报告 {parent.includedReports} 人工声明研究 {parent.includedStudies}</p>
       <p className="text-muted">{parent.currentProtocol && parent.sourcesCurrent ? '对应当前冻结协议与来源' : '归组的协议或来源引用已变化'}</p>
       <p className="break-words">{parent.snapshot.request.reviewNote}</p>
       <p className="text-muted break-words">审核人 {parent.snapshot.reviewer.name} {parent.snapshot.reviewer.id}</p>
-      <p className="text-muted break-all">记录人 {parent.snapshot.actor.id} {parent.snapshot.recordedAt}</p>
+      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-studies-details-toggle">
+        <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
+      </TechnicalDetails>
       <details><summary className="cursor-pointer text-muted">声明研究、报告与准确来源</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
       </details>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`} data-testid="artifact-review-studies-revise"
         disabled={draft.locked} onClick={() => {if (!draft.isLocked()) setEditing(true);}}>修订人工研究归组</button>}
     </section>}
-    {!writable || !editing ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-studies-form" onSubmit={event => {
+    {(!writable || !editing) && !draft.dirty ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-studies-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || !writable || draft.isLocked() || !complete || phase.freezeHash === null) return;
       const body = {projectId, corpusId, expectedFullFreezeHash: phase.freezeHash,
@@ -89,21 +97,21 @@ function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSave
         busy.current = false; onPending(false); if (result.ok) {draft.saved(); onSaved();}
       });
     }}>
-      <fieldset disabled={save.pending || draft.locked} className="flex flex-col gap-3">
+      <fieldset disabled={!writable || save.pending || draft.locked} className="flex flex-col gap-3">
         <p className="text-muted tabular-nums">已关联报告 {covered.size} / {included.length} 人工声明研究 {groups.length}</p>
         {included.length !== 0 ? null : <p className="text-muted">无冻结纳入报告；保存空归组仍需明确人工审核。</p>}
-        {groups.map((group, index) => <ReviewStudyGroup key={group.key} group={group} index={index} included={included}
+        {groups.map((group, index) => <ReviewStudyGroup writable={writable} disabled={save.pending || draft.locked} key={group.key} group={group} index={index} included={included}
           onChange={value => {if (!busy.current && !draft.isLocked()) {setGroups(groups.map(item => item.key === group.key ? value : item)); save.reset();}}}
-          onRemove={() => {if (!busy.current && !draft.isLocked()) {setGroups(groups.filter(item => item.key !== group.key)); save.reset();}}} />)}
-        <button type="button" className={`${button} self-start`} disabled={included.length === 0 || groups.length >= 1620}
-          onClick={() => {setGroups([...groups, blankStudyGroup()]); save.reset();}}>添加声明研究</button>
+          onRemove={() => {if (!busy.current && !draft.isLocked()) {undo.remove(groups.filter(item => item.key !== group.key), "已移除声明研究");}}} />)}
+        {writable ? <button type="button" className={`${button} self-start`} disabled={included.length === 0 || groups.length >= 1620}
+          onClick={() => {setGroups([...groups, blankStudyGroup()]); save.reset();}}>添加声明研究</button> : null}
         <label className="flex flex-col gap-1 text-muted">归组审核人
-          <select required aria-label="归组审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
-            onChange={event => {setReviewerId(event.target.value); save.reset();}}>
+          <ChoiceField required aria-label="归组审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+            onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
               .map(reviewer => [reviewer.id, reviewer])).values()].map(reviewer => <option key={reviewer.id} value={reviewer.id}>{reviewer.name} {reviewer.id}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         <label className="flex flex-col gap-1 text-muted">归组审核说明
           <textarea required maxLength={10000} rows={3} aria-label="归组审核说明" className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
@@ -113,8 +121,8 @@ function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSave
           <textarea required maxLength={10000} rows={3} aria-label="归组修订原因" className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
-          data-testid="artifact-review-studies-save">保存人工研究归组</button>
+        {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+          data-testid="artifact-review-studies-save">保存人工研究归组</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-studies-discard" onDiscard={() => {
         const next = {reviewerId: parent?.snapshot.request.reviewerId ?? '', reviewNote: parent?.snapshot.request.reviewNote ?? '', revisionReason: '',

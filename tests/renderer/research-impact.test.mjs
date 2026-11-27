@@ -1,3 +1,4 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
@@ -89,7 +90,8 @@ test('keyboard impact repair retains independent artifacts and an exact lost-rep
   await page.getByTestId('artifact-tab-verification').click();
   await page.getByTestId('artifact-impact-toggle').focus(); await page.keyboard.press('Enter');
   const panel = page.getByTestId('artifact-impact');
-  await expect(panel.getByRole('region', {name: '受影响工件'})).toContainText(f.source.id);
+  const affectedSource = panel.getByRole('region', {name: '受影响工件'}).locator('li').filter({hasText: 'Change source（阅读）'}).first();
+  assert.match(await readTechnicalText(affectedSource.getByRole('button', {name: '技术详情', exact: true})), new RegExp(f.source.id));
   const report = f.repository.impact.inspect({projectId: f.project.id,
     source: {kind: 'artifact', artifactId: f.source.id, expectedVersion: f.repository.inspectArtifact(request).snapshot.version}});
   assert.deepEqual(report.preservedArtifactIds, [f.retained.id]);

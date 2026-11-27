@@ -1,6 +1,8 @@
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {researchCitationStyles, researchCitationStyleSchema, type ResearchCitationStyle} from '../../shared/schemas/research-citation-style';
 import {useEffect, useRef, useState} from 'react';
-import type {ResearchExportInputs} from '../../shared/schemas/research-export-publication';
+import type {ResearchExportInputs, ResearchExportPublicationReview} from '../../shared/schemas/research-export-publication';
 import {researchExportPrepareRequestSchema, type ResearchExportExecution, type ResearchExportInputsRequest,
   type ResearchExportPrepare} from '../../shared/schemas/research-exports';
 import {researchCrateProfile, researchCrateVersion} from '../../shared/schemas/research-ro-crate';
@@ -14,16 +16,17 @@ import {ExportResourceEditor, type ExportResourceDraft} from './ExportResourceEd
 import {ExportPublicationReceipt} from './ExportPublicationReceipt';
 
 type PrepareRequest = Omit<ResearchExportPrepare, 'ownerRunId'>;
-export function ExportPublicationEditor({client, selection, inputs, writable, onDirty, onPending, onPrepared, onDiscard}: {
+export function ExportPublicationEditor({client, selection, inputs, initialPublication, writable, onDirty, onPending, onPrepared, onDiscard}: {
   client: RocClient; selection: ResearchExportInputsRequest; inputs: ResearchExportInputs;
+  initialPublication?: Pick<ResearchExportPublicationReview['publication'], 'name' | 'description' | 'authors'>;
   writable: boolean;
   onDirty: (value: boolean) => void; onPending: (value: boolean) => void;
   onPrepared: (value: ResearchExportExecution) => void; onDiscard: () => void
 }): React.JSX.Element {
   const [conversionFormats, setConversionFormats] = useState<('docx' | 'html')[]>([]);
   const [reportCitationStyle, setReportCitationStyle] = useState<ResearchCitationStyle | ''>('');
-  const [publication, setPublication] = useState(() => ({name: '', description: '', datePublished: '', license: emptyExportLicense()}));
-  const [authors, setAuthors] = useState(() => [{name: '', orcid: ''}]);
+  const [publication, setPublication] = useState(() => ({name: initialPublication?.name ?? '', description: initialPublication?.description ?? '', datePublished: '', license: emptyExportLicense()}));
+  const [authors, setAuthors] = useState(() => initialPublication?.authors.length ? initialPublication.authors.map(author => ({name: author.name, orcid: author.orcid ?? ''})) : [{name: '', orcid: ''}]);
   const [resources, setResources] = useState<ExportResourceDraft[]>(() => inputs.resources.map(() =>
     ({...emptyExportMetadata(), kind: '', delivery: '', acquisitionUrl: '', instructions: ''})));
   const [references, setReferences] = useState(() => inputs.references.map(reference =>
@@ -45,6 +48,7 @@ export function ExportPublicationEditor({client, selection, inputs, writable, on
     onPending(false); return true;
   };
   const candidate = inputs.resources[selected], resource = resources[selected], reference = references[referenceIndex];
+  const undo = useDraftUndo(authors, next => {setAuthors(next); change();}, pending || !writable);
   return <form className="flex min-w-0 flex-col gap-3" data-testid="artifact-export-editor" noValidate onSubmit={event => {
     event.preventDefault();
     if (!writable || busy.current || preview === null) return;
@@ -54,15 +58,16 @@ export function ExportPublicationEditor({client, selection, inputs, writable, on
       onDirty(false); onPrepared(result.data);
     });
   }}>
+    {undo.notice}
     <fieldset disabled={pending || !writable} className="flex min-w-0 flex-col gap-3">
       <h3 className="font-medium">公开出版信息</h3>
       <label className="flex flex-col gap-1">报告与转换稿引用格式
-        <select className={formSelectClass} value={reportCitationStyle} onChange={event => {
-          setReportCitationStyle(event.target.value === '' ? '' : researchCitationStyleSchema.parse(event.target.value)); change();
+        <ChoiceField className={formSelectClass} value={reportCitationStyle} onChange={choiceValue => {
+          setReportCitationStyle(choiceValue === '' ? '' : researchCitationStyleSchema.parse(choiceValue)); change();
         }}>
           <option value="">按项目语言选择</option>
           {Object.entries(researchCitationStyles).map(([key, style]) => <option key={key} value={key}>{style.label}</option>)}
-        </select>
+        </ChoiceField>
       </label>
       <ExportTextField label="出版名称" value={publication.name} onChange={name => {setPublication({...publication, name}); change();}}/>
       <ExportTextField label="出版说明" value={publication.description} multiline
@@ -77,11 +82,11 @@ export function ExportPublicationEditor({client, selection, inputs, writable, on
           <ExportTextField label={`作者 ${index + 1} ORCID URL（可留空）`} value={author.orcid} onChange={orcid => {
             setAuthors(authors.map((value, at) => at === index ? {...value, orcid} : value)); change();
           }}/>
-          <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} disabled={authors.length === 1}
-            onClick={() => {setAuthors(authors.filter((_, at) => at !== index)); change();}}>移除作者 {index + 1}</button>
+          {writable ? <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} disabled={authors.length === 1}
+            onClick={() => {undo.remove(authors.filter((_, at) => at !== index), `已移除作者 ${index + 1}`);}}>移除作者 {index + 1}</button> : null}
         </div>)}
-        <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} disabled={authors.length >= 100}
-          onClick={() => {setAuthors([...authors, {name: '', orcid: ''}]); change();}}>添加作者</button>
+        {writable ? <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} disabled={authors.length >= 100}
+          onClick={() => {setAuthors([...authors, {name: '', orcid: ''}]); change();}}>添加作者</button> : null}
       </section>
       <section className="flex min-w-0 flex-col gap-2" aria-label="出版许可">
         <h3 className="font-medium">出版许可</h3>
@@ -90,12 +95,12 @@ export function ExportPublicationEditor({client, selection, inputs, writable, on
       {candidate === undefined || resource === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
         <h3 className="font-medium">原始资源，共 {inputs.resources.length} 项</h3>
         <label className="flex flex-col gap-1 text-muted">选择待审查资源
-          <select className={`${formSelectClass} border-[0.5px]`} value={selected}
-            onChange={event => setSelected(Number(event.target.value))}>
+          <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={selected}
+            onChange={choiceValue => setSelected(Number(choiceValue))}>
             {inputs.resources.map((value, index) => <option key={index} value={index}>
               {index + 1}. {value.source.kind} / {value.source.path}
             </option>)}
-          </select>
+          </ChoiceField>
         </label>
         <ExportResourceEditor candidate={candidate} value={resource} onChange={value => {
           setResources(resources.map((item, index) => index === selected ? value : item)); change();
@@ -104,10 +109,10 @@ export function ExportPublicationEditor({client, selection, inputs, writable, on
       {reference === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
         <h3 className="font-medium">参考文献，共 {references.length} 项</h3>
         <label className="flex flex-col gap-1 text-muted">选择待审查文献
-          <select className={`${formSelectClass} border-[0.5px]`} value={referenceIndex}
-            onChange={event => setReferenceIndex(Number(event.target.value))}>
+          <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={referenceIndex}
+            onChange={choiceValue => setReferenceIndex(Number(choiceValue))}>
             {inputs.references.map((value, index) => <option key={value.id} value={index}>{value.id}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         <p className="text-muted">参考文献仅交付元数据。</p>
         <ExportMetadataFields value={reference} onChange={metadata => {
@@ -177,9 +182,9 @@ export function ExportPublicationEditor({client, selection, inputs, writable, on
             setPreview(parsed.data);
           });
         }}>预览并核对当前来源</ActionButton>
-      <ActionButton type="submit" variant="primary" className="border-[0.5px]" disabled={pending || !writable || preview === null}
+      {writable ? <ActionButton type="submit" variant="primary" className="border-[0.5px]" disabled={pending || !writable || preview === null}
         loading={prepare.pending} loadingLabel="正在提交生成请求…"
-        data-testid="artifact-export-prepare">确认清单并生成 ZIP</ActionButton>
+        data-testid="artifact-export-prepare">确认清单并生成 ZIP</ActionButton> : null}
       <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`} disabled={pending}
         data-testid="artifact-export-discard" onClick={() => {onDirty(false); onDiscard();}}>放弃本次编辑</button>
     </div>

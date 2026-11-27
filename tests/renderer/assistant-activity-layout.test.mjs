@@ -215,12 +215,14 @@ test('only current messages and running ancestors keep busy feedback, with reduc
     await expect(current.getByTestId('assistant-activity-tool')).toHaveCount(4);
     await expect(current.locator('[aria-busy="true"]')).toHaveCount(6);
     await expect(current.getByRole('status')).toHaveCount(6);
-    assert.deepEqual(await animationNames(current), Array(6).fill('spin'));
+    await expect(current.locator('.status-badge[data-tone="processing"][data-compact="true"]')).toHaveCount(6);
+    assert.deepEqual(await animationNames(current), Array(6).fill('none'));
     await expect(current.getByTestId('assistant-activity-subagent').first()).toHaveAttribute('open', '');
     await expect(current.getByTestId('assistant-activity-subagent').last()).toHaveAttribute('open', '');
 
     await expect(history.locator('[aria-busy="true"]')).toHaveCount(0);
     await expect(history.getByRole('status')).toHaveCount(0);
+    await expect(history.locator('.status-badge[data-tone="processing"]')).toHaveCount(0);
     await expect(history.getByTestId('assistant-activity-tool-summary').first()).toContainText('开始');
     await expect(history.getByTestId('assistant-activity-tool-summary').last()).toContainText('执行中');
     await expect(history.getByTestId('assistant-activity-subagent')).not.toHaveAttribute('open');
@@ -236,6 +238,7 @@ test('only current messages and running ancestors keep busy feedback, with reduc
     await page.emulateMedia({reducedMotion:'reduce'});
     await expect(current.locator('[aria-busy="true"]')).toHaveCount(6);
     await expect(current.getByRole('status')).toHaveCount(6);
+    await expect(current.locator('.status-badge[data-motion-reduced="true"]')).toHaveCount(6);
     assert.deepEqual(await animationNames(current), Array(6).fill('none'));
     await page.emulateMedia({reducedMotion:'no-preference'});
 

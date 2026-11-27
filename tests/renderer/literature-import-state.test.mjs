@@ -283,7 +283,7 @@ test('manual document submissions lock their mode and preserve refused fields ac
     window.finishImport({ok: false, message: 'Document import refused'});
   });
   await expect(page.getByTestId('literature-import-message')).toContainText('Document import refused');
-  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveCount(0);
   await expect(title).toHaveValue('Chosen title');
   await expect(key).toHaveValue('chosen-citation');
   await page.evaluate(() => {window.setImportWritable(true); window.deferImport = false;});
@@ -313,13 +313,13 @@ test('readonly changes discard late picker results while preserving the open man
   await expect(page.getByTestId('literature-import-pending')).toHaveCount(0);
   await expect(page.getByTestId('literature-import-document-path')).toHaveText('未选择');
   await expect(picker).toBeDisabled();
-  await expect(page.getByTestId('literature-import-document-submit')).toBeDisabled();
+  await expect(page.getByTestId('literature-import-document-submit')).toHaveCount(0);
   await expect(page.getByTestId('literature-import-readonly')).toBeVisible();
   await expect(title).toHaveValue('Retained before archive');
   await expect(key).toHaveValue('retained-before-archive');
   await page.getByTestId('literature-import-tab-doi').click();
   await page.getByTestId('literature-import-doi').fill('10.1234/retained');
-  await expect(page.getByTestId('literature-import-doi-submit')).toBeDisabled();
+  await expect(page.getByTestId('literature-import-doi-submit')).toHaveCount(0);
   await page.getByTestId('literature-import-tab-search').click();
   await page.getByTestId('literature-import-search').fill('readable search');
   await expect(page.getByTestId('literature-import-search-submit')).toBeEnabled();

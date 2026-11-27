@@ -346,7 +346,7 @@ test('large result sets window their rows and preserve selected items and keyboa
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('literature-row-paper-121')).toBeFocused();
   await openFilters();
-  await page.getByTestId('literature-sort').selectOption('title');
+  await page.getByTestId('literature-sort').getByRole('radio', {name:'文献题名',exact:true}).click();
   await expect(page.getByTestId('literature-row-paper-120')).toBeVisible();
   await expect(page.getByTestId('literature-row-paper-120')).toHaveAttribute('aria-current','true');
   await page.getByTestId('literature-multiselect').click();
@@ -391,7 +391,7 @@ test('hidden context navigation retains reading state while query and project ch
   await categories.getByRole('button',{name:'期刊论文 200 条'}).click();
   await page.getByTestId('literature-search').fill('Agent');
   await openFilters();
-  await page.getByTestId('literature-sort').selectOption('title');
+  await page.getByTestId('literature-sort').getByRole('radio', {name:'文献题名',exact:true}).click();
   await page.getByTestId('literature-archived-toggle').check();
   await page.getByTestId('literature-multiselect').click();
   await page.getByTestId('literature-row-paper-150').locator('..').getByRole('checkbox').check();
@@ -413,7 +413,7 @@ test('hidden context navigation retains reading state while query and project ch
   await expect(page.getByTestId('literature-bulk-actions')).toContainText('已选 1 篇');
   await expect.poll(async()=>Math.abs(await page.locator('.library-virtual-list').evaluate(element=>element.scrollTop)-before)).toBeLessThan(2);
   await openFilters();
-  await expect(page.getByTestId('literature-sort')).toHaveValue('title');
+  await expect(page.getByTestId('literature-sort').getByRole('radio', {name:'文献题名',exact:true})).toBeChecked();
   await expect(page.getByTestId('literature-multiselect')).toHaveAttribute('aria-pressed','true');
   await expect(page.getByTestId('literature-refresh')).toBeDisabled();
   await page.evaluate(()=>window.setLibraryStatus('ready'));
@@ -432,9 +432,10 @@ test('hidden context navigation retains reading state while query and project ch
   await expect(page.getByTestId('adjacent-control')).toBeFocused();
   await openFilters();
   await expect(page.getByTestId('literature-multiselect')).toHaveAttribute('aria-pressed','true');
-  await expect(page.getByTestId('literature-sort')).toHaveValue('title');
+  await expect(page.getByTestId('literature-sort').getByRole('radio', {name:'文献题名',exact:true})).toBeChecked();
   await closeFilters();
   await expect(page.getByTestId('literature-bulk-actions')).toHaveCount(0);
+  await page.locator('.library-virtual-list').evaluate(element=>element.scrollTo({top:150*64}));
   await expect(page.getByTestId('literature-row-paper-150')).toBeVisible();
   await page.getByTestId('literature-row-paper-150').locator('..').getByRole('checkbox').check();
   await expect(page.getByTestId('literature-bulk-actions')).toContainText('已选 1 篇');
@@ -450,7 +451,7 @@ test('hidden context navigation retains reading state while query and project ch
 test('Inspector navigation direction follows the visible sorted order', async () => {
   await page.evaluate(() => {window.mount(3, null); window.reverseLibraryTitles();});
   await openFilters();
-  await page.getByTestId('literature-sort').selectOption('title');
+  await page.getByTestId('literature-sort').getByRole('radio', {name:'文献题名',exact:true}).click();
   await closeFilters();
   await page.getByTestId('literature-row-paper-2').click();
   await page.keyboard.press('ArrowDown');

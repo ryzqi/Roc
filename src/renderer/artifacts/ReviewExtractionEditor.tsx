@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import { useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -52,8 +54,11 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
       <p className="text-muted">{parent.referenceStatus === 'current' ? '当前来源提取' : '提取来源引用已变化'}</p>
       <p className="break-words">{parent.snapshot.request.reviewNote}</p>
       <p className="text-muted break-words">审核人 {parent.snapshot.reviewer.name} {parent.snapshot.reviewer.id}</p>
-      <p className="text-muted break-all">记录人 {parent.snapshot.actor.id} {parent.snapshot.recordedAt}</p>
-      <details><summary className="cursor-pointer text-muted">字段值、单位与准确 Evidence</summary>
+      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-extraction-details-toggle">
+        <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
+      </TechnicalDetails>
+      <details><summary className="cursor-pointer text-muted">字段值、单位与准确 证据</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
       </details>
       <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked} data-testid="artifact-review-quality-inspect"
@@ -63,8 +68,8 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
     </section>}
     {evidence.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{evidence.error}</p>}
     <button type="button" className={`${button} self-start`} disabled={pending || draft.locked || evidence.status === 'loading'}
-      onClick={() => {if (!draft.isLocked()) evidence.reload();}}>重读已有 Evidence</button>
-    {!canEdit ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-extraction-form" onSubmit={event => {
+      onClick={() => {if (!draft.isLocked()) evidence.reload();}}>重读已有 证据</button>
+    {(!canEdit) && !draft.dirty ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-extraction-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || pending || !canEdit || draft.isLocked() || !complete || phase.freezeHash === null || study.kind === '' || study.kind === 'number' || evidence.status !== 'ready') return;
       const studyValue: ResearchReviewExtractionSave['studyDesign']['value'] = study.kind === 'text' ?
@@ -85,23 +90,23 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
         busy.current = false; onPending(false); if (result.ok) {draft.saved(); onSaved();}
       });
     }}>
-      <fieldset disabled={pending || draft.locked || evidence.status !== 'ready'} className="flex flex-col gap-3">
+      <fieldset disabled={!canEdit || pending || draft.locked || evidence.status !== 'ready'} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-muted">提取审核人
-          <select required aria-label="提取审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
-            onChange={event => {setReviewerId(event.target.value); save.reset();}}>
+          <ChoiceField required aria-label="提取审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+            onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
               .map(reviewer => [reviewer.id, reviewer])).values()].map(reviewer => <option key={reviewer.id} value={reviewer.id}>{reviewer.name} {reviewer.id}</option>)}
-          </select>
+          </ChoiceField>
         </label>
-        <ReviewExtractionField client={client} projectId={projectId} binding={binding} label="研究设计" unit={null} allowNumber={false}
+        <ReviewExtractionField writable={canEdit} client={client} projectId={projectId} binding={binding} label="研究设计" unit={null} allowNumber={false}
           value={study} evidence={evidence.data ?? []} onChange={value => {setStudy(value); save.reset();}} />
         {protocol.version.body.extractionFields.map(field => <section key={field.id}>
           {field.required ? <p className="text-muted">必填字段 {field.label}</p> : <label className="flex items-center gap-2">
             <input type="checkbox" checked={fields[field.id]!.enabled} onChange={event => {
               setFields({...fields, [field.id]: {...fields[field.id]!, enabled: event.target.checked}}); save.reset();
             }} />记录可选字段 {field.label}</label>}
-          {!fields[field.id]!.enabled ? null : <ReviewExtractionField client={client} projectId={projectId} binding={binding} label={field.label}
+          {!fields[field.id]!.enabled ? null : <ReviewExtractionField writable={canEdit} client={client} projectId={projectId} binding={binding} label={field.label}
             unit={field.unit} allowNumber value={fields[field.id]!.draft} evidence={evidence.data ?? []} onChange={value => {
               setFields({...fields, [field.id]: {...fields[field.id]!, draft: value}}); save.reset();
             }} />}
@@ -114,8 +119,8 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
           <textarea required aria-label="提取修订原因" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
-          data-testid="artifact-review-extraction-save">保存人工证据提取</button>
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+          data-testid="artifact-review-extraction-save">保存人工证据提取</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-extraction-discard" onDiscard={() => {
         const next = {reviewerId: parent?.snapshot.request.reviewerId ?? '', reviewNote: parent?.snapshot.request.reviewNote ?? '',

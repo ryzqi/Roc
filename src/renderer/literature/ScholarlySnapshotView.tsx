@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {ScholarlyProvider, ScholarlyRelation, ScholarlySnapshotSummary} from '../../shared/schemas/research-scholarly-relations';
 import {useAsyncResource} from '../app/use-async-resource';
@@ -53,10 +54,10 @@ export default function ScholarlySnapshotView({client, snapshot, currentRevision
       </div>}
     </details>)}
     <div className="flex flex-wrap items-center gap-2">
-      <label>关系来源 <select value={source} disabled={busy} className="rounded-control border-[0.5px] border-line bg-surface px-2 py-1"
-        onChange={event => {setSource(event.target.value as ScholarlyProvider); setOffset(0);}}>
+      <label>关系来源 <ChoiceField value={source} disabled={busy} className="rounded-control border-[0.5px] border-line bg-surface px-2 py-1"
+        onChange={choiceValue => {setSource(choiceValue as ScholarlyProvider); setOffset(0);}}>
         {snapshot.request.sources.map(value => <option key={value} value={value}>{providerNames[value]}</option>)}
-      </select></label>
+      </ChoiceField></label>
       <span className="text-muted tabular-nums">{relations.data === null ? '' : `${relations.data.total} 条，当前 ${offset + (relations.data.relations.length > 0 ? 1 : 0)}–${offset + relations.data.relations.length}`}</span>
     </div>
     {relations.status === 'loading' ? <p role="status">读取关系中</p> : null}

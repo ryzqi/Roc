@@ -4,6 +4,7 @@ import {ArrowLeft, BookOpen, Plus, RefreshCw, Search} from 'lucide-react';
 import {SegmentedControl} from '../shared/SegmentedControl';
 import {SelectMenu} from '../shared/SelectMenu';
 import {ToolPopover} from '../shared/ToolPopover';
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {EmptyState} from '../shell/EmptyState';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
 import './knowledge-workspace.css';
@@ -260,9 +261,9 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
       <button className={button} disabled={locked} aria-expanded={historyOpen} onClick={() => setHistoryOpen(value => !value)}>修订历史</button>
         </div>
       </details>
-      <details className="knowledge-maintenance" data-testid="wiki-page-diagnostics"><summary>页面诊断</summary>
+      <ToolPopover label="查看诊断信息" triggerTestId="wiki-page-diagnostics-toggle" testId="wiki-page-diagnostics">
         <p className="break-all py-2 text-xs tabular-nums text-subtle">草稿修订 r{data.page.revision}</p>
-      </details>
+      </ToolPopover>
       {writable && onAskAssistant && <button className={button} disabled={locked} onClick={() => onAskAssistant(
         `请用 research_wiki_read 读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
     </div>
@@ -316,11 +317,12 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
           client={client} projectId={projectId} source={source}/>)}
         {section.evidenceIds.map(id => {const source = data.sources.find(item => item.evidenceId === id); return <details key={id}>
           <summary className="cursor-pointer break-words text-xs">
-            <span className="inline-flex flex-wrap gap-x-2"><span>原始证据：{source?.title ?? id}</span>
+            <span className="inline-flex flex-wrap gap-x-2"><span>原始证据：{source?.title ?? '来源不可读取'}</span>
               <span className="text-subtle">{source?.status === 'recorded' ? '已记录来源' : '失效或缺失'}</span>
             </span>
           </summary>
-          <p className="flex flex-wrap gap-x-2 break-all text-xs text-subtle"><span>{id}</span><span>{source?.locator}</span></p>
+          <p className="break-words text-xs text-subtle">{source?.locator}</p>
+          <TechnicalDetails label="来源校验信息"><p className="break-all">证据标识 {id}</p></TechnicalDetails>
           <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line pl-3 text-xs">{source?.excerpt ?? '此证据已不可读取，请核对来源。'}</blockquote>
         </details>;})}
         <div className="flex flex-wrap gap-2">{section.links.map(id => <button key={id} className={button} disabled={pending}

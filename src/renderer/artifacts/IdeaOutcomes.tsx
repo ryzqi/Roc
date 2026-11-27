@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {ResearchIdeaCanvas} from '../../shared/types';
 import type {ResearchIdeaPlanInspection, ResearchIdeaPlanGet} from '../../shared/schemas/research-idea-plans';
@@ -30,7 +32,7 @@ export function IdeaOutcomes(props: Props): React.JSX.Element {
     {heads.length === 0 ? <p className="text-muted">尚无保存的人工结果评估。</p> : <ul className="flex flex-col gap-2">
       {heads.map(head => <li key={head.outcomeId} className="break-words">
         {outcomeVerdicts[head.verdict]} 评估版本 {head.version} {head.recordedAt}
-        <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">评估 SHA-256 {head.outcomeHash}</p>
+        <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">评估 SHA-256 {head.outcomeHash}</p></TechnicalDetails>
       </li>)}
     </ul>}
     <button type="button" className={button} disabled={selectionLocked || history.status === 'loading'}
@@ -131,22 +133,22 @@ function FrozenOutcome({client, canvas, heads, plan, writable, locked, selection
       <p key={index} role="alert" className="break-words text-[var(--st-warn)]">{error}</p>)}
     {runs.status !== 'ready' || runs.data === null ? null : <label className="flex min-w-0 flex-col gap-1 text-muted">
       实际实验运行（最近 200 次）
-      <select aria-label="实际实验运行" className={`${formInputClass} border-[0.5px]`} value={runId} disabled={selectionLocked}
-        onChange={event => {setRunId(event.target.value); setResultOffset(0); setResultSelection(null);}}>
+      <ChoiceField aria-label="实际实验运行" className={`${formInputClass} border-[0.5px]`} value={runId} disabled={selectionLocked}
+        onChange={choiceValue => {setRunId(choiceValue); setResultOffset(0); setResultSelection(null);}}>
         <option value="">请选择实际运行</option>
         {runs.data.map(run => <option key={run.id} value={run.id} disabled={run.status !== 'completed'}>
-          {run.request.label} {run.id} {run.status}
+          {run.request.label}，{run.createdAt}，{{preparing: '准备中', running: '运行中', completed: '已完成', failed: '失败', cancelled: '已取消', interrupted: '已中断'}[run.status]}
         </option>)}
-      </select>
+      </ChoiceField>
     </label>}
     {results.status !== 'ready' || results.data === null ? null : <>
       <p className="text-muted">人工审核结果共 {results.data.total} 份</p>
-      <ul className="flex min-w-0 flex-col gap-2">{results.data.items.map(receipt => <li key={receipt.snapshot.id}>
+      <ul className="flex min-w-0 flex-col gap-2">{results.data.items.map((receipt, index) => <li key={receipt.snapshot.id}>
         <button type="button" className={`${button} max-w-full break-all text-left`} disabled={selectionLocked}
-          data-testid="artifact-idea-outcome-result" onClick={() => {
+          data-testid="artifact-idea-outcome-result" data-result-id={receipt.snapshot.id} onClick={() => {
             if (resultSelection?.resultId === receipt.snapshot.id) result.reload();
             else setResultSelection({projectId: canvas.projectId, resultId: receipt.snapshot.id, expectedHash: receipt.snapshotHash});
-          }}>结果 {receipt.snapshot.id} {receipt.snapshot.recordedAt}</button>
+          }}>结果 {resultOffset + index + 1}，{receipt.snapshot.recordedAt}</button>
       </li>)}</ul>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={selectionLocked || resultOffset === 0}

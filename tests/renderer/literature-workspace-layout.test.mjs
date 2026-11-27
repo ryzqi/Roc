@@ -182,7 +182,7 @@ test('literature keeps full reading width, with reachable navigation at narrow a
     await expect(page.getByTestId('literature-toggle-navigation')).toHaveAttribute('aria-expanded','false');
     const bounds=await page.getByTestId('paper-reader').boundingBox();
     assert.ok(bounds.width>=width-2,`reader ${bounds.width}, canvas ${width}`);
-    await expect(page.getByLabel('选择当前文献')).toBeVisible();
+    await expect(page.getByRole('button', {name:'选择当前文献',exact:true})).toBeVisible();
     await page.getByTestId('literature-toggle-navigation').click();
     await expect(page.getByRole('complementary',{name:'文献列表'})).toBeVisible();
     if(width<1024) await expect(page.getByTestId('paper-reader')).toBeHidden();
@@ -202,8 +202,8 @@ test('literature keeps full reading width, with reachable navigation at narrow a
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('reader-title')).toHaveText('Second paper for navigation');
     await expect(page.getByTestId('literature-toggle-navigation')).toHaveAttribute('aria-expanded','false');
-    await expect(page.getByLabel('选择当前文献')).toBeFocused();
-    await chooseOption(page.getByLabel('选择当前文献'),'paper');
+    await expect(page.getByRole('button', {name:'选择当前文献',exact:true})).toBeFocused();
+    await chooseOption(page.getByRole('button', {name:'选择当前文献',exact:true}),'paper');
     await expect(page.getByTestId('reader-title')).toContainText('Understanding');
   }
 });
@@ -220,7 +220,7 @@ test('other tasks occupy full canvas without unrelated paper selection, in both 
         else await page.getByTestId('literature-subview-'+tab).click();
         await expect(page.getByTestId('literature-panel-'+tab)).toBeVisible();
         if(tab!=='reader') {
-          await expect(page.getByLabel('选择当前文献')).toBeHidden();
+          await expect(page.getByRole('button', {name:'选择当前文献',exact:true})).toBeHidden();
           await expect(page.getByRole('complementary',{name:'文献列表'})).toBeHidden();
         }
         const layout=await page.getByTestId('literature-hub').evaluate(element=>({width:element.clientWidth,scroll:element.scrollWidth}));
@@ -291,7 +291,8 @@ test('sidebar and canvas share one visible literature list without losing local 
     await expect(importer).toHaveCount(1);
     await expect(localList.getByTestId('literature-import-open')).toBeVisible();
     await localList.getByTestId('literature-filter-toggle').click();
-    await chooseOption(page.getByTestId('literature-filter-popover').getByLabel('已加载结果排序'),'title');
+    await page.getByTestId('literature-filter-popover').getByRole('radiogroup', {name:'已加载结果排序',exact:true})
+      .getByRole('radio', {name:'文献题名',exact:true}).click();
     await page.keyboard.press('Escape');
     await page.evaluate(()=>window.setContextDrawerOpen(true));
     await expect(page.getByTestId('fixture-context-library')).toBeVisible();
@@ -306,7 +307,8 @@ test('sidebar and canvas share one visible literature list without losing local 
     await expect(localList).toBeVisible();
     await expect(importer).toHaveCount(1);
     await localList.getByTestId('literature-filter-toggle').click();
-    await expect(page.getByTestId('literature-filter-popover').getByLabel('已加载结果排序')).toHaveValue('title');
+    await expect(page.getByTestId('literature-filter-popover').getByRole('radiogroup', {name:'已加载结果排序',exact:true})
+      .getByRole('radio', {name:'文献题名',exact:true})).toBeChecked();
     await page.keyboard.press('Escape');
     await localList.getByTestId('literature-row-second').focus();
     await localList.getByTestId('literature-read-second').click();

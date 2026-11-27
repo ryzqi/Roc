@@ -1,3 +1,5 @@
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {useWorkspaceScope} from '../app/workspace-scope';
@@ -85,15 +87,15 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
   };
   return <div className="flex min-w-0 flex-col gap-4" aria-busy={pending}>
     <label className="flex min-w-0 flex-col gap-1 text-muted">正文工件
-      <select className={formInputClass} value={artifactId ?? ''} disabled={pending || manuscripts.data === null}
-        onChange={event => {const id = event.target.value; guard.request(() => {reset(); setSelection(id);}, '切换稿件将放弃当前选择。');}}>
+      <ChoiceField className={formInputClass} value={artifactId ?? ''} disabled={pending || manuscripts.data === null}
+        onChange={choiceValue => {const id = choiceValue; guard.request(() => {reset(); setSelection(id);}, '切换稿件将放弃当前选择。');}}>
         {artifactId === null ? <option value="">{manuscripts.error !== null ? '读取失败' :
           manuscripts.data === null ? '正在读取正文工件…' : '尚无正文工件'}</option> : null}
         {manuscripts.data?.map(artifact => <option key={artifact.id} value={artifact.id}>
           {artifact.title}{artifact.status === 'approved' ? '（已批准）' : '（草稿）'}
         </option>)}
         {artifactId !== null && !manuscripts.data?.some(item => item.id === artifactId) ? <option value={artifactId}>已同步的新稿件</option> : null}
-      </select>
+      </ChoiceField>
     </label>
     {manuscripts.error === null ? null : <button type="button" className={`${button} self-start`} onClick={manuscripts.reload}>重新读取正文工件</button>}
     {artifactId === null ? null : <div className="flex flex-wrap items-center gap-2">
@@ -112,8 +114,8 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
           </label>
         ))}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} onClick={() => void bind('checkout')}>生成工作稿</button>
-          <button type="button" className={button} onClick={() => void bind('existing')}>绑定已有文件</button>
+          {writable ? <button type="button" className={button} onClick={() => void bind('checkout')}>生成工作稿</button> : null}
+          {writable ? <button type="button" className={button} onClick={() => void bind('existing')}>绑定已有文件</button> : null}
         </div>
       </fieldset> : <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
         {Object.entries(inspection.binding).map(([kind, relativePath]) => <div key={kind} className="contents">
@@ -138,9 +140,9 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
             })}/>)}
         </fieldset>
         {needsEvidence ? <p className="text-muted">为选中的正文修改添加证据。</p> : null}
-        <button type="button" className={`${formPrimaryButtonClass} self-start`}
+        {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`}
           disabled={!writable || pending || !inspection.canApply || selected.length === 0 || needsEvidence}
-          data-testid="writing-sync-apply" onClick={() => void accept()}>采纳 {selected.length} 项修改</button>
+          data-testid="writing-sync-apply" onClick={() => void accept()}>采纳 {selected.length} 项修改</button> : null}
       </div>}
       {saved ? <div className="flex flex-wrap items-center gap-2">
         <p role="status">已保存稿件修订</p>
@@ -157,7 +159,9 @@ function ChangeRow({change, chosen, evidence, canChoose, onChoose}: {
   change: Change; chosen: string[] | undefined; evidence: ResearchEvidence[];
   canChoose: boolean; onChoose: (ids: string[] | undefined) => void;
 }): React.JSX.Element {
+  const undo = useDraftUndo(chosen, onChoose, !canChoose);
   return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-3">
+    {undo.notice}
     <label className="flex items-start gap-2 font-medium">
       <input type="checkbox" className="mt-1 shrink-0" checked={chosen !== undefined} disabled={!canChoose}
         onChange={event => onChoose(event.target.checked ? [...change.evidenceIds] : undefined)}/>
@@ -175,16 +179,16 @@ function ChangeRow({change, chosen, evidence, canChoose, onChoose}: {
           <details className="min-w-0"><summary className="cursor-pointer break-words">{source?.title ?? id}</summary>
             <p className="text-muted">{source?.locator}</p><p className="whitespace-pre-wrap break-words">{source?.excerpt}</p>
           </details>
-          <button type="button" className={button} onClick={() => onChoose(chosen.filter(value => value !== id))}>移除证据</button>
+          {canChoose ? <button type="button" className={button} onClick={() => undo.remove(chosen.filter(value => value !== id), "已移除证据")}>移除证据</button> : null}
         </div>;
       })}
       <label className="flex min-w-0 flex-col gap-1 text-muted">添加项目证据
-        <select className={formInputClass} value="" disabled={chosen.length >= 100} onChange={event => {
-          if (event.target.value) onChoose([...chosen, event.target.value]);
+        <ChoiceField className={formInputClass} value="" disabled={chosen.length >= 100} onChange={choiceValue => {
+          if (choiceValue) onChoose([...chosen, choiceValue]);
         }}>
           <option value="">选择证据</option>
           {evidence.filter(item => !chosen.includes(item.id)).map(item => <option key={item.id} value={item.id}>{item.title}，{item.locator}</option>)}
-        </select>
+        </ChoiceField>
       </label>
     </>}
   </section>;

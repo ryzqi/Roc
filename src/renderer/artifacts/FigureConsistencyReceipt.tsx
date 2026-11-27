@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {ResearchFigureConsistencyReceipt} from '../../shared/schemas/research-figure-consistency';
 
 export function FigureConsistencyReceipt({receipt}: {receipt: ResearchFigureConsistencyReceipt}): React.JSX.Element {
@@ -5,7 +6,8 @@ export function FigureConsistencyReceipt({receipt}: {receipt: ResearchFigureCons
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-figure-consistency-receipt">
     <h3 className="font-medium">图稿数据审核，第 {snapshot.version} 版</h3>
     <p className="whitespace-pre-wrap break-words">{snapshot.request.rationale}</p>
-    <p className="break-all text-muted">{snapshot.actor.id}，{snapshot.recordedAt}，SHA-256 {snapshotHash}</p>
+    <p className="break-all text-muted">人工审核，{snapshot.recordedAt}</p>
+    <TechnicalDetails label="来源校验信息"><p className="break-all">审核人标识 {snapshot.actor.id}</p><p className="break-all text-muted">SHA-256 {snapshotHash}</p></TechnicalDetails>
     {snapshot.material.mappings.map((mapping, index) => {
       const binding = snapshot.request.bindings[index], value = mapping.calculation;
       return <div key={JSON.stringify([binding.markName, binding.channel, binding.scenePath])} className="min-w-0 break-words">

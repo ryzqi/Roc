@@ -264,11 +264,11 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
       });}}/> : null}
     </div> : null}
     {selected.size === 0 ? null : <div className="flex shrink-0 items-center justify-end gap-2 border-t-[0.5px] border-line p-3">
-      <ActionButton variant="primary" disabled={pending !== null || !writable}
+      {writable ? <ActionButton variant="primary" disabled={pending !== null || !writable}
         loading={pending === 'add' && [...selected].every(id => addingIds.has(id))} loadingLabel="添加中"
         data-testid="discovery-add-selected" onClick={() => void add([...selected])}>
         加入文献库（{selected.size} 篇）
-      </ActionButton>
+      </ActionButton> : null}
     </div>}
   </section></ReadingViewBoundary>;
 }

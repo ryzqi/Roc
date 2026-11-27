@@ -22,7 +22,7 @@ before(async () => {
     import {MEMORY_SLOTS} from './src/renderer/management/memory-model';
     import {BEFORE_NAVIGATE, requestNavigation} from './src/renderer/app/navigation-guard';
     const ok = data => ({ok: true, data});
-    const meta = slot => ({scope: slot.scope, kind: slot.kind, exists: true, effective: true,
+    const meta = slot => ({scope: slot.scope, kind: slot.kind, exists: true, effective: window.memoryWritable,
       charCount: 5, charLimit: 20000, absolutePath: slot.virtualPath, updatedAt: null});
     const client = {api: {
       research: {listDocumentImportBatches: async () => ok([])},
@@ -73,6 +73,7 @@ before(async () => {
     let instance = 0;
     window.mount = (mode, memoryContent = 'Saved') => {
       window.memoryContent = memoryContent;
+      window.memoryWritable = true;
       window.imports = []; window.picks = 0; window.searches = []; window.writes = []; window.sessionQueries = [];
       window.throwImport = false; window.throwPick = false; window.throwSearch = false; window.navigations = 0;
       window.throwSessionQuery = false;
@@ -233,6 +234,24 @@ test('memory editor saves respect IME confirmation and preserve refused writes f
   await page.getByTestId('mgmt-memory-save').click();
   await page.evaluate(() => window.finishWrite({ok: true, data: {ok: true, meta: {}}}));
   await expect(page.getByTestId('mgmt-memory-reading')).toContainText('新的研究记忆');
+});
+
+test('readonly memory preserves the current draft and blocks shortcut writes', async () => {
+  await page.evaluate(() => window.mount('memory'));
+  await page.getByTestId('mgmt-memory-edit').click();
+  const textarea = page.getByTestId('mgmt-memory-textarea');
+  await textarea.fill('Retained readonly memory draft');
+  await page.evaluate(() => {window.memoryWritable = false; window.memoryStore.reload();});
+  await expect(page.getByTestId('mgmt-memory-save')).toHaveCount(0);
+  await expect(page.getByTestId('mgmt-memory-edit')).toHaveCount(0);
+  await expect(textarea).toHaveAttribute('readonly', '');
+  await expect(textarea).toHaveValue('Retained readonly memory draft');
+  await textarea.press('Meta+Enter');
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await expect(page.getByTestId('mgmt-memory-discard')).toBeEnabled();
+  await page.evaluate(() => {window.memoryWritable = true; window.memoryStore.reload();});
+  await expect(page.getByTestId('mgmt-memory-save')).toBeEnabled();
+  await expect(textarea).toHaveValue('Retained readonly memory draft');
 });
 
 test('shared memory surfaces issue one write while a save is in flight', async () => {

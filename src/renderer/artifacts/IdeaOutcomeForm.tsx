@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchIdeaPlanInspection} from '../../shared/schemas/research-idea-plans';
 import type {ResearchIdeaOutcomeHead, ResearchIdeaOutcomeSave} from '../../shared/schemas/research-idea-outcomes';
@@ -83,12 +84,12 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
         <p className="break-words">{planned.definition}，{planned.unit}，{{higher: '越高越好', lower: '越低越好', neutral: '无优劣方向'}[planned.direction]}</p>
         <p className="break-words">预期结果：{planned.expectedOutcome}</p>
         <label className="flex min-w-0 flex-col gap-1 text-muted">{planned.label} 实测指标
-          <select aria-label={`${planned.label} 实测指标`} required className={input} value={choices[index].metricId}
-            onChange={event => {setChoices(choices.map((item, at) => at === index ? {...item, metricId: event.target.value} : item)); change();}}>
+          <ChoiceField aria-label={`${planned.label} 实测指标`} required className={input} value={choices[index].metricId}
+            onChange={choiceValue => {setChoices(choices.map((item, at) => at === index ? {...item, metricId: choiceValue} : item)); change();}}>
             <option value="">请选择实测指标或缺失</option>
             {result.snapshot.request.definitions.map(metric => <option key={metric.id} value={`metric:${metric.id}`}>{metric.label} {metric.id} {metric.unit}</option>)}
             <option value="__missing">此结果缺失该指标</option>
-          </select>
+          </ChoiceField>
         </label>
         {choices[index].metricId !== '__missing' ? null : <PlanText label={`${planned.label} 缺失原因`} value={choices[index].reason}
           onChange={reason => {setChoices(choices.map((item, at) => at === index ? {...item, reason} : item)); change();}}/>}
@@ -97,11 +98,11 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
         {differences.map(value => <li key={value}>{value}</li>)}
       </ul>}
       <label className="flex min-w-0 flex-col gap-1 text-muted">人工结果评估
-        <select aria-label="人工结果评估" required className={input} value={verdict}
-          onChange={event => {setVerdict(event.target.value as typeof verdict); change();}}>
+        <ChoiceField aria-label="人工结果评估" required className={input} value={verdict}
+          onChange={choiceValue => {setVerdict(choiceValue as typeof verdict); change();}}>
           <option value="">请选择人工判断</option>
           {Object.entries(outcomeVerdicts).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-        </select>
+        </ChoiceField>
       </label>
       <PlanText label="结果评估审核说明" value={reviewNote} onChange={value => {setReviewNote(value); change();}}/>
       {parent === null ? null : <PlanText label="结果评估修订原因" value={revisionReason} onChange={value => {setRevisionReason(value); change();}}/>}
@@ -114,8 +115,8 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
       已保存指标证据 {captured.join('、')}。评估失败时这些证据仍保留。
     </p>}
     <div className="flex flex-wrap gap-2">
-      <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px]`} disabled={!writable || locked || save.pending}
-        data-testid="artifact-idea-outcome-save">{save.pending ? '正在保存…' : '关联指标证据并保存评估'}</button>
+      {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px]`} disabled={!writable || locked || save.pending}
+        data-testid="artifact-idea-outcome-save">{save.pending ? '正在保存…' : '关联指标证据并保存评估'}</button> : null}
       <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`} disabled={locked || save.pending}
         data-testid="artifact-idea-outcome-discard" onClick={() => {
           setChoices(plan.version.request.body.metrics.map(() => ({metricId: '', reason: ''})));

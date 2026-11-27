@@ -1,3 +1,5 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {choiceByLabel, chooseOption, choiceValue, choiceOptions} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -111,7 +113,7 @@ const row = () => page.getByTestId('artifact-response-row');
 async function openReport() {
   await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-response-toggle').focus(); await page.keyboard.press('Enter');
-  await page.getByTestId('artifact-response-hash').waitFor();
+  await page.getByTestId('artifact-response-hash-trigger').waitFor();
 }
 async function openEditor() {
   await page.getByTestId('artifact-response-edit').focus(); await page.keyboard.press('Enter');
@@ -121,16 +123,16 @@ async function newComment(f, {status = 'addressed', location = true, evidence = 
   await page.getByTestId('artifact-response-new').click();
   await row().getByRole('textbox', {name: '审稿人', exact: true}).fill('Reviewer 1');
   await row().getByRole('textbox', {name: '原始审稿意见', exact: true}).fill('Report the signed difference and exact revised location.');
-  await row().getByRole('combobox', {name: '人工处理状态', exact: true}).selectOption(status);
+  await chooseOption(choiceByLabel(row(), '人工处理状态', {exact: true}), status);
   if (status !== 'open') await row().getByRole('textbox', {name: '审稿回复或未采纳理由', exact: true}).fill('The current Results paragraph reports -4 ms.');
   if (location) {
-    await row().getByRole('combobox', {name: '选择修改稿段落', exact: true}).selectOption(f.claim.id);
+    await chooseOption(choiceByLabel(row(), '选择修改稿段落', {exact: true}), f.claim.id);
     await page.getByTestId('artifact-response-whole-paragraph').click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="artifact-response-location-add"]').disabled);
     await page.getByTestId('artifact-response-location-add').focus(); await page.keyboard.press('Enter');
     await page.getByTestId('artifact-response-locations').getByText(f.claim.content, {exact: true}).waitFor();
   }
-  if (evidence) await row().getByRole('checkbox', {name: `关联证据 ${f.evidence.id}`, exact: true}).check();
+  if (evidence) await row().getByRole('checkbox', {name: `关联证据 ${f.evidence.title}，${f.evidence.locator}`, exact: true}).check();
   await editor().getByRole('textbox', {name: '矩阵修订理由', exact: true}).fill('Human comparison with current revised text.');
 }
 async function declare(f, number, {status = 'open'} = {}) {
@@ -176,7 +178,7 @@ test('lazy keyboard entry saves exact human matrix and locks the drawer across d
   assert.match(await editor().getByRole('alert').innerText(), /回执连接中断/u);
   f.holds.delete('saveResponseMatrix');
   await page.getByTestId('artifact-response-save').click();
-  await editor().waitFor({state: 'hidden'}); await page.getByTestId('artifact-response-hash').waitFor();
+  await editor().waitFor({state: 'hidden'}); await page.getByTestId('artifact-response-hash-trigger').waitFor();
   const writes = calls.filter(call => call.method === 'saveResponseMatrix');
   assert.equal(writes.length, 2); assert.deepEqual(writes[0].input, writes[1].input);
   assert.equal(f.changes(), before); assert.equal(f.history().total, 1);
@@ -197,14 +199,14 @@ test('open comments stay unhandled, addressed requires location, and declined ke
   assert.deepEqual(f.inspect().report.openCommentIds, [f.history().items[0].snapshot.request.rows[0].commentId]);
   assert.deepEqual(f.inspect().report.addressedCommentIds, []);
   await openEditor();
-  await row().getByRole('combobox', {name: '人工处理状态', exact: true}).selectOption('addressed');
+  await chooseOption(choiceByLabel(row(), '人工处理状态', {exact: true}), 'addressed');
   await row().getByRole('textbox', {name: '审稿回复或未采纳理由', exact: true}).fill('Reply without exact location');
   await editor().getByRole('textbox', {name: '矩阵修订理由', exact: true}).fill('Review of treatment.');
   const before = calls.filter(call => call.method === 'saveResponseMatrix').length;
   await page.getByTestId('artifact-response-save').click(); await editor().getByRole('alert').waitFor();
   assert.match(await editor().getByRole('alert').innerText(), /修改位置/u);
   assert.equal(calls.filter(call => call.method === 'saveResponseMatrix').length, before);
-  await row().getByRole('combobox', {name: '人工处理状态', exact: true}).selectOption('declined');
+  await chooseOption(choiceByLabel(row(), '人工处理状态', {exact: true}), 'declined');
   await row().getByRole('textbox', {name: '审稿回复或未采纳理由', exact: true}).fill('Negative measurements remain in the declared study.');
   await page.getByTestId('artifact-response-save').click(); await editor().waitFor({state: 'hidden'});
   await page.getByTestId('artifact-response-comments').getByText(/未采纳/u).waitFor();
@@ -233,7 +235,7 @@ test('current source failure hides old successful report while paged complete st
   f.repository.evidence.invalidateChunksOf(f.evidence.documentId);
   await page.getByTestId('artifact-response-refresh').click(); await report().getByRole('alert').waitFor();
   assert.match(await report().getByRole('alert').innerText(), /正文主张或来源已变化|证据来源已更新/u);
-  assert.equal(await page.getByTestId('artifact-response-hash').count(), 0);
+  assert.equal(await page.getByTestId('artifact-response-hash-trigger').count(), 0);
   await page.getByTestId('artifact-response-history-open').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="artifact-response-history"] [data-testid="artifact-response-receipt"]').length === 10);
   assert.match(await history.innerText(), /历史来源未按当前版本复核/u);
@@ -273,13 +275,13 @@ test('late saved report and history replies cannot populate or refresh a differe
   first.holds.delete('saveResponseMatrix'); write.release();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(calls.filter(call => call.method === 'inspectArtifact').length, reads);
-  assert.equal(await page.getByTestId('artifact-response-hash').innerText(), second.inspect().reportHash);
+  assert.equal(await readTechnicalText(page.getByTestId('artifact-response-hash-trigger'), 'artifact-response-hash'), second.inspect().reportHash);
   const late = second.hold('inspectResponseMatrix');
   await page.getByTestId('artifact-response-refresh').click(); await late.ready.promise;
-  await page.getByTestId('artifact-response-hash').waitFor({state: 'hidden'});
+  await page.getByTestId('artifact-response-hash-trigger').waitFor({state: 'hidden'});
   const third = await scene(); await openReport();
   second.holds.delete('inspectResponseMatrix'); late.release();
-  assert.equal(await page.getByTestId('artifact-response-hash').innerText(), third.inspect().reportHash);
+  assert.equal(await readTechnicalText(page.getByTestId('artifact-response-hash-trigger'), 'artifact-response-hash'), third.inspect().reportHash);
   const history = third.hold('getResponseMatrixHistory');
   await page.getByTestId('artifact-response-history-open').click(); await history.ready.promise;
   await scene(); await openReport();
@@ -298,9 +300,10 @@ test('readonly approved archived and inactive-stage matrices send no save reques
       if (state === 'inactive') f.db.prepare("UPDATE research_projects SET current_stage='export' WHERE id=?").run(f.project.id);
       await page.evaluate(request => mount(request), f.request);
     }
-    await openReport(); await openEditor();
-    assert.equal(await page.getByTestId('artifact-response-new').isDisabled(), true, state);
-    assert.equal(await page.getByTestId('artifact-response-save').isDisabled(), true, state);
+    await openReport();
+    assert.equal(await page.getByTestId('artifact-response-edit').count(), 0, state);
+    assert.equal(await page.getByTestId('artifact-response-new').count(), 0, state);
+    assert.equal(await page.getByTestId('artifact-response-save').count(), 0, state);
     assert.equal(calls.some(call => call.method === 'saveResponseMatrix'), false, state);
   }
 });
@@ -308,7 +311,7 @@ test('readonly approved archived and inactive-stage matrices send no save reques
 test('current draft preserves whitespace UTF-16 selection and can discard an unrecorded new opinion', async () => {
   const f = await scene(); await openReport(); await openEditor();
   await newComment(f, {location: false, evidence: false});
-  await row().getByRole('combobox', {name: '选择修改稿段落', exact: true}).selectOption(f.claim.id);
+  await chooseOption(choiceByLabel(row(), '选择修改稿段落', {exact: true}), f.claim.id);
   const start = f.claim.content.indexOf(' 𝛥'), end = start + ' 𝛥 '.length;
   await row().getByRole('spinbutton', {name: '起始字符', exact: true}).fill(String(start));
   await row().getByRole('spinbutton', {name: '结束字符', exact: true}).fill(String(end));
@@ -319,8 +322,16 @@ test('current draft preserves whitespace UTF-16 selection and can discard an unr
   assert.equal(f.history().items[0].snapshot.request.rows[0].locations[0].end - start, 4);
   await openEditor(); await page.getByTestId('artifact-response-new').click();
   await row().getByRole('textbox', {name: '原始审稿意见', exact: true}).fill('Unrecorded opinion');
+  const comments = choiceByLabel(editor(), '选择审稿意见', {exact: true});
+  const newCommentId = await choiceValue(comments);
   await page.getByTestId('artifact-response-remove-new').click();
-  assert.equal(await row().count(), 0);
+  assert.equal(await row().getByRole('textbox', {name: '原始审稿意见', exact: true}).inputValue(),
+    'Report the signed difference and exact revised location.');
+  await page.getByTestId('draft-undo').click();
+  await chooseOption(comments, newCommentId);
+  assert.equal(await row().getByRole('textbox', {name: '原始审稿意见', exact: true}).inputValue(), 'Unrecorded opinion');
+  await page.getByTestId('artifact-response-remove-new').click();
+  assert.equal((await choiceOptions(comments)).some(option => option.value === newCommentId), false);
   await page.getByTestId('artifact-response-discard').click();
   assert.equal(await row().getByRole('textbox', {name: '原始审稿意见', exact: true}).inputValue(),
     'Report the signed difference and exact revised location.');
@@ -329,7 +340,7 @@ test('current draft preserves whitespace UTF-16 selection and can discard an unr
 
 test('candidate positions refuse whole save and long controls fit narrow themes reduced motion and exact clip audit', async () => {
   const f = await scene({long: true}); await openReport(); await openEditor(); await newComment(f);
-  await row().getByRole('combobox', {name: '选择修改稿段落', exact: true}).selectOption(f.claim.id);
+  await chooseOption(choiceByLabel(row(), '选择修改稿段落', {exact: true}), f.claim.id);
   await page.getByTestId('artifact-response-whole-paragraph').click();
   await page.getByTestId('artifact-response-save').click(); await editor().getByRole('alert').waitFor();
   assert.match(await editor().getByRole('alert').innerText(), /先关联或清空/u);
@@ -363,7 +374,7 @@ test('candidate positions refuse whole save and long controls fit narrow themes 
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.equal(await editor().evaluate(element => {
         const bounds = element.getBoundingClientRect();
-        return [...element.querySelectorAll('select,input:not([type="checkbox"]),textarea')].every(control => {
+        return [...element.querySelectorAll('select,.ui-select-trigger,[role="radiogroup"],input:not([type="checkbox"]):not([aria-hidden="true"]),textarea')].every(control => {
           const rect = control.getBoundingClientRect();
           return rect.width > 100 && rect.left >= bounds.left && rect.right <= bounds.right;
         });
@@ -401,19 +412,19 @@ test('independent opinions remain immutable and human responses bind current ver
   const reports = f.inspect().report.scientificReviews;
   const reviewer = reports.find(report => report.output.kind === 'reviewer');
   const verifier = reports.find(report => report.output.kind === 'verifier');
-  await editor().getByRole('combobox', {name: '纳入独立审稿意见'}).selectOption(`${reviewer.artifactId}:f1`);
+  await chooseOption(choiceByLabel(editor(), '纳入独立审稿意见'), `${reviewer.artifactId}:f1`);
   assert.equal(await row().getByRole('textbox', {name: '原始审稿意见', exact: true}).getAttribute('readonly'), '');
   assert.match(await page.getByTestId('artifact-response-linked-finding').innerText(), /Retain uncertainty/);
-  await row().getByRole('combobox', {name: '人工处理状态'}).selectOption('addressed');
+  await chooseOption(choiceByLabel(row(), '人工处理状态'), 'addressed');
   await row().getByRole('textbox', {name: '审稿回复或未采纳理由'}).fill('Human checked the exact qualifying paragraph.');
-  await row().getByRole('combobox', {name: '选择修改稿段落'}).selectOption(f.claim.id);
+  await chooseOption(choiceByLabel(row(), '选择修改稿段落'), f.claim.id);
   await page.getByTestId('artifact-response-whole-paragraph').click();
   await page.waitForFunction(() => !document.querySelector('[data-testid="artifact-response-location-add"]').disabled);
   await page.getByTestId('artifact-response-location-add').click();
   await editor().getByRole('textbox', {name: '矩阵修订理由'}).fill('Review the independent opinion.');
   await page.getByTestId('artifact-response-save').click();
   assert.equal(calls.some(call => call.method === 'saveResponseMatrix'), false);
-  await row().getByRole('combobox', {name: '当前稿件核验记录'}).selectOption(verifier.artifactId);
+  await chooseOption(choiceByLabel(row(), '当前稿件核验记录'), verifier.artifactId);
   await page.getByTestId('artifact-response-save').focus(); await page.keyboard.press('Enter');
   await editor().waitFor({state: 'hidden'});
   const saved = f.history().items[0].snapshot.request.rows[0];

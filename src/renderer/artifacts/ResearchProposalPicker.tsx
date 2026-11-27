@@ -8,7 +8,7 @@ import {useArtifactEditorStatus} from './artifact-editor-guard';
 type Proposal = ResearchProposalCreate['proposal'];
 type Props = {
   client: RocClient; projectId: string; artifactId: string; artifactVersion: string;
-  kind: Proposal['kind']; targetKey?: string; disabled: boolean;
+  kind: Proposal['kind']; targetKey?: string; writable: boolean; disabled: boolean;
   matches?: (proposal: Proposal) => boolean; onPick: (proposal: Proposal) => void;
 };
 const button = `${formSecondaryButtonClass} border-[0.5px]`;
@@ -20,7 +20,7 @@ export function ResearchProposalPicker(props: Props): React.JSX.Element {
 }
 
 function ProposalPicker(props: Props): React.JSX.Element {
-  const {client, projectId, artifactId, artifactVersion, kind, disabled, matches} = props;
+  const {client, projectId, artifactId, artifactVersion, kind, writable, disabled, matches} = props;
   const [offset, setOffset] = useState<number | null>(null);
   const [selected, setSelected] = useState<ResearchProposalInspection | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null), [reason, setReason] = useState('');
@@ -79,9 +79,9 @@ function ProposalPicker(props: Props): React.JSX.Element {
           </details>
           {item.rejection === null ? null : <p className="whitespace-pre-wrap break-words text-muted">拒绝理由：{item.rejection.request.reason}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={disabled || locked || pending || stale || inactive || rejecting !== null}
+            {writable ? <button type="button" className={button} disabled={disabled || locked || pending || stale || inactive || rejecting !== null}
               data-testid="artifact-proposal-fill" onClick={() => {
-                if (current.current.disabled || isLocked() || busy.current) return;
+                if (!current.current.writable || current.current.disabled || isLocked() || busy.current) return;
                 busy.current = true; setMessage(null);
                 void get.run(item.snapshot.id).then(reply => {
                   busy.current = false;
@@ -92,24 +92,24 @@ function ProposalPicker(props: Props): React.JSX.Element {
                   setSelected(reply.data);
                   if (reply.data.status !== 'pending' || reply.data.freshness !== 'current' ||
                       reply.data.snapshot.request.expectedArtifactVersion !== artifactVersion) return;
-                  if (current.current.disabled || isLocked()) {setMessage('表单状态已变化，请先处理当前修改。'); return;}
+                  if (!current.current.writable || current.current.disabled || isLocked()) {setMessage('表单状态已变化，请先处理当前修改。'); return;}
                   current.current.onPick(reply.data.snapshot.request.proposal);
                   setMessage('已填入审核草稿');
                 });
-              }}>核对版本并填入表单</button>
-            <button type="button" className={button} disabled={disabled || locked || pending || inactive || rejecting !== null}
-              data-testid="artifact-proposal-reject-open" onClick={() => {setRejecting(item.snapshot.id); setReason('');}}>拒绝提案</button>
+              }}>核对版本并填入表单</button> : null}
+            {writable ? <button type="button" className={button} disabled={disabled || locked || pending || inactive || rejecting !== null}
+              data-testid="artifact-proposal-reject-open" onClick={() => {setRejecting(item.snapshot.id); setReason('');}}>拒绝提案</button> : null}
           </div>
           {rejecting !== item.snapshot.id ? null : <div className="flex min-w-0 flex-col gap-2">
             <label className="flex min-w-0 flex-col gap-1 text-muted">拒绝提案理由
               <textarea rows={2} maxLength={4000} className={`${formInputClass} h-auto resize-y border-[0.5px]`}
-                disabled={disabled || pending} value={reason} onChange={event => setReason(event.target.value)}/>
+                disabled={!writable || disabled || pending} value={reason} onChange={event => setReason(event.target.value)}/>
             </label>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} disabled={disabled || locked || pending || reason.trim().length === 0}
+              {writable ? <button type="button" className={button} disabled={disabled || locked || pending || reason.trim().length === 0}
                 data-testid="artifact-proposal-reject" onClick={() => {
                   const note = reason.trim();
-                  if (current.current.disabled || isLocked() || busy.current || note === '') return;
+                  if (!current.current.writable || current.current.disabled || isLocked() || busy.current || note === '') return;
                   const signature = JSON.stringify([item.snapshot.id, item.snapshotHash, note]);
                   let requestId = requests.current.get(signature);
                   if (requestId === undefined) {requestId = crypto.randomUUID(); requests.current.set(signature, requestId);}
@@ -119,7 +119,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
                     if (!mounted.current || !reply.ok) return;
                     setSelected(reply.data); setRejecting(null); setReason('');
                   });
-                }}>确认拒绝</button>
+                }}>确认拒绝</button> : null}
               <button type="button" className={button} disabled={pending} onClick={() => {setRejecting(null); setReason('');}}>取消</button>
             </div>
           </div>}

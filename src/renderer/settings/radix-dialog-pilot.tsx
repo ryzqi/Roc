@@ -1,8 +1,9 @@
+import {ActionButton} from '../shared/form-ui';
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence } from 'motion/react';
 import * as motion from 'motion/react-m';
-import { LoaderCircle, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { OverlayMotionSurface } from '../shell/OverlayMotionSurface';
 import { captureDialogOpener, focusDialogInitialElement, restoreDialogFocus } from '../shell/focus-trap';
 import type { ConfirmDialogProps } from '../shell/ConfirmDialog';
@@ -227,7 +228,7 @@ export function RadixSettingsConfirmDialog({
           >
             {cancelLabel}
           </button>
-          <button
+          <ActionButton variant="unstyled" loading={pending}
             type="button"
             onClick={onConfirm}
             disabled={confirmDisabled || pending}
@@ -239,9 +240,8 @@ export function RadixSettingsConfirmDialog({
                 : `${actionClass} border-transparent bg-[var(--fill-strong)] text-[var(--fill-strong-text)] enabled:hover:bg-[var(--fill-strong-hover)]`
             }
           >
-            {pending ? <LoaderCircle size={12} aria-hidden="true" className="motion-safe:animate-spin" /> : null}
             {confirmLabel}
-          </button>
+          </ActionButton>
         </>
       }
     >

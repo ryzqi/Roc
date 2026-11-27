@@ -7,6 +7,7 @@ import {_electron as electron} from '@playwright/test';
 import Database from 'better-sqlite3';
 import {applicationIdentity} from './database/verify-research-migration-startup.mjs';
 import {fingerprintTable} from './database/research-migration-lib.mjs';
+import {chooseOption} from '../tests/renderer/fixtures/choose-option.mjs';
 
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 const root = resolve(process.argv[2]), output = resolve(process.argv[3]);
@@ -64,7 +65,7 @@ try {
   },receipt.projectId);
   await page.getByTestId('literature-hub').waitFor();
   if(await page.getByTestId('sidebar-drawer').isVisible()) await page.getByTestId('sidebar-drawer-close').click();
-  const picker=page.getByRole('combobox',{name:'选择当前文献',exact:true});await picker.waitFor();
+  const picker=page.getByRole('button',{name:'选择当前文献',exact:true});await picker.waitFor();
   for(const item of seed.observations) {
     const document=await call('getDocument',{documentId:item.documentId});
     assert.equal(document.sourceHash,item.sourceHash);assert.equal(document.currentParseId,item.parseId);
@@ -93,7 +94,8 @@ try {
     const rolledBack=await call('searchScientificKnowledge',search);
     assert.deepEqual(rolledBack.snapshot.generations.map(g=>g.generationId),[item.a]);assert.ok(rolledBack.hits.length);
     assert.equal((await call('activateScientificGeneration',{...scope,generationId:item.b,expectedActiveId:item.a})).activeGeneration,item.b);
-    await picker.selectOption(document.libraryItemId);
+    await chooseOption(picker,document.libraryItemId);
+    assert.equal(await picker.getAttribute('data-value'),document.libraryItemId);
     await page.getByTestId('paper-reader').waitFor();
     if(await page.getByTestId('reader-compare-pdf').getAttribute('aria-pressed')!=='true') await page.getByTestId('reader-compare-pdf').click();
     await page.waitForFunction(()=>{
@@ -106,7 +108,7 @@ try {
       legacy,scientific,rolledBack,revisionHash:createHash('sha256').update(JSON.stringify(revision)).digest('hex'),raster,
       screenshot:{path:screenshot,sha256:hash(screenshot)}});
     event('paper',{paperId:item.paperId,count:rows.length});console.log(JSON.stringify({papers:rows.length,paperId:item.paperId}));
-    await picker.selectOption('');await page.getByTestId('reader-pdf').waitFor({state:'detached'});
+    await chooseOption(picker,'');await page.getByTestId('reader-pdf').waitFor({state:'detached'});
   }
   const multiple=await call('searchScientificKnowledge',{projectId:receipt.projectId,query:'method results',documentIds:[],limit:20,candidateLimit:100,rerank:'none'});
   assert.equal(multiple.snapshot.generations.length,45);assert.ok(multiple.hits.length);

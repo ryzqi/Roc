@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchCitationCoverageBody} from '../../shared/schemas/research-citation-coverage';
 import {researchCitationReviewSaveSchema, type ResearchCitationReviewSave} from '../../shared/schemas/research-citation-reviews';
@@ -38,7 +40,7 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
   return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2"
     aria-label="人工引用直接性审核" data-testid="artifact-citation-review-editor">
     <h3 className="font-medium">人工引用直接性审核</h3>
-    <ResearchProposalPicker client={client} projectId={report.projectId} artifactId={report.artifactId}
+    <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
       artifactVersion={report.artifactVersion} kind="citation_review" targetKey={`${claimId}:${evidenceId}`}
       disabled={!writable || locked}
       matches={proposal => proposal.kind === 'citation_review' && proposal.payload.claimId === claimId && proposal.payload.evidenceId === evidenceId}
@@ -46,7 +48,7 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
         setDirectness(proposal.payload.directness); setRationale(proposal.payload.rationale); change();}}/>
     <p className="whitespace-pre-wrap break-words">{paragraph.claim.content}</p>
     <p className="whitespace-pre-wrap break-words text-muted">来源原文：{source.source.evidence.excerpt}</p>
-    <p className="break-all text-muted">证据 {evidenceId}</p>
+    <TechnicalDetails label="来源校验信息"><p className="break-all">证据 {evidenceId}</p></TechnicalDetails>
     {citation.directnessReview === null ? <p className="text-muted">尚无保存的直接性审核。</p> : <>
       <p className={citation.directnessReview.current ? 'text-muted' : 'text-[var(--st-warn)]'}>
         {citation.directnessReview.current ? '当前主张与来源版本的人工判断' : '保存判断已过期，请核对当前主张与来源。'}
@@ -73,24 +75,25 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
     }}>
       <fieldset disabled={!writable || save.pending} className="flex min-w-0 flex-col gap-3">
         <label className="flex min-w-0 flex-col gap-1 text-muted">引用直接性
-          <select required aria-label="引用直接性" className={`${formInputClass} border-[0.5px]`} value={directness}
-            onChange={event => {setDirectness(event.target.value as typeof directness); change();}}>
+          <ChoiceField required aria-label="引用直接性" className={`${formInputClass} border-[0.5px]`} value={directness}
+            onChange={choiceValue => {setDirectness(choiceValue as typeof directness); change();}}>
             <option value="">请选择人工判断</option>
             {Object.entries(directnessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         <label className="flex min-w-0 flex-col gap-1 text-muted">审核理由
           <textarea required maxLength={12000} aria-label="引用直接性审核理由" rows={4}
             className={`${formInputClass} resize-y border-[0.5px]`} value={rationale}
             onChange={event => {setRationale(event.target.value); change();}}/>
         </label>
-        <button type="submit" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-citation-review-save">
+        {writable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-citation-review-save">
           保存直接性审核
-        </button>
-        <button type="button" className={`${button} self-start`} disabled={!dirty} data-testid="artifact-citation-review-discard"
+        </button> : null}
+
+      </fieldset>
+      <button type="button" className={`${button} self-start`} disabled={!dirty || save.pending} data-testid="artifact-citation-review-discard"
           onClick={() => {setDirectness(''); setRationale(''); setDirty(false); onDirty(false);
             requestId.current = crypto.randomUUID(); setValidation([]); save.reset();}}>放弃审核修改</button>
-      </fieldset>
       {save.pending ? <p role="status">正在保存引用审核，请等待回执。</p> : null}
       {validation.map(message => <p role="alert" key={message} className="text-[var(--st-warn)]">{message}</p>)}
       {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}

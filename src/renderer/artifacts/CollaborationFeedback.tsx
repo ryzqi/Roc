@@ -32,7 +32,7 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
           setPath(event.target.value); setDirty(true); importId.current = crypto.randomUUID(); setValidation(null); importFile.reset();
         }}/>
       </label>
-      <button type="button" className={`${button} self-start`} data-testid="artifact-feedback-import" disabled={path.trim() === ''} onClick={() => {
+      {writable ? <button type="button" className={`${button} self-start`} data-testid="artifact-feedback-import" disabled={path.trim() === ''} onClick={() => {
         if (busy.current || status.isLocked()) return;
         const parsed = researchFeedbackImportSchema.safeParse({projectId, artifactId, expectedArtifactVersion: snapshot.version,
           requestId: importId.current, path: path.trim(), expectedFileHash: null});
@@ -41,7 +41,7 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
         void importFile.run(parsed.data).then(result => {busy.current = false; if (result.ok) {
           setReceipt(result.data); setSelectedId(null); setItemIds([]); setDirty(false); setPath(''); history.reload();
         }});
-      }}>{importFile.pending ? '正在读取意见…' : '读取原始批注与修订'}</button>
+      }}>{importFile.pending ? '正在读取意见…' : '读取原始批注与修订'}</button> : null}
     </fieldset>
     {current === null ? null : <>
       <p className="break-words text-muted">{current.snapshot.source.path}，{current.snapshot.items.length.toLocaleString()} 条原始记录</p>
@@ -65,13 +65,13 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
           <p className="break-all">{item.originalId}</p><p className="break-all font-mono">文件 SHA-256 {current.snapshot.source.sha256}</p>
         </details>
       </li>)}</ul>
-      <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!writable || status.locked || pending || itemIds.length === 0 || !current.currentArtifact || !current.sourceCurrent}
+      {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!writable || status.locked || pending || itemIds.length === 0 || !current.currentArtifact || !current.sourceCurrent}
         data-testid="artifact-feedback-merge" onClick={() => {
           if (busy.current || status.isLocked()) return;
           busy.current = true;
           void merge.run({projectId, feedbackId: current.snapshot.id, expectedHash: current.snapshotHash, expectedArtifactVersion: snapshot.version,
             requestId: mergeId.current, itemIds}).then(result => {busy.current = false; if (result.ok) {setDirty(false); setItemIds([]); onChanged();}});
-        }}>{merge.pending ? '正在保存待回复意见…' : `合并 ${itemIds.length} 条为待回复意见`}</button>
+        }}>{merge.pending ? '正在保存待回复意见…' : `合并 ${itemIds.length} 条为待回复意见`}</button> : null}
     </>}
     <ArtifactDraftDiscard dirty={dirty} testId="artifact-feedback-discard" onDiscard={reset}/>
     {[history.error, get.error, importFile.error, merge.error, validation].filter(error => error !== null).map((error, index) =>

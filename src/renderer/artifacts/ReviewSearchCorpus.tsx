@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import { useEffect, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -62,21 +64,21 @@ export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
       <h3 className="font-medium">选择语料来源</h3>
       {searches.data === null ? null : queries.map(query => <label key={query.key} className="flex flex-col gap-1 text-muted">
         {query.database.source} 检索式 {query.queryIndex + 1}
-        <select aria-label={`语料来源 ${query.databaseIndex + 1}-${query.queryIndex + 1}`} className={`${formInputClass} border-[0.5px]`}
-          disabled={!editable || pending || draft.locked} value={selected[query.key] ?? ''} onChange={event => {
+        <ChoiceField aria-label={`语料来源 ${query.databaseIndex + 1}-${query.queryIndex + 1}`} className={`${formInputClass} border-[0.5px]`}
+          disabled={!editable || pending || draft.locked} value={selected[query.key] ?? ''} onChange={choiceValue => {
             if (busy.current || draft.isLocked()) return;
-            setSelected({...selected, [query.key]: event.target.value}); create.reset();
+            setSelected({...selected, [query.key]: choiceValue}); create.reset();
           }}>
           <option value="">选择已结束的实际检索</option>
           {searches.data!.filter(search => search.snapshot.request.databaseIndex === query.databaseIndex &&
             search.snapshot.request.queryIndex === query.queryIndex && search.receiptHash !== null).map(search =>
             <option key={search.snapshot.id} value={search.snapshot.id}>{search.snapshot.startedAt} {reviewSearchStatuses[search.status]}
               原始记录 {search.rawRecordCount} 条{search.coverageComplete ? '' : ' 覆盖不完整'}</option>)}
-        </select>
+        </ChoiceField>
       </label>)}
       {!completeSelection ? <p className="text-muted">每条协议查询需明确选择一个终态检索。</p> :
         picked.some(search => !search!.coverageComplete) ? <p role="note" className="text-[var(--st-warn)]">所选检索覆盖不完整，将如实记录失败、取消或分页边界。</p> : null}
-      {!editable ? null : <button type="button" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+      {!editable ? null : (writable ? <button type="button" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
         disabled={pending || draft.locked || !completeSelection} data-testid="artifact-review-corpus-create" onClick={() => {
           if (busy.current || draft.isLocked() || protocol.freezeHash === null || !completeSelection) return;
           const refs = picked.map(search => ({reviewSearchId: search!.snapshot.id, expectedSnapshotHash: search!.snapshotHash,
@@ -90,7 +92,7 @@ export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
             busy.current = false; onPending(false);
             if (result.ok) {draft.saved(); corpora.reload();}
           });
-        }}>确认并固定所选语料</button>}
+        }}>确认并固定所选语料</button> : null)}
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-corpus-discard" onDiscard={() => {
         setSelected({}); create.reset(); draft.reset({});
       }} />
@@ -100,7 +102,10 @@ export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
       {corpora.status !== 'ready' ? null : <ul className="flex flex-col gap-2">{corpora.data!.map(corpus =>
         <li key={corpus.snapshot.id} data-testid="artifact-review-corpus" className="flex flex-col gap-1">
           <p>固定语料 原始记录 {corpus.identifiedRecords} 条 {corpus.currentProtocol ? '当前协议' : '历史协议'}</p>
-          <p className="text-muted break-words">{corpus.snapshot.recordedAt} 记录人 {corpus.snapshot.actor.id}</p>
+          <p className="text-muted">记录时间 {corpus.snapshot.recordedAt}</p>
+          <TechnicalDetails label="来源校验信息" testId="artifact-review-corpus-details-toggle">
+            <p className="break-all">记录来源标识 {corpus.snapshot.actor.id}</p>
+          </TechnicalDetails>
           <p className="text-muted">{corpus.searchCoverageComplete ? '已到所选查询报告终点' : '检索覆盖不完整'}</p>
           <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked} data-testid="artifact-review-corpus-inspect"
             onClick={() => {if (!guard.locked()) setSelectedCorpusId(corpus.snapshot.id);}}>核查原始记录与去重</button>

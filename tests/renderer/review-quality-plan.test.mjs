@@ -1,3 +1,4 @@
+import {chooseOption, choiceOptions, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -169,7 +170,7 @@ async function select() {
   await page.waitForFunction(()=>!document.querySelector('[data-testid="artifact-review-quality-plan-refresh"]').disabled);
 }
 async function fill(f,index='0') {
-  await page.getByLabel('协议声明的质量框架',{exact:true}).selectOption(index);
+  await chooseOption(page.getByLabel('协议声明的质量框架',{exact:true}), index);
   const definition=f.qualityInput().definition;
   await page.getByLabel('框架定义与文档依据',{exact:true}).fill(definition.documentationNote);
   for(const [i,domain] of definition.domains.entries()) {
@@ -187,7 +188,7 @@ async function fill(f,index='0') {
     if(i>1)await page.getByRole('button',{name:'添加总体判断类别',exact:true}).click();
     await page.getByLabel(`总体判断类别 ${i+1}`,{exact:true}).fill(value);
   }
-  await page.getByLabel('框架审核人',{exact:true}).selectOption(f.reviewerIds[0]);
+  await chooseOption(page.getByLabel('框架审核人',{exact:true}), f.reviewerIds[0]);
   await page.getByLabel('框架审核说明',{exact:true}).fill(f.qualityInput().reviewNote);
 }
 async function save() {await tid('artifact-review-quality-plan-create').click();await tid('artifact-review-quality-plan-frozen').waitFor();}
@@ -195,7 +196,7 @@ const audit = label => auditReviewInspector(page, artifacts, label);
 
 test('quality framework starts blank and freezes explicit domains/categories against the exact extraction with native human authority',async()=>{
   const f=await fixture();await mount(f);await select();
-  assert.equal(await page.getByLabel('协议声明的质量框架',{exact:true}).inputValue(),'');
+  assert.equal(await choiceValue(page.getByLabel('协议声明的质量框架',{exact:true})),'');
   assert.equal(await page.getByLabel('评价域 1ID',{exact:true}).inputValue(),'');
   assert.equal(await tid('artifact-review-quality-plan-create').isDisabled(),true);
   await fill(f);await audit('quality-default');await tid('artifact-review-quality-plan-create').hover();await audit('quality-hover');await save();
@@ -212,7 +213,7 @@ test('only study-design-matching declared frameworks can be selected and the exp
   body.qualityAssessment.push({...first,framework:'Synthetic alternative framework',version:'v2'},
     {...first,studyDesign:'Synthetic other study design',framework:'Other design framework'});
   const f=await fixture({protocolBody:body});await mount(f);await select();
-  assert.equal(await page.getByLabel('协议声明的质量框架',{exact:true}).locator('option').count(),3);
+  assert.equal((await choiceOptions(page.getByLabel('协议声明的质量框架',{exact:true}))).length,3);
   await fill(f,'1');await save();assert.deepEqual(f.qualityPlans.get(f.qualityGet(f.extraction.snapshot.id)).snapshot.request.framework,body.qualityAssessment[1]);
 });
 
@@ -255,6 +256,26 @@ test('pending quality freeze keeps its form visible and blocks extraction revisi
   assert.equal(await tid('artifact-review-extraction-revise').isDisabled(),true);assert.equal(await tid('artifact-review-extractions-refresh').isDisabled(),true);
   assert.equal(await tid('artifact-review-extraction-select').first().isDisabled(),true);await page.keyboard.press('Escape');
   assert.equal(await tid('artifact-inspector-panel').count(),1);f.deferMethod=null;f.release();await tid('artifact-review-quality-plan-frozen').waitFor();
+});
+
+test('pending quality freeze locks undo even after its removed domain section has detached',async()=>{
+  const f=await fixture();await mount(f);await select();await fill(f);
+  await page.getByRole('button',{name:'移除评价域 2',exact:true}).click();
+  assert.equal(await page.getByLabel('评价域 2ID',{exact:true}).count(),0);
+  await tid('draft-undo').waitFor();
+  const begun=new Promise(resolve=>{f.started=resolve;});f.deferMethod='createReviewQualityPlan';
+  try {
+    await tid('artifact-review-quality-plan-create').click();await begun;
+    assert.equal(await tid('draft-undo').isDisabled(),true);
+    // Programmatic activation must respect the same lock as keyboard/pointer use.
+    await tid('draft-undo').dispatchEvent('click');
+    assert.equal(await page.getByLabel('评价域 2ID',{exact:true}).count(),0);
+    assert.equal(await tid('artifact-review-quality-plan-create').isDisabled(),true);
+  } finally {f.deferMethod=null;f.release?.();}
+  await tid('artifact-review-quality-plan-frozen').waitFor();
+  const plan=f.qualityPlans.get(f.qualityGet(f.extraction.snapshot.id));
+  assert.deepEqual(plan.snapshot.request.definition.domains,[f.qualityInput().definition.domains[0]]);
+  assert.equal(await tid('artifact-review-quality-plan-form').count(),0);
 });
 
 test('transport or lost marked quality receipt cannot become an empty editable plan',async()=>{

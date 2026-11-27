@@ -1,3 +1,6 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ConfirmDialog} from '../shell/ConfirmDialog';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchReviewCorpusInspection} from '../../shared/schemas/research-review-corpus';
 import type {ResearchReviewDuplicateInspection, ResearchReviewDuplicateSave} from '../../shared/schemas/research-review-deduplication';
@@ -22,6 +25,7 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
       if (parent === null) throw new Error('research_review_duplicate_required');
       return client.api.research.getReviewDuplicateDecisionHistory({projectId, corpusId, decisionId: parent.snapshot.id});
     }, {label: '读取成对决定历史'});
+  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
   const [editing, setEditing] = useState(parent === null);
   const [decision, setDecision] = useState<ResearchReviewDuplicateSave['decision'] | ''>(parent?.snapshot.request.decision ?? '');
   const [ruleName, setRuleName] = useState(parent?.snapshot.request.rule.name ?? '');
@@ -33,8 +37,25 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
   const save = useAsyncAction((request: ResearchReviewDuplicateSave) => client.api.research.saveReviewDuplicateDecision(request), {label: '保存人工去重决定'});
   const ready = left.status === 'ready' && right.status === 'ready';
   const canEdit = writable && corpus.currentProtocol && editing;
+  const submitDecision = (): void => {
+      if (!canEdit || !ready || busy.current || draft.isLocked() || decision === '' || leftHitId === rightHitId) return;
+      const body = {projectId, corpusId, expectedCorpusHash: corpus.snapshotHash, leftHitId, rightHitId, decision,
+        rule: {name: ruleName, version: ruleVersion}, reason, parentDecisionId: parent?.snapshot.id ?? null,
+        expectedParentHash: parent?.snapshotHash ?? null, revisionReason: parent === null ? null : revisionReason};
+      const signature = JSON.stringify(body);
+      let requestId = requests.current.get(signature);
+      if (requestId === undefined) {requestId = crypto.randomUUID(); requests.current.set(signature, requestId);}
+      busy.current = true; onPending(true);
+      void save.run({...body, requestId}).then(result => {
+        busy.current = false; onPending(false);
+        if (result.ok) {draft.saved(); onSaved();}
+      });
+  };
   return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-duplicate-editor">
     <h3 className="font-medium">成对核查</h3>
+    <ConfirmDialog open={confirmDuplicate} title="合并重复报告" message="记录 A 将从后续筛选中移除，记录 B 保留。该决定会影响语料计数；保存后须通过修订决定更正。"
+      confirmLabel="移除 A，保留 B" testId="artifact-review-duplicate-confirm" confirmDisabled={!canEdit || !ready || save.pending || draft.locked}
+      onCancel={() => setConfirmDuplicate(false)} onConfirm={() => {setConfirmDuplicate(false); submitDecision();}}/>
     {([['记录 A', left], ['记录 B', right]] as const).map(([label, resource]) => <section key={label} className="flex flex-col gap-1">
       <h4 className="font-medium">{label}</h4>
       {resource.status !== 'loading' ? null : <p role="status">正在读取{label}…</p>}
@@ -54,33 +75,25 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
       </p>}
       <p className="break-words">{parent.snapshot.request.reason}</p>
       <p className="text-muted break-words">规则 {parent.snapshot.request.rule.name} 版本 {parent.snapshot.request.rule.version}</p>
-      <p className="text-muted break-all">记录人 {parent.snapshot.actor.id} {parent.snapshot.recordedAt}</p>
+      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-duplicate-details-toggle">
+        <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
+      </TechnicalDetails>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`} data-testid="artifact-review-duplicate-revise"
         disabled={draft.locked} onClick={() => {if (!draft.isLocked()) setEditing(true);}}>修订此决定</button>}
     </section>}
-    {!editing || !writable ? null : <form className="flex flex-col gap-2" onSubmit={event => {
+    {(!editing || !writable) && !draft.dirty ? null : <form className="flex flex-col gap-2" onSubmit={event => {
       event.preventDefault();
-      if (!canEdit || !ready || busy.current || draft.isLocked() || decision === '' || leftHitId === rightHitId) return;
-      const body = {projectId, corpusId, expectedCorpusHash: corpus.snapshotHash, leftHitId, rightHitId, decision,
-        rule: {name: ruleName, version: ruleVersion}, reason, parentDecisionId: parent?.snapshot.id ?? null,
-        expectedParentHash: parent?.snapshotHash ?? null, revisionReason: parent === null ? null : revisionReason};
-      const signature = JSON.stringify(body);
-      let requestId = requests.current.get(signature);
-      if (requestId === undefined) {requestId = crypto.randomUUID(); requests.current.set(signature, requestId);}
-      busy.current = true; onPending(true);
-      void save.run({...body, requestId}).then(result => {
-        busy.current = false; onPending(false);
-        if (result.ok) {draft.saved(); onSaved();}
-      });
+      if (decision === 'duplicate') setConfirmDuplicate(true); else submitDecision();
     }}>
-      <fieldset disabled={!canEdit || !ready || save.pending || draft.locked} className="flex flex-col gap-2">
+      <fieldset disabled={!canEdit || !canEdit || !ready || save.pending || draft.locked} className="flex flex-col gap-2">
         <label className="flex flex-col gap-1 text-muted">去重决定
-          <select required aria-label="去重决定" className={input} value={decision}
-            onChange={event => setDecision(event.target.value as typeof decision)}>
+          <ChoiceField required aria-label="去重决定" className={input} value={decision}
+            onChange={choiceValue => setDecision(choiceValue as typeof decision)}>
             <option value="">选择人工决定</option>
             <option value="duplicate">同一报告，移除 A，保留 B</option>
             <option value="distinct">不同报告，均保留</option>
-          </select>
+          </ChoiceField>
         </label>
         <label className="flex flex-col gap-1 text-muted">去重规则
           <input required maxLength={300} className={input} value={ruleName} onChange={event => setRuleName(event.target.value)} />
@@ -96,8 +109,8 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
           <textarea aria-label="决定修订原因" required maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => setRevisionReason(event.target.value)} />
         </label>}
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
-          disabled={leftHitId === rightHitId || decision === ''} data-testid="artifact-review-duplicate-save">保存人工决定</button>
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+          disabled={leftHitId === rightHitId || decision === ''} data-testid="artifact-review-duplicate-save">保存人工决定</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-duplicate-discard" onDiscard={() => {
         const next = {decision: parent?.snapshot.request.decision ?? '' as typeof decision,

@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import { useId, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
 import { AlertTriangle, Bot, Check, FileText, History, Info, Pencil, RefreshCw, Search } from 'lucide-react';
@@ -31,6 +32,7 @@ export function MemorySection({ scope, store: files }: { scope: ManagementScope;
     requestAnimationFrame(() => editButtonRef.current?.focus());
   };
   const save = (): void => {
+    if (!writable || files.save.pending) return;
     void files.save.run().then((saved) => {
       if (saved) {
         setPreviewRevision((current) => current + 1);
@@ -78,9 +80,9 @@ export function MemorySection({ scope, store: files }: { scope: ManagementScope;
         <section className="memory-document" aria-labelledby={`${instanceId}-title`} data-testid="mgmt-memory-document">
           <header className="memory-document-heading">
             <div><h3 id={`${instanceId}-title`}>{files.selected.label}</h3><span className="memory-scope">{files.selected.scope === 'workspace' ? `仅适用于 ${memory.workspaceLabel ?? '当前项目'}` : '适用于所有项目'}</span></div>
-            <button ref={editButtonRef} type="button" data-testid="mgmt-memory-edit" hidden={editing} disabled={!writable || files.contentLoading || files.contentError !== null || files.save.pending} onClick={() => setEditingKey(selectedKey)} className={formSecondaryButtonClass}>
+            {writable ? <button ref={editButtonRef} type="button" data-testid="mgmt-memory-edit" hidden={editing} disabled={files.contentLoading || files.contentError !== null || files.save.pending} onClick={() => setEditingKey(selectedKey)} className={formSecondaryButtonClass}>
               <Pencil size={12} aria-hidden="true" />{dirty ? '继续编辑' : (files.content ?? '').trim().length === 0 ? '添加内容' : '编辑'}
-            </button>
+            </button> : null}
           </header>
           {files.contentError !== null ? <FormNote tone="warn" testId="mgmt-memory-content-error">读取内容失败：{files.contentError}</FormNote> : null}
           {unavailable === null ? null : <FormNote tone="warn" testId="mgmt-memory-slot-unavailable">{unavailable}</FormNote>}
@@ -92,18 +94,18 @@ export function MemorySection({ scope, store: files }: { scope: ManagementScope;
           {files.contentLoading ? <FormNote>正在读取内容…</FormNote> : files.contentError !== null ? null : editing ? (
             <div className="memory-editor" data-testid="mgmt-memory-editor" onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onKeyDown={(event) => {
               if (ime.shouldIgnoreKeyDown(event)) return;
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && dirty && !files.save.pending) { event.preventDefault(); save(); }
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && writable && dirty && !files.save.pending) { event.preventDefault(); save(); }
               if (event.key === 'Escape' && !dirty && !files.save.pending) { event.stopPropagation(); finishEditing(); }
             }}>
               <label className="sr-only" htmlFor={`${instanceId}-editor`}>编辑{files.selected.label}</label>
-              <textarea id={`${instanceId}-editor`} ref={textareaRef} autoFocus value={files.draft} rows={16} spellCheck={false} disabled={files.save.pending} onChange={(event) => files.setDraft(event.target.value)} data-testid="mgmt-memory-textarea" className={formTextAreaClass} />
+              <textarea id={`${instanceId}-editor`} ref={textareaRef} autoFocus value={files.draft} rows={16} spellCheck={false} disabled={files.save.pending} readOnly={!writable} onChange={(event) => {if (writable) files.setDraft(event.target.value);}} data-testid="mgmt-memory-textarea" className={formTextAreaClass} />
               <div className="memory-editor-actions">
-                <button type="button" data-testid="mgmt-memory-save" disabled={!writable || !dirty || files.save.pending} onClick={save} className={formSecondaryButtonClass}>{files.save.pending ? '保存中…' : '保存'}</button>
+                {writable ? <button type="button" data-testid="mgmt-memory-save" disabled={!dirty || files.save.pending} onClick={save} className={formSecondaryButtonClass}>{files.save.pending ? '保存中…' : '保存'}</button> : null}
                 <button type="button" data-testid="mgmt-memory-discard" disabled={files.save.pending} onClick={() => { files.discard(); finishEditing(); }} className={formSecondaryButtonClass}>取消</button>
                 <span data-testid="mgmt-memory-length">{codePointCount(files.draft).toLocaleString('en-US')} / {selectedMeta?.charLimit.toLocaleString('en-US') ?? '—'} 字符</span>
                 <button type="button" data-testid="mgmt-memory-assist" disabled={files.save.pending} onClick={() => scope.onAskAssistant(buildMemoryAssistPrompt(files.selected, files.draft))} className={formSecondaryButtonClass}><Bot size={12} aria-hidden="true" />请助手整理</button>
               </div>
-              <p className="memory-editor-hint">支持 Markdown，⌘ Enter 保存</p>
+              {writable ? <p className="memory-editor-hint">支持 Markdown，⌘ Enter 保存</p> : null}
             </div>
           ) : (
             <>
@@ -163,7 +165,7 @@ function MemorySessionSearch({ scope, files }: { scope: ManagementScope; files: 
   return <section data-testid="mgmt-memory-search"><h3>从会话中查找</h3><p className="memory-tool-description">结果不代表已保存为记忆。</p>
     <form className="memory-search-form" onSubmit={(event) => { event.preventDefault(); search.run(); }}>
       <label><span className="sr-only">查找会话内容</span><input value={search.query} onChange={(event) => search.setQuery(event.target.value)} placeholder="输入要查找的内容" data-testid="mgmt-memory-search-input" className={formInputClass} /></label>
-      <label><span className="sr-only">查找范围</span><select value={search.workspaceScope} onChange={(event) => search.setWorkspaceScope(event.target.value === 'current' ? 'current' : 'all')} data-testid="mgmt-memory-search-scope" className={formInputClass}><option value="all">全部项目</option><option value="current" disabled={files.memory?.workspaceHash == null}>当前项目{files.memory?.workspaceHash == null ? '（不可用）' : ''}</option></select></label>
+      <label><span className="sr-only">查找范围</span><ChoiceField value={search.workspaceScope} onChange={choiceValue => search.setWorkspaceScope(choiceValue === 'current' ? 'current' : 'all')} data-testid="mgmt-memory-search-scope" className={formInputClass}><option value="all">全部项目</option><option value="current" disabled={files.memory?.workspaceHash == null}>当前项目{files.memory?.workspaceHash == null ? '（不可用）' : ''}</option></ChoiceField></label>
       <button type="submit" data-testid="mgmt-memory-search-run" disabled={search.status === 'loading' || search.query.trim().length === 0} className={formSecondaryButtonClass}><Search size={12} aria-hidden="true" />{search.status === 'loading' ? '查找中…' : '查找'}</button>
     </form>
     {search.error === null ? null : <FormNote tone="warn" testId="mgmt-memory-search-error">{search.error}</FormNote>}

@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -101,11 +102,11 @@ async function scene() {
 }
 const editor = () => page.getByTestId('artifact-journal-editor'), report = () => page.getByTestId('artifact-journal-compliance');
 const text = (label, value) => editor().getByRole('textbox', {name: label, exact: true}).fill(value);
-const select = (label, value) => editor().getByRole('combobox', {name: label, exact: true}).selectOption(value);
+const select = (label, value) => chooseOption(choiceByLabel(editor(), label, {exact: true}), value);
 async function openReport() {
   await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-journal-toggle').focus(); await page.keyboard.press('Enter');
-  await page.getByTestId('artifact-journal-hash').waitFor();
+  await page.getByTestId('artifact-journal-hash-trigger').waitFor();
 }
 async function openEditor() {
   await page.getByTestId('artifact-journal-edit').focus(); await page.keyboard.press('Enter'); await editor().waitFor();
@@ -144,7 +145,7 @@ test('lazy native form requires explicit rules and preview, locks the drawer, an
   assert.equal(calls.some(call => call.method === 'inspectJournalCompliance' || call.method === 'listFigures'), false);
   await openReport(); await openEditor();
   assert.equal(await editor().getByLabel('期刊名称', {exact: true}).inputValue(), '');
-  assert.equal(await editor().getByLabel('日期来源', {exact: true}).inputValue(), '');
+  assert.equal(await choiceValue(choiceByLabel(editor(), '日期来源', {exact: true})), '');
   assert.equal(await page.getByTestId('artifact-journal-save').isDisabled(), true);
   await page.getByTestId('artifact-journal-preview').click(); await editor().getByRole('alert').waitFor();
   assert.equal(calls.filter(call => call.method === 'inspectJournalCompliance').length, 1);
@@ -169,7 +170,7 @@ test('lazy native form requires explicit rules and preview, locks the drawer, an
   assert.equal(saved.snapshot.actor.id, 'window:73'); assert.equal(saved.snapshot.checks[0].status, 'fail');
   write.release(); await editor().getByRole('alert').waitFor(); f.holds.delete('saveJournalCompliance');
   await page.getByTestId('artifact-journal-save').click(); await editor().waitFor({state: 'hidden'});
-  await page.getByTestId('artifact-journal-hash').waitFor();
+  await page.getByTestId('artifact-journal-hash-trigger').waitFor();
   const writes = calls.filter(call => call.method === 'saveJournalCompliance');
   assert.equal(writes.length, 2); assert.deepEqual(writes[0].input, writes[1].input);
   assert.equal(f.history().total, 1); assert.equal(f.changes(), before);
@@ -180,7 +181,7 @@ test('saved journal rules become a reusable exact profile and retry a lost profi
   const f = await scene();
   await openReport(); await openEditor(); await prepare(); await preview();
   await page.getByTestId('artifact-journal-save').click();
-  await editor().waitFor({state: 'hidden'}); await page.getByTestId('artifact-journal-hash').waitFor();
+  await editor().waitFor({state: 'hidden'}); await page.getByTestId('artifact-journal-hash-trigger').waitFor();
   await openEditor();
   await page.getByTestId('artifact-submission-profiles-toggle').focus(); await page.keyboard.press('Enter');
   const panel = page.getByTestId('artifact-submission-profiles');
@@ -262,7 +263,7 @@ test('stored history pages remain readable when current sources fail and hide da
   await page.evaluate(request => mount(request), f.request); await openReport();
   f.repository.evidence.invalidateChunksOf(f.evidence.documentId);
   await page.getByTestId('artifact-journal-refresh').click(); await report().getByRole('alert').waitFor();
-  assert.equal(await page.getByTestId('artifact-journal-hash').count(), 0);
+  assert.equal(await page.getByTestId('artifact-journal-hash-trigger').count(), 0);
   const hold = f.hold('getJournalComplianceHistory');
   await page.getByTestId('artifact-journal-history-open').click(); await hold.ready.promise;
   assert.equal(await page.getByTestId('artifact-journal-history').count(), 0);
@@ -282,7 +283,7 @@ test('missing supplement keeps its error and can be explicitly removed through s
   await openReport(); await openEditor(); await prepare();
   await text('所选补充文件相对路径（每行一个）', 'supplement.txt'); await preview();
   await page.getByTestId('artifact-journal-save').click(); await editor().waitFor({state: 'hidden'});
-  await page.getByTestId('artifact-journal-hash').waitFor();
+  await page.getByTestId('artifact-journal-hash-trigger').waitFor();
   rmSync(join(f.root, 'supplement.txt'));
   await page.getByTestId('artifact-journal-refresh').click(); await report().getByRole('alert').waitFor();
   assert.match(await report().getByRole('alert').innerText(), /补充文件不存在/u);
@@ -325,10 +326,12 @@ test('late preview save and history replies never refresh or populate another pr
       if (state === 'inactive') f.db.prepare("UPDATE research_projects SET current_stage='export' WHERE id=?").run(f.project.id);
       await page.evaluate(request => mount(request), f.request);
     }
-    await openReport(); await openEditor();
-    assert.equal(await page.getByTestId('artifact-journal-rule-new').isDisabled(), true, state);
-    assert.equal(await page.getByTestId('artifact-journal-preview').isDisabled(), true, state);
-    assert.equal(await page.getByTestId('artifact-journal-save').isDisabled(), true, state);
+    await openReport();
+    for (const id of ['artifact-journal-edit', 'artifact-journal-rule-new', 'artifact-journal-preview', 'artifact-journal-save']) {
+      assert.equal(await page.getByTestId(id).count(), 0, state);
+    }
+    await page.getByTestId('artifact-journal-history-open').click();
+    await page.getByTestId('artifact-journal-history').waitFor();
     assert.equal(calls.some(call => call.method === 'saveJournalCompliance'), false, state);
   }
 });
@@ -362,7 +365,7 @@ test('long rule fields fit narrow light and dark themes with keyboard focus redu
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.equal(await editor().evaluate(element => {
         const bounds = element.getBoundingClientRect();
-        return [...element.querySelectorAll('select,input:not([type="checkbox"]),textarea')].every(control => {
+        return [...element.querySelectorAll('select,.ui-select-trigger,[role="radiogroup"],input:not([type="checkbox"]):not([aria-hidden="true"]),textarea')].every(control => {
           const rect = control.getBoundingClientRect(); return rect.width > 100 && rect.left >= bounds.left && rect.right <= bounds.right;
         });
       }), true);

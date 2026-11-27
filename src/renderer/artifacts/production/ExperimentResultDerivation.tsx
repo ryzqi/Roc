@@ -1,8 +1,9 @@
+import {SelectMenu} from '../../shared/SelectMenu';
 import {useRef, useState} from 'react';
 import type {ResearchExperimentResultGet, ResearchExperimentResultReceipt} from '../../../shared/schemas/research-experiment-results';
 import type {ResearchResultDerivation, ResearchResultDerivationRequest} from '../../../shared/schemas/research-result-derivation';
 import {useAsyncAction, useAsyncResource} from '../../app/use-async-resource';
-import {formInputClass, formSecondaryButtonClass} from '../../shared/form-ui';
+import {formSecondaryButtonClass} from '../../shared/form-ui';
 import {useCopyFeedback} from '../../shared/hooks/use-copy-feedback';
 import type {RocClient} from '../../shared/roc-client';
 import {useArtifactEditorGuard, useArtifactEditorStatus} from '../artifact-editor-guard';
@@ -63,20 +64,18 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
       {chooseManuscript ? '收起稿件选择' : '核对正文与回复'}
     </button>
     {chooseManuscript ? <>
-      <label className="flex min-w-0 flex-col gap-1 text-muted">关联稿件
-        <select className={formInputClass} value={artifactId} disabled={guard.busy() || readList.status === 'loading'}
-          onChange={event => {setArtifactId(event.target.value); setCommentId('');}}>
-          <option value="">{readList.status === 'loading' ? '正在读取稿件…' : '选择已保存稿件'}</option>
-          {artifacts.map(value => <option key={value.id} value={value.id}>{value.title}</option>)}
-        </select>
-      </label>
+      <div className="flex min-w-0 flex-col gap-1 text-muted"><span>关联稿件</span>
+        <SelectMenu label="关联稿件" value={artifactId} disabled={guard.busy() || readList.status === 'loading'}
+          onChange={value => {setArtifactId(value); setCommentId('');}} className="h-[var(--control-height)] w-full [&>span]:truncate"
+          options={[{value: '', label: readList.status === 'loading' ? '正在读取稿件…' : '选择已保存稿件'},
+            ...artifacts.map(value => ({value: value.id, label: value.title}))]}/>
+      </div>
       {artifact.status === 'loading' || responses.status === 'loading' ? <p role="status">正在读取稿件与意见…</p> : null}
-      {comments.length === 0 ? null : <label className="flex min-w-0 flex-col gap-1 text-muted">审稿意见
-        <select className={formInputClass} value={commentId} disabled={guard.busy()} onChange={event => setCommentId(event.target.value)}>
-          <option value="">不生成回复草稿</option>
-          {comments.map(row => <option key={row.commentId} value={row.commentId}>{row.reviewer}：{row.comment.slice(0, 100)}</option>)}
-        </select>
-      </label>}
+      {comments.length === 0 ? null : <div className="flex min-w-0 flex-col gap-1 text-muted"><span>审稿意见</span>
+        <SelectMenu label="审稿意见" value={commentId} disabled={guard.busy()} onChange={setCommentId} className="h-[var(--control-height)] w-full [&>span]:truncate"
+          options={[{value: '', label: '不生成回复草稿'},
+            ...comments.map(row => ({value: row.commentId, label: `${row.reviewer}：${row.comment.slice(0, 100)}`}))]}/>
+      </div>}
     </> : null}
     {metricIds.length === 0 ? <p role="status" className="text-muted">请选择至少一个指标。</p> : null}
     {read.status === 'loading' ? <p role="status">正在核对来源并生成材料…</p> : null}

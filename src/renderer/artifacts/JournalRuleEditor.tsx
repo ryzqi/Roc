@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import type {ResearchJournalSelection} from '../../shared/schemas/research-journal-compliance';
 import {formInputClass, formTextAreaClass} from '../shared/form-ui';
 
@@ -54,15 +55,15 @@ export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; o
     </label>;
   const select = (key: keyof JournalRuleDraft, label: string, values: Record<string, string>): React.JSX.Element =>
     <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
-      <select aria-label={label} required className={input} value={String(draft[key])}
-        onChange={event => {
-          const value = event.target.value;
+      <ChoiceField aria-label={label} required className={input} value={String(draft[key])}
+        onChange={choiceValue => {
+          const value = choiceValue;
           onChange(key === 'kind' ? {...journalRuleDraft(), id: draft.id, label: draft.label, sourceUrl: draft.sourceUrl,
             excerpt: draft.excerpt, authority: draft.authority, kind: value} : {...draft, [key]: value});
         }}>
         <option value="">请选择</option>
         {Object.entries(values).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-      </select>
+      </ChoiceField>
     </label>;
   const lines = (key: 'titles' | 'paths', label: string): React.JSX.Element =>
     <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
@@ -97,9 +98,9 @@ export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; o
     {draft.kind !== 'manual' ? null : <>
       {select('area', '人工核对范围', {structure: '结构', references: '引用', figures: '图稿', supplements: '补充材料'})}
       <label className="flex flex-col gap-1 text-muted">人工判断
-        <select aria-label="人工判断" className={input} value={draft.decision} onChange={event => onChange({...draft, decision: event.target.value})}>
+        <ChoiceField aria-label="人工判断" className={input} value={draft.decision} onChange={choiceValue => onChange({...draft, decision: choiceValue})}>
           <option value="">尚未判断</option><option value="pass">通过</option><option value="fail">不通过</option><option value="not_applicable">不适用</option>
-        </select>
+        </ChoiceField>
       </label>
       <label className="flex flex-col gap-1 text-muted">人工判断理由
         <textarea rows={3} maxLength={12000} aria-label="人工判断理由" className={textarea} value={draft.rationale}

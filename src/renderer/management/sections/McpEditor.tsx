@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import type { McpServerConfig } from '../../../shared/types';
 import {
   FormNote,
@@ -54,11 +55,11 @@ export function McpEditor({
         />
         <label className="flex flex-col gap-1 text-muted">
           连接方式
-          <select
+          <ChoiceField
             value={draft.transport}
-            onChange={(event) =>
+            onChange={choiceValue =>
               update({
-                transport: event.target.value as McpServerConfig['transport']
+                transport: choiceValue as McpServerConfig['transport']
               })
             }
             className={formInputClass}
@@ -67,7 +68,7 @@ export function McpEditor({
             <option value="stdio">本地命令（stdio）</option>
             <option value="http">HTTP</option>
             <option value="sse">SSE</option>
-          </select>
+          </ChoiceField>
         </label>
         {draft.transport === 'stdio' ? (
           <TextField
@@ -116,12 +117,11 @@ export function McpEditor({
             />
             <label className="flex flex-col gap-1 text-muted">
               风险等级
-              <select
+              <ChoiceField
                 value={draft.riskLevel}
-                onChange={(event) =>
+                onChange={choiceValue =>
                   update({
-                    riskLevel: event.target
-                      .value as McpServerConfig['riskLevel']
+                    riskLevel: choiceValue as McpServerConfig['riskLevel']
                   })
                 }
                 className={formInputClass}
@@ -130,7 +130,7 @@ export function McpEditor({
                 <option value="low">低</option>
                 <option value="medium">中</option>
                 <option value="high">高</option>
-              </select>
+              </ChoiceField>
             </label>
             <label className="flex flex-col gap-1 text-muted">
               允许的工具

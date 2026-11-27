@@ -24,6 +24,8 @@ before(async () => {
       import {createRoot} from 'react-dom/client';
       import {flushSync} from 'react-dom';
       import {AnchoredPopover} from './src/renderer/shell/AnchoredPopover';
+      import {TechnicalDetails} from './src/renderer/shared/TechnicalDetails';
+      import {ViewActivity} from './src/renderer/shared/view-activity';
       import {ModalShell} from './src/renderer/shell/ModalShell';
       import {useOverlayBehavior} from './src/renderer/shell/use-overlay-behavior';
       import {hasOpenDialog,topOverlayId} from './src/renderer/shell/overlay-stack';
@@ -44,12 +46,14 @@ before(async () => {
       function Harness() {
         const [menu,setMenu]=useState(false),[point,setPoint]=useState({x:100,y:100}),[count,setCount]=useState(3);
         const [ambient,setAmbient]=useState(false),[modal,setModal]=useState(false);
+        const [technicalSelected,setTechnicalSelected]=useState(true);
         const panel=useRef(null),row=useRef(null),id=useId();
         useOverlayBehavior({open:ambient,panelRef:panel,overlayId:id,layer:'ambient',inertBackground:false,modal:false,
           onRequestClose:()=>setAmbient(false),canClose:()=>true});
         window.openAt=(x,y)=>{setPoint({x,y});setMenu(true);};window.closeMenu=()=>setMenu(false);
         window.setAmbient=setAmbient;window.setMenuCount=setCount;window.openModal=()=>setModal(true);
         window.hasOpenDialog=hasOpenDialog;window.topOverlayId=topOverlayId;
+        window.selectTechnical=setTechnicalSelected;
         return <>
           <main ref={panel} data-testid="popover-frame" data-ambient={ambient}
             style={{width:240,height:440,overflow:'hidden',padding:32}}>
@@ -61,6 +65,9 @@ before(async () => {
               <div style={{height:900,paddingTop:160}}><button ref={row} data-testid="popover-row">文献</button></div>
             </div>
             <button data-testid="popover-open-modal" onClick={()=>setModal(true)}>设置</button>
+            <div hidden={!technicalSelected}><ViewActivity active={technicalSelected}>
+              <TechnicalDetails testId="technical-trigger"><button data-testid="technical-action">复制校验信息</button></TechnicalDetails>
+            </ViewActivity></div>
             <AnchoredPopover open={menu} onOpenChange={setMenu} label="文献操作" role="menu"
               anchor={point} returnFocusRef={row} testId="popover-menu">
               <div style={{display:'flex',flexDirection:'column',minWidth:160}}>
@@ -110,6 +117,27 @@ async function openFilter(prefix = 'popover') {
   await expect(page.getByTestId(`${prefix}-filter`)).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId(`${prefix}-checkbox`)).toBeFocused();
 }
+
+test('technical details release their portal and Escape ownership when the retained view becomes hidden', async () => {
+  await mount();
+  await page.evaluate(() => window.setAmbient(true));
+  await page.getByTestId('technical-trigger').click();
+  await expect(page.getByTestId('technical-action')).toBeFocused();
+  await page.evaluate(() => {
+    window.withSynchronousCommit(() => window.selectTechnical(false));
+    document.querySelector('[data-testid="popover-after"]').focus();
+  });
+  await expect(page.getByTestId('technical-action')).toBeHidden();
+  await expect(page.getByTestId('popover-after')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('popover-frame')).toHaveAttribute('data-ambient', 'false');
+  await page.evaluate(() => window.selectTechnical(true));
+  await expect(page.getByTestId('technical-trigger')).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId('technical-trigger').click();
+  await expect(page.getByTestId('technical-action')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('technical-trigger')).toBeFocused();
+});
 
 test('filter focus waits for positioning without changing the list or background access', async () => {
   await mount();

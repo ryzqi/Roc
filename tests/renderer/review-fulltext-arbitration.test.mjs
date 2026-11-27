@@ -1,3 +1,4 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -171,9 +172,9 @@ async function select() {
   await tid('artifact-review-full-source-block').first().waitFor();await tid('artifact-review-full-arbitration').waitFor();
 }
 async function fill(f,outcome=include) {
-  const form=tid('artifact-review-full-arbitration-form');await form.getByLabel('全文资格仲裁人',{exact:true}).selectOption(f.plan.snapshot.request.adjudicator.id);
-  await form.getByLabel('筛选决定',{exact:true}).selectOption(outcome.decision);
-  if(outcome.decision==='include')await form.getByRole('checkbox').check();else await form.getByLabel('主要排除准则',{exact:true}).selectOption(outcome.exclusionCriterionId);
+  const form=tid('artifact-review-full-arbitration-form');await chooseOption(form.getByLabel('全文资格仲裁人',{exact:true}), f.plan.snapshot.request.adjudicator.id);
+  await chooseOption(form.getByLabel('筛选决定',{exact:true}), outcome.decision);
+  if(outcome.decision==='include')await form.getByRole('checkbox').check();else await chooseOption(form.getByLabel('主要排除准则',{exact:true}), outcome.exclusionCriterionId);
   await form.getByLabel('筛选理由',{exact:true}).fill(outcome.reason);
 }
 async function save() {await tid('artifact-review-full-arbitration-save').click();await tid('artifact-review-full-arbitration-current').waitFor();}

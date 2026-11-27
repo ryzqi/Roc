@@ -298,7 +298,7 @@ export function ResearchGateApprovalCard({
   return (
     <ApprovalShell
       testId="assistant-gate-card"
-      eyebrow="人工闸门"
+      eyebrow="待你确认"
       pending={approvalPending && onApprovalDecision !== undefined}
       title={
         <span data-testid="assistant-gate-stage">
@@ -367,7 +367,7 @@ export function ResearchGateApprovalCard({
         </span>}
       </div>
       {refreshNonce > 0 && refreshed.error !== null ? <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">{refreshed.error}</ActionStatus> : null}
-      {!gateRequest.success ? <p className="mt-1 text-muted">项目或阶段标识无效，请在助手中重新请求人工闸门。</p> : null}
+      {!gateRequest.success ? <p className="mt-1 text-muted">项目或阶段已变化，请在助手中重新发起确认。</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {decisions.includes('approve') ? (
           <button

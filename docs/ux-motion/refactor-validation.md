@@ -32,6 +32,10 @@
 - `node scripts/ui-audit/audit-motion-rules.mjs src/renderer`：436 files / 0 violations；`python3 scripts/ui-audit/audit-design-rules.py src/renderer`：302 files / 已实现规则 0 violations；`git diff --check` 通过。
 - 已检查暗色 420px 工件检查器、浅色 1100px 关系编辑器、暗色 640px 设置截图；阅读测试覆盖浮层开闭矩形不变、焦点、降动效、源文字符锚点及 portal 裁切。
 
+## Wave 3
+
+撤销与确认保护、业务选择与加载控件、技术详情及只读草稿保护已完成。完整回归发现的问题已逐项修正：33 个失败或受影响的 renderer 文件全部完整重跑通过，生命周期 110/110（含真实滚轮、Home、连续半像素滚动），最后 Ovis 单元夹具完整 6/6。最终构建、分块与两项静态审计通过。首次完整命令及修复后完整文件结果分别保留，详见 [Wave 3 验证记录](wave3-validation.md) 与 [精确命令和覆盖记录](wave3-renderer-coverage.json)。
+
 ## 尚待验证
 
-Wave 3–4 尚未集成；最终全量单元/渲染回归、原生缩放、五轮动效和业务性能基准将在集成后执行。尚无证据支持流式 RAF P95 小于 16ms 的结论。
+Wave 4 尚未集成；最终全量单元/渲染回归、原生缩放、五轮动效和业务性能基准将在集成后执行。尚无证据支持流式 RAF P95 小于 16ms 的结论。

@@ -1,3 +1,6 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {useDraftUndo} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import {researchJournalSelectionSchema, researchJournalSaveSchema, type ResearchJournalInspection,
   type ResearchJournalSave, type ResearchJournalInspect} from '../../shared/schemas/research-journal-compliance';
@@ -51,6 +54,7 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
       <input required aria-label={label} className={input} type={type} value={profile[field]}
         onChange={event => {setProfile(previous => ({...previous, [field]: event.target.value})); change();}}/>
     </label>;
+  const undo = useDraftUndo(rules, next => {setRules(next); setSelected(current => next.some(value => value.id === current) ? current : next[0]?.id ?? ''); change();}, !writable || pending || profilesDirty);
   return <form className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-journal-editor"
     onSubmit={event => {
       event.preventDefault();
@@ -70,6 +74,7 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
         if (reply.ok) {setDirty(false); onDirty(false); onSaved();}
       });
     }}>
+    {undo.notice}
     <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={dirty || pending} aria-expanded={profilesOpen}
       data-testid="artifact-submission-profiles-toggle" onClick={() => guard.request(() => {
         setProfilesOpen(!profilesOpen); setProfilesDirty(false); onDirty(false);
@@ -86,7 +91,7 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
           setPaths(receipt.snapshot.request.requirements.supplementPaths.join('\n')); change();
         }}/>
     </LazyBoundary>}
-    <ResearchProposalPicker client={client} projectId={report.projectId} artifactId={report.artifactId}
+    <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
       artifactVersion={report.artifactVersion} kind="journal_compliance" disabled={!writable || dirty || profilesDirty || pending}
       onPick={proposal => {if (proposal.kind !== 'journal_compliance') return;
         const selection = proposal.payload.selection;
@@ -102,25 +107,25 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
       {profileText('version', '规则版本')}
       {profileText('revisionDate', '规则日期', 'date')}
       <label className="flex min-w-0 flex-col gap-1 text-muted">日期来源
-        <select required aria-label="日期来源" className={input} value={profile.dateAuthority}
-          onChange={event => {setProfile(previous => ({...previous, dateAuthority: event.target.value})); change();}}>
+        <ChoiceField required aria-label="日期来源" className={input} value={profile.dateAuthority}
+          onChange={choiceValue => {setProfile(previous => ({...previous, dateAuthority: choiceValue})); change();}}>
           <option value="">请选择</option><option value="official">官方日期</option><option value="human_transcription">人工整理日期</option>
-        </select>
+        </ChoiceField>
       </label>
       {profileText('retrievedAt', '资料获取时间（ISO 8601，含时区）')}
       <label className="flex min-w-0 flex-col gap-1 text-muted">选择规则
-        <select aria-label="选择规则" className={input} value={selected} onChange={event => setSelected(event.target.value)}>
+        <ChoiceField aria-label="选择规则" className={input} value={selected} onChange={choiceValue => setSelected(choiceValue)}>
           <option value="">请选择</option>{rules.map(value => <option key={value.id} value={value.id}>{value.label || '未命名规则'}</option>)}
-        </select>
+        </ChoiceField>
       </label>
-      <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={rules.length >= 200}
+      {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={rules.length >= 200}
         data-testid="artifact-journal-rule-new" onClick={() => {
           const value = journalRuleDraft(); setRules(previous => [...previous, value]); setSelected(value.id); change();
-        }}>添加规则</button>
+        }}>添加规则</button> : null}
       {rule === undefined ? null : <>
         <JournalRuleEditor draft={rule} onChange={value => {setRules(previous => previous.map(item => item.id === value.id ? value : item)); change();}}/>
-        <button type="button" className={`${formSecondaryButtonClass} self-start`} data-testid="artifact-journal-rule-remove"
-          onClick={() => {setRules(previous => previous.filter(value => value.id !== rule.id)); setSelected(''); change();}}>移除这条规则</button>
+        {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} data-testid="artifact-journal-rule-remove"
+          onClick={() => {undo.remove(rules.filter(value => value.id !== rule.id), "已移除规则");}}>移除这条规则</button> : null}
       </>}
       <fieldset className="flex min-w-0 flex-col gap-2" data-testid="artifact-journal-figures">
         <legend className="text-muted">所选图稿</legend>
@@ -160,7 +165,7 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
         });
       }}>检查规则与材料</button>
       {preview === null ? null : <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-journal-preview-result">
-        <p className="break-all text-muted">材料 SHA-256：{preview.report.materialHash}</p>
+        <TechnicalDetails label="来源校验信息"><p className="break-all text-muted">材料 SHA-256：{preview.report.materialHash}</p></TechnicalDetails>
         <ul className="flex min-w-0 flex-col gap-2">{preview.report.checks.map(check =>
           <li className="break-words" key={check.ruleId}>{preview.report.selection!.profile.rules.find(value => value.id === check.ruleId)!.label}：
             {journalStatusLabels[check.status]}。{check.detail}
@@ -173,8 +178,11 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
             requestId.current = crypto.randomUUID(); save.reset(); setValidation(null);}}/>
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={formPrimaryButtonClass} disabled={preview === null} data-testid="artifact-journal-save">保存投稿检查</button>
-        <button type="button" className={formSecondaryButtonClass} disabled={!dirty} data-testid="artifact-journal-discard" onClick={() => {
+        {writable ? <button type="submit" className={formPrimaryButtonClass} disabled={preview === null} data-testid="artifact-journal-save">保存投稿检查</button> : null}
+
+      </div>
+    </fieldset>
+      <button type="button" className={formSecondaryButtonClass} disabled={!dirty || pending || profilesDirty} data-testid="artifact-journal-discard" onClick={() => {
           setProfile({journal: initialProfile?.journal ?? '', articleType: initialProfile?.articleType ?? '',
             submissionStage: initialProfile?.submissionStage ?? '', version: initialProfile?.version ?? '', revisionDate: initialProfile?.revisionDate ?? '',
             dateAuthority: initialProfile?.dateAuthority ?? '', retrievedAt: initialProfile?.retrievedAt ?? ''});
@@ -182,8 +190,6 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
           setPaths(initial?.supplementPaths.join('\n') ?? ''); setRationale(''); setDirty(false); onDirty(false);
           setPreview(null); setValidation(null); requestId.current = crypto.randomUUID(); inspect.reset(); save.reset();
         }}>放弃投稿检查修改</button>
-      </div>
-    </fieldset>
     {!writable ? <p className="text-muted">当前工件只读。</p> : null}
     {pending ? <p role="status">正在核对或保存投稿检查，请等待回执。</p> : null}
     {validation === null ? null : <p role="alert" className="text-[var(--st-warn)]">{validation}</p>}

@@ -1,3 +1,5 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -157,14 +159,14 @@ async function choose(c) {
   await page.getByTestId('artifact-idea-outcome-plan').filter({hasText: '方法版本 1 '}).click();
   await page.getByTestId('artifact-idea-outcome-selected-plan').waitFor();
   await page.getByTestId('artifact-idea-outcome-runs').click();
-  await page.getByLabel('实际实验运行', {exact: true}).selectOption(run.id);
-  await page.getByTestId('artifact-idea-outcome-result').filter({hasText: result.snapshot.id}).click();
+  await chooseOption(page.getByLabel('实际实验运行', {exact: true}), run.id);
+  await page.locator(`[data-testid="artifact-idea-outcome-result"][data-result-id="${result.snapshot.id}"]`).click();
   await page.getByTestId('artifact-idea-outcome-form').waitFor();
   assert.equal(c.frozen.version.id, calls.find(call => call.method === 'getIdeaPlan').input.versionId);
 }
 async function fill(verdict = 'contradicts') {
-  await page.getByLabel('Latency mean 实测指标', {exact: true}).selectOption('metric:mean');
-  await page.getByLabel('人工结果评估', {exact: true}).selectOption(verdict);
+  await chooseOption(page.getByLabel('Latency mean 实测指标', {exact: true}), 'metric:mean');
+  await chooseOption(page.getByLabel('人工结果评估', {exact: true}), verdict);
   await page.getByLabel('结果评估审核说明', {exact: true}).fill('Retain observed negative result and frozen expectation.');
 }
 const history = c => f.repository.ideaOutcomes.history({projectId: f.project.id, artifactId: c.artifact.id, versionId: c.frozen.version.id, offset: 0, limit: 100});
@@ -172,8 +174,8 @@ test('keyboard outcome selection has no implicit result reads or verdict and sav
   const c = await scene(), baseline = f.repository.inspectArtifact({projectId: f.project.id, artifactId: c.artifact.id, expectedVersion: null});
   assert.deepEqual(calls.map(call => call.method), ['inspectArtifact']);
   await choose(c);
-  assert.equal(await page.getByLabel('人工结果评估', {exact: true}).inputValue(), '');
-  assert.equal(await page.getByLabel('Latency mean 实测指标', {exact: true}).inputValue(), '');
+  assert.equal(await choiceValue(page.getByLabel('人工结果评估', {exact: true})), '');
+  assert.equal(await choiceValue(page.getByLabel('Latency mean 实测指标', {exact: true})), '');
   await fill();
   assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(), true);
   assert.equal(await page.getByTestId('artifact-tab-content').isDisabled(), true);
@@ -216,12 +218,12 @@ test('explicit noncomparable mappings and missing reasons preserve planned value
   body.metrics.push({...body.metrics[0], id: 'tail', label: 'Tail latency', expectedOutcome: 'Small tail'});
   const c = await scene(canvas(body)); await choose(c);
   await fill('contradicts');
-  await page.getByLabel('Tail latency 实测指标', {exact: true}).selectOption('__missing');
+  await chooseOption(page.getByLabel('Tail latency 实测指标', {exact: true}), '__missing');
   await page.getByLabel('Tail latency 缺失原因', {exact: true}).fill('No tail measurement was emitted.');
   await page.getByTestId('artifact-idea-outcome-save').click();
   await page.getByRole('alert').filter({hasText: '请选择不可比'}).waitFor();
   assert.equal(calls.filter(call => call.method === 'captureExperimentResultEvidence').length, 0);
-  await page.getByLabel('人工结果评估', {exact: true}).selectOption('not_comparable');
+  await chooseOption(page.getByLabel('人工结果评估', {exact: true}), 'not_comparable');
   await page.getByTestId('artifact-idea-outcome-save').click();
   await page.getByText('不可比 评估版本 1', {exact: false}).waitFor();
   assert.deepEqual(history(c).items[0].snapshot.material.differences, [
@@ -267,7 +269,7 @@ test('historical frozen methods remain assessable below a newer draft, with page
   await page.getByTestId('artifact-idea-outcome-discard').click();
   await page.getByRole('button', {name: '下一页评估', exact: true}).click();
   await page.getByTestId('artifact-idea-outcome-history-select').filter({hasText: '评估版本 1 '}).click();
-  await expect(page.getByTestId('artifact-idea-outcome-stored')).toContainText(earliest.snapshotHash);
+  assert.match(await readTechnicalText(page.getByTestId('artifact-idea-outcome-stored').getByRole('button', {name: '来源校验信息', exact: true}).first()), new RegExp(earliest.snapshotHash));
   assert.equal(await page.getByTestId('artifact-idea-outcome-verified').count(), 0);
   await page.getByTestId('artifact-idea-outcome-verify').click();
   await page.getByTestId('artifact-idea-outcome-verified').waitFor();
@@ -308,9 +310,9 @@ test('late result and save replies cannot restore an earlier Canvas or clear a n
   await scene(c); await page.getByTestId('artifact-idea-outcome-open').click();
   await page.getByTestId('artifact-idea-outcome-plan').first().click();
   await page.getByTestId('artifact-idea-outcome-runs').click();
-  await page.getByLabel('实际实验运行', {exact: true}).selectOption(run.id);
+  await chooseOption(page.getByLabel('实际实验运行', {exact: true}), run.id);
   active.defer = 'getExperimentResult'; const heldRead = active;
-  await page.getByTestId('artifact-idea-outcome-result').filter({hasText: result.snapshot.id}).click();
+  await page.locator(`[data-testid="artifact-idea-outcome-result"][data-result-id="${result.snapshot.id}"]`).click();
   while (!heldRead.finish) await new Promise(done => setTimeout(done, 20));
   await scene(other); heldRead.finish();
   assert.equal(await page.getByTestId('artifact-idea-outcome-form').count(), 0);
@@ -360,7 +362,7 @@ test('source drift removes current verification while stored historical receipts
     await page.getByRole('alert').filter({hasText: '实际实验文件已变化，无法复核结果评估。'}).waitFor();
     assert.equal(active.verificationError.code, 'research_experiment_snapshot_changed');
     assert.equal(await page.getByTestId('artifact-idea-outcome-verified').count(), 0);
-    await expect(page.getByTestId('artifact-idea-outcome-stored')).toContainText(history(c).items[0].snapshotHash);
+    assert.match(await readTechnicalText(page.getByTestId('artifact-idea-outcome-stored').getByRole('button', {name: '来源校验信息', exact: true}).first()), new RegExp(history(c).items[0].snapshotHash));
     assert.equal(history(c).total, 1);
   } finally {await writeFile(path, original); await chmod(path, 0o400);}
 });

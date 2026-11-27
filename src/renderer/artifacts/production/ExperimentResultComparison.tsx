@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../../shared/TechnicalDetails';
+import {ChoiceField} from '../../shared/ChoiceField';
 import {useState} from 'react';
 import type {ResearchExperimentResultReceipt,ResearchExperimentResultGet,ResearchExperimentCompare} from '../../../shared/schemas/research-experiment-results';
 import type {RocClient} from '../../shared/roc-client';
@@ -39,13 +41,16 @@ export function ExperimentResultComparison({client,left,onUse}: {client: RocClie
     {history.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status!=='ready'||history.data===null||selection===null?null:<>
       <p className="text-muted">历史回执 {history.data.total} 份，比较时复核双方实际来源。</p>
-      <select aria-label="对照结果回执" className={`${formInputClass} border-[0.5px]`} value={right?.resultId??''} onChange={event=>{
-        const value=history.data!.items.find(value=>value.snapshot.id===event.target.value);
+      <ChoiceField aria-label="对照结果回执" className={`${formInputClass} border-[0.5px]`} value={right?.resultId??''} onChange={choiceValue =>{
+        const value=history.data!.items.find(value=>value.snapshot.id===choiceValue);
         setRight(value===undefined?null:{resultId:value.snapshot.id,expectedHash:value.snapshotHash});setComparisonRequest(null);
       }}>
         <option value="">选择确切的结果版本</option>
-        {history.data.items.map(value=><option key={value.snapshot.id} value={value.snapshot.id}>{value.snapshot.recordedAt} {value.snapshot.id}</option>)}
-      </select>
+        {history.data.items.map((value,index)=><option key={value.snapshot.id} value={value.snapshot.id}>回执 {selection.offset + index + 1}，{value.snapshot.recordedAt}</option>)}
+      </ChoiceField>
+      {right === null ? null : <TechnicalDetails label="所选回执详情">
+        <p className="break-all">结果标识 {right.resultId}</p><p className="break-all font-mono">SHA-256 {right.expectedHash}</p>
+      </TechnicalDetails>}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={selection.offset===0} onClick={()=>selectHistory(selection.offset-pageSize)}>上一页对照回执</button>
         <button type="button" className={button} disabled={selection.offset+pageSize>=history.data.total} onClick={()=>selectHistory(selection.offset+pageSize)}>下一页对照回执</button>

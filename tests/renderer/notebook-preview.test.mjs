@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
-import { _electron } from '@playwright/test';
+import { _electron, expect } from '@playwright/test';
 
 let directory, app, page;
 const errors = [], requests = [];
@@ -192,7 +192,9 @@ test('project changes discard pending old reads and imports; archived or mismatc
     oldImport.resolve({ok:true,data:makeImported('b','notebook-b','9'.repeat(64))});
   }); await ready();
   assert.equal(await page.getByTestId('file-notebook-frozen').count(), 0);
-  assert.equal(await importButton().isDisabled(), true);
+  await expect(importButton()).toHaveCount(0);
+  await expect(page.getByTestId('file-notebook-readonly')).toHaveText('只读');
+  await expect(page.getByRole('button', { name: '重新读取 Notebook' })).toBeEnabled();
   await page.evaluate(() => { reset();projectResponse.data.workspacePath='/foreign';mount(); });
   await page.getByRole('alert').filter({ hasText: 'research_notebook_workspace_changed' }).waitFor();
   assert.equal(await importButton().isDisabled(), true);

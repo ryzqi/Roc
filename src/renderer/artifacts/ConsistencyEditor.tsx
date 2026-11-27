@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {useDraftUndo} from '../shared/use-draft-undo';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import {researchConsistencySaveSchema, type ResearchConsistencyInspection, type ResearchConsistencyBinding,
@@ -21,12 +23,14 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
   useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const save = useAsyncAction((request: ResearchConsistencySave) => client.api.research.saveConsistencyReview(request), {label: '保存数值审核'});
   const change = (): void => {setDirty(true); onDirty(true); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();};
+  const undo = useDraftUndo(bindings, next => {setBindings(next); change();}, !writable || save.pending);
   return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-consistency-editor">
-    <ResearchProposalPicker client={client} projectId={report.projectId} artifactId={report.artifactId}
+    {undo.notice}
+    <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
       artifactVersion={report.artifactVersion} kind="consistency" disabled={!writable || dirty || save.pending}
       onPick={proposal => {if (proposal.kind !== 'consistency') return;
         setBindings(structuredClone(proposal.payload.bindings)); setRationale(proposal.payload.rationale); change();}}/>
-    <ConsistencyBindingFields key={fieldsKey} client={client} snapshot={snapshot} report={report} disabled={!writable || save.pending}
+    <ConsistencyBindingFields writable={writable} key={fieldsKey} client={client} snapshot={snapshot} report={report} disabled={!writable || save.pending}
       onChange={() => {setCandidateDirty(true); change();}}
       onDiscard={() => setCandidateDirty(false)}
       onAdd={binding => {
@@ -38,15 +42,15 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
     <ul className="flex min-w-0 flex-col gap-2">
       {bindings.map((binding, index) => <li key={`${binding.claimId}:${binding.start}:${binding.end}`} className="min-w-0 break-words">
         <p>{consistencySurfaces[binding.surface]}，字符 {binding.start}–{binding.end}，指标 {binding.metricId}，单位 {binding.unit}</p>
-        <p className="break-all text-muted">主张 {binding.claimId}，结果 {binding.resultId}，证据 {binding.evidenceId}</p>
+        <TechnicalDetails label="来源校验信息"><p className="break-all">主张 {binding.claimId}，结果 {binding.resultId}，证据 {binding.evidenceId}</p></TechnicalDetails>
         <details className="text-muted">
           <summary className="cursor-pointer">映射规则与版本</summary>
           <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(binding, null, 2)}</pre>
         </details>
-        <button type="button" className={formSecondaryButtonClass} disabled={!writable || save.pending}
-          data-testid="artifact-consistency-remove" onClick={() => {setBindings(previous => previous.filter((_, position) => position !== index)); change();}}>
+        {writable ? <button type="button" className={formSecondaryButtonClass} disabled={!writable || save.pending}
+          data-testid="artifact-consistency-remove" onClick={() => undo.remove(bindings.filter((_, position) => position !== index), '已移除数值映射')}>
           移除此映射
-        </button>
+        </button> : null}
       </li>)}
     </ul>
     <form className="flex min-w-0 flex-col gap-3" onSubmit={event => {
@@ -74,14 +78,15 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
             value={rationale} onChange={event => {setRationale(event.target.value); change();}}/>
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={formPrimaryButtonClass} data-testid="artifact-consistency-save">保存数值审核</button>
-          <button type="button" className={formSecondaryButtonClass} disabled={!dirty} data-testid="artifact-consistency-discard"
+          {writable ? <button type="submit" className={formPrimaryButtonClass} data-testid="artifact-consistency-save">保存数值审核</button> : null}
+
+        </div>
+      </fieldset>
+      <button type="button" className={formSecondaryButtonClass} disabled={!dirty || save.pending} data-testid="artifact-consistency-discard"
             onClick={() => {setBindings(initial); setRationale(''); setDirty(false); setCandidateDirty(false); onDirty(false);
               setFieldsKey(value => value + 1); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();}}>
             放弃数值审核修改
           </button>
-        </div>
-      </fieldset>
       {save.pending ? <p role="status">正在保存数值审核，请等待回执。</p> : null}
       {validation === null ? null : <p role="alert" className="text-[var(--st-warn)]">{validation}</p>}
       {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}

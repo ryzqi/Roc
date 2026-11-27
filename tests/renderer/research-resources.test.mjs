@@ -1,4 +1,5 @@
 import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
+import {choiceByLabel, chooseOption} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
@@ -152,7 +153,7 @@ async function selectSaved() {
   await page.getByTestId('reader-resource-observation').waitFor();
 }
 async function fillLink() {
-  await page.getByRole('combobox', {name: '目标版本', exact: true}).selectOption({label: 'Synthetic resource article 论文版本 1'});
+  await chooseOption(choiceByLabel(page, '目标版本', {exact: true}), {label: 'Synthetic resource article 论文版本 1'});
   await page.getByRole('textbox', {name: '关联依据', exact: true}).fill('人工确认该资源与本论文相关');
 }
 
@@ -287,7 +288,7 @@ test('an uncertain capture fixes request identity until exact retry or explicit 
   await page.getByRole('button', {name: '查询并保存资源', exact: true}).click();
   await page.getByRole('button', {name: '重试原资源请求', exact: true}).waitFor();
   await page.evaluate(value => window.updateReader(value), state(f, {writable: false}));
-  assert.equal(await page.getByRole('button', {name: '重试原资源请求', exact: true}).isEnabled(), false);
+  assert.equal(await page.getByRole('button', {name: '重试原资源请求', exact: true}).count(), 0);
   await page.getByRole('button', {name: '开始新资源请求', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
@@ -323,7 +324,7 @@ test('target drift refuses new association, discard recaptures candidates and sa
   assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_resource_associations').pluck().get(), 0);
   await page.getByRole('button', {name: '放弃关联草稿并刷新', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
-  await page.getByRole('combobox', {name: '目标版本', exact: true}).selectOption({label: 'Synthetic resource article 论文版本 2'});
+  await chooseOption(choiceByLabel(page, '目标版本', {exact: true}), {label: 'Synthetic resource article 论文版本 2'});
   await page.getByRole('textbox', {name: '关联依据', exact: true}).fill('明确选择新的论文版本');
   await page.getByRole('button', {name: '保存人工关联', exact: true}).click();
   await page.getByText('关联已保存：目标版本一致', {exact: true}).waitFor();
@@ -339,14 +340,14 @@ test('readonly keeps observations and associations accessible, and a readonly un
   const f = scene(), resource = await f.capture('readonly'); f.link(resource);
   await mount(f, {writable: false}); await open(); await selectSaved();
   await page.getByText('目标版本一致', {exact: true}).waitFor();
-  assert.equal(await page.getByRole('button', {name: '保存人工关联', exact: true}).isEnabled(), false);
-  assert.equal(await page.getByRole('button', {name: '查询并保存资源', exact: true}).isEnabled(), false);
+  assert.equal(await page.getByRole('button', {name: '保存人工关联', exact: true}).count(), 0);
+  assert.equal(await page.getByRole('button', {name: '查询并保存资源', exact: true}).count(), 0);
   await mount(f); await open(); await selectSaved(); await fillLink();
   f.dropReply = 'associateResource';
   await page.getByRole('button', {name: '保存人工关联', exact: true}).click();
   await page.getByRole('button', {name: '重试原关联请求', exact: true}).waitFor();
   await page.evaluate(value => window.updateReader(value), state(f, {writable: false}));
-  assert.equal(await page.getByRole('button', {name: '重试原关联请求', exact: true}).isEnabled(), false);
+  assert.equal(await page.getByRole('button', {name: '重试原关联请求', exact: true}).count(), 0);
   assert.equal(await page.getByRole('button', {name: '放弃关联草稿并刷新', exact: true}).isEnabled(), true);
   await page.getByRole('button', {name: '放弃关联草稿并刷新', exact: true}).click();
   await page.getByTestId('literature-editor-discard-confirm').click();
@@ -397,8 +398,8 @@ test('explicit managed experiment selection stores full execution identity, and 
   await selectSaved();
   await page.getByRole('button', {name: '关联历史下一页', exact: true}).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="reader-resource-association-history"] ul')?.children.length === 1);
-  await page.getByRole('combobox', {name: '目标类型', exact: true}).selectOption('experiment');
-  await page.getByRole('combobox', {name: '目标版本', exact: true}).selectOption({label: `Synthetic managed experiment ${completed.id}`});
+  await chooseOption(choiceByLabel(page, '目标类型', {exact: true}), 'experiment');
+  await chooseOption(choiceByLabel(page, '目标版本', {exact: true}), {label: `Synthetic managed experiment ${completed.id}`});
   await page.getByRole('textbox', {name: '关联依据', exact: true}).fill('显式关联到已完成的托管执行');
   await page.getByRole('button', {name: '保存人工关联', exact: true}).click();
   await page.getByText('关联已保存：目标版本一致', {exact: true}).waitFor();
@@ -431,8 +432,12 @@ test('narrow light/dark resource controls preserve keyboard focus and all disclo
       assert.equal(result.cut, 0, JSON.stringify(result)); assert.equal(result.hidden, 0, JSON.stringify(result));
       receipts.push({theme, mode, result});
     }
-    await page.getByRole('combobox', {name: '目标版本', exact: true}).focus();
-    const outline = await page.getByRole('combobox', {name: '目标版本', exact: true}).evaluate(node => getComputedStyle(node).outlineStyle);
+    const target = choiceByLabel(page, '目标版本', {exact: true});
+    await target.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(target).toBeFocused();
+    const outline = await target.evaluate(node => getComputedStyle(node).outlineStyle);
     assert.notEqual(outline, 'none');
     const layout = await page.getByTestId('reader-resources-panel').evaluate(node => ({width: node.clientWidth, scroll: node.scrollWidth}));
     assert.ok(layout.scroll <= layout.width);

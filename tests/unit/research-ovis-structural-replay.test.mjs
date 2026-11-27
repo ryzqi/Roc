@@ -1,17 +1,28 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, mkdir, readFile, writeFile, rm, stat} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {createCanvas} from '@napi-rs/canvas';
+import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 test('structural replay retains invalid pages and original errors while auditing later valid output', async () => {
   const root = await mkdtemp(resolve('.runtime/ovis-replay-test-'));
   try {
     const input = join(root, 'inference'), output = join(root, 'audit'); await mkdir(input);
-    const config = JSON.parse(await readFile('evaluation/ovis-evaluator/paired-inference.json'));
+    // Exercise the current supported identity without relabelling historical inference evidence.
+    const {ovisModelIdentitySchema} = await importTypeScriptModule('src/shared/schemas/research-ovis.ts');
+    const config = {modelRevision: ovisModelIdentitySchema.shape.revision.value,
+      installationReceiptSha256: hash('synthetic-replay-installation'),
+      inferenceScriptSha256: hash('synthetic-replay-evaluator'),
+      settings: {promptSha256: ovisModelIdentitySchema.shape.promptSha256.value}};
+    await mkdir(join(root, 'evaluation', 'ovis-evaluator'), {recursive: true});
+    await mkdir(join(root, '.runtime'));
+    await writeFile(join(root, 'evaluation', 'ovis-evaluator', 'paired-inference.json'), JSON.stringify(config));
+    await symlink(resolve('src'), join(root, 'src'), 'dir');
+    const verifier = resolve('scripts/research/verify-ovis-structural-replay.mjs');
     const image = join(root, 'page.png'), imageBytes = createCanvas(100, 100).toBuffer('image/png');
     await writeFile(image, imageBytes);
     const good = [{category: 'text', content: 'Retained evidence', bbox: [1, 1, 999, 999]}];
@@ -31,23 +42,35 @@ test('structural replay retains invalid pages and original errors while auditing
       receiptSha256: config.installationReceiptSha256, evaluatorSha256: config.inferenceScriptSha256,
       promptSha256: config.settings.promptSha256};
     const encoded = JSON.stringify(report); await writeFile(join(input, 'report.json'), encoded);
-    const run = spawnSync(process.execPath, ['scripts/research/verify-ovis-structural-replay.mjs',
-      '--inference', input, '--output', output], {encoding: 'utf8', timeout: 60000});
+    const run = spawnSync(process.execPath, [verifier,
+      '--inference', input, '--output', output], {cwd: root, encoding: 'utf8', timeout: 60000});
     assert.equal(run.status, 1, run.stderr);
     const audit = JSON.parse(await readFile(join(output, 'report.json')));
     assert.equal(audit.status, 'failed'); assert.equal(audit.totalPages, 2);
-    assert.deepEqual(audit.pages.map(p => p.status), ['failed', 'passed']);
+    assert.deepEqual(audit.pages.map(p => p.status), ['failed', 'passed'], JSON.stringify(audit.pages));
     assert.deepEqual(audit.pages[0].inference.errors, pages[0].errors);
     assert.deepEqual(audit.pages[0].inference.termination, pages[0].termination);
     assert.equal(audit.pages[0].rawSha256, pages[0].rawSha256);
     assert.equal(audit.pages[0].error.message, 'research_ovis_replay_invalid_model_output');
     assert.equal(audit.temporaryRemoved, true); assert.equal(audit.qualityQualification, false);
     assert.equal(await readFile(join(input, 'report.json'), 'utf8'), encoded);
-    // Original decoder fixtures must not be relabelled as a candidate run.
+    // A committed candidate and intact referenced bytes still require their own diagnostic receipt.
+    // Keep the fixture independent of historical, locally retained .artifacts directories.
+    const reference = 'synthetic candidate implementation';
+    await writeFile(join(root, 'candidate-reference.txt'), reference);
+    await writeFile(join(root, 'candidate.json'), JSON.stringify({identities: {
+      implementation: {path: 'candidate-reference.txt', sha256: hash(reference)}
+    }}));
+    const git = args => execFileSync('git', ['-C', root, '-c', 'core.hooksPath=/dev/null',
+      '-c', 'commit.gpgsign=false', ...args], {stdio: 'pipe'});
+    git(['init', '--quiet', '--template=']);
+    git(['add', 'candidate.json', 'candidate-reference.txt']);
+    git(['-c', 'user.name=Roc Test Fixture', '-c', 'user.email=fixture@roc.invalid',
+      'commit', '--quiet', '-m', 'Save candidate fixture']);
     const candidateOutput = join(root, 'candidate-audit');
-    const changedIdentity = spawnSync(process.execPath, ['scripts/research/verify-ovis-structural-replay.mjs',
+    const changedIdentity = spawnSync(process.execPath, [verifier,
       '--inference', input, '--output', candidateOutput,
-      '--candidate', 'evaluation/ovis-decoder/sample-20-1.03.json'], {encoding: 'utf8', timeout: 60000});
+      '--candidate', 'candidate.json'], {cwd: root, encoding: 'utf8', timeout: 60000});
     assert.equal(changedIdentity.status, 1);
     assert.match(changedIdentity.stderr, /diagnostic\.json/u);
     await assert.rejects(stat(candidateOutput), {code: 'ENOENT'});

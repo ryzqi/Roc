@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
@@ -31,7 +32,8 @@ before(async () => {
     const client={api:{research:Object.fromEntries(${JSON.stringify(Object.keys(routes))}.map(method=>[method,input=>window.callMain(method,input)]))}};
     function Harness({request}) {
       const [open,setOpen]=useState(true),[locations]=useState(()=>new Map()),[drafts]=useState(()=>new Map());
-      return open?<ArtifactInspector client={client} selection={{kind:'stage',request,onReviewContext:()=>{}}} writable
+      const [writable,setWritable]=useState(true);window.setCollaborationWritable=value=>flushSync(()=>setWritable(value));
+      return open?<ArtifactInspector client={client} selection={{kind:'stage',request,onReviewContext:()=>{}}} writable={writable}
         readingLocations={locations} reviewDrafts={drafts} onClose={()=>setOpen(false)} onOpenTask={()=>{}}/>:null;
     }
     let generation=0;
@@ -74,7 +76,7 @@ function connect(f) {
   f.bridge = api.createPluginCapabilityAdapter({invokeCapability: (name, input) => handlers.get(name)(input)});
 }
 async function scene() {
-  const root = join(directory, 'workspace'); await writeFile(join(directory, 'placeholder'), '');
+  const root = join(directory, `workspace-${fixtures.length}`); await writeFile(join(directory, 'placeholder'), '');
   const {mkdir} = await import('node:fs/promises'); await mkdir(root);
   const f = createResearchFixture(api, 'writing', root); fixtures.push(f); f.root = root;
   f.repository.knowledge.upsertFromSource({id: 'collaboration-source', projectId: f.project.id, sourceType: 'file', sourceId: 'source.txt', title: 'Synthetic source',
@@ -131,14 +133,14 @@ test('Word originals merge explicitly and a waiting external experiment survives
   assert.equal(response.report.externalComments.length, 1); assert.equal(response.report.externalComments[0].comment, 'Report the sample size.');
   await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-response-toggle').focus(); await page.keyboard.press('Enter');
-  await page.getByTestId('artifact-response-hash').waitFor();
+  await page.getByTestId('artifact-response-hash-trigger').waitFor();
   await page.getByTestId('artifact-response-edit').click();
   const original = page.getByTestId('artifact-response-row');
   await expect(original).toHaveCount(1);
   await expect(original.getByRole('textbox', {name: '审稿人', exact: true})).toHaveValue('Reviewer');
   await expect(original.getByRole('textbox', {name: '原始审稿意见', exact: true})).toHaveValue('Report the sample size.');
   await expect(original.getByRole('textbox', {name: '原始审稿意见', exact: true})).toHaveAttribute('readonly', '');
-  await expect(original.getByRole('combobox', {name: '人工处理状态', exact: true})).toHaveValue('open');
+  await expect.poll(() => choiceValue(choiceByLabel(original, '人工处理状态', {exact: true}))).toBe('open');
   await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-collaboration-toggle').click();
   await page.getByTestId('artifact-collaboration-external').click();
@@ -148,7 +150,7 @@ test('Word originals merge explicitly and a waiting external experiment survives
   for (const [label, value] of [['指标 1 ID', 'mean'], ['指标 1 名称', 'Mean latency'], ['指标 1 定义', 'All externally recorded observations'], ['指标 1 单位', 'ms']]) {
     await external.getByLabel(label, {exact: true}).fill(value);
   }
-  await external.getByRole('combobox', {name: '指标 1 方向', exact: true}).selectOption('neutral');
+  await chooseOption(choiceByLabel(external, '指标 1 方向', {exact: true}), 'neutral');
   await external.getByTestId('artifact-external-contract-save').click();
   await external.getByTestId('artifact-external-contract').waitFor();
   await external.getByLabel('外部执行方', {exact: true}).fill('External laboratory');
@@ -182,7 +184,7 @@ test('Word originals merge explicitly and a waiting external experiment survives
   await returned.getByTestId('artifact-external-import').click();
   const result = page.getByTestId('artifact-external-result'); await result.waitFor();
   await expect(result).toContainText('未经独立验证'); await expect(result).toContainText('-3 ms');
-  await result.getByRole('combobox', {name: '外部证据指标', exact: true}).selectOption('mean');
+  await chooseOption(choiceByLabel(result, '外部证据指标', {exact: true}), 'mean');
   await result.getByTestId('artifact-external-capture').click();
   await expect(result.getByRole('status')).toContainText('外部报告证据');
   await result.getByTestId('artifact-external-figure').click();
@@ -203,4 +205,41 @@ test('Word originals merge explicitly and a waiting external experiment survives
     await page.evaluate(value => document.documentElement.dataset.theme = value, theme); await path.scrollIntoViewIfNeeded();
     assert.equal((await page.evaluate(`(${audit})({root:'body',viewport:true})`)).cut, 0);
   }
+});
+
+test('a contract draft can be safely collapsed after losing write access', async () => {
+  await stopApp();
+  active = await scene();
+  const f = active, firstCall = calls.length;
+  try {
+    await launch(); await openExternal();
+    const external = page.getByTestId('artifact-external-experiments');
+    await external.getByRole('button', {name: '新建外部实验合同', exact: true}).click();
+    const form = external.getByTestId('artifact-external-contract-form');
+    await form.getByLabel('交接要求', {exact: true}).fill('Retain this contract draft until discard is confirmed.');
+    await page.evaluate(() => window.setCollaborationWritable(false));
+    await expect(form.getByTestId('artifact-external-contract-save')).toHaveCount(0);
+    const collapse = external.getByRole('button', {name: '收起新合同', exact: true});
+    await expect(collapse).toBeEnabled();
+    assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), true);
+    await collapse.click();
+    await expect(page.getByTestId('artifact-draft-discard')).toBeVisible();
+    await page.getByTestId('artifact-draft-discard-cancel').click();
+    await page.getByTestId('artifact-draft-discard').waitFor({state: 'detached'});
+    await expect(form.getByRole('textbox', {name: '交接要求', exact: true})).toHaveValue('Retain this contract draft until discard is confirmed.');
+    await expect(collapse).toBeFocused();
+    assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), true);
+    await collapse.click();
+    await page.getByTestId('artifact-draft-discard-confirm').click();
+    await expect(form).toHaveCount(0);
+    await expect(external.getByRole('button', {name: '新建外部实验合同', exact: true})).toHaveCount(0);
+    await expect(external.getByRole('button', {name: '收起新合同', exact: true})).toHaveCount(0);
+    assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), false);
+    assert.equal(calls.slice(firstCall).filter(call => call.method === 'createExternalExperiment').length, 0);
+    assert.equal(f.repository.externalExperiments.list({projectId: f.project.id, artifactId: f.artifact.id, offset: 0, limit: 10}).total, 0);
+    await page.evaluate(() => window.setCollaborationWritable(true));
+    await external.getByRole('button', {name: '新建外部实验合同', exact: true}).click();
+    await expect(form.getByLabel('交接要求', {exact: true})).toHaveValue('');
+    assert.equal(calls.slice(firstCall).filter(call => call.method === 'createExternalExperiment').length, 0);
+  } finally {await stopApp();}
 });

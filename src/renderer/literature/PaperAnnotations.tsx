@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref} from 'react';
 import type {ResearchDocument, ResearchDocumentParse} from '../../shared/types';
 import type {ResearchDocumentPreview} from '../../shared/schemas/research-document-preview';
@@ -171,22 +172,22 @@ function AnnotationForm({client, projectId, document, parsed, preview, draft, wr
     <p className="text-muted">第 {draft.page} 页，{draft.location.kind === 'page' ? '页定位' : '原文框选区域'}</p>
     {basis !== null || draft.location.kind !== 'page' ? null : <p role="note" className="text-muted">此页未保存测量坐标，批注仅记录页。</p>}
     <label className="flex flex-wrap items-center gap-1">解析块
-      <select aria-label="批注解析块" value={blockId} disabled={pending || !writable} onChange={event => {
+      <ChoiceField aria-label="批注解析块" value={blockId} disabled={pending || !writable} onChange={choiceValue => {
         if (saving.current) return;
-        edit(); fields.current.blockId = event.target.value; setBlockId(event.target.value);
+        edit(); fields.current.blockId = choiceValue; setBlockId(choiceValue);
       }}
         className="min-w-0 max-w-full rounded-control border-[0.5px] border-line bg-surface px-1">
         <option value="">不关联解析块</option>
         {blocks.map(block => <option key={block.id} value={block.id}>{block.label}，{block.locator}</option>)}
-      </select>
+      </ChoiceField>
     </label>
     <label className="flex items-center gap-1">类型
-      <select aria-label="批注类型" value={issue} disabled={pending || !writable} onChange={event => {
+      <ChoiceField aria-label="批注类型" value={issue} disabled={pending || !writable} onChange={choiceValue => {
         if (saving.current) return;
-        edit(); fields.current.issue = event.target.value; setIssue(event.target.value as ResearchDocumentAnnotationCreateRequest['issue']);
+        edit(); fields.current.issue = choiceValue; setIssue(choiceValue as ResearchDocumentAnnotationCreateRequest['issue']);
       }} className="rounded-control border-[0.5px] border-line bg-surface px-1">
         {issues.map(issue => <option key={issue.value} value={issue.value}>{issue.label}</option>)}
-      </select>
+      </ChoiceField>
     </label>
     <label className="flex flex-col gap-1">说明
       <textarea ref={noteRef} aria-label="批注说明" rows={3} maxLength={10000} value={note} disabled={pending || !writable}
@@ -195,8 +196,8 @@ function AnnotationForm({client, projectId, document, parsed, preview, draft, wr
     </label>
     {error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{error}</p>}
     <div className="flex flex-wrap gap-2">
-      <button type="submit" disabled={!writable || pending || !note.trim()}
-        className="rounded-control bg-accent px-2 py-1 text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40">{pending ? '保存中…' : '保存批注'}</button>
+      {writable ? <button type="submit" disabled={!writable || pending || !note.trim()}
+        className="rounded-control bg-accent px-2 py-1 text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40">{pending ? '保存中…' : '保存批注'}</button> : null}
       <button type="button" disabled={pending} onClick={onCancel}
         className="rounded-control px-2 py-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40">取消批注</button>
     </div>

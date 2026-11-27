@@ -1,3 +1,4 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -218,7 +219,7 @@ test('actual report displays conserved human counts and unreported study number 
   assert.match(counts,/寻求全文报告 7 = 未取得报告 5 \+ 已资格评估报告 2/u);
   assert.match(counts,/已资格评估报告 2 = 全文排除 1 \+ 纳入报告 1/u);
   assert.match(counts,/人工声明研究 尚未审核，未报告/u);
-  assert.match(await tid('artifact-review-report-body').innerText(),new RegExp(report.bodyHash));
+  assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()),new RegExp(report.bodyHash));
   assert.equal(f.changes(),before);assert.equal(f.calls.length,requests);
   await tid('artifact-review-report-counts').scrollIntoViewIfNeeded();await audit('report-default');
   await tid('artifact-review-report-refresh').hover();await audit('report-hover');
@@ -285,12 +286,12 @@ test('failed marked receipt reread retains labeled original report instead of in
   const f=await fixture();await quality(f);await mount(f);await tid('artifact-review-report-body').waitFor();const original=f.reports.get(f.get);
   f.db.prepare('DELETE FROM research_review_quality_assessments').run();await tid('artifact-review-report-refresh').click();
   await tid('artifact-review-report').getByRole('alert').filter({hasText:'校验失败'}).waitFor();
-  await page.getByText('以下为上次成功读取的报告回执。',{exact:true}).waitFor();assert.match(await tid('artifact-review-report-body').innerText(),new RegExp(original.bodyHash));
+  await page.getByText('以下为上次成功读取的报告回执。',{exact:true}).waitFor();assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()),new RegExp(original.bodyHash));
   const prior=await fixture(),next=await fixture();await prior.studies.save(groups(prior),actor);await mount(prior);
   const begun=new Promise(resolve=>{prior.started=resolve;});prior.deferMethod='getReviewReport';await tid('artifact-review-report-refresh').click();await begun;
   await mount(next);prior.deferMethod=null;prior.release();await tid('artifact-review-report-body').waitFor();
   assert.match(await tid('artifact-review-report-counts').innerText(),/人工声明研究 尚未审核，未报告/u);
-  assert.match(await tid('artifact-review-report-body').innerText(),new RegExp(next.reports.get(next.get).bodyHash));
+  assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()),new RegExp(next.reports.get(next.get).bodyHash));
 });
 
 test('archived source reparse preserves exact frozen report body/hash/counts while live source flags change at dark narrow size',async()=>{
@@ -298,7 +299,7 @@ test('archived source reparse preserves exact frozen report body/hash/counts whi
   f.db.prepare("UPDATE research_projects SET status='archived' WHERE id=?").run(f.project.id);
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(650,860));await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   const before=f.changes();await mount(f,false);await tid('artifact-review-report-body').waitFor();
-  assert.match(await tid('artifact-review-report-body').innerText(),new RegExp(report.bodyHash));
+  assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()),new RegExp(report.bodyHash));
   await page.getByText('全文来源引用已变化',{exact:false}).waitFor();assert.deepEqual(f.reports.get(f.get).body,report.body);
   assert.equal(f.changes(),before);await tid('artifact-review-report-evidence').locator('summary').first().click();
   await page.getByText('提取来源引用已变化',{exact:true}).waitFor();await audit('report-archived-dark-narrow');

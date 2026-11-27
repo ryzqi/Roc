@@ -110,9 +110,9 @@ function ProjectOverview({projectId}: {projectId: string}): React.JSX.Element {
       <PageHeader title={scope.projectTitle ?? '项目工作台'}
         description={<Goal text={project.data?.description ?? ''}/>}
         status={project.data === null ? undefined : <span className="text-[length:var(--font-meta-size)] text-muted">{projectStatusLabel(project.data.status)}</span>}
-        action={<ActionButton variant="primary" data-testid="overview-primary-action" loading={tasks.data === null && tasks.error === null}
-          loadingLabel="正在读取任务" disabled={!scope.writable && currentTask === undefined && tasks.error === null}
-          title={currentTask === undefined ? '打开助手后输入研究目标' : '打开任务详情，核对后继续操作'} onClick={primaryAction}>{actionLabel}</ActionButton>}/>
+        action={scope.writable || currentTask !== undefined || tasks.error !== null ? <ActionButton variant="primary" data-testid="overview-primary-action" loading={tasks.data === null && tasks.error === null}
+          loadingLabel="正在读取任务"
+          title={currentTask === undefined ? '打开助手后输入研究目标' : '打开任务详情，核对后继续操作'} onClick={primaryAction}>{actionLabel}</ActionButton> : undefined}/>
       {project.error === null ? null : <ErrorBar error={{level: 'page', message: project.error, retry: project.reload}}/>}
       {scope.workspaceError === null ? null : <ErrorBar error={{level: 'blocked', message: scope.workspaceError, retry: scope.rebindWorkspace}}/>}
 
@@ -175,7 +175,7 @@ function ProjectOverview({projectId}: {projectId: string}): React.JSX.Element {
       <nav aria-label="研究操作" className="overview-shortcuts" data-testid="overview-shortcuts">
         {scope.firstStepsVisible ? null : <>
           <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('discover')}><Search size={16} aria-hidden="true"/>检索论文</button>
-          <button type="button" className={formSecondaryButtonClass} disabled={!scope.writable} onClick={addLiterature}><Upload size={16} aria-hidden="true"/>导入 PDF</button>
+          {scope.writable ? <button type="button" className={formSecondaryButtonClass} onClick={addLiterature}><Upload size={16} aria-hidden="true"/>导入 PDF</button> : null}
           <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('writing')}><FileText size={16} aria-hidden="true"/>打开写作</button>
         </>}
         <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('knowledge')}><BookOpen size={16} aria-hidden="true"/>问我的资料</button>

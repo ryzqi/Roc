@@ -1,3 +1,4 @@
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -5,7 +6,7 @@ import {auditReviewInspector} from './fixtures/audit-review-inspector.mjs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron, expect} from '@playwright/test';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {createReviewScreeningPlanFixture, reviewScreeningActorFixture as actor} from '../unit/fixtures/research-review-screening.mjs';
@@ -144,7 +145,7 @@ const audit = label => auditReviewInspector(page, artifacts, label);
 test('real assistant protocol link opens exact readonly receipt in one drawer and Escape restores its keyboard opener', async () => {
   const f = await fixture(), value = await output(f), before = f.changes(), at = calls.length;
   await mount(f, value); await open(); await tid('artifact-review-readonly-protocol').waitFor();
-  assert.match(await tid('artifact-review-readonly-protocol').innerText(), new RegExp(f.protocol.versionHash));
+  assert.match(await readTechnicalText(tid('artifact-review-readonly-protocol').getByRole('button', {name:'来源校验信息', exact:true})), new RegExp(f.protocol.versionHash));
   assert.equal(await tid('artifact-inspector-panel').count(), 1);
   assert.equal(await tid('artifact-review-new').count(), 0); assert.equal(await tid('artifact-review-save').count(), 0);
   assert.deepEqual(calls.slice(at).map(call => call.method), ['getReviewProtocol']);
@@ -178,6 +179,14 @@ test('actual query link opens its exact request and original pool without any li
   assert.equal(await tid('artifact-review-readonly-query-status').innerText(), '检索完成');
   assert.match(await tid('artifact-review-readonly-query').innerText(), /原始记录 4 条/u);
   assert.match(await tid('artifact-review-readonly-query').innerText(), new RegExp(search.snapshot.parameters.query));
+  assert.equal((await tid('artifact-review-readonly-query').innerText()).includes(search.snapshot.id), false);
+  assert.equal((await tid('artifact-review-readonly-query').innerText()).includes(search.snapshot.actor.id), false);
+  const details = tid('artifact-review-query-details-toggle');
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  const metadata = await readTechnicalText(details);
+  assert.ok(metadata.includes(search.snapshot.id));
+  assert.ok(metadata.includes(search.snapshot.actor.id));
+  await expect(details).toBeFocused();
   assert.equal(await tid('artifact-review-pool-record').count(), 4);
   assert.match(await tid('artifact-review-pool-record').first().innerText(), /发表年份未知/u);
   assert.equal(await tid('artifact-review-query-start').count(), 0); assert.equal(await tid('artifact-review-query-cancel').count(), 0);
@@ -255,8 +264,10 @@ test('late query completion from another project cannot replace current exact qu
   await mount(prior, oldOutput); await open(); await started;
   await mount(next, newOutput); await open(); await tid('artifact-review-readonly-query').waitFor();
   prior.deferMethod = null; prior.release();
-  assert.match(await tid('artifact-review-readonly-query').innerText(), new RegExp(b.snapshot.id));
-  assert.equal((await tid('artifact-review-readonly-query').innerText()).includes(a.snapshot.id), false);
+  assert.equal((await tid('artifact-review-readonly-query').innerText()).includes(b.snapshot.id), false);
+  const metadata = await readTechnicalText(tid('artifact-review-query-details-toggle'));
+  assert.ok(metadata.includes(b.snapshot.id));
+  assert.equal(metadata.includes(a.snapshot.id), false);
   assert.equal(await tid('artifact-review-readonly-query-status').innerText(), '结果不完整');
 });
 
@@ -280,7 +291,7 @@ test('long actual report output preserves its exact link and displays conserved 
   const counts = await tid('artifact-review-report-counts').innerText();
   assert.match(counts, /识别记录 8 = 移除重复 0 \+ 筛选记录 8/u);
   assert.match(counts, /人工声明研究 尚未审核，未报告/u);
-  assert.match(await tid('artifact-review-report-body').innerText(), new RegExp(report.bodyHash));
+  assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()), new RegExp(report.bodyHash));
   assert.equal(await tid('artifact-review-study-form').count(), 0); assert.equal(f.changes(), before);
   await tid('artifact-review-report-counts').scrollIntoViewIfNeeded(); await audit('report-default');
 });
@@ -293,7 +304,7 @@ test('report mutation after tool capture rejects the old body hash and a newly r
   assert.equal(await tid('artifact-review-report-body').count(), 0);
   const latest = await output(f, 'report'); assert.notEqual(api.reviewLinksPayload(latest)[0].target.expectedBodyHash, api.reviewLinksPayload(original)[0].target.expectedBodyHash);
   await mount(f, latest); await open(); await tid('artifact-review-report-body').waitFor();
-  assert.match(await tid('artifact-review-report-body').innerText(), new RegExp(api.reviewLinksPayload(latest)[0].target.expectedBodyHash));
+  assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()), new RegExp(api.reviewLinksPayload(latest)[0].target.expectedBodyHash));
   assert.equal(f.changes(), before);
 });
 
@@ -306,7 +317,7 @@ test('archive and reparse keep the exact old report body readable with changed s
   await page.evaluate(() => {document.documentElement.dataset.theme = 'dark';});
   await open(); await tid('artifact-review-report-body').waitFor();
   assert.match(await tid('artifact-review-report-body').innerText(), /全文来源引用已变化/u);
-  assert.match(await tid('artifact-review-report-body').innerText(), new RegExp(api.reviewLinksPayload(value)[0].target.expectedBodyHash));
+  assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()), new RegExp(api.reviewLinksPayload(value)[0].target.expectedBodyHash));
   assert.equal(f.changes(), before); await tid('artifact-review-report-counts').scrollIntoViewIfNeeded(); await audit('report-archive-dark650');
 });
 
@@ -316,8 +327,8 @@ test('late readonly completion from a prior project cannot replace the newly ope
   await mount(prior, oldOutput); await open(); await started;
   await mount(next, newOutput); await open(); await tid('artifact-review-readonly-protocol').waitFor();
   prior.deferMethod = null; prior.release();
-  assert.match(await tid('artifact-review-readonly-protocol').innerText(), new RegExp(next.protocol.versionHash));
-  assert.equal((await tid('artifact-review-readonly-protocol').innerText()).includes(prior.protocol.versionHash), false);
+  assert.match(await readTechnicalText(tid('artifact-review-readonly-protocol').getByRole('button', {name:'来源校验信息', exact:true})), new RegExp(next.protocol.versionHash));
+  assert.equal((await readTechnicalText(tid('artifact-review-readonly-protocol').getByRole('button', {name:'来源校验信息', exact:true}))).includes(prior.protocol.versionHash), false);
 });
 
 test('foreign project and invalid structured links cannot invoke an inspector and previews alone cannot create links', async () => {

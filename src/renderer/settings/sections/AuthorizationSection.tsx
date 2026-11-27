@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import { PlugZap } from 'lucide-react';
 import type { SettingsStore } from '../settings-scope';
 import { useMcp } from '../../management/use-mcp';
@@ -14,18 +15,18 @@ export function AuthorizationSection({ store }: { store: SettingsStore }): React
       )}
       <label className="flex max-w-[420px] flex-col gap-0.5">
         <span className="text-subtle text-[length:var(--font-micro-size)]">MCP 审批模式</span>
-        <select
+        <ChoiceField
           value={mcp.config?.approvalMode ?? 'default'}
           disabled={mcp.config === null || mcp.approvalMode.pending}
-          onChange={(event) => {
-            void mcp.approvalMode.run(event.target.value === 'fully_automatic' ? 'fully_automatic' : 'default');
+          onChange={choiceValue => {
+            void mcp.approvalMode.run(choiceValue === 'fully_automatic' ? 'fully_automatic' : 'default');
           }}
           data-testid="settings-mcp-approval-mode"
           className={formInputClass}
         >
           <option value="default">默认：MCP 工具调用需要审批</option>
           <option value="fully_automatic">全自动：MCP 工具调用不拦截</option>
-        </select>
+        </ChoiceField>
       </label>
       {mcp.approvalMode.error === null ? null : (
         <FormNote tone="warn" testId="settings-mcp-approval-error">{mcp.approvalMode.error}</FormNote>

@@ -1,6 +1,7 @@
+import {StatusBadge} from '../../shared/StatusBadge';
 import { useMemo, useRef, useState } from 'react';
 import { Diff, Hunk, parseDiff, type FileData as GitDiffFileData } from 'react-diff-view';
-import { ChevronDown, Loader2 } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import 'react-diff-view/style/index.css';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncResource } from '../../app/use-async-resource';
@@ -74,8 +75,7 @@ export function GitFileDiff({
   if (resource.status === 'loading' && resource.data === null) {
     return (
       <p className="flex items-center gap-2 p-3 text-muted" role="status" data-testid="git-diff-loading">
-        <Loader2 size={13} aria-hidden="true" className="animate-spin" />
-        正在读取文件 diff…
+        <StatusBadge tone="processing" label="正在读取文件差异…"/>
       </p>
     );
   }

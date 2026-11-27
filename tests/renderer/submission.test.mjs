@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
@@ -127,8 +128,8 @@ test('submission UI derives an anonymous bundle, keeps masked manual preflight a
   await expect(page.getByTestId('artifact-submission-toggle')).toHaveAttribute('aria-expanded', 'true');
   const panel = page.getByTestId('artifact-submission');
   await expect(panel).toBeVisible();
-  await panel.getByRole('combobox', {name: '投稿配置', exact: true}).selectOption(f.profile.snapshot.id);
-  await panel.getByRole('combobox', {name: '投稿版本', exact: true}).selectOption('anonymous');
+  await chooseOption(choiceByLabel(panel, '投稿配置', {exact: true}), f.profile.snapshot.id);
+  await chooseOption(choiceByLabel(panel, '投稿版本', {exact: true}), 'anonymous');
   await panel.getByLabel('待替换的身份词（每行一项）', {exact: true}).fill('Ada Example');
   f.defer = 'prepareSubmission';
   await panel.getByTestId('artifact-submission-prepare').click();

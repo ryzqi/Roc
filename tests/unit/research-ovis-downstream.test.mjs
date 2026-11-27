@@ -184,14 +184,20 @@ test('Ovis service publishes original objects and page-only sources into real FT
         `non-retrievable ${candidate.object.kind} ${candidate.chunkId}`);
     }
     await f.router.assertCurrent(result);
+    // This provenance check needs both whole objects within the query's context allowance.
     const context = await f.router.readContext({search: result,
-      candidateIds: result.candidates.filter(candidate => ['table', 'equation'].includes(candidate.object.kind)).map(candidate => candidate.id)});
+      candidateIds: result.candidates.filter(candidate => ['table', 'equation'].includes(candidate.object.kind)).map(candidate => candidate.id),
+      budget: {maxTokens: result.plan.maxContextTokens}});
+    assert.deepEqual(context.omissions, [], JSON.stringify({budget: context.budget, usage: context.usage}));
     const table = context.evidence.find(evidence => evidence.object.kind === 'table');
+    assert.ok(table, 'fixture context must retain the complete original table');
     assert.ok(table.object.cells.some(cell => cell.text === '90'));
     const tableAsset = data.content.assets.find(asset => asset.id === ir.tables[0].data.assetId);
     assert.ok(tableAsset, 'table image is an actual captured raster crop');
     assert.equal(hash(await readFile(join(f.root, data.outputPath, data.files[tableAsset.id]))), tableAsset.sha256);
-    assert.equal(context.evidence.find(evidence => evidence.object.kind === 'equation').object.data.rawLatex, latex);
+    const contextEquation = context.evidence.find(evidence => evidence.object.kind === 'equation');
+    assert.ok(contextEquation, 'fixture context must retain the complete original equation');
+    assert.equal(contextEquation.object.data.rawLatex, latex);
     for (const evidence of context.evidence) {
       for (const hit of evidence.hits) for (const source of hit.sources) assertPageOnly(source.locator, f, parseId);
       for (const passage of evidence.passages) assertPageOnly(passage.sourceLocator, f, parseId);

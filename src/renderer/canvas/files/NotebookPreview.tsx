@@ -72,18 +72,20 @@ function NotebookPreviewContent({ client, projectId, workspacePath, relativePath
   }, { label: '导入 Notebook' });
   const active = selected === null ? current : frozen;
   const preview = selected === null ? current.data?.preview ?? null : frozen.data?.preview ?? null;
-  const canImport = scope !== null && writable && current.status === 'ready' && current.data?.project.status !== 'archived' && !importNotebook.pending;
+  const readOnly = !writable || current.data?.project.status === 'archived';
+  const canImport = scope !== null && !readOnly && current.status === 'ready' && !importNotebook.pending;
   const changed = selected !== null && selected.snapshot.request.path === relativePath &&
     current.status === 'ready' && current.data?.preview.sha256 !== selected.snapshot.sha256;
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="file-preview" data-kind="notebook">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line px-3 py-2">
         <span className="min-w-0 flex-1 truncate font-mono text-xs" title={relativePath}>{relativePath}</span>
+        {readOnly ? <span className="text-xs text-muted" data-testid="file-notebook-readonly">只读</span> : null}
         <button type="button" className={buttonClass} disabled={importNotebook.pending} aria-label="重新读取 Notebook"
           onClick={() => { if (!importing.current) {current.reload(); history.reload(); frozen.reload();} }}>
           <RefreshCw size={13} aria-hidden="true" />
         </button>
-        <button type="button" className={buttonClass} data-testid="file-notebook-import" disabled={!canImport}
+        {readOnly ? null : <button type="button" className={buttonClass} data-testid="file-notebook-import" disabled={!canImport}
           onClick={async () => {
             if (!canImport || importing.current) return;
             importing.current = true;
@@ -95,7 +97,7 @@ function NotebookPreviewContent({ client, projectId, workspacePath, relativePath
             }
           }}>
           <Archive size={13} aria-hidden="true" />{importNotebook.pending ? '导入中…' : '保存导入快照'}
-        </button>
+        </button>}
         {onClose === undefined ? null : <button type="button" className={buttonClass} onClick={onClose} aria-label="关闭文件预览">
           <X size={13} aria-hidden="true" />
         </button>}

@@ -1,17 +1,21 @@
 import {useState} from 'react';
 import type {OpenReviewEntry} from '../../shared/schemas/research-openreview';
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 
 const jsonText = (value: unknown): string => typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 export default function OpenReviewEntryView({entry}: {entry: OpenReviewEntry}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const value = entry.kind === 'note' ? entry.note : entry.edit;
-  const title = entry.kind === 'note' && typeof entry.note.content.title?.value === 'string' ? entry.note.content.title.value : null;
+  const preview = entry.kind === 'note' ? [entry.note.content.title?.value, entry.note.content.comment?.value, entry.note.content.review?.value]
+    .find((value): value is string => typeof value === 'string' && value.trim().length > 0) : undefined;
   return <details open={open} onToggle={event => setOpen(event.currentTarget.open)} data-testid="reader-openreview-entry">
     <summary className="cursor-pointer break-words">{entry.kind === 'edit' ? '修改差量' : entry.note.id === entry.note.forum ? '论文' : '公开回复'}
-      <span className="ml-2 font-mono">{value.id}</span>{title === null ? null : <span className="ml-2">{title}</span>}</summary>
+      {preview === undefined ? null : <span className="ml-2">{preview.slice(0, 160)}{preview.length > 160 ? '…' : ''}</span>}</summary>
     {open ? <div className="space-y-2 py-2">
+      <TechnicalDetails testId="reader-openreview-entry-details">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
-        <dt>来源 SHA-256</dt><dd className="break-all font-mono">{entry.sourceHash}</dd>
+        <dt>记录标识</dt><dd className="break-all select-text font-mono" data-testid="reader-openreview-entry-id">{value.id}</dd>
+        <dt>来源 SHA-256</dt><dd className="break-all select-text font-mono" data-testid="reader-openreview-source-hash">{entry.sourceHash}</dd>
         <dt>所属会议或域</dt><dd className="break-all">{value.domain ?? '未报告'}</dd>
         <dt>公开读者</dt><dd className="break-all">{value.readers.join(', ')}</dd>
         <dt>排除读者</dt><dd className="break-all">{value.nonreaders.length === 0 ? '无' : value.nonreaders.join(', ')}</dd>
@@ -34,6 +38,7 @@ export default function OpenReviewEntryView({entry}: {entry: OpenReviewEntry}): 
           <dt>整项替换</dt><dd>{entry.edit.replacement === null ? '未报告' : entry.edit.replacement ? '是' : '否'}</dd>
         </>}
       </dl>
+      </TechnicalDetails>
       {entry.kind === 'note' ? <dl className="space-y-2" data-testid="reader-openreview-content">
         {Object.entries(entry.note.content).map(([name, field]) => <div key={name}>
           <dt className="font-medium break-all">{name}</dt><dd><pre className="whitespace-pre-wrap break-words font-[inherit]">{jsonText(field.value)}</pre>

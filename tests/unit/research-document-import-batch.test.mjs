@@ -140,16 +140,22 @@ test('an interrupted direct parse retains its tier and failed document results a
 });
 
 for (const total of [10, 50, 100, 500]) {
-  test(`capacity fixture accounts for all ${total} inputs and bounds parser fan-out`, async t => {
+  test(`capacity fixture accounts for all ${total} inputs and bounds parser fan-out`, {timeout: 60_000}, async t => {
     const f = await example();
-    let active = 0, peak = 0;
+    let active = 0, peak = 0, registered = 0, releaseParsers;
+    const parseGate = new Promise(resolve => {releaseParsers = resolve;});
+    t.signal.addEventListener('abort', releaseParsers, {once: true});
     const parser = {
-      importStaged: f.documents.importStaged.bind(f.documents),
+      importStaged: async (...args) => {
+        try {return await f.documents.importStaged(...args);}
+        finally {if (++registered === total) releaseParsers();}
+      },
       parseForBatch: async (id, signal, requireCurrent) => {
         active++;
         peak = Math.max(active, peak);
         try {
-          await new Promise(resolve => setTimeout(resolve, 5));
+          // Keep workers occupied until every staged input is eligible for parsing.
+          await parseGate;
           signal.throwIfAborted(); requireCurrent();
           return {status: 'ready'};
         } finally {active--;}
@@ -173,7 +179,7 @@ for (const total of [10, 50, 100, 500]) {
       assert.equal(f.repository.documents.list(owner.libraryItemId).length, total + 1);
       assert.equal(f.db.pragma('foreign_key_check').length, 0);
       t.diagnostic(`${total} files in ${Math.round(performance.now() - started)} ms with an injected parser`);
-    } finally {await queue.shutdown(); await f.close();}
+    } finally {releaseParsers(); await queue.shutdown(); await f.close();}
   });
 }
 

@@ -9,6 +9,7 @@ import {_electron} from '@playwright/test';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {createReviewScreeningPlanFixture} from '../unit/fixtures/research-review-screening.mjs';
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 
 let api, directory, app, page, active, windowId;
 const fixtures = [], errors = [], calls = [];
@@ -221,7 +222,8 @@ test('late missing read from a prior project cannot enable creation or replace t
   await mount(b); await tid('artifact-review-screening-plan-frozen').waitFor();
   a.deferMethod = null; a.release(); await firstMount;
   assert.equal(await tid('artifact-review-screening-plan-form').count(), 0);
-  assert.match(await tid('artifact-review-screening-plan-frozen').innerText(), /current-project-declarer/u);
+  assert.doesNotMatch(await tid('artifact-review-screening-plan-frozen').innerText(), /current-project-declarer/u);
+  assert.match(await readTechnicalText(tid('artifact-review-screening-plan-details-toggle')), /current-project-declarer/u);
 });
 
 test('unfrozen deduplication has no declaration entry, archived and historical protocol declarations are read only at narrow dark size', async () => {

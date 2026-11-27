@@ -74,10 +74,10 @@ function LibraryInspectorContent({literature, onRead, onOpenKnowledge}: LibraryI
         <ActionButton variant="compact" onClick={() => copy.copy(item.bibliography.citationKey)}>
           <CopyFeedbackIcon copied={copy.copied}/>{copy.copied ? '已复制' : '复制引用键'}
         </ActionButton>
-        <ActionButton variant="compact" disabled={literature.projectId === null || !scope.writable} loading={literature.assistant.pending}
+        {scope.writable ? <ActionButton variant="compact" disabled={literature.projectId === null || !scope.writable} loading={literature.assistant.pending}
           onClick={() => void literature.askAssistantAboutSelected()}>
           <Sparkles size={14} aria-hidden="true"/>问 AI
-        </ActionButton>
+        </ActionButton> : null}
       </div>
       {copy.error === null ? null : <p role="alert">{copy.error}</p>}
       {literature.assistant.error === null ? null : <p role="alert">{literature.assistant.error}</p>}
@@ -89,8 +89,8 @@ function LibraryInspectorContent({literature, onRead, onOpenKnowledge}: LibraryI
       }}/>}
       {documents.map(entry => <button type="button" key={entry.id} className="library-inspector-file"
         onClick={() => openDocument(entry)}>{entry.filename}</button>)}
-      {documents.length > 0 ? null : <ActionButton variant="compact" disabled={!scope.writable}
-        onClick={() => literature.requestImport('document')}><FilePlus2 size={14} aria-hidden="true"/>添加 PDF</ActionButton>}
+      {documents.length > 0 ? null : (scope.writable ? <ActionButton variant="compact" disabled={!scope.writable}
+        onClick={() => literature.requestImport('document')}><FilePlus2 size={14} aria-hidden="true"/>添加 PDF</ActionButton> : null)}
     </section>
     <ResourceStatus key={JSON.stringify([literature.projectId, item.id])} itemId={item.id} document={document}
       presentation="inspector" onMetadata={() => {}}

@@ -1,3 +1,4 @@
+import {ChoiceField} from '../../shared/ChoiceField';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ResearchTaskExecutionDiagnostics } from '../../../shared/schemas/research-task-diagnostics';
 import type { ResearchTask, ResearchTaskEvent } from '../../../shared/schemas/research-tasks';
@@ -293,13 +294,13 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
     <FormSection title="科研任务" testId="mgmt-research-tasks">
       <label className="grid gap-1">
         <span className="text-subtle">选择任务</span>
-        <select className={formSelectClass} value={selectedTaskId ?? ''} data-testid="mgmt-task-select"
-          disabled={guard.busy()} onChange={event => selectTask(event.target.value)}>
+        <ChoiceField className={formSelectClass} value={selectedTaskId ?? ''} data-testid="mgmt-task-select"
+          disabled={guard.busy()} onChange={choiceValue => selectTask(choiceValue)}>
           <option value="" disabled>选择科研任务</option>
           {selectedTaskId !== null && !tasks.some(task => task.id === selectedTaskId) ?
             <option value={selectedTaskId}>当前任务 {selectedTaskId}</option> : null}
           {tasks.map(task => <option key={task.id} value={task.id}>{task.goal} / {researchTaskPresentation(task).label}</option>)}
-        </select>
+        </ChoiceField>
       </label>
       {listState}
       {moreTasks}

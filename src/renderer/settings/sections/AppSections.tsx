@@ -1,6 +1,6 @@
 import { ContentPreferences } from './ContentPreferences';
 import {useState} from 'react';
-import {Check, ClipboardCopy, Loader2} from 'lucide-react';
+import {Check, ClipboardCopy} from 'lucide-react';
 import { PreferenceRow } from '../PreferenceRow';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
 import type { ThemeOverride } from '../../app/ui-state';
@@ -15,6 +15,7 @@ import {
   resumeBackgroundExecution
 } from '../settings-store';
 import {
+  ActionButton,
   CheckboxField,
   KeyValueRow,
   NumberField,
@@ -141,14 +142,14 @@ export function AppSection({
         <summary className="min-h-7 cursor-pointer py-1 text-muted">本次会话诊断</summary>
         <div className="grid justify-items-start gap-2 pt-2">
           <p className="text-muted text-[length:var(--font-meta-size)]">最多 500 条页面访问与操作记录，仅保留事件类型、界面和相对时间。</p>
-          <button type="button" className={formSecondaryButtonClass} disabled={copyMetrics.pending}
+          <ActionButton variant="compact" loading={copyMetrics.pending} loadingLabel="正在复制"
             data-testid="settings-copy-ux-metrics" onClick={() => {
               setMetricsCopied(false);
               void copyMetrics.run().then(result => setMetricsCopied(result.ok));
             }}>
-            {copyMetrics.pending ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : metricsCopied ? <Check size={14} aria-hidden="true" /> : <ClipboardCopy size={14} aria-hidden="true" />}
-            {copyMetrics.pending ? '正在复制' : metricsCopied ? '已复制诊断' : '复制诊断记录'}
-          </button>
+            {metricsCopied ? <Check size={14} aria-hidden="true" /> : <ClipboardCopy size={14} aria-hidden="true" />}
+            {metricsCopied ? '已复制诊断' : '复制诊断记录'}
+          </ActionButton>
           {copyMetrics.error ? <p role="alert" className="break-words text-[var(--st-bad)] text-[length:var(--font-meta-size)]">复制失败：{copyMetrics.error}</p> : null}
         </div>
       </details>

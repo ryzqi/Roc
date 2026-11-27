@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
@@ -102,7 +103,9 @@ test('highlight writes are single flight and freeze the submitted note and color
   });
   assert.equal(await page.evaluate(()=>window.highlightCalls),1);
   await expect(page.getByLabel('高亮备注',{exact:true})).toBeDisabled();
-  await expect(page.getByLabel('高亮颜色',{exact:true})).toBeDisabled();
+  const colors = page.getByRole('radiogroup',{name:'高亮颜色',exact:true}).getByRole('radio');
+  await expect(colors).toHaveCount(4);
+  for (const color of await colors.all()) await expect(color).toBeDisabled();
   await page.evaluate(()=>window.resolveHighlight());
   await expect(page.getByLabel('高亮备注',{exact:true})).toHaveValue('');
   await page.getByRole('button',{name:'高亮 1',exact:true}).click();
@@ -141,11 +144,11 @@ test('translation setting drafts survive cancelled close, channel and source rep
   await confirmation.getByRole('button',{name:'取消',exact:true}).click();
   await expect(confirmation).toHaveCount(0);
   assert.equal(await page.evaluate(()=>window.closeCalls),0);
-  await page.getByLabel('翻译渠道',{exact:true}).selectOption('deepl');
+  await chooseOption(choiceByLabel(page, '翻译渠道', {exact:true}), 'deepl');
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button',{name:'取消',exact:true}).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(page.getByLabel('翻译渠道',{exact:true})).toHaveValue('openai');
+  await expect.poll(() => choiceValue(choiceByLabel(page, '翻译渠道', {exact:true}))).toBe('openai');
   await expect(page.getByLabel('翻译 API Key',{exact:true})).toHaveValue('synthetic-unsaved-key');
   await page.getByRole('button',{name:'Replace translation source',exact:true}).click();
   await expect(confirmation).toBeVisible();

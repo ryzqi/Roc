@@ -5,6 +5,7 @@ import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import electronPath from 'electron';
 import {_electron} from '@playwright/test';
 import {loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
@@ -293,7 +294,8 @@ test('typed frozen Notebook source displays the explicit import identity and sav
 test('typed export source displays captured package identity, reads exact source and keeps unsupported PDF/ZIP actions disabled',async()=>{
   const f=await syntheticScene('export');
   assert.match(await page.getByTestId('artifact-production-export').innerText(),/1 份审稿报告/u);
-  assert.match(await page.getByTestId('artifact-production-export').innerText(),new RegExp(f.input.source.execution.archive.sha256));
+  assert.equal((await page.getByTestId('artifact-production-export').innerText()).includes(f.input.source.execution.archive.sha256),false);
+  assert.ok((await readTechnicalText(page.getByRole('button',{name:'导出来源校验信息',exact:true}))).includes(f.input.source.execution.archive.sha256));
   assert.equal(await file('paper.pdf').isDisabled(),true);assert.equal(await file('export.zip').isDisabled(),true);
   await file('paper.tex').focus();await page.keyboard.press('Enter');await page.getByTestId('artifact-production-text').waitFor();
   assert.match(await page.getByTestId('artifact-production-text').innerText(),/Synthetic exported source/u);

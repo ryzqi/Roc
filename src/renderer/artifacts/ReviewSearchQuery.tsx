@@ -49,7 +49,7 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
         `，原始记录 ${latest.rawRecordCount} 条，${latest.coverageComplete ? '查询范围已到报告终点' : '检索覆盖不完整'}`}
     </p>}
     {!editable || active || latest?.coverageComplete || (latest === undefined && !historyComplete) ? null :
-      <button type="button" className={`${button} self-start`} disabled={pending || draft.locked}
+      (writable ? <button type="button" className={`${button} self-start`} disabled={pending || draft.locked}
       data-testid="artifact-review-query-start" onClick={() => {
         if (busy.current || draft.isLocked() || protocol.freezeHash === null) return;
         const request: ResearchReviewSearchStart = {
@@ -58,7 +58,7 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
           retryOf: latest?.snapshot.id ?? null, expectedRetrySnapshotHash: latest?.snapshotHash ?? null
         };
         begin(); void start.run(request).then(result => finish(result.ok));
-      }}>{latest === undefined ? '执行此查询' : '按原查询新建重试'}</button>}
+      }}>{latest === undefined ? '执行此查询' : '按原查询新建重试'}</button> : null)}
     {!editable || latest?.status !== 'running' ? null : <form className="flex flex-col gap-2" onSubmit={event => {
       event.preventDefault();
       if (busy.current || draft.isLocked()) return;

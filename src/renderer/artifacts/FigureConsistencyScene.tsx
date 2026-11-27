@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
 import type {ResearchFigureConsistencyBinding, ResearchFigureConsistencyInspection} from '../../shared/schemas/research-figure-consistency';
@@ -25,11 +26,11 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
   const navigationLocked = locked || candidateDirty || page.status === 'loading';
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-figure-consistency-scene">
     <label className="flex min-w-0 flex-col gap-1 text-muted">场景标记
-      <select aria-label="场景标记" className={`${formInputClass} border-[0.5px]`} value={markName} disabled={navigationLocked}
-        onChange={event => {setMarkName(event.target.value); setOffset(0);}}>
+      <ChoiceField aria-label="场景标记" className={`${formInputClass} border-[0.5px]`} value={markName} disabled={navigationLocked}
+        onChange={choiceValue => {setMarkName(choiceValue); setOffset(0);}}>
         <option value="">请选择</option>
         {report.marks.map(value => <option key={value.name} value={value.name}>{value.name}，{value.markType}，{value.itemCount} 项</option>)}
-      </select>
+      </ChoiceField>
     </label>
     {mark === undefined ? null : <>
       <p className="break-words text-muted">常量通道：{mark.constantChannels.join('，') || '无'}。无法直接映射的通道：{mark.unsupportedChannels.join('，') || '无'}。</p>
@@ -59,7 +60,7 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
         <button type="button" className={formSecondaryButtonClass} disabled={navigationLocked || offset + pageSize >= current.report.total}
           data-testid="artifact-figure-consistency-page-next" onClick={() => setOffset(offset + pageSize)}>下一页场景</button>
       </div>
-      {!editing ? null : <FigureConsistencyBindingFields key={`${markName}:${offset}`} client={client} snapshot={snapshot}
+      {!editing ? null : <FigureConsistencyBindingFields writable={writable} key={`${markName}:${offset}`} client={client} snapshot={snapshot}
         report={current.report} markName={markName} disabled={!writable || locked} onChange={onChange} onDiscard={onDiscard} onAdd={onAdd}/>}
     </>}
   </section>;

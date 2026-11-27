@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import { useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -45,7 +46,7 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
       data-testid="artifact-review-screening-plan-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读审核人声明</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确审核人声明…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
-    {!missing || !editable ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-screening-plan-form" onSubmit={event => {
+    {(!missing || !editable) && !draft.dirty ? null : <form className="flex flex-col gap-3" data-testid="artifact-review-screening-plan-form" onSubmit={event => {
       event.preventDefault();
       if (busy.current || draft.isLocked() || !editable || !missing || dedup.freezeHash === null) return;
       const body = {projectId, corpusId, expectedCorpusHash: corpus.snapshotHash, expectedDedupFreezeHash: dedup.freezeHash,
@@ -58,7 +59,7 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
         busy.current = false; onPending(false); if (result.ok) {draft.saved(); read.reload();}
       });
     }}>
-      <fieldset className="flex flex-col gap-3" disabled={save.pending || draft.locked}>
+      <fieldset className="flex flex-col gap-3" disabled={!editable || save.pending || draft.locked}>
         <p className="text-muted">协议要求标题摘要 {titleReviewers.length} 人、全文 {fullReviewers.length} 人；名单确认后冻结。</p>
         {([
           ['标题摘要', titleReviewers, setTitleReviewers],
@@ -76,8 +77,8 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
           <textarea required aria-label="审核人声明说明" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); save.reset();}} />
         </label>
-        <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
-          data-testid="artifact-review-screening-plan-create">确认并冻结审核人声明</button>
+        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+          data-testid="artifact-review-screening-plan-create">确认并冻结审核人声明</button> : null) : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-screening-plan-discard" onDiscard={() => {
         const next = {titleReviewers: Array.from({length: protocol.version.body.screening.titleAbstractReviewers}, blankReviewer),
@@ -100,7 +101,10 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
         <ul>{reviewers.map(reviewer => <li key={reviewer.id} className="break-words">{reviewer.name} <span className="text-muted">{reviewer.id}</span></li>)}</ul>
       </section>)}
       <p className="break-words">{plan.snapshot.request.reviewNote}</p>
-      <p className="text-muted break-all">声明记录人 {plan.snapshot.actor.id} {plan.snapshot.recordedAt}</p>
+      <p className="text-muted">声明时间 {plan.snapshot.recordedAt}</p>
+      <TechnicalDetails label="来源校验信息" testId="artifact-review-screening-plan-details-toggle">
+        <p className="break-all">声明来源标识 {plan.snapshot.actor.id}</p>
+      </TechnicalDetails>
       <button type="button" className={`${button} self-start`} disabled={titlePending || locked}
         data-testid="artifact-review-title-inspect" onClick={() => {if (!guard.locked()) setTitleOpen(true);}}>核查标题摘要筛选</button>
       {!titleOpen ? null : <LazyBoundary fallback={<p role="status">正在加载标题摘要筛选…</p>}>

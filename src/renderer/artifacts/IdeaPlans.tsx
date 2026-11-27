@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchIdeaCanvas} from '../../shared/types';
 import type {ResearchIdeaPlanBody, ResearchIdeaPlanInspection, ResearchIdeaPlanSave, ResearchIdeaPlanFreezeRequest} from '../../shared/schemas/research-idea-plans';
@@ -25,17 +26,21 @@ export function IdeaPlanReceipt({plan}: {plan: ResearchIdeaPlanInspection}): Rea
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
       <dt>计划状态</dt><dd>{freeze === null ? '已保存草稿' : '已冻结'}{plan.isLatest ? ' 当前版本' : ' 历史版本'}</dd>
       <dt>计划版本</dt><dd>{version.version}</dd>
-      <dt>记录人</dt><dd className="break-all">{version.actor.id}</dd>
+      <dt>记录方式</dt><dd>人工记录</dd>
       <dt>记录时间</dt><dd>{version.recordedAt}</dd>
       <dt>Canvas 版本</dt><dd>{version.request.canvas.version}{plan.canvasCurrent ? ' 当前 Canvas' : ' Canvas 已变化'}</dd>
       <dt>观察时序</dt><dd>{version.request.body.observation.kind === 'before_data' ? '人工声明：观察数据前' : '人工声明：观察数据后'}</dd>
       {version.request.revisionReason === null ? null : <><dt>修订原因</dt><dd className="break-words">{version.request.revisionReason}</dd></>}
       {freeze === null ? null : <><dt>冻结时间</dt><dd>{freeze.frozenAt}</dd>
-        <dt>审核人</dt><dd className="break-all">{freeze.actor.id}</dd>
+        <dt>审核方式</dt><dd>人工审核</dd>
         <dt>审核说明</dt><dd className="break-words">{freeze.request.reviewNote}</dd></>}
     </dl>
-    <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">计划 SHA-256 {plan.versionHash}</p>
-    {plan.freezeHash === null ? null : <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">冻结 SHA-256 {plan.freezeHash}</p>}
+    <TechnicalDetails label="来源校验信息">
+      <p className="break-all">记录人标识 {version.actor.id}</p>
+      {freeze === null ? null : <p className="break-all">审核人标识 {freeze.actor.id}</p>}
+      <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">计划 SHA-256 {plan.versionHash}</p>
+      {plan.freezeHash === null ? null : <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">冻结 SHA-256 {plan.freezeHash}</p>}
+    </TechnicalDetails>
     <details><summary className="cursor-pointer">保存的方法与预期结果</summary>
       <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(version.request.body, null, 2)}</pre>
     </details>
@@ -83,7 +88,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
   };
   return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-idea-plans">
     <h2 className="font-medium">假设与方法计划</h2>
-    <ResearchProposalPicker client={client} projectId={canvas.projectId} artifactId={canvas.artifactId}
+    <ResearchProposalPicker writable={writable} client={client} projectId={canvas.projectId} artifactId={canvas.artifactId}
       artifactVersion={artifactVersion} kind="idea_plan" disabled={!canEdit || locked || dirty || pending || reviewNote.length > 0}
       onPick={proposal => {if (proposal.kind !== 'idea_plan') return;
         const next = structuredClone(proposal.payload.body);
@@ -116,15 +121,15 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
       if (!parsed.success) {setValidation(parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`)); return;}
       busy.current = true; onPending(true); void save.run(parsed.data).then(finish);
     }}>
-      <IdeaPlanFields body={body} disabled={!canEdit || pending || locked} onChange={updateBody} parameters={parameters}
+      <IdeaPlanFields writable={canEdit} body={body} disabled={!canEdit || pending || locked} onChange={updateBody} parameters={parameters}
         onParameters={value => {setParameters(value); change();}}
         observationChoice={observationChoice} onObservationChoice={value => {setObservationChoice(value); change();}}/>
       {current === null ? null : <fieldset disabled={!canEdit || pending || locked}><PlanText label="计划修订原因" value={revisionReason}
         onChange={value => {setRevisionReason(value); change();}}/></fieldset>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={primary} disabled={!canEdit || pending || locked} data-testid="artifact-idea-plan-save">
+        {canEdit ? <button type="submit" className={primary} disabled={!canEdit || pending || locked} data-testid="artifact-idea-plan-save">
           {pending ? '正在保存…' : current === null ? '保存方法计划' : '保存计划新版本'}
-        </button>
+        </button> : null}
         <button type="button" className={button} disabled={pending || locked} data-testid="artifact-idea-plan-discard" onClick={() => {
           const restored = current === null ? newBody(canvas) : structuredClone(current.version.request.body);
           setDirty(false); onDirty(false); setEditing(false); setBody(restored);

@@ -1,3 +1,5 @@
+import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -5,7 +7,7 @@ import {auditReviewInspector} from './fixtures/audit-review-inspector.mjs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron, expect} from '@playwright/test';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {createReviewScreeningPlanFixture} from '../unit/fixtures/research-review-screening.mjs';
@@ -128,13 +130,16 @@ const origin={kind:'agent_tool',operationId:'synthetic-operation',idempotencyKey
 async function select(f,index=0,reviewer=0) {
   await tid('artifact-review-title-select').nth(index).focus(); await page.keyboard.press('Enter');
   await tid('artifact-review-title-record').getByText('摘要未提供',{exact:true}).waitFor();
-  await page.getByLabel('标题摘要审核人',{exact:true}).selectOption(f.input.titleAbstractReviewers[reviewer].id);
+  await expect(tid('artifact-review-title-focus')).toBeFocused();
+  const reviewerChoice=choiceByLabel(page,'标题摘要审核人',{exact:true});
+  await chooseOption(reviewerChoice, f.input.titleAbstractReviewers[reviewer].id);
   await tid('artifact-review-title-decision').waitFor();
+  await expect(reviewerChoice).toBeFocused();
 }
 async function fill(outcome=include) {
-  await tid('artifact-review-title-decision').getByLabel('筛选决定',{exact:true}).selectOption(outcome.decision);
+  await chooseOption(tid('artifact-review-title-decision').getByLabel('筛选决定',{exact:true}), outcome.decision);
   if(outcome.decision==='include')await tid('artifact-review-title-form').getByRole('checkbox').check();
-  if(outcome.decision==='exclude')await tid('artifact-review-title-decision').getByLabel('主要排除准则',{exact:true}).selectOption(outcome.exclusionCriterionId);
+  if(outcome.decision==='exclude')await chooseOption(tid('artifact-review-title-decision').getByLabel('主要排除准则',{exact:true}), outcome.exclusionCriterionId);
   await tid('artifact-review-title-decision').getByLabel('筛选理由',{exact:true}).fill(outcome.reason);
 }
 async function save() {
@@ -146,11 +151,18 @@ const audit = label => auditReviewInspector(page, artifacts, label);
 
 test('native source and declared reviewer selection saves a real uncertain decision without manufacturing a missing abstract',async()=>{
   const f=await fixture({screening:{titleAbstractReviewers:1,fullTextReviewers:2,conflictResolution:'human_adjudication'}});
-  await mount(f);await select(f);assert.equal(await tid('artifact-review-title-focus').evaluate(element=>element===document.activeElement),true);
+  await mount(f);
+  assert.equal((await tid('artifact-review-title-item').first().innerText()).includes(f.corpus.snapshot.hits[0].id),false);
+  assert.ok((await readTechnicalText(tid('artifact-review-title-hit-details-toggle').first())).includes(f.corpus.snapshot.hits[0].id));
+  await select(f);
   await fill(uncertain);await audit('title-default');await tid('artifact-review-title-save').hover();await audit('title-hover');await save();
   const phase=f.freezing.getPhase(f.phase),decision=phase.items[0].decisions[0];
   assert.deepEqual(decision.snapshot.request.outcome,uncertain);assert.equal(decision.snapshot.material.abstractStatus,'missing');
   assert.deepEqual(decision.snapshot.material.hit,f.corpus.snapshot.hits[0]);assert.equal(decision.snapshot.actor.id,`window:${windowId}`);
+  const current=await tid('artifact-review-title-current').innerText();
+  assert.ok(current.includes(decision.snapshot.reviewer.name));assert.ok(current.includes(decision.snapshot.reviewer.id));
+  assert.equal(current.includes(decision.snapshot.actor.id),false);
+  assert.ok((await readTechnicalText(tid('artifact-review-title-details-toggle'))).includes(decision.snapshot.actor.id));
   assert.equal(phase.counts.uncertain,1);assert.equal(phase.counts.included,0);assert.equal(phase.counts.pending,7);
   assert.equal(f.db.prepare('SELECT count(*) FROM research_library').pluck().get(),0);
 });
@@ -159,7 +171,7 @@ test('two actual declared reviewers retain pending until both decide and display
   const f=await fixture();await mount(f);await select(f);await fill();await save();
   assert.equal(f.freezing.getPhase(f.phase).items[0].status,'pending');
   assert.match(await tid('artifact-review-title-counts').innerText(),/待审 8/u);
-  await page.getByLabel('标题摘要审核人',{exact:true}).selectOption(f.input.titleAbstractReviewers[1].id);
+  await chooseOption(page.getByLabel('标题摘要审核人',{exact:true}), f.input.titleAbstractReviewers[1].id);
   await fill(exclude);await save();
   const phase=f.freezing.getPhase(f.phase);assert.equal(phase.items[0].status,'conflict');assert.equal(phase.counts.conflict,1);
   assert.match(await tid('artifact-review-title-counts').innerText(),/冲突 1/u);assert.equal(phase.freeze,null);
@@ -183,7 +195,9 @@ test('considering a real independent model suggestion records its hash without f
   const f=await fixture({screening:{titleAbstractReviewers:1,fullTextReviewers:1,conflictResolution:'human_adjudication'}});
   const proposal=f.decisions.suggest({...f.target(0,'proposal'),outcome:include},origin);
   await mount(f);assert.equal(f.freezing.getPhase(f.phase).counts.included,0);await select(f);
-  await tid('artifact-review-title-consider').click();assert.equal(await tid('artifact-review-title-decision').getByLabel('筛选决定',{exact:true}).inputValue(),'');
+  await tid('artifact-review-title-consider').click();assert.equal(await choiceValue(tid('artifact-review-title-decision').getByLabel('筛选决定',{exact:true})),'');
+  assert.equal((await tid('artifact-review-title-decision').innerText()).includes(proposal.snapshot.id),false);
+  assert.ok((await readTechnicalText(tid('artifact-review-title-suggestion-details-toggle'))).includes(proposal.snapshot.id));
   await fill(uncertain);await save();const phase=f.freezing.getPhase(f.phase),human=phase.items[0].decisions[0];
   assert.deepEqual(human.snapshot.request.outcome,uncertain);
   assert.deepEqual(human.snapshot.request.consideredSuggestion,{id:proposal.snapshot.id,expectedHash:proposal.snapshotHash});
@@ -209,7 +223,8 @@ test('independent current decision defeats a stale null parent and a reread pres
   assert.equal(f.changes(),before);
   await tid('artifact-review-title-decision-discard').click();await tid('artifact-draft-discard-confirm').click();
   await tid('artifact-review-title-refresh').click();await tid('artifact-review-title-current').waitFor();
-  assert.match(await tid('artifact-review-title-current').innerText(),/other-author/u);
+  assert.doesNotMatch(await tid('artifact-review-title-current').innerText(),/other-author/u);
+  assert.match(await readTechnicalText(tid('artifact-review-title-details-toggle')),/other-author/u);
   assert.equal(f.freezing.getPhase(f.phase).items[0].decisions[0].snapshotHash,actual.snapshotHash);
   assert.equal(f.changes(),before);
 });
@@ -219,7 +234,7 @@ test('held actual human commit keeps its own form visible and blocks reviewer, r
   const begun=new Promise(resolve=>{f.started=resolve;});f.deferMethod='saveReviewScreeningDecision';
   await tid('artifact-review-title-save').click();await begun;
   assert.equal(await tid('artifact-review-title-form').count(),1);assert.equal(await tid('artifact-review-title-decision').getByLabel('筛选理由',{exact:true}).isDisabled(),true);
-  assert.equal(await page.getByLabel('标题摘要审核人',{exact:true}).isDisabled(),true);
+  await expect(choiceByLabel(page,'标题摘要审核人',{exact:true})).toBeDisabled();
   assert.equal(await tid('artifact-review-title-select').first().isDisabled(),true);
   assert.equal(await tid('artifact-review-title-refresh').isDisabled(),true);assert.equal(await tid('artifact-review-screening-plan-refresh').isDisabled(),true);
   await page.keyboard.press('Escape');assert.equal(await tid('artifact-inspector-panel').count(),1);
@@ -278,7 +293,7 @@ test('late original title read cannot reintroduce the prior project record or a 
   await mount(b);await select(b);const body=await tid('artifact-review-title-record').innerText();
   a.deferMethod=null;a.release();
   assert.equal(await tid('artifact-review-title').count(),1);assert.equal(await tid('artifact-review-title-record').innerText(),body);
-  assert.equal(await page.getByLabel('标题摘要审核人',{exact:true}).inputValue(),b.input.titleAbstractReviewers[0].id);
+  assert.equal(await choiceValue(page.getByLabel('标题摘要审核人',{exact:true})),b.input.titleAbstractReviewers[0].id);
   await fill(uncertain);await save();assert.equal(a.freezing.getPhase(a.phase).items[0].decisions.length,0);
   assert.equal(b.freezing.getPhase(b.phase).items[0].decisions[0].snapshot.request.corpusId,b.corpus.snapshot.id);
 });

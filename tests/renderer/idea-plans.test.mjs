@@ -1,3 +1,4 @@
+import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, writeFile, rm} from 'node:fs/promises';
@@ -126,8 +127,8 @@ async function fillPlan() {
     ['数据计划', body.dataPlan], ['实验设计', body.design], ['分析计划', body.analysisPlan],
     ['新颖性检索范围', body.novelty.searchScope], ['未计算原因', body.sampleSize.reason]
   ]) await page.getByLabel(label, {exact: true}).fill(value);
-  await page.getByLabel('指标 1 方向', {exact: true}).selectOption('lower');
-  await page.getByLabel('观察时序声明', {exact: true}).selectOption('before_data');
+  await chooseOption(page.getByLabel('指标 1 方向', {exact: true}), 'lower');
+  await chooseOption(page.getByLabel('观察时序声明', {exact: true}), 'before_data');
 }
 async function enter(id) {await page.getByTestId(id).focus(); await page.keyboard.press('Enter');}
 async function receiptVersion(version) {
@@ -144,12 +145,12 @@ test('proposal prefill keeps the declaration and save with the human reviewer', 
   await expect(page.getByTestId('artifact-proposal-item')).toContainText(proposal.snapshot.request.rationale);
   await enter('artifact-proposal-fill');
   await expect(page.getByLabel('分析计划', {exact: true})).toHaveValue(body.analysisPlan);
-  await expect(page.getByLabel('观察时序声明', {exact: true})).toHaveValue('');
+  await expect.poll(() => choiceValue(page.getByLabel('观察时序声明', {exact: true}))).toBe('');
   await expect(page.getByTestId('artifact-inspector-refresh')).toBeDisabled();
   assert.equal(history(f).total, 0);
   await enter('artifact-idea-plan-save');
   assert.equal(calls.some(call => call.method === 'saveIdeaPlan'), false);
-  await page.getByLabel('观察时序声明', {exact: true}).selectOption('before_data');
+  await chooseOption(page.getByLabel('观察时序声明', {exact: true}), 'before_data');
   await enter('artifact-idea-plan-save'); await receiptVersion(1);
   const saved = history(f).items[0];
   assert.equal(saved.version.actor.id, `window:${windowId}`);
@@ -242,9 +243,9 @@ test('post-observation revision retains negative evidence, audited power and unc
     chunks: [{content: 'Observed increase +2 ms', locator: 'line:1'}], embeddingPolicy: 'none'});
   const evidence = f.repository.evidence.capture({projectId: f.project.id, chunkId: 'negative:chunk:0'});
   await scene(f); await enter('artifact-idea-plan-revise');
-  await page.getByLabel('观察时序声明', {exact: true}).selectOption('after_data');
+  await chooseOption(page.getByLabel('观察时序声明', {exact: true}), 'after_data');
   await page.getByLabel('已观察证据 ID（逗号分隔）', {exact: true}).fill(evidence.id);
-  await page.getByLabel('样本量与功效', {exact: true}).selectOption('calculated');
+  await chooseOption(page.getByLabel('样本量与功效', {exact: true}), 'calculated');
   await page.getByLabel('样本量计算方法', {exact: true}).fill('Recorded synthetic calculation only');
   await page.getByLabel('计算参数（每行名称=值）', {exact: true}).fill('alpha=0.05\npower=0.8');
   await page.getByLabel('已审核样本量', {exact: true}).fill('20');
@@ -260,7 +261,7 @@ test('post-observation revision retains negative evidence, audited power and unc
   await page.getByTestId('artifact-tab-content').click();
   await page.getByRole('button',{name:'方法计划',exact:true}).click();
   await enter('artifact-idea-plan-revise');
-  await page.getByLabel('观察时序声明', {exact: true}).selectOption('before_data');
+  await chooseOption(page.getByLabel('观察时序声明', {exact: true}), 'before_data');
   await page.getByLabel('计划修订原因', {exact: true}).fill('Attempt to erase observation timing');
   await enter('artifact-idea-plan-save');
   await page.getByRole('alert').filter({hasText: '不能改为观察数据前'}).waitFor();

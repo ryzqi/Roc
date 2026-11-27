@@ -23,7 +23,7 @@ export function FirstSteps({writable, requestId, onDismiss, onDiscover, onImport
         <span className="text-ink">加入资料</span>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={formSecondaryButtonClass} data-testid="overview-first-steps-discover" onClick={onDiscover}>检索论文</button>
-          <button type="button" className={formSecondaryButtonClass} data-testid="overview-first-steps-import" disabled={!writable} onClick={onImport}>导入 PDF</button>
+          {writable ? <button type="button" className={formSecondaryButtonClass} data-testid="overview-first-steps-import" onClick={onImport}>导入 PDF</button> : null}
         </div>
       </div></li>
       <li><div className="flex min-w-0 flex-wrap items-center justify-between gap-2">

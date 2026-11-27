@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {hfCaptureSchema, type HfCapture, type HfSummary} from '../../shared/schemas/research-huggingface';
 import type {RocClient} from '../shared/roc-client';
@@ -98,22 +99,22 @@ function HubContent({client, projectId, writable, onLockChange}: Props): React.J
   };
   return <section aria-label="Hugging Face 资源" className="space-y-3 px-3 py-2 text-[length:var(--font-body-size)]" data-testid="reader-hf-panel">
     <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-      <label>仓库类型 <select value={kind} disabled={frozen || !writable} className={hfInput}
-        onChange={event => changeDraft({kind: event.target.value as 'model' | 'dataset'})}>
+      <label>仓库类型 <ChoiceField value={kind} disabled={frozen || !writable} className={hfInput}
+        onChange={choiceValue => changeDraft({kind: choiceValue as 'model' | 'dataset'})}>
         <option value="dataset">数据集</option><option value="model">模型</option>
-      </select></label>
+      </ChoiceField></label>
       <label>Hub 仓库<input value={repo} className={hfInput} disabled={frozen || !writable} maxLength={193}
         onChange={event => changeDraft({repo: event.target.value})}/></label>
     </div>
     <label className="block">提交 SHA<input value={revision} className={`${hfInput} font-mono`} disabled={frozen || !writable}
       maxLength={40} onChange={event => changeDraft({revision: event.target.value})}/></label>
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={scholarlyButton} disabled={!writable || frozen || repo === '' || revision === ''}
-        onClick={create}>{capture.pending ? '查询 Hub 中' : '查询并保存 Hub 元数据'}</button>
+      {writable ? <button type="button" className={scholarlyButton} disabled={!writable || frozen || repo === '' || revision === ''}
+        onClick={create}>{capture.pending ? '查询 Hub 中' : '查询并保存 Hub 元数据'}</button> : null}
       {capture.pending && request !== null ? <button type="button" className={scholarlyButton} disabled={cancel.pending}
         onClick={() => void stop()}>取消 Hub 查询</button> : null}
       {!busy && request !== null ? <>
-        <button type="button" className={scholarlyButton} disabled={!writable || reviewLocked} onClick={() => void submit(request)}>重试原 Hub 请求</button>
+        {writable ? <button type="button" className={scholarlyButton} disabled={!writable || reviewLocked} onClick={() => void submit(request)}>重试原 Hub 请求</button> : null}
         <button type="button" className={scholarlyButton} disabled={reviewLocked}
           onClick={() => editor.request(discard, '尚未保存的 Hub 查询和原请求将被放弃。')}>放弃原 Hub 请求</button>
       </> : null}

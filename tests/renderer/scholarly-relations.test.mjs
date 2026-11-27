@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption, choiceOptions} from './fixtures/choose-option.mjs';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, mkdir, rm, writeFile} from 'node:fs/promises';
@@ -142,7 +143,7 @@ test('reader loads scholarly history only on opening, and source relations page 
   await page.getByRole('button', {name: '关系下一页', exact: true}).click();
   await page.getByText('openalex: https://openalex.org/W1 → openalex: https://openalex.org/W56', {exact: true}).waitFor();
   assert.equal(await page.getByTestId('reader-scholarly-relations').locator('li').count(), 5);
-  await page.getByRole('combobox', {name: '关系来源'}).selectOption('crossref');
+  await chooseOption(choiceByLabel(page, '关系来源'), 'crossref');
   await page.getByText('doi: 10.1234/scholarly-ui → doi: 10.1234/original', {exact: true}).waitFor();
   const source = page.getByTestId('reader-scholarly-source-crossref');
   await source.locator('summary').click();
@@ -163,8 +164,9 @@ test('saved partial failure exposes unknown fields and explicit continuation mak
   assert.match(await failed.innerText(), /未映射参考文献\s+未知/);
   await page.getByTestId('reader-scholarly-source-semantic_scholar').locator('summary').click();
   await page.getByRole('button', {name: '查询来源下一页', exact: true}).click();
-  await page.getByRole('combobox', {name: '关系来源'}).waitFor();
-  await page.waitForFunction(() => document.querySelector('[data-testid="reader-scholarly-snapshot"] select')?.options.length === 1);
+  await choiceByLabel(page, '关系来源').waitFor();
+  await expect.poll(async () => (await choiceOptions(choiceByLabel(page, '关系来源'))).map(option => option.value))
+    .toEqual(['semantic_scholar']);
   const latest = f.snapshots.history({projectId: f.project.id, itemId: f.item.id, offset: 0, limit: 20});
   assert.equal(latest.total, 2); assert.equal(latest.records[0].request.offset, 1);
   assert.deepEqual(latest.records[0].request.sources, ['semantic_scholar']);
@@ -223,13 +225,26 @@ test('readonly and changed versions keep saved observations accessible while new
   await mount(f, {writable: false}); await open();
   await page.getByRole('button', {name: new RegExp('文献版本')}).click();
   await page.getByTestId('reader-scholarly-relations').waitFor();
-  assert.equal(await page.getByRole('button', {name: '查询并保存', exact: true}).isDisabled(), true);
+  assert.equal(await page.getByRole('button', {name: '查询并保存', exact: true}).count(), 0);
   await page.evaluate(value => window.updateReader(value), state(f, {selected: {...f.item, revision: f.item.revision + 1}}));
   await page.getByText('文献版本已改变，此处展示历史来源观察', {exact: true}).waitFor();
   await page.evaluate(value => window.updateReader(value), state(f, {selected: {...f.item, archived: true}}));
-  assert.equal(await page.getByRole('button', {name: '查询并保存', exact: true}).isDisabled(), true);
+  assert.equal(await page.getByRole('button', {name: '查询并保存', exact: true}).count(), 0);
   await page.evaluate(value => window.updateReader(value), state(f, {selected: {...f.item, metadata: {...f.item.metadata, doi: null}}}));
   await page.getByText('文献缺少 DOI', {exact: true}).waitFor();
+  await page.evaluate(value => window.updateReader(value), state(f));
+  f.dropReply = true;
+  await page.getByRole('button', {name:'查询并保存',exact:true}).click();
+  await page.getByText('Synthetic reply lost', {exact:true}).waitFor();
+  await expect(page.getByRole('button', {name:'重试原请求',exact:true})).toBeVisible();
+  const captures = calls.filter(call => call.projectId === f.project.id && call.method === 'captureScholarlyRelations').length;
+  for (const selected of [{...f.item,archived:true},{...f.item,projectIds:[]}]) {
+    await page.evaluate(value => window.updateReader(value), state(f, {selected}));
+    await expect(page.getByRole('button', {name:'查询并保存',exact:true})).toHaveCount(0);
+    await expect(page.getByRole('button', {name:'重试原请求',exact:true})).toHaveCount(0);
+    await expect(page.getByTestId('reader-scholarly-relations')).toBeVisible();
+    assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'captureScholarlyRelations').length,captures);
+  }
 });
 test('late history from a previous project never becomes the new scope history', async () => {
   const f = scene(), next = scene(); await f.service.capture(f.request('previous-project'));

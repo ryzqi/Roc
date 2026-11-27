@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption, choiceOptions} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, realpathSync} from 'node:fs';
@@ -123,14 +124,14 @@ async function scene({approved = true, stage = 'export', imported = false} = {})
 }
 const editor=()=>page.getByTestId('artifact-export-editor'),review=()=>page.getByTestId('artifact-export-review');
 const text=(label,value)=>(label==='发布日期'?editor().getByLabel(label,{exact:true}):editor().getByRole('textbox',{name:label,exact:true})).fill(value);
-const select=(label,value)=>editor().getByRole('combobox',{name:label,exact:true}).selectOption(value);
+const select=(label,value)=>chooseOption(choiceByLabel(editor(), label, {exact:true}), value);
 async function open() {
   await page.getByTestId('artifact-tab-delivery').click();
   await page.getByTestId('artifact-export-toggle').focus(); await page.keyboard.press('Enter');
   await review().waitFor(); await page.getByTestId('artifact-export-inputs-load').waitFor();
 }
 async function capture(template='default:en') {
-  await review().getByRole('combobox',{name:'导出模板',exact:true}).selectOption(template);
+  await chooseOption(choiceByLabel(review(), '导出模板', {exact:true}), template);
   await page.getByTestId('artifact-export-inputs-load').click(); await editor().waitFor();
 }
 async function publication() {
@@ -148,11 +149,11 @@ async function metadata(region,{name='Synthetic resource',software=false}={}) {
 }
 async function complete() {
   await publication();
-  const reference=editor().getByRole('combobox',{name:'选择待审查文献',exact:true});
-  const count=await reference.locator('option').count();
+  const reference=choiceByLabel(editor(), '选择待审查文献', {exact:true});
+  const count=(await choiceOptions(reference)).length;
   for(let i=0;i<count;i++) {
-    await reference.selectOption(String(i));
-    const fields=reference.locator('..').locator('..');
+    await chooseOption(reference, String(i));
+    const fields=reference.locator('xpath=ancestor::section[1]');
     await metadata(fields,{name:`Synthetic reference ${i+1}`});
     await text('文献获取说明','Acquire the synthetic source from the study author.');
   }
@@ -167,6 +168,7 @@ test('approved manuscript uses lazy explicit publication review and exact replay
   await open(); await page.getByTestId('artifact-export-inputs-load').click(); await review().getByRole('alert').waitFor();
   assert.match(await review().getByRole('alert').innerText(),/明确选择/u);
   await capture();
+  assert.equal(await editor().getByLabel('出版名称',{exact:true}).inputValue(),'合成导出验收');
   assert.equal(await editor().getByLabel('作者 1 姓名',{exact:true}).inputValue(),'');
   assert.equal(await editor().getByLabel('发布日期',{exact:true}).inputValue(),'');
   assert.equal(await page.getByTestId('artifact-export-prepare').isDisabled(),true);
@@ -208,12 +210,12 @@ test('approved manuscript uses lazy explicit publication review and exact replay
 test('mandatory template bytes require explicit bundled permission and preview preserves complete metadata',async()=>{
   const f=await scene({imported:true}); await open(); await capture(f.template.id); await complete();
   const resource=page.getByTestId('artifact-export-resource-editor');
-  const count=await editor().getByRole('combobox',{name:'选择待审查资源',exact:true}).locator('option').count(); assert.ok(count>=1);
+  const count=(await choiceOptions(choiceByLabel(editor(), '选择待审查资源', {exact:true}))).length; assert.ok(count>=1);
   await page.getByTestId('artifact-export-preview-button').click(); await editor().getByRole('alert').waitFor();
   assert.match(await editor().getByRole('alert').innerText(),/对象类型与交付方式/u);
   for(let i=0;i<count;i++) {
     await select('选择待审查资源',String(i));
-    assert.equal(await resource.locator('option[value="metadata_only"]').evaluate(el=>el.disabled),true);
+    assert.equal((await choiceOptions(choiceByLabel(resource, '交付方式', {exact:true}))).find(option=>option.value==='metadata_only').disabled,true);
     await select('科研对象类型','software'); await metadata(resource,{software:true});
     await select('交付方式','bundled');
   }
@@ -242,9 +244,16 @@ test('source drift refuses preview and permission changes retain drafts with an 
 
 test('cancellation locks receipt navigation until actual completion and saved status refresh/history stay truthful',async()=>{
   const f=await scene(); await open(); await capture(); await complete(); await preview();
-  await page.getByTestId('artifact-export-prepare').click(); await page.getByTestId('artifact-export-cancel').waitFor(); await Promise.race([f.compile.promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(JSON.stringify(f.repository.exports.list(f.project.id,200).map(record=>({status:record.status,error:record.error}))))),3000))]);
+  await page.getByTestId('artifact-export-prepare').click(); await page.getByTestId('artifact-export-cancel').waitFor();
+  let compileTimeout;
+  try {
+    await Promise.race([f.compile.promise,new Promise((_,reject)=>{
+      compileTimeout=setTimeout(()=>reject(new Error(JSON.stringify(f.repository.exports.list(f.project.id,200)
+        .map(record=>({status:record.status,error:record.error}))))),3000);
+    })]);
+  } finally {clearTimeout(compileTimeout);}
   await page.evaluate(()=>setWritable(false));
-  assert.equal(await page.getByTestId('artifact-export-cancel').isDisabled(),true);
+  assert.equal(await page.getByTestId('artifact-export-cancel').count(),0);
   assert.equal(calls.some(call=>call.method==='cancelExport'),false);
   await page.evaluate(()=>setWritable(true));
   await page.getByTestId('artifact-export-history-load').click(); await page.getByTestId('artifact-export-history').waitFor();
@@ -258,6 +267,13 @@ test('cancellation locks receipt navigation until actual completion and saved st
   await page.getByTestId('artifact-export-execution').getByText('Synthetic author',{exact:true}).waitFor();
   assert.match(await page.getByTestId('artifact-export-execution').innerText(),/Synthetic author/u);
   await review().getByRole('button',{name:'审查新的导出选择'}).click();
+  await capture();
+  assert.equal(await editor().getByLabel('出版名称',{exact:true}).inputValue(),'Synthetic publication');
+  assert.equal(await editor().getByRole('textbox',{name:'出版说明',exact:true}).inputValue(),'Synthetic engineering acceptance.');
+  assert.equal(await editor().getByLabel('作者 1 姓名',{exact:true}).inputValue(),'Synthetic author');
+  assert.equal(await editor().getByLabel('发布日期',{exact:true}).inputValue(),'');
+  assert.equal(await editor().getByRole('region',{name:'出版许可',exact:true}).getByLabel('许可名称',{exact:true}).inputValue(),'');
+  await page.getByTestId('artifact-export-discard').click();
   await page.getByTestId('artifact-export-history').getByRole('button').click();
   await review().getByText('已取消，尚未登记科研工件',{exact:true}).waitFor();
   await page.getByTestId('artifact-export-status-refresh').click(); await review().getByText('已取消，尚未登记科研工件',{exact:true}).waitFor();
@@ -279,7 +295,7 @@ test('draft inactive archived and client-readonly scenes cannot prepare or cance
 
 test('late capture preview submit and history replies never populate a different project',async()=>{
   const a=await scene();await open();const captureHold=a.hold('getExportInputs');
-  await review().getByRole('combobox',{name:'导出模板',exact:true}).selectOption('default:en');await page.getByTestId('artifact-export-inputs-load').click();await captureHold.ready.promise;
+  await chooseOption(choiceByLabel(review(), '导出模板', {exact:true}), 'default:en');await page.getByTestId('artifact-export-inputs-load').click();await captureHold.ready.promise;
   const b=await scene();await open();a.holds.delete('getExportInputs');captureHold.release();
   assert.equal(await editor().count(),0);await capture();await complete();const previewHold=b.hold('getExportInputs');
   await page.getByTestId('artifact-export-preview-button').click();await previewHold.ready.promise;

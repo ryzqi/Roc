@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
 import type {ResearchInspectedEvidence} from '../../shared/schemas/research-evidence-source';
 import type {RocClient} from '../shared/roc-client';
@@ -28,8 +29,10 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
     {!selected ? null : <><p className="mt-2 break-words text-muted">{evidence.locator}</p>
     <blockquote className="mt-1 whitespace-pre-wrap break-words text-ink">{evidence.excerpt}</blockquote>
     {source.invalidatedAt === null ? null : <p className="text-muted">失效时间 {source.invalidatedAt}</p>}
-    <p className="break-all text-muted">来源版本 {evidence.sourceVersion}</p>
-    <p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">SHA-256 {evidence.contentHash}</p></>}
+    <TechnicalDetails label="来源校验信息">
+      <p className="break-all text-muted">证据 {evidence.id}，来源版本 {evidence.sourceVersion}</p>
+      <p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">SHA-256 {evidence.contentHash}</p>
+    </TechnicalDetails></>}
     {evidence.sourceType!=='experiment'?null:<>
       <button type="button" className={`${formSecondaryButtonClass} mt-2 border-[0.5px]`} aria-expanded={showExperiment}
         data-testid={`artifact-experiment-evidence-toggle-${evidence.id}`} onClick={()=>setShowExperiment(value=>!value)}>

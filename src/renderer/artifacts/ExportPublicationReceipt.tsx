@@ -1,3 +1,4 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {ResearchExportPublicationReview, ResearchExportResourceReview} from '../../shared/schemas/research-export-publication';
 
 function MetadataReceipt({value}: {value: Pick<ResearchExportResourceReview, 'name' | 'description' | 'version' | 'url' | 'license'>}): React.JSX.Element {
@@ -34,7 +35,8 @@ export function ExportPublicationReceipt({review}: {review: ResearchExportPublic
           {value.delivery.url === null ? null : <p className="break-all">获取 URL {value.delivery.url}</p>}
           <p className="break-words">获取说明 {value.delivery.instructions}</p>
         </>}
-        <p className="break-all font-mono text-muted">原件 SHA-256 {value.source.sha256}，{value.source.size} B</p>
+        <p className="text-muted">原件 {value.source.size} B</p>
+        <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted">原件 SHA-256 {value.source.sha256}</p></TechnicalDetails>
       </li>)}
       {review.references.map(value => <li className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line pt-2" key={value.id}>
         <p className="break-all">参考文献 {value.id}，仅元数据</p>
@@ -42,6 +44,6 @@ export function ExportPublicationReceipt({review}: {review: ResearchExportPublic
         <p className="break-words">获取说明 {value.instructions}</p>
       </li>)}
     </ul>
-    <p className="break-all font-mono text-muted">来源 SHA-256 {review.sourceHash}</p>
+    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted">来源 SHA-256 {review.sourceHash}</p></TechnicalDetails>
   </section>;
 }

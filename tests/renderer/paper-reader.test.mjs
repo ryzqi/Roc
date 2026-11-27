@@ -1,3 +1,4 @@
+import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {before, after, afterEach, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -13,7 +14,6 @@ import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {createCanvas, loadImage} from '@napi-rs/canvas';
 import {createPerformancePdf, performancePdfPageCount} from '../../scripts/lib/research-pdf-performance-fixture.mjs';
 import {makeReport, saveReport, summarizeRows} from '../../scripts/performance/report-lib.mjs';
-import {chooseOption, choiceByLabel, choiceValue} from './fixtures/choose-option.mjs';
 
 let api, directory, app, page, active, irModule, structureModule;
 const fixtures = [], calls = [], errors = [];
@@ -415,7 +415,8 @@ test('reader pipeline keyboard actions disclose metadata and real parsing contro
   await expect(pipeline).toBeVisible();
   await pipeline.focus(); await expect(pipeline).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('reader-resource-status')).toHaveJSProperty('open', true);
+  await expect(pipeline).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('reader-pipeline-popover')).toBeVisible();
   const metadata = page.getByTestId('reader-tools-disclosure');
   const metadataStage = page.getByTestId('pipeline-stage-metadata');
   await expect(metadataStage).toBeVisible();
@@ -430,6 +431,7 @@ test('reader pipeline keyboard actions disclose metadata and real parsing contro
   await expect(metadata).toBeFocused();
   const parse = page.getByTestId('reader-parse-disclosure');
   const parseStage = page.getByTestId('pipeline-stage-parse');
+  await pipeline.focus(); await page.keyboard.press('Enter');
   await expect(parseStage).toBeVisible();
   await parseStage.focus(); await expect(parseStage).toBeFocused();
   await page.keyboard.press('Space');
@@ -1425,7 +1427,6 @@ for (const action of ['page', 'collapse', 'replace', 'compare', 'pipeline-parse'
       f.snapshot = () => ({...snapshot(), documents: [...snapshot().documents, f.repository.documents.get(f.second.id)]});
     }
     await openAnnotationReader(f);
-    if (action === 'pipeline-parse') await page.getByTestId('reader-pipeline-toggle').click();
     await pageNote();
     if (action === 'saved-location') {
       await page.getByRole('textbox', {name: '批注说明', exact: true}).fill('Saved exact location');
@@ -1441,7 +1442,10 @@ for (const action of ['page', 'collapse', 'replace', 'compare', 'pipeline-parse'
       if (action === 'collapse') await page.getByTestId('reader-annotations-toggle').click();
       if (action === 'replace') await page.getByRole('button', {name: '本页批注', exact: true}).click();
       if (action === 'compare') await page.getByTestId('reader-compare-pdf').click();
-      if (action === 'pipeline-parse') await page.getByTestId('pipeline-stage-parse').click();
+      if (action === 'pipeline-parse') {
+        await page.getByTestId('reader-pipeline-toggle').click();
+        await page.getByTestId('pipeline-stage-parse').click();
+      }
       if (action === 'document') await page.getByTestId(`reader-document-tab-${f.second.id}`).click();
       if (action === 'saved-location') await page.getByRole('button', {name: '回到批注位置', exact: true}).click();
     };

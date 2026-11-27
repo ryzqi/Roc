@@ -1,3 +1,5 @@
+import {chooseOption} from './fixtures/choose-option.mjs';
+import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -127,8 +129,8 @@ async function fillNew() {
   await page.getByLabel('发表截止年', {exact: true}).fill('2026');
   await page.getByLabel('检索式 1', {exact: true}).fill(body.databases[0].queries[0]);
   await page.getByLabel('每页记录数', {exact: true}).fill('5');
-  await page.getByLabel('标题摘要审核人数', {exact: true}).selectOption('2');
-  await page.getByLabel('全文审核人数', {exact: true}).selectOption('2');
+  await chooseOption(page.getByLabel('标题摘要审核人数', {exact: true}), '2');
+  await chooseOption(page.getByLabel('全文审核人数', {exact: true}), '2');
   await page.getByLabel('研究设计 1', {exact: true}).fill(body.qualityAssessment[0].studyDesign);
   await page.getByLabel('评价框架 1', {exact: true}).fill(body.qualityAssessment[0].framework);
   await page.getByLabel('框架版本 1', {exact: true}).fill('1');
@@ -175,6 +177,11 @@ test('real main bridge saves structured scope, freezes human review and restores
   await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-protocol-state"]')?.textContent.includes('已冻结'));
   const frozen = f.repository.systematicReviews.get({projectId: f.project.id, versionId: saved.version.id});
   assert.equal(frozen.freeze.actor.id, `window:${windowId}`);
+  assert.equal((await tid('artifact-review-protocol-editor').innerText()).includes(frozen.freeze.actor.id), false);
+  assert.ok((await tid('artifact-review-protocol-state').innerText()).includes(frozen.freeze.frozenAt));
+  const metadata = await readTechnicalText(tid('artifact-review-protocol-details-toggle'));
+  assert.ok(metadata.includes('记录来源标识')); assert.ok(metadata.includes('审核来源标识'));
+  assert.equal(metadata.split(frozen.freeze.actor.id).length - 1, 2);
   const unchanged = f.changes();
   await mount(f, saved.version.id);
   assert.equal(await page.getByLabel('研究问题', {exact: true}).inputValue(), frozen.version.body.question);
@@ -278,6 +285,15 @@ test('concurrent parent revision remains authoritative; failed stale write keeps
   await page.waitForFunction(() => document.querySelector('[data-testid="artifact-review-protocol-state"]')?.textContent.includes('历史版本'));
   assert.equal(await page.getByLabel('研究问题', {exact: true}).inputValue(), first.version.body.question);
   assert.equal(await tid('artifact-review-save').count(), 0);
+  await tid('artifact-review-retained-draft-toggle').click();
+  assert.equal(await page.getByLabel('研究问题', {exact: true}).inputValue(), 'Uncommitted conflicting question');
+  assert.equal(await page.getByLabel('修订原因', {exact: true}).inputValue(), 'Synthetic stale edit');
+  assert.equal(await page.getByLabel('研究问题', {exact: true}).isDisabled(), true);
+  assert.equal(await page.getByLabel('修订原因', {exact: true}).isDisabled(), true);
+  assert.equal(await tid('artifact-review-save').count(), 0);
+  await tid('artifact-review-retained-draft-toggle').click();
+  assert.equal(await page.getByLabel('研究问题', {exact: true}).inputValue(), first.version.body.question);
+  assert.equal(await page.getByLabel('修订原因', {exact: true}).count(), 0);
   assert.equal(f.repository.systematicReviews.list({projectId: f.project.id, limit: 100})[0].version.id, second.version.id);
 });
 
@@ -285,7 +301,7 @@ test('archived scope shows actual fixed data and no human write controls', async
   const f = fixture(), saved = f.save();
   f.db.prepare("UPDATE research_projects SET status='archived' WHERE id=?").run(f.project.id);
   const unchanged = f.changes(); await mount(f, saved.version.id, false);
-  assert.equal(await tid('artifact-review-new').isDisabled(), true);
+  assert.equal(await tid('artifact-review-new').count(), 0);
   assert.equal(await tid('artifact-review-revise').count(), 0);
   assert.equal(await tid('artifact-review-freeze').count(), 0);
   assert.equal(await page.getByLabel('研究问题', {exact: true}).isDisabled(), true);

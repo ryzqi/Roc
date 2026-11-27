@@ -1,3 +1,5 @@
+import {useUndoAction} from '../shared/use-draft-undo';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect,useRef,useState} from 'react';
 import {Radar,Rss,RefreshCw,Pin,Check} from 'lucide-react';
 import type {RadarArticle,RadarFeed} from '../../shared/schemas/research-reading';
@@ -30,6 +32,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
   const [error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState('');
   const [feedFormOpen,setFeedFormOpen]=useState(false);
   const mounted=useRef(true),pending=useRef(false),ime=useImeGuard();
+  const writableRef=useRef(writable);writableRef.current=writable;
   const articleHeading=useRef<HTMLHeadingElement>(null),articleOpener=useRef<HTMLButtonElement|null>(null),filterInput=useRef<HTMLInputElement>(null);
   useEffect(()=>{if(article!==null)articleHeading.current?.focus({preventScroll:true});},[article?.id]);
   const closeArticle=():void=>{setArticle(null);requestAnimationFrame(()=>{
@@ -62,6 +65,27 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
     const {revision,refreshedAt:_date,error:_error,...body}=feed;
     const result=await client.api.research.saveRadarFeed({...body,...patch,expectedRevision:revision});
     if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);feeds.reload();
+  };
+  const removal = useUndoAction(busy || !writable);
+  const archiveFeed = async (feed: RadarFeed): Promise<void> => {
+    await saveFeed(feed, {archived: !feed.archived});
+    if (!mounted.current || feed.archived) return;
+    removal.offer(`已移除订阅“${feed.title}”`, async () => {
+      if (pending.current || !mounted.current || !writableRef.current) throw new Error('当前无法恢复订阅');
+      pending.current = true; setBusy(true); guard.notify();
+      try {
+        const current = await client.api.research.listRadarFeeds({projectId});
+        if (!mounted.current) return;
+        if (!writableRef.current) throw new Error('当前无法恢复订阅');
+        if (!current.ok) throw new Error(current.error.message);
+        const saved = current.data.find(value => value.id === feed.id);
+        if (saved === undefined) throw new Error('订阅已不存在，请重新读取列表');
+        if (saved.archived) await saveFeed(saved, {archived: false});
+      } finally {
+        pending.current = false;
+        if (mounted.current) {setBusy(false); guard.notify();}
+      }
+    });
   };
   const rename=async(feed:RadarFeed):Promise<void>=>{
     const name=draft.current.names.get(feed.id);
@@ -129,6 +153,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
   const loading=source==='feeds'&&(feeds.status==='loading'||articles.status==='loading');
   return <ReadingViewBoundary selected={viewSelected} identity={JSON.stringify([projectId,source,feedId,filter,type,unread,article?.id])}
     containerRef={readingRoot} scrollSelectors={['.radar-articles','.radar-detail']}>
+    {removal.notice}
     <section ref={readingRoot} className="radar-workspace flex h-full min-h-0 flex-col" data-detail={article!==null} data-testid="radar-panel" aria-label="学术雷达">
     <div className="reading-toolbar" role="tablist" aria-label="发现来源"><Radar size={15} aria-hidden="true"/>{tabs.map((tab,index)=><button type="button" role="tab" aria-selected={source===tab.id} tabIndex={source===tab.id?0:-1} key={tab.id}
       disabled={busy} className={source===tab.id?'bg-[var(--accent-soft)] text-accent-ink':''} onClick={()=>selectSource(tab.id)}
@@ -148,30 +173,30 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
           onSubmit={event=>{event.preventDefault();void run(()=>addFeed(draft.current.title,draft.current.url,true));}}>
           <Rss size={14} aria-hidden="true"/><input aria-label="订阅名称" placeholder="订阅名称" required disabled={busy||!writable} value={title} onChange={event=>{if(!pending.current){draft.current.title=event.target.value;setTitle(event.target.value);}}}/>
           <input aria-label="RSS 地址" placeholder="https://… RSS / Atom" required type="url" disabled={busy||!writable} value={url} onChange={event=>{if(!pending.current){draft.current.url=event.target.value;setUrl(event.target.value);}}}/>
-          <button type="submit" disabled={busy||!writable}>添加订阅</button>
-          <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>addFeed('arXiv cs.AI','https://rss.arxiv.org/rss/cs.AI',false))}>订阅 cs.AI</button>
+          {writable ? <button type="submit" disabled={busy||!writable}>添加订阅</button> : null}
+          {writable ? <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>addFeed('arXiv cs.AI','https://rss.arxiv.org/rss/cs.AI',false))}>订阅 cs.AI</button> : null}
         </form></details>
-        <div className="reading-toolbar"><select aria-label="订阅来源" disabled={busy} value={feedId??''} onChange={event=>{if(pending.current)return;setFeedId(event.target.value||null);setSelected(new Set());}}>
-          <option value="">全部订阅</option>{(feeds.data??[]).filter(feed=>!feed.archived).map(feed=><option key={feed.id} value={feed.id}>{feed.pinned?'[置顶] ':''}{feed.title}</option>)}</select>
-          <button type="button" disabled={busy||!writable} onClick={()=>void run(refresh)}><RefreshCw size={13}/>刷新{feedId?'订阅':'全部'}</button>
+        <div className="reading-toolbar"><ChoiceField aria-label="订阅来源" disabled={busy} value={feedId??''} onChange={choiceValue =>{if(pending.current)return;setFeedId(choiceValue||null);setSelected(new Set());}}>
+          <option value="">全部订阅</option>{(feeds.data??[]).filter(feed=>!feed.archived).map(feed=><option key={feed.id} value={feed.id}>{feed.pinned?'[置顶] ':''}{feed.title}</option>)}</ChoiceField>
+          {writable ? <button type="button" disabled={busy||!writable} onClick={()=>void run(refresh)}><RefreshCw size={13}/>刷新{feedId?'订阅':'全部'}</button> : null}
           <details><summary className="cursor-pointer">管理订阅</summary><div className="space-y-2 py-2">{(feeds.data??[]).map(feed=><div key={feed.id} className="flex flex-wrap items-center gap-2">
             <input aria-label={`重命名 ${feed.title}`} value={names.get(feed.id)?.value??feed.title} onChange={event=>updateName(feed,event.target.value)} disabled={busy||!writable}/>
-            <button type="button" disabled={busy||!writable||!names.get(feed.id)?.value.trim()||names.get(feed.id)?.value===names.get(feed.id)?.original.title}
-              onClick={()=>void run(()=>rename(feed))}>保存名称</button>
+            {writable ? <button type="button" disabled={busy||!writable||!names.get(feed.id)?.value.trim()||names.get(feed.id)?.value===names.get(feed.id)?.original.title}
+              onClick={()=>void run(()=>rename(feed))}>保存名称</button> : null}
             {names.get(feed.id)&&names.get(feed.id)?.value!==names.get(feed.id)?.original.title?<button type="button" disabled={busy}
               onClick={()=>guard.request(()=>{const next=new Map(draft.current.names);next.delete(feed.id);draft.current.names=next;setNames(next);},`将放弃“${feed.title}”尚未保存的名称。`)}>放弃修改</button>:null}
-            <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>saveFeed(feed,{pinned:!feed.pinned}))}><Pin size={12}/>{feed.pinned?'取消置顶':'置顶'}</button>
-            <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>saveFeed(feed,{archived:!feed.archived}))}>{feed.archived?'恢复':'移除'}</button>
+            {writable ? <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>saveFeed(feed,{pinned:!feed.pinned}))}><Pin size={12}/>{feed.pinned?'取消置顶':'置顶'}</button> : null}
+            {writable ? <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>archiveFeed(feed))}>{feed.archived?'恢复':'移除'}</button> : null}
             {feed.error?<span className="text-[var(--st-warn)]">{feed.error}</span>:<span className="text-muted">{feed.refreshedAt??'未刷新'}</span>}
           </div>)}</div></details>
         </div>
       </>:<div className="reading-toolbar"><label className="text-muted">arXiv 分类</label><input aria-label="推荐分类" disabled={busy||!writable} value={categories} onChange={event=>{if(!pending.current)setCategories(event.target.value);}}/>
-        <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>recommend(false))}>获取今日推荐</button><button type="button" disabled={busy||!writable} onClick={()=>void run(()=>recommend(true))}>重新计算</button>
+        {writable ? <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>recommend(false))}>获取今日推荐</button> : null}{writable ? <button type="button" disabled={busy||!writable} onClick={()=>void run(()=>recommend(true))}>重新计算</button> : null}
       </div>}
       <div className="reading-toolbar"><input ref={filterInput} aria-label="筛选论文" placeholder="筛选标题 / 摘要" disabled={busy} value={filter} onChange={event=>{if(!pending.current)setFilter(event.target.value);}}/>
-        <select aria-label="文章类型" disabled={busy} value={type} onChange={event=>{if(!pending.current)setType(event.target.value);}}><option value="all">全部文章</option><option value="paper">论文</option><option value="other">其他</option></select>
+        <ChoiceField aria-label="文章类型" disabled={busy} value={type} onChange={choiceValue =>{if(!pending.current)setType(choiceValue);}}><option value="all">全部文章</option><option value="paper">论文</option><option value="other">其他</option></ChoiceField>
         <label><input type="checkbox" disabled={busy} checked={unread} onChange={event=>{if(!pending.current)setUnread(event.target.checked);}}/>仅未读</label>
-        <button type="button" disabled={busy} onClick={()=>{if(!pending.current)setSelected(new Set(rows.filter(row=>!row.importedItemId).map(row=>row.id)));}}>全选</button><button type="button" className="tabular-nums" disabled={busy||!writable||selected.size===0} onClick={()=>void run(()=>importSelected([...selected]))}>入库所选 ({selected.size.toLocaleString('zh-CN')})</button>
+        <button type="button" disabled={busy} onClick={()=>{if(!pending.current)setSelected(new Set(rows.filter(row=>!row.importedItemId).map(row=>row.id)));}}>全选</button>{writable ? <button type="button" className="tabular-nums" disabled={busy||!writable||selected.size===0} onClick={()=>void run(()=>importSelected([...selected]))}>入库所选 ({selected.size.toLocaleString('zh-CN')})</button> : null}
       </div>
       </div>
       {error||feeds.error||articles.error?<div className="p-2"><p role="alert" className="whitespace-pre-wrap text-[var(--st-warn)]">{error??feeds.error??articles.error}</p>
@@ -185,12 +210,12 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
               <button type="button" data-radar-article={row.id} disabled={busy} className={`text-left ${row.read?'text-muted':'font-medium text-ink'}`} onClick={event=>{if(pending.current)return;articleOpener.current=event.currentTarget;setArticle(row);if(writable)void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:row.id,read:true});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();});}}>{row.title}</button></div>
             <p className="mt-1 line-clamp-2 text-muted">{row.summary}</p><div className="mt-2 flex flex-wrap items-center gap-3 text-[length:var(--font-meta-size)] text-muted"><span>{row.publishedAt?.slice(0,10)??'日期未知'}</span>
               {row.score!==null?<span className="tabular-nums">相关度 {row.score.toFixed(3)}</span>:null}<span>{row.read?'已读':'未读'}</span>
-              {row.importedItemId?<span className="inline-flex items-center gap-1"><Check size={12}/>已入库</span>:<button className="text-accent-ink" type="button" disabled={busy||!writable} onClick={()=>void run(()=>importSelected([row.id]))}>加入文献库</button>}
+              {row.importedItemId?<span className="inline-flex items-center gap-1"><Check size={12}/>已入库</span>:(writable ? <button className="text-accent-ink" type="button" disabled={busy||!writable} onClick={()=>void run(()=>importSelected([row.id]))}>加入文献库</button> : null)}
             </div>
           </article>)}
         </div>
         {article?<aside className="radar-detail" aria-label="文章详情"><button type="button" className="radar-detail-back" onClick={closeArticle}>关闭详情</button><h3 ref={articleHeading} tabIndex={-1} className="my-3 font-semibold">{article.title}</h3>{viewSelected?<><p className="text-muted">{article.authors.join(', ')}</p><p className="my-3 whitespace-pre-wrap">{article.summary}</p><p className="break-all text-muted">{article.url}</p></>:null}
-          <div className="reading-toolbar"><button type="button" disabled={busy||!writable||article.importedItemId!==null} onClick={()=>void run(()=>importSelected([article.id]))}>入库</button><button type="button" disabled={busy||!writable} onClick={()=>void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:article.id,read:false});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();closeArticle();})}>标为未读</button></div>
+          <div className="reading-toolbar">{writable ? <button type="button" disabled={busy||!writable||article.importedItemId!==null} onClick={()=>void run(()=>importSelected([article.id]))}>入库</button> : null}{writable ? <button type="button" disabled={busy||!writable} onClick={()=>void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:article.id,read:false});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();closeArticle();})}>标为未读</button> : null}</div>
         </aside>:null}
       </div>
     </>}

@@ -95,12 +95,12 @@ function ResourcesContent({client, projectId, writable, onLockChange}: Props): R
         }} maxLength={2048}/>
     </label>
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={scholarlyButton} disabled={!writable || locked || request !== null || doi.trim() === ''}
-        onClick={() => void submit({projectId, requestId: crypto.randomUUID(), doi})}>{capture.pending ? '查询资源中' : '查询并保存资源'}</button>
+      {writable ? <button type="button" className={scholarlyButton} disabled={!writable || locked || request !== null || doi.trim() === ''}
+        onClick={() => void submit({projectId, requestId: crypto.randomUUID(), doi})}>{capture.pending ? '查询资源中' : '查询并保存资源'}</button> : null}
       {capture.pending && request !== null ? <button type="button" className={scholarlyButton} disabled={cancel.pending}
         onClick={() => void stop()}>取消资源查询</button> : null}
       {!busy && request !== null ? <>
-        <button type="button" className={scholarlyButton} disabled={!writable || associationLocked} onClick={() => void submit(request)}>重试原资源请求</button>
+        {writable ? <button type="button" className={scholarlyButton} disabled={!writable || associationLocked} onClick={() => void submit(request)}>重试原资源请求</button> : null}
         <button type="button" className={scholarlyButton} disabled={associationLocked}
           onClick={() => editor.request(discard, '尚未保存的 DOI 和原资源请求将被放弃。')}>开始新资源请求</button>
       </> : null}

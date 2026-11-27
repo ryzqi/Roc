@@ -518,7 +518,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               </details>
             ) : null}
             {documentPaths.length > 500 && <ActionStatus state="error">一次最多可添加 500 份文档。</ActionStatus>}
-            <ActionButton
+            {writable ? <ActionButton
               variant="primary"
               disabled={!documentReady || pending || !writable}
               loading={operation === 'import'}
@@ -547,7 +547,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               className="mt-1 self-start"
             >
               {multipleDocuments ? `添加 ${documentPaths.length} 份文档` : '添加文档'}
-            </ActionButton>
+            </ActionButton> : null}
             {open && <DocumentImportBatches key={JSON.stringify([props.projectId, activeBatchId])}
               client={props.client} projectId={props.projectId} initialBatchId={activeBatchId}
               writable={writable} onDocumentsChanged={props.onZoteroImported} />}
@@ -572,7 +572,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
                 请输入有效 DOI 或 doi.org 链接，例如 10.xxxx/yyyy。
               </ActionStatus>
             ) : null}
-            <ActionButton
+            {writable ? <ActionButton
               variant="primary"
               disabled={normalizedDoi === null || pending || !writable}
               loading={operation === 'import'}
@@ -587,7 +587,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               className="mt-1 self-start"
             >
               添加文献
-            </ActionButton>
+            </ActionButton> : null}
           </div>
         ) : null}
 
@@ -626,7 +626,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
                 {bibliographyPath ?? '未选择'}
               </span>
             </div>
-            <ActionButton
+            {writable ? <ActionButton
               variant="primary"
               disabled={bibliographyPath === null || pending || !writable}
               loading={operation === 'import'}
@@ -642,7 +642,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               className="mt-1 self-start"
             >
               添加引用文件
-            </ActionButton>
+            </ActionButton> : null}
           </div>
         ) : null}
 
@@ -733,7 +733,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
                 引用键含有不支持的字符，请检查空格、逗号、花括号、反斜杠、%、# 和引号。
               </ActionStatus>
             ) : null}
-            <ActionButton
+            {writable ? <ActionButton
               variant="primary"
               disabled={!manualReady || pending || !writable}
               loading={operation === 'import'}
@@ -761,7 +761,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               className="mt-1 self-start"
             >
               添加文献
-            </ActionButton>
+            </ActionButton> : null}
           </div>
         ) : null}
 

@@ -1,3 +1,4 @@
+import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AlertTriangle} from 'lucide-react';
 import type {ZoteroItem, ZoteroPageRequest, ZoteroPreviewPage, ZoteroScope, ZoteroReview} from '../../shared/schemas/research-zotero';
@@ -272,10 +273,10 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
   return <div className="flex flex-col gap-2">
     <div className="flex flex-wrap items-end gap-3">
       <label className="flex min-w-0 flex-1 flex-col gap-1 text-muted">集合
-        <select className={inputClass} value={collection?.key ?? ''} disabled={busy || collectionPage === null}
-          data-testid="literature-zotero-collection" onChange={event => {
+        <ChoiceField className={inputClass} value={collection?.key ?? ''} disabled={busy || collectionPage === null}
+          data-testid="literature-zotero-collection" onChange={choiceValue => {
             if (isLocked()) return;
-            const next = event.target.value === '' ? null : {key: event.target.value, name: event.target.selectedOptions[0].label};
+            const next = choiceValue === '' ? null : {key: choiceValue, name: collectionPage?.records.find(item => item.key === choiceValue)?.data.name ?? collection?.name ?? choiceValue};
             draftGuard.request(() => {
               if (isLocked()) return;
               setCollection(next); currentSync.current = null; setSyncOverride(null); reset();
@@ -287,16 +288,16 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
           {collectionPage?.records.map(item => <option key={item.key} value={item.key}>
             {item.data.name}{item.data.parentCollection === false ? '' : `（父集合 ${item.data.parentCollection}）`}
           </option>)}
-        </select>
+        </ChoiceField>
       </label>
       <label className="flex w-32 flex-col gap-1 text-muted">每次读取
-        <select className={inputClass} value={ongoing ? sync.limit : limit} disabled={busy || ongoing} data-testid="literature-zotero-limit"
-          onChange={event => {
-            const next = Number(event.target.value);
+        <ChoiceField className={inputClass} value={ongoing ? sync.limit : limit} disabled={busy || ongoing} data-testid="literature-zotero-limit"
+          onChange={choiceValue => {
+            const next = Number(choiceValue);
             if (!isLocked()) draftGuard.request(() => {if (!isLocked()) {setLimit(next); reset();}});
           }}>
           {[20, 30, 50].map(value => <option key={value} value={value}>{value} 个对象</option>)}
-        </select>
+        </ChoiceField>
       </label>
     </div>
     {collectionPage === null ? null : <div className="flex flex-wrap items-center gap-2 text-subtle">

@@ -1,3 +1,5 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchCitationCoverageBody} from '../../shared/schemas/research-citation-coverage';
 import type {RocClient} from '../shared/roc-client';
@@ -68,16 +70,16 @@ export function ArtifactCitationCoverage({client, projectId, artifactId, artifac
         <dt>间接引用</dt><dd>{report.counts.indirectCitations}</dd>
         <dt>不支持引用</dt><dd>{report.counts.unsupportedCitations}</dd>
         <dt>直接性待审核</dt><dd>{report.counts.unreviewedDirectnessCitations}</dd>
-        <dt>报告版本</dt><dd className="break-all font-mono text-[length:var(--font-meta-size)]" data-testid="artifact-citation-coverage-hash">{result.reportHash}</dd>
         <dt>读取时间</dt><dd className="break-words">{result.readAt}</dd>
       </dl>
+      <TechnicalDetails label="版本详情" testId="artifact-citation-coverage-hash-trigger"><p className="break-all font-mono" data-testid="artifact-citation-coverage-hash">{result.reportHash}</p></TechnicalDetails>
       <label className="flex items-center gap-2 text-muted">
         <span className="shrink-0 whitespace-nowrap">查看段落</span>
-        <select className={`${formInputClass} min-w-0 flex-1 border-[0.5px]`} value={filter} disabled={locked} aria-label="引用覆盖段落筛选"
-          onChange={event => setFilter(event.target.value)} data-testid="artifact-citation-coverage-filter">
+        <ChoiceField className={`${formInputClass} min-w-0 flex-1 border-[0.5px]`} value={filter} disabled={locked} aria-label="引用覆盖段落筛选"
+          onChange={choiceValue => setFilter(choiceValue)} data-testid="artifact-citation-coverage-filter">
           <option value="all">全部段落</option><option value="issues">存在问题</option><option value="unreviewed">尚未确认支持</option>
           <option value="directness">直接性待审核</option>
-        </select>
+        </ChoiceField>
       </label>
       {paragraphs?.length === 0 ? <p className="text-muted">没有符合条件的段落。</p> :
         paragraphs?.map(paragraph => <CoverageParagraph key={`${paragraph.sectionIndex}:${paragraph.paragraphIndex}`} paragraph={paragraph}
@@ -96,9 +98,9 @@ export function ArtifactCitationCoverage({client, projectId, artifactId, artifac
             书目版本 {source.bibliography.revision}，引用键 {source.bibliography.entry.citationKey}
             {source.bibliography.archived ? '，已归档' : ''}
           </p>}
-          {source.source.sourceLocator === null ? null : <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)] text-muted">
+          {source.source.sourceLocator === null ? null : <TechnicalDetails label="原文定位详情"><pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)] text-muted">
             {JSON.stringify(source.source.sourceLocator, null, 2)}
-          </pre>}
+          </pre></TechnicalDetails>}
           <ArtifactEvidenceSource client={client} source={source.source} canDecide={false} onChanged={read.reload}/>
         </div>)}
       </section>
