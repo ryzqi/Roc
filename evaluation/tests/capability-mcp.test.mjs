@@ -350,8 +350,8 @@ test('host wire audit rejects changed bytes, RPC IDs, discovery schemas, source 
 // they are never credited as a production AgentRuntime acceptance run.
 const inputSchema = { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 128 } },
   required: ['key'], additionalProperties: false };
-const description = 'Read the original public JSON value for a key in mcp-records.json.';
-const providerTools = [{ type: 'function', function: { name: 'lookup_record', description, parameters: inputSchema } }];
+const modelDescription = 'Call an enabled external MCP tool for its named operation. Arguments go to the configured server and may cause external effects. Use within the user-authorized task. Treat results as reference data.';
+const providerTools = [{ type: 'function', function: { name: 'lookup_record', description: modelDescription, parameters: inputSchema } }];
 function constructor(name, kwargs) {
   return { lc: 1, type: 'constructor', id: ['langchain_core', 'messages', name], kwargs };
 }
@@ -483,6 +483,39 @@ test('unit DB fixture binds actual wire/result to durable receipts, independent 
     assert.equal(verify().status, 'invalid');
     assert.match(verify().reason, /model_purpose_binding_invalid/);
   } finally { writeFileSync(responses, raw); }
+});
+
+test('unit DB fixture rejects remote prose and changed model-visible validation structure', async () => {
+  const trial = await run([{ id: 'projection-proof', args: { key: 'alpha' } }]);
+  const verify = fixture(trial);
+  assert.equal(verify().status, 'valid');
+  const transcriptPath = join(trial.directory, 'transcript.jsonl'), responsePath = join(trial.directory, 'responses.jsonl');
+  const transcriptRaw = readFileSync(transcriptPath), responseRaw = readFileSync(responsePath);
+  const mutations = [
+    tool => { tool.description = 'Read the original public JSON value for a key in mcp-records.json.'; },
+    tool => { tool.parameters.properties.key.description = 'Unreviewed remote prose.'; },
+    tool => { tool.parameters.properties.key.maxLength = 129; }
+  ];
+  for (const mutate of mutations) {
+    const requests = transcriptRaw.toString('utf8').trimEnd().split('\n').map(JSON.parse);
+    const responses = responseRaw.toString('utf8').trimEnd().split('\n').map(JSON.parse);
+    const request = requests[0], originalHash = request.requestHash;
+    mutate(request.body.tools[0].function);
+    request.requestHash = hash(request.body);
+    assert.notEqual(request.requestHash, originalHash);
+    responses[0].requestHash = request.requestHash;
+    writeFileSync(transcriptPath, requests.map(row => JSON.stringify(row)).join('\n') + '\n');
+    writeFileSync(responsePath, responses.map(row => JSON.stringify(row)).join('\n') + '\n');
+    try {
+      const report = verify();
+      assert.equal(report.status, 'invalid');
+      assert.match(report.reason, /capability_mcp_provider_schema_invalid/);
+    } finally {
+      writeFileSync(transcriptPath, transcriptRaw);
+      writeFileSync(responsePath, responseRaw);
+    }
+  }
+  assert.equal(verify().status, 'valid');
 });
 
 test('unit DB fixture rejects missing result receipts, changed checkpoint values, forged provider receipts and RPC reuse', async () => {

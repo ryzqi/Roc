@@ -256,7 +256,10 @@ test('changed incident, threshold or run evidence invalidates the registered cha
   assert.throws(() => assessExperiment(c.experiment.directory), /evidence_changed/);
   const d = protocol(baseline); candidateFor(baseline, d.experiment); assessExperiment(d.experiment.directory);
   const assessmentPath = join(d.experiment.directory, 'assessment.json'), assessment = readJson(assessmentPath);
-  assessment.status = 'blocked'; writeFileSync(assessmentPath, JSON.stringify(assessment));
+  const originalStatus = assessment.status;
+  assessment.status = originalStatus === 'blocked' ? 'eligible' : 'blocked';
+  writeFileSync(assessmentPath, JSON.stringify(assessment));
+  assert.notEqual(readJson(assessmentPath).status, originalStatus);
   assert.throws(() => inspectExperiment(d.experiment.directory), /record_changed/);
   // Re-sealing edited source evidence does not preserve the registered identity.
   const summaryPath = join(baseline.path, 'summary.json'), summary = readJson(summaryPath);

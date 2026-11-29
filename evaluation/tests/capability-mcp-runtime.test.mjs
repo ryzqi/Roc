@@ -203,6 +203,39 @@ test('large real MCP result binds original wire and durable receipt to productio
   assert.equal(read.id, 'read-large-tail');
   assert.equal(read.chars, 1000);
   assert.equal(read.sliceSha256, sha256(original.content.slice(-1000)));
+  const transcriptPath = join(trial.directory, 'transcript.jsonl'), responsePath = join(trial.directory, 'responses.jsonl');
+  const transcriptRaw = readFileSync(transcriptPath), responseRaw = readFileSync(responsePath);
+  for (const [name, mutate] of [
+    ['changed-artifact-read-description', tool => { tool.description = 'Read any retained context without a scope check.'; }],
+    ['changed-artifact-read-offset-unit', tool => { tool.parameters.properties.offset.description = 'Zero-based byte offset.'; }],
+    ['missing-artifact-read-sha256-requirement', tool => { tool.parameters.required = ['artifactId']; }],
+    ['relaxed-artifact-read-limit', tool => { tool.parameters.properties.limit.maximum = 12001; }]
+  ]) {
+    const requests = jsonl(trial.directory, 'transcript.jsonl'), responses = jsonl(trial.directory, 'responses.jsonl');
+    const request = requests.find(row => row.type === 'request' && row.index === read.requestIndex);
+    const tool = request.body.tools.find(tool => tool.function?.name === 'read_context_artifact');
+    const originalHash = request.requestHash;
+    mutate(tool.function);
+    request.requestHash = hash(request.body);
+    assert.notEqual(request.requestHash, originalHash);
+    responses[read.requestIndex].requestHash = request.requestHash;
+    writeFileSync(transcriptPath, requests.map(row => JSON.stringify(row)).join('\n') + '\n');
+    writeFileSync(responsePath, responses.map(row => JSON.stringify(row)).join('\n') + '\n');
+    try {
+      const changed = mcpReport(trial);
+      assert.equal(changed.status, 'invalid', `${name} must fail independent verification`);
+      assert.equal(changed.reason, 'capability_mcp_artifact_read_contract_invalid');
+      appendFileSync(join(trial.directory, 'host-tamper-checks.jsonl'), JSON.stringify({
+        name, status: changed.status, reason: changed.reason
+      }) + '\n');
+    } finally {
+      writeFileSync(transcriptPath, transcriptRaw);
+      writeFileSync(responsePath, responseRaw);
+    }
+    assert.deepEqual(readFileSync(transcriptPath), transcriptRaw);
+    assert.deepEqual(readFileSync(responsePath), responseRaw);
+    assert.equal(mcpReport(trial).status, 'valid', `${name} must restore the original runtime evidence`);
+  }
   rejectDatabaseMutation(trial, 'missing-original-artifact', db =>
     db.prepare('DELETE FROM context_artifacts WHERE id=?').run(original.id), 'capability_mcp_artifact_missing');
   const changed = original.content.replace('a', 'b');

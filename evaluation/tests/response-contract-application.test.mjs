@@ -70,7 +70,9 @@ for (const [name, invalid] of Object.entries(badOutputs)) {
         typeof message.content === 'string' ? message.content : message.content.map(block => block.text).join('\n')).join('\n');
       assert.equal(system.includes('## `write_todos`'), false);
       assert.equal(system.includes('edit_file'), false);
-      assert.match(system, /Identify the requested answer unit/);
+      assert.match(system, /Follow the requested output format exactly/);
+      assert.match(system, /For JSON-only replies, emit valid JSON with just the requested keys/);
+      assert.match(system, /Give only the requested answer units and all required parts/);
       const taskContract = JSON.parse(system.split('\n').find(line => line.startsWith('{"contractVersion":')));
       assert.deepEqual(taskContract.responseContract, input.responseContract);
       const ls = request.tools.find(tool => tool.function.name === 'ls');
