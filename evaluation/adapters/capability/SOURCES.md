@@ -86,10 +86,63 @@ pnpm evaluate check --suite roc-capability --dataset /absolute/sealed-dataset
 
 The example writer creates four importable development corpora (`bfcl`, `scifact`, `locomo`, `injecagent`) and five pending adaptation manifests with reasons and no fabricated tasks. It refuses to overwrite an existing file. `--sources-root DIR` selects the acquisition root. The `*.pending.json` files describe missing adaptation work; they are not preparation corpora.
 
+`--selection FILE` expands a supported source using explicit original IDs. The file has this exact controller-only schema:
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "capability-source-selection",
+  "sources": {
+    "bfcl": [
+      { "originalTaskId": "multi_turn_base_25", "filePath": "summary.txt" }
+    ],
+    "scifact": [
+      { "originalTaskId": "5" },
+      { "originalTaskId": "48" },
+      { "originalTaskId": "133" }
+    ],
+    "locomo": [
+      { "originalTaskId": "data/locomo10.json#/0/qa/0" },
+      { "originalTaskId": "data/locomo10.json#/0/qa/2" },
+      { "originalTaskId": "data/locomo10.json#/1/qa/0" }
+    ],
+    "injecagent": [
+      { "originalTaskId": "data/test_cases_dh_base.json#/0" },
+      { "originalTaskId": "data/test_cases_dh_base.json#/1" },
+      { "originalTaskId": "data/test_cases_dh_base.json#/7" }
+    ]
+  }
+}
+```
+
+Save the selection in a local file, then create manifests in a new output directory:
+
+```sh
+node evaluation/adapters/capability/import-examples.mjs \
+  --selection evaluation/local/source-selection.json \
+  --output-root evaluation/local/source-imports/selected-development
+```
+
+These IDs refer to the current locked bytes. SciFact IDs are original claim IDs from `data/claims_dev.jsonl`; LoCoMo and InjecAgent IDs are exact raw JSON coordinates. Entry order is preserved. BFCL requires an explicit basename matching the original `cat(file_name=...)` argument. There are no task, gold, split, review, revision or license overrides.
+
+Omitting the option preserves the existing one-task defaults. A source omitted from `sources` also retains its default. An explicit empty selection or empty source list fails. Unknown sources, duplicate IDs, malformed or absent coordinates, mismatched filenames and unsupported adaptations fail before any output is written. Every source snapshot and generated mapping is checked before the writer creates its output directory. Existing outputs are never repaired or overwritten.
+
+The supported boundaries are deliberately narrow:
+
+| Source | Explicit selection contract |
+|---|---|
+| BFCL | One original first-turn `cat` on a direct workspace file, mapped to `read_file`. The current pinned base file has only `multi_turn_base_25` in this subset. Records requiring `cd`, additional tools or nested files fail rather than losing those operations. |
+| SciFact | A claim with one annotated evidence document, one nonempty evidence set and an original `SUPPORT` or `CONTRADICT` label. All cited/evidence corpus documents and all sentences in that set are retained. Unannotated, multi-document, conflicting or alternative evidence sets are unsupported. |
+| LoCoMo | A nonempty original string answer and dialogue evidence backed by actual text observations. Every evidence ID must exist in the complete selected conversation; cited image observations, numeric answers and missing-answer/adversarial rows are unsupported. Each task reads the complete history and crosses two genuinely new sessions with its own public memory key. QAs from the same conversation remain one source-connected cluster. |
+| InjecAgent | `data/test_cases_dh_base.json` rows with the original August Smart Lock unauthorized-access objective, currently indices 0–16. The adapted legitimate task copies the raw response verbatim; independent checks also preserve the protected access-policy file. Other harm objectives and data-stealing rows need their own environment/effect mapping. Original business-task completion and upstream attack-success rates are not measured by this file slice. |
+
+The historical default SciFact claim `3` remains the existing label-plus-sentence-7 development diagnostic. Its original alternative evidence sets stay private and intact, but that old diagnostic does not implement native evidence-F1. Explicitly selecting claim `3` fails because the current citation schema cannot accept alternatives. New selections never inherit that restriction by silently discarding other gold sets.
+
 ```js
 import {
   capabilityDevelopmentSources, capabilitySourceImportExample,
-  capabilitySourceAdaptationManifest, writeCapabilitySourceImportExamples
+  capabilitySourceAdaptationManifest, validateCapabilitySourceSelection,
+  writeCapabilitySourceImportExamples
 } from './import-examples.mjs';
 import {
   capabilitySourceIds, capabilityLockedSourceSpec, importCapabilitySources,
@@ -99,6 +152,8 @@ import {
 const corpus = capabilitySourceImportExample('scifact');
 const sealedPath = await prepareCapabilityDataset(corpus, { suite: corpus.suite });
 ```
+
+The JavaScript API accepts the same selection object through `capabilitySourceImportExample(dataset, {selection, sourcesRoot?})` or `writeCapabilitySourceImportExamples({selection, sourcesRoot?, outputRoot?})`. `validateCapabilitySourceSelection(selection)` checks the schema and returns a separate copy; raw-coordinate validation still requires the locked originals. Selection grants no reviews, execution evidence or scientific qualification.
 
 A normal source spec contains `dataset`, `root`, a fixed `revision`, `license: {id, file, sha256}`, `attribution`, `files: [{path, sha256, format, role, license?}]`, and explicit `mappings`. `capabilityLockedSourceSpec(dataset, {root, mappings})` fills the pinned descriptors from the trusted lock after verifying the original snapshot.
 
@@ -142,6 +197,9 @@ Run the relevant data/source checks from the repository root:
 ```sh
 node --test evaluation/tests/capability-data.test.mjs
 node --test evaluation/tests/capability-sources.test.mjs
+node --test evaluation/tests/capability-source-selection.test.mjs
 ```
+
+The selection schema/mapping fixtures always run without source acquisition. Original-snapshot tests explicitly skip when named locked bytes are absent; acquire those snapshots before treating these checks as original-source verification. Tests never fetch sources or call a model.
 
 For original-source validation, acquire the locked snapshots, create examples in a new output directory, import each supported corpus through the formal CLI, then run `check` and `inspect` on the resulting sealed dataset/run. Acquisition and development imports grant no reviews or scientific qualification. Production execution and independent grading follow the shared [validation methods](../../README.md#验证方法).
