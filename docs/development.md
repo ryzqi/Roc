@@ -12,7 +12,7 @@
 | IPC | `pnpm check:ipc`；合同改变后执行 `pnpm generate:ipc` 并检查调用方 |
 | 领域逻辑 | `pnpm test:unit`，或选择相关 `tests/unit/*.test.mjs` |
 | Renderer | `pnpm test:renderer`；构建后执行 `pnpm check:renderer-chunks`，界面变更检查实际尺寸、键盘和主题 |
-| UI 审计 | `pnpm audit:design`；`pnpm audit:layout` 使用仓库内审计脚本，不依赖本机 Skill。隔离夹具自动创建 `.runtime/tmp/` |
+| UI 审计 | `pnpm audit:design`、`pnpm audit:motion`、`pnpm audit:layout`。布局审计会准备隔离夹具。 |
 | 文献获取 | `pnpm test:literature-acquisition`；完整入库接缝见[文献自动入库](research-literature-acquisition.md) |
 | 科研生产链 | `pnpm test:research-p0`，包含构建，要求真实[科研工具链](../resources/research-runtime/README.md) |
 | 系统性综述 | `pnpm test:review-workflow`，配合相关 renderer 测试 |
@@ -21,7 +21,9 @@
 | 原生打包 | `pnpm verify:arm64-only`、`pnpm verify:native-packaging`；打包流程见[发布指南](github-releases.md) |
 | 完整本地测试 | `pnpm test`：unit、renderer 与 Electron smoke |
 
-壳层专项入口为 `pnpm verify:p3-workspace`、`pnpm verify:p4-assistant`、`pnpm verify:p5-literature`、`pnpm verify:p8-settings`、`pnpm verify:p9-management`；根据受影响表面选择。先完成构建，再执行依赖 `dist/` 的测试，避免构建替换文件造成读取失败。
+壳层专项入口为 `pnpm verify:p3-workspace`、`pnpm verify:p4-assistant`、`pnpm verify:p5-literature`、`pnpm verify:p8-settings`、`pnpm verify:p9-management`；按受影响的界面选择。先完成构建，再执行依赖 `dist/` 的测试，避免构建替换文件造成读取失败。
+
+历史覆盖范围见[界面重构](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/ui-refactor-validation.md)、[文献库验收](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/ui-library-refinement-2026-11-27.md)和[科研工作流验收](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-workflow-validation-2026-11-23.md)。
 
 `pnpm build` 自动执行 `check:renderer-chunks`：检查首屏静态依赖、所有 JS chunk 的 500,000 字节上限，以及已裁剪图表依赖是否重新进入产物；预算由[脚本](../scripts/check-renderer-chunks.mjs)维护。编辑器按入口拆分，Vite 的体积警告阈值保留。
 
@@ -71,10 +73,6 @@ Electron smoke 用隔离 `ROC_DATA_ROOT` 启动，夹具入口是 [tests/smoke/l
 | `.runtime/` 下其他子目录 | 按所属命令判断；已结束的临时工作区、废弃工具副本和空目录可清理。数据库迁移目录若含快照或备份，按[数据库维护合同](database-storage.md)保留。 |
 | `evaluation/` | 定义与源码保留；下载来源、语料、审核材料、有效运行证据分别按[评测保留规则](../evaluation/README.md#保留与验证)处理，不能整目录删除。 |
 | 根目录 | 保留源码入口、构建配置、锁文件、维护文档和本机工具配置；`.DS_Store` 与本次工作产生的临时文件可清理。 |
-
-`scripts/` 保留构建、测试、维护和可重跑的评测入口。仅绑定已丢失历史输入或不存在 Git 基线、且无当前调用方的专项脚本已移除；不要仅凭未列入 `package.json` 判断脚本无用。
-
-临时 worktree 回收后，核对本仓库 `node_modules/` 的软链接和 `.bin` 路径；直接依赖与 hoist 链接都应指向仍可读取的本地安装目录，不能保留指向已删除 worktree 的安装状态。
 
 完成普通构建并准备好科研工具链后，可以在新的验证根生成候选包：
 

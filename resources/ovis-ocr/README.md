@@ -7,14 +7,13 @@ cancellation and removal; the installed model is separate from the application.
 Only `parse.py`, `prequantized.lock.json`, `requirements.in` and `requirements.lock`
 are packaged. The current pinned wheels require Apple Silicon and macOS 15+.
 See the [installation contract](../../docs/research-ovis-lifecycle.md) and
-[final validation record](../../docs/research-toolchain-validation.md) for current
-commands, actual installation evidence and the limits of quality claims.
+[production installation and functional evidence](../../docs/research-ovis-adaptation.md)
+for the scope of the recorded checks.
 
 ## Historical local-conversion experiment
 
 The material below documents the earlier experiment. It is retained to reproduce
 its historical evidence and is not the application installation procedure.
-The user subsequently selected a ready-quantized HF model and stopped comparisons.
 The macOS 14 floor stated in this historical section was superseded by the pinned
 wheel audit; no current macOS 14 support is claimed.
 

@@ -2,11 +2,9 @@
 
 ## 文档解析
 
-文档解析使用 Electron 主进程中的 TypeScript 管线：PaddleOCR.js、ONNX Runtime 和 PDF.js，版本以项目锁文件为准。任务经 [`research-job-cli.ts`](../../src/main/plugins/research/research-job-cli.ts) 在隔离子进程执行；模型下载由用户主动触发，推理子进程没有网络权限。[生产默认解析选项](../../src/main/plugins/research/toolchain.ts)使用 CPU；主进程显式选择 CoreML 时，无法创建 CoreML 会话会回退到 CPU，结果记录实际设备。
+[生产工具链](../../src/main/plugins/research/toolchain.ts)按解析档位分流。`compact` 使用 PDF.js、PaddleOCR.js 和 ONNX Runtime，默认 CPU，显式选 CoreML 时记录实际设备和回退。`complete` 使用独立管理的 OvisOCR3 MLX 8-bit。HTML 走轻量路径，处理带文本层的 PDF 可以使用轻量原生文本。任务在隔离子进程执行，模型由用户从设置下载，推理进程无网络。
 
-模型文件不随安装包分发，默认保存在应用数据根下的 `research-models/`，安装和加载前校验固定 revision、大小与 SHA-256。包内容、下载量和许可见[模型说明](../research-models/README.md)。
-
-解析契约为 v4，派生代次为 10，parser 为 `roc-research-parser/10`；权威版本见 [research-production.ts](../../src/shared/schemas/research-production.ts)。输入支持 PDF、HTML、PNG、JPEG、BMP、WebP 和 TIFF；HTML 与带文本层的 PDF 可以不下载模型，扫描件及图片需要模型。旧 Python 解析器与旧模型包已移除，不提供旧协议兼容路径。
+档位、存储路径、下载量和许可见[模型说明](../research-models/README.md)。输入与版本以 [research-production.ts](../../src/shared/schemas/research-production.ts) 为准，来源与解析物合同见 [Scientific RAG 解析说明](../../docs/scientific-rag/parsing.md)。
 
 ## 实验与科研工具
 
@@ -32,4 +30,4 @@ pnpm exec tsx scripts/research/smoke.ts --toolchain .runtime/research-toolchain/
 
 前两条命令使用 Node 26 的原生 TypeScript 支持。第三条使用项目锁定的 `tsx`，离线解析子进程通过 Node 的 `--import` 加载同一版本。
 
-完整 smoke 要求已下载并通过校验的 `complete` 模型包；将示例模型路径替换为实际目录。未指定 `--models` 时，脚本使用仓库的 `.runtime/research-models`，这不是应用默认下载路径。[smoke 脚本](../../scripts/research/smoke.ts)显式选择 CoreML，并要求 OCR/表格/公式样例的实际设备为 CoreML；CPU 回退不能通过该项检查。检查覆盖 LaTeX/报告编译、PDF 渲染、OCR/表格/公式解析和 Vega-Lite PNG/SVG/PDF 图稿；解析样例走生产子进程和当前结果契约。每次检查使用新的输出目录，并保存该次源码、模型与工具链身份。
+[科研工具链 smoke](../../scripts/research/smoke.ts)要求 `compact` 模型就绪，默认从仓库的 `.runtime/research-models` 读取，也可用 `--models` 指定实际模型目录。该检查覆盖编译、PDF、轻量 OCR／表格和图稿，并要求 OCR 样例实际使用 CoreML。Ovis 完整解析使用独立的[生产验证入口](../../docs/research-ovis-lifecycle.md)。每次检查使用新的输出目录。

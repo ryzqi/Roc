@@ -1,6 +1,6 @@
 # Roc 任务导航与组件设计契约
 
-本文维护组件、状态反馈与交互约束。当前页面入口与布局见[科研工作台](research-workbench.md)，回归入口见[界面验证](ui-refactor-validation.md)。
+本文维护组件、状态反馈与交互约束。当前页面入口与布局见[科研工作台](research-workbench.md)，回归入口见[开发指南](development.md#按变更选择检查)。
 
 ## 单壳与导航
 
