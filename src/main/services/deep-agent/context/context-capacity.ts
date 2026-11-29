@@ -197,7 +197,7 @@ function conservativeTextEstimate(text: string): number {
   return Math.max(1, Buffer.byteLength(text, 'utf8'));
 }
 
-function normalizeToolSchema(schema: unknown): unknown {
+export function normalizeToolSchema(schema: unknown): unknown {
   if (schema === undefined || schema === null) {
     return schema;
   }

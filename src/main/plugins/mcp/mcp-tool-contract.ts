@@ -50,6 +50,38 @@ export function canonicalizeMcpJsonSchema(input: unknown): string {
   return canonical;
 }
 
+const SCHEMA_MAP_KEYS = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas', 'dependencies']);
+const SCHEMA_LIST_KEYS = new Set(['allOf', 'anyOf', 'oneOf', 'prefixItems']);
+const SCHEMA_VALUE_KEYS = new Set([
+  'additionalItems', 'additionalProperties', 'contains', 'else', 'if', 'items', 'not', 'propertyNames', 'then',
+  'unevaluatedItems', 'unevaluatedProperties'
+]);
+const VALIDATION_VALUE_KEYS = new Set([
+  '$id', '$anchor', '$dynamicAnchor', '$ref', '$dynamicRef', 'type', 'required', 'dependentRequired', 'const', 'enum', 'format', 'pattern',
+  'minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
+  'minItems', 'maxItems', 'uniqueItems', 'minContains', 'maxContains', 'minProperties', 'maxProperties'
+]);
+
+/** Project validation structure only. Remote prose and vendor extensions never define model instructions. */
+export function projectMcpModelSchema(schema: unknown): unknown {
+  if (!isRecord(schema)) return schema;
+  const entries: Array<[string, unknown]> = [];
+  for (const [key, value] of Object.entries(schema)) {
+    if (VALIDATION_VALUE_KEYS.has(key)) {
+      entries.push([key, value]);
+    } else if (SCHEMA_MAP_KEYS.has(key) && isRecord(value)) {
+      entries.push([key, Object.fromEntries(Object.entries(value).map(([name, definition]) => [
+        name, projectMcpModelSchema(definition)
+      ]))]);
+    } else if (SCHEMA_LIST_KEYS.has(key) && Array.isArray(value)) {
+      entries.push([key, value.map(projectMcpModelSchema)]);
+    } else if (SCHEMA_VALUE_KEYS.has(key)) {
+      entries.push([key, Array.isArray(value) ? value.map(projectMcpModelSchema) : projectMcpModelSchema(value)]);
+    }
+  }
+  return Object.fromEntries(entries);
+}
+
 export function readMcpToolContractMetadata(input: unknown): McpToolContractV1 {
   if (!isRecord(input) || !isRecord(input.metadata) || !('mcpContract' in input.metadata)) {
     throw new Error('mcp_tool_contract_metadata_missing');
@@ -97,11 +129,7 @@ function normalizeJsonSchemaValue(input: unknown, parentKey?: string): JsonSchem
   if (!isRecord(input)) {
     throw new Error('mcp_tool_schema_not_json');
   }
-  const normalized: { [key: string]: JsonSchemaValue } = {};
-  for (const key of Object.keys(input).sort()) {
-    normalized[key] = normalizeJsonSchemaValue(input[key], key);
-  }
-  return normalized;
+  return Object.fromEntries(Object.keys(input).sort().map((key) => [key, normalizeJsonSchemaValue(input[key], key)]));
 }
 
 function assertBytesBelow(value: string, maxBytes: number, errorCode: string): void {

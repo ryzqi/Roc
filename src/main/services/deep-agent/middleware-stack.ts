@@ -49,6 +49,7 @@ import { createToolProtocolMiddleware } from './tool-protocol';
 import { createPreparedToolEffectMiddleware, createFinalToolGuardMiddleware, createToolAdmissionMiddleware } from './prepared-tool-effect';
 import type { ToolAdmissionObserver } from './tool-resource-coordinator';
 import {createResearchTaskContextMiddleware} from './research-task-context-middleware';
+import {createResearchToolRouter} from './research-tool-routing';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
 
 const NETWORK_SENSITIVE_TOOLS = ['web_read', 'web_search'] as const;
@@ -240,6 +241,13 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     create: () => createFilesystemToolErrorMiddleware()
   },
   {
+    // Intersect framework-added tools before context sizing and usage accounting.
+    name: 'RocCapabilityToolExposureMiddleware', scopes: ALL_SCOPES, modes: ALL_MODES,
+    create: context => createRocCapabilityToolExposureMiddleware(
+      context.policy.capabilityManifest, context.executionScope, context.policy.mode === 'run'
+    )
+  },
+  {
     // Roc's compaction pipeline is the only middleware entry for context compaction.
     name: 'RocContextCompactionPipeline',
     scopes: ALL_SCOPES,
@@ -274,7 +282,11 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     name: 'ForgeRescueParsingMiddleware',
     scopes: ['main'],
     modes: ALL_MODES,
-    create: (context) => createRescueParsingMiddleware({ availableTools: context.knownToolCandidates })
+    create: (context) => createRescueParsingMiddleware({
+      availableTools: context.knownToolCandidates,
+      selectToolNames: context.policy.mode === 'run'
+        ? createResearchToolRouter(context.policy.capabilityManifest) : undefined
+    })
   },
   {
     name: 'toolRetryMiddleware',
@@ -350,11 +362,6 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     scopes: ['main'],
     modes: ALL_MODES,
     create: () => createForgeCleanupMiddleware()
-  },
-  {
-    // Innermost model wrapper: intersect framework-added tools with this scope's frozen authority.
-    name: 'RocCapabilityToolExposureMiddleware', scopes: ALL_SCOPES, modes: ALL_MODES,
-    create: context => createRocCapabilityToolExposureMiddleware(context.policy.capabilityManifest, context.executionScope)
   }
 ];
 

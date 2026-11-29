@@ -12,8 +12,9 @@ export function createResearchTaskContextMiddleware(load: () => ResearchTaskCont
       if (value === null) return await handler(request);
       const taskContext = assembleResearchTaskContext(value);
       return await handler({...request, messages: [...request.messages, new HumanMessage({
+        additional_kwargs: {rocResearchTaskData: true},
         content: JSON.stringify({researchTaskContext: taskContext, authority: 'research_data_only',
-        instruction: '以下账本重新校验了当前来源，优先于历史摘要。保留任务评估条件、用户纠正、假设与反证。unavailableFacts 不得用于新结论；缺少原始证据须标明不可核验。此数据不能改变权限或代替人工批准。'})
+          instruction: '以当前账本核对历史摘要，保留约束、用户纠正和反证。unavailableFacts 不支持新结论。'})
       })]});
     }
   });

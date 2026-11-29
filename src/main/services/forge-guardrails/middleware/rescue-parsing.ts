@@ -8,7 +8,10 @@ type TextBlock = {
   text?: unknown;
 };
 
-export function createRescueParsingMiddleware(opts: { availableTools: () => RescueToolCandidate[] }) {
+export function createRescueParsingMiddleware(opts: {
+  availableTools: () => RescueToolCandidate[];
+  selectToolNames?: (messages: readonly BaseMessage[]) => ReadonlySet<string> | undefined;
+}) {
   return createMiddleware({
     name: 'ForgeRescueParsingMiddleware',
     afterModel: (state) => {
@@ -30,7 +33,8 @@ export function createRescueParsingMiddleware(opts: { availableTools: () => Resc
         return undefined;
       }
 
-      const availableTools = opts.availableTools();
+      const names = opts.selectToolNames?.(messages);
+      const availableTools = opts.availableTools().filter(tool => names?.has(typeof tool === 'string' ? tool : tool.name) ?? true);
       const blockResult = rescueToolCallBlocks(last.content, availableTools);
       const result =
         blockResult.toolCalls.length > 0

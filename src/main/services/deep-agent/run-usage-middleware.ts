@@ -9,7 +9,7 @@ import type { RunUsageObserver } from './run-usage-observer';
 import { hashToolInput, type AgentToolEffectStore } from './tool-effect-store';
 import { childTaskEnvelopeSchema } from '../../../shared/schemas/task-acceptance';
 import type { TaskContract } from '../../../shared/schemas/task-acceptance';
-import { deriveContextCapacityProfile, type ContextTokenCounter } from './context/context-capacity';
+import { deriveContextCapacityProfile, normalizeToolSchema, type ContextTokenCounter } from './context/context-capacity';
 
 export function createRunUsageMiddleware(
   ledger: RunUsageLedger,
@@ -26,22 +26,24 @@ export function createRunUsageMiddleware(
     wrapModelCall: async (request, handler) => {
       request.runtime.signal?.throwIfAborted();
       if (usageObserver === undefined) throw new Error('run_model_observer_missing');
+      const tools = request.tools.map(tool => {
+        if (typeof tool.name !== 'string' || typeof tool.description !== 'string') {
+          throw new Error('context_tool_definition_invalid');
+        }
+        return { name: tool.name, description: tool.description, schema: normalizeToolSchema(tool.schema) };
+      });
       const count = tokenCounter === undefined ? null : await tokenCounter.countMessages(request.messages);
       const profile = tokenCounter === undefined ? null : await deriveContextCapacityProfile({
         contextWindowTokens: limits.contextWindowTokens,
         counter: tokenCounter,
         systemPrompt: typeof request.systemMessage.content === 'string' ? request.systemMessage.content :
           JSON.stringify(request.systemMessage.content),
-        tools: request.tools.map(tool => {
-          if (typeof tool.name !== 'string' || typeof tool.description !== 'string') {
-            throw new Error('context_tool_definition_invalid');
-          }
-          return { name: tool.name, description: tool.description, schema: tool.schema };
-        })
+        tools
       });
       return await usageObserver.invoke({
         messages: [request.systemMessage, ...request.messages],
         purpose: 'agent',
+        visibleTools: tools.map(tool => ({ name: tool.name, schemaHash: hashToolInput(tool.schema ?? null) })),
         estimatedInputTokens: count === null || profile === null ? null : count.tokens + profile.systemToolOverheadTokens,
         // Provider framing and tool encoding are estimated even when text tokenization is exact.
         estimateApproximate: tokenCounter === undefined ? null : true,

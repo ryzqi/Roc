@@ -73,7 +73,7 @@ export function createScientificTools(input: {
           title: hit.title, preview: hit.content.slice(0, 400)})) ?? [],
         supportStatus: 'requires_validation', nextStep: names.context};
     }, {name: names.search,
-      description: '当需精确核对已入库论文的表格Cell、公式、图、原文引述或跨论文实验条件时使用；一般正文段落优先用 research_search_knowledge，外部找新论文用文献检索。返回本次运行的searchId及真实候选ID；source身份可持久化但searchId不能跨会话使用。接着读取科学上下文，再验证具体句子；预览不是已验证结论。',
+      description: '检索已入库论文的表格、公式、图、精确引文和跨论文实验条件。返回当前运行的 searchId 与候选 ID。用搜索句柄读取对应科学上下文，再核验具体句子或数字。候选预览只用于定位。',
       schema: scientificSearchToolRequestSchema}),
     tool(async ({searchId, candidateIds, budget}) => {
       active();

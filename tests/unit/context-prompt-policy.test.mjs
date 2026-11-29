@@ -127,39 +127,18 @@ test('research guidance references only available tools across partial capabilit
   }
 });
 
-test('literature guidance distinguishes metadata receipts from durable full-text processing', () => {
-  const addOnly = buildPromptBlocks({...base, researchProjectId: 'project-a', tools: [],
-    allowedToolNames: ['research_add_literature']}).find(block => block.type === 'research').content;
-  assert.match(addOnly, /ingestionPolicy 默认 fulltext_auto/);
-  assert.match(addOnly, /仅用户明确要求纯元数据时用 metadata_only/);
-  assert.match(addOnly, /工具调用返回不代表后台已完成/);
-  for (const absent of ['research_get_literature_processing', 'research_retry_literature_processing',
-    'research_cancel_literature_processing', 'research_get_literature_import']) {
-    assert.equal(addOnly.includes(absent), false, absent);
+test('research policy preserves trust, evidence and approval boundaries without duplicating available tool contracts', () => {
+  const names = ['research_add_literature', 'research_get_literature_processing', 'research_validate_scientific_evidence'];
+  const blocks = buildPromptBlocks({...base, researchProjectId: 'project-a', tools: [], allowedToolNames: names});
+  const guidance = blocks.find(block => block.type === 'research').content;
+  assert.match(guidance, /只有用户要求导入或已授权的检索阶段才入库/);
+  assert.match(guidance, /元数据提交、全文处理与验证分别按实际回执汇报/);
+  assert.match(guidance, /区分检索命中、已验证结论和推断/);
+  assert.match(guidance, /绝不替用户批准或退回/);
+  for (const name of names) {
+    assert.ok(!guidance.includes(name));
+    assert.ok(blocks.find(block => block.type === 'tools').content.includes(name));
   }
-  const all = buildPromptBlocks({...base, researchProjectId: 'project-a', tools: [], allowedToolNames: [
-    'research_add_literature', 'research_get_literature_import', 'research_get_literature_processing',
-    'research_retry_literature_processing', 'research_cancel_literature_processing', 'research_cancel_literature_import'
-  ]}).find(block => block.type === 'research').content;
-  assert.match(all, /仅该篇 ready 才代表全流程完成/);
-  assert.match(all, /completed 不等于全文完成/);
-  assert.match(all, /它不取消已排队的全文任务/);
-  assert.match(all, /仅用户明确要求停止后台全文处理/);
-  assert.doesNotMatch(all, /只完成元数据，不得声称已下载PDF/);
-});
-
-test('research evidence and writing routes are capability-scoped and distinguish previews from validated claims', () => {
-  const names = ['research_search_scientific_knowledge', 'research_read_scientific_context',
-    'research_validate_scientific_evidence', 'research_prepare_writing_context', 'research_check_draft_grounding'];
-  const all = buildPromptBlocks({...base, researchProjectId: 'project-a', tools: [],
-    allowedToolNames: names}).find(block => block.type === 'research').content;
-  assert.match(all, /检索命中不等于已经验证具体结论/);
-  assert.match(all, /推断须标记为推断/);
-  assert.match(all, /incomplete 不能写成证据充分/);
-  assert.match(all, /不代表人工科学审核通过/);
-  const one = buildPromptBlocks({...base, researchProjectId: 'project-a', tools: [],
-    allowedToolNames: [names[0]]}).find(block => block.type === 'research').content;
-  for (const absent of names.slice(1)) assert.equal(one.includes(absent), false, absent);
 });
 
 test('user-controlled capability identifiers and reference tags cannot break prompt structure', () => {

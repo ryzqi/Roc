@@ -151,6 +151,8 @@ pnpm evaluate check --suite roc-s01 --dataset /absolute/manifest.json --dataset-
 
 ## 比较
 
+可用 `node evaluation/lib/tool-choice.mjs TRIAL_DIRECTORY EXPECTATION_JSON` 复查单个应用 trial 的真实请求与响应。预先为每题写好 `steps` 和可选的 `optionalTools`。例如，先搜论文再导入可用 `{"steps":[["research_search_literature"],["research_add_literature"]],"optionalTools":["research_read_literature_search"]}`，直接回答用 `{"steps":[]}`。每步可列出多个等价工具。报告首选、依赖调用顺序、无效参数、多余调用和每轮工具声明大小及实测 token。相同模型、同一批题及配置下，可用原版与候选版的独立 trial 建立基线。用已有 verifier 单独核对引用、审批副作用及压缩后证据恢复。脚本回放和合成响应只验证评分逻辑。
+
 ```sh
 pnpm evaluate inspect /absolute/baseline-run
 pnpm evaluate inspect /absolute/candidate-run

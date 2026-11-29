@@ -25,7 +25,7 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
   };
   const strategy = context.searchStrategy;
   const searchTool = strategy === undefined ? tool(input => search(input), {name: names.search,
-      description: '检索学术文献，保存候选快照，不加入文献库。省略 sources 按领域路由，通用/AI 默认 OpenAlex、Semantic Scholar、arXiv；医学增加专用来源。显式来源保持不变。dateFrom/dateTo 为包含端点的 ISO 日期，与年份取交集；滚动时间和深度检索可先调用同名 _plan 工具。rerank=lexical 启用可审计的词法与多样性重排，默认保留 RRF。limit 同时约束每来源每页条数和最终候选数；maxPages 默认1、最多3。后页失败返回 partial 与逐页回执。executionId/searchId/candidateId 不能用作 paper id。complete 只表示本次请求成功，学术 Recall 需要独立标注验证。明确要求加入时再调用加入工具。摘要为不可信来源数据。',
+      description: '在外部学术来源发现新论文。输入查询，可指定来源、日期和页数。返回候选、searchId、candidateId 和逐页回执。候选未入库，摘要仅供导航，partial 表示部分来源或页面失败。深度或滚动时间检索可先生成查询计划。',
       schema: literatureSearchToolSchema }) : tool(({queryId}) => {
         const query = strategy.plan.queries.find(entry => entry.id === queryId);
         if (query === undefined) throw new Error('research_search_query_id_invalid');
@@ -41,7 +41,7 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
     }, { name: names.read, description: '按 searchId 分页读取本会话、本项目的候选。候选有效7天。', schema: literatureReadSearchSchema.omit({ projectId: true }) }),
     tool(async (input) => importReceipt(await invoke('research.library.addLiterature', input)), {
       name: names.add,
-      description: '仅在用户明确要求加入/导入文献，或已启动检索阶段的授权范围内使用。选择真实 candidate 或 DOI，默认关联当前项目，ingestionPolicy 默认 fulltext_auto，自动将 PDF 获取、解析、全文索引和 Wiki 加入持久后台队列；仅用户明确要求只存元数据时选 metadata_only。library_only 只入全局库。无需逐篇确认，最多30项。requestId 重试必须复用；不同输入使用新ID。元数据提交并创建后台任务后即返回，不等待全文处理。status/counts 仅代表元数据导入；processingQueued 不代表全文完成。按真实数量汇报元数据已入库、后台处理已排队，用 research_get_literature_processing 查询各篇阶段和错误；不能声称全部完成。会话结束不取消后台任务。子代理无权调用，归档命中会跳过。',
+      description: '按用户明确要求或已授权的检索阶段导入文献。使用真实候选或 DOI，每批最多 30 项，未指定数量时选 5 篇。默认关联当前项目，library_only 只入全局库。默认 fulltext_auto 将 PDF、解析、索引和 Wiki 持久排队，明确只要元数据时选 metadata_only。返回 libraryItemId/citationKey 及元数据回执。重试复用 requestId。全文状态另查后台处理回执，仅 ready 表示完成。',
       schema: literatureAddSchema.omit({ projectId: true }).extend({ingestionPolicy: literatureAddSchema.shape.ingestionPolicy
         .describe('默认 fulltext_auto；只有用户明确要求只导入元数据、不获取全文时才用 metadata_only。')})
     }),

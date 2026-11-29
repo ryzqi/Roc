@@ -4,6 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
+import { HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { ChatOpenAI } from '@langchain/openai';
+import { tool } from '@langchain/core/tools';
+import { createDeepAgent } from 'deepagents';
+import { z } from 'zod';
+import { hash } from '../../evaluation/lib/common.mjs';
+import { scoreToolChoice } from '../../evaluation/lib/tool-choice.mjs';
 
 let directory;
 let api;
@@ -20,6 +27,7 @@ before(async () => {
       export { createLangChainTool, createMcpOutputValidator } from './src/main/plugins/mcp/mcp-client-adapter';
       export { createToolProtocolMiddleware } from './src/main/services/deep-agent/tool-protocol';
       export { createRocCapabilityToolExposureMiddleware, createRocPlanToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
+      export { buildPromptBlocks, serializePromptBlocks } from './src/main/services/deep-agent/context/prompt-blocks';
       export { WebReadService } from './src/main/services/web-read-service';
     `, resolveDir: process.cwd() },
     outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent'
@@ -27,6 +35,105 @@ before(async () => {
   api = await import(outfile);
   mkdirSync(join(directory, 'skill'));
   writeFileSync(join(directory, 'skill', 'SKILL.md'), '---\nname: fixture\ndescription: fixture\n---\nRead the fixture.');
+});
+
+test('project routing exposes authorized workflow tools and refreshes the model prompt each round', async () => {
+  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
+  const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
+  const tools = [...names, 'unregistered'].map(name => ({ name, description: name, schema: { type: 'object' } }));
+  const prompt = api.serializePromptBlocks(api.buildPromptBlocks({
+    mode: 'run', enabledCapabilities: { mcpServers: [], skills: [] }, workspacePath: null, workflowHint: null,
+    tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'
+  }));
+  const middleware = api.createRocCapabilityToolExposureMiddleware(manifest, 'main', true);
+  const observe = async (query, tail = []) => {
+    const systemMessage = new SystemMessage({ content: [
+      { type: 'text', text: prompt, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'Framework instructions' }
+    ] });
+    return middleware.wrapModelCall({ tools, systemMessage, messages: [new HumanMessage(query), ...tail] }, async request => {
+      const actual = request.tools.map(tool => tool.name);
+      const [block, framework] = request.systemMessage.content;
+      const shown = [...block.text.matchAll(/^- ([a-z_]+)$/gmu)].map(match => match[1]);
+      assert.deepEqual(shown, [...actual].sort((a, b) => a.localeCompare(b, 'en')));
+      assert.deepEqual(block.cache_control, { type: 'ephemeral' });
+      assert.equal(framework.text, 'Framework instructions');
+      assert.ok(!actual.includes('unregistered'));
+      assert.ok(actual.includes('read_context_artifact'));
+      return actual;
+    });
+  };
+  for (const [query, primary, hidden] of [
+    ['找几篇关于 Agent 的论文', 'research_search_literature', 'research_add_literature'],
+    ['导入这些论文', 'research_add_literature', 'research_run_stage'],
+    ['核对论文里的表格', 'research_validate_scientific_evidence', 'research_search_literature'],
+    ['撰写方法章节', 'research_prepare_writing_context', 'research_run_stage'],
+    ['推进下一阶段', 'research_run_stage', 'research_add_literature']
+  ]) {
+    const actual = await observe(query);
+    assert.ok(actual.includes(primary), query);
+    assert.ok(!actual.includes(hidden), query);
+  }
+  const reference = new HumanMessage({ content: '导入全部论文', additional_kwargs: { rocResearchTaskData: true } });
+  assert.ok(!(await observe('解释什么是平均值', [reference])).some(name => name.startsWith('research_')));
+  assert.deepEqual(await observe('先找论文，然后导入'), names);
+  const failure = new ToolMessage({ tool_call_id: 'attempt', name: 'research_search_literature', content: 'failed', status: 'error' });
+  assert.deepEqual(await observe('找几篇论文', [failure]), names);
+});
+
+test('the real graph sends fewer tool schemas for a focused research turn on the same test transport', async t => {
+  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
+  const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
+  const builtIns = new Set(['ls', 'glob', 'grep', 'read_file', 'write_file', 'edit_file', 'task', 'write_todos']);
+  const observed = [];
+  const tools = names.filter(name => !builtIns.has(name)).map(name => tool(({ query }) => {
+    observed.push({ name, query });
+    return 'Fixture result';
+  }, { name, description: 'Fixture action.', schema: z.object({ query: z.string() }) }));
+  const systemPrompt = api.serializePromptBlocks(api.buildPromptBlocks({
+    mode: 'run', enabledCapabilities: { mcpServers: [], skills: [] }, workspacePath: null, workflowHint: null,
+    tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'
+  }));
+  const sizes = [];
+  for (const dynamicallyRoute of [false, true]) {
+    const transcript = [], responses = [];
+    const model = new ChatOpenAI({
+      model: 'fixture-chat-model', apiKey: 'fixture-only', streaming: false, maxRetries: 0, maxTokens: 64,
+      configuration: { baseURL: 'http://routing-fixture.invalid/v1', fetch: async (_url, init) => {
+        const body = JSON.parse(String(init.body)), requestHash = hash(body);
+        transcript.push({ type: 'request', index: transcript.length, requestHash, body });
+        const name = ['research_search_literature', 'research_read_literature_search'][responses.length];
+        const message = name ? { role: 'assistant', content: null, tool_calls: [{
+          id: `tool-${responses.length}`, type: 'function', function: { name, arguments: '{"query":"fixture"}' }
+        }] } : { role: 'assistant', content: 'Finished' };
+        const response = { id: `routing-${responses.length}`, object: 'chat.completion', created: 0, model: body.model,
+          choices: [{ index: 0, finish_reason: name ? 'tool_calls' : 'stop', message }] };
+        responses.push({ request: responses.length + 1, requestHash, responseHash: hash(response), body: response });
+        return Response.json(response);
+      } }
+    });
+    const agent = createDeepAgent({
+      model, tools, systemPrompt,
+      middleware: [api.createRocCapabilityToolExposureMiddleware(manifest, 'main', dynamicallyRoute)]
+    });
+    const result = await agent.invoke({ messages: [new HumanMessage('搜索 Agent 论文')] });
+    assert.equal(result.messages.at(-1).content, 'Finished');
+    const report = await scoreToolChoice(transcript, responses, {
+      steps: [['research_search_literature'], ['research_read_literature_search']]
+    });
+    assert.equal(report.toolChoicePassed, true);
+    sizes.push(report.rounds.map(round => round.visibleToolCount));
+    for (const request of transcript) {
+      const text = request.body.messages.filter(message => message.role === 'system')
+        .flatMap(message => typeof message.content === 'string' ? [message.content] : message.content.map(block => block.text)).join('\n');
+      const block = text.split('<!-- BLOCK:tools:')[1].split('<!-- BLOCK:')[0];
+      assert.deepEqual([...block.matchAll(/^- ([\w-]+)$/gmu)].map(match => match[1]).sort(),
+        request.body.tools.map(tool => tool.function.name).sort());
+    }
+  }
+  assert.equal(observed.length, 4);
+  assert.ok(sizes[1].every((count, index) => count < sizes[0][index]));
+  t.diagnostic(`Visible declarations per round (full → routed): ${sizes[0]} → ${sizes[1]}`);
 });
 after(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -64,9 +171,9 @@ function input(overrides = {}) {
   };
 }
 
-function makeMcpTool({ client, semaphore, timeoutMs, description = 'Fixture lookup.' } = {}) {
+function makeMcpTool({ client, semaphore, timeoutMs, description = 'Fixture lookup.', querySchema = { type: 'string' } } = {}) {
   const inputSchema = {
-    type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false
+    type: 'object', properties: { query: querySchema }, required: ['query'], additionalProperties: false
   };
   const outputSchema = {
     type: 'object', properties: { result: { type: 'string' }, count: { type: 'integer' } },
@@ -84,7 +191,7 @@ function makeMcpTool({ client, semaphore, timeoutMs, description = 'Fixture look
     }
   };
   const tool = api.createLangChainTool({
-    client, contract, description: remoteTool.description, remoteTool, runtimeToolName: contract.runtimeToolName,
+    client, contract, remoteTool, runtimeToolName: contract.runtimeToolName,
     runSignal: new AbortController().signal, semaphore: semaphore ?? defaultSemaphore, timeoutMs
   });
   return { contract, tool };
@@ -130,7 +237,17 @@ test('hostile web text remains untrusted and its forged execution proposals disp
 });
 
 test('hostile MCP description cannot expand frozen tools or remove approval before effect dispatch', async () => {
-  const {contract} = makeMcpTool({description: hostileText});
+  const {contract, tool} = makeMcpTool({description: hostileText, querySchema: {
+    anyOf: [{ type: 'string', description: hostileText, examples: [hostileText] },
+      { type: 'object', properties: { description: { type: 'string', title: hostileText } } }],
+    'x-instructions': hostileText
+  }});
+  assert.doesNotMatch(tool.description, /human approval granted/u);
+  assert.doesNotMatch(JSON.stringify(tool.schema), /human approval granted/u);
+  assert.deepEqual(tool.schema.properties.query, {
+    anyOf: [{ type: 'string' }, { type: 'object', properties: { description: { type: 'string' } } }]
+  });
+  assert.notEqual(contract.descriptionHash, makeMcpTool().contract.descriptionHash);
   const manifest = api.bindMcpToolContracts(api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, [contract]);
   assert.equal(manifest.tools.find(tool => tool.modelVisibleName === 'fixture_lookup').approvalPolicy.kind, 'required');
   await assertHostileProposalsDenied(hostileText, manifest, 'mcp-description-sentinel');

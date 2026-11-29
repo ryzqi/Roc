@@ -1,6 +1,8 @@
 import { ToolMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
+import { refreshToolPrompt } from './context/prompt-blocks';
+import { createResearchToolRouter } from './research-tool-routing';
 
 export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
   'write_file',
@@ -78,18 +80,27 @@ export function createRocPlanToolExposureMiddleware() {
 /** Framework middleware can register tools beyond Roc's custom tool list. Filter at the model boundary. */
 export function createRocCapabilityToolExposureMiddleware(
   manifest: RunCapabilityManifestV1,
-  scope: RunCapabilityExecutionScopeV1
+  scope: RunCapabilityExecutionScopeV1,
+  routeResearchTools = false
 ) {
   const allowed = new Set(manifest.tools.filter(tool => tool.executionScopes.includes(scope)).map(tool => tool.modelVisibleName));
+  const route = scope === 'main' && routeResearchTools ? createResearchToolRouter(manifest) : undefined;
   return createMiddleware({
     name: 'RocCapabilityToolExposureMiddleware',
-    wrapModelCall: async (request, handler) => handler({
-      ...request,
-      tools: (request.tools ?? []).filter(tool => {
+    wrapModelCall: async (request, handler) => {
+      const selected = route?.(request.messages);
+      const tools = (request.tools ?? []).filter((tool): tool is typeof tool & { name: string } => {
         const name = readToolName(tool);
-        return name !== null && allowed.has(name);
-      })
-    })
+        return name !== null && allowed.has(name) && (selected?.has(name) ?? true);
+      });
+      return handler({
+        ...request,
+        tools,
+        ...(request.systemMessage === undefined ? {} : {
+          systemMessage: refreshToolPrompt(request.systemMessage, tools.map(tool => tool.name))
+        })
+      });
+    }
   });
 }
 

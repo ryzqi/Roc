@@ -33,6 +33,7 @@ export type ObservedModelInvocation<T> = {
   invoke: () => Promise<T>;
   responseMessage: (result: T) => unknown;
   purpose: 'agent' | 'summary';
+  visibleTools?: readonly { name: string; schemaHash: string }[];
   estimatedInputTokens?: number | null;
   estimateApproximate?: boolean | null;
 };
@@ -90,6 +91,7 @@ export class RunUsageObserver {
           modelId: this.options.modelId ?? null,
           purpose: input.purpose,
           messages,
+          ...(input.visibleTools === undefined ? {} : { visibleTools: input.visibleTools }),
           reservedTokens: input.estimatedInputTokens ?? 0,
           maxOutputTokens: this.limits.maxOutputTokens,
           estimateSource: 'input-token-count'
