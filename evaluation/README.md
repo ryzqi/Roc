@@ -179,6 +179,33 @@ pnpm evaluate compare /absolute/baseline-run /absolute/candidate-run
 
 每个指标至少 5 个 applicable 独立 cluster、每题 3 次重复；两臂及重复的 applicability 一致。采用 2000 次配对 cluster bootstrap，同时报告原 95% 与 Bonferroni 调整区间。非劣 margin 默认 0.05，只能收紧；所有指标受益区间下界 ≥ -margin 才为 non-inferior。superior 另需事前 primary 的受益区间下界严格大于 0，多 primary 预先声明 multiplicity。普通比较无 primary，不宣称 superiority。非劣、开发门槛通过与发布批准分别判断；绝对/逐题/资源 gate 归实验协议。
 
+## 失败归因与固定基线历史
+
+`failures` 对已封存运行生成独立 sidecar，先核验 seal、原始 grade 和关联回执，保留旧运行字节。它使用固定的 11 类失败；自动分类只依据明确的 host 观察。低 Answer F1、通用超时、模型自述或缺失验证器不能独立证明推理、Runtime 或安全根因；没有充分证据的失败保留 `needs_review`。关联包含 task、repeat、run、tool call、source 和可复查 evidence；未保存的 ID 明确为 `null`。同一个失败 trial 可以有多个标签，不能把各类型计数相加当作总失败数。
+
+```sh
+pnpm evaluate failures /absolute/sealed-run --output-root evaluation/local/failure-analyses
+pnpm evaluate history --spec /absolute/history-spec.json --output-root evaluation/local/history
+```
+
+历史 spec 明确固定一个基线和候选顺序，路径相对 spec 文件解析，每个输入必须填写实际 seal；可选 protocol 填写 `experiment create/inspect` 返回的实际 hash：
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "evaluation-history",
+  "title": "QASPER development comparisons",
+  "baseline": {"path": "/absolute/baseline", "sealHash": "<actual 64-hex seal>"},
+  "entries": [{
+    "id": "candidate-commit",
+    "candidate": {"path": "/absolute/candidate", "sealHash": "<actual 64-hex seal>"},
+    "protocol": {"path": "/absolute/experiment", "protocolHash": "<actual 64-hex protocol hash>"}
+  }]
+}
+```
+
+输出 `history.json` 和 `report.md` 复用 `compareRuns` 的配对统计、原始与调整置信区间、来源簇/重复数、逐题安全门禁及资源/采用门槛，并附失败分类变化。各候选保留自身合同和资格；不扫描 latest、不跨模型/数据/分区平均，也不自动选择或采用赢家。fixture、同一个 run、合同变化、证据缺失和 unknown 成本继续保持原比较的 blocked/unknown。Markdown 摘要最多显示 20 个候选、每个 12 个指标，完整 JSON 保留全部内容；在 Actions 中可追加到 `GITHUB_STEP_SUMMARY`，不会写 PR 评论。分析完成只表示 sidecar 可复核，不赋予发布资格。
+
 ## 实验比较与采用
 
 手动流程为 `run → inspect → incident → experiment → assess → decide`。seed 只接受 QASPER、Science、两个 RAG 套件和 Capability/E2E/Security 已完成且 split 为 `development` 的运行；holdout/release 不得转为调优 incident 或 seed。Harness、Native 和 split 为 `fixture` 的运行不能作为 seed，包括随仓 Capability 工程 fixture。符合上述 seed 条件的工程运行（如 development fixture、未审核 RAG、来源未认证的 QASPER/Science）可演练流程，不能提供可采纳质量证据。

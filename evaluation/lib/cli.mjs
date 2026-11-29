@@ -38,6 +38,8 @@ const help = `Roc evaluation (four tracks; deterministic PR CI, manual model run
   pnpm evaluate check --suite roc-s01 [--dataset manifest.json --dataset-sha256 HASH]
   pnpm evaluate check --suite roc-capability|roc-e2e-research|roc-security --dataset PATH
   pnpm evaluate inspect RUN
+  pnpm evaluate failures RUN [--output-root PATH]
+  pnpm evaluate history --spec FILE [--output-root PATH]
   pnpm evaluate compare BASELINE_RUN CANDIDATE_RUN [--protocol EXPERIMENT_DIRECTORY]
   pnpm evaluate incident RUN --analysis analysis.json [--task TASK_ID --repeat 0]
   pnpm evaluate experiment create SEED_RUN --spec experiment.json
@@ -92,6 +94,18 @@ try {
     const { writeEvaluationAudit } = await import('./audit.mjs');
     console.log(JSON.stringify(await writeEvaluationAudit(values.outputRoot,
       { sourcesRoot: values['sources-root'] }), null, 2));
+  }
+  else if (action === 'failures' && args.length === 1) {
+    if (providedOptions.some(key => !['output-root'].includes(key))) throw new Error('failure_analysis_options_invalid');
+    const { writeFailureAnalysis } = await import('./failure-taxonomy.mjs');
+    console.log(JSON.stringify(await writeFailureAnalysis(args[0], { outputRoot: values.outputRoot }), null, 2));
+  }
+  else if (action === 'history' && !args.length && values.spec) {
+    if (providedOptions.some(key => !['output-root', 'spec'].includes(key))) throw new Error('history_options_invalid');
+    const { writeEvaluationHistory } = await import('./history.mjs');
+    const report = await writeEvaluationHistory(values.spec,
+      { outputRoot: values.outputRoot, summaryFile: process.env.GITHUB_STEP_SUMMARY });
+    console.log(JSON.stringify(report, null, 2)); process.exitCode = report.exitCode;
   }
   else if (action === 'doctor' && !args.length) {
     const model = await openRocModel(values);
