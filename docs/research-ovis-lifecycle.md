@@ -90,28 +90,16 @@ cancellation, verified process exit and ordinary failures release it immediately
 The read-only `OvisModelStore` used by qualification scripts does not own model
 mutation; application lifecycle callers must use `OvisInstallationManager`.
 
-Historical validation from the repository root (the conversion-based verification
-script has since been removed; the recorded report remains immutable):
+Run the installation lifecycle and integrity checks from the repository root:
 
 ```sh
 node --test tests/unit/research-ovis-installation-manager.test.mjs \
   tests/unit/research-ovis-installation.test.mjs \
   tests/unit/research-ovis-model-store.test.mjs
-node scripts/research/verify-ovis-installation.mjs \
-  --output /absolute/new-verification-directory \
-  --installation /absolute/qualification-installation \
-  --reference-inference .artifacts/research-toolchain-p3/smoke-8bit
-pnpm build
 ```
 
-All 14 filesystem/integrity regressions passed, including a separate Node process
-reopening the selection. Six actual installation checks passed: a fresh generation
-contained 16,625 verified entries (3,466,774,118 bytes), and its 8-bit Worker output
-matched the frozen reference. Selection persistence, lease exclusion, cancellation,
-damaged download isolation, corrupted-installation refusal and explicit removal
-passed. All verification-owned directories were removed. Evidence is retained in
-`.artifacts/research-toolchain-p3/installation-manager/report.json`. These checks
-qualify lifecycle behavior; the full-cohort quality gate remains separate.
+The [historical conversion-based installation run](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-ovis-lifecycle.md)
+used a different model source and its verifier belongs to that checkout.
 
 Current functional verification uses `scripts/research/verify-ovis-production.mjs`
 with explicit `--models`, `--python`, `--source` and a new `--output` directory.
@@ -123,10 +111,10 @@ no precision or backend comparison. Installation remains available to Roc.
 Durable reservation verification adds real host `SIGKILL` and cross-process
 exclusion, shared-holder release, nested failure retention, marker replacement and
 simulated boot-change recovery. The focused lifecycle/download/parser/admission
-batch passed37 tests. Boot-change recovery uses a controlled boot-identity fixture;
+batch passed 37 tests. Boot-change recovery uses a controlled boot-identity fixture;
 the host-kill case uses actual separate Node processes and the actual macOS boot
 UUID. Evidence: `.artifacts/research-toolchain-p3/reservation-expanded-unit.log`.
-`node --test tests/integration/research-process-resources.test.mjs` passed24 native
+`node --test tests/integration/research-process-resources.test.mjs` passed 24 native
 process checks, and final `pnpm build` passed. Their logs are
 `reservation-native-process.log` and `reservation-build-final.log` in the same
 evidence directory. All test-created temporary directories were removed.

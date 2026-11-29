@@ -32,37 +32,18 @@
 
 ## 命令与交付
 
-从仓库根 `/Users/Apple_501/Desktop/Roc/Roc` 执行：
+从仓库根执行，报告指向新路径：
 
 ```sh
 pnpm build
-node scripts/performance/bench-ui-motion.mjs docs/ux-motion/baseline-2026-11-24.json --samples 5
+node scripts/performance/bench-ui-motion.mjs .artifacts/roc-motion.json --samples 5
+node scripts/performance/bench-ui-motion.mjs .artifacts/roc-motion-long.json --samples 5 --history-messages 5000 --stream-chunks 500
+node scripts/performance/bench-ui-motion.mjs .artifacts/roc-motion-reduced.json --samples 5 --reduced-motion
+node scripts/performance/bench-ui-workloads.mjs .artifacts/roc-ui-workloads.json --samples 5
+node scripts/performance/bench-repeated-workloads.mjs .artifacts/roc-pdf-turns.json --samples 5 --workload pdf
 ```
 
-后续阶段使用新文件名，同一普通构建模式、硬件和夹具：
-
-```sh
-node scripts/performance/bench-ui-motion.mjs docs/ux-motion/after-p3.json --samples 5
-node scripts/performance/bench-ui-motion.mjs docs/ux-motion/after-p4-history-5000.json --samples 5 --history-messages 5000 --stream-chunks 500
-node scripts/performance/bench-ui-motion.mjs docs/ux-motion/reduced-motion.json --samples 5 --reduced-motion
-```
-
-P6 在最终普通构建上分别保存同负载、长历史和业务负载报告；PDF 另用已有独立
-采样器，不把 UI 动作报告当成 PDF 翻页成绩：
-
-```sh
-node scripts/performance/bench-ui-motion.mjs docs/ux-motion/after-p6.json --samples 5
-node scripts/performance/bench-ui-motion.mjs docs/ux-motion/after-p6-history-5000.json --samples 5 --history-messages 5000 --stream-chunks 500
-node scripts/performance/bench-ui-motion.mjs docs/ux-motion/reduced-motion.json --samples 5 --reduced-motion
-node scripts/performance/bench-ui-workloads.mjs docs/ux-motion/after-p6-workloads.json --samples 5 --idle-minutes 0
-node scripts/performance/bench-repeated-workloads.mjs docs/ux-motion/after-p6-pdf.json --samples 5 --workload pdf
-```
-
-P6 另在仓库外临时 worktree 固定 `3eb8fd6`、复用同一依赖并普通 build，补测
-[起点业务负载](baseline-workloads-3eb8fd6.json)。该 worktree 仅复用 P0 的 Electron
-正常退出修复；两份业务报告的协议、fixture、lockfile 和 9 个仪器/夹具摘要相同。
-准确命令、两个完整 dist 摘要、五轮结果和清理范围见[阶段验证](validation.md#p6)。
-这是同负载对照，不改写 P0 原动作报告。
+历史对照和运行限制见[采样记录](validation.md)。同次比较须使用相同构建模式、硬件、夹具和采样条件。
 
 脚本不 build，不覆盖已有报告。启动环境复用 `benchmarkChildEnvironment`，清理开发 Renderer URL、Electron Node 模式与旧 `ROC_PERF_*` 标记。只保留指定正式 JSON；短 CDP trace 在内存聚合，临时数据根、模块 bundle 和诊断文件在 `finally` 清理。不得并发运行采样、布局审计或另一套 Electron 测试。已有长内容/长期资源采样按需使用 `bench-ui-workloads.mjs`、`bench-repeated-workloads.mjs`，不在每个低风险阶段全量重复。
 
@@ -77,27 +58,8 @@ P6 另在仓库外临时 worktree 固定 `3eb8fd6`、复用同一依赖并普通
 - 每场景分别报告 `completedRuns`、`blockedRuns`、`missingRuns`。完成五轮但仍有阻断时，总状态为 `complete_with_blocked_scenarios`，不表示全场景通过。P3 必须用同一鼠标路径消除阻断，键盘成绩不能替代。
 - 鼠标助手系列的初始命中检查与系列中不可达时的命中检查分别保留；记录开关状态、两次几何和系列已尝试/已完成输入。只有 CSS 命中检查明确不可达时记录 blocked；原生输入目标或坐标核对失败、状态断言及其他错误继续失败退出。
 
-## 2026-11-24 校准记录
-
-初次采样器在首轮完成了项目重排、项目菜单、左抽屉三类动作，尚未形成五轮基线。720×450 CSS 窗口下，Playwright 第二次 `locator.click` 报告搜索按钮拦截助手按钮。最小生产构建复现纠正了初次 **F17** 判断：助手按钮 CSS 矩形为 `(680, 4.75, 28, 28)`，中心 `(694, 18.75)` 的 DOM 命中与 Playwright 边框均正常，未证实产品重叠。直接发送未缩放的 CDP 坐标 `(694, 18.75)`，实际可信事件为 `clientX=347, clientY=9.375`，命中搜索；Playwright/CDP 坐标统一乘 2 的后续复跑仍不稳定，不能据此宣称输入校准完成，也不能把自动化点击错误当成用户按钮被遮挡。
-
-原始失败信号为 `TimeoutError: locator.click: Timeout 2000ms exceeded`，其中 `titlebar-search ... intercepts pointer events`。后续失败包括系列中途点击与按钮中心缺少 DOM 命中；这些保留为仪器校准失败证据，不证明真实产品重叠。初次部分 JSON 和一次性复现资料根属于临时产物，核验后清理，完整五轮须按校准后的同一仪器重跑。
-
-真实窗口的早期最小原生校准通过连续四次、60ms 间隔点击：zoom=2，侧栏 CSS 中心 `(100, 19)`、助手中心 `(694, 19)`，两组 `aria-pressed` 均正确反向，可信 `pointerdown` 的 CSS 落点与目标正确。随后按正式准备顺序先点击项目菜单十次、关闭助手、切换 zoom=2、关闭侧栏，再分别点击侧栏和助手，复现了 zoom getter 与 Renderer 实际缩放不一致：助手第二次操作前，CSS viewport 仍为 720×450、原生内容区为 1440×900，但 `getZoomFactor()` 返回 1。按 getter 发送原生 `(694, 19)` 后，可信 `pointerdown/up` 落在 CSS `(347, 9.5)` 并命中搜索。由此确认原生坐标比例错误；未证实产品按钮重叠。
-
-改用原生内容区宽度与 CSS viewport 宽度的实测比例后，相同准备顺序下，项目菜单、侧栏和助手三个系列各十次全部完成，60ms 间隔；每次可信 `pointerdown`、`pointerup`、`click` 都命中目标，CSS 落点距中心≤1px，抽屉状态逐次正确反向。助手系列的 `reportedZoom` 在 2 与 1 之间变化，`effectiveScale` 始终为 2。十次助手操作结束后，助手关闭、getter 为 2，直接 `setZoomFactor(1)` 成功恢复 CSS 1440×900，可继续宽窗拖拽。打开且 getter 为 1 时的直接恢复尚未单独验证。正式采样器按实测比例发送输入并逐场景核对可信事件；隔离诊断资料已清理。
-
-2026-11-25 的[正式基线](baseline-2026-11-24.json)完成八场景各五轮，无阻断、缺反馈或 ≥50ms 主线程任务。普通构建和源码起点未变；AC 供电、低功耗关闭，Electron 报告显示刷新率约 120Hz。动作窗口 RAF P95 最大 9.4ms，输入反馈代理跨轮 P95 最大 9.0ms；这仍不证明实际 120Hz 屏显达标。分栏每轮拖动区间写偏好 20 次，Escape 路径 21 次，作为 P3 的存储整改基线。物理鼠标与其他实机验收另行完成。
-
-校准同时修正了启动环境和拖拽轨迹：使用现有 child-environment 清理开发/profiling 标记；第二次拖动按 `aria-valuemin/max` 选择向内方向，避免合法 clamp 造成后段 no-op 输入而误报缺反馈。Electron 生命周期 helper 在关闭前捕获 owned child，解决 Playwright 已关闭后再读 `app.process()` 的清理错误。以上仪器变化必须重跑全部场景，以新 source/dist 摘要建立正式基线。
-
-正式采样前还修正了目标校验：点击按钮内带 `data-testid` 的标题属于该按钮，按最近按钮归属核验；可信输入分别绑定 `pointerdown`、拖动的 `pointermove` 与快捷键/提交的 `keydown`，悬停不消耗点击反馈样本。
+原生缩放与输入坐标的[历史校准记录](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/ux-motion/benchmark-protocol.md)保存在固定版本。
 
 ## 实机验收缺口
 
-P0 只能确认当前可用机器与供电状态。60Hz/120Hz、低功耗以及另一代 Mac 分别建立报告；没有硬件或明确授权的系统状态切换时标记待验证。物理触控板、中文 IME、VoiceOver、真人任务感知与录屏需独立完成。禁止以布局测试全绿、普通 RAF 达标或旧版启动基线替代这些结果。
-
-P6 的常规动作、长历史与 reduce 五轮符合上述动作窗口参考预算；5000 历史加
-5000 增量 P95 最高 25.2ms，起点 25.1ms，20ms 目标仍未达。20 次画布切换的
-P95 为 10.4→16.5ms，增量代价保留。正式报告保留所有轮次，物理显示帧和长期
-资源仍未验收，不能由 complete 状态推导全部性能或实机门槛通过。
+每份报告仅覆盖实际使用的设备与供电状态。60Hz/120Hz、低功耗以及另一代 Mac 分别建立报告；没有硬件或明确授权的系统状态切换时标记待验证。物理触控板、中文 IME、VoiceOver、真人任务感知与录屏需独立完成。禁止以布局测试全绿、普通 RAF 达标或旧版启动基线替代这些结果。

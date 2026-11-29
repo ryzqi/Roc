@@ -103,6 +103,10 @@ Contract 2 要求来源/chunk 与实际上下文 embedding 输入哈希、向量
 | 资源治理 | [准入](research-admission-performance.json)、[网络](research-network-performance.json)、[存储](research-storage-performance.json) |
 | 旧冻结 fixture | [输入](../tests/fixtures/local-retrieval-quality.json)、[结果](research-local-quality-fixture.json)，用于保留来源与输入漂移对照 |
 
+## 历史工具链测量
+
+固定样本与条件见[工具链基线](research-toolchain-baseline.json)及[验收数据](research-toolchain-validation.json)。[基线报告](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-baseline.md)、[依赖清理](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-cleanup.md)、[Python 专项](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-python.md)和[最终验收](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-validation.md)记录当时的环境和边界。当前安装入口见[科研运行时](../resources/research-runtime/README.md)。
+
 ## 消息交接与滚动
 
 持久历史按事件分页，每页 100 条、窗口最多 400 条；这与消息行数不同。新 run 的实时事件可以先于上一轮历史追平到达，转录投影最多暂存一条已完成、已取消或失败的可见回答，保持长消息在交接期间的身份与高度。收到匹配最终正文的持久消息，或按序追平至下一轮事件后，转交给持久投影，保留历史独有的 guardrail 等活动。新一轮在产生正文前失败不清除仍待交接的旧回答。

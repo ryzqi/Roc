@@ -22,17 +22,9 @@
 
 科研能力继续位于唯一项目壳、助手及文献画布；没有新增独立阶段页面。界面与路由见[科研工作台](../research-workbench.md)，使用合同见[RAG 与 Wiki](../research-rag-wiki.md)。
 
-## 当前版本
+## 版本与失效
 
-| 项目 | 值 | 权威源码 |
-| --- | --- | --- |
-| Research DB schema | 见[数据库存储](../database-storage.md) | `src/main/infrastructure/database-schemas.ts` |
-| Parse Contract | 6 | `src/shared/schemas/research-production.ts` |
-| Derivation Generation / Parser | 12 / `roc-research-parser/12` | `src/shared/schemas/research-production.ts` |
-| Paper IR | schema 2 / `roc-paper-ir/2.2` | `src/shared/schemas/research-paper-ir-v2.ts` |
-| Scientific chunks | `roc-scientific-chunks/1` | `src/main/plugins/research/scientific-chunks.ts` |
-| Scientific context | `roc-scientific-context/1` | `src/shared/schemas/research-scientific-context.ts` |
-| 抽取 Prompt | `roc-scientific-extraction-prompts/26` | `src/main/plugins/research/scientific-extraction-model.ts` |
+解析合同与 parser 版本见 [research-production.ts](../../src/shared/schemas/research-production.ts)，其余结构和版本入口见[数据合同](02-data-contracts.md)与[数据库存储](../database-storage.md)。
 
 IR、chunk、索引、抽取、卡片与 Wiki 的代次有各自身份，不能用一个 parser 版本替代全部失效判断。
 

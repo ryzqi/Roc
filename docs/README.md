@@ -7,14 +7,12 @@
 | 文档 | 内容 |
 | --- | --- |
 | [任务导航与组件设计契约](design-system.md) | 四个目的地及子视图、对象打开、状态与视觉约束、官方设计参考 |
-| [UI 重构验证](ui-refactor-validation.md) | 界面回归入口与历史验收 |
-| [文献库界面优化验证](ui-library-refinement-2026-11-27.md) | 文献交互与历史资料启动记录 |
 | [UX 与动效合同](ux-motion/README.md) | 状态索引、动效生命周期和固定性能样本 |
 | [科研工作台](research-workbench.md) | 壳层、路由、助手输入与停止确认、文稿编辑和异步表单 |
 | [终端会话](terminal-sessions.md) | PTY 所有权、显示分离、输出回放与窗口清理 |
+| [阶段 Skill](research-skills.md) | 随包资源、依赖和执行准备 |
 | [科研工件检查器](research-artifact-inspector.md) | 工件快照、生产文件与人工审核版本 |
 | [Idea Canvas、方法计划与结果评估](research-ideas.md) | 构思晋升、方案批准与结果裁决 |
-| [科研工具链优化验收](research-toolchain-validation.md) | P0–P6 实现、HF 8-bit 安装、回归、体积与性能边界 |
 | [科研实验运行](research-experiments.md) | TypeScript、Python 实验执行 |
 | [Python 环境自动准备、预检与执行](research-python-environment.md) | CPython 自动发现、冻结检查与执行边界 |
 | [Notebook 导入与执行合同](research-notebooks.md) | Notebook 导入、预览与 Python 子集执行 |
@@ -23,8 +21,7 @@
 | [ResearchTask：任务事实、执行观测与离线诊断](research-task-observability.md) | 任务上下文、用量、日志、Trace 与诊断 |
 | [Agent 最终响应合同](agent-response-contract.md) | 显式 JSON 要求、一次纠正、终轮验收与能力提示 |
 | [Agent 记忆](agent-memory.md) | 项目隔离、运行快照、长期记忆与验证边界 |
-| [Agent harness 工具与提示词](agent-harness.md) | 能力指引、截断保护、纠正/追加输入、文件效果恢复与长输出合同 |
-| [Codex / Pi 源码研究与 harness 优化](codex-pi-harness-analysis.md) | 固定源码对照、P0 实现与后续优先级 |
+| [Agent harness 工具与提示词](agent-harness.md) | 工具暴露、运行输入、效果恢复和长输出 |
 
 ## 文献、阅读与综述
 
@@ -36,6 +33,7 @@
 | [原 PDF 与解析定位](research-pdf-navigation.md) | 原文/解析导航、坐标、批注与证据定位 |
 | [结构化阅读、笔记与学术雷达](research-reading-radar.md) | 结构化阅读、笔记、翻译与学术雷达 |
 | [证据来源与关系审核](research-evidence-relations.md) | 固定来源、主张关系、人工审核与来源替代 |
+| [解析模型](../resources/research-models/README.md) | 轻量、完整解析与 Ovis 安装入口 |
 | [科研 RAG 与持久 Wiki](research-rag-wiki.md) | 论文语义结构、精排、卡片、修订与章节导航 |
 | [学术关系来源快照](research-scholarly-relations.md) | 引文网络、来源关系与数据边界 |
 | [系统性综述](research-systematic-review.md) | 协议、筛选、提取、质量评价与综述报告 |
@@ -72,7 +70,6 @@
 | --- | --- |
 | [数据库存储](database-storage.md) | 当前结构、启动升级、备份与离线恢复 |
 | [开发指南](development.md) | 构建、测试选择、smoke 替代行为与运行产物 |
-| [科研工作流实施验收](research-workflow-validation-2026-11-23.md) | 八项优化提交、原生闭环、回归命令及验证边界 |
 | [评测指南](../evaluation/README.md) | 套件、输入资格、运行、对照与证据保留 |
 | [文献检索与获取评测](literature-evaluation.md) | 公网捕获、独立标注、排名与获取指标及受控工程检查 |
 | [macOS GitHub 发布](github-releases.md) | main 自动预发布、版本标签发布、本地预演与失败重试 |
@@ -104,12 +101,6 @@ ADR 记录决定、理由与代价，功能操作由上面的专题维护。阶�
 | [0030](adr/0030-required-skill-contracts.md) | 十一阶段 Skill 必填 Manifest，共用上下文装配 |
 
 视觉与动效的实现规范是 [tokens.css](../src/renderer/styles/tokens.css) 和 [motion.ts](../src/renderer/shared/motion.ts)；文档不复制一套 token。工具链与许可证见 [research-runtime](../resources/research-runtime/README.md)，阶段技能见 [research-skills](../resources/research-skills)。
-
-## 文档分工
-
-专题以一份主文档维护：方法计划归入 Idea，任务上下文归入任务观测，PDF 坐标归入阅读导航，Vale 归入写作检查，OSF 政策归入资源。跨专题通过链接引用，具体版本、枚举与资源摘要以链接的源码或锁文件为准。
-
-历史实施与逐次验收可从专题中的固定提交链接追溯。固定测量数据的解释见[性能测量](research-performance.md)。[Vale 入口](research-prose.md)仅供随包规则引用，正文统一在写作检查。
 
 ## 测试 seam
 
