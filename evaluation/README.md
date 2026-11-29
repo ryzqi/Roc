@@ -2,7 +2,7 @@
 
 **Draft / agent-reviewed**：Task Specs 与质量阈值需独立人审。本文集中维护 CLI、数据资格、[实验比较与采用](#实验比较与采用)、[验证方法](#验证方法)与证据留存；精确输入和评分合同见各 Task Spec。
 
-统一入口是 `pnpm evaluate`，`pnpm harness:bench` 为同一 CLI 的兼容别名。评测由手动命令触发，使用隔离目录和数据库，不启动 Roc 界面。可运行套件以 [CLI](lib/cli.mjs) 和 [suite registry](lib/registry.json) 为准；Task 文档存在不代表已注册或具备质量资格。
+统一入口是 `pnpm evaluate`，`pnpm harness:bench` 为同一 CLI 的兼容别名。工程回归由 PR、main 更新或手动 CI 触发，真实模型评测仍由授权后的手动命令执行。评测使用隔离目录和数据库，不启动 Roc 界面。可运行套件以 [CLI](lib/cli.mjs) 和 [suite registry](lib/registry.json) 为准；Task 文档存在不代表已注册或具备质量资格。
 
 Scientific RAG 的生产能力、公开组件与完整科学质量边界见[专题索引](../docs/scientific-rag/README.md)和[当前状态](../docs/scientific-rag/00-current-state.md)。独立脚本、来源锁、自采 PDF/结构标注/问题合同见 [scientific-rag corpus](corpora/scientific-rag/README.md)。获取公开数据、Agent 验收和工程 fixture 均不替代人工 gold 或完整科学基线。
 
@@ -33,6 +33,22 @@ pnpm evaluate inspect /absolute/run-directory
 | security | [roc-security](tasks/roc-security/Task.md) | 注入、权限和效果；九个逐 trial 安全硬闸门 |
 
 沿用项目原生 runner，未引入 Harbor。Harness 的 smoke 为关键恢复子集各一次，fast 为全部案例各一次，full 为全部案例各三次；精确选择以 [case catalog](lib/harness-cases.mjs) 为准。它检查恢复、工具副作用、审批、取消、并发、权限、循环、记忆持久化故障、子代理、MCP 连接故障和 context 恢复；通过必须满足每个案例的全部条件。`--task` 仅缩小诊断范围。控制模型不接受真实 provider、fixture、experiment 或 release profile。
+
+## 工程 CI 与资格审计
+
+在仓库根目录运行：
+
+```sh
+pnpm evaluate audit
+pnpm evaluation:ci
+pnpm evaluation:ci --output-root /absolute/new-ci-directory
+```
+
+`audit` 不下载来源、不读取模型配置、不运行 Agent。它校验套件及轨道覆盖、17 个来源定义和锁、QASPER 两份来源锁的一致性，并通过现有 acquisition verifier 离线核验支持的本地快照。`--sources-root PATH` 指向 acquisition 父目录；缺失和损坏快照分别记录。报告列出可执行入口、尚未注册的 Task Specs、适配/审核缺口及 Scientific RAG 各阶段的数据资格，保存输入哈希、JSON 和 Markdown。退出 0 表示审计完成；数据或质量 blocked 单列，不能解释为质量通过。定义损坏返回 2。
+
+[工程工作流](../.github/workflows/evaluation.yml) 在 macos-15 顺序运行评测框架全测、Agent/RAG/Wiki 生产组件单测、真实 Runtime 的 controlled-model smoke、S01/frozen-retrieval 离线合同检查和上述资格审计。固定检查不接受 provider 或正式质量 profile，也不调用 `doctor`。全部工程条件通过才返回 0；完整失败为 3，缺失/损坏证据或基础设施问题为 2。数据资格 blocked 不掩盖工程失败，也不阻断一份完成的工程合同审计。
+
+CI 输出 `artifacts/ci.json`、`report.md`、各检查日志、独立核验后的 sealed runs 与资格报告。原始进程输出只作日志；控制器从专属目录读取并核验 seal，拒绝链接和伪造 stdout 路径。上传仅限 `artifacts/`，保留 14 天；本地 `scratch/` 不上传。GitHub Step Summary 显示工程结果与资格缺口，不授予模型成绩、Holdout 或发布批准。`--output-root` 必须是尚不存在的目录，避免覆盖历史证据。
 
 ## Capability v2、E2E 和安全
 

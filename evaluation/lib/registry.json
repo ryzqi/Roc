@@ -1,6 +1,11 @@
 {
   "schemaVersion": 2,
-  "trigger": "manual",
+  "trigger": "manual-and-ci",
+  "automation": {
+    "engineering": ".github/workflows/evaluation.yml",
+    "quality": "manual; explicit model, trials, judge, timeout and cost authorization required",
+    "readiness": "pnpm evaluate audit; offline definitions and local source identity only"
+  },
   "tracks": [
     {"id":"runtime","name":"Runtime reliability","suites":["roc-harness","roc-native"],"grading":"independent state, permissions, approval and effect verification"},
     {"id":"capability","name":"Agent capability and research components","suites":["roc-capability","roc-s01","frozen-retrieval","rag-retrieval","rag-paper-qa","qasper"],"grading":"real tool execution and independent state, source, artifact and answer evidence"},

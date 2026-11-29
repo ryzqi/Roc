@@ -20,6 +20,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "evaluate": "node evaluation/lib/cli.mjs",
     "evaluation:check": "node --test --test-concurrency=2 evaluation/tests/",
+    "evaluation:ci": "node evaluation/lib/ci.mjs",
     "evaluation:scientific-rag:check": "node scripts/check-scientific-rag-corpus.mjs",
     "evaluation:native:check": "node evaluation/adapters/native/run.mjs",
     "evaluation:s01:check": "node evaluation/lib/cli.mjs check --suite roc-s01",

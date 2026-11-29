@@ -14,8 +14,10 @@ import { runBenchmark } from './runner.mjs';
 import { compareRuns, inspectRun, writeComparisonReport } from './report.mjs';
 import { captureIncident, createExperiment, assessExperiment, recordExperimentDecision, inspectExperiment } from './experiment.mjs';
 
-const help = `Manual local Roc evaluation (four tracks, no automatic triggers)
+const help = `Roc evaluation (four tracks; deterministic PR CI, manual model runs)
   pnpm evaluate list
+  pnpm evaluate audit [--sources-root PATH] [--output-root PATH]
+  pnpm evaluation:ci [--output-root FRESH_DIRECTORY]
   pnpm evaluate doctor [--roc-root PATH] [--provider-id ID --model-id ID] [--app-name roc]
   pnpm evaluate environment NAME [--python python3] [--requirements hashed-requirements.txt]
   pnpm evaluate prepare qasper [--archive local.tgz]
@@ -68,12 +70,14 @@ try {
     'python-environment': { type: 'string' },
     archive: { type: 'string' }, metadata: { type: 'string' }, recipe: { type: 'string' }, bundle: { type: 'string' }, help: { type: 'boolean' },
     experiment: { type: 'string' }, spec: { type: 'string' }, analysis: { type: 'string' }, review: { type: 'string' }, task: { type: 'string' }, repeat: { type: 'string' },
-    'output-root': { type: 'string' }, corpus: { type: 'string' }, 'dataset-sha256': { type: 'string' },
+    'output-root': { type: 'string' }, 'sources-root': { type: 'string' },
+    corpus: { type: 'string' }, 'dataset-sha256': { type: 'string' },
     concurrency: { type: 'string' }, resume: { type: 'string' }, 'budget-options': { type: 'string' },
     'retrieval-options': { type: 'string' }, 'experiment-arm': { type: 'string' }, protocol: { type: 'string' },
     'include-datasets': { type: 'boolean', default: false }, 'include-legacy': { type: 'boolean', default: false },
     apply: { type: 'boolean', default: false }, plan: { type: 'string' }
   } });
+  const providedOptions = Object.keys(values).filter(key => values[key] !== undefined && values[key] !== false);
   Object.assign(values, { providerOptions: values['provider-options'], rocRoot: values['roc-root'], providerId: values['provider-id'],
     modelId: values['model-id'], appName: values['app-name'], outputRoot: values['output-root'],
     datasetSha256: values['dataset-sha256'], budgetOptions: values['budget-options'],
@@ -83,6 +87,12 @@ try {
   const capabilitySuites = ['roc-capability', 'roc-e2e-research', 'roc-security'];
   if (values.help || !action) console.log(help);
   else if (action === 'list' && !args.length) console.log(JSON.stringify(readJson(new URL('./registry.json', import.meta.url)), null, 2));
+  else if (action === 'audit' && !args.length) {
+    if (providedOptions.some(key => !['output-root', 'sources-root'].includes(key))) throw new Error('offline_audit_options_invalid');
+    const { writeEvaluationAudit } = await import('./audit.mjs');
+    console.log(JSON.stringify(await writeEvaluationAudit(values.outputRoot,
+      { sourcesRoot: values['sources-root'] }), null, 2));
+  }
   else if (action === 'doctor' && !args.length) {
     const model = await openRocModel(values);
     try { console.log(JSON.stringify({ status: 'ready', inferenceRequests: 0, ...model.identity }, null, 2)); } finally { await model.close(); }
