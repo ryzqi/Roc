@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 
 async function loadUsageModules() {
   const directory = mkdtempSync(join(tmpdir(), 'roc-run-usage-observer-'));
@@ -86,6 +86,46 @@ test('run usage reserves before the provider handler and settles exact usage', a
     assert.equal(state.settlements[0][2], 20);
     assert.equal(state.settlements[0][3], 'settled');
     assert.ok(statuses.length >= 2);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('model usage receipts preserve scientific compound words and redact standalone credentials', async () => {
+  const { directory, RunUsageObserver } = await loadUsageModules();
+  try {
+    const state = makeLedger();
+    const observer = new RunUsageObserver(state.ledger, 'run', makeLimits(), 'revision');
+    const scientificText = 'Task-specific dialogs use task-oriented transition systems and risk-aware analysis.';
+    const secret = 'sk-' + 'redaction-regression-only';
+    for (const content of [
+      scientificText,
+      `${scientificText} Credentials: (${secret}), secret_${secret}; api_key=${secret}`
+    ]) {
+      const message = new ToolMessage({
+        content: [{ type: 'text', text: content }],
+        tool_call_id: 'paper-read'
+      });
+      await observer.invoke({
+        messages: [new HumanMessage('Read the paper.'), message],
+        purpose: 'agent',
+        responseMessage: result => result,
+        invoke: async () => {
+          assert.equal(message.content[0].text, content);
+          return new AIMessage({
+            content: 'ok',
+            usage_metadata: { input_tokens: 12, output_tokens: 8, total_tokens: 20 }
+          });
+        }
+      });
+      const stored = state.calls.at(-1)[2].envelope.messages.find(value => value.type === 'tool');
+      const expected = content === scientificText ? content
+        : `${scientificText} Credentials: ([REDACTED]), secret_[REDACTED]; api_key=[REDACTED]`;
+      assert.equal(stored.data.content[0].text, expected);
+      assert.equal(stored.data.tool_call_id, 'paper-read');
+      assert.equal(JSON.stringify(stored).includes(secret), false);
+    }
+    assert.deepEqual(state.settlements.map(value => value.slice(2, 4)), [[20, 'settled'], [20, 'settled']]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
