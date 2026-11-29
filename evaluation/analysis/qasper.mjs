@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+function deliveredText(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content) || content.some(block => block?.type !== 'text' || typeof block.text !== 'string')) return '';
+  return content.map(block => block.text).join('');
+}
+
 // Diagnostics supplement the official token/evidence F1; they do not replace it.
 export function qasperDiagnostics(task, result, metrics, reason = null, directory = null) {
   const answerability = new Set(task.references.map(ref => ref.type === 'none' ? 'unanswerable' : 'answerable'));
@@ -14,7 +20,7 @@ export function qasperDiagnostics(task, result, metrics, reason = null, director
     const requests = readFileSync(join(directory, 'transcript.jsonl'), 'utf8').trimEnd().split('\n').map(JSON.parse)
       .filter(event => event.type === 'request');
     const delivered = requests.flatMap(event => event.body.messages.filter(message => message.role === 'tool'))
-      .map(message => typeof message.content === 'string' ? message.content.replace(/^\s*\d+\t/gmu, '') : '');
+      .map(message => deliveredText(message.content).replace(/^\s*\d+\t/gmu, ''));
     const read = task.visible.paragraphs.filter(paragraph => delivered.some(content =>
       content.includes(JSON.stringify(paragraph.text)) && content.includes(JSON.stringify(paragraph.id))));
     evidenceReadCoverage = result.evidence.length
