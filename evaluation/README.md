@@ -145,13 +145,18 @@ retrieval-options 的合法 BM25 示例：
 ```sh
 pnpm evaluate component list
 pnpm evaluate component parser --limit 1
+pnpm evaluate component public-pdf-pipeline --limit 1 --scenario both
 pnpm evaluate component retrieval --dataset /absolute/prepared-qasper-dataset
-pnpm evaluate component sciegqa-retrieval --pdf-root /absolute/sciegqa-pdfs --correspondence-root /absolute/sciegqa-correspondence
+pnpm evaluate component sciegqa-retrieval --pdf-root /absolute/completed-production-pdf-parser-run --correspondence-root /absolute/sciegqa-correspondence
 pnpm evaluate component wiki --dataset /absolute/prepared-qasper-dataset
 pnpm evaluate component context --run /absolute/saved-native-sciegqa-run
 ```
 
 Parser 使用既有锁定 raster 输入与本地模型，`--limit` 是预声明的部分 cohort。Retrieval/Wiki 的 `--dataset` 使用 `prepare qasper` 实际返回的已验证官方数据目录，公开原件仍须满足 `public-sources.lock.json`。QASPER retrieval 测量已发表段落上的 paper-scoped BM25；SciEGQA retrieval 测量真实 PDF 的区域/block 候选观察。Wiki 是原有 source-copy、引用与失效传播合同，不代表模型生成正文质量。Context 将保存的原生运行完整复制到独立目录，再进行新生产 repository reads；原运行和上游 PDF/标注的字节与目录清单都会复核。新 reads 不代表历史 Agent 已读取证据或实际模型 prompt assembly。
+
+`public-pdf-pipeline` 的 [Draft Task](tasks/scientific-public-pipeline/Task.md) 直接运行生产文献导入、完整 native-text PDF 解析、科学 IR、分块/FTS/受控 embedding 索引、原文复制卡片与 Wiki。固定锁定 QASPER PDF 的前 `--limit` 篇（默认 1，范围 1–45），默认 `--scenario both` 分别检查成功状态的新进程重启保留，以及实际 embedding 拒绝后的原代次 retry/restart。独立 verifier 从原 PDF、JSON/IR、SQLite、FTS/向量、来源绑定和代次核验，保留所有选中论文及失败，报告完成率、观察到的分阶段时间与恢复结果。原件和源码保护目录不能作为输出；建议使用 `evaluation/local/` 或 checkout 外。完整证据测试可将统一报告的 `nativeReport.root` 传入 `ROC_PUBLIC_SCIENTIFIC_PIPELINE_RUN` 后运行 `node --test evaluation/tests/scientific-public-pipeline-evidence.test.mjs`。它不测扫描 OCR、真实 embedding 排名、模型 Fact/Wiki 生成或人审科学语义。
+
+SciEGQA `--pdf-root` 必须是已完成的生产 PDF parser run，含 `run.json`、rows 和 structured 结果，不能传原始 PDF 目录。`--correspondence-root` 必须提供独立原生标注对应合同；review-materials 目录不能替代。缺这些依赖时保留 incomplete，不用公开文本或 source-copy 结果补足完整科学链路。
 
 退出码 0 表示组件观察完成；完整原生报告明确记录的解析页、检索搜索或 context read 失败为 3；缺依赖、缺证据、原生异常、输入变化等为 incomplete/2。不会从低 Recall 或其他分数编造未经批准的阈值。所有结果保留 `scientificBaselineReady:false`、`releaseEligible:false` 与完整科学质量 `blocked`；公开组件不能替代 45 篇/200 题的独立科学 Gold、完整链路和冻结 baseline。
 

@@ -24,6 +24,15 @@ export const scientificComponentCatalog = freeze([
       'Real production parser over locked public raster pages; complete PDF parsing and gold quality remain unmeasured.',
       'A limit is a partial cohort, never a qualified scientific baseline.'
     ]) },
+  { id: 'public-pdf-pipeline', requiredInputs: [], optionalInputs: ['limit', 'scenario', 'timeoutMs', 'outputRoot'],
+    adapter: 'evaluation/adapters/scientific-public-pipeline.mjs', reportFile: 'report.json',
+    reportKind: 'scientific-public-pdf-pipeline-component-run',
+    statuses: ['verified-engineering-observations', 'captured-with-pipeline-failures'],
+    componentScope: scope('locked-original-pdf-import-parse-index-wiki-restart-and-recovery', [
+      'Real production services over the predeclared locked PDF cohort, with controlled offline embeddings and source-copy cards.',
+      'Fresh service-process restart and actual embedding rejection/retry are separate from successful state retention.',
+      'Native-text parsing, source integrity and pipeline completion do not establish OCR, generated text or scientific quality.'
+    ]) },
   { id: 'retrieval', requiredInputs: ['dataset'], optionalInputs: ['outputRoot'],
     adapter: 'scripts/benchmark-scientific-public-retrieval.mjs', reportFile: 'report.json',
     reportKind: 'scientific-public-qasper-scoped-bm25-component-baseline', statuses: ['measured'],
@@ -162,6 +171,13 @@ function configuration(component, options) {
     if (limit !== null && (!Number.isSafeInteger(limit) || limit <= 0)) invalid('limit_invalid', 'configuration');
     inputs.limit = limit;
   }
+  if (component === 'public-pdf-pipeline') {
+    const limit = options.limit ?? 1, scenario = options.scenario ?? 'both', timeoutMs = options.timeoutMs ?? 600000;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 45) invalid('limit_invalid', 'configuration');
+    if (!['success', 'embedding-failure-recovery', 'both'].includes(scenario)) invalid('scenario_invalid', 'configuration');
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 3600000) invalid('timeout_invalid', 'configuration');
+    Object.assign(inputs, { limit, scenario, timeoutMs, sourceRoot: inputDirectory(publicSourceRoot, 'locked-public-sources') });
+  }
   let savedInputsHash = null;
   if (component === 'context') {
     const bytes = readFileSync(regularArtifact(inputs.run, 'inputs.json')), saved = JSON.parse(bytes);
@@ -170,8 +186,10 @@ function configuration(component, options) {
     savedInputsHash = sha256(bytes);
   }
   const outputRoot = physicalOutputPath(pathString(options.outputRoot === undefined ? defaultOutputRoot : options.outputRoot, 'outputRoot'));
-  const sourceRoots = Object.entries(inputs).filter(([key]) => key !== 'limit');
+  const sourceRoots = Object.entries(inputs).filter(([key]) => !['limit', 'scenario', 'timeoutMs'].includes(key));
   const protectedRoots = component === 'parser' ? [publicSourceRoot, parserModelRoot]
+    : component === 'public-pdf-pipeline' ? [publicSourceRoot, ...['src', 'scripts', 'resources', '.git', 'release',
+      '.runtime', 'evaluation/corpora', 'evaluation/datasets'].map(path => join(ROOT, path))]
     : ['context', 'sciegqa-retrieval'].includes(component) ? [sciegqaCorpusRoot] : [publicSourceRoot];
   for (const root of [...sourceRoots.map(([, path]) => path), ...protectedRoots]) {
     const path = physicalPath(root);
@@ -196,6 +214,11 @@ async function dispatch(component, inputs, root, copy) {
   if (component === 'parser') {
     const { benchmarkScientificPublicParser } = await import('../../scripts/benchmark-scientific-public-parser.mjs');
     return benchmarkScientificPublicParser(root, { limit: inputs.limit });
+  }
+  if (component === 'public-pdf-pipeline') {
+    const { runPublicScientificPipeline } = await import('../adapters/scientific-public-pipeline.mjs');
+    const { report } = await runPublicScientificPipeline({ ...inputs, outputRoot: root });
+    return report;
   }
   if (component === 'retrieval') {
     const { benchmarkPublicScientificRetrieval } = await import('../../scripts/benchmark-scientific-public-retrieval.mjs');
@@ -232,6 +255,7 @@ function completedFailures(component, report) {
   // These are explicitly captured execution failures, not thresholds invented
   // from a Recall score or an unqualified scientific quality metric.
   if (component === 'parser' && Number.isSafeInteger(report.failedPages) && report.failedPages > 0) return ['parser-pages-failed'];
+  if (component === 'public-pdf-pipeline' && report.status === 'captured-with-pipeline-failures') return ['pdf-pipeline-failed'];
   if (component === 'context' && (report.status === 'captured-with-context-failures'
     || Number.isSafeInteger(report.counts?.failedReads) && report.counts.failedReads > 0)) return ['context-reads-failed'];
   if (component === 'sciegqa-retrieval') return [

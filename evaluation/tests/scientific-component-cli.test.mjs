@@ -22,7 +22,7 @@ test('component list exposes separate observation scopes without executing adapt
   const result = cli(['component', 'list']);
   assert.equal(result.status, 0, result.stderr);
   const catalog = JSON.parse(result.stdout);
-  assert.deepEqual(catalog.map(component => component.id), ['parser', 'retrieval', 'sciegqa-retrieval', 'wiki', 'context']);
+  assert.deepEqual(catalog.map(component => component.id), ['parser', 'public-pdf-pipeline', 'retrieval', 'sciegqa-retrieval', 'wiki', 'context']);
   assert(catalog.every(component => component.componentScope.scientificBaselineReady === false
     && component.componentScope.releaseEligible === false));
 });
@@ -53,6 +53,18 @@ test('CLI limit requires a positive safe decimal integer before parser dispatch'
   assert.equal(existsSync(output), false);
 });
 
+test('PDF pipeline rejects undeclared cohorts, scenarios, budgets and source overrides before output', t => {
+  const output = temporary(t);
+  for (const args of [
+    ['--limit', '46'], ['--scenario', 'release'], ['--timeout-ms', '999'], ['--timeout-ms', '1e3'],
+    ['--dataset', '/alternate-pdfs'], ['--fixture'], ['--model-id', 'other']
+  ]) {
+    const result = cli(['component', 'public-pdf-pipeline', ...args, '--output-root', output]);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /scientific_component_(?:limit_invalid|scenario_invalid|timeout_invalid|options_invalid)/);
+  }
+  assert.equal(existsSync(output), false);
+});
 test('missing required inputs and unknown components remain incomplete without output', t => {
   const output = temporary(t);
   for (const component of ['retrieval', 'wiki', 'sciegqa-retrieval', 'context', 'e2e']) {

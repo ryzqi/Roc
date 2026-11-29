@@ -10,6 +10,7 @@ import { EVAL_ROOT, fileInventory, hash, readJson, ROOT, sha256 } from '../lib/c
 // compiler, sourceIdentity, parser model, database or provider is started.
 const exportsByComponent = {
   parser: ['../../scripts/benchmark-scientific-public-parser.mjs', 'benchmarkScientificPublicParser'],
+  'public-pdf-pipeline': ['../adapters/scientific-public-pipeline.mjs', 'runPublicScientificPipeline'],
   retrieval: ['../../scripts/benchmark-scientific-public-retrieval.mjs', 'benchmarkPublicScientificRetrieval'],
   'sciegqa-retrieval': ['../../scripts/benchmark-scientific-sciegqa-retrieval.mjs', 'benchmarkSciegqaRetrieval'],
   wiki: ['../../scripts/benchmark-scientific-public-wiki.mjs', 'benchmarkScientificPublicWiki'],
@@ -67,6 +68,19 @@ function options(component, f, extras = {}) {
   return { ...Object.fromEntries(byId.get(component).requiredInputs.map(key => [key, f[key]])),
     outputRoot: f.outputRoot, ...extras };
 }
+function usePublicSourceFixture(t, sourceRoot) {
+  const fixed = join(EVAL_ROOT, 'local/sources/scientific-public');
+  const originalLstat = fs.lstatSync, originalRealpath = fs.realpathSync;
+  // The production path remains fixed. Map only that path to the test's
+  // disposable source directory, without creating or reading local datasets.
+  fs.lstatSync = (path, ...args) => originalLstat(path === fixed ? sourceRoot : path, ...args);
+  fs.realpathSync = (path, ...args) => originalRealpath(path === fixed ? sourceRoot : path, ...args);
+  syncBuiltinESMExports();
+  t.after(() => {
+    fs.lstatSync = originalLstat; fs.realpathSync = originalRealpath;
+    syncBuiltinESMExports();
+  });
+}
 function nativeReport(component, root, changes = {}) {
   const definition = byId.get(component);
   const report = { schemaVersion: 1, kind: definition.reportKind, status: definition.statuses[0], root,
@@ -84,7 +98,8 @@ function nativeReport(component, root, changes = {}) {
   return { ...report, ...changes };
 }
 function nativeOutput(component, args, changes = {}, { persist = true } = {}) {
-  const parent = component === 'parser' || component === 'context' ? args[0]
+  const parent = component === 'public-pdf-pipeline' ? args[0].outputRoot
+    : component === 'parser' || component === 'context' ? args[0]
     : component === 'sciegqa-retrieval' ? args[2] : args[1];
   const root = component === 'context' ? parent : join(parent, `native-${component}`);
   if (component !== 'context') mkdirSync(root, { mode: 0o700 });
@@ -117,7 +132,7 @@ function assertArtifacts(result) {
 
 test('catalog and import stay component-only and lazy', () => {
   assert.deepEqual(scientificComponentCatalog.map(component => component.id),
-    ['parser', 'retrieval', 'sciegqa-retrieval', 'wiki', 'context']);
+    ['parser', 'public-pdf-pipeline', 'retrieval', 'sciegqa-retrieval', 'wiki', 'context']);
   assert.deepEqual(importedAdapters, []);
   assert.ok(Object.isFrozen(scientificComponentCatalog));
   for (const component of scientificComponentCatalog) {
@@ -138,7 +153,9 @@ test('strict component inputs/options reject before creating output or importing
       await assert.rejects(executeScientificComponent(component, missing), /input_invalid/);
       await assert.rejects(executeScientificComponent(component, options(component, f, { [key]: '' })), /input_invalid/);
     }
-    if (component !== 'parser') await assert.rejects(executeScientificComponent(component, options(component, f, { limit: 1 })), /options_invalid/);
+    if (!['parser', 'public-pdf-pipeline'].includes(component)) {
+      await assert.rejects(executeScientificComponent(component, options(component, f, { limit: 1 })), /options_invalid/);
+    }
   }
   for (const limit of [0, -1, 0.5, '2', Number.MAX_SAFE_INTEGER + 1, Infinity, NaN]) {
     await assert.rejects(executeScientificComponent('parser', { outputRoot: f.outputRoot, limit }), /limit_invalid/);
@@ -195,6 +212,46 @@ test('fixed parser/public and SciEGQA inputs cannot be used as output parents', 
   await assert.rejects(executeScientificComponent('sciegqa-retrieval', options('sciegqa-retrieval', f,
     { outputRoot: join(EVAL_ROOT, 'local/corpora/sciegqa-bench-v1') })), /output_overlaps_input/);
   assert.equal(importedAdapters.length, imports);
+});
+
+test('PDF pipeline rejects protected output roots before output creation or adapter import', async t => {
+  const f = fixture(t), imports = importedAdapters.length;
+  usePublicSourceFixture(t, f.pdfRoot);
+  for (const path of ['src', 'scripts', 'resources', '.git', 'release', '.runtime',
+    'evaluation/corpora', 'evaluation/datasets', 'evaluation/local/sources/scientific-public']) {
+    const parent = join(ROOT, path), outputRoot = join(parent, 'forbidden-component-output');
+    await assert.rejects(executeScientificComponent('public-pdf-pipeline', { outputRoot }), /output_overlaps_input/);
+    assert.equal(existsSync(outputRoot), false);
+  }
+  assert.equal(importedAdapters.length, imports);
+  assert.equal(existsSync(f.outputRoot), false);
+});
+
+test('PDF pipeline forwards the frozen cohort and preserves the native nested run and failed status', async t => {
+  const f = fixture(t), sourceRoot = f.pdfRoot;
+  usePublicSourceFixture(t, sourceRoot);
+  for (const failed of [false, true]) {
+    let captured;
+    adapterHandler = (id, args) => {
+      assert.equal(id, 'public-pdf-pipeline');
+      captured = { args, ...nativeOutput(id, args,
+        { status: failed ? 'captured-with-pipeline-failures' : 'verified-engineering-observations' }) };
+      return { root: captured.root, report: captured.report };
+    };
+    const result = await executeScientificComponent('public-pdf-pipeline',
+      { outputRoot: f.outputRoot, limit: 1, scenario: 'both', timeoutMs: 600000 });
+    assert.deepEqual(captured.args, [{ limit: 1, scenario: 'both', timeoutMs: 600000, sourceRoot,
+      outputRoot: result.root }]);
+    assert.equal(result.status, 'complete');
+    assert.equal(result.exitCode, failed ? 3 : 0);
+    assert.deepEqual(readFileSync(join(captured.root, 'report.json')), captured.reportBytes);
+    assert.deepEqual(readJson(result.nativeReport.path), captured.report);
+    assert.equal(result.nativeReport.root, captured.root);
+    assert.equal(result.nativeReport.reportHash, hash(captured.report));
+    assert.deepEqual(result.componentFailures, failed ? ['pdf-pipeline-failed'] : []);
+    assertRestricted(result); assertArtifacts(result);
+    assert.equal(result.inputPreservation.status, 'verified-unchanged');
+  }
 });
 
 test('input links inside a source tree are rejected before a native adapter or output creation', async t => {

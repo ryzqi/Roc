@@ -42,6 +42,7 @@ const help = `Roc evaluation (four tracks; deterministic PR CI, manual model run
   pnpm evaluate history --spec FILE [--output-root PATH]
   pnpm evaluate component list
   pnpm evaluate component parser [--limit N] [--output-root PATH]
+  pnpm evaluate component public-pdf-pipeline [--limit 1] [--scenario both|success|embedding-failure-recovery] [--timeout-ms 600000] [--output-root PATH]
   pnpm evaluate component retrieval|wiki --dataset PATH [--output-root PATH]
   pnpm evaluate component sciegqa-retrieval --pdf-root PATH --correspondence-root PATH [--output-root PATH]
   pnpm evaluate component context --run PATH [--output-root PATH]
@@ -78,7 +79,8 @@ try {
     archive: { type: 'string' }, metadata: { type: 'string' }, recipe: { type: 'string' }, bundle: { type: 'string' }, help: { type: 'boolean' },
     experiment: { type: 'string' }, spec: { type: 'string' }, analysis: { type: 'string' }, review: { type: 'string' }, task: { type: 'string' }, repeat: { type: 'string' },
     'output-root': { type: 'string' }, 'sources-root': { type: 'string' },
-    limit: { type: 'string' }, run: { type: 'string' }, 'pdf-root': { type: 'string' }, 'correspondence-root': { type: 'string' },
+    limit: { type: 'string' }, scenario: { type: 'string' }, 'timeout-ms': { type: 'string' }, run: { type: 'string' },
+    'pdf-root': { type: 'string' }, 'correspondence-root': { type: 'string' },
     corpus: { type: 'string' }, 'dataset-sha256': { type: 'string' },
     concurrency: { type: 'string' }, resume: { type: 'string' }, 'budget-options': { type: 'string' },
     'retrieval-options': { type: 'string' }, 'experiment-arm': { type: 'string' }, protocol: { type: 'string' },
@@ -122,6 +124,7 @@ try {
       const definition = scientificComponentCatalog.find(component => component.id === args[0]);
       if (!definition) throw new Error('scientific_component_unknown');
       const keys = { dataset: 'dataset', run: 'run', pdfRoot: 'pdf-root', correspondenceRoot: 'correspondence-root',
+        scenario: 'scenario', timeoutMs: 'timeout-ms',
         outputRoot: 'output-root', limit: 'limit' };
       const allowed = [...definition.requiredInputs, ...definition.optionalInputs];
       if (providedOptions.some(key => !allowed.some(input => keys[input] === key))) throw new Error('scientific_component_options_invalid');
@@ -132,6 +135,12 @@ try {
           throw new Error('scientific_component_limit_invalid');
         }
         options.limit = Number(options.limit);
+      }
+      if (options.timeoutMs !== undefined) {
+        if (!/^[1-9]\d*$/u.test(options.timeoutMs) || !Number.isSafeInteger(Number(options.timeoutMs))) {
+          throw new Error('scientific_component_timeout_invalid');
+        }
+        options.timeoutMs = Number(options.timeoutMs);
       }
       const report = await executeScientificComponent(args[0], options);
       console.log(JSON.stringify(report, null, 2)); process.exitCode = report.exitCode;
