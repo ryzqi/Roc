@@ -74,3 +74,17 @@ test('missing required inputs and unknown components remain incomplete without o
   }
   assert.equal(existsSync(output), false);
 });
+
+test('scientific snapshots are accepted only by the explicit E2E engineering prepare operation', t => {
+  const output = temporary(t);
+  for (const args of [
+    ['prepare', 'qasper'], ['prepare', 'roc-capability', '--fixture'], ['prepare', 'roc-security', '--fixture'],
+    ['prepare', 'roc-e2e-research'], ['prepare', 'roc-e2e-research', '--corpus', '/unread-input'],
+    ['run', '--suite', 'roc-e2e-research', '--fixture'], ['component', 'public-pdf-pipeline']
+  ]) {
+    const result = cli([...args, '--scientific-snapshot', '/unused-snapshot', '--output-root', output]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /scientific_snapshot_requires_e2e_fixture_prepare/);
+  }
+  assert.equal(existsSync(output), false);
+});

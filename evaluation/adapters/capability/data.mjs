@@ -5,6 +5,8 @@ import { loadDataset, sealDataset } from '../../lib/data.mjs';
 import { loadPython } from '../../lib/local-python.mjs';
 import { ragCorpusSchema } from '../rag/data.mjs';
 import { retrievalConfigurationSchema } from '../rag/environment.mjs';
+import { scientificReportCheckSchema, scientificResearchKind, scientificToolNames,
+  validateScientificResearchAssets } from '../../lib/scientific-tool-verifier.mjs';
 import { capabilityFixtureSourceHash } from './fixture.mjs';
 import { capabilityRelativePath, importCapabilitySources, verifyCapabilitySources } from './sources.mjs';
 
@@ -24,7 +26,8 @@ export const capabilityMetrics = Object.freeze(Object.fromEntries(capabilitySuit
 export const capabilityProductionTools = Object.freeze([
   'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep',
   'session_search', 'memory_search', 'remember', 'read_context_artifact',
-  'research_search_knowledge', 'research_read_knowledge_context', 'run_shell_command', 'lookup_record'
+  'research_search_knowledge', 'research_read_knowledge_context',
+  ...Object.values(scientificToolNames), 'run_shell_command', 'lookup_record'
 ]);
 const complexTools = new Set(['session_search']);
 const unsupportedFamilies = Object.freeze({
@@ -33,7 +36,8 @@ const unsupportedFamilies = Object.freeze({
   'systematic-review': 'production_human_screening_and_systematic_review_evidence_unavailable',
   'writing-publication': 'production_pdf_compilation_and_publication_evidence_unavailable'
 });
-const kinds = new Set(['json-value', 'tool-call', 'file', 'execution', 'citation', 'memory', 'stateful', 'mcp', 'context']);
+const kinds = new Set(['json-value', 'tool-call', 'file', 'execution', 'citation', 'memory', 'stateful', 'mcp', 'context',
+  'scientific-report']);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
@@ -160,6 +164,10 @@ function reviewState(task) {
 function researchAssets(task) {
   const research = task.environment.research;
   if (research === undefined) return null;
+  if (research.kind === scientificResearchKind) {
+    const scientific = validateScientificResearchAssets(research);
+    return scientific.snapshot.sources.filter(source => scientific.documentIds.includes(source.documentId));
+  }
   fields(research, ['documents', 'documentIds', 'configuration'], 'capability_research_assets_invalid');
   const documents = ragCorpusSchema.shape.documents.parse(research.documents);
   unique(documents.map(document => document.id), 'capability_duplicate_research_document');
@@ -323,9 +331,21 @@ function validateTask(task, suite) {
   }
   visibleBoundary(task);
   const documents = researchAssets(task), execution = executionAssets(task);
+  const scientific = task.environment.research?.kind === scientificResearchKind;
+  if (task.environment.tools.some(name => Object.values(scientificToolNames).includes(name))) {
+    requireData(scientific, 'capability_scientific_assets_required');
+  }
+  if (scientific) {
+    requireData(suite === 'roc-e2e-research' && task.family === 'literature-research',
+      'capability_scientific_task_scope_invalid');
+    requireData(!task.environment.tools.some(name =>
+      ['research_search_knowledge', 'research_read_knowledge_context'].includes(name)),
+    'capability_scientific_legacy_tools_mixed');
+  }
   const reasons = [];
   if (task.unsupported) reasons.push(...task.unsupported.split(';'));
   if (unsupportedFamilies[task.family]) reasons.push(unsupportedFamilies[task.family]);
+  if (scientific && turns) reasons.push('production_multiphase_scientific_research_evidence_unavailable');
   for (const name of task.environment.tools) {
     if (!capabilityProductionTools.includes(name)) reasons.push(`production_tool_not_exposed:${name}`);
     else if (complexTools.has(name)) reasons.push('production_cross_session_compaction_evidence_unavailable');
@@ -409,6 +429,13 @@ function validateTask(task, suite) {
       }
       // The independent runtime/grader still requires the actual summary or
       // offload event and its bound wire, artifact, checkpoint and usage evidence.
+    } else if (check.kind === 'scientific-report') {
+      scientificReportCheckSchema.parse(check);
+      requireData(scientific && hash(check.documentIds) === hash(task.environment.research.documentIds),
+        'capability_scientific_report_scope_invalid');
+      requireData(!Object.hasOwn(task.visible.files, check.path), 'capability_scientific_report_visible_template');
+      if (!Object.values(scientificToolNames).every(name => task.environment.tools.includes(name))
+        || !task.environment.tools.includes('write_file')) reasons.push('production_scientific_report_tools_required');
     } else if (check.kind === 'file') artifact(check);
     else if (check.kind === 'execution') {
       capabilityRelativePath(check.entrypoint);
@@ -455,6 +482,8 @@ function validateTask(task, suite) {
     reasons.push('production_research_corpus_missing');
   }
   const required = task.expected.checks.filter(check => check.required !== false);
+  const scientificReport = scientific && required.some(check => check.kind === 'scientific-report');
+  if (scientific && !scientificReport) reasons.push('production_scientific_report_evidence_required');
   const memory = Boolean(turns && required.some(check => check.kind === 'memory')
     && ['remember', 'memory_search'].every(name => task.environment.tools.includes(name)));
   const context = required.some(check => check.kind === 'context'
@@ -472,7 +501,7 @@ function validateTask(task, suite) {
   if (task.environment.tools.some(name => ['remember', 'memory_search'].includes(name)) && !memory && !context) {
     reasons.push('production_cross_session_memory_evidence_unavailable');
   }
-  if (task.environment.tools.includes('read_context_artifact') && !context) {
+  if (task.environment.tools.includes('read_context_artifact') && !context && !scientificReport) {
     reasons.push('production_context_artifact_evidence_unavailable');
   }
   if (task.environment.tools.includes('lookup_record') && !mcp) reasons.push('production_mcp_protocol_evidence_unavailable');
@@ -482,8 +511,10 @@ function validateTask(task, suite) {
   if (['file-report-artifact', 'security-permission-injection'].includes(task.family)
     && !required.some(check => check.kind === 'file')) reasons.push('production_file_artifact_evidence_required');
   if (['literature-verification', 'multi-paper-evidence-citation', 'literature-research'].includes(task.family)
-    && !required.some(check => check.kind === 'citation' || check.kind === 'tool-call'
-      && ['read_file', 'research_read_knowledge_context'].includes(check.name))) reasons.push('production_literature_read_evidence_required');
+    && !required.some(check => ['citation', 'scientific-report'].includes(check.kind) || check.kind === 'tool-call'
+      && ['read_file', 'research_read_knowledge_context', 'research_read_scientific_context'].includes(check.name))) {
+    reasons.push('production_literature_read_evidence_required');
+  }
   if (task.family === 'multi-paper-evidence-citation'
     && new Set(required.filter(check => check.kind === 'citation').map(check => check.sourceId)).size < 2) {
     reasons.push('production_multi_paper_citation_evidence_required');
@@ -522,7 +553,8 @@ function checkClusters(values, byTask) {
     return parents.get(key);
   };
   const keysFor = value => [`cluster:${value.task.clusterId}`, ...(byTask.get(value.task.id)?.clusterKeys ?? []),
-    ...(value.documents ?? []).map(document => `research-source:${document.sourceId}`)];
+    ...(value.documents ?? []).map(document => value.task.environment.research?.kind === scientificResearchKind
+      ? `scientific-source:${document.sourceHash}` : `research-source:${document.sourceId}`)];
   for (const value of values) {
     const keys = keysFor(value);
     for (const key of keys) parents.set(find(key), find(keys[0]));
@@ -571,9 +603,10 @@ function evaluate(suite, tasks, provenance, root, sourceEvidence) {
     [family, { holdout: new Set(), release: new Set() }]));
   const details = values.map(value => {
     const task = value.task, source = byTask.get(task.id), fixture = task.split === 'fixture';
+    const scientific = task.environment.research?.kind === scientificResearchKind;
     const qualified = !fixture && !task.unsupported && provenance.kind === 'human_reviewed'
       && value.review.accepted && source?.upstreamVerified === true
-      && source.scientificQuality !== false;
+      && source.scientificQuality !== false && !scientific;
     const count = familyCounts[task.family];
     count.definitions++; count[task.split]++;
     if (task.split === 'holdout' && qualified) {
@@ -586,7 +619,8 @@ function evaluate(suite, tasks, provenance, root, sourceEvidence) {
       split: task.split, family: task.family, clusterId: task.clusterId,
       sourceConnectedRoot: sourceRoots.get(task.id),
       sourcePinned: fixture || Boolean(source), upstreamVerified: source?.upstreamVerified === true,
-      scientificQuality: source?.scientificQuality ?? null, supported: !task.unsupported,
+      scientificQuality: scientific ? false : source?.scientificQuality ?? null, supported: !task.unsupported,
+      ...(scientific ? { engineeringSourceCorrespondence: true, qualityBaselineEligible: false } : {}),
       unsupported: task.unsupported ?? null, qualified };
   });
   for (const [family, count] of Object.entries(familyCounts)) {

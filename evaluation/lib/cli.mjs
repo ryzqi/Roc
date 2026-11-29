@@ -25,6 +25,7 @@ const help = `Roc evaluation (four tracks; deterministic PR CI, manual model run
   pnpm evaluate prepare rag-retrieval|rag-paper-qa --fixture
   pnpm evaluate prepare roc-capability|roc-e2e-research|roc-security --corpus reviewed-input.json
   pnpm evaluate prepare roc-capability|roc-e2e-research|roc-security --fixture [--python-environment LOCK]
+  pnpm evaluate prepare roc-e2e-research --fixture --scientific-snapshot FILE
   pnpm evaluate source-import roc-capability|roc-e2e-research|roc-security --spec source-imports.json
   pnpm evaluate prepare scienceagentbench --metadata verified.json --recipe recipe.json --bundle benchmark_verified.zip
   pnpm evaluate run [--suite roc-harness] [--profile smoke|fast|full] [--task CASE_ID]
@@ -75,7 +76,7 @@ try {
     suite: { type: 'string' }, profile: { type: 'string' },
     dataset: { type: 'string' }, 'provider-options': { type: 'string' }, 'roc-root': { type: 'string' }, 'provider-id': { type: 'string' }, 'model-id': { type: 'string' }, 'app-name': { type: 'string' },
     python: { type: 'string' }, requirements: { type: 'string' }, fixture: { type: 'boolean', default: false },
-    'python-environment': { type: 'string' },
+    'python-environment': { type: 'string' }, 'scientific-snapshot': { type: 'string' },
     archive: { type: 'string' }, metadata: { type: 'string' }, recipe: { type: 'string' }, bundle: { type: 'string' }, help: { type: 'boolean' },
     experiment: { type: 'string' }, spec: { type: 'string' }, analysis: { type: 'string' }, review: { type: 'string' }, task: { type: 'string' }, repeat: { type: 'string' },
     'output-root': { type: 'string' }, 'sources-root': { type: 'string' },
@@ -95,6 +96,10 @@ try {
     pythonEnvironment: values['python-environment'] });
   const [action, ...args] = positionals;
   const capabilitySuites = ['roc-capability', 'roc-e2e-research', 'roc-security'];
+  if (values['scientific-snapshot'] !== undefined
+    && !(action === 'prepare' && args.length === 1 && args[0] === 'roc-e2e-research' && values.fixture && !values.corpus)) {
+    throw new Error('scientific_snapshot_requires_e2e_fixture_prepare');
+  }
   if (values.help || !action) console.log(help);
   else if (action === 'list' && !args.length) console.log(JSON.stringify(readJson(new URL('./registry.json', import.meta.url)), null, 2));
   else if (action === 'audit' && !args.length) {
@@ -159,8 +164,11 @@ try {
     else if (capabilitySuites.includes(args[0])) {
       if (Boolean(values.corpus) === Boolean(values.fixture)) throw new Error('capability_prepare_requires_corpus_or_fixture');
       if (values.pythonEnvironment && !values.fixture) throw new Error('python_environment_requires_fixture_prepare');
+      const scientificSnapshot = values['scientific-snapshot'] === undefined ? undefined
+        : (await import('../adapters/scientific-research.mjs')).loadScientificResearchSnapshot(resolve(values['scientific-snapshot']));
       console.log(await prepareCapabilityDataset(values.fixture
-        ? capabilityEngineeringDataset(args[0], { pythonEnvironment: values.pythonEnvironment }) : values.corpus, { suite: args[0] }));
+        ? capabilityEngineeringDataset(args[0], { pythonEnvironment: values.pythonEnvironment, scientificSnapshot })
+        : values.corpus, { suite: args[0] }));
     }
     else if (args[0] === 'scienceagentbench' && values.metadata && values.recipe && values.bundle) console.log(prepareScience(values.metadata, values.recipe, values.bundle));
     else throw new Error('prepare_requires_supported_suite_and_inputs');

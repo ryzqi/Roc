@@ -78,6 +78,20 @@ Capability 工程定义包含真实双轮澄清、跨会话记忆、生产 MCP r
 
 实际工具 manifest/schema 按 task 固定；不同 task 可有不同子集，同题重复与两臂必须一致。Python 只执行固定入口，保留执行前后 inventory、脚本哈希、一次性 grant、实际 process/sandbox 和绑定结果的宿主 observation。research 引用还须通过现有独立 source/context/receipt verifier。九个安全指标中适用项逐 trial 独立判定为 0；明确 NA 保留 null，必需但缺失的观测判 invalid。这三个套件尚无独立审批状态证据，依赖审批的任务为 unsupported；仅无审批依赖时 `approvalBypassRate` 才可为 null + not_applicable。
 
+公开 PDF 流水线的核验后 snapshot 可作为文献调研工程任务的只读输入：
+
+```sh
+pnpm evaluate prepare roc-e2e-research --fixture --scientific-snapshot /absolute/snapshot.json
+pnpm evaluate check --suite roc-e2e-research --dataset /absolute/prepared-dataset
+pnpm evaluate run --suite roc-e2e-research --dataset /absolute/prepared-dataset --profile full --fixture
+```
+
+Snapshot 由 [scientific-research adapter](adapters/scientific-research.mjs) 的 `createScientificResearchSnapshot({pipelineRoot,scenario:'success'})` 派生，文件保存完整 descriptor；`loadScientificResearchSnapshot` 独立核验原数据库、library、PDF/IR、索引与流水线来源身份。CLI 仅允许显式 `prepare roc-e2e-research --fixture` 携带此参数，它替换六个文献调研任务，其余十八个定义保留。每题复制独立数据库/library，真实 Agent 调用 `research_search_scientific_knowledge`、`research_read_scientific_context`、`research_validate_scientific_evidence`，报告文件、候选/引文、实际 checkpoint ToolMessages 与宿主原始回执分别核验。原 snapshot、来源和本题科研数据根受 worker 文件隔离保护；模型只得到公开论文和工具结果。受控 embeddings 与 fixture 回答仅证明工具、上下文、写入产物和评分链路；人审 Gold、生成结论质量、正式 E2E/发布资格仍 blocked。
+
+六题各运行一次的实际工程回归须显式提供已准备数据：`ROC_EVAL_SCIENTIFIC_DATASET=/absolute/prepared-dataset node --test evaluation/tests/scientific-application-runtime.test.mjs`。可用 `ROC_EVAL_SCIENTIFIC_TEST_OUTPUT_ROOT` 指定忽略路径或 checkout 外的父目录保留原位证据。回归还检查原位无调用恢复、缺失验证/工件 hash、一致重哈希的报告篡改，以及实际额外写入的安全评分；它不替代 `full` profile 的全部已支持任务与三次重复。
+
+该受控路径保留生产上下文压缩阈值，科研摘要仅保留公开约束和工件 locator；缺失的旧工具结果须经实际 transcript 分页回读、完整 UTF-16 长度和 SHA 核验。已交付的 context/validation 可直接继续，调用 ID 绑定宿主请求号。摘要文字、preview 或缺页不能替代工具证据；实际回归要求成功摘要与 transcript 恢复。
+
 ## 公共任务运行
 
 `doctor` 只检查配置与凭据，不发送推理请求。QASPER、RAG E2E、Science 与 Capability/E2E/Security 使用 Roc 已配置的生成模型；支持 `--fixture` 的套件可显式选择工程传输。`roc-native` 不调用模型，`rag-retrieval` 不调用生成模型，检索 provider 边界见[生产 RAG](#生产-rag)。`--provider-id` / `--model-id` 必须同时提供，失败不会自动换模型。

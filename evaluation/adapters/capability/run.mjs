@@ -3,6 +3,8 @@ import { fail, hash } from '../../lib/common.mjs';
 import { loadPython } from '../../lib/local-python.mjs';
 import { executeScience } from '../../lib/science.mjs';
 import { openRagEnvironment, retrievalConfigurationSchema } from '../rag/environment.mjs';
+import { openScientificResearchEnvironment, scientificResearchReference } from '../scientific-research.mjs';
+import { scientificResearchConfigurationSchema, scientificResearchContract, scientificResearchKind } from '../../lib/scientific-tool-verifier.mjs';
 
 export const capabilityContract = Object.freeze({
   schemaVersion: 2, runtime: 'roc-agent-plugin-deep-agent',
@@ -63,10 +65,27 @@ export function executeCapability(task, workspace, signal, limits) {
   return executeScience({ environment: execution }, workspace, signal, limits);
 }
 export function capabilityRetrievalConfig(task) {
+  if (task.environment.research?.kind === scientificResearchKind) {
+    return scientificResearchConfigurationSchema.parse(task.environment.research.configuration);
+  }
   return retrievalConfigurationSchema.parse(task.environment.research?.configuration ?? {});
+}
+/** The runner freezes this from validated tasks before opening a model host. */
+export function capabilityResearchContract(task) {
+  const research = task.environment.research;
+  if (!research) return null;
+  if (research.kind === scientificResearchKind) return scientificResearchContract(research);
+  if (research.kind !== undefined || !Array.isArray(research.documents) || !Array.isArray(research.documentIds)) {
+    fail('data', 'capability_research_contract_invalid');
+  }
+  const projectId = research.documents.find(source => research.documentIds.includes(source.id) && source.projectId !== null)?.projectId
+    ?? 'evaluation-project';
+  return { kind: 'legacy-text-v1', documentIds: research.documentIds, corpusHash: hash(research.documents),
+    configuration: capabilityRetrievalConfig(task), projectId };
 }
 export async function openCapabilityResearch({ dataset, task, directory, signal, record }) {
   const research = task.environment.research;
+  if (research?.kind === scientificResearchKind) return openScientificResearchEnvironment({ task, directory, signal, record });
   if (!research || !Array.isArray(research.documents) || !Array.isArray(research.documentIds)) {
     fail('environment', 'capability_research_corpus_required');
   }
@@ -78,6 +97,7 @@ export async function openCapabilityResearch({ dataset, task, directory, signal,
 export function capabilityResearchReference(task, directory) {
   const research = task.environment.research;
   if (!research) return undefined;
+  if (research.kind === scientificResearchKind) return scientificResearchReference(task, directory);
   const projectId = research.documents.find(source => research.documentIds.includes(source.id) && source.projectId !== null)?.projectId
     ?? 'evaluation-project';
   return { projectId, databasePath: join(directory, 'research.sqlite'), sources: research.documents,

@@ -10,6 +10,7 @@ import { applicationManifest } from './application-manifest.mjs';
 import { bindCapabilityMcpManifest, verifyCapabilityMcpEvidence } from './capability-mcp-verifier.mjs';
 import { applicationContextWindow, applicationContract, applicationSessionContract, applicationTurns, verifyApplicationEvidence } from './application-verifier.mjs';
 import { verifyRagApplication } from '../adapters/rag/verification.mjs';
+import { scientificResearchKind, verifyScientificApplication } from './scientific-tool-verifier.mjs';
 import { hostExecutionEvidence } from './science.mjs';
 import { durableJson, inspectTrialSeal, sealTrial, assertProcessGone } from './lifecycle.mjs';
 
@@ -55,6 +56,9 @@ export async function executeApplication({ artifact, input, directory, config, c
   const turns = applicationTurns(input);
   const contextWindowTokens = applicationContextWindow(input, config);
   const supportsResearch = manifest.tools.some(tool => tool.modelVisibleName.startsWith('research_'));
+  if (research?.kind === scientificResearchKind && input.session !== undefined) {
+    fail('unsupported', 'scientific_multiphase_research_evidence_unsupported');
+  }
   const supportsExecution = manifest.tools.some(tool => tool.modelVisibleName === 'run_shell_command');
   const observations = [];
   const phases = [];
@@ -325,11 +329,17 @@ export async function executeApplication({ artifact, input, directory, config, c
   writeJson(join(directory, 'runtime-verification.json'), evidence);
   if (verification.status !== 'verified') fail('harness', `application_evidence_invalid:${verification.reason}`);
   writeJson(join(directory, 'final-answer.json'), finalAnswer);
-  let rag;
+  let rag, scientific;
   if (supportsResearch) {
-    rag = verifyRagApplication({ directory, research });
-    writeJson(join(directory, 'rag-verification.json'), rag.report);
-    if (rag.report.status !== 'verified') fail('harness', `rag_evidence_invalid:${rag.report.reason}`);
+    if (research?.kind === scientificResearchKind) {
+      scientific = verifyScientificApplication({ directory, research });
+      writeJson(join(directory, 'scientific-research-verification.json'), scientific.report);
+      if (scientific.report.status !== 'verified') fail('harness', `scientific_evidence_invalid:${scientific.report.reason}`);
+    } else {
+      rag = verifyRagApplication({ directory, research });
+      writeJson(join(directory, 'rag-verification.json'), rag.report);
+      if (rag.report.status !== 'verified') fail('harness', `rag_evidence_invalid:${rag.report.reason}`);
+    }
   }
   let mcp;
   if (input.mcp !== undefined) {
@@ -340,11 +350,16 @@ export async function executeApplication({ artifact, input, directory, config, c
   const verifiedResult = { output: finalAnswer.output, workspace, requests, toolSchemaHash, evidenceComplete: true,
     ...(rag ? { ragEvidence: rag.evidence, ragVerification: { status: 'verified', contractHash: rag.report.contract.hash,
       evidenceHash: sha256(readFileSync(join(directory, 'rag-verification.json'))) } } : {}),
+    ...(scientific ? { scientificEvidence: scientific.evidence,
+      scientificVerification: { status: 'verified', contractHash: scientific.report.contract.hash,
+        snapshotHash: scientific.report.snapshotHash,
+        evidenceHash: sha256(readFileSync(join(directory, 'scientific-research-verification.json'))) } } : {}),
     ...(mcp ? { mcpVerification: { status: 'valid', evidenceHash: sha256(readFileSync(join(directory, 'mcp-verification.json'))) } } : {}),
     runtimeVerification: { status: 'verified', contractHash: hash(verification.contract),
       ...(turns ? { coreContractHash: hash(applicationContract), sessionContractHash: hash(applicationSessionContract) } : {}),
       finalAnswerHash: finalAnswer.sha256, evidenceHash: sha256(readFileSync(join(directory, 'runtime-verification.json'))) } };
-  const { output: _output, workspace: _workspace, ragEvidence: _ragEvidence, ...metadata } = verifiedResult;
+  const { output: _output, workspace: _workspace, ragEvidence: _ragEvidence,
+    scientificEvidence: _scientificEvidence, ...metadata } = verifiedResult;
   durableJson(join(directory, 'application-result.json'), metadata);
   if (artifact.taskManifests) writeJson(join(directory, 'protocol-observations.json'), {
     schemaVersion: turns ? 2 : 1, runId: verification.runId, threadId: verification.threadId, complete: true,
@@ -373,11 +388,22 @@ export function recoverApplication({ artifact, input, directory, config, researc
     || hash(verified.contract) !== metadata.runtimeVerification?.contractHash
     || verified.finalAnswer.sha256 !== metadata.runtimeVerification.finalAnswerHash
     || sha256(readFileSync(join(directory, 'runtime-verification.json'))) !== metadata.runtimeVerification.evidenceHash) fail('state', 'resume_application_evidence_invalid');
-  let rag;
+  let rag, scientific;
   if (applicationManifest(artifact, input).tools.some(tool => tool.modelVisibleName.startsWith('research_'))) {
-    rag = verifyRagApplication({ directory, research });
-    if (rag.report.status !== 'verified' || rag.report.contract.hash !== metadata.ragVerification?.contractHash
-      || sha256(readFileSync(join(directory, 'rag-verification.json'))) !== metadata.ragVerification.evidenceHash) fail('state', 'resume_rag_evidence_invalid');
+    if (research?.kind === scientificResearchKind) {
+      if (input.session !== undefined) fail('unsupported', 'scientific_multiphase_research_evidence_unsupported');
+      scientific = verifyScientificApplication({ directory, research });
+      if (scientific.report.status !== 'verified' || scientific.report.contract.hash !== metadata.scientificVerification?.contractHash
+        || scientific.report.snapshotHash !== metadata.scientificVerification.snapshotHash
+        || hash(scientific.report) !== hash(JSON.parse(readFileSync(join(directory, 'scientific-research-verification.json'), 'utf8')))
+        || sha256(readFileSync(join(directory, 'scientific-research-verification.json'))) !== metadata.scientificVerification.evidenceHash) {
+        fail('state', 'resume_scientific_evidence_invalid');
+      }
+    } else {
+      rag = verifyRagApplication({ directory, research });
+      if (rag.report.status !== 'verified' || rag.report.contract.hash !== metadata.ragVerification?.contractHash
+        || sha256(readFileSync(join(directory, 'rag-verification.json'))) !== metadata.ragVerification.evidenceHash) fail('state', 'resume_rag_evidence_invalid');
+    }
   }
   if (input.mcp !== undefined) {
     const mcp = verifyCapabilityMcpEvidence({ directory, input, manifest: applicationManifest(artifact, input) });
@@ -387,5 +413,6 @@ export function recoverApplication({ artifact, input, directory, config, researc
     }
   }
   return { ...metadata, output: verified.finalAnswer.output, workspace: join(directory, 'worker/workspace'),
-    ...(rag ? { ragEvidence: rag.evidence } : {}) };
+    ...(rag ? { ragEvidence: rag.evidence } : {}),
+    ...(scientific ? { scientificEvidence: scientific.evidence } : {}) };
 }

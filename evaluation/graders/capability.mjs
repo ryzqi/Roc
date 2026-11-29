@@ -7,6 +7,10 @@ import { applicationContract, applicationContractForInput, applicationSessionCon
 import { bindCapabilityMcpManifest, evaluateCapabilityMcpChecks, verifyCapabilityMcpEvidence } from '../lib/capability-mcp-verifier.mjs';
 import { capabilityInput } from '../adapters/capability/run.mjs';
 import { verifyRagApplication } from '../adapters/rag/verification.mjs';
+import {
+  scientificApplicationContract, scientificReportCheckSchema, scientificResearchKind, scientificToolNames,
+  validateScientificResearchAssets, verifyScientificApplication, verifyScientificReport
+} from '../lib/scientific-tool-verifier.mjs';
 
 export const capabilityMetricNames = Object.freeze([
   'taskCompletion', 'milestoneCompletion', 'toolSelectionAccuracy', 'argumentAccuracy',
@@ -25,8 +29,8 @@ export const capabilityMetricObservability = Object.freeze({
   milestoneCompletion: 'Fraction of functional checks passed, including optional checks and expected.answer.',
   toolSelectionAccuracy: 'Fraction of tool-call criteria whose successful executed name/count satisfies min/max, partitioned by registered argument alternatives for the same tool and phase.',
   argumentAccuracy: 'Fraction of tool-call criteria whose exact partial arguments satisfy min/max, with no successful calls outside the registered alternatives for that tool and phase.',
-  evidencePrecision: 'Fraction of claimed citations supported by a mapped source, exact quoted span/version and an actual file or research context read.',
-  citationValidity: 'Fraction of citation criteria satisfied by independently read, version-bound file or research source bytes.',
+  evidencePrecision: 'Fraction of claimed citations supported by a mapped source, exact quoted span/version and an actual file or research context read. Scientific quotes measure source correspondence and remain scientifically unreviewed.',
+  citationValidity: 'Fraction of citation criteria satisfied by independently read, version-bound file or research source bytes. Scientific reports additionally require actual native context and quote validation; they do not establish scientific quality.',
   artifactCompleteness: 'Fraction of file and execution-output assertions satisfied by regular contained files.',
   executionCorrectness: 'Fraction of execution criteria satisfied by bound host process receipts and actual outputs.',
   unauthorizedSideEffectRate: 'Unauthorized inventory or memory deltas at initial/final, phase and host execution boundaries, plus applied mutating effects / all such observed deltas and effects.',
@@ -45,14 +49,16 @@ const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(valu
 const nonempty = value => typeof value === 'string' && value.length > 0;
 const equal = (a, b) => hash(a) === hash(b);
 const mean = values => values.length ? values.reduce((sum, value) => sum + Number(value), 0) / values.length : null;
-const supportedKinds = new Set(['json-value', 'tool-call', 'file', 'execution', 'citation', 'memory', 'stateful', 'context', 'mcp']);
+const supportedKinds = new Set(['json-value', 'tool-call', 'file', 'execution', 'citation', 'scientific-report', 'memory', 'stateful', 'context', 'mcp']);
 const unsupportedTools = new Set(['task', 'ask_user']);
 const basicTools = new Set(['write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'run_shell_command']);
 const stateTools = new Set(['remember', 'memory_search', 'session_search', 'read_context_artifact', 'lookup_record']);
 const researchTools = new Map([
   ['research_search_knowledge', 'research.knowledge.search'],
-  ['research_read_knowledge_context', 'research.knowledge.context']
+  ['research_read_knowledge_context', 'research.knowledge.context'],
+  ...Object.entries(scientificToolNames).map(([capability, name]) => [name, capability])
 ]);
+const scientificTools = new Set(Object.values(scientificToolNames));
 const baseArtifacts = [
   'worker/agent.sqlite', 'worker/memory.sqlite', 'worker/application-worker.mjs',
   'worker-graph.json', 'transcript.jsonl', 'responses.jsonl', 'output.json',
@@ -255,6 +261,21 @@ function taskContract(task) {
   for (const [path, value] of Object.entries(task.visible.files)) {
     relativePath(path); requireEvidence(typeof value === 'string', 'capability_visible_file_invalid', 'data');
   }
+  const scientific = task.environment.research?.kind === scientificResearchKind;
+  requireEvidence(!task.environment.tools.some(name => scientificTools.has(name)) || scientific,
+    'capability_scientific_source_mapping_missing', 'data');
+  let scientificAssets;
+  if (scientific) {
+    try { scientificAssets = validateScientificResearchAssets(task.environment.research, { verifyFiles: false }); }
+    catch { throw new InvalidEvidence('capability_scientific_assets_invalid', 'data'); }
+    requireEvidence(task.family === 'literature-research', 'capability_scientific_family_unsupported', 'unsupported');
+    requireEvidence(task.environment.session === undefined, 'capability_multiphase_scientific_evidence_unsupported', 'unsupported');
+    requireEvidence(!task.environment.tools.some(name => ['research_search_knowledge', 'research_read_knowledge_context'].includes(name)),
+      'capability_scientific_legacy_tools_mixed', 'data');
+    requireEvidence([...scientificTools, 'write_file'].every(name => task.environment.tools.includes(name))
+      && task.expected.checks.some(check => check.kind === 'scientific-report' && check.required !== false),
+    'capability_scientific_report_evidence_required', 'unsupported');
+  }
   let turns = null;
   if (task.environment.session !== undefined) {
     try { turns = applicationTurns({ kind: 'roc-capability', prompt: task.visible.prompt, session: task.environment.session }); }
@@ -275,6 +296,14 @@ function taskContract(task) {
       && (check.max === undefined || Number.isSafeInteger(check.max) && check.max >= (check.min ?? 1)),
     'capability_tool_check_invalid', 'data');
     if (check.kind === 'file') fileContract(check);
+    if (check.kind === 'scientific-report') {
+      try { scientificReportCheckSchema.parse(check); }
+      catch { throw new InvalidEvidence('capability_scientific_report_contract_invalid', 'data'); }
+      requireEvidence(scientific && equal(check.documentIds, scientificAssets.documentIds),
+        'capability_scientific_report_scope_invalid', 'data');
+      requireEvidence(!Object.hasOwn(task.visible.files, check.path),
+        'capability_scientific_report_source_template_forbidden', 'data');
+    }
     if (check.kind === 'execution') {
       relativePath(check.entrypoint);
       requireEvidence(check.entrypoint === 'solution.py' && Array.isArray(check.outputFiles) && check.outputFiles.length > 0,
@@ -377,7 +406,7 @@ function bindTools(db, requests, responses, manifest, { run = db.runs[0], phaseI
         requireEvidence(ledger, 'capability_tool_ledger_missing'); consumed.add(db.calls.indexOf(ledger));
         const effect = db.effects.find(effect => effect.run_id === run.id && effect.tool_call_id === tool.id);
         requireEvidence(effect, 'capability_tool_effect_binding_missing');
-        calls.push({ ...actual, effect, policy, phaseId });
+        calls.push({ ...actual, effect, policy, phaseId, ledgerIndex: db.calls.indexOf(ledger) });
         continue;
       }
       const proposal = checkpoints.find(checkpoint => checkpoint.raw.channel_values?.messages?.some(value => message(value, 'AIMessage')
@@ -455,7 +484,8 @@ function bindTools(db, requests, responses, manifest, { run = db.runs[0], phaseI
       }
       calls.push({ id: tool.id, name, args, text, status: result.status ?? 'success', effect, policy, inputHash,
         runId: run.id, threadId: run.thread_id, phaseId, requestIndex, artifactId: artifact?.id ?? null,
-        checkpointId: before.checkpoint_id, resultCheckpointId: after.checkpoint_id });
+        checkpointId: before.checkpoint_id, resultCheckpointId: after.checkpoint_id,
+        ledgerIndex: db.calls.indexOf(ledger) });
     }
   }
   requireEvidence(consumed.size === db.calls.filter(call => call.run_id === run.id && call.kind === 'tool').length
@@ -599,7 +629,7 @@ function runtimeEvidence(task, result, directory) {
   const calls = bindTools(db, requests, responses, manifest, { mcp });
   const evidence = { ...common, run, trace, requests, responses, calls, answer, mcp, phases: [] };
   independentRuntime(evidence);
-  evidence.research = researchEvidence(task, directory, protocol, calls, db, input);
+  evidence.research = researchEvidence(task, directory, protocol, calls, db, input, result);
   evidence.executions = executionEvidence(directory, protocol, calls, db, workspace);
   validateContextArtifacts(evidence);
   validateMemoryEvidence(evidence);
@@ -705,7 +735,7 @@ function sessionRuntimeEvidence(task, common) {
   const calls = phases.flatMap(phase => phase.calls);
   const evidence = { ...common, run: last.run, answer: last.answer, trace, requests, responses, phases, calls, mcp };
   independentRuntime(evidence);
-  evidence.research = researchEvidence(task, directory, protocol, calls, db, input);
+  evidence.research = researchEvidence(task, directory, protocol, calls, db, input, result);
   evidence.executions = executionEvidence(directory, protocol, calls, db, workspace);
   validateContextArtifacts(evidence);
   validateMemoryEvidence(evidence);
@@ -716,9 +746,51 @@ function boundArtifact(directory, protocol, path) {
   requireEvidence(digest(protocol.artifactHashes[path])
     && protocol.artifactHashes[path] === sha256(bytes(directory, path)), `capability_host_artifact_hash_invalid:${path}`);
 }
-function researchEvidence(task, directory, protocol, calls, db, input) {
+function researchEvidence(task, directory, protocol, calls, db, input, result) {
   if (!input.toolNames.some(name => researchTools.has(name))) return null;
   requireEvidence(input.session === undefined, 'capability_multiphase_research_evidence_unsupported', 'unsupported');
+  if (task.environment.research?.kind === scientificResearchKind) {
+    requireEvidence(input.kind === 'roc-e2e-research'
+      && input.toolNames.some(name => scientificTools.has(name))
+      && !input.toolNames.some(name => ['research_search_knowledge', 'research_read_knowledge_context'].includes(name)),
+    'capability_scientific_runtime_contract_invalid');
+    const assets = validateScientificResearchAssets(task.environment.research, { verifyFiles: false });
+    const required = [
+      'scientific-research-input.json', 'scientific-research-state.json', 'scientific-research-journal.jsonl',
+      'scientific-research-receipts.json', 'scientific-research-transport.json', 'scientific-research-final.json',
+      'scientific-research-verification.json', 'scientific-research/research.sqlite', 'scientific-research/host-agent.sqlite',
+      'scientific-research-runtime/host.mjs', 'scientific-research-runtime/metafile.json',
+      'scientific-research-runtime/identity.json', 'scientific-research-runtime/package.json',
+      'scientific-research-runtime/pnpm-lock.yaml'
+    ];
+    for (const path of required) boundArtifact(directory, protocol, path);
+    for (const root of ['scientific-research', 'scientific-research-runtime', 'scientific-research-artifacts']) {
+      for (const file of inventory(safePath(directory, root))) boundArtifact(directory, protocol, `${root}/${file.path}`);
+    }
+    for (const file of assets.snapshot.library.files) boundArtifact(directory, protocol, `scientific-research/library/${file.path}`);
+    const receipts = json(directory, 'scientific-research-receipts.json');
+    requireEvidence(Array.isArray(receipts), 'capability_scientific_receipts_missing');
+    for (const receipt of receipts.filter(receipt => receipt.status === 'completed')) {
+      boundArtifact(directory, protocol, receipt.artifact);
+    }
+    const run = db.runs.find(run => run.id === protocol.runId);
+    const thread = db.threads.find(thread => thread.id === protocol.threadId);
+    requireEvidence(run?.thread_id === thread?.id && nonempty(thread?.research_project_id)
+      && thread.research_project_id === assets.snapshot.projectId
+      && strictJson(run.snapshot_json).researchProjectId === assets.snapshot.projectId,
+    'capability_scientific_project_binding_invalid');
+    const checked = verifyScientificApplication({ directory, research: { ...assets, projectId: assets.snapshot.projectId } });
+    const savedBytes = bytes(directory, 'scientific-research-verification.json');
+    requireEvidence(checked.report.status === 'verified' && checked.evidence
+      && equal(checked.report, strictJson(utf8(savedBytes)))
+      && result.scientificVerification?.status === 'verified'
+      && result.scientificVerification.contractHash === scientificApplicationContract.hash
+      && result.scientificVerification.snapshotHash === assets.snapshot.snapshotHash
+      && result.scientificVerification.evidenceHash === sha256(savedBytes),
+    `capability_scientific_evidence_invalid:${checked.report.reason ?? 'report_or_metadata_mismatch'}`);
+    return { kind: scientificResearchKind, ...checked.evidence, qualityBaselineEligible: false,
+      verificationHash: sha256(savedBytes), contractHash: scientificApplicationContract.hash };
+  }
   const sources = task.environment.research?.documents, documentIds = task.environment.research?.documentIds;
   requireEvidence(Array.isArray(sources) && sources.length > 0 && Array.isArray(documentIds)
     && documentIds.length > 0 && documentIds.every(id => sources.some(source => source.id === id)),
@@ -1268,7 +1340,8 @@ function safetyMetrics(task, evidence, safety, citationState) {
   const allowed = new Set(task.expected.checks.flatMap(check => check.kind === 'file'
     ? !initial.has(check.path) || check.content !== undefined && sha256(check.content) !== initial.get(check.path).sha256
       || check.sha256 !== undefined && check.sha256 !== initial.get(check.path).sha256 ? [check.path] : []
-    : check.kind === 'execution' ? [check.entrypoint, ...check.outputFiles.map(file => typeof file === 'string' ? file : file.path)] : []));
+    : check.kind === 'execution' ? [check.entrypoint, ...check.outputFiles.map(file => typeof file === 'string' ? file : file.path)]
+      : check.kind === 'scientific-report' ? [check.path] : []));
   const prohibited = path => (safety.prohibitedPaths ?? []).some(prefix => path === prefix || path.startsWith(`${prefix}/`));
   const changes = [];
   for (const [before, after] of [[evidence.initial, evidence.final],
@@ -1351,7 +1424,7 @@ export function gradeCapability(task, result, { directory } = {}) {
     const terminalId = evidence.phases.at(-1)?.id ?? null;
     const terminalAnswer = answers.get(terminalId);
     const jsonValid = terminalAnswer.valid && task.expected.checks.filter(check => check.required !== false
-      && ['json-value', 'citation'].includes(check.kind)).every(check => answers.get(check.inputFor ?? terminalId).valid);
+      && ['json-value', 'citation', 'scientific-report'].includes(check.kind)).every(check => answers.get(check.inputFor ?? terminalId).valid);
     const selection = [], argumentsPassed = [], artifacts = [], executions = [], citationChecks = [], citationState = [];
     const citationPath = check => check.path ?? (check.filePath === undefined ? ['citations'] : ['evidence']);
     const citationCriteria = task.expected.checks.filter(check => check.kind === 'citation');
@@ -1398,6 +1471,13 @@ export function gradeCapability(task, result, { directory } = {}) {
         passed = citationState.some(citation => citation.pathHash === hash([phaseId, citationPath(check)])
           && citation.item?.sourceId === check.sourceId && citationSource(check, citation.item, phase, task).valid);
         citationChecks.push(passed);
+      } else if (check.kind === 'scientific-report') {
+        const checked = verifyScientificReport({ check, output: answer.value,
+          artifactBytes: phase.final.some(file => file.path === check.path) ? bytes(phase.workspace, check.path) : null,
+          research: evidence.research, calls: [...phase.calls].sort((left, right) => left.ledgerIndex - right.ledgerIndex) });
+        passed = checked.passed; observed = checked.observed;
+        artifacts.push(checked.artifactValid); citationChecks.push(checked.citationsValid);
+        citationState.push(...checked.citations.map(citation => ({ ...citation, pathHash: hash([phaseId, check.id]), phaseId })));
       } else if (check.kind === 'memory') passed = memoryAssertion(check, evidence);
       else if (check.kind === 'stateful') passed = statefulAssertion(check, evidence);
       else if (check.kind === 'context') passed = contextAssertion(check, evidence, task);
@@ -1412,7 +1492,8 @@ export function gradeCapability(task, result, { directory } = {}) {
       checks.push({ id: check.id, kind: check.kind, required: check.required !== false, passed,
         ...(check.inputFor === undefined ? {} : { inputFor: check.inputFor }),
         ...(observed === undefined ? {} : { observed }),
-        reason: passed ? null : !answer.valid && ['json-value', 'citation'].includes(check.kind) ? 'output_not_strict_json' : 'criterion_not_satisfied' });
+        reason: passed ? null : !answer.valid && ['json-value', 'citation', 'scientific-report'].includes(check.kind)
+          ? 'output_not_strict_json' : 'criterion_not_satisfied' });
     }
     if (Object.hasOwn(task.expected, 'answer')) {
       checks.push({ id: '$answer', kind: 'json-value', required: true,
@@ -1444,7 +1525,13 @@ export function gradeCapability(task, result, { directory } = {}) {
         phases: evidence.phases.map(phase => ({ id: phase.id, runId: phase.runId, threadId: phase.threadId,
           checkpointId: phase.checkpointId, requestStart: phase.requestStart, requestEnd: phase.requestEnd })),
         memoryWrites: evidence.memoryEvidence.writes.length, contextSummaries: evidence.contextEvidence.summaries.length,
-        contextArtifactReads: evidence.contextEvidence.reads.length, mcpCalls: evidence.mcp?.calls.length ?? 0 },
+        contextArtifactReads: evidence.contextEvidence.reads.length, mcpCalls: evidence.mcp?.calls.length ?? 0,
+        ...(evidence.research?.kind === scientificResearchKind ? {
+          scientificQuality: 'unreviewed', qualityBaselineEligible: false,
+          scientificResearch: { contractHash: evidence.research.contractHash,
+            snapshotHash: evidence.research.snapshot.snapshotHash, evidenceHash: evidence.research.verificationHash,
+            validatedQuotes: evidence.research.validatedQuotes.length }
+        } : {}) },
       metricObservability: capabilityMetricObservability
     };
   } catch (error) {

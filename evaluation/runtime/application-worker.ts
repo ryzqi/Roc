@@ -30,9 +30,13 @@ import { agentTaskViewSchema, applicationSessionSchema, qualityHash } from './ag
 import { benchmarkKindSchema, benchmarkManifest, benchmarkMode } from './benchmark-runtime';
 import { capabilityMcpEnvironmentSchema, initializeCapabilityMcp, runCapabilityMcpPeer } from './capability-mcp';
 import {getCapabilityOperationContext} from '../../src/main/kernel/capability-operation-context';
-import {takeProposedResearchTool, type ProposedResearchTool} from './research-tool-correlation';
+import {clearScientificToolBindings, createScientificToolBindings, retainScientificToolResult,
+  takeProposedResearchTool, type ProposedResearchTool} from './research-tool-correlation';
 import {researchKnowledgeSearchRequestSchema, researchKnowledgeSearchResultSchema} from '../../src/shared/schemas/research';
 import {knowledgeContextRequestSchema, knowledgeContextResultSchema} from '../../src/shared/schemas/research-knowledge-context';
+import {scientificQueryRequestSchema, scientificQueryResultSchema} from '../../src/shared/schemas/research-scientific-query';
+import {scientificContextRequestSchema, scientificContextResultSchema} from '../../src/shared/schemas/research-scientific-context';
+import {scientificEvidenceRequestSchema, scientificEvidenceResultSchema} from '../../src/shared/schemas/research-scientific-evidence';
 import { z } from 'zod';
 import type { ExecutionGrantBinding } from '../../src/main/services/deep-agent/execution-grant-broker';
 
@@ -127,6 +131,7 @@ const mcpRuntime = initializeCapabilityMcp({ environment: mcp, capabilities, roo
 const enabledCapabilities = { mcpServers: mcpRuntime.servers.map(server => server.id), skills: [] };
 const broker = openExecutionGrantBroker(db);
 const pendingTools: ProposedResearchTool[] = [];
+const scientificBindings = createScientificToolBindings();
 const store = new RocSqliteStore(memoryDb);
 const memoryRepository = new MemoryStoreRepository({
   store, agentFacts: new AgentMemoryStatsContract(db),
@@ -151,17 +156,22 @@ if (supportsResearch) {
   if (!projectId) throw new Error('benchmark_research_project_required');
   for (const [name, inputSchema, outputSchema] of [
     ['research.knowledge.search', researchKnowledgeSearchRequestSchema, researchKnowledgeSearchResultSchema],
-    ['research.knowledge.context', knowledgeContextRequestSchema, knowledgeContextResultSchema]
+    ['research.knowledge.context', knowledgeContextRequestSchema, knowledgeContextResultSchema],
+    ['research.knowledge.scientificQuery', scientificQueryRequestSchema, scientificQueryResultSchema],
+    ['research.knowledge.scientificContext', scientificContextRequestSchema, scientificContextResultSchema],
+    ['research.knowledge.scientificEvidence', scientificEvidenceRequestSchema, scientificEvidenceResultSchema]
   ] as const) {
     const descriptor = {name, version: '1.0.0', inputSchema, outputSchema};
     capabilities.declare('benchmark', descriptor);
     capabilities.register<unknown, unknown>('benchmark', descriptor, async request => {
       const operation = getCapabilityOperationContext();
-      const tool = takeProposedResearchTool(pendingTools, {name, request, projectId, toolCallId: operation?.toolCallId});
+      const call = {name, request, projectId, toolCallId: operation?.toolCallId};
+      const tool = takeProposedResearchTool(pendingTools, call, scientificBindings);
       const response = await exchange({type: 'research', ...phaseBinding(), name, request, toolCallId: tool.id}) as {
         type: string; toolCallId: string; result: unknown;
       };
       if (response.type !== 'research_result' || response.toolCallId !== tool.id) throw new Error('benchmark_research_protocol');
+      retainScientificToolResult(scientificBindings, call, response.result);
       return response.result;
     });
   }
@@ -289,6 +299,8 @@ try {
     requestStart: number; requestEnd: number; checkpointId: string }> = [];
   let priorThread: string | undefined;
   for (const [index, turn] of turns.entries()) {
+    pendingTools.length = 0;
+    clearScientificToolBindings(scientificBindings);
     phase = session ? { id: turn.id, index } : undefined;
     const requestStart = requestCount;
     if (session) {

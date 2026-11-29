@@ -145,6 +145,9 @@ function capabilityRunFields(manifest, trials, valid, summary, includeFamilies =
         } : {}),
         ...(Array.isArray(manifest.taskApplicationContracts) ? {
           taskApplicationContracts: manifest.taskApplicationContracts.filter(entry => selected.has(entry?.taskId))
+        } : {}),
+        ...(Array.isArray(manifest.capabilityResearch) ? {
+          capabilityResearch: manifest.capabilityResearch.filter(entry => selected.has(entry?.taskId))
         } : {}) };
       families.set(family, { ...value, ...capabilityRunFields(familyManifest, raw, scored, value, false) });
     }

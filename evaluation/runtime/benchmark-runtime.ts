@@ -33,6 +33,8 @@ export function benchmarkManifest(kind: BenchmarkKind, toolNames?: readonly stri
     'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep',
     'session_search', 'memory_search', 'remember', 'read_context_artifact',
     'research_search_knowledge', 'research_read_knowledge_context',
+    'research_search_scientific_knowledge', 'research_read_scientific_context',
+    'research_validate_scientific_evidence',
     ...(mcp === undefined ? [] : [capabilityMcpToolName]),
     ...(mode === 'task' ? ['run_shell_command'] : [])
   ] : kind === 'qasper' ? ['ls', 'read_file'] : kind === 'rag-paper-qa'

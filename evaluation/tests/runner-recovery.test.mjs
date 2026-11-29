@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileInventory, hash, readJson, ROOT, sha256, writeJson } from '../lib/common.mjs';
 import { importQasper } from '../lib/qasper.mjs';
@@ -47,8 +47,9 @@ const replayEvents = new Set(['worker_started', 'model_request', 'budget_dispatc
 
 test('actual fixture runs recover committed and orphan grades without replay or evidence mutation', async t => {
   const seed = output(cli(['run', '--suite', suite, '--profile', 'smoke', '--dataset', dataset,
-    '--fixture', '--output-root', join(root, 'runs')]));
+    '--fixture', '--output-root', relative(ROOT, join(root, 'runs'))]));
   assert.equal(seed.status, 'complete');
+  assert.equal(isAbsolute(seed.directory), true);
   const run = seed.directory, manifest = readJson(join(run, 'manifest.json'));
   assert.equal(manifest.evidence, 'fixture');
   assert.equal(manifest.qasperQualification.status, 'unverified');

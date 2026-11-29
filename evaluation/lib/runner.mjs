@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { ROOT, EVAL_ROOT, RUNS, directory, fail, hash, journal, readJson, sha256, snapshotNativeEvidence, sourceIdentity, writeJson } from './common.mjs';
 import { loadDataset } from './data.mjs';
 import { prepareApplication, executeApplication, recoverApplication } from './application.mjs';
@@ -28,7 +28,7 @@ import { gradeRag, gradeRetrieval } from '../graders/rag.mjs';
 import { capabilityReadiness, validateCapabilityDataset } from '../adapters/capability/data.mjs';
 import { capabilityEngineeringCompletion } from '../adapters/capability/fixture.mjs';
 import { capabilityContract, capabilityInput, capabilityTaskContentHash, capabilityExecutionPreflight,
-  executeCapability, openCapabilityResearch, capabilityResearchReference } from '../adapters/capability/run.mjs';
+  executeCapability, openCapabilityResearch, capabilityResearchContract, capabilityResearchReference } from '../adapters/capability/run.mjs';
 import { gradeCapability } from '../graders/capability.mjs';
 
 export const profiles = { smoke: { limit: 1, repeats: 1, split: 'development' }, fast: { limit: 5, repeats: 1, split: 'development' },
@@ -105,6 +105,17 @@ export function assertBenchmarkApplicationContracts(manifest, tasks) {
     fail('state', 'capability_frozen_application_contracts_changed');
   }
 }
+export function benchmarkResearchContracts(suite, tasks) {
+  if (!isCapability(suite)) return undefined;
+  return tasks.map(task => ({ taskId: task.id, contract: capabilityResearchContract(task) }));
+}
+export function assertBenchmarkResearchContracts(manifest, tasks) {
+  if (!isCapability(manifest.suite)) return;
+  const byId = new Map(tasks.map(task => [task.id, task]));
+  const selected = manifest.selection.map(entry => byId.get(entry.id));
+  if (selected.some(task => !task) || hash(manifest.capabilityResearch ?? null)
+    !== hash(benchmarkResearchContracts(manifest.suite, selected))) fail('state', 'capability_frozen_research_contracts_changed');
+}
 export function benchmarkTaskInput(suite, task, manifest) {
   if (!isCapability(suite)) return suite === 'qasper' ? withQasperResponseContract(qasperInput(task))
     : suite === 'scienceagentbench' ? scienceInput(task) : ragInput(task);
@@ -127,7 +138,8 @@ function scorerHash(suite) {
     'adapters/capability/run.mjs', 'graders/capability.mjs', 'datasets/registry.json', 'datasets/sources.lock.json',
     'lib/science.mjs', 'lib/local-python.mjs', 'lib/process.mjs', 'adapters/rag/evidence.mjs',
     'adapters/rag/verification.mjs', 'graders/source-evidence.mjs', 'lib/capability-mcp-verifier.mjs',
-    'runtime/capability-mcp.ts', 'runtime/benchmark-runtime.ts');
+    'runtime/capability-mcp.ts', 'runtime/benchmark-runtime.ts', 'lib/scientific-tool-verifier.mjs',
+    'adapters/scientific-research.mjs', 'runtime/production-scientific-research.ts', 'runtime/research-tool-correlation.ts');
   else if (suite === 'qasper') names.push('lib/qasper.mjs', 'lib/response-contract.mjs', 'analysis/qasper.mjs');
   else if (suite === 'scienceagentbench') names.push('lib/science.mjs');
   else if (isRag(suite)) names.push('adapters/rag/data.mjs', 'adapters/rag/evidence.mjs', 'adapters/rag/verification.mjs',
@@ -229,6 +241,7 @@ function prevalidateRecovery(resume, options) {
     if (hash(dataset.datasetQualification) !== hash(manifest.datasetQualification)) fail('state', 'resume_dataset_qualification_changed');
     assertBenchmarkTaskSelection(manifest, dataset.tasks, dataset.datasetQualification);
     assertBenchmarkApplicationContracts(manifest, dataset.tasks);
+    assertBenchmarkResearchContracts(manifest, dataset.tasks);
   }
   const artifact = usesApplication(manifest.suite) ? applicationArtifact(root, manifest) : null;
   const capability = manifest.suite === 'rag-retrieval' ? readJson(join(root, 'component-capability.json')) : null;
@@ -262,7 +275,7 @@ export async function runBenchmark(requested = {}) {
   }
   if (options.suite === 'roc-harness') return runHarness({ ...options, resumeContext: resume });
   const recovery = resume ? prevalidateRecovery(resume, options) : null;
-  const root = resume?.root ?? directory(options.outputRoot ?? RUNS, options.suite);
+  const root = resume?.root ?? directory(resolve(options.outputRoot ?? RUNS), options.suite);
   const events = journal(join(root, 'events.jsonl'), { resume: Boolean(resume) });
   const startedAtMs = resume ? runStartedAt(resume.events) : Date.now(), cancel = cancellation(startedAtMs);
   const trials = new Map(); let fatal = null, artifact = recovery?.artifact, capability = recovery?.capability,
@@ -322,6 +335,7 @@ export async function runBenchmark(requested = {}) {
           manifest.permissions.externalExecution = selected.some(task => task.environment.tools.includes('run_shell_command'))
             ? 'verified-fixed-python-entrypoint' : 'none';
           manifest.taskApplicationContracts = benchmarkApplicationContracts(options.suite, selected);
+          manifest.capabilityResearch = benchmarkResearchContracts(options.suite, selected);
         }
         if (options.suite === 'qasper') {
           manifest.qasperQualification = dataset.qasperQualification;
@@ -457,7 +471,8 @@ export async function runBenchmark(requested = {}) {
               result = await executeApplication({ artifact, input: benchmarkTaskInput(options.suite, task, manifest), directory: trialDir, config, signal, record,
                 correlation: { trialId: trial.trialId, traceId: trial.traceId }, lifecycle: transition, research,
                 protectedPaths: [join(root, 'manifest.json'), join(root, 'run-plan.json'), join(root, 'budget-state.json'),
-                  ...(dataset ? [join(dataset.root, 'tasks.json')] : []), ...(research ? [research.databasePath] : [])],
+                  ...(dataset ? [join(dataset.root, 'tasks.json')] : []),
+                  ...(research ? [research.databasePath, ...(research.protectedPaths ?? [])] : [])],
                 complete: (body, requestSignal, binding) => complete.complete(body, requestSignal, {
                   trialId: trial.trialId, requestId: binding.requestId,
                   ...(binding.purpose === undefined ? {} : { purpose: binding.purpose === 'summary' ? 'summary' : 'task' }),

@@ -194,7 +194,8 @@ export const comparisonFields = ['suite', 'evidence', 'datasetIdentity', 'select
 // contracts, while old fixed-contract and ablation records retain their v1 hash.
 export function experimentComparisonFields(manifest) {
   return [...comparisonFields, ...(isCapabilitySuite(manifest.suite)
-    ? ['taskToolManifests', 'taskApplicationContracts', 'datasetQualification', 'capabilityReadiness', 'capabilityContract'] : [])];
+    ? ['taskToolManifests', 'taskApplicationContracts', 'datasetQualification', 'capabilityReadiness', 'capabilityContract',
+      ...(Object.hasOwn(manifest, 'capabilityResearch') ? ['capabilityResearch'] : [])] : [])];
 }
 
 export function frozenModelIdentity(provider) {
