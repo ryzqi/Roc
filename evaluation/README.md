@@ -138,6 +138,25 @@ retrieval-options 的合法 BM25 示例：
 
 质量比较要求人工审核 provenance：每题至少两位独立于 producer 的审核人绑定 `hash({visible,expected})`，分歧需第三位独立仲裁；Draft 文档和合成 fixture 不构成人审。wrongSourceRate/staleHitRate 必须逐 trial 实测为 0。只有显式 `null + metricApplicability="not_applicable"` 是合法 NA；缺失测量不能补成 0 或 1。
 
+## 科学组件入口
+
+`component` 独立调用现有生产组件，不新增 Agent/E2E 套件或重建科研实现。每次运行在 `--output-root` 父目录下建立新记录，保存原生报告、全部证据及输入清单；重复执行不会覆盖已有结果。
+
+```sh
+pnpm evaluate component list
+pnpm evaluate component parser --limit 1
+pnpm evaluate component retrieval --dataset /absolute/prepared-qasper-dataset
+pnpm evaluate component sciegqa-retrieval --pdf-root /absolute/sciegqa-pdfs --correspondence-root /absolute/sciegqa-correspondence
+pnpm evaluate component wiki --dataset /absolute/prepared-qasper-dataset
+pnpm evaluate component context --run /absolute/saved-native-sciegqa-run
+```
+
+Parser 使用既有锁定 raster 输入与本地模型，`--limit` 是预声明的部分 cohort。Retrieval/Wiki 的 `--dataset` 使用 `prepare qasper` 实际返回的已验证官方数据目录，公开原件仍须满足 `public-sources.lock.json`。QASPER retrieval 测量已发表段落上的 paper-scoped BM25；SciEGQA retrieval 测量真实 PDF 的区域/block 候选观察。Wiki 是原有 source-copy、引用与失效传播合同，不代表模型生成正文质量。Context 将保存的原生运行完整复制到独立目录，再进行新生产 repository reads；原运行和上游 PDF/标注的字节与目录清单都会复核。新 reads 不代表历史 Agent 已读取证据或实际模型 prompt assembly。
+
+退出码 0 表示组件观察完成；完整原生报告明确记录的解析页、检索搜索或 context read 失败为 3；缺依赖、缺证据、原生异常、输入变化等为 incomplete/2。不会从低 Recall 或其他分数编造未经批准的阈值。所有结果保留 `scientificBaselineReady:false`、`releaseEligible:false` 与完整科学质量 `blocked`；公开组件不能替代 45 篇/200 题的独立科学 Gold、完整链路和冻结 baseline。
+
+生成正文的工程捕获与独立评分见 [generated Wiki Draft Task](tasks/scientific-generated-wiki/Task.md)。它直接调用生产三阶段 synthesis/resynthesize，并独立读取保存的 SQLite、原 PDF/IR 和历史版本，只评分 `scientificExplanation.statements[].text`。Host 自动附入的完整事实正文不计作模型覆盖；`semanticSupport` 和 `source_validated` 不充当科学真值。完整人工判断、独立 Gold、真实模型与 broker 证据未齐备时，语义质量指标保留 `null`。
+
 ## Science 环境
 
 此入口导入已准备的 [ScienceAgentBench](https://github.com/OSU-NLP-Group/ScienceAgentBench) 元数据、原始 ZIP 和本地 recipe，不自动适配所有上游环境。记录 revision、SHA-256 与逐题许可；ZIP 密码为 `scienceagentbench`，不分发解压数据。

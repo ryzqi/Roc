@@ -40,6 +40,11 @@ const help = `Roc evaluation (four tracks; deterministic PR CI, manual model run
   pnpm evaluate inspect RUN
   pnpm evaluate failures RUN [--output-root PATH]
   pnpm evaluate history --spec FILE [--output-root PATH]
+  pnpm evaluate component list
+  pnpm evaluate component parser [--limit N] [--output-root PATH]
+  pnpm evaluate component retrieval|wiki --dataset PATH [--output-root PATH]
+  pnpm evaluate component sciegqa-retrieval --pdf-root PATH --correspondence-root PATH [--output-root PATH]
+  pnpm evaluate component context --run PATH [--output-root PATH]
   pnpm evaluate compare BASELINE_RUN CANDIDATE_RUN [--protocol EXPERIMENT_DIRECTORY]
   pnpm evaluate incident RUN --analysis analysis.json [--task TASK_ID --repeat 0]
   pnpm evaluate experiment create SEED_RUN --spec experiment.json
@@ -73,6 +78,7 @@ try {
     archive: { type: 'string' }, metadata: { type: 'string' }, recipe: { type: 'string' }, bundle: { type: 'string' }, help: { type: 'boolean' },
     experiment: { type: 'string' }, spec: { type: 'string' }, analysis: { type: 'string' }, review: { type: 'string' }, task: { type: 'string' }, repeat: { type: 'string' },
     'output-root': { type: 'string' }, 'sources-root': { type: 'string' },
+    limit: { type: 'string' }, run: { type: 'string' }, 'pdf-root': { type: 'string' }, 'correspondence-root': { type: 'string' },
     corpus: { type: 'string' }, 'dataset-sha256': { type: 'string' },
     concurrency: { type: 'string' }, resume: { type: 'string' }, 'budget-options': { type: 'string' },
     'retrieval-options': { type: 'string' }, 'experiment-arm': { type: 'string' }, protocol: { type: 'string' },
@@ -106,6 +112,30 @@ try {
     const report = await writeEvaluationHistory(values.spec,
       { outputRoot: values.outputRoot, summaryFile: process.env.GITHUB_STEP_SUMMARY });
     console.log(JSON.stringify(report, null, 2)); process.exitCode = report.exitCode;
+  }
+  else if (action === 'component' && args.length === 1) {
+    const { executeScientificComponent, scientificComponentCatalog } = await import('./scientific-components.mjs');
+    if (args[0] === 'list') {
+      if (providedOptions.length) throw new Error('scientific_component_list_options_invalid');
+      console.log(JSON.stringify(scientificComponentCatalog, null, 2));
+    } else {
+      const definition = scientificComponentCatalog.find(component => component.id === args[0]);
+      if (!definition) throw new Error('scientific_component_unknown');
+      const keys = { dataset: 'dataset', run: 'run', pdfRoot: 'pdf-root', correspondenceRoot: 'correspondence-root',
+        outputRoot: 'output-root', limit: 'limit' };
+      const allowed = [...definition.requiredInputs, ...definition.optionalInputs];
+      if (providedOptions.some(key => !allowed.some(input => keys[input] === key))) throw new Error('scientific_component_options_invalid');
+      const options = Object.fromEntries(allowed.filter(key => values[keys[key]] !== undefined)
+        .map(key => [key, values[keys[key]]]));
+      if (options.limit !== undefined) {
+        if (!/^[1-9]\d*$/u.test(options.limit) || !Number.isSafeInteger(Number(options.limit))) {
+          throw new Error('scientific_component_limit_invalid');
+        }
+        options.limit = Number(options.limit);
+      }
+      const report = await executeScientificComponent(args[0], options);
+      console.log(JSON.stringify(report, null, 2)); process.exitCode = report.exitCode;
+    }
   }
   else if (action === 'doctor' && !args.length) {
     const model = await openRocModel(values);
