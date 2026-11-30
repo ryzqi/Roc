@@ -487,7 +487,7 @@ async function prepareSummaryInput(
 
   while (workingMessages.length > 0) {
     removeMessageGroup(workingMessages, 0);
-    summaryInput = createSummaryInput(input, references, workingMessages, allMessages);
+    summaryInput = createSummaryInput(input, artifactLocators, workingMessages, allMessages);
     const measurement = await countSummaryInput(input, summaryInput);
     if (measurement.tokens <= input.capacityProfile.summaryInputTokens) {
       return { artifactLocators, summaryInput: addSummaryEstimate(summaryInput, measurement) };
