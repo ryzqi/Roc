@@ -1,12 +1,13 @@
+import { isRecord } from '../../../shared/records';
+import { contextSummaryKeys, contextSummarySchema, contextSummaryTag } from '../../../shared/schemas/context-summary';
+
+export { isRecord };
+
 export type MessageContentSummary = {
   hasReasoning: boolean;
   hasVisibleText: boolean;
   visibleText: string;
 };
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 /**
  * A field read from an untyped LLM/IPC record. Callers must narrow it before use, which is why
@@ -54,21 +55,6 @@ const NON_ASSISTANT_CONTENT_BLOCK_TYPES = new Set([
   'mcp_result',
   'mcp_tool_call',
   'mcp_tool_result'
-]);
-
-const CONTEXT_SUMMARY_KEYS = [
-  'goal',
-  'facts',
-  'decisions',
-  'filesTouched',
-  'toolEvidence',
-  'verification',
-  'openQuestions',
-  'nextActions'
-] as const;
-
-const SUMMARIZATION_TAGS = new Set([
-  'roc-context-summary'
 ]);
 
 export type StreamedAssistantTextClassification = 'assistant' | 'non_assistant' | 'pending';
@@ -283,7 +269,7 @@ function hasSummarizationTags(value: unknown): boolean {
     return false;
   }
   const tags = readRecordValue(value, 'tags');
-  return Array.isArray(tags) && tags.some((tag) => typeof tag === 'string' && SUMMARIZATION_TAGS.has(tag));
+  return Array.isArray(tags) && tags.some((tag) => typeof tag === 'string' && tag === contextSummaryTag);
 }
 
 function classifyContextSummaryStreamText(text: string): StreamedAssistantTextClassification | null {
@@ -354,7 +340,7 @@ function classifyIncompleteContextSummaryJson(text: string): StreamedAssistantTe
   if (firstKey.closed) {
     return isContextSummaryKey(firstKey.value) ? 'pending' : null;
   }
-  return CONTEXT_SUMMARY_KEYS.some((key) => key.startsWith(firstKey.value)) ? 'pending' : null;
+  return contextSummaryKeys.some((key) => key.startsWith(firstKey.value)) ? 'pending' : null;
 }
 
 function readFirstJsonObjectKey(text: string): { value: string; closed: boolean } | null {
@@ -395,23 +381,11 @@ function isJsonWhitespace(value: string | undefined): boolean {
 }
 
 function isContextSummaryKey(value: string): boolean {
-  return (CONTEXT_SUMMARY_KEYS as readonly string[]).includes(value);
+  return (contextSummaryKeys as readonly string[]).includes(value);
 }
 
 function isContextSummaryRecord(value: unknown): boolean {
-  if (!isRecord(value)) {
-    return false;
-  }
-  if (typeof value.goal !== 'string') {
-    return false;
-  }
-  return CONTEXT_SUMMARY_KEYS.every((key) => {
-    if (key === 'goal') {
-      return true;
-    }
-    const items = value[key];
-    return Array.isArray(items) && items.every((item) => typeof item === 'string');
-  });
+  return contextSummarySchema.safeParse(value).success;
 }
 
 function isHostedSearchResultText(text: string): boolean {

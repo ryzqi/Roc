@@ -78,9 +78,17 @@ export function selectPaperSemanticSample(blocks: readonly PaperBlock[], input?:
 }
 
 /** Reject rewritten trees, source IDs and any unsampled or high-confidence rule change. */
-export function assertPaperSemanticEnrichment(input: PaperSemanticEnrichment, blocks: readonly PaperBlock[], base?: PaperStructure, scholarly?: ScholarlyEnrichment): void {
+export function assertPaperSemanticEnrichment(input: PaperSemanticEnrichment, blocks: readonly PaperBlock[], base?: PaperStructure, scholarly?: ScholarlyEnrichment): PaperSemanticEnrichment {
   const value = paperSemanticEnrichmentSchema.parse(input);
   const selection = selectPaperSemanticSample(blocks, base, scholarly, value.policyVersion !== paperSemanticPolicy.version);
+  return assertPaperSemanticEnrichmentAgainstSelection(value, blocks, selection);
+}
+
+function assertPaperSemanticEnrichmentAgainstSelection(
+  value: PaperSemanticEnrichment,
+  blocks: readonly PaperBlock[],
+  selection: ReturnType<typeof selectPaperSemanticSample>
+): PaperSemanticEnrichment {
   assertPaperStructure(value.structure, blocks);
   if (value.sourceDigest !== paperSemanticSourceDigest(blocks) ||
       hash(value.structure.sections) !== hash(selection.structure.sections) ||
@@ -107,6 +115,7 @@ export function assertPaperSemanticEnrichment(input: PaperSemanticEnrichment, bl
       }
     }
   }
+  return value;
 }
 
 export async function enrichPaperSemantics(blocks: readonly PaperBlock[], base: PaperStructure | undefined,
@@ -143,7 +152,7 @@ export async function enrichPaperSemantics(blocks: readonly PaperBlock[], base: 
         const result = checked.data;
         // Parse the complete proposal before applying any role.
         const parsed = paperSemanticModelOutputSchema.safeParse(result.output);
-        if (!parsed.success || !result.providerId || !result.modelId ||
+        if (!parsed.success ||
             parsed.data.blocks.length !== selection.sample.length ||
             new Set(parsed.data.blocks.map(b => b.blockId)).size !== selection.sample.length ||
             parsed.data.blocks.some(b => !o.selectedBlockIds.includes(b.blockId) ||
@@ -178,6 +187,5 @@ export async function enrichPaperSemantics(blocks: readonly PaperBlock[], base: 
     }
   }
   o.durationMs = performance.now() - started;
-  assertPaperSemanticEnrichment(value, blocks, selection.structure, scholarly);
-  return paperSemanticEnrichmentSchema.parse(value);
+  return assertPaperSemanticEnrichmentAgainstSelection(value, blocks, selection);
 }

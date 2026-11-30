@@ -3,6 +3,8 @@ import type { ClientTool } from '@langchain/core/tools';
 import {isGraphInterrupt} from '@langchain/langgraph';
 import { createMiddleware } from 'langchain';
 
+import { isRecord } from '../../../shared/records';
+
 import type {
   RunCapabilityManifestToolV1,
   RunCapabilityManifestV1,
@@ -228,8 +230,4 @@ function readToolMessageName(message: ToolMessage): string {
     throw new Error('agent_tool_effect_result_name_missing');
   }
   return name;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

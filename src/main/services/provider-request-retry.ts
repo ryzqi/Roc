@@ -1,4 +1,5 @@
 import pRetry from 'p-retry';
+import { isRecord } from '../../shared/records';
 import { RocDomainError } from './errors';
 import type { MetricsService } from './metrics-service';
 
@@ -238,8 +239,4 @@ function isAbortError(error: unknown): boolean {
     return false;
   }
   return error.name === 'AbortError' || error.code === 'ABORT_ERR';
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

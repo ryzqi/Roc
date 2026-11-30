@@ -44,4 +44,5 @@ jobs:
           run_install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: node --test tests/unit/record-utils.test.mjs tests/unit/context-summary.test.mjs tests/unit/research-paper-ir-v2.test.mjs tests/unit/research-paper-semantics.test.mjs
       - run: node --test tests/unit/database-schema.test.mjs tests/unit/database-migrations.test.mjs tests/unit/research-schema-migration.test.mjs tests/unit/research-paper-card-versions.test.mjs tests/unit/research-scientific-generations.test.mjs

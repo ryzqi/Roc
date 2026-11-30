@@ -1,29 +1,17 @@
 import { AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { z } from 'zod';
 
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { createContextDigestMessage } from '../../forge-guardrails/context-digest';
 import { readStructuredModelResponse, type RunUsageObserver } from '../run-usage-observer';
+import { contextSummarySchema, contextSummaryTag, type ContextSummary } from '../../../../shared/schemas/context-summary';
 
-export const contextSummarySchema = z.object({
-  goal: z.string(),
-  facts: z.array(z.string()),
-  decisions: z.array(z.string()),
-  filesTouched: z.array(z.string()),
-  toolEvidence: z.array(z.string()),
-  verification: z.array(z.string()),
-  openQuestions: z.array(z.string()),
-  nextActions: z.array(z.string())
-});
-
-export type ContextSummary = z.infer<typeof contextSummarySchema>;
+export { contextSummarySchema, type ContextSummary };
 
 export type ContextSummaryInput = {
   artifactReferences: readonly string[];
   goal: string;
   messages: readonly BaseMessage[];
-  recentMessages: readonly BaseMessage[];
   userConstraints: readonly string[];
   workspacePath: string | null;
   estimatedInputTokens?: number | null;
@@ -44,7 +32,7 @@ const contextSummaryInvokeConfig = {
   metadata: {
     lcSource: 'summarization'
   },
-  tags: ['nostream', 'roc-context-summary']
+  tags: ['nostream', contextSummaryTag]
 };
 
 export async function summarizeWithCurrentModel(input: SummarizeWithCurrentModelInput): Promise<ContextSummary> {
@@ -148,9 +136,7 @@ export function buildContextSummaryPrompt(input: ContextSummaryInput): string {
     'Persisted artifact references:',
     ...formatList(input.artifactReferences),
     'Old messages:',
-    serializeMessages(input.messages),
-    'Recent messages to preserve continuity:',
-    serializeMessages(input.recentMessages)
+    serializeMessages(input.messages)
   ].join('\n');
 }
 
@@ -162,15 +148,11 @@ export function buildContextSummaryModelMessages(input: ContextSummaryInput): Ba
 }
 
 export function parseContextSummary(text: string): ContextSummary {
-  const candidates = [text, unwrapJsonFence(text)];
-  for (const candidate of candidates) {
-    try {
-      return contextSummarySchema.parse(JSON.parse(candidate));
-    } catch {
-      continue;
-    }
+  try {
+    return contextSummarySchema.parse(JSON.parse(unwrapJsonFence(text)));
+  } catch {
+    throw new Error('context_summary_invalid');
   }
-  throw new Error('context_summary_invalid');
 }
 
 function unwrapJsonFence(text: string): string {

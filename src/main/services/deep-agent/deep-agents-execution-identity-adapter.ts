@@ -1,3 +1,5 @@
+import { isRecord } from '../../../shared/records';
+
 export type DeepAgentsExecutionIdentity = {
   executionPath: string;
   checkpointId: string;
@@ -47,8 +49,4 @@ function readAgentNamespace(checkpointNamespace: string): string | null {
     return null;
   }
   return separatorIndex === -1 ? '' : checkpointNamespace.slice(0, separatorIndex);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
