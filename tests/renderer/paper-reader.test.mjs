@@ -605,6 +605,23 @@ test('actual PDF comparison opens sealed bytes lazily with one native worker and
   });
   assert.ok(bitmap.ink > 100, 'actual PDF worker paints source text, not an empty canvas');
   assert.ok(bitmap.width * bitmap.height <= 4_000_000);
+  const pdfText = page.getByTestId('reader-pdf-text').locator('span').filter({hasText: /Synthetic group A mean is 2/u}).first();
+  const selected = await pdfText.evaluate(span => {
+    const range = document.createRange();
+    range.selectNodeContents(span);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try {
+      const style = getComputedStyle(span, '::selection');
+      return {text: selection.toString(), color: style.color, background: style.backgroundColor};
+    } finally {
+      selection.removeAllRanges();
+    }
+  });
+  assert.match(selected.text, /Synthetic group A mean is 2/u);
+  assert.equal(selected.color, 'rgba(0, 0, 0, 0)', 'selection keeps the PDF text layer invisible over the canvas');
+  assert.notEqual(selected.background, 'rgba(0, 0, 0, 0)', 'selection still highlights the selected text');
   const normalWidth=await page.getByTestId('reader-pdf-canvas').evaluate(canvas=>canvas.getBoundingClientRect().width);
   await page.getByRole('button',{name:'放大 PDF',exact:true}).click();
   await page.getByRole('button',{name:'放大 PDF',exact:true}).click();await waitForOriginal();
