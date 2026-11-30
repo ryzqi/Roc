@@ -5,6 +5,7 @@ import type {
   McpServerSnapshot
 } from '../../../shared/types';
 import { isPlanModeModelVisibleToolName } from '../../services/deep-agent/model-tool-exposure';
+import { ROC_COMMAND_TOOL_CONTRACTS } from '../../services/deep-agent/command-tool-contract';
 
 // The manifest compiler passes research tool names from their canonical descriptors.
 // Keep this module independent of the research tool factory to avoid import cycles.
@@ -64,9 +65,9 @@ export function selectToolCards(context: ToolSelectionContext): AgentCapabilityC
 function createRunShellCommandCard(): AgentCapabilityCard {
   return {
     id: 'builtin:run_shell_command',
-    name: 'run_shell_command',
+    name: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.name,
     capabilityType: 'terminal_tool',
-    description: '在隔离工作区内执行 zsh；写入权限仅限当前工作区，网络默认禁止，时限和输出受限。文件读写优先使用 Roc 文件工具。',
+    description: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.cardDescription,
     requiredInput: 'zsh command',
     scope: 'workspace',
     dependencies: ['ExecutionGrantBroker', 'MacOsIsolatedEnvironment'],
@@ -83,9 +84,9 @@ function createRunShellCommandCard(): AgentCapabilityCard {
 function createIsolatedReadCommandCard(): AgentCapabilityCard {
   return {
     id: 'builtin:run_isolated_read_command',
-    name: 'run_isolated_read_command',
+    name: ROC_COMMAND_TOOL_CONTRACTS.isolated_read.name,
     capabilityType: 'terminal_tool',
-    description: '在工作区只读、网络禁止的隔离环境中执行 zsh；临时输出和时限受限。',
+    description: ROC_COMMAND_TOOL_CONTRACTS.isolated_read.cardDescription,
     requiredInput: 'zsh command',
     scope: 'workspace',
     dependencies: ['ExecutionGrantBroker', 'MacOsIsolatedEnvironment'],
@@ -102,9 +103,9 @@ function createIsolatedReadCommandCard(): AgentCapabilityCard {
 function createTrustedHostCommandCard(): AgentCapabilityCard {
   return {
     id: 'builtin:run_trusted_host_command',
-    name: 'run_trusted_host_command',
+    name: ROC_COMMAND_TOOL_CONTRACTS.trusted_host.name,
     capabilityType: 'terminal_tool',
-    description: '请求一次本机 shell 执行。运行前会显示完整命令和工作目录，并等待明确确认。',
+    description: ROC_COMMAND_TOOL_CONTRACTS.trusted_host.cardDescription,
     requiredInput: 'zsh command',
     scope: 'external',
     dependencies: ['ExecutionGrantBroker', 'native confirmation dialog'],

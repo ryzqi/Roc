@@ -17,6 +17,8 @@ export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
   'research_request_paper_deep_knowledge',
   'research_prepare_writing_context',
   'run_shell_command',
+  'run_isolated_read_command',
+  'run_trusted_host_command',
   'execute',
   'propose_background_task',
   'schedule_background_task',

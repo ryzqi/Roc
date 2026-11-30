@@ -5,7 +5,8 @@ import type { Database as DatabaseConnection } from 'better-sqlite3';
 import type { RunCapabilityManifestV1 } from '../../../shared/types';
 import { taskSourceFromRunSnapshot } from '../../../shared/agent-task-source';
 import { parseRunExecutionSnapshot } from '../../plugins/agent/run-execution-snapshot';
-import { evaluateShellPolicy } from './shell-policy';
+import { evaluateShellPolicy } from './shell-policy-core';
+import { ROC_COMMAND_TOOL_CONTRACTS } from './command-tool-contract';
 import type { ResearchStageRun, ResearchStageRunStartRequest } from '../../../shared/types';
 import {researchTaskExecutionSchema, researchTaskSchema} from '../../../shared/schemas/research-tasks';
 import { researchDispatchRequestHash } from '../research-dispatch-context';
@@ -76,9 +77,9 @@ export type ConsumedExecutionGrant = Readonly<{
 }>;
 
 const grantProfiles = {
-  isolated_read: { toolName: 'run_isolated_read_command', effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
-  isolated_write: { toolName: 'run_shell_command', effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
-  trusted_host: { toolName: 'run_trusted_host_command', effectClass: 'host_execution', network: 'inherit', maxOutputBytes: 64 * 1024 }
+  isolated_read: { toolName: ROC_COMMAND_TOOL_CONTRACTS.isolated_read.name, effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
+  isolated_write: { toolName: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.name, effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
+  trusted_host: { toolName: ROC_COMMAND_TOOL_CONTRACTS.trusted_host.name, effectClass: 'host_execution', network: 'inherit', maxOutputBytes: 64 * 1024 }
 } as const;
 const maxDurationMs = 120_000;
 const approvalLifetimeMs = 30_000;
@@ -596,6 +597,7 @@ type GrantRow = {
 
 function validateCommand(binding: ExecutionGrantBinding): void {
   const verdict = evaluateShellPolicy({
+    profile: binding.profile,
     command: binding.command,
     cwd: binding.cwd,
     defaultCwd: binding.workspacePath,
