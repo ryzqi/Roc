@@ -20,11 +20,30 @@ MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说�
 
 Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和全文处理就绪由[入库合同](research-literature-acquisition.md)分别定义。
 
+## 命令与文件操作
+
+| 操作 | 入口 |
+| --- | --- |
+| 普通读写、列目录和搜索 | 使用专用文件工具，如 `read_file`、`write_file`、`edit_file`、`ls`、`glob`、`grep` |
+| Git 状态、差异、复杂诊断 | `run_isolated_read_command`，工作区只读，禁止网络 |
+| 测试、构建和需要在工作区写入的脚本 | `run_shell_command`，写入限于隔离范围，禁止网络 |
+| 隔离执行无法完成的本机操作 | `run_trusted_host_command`，显示命令和工作目录，经一次性人工批准后执行 |
+
+Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
+
 ## 运行中输入与恢复
 
 - [输出完整性中间件](../src/main/services/forge-guardrails/middleware/model-output-integrity.ts)识别到模型输出截断时，拦截整批工具提案并返回关联错误。每个执行图在当前运行中最多纠正一次，次数随 checkpoint 保存。最终答案的格式校验见[响应合同](agent-response-contract.md)。
 - 「纠正当前任务」在下一次安全模型边界送达，「完成后追加」在当前图结束后沿用同一 thread/run。输入以 `submissionId` 幂等入队，正文或类型变化会拒绝。送入上下文表示已到达模型调用边界。
 - 重启中断后，可在运行诊断中核对内置 `write_file` 的未知效果。[核对服务](../src/main/services/deep-agent/effect-reconciliation-service.ts)凭目标身份及内容哈希确认已发布，或在暂存文件仍在且原目标未变时确认可重试。身份漂移、缺少证明或其他未知效果会阻止恢复。核对成功后继续原 checkpoint。
+
+## 关闭与事件交付
+
+[事件队列](../src/main/plugins/agent/chat-run-event-queue.ts)受事件数和字节预算约束。流关闭或出错时，已入队的事件先交付，再返回结束或传播错误。会话事件的持久化和界面投影见[任务观测](research-task-observability.md)。
+
+[Agent 关闭](../src/main/plugins/agent/active-run-lifecycle.ts)停止接收新运行，清理尚未开始的定时任务和内存中的审批等待，向活跃运行发送取消信号并等待已跟踪运行退出。恢复仍以原运行身份和持久 checkpoint 为依据。
+
+MCP 客户端按运行归属。释放时先通知在途初始化取消，等待其完成清理，再关闭已登记客户端。释放中的 session 保留到清理结束，因此适配器关闭会等待已在进行的释放，迟到的连接也会关闭。实现与回归见[MCP 适配器](../src/main/plugins/mcp/mcp-client-adapter.ts)和[会话生命周期测试](../tests/unit/mcp-session-lifetime.test.mjs)。
 
 ## 文件与长工具输出
 

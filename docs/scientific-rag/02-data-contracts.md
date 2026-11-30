@@ -1,12 +1,12 @@
 # Scientific RAG 当前数据合同
 
-下表描述已接入生产的合同；字段、上限与 strict 校验以链接源码为准。版本表见[当前实现](00-current-state.md)，数据库兼容及迁移见[数据库存储](../database-storage.md)。完整人工 gold 与公开组件资格见[评测](evaluation.md)。
+下表描述已接入生产的合同；字段、上限与 strict 校验以链接源码为准。版本来源见[当前实现](00-current-state.md#版本与失效)，数据库兼容及迁移见[数据库存储](../database-storage.md)。完整人工 gold 与公开组件资格见[评测](evaluation.md)。
 
 ## 来源与科研对象
 
 | 合同 | 权威源码 | 保证 |
 | --- | --- | --- |
-| Parsed Document | [research-production.ts](../../src/shared/schemas/research-production.ts) | Parse Contract 5；sourceHash/parserFingerprint、原始 blocks、locations、assets、工件及结构派生信息。 |
+| Parsed Document | [research-production.ts](../../src/shared/schemas/research-production.ts) | 固定解析合同、解析器与派生代次，携带 sourceHash/parserFingerprint、原始 blocks、locations、assets 及结构派生信息。 |
 | Coordinate Snapshot | [research-document-coordinates.ts](../../src/shared/schemas/research-document-coordinates.ts) | source/parse 与工件绑定；PDF CropBox/rotation/viewport 到 TOPLEFT raster 的投影依据。 |
 | Source Locator | [research-source-locator.ts](../../src/shared/schemas/research-source-locator.ts) | 固定 document/parse/knowledgeDocument/block 与来源 hash，原始 locator、UTF-16 span、page/bbox/origin；没有几何时不能从字符串猜坐标。 |
 | Paper IR v2 / Artifact | [research-paper-ir-v2.ts](../../src/shared/schemas/research-paper-ir-v2.ts) | schema 2、`roc-paper-ir/2.2`；完整 source identity、metadata、章节/块、table/cell、figure、equation、algorithm、citation/reference、结构关系与质量。工件另外固定路径/hash/size/indexedBlocksHash。 |
@@ -17,13 +17,14 @@
 
 `ScientificSourceRef` 仅引用原始 IR 对象：段落和 caption 指向 `block`，表格行组指向 `table`，单元格指向 `table_cell`；完整选择范围仍由现有候选 selection/原始来源保存。元数据与外部 citation snapshot 没有 PDF locator，不能伪装为原文引用，投影返回 `null`。`createScientificSourceRefs` 先验证 receipt 与 IR 工件一致，再检查每个引用的身份、对象、定位和 UTF-16 区间；现有科研检索重建验证已使用该边界。
 
-引用中的 `generationId` 是现有科研索引代次，不是抽取代次、Wiki revision 或人工审批。消费者仍须保留各层已有配置、input/result hash、发布状态与历史依赖，并通过 owner 选定的当前 receipt、实际文件字节与项目授权检查后再消费引用。投影能验证历史 receipt 内部一致性，不能单凭历史对象证明当前有效或科学正确。P0 没有修改数据库、已保存的 Search wire 合同、Evidence、Wiki revisions 或人工内容。
+引用中的 `generationId` 是现有科研索引代次，不是抽取代次、Wiki revision 或人工审批。消费者仍须保留各层已有配置、input/result hash、发布状态与历史依赖，并通过 owner 选定的当前 receipt、实际文件字节与项目授权检查后再消费引用。投影能验证历史 receipt 内部一致性，不能单凭历史对象证明当前有效或科学正确。
 
 ## 索引、上下文与知识
 
 | 合同 | 权威源码 | 保证 |
 | --- | --- | --- |
 | 科研索引代次 | [research-scientific-generations.ts](../../src/shared/schemas/research-scientific-generations.ts)、[scientific-index-repository.ts](../../src/main/plugins/research/scientific-index-repository.ts) | source/parse/IR/chunk/policy 与 embedding 配置身份绑定；building/active/retired/failed/cancelled；候选与当前 active 分开。 |
+| 科研分块 / Serializer | [scientific-chunks.ts](../../src/main/plugins/research/scientific-chunks.ts)、[scientific-text-serializer.ts](../../src/main/plugins/research/scientific-text-serializer.ts) | 章节续接及多块跨度；对象、行组及子跨度各自可还原为原始来源。块版本、策略及选择范围参与索引和缓存身份。 |
 | 查询计划 / Search | [research-scientific-query-plan.ts](../../src/shared/schemas/research-scientific-query-plan.ts)、[research-scientific-search.ts](../../src/shared/schemas/research-scientific-search.ts) | 项目/论文范围、意图、条件、六通道、候选来源与 ranking snapshot；异步后重新核对实际来源。 |
 | Scientific Context | [research-scientific-context.ts](../../src/shared/schemas/research-scientific-context.ts) | snapshotId、候选、所选对象范围/原文/图片身份、budget、实际 usage 与 omissions。默认 12 对象、24 段落、8000 tokens、2 图片、每篇 4 条证据；表格行/cell 与算法步骤按命中合并，超预算不能静默截断选中值、公式或步骤。 |
 | 句子证据验证 | [research-scientific-evidence.ts](../../src/shared/schemas/research-scientific-evidence.ts) | 同预算重建上下文并核对身份；quote 精确原文、table_value 原 cell、equation 完整 LaTeX 为窄验证。自由 claim/比较不能自动获得科学支持，inference 保留标记。 |

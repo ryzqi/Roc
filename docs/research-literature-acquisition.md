@@ -68,6 +68,14 @@
 
 批次合同见 [IPC schema](../src/shared/schemas/research-document-import-batch.ts)、[主进程实现](../src/main/plugins/research/document-import-batches.ts)及[恢复测试](../tests/unit/research-document-import-batch.test.mjs)。
 
+## 解析档位与共享任务
+
+「文献与解析」默认选择轻量结构解析（`compact`）。选择完整解析（`complete`）后，PDF 使用 OvisOCR3 8-bit，需先准备完整模型和运行环境。HTML 固定使用轻量档位。模型安装与系统要求见[解析模型](../resources/research-models/README.md)。
+
+本地文件批次在登记时保存档位，自动获取全文任务在首次领取时保存档位。后续重启和重试沿用各自已保存的选项，单文档手动解析读取当前设置或请求中的明确档位。自动获取可复用同一原件已有的就绪解析，需要新解析时使用已保存档位。
+
+同一文档若已有解析在途，后续请求先等待。同档位可复用其结果，不同档位须等前一个解析结束后再启动。取消后加入的批次等待者只中断自身等待，解析所有者仍管理在途工作。复用前后都会核对等待方的任务状态与代次。实现见[文档服务](../src/main/plugins/research/document-service.ts)和[批次回归](../tests/unit/research-document-import-batch.test.mjs)。
+
 ## 查看处理和恢复
 
 文献库的「文献处理」和阅读器的「处理阶段」分别展示论文信息、PDF、解析、索引、知识页。重试、取消和手动补充 PDF 均通过相应任务入口。补充 PDF 先登记本地文档，再用同一文献、同一项目下的 `documentId` 和当前任务版本重试。界面显示实际来源、版本、许可、错误与下次重试时间；列表汇总只统计当前页。文献列表、键盘操作与 Inspector 见[工作台](research-workbench.md#文献库)。

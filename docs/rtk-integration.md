@@ -1,11 +1,11 @@
 # RTK 集成
 
-## 概述
+## 生产入口
 
 Roc 随包提供 RTK v1.2.1 OSS arm64 binary，供状态查询和命令压缩使用。当前生产命令链与 RTK middleware 的覆盖范围不同：
 
 - 模型的 `run_shell_command`、`run_isolated_read_command`、`run_trusted_host_command` 先经过 shell 策略和执行授权，再分别进入隔离环境或经人工批准的主机执行。三者都按授权绑定的原命令执行，回执为 `usedRtk:false`，不自动改写或转交 RTK。
-- `RTKMiddleware` 只拦截 `execute`、`bash`、`shell`、`terminal`，调用 `CommandRewriter` 执行 `rtk rewrite <command>`。Roc 不向模型暴露框架原生 `execute` 工具；随包 binary 可用不代表生产命令输出已经压缩。
+- `RTKMiddleware` 只拦截 `execute`、`bash`、`shell`、`terminal`，调用 `CommandRewriter` 执行 `rtk rewrite <command>`。Roc 不向模型暴露框架原生 `execute` 工具；生产命令范围见 [Agent 命令与文件操作](agent-harness.md#命令与文件操作)。
 - 主机 agent 执行环境可配置 RTK 的 PATH、tracking DB 和 tee 目录；用户终端保留原始输出，标记 `user_terminal_raw_output`。
 
 ## 资源位置

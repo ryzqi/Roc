@@ -4,7 +4,7 @@
 
 ## 原生文字、OCR 与阅读顺序
 
-[document-parser.ts](../../src/main/plugins/research/document-parser.ts) 根据输入选择 Native、OCR 或 Mixed 路径。OCR 需要完整且与配置匹配的模型；普通原生文本路径不加载 OCR 模型。原始 PDF、原生文字项、OCR 区域、发布块及替代识别分别保留。
+[解析器](../../src/main/plugins/research/document-parser.ts)在轻量档位按输入走 Native、OCR 或 Mixed 路径。原生文本路径按需跳过 OCR，涉及 OCR 的页需要就绪的轻量模型。完整档位调用 OvisOCR3 Worker，使用独立的[原样输出与定位合同](../research-ovis-source-contract.md)。原件、原生文字项、OCR 区域、发布块和替代识别保留实际来源。档位的固定时机见[文献入库](../research-literature-acquisition.md#解析档位与共享任务)。
 
 - [pdf-native-text.ts](../../src/main/plugins/research/pdf-native-text.ts) 保存 PDF.js TextItem、字体、transform 与原始几何，再投影到实际 raster viewport。裁剪后的可见区域不能代替原始边界；TextItem 矩形也不是字符或子串的精确坐标。
 - [pdf-layout-merge.ts](../../src/main/plugins/research/pdf-layout-merge.ts) 按区域覆盖与对象类型选择来源，保留识别分歧和未覆盖的原生文字。相似度、规则分数及模型原始分数不作为校准概率。
@@ -33,6 +33,10 @@ TEI 坐标保持自己的 PDF point/top-left frame。只有与原文唯一完整
 | 页级质量 | 根据选定页的真实观测报告 coverage、重复、读序和结构警告；缺观测为 null。面积覆盖与 `good` 都不表示文字或科学结论正确。 | [pdf-quality-assessor.ts](../../src/main/plugins/research/pdf-quality-assessor.ts) |
 
 [document-files.ts](../../src/main/plugins/research/document-files.ts) 在收集发布工件时重建并核验来源、对象、结构、质量与资产，不能仅凭两份被同步修改的输出互相证明。图片使用原资产身份；没有坐标或原文时不生成虚构定位。
+
+## 派生内容筛选
+
+[论文内容策略](../../src/main/plugins/research/paper-content-policy.ts)为下游计算可用原文范围。已识别的参考文献章节、致谢等尾部章节、页眉页脚、装饰块及 GROBID 唯一匹配的参考文献跨度从派生输入排除。原 PDF、解析块、参考文献和正文引用锚点仍可用于查看和溯源。分块、嵌入和 Wiki 的消费边界见[知识处理](../research-rag-wiki.md#论文内容与科研分块)。
 
 ## 不可变 IR 与资源释放
 
