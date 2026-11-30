@@ -61,7 +61,8 @@ export class AgentActiveRunLifecycle {
     abortController.abort();
     const pendingRun = this.pendingRuns.get(runId);
     if (pendingRun !== undefined) {
-      await pendingRun;
+      // Cancellation still owns terminal persistence when execution rejects.
+      await Promise.allSettled([pendingRun]);
     }
     return {
       abortController,
