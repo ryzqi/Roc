@@ -3,7 +3,7 @@ import {knowledgeChunkVersion} from './knowledge-chunks';
 import {paperIrVersion} from './paper-ir';
 import {paperIrV2Version, type PaperIRV2} from '../../../shared/schemas/research-paper-ir-v2';
 import {buildPaperIR} from './paper-ir-builder';
-import {PaperIRRepository, assertPaperIRArtifact} from './paper-ir-repository';
+import {PaperIRRepository} from './paper-ir-repository';
 import {enrichPaperSemantics, type PaperSemanticGenerator} from './paper-semantic-service';
 import {paperSemanticModelVersion} from '../../../shared/schemas/research-paper-semantics';
 import {enrichScholarlyFields, type ScholarlyParserAdapter} from './scholarly-parser-adapter';
@@ -433,7 +433,7 @@ export class ResearchIndexService {
           title: job.path, content: payload.content, chunks: payload.chunks, embeddingPolicy: 'none'},
         metadata, embedding, signal, trace}), {inputCount: payload.chunks.length, unit: 'vectors'});
       scientific = staged.generation;
-      const currentIR = payload.paperIR ? await new PaperIRRepository(storage).read(payload.paperIR) : null;
+      if (payload.paperIR) await new PaperIRRepository(storage).read(payload.paperIR);
       await this.verifyJob(job, signal);
       // Read the original file again after provider work, independently of candidate parse/IR hashes.
       const currentSource = await readIndexFile(job.input.root, {...job.input, path: job.path});
@@ -451,8 +451,7 @@ export class ResearchIndexService {
           const generation = scientific;
           this.repository.scientificIndex.publish(generation.id, () => {
             validateCurrent();
-            if (!currentIR || !payload.paperIR) throw new Error('research_paper_ir_artifact_missing');
-            assertPaperIRArtifact(payload.paperIR, currentIR);
+            if (!payload.paperIR) throw new Error('research_paper_ir_artifact_missing');
             return {paperIR: payload.paperIR, embedding: this.embeddings.selectedIdentity(
               this.repository.indexing.settings(job.projectId).embeddingConfigId)};
           }, () => {publish(); this.enqueueVisual?.(generation.id, pinnedParseTier(job));});
