@@ -1,4 +1,5 @@
 import type { ResearchBibliographyEntry, ResearchLibraryItem, ResearchLiterature } from '../../shared/types';
+import { normalizeDoiIdentifier } from '../../shared/doi-identifier';
 
 /**
  * Pure formatting + normalization helpers for the literature hub (P5).
@@ -92,18 +93,7 @@ export function formatDoi(doi: string | null): string | null {
  * backend. Returns null when nothing usable remains.
  */
 export function normalizeDoi(input: string): string | null {
-  let value = input.trim();
-  if (value.length === 0) {
-    return null;
-  }
-  value = value.replace(/^https?:\/\/(dx\.)?doi\.org\//iu, '');
-  value = value.replace(/^doi:\s*/iu, '');
-  value = value.trim();
-  // A DOI starts with `10.` and has a registrant/suffix split.
-  if (!/^10\.\d{4,9}\/\S+$/u.test(value)) {
-    return null;
-  }
-  return value;
+  return normalizeDoiIdentifier(input);
 }
 
 export { arxivQueryFromInput } from '../../shared/arxiv-identifier';
