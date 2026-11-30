@@ -25,24 +25,20 @@
   --color-line-strong: var(--border-strong);
   --color-focus-ring: var(--focus-ring);
   --color-accent-ink: var(--accent-ink);
-
-  --color-accent: var(--accent);
-  --color-accent-deep: var(--accent-deep);
+  --color-accent-primary: var(--accent-primary);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
   --color-accent-soft-strong: var(--accent-soft-strong);
   --color-on-accent: var(--on-accent);
-  --color-st-ok: var(--st-ok);
-  --color-st-warn: var(--st-warn);
-  --color-st-bad: var(--st-bad);
-  --color-st-info: var(--st-info);
+  --color-status-success-ink: var(--status-success-ink);
+  --color-status-warning-ink: var(--status-warning-ink);
+  --color-status-danger-ink: var(--status-danger-ink);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  --font-mono: 'SFMono-Regular', Menlo, Monaco, monospace;
 
   --radius-chip: var(--r-chip);
   --radius-control: var(--r-control);
   --radius-card: var(--r-card);
   --radius-window: var(--r-window);
-}
-
-@theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
-  --font-mono: 'SFMono-Regular', Menlo, Monaco, monospace;
 }
