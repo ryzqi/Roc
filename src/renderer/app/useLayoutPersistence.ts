@@ -45,8 +45,8 @@ export function useLayoutPersistence(preset: LayoutPreset, projectId: string | n
   // Resolve a new project/preset from storage after commit. The render already uses
   // the value for the new key, so this only synchronizes the local write-through cache.
   useEffect(() => {
-    if (saved.key !== key) setSaved({key, value: current});
-  }, [current, key, saved.key]);
+    setSaved(previous => previous.key === key ? previous : {key, value: current});
+  }, [current, key]);
 
   const latest = useRef({key, value: current});
   latest.current = {key, value: current};
