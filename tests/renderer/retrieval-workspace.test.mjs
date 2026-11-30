@@ -102,6 +102,26 @@ after(async()=>{
   try {await app?.close();} finally {if(directory)await rm(directory,{recursive:true,force:true});}
 });
 
+test('search field uses one focus ring around the full control, not an inner input outline', async()=>{
+  const query=page.getByTestId('rag-query');
+  await query.click();
+  await expect(query).toBeFocused();
+  const focusStyle=await query.evaluate(input=>{
+    const field=input.closest('.rag-query-field');
+    const inputStyle=getComputedStyle(input);
+    const fieldStyle=getComputedStyle(field);
+    return {
+      inputOutline:inputStyle.outlineStyle,
+      fieldOutline:fieldStyle.outlineStyle,
+      fieldOutlineWidth:fieldStyle.outlineWidth,
+      fieldOutlineOffset:fieldStyle.outlineOffset,
+    };
+  });
+  assert.deepEqual(focusStyle,{
+    inputOutline:'none',fieldOutline:'solid',fieldOutlineWidth:'2px',fieldOutlineOffset:'-2px',
+  });
+});
+
 test('query is primary, management loads on demand and returning keeps search results and focus',async()=>{
   assert.deepEqual(await page.evaluate(()=>[window.calls.files,window.calls.jobs,window.calls.sourceJobs]),[0,0,0]);
   await expect(page.getByTestId('rag-index-panel')).toHaveCount(0);
