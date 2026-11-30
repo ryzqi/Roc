@@ -27,7 +27,7 @@ test('ROC-001/002/003 are blocking while ROC-004/005 remain warnings', async () 
     await mkdir(join(renderer, 'assistant'), { recursive: true });
     const broken = [
       'export const Broken = () => <>',
-      '<div className="text-muted" style={{ color: "#fff" }} />',
+      '<div className="text-muted text-accent text-st-ok" style={{ color: "#fff" }} />',
       '<details/><details/><details/><details/>',
       '</>;',
       'node.getBoundingClientRect();',
@@ -38,7 +38,7 @@ test('ROC-001/002/003 are blocking while ROC-004/005 remain warnings', async () 
     await writeFile(join(renderer, 'assistant', 'Partial.css'),
       '@layer components { .inside { color: inherit; } } .outside { color: inherit; }');
     await writeFile(join(renderer, 'assistant', 'LegacyAliases.css'),
-      ':root { --line: var(--border-default); --color-ink: var(--ink-primary); }');
+      ':root { --line: var(--border-default); --color-ink: var(--ink-primary); --color-accent: var(--accent-primary); }');
     const result = audit(renderer);
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stdout, /LegacyAliases\.css/);
