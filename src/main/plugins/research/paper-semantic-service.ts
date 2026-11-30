@@ -187,5 +187,5 @@ export async function enrichPaperSemantics(blocks: readonly PaperBlock[], base: 
     }
   }
   o.durationMs = performance.now() - started;
-  return assertPaperSemanticEnrichmentAgainstSelection(value, blocks, selection);
+  return assertPaperSemanticEnrichmentAgainstSelection(paperSemanticEnrichmentSchema.parse(value), blocks, selection);
 }
