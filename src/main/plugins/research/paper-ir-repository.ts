@@ -7,7 +7,7 @@ import {paperIRObjects, validatePaperIR} from './paper-ir-validation';
 
 const maxIRBytes = 128 * 1024 * 1024;
 
-function artifactForValidatedIR(ir: PaperIRV2, bytes = Buffer.from(JSON.stringify(ir))): PaperIRArtifact {
+function artifactForValidatedIR(ir: PaperIRV2, bytes: Buffer<ArrayBufferLike> = Buffer.from(JSON.stringify(ir))): PaperIRArtifact {
   const sha256 = researchContentHash(bytes);
   if (bytes.length > maxIRBytes) throw new Error('research_paper_ir_too_large');
   const scope = researchContentHash(`${ir.identity.documentId}\n${ir.identity.parseId}`);
