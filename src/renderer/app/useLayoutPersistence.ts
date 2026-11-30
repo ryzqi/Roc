@@ -41,7 +41,13 @@ export function useLayoutPersistence(preset: LayoutPreset, projectId: string | n
   const key = JSON.stringify([projectId, preset]);
   const [saved, setSaved] = useState(() => ({key, value: readWorkspaceLayout(projectId, preset)}));
   const current = saved.key === key ? saved.value : readWorkspaceLayout(projectId, preset);
-  if (saved.key !== key) setSaved({key, value: current});
+
+  // Resolve a new project/preset from storage after commit. The render already uses
+  // the value for the new key, so this only synchronizes the local write-through cache.
+  useEffect(() => {
+    if (saved.key !== key) setSaved({key, value: current});
+  }, [current, key, saved.key]);
+
   const latest = useRef({key, value: current});
   latest.current = {key, value: current};
   const resizeSession = useRef<{key: string; baseline: WorkspaceLayoutPreference} | null>(null);
@@ -95,12 +101,21 @@ export function useLayoutPersistence(preset: LayoutPreset, projectId: string | n
     windowWidth - ACTIVITY_RAIL_WIDTH - (drawerInline ? visibleDrawerWidth : 0) - requestedAssistantWidth < CANVAS_MIN_WIDTH;
 
   useEffect(() => {
+    let frame: number | null = null;
     const onResize = (): void => {
-      if (layoutModeForWidth(window.innerWidth) !== mode) setFloating({key, open: false});
-      setWindowWidth(window.innerWidth);
+      if (frame !== null) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        const nextWidth = window.innerWidth;
+        if (layoutModeForWidth(nextWidth) !== mode) setFloating({key, open: false});
+        setWindowWidth(previous => previous === nextWidth ? previous : nextWidth);
+      });
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('resize', onResize, {passive: true});
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', onResize);
+    };
   }, [mode, key]);
 
   const setDrawerOpen = (open: boolean): void => {
