@@ -51,14 +51,12 @@ export function createChatRunEventQueue(input: {
   let highWaterMark = 0;
   let highWaterBytes = 0;
   let closed = false;
-  let failure: unknown = null;
+  let failure: { error: unknown } | null = null;
   let deliveryTimer: ReturnType<typeof setTimeout> | null = null;
-  let waiting:
-    | {
-        resolve: (result: IteratorResult<ChatRunEvent>) => void;
-        reject: (error: unknown) => void;
-      }
-    | null = null;
+  const waiting: Array<{
+    resolve: (result: IteratorResult<ChatRunEvent>) => void;
+    reject: (error: unknown) => void;
+  }> = [];
 
   const queue = {
     push: (event: ChatRunEvent): boolean => {
@@ -100,6 +98,7 @@ export function createChatRunEventQueue(input: {
         eventBytes[lastIndex] = coalescedBytes;
         queuedBytes += coalescedBytes - previousBytes;
         highWaterBytes = Math.max(highWaterBytes, queuedBytes);
+        if (waiting.length > 0) scheduleDelayedDelivery();
         return true;
       }
       if (events.length - nextEventIndex >= maxEvents) {
@@ -115,11 +114,11 @@ export function createChatRunEventQueue(input: {
       queuedBytes += bytes;
       highWaterMark = Math.max(highWaterMark, events.length - nextEventIndex);
       highWaterBytes = Math.max(highWaterBytes, queuedBytes);
-      if (waiting !== null) {
+      if (waiting.length > 0) {
         if (isCoalescibleTextDelta(event)) scheduleDelayedDelivery();
         else {
           clearDelayedDelivery();
-          resolveWaitingEvent();
+          flushWaiting();
         }
       }
       return true;
@@ -128,17 +127,13 @@ export function createChatRunEventQueue(input: {
       if (closed || failure !== null) return;
       closed = true;
       clearDelayedDelivery();
-      if (waiting !== null) resolveWaitingEvent();
+      flushWaiting();
     },
     fail: (error: unknown): void => {
       if (closed || failure !== null) return;
-      failure = error;
+      failure = { error };
       clearDelayedDelivery();
-      if (waiting !== null) {
-        const current = waiting;
-        waiting = null;
-        current.reject(error);
-      }
+      flushWaiting();
     },
     stats: () => ({
       highWaterMark,
@@ -150,12 +145,12 @@ export function createChatRunEventQueue(input: {
     }),
     [Symbol.asyncIterator](): AsyncIterator<ChatRunEvent> {
       return {
-        next: async (): Promise<IteratorResult<ChatRunEvent>> => {
-          if (nextEventIndex < events.length) return takeNextEvent();
-          if (failure !== null) throw failure;
-          if (closed) return { done: true, value: undefined };
+        next: (): Promise<IteratorResult<ChatRunEvent>> => {
+          if (nextEventIndex < events.length) return Promise.resolve(takeNextEvent());
+          if (failure !== null) return Promise.reject(failure.error);
+          if (closed) return Promise.resolve({ done: true, value: undefined });
           return new Promise<IteratorResult<ChatRunEvent>>((resolve, reject) => {
-            waiting = { resolve, reject };
+            waiting.push({ resolve, reject });
           });
         }
       };
@@ -173,7 +168,7 @@ export function createChatRunEventQueue(input: {
     if (deliveryTimer !== null) return;
     deliveryTimer = setTimeout(() => {
       deliveryTimer = null;
-      resolveWaitingEvent();
+      flushWaiting();
     }, coalesceDelayMs);
   }
 
@@ -183,23 +178,27 @@ export function createChatRunEventQueue(input: {
     deliveryTimer = null;
   }
 
-  function resolveWaitingEvent(): void {
-    if (waiting === null) return;
-    const current = waiting;
-    waiting = null;
-    if (nextEventIndex < events.length) {
-      current.resolve(takeNextEvent());
+  function flushWaiting(): void {
+    while (waiting.length > 0) {
+      const current = waiting[0];
+      if (current === undefined) return;
+      if (nextEventIndex < events.length) {
+        waiting.shift();
+        current.resolve(takeNextEvent());
+        continue;
+      }
+      if (failure !== null) {
+        waiting.shift();
+        current.reject(failure.error);
+        continue;
+      }
+      if (closed) {
+        waiting.shift();
+        current.resolve({ done: true, value: undefined });
+        continue;
+      }
       return;
     }
-    if (failure !== null) {
-      current.reject(failure);
-      return;
-    }
-    if (closed) {
-      current.resolve({ done: true, value: undefined });
-      return;
-    }
-    waiting = current;
   }
 
   function takeNextEvent(): IteratorResult<ChatRunEvent> {
