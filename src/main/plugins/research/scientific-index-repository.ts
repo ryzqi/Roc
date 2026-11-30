@@ -83,7 +83,7 @@ export class ScientificIndexRepository {
   begin(input: {ir: PaperIRV2; projectId: string | null; source: ScientificIndexSnapshot['source'];
     embedding: ScientificEmbeddingIdentity | null; paperIR?: PaperIRArtifact; policy?: Partial<ScientificChunkPolicy>}): ScientificGeneration {
     const receipt = input.paperIR ?? paperIRArtifact(input.ir);
-    assertPaperIRArtifact(receipt, input.ir);
+    if (input.paperIR !== undefined) assertPaperIRArtifact(receipt, input.ir);
     const snapshot = snapshotSchema.parse({projectId: input.projectId, source: input.source, paperIR: receipt,
       embedding: input.embedding, chunkVersion: scientificChunkVersion, policy: {...scientificChunkDefaults, ...input.policy}});
     if ((snapshot.projectId === null) !== (snapshot.source.kind === 'library') ||

@@ -21,20 +21,21 @@
 | [ResearchTask：任务事实、执行观测与离线诊断](research-task-observability.md) | 任务上下文、用量、日志、Trace 与诊断 |
 | [Agent 最终响应合同](agent-response-contract.md) | 显式 JSON 要求、一次纠正、终轮验收与能力提示 |
 | [Agent 记忆](agent-memory.md) | 项目隔离、运行快照、长期记忆与验证边界 |
-| [Agent harness 工具与提示词](agent-harness.md) | 工具暴露、运行输入、效果恢复和长输出 |
+| [Agent harness 工具与提示词](agent-harness.md) | 工具暴露、命令权限、运行与 MCP 关闭、效果恢复和长输出 |
 
 ## 文献、阅读与综述
 
 | 文档 | 内容 |
 | --- | --- |
 | [学术检索融合](research-literature-fusion.md) | 多源检索、融合、原始池与执行回执 |
-| [文献自动入库](research-literature-acquisition.md) | 全文获取、可恢复文件批次、处理进度与删除 |
+| [文献自动入库](research-literature-acquisition.md) | 全文获取、可恢复文件批次、解析档位、处理进度与删除 |
 | [Zotero 本地只读接入](research-zotero.md) | Zotero 本地只读同步、检查点与附件导入 |
 | [原 PDF 与解析定位](research-pdf-navigation.md) | 原文/解析导航、坐标、批注与证据定位 |
 | [结构化阅读、笔记与学术雷达](research-reading-radar.md) | 结构化阅读、笔记、翻译与学术雷达 |
 | [证据来源与关系审核](research-evidence-relations.md) | 固定来源、主张关系、人工审核与来源替代 |
-| [解析模型](../resources/research-models/README.md) | 轻量、完整解析与 Ovis 安装入口 |
-| [科研 RAG 与持久 Wiki](research-rag-wiki.md) | 论文语义结构、精排、卡片、修订与章节导航 |
+| [解析模型](../resources/research-models/README.md) | 轻量与完整档位、模型安装与系统要求 |
+| [Ovis 安装与输出](research-ovis-lifecycle.md) | 安装生命周期和恢复，另见[原始输出](research-ovis-source-contract.md)、[公式定位](research-ovis-formula-geometry.md)和[实验记录](research-ovis-adaptation.md) |
+| [科研 RAG 与持久 Wiki](research-rag-wiki.md) | 正文筛选、科研分块、图表、精排、卡片与 Wiki 修订 |
 | [学术关系来源快照](research-scholarly-relations.md) | 引文网络、来源关系与数据边界 |
 | [系统性综述](research-systematic-review.md) | 协议、筛选、提取、质量评价与综述报告 |
 | [文献持续监控](research-monitors.md) | 保存检索、增量监控与用户确认 |

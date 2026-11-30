@@ -1,4 +1,5 @@
 import { ToolMessage } from '@langchain/core/messages';
+import { isRecord } from '../../../shared/records';
 import { createMiddleware } from 'langchain';
 import type { EffectiveToolPolicy } from './model-tool-exposure';
 
@@ -148,6 +149,3 @@ function parseJsonRecord(value: string): Record<string, unknown> | null {
   return isRecord(parsed) ? parsed : null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}

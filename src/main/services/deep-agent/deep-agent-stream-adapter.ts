@@ -873,10 +873,10 @@ async function* mapAsyncIterable<T>(
 }
 
 function requireRecord(value: unknown, errorCode: string): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!recordUtils.isRecord(value)) {
     throw contractError(errorCode);
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function readRequiredField(value: Record<string, unknown>, key: string, errorCode: string): unknown {

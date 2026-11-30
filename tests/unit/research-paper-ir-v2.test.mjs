@@ -127,6 +127,11 @@ test('immutable artifacts survive repeat/concurrent publication and restart; cor
   const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-ir-')));
   try {
     const store = new repository.PaperIRRepository(root), ir = builder.buildPaperIR({identity, content: source()});
+    const detachedReceipt = repository.paperIRArtifact(ir);
+    const originalParseId = ir.identity.parseId;
+    ir.identity.parseId = 'mutated-after-receipt';
+    assert.equal(detachedReceipt.identity.parseId, originalParseId);
+    ir.identity.parseId = originalParseId;
     const [a, b] = await Promise.all([store.publish(ir), store.publish(ir)]);
     assert.deepEqual(a, b);
     const original = await readFile(join(root, a.path));
@@ -139,6 +144,7 @@ test('immutable artifacts survive repeat/concurrent publication and restart; cor
     await assert.rejects(restarted.read(a, {paperId: 'foreign'}), /scope_invalid/);
     await writeFile(join(root, a.path), original.toString().replace('Original author', 'Invented author'));
     await assert.rejects(restarted.read(a), /artifact_changed/);
+    await assert.rejects(store.publish(ir), /artifact_changed/);
     await writeFile(join(root, a.path), original);
     const invalid = structuredClone(ir); invalid.relations[0].toId = 'absent';
     const before = await readdir(join(root, 'paper-ir'));

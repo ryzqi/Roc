@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isRecord } from '../../../shared/records';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import { AIMessage, type BaseMessage } from '@langchain/core/messages';
@@ -190,8 +191,7 @@ function isSafeTokenCount(value: unknown): value is number {
 export type StructuredModelResponse = { parsed: unknown; raw: AIMessage | null };
 
 export function readStructuredModelResponse(value: unknown): StructuredModelResponse | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value) ||
-    !('parsed' in value) || !('raw' in value)) return null;
+  if (!isRecord(value) || !('parsed' in value) || !('raw' in value)) return null;
   const raw = value.raw;
   return { parsed: value.parsed, raw: AIMessage.isInstance(raw) ? raw : null };
 }

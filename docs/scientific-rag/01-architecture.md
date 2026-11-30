@@ -7,7 +7,7 @@ flowchart LR
   PDF[原始 PDF / 项目文件] --> Parser[Native / OCR / Mixed 融合]
   Parser --> Artifact[Parse 工件 + 坐标 + 结构对象]
   Artifact --> IR[不可变 Paper IR v2]
-  IR --> Chunks[科研对象分块 / Serializer]
+  IR --> Chunks[可用原文 / 科研对象分块]
   Chunks --> Candidate[候选索引 + FTS / Dense]
   Candidate --> Active[复核来源后原子发布代次]
   Active --> Retrieval[多意图计划 / 六通道 / 融合 / 可选精排]
@@ -21,7 +21,7 @@ flowchart LR
   Card --> Wiki
   Evidence --> Wiki
   Wiki --> Search[章节 FTS / Dense]
-  IR --> Visual[可选视觉索引与图像解释]
+  Active --> Visual[独立视觉任务]
 ```
 
 ## 分层职责
@@ -34,7 +34,7 @@ flowchart LR
 | Retrieval | `scientific-query-planner.ts`、`scientific-retrieval-router.ts`、`scientific-reranker.ts` | 项目范围固定；六通道、快照、取消、配置与预算共同约束结果，来源检查跨越异步模型调用。 |
 | Knowledge | `scientific-extraction-service.ts`、`scientific-extraction-repository.ts` | 独立 Entity/Fact/Relation 生成与发布；来源验证不等于人工科学审核。 |
 | Wiki | `paper-card-service.ts`、`wiki-repository.ts`、`wiki-scientific-synthesis.ts`、`wiki-search.ts` | 依据摘要传播失效；新增修订，保留 human 内容与历史；导航命中不是事实支持。 |
-| Optional visual | `visual-index-service.ts`、`figure-understanding-service.ts` | 显式模型和环境配置、原始资产复核；派生解释保持未审核。 |
+| Optional visual | `paper-visual-processing.ts`、`visual-index-service.ts`、`figure-understanding-service.ts` | 文本索引发布后独立排队，复核来源和配置；派生解释保持未审核。 |
 
 生产装配在 `research-plugin-production.ts`，知识能力注册在 `research-plugin-knowledge.ts`；Agent 工具使用当前注册与共享 schema。没有第二套引用图、证据审核、数据库或前端。Citation 通道复用 Scholarly Relations；科学主张的批准与导出仍经过既有 Evidence/Claim/人工关系审核。
 
