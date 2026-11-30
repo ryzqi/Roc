@@ -6,13 +6,14 @@
 
 | 变更 | 命令与范围 |
 | --- | --- |
-| 文档 | 核对源码、脚本参数、本地链接及锚点；执行 `git diff --check` |
+| 文档 | 核对源码、命令参数、本地链接和锚点，运行 `git diff --check` 与 `pnpm verify:paths` |
 | 类型与构建 | `pnpm typecheck`；`pnpm build` 检查阶段 Skill、类型，构建主进程、preload 和 renderer，最后自动执行 renderer chunk 检查 |
 | 阶段 Skill | `pnpm check:skills`；正文、manifest 与 catalog 必须一致，见[内置技能](builtin-skills.md) |
 | IPC | `pnpm check:ipc`；合同改变后执行 `pnpm generate:ipc` 并检查调用方 |
 | 领域逻辑 | `pnpm test:unit`，或选择相关 `tests/unit/*.test.mjs` |
 | Renderer | `pnpm test:renderer`；构建后执行 `pnpm check:renderer-chunks`，界面变更检查实际尺寸、键盘和主题 |
 | UI 审计 | `pnpm audit:design`、`pnpm audit:motion`、`pnpm audit:layout`。布局审计会准备隔离夹具。 |
+| Agent 与 MCP 生命周期 | `node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs tests/unit/mcp-session-lifetime.test.mjs` |
 | 文献获取 | `pnpm test:literature-acquisition`；完整入库接缝见[文献自动入库](research-literature-acquisition.md) |
 | 科研生产链 | `pnpm test:research-p0`，包含构建，要求真实[科研工具链](../resources/research-runtime/README.md) |
 | 系统性综述 | `pnpm test:review-workflow`，配合相关 renderer 测试 |

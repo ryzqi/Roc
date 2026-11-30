@@ -74,4 +74,4 @@ Artifact references bind the inspector version. Documents bind the source SHA256
 
 Stage execution and retries reconstruct the task goal and latest facts from durable storage. The main assistant harness uses the read-only scoped `research.task.facts.forChat` capability before each model call, including checkpoint continuation and compaction. A transient `HumanMessage` carries the task context; it does not accumulate in checkpoint state or modify the system message. It wraps the usage observer, so the injected data contributes to model usage accounting. The same task context accompanies harness subagent model calls.
 
-运行文字展示按帧合批；`run_interrupted`、`run_resumed`、`run_continued`即使窗口隐藏也按原顺序立即冲刷投影，前序输出先提交。原始事件先进入有界回放存储，审批与回执不合并丢弃；renderer与主进程继续共用`shared/chat-run-state.ts`投影规则，输入回执仍经独立的持久化查询与提交身份读取。
+[运行队列关闭、失败和应用退出](agent-harness.md#关闭与事件交付)规定了底层交付顺序。界面中的运行文字按帧合批。`run_interrupted`、`run_resumed`、`run_continued`即使窗口隐藏也按原顺序立即冲刷投影，前序输出先提交。原始事件先进入有界回放存储，审批与回执不合并丢弃；renderer与主进程继续共用`shared/chat-run-state.ts`投影规则，输入回执仍经独立的持久化查询与提交身份读取。

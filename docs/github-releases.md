@@ -22,7 +22,7 @@ git push origin v0.1.0
 
 `main` 推送与版本标签推送分别产生预发布和版本发布。自动生成的 `-build.`／`.build.` 标签不再触发标签发布，避免本机发布后产生重复任务；这些后缀保留给提交预发布。普通 `git push` 不会自动推送新建标签；版本标签已存在且指向其他提交时，发布脚本直接失败。
 
-PR 不发布：[`Verify macOS arm64 package`](../.github/workflows/verify-mac.yml) 使用只读权限在 macOS runner 上执行发布与 TeX ZIP 单测、完整打包和 `Roc.app` smoke。合并到 `main` 后才会生成该提交的预发布。
+面向 `main` 的 PR 触发 [Verify macOS arm64 package](../.github/workflows/verify-mac.yml)。该工作流使用只读权限，检查运行事件、Agent 关闭、MCP 会话、共享解析等待、发布脚本和 TeX 归档，再打包并运行 `Roc.app` smoke。合并到 `main` 后会触发预发布构建，文档提交也会触发。预发布是否就绪以该提交的发布工作流和附件为准。
 
 ## 本地入口与产物
 
