@@ -41,10 +41,11 @@ export async function collectDocumentContent(root: string, output: string, input
   // Callers receive this from the validated worker envelope or validate the persisted artifact on read.
   const parsed = input;
   const ovis = parsed.engine === 'ovisocr3-mlx' ? await verifyOvisParsedDocument(output, parsed, signal) : null;
-  const requiresTables = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 6;
-  const requiresEquations = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 7;
-  const requiresVisuals = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 8;
-  const requiresQuality = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 9;
+  const parserMajorVersion = Number(/^roc-research-parser\/(\d+)$/u.exec(parsed.parserVersion)?.[1] ?? 0);
+  const requiresTables = parserMajorVersion >= 6;
+  const requiresEquations = parserMajorVersion >= 7;
+  const requiresVisuals = parserMajorVersion >= 8;
+  const requiresQuality = parserMajorVersion >= 9;
   if (requiresQuality && !parsed.quality) throw new Error('research_document_quality_artifact_mismatch');
   if (requiresTables && parsed.blocks.some(block => block.kind === 'table' && !block.table)) {
     throw new Error('research_document_table_artifact_mismatch');
