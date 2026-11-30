@@ -5,6 +5,25 @@ import path from 'node:path';
 const root = path.resolve('src/renderer');
 const write = process.argv.includes('--write');
 const classMap = [
+  ['text-accent-deep', 'text-accent-hover'],
+  ['bg-accent-deep', 'bg-accent-hover'],
+  ['border-accent-deep', 'border-accent-hover'],
+  ['text-st-ok', 'text-status-success-ink'],
+  ['bg-st-ok', 'bg-status-success-ink'],
+  ['border-st-ok', 'border-status-success-ink'],
+  ['text-st-warn', 'text-status-warning-ink'],
+  ['bg-st-warn', 'bg-status-warning-ink'],
+  ['border-st-warn', 'border-status-warning-ink'],
+  ['text-st-bad', 'text-status-danger-ink'],
+  ['bg-st-bad', 'bg-status-danger-ink'],
+  ['border-st-bad', 'border-status-danger-ink'],
+  ['text-st-info', 'text-accent-ink'],
+  ['bg-st-info', 'bg-accent-ink'],
+  ['border-st-info', 'border-accent-ink'],
+  ['text-text', 'text-ink-secondary'],
+  ['text-accent', 'text-accent-primary'],
+  ['bg-accent', 'bg-accent-primary'],
+  ['border-accent', 'border-accent-primary'],
   ['text-muted', 'text-ink-muted'],
   ['border-line-soft', 'border-line-subtle'],
   ['border-line', 'border-line-default'],
@@ -73,15 +92,58 @@ function cleanTokenDefinitions(source) {
 }
 
 function cleanThemeAliases(source) {
-  const lines = source.split('\n').filter(line => {
-    if (line.includes('Existing semantic class names remain aliases for unmigrated surfaces')) return false;
-    return !/^\s*--color-(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|line-soft|line|line-strong):/.test(line);
-  });
-  const index = lines.findIndex(line => line.includes('--color-line-default:'));
-  if (index >= 0 && !lines.some(line => line.includes('--color-line-strong:'))) {
-    lines.splice(index + 1, 0, '  --color-line-strong: var(--border-strong);');
+  const output = [];
+  const fontDeclarations = [];
+  let inFontTheme = false;
+
+  for (const line of source.split('\n')) {
+    if (line.trim() === '@theme {') {
+      inFontTheme = true;
+      continue;
+    }
+    if (inFontTheme && line.trim() === '}') {
+      inFontTheme = false;
+      continue;
+    }
+    if (inFontTheme) {
+      if (/--font-(?:sans|mono)\s*:/.test(line)) fontDeclarations.push(line);
+      continue;
+    }
+    if (line.includes('Existing semantic class names remain aliases for unmigrated surfaces')) continue;
+    if (/^\s*--color-(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|line-soft|line|line-strong|accent|accent-deep|st-ok|st-warn|st-bad|st-info)\s*:/.test(line)) {
+      continue;
+    }
+    output.push(line);
   }
-  return lines.join('\n');
+
+  const ensureAfter = (marker, declarations) => {
+    let index = output.findIndex(line => line.includes(marker));
+    if (index < 0) return;
+    for (const declaration of declarations) {
+      const name = declaration.trim().split(':')[0];
+      if (output.some(line => line.includes(name + ':'))) continue;
+      index += 1;
+      output.splice(index, 0, declaration);
+    }
+  };
+
+  ensureAfter('--color-line-default:', [
+    '  --color-line-strong: var(--border-strong);',
+  ]);
+  ensureAfter('--color-accent-ink:', [
+    '  --color-accent-primary: var(--accent-primary);',
+    '  --color-accent-hover: var(--accent-hover);',
+    '  --color-status-success-ink: var(--status-success-ink);',
+    '  --color-status-warning-ink: var(--status-warning-ink);',
+    '  --color-status-danger-ink: var(--status-danger-ink);',
+  ]);
+
+  if (fontDeclarations.length) {
+    const radiusIndex = output.findIndex(line => line.includes('--radius-chip:'));
+    if (radiusIndex >= 0) output.splice(radiusIndex, 0, '', ...fontDeclarations, '');
+  }
+
+  return output.join('\n');
 }
 
 async function main() {
