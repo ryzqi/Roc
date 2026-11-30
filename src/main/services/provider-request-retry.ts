@@ -141,7 +141,7 @@ export function classifyProviderRequestFailure(error: unknown): ProviderRequestF
       return { kind: 'empty_response' };
     }
     if (error.code === 'provider_http_error') {
-      const status = readProviderHttpStatus(error);
+      const status = readHttpStatusFromMessage(error.message);
       if (status !== null) {
         return {
           kind: 'http',
@@ -185,12 +185,9 @@ export function isRetryableProviderHttpStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
-function readProviderHttpStatus(error: Error): number | null {
-  const match = /\bHTTP\s+(\d{3})\b/iu.exec(error.message);
-  if (match === null) {
-    return null;
-  }
-  return Number(match[1]);
+export function readHttpStatusFromMessage(message: string): number | null {
+  const match = /\bHTTP\s+(\d{3})\b/iu.exec(message);
+  return match === null ? null : Number(match[1]);
 }
 
 function readOptionalHttpStatus(value: unknown): number | null {
