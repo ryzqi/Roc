@@ -1,24 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { ResearchBibliographyEntry } from '../../../shared/types';
 import { normalizeResearchArxiv } from '../../../shared/arxiv-identifier';
+import { normalizeDoiIdentifier } from '../../../shared/doi-identifier';
 
 export { normalizeResearchArxiv } from '../../../shared/arxiv-identifier';
 
 export function normalizeResearchDoi(value: string): string {
-  if (/[\u0000-\u001f\u007f]/u.test(value.trim())) throw new Error('research_doi_invalid');
-  let doi = value.trim().replace(/^doi:\s*/iu, '');
-  if (/^https?:\/\//iu.test(doi)) {
-    let url: URL;
-    try {
-      url = new URL(doi);
-      doi = decodeURIComponent(url.pathname.slice(1));
-    } catch (cause) { throw new Error('research_doi_invalid', { cause }); }
-    if (!['doi.org', 'dx.doi.org', 'www.doi.org'].includes(url.hostname.toLowerCase()) || url.username || url.password || url.search || url.hash) {
-      throw new Error('research_doi_invalid');
-    }
-  }
-  if (!/^10\.\d{4,9}\/[^\s]+$/iu.test(doi) || /[\u0000-\u001f]/u.test(doi)) throw new Error('research_doi_invalid');
-  return doi.toLowerCase();
+  const doi = normalizeDoiIdentifier(value);
+  if (doi === null) throw new Error('research_doi_invalid');
+  return doi;
 }
 
 export function normalizeResearchPmid(value: string): string {

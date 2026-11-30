@@ -1,4 +1,5 @@
 import { ToolMessage } from '@langchain/core/messages';
+import { isRecord } from '../../../shared/records';
 import { createMiddleware } from 'langchain';
 import { ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile } from './command-tool-contract';
 import { evaluateShellPolicy, type ShellPolicyVerdict } from './shell-policy-core';
@@ -34,6 +35,3 @@ function evaluateShellToolCall(request: ToolCallRequest, workspacePath: string |
     defaultCwd: workspacePath });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}

@@ -502,7 +502,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
           </AnchoredPopover>
         </div>
       </>}
-      {writable ? <button type="button" onClick={() => {if (writable) onRequestImport();}} className="library-import-button"
+      {writable ? <button type="button" onClick={onRequestImport} className="library-import-button"
         aria-label="导入文献" title="导入文献" data-testid="literature-import-open">
         <FilePlus2 size={14} aria-hidden="true"/><span>导入</span>
       </button> : null}

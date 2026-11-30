@@ -102,7 +102,7 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
             </li>)}
           </ul>
         </details>
-        {writable && failed > 0 && (writable ? <ActionButton loading={retrying} onClick={() => {
+        {writable && failed > 0 && <ActionButton loading={retrying} onClick={() => {
           setRetrying(true);
           void runIpcAction(() => client.api.research.retryDocumentImportBatch({projectId, batchId: batch.id})).then(result => {
             setRetrying(false);
@@ -110,7 +110,7 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
             setBatch(result.data);
             setRefresh(value => value + 1);
           });
-        }}>重试失败文档</ActionButton> : null)}
+        }}>重试失败文档</ActionButton>}
       </>}
     </section>
   );

@@ -34,9 +34,13 @@ const summary = {
 const input = {
   goal: summary.goal, workspacePath: '/workspace',
   artifactReferences: [], userConstraints: ['Do not change approvals.'],
-  messages: [new HumanMessage('Continue the saved draft.')], recentMessages: []
+  messages: [new HumanMessage('Continue the saved draft.')]
 };
 const usage = {input_tokens: 100, output_tokens: 20, total_tokens: 120};
+
+test('summary prompt does not include an always-empty recent-message section', () => {
+  assert.doesNotMatch(api.buildContextSummaryPrompt(input), /Recent messages to preserve continuity:/u);
+});
 
 // Replay the E070 text-only reply through the installed structured-output parser.
 class ResponseModel extends ChatOpenAI {

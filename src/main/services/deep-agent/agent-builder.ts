@@ -284,12 +284,8 @@ function createRescueToolCandidate(tool: ClientTool): RescueToolCandidate {
 
 function acceptsBareArgs(schema: z.ZodObject, args: Record<string, unknown>): boolean {
   const parsed = schema.safeParse(args);
-  if (!parsed.success || !isRecord(parsed.data)) {
+  if (!parsed.success) {
     return false;
   }
   return Object.keys(args).every((key) => Object.prototype.hasOwnProperty.call(parsed.data, key));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

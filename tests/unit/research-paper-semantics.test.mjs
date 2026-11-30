@@ -58,7 +58,7 @@ test('one complete proposal adds multiple roles while preserving exact sources a
       assert.ok(annotation.semantic.roles.every(r => r.source === 'model'));
     } else assert.deepEqual(annotation, base.blocks.find(b => b.blockId === annotation.blockId));
   }
-  service.assertPaperSemanticEnrichment(enriched, input, base);
+  assert.deepEqual(service.assertPaperSemanticEnrichment(enriched, input, base), enriched);
   for (const change of [
     r => r.structure.blocks.reverse(),
     r => r.structure.blocks[1].semantic = r.structure.blocks[0].semantic,

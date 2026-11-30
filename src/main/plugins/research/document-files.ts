@@ -1,6 +1,7 @@
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, relative } from 'node:path';
 import {z} from 'zod';
+import { isRecord } from '../../../shared/records';
 import {assertDocumentReadingLinks} from '../../../shared/schemas/research-document-reading';
 import {assertPaperStructure, paperStructureSchema} from '../../../shared/schemas/research-paper-structure';
 import {attachPaperTables, paddleTableCaptureDigest} from './pdf-table-extractor';
@@ -37,12 +38,14 @@ export type CollectedDocumentContent = {data: StoredDocumentContent; coordinates
 export async function collectDocumentContent(root: string, output: string, input: z.infer<typeof researchParsedDocumentSchema>,
   signal = new AbortController().signal): Promise<CollectedDocumentContent> {
   signal.throwIfAborted();
-  const parsed = researchParsedDocumentSchema.parse(input);
+  // Callers pass either validated ResearchToolchain output or a persisted result parsed with researchParsedDocumentSchema.
+  const parsed = input;
   const ovis = parsed.engine === 'ovisocr3-mlx' ? await verifyOvisParsedDocument(output, parsed, signal) : null;
-  const requiresTables = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 6;
-  const requiresEquations = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 7;
-  const requiresVisuals = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 8;
-  const requiresQuality = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 9;
+  const parserMajorVersion = Number(/^roc-research-parser\/(\d+)$/u.exec(parsed.parserVersion)?.[1] ?? 0);
+  const requiresTables = parserMajorVersion >= 6;
+  const requiresEquations = parserMajorVersion >= 7;
+  const requiresVisuals = parserMajorVersion >= 8;
+  const requiresQuality = parserMajorVersion >= 9;
   if (requiresQuality && !parsed.quality) throw new Error('research_document_quality_artifact_mismatch');
   if (requiresTables && parsed.blocks.some(block => block.kind === 'table' && !block.table)) {
     throw new Error('research_document_table_artifact_mismatch');
@@ -55,7 +58,7 @@ export async function collectDocumentContent(root: string, output: string, input
   }
   assertDocumentReadingLinks(parsed.blocks);
   if (parsed.structure) assertPaperStructure(parsed.structure, parsed.blocks);
-  if (parsed.assets.length > researchDocumentLimits.maxAssets || new Set(parsed.blocks.map((block) => block.id)).size !== parsed.blocks.length) {
+  if (new Set(parsed.blocks.map((block) => block.id)).size !== parsed.blocks.length) {
     throw new Error('research_document_structure_invalid');
   }
   if (parsed.content !== parsed.blocks.filter((block) => block.text.trim()).map((block) => block.text).join('\n\n')) {
@@ -109,7 +112,7 @@ export async function collectDocumentContent(root: string, output: string, input
     })};
   }
   const value: unknown = JSON.parse(structured.toString('utf8'));
-  if (typeof value !== 'object' || value === null) throw new Error('research_document_coordinate_artifact_invalid');
+  if (!isRecord(value)) throw new Error('research_document_coordinate_artifact_invalid');
   if (parsed.structure && (!('structure' in value) ||
       JSON.stringify(paperStructureSchema.parse(value.structure)) !== JSON.stringify(parsed.structure))) {
     throw new Error('research_document_structure_artifact_mismatch');

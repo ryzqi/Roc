@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/records';
 import {researchLibraryDeleteRequestSchema} from '../../shared/schemas/research-library';
 import {wikiSaveSchema, wikiRollbackSchema} from '../../shared/schemas/research-wiki-pages';
 import {researchTaskRequestSchema} from '../../shared/schemas/research-tasks';
@@ -419,7 +420,7 @@ export function createPluginCapabilityAdapter(invoker: PluginCapabilityInvoker,
           'research.zotero.attachmentGrant', 'research.zotero.attachmentGrantRead', 'research.zotero.attachmentImport',
           'research.zotero.attachmentImportRead', 'research.zotero.attachmentImportCancel', 'research.zotero.children'].includes(target.capabilityName);
         if (!scoped) return invoker.invokeCapability(target.capabilityName, input);
-        const projectId = typeof input === 'object' && input !== null && !Array.isArray(input) && 'projectId' in input && typeof input.projectId === 'string' ? input.projectId : null;
+        const projectId = isRecord(input) && typeof input.projectId === 'string' ? input.projectId : null;
         return withLiteratureContext({ owner: `window:${windowId}`, projectId,
           ...(target.capabilityName === 'research.literature.search' && onSearchProgress !== undefined ? {onSearchProgress} : {})
         }, () => invoker.invokeCapability(target.capabilityName, input));

@@ -105,8 +105,7 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
     options?: Parameters<BaseCheckpointSaver['list']>[1]
   ): AsyncGenerator<CheckpointTuple> {
     const key = readCheckpointKeyForList(config);
-    let remaining = options?.limit;
-    if (remaining !== undefined && remaining <= 0) {
+    if (options?.limit !== undefined && options.limit <= 0) {
       return;
     }
     if (options?.filter !== undefined) {
@@ -116,12 +115,6 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
     const rows = this.listRows(key, options);
     for (const row of rows) {
       yield await this.rowToTuple(row, await this.readMetadata(row));
-      if (remaining !== undefined) {
-        remaining -= 1;
-        if (remaining <= 0) {
-          return;
-        }
-      }
     }
   }
 

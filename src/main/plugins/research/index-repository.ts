@@ -4,6 +4,7 @@ import {scholarlyEnrichmentSchema} from '../../../shared/schemas/research-schola
 import {assertScholarlyEnrichment} from './scholarly-parser-adapter';
 import {paperIrArtifactSchema} from '../../../shared/schemas/research-paper-ir-v2';
 import { createHash, randomUUID } from 'node:crypto';
+import { isRecord } from '../../../shared/records';
 import type {ResearchProcessingTrace} from './processing-trace';
 import type { Database } from 'better-sqlite3';
 import { z } from 'zod';
@@ -469,8 +470,8 @@ function decodeObject(json: string, code: string): Record<string, unknown> {
   let value: unknown;
   try { value = JSON.parse(json); }
   catch { throw new Error(code); }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(code);
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new Error(code);
+  return value;
 }
 
 function decodeJobInput(json: string): IndexJob['input'] {

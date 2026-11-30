@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Database as DatabaseConnection, RunResult } from 'better-sqlite3';
 import type { RunCapabilityEffectClassV1, RunCapabilityReconcileStrategyV1 } from '../../../shared/types';
 import type { CapabilityOperationReceipt, WorkspaceWriteFileIdentity, WorkspaceWriteRecoveryProof } from '../../kernel/capability-operation-context';
+import { isRecord } from '../../../shared/records';
 
 export type ToolEffectStatus =
   | 'reserved'
@@ -949,14 +950,8 @@ function parseStoredReceipt(receiptJson: string, expectedHash: string | null): C
 }
 
 function parseJsonValue(json: string): JsonValue {
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(json) as unknown;
-  } catch {
-    throw new Error('agent_tool_effect_result_corrupt');
-  }
-  try {
-    return sortJsonValue(parsed);
+    return sortJsonValue(JSON.parse(json) as unknown);
   } catch {
     throw new Error('agent_tool_effect_result_corrupt');
   }
@@ -1157,8 +1152,4 @@ function readStoredStatus(value: string): ToolEffectRow['status'] {
     return value;
   }
   throw new Error('agent_tool_effect_restore_status_invalid');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

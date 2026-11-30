@@ -470,7 +470,6 @@ async function prepareSummaryInput(
   allMessages: readonly BaseMessage[]
 ): Promise<{ artifactLocators: string[]; summaryInput: ContextSummaryInput }> {
   const workingMessages = [...messagesToSummarize];
-  const references = artifacts.map(formatContextArtifactLocator);
   const artifactLocators = artifacts.map(formatContextArtifactLocator);
   if (workingMessages.length > 0) {
     if (input.artifactRecoveryEnabled === false) throw new Error('context_summary_recovery_unavailable');
@@ -478,10 +477,9 @@ async function prepareSummaryInput(
       content: serializeMessages(workingMessages), kind: 'transcript',
       runId: input.runId, threadId: input.threadId, workspaceHash: input.workspaceHash
     });
-    references.push(formatContextArtifactLocator(artifact));
     artifactLocators.push(formatContextArtifactLocator(artifact));
   }
-  let summaryInput = createSummaryInput(input, references, workingMessages, allMessages);
+  let summaryInput = createSummaryInput(input, artifactLocators, workingMessages, allMessages);
   const measured = await countSummaryInput(input, summaryInput);
   if (measured.tokens <= input.capacityProfile.summaryInputTokens) {
     return { artifactLocators, summaryInput: addSummaryEstimate(summaryInput, measured) };
@@ -489,7 +487,7 @@ async function prepareSummaryInput(
 
   while (workingMessages.length > 0) {
     removeMessageGroup(workingMessages, 0);
-    summaryInput = createSummaryInput(input, references, workingMessages, allMessages);
+    summaryInput = createSummaryInput(input, artifactLocators, workingMessages, allMessages);
     const measurement = await countSummaryInput(input, summaryInput);
     if (measurement.tokens <= input.capacityProfile.summaryInputTokens) {
       return { artifactLocators, summaryInput: addSummaryEstimate(summaryInput, measurement) };
@@ -508,7 +506,6 @@ function createSummaryInput(
     artifactReferences,
     goal: inferGoal(allMessages),
     messages,
-    recentMessages: [],
     userConstraints: collectContextRequirements(allMessages, input.readControlState()),
     workspacePath: input.workspacePath
   };
