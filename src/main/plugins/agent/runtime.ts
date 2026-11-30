@@ -1,3 +1,4 @@
+import { isRecord } from '../../../shared/records';
 import { Buffer } from 'node:buffer';
 import type { ChatResumeDecision } from '../../../shared/types';
 import type { ChatCorrectRunRequest, ChatRunInputsRequest } from '../../../shared/schemas/chat';
@@ -182,7 +183,7 @@ async function bestEffort(
 }
 
 function readNotificationRunId(value: unknown): string | undefined {
-  if (value === null || typeof value !== 'object' || !('runId' in value) || typeof value.runId !== 'string') {
+  if (!isRecord(value) || typeof value.runId !== 'string') {
     return undefined;
   }
   return value.runId;
