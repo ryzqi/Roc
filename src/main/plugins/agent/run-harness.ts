@@ -36,6 +36,7 @@ import { createBackend } from '../../services/deep-agent/backend';
 import { createAskUserTool } from '../../services/deep-agent/ask-user-tool';
 import { toWorkspaceRelativePath } from '../../services/deep-agent/filesystem-tool-contract';
 import { createRocCommandTool } from '../../services/deep-agent/command-tool';
+import { ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile } from '../../services/deep-agent/command-tool-contract';
 import { createResearchTools } from './research-tools';
 import {dispatchReviewQuery} from './review-query-tools';
 import { withResearchDispatchReference } from '../../services/research-dispatch-context';
@@ -456,11 +457,9 @@ async function createExecutorTools(input: {
     return { runTools: [webReadTool, askUserTool, ...mcpTools], webReadTool };
   }
   const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
-  const shellProfiles: readonly { name: 'run_shell_command' | 'run_isolated_read_command' | 'run_trusted_host_command'; profile: ExecutionGrantProfile; description: string }[] = [
-    { name: 'run_shell_command', profile: 'isolated_write', description: 'Run a command in a network-isolated sandbox with write access limited to this workspace.' },
-    { name: 'run_isolated_read_command', profile: 'isolated_read', description: 'Run a command in a network-isolated sandbox with read-only workspace access.' },
-    { name: 'run_trusted_host_command', profile: 'trusted_host', description: 'Request explicit approval, then run one command with host user permissions.' }
-  ];
+  const shellProfiles = (['isolated_write', 'isolated_read', 'trusted_host'] as const satisfies readonly RocCommandProfile[])
+    .map((profile) => ({ profile, name: ROC_COMMAND_TOOL_CONTRACTS[profile].name,
+      description: ROC_COMMAND_TOOL_CONTRACTS[profile].modelDescription }));
   const shellTools = input.shellExecutionAdapter === undefined
     ? []
     : shellProfiles
@@ -826,12 +825,7 @@ function createShellExecutionAdapter(input: {
   if (workspacePath === null) return undefined;
   return {
     executeAgentCommand: async ({ command, cwd, toolCallId, profile }) => {
-      const toolNameByProfile: Record<ExecutionGrantProfile, string> = {
-        isolated_write: 'run_shell_command',
-        isolated_read: 'run_isolated_read_command',
-        trusted_host: 'run_trusted_host_command'
-      };
-      const toolName = toolNameByProfile[profile];
+      const toolName = ROC_COMMAND_TOOL_CONTRACTS[profile].name;
       const binding: ExecutionGrantBinding = {
         runId: input.runId,
         threadId: input.threadId,

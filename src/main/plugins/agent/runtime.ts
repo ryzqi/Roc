@@ -82,7 +82,7 @@ import {
   createTaskEventFromAssistantBlock,
   resolveNewRunThreadKind
 } from './runtime-helpers';
-import { parseShellAllowedCommands } from '../../services/deep-agent/shell-policy';
+import { parseShellAllowedCommands } from '../../services/deep-agent/shell-policy-core';
 import type { ResearchProof, TaskVerificationContext } from '../../services/deep-agent/task-contract-store';
 import type { EffectReconciliationService, EffectReconciliationResult } from '../../services/deep-agent/effect-reconciliation-service';
 

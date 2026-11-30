@@ -4,7 +4,7 @@ import { SystemMessage } from '@langchain/core/messages';
 import type { ChatStartRunRequest, RunExecutionSnapshot, WorkflowHint } from '../../../../shared/types';
 import { ROC_FILE_TOOL_PATH_FIELDS, ROC_FILE_TOOL_PROMPT_LINES } from '../filesystem-tool-contract';
 import { BACKGROUND_TASK_CREATION_WORKFLOW_OVERVIEW, createCapabilitySummary } from '../prompt';
-import { ROC_SHELL_TOOL_DESCRIPTION_LINES } from '../shell-policy';
+import { ROC_COMMAND_COMMON_PROMPT_LINES } from '../command-tool-contract';
 
 export enum BlockStability {
   STATIC = 'static',
@@ -206,8 +206,8 @@ function buildWorkspacePrompt(
       'Read the sections needed to decide the question and support the answer. Continue paging when relevant evidence is outside the returned range; stop expanding once the answer and its scope are supported.'
     ] : []),
     ...(shellTools.length > 0 ? [
-      `Execution tools: ${shellTools.join(', ')}. Use file tools for file operations.`,
-      ...ROC_SHELL_TOOL_DESCRIPTION_LINES
+      `Execution tools: ${shellTools.join(', ')}.`,
+      ...ROC_COMMAND_COMMON_PROMPT_LINES
     ] : []),
     ...(toolNames.has('read_file') && (toolNames.has('write_file') || toolNames.has('edit_file')) ? [
       'After a file change, verify with read_file before reporting it.'

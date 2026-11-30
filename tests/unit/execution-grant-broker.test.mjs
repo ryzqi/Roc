@@ -162,6 +162,21 @@ test('isolated grant is bound to the exact tool call and can be consumed only on
   fixture.db.close();
 });
 
+test('grant issuance accepts read-only inspection commands but preserves direct-mutation restrictions', () => {
+  const fixture = createFixture();
+  for (const [index, command] of ['cat README.md', 'ls -la', 'git ls-files', 'git status'].entries()) {
+    assert.doesNotThrow(() => fixture.broker.issue(binding(fixture, {
+      toolCallId: `inspection-${index}`, command
+    })), command);
+  }
+  for (const [index, command] of ['rm -rf output', 'mkdir output', 'git rm --cached file.txt'].entries()) {
+    assert.throws(() => fixture.broker.issue(binding(fixture, {
+      toolCallId: `mutation-${index}`, command
+    })), /execution_grant_command_denied:shell_file_operation_forbidden/u, command);
+  }
+  fixture.db.close();
+});
+
 test('trusted-host grant requires a matching one-use native approval receipt', () => {
   const fixture = createFixture();
   const request = binding(fixture, { profile: 'trusted_host' });

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ShellExecutionRequest, ShellExecutionResult, TaskEvent } from '../../shared/types';
 import { assertConsumedExecutionGrant, isConsumedExecutionGrant, type ConsumedExecutionGrant } from './deep-agent/execution-grant-broker';
-import { normalizeShellCommand } from './deep-agent/shell-policy';
+import { normalizeShellCommand } from './deep-agent/shell-policy-core';
 import { redact } from './deep-agent/redaction';
 import type { RtkService } from './rtk-service';
 import {

@@ -4,8 +4,8 @@ import {
   evaluateShellPolicy,
   ROC_SHELL_COMMAND_SCHEMA_DESCRIPTION,
   ROC_SHELL_CWD_SCHEMA_DESCRIPTION
-} from './shell-policy';
-import type { ExecutionGrantProfile } from './execution-grant-broker';
+} from './shell-policy-core';
+import { ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile, type RocCommandToolName } from './command-tool-contract';
 import type { AgentExecuteAdapter, StringDynamicStructuredTool } from './types';
 
 const schema = z.object({
@@ -14,8 +14,8 @@ const schema = z.object({
 }).strict();
 
 export type RocCommandToolOptions = {
-  name: 'run_shell_command' | 'run_isolated_read_command' | 'run_trusted_host_command';
-  profile: ExecutionGrantProfile;
+  name: RocCommandToolName;
+  profile: RocCommandProfile;
   description: string;
 };
 
@@ -23,8 +23,11 @@ export function createRocCommandTool(
   adapter: AgentExecuteAdapter,
   options: RocCommandToolOptions
 ): StringDynamicStructuredTool {
+  if (options.name !== ROC_COMMAND_TOOL_CONTRACTS[options.profile].name) {
+    throw new Error('command_tool_profile_mismatch');
+  }
   return tool(async (request: z.output<typeof schema>, runtime: ToolRuntime) => {
-    const verdict = evaluateShellPolicy({ command: request.command, cwd: request.cwd });
+    const verdict = evaluateShellPolicy({ profile: options.profile, command: request.command, cwd: request.cwd });
     if (verdict.verdict === 'deny') {
       throw new Error(verdict.message);
     }
