@@ -26,6 +26,8 @@ export class AgentActiveRunLifecycle {
   private readonly scheduledRuns = new Set<NodeJS.Timeout>();
   private readonly pendingReleases = new Map<string, () => void>();
   private readonly scheduledReleases = new Map<NodeJS.Timeout, () => void>();
+  private shuttingDown = false;
+  private shutdownPromise: Promise<void> | null = null;
 
   constructor(
     private readonly onPendingRunRejected: (error: unknown, runId: string) => void,
@@ -33,6 +35,7 @@ export class AgentActiveRunLifecycle {
   ) {}
 
   activate(input: ActiveRunRegistration): void {
+    if (this.shuttingDown) throw new Error('agent_runtime_shutting_down');
     this.activeRuns.add(input.runId);
     this.abortControllers.set(input.runId, input.abortController);
     this.metadata.set(input.runId, {
@@ -104,6 +107,10 @@ export class AgentActiveRunLifecycle {
   }
 
   trackPendingRun(runId: string, pendingRun: Promise<void>): void {
+    if (this.shuttingDown) {
+      void pendingRun.catch((error: unknown) => this.onPendingRunRejected(error, runId));
+      return;
+    }
     if (this.pendingRuns.has(runId)) {
       throw new Error('agent_pending_run_already_tracked');
     }
@@ -119,26 +126,52 @@ export class AgentActiveRunLifecycle {
   }
 
   schedule(run: () => void): void {
+    if (this.shuttingDown) return;
     const release = this.activity.begin('agent');
     const timer = setTimeout(() => {
       this.scheduledRuns.delete(timer);
       this.scheduledReleases.delete(timer);
-      try { run(); } finally { release(); }
+      try {
+        if (!this.shuttingDown) run();
+      } finally {
+        release();
+      }
     }, 0);
     this.scheduledRuns.add(timer);
     this.scheduledReleases.set(timer, release);
   }
 
-  async shutdown(): Promise<void> {
+  shutdown(): Promise<void> {
+    if (this.shutdownPromise !== null) return this.shutdownPromise;
+    this.shuttingDown = true;
+    this.shutdownPromise = this.finishShutdown();
+    return this.shutdownPromise;
+  }
+
+  private async finishShutdown(): Promise<void> {
     for (const timer of this.scheduledRuns) {
       clearTimeout(timer);
       this.scheduledReleases.get(timer)?.();
     }
     this.scheduledRuns.clear();
     this.scheduledReleases.clear();
-    if (this.pendingRuns.size > 0) {
-      await Promise.allSettled([...this.pendingRuns.values()]);
+
+    // Make every run inactive before aborting it. executeRun then exits through
+    // its cancellation guard instead of treating application shutdown as a failure.
+    this.activeRuns.clear();
+    for (const abortController of this.abortControllers.values()) {
+      if (!abortController.signal.aborted) {
+        abortController.abort(new Error('agent_runtime_shutdown'));
+      }
     }
+
+    await Promise.allSettled([...this.pendingRuns.values()]);
+    for (const release of this.pendingReleases.values()) release();
+    this.pendingRuns.clear();
+    this.pendingReleases.clear();
+    this.abortControllers.clear();
+    this.metadata.clear();
+    this.pendingInterrupts.clear();
   }
 
   private removePendingRun(runId: string, pendingRun: Promise<void>): void {
