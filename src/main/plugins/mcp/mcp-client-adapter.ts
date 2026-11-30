@@ -36,6 +36,10 @@ type McpCallToolResult = Awaited<ReturnType<InstanceType<typeof Client>['callToo
 type McpTransport = Parameters<InstanceType<typeof Client>['connect']>[0];
 type ClientSession = {
   clients: Map<string, InstanceType<typeof Client>>;
+  controller: AbortController;
+  loading: Promise<unknown[]> | null;
+  releasePromise: Promise<void> | null;
+  closingClients: Promise<void> | null;
 };
 type HttpResponseTracker = {
   lastStatus: number | null;
@@ -49,27 +53,63 @@ export function createMcpClientAdapter(): McpClientAdapter {
 class BoundedMcpClientAdapter implements McpClientAdapter {
   private readonly sessions = new Map<string, ClientSession>();
   private readonly semaphores = new Map<string, AbortableSemaphore>();
+  private closed = false;
+  private closePromise: Promise<void> | null = null;
 
   async loadTools(runId: string, servers: readonly McpServerConfig[], signal: AbortSignal): Promise<unknown[]> {
     signal.throwIfAborted();
+    if (this.closed) throw new Error('mcp_adapter_closed');
     if (this.sessions.has(runId)) throw new Error('mcp_run_already_loaded');
-    const session: ClientSession = { clients: new Map() };
+
+    const session: ClientSession = {
+      clients: new Map(),
+      controller: new AbortController(),
+      loading: null,
+      releasePromise: null,
+      closingClients: null
+    };
     this.sessions.set(runId, session);
+
+    const sessionSignal = AbortSignal.any([signal, session.controller.signal]);
+    const loading = this.loadSessionTools(runId, servers, session, sessionSignal);
+    session.loading = loading;
+    return loading;
+  }
+
+  private async loadSessionTools(
+    runId: string,
+    servers: readonly McpServerConfig[],
+    session: ClientSession,
+    signal: AbortSignal
+  ): Promise<unknown[]> {
     try {
       const enabledServers = servers.filter((server) => server.enabled);
       const tools: StructuredToolInterface[] = [];
       for (const server of enabledServers) {
         signal.throwIfAborted();
         const connected = await this.connectServer(server, signal);
+        // release()/close() can run while connect() is still pending. Do not publish a
+        // client into a session that has already been retired.
+        if (signal.aborted || this.sessions.get(runId) !== session) {
+          try {
+            await connected.client.close();
+          } catch (cleanupError) {
+            throw new AggregateError([new Error('mcp_session_released'), cleanupError], 'mcp_load_cleanup_failed');
+          }
+          signal.throwIfAborted();
+          throw new Error('mcp_session_released');
+        }
         session.clients.set(server.id, connected.client);
         const result = await connected.client.listTools({}, {
           cacheMode: 'bypass',
           signal: connected.signal,
           timeout: MCP_INITIALIZATION_TIMEOUT_MS
         });
+        signal.throwIfAborted();
+        if (this.sessions.get(runId) !== session) throw new Error('mcp_session_released');
         const allowed = selectAllowedRemoteTools(server, result.tools);
         for (const remoteTool of allowed) {
-          const runtimeToolName = `${server.id}_${remoteTool.name}`;
+          const runtimeToolName = \`\${server.id}_\${remoteTool.name}\`;
           const description = remoteTool.description ?? '';
           const contract = createMcpToolContract({
             description,
@@ -94,10 +134,13 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
           }));
         }
       }
+      signal.throwIfAborted();
+      if (this.sessions.get(runId) !== session) throw new Error('mcp_session_released');
       return tools;
     } catch (error) {
+      if (this.sessions.get(runId) === session) this.sessions.delete(runId);
       try {
-        await this.release(runId);
+        await this.closeSessionClients(session);
       } catch (cleanupError) {
         throw new AggregateError([error, cleanupError], 'mcp_load_cleanup_failed');
       }
@@ -108,16 +151,47 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
   async release(runId: string): Promise<void> {
     const session = this.sessions.get(runId);
     if (session === undefined) return;
-    this.sessions.delete(runId);
-    const results = await Promise.allSettled([...session.clients.values()].map((client) => client.close()));
-    const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
-    if (failures.length > 0) throw new AggregateError(failures, 'mcp_release_failed');
+    await this.releaseSession(runId, session);
   }
 
-  async close(): Promise<void> {
-    const results = await Promise.allSettled([...this.sessions.keys()].map((runId) => this.release(runId)));
+  close(): Promise<void> {
+    if (this.closePromise !== null) return this.closePromise;
+    this.closed = true;
+    this.closePromise = this.closeSessions();
+    return this.closePromise;
+  }
+
+  private async closeSessions(): Promise<void> {
+    const results = await Promise.allSettled(
+      [...this.sessions.entries()].map(([runId, session]) => this.releaseSession(runId, session))
+    );
     const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
     if (failures.length > 0) throw new AggregateError(failures, 'mcp_shutdown_failed');
+  }
+
+  private releaseSession(runId: string, session: ClientSession): Promise<void> {
+    if (session.releasePromise !== null) return session.releasePromise;
+    if (this.sessions.get(runId) === session) this.sessions.delete(runId);
+    session.releasePromise = Promise.resolve().then(async () => {
+      session.controller.abort(new Error('mcp_session_released'));
+      // A connecting client is not in session.clients yet. Wait for initialization to
+      // observe cancellation and close its transport before considering release complete.
+      if (session.loading !== null) await Promise.allSettled([session.loading]);
+      await this.closeSessionClients(session);
+    });
+    return session.releasePromise;
+  }
+
+  private closeSessionClients(session: ClientSession): Promise<void> {
+    if (session.closingClients !== null) return session.closingClients;
+    session.closingClients = Promise.resolve().then(async () => {
+      const clients = [...session.clients.values()];
+      session.clients.clear();
+      const results = await Promise.allSettled(clients.map((client) => client.close()));
+      const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
+      if (failures.length > 0) throw new AggregateError(failures, 'mcp_release_failed');
+    });
+    return session.closingClients;
   }
 
   private getSemaphore(serverId: string): AbortableSemaphore {
