@@ -27,6 +27,7 @@ import {
 } from '../../../shared/schemas/task-event';
 import { parseStoredJsonObject } from '../../infrastructure/stored-json';
 import type { RunFailure } from '../../services/deep-agent/types';
+import type { CheckpointRecoveryReader } from '../../services/deep-agent/operation-recovery';
 import { RocSqliteCheckpointer } from '../../services/deep-agent/sqlite-checkpointer';
 import { AgentToolEffectStore } from '../../services/deep-agent/tool-effect-store';
 import { TaskContractStore } from '../../services/deep-agent/task-contract-store';
@@ -156,7 +157,7 @@ const allowedRunTransitions: Readonly<Record<TaskStatus, readonly TaskStatus[]>>
 
 export class AgentSessionRepository {
   private readonly runTelemetryRepository: AgentRunTelemetryRepository;
-  private readonly checkpointer: Pick<RocSqliteCheckpointer, 'hasCheckpoint' | 'readPendingInterrupts'>;
+  private readonly checkpointer: Pick<CheckpointRecoveryReader, 'hasCheckpoint' | 'readPendingInterrupts'>;
   private readonly runEventLog: Pick<AgentRunEventLog, 'recordRunEvent'>;
   private readonly toolEffectStore: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown'>;
   readonly taskContracts: TaskContractStore;
@@ -166,7 +167,7 @@ export class AgentSessionRepository {
   constructor(
     private readonly db: DatabaseConnection,
     dependencies: {
-      checkpointer?: Pick<RocSqliteCheckpointer, 'hasCheckpoint' | 'readPendingInterrupts'>;
+      checkpointer?: Pick<CheckpointRecoveryReader, 'hasCheckpoint' | 'readPendingInterrupts'>;
       interruptProjection?: AgentInterruptProjection;
       runEventLog?: Pick<AgentRunEventLog, 'recordRunEvent'>;
       toolEffectStore?: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown'>;

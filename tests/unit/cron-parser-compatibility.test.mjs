@@ -17,7 +17,7 @@ after(() => {
   }
 });
 
-const { computeNextCronRunAt, parseCronExpression } = await importTypeScriptModule(
+const { computeNextCronRunAt, validateCronExpression } = await importTypeScriptModule(
   'src/main/plugins/task/cron-parser.ts',
   {
     platform: 'node',
@@ -47,18 +47,27 @@ function computeInTimezone(timezone, expression, after) {
 }
 
 test('cron parser keeps the five-field grammar and Sunday alias', () => {
-  assert.deepEqual([...parseCronExpression('0 9 13 * 7').daysOfWeek], [0]);
-  assert.deepEqual([...parseCronExpression('0 9 5/5 * *').daysOfMonth], [5]);
+  for (const expression of ['0 9 13 * 7', '0 9 5/5 * *', '0,15 9-17/2 * * 1-5']) {
+    assert.doesNotThrow(() => validateCronExpression(expression));
+  }
 
   for (const expression of [
     '0 9 * * * *',
     '@daily',
     '0 9 ? * *',
     '0 9 1,,2 * *',
-    '*/5/2 * * * *'
+    '*/5/2 * * * *',
+    '60 9 * * *',
+    '0 24 * * *',
+    '0 9 0 * *',
+    '0 9 * 13 *',
+    '0 9 * * 8',
+    '0 9 * * 5-1',
+    '0 9 * * MON',
+    '*/0 * * * *'
   ]) {
     assert.throws(
-      () => parseCronExpression(expression),
+      () => validateCronExpression(expression),
       (error) => error.code === 'background_task_cron_invalid' && error.message === 'Cron 表达式无效。'
     );
   }

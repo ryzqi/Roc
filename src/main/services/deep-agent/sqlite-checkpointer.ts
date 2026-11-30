@@ -7,6 +7,7 @@ import {
   type CheckpointTuple
 } from '@langchain/langgraph';
 import type { Database as DatabaseConnection } from 'better-sqlite3';
+import type { CheckpointInterrupt, CheckpointRecoveryReader } from './operation-recovery';
 
 type CheckpointRow = {
   thread_id: string;
@@ -44,11 +45,6 @@ type CheckpointDeleteResult = {
   checkpointWrites: number;
 };
 
-export type RocCheckpointInterrupt = {
-  interruptId: string;
-  payload: unknown;
-};
-
 type CheckpointKey = {
   threadId: string;
   checkpointNs: string;
@@ -75,7 +71,7 @@ const writesIndexByChannel = new Map<string, number>([
   ['__resume__', -4]
 ]);
 
-export class RocSqliteCheckpointer extends BaseCheckpointSaver {
+export class RocSqliteCheckpointer extends BaseCheckpointSaver implements CheckpointRecoveryReader {
   constructor(private readonly db: DatabaseConnection) {
     super();
   }
@@ -401,7 +397,7 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver {
     })();
   }
 
-  readPendingInterrupts(threadId: string): RocCheckpointInterrupt[] | null {
+  readPendingInterrupts(threadId: string): CheckpointInterrupt[] | null {
     const rows = this.db
       .prepare(
         `SELECT value_type, value_blob

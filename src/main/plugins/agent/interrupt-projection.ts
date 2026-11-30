@@ -9,7 +9,7 @@ import type {
 import type {
   DeepAgentInterrupt
 } from '../../services/deep-agent/deep-agent-stream-adapter';
-import { RocSqliteCheckpointer, type RocCheckpointInterrupt } from '../../services/deep-agent/sqlite-checkpointer';
+import type { CheckpointRecoveryReader } from '../../services/deep-agent/operation-recovery';
 
 export type PendingInterrupt = {
   interruptId: string;
@@ -30,12 +30,10 @@ type PendingInterruptRow = {
   payload_json: string;
 };
 
-type InterruptCheckpointReader = Pick<RocSqliteCheckpointer, 'readPendingInterrupts'>;
-
 export class AgentInterruptProjection {
   constructor(
     private readonly db: DatabaseConnection,
-    private readonly checkpointReader: InterruptCheckpointReader = new RocSqliteCheckpointer(db)
+    private readonly checkpointReader: Pick<CheckpointRecoveryReader, 'readPendingInterrupts'>
   ) {}
 
   record(input: {
@@ -112,7 +110,7 @@ export class AgentInterruptProjection {
     }
     let pendingInterrupts: PendingInterrupt[];
     try {
-      const interrupts = checkpointInterrupts.map((interrupt: RocCheckpointInterrupt): PendingInterrupt => {
+      const interrupts = checkpointInterrupts.map((interrupt): PendingInterrupt => {
         return {
           interruptId: interrupt.interruptId,
           payload: normalizeChatInterruptPayload(interrupt.payload)
