@@ -65,13 +65,16 @@ RULES = [
 ]
 
 LEGACY_TOKEN_PATTERN = re.compile(
-    r"(?<![\w-])(?:border-line-soft|border-line|text-muted|text-subtle|text-ink|"
-    r"bg-surface-strong|bg-surface|bg-bg-soft|bg-bg)(?![\w-])"
+    r"(?<![\w-])(?:border-line-soft|border-line|text-muted|text-subtle|text-ink|text-text|"
+    r"bg-surface-strong|bg-surface|bg-bg-soft|bg-bg|text-accent-deep|bg-accent-deep|border-accent-deep|"
+    r"text-accent|bg-accent|border-accent|text-st-ok|text-st-warn|text-st-bad|text-st-info|"
+    r"bg-st-ok|bg-st-warn|bg-st-bad|bg-st-info|border-st-ok|border-st-warn|border-st-bad|border-st-info)(?![\w-])"
     r"|var\(\s*--(?:line-strong|line-soft|surface-strong|surface-card|mac-hairline|"
     r"r-xs|r-sm|r-md|r-lg|ease-soft|line|muted|ink|surface|subtle|bg-soft|bg|text)\s*(?:,|\))"
     r"|(?:^|[;{]\s*)--(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|surface-card|"
     r"line-soft|line|line-strong|mac-hairline|r-xs|r-sm|r-md|r-lg|ease-soft)\s*:"
-    r"|(?:^|[;{]\s*)--color-(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|line-soft|line)\s*:"
+    r"|(?:^|[;{]\s*)--color-(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|line-soft|line|"
+    r"accent|accent-deep|st-ok|st-warn|st-bad|st-info)\s*:"
 )
 HEX_COLOR_PATTERN = re.compile(r"(?<![\w-])#[0-9a-fA-F]{3,8}\b")
 DETAILS_PATTERN = re.compile(r"<details\b")
