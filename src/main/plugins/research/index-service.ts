@@ -447,14 +447,18 @@ export class ResearchIndexService {
       trace.sync('index_publish', () => {
         const publish = () => this.repository.indexing.publishPrepared(job, payload, source.relativePath,
           staged.generic, validateCurrent, trace);
-        if (scientific) this.repository.scientificIndex.publish(scientific.id, () => {
-          validateCurrent();
-          if (!currentIR || !payload.paperIR) throw new Error('research_paper_ir_artifact_missing');
-          assertPaperIRArtifact(payload.paperIR, currentIR);
-          return {paperIR: payload.paperIR, embedding: this.embeddings.selectedIdentity(
-            this.repository.indexing.settings(job.projectId).embeddingConfigId)};
-        }, () => {publish(); this.enqueueVisual?.(scientific.id, pinnedParseTier(job));});
-        else publish();
+        if (scientific) {
+          const generation = scientific;
+          this.repository.scientificIndex.publish(generation.id, () => {
+            validateCurrent();
+            if (!currentIR || !payload.paperIR) throw new Error('research_paper_ir_artifact_missing');
+            assertPaperIRArtifact(payload.paperIR, currentIR);
+            return {paperIR: payload.paperIR, embedding: this.embeddings.selectedIdentity(
+              this.repository.indexing.settings(job.projectId).embeddingConfigId)};
+          }, () => {publish(); this.enqueueVisual?.(generation.id, pinnedParseTier(job));});
+        } else {
+          publish();
+        }
       }, {inputCount: payload.chunks.length, unit: 'chunks'}, () => payload.chunks.length);
       span.finish();
     } catch (error) {
