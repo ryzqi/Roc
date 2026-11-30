@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {ChevronDown, ChevronRight, RefreshCw} from 'lucide-react';
 import {PipelineProgress} from './PipelineProgress';
+import type {OpenLiteratureKnowledge} from './ResourceStatus';
 import {acquisitionPipelineStage, literaturePipeline, type PipelineStage} from './pipeline-state';
 import {AcquisitionPreferences} from './AcquisitionPreferences';
 import type {PaperAcquisitionJob} from '../../shared/schemas/literature-acquisition';
@@ -20,7 +21,7 @@ type Props = {
   addPdfToItem: (input: {sourcePath: string; libraryItemId: string; parseAutomatically?: boolean}) => Promise<LiteratureImportOutcome>;
   onOpenPdf: (relativePath: string) => void;
   onOpenItem: (libraryItemId: string) => void;
-  onOpenKnowledge?: (target: 'index' | 'wiki') => void;
+  onOpenKnowledge?: OpenLiteratureKnowledge;
   onDocumentsChanged: () => void;
   presentation?: 'disclosure' | 'inspector';
 };
@@ -135,7 +136,10 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
                 row?.querySelector<HTMLButtonElement>('[data-processing-retry]')?.focus();
                 return;
               }
-              if (stage === 'index' || stage === 'wiki') {if (onOpenKnowledge) onOpenKnowledge(stage); return;}
+              if (stage === 'index' || stage === 'wiki') {
+                onOpenKnowledge?.(stage, {libraryItemId: job.libraryItemId, documentId: job.documentId});
+                return;
+              }
               onOpenItem(job.libraryItemId);
             }} selected={inspectedStage?.jobId === job.id ? inspectedStage.stage : null}/></div>
             <div className={presentation === 'inspector' ? 'literature-processing-stage-slot' : undefined}>

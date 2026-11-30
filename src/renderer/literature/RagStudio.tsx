@@ -1,4 +1,5 @@
 import type {ScientificQueryResult} from '../../shared/schemas/research-scientific-query';
+import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
 import {scientificQueryHits} from './scientific-query-view';
 import { useViewSelected, useVisiblePolling } from '../shared/view-activity';
 import {KnowledgeJobs} from './KnowledgeJobs';
@@ -57,7 +58,7 @@ const ScientificMarkdown = retryableLazy(() => import('./ScientificMarkdown'));
 
 export type RagStudioProps = {
   literature: LiteratureStore;
-  indexRequestId?: number;
+  indexRequest?: {id: number; literature: KnowledgeJobsLiteratureScope};
   openInFilesView: (relativePath: string) => void;
   /**
    * Open the reader for a hit. `parseId` is the hit's own parse when it named one
@@ -102,13 +103,18 @@ export function RagStudio(props: RagStudioProps): React.JSX.Element {
   return <RagStudioContent key={props.literature.projectId} {...props} />;
 }
 
-function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRequestId = 0 }: RagStudioProps): React.JSX.Element {
+function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRequest }: RagStudioProps): React.JSX.Element {
   const client = literature.client;
   const projectId = literature.projectId;
   const [query, setQuery] = useState('');
   const [composing, setComposing] = useState(false);
-  const [indexOpen, setIndexOpen] = useState(false);
-  useEffect(() => {if (indexRequestId > 0) setIndexOpen(true);}, [indexRequestId]);
+  const [indexNavigation, setIndexNavigation] = useState({handledRequestId: 0, projectIndexOpen: false});
+  const literatureIndex = indexRequest?.id === indexNavigation.handledRequestId ? undefined : indexRequest;
+  const projectIndexOpen = literatureIndex === undefined && indexNavigation.projectIndexOpen;
+  const indexOpen = projectIndexOpen || literatureIndex !== undefined;
+  const showProjectIndex = (open: boolean): void => {
+    setIndexNavigation({handledRequestId: indexRequest?.id ?? 0, projectIndexOpen: open});
+  };
   const [expandedHits, setExpandedHits] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedHitId, setSelectedHitId] = useState<string | null>(null);
   const hitRefs = useRef(new Map<string, HTMLLIElement>());
@@ -206,12 +212,12 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   }, [query]);
 
   const filesResource = useAsyncResource(
-    projectId === null || !indexOpen ? null : `index-files:${projectId}:${fileQuery}`,
+    projectId === null || !projectIndexOpen ? null : `index-files:${projectId}:${fileQuery}`,
     () => listIndexedFiles(client, { projectId: projectId ?? '', query: fileQuery, includeMissing: true, limit: 100 }),
     { label: '读取索引文件' }
   );
   const jobsResource = useAsyncResource(
-    projectId === null || !indexOpen ? null : `index-jobs:${projectId}`,
+    projectId === null || !projectIndexOpen ? null : `index-jobs:${projectId}`,
     () => listIndexJobs(client, { projectId: projectId ?? '', limit: 50 }),
     { label: '读取索引作业' }
   );
@@ -229,7 +235,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   const reloadJobs = jobsResource.reload;
   useVisiblePolling(() => {
     reloadStatus();
-    if (indexOpen) {
+    if (projectIndexOpen) {
       reloadFiles();
       reloadJobs();
     }
@@ -382,20 +388,24 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
     <div ref={readingRoot} className="rag-studio flex h-full min-h-0 min-w-0 flex-col" data-testid="rag-studio">
       <header className="rag-heading">
         <div className="rag-heading-title">
-          {indexOpen ? <button ref={backRef} type="button" className="rag-button" aria-label="返回检索" onClick={() => setIndexOpen(false)}>
+          {indexOpen ? <button ref={backRef} type="button" className="rag-button" aria-label="返回检索" onClick={() => showProjectIndex(false)}>
             <ArrowLeft size={16} aria-hidden="true" />
           </button> : <Search size={18} aria-hidden="true" className="text-muted" />}
-          <h2>{indexOpen ? '管理索引' : '问我的资料'}</h2>
+          <h2>{literatureIndex ? '文献索引' : projectIndexOpen ? '管理索引' : '问我的资料'}</h2>
           {!scope.writable ? <span className="text-muted" data-testid="rag-readonly">只读</span> : null}
         </div>
-        {indexOpen ? null : <button type="button" className="rag-button" onClick={() => setIndexOpen(true)} data-testid="rag-index-toggle">
+        {indexOpen ? null : <button type="button" className="rag-button" onClick={() => showProjectIndex(true)} data-testid="rag-index-toggle">
           <DatabaseZap size={14} aria-hidden="true" />
           管理索引
           {counts && counts.failed > 0 ? <span className="text-[var(--st-warn)] tabular-nums">{counts.failed.toLocaleString()} 项失败</span> : null}
         </button>}
       </header>
 
-      {indexOpen ? (
+      {literatureIndex ? (
+        <div className="rag-body rag-index-panel" data-testid="rag-index-panel">
+          <KnowledgeJobs key={literatureIndex.id} client={client} projectId={projectId} literature={literatureIndex.literature} />
+        </div>
+      ) : projectIndexOpen ? (
         <div className="rag-body rag-index-panel" data-testid="rag-index-panel">
           <section className="rag-index-summary">
             <div className="flex flex-wrap items-center gap-2">

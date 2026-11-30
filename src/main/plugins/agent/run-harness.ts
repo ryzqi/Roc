@@ -60,7 +60,7 @@ import type { RunUsageLedger } from '../../services/deep-agent/run-usage-ledger'
 import type { AgentToolEffectStore } from '../../services/deep-agent/tool-effect-store';
 import type { ToolAdmissionObserver } from '../../services/deep-agent/tool-resource-coordinator';
 import type { AgentExecuteAdapter, StringDynamicStructuredTool } from '../../services/deep-agent/types';
-import type { ExecutionGrantBroker, ExecutionGrantBinding, ExecutionGrantProfile } from '../../services/deep-agent/execution-grant-broker';
+import type { ExecutionGrantBroker, ExecutionGrantBinding } from '../../services/deep-agent/execution-grant-broker';
 import type { HookRuntime } from '../../services/hooks';
 import type { LangChainChatModelHandle } from '../../services/langchain-model-factory';
 import { CapacityService } from '../../services/memory/capacity';

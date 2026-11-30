@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {logWarn} from '../../services/errors';
 import type {Database} from 'better-sqlite3';
-import {knowledgeJobSchema, type KnowledgeJob} from '../../../shared/schemas/research-knowledge-jobs';
+import {knowledgeJobSchema, type KnowledgeJob, type KnowledgeJobsLiteratureScope} from '../../../shared/schemas/research-knowledge-jobs';
 import type {ResearchEmbeddingReceipt} from './embedding-service';
 import {mainResourceActivity, type ResourceActivity} from '../../services/resource-activity';
 
@@ -36,12 +36,31 @@ export class ResearchKnowledgeJobs {
         ? '未配置可用的嵌入模型，请在检索设置中配置后重试。' : null, this.now(), documentId);
   }
 
-  list(projectId: string | null, offset = 0): KnowledgeJob[] {
+  list(projectId: string | null, offset = 0, literature?: KnowledgeJobsLiteratureScope): KnowledgeJob[] {
     return this.db.prepare(`SELECT j.document_id AS documentId,j.generation,d.title,j.status,j.attempts,j.error,j.updated_at AS updatedAt
       FROM research_knowledge_jobs j JOIN research_knowledge_documents d ON d.id=j.document_id
-      WHERE (? IS NULL OR d.project_id=? OR d.project_id IS NULL)
+      WHERE (@libraryItemId IS NULL AND (@projectId IS NULL OR d.project_id=@projectId))
+        OR (d.project_id IS NULL AND EXISTS (
+          SELECT 1 FROM research_library l
+          WHERE l.id=d.source_id AND l.archived=0
+            AND (@libraryItemId IS NULL OR l.id=@libraryItemId)
+            AND (@projectId IS NULL OR EXISTS (
+              SELECT 1 FROM research_library_projects p WHERE p.item_id=l.id AND p.project_id=@projectId
+            ))
+            AND (
+              (@documentId IS NULL AND d.source_type='literature' AND d.id='library:'||l.id)
+              OR (d.source_type='file' AND EXISTS (
+                SELECT 1 FROM research_documents r
+                WHERE r.library_item_id=l.id AND d.id='document:'||r.current_parse_id
+                  AND (@documentId IS NULL OR r.id=@documentId)
+                  AND (@libraryItemId IS NULL OR r.status='ready')
+              ))
+            )
+        ))
       ORDER BY CASE j.status WHEN 'failed' THEN 0 WHEN 'blocked' THEN 1 WHEN 'running' THEN 2 WHEN 'queued' THEN 3 ELSE 4 END,
-      j.updated_at DESC,j.document_id LIMIT 50 OFFSET ?`).all(projectId, projectId, offset).map(row=>knowledgeJobSchema.parse(row));
+      j.updated_at DESC,j.document_id LIMIT 50 OFFSET @offset`).all({
+        projectId, offset, libraryItemId: literature?.libraryItemId ?? null, documentId: literature?.documentId ?? null
+      }).map(row=>knowledgeJobSchema.parse(row));
   }
 
   get(documentId: string): KnowledgeJob | null {

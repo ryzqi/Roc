@@ -18,7 +18,7 @@ import {useReadingScrollAnchor} from './use-reading-scroll-anchor';
 import type {ReadingTranslationGuard} from './ReadingTranslationPanel';
 import {requestReadingChange} from './reading-interactions';
 import './reading.css';
-import {ResourceStatus} from './ResourceStatus';
+import {ResourceStatus, type OpenLiteratureKnowledge} from './ResourceStatus';
 import {ReaderInspector, type ReaderInspectorTab} from './ReaderInspector';
 import {ReaderTranslationRegion} from './ReaderTranslationRegion';
 import {ToolPopover} from '../shared/ToolPopover';
@@ -54,7 +54,7 @@ export type PaperReaderProps = {
   literature: LiteratureStore;
   openInFilesView: (relativePath: string) => void;
   onClearFocus: () => void;
-  onOpenKnowledge?: (target: 'index' | 'wiki') => void;
+  onOpenKnowledge?: OpenLiteratureKnowledge;
   /** Deep link from a retrieval hit: the **parse** the hit came from (`document:<parseId>`). */
   focusParseId?: string | null;
   /** Deep link from a retrieval hit: the locator to scroll to. */
@@ -635,7 +635,7 @@ export function PaperReader({
             else literature.requestImport('document');
           }}
           onParse={() => {revealDisclosure('reader-parse-disclosure'); if (reader.parsed !== null) changeReadingMode('parsed');}}
-          onKnowledge={target => {if (onOpenKnowledge) onOpenKnowledge(target); else scope.openView('knowledge');}}/>
+          onKnowledge={onOpenKnowledge ?? (() => scope.openView('knowledge'))}/>
         </div>
         {actionNote === null && copy.error === null && literature.assistant.error === null ? null : (
           <p role="status" className="text-muted text-[length:var(--font-micro-size)]" data-testid="reader-action-note">

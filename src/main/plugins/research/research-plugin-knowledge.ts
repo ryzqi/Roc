@@ -19,7 +19,7 @@ export function registerResearchKnowledge(
   const { researchRepository, researchEmbeddings, researchIndexer } = production;
   context.capabilities.register(pluginId, knowledgeCapabilities.jobs, async input => {
     const request=knowledgeJobsListSchema.parse(input);
-    return researchRepository.knowledgeJobs.list(request.projectId, request.offset);
+    return researchRepository.knowledgeJobs.list(request.projectId, request.offset, request.literature);
   });
   context.capabilities.register(pluginId, knowledgeCapabilities.retry, async input => {
     const request=knowledgeJobRetrySchema.parse(input);

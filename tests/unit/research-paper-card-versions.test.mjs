@@ -40,6 +40,39 @@ function fixture() {
     finish:async () => {await f.repository.paperCards.shutdown(); await f.repository.wiki.shutdown(); f.close();}};
 }
 
+test('paper card jobs allow slow model responses and report deadline failures', async t => {
+  const f = fixture();
+  const modelLatencyMs = 65_000;
+  let modelReplies = true;
+  const originalTimeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', delay => {
+    if (delay < modelLatencyMs || !modelReplies) {
+      return AbortSignal.abort(new DOMException('Simulated deadline', 'TimeoutError'));
+    }
+    return originalTimeout(delay);
+  });
+  try {
+    f.cards.start(async (_title, blocks, signal) => {
+      if (signal.aborted) throw new Error('Provider aborted');
+      return result(blocks);
+    });
+    f.publish();
+    await f.cards.idle();
+    assert.equal(f.row().status, 'ready', 'a model response after 65 seconds should still publish');
+
+    const snapshot = f.row().snapshot_json;
+    const page = (await f.wiki.search(f.project.id)).pages[0];
+    modelReplies = false;
+    f.cards.retry(f.project.id, page.id);
+    await f.cards.idle();
+    assert.equal(f.row().status, 'failed');
+    assert.match(f.row().error, /超时/u);
+    assert.equal(f.row().snapshot_json, snapshot);
+  } finally {
+    await f.finish();
+  }
+});
+
 test('legacy cards retain six sections and explicit missing IR while each derivation version regenerates unchanged source', async () => {
   const f = fixture();
   let config = {...cardsApi.paperCardDerivation,modelRevision:'selected-model-1'}, calls = 0;

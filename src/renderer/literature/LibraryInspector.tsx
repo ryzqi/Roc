@@ -7,7 +7,7 @@ import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
 import {ActionButton} from '../shared/form-ui';
 import {ErrorBar} from '../shell/ErrorBar';
 import {EmptyState} from '../shell/EmptyState';
-import {ResourceStatus} from './ResourceStatus';
+import {ResourceStatus, type OpenLiteratureKnowledge} from './ResourceStatus';
 import {PaperMetaCard} from './PaperMetaCard';
 import {StatusBadge} from '../shared/StatusBadge';
 import {libraryAvailability} from './library-availability';
@@ -21,7 +21,7 @@ type LibraryInspectorProps = {
   literature: LiteratureStore;
   direction?: -1 | 0 | 1;
   onRead: (id: string) => void;
-  onOpenKnowledge: (target: 'index' | 'wiki') => void;
+  onOpenKnowledge: OpenLiteratureKnowledge;
 };
 
 export function LibraryInspector(props: LibraryInspectorProps): React.JSX.Element {

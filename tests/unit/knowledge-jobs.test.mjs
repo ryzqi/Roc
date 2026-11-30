@@ -1,5 +1,6 @@
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 let api;
@@ -52,6 +53,56 @@ test('source embedding jobs survive absent workers, expose failures and retry wi
     assert.equal(f.repository.knowledgeJobs.list(null)[0].status,'blocked');
     await f.repository.knowledgeJobs.shutdown();
   } finally {f.close();}
+});
+
+test('index lists respect project links and the selected document’s current parse', async () => {
+  const f = createResearchFixture(api, 'reading');
+  try {
+    const {repository, project} = f;
+    const {knowledge, knowledgeJobs: jobs} = repository;
+    const other = repository.createProject({title: 'Other project', description: 'Fixture', workspacePath: '/tmp/roc-other-index-fixture'});
+    const paper = (key, projectId) => repository.library.import([{
+      metadata: {id: key, source: 'local', externalId: key, doi: null, title: key, authors: [],
+        abstract: null, publishedYear: null, citationCount: null, url: null, openAccessUrl: null,
+        importedAt: '2026-11-03T00:00:00Z', updatedAt: '2026-11-03T00:00:00Z'},
+      bibliography: {citationKey: key, entryType: 'article', fields: {title: key}, preambles: [], csl: null,
+        title: key, authors: [], doi: null, publishedYear: null, abstract: null, url: null}
+    }], projectId).items[0];
+    const selected = paper('Selected', project.id), previous = paper('Previous', project.id);
+    const unrelated = paper('Unrelated', other.id);
+    const addJob = (id, sourceType, sourceId, projectId = null) => {
+      knowledge.upsertFromSource({...input, id, sourceType, sourceId, projectId});
+      jobs.enqueue(id);
+    };
+    for (const [documentId, parseId] of [['selected-document', 'selected-parse'], ['other-document', 'other-parse']]) {
+      repository.documents.import({id: documentId, libraryItemId: selected.id, entry: null, projectId: project.id,
+        filename: `${documentId}.pdf`, mediaType: 'application/pdf', sourcePath: `${documentId}.pdf`,
+        sourceHash: createHash('sha256').update(documentId).digest('hex'), size: 1}, false);
+      f.db.prepare("UPDATE research_documents SET status='ready', current_parse_id=? WHERE id=?").run(parseId, documentId);
+      addJob(`document:${parseId}`, 'file', selected.id);
+    }
+    addJob('document:old-parse', 'file', selected.id);
+    addJob('experiment:current', 'experiment', 'current', project.id);
+    addJob('experiment:other', 'experiment', 'other', other.id);
+    jobs.acceptPrepared('document:old-parse', {configId: 'fixture', revision: 1});
+    const ids = rows => rows.map(row => row.documentId).sort();
+    assert.deepEqual(ids(jobs.list(project.id)),
+      ['document:other-parse', 'document:selected-parse', 'experiment:current', `library:${previous.id}`, `library:${selected.id}`].sort());
+    const selectedDocument = {libraryItemId: selected.id, documentId: 'selected-document'};
+    const [request] = api.parseIpcRequestArgs('roc:research:knowledge-jobs', [{projectId: project.id, literature: selectedDocument}]);
+    assert.deepEqual(ids(jobs.list(request.projectId, request.offset, request.literature)), ['document:selected-parse']);
+    assert.deepEqual(ids(jobs.list(project.id, 0, {libraryItemId: selected.id, documentId: null})),
+      ['document:other-parse', 'document:selected-parse', `library:${selected.id}`]);
+    assert.deepEqual(jobs.list(project.id, 0, {libraryItemId: unrelated.id, documentId: null}), []);
+    assert.deepEqual(jobs.list(project.id, 0, {libraryItemId: previous.id, documentId: 'selected-document'}), []);
+    assert.ok(ids(jobs.list(null)).includes(`library:${unrelated.id}`));
+    repository.documents.begin('selected-document', 'new-parse');
+    assert.deepEqual(jobs.list(project.id, 0, selectedDocument), []);
+    repository.library.link(selected.id, other.id, true, {notify: false});
+    assert.ok(ids(jobs.list(other.id)).includes(`library:${selected.id}`));
+    repository.library.link(selected.id, project.id, false, {notify: false});
+    assert.ok(!ids(jobs.list(project.id)).includes(`library:${selected.id}`));
+  } finally {await f.close();}
 });
 
 test('restart recovery, failure retry, source replacement and deletion fence outstanding workers',async()=>{

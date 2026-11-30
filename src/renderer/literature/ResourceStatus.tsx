@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchDocument} from '../../shared/types';
+import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
 import {useWorkspaceScope} from '../app/workspace-scope';
 import {useAsyncResource} from '../app/use-async-resource';
 import {runIpcAction} from '../app/loaded-state';
@@ -13,10 +14,12 @@ const buttonClass = 'min-h-7 rounded-control px-2 text-muted hover:bg-[var(--ove
 type RetryContext = {key: string; locked: boolean};
 type RetryState = {context: RetryContext; pending: boolean; error: string | null; notice: string | null};
 
+export type OpenLiteratureKnowledge = (target: 'index' | 'wiki', literature: KnowledgeJobsLiteratureScope) => void;
+
 export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, onKnowledge, presentation = 'disclosure'}: {
   itemId: string; document: ResearchDocument | null;
   onMetadata: () => void; onPdf: () => void; onParse: () => void;
-  onKnowledge: (target: 'index' | 'wiki') => void;
+  onKnowledge: OpenLiteratureKnowledge;
   presentation?: 'disclosure' | 'inspector' | 'popover';
 }): React.JSX.Element {
   const scope = useWorkspaceScope();
@@ -111,7 +114,10 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
         onClick={onPdf}>添加 PDF</button> : null)}
       {selected !== 'parse' || document?.error == null ? null : <span className="break-words text-[var(--st-bad)]">{document.error}</span>}
       {selected !== 'index' && selected !== 'wiki' ? null : <button type="button" className={buttonClass} disabled={scope.projectId === null}
-        onClick={() => {setPopoverOpen(false); onKnowledge(selected);}}>{selected === 'index' ? '查看索引任务' : '查看知识页'}</button>}
+        onClick={() => {
+          setPopoverOpen(false);
+          onKnowledge(selected, {libraryItemId: itemId, documentId: document?.id ?? job?.documentId ?? null});
+        }}>{selected === 'index' ? '查看索引任务' : '查看知识页'}</button>}
     </div>}
     </div>
     </>;

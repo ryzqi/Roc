@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import { AIMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import { toJsonSchema } from '@langchain/core/utils/json_schema';
+import { isStandardJsonSchema } from '@langchain/core/utils/standard_schema';
+import { isInteropZodSchema } from '@langchain/core/utils/types';
 import type { TiktokenBPE, TiktokenModel } from 'js-tiktoken/lite';
 import type { ProviderType } from '../../../../shared/types';
 
@@ -198,14 +201,8 @@ function conservativeTextEstimate(text: string): number {
 }
 
 export function normalizeToolSchema(schema: unknown): unknown {
-  if (schema === undefined || schema === null) {
-    return schema;
-  }
-  const toJSONSchema = Reflect.get(schema, 'toJSONSchema');
-  if (typeof toJSONSchema === 'function') {
-    return toJSONSchema.call(schema);
-  }
-  return schema;
+  // Framework tools such as write_todos can supply Zod 3 schemas.
+  return isInteropZodSchema(schema) || isStandardJsonSchema(schema) ? toJsonSchema(schema) : schema;
 }
 
 function requirePositiveInteger(value: number, code: string): void {

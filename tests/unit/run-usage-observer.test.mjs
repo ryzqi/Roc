@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { todoListMiddleware } from 'langchain';
 
 async function loadUsageModules() {
   const directory = mkdtempSync(join(tmpdir(), 'roc-run-usage-observer-'));
@@ -162,13 +163,20 @@ test('the model usage receipt records names and schema hashes without copying to
     const observer = new RunUsageObserver(state.ledger, 'run', limits, 'revision');
     const middleware = createRunUsageMiddleware(state.ledger, 'run', limits, observer);
     const response = new AIMessage('ok');
-    await middleware.wrapModelCall({
+    const [writeTodos] = todoListMiddleware().tools;
+    const result = await middleware.wrapModelCall({
       messages: [new HumanMessage('lookup')], systemMessage: new SystemMessage('system'), runtime: {},
-      tools: [{ name: 'lookup', description: 'unrecorded description', schema: { type: 'object' } }]
-    }, async () => response);
+      tools: [writeTodos, { name: 'lookup', description: 'unrecorded description', schema: { type: 'object' } }]
+    }, async request => {
+      assert.equal(request.tools[0], writeTodos);
+      return response;
+    });
+    assert.equal(result, response);
     const envelope = state.calls[0][2].envelope;
-    assert.deepEqual(envelope.visibleTools.map(tool => tool.name), ['lookup']);
-    assert.match(envelope.visibleTools[0].schemaHash, /^[a-f0-9]{64}$/u);
+    assert.deepEqual(envelope.visibleTools.map(tool => tool.name), ['write_todos', 'lookup']);
+    for (const tool of envelope.visibleTools) {
+      assert.match(tool.schemaHash, /^[a-f0-9]{64}$/u);
+    }
     assert.ok(!JSON.stringify(envelope).includes('unrecorded description'));
   } finally {
     rmSync(directory, { recursive: true, force: true });

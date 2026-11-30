@@ -10,7 +10,8 @@ import { ErrorBar } from '../shell/ErrorBar';
 import { ImportDialog } from './ImportDialog';
 import { LibraryList } from './LibraryList';
 import { PaperReader } from './PaperReader';
-import { RagStudio } from './RagStudio';
+import { RagStudio, type RagStudioProps } from './RagStudio';
+import type {OpenLiteratureKnowledge} from './ResourceStatus';
 import { workspaceForSubView, type ImportTabRequest, type LiteratureSubView, type LiteratureWorkspace } from './hub-route';
 import type { ViewProps } from '../app/view-registry';
 import { useLiterature } from './literature-scope';
@@ -65,7 +66,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
   }, [subView]);
   const [returnToSearch, setReturnToSearch] = useState(false);
   const [readerFocusRequestId, setReaderFocusRequestId] = useState(0);
-  const [indexRequestId, setIndexRequestId] = useState(0);
+  const [indexRequest, setIndexRequest] = useState<RagStudioProps['indexRequest']>();
   const [navigationOverride, setNavigationOverride] = useState<boolean | null>(null);
   const [narrow, setNarrow] = useState(false);
   const [inspectorOverlay, setInspectorOverlay] = useState(true);
@@ -95,8 +96,9 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
     if (destination !== workspace) scope.openView(destination, proceed);
     else proceed();
   };
-  const openPipelineKnowledge = (target: 'index' | 'wiki'): void => {
-    selectSubView(target === 'index' ? 'rag' : 'wiki', target === 'index' ? () => setIndexRequestId(value => value + 1) : undefined);
+  const openPipelineKnowledge: OpenLiteratureKnowledge = (target, literature) => {
+    if (target === 'wiki') selectSubView('wiki');
+    else selectSubView('rag', () => setIndexRequest(previous => ({id: (previous?.id ?? 0) + 1, literature})));
   };
   useEffect(() => {
     const element = hubRef.current;
@@ -357,7 +359,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             <div className="flex min-h-0 flex-1 flex-col">
             <RagStudio
               literature={store}
-              indexRequestId={indexRequestId}
+              indexRequest={indexRequest}
               openInFilesView={scope.openFileInCanvas}
               onOpenInReader={(target) => scope.openLiterature({kind: 'reader', ...target, returnToSearch: true})}
             />

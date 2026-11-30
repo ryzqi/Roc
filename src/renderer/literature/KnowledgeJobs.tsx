@@ -1,16 +1,19 @@
 import {ActionButton} from '../shared/form-ui';
 import { useVisiblePolling } from '../shared/view-activity';
 import {useEffect, useRef, useState} from 'react';
-import {} from 'lucide-react';
 import type {RocClient} from '../shared/roc-client';
+import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
 import {useAsyncResource, useAsyncAction} from '../app/use-async-resource';
 import {formSecondaryButtonClass} from '../shared/form-ui';
 
 const labels = {queued:'排队中', running:'生成向量中', blocked:'待配置', failed:'失败', ready:'已完成'};
-export function KnowledgeJobs({client, projectId}: {client: RocClient; projectId: string | null}): React.JSX.Element {
+export function KnowledgeJobs({client, projectId, literature}: {
+  client: RocClient; projectId: string | null; literature?: KnowledgeJobsLiteratureScope
+}): React.JSX.Element {
   const [offset, setOffset] = useState(0);
-  const jobs = useAsyncResource(`knowledge-jobs:${projectId}:${offset}`,
-    ()=>client.api.research.knowledgeJobs({projectId, offset}), {label:'读取文献向量索引任务'});
+  const jobs = useAsyncResource(JSON.stringify(['knowledge-jobs', projectId, literature, offset]),
+    ()=>client.api.research.knowledgeJobs({projectId, offset, ...(literature === undefined ? {} : {literature})}),
+    {label:'读取文献向量索引任务'});
   const retry = useAsyncAction((input: {documentId:string; generation:string})=>client.api.research.retryKnowledgeJob(input),
     {label:'重试向量索引'});
   const retryInFlight = useRef(false);
@@ -29,9 +32,10 @@ export function KnowledgeJobs({client, projectId}: {client: RocClient; projectId
   useEffect(()=>{setOffset(0);},[projectId]);
   useVisiblePolling(jobs.reload, 3000, jobs.data?.some(job => job.status === 'queued' || job.status === 'running') ?? false);
   return <section className="border-b-[0.5px] border-line p-4" data-testid="rag-source-jobs">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[length:var(--font-body-size)] font-medium">文献与实验索引任务</h3>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[length:var(--font-body-size)] font-medium">
+      {literature === undefined ? '文献与实验索引任务' : '当前文献索引任务'}</h3>
       <ActionButton variant="unstyled" loading={jobs.status === 'loading'} type="button" className={formSecondaryButtonClass} disabled={jobs.status === 'loading'} onClick={jobs.reload}>
-        {jobs.status === 'loading' ? null : null}刷新任务
+        刷新任务
       </ActionButton></div>
     {jobs.error && <p role="alert">{jobs.error}</p>}{retry.error && <p role="alert">{retry.error}</p>}
     {jobs.data === null && !jobs.error && <p role="status" className="text-xs text-subtle">正在读取任务…</p>}

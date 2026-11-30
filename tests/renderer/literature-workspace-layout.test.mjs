@@ -50,7 +50,11 @@ before(async () => {
       listAcquisition:async()=>ok({jobs:[],total:0,nextOffset:null}),onLibraryChanged:()=>()=>{},
       resolveDocumentParse:async()=>ok(paperDocument),
       listReadingNotes:async()=>ok([]),searchWiki:async()=>ok({pages:[],nextOffset:null,mode:'keyword',degradation:null}),
-      knowledgeJobs:async()=>ok([]),listIndexedFiles:async()=>ok([]),listIndexJobs:async()=>ok([]),
+      knowledgeJobs:async request=>{
+        window.indexJobsRequest=request;
+        const current={documentId:'document:parse',title:'Current document index',status:'ready',error:null};
+        return ok(request.literature ? [current] : [current,{...current,documentId:'document:previous',title:'Previous paper index'}]);
+      },listIndexedFiles:async()=>ok([]),listIndexJobs:async()=>ok([]),
       getIndexStatus:async()=>ok({phase:'idle',generation:1,error:null,workspacePath:'/synthetic',lastScanAt:null,
         counts:{total:0,ready:0,queued:0,running:0,failed:0},settings:{revision:1,projectId:'fixture',paused:false,watch:false,kinds:[],include:[],exclude:[],embeddingConfigId:null}}),
       queryScientificKnowledge:async input=>ok({query:input.query,hits:[],rounds:[],sourceRefs:[],degradation:[],elapsedMs:1,legacy:{query:input.query,hits:[{chunkId:'source-hit',documentId:'document:parse',sourceId:'paper',sourceType:'literature',
@@ -143,32 +147,42 @@ test('knowledge modules load on first entry and hidden graphs release the projec
 });
 
 test('reader pipeline opens the actual index task manager and knowledge pages in the existing workspace', async () => {
+  const pipeline = page.getByTestId('reader-pipeline-popover');
   await page.evaluate(() => window.openObject({kind:'reader',libraryItemId:'paper'}));
   await page.getByTestId('reader-content-area').waitFor();
   const primary = await page.getByTestId('reader-content-area').boundingBox();
   await page.getByTestId('reader-pipeline-toggle').click();
   await expect(page.getByTestId('reader-pipeline-toggle')).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByTestId('pipeline-stage-index')).toBeVisible();
-  await page.getByTestId('pipeline-stage-index').focus();
-  await expect(page.getByTestId('pipeline-stage-index')).toBeFocused(); await page.keyboard.press('Enter');
-  await expect(page.getByTestId('reader-pipeline-details')).toContainText('向量索引：待核验');
+  await expect(pipeline.getByTestId('pipeline-stage-index')).toBeVisible();
+  await pipeline.getByTestId('pipeline-stage-index').focus();
+  await expect(pipeline.getByTestId('pipeline-stage-index')).toBeFocused(); await page.keyboard.press('Enter');
+  await expect(pipeline.getByTestId('reader-pipeline-details')).toContainText('向量索引：待核验');
   assert.deepEqual(await page.getByTestId('reader-content-area').boundingBox(),primary,'pipeline details preserve the reading viewport');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('reader-pipeline-toggle')).toBeFocused();
   await expect(page.getByTestId('reader-pipeline-popover')).toBeHidden();
   assert.deepEqual(await page.getByTestId('reader-content-area').boundingBox(),primary,'closing pipeline preserves the reading viewport');
   await page.getByTestId('reader-pipeline-toggle').click();
-  await expect(page.getByTestId('reader-pipeline-details')).toContainText('向量索引：待核验');
-  await page.getByRole('button',{name:'查看索引任务',exact:true}).click();
+  await expect(pipeline.getByTestId('reader-pipeline-details')).toContainText('向量索引：待核验');
+  await pipeline.getByRole('button',{name:'查看索引任务',exact:true}).click();
   await expect(page.getByTestId('literature-subview-rag')).toHaveAttribute('aria-selected','true');
   await expect(page.getByTestId('rag-index-panel')).toBeVisible();
+  const indexRows = page.getByTestId('rag-source-jobs').getByRole('listitem');
+  await expect(indexRows).toHaveText(['Current document index已完成']);
+  assert.deepEqual(await page.evaluate(() => window.indexJobsRequest), {
+    projectId:'fixture', offset:0, literature:{libraryItemId:'paper', documentId:'document'}
+  });
+  await expect(page.getByTestId('rag-no-jobs')).toHaveCount(0);
+  await page.getByRole('button',{name:'返回检索',exact:true}).click();
+  await page.getByTestId('rag-index-toggle').click();
+  await expect(indexRows).toHaveText(['Current document index已完成','Previous paper index已完成']);
   await expect(page.getByTestId('rag-no-jobs')).toBeVisible();
   await page.getByRole('button',{name:'返回检索',exact:true}).click();
   await page.evaluate(() => window.openObject({kind:'reader',libraryItemId:'paper'}));
   await page.getByTestId('reader-pipeline-toggle').click();
-  await page.getByTestId('pipeline-stage-wiki').click();
-  await expect(page.getByTestId('reader-pipeline-details')).toContainText('知识页：未确认生成');
-  await page.getByRole('button',{name:'查看知识页',exact:true}).click();
+  await pipeline.getByTestId('pipeline-stage-wiki').click();
+  await expect(pipeline.getByTestId('reader-pipeline-details')).toContainText('知识页：未确认生成');
+  await pipeline.getByRole('button',{name:'查看知识页',exact:true}).click();
   await expect(page.getByTestId('literature-subview-wiki')).toHaveAttribute('aria-selected','true');
   await expect(page.getByTestId('wiki-pages')).toBeVisible();
   await page.evaluate(() => window.selectWorkspace('library'));
