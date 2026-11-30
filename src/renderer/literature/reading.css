@@ -95,6 +95,11 @@
 .reading-notes-empty h3 { color: var(--ink); font-weight: var(--font-weight-medium); }
 .reading-editor { min-height: 240px; flex: 1; }
 .reading-rich-text { min-height: 0; flex: 1; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+/* In the inspector, the note detail owns vertical scrolling. Let rich text grow
+   with its content instead of creating a second, nested scrollbar. Source mode
+   keeps its independently scrollable textarea and live preview. */
+.reading-editor[data-mode=rich] { min-height: 0; flex: 1 0 auto; }
+.reading-editor[data-mode=rich] .reading-rich-text { flex: 1 0 auto; overflow: visible; scrollbar-gutter: auto; }
 .reading-editor .tiptap { min-height: 200px; padding: 24px; font-size: var(--font-body-size); line-height: 1.8; overflow-wrap: anywhere; max-width: 80ch; margin-inline: auto; }
 .reading-editor .tiptap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .reading-editor .tiptap p { margin: 0 0 12px; }
