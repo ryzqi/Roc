@@ -1,3 +1,4 @@
+import { OpenAIEmbeddings } from '@langchain/openai';
 import type { ResearchEmbeddingConfig } from '../../../shared/types';
 import { vectorToBlob } from './embedding-vectors';
 
@@ -66,50 +67,90 @@ export class OpenAICompatibleEmbeddingClient {
     texts: readonly string[];
     signal?: AbortSignal;
   }): Promise<number[][]> {
-    const endpoint = input.baseUrl.replace(/\/+$/u, '').endsWith('/embeddings')
-      ? input.baseUrl.replace(/\/+$/u, '')
-      : `${input.baseUrl.replace(/\/+$/u, '')}/embeddings`;
+    const baseUrl = input.baseUrl.replace(/\/+$/u, '');
+    const endpoint = baseUrl.endsWith('/embeddings') ? baseUrl : `${baseUrl}/embeddings`;
     const deadline = AbortSignal.timeout(this.requestTimeoutMs);
     const signal = input.signal === undefined ? deadline : AbortSignal.any([input.signal, deadline]);
     signal.throwIfAborted();
-    try {
-      const response = await this.fetchImpl(endpoint, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${input.apiKey}`,
-          'content-type': 'application/json'
-        },
-        body: JSON.stringify({ model: input.model, input: input.texts, encoding_format: 'float' }), signal
-      });
-      if (!response.ok) {
-        if (response.status===413) {
-          await response.body?.cancel();
-          throw new Error('embedding_provider_input_limit');
-        }
-        if (response.status===400) {
-          let limited=false;
+    let transportFailure: { error: unknown } | undefined;
+    const embeddings = new ValidatedOpenAIEmbeddings({
+      model: input.model,
+      apiKey: input.apiKey,
+      maxRetries: 0,
+      timeout: this.requestTimeoutMs,
+      configuration: {
+        baseURL: baseUrl,
+        logLevel: 'off',
+        fetch: async (_url, init) => {
           try {
-            const payload=await readPayload(response,signal,64*1024);
-            if (typeof payload==='object' && payload!==null && 'error' in payload &&
-              typeof payload.error==='object' && payload.error!==null) {
-              const error=payload.error as Record<string,unknown>;
-              limited=[error.code,error.type,error.message].some(value=>typeof value==='string' &&
-                /context_length_exceeded|max_tokens_per_request|input_too_long|maximum context length|maximum.*tokens|token limit|maximum.*sequence length/iu.test(value));
+            // Keep the configured endpoint and avoid forwarding SDK environment metadata to custom providers.
+            const headers = new Headers(init?.headers);
+            const response = await this.fetchImpl(endpoint, {
+              ...init,
+              headers: {
+                authorization: headers.get('authorization') ?? '',
+                'content-type': 'application/json'
+              },
+              signal
+            });
+            if (!response.ok) {
+              throw new Error(await readProviderError(response, signal));
             }
-          } catch {signal.throwIfAborted();}
-          if (limited) throw new Error('embedding_provider_input_limit');
+            // Compatible providers can return JSON with a plain-text content type.
+            return new Response(boundResponseBody(response, signal, 32 * 1024 * 1024), {
+              headers: {'content-type': 'application/json'}
+            });
+          } catch (error) {
+            transportFailure = { error };
+            throw error;
+          }
         }
-        await response.body?.cancel();
-        throw new Error(`embedding_provider_http_${response.status}`);
       }
-      const payload = await readPayload(response, signal);
-      return parseEmbeddingResponse(payload);
+    });
+    try {
+      const vectors = await embeddings.embedBatch(input.texts);
+      signal.throwIfAborted();
+      return vectors;
     } catch (error) {
       input.signal?.throwIfAborted();
       if (deadline.aborted) throw new Error('embedding_provider_timeout');
+      if (transportFailure !== undefined) throw transportFailure.error;
+      if (error instanceof SyntaxError) throw new Error('embedding_provider_response_invalid');
       throw error;
     }
   }
+}
+
+class ValidatedOpenAIEmbeddings extends OpenAIEmbeddings {
+  async embedBatch(texts: readonly string[]): Promise<number[][]> {
+    // The public embedDocuments method assumes ordered rows and discards their indices.
+    // Validate the full response before publishing any vectors into the index.
+    return parseEmbeddingResponse(await this.embeddingWithRetry({
+      model: this.model,
+      input: [...texts],
+      encoding_format: 'float'
+    }));
+  }
+}
+
+async function readProviderError(response: Response, signal: AbortSignal): Promise<string> {
+  if (response.status === 400) {
+    try {
+      const payload: unknown = await new Response(boundResponseBody(response, signal, 64 * 1024)).json();
+      if (typeof payload === 'object' && payload !== null && 'error' in payload &&
+          typeof payload.error === 'object' && payload.error !== null) {
+        const error = payload.error as Record<string, unknown>;
+        const limited = [error.code, error.type, error.message].some(value => typeof value === 'string' &&
+          /context_length_exceeded|max_tokens_per_request|input_too_long|maximum context length|maximum.*tokens|token limit|maximum.*sequence length/iu.test(value));
+        if (limited) return 'embedding_provider_input_limit';
+      }
+    } catch {
+      signal.throwIfAborted();
+    }
+  } else {
+    await response.body?.cancel().catch(() => undefined);
+  }
+  return response.status === 413 ? 'embedding_provider_input_limit' : `embedding_provider_http_${response.status}`;
 }
 
 function parseEmbeddingResponse(payload: unknown): number[][] {
@@ -136,27 +177,14 @@ function parseEmbeddingResponse(payload: unknown): number[][] {
     });
 }
 
-async function readPayload(response: Response, signal: AbortSignal, maximumBytes=32*1024*1024): Promise<unknown> {
+function boundResponseBody(response: Response, signal: AbortSignal, maximumBytes: number): ReadableStream<Uint8Array> {
   if (response.body === null) throw new Error('embedding_provider_response_invalid');
-  const reader = response.body.getReader();
-  const abort = (): void => {void reader.cancel(signal.reason).catch(() => {});};
-  signal.addEventListener('abort', abort, {once: true});
-  const buffers: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      signal.throwIfAborted();
-      const next = await reader.read();
-      if (next.done) break;
-      size += next.value.byteLength;
-      if (size > maximumBytes) throw new Error('embedding_provider_response_too_large');
-      buffers.push(next.value);
+  let bytes = 0;
+  return response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      if (bytes > maximumBytes) throw new Error('embedding_provider_response_too_large');
+      controller.enqueue(chunk);
     }
-    signal.throwIfAborted();
-    return JSON.parse(Buffer.concat(buffers).toString('utf8')) as unknown;
-  } finally {
-    signal.removeEventListener('abort', abort);
-    try {await reader.cancel();}
-    finally {reader.releaseLock();}
-  }
+  }), {signal});
 }

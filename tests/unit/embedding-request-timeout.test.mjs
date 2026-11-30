@@ -46,3 +46,41 @@ test('bounded provider budget accepts a slow successful response and does not re
   assert.deepEqual(await client.embed(input),[[1,2,3],[3,2,1]]);
   assert.equal(calls,1);
 });
+
+test('SDK transport preserves configured endpoints, input bytes and vector order', async () => {
+  for (const baseUrl of ['https://fixture.invalid/v1/', 'https://fixture.invalid/v1/embeddings/']) {
+    const texts = ['first\nline', '第二段'];
+    const client = new api.OpenAICompatibleEmbeddingClient(async (url, init) => {
+      assert.equal(url, 'https://fixture.invalid/v1/embeddings');
+      assert.deepEqual(Object.fromEntries(new Headers(init.headers)), {
+        authorization: 'Bearer fixture-key', 'content-type': 'application/json'
+      });
+      assert.deepEqual(JSON.parse(init.body), {model: 'fixture', input: texts, encoding_format: 'float'});
+      return new Response(JSON.stringify({data: [{index: 1, embedding: [3, 2, 1]}, {index: 0, embedding: [1, 2, 3]}]}));
+    });
+    assert.deepEqual(await client.embed({...input, config: {...config, baseUrl}, texts}), [[1, 2, 3], [3, 2, 1]]);
+  }
+});
+
+test('SDK transport rejects duplicate indices and extra rows before indexing', async () => {
+  for (const [indices, code] of [
+    [[0, 0], 'embedding_provider_index_invalid'],
+    [[0, 1, 2], 'embedding_provider_count_mismatch']
+  ]) {
+    const client = new api.OpenAICompatibleEmbeddingClient(async () =>
+      Response.json({data: indices.map(index => ({index, embedding: [1, 2, 3]}))}));
+    await assert.rejects(() => client.embed(input), {message: code});
+  }
+});
+
+test('SDK transport stops reading an oversized provider body', async () => {
+  const chunk = new Uint8Array(1024 * 1024);
+  let cancelled = false;
+  const client = new api.OpenAICompatibleEmbeddingClient(async () =>
+    new Response(new ReadableStream({
+      pull(controller) { controller.enqueue(chunk); },
+      cancel() { cancelled = true; }
+    })));
+  await assert.rejects(() => client.embed(input), {message: 'embedding_provider_response_too_large'});
+  assert.equal(cancelled, true);
+});

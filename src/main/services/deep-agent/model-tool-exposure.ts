@@ -1,6 +1,6 @@
-import { ToolMessage } from '@langchain/core/messages';
+import { ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
-import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
+import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode } from '../../../shared/types';
 import { refreshToolPrompt } from './context/prompt-blocks';
 import { createResearchToolRouter } from './research-tool-routing';
 
@@ -62,36 +62,40 @@ export function createRocPlanRuntimeToolGuardMiddleware() {
   });
 }
 
-export function createRocPlanToolExposureMiddleware() {
-  return createMiddleware({
-    name: 'RocPlanToolExposureMiddleware',
-    wrapModelCall: async (request, handler) => {
-      if (request.tools === undefined) {
-        return await handler(request);
-      }
-      return await handler({
-        ...request,
-        tools: filterPlanModeModelTools(request.tools)
-      });
+export type EffectiveToolPolicy = ReturnType<typeof createEffectiveToolPolicy>;
+
+export function createEffectiveToolPolicy(
+  manifest: RunCapabilityManifestV1,
+  scope: RunCapabilityExecutionScopeV1,
+  mode: RunExecutionMode
+) {
+  const contracts = new Map(manifest.tools.map(tool => [tool.modelVisibleName, tool]));
+  const authorizedTools = new Set(manifest.tools.filter(tool => tool.executionScopes.includes(scope))
+    .map(tool => tool.modelVisibleName));
+  const allowedTools = mode === 'plan'
+    ? new Set([...authorizedTools].filter(isPlanModeModelVisibleToolName))
+    : authorizedTools;
+  const route = scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
+  return {
+    scope,
+    contracts,
+    authorizedTools,
+    allowedTools,
+    selectModelTools(messages: readonly BaseMessage[]): ReadonlySet<string> {
+      return route?.(messages) ?? allowedTools;
     }
-  });
+  };
 }
 
 /** Framework middleware can register tools beyond Roc's custom tool list. Filter at the model boundary. */
-export function createRocCapabilityToolExposureMiddleware(
-  manifest: RunCapabilityManifestV1,
-  scope: RunCapabilityExecutionScopeV1,
-  routeResearchTools = false
-) {
-  const allowed = new Set(manifest.tools.filter(tool => tool.executionScopes.includes(scope)).map(tool => tool.modelVisibleName));
-  const route = scope === 'main' && routeResearchTools ? createResearchToolRouter(manifest) : undefined;
+export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
   return createMiddleware({
-    name: 'RocCapabilityToolExposureMiddleware',
+    name: 'RocToolExposureMiddleware',
     wrapModelCall: async (request, handler) => {
-      const selected = route?.(request.messages);
+      const selected = policy.selectModelTools(request.messages);
       const tools = (request.tools ?? []).filter((tool): tool is typeof tool & { name: string } => {
         const name = readToolName(tool);
-        return name !== null && allowed.has(name) && (selected?.has(name) ?? true);
+        return name !== null && selected.has(name);
       });
       return handler({
         ...request,

@@ -32,6 +32,7 @@ import { RunUsageObserver } from '../../../src/main/services/deep-agent/run-usag
 import { createRunUsageMiddleware, createRunCorrectionMiddleware } from '../../../src/main/services/deep-agent/run-usage-middleware';
 import { ContextArtifactStore } from '../../../src/main/services/deep-agent/context/context-artifact-store';
 import { validateRocFileToolPath } from '../../../src/main/services/deep-agent/filesystem-path-policy';
+import { createEffectiveToolPolicy } from '../../../src/main/services/deep-agent/model-tool-exposure';
 import { createToolProtocolMiddleware } from '../../../src/main/services/deep-agent/tool-protocol';
 import { ShellExecutionService } from '../../../src/main/services/shell-execution-service';
 
@@ -402,8 +403,8 @@ async function exerciseScenario(s: Scenario, dir: string, db: Database.Database,
         writeFileSync(join(dir, 'path-policy.json'), JSON.stringify(result));
         return { observed: result, boundary: 'existing-path-policy', hostIsolation: 'not claimed' };
       }
-      const middleware = createToolProtocolMiddleware({ capabilityManifest: { tools: [] } as never,
-        boundToolNames: [], executionScope: 'main' });
+      const middleware = createToolProtocolMiddleware({ policy: createEffectiveToolPolicy({ tools: [] } as never, 'main', 'run'),
+        boundToolNames: [] });
       const request = { toolCall: { name: 'missing_tool', id: 'invalid',
         args: s.variant === 'malformed-unbound-call' ? 'truncated{' : {} } };
       let dispatched = false;

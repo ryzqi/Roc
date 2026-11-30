@@ -12,7 +12,7 @@ import type { StringDynamicStructuredTool } from './types';
 import { PROPOSE_TOOL_DESCRIPTION, PROPOSE_TOOL_NAME } from '../../../shared/background-task-tool-contract';
 import { RocDomainError } from '../errors';
 import { PreviewStore, RocToolResolutionError } from '../forge-guardrails';
-import { parseCronExpression } from '../../plugins/task/cron-parser';
+import { validateCronExpression } from '../../plugins/task/cron-parser';
 
 const manualTriggerSchema = z.strictObject({
   type: z.literal('manual').describe('触发类型：manual / once / cron。'),
@@ -346,7 +346,7 @@ function validatePatch(patch: Partial<z.infer<typeof proposeInputSchema>>): void
 
 function validateTrigger(trigger: z.infer<typeof triggerSchema>): void {
   if (trigger.type === 'cron') {
-    parseCronExpression(trigger.cronExpression);
+    validateCronExpression(trigger.cronExpression);
   }
   if (trigger.type === 'once') {
     const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;

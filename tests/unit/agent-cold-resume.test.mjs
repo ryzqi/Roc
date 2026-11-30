@@ -528,6 +528,71 @@ for (const rescue of [false, true]) test(`production harness rejects ${rescue ? 
   } finally {await fixture.close();}
 });
 
+test('declarative subagent sees only scoped tools and resumes approval without inheriting parent messages', {timeout:20000}, async () => {
+  const workspace = mkdtempSync(join(directory, 'subagent-scope-'));
+  writeFileSync(join(workspace, 'evidence.txt'), 'isolated evidence');
+  const {manifestHash: _manifestHash, ...compiled} = api.compileRunCapabilityManifest({
+    mode: 'chat', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default', mcpServers: [], skills: [],
+    workflowHint: null, requestedCapabilities: {mcpServers: [], skills: []}
+  }).manifest;
+  const base = {...compiled, tools: compiled.tools.filter(tool =>
+    ['task', 'read_file', 'write_file'].includes(tool.modelVisibleName)
+  ).map(tool => {
+    if (tool.modelVisibleName === 'read_file') {
+      return {...tool, approvalPolicy: {kind: 'required', allowedDecisions: ['approve', 'reject']}};
+    }
+    return {...tool, executionScopes: ['main']};
+  })};
+  const manifest = {...base, manifestHash: api.createRunCapabilityManifestHash(base)};
+  const requests = [];
+  const fixture = open(':memory:', async (_url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    const index = requests.length;
+    const names = body.tools.map(tool => tool.function.name);
+    if (index === 2 || index === 3) {
+      assert.deepEqual(names, ['read_file']);
+      assert.doesNotMatch(JSON.stringify(body.messages), /parent-only reference/);
+      assert.match(JSON.stringify(body.messages), /Read the delegated file/);
+    }
+    if (index === 3) {
+      assert.match(body.messages.find(message => message.tool_call_id === 'child-read')?.content, /isolated evidence/);
+      return streamedResponse('Read the requested evidence.');
+    }
+    if (index === 4) return streamedResponse('Delegation complete.');
+    assert.ok(index <= 2);
+    const call = index === 1
+      ? {id: 'delegate', name: 'task', args: {description: 'Read the delegated file', subagent_type: 'general-purpose'}}
+      : {id: 'child-read', name: 'read_file', args: {file_path: '/workspace/evidence.txt'}};
+    const chunk = {id: `delegation-${index}`, object: 'chat.completion.chunk', created: 0, model: 'resume-fixture',
+      choices: [{index: 0, delta: {role: 'assistant', tool_calls: [{index: 0, id: call.id, type: 'function',
+        function: {name: call.name, arguments: JSON.stringify(call.args)}}]}, finish_reason: 'tool_calls'}]};
+    const usage = {...chunk, choices: [], usage: {prompt_tokens: 10, completion_tokens: 5, total_tokens: 15}};
+    return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify(usage)}\n\ndata: [DONE]\n\n`,
+      {headers: {'content-type': 'text/event-stream'}});
+  }, undefined, undefined, manifest);
+  try {
+    const interrupted = Promise.withResolvers();
+    fixture.eventBus.subscribe('agent.chat.run-event', event => {
+      if (event.payload.type === 'run_interrupted') interrupted.resolve(event.payload);
+    });
+    const done = waitForCompletion(fixture);
+    const started = await fixture.runtime.startRun({input: 'Delegate. parent-only reference', mode: 'chat',
+      taskSource: 'workbench', workspacePath: workspace, enabledCapabilities: {mcpServers: [], skills: []}});
+    await Promise.race([interrupted.promise, done.then(result => assert.fail(`Child read did not pause: ${result.assistantMessage}`))]);
+    assert.equal(requests.length, 2);
+    const [approval] = new api.RocSqliteCheckpointer(fixture.db).readPendingInterrupts(started.threadId);
+    assert.ok(approval);
+    await fixture.runtime.resumeRun({kind: 'approval', ...started, interruptId: approval.interruptId,
+      decisions: [{type: 'approve'}]});
+    assert.equal((await done).assistantMessage, 'Delegation complete.');
+    assert.equal(requests.length, 4);
+    assert.deepEqual(fixture.db.prepare("SELECT state FROM agent_calls WHERE kind = 'child'").all(), [{state: 'settled'}]);
+  } finally {
+    await fixture.close();
+  }
+});
+
 test('real graph replays a reconciled write from the checkpoint before tool completion without rewriting the file', {timeout:20000}, async () => {
   const root=mkdtempSync(join(directory,'effect-checkpoint-'));
   const workspace=join(root,'workspace');mkdirSync(workspace);

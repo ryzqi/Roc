@@ -1,12 +1,11 @@
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 
-import type { RocCheckpointInterrupt } from '../../services/deep-agent/sqlite-checkpointer';
-import { recoverOrphanedOperation, type CheckpointRecoveryReader, type RecoveryResult } from '../../services/deep-agent/operation-recovery';
+import { recoverOrphanedOperation, type CheckpointInterrupt, type CheckpointRecoveryReader, type RecoveryResult } from '../../services/deep-agent/operation-recovery';
 
 export type CheckpointResumeResolution =
   | { action: 'fail'; code: string; reason: string }
   | { action: 'resume_from_checkpoint' }
-  | { action: 'resume_with_interrupt'; interrupts: RocCheckpointInterrupt[] };
+  | { action: 'resume_with_interrupt'; interrupts: CheckpointInterrupt[] };
 
 export async function resolveCheckpointResume(input: {
   checkpointer: BaseCheckpointSaver;

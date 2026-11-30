@@ -53,11 +53,17 @@ export class RunUsageLedger {
 
   reserve(runId: string, _config: RunModelConfig, input: Reservation): void {
     this.db.transaction(() => {
-      const existing = this.db.prepare('SELECT input_hash FROM agent_calls WHERE run_id = ? AND call_id = ?')
-        .get(runId, input.id) as { input_hash: string } | undefined;
+      const existing = this.db.prepare('SELECT input_hash, kind, state, envelope_json FROM agent_calls WHERE run_id = ? AND call_id = ?')
+        .get(runId, input.id) as { input_hash: string; kind: string; state: string; envelope_json: string } | undefined;
+      const envelope = JSON.stringify(input.envelope);
       if (existing !== undefined) {
         if (existing.input_hash !== input.inputHash) throw new Error('run_call_call_input_drift');
-        throw new Error('run_call_call_already_reserved');
+        // Approval and crash recovery re-enter the same child checkpoint. An
+        // unsettled child call can resume with the exact same envelope.
+        if (input.kind !== 'child' || existing.kind !== 'child' ||
+            existing.state !== 'unknown' || existing.envelope_json !== envelope) {
+          throw new Error('run_call_call_already_reserved');
+        }
       }
       if (!Number.isSafeInteger(input.tokens) || input.tokens < 0) {
         throw new Error('run_call_reservation_invalid');
@@ -68,11 +74,22 @@ export class RunUsageLedger {
         throw new Error('run_call_execution_unlinked');
       }
       if (execution !== undefined) this.assertTaskActive(execution.task_id);
+      if (existing !== undefined) {
+        this.db.prepare(`UPDATE agent_calls SET state = 'reserved'
+          WHERE run_id = ? AND call_id = ? AND state = 'unknown'`).run(runId, input.id);
+        return;
+      }
       this.db.prepare(`INSERT INTO agent_calls
         (run_id, call_id, execution_kind, task_id, kind, input_hash, reserved_tokens, state, envelope_json, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?)`).run(
-        runId, input.id, execution?.kind ?? 'chat', execution?.task_id ?? null, input.kind, input.inputHash, input.tokens, JSON.stringify(input.envelope), new Date().toISOString());
+        runId, input.id, execution?.kind ?? 'chat', execution?.task_id ?? null, input.kind, input.inputHash, input.tokens, envelope, new Date().toISOString());
     }).immediate();
+  }
+
+  suspendChild(runId: string, callId: string): void {
+    const result = this.db.prepare(`UPDATE agent_calls SET state = 'unknown'
+      WHERE run_id = ? AND call_id = ? AND kind = 'child' AND state = 'reserved'`).run(runId, callId);
+    if (result.changes !== 1) throw new Error('run_call_settlement_invalid');
   }
 
   private assertTaskActive(taskId: string): void {

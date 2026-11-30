@@ -3,7 +3,8 @@
 .roc-pdf-text-layer :is(span,br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0 0; user-select:text; }
 .roc-pdf-text-layer > :not(.markedContent), .roc-pdf-text-layer .markedContent span:not(.markedContent) { z-index:1; --font-height:0; font-size:calc(var(--text-scale-factor) * var(--font-height)); --scale-x:1; --rotate:0deg; transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .roc-pdf-text-layer .markedContent { display:contents; }
-.roc-pdf-text-layer ::selection { background:var(--accent-soft); }
+/* The canvas already paints the PDF glyphs. */
+.roc-pdf-text-layer ::selection { background:var(--accent-soft); color:transparent; }
 .roc-pdf-text-layer .pdf-find-hit { background:color-mix(in srgb,var(--st-warn) 40%,transparent); outline:1px solid var(--st-warn); }
 .pdf-saved-highlight { position:absolute; pointer-events:none; opacity:.3; mix-blend-mode:multiply; }
 .pdf-highlight-yellow { background:var(--st-warn); }

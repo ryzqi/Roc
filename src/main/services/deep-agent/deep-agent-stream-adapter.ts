@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { INTERRUPT, isInterrupted } from '@langchain/langgraph';
 
 import type { TokenUsage } from '../../../shared/types';
 import * as recordUtils from './record-utils';
@@ -109,7 +110,7 @@ type DeepAgentsV3SubagentCause = {
 
 type DeepAgentsV3Subagent = {
   name: string;
-  output: Promise<string | null>;
+  output: Promise<'completed' | 'interrupted'>;
   messages: AsyncIterable<DeepAgentsV3Message>;
   toolCalls: AsyncIterable<DeepAgentsV3ToolCall>;
   subagents: AsyncIterable<DeepAgentsV3Subagent>;
@@ -386,7 +387,7 @@ async function* translateSubagents(
         scope,
         error: redact(error instanceof Error ? error.message : String(error))
       };
-    } else {
+    } else if (settledOutput.value === 'completed') {
       yield { type: 'subagent_completed', scope };
     }
     ordinal += 1;
@@ -629,7 +630,13 @@ function adaptSubagent(subagent: unknown, path: string): DeepAgentsV3Subagent {
   const output = adaptObservedPromise(
     outputPromise,
     'deep_agents_v3_subagent_output_promise_missing',
-    (value) => adaptOutput(value, 'subagent')
+    (value) => {
+      // A paused child can end this stream segment with only LangGraph's interrupt state.
+      // The root stream projects and deduplicates the actual approval.
+      if (isInterrupted(value) && value[INTERRUPT].length > 0) return 'interrupted' as const;
+      adaptOutput(value, 'subagent');
+      return 'completed' as const;
+    }
   );
 
   return {

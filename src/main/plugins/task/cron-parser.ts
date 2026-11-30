@@ -1,46 +1,21 @@
 import { Cron } from 'croner';
 import { RocDomainError } from '../../services/errors';
 
-type ParsedCronExpression = {
-  minutes: Set<number>;
-  hours: Set<number>;
-  daysOfMonth: Set<number>;
-  months: Set<number>;
-  daysOfWeek: Set<number>;
-};
-
-type CronField = {
-  min: number;
-  max: number;
-};
-
-const fields: CronField[] = [
-  { min: 0, max: 59 },
-  { min: 0, max: 23 },
-  { min: 1, max: 31 },
-  { min: 1, max: 12 },
-  { min: 0, max: 7 }
-];
+const fieldBounds = [
+  [0, 59],
+  [0, 23],
+  [1, 31],
+  [1, 12],
+  [0, 7]
+] as const;
+const numericSegment = /^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/u;
 const maxMinutesToScan = 366 * 24 * 60;
 const maxCachedCronJobs = 64;
 const timezoneOffsetSampleIntervalMs = 6 * 60 * 60 * 1000;
 const cronJobCache = new Map<string, Cron>();
 
-export function parseCronExpression(expression: string): ParsedCronExpression {
-  const parts = expression.trim().split(/\s+/);
-  if (parts.length !== 5) {
-    throw invalidCron();
-  }
-
-  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
-  const parsedDayOfWeek = parseField(dayOfWeek, fields[4]!);
-  return {
-    minutes: parseField(minute, fields[0]!),
-    hours: parseField(hour, fields[1]!),
-    daysOfMonth: parseField(dayOfMonth, fields[2]!),
-    months: parseField(month, fields[3]!),
-    daysOfWeek: new Set([...parsedDayOfWeek].map((value) => (value === 7 ? 0 : value)))
-  };
+export function validateCronExpression(expression: string): void {
+  getCronJob(expression);
 }
 
 export function computeNextCronRunAt(expression: string, after: Date = new Date()): string {
@@ -85,13 +60,17 @@ function getCronJob(expression: string): Cron {
     return cachedJob;
   }
 
-  parseCronExpression(expression);
-  // Omit timezone so Croner follows the host's current local timezone; paused prevents a scheduler timer.
-  const job = new Cron(normalizeCronerExpression(expression), {
-    mode: '5-part',
-    domAndDow: true,
-    paused: true
-  });
+  let job: Cron;
+  try {
+    // Omit timezone to follow the host and leave scheduling to Roc's durable task queue.
+    job = new Cron(normalizeCronerExpression(expression), {
+      mode: '5-part',
+      domAndDow: true,
+      paused: true
+    });
+  } catch {
+    throw invalidCron();
+  }
   cronJobCache.set(expression, job);
   if (cronJobCache.size > maxCachedCronJobs) {
     const oldestExpression = cronJobCache.keys().next().value;
@@ -102,78 +81,33 @@ function getCronJob(expression: string): Cron {
   }
   return job;
 }
+
 function normalizeCronerExpression(expression: string): string {
-  return expression.trim().split(/\s+/u).map((field) =>
-    field.split(',').map((segment) => {
-      const slashIndex = segment.indexOf('/');
-      if (slashIndex < 0) {
-        return segment;
-      }
-      const prefix = segment.slice(0, slashIndex);
-      return prefix !== '*' && !prefix.includes('-') ? prefix : segment;
-    }).join(',')
+  const fields = expression.trim().split(/\s+/u);
+  if (fields.length !== fieldBounds.length) throw invalidCron();
+
+  // Roc's five fields allow numeric values, lists, ranges and steps.
+  // Croner owns expansion, matching and calculating the next occurrence.
+  return fieldBounds.map(([min, max], index) =>
+    fields[index]!.split(',').map(segment => normalizeCronSegment(segment, min, max)).join(',')
   ).join(' ');
 }
 
-function parseField(raw: string, field: CronField): Set<number> {
-  const values = new Set<number>();
-  for (const segment of raw.split(',')) {
-    addSegment(values, segment, field);
-  }
-  return values;
-}
-
-function addSegment(values: Set<number>, segment: string, field: CronField): void {
-  if (segment.length === 0) {
+function normalizeCronSegment(segment: string, min: number, max: number): string {
+  const match = numericSegment.exec(segment);
+  if (match === null) throw invalidCron();
+  const [, range = '', step] = match;
+  if (step !== undefined && (Number(step) < Math.max(1, min) || Number(step) > max)) {
     throw invalidCron();
   }
+  if (range === '*') return segment;
 
-  const [rangePart, stepPart, extra] = segment.split('/');
-  if (extra !== undefined) {
+  const [start = NaN, end] = range.split('-').map(Number);
+  if (start < min || start > max || (end !== undefined && (end < start || end > max))) {
     throw invalidCron();
   }
-  const step = stepPart === undefined ? 1 : parseNumber(stepPart, field);
-  if (step <= 0) {
-    throw invalidCron();
-  }
-
-  const range = parseRange(rangePart, field);
-  for (let value = range.start; value <= range.end; value += step) {
-    values.add(value);
-  }
-}
-
-function parseRange(raw: string, field: CronField): { start: number; end: number } {
-  if (raw === '*') {
-    return { start: field.min, end: field.max };
-  }
-
-  const pieces = raw.split('-');
-  if (pieces.length === 1) {
-    const value = parseNumber(raw, field);
-    return { start: value, end: value };
-  }
-  if (pieces.length !== 2) {
-    throw invalidCron();
-  }
-
-  const start = parseNumber(pieces[0], field);
-  const end = parseNumber(pieces[1], field);
-  if (start > end) {
-    throw invalidCron();
-  }
-  return { start, end };
-}
-
-function parseNumber(raw: string, field: CronField): number {
-  if (!/^\d+$/u.test(raw)) {
-    throw invalidCron();
-  }
-  const value = Number.parseInt(raw, 10);
-  if (value < field.min || value > field.max) {
-    throw invalidCron();
-  }
-  return value;
+  // Legacy expressions such as 5/5 matched the single value 5.
+  return end === undefined ? range : segment;
 }
 
 function positiveTimezoneOffsetIncreaseMinutes(start: Date, end: Date): number {

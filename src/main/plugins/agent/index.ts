@@ -150,7 +150,8 @@ export function createAgentPlugin(options: AgentPluginOptions): RocPlugin {
       const db = context.database.getConnection();
       const modelFactory = options.modelFactory === undefined ? new StaticAgentModelFactoryAdapter(blockedModelHandle()) : options.modelFactory;
       const runEventLog = new AgentRunEventLog(db);
-      const repository = new AgentSessionRepository(db, { runEventLog });
+      const checkpointer = new RocSqliteCheckpointer(db);
+      const repository = new AgentSessionRepository(db, { checkpointer, runEventLog });
       repository.reconcileStartupRuns();
       options.researchTasks.reconcileInterruptedChats();
       const usageLedger = new RunUsageLedger(db);
@@ -161,7 +162,7 @@ export function createAgentPlugin(options: AgentPluginOptions): RocPlugin {
       runtime = new AgentPluginRuntime({
         capabilityPreviewProvider: createCapabilityPreviewProvider(context, options),
         mcpContractDiscoveryProvider: createMcpContractDiscoveryProvider(context),
-        deepAgentExecutor: resolveDeepAgentExecutor(context, options.deepAgentExecutor, repository, options.executionGrantBroker),
+        deepAgentExecutor: resolveDeepAgentExecutor(context, options.deepAgentExecutor, repository, options.executionGrantBroker, checkpointer),
         executionGrantBroker: options.executionGrantBroker,
         effectReconciliationService: new EffectReconciliationService(new AgentToolEffectStore(db)),
         eventBus: context.eventBus,
@@ -284,7 +285,8 @@ function resolveDeepAgentExecutor(
   context: RocPluginContext,
   option: AgentPluginOptions['deepAgentExecutor'],
   repository: AgentSessionRepository,
-  executionGrantBroker: ExecutionGrantBroker
+  executionGrantBroker: ExecutionGrantBroker,
+  checkpointer: RocSqliteCheckpointer
 ): AgentDeepAgentExecutor | undefined {
   if (option === undefined) {
     return undefined;
@@ -295,7 +297,7 @@ function resolveDeepAgentExecutor(
   const agentDb = context.database.getConnection();
   return createAgentDeepAgentExecutor({
     capabilities: context.capabilities,
-    checkpointer: new RocSqliteCheckpointer(agentDb),
+    checkpointer,
     contextArtifactStore: new ContextArtifactStore(agentDb, option.getMemorySettings?.().sessionRetentionDays ?? 90),
     getMemorySettings: option.getMemorySettings,
     hookRuntime: option.hookRuntime,

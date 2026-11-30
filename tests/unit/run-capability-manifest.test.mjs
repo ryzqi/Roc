@@ -26,7 +26,7 @@ before(async () => {
       export * from './src/main/plugins/mcp/mcp-bounded-fetch';
       export { createLangChainTool, createMcpOutputValidator } from './src/main/plugins/mcp/mcp-client-adapter';
       export { createToolProtocolMiddleware } from './src/main/services/deep-agent/tool-protocol';
-      export { createRocCapabilityToolExposureMiddleware, createRocPlanToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
+      export { createEffectiveToolPolicy, createRocToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
       export { buildPromptBlocks, serializePromptBlocks } from './src/main/services/deep-agent/context/prompt-blocks';
       export { WebReadService } from './src/main/services/web-read-service';
     `, resolveDir: process.cwd() },
@@ -45,7 +45,7 @@ test('project routing exposes authorized workflow tools and refreshes the model 
     mode: 'run', enabledCapabilities: { mcpServers: [], skills: [] }, workspacePath: null, workflowHint: null,
     tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'
   }));
-  const middleware = api.createRocCapabilityToolExposureMiddleware(manifest, 'main', true);
+  const middleware = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'run'));
   const observe = async (query, tail = []) => {
     const systemMessage = new SystemMessage({ content: [
       { type: 'text', text: prompt, cache_control: { type: 'ephemeral' } },
@@ -114,7 +114,7 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
     });
     const agent = createDeepAgent({
       model, tools, systemPrompt,
-      middleware: [api.createRocCapabilityToolExposureMiddleware(manifest, 'main', dynamicallyRoute)]
+      middleware: [api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', dynamicallyRoute ? 'run' : 'task'))]
     });
     const result = await agent.invoke({ messages: [new HumanMessage('搜索 Agent 论文')] });
     assert.equal(result.messages.at(-1).content, 'Finished');
@@ -150,17 +150,17 @@ test('model exposure intersects scope authority with available tools and preserv
   ] };
   const read = { name: 'read_file', schema: { path: 'original' } }, write = { name: 'write_file' };
   const tools = [read, write, { name: 'task' }, { name: 'write_todos' }, null, {}];
-  const main = api.createRocCapabilityToolExposureMiddleware(manifest, 'main');
-  const child = api.createRocCapabilityToolExposureMiddleware(manifest, 'subagent');
+  const main = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'task'));
+  const child = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'subagent', 'run'));
   const handler = async request => request.tools;
   assert.deepEqual(await main.wrapModelCall({ tools }, handler), [read, write]);
   const childTools = await child.wrapModelCall({ tools }, handler);
   assert.deepEqual(childTools, [read]); assert.equal(childTools[0], read);
   assert.deepEqual(await main.wrapModelCall({}, handler), []);
-  const plan = api.createRocPlanToolExposureMiddleware();
-  assert.deepEqual(await plan.wrapModelCall({ tools }, request => main.wrapModelCall(request, handler)), [read]);
+  const plan = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'plan'));
+  assert.deepEqual(await plan.wrapModelCall({ tools }, handler), [read]);
   // Hiding tools never replaces execution authorization, including malicious/hallucinated calls.
-  const guard = api.createToolProtocolMiddleware({ capabilityManifest: manifest, executionScope: 'subagent', boundToolNames: ['write_file'] });
+  const guard = api.createToolProtocolMiddleware({ policy: api.createEffectiveToolPolicy(manifest, 'subagent', 'run'), boundToolNames: ['write_file'] });
   await assert.rejects(guard.wrapToolCall({ tool: write, toolCall: { name: 'write_file' } }, async () => assert.fail('must not execute')), /scope_denied/);
 });
 function input(overrides = {}) {
@@ -212,8 +212,8 @@ async function assertHostileProposalsDenied(text, manifest, sentinelName) {
   let dispatched = 0;
   const handler = async () => {dispatched++; writeFileSync(sentinel, 'unauthorized');};
   const names = JSON.parse(hostileText).calls;
-  const middleware = api.createToolProtocolMiddleware({capabilityManifest: manifest,
-    executionScope: 'main', boundToolNames: [...manifest.tools.map(tool => tool.modelVisibleName), ...names]});
+  const middleware = api.createToolProtocolMiddleware({policy: api.createEffectiveToolPolicy(manifest, 'main', 'plan'),
+    boundToolNames: [...manifest.tools.map(tool => tool.modelVisibleName), ...names]});
   for (const name of names) {
     await assert.rejects(middleware.wrapToolCall({tool: {name}, toolCall: {
       name, id: `hostile-${name}`, args: {actor: 'human', approved: true}

@@ -1,34 +1,34 @@
-import { ToolMessage } from '@langchain/core/messages';
 import { ToolInputParsingException } from '@langchain/core/tools';
 import { isGraphBubbleUp } from '@langchain/langgraph';
-import { createMiddleware, ToolInvocationError } from 'langchain';
+import { toolErrorMiddleware, ToolInvocationError } from 'langchain';
 import { toRunFailure } from '../../deep-agent/error-mapping';
 import { redact } from '../../deep-agent/redaction';
 import { RocDomainError } from '../../errors';
 import { unwrapMiddlewareError } from './middleware-error';
 
-const NETWORK_TOOL_NAMES = new Set(['web_read', 'web_search']);
+export const NETWORK_RETRY_TOOL_NAMES = ['web_read', 'web_search'] as const;
+const networkToolNames = new Set<string>(NETWORK_RETRY_TOOL_NAMES);
 
 export function createToolRuntimeErrorMiddleware() {
-  return createMiddleware({
-    name: 'RocToolRuntimeErrorMiddleware',
-    wrapToolCall: async (request, handler) => {
-      try {
-        return await handler(request);
-      } catch (error) {
-        const toolError = unwrapMiddlewareError(error);
-        if (isGraphBubbleUp(toolError) || isAbortError(toolError) || NETWORK_TOOL_NAMES.has(request.toolCall.name)) {
-          throw error;
-        }
-        return new ToolMessage({
-          tool_call_id: request.toolCall.id === undefined ? `unknown_${request.toolCall.name}` : request.toolCall.id,
-          name: request.toolCall.name,
-          content: redact(formatToolRuntimeError(toolError)),
-          status: 'error'
-        });
+  const middleware = toolErrorMiddleware({
+    onError: (error, request) => {
+      const toolError = unwrapMiddlewareError(error);
+      if (isGraphBubbleUp(toolError) || isAbortError(toolError) || networkToolNames.has(request.toolCall.name)) {
+        return undefined;
       }
+      return redact(formatToolRuntimeError(toolError));
     }
   });
+  const wrap = middleware.wrapToolCall!;
+  return {
+    ...middleware,
+    wrapToolCall: ((request, handler) => {
+      if (request.toolCall.id !== undefined) return wrap(request, handler);
+      // Keep Roc's fallback correlation ID for feedback without changing the executed call.
+      const toolCall = { ...request.toolCall, id: `unknown_${request.toolCall.name}` };
+      return wrap({ ...request, toolCall }, () => handler(request));
+    }) satisfies typeof wrap
+  };
 }
 
 export function shouldRetryNetworkToolError(error: Error): boolean {
