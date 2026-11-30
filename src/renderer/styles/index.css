@@ -34,11 +34,13 @@
   --color-status-warning-ink: var(--status-warning-ink);
   --color-status-danger-ink: var(--status-danger-ink);
 
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
-  --font-mono: 'SFMono-Regular', Menlo, Monaco, monospace;
-
   --radius-chip: var(--r-chip);
   --radius-control: var(--r-control);
   --radius-card: var(--r-card);
   --radius-window: var(--r-window);
+}
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  --font-mono: 'SFMono-Regular', Menlo, Monaco, monospace;
 }
