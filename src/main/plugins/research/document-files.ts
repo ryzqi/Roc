@@ -1,6 +1,7 @@
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, relative } from 'node:path';
 import {z} from 'zod';
+import { isRecord } from '../../../shared/records';
 import {assertDocumentReadingLinks} from '../../../shared/schemas/research-document-reading';
 import {assertPaperStructure, paperStructureSchema} from '../../../shared/schemas/research-paper-structure';
 import {attachPaperTables, paddleTableCaptureDigest} from './pdf-table-extractor';
@@ -109,7 +110,7 @@ export async function collectDocumentContent(root: string, output: string, input
     })};
   }
   const value: unknown = JSON.parse(structured.toString('utf8'));
-  if (typeof value !== 'object' || value === null) throw new Error('research_document_coordinate_artifact_invalid');
+  if (!isRecord(value)) throw new Error('research_document_coordinate_artifact_invalid');
   if (parsed.structure && (!('structure' in value) ||
       JSON.stringify(paperStructureSchema.parse(value.structure)) !== JSON.stringify(parsed.structure))) {
     throw new Error('research_document_structure_artifact_mismatch');
