@@ -95,11 +95,18 @@ export class ResearchDocumentService {
     const document = this.repository.documents.get(documentId);
     const defaults = this.tools.defaultParseOptions(document.mediaType);
     const options = tier === null || document.mediaType === 'text/html' ? defaults : {...defaults, tier};
+    background?.signal.throwIfAborted();
     background?.requireCurrent();
     const active = this.parses.get(documentId);
     if (active !== undefined) {
-      if (active.tier === options.tier) return await active.promise;
-      await active.promise;
+      const parsed = background === undefined
+        ? await active.promise
+        : await waitForSharedParse(active.promise, background.signal);
+      background?.signal.throwIfAborted();
+      if (active.tier === options.tier) {
+        background?.requireCurrent();
+        return parsed;
+      }
       return await this.startParse(documentId, options.tier, background);
     }
     const parseId = `parse_${randomUUID()}`;
@@ -579,6 +586,26 @@ export class ResearchDocumentService {
 
   private requireOpen(): void { if (this.closed) throw new Error('research_documents_closed'); }
   private requireActive(signal: AbortSignal): void { if (signal.aborted || this.closed) throw new Error('research_document_parse_cancelled'); }
+}
+
+/** A caller may stop waiting for shared work without cancelling its owner's parse. */
+function waitForSharedParse<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', abort);
+    const abort = () => {
+      cleanup();
+      reject(signal.reason ?? new Error('research_document_parse_cancelled'));
+    };
+    signal.addEventListener('abort', abort, {once: true});
+    promise.then(value => {
+      cleanup();
+      resolve(value);
+    }, error => {
+      cleanup();
+      reject(error);
+    });
+  });
 }
 
 function failureCode(error: unknown): string {
