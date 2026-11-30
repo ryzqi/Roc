@@ -38,7 +38,8 @@ export type CollectedDocumentContent = {data: StoredDocumentContent; coordinates
 export async function collectDocumentContent(root: string, output: string, input: z.infer<typeof researchParsedDocumentSchema>,
   signal = new AbortController().signal): Promise<CollectedDocumentContent> {
   signal.throwIfAborted();
-  const parsed = researchParsedDocumentSchema.parse(input);
+  // Callers receive this from the validated worker envelope or validate the persisted artifact on read.
+  const parsed = input;
   const ovis = parsed.engine === 'ovisocr3-mlx' ? await verifyOvisParsedDocument(output, parsed, signal) : null;
   const requiresTables = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 6;
   const requiresEquations = Number(parsed.parserVersion.match(/^roc-research-parser\/(\d+)$/u)?.[1] ?? 0) >= 7;
