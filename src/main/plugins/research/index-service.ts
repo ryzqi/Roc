@@ -483,6 +483,7 @@ export class ResearchIndexService {
   private async publishArtifact(storage: string, sourceHash: string,
     input: z.infer<typeof researchParsedDocumentSchema>, workPath: string, signal: AbortSignal): Promise<{ parseArtifactId: string; artifactPath: string; parserFingerprint: string }> {
     this.requireActive(signal);
+    // parseDocument returns only after the worker envelope or complete Ovis result has passed its schema.
     const parsed = input;
     if (parsed.sourceHash !== sourceHash) throw new Error('research_index_source_changed');
     const encoded = JSON.stringify(parsed);
