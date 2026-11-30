@@ -162,7 +162,7 @@ async function main() {
   if (missingTokens.length) {
     throw new Error('Required renderer foundation tokens are missing: ' + missingTokens.join(', '));
   }
-  if (tokens.includes('@deprecated:') || /^\s*--(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|surface-card|line-soft|line|line-strong|mac-hairline|r-xs|r-sm|r-md|r-lg|ease-soft)\\s*:/m.test(tokens)) {
+  if (tokens.includes('@deprecated:') || /^\s*--(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|surface-card|line-soft|line|line-strong|mac-hairline|r-xs|r-sm|r-md|r-lg|ease-soft)\s*:/m.test(tokens)) {
     throw new Error('Deprecated semantic token declarations remain in tokens.css.');
   }
 
