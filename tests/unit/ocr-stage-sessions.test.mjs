@@ -52,6 +52,21 @@ test('OCR pair shares its stage; later runs reopen sessions and preserve metadat
   await assert.rejects(det.run({input:tensor}),/sessions_closed/);
 });
 
+test('the benchmark can retain native sessions across pages and still releases each one at document exit', async () => {
+  const events = [];
+  const sessions = new OcrStageSessions(new AbortController().signal, true);
+  const layout = await sessions.create('layout', nativeFactory(events, 'layout'));
+  const recognition = await sessions.create('ocr', nativeFactory(events, 'recognition'));
+  for (let page = 0; page < 2; page++) {
+    await layout.run({input: page});
+    await recognition.run({input: page});
+    await sessions.releaseIdle();
+  }
+  assert.deepEqual(events, ['open:layout', 'open:recognition', 'run:layout', 'run:recognition', 'run:layout', 'run:recognition']);
+  await sessions.release();
+  assert.deepEqual(events.slice(-2), ['release:layout', 'release:recognition']);
+});
+
 for (const boundary of ['open','run']) test(`cancel during native ${boundary} waits for settlement and release`, async () => {
   const events=[], controller=new AbortController(), entered=deferred(), held=deferred(), released=deferred(), cleanup=deferred();
   let finished=false;

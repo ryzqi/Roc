@@ -92,10 +92,13 @@ type ParserInput = {
   options: ResearchParseOptions;
   modelFiles: ResearchModelFiles | null;
   modelManifest: string;
+  expectedSourceHash?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
   onStage?: ResearchPdfStageObserver;
   trace?: ResearchProcessingTrace;
+  /** For the standalone OCR benchmark. Sandboxed production jobs use stage-scoped sessions. */
+  retainOcrSessions?: boolean;
 };
 
 export async function parseResearchDocument(input: ParserInput): Promise<ParseDocument> {
@@ -120,6 +123,7 @@ async function parseResearchDocumentImpl(input: ParserInput): Promise<ParseDocum
     sourcePath: input.sourcePath,
     outputDir: input.outputDir,
     maxSourceBytes,
+    expectedSourceHash: input.expectedSourceHash,
     sourceExtensions: SUPPORTED_EXTENSIONS,
     timeoutMs: input.timeoutMs ?? 600_000,
     signal: input.signal,
@@ -128,11 +132,22 @@ async function parseResearchDocumentImpl(input: ParserInput): Promise<ParseDocum
     input.trace?.bind({source_hash: job.sourceHash});
     throwIfAborted(signal);
     if (extension === '.pdf') return await parsePdf(job, input, options, registerSession, signal);
-    if (extension === '.html' || extension === '.htm') return await parseHtml(job, options, input.trace);
+    if (extension === '.html' || extension === '.htm') return await parseHtml(job, options, signal, input.trace);
     return await parseImage(job, input, options, registerSession, signal);
   }));
   input.trace?.bind({parser_fingerprint: result.parserFingerprint});
   return researchParsedDocumentSchema.parse(result);
+}
+
+async function readParserSource(job: ResearchJobPaths, signal: AbortSignal, trace?: ResearchProcessingTrace): Promise<Buffer> {
+  const read = async () => {
+    const bytes = await readFile(job.source, {signal});
+    if (createHash('sha256').update(bytes).digest('hex') !== job.sourceHash) {
+      researchJobError('research_source_changed_during_parse');
+    }
+    return bytes;
+  };
+  return trace ? await trace.run('source_read', read, {unit: 'bytes'}, bytes => bytes.length) : await read();
 }
 
 async function parsePdf(
@@ -142,8 +157,7 @@ async function parsePdf(
   registerSession: OcrSessionRegistrar,
   signal: AbortSignal
 ): Promise<ParseResult> {
-  const bytes = input.trace ? await input.trace.run('source_read', async () => await readFile(job.source),
-    {unit: 'bytes'}, result => result.length) : await readFile(job.source);
+  const bytes = await readParserSource(job, signal, input.trace);
   return await withResearchPdf(bytes, async (pdf) => {
     const pages = parsePageRange(options.pageRange, pdf.numPages);
     if (pages.length > MAX_SELECTED_PAGES) researchJobError('research_parse_page_limit');
@@ -153,7 +167,7 @@ async function parsePdf(
     const assetBudget = { totalBytes: 0 };
     const pageResults: ParsedPage[] = [];
     const nativeTextPages: string[] = [];
-    let usedOcr = false;
+    let ocrPages = 0;
     let actualDevice: 'coreml' | 'cpu' = 'cpu';
     // Basic OCR uses the fixed 108 DPI raster.
     const ocrScale = 1.5;
@@ -168,6 +182,7 @@ async function parsePdf(
           {inputCount: 1, unit: 'pages'}, () => 1) : await extract();
         const nativeText = normalizeText(native.text);
         throwIfAborted(signal);
+        if (input.modelFiles === null && !nativeText) researchJobError('research_model_pack_required');
         const hasHighQualityText = hasHighQualityNativeText(nativeText);
         let hasVisualContent = false;
         if (hasHighQualityText) {
@@ -190,12 +205,14 @@ async function parsePdf(
             page, pageNumber, pageCount: pdf.numPages, text: nativeText, scale: 1.5, clampToPixelLimit: true, onStage: input.onStage
           });
         } else {
-          const rendered = await renderResearchPdfPage(page, pageNumber, pdf.numPages, join(job.output, 'pages'), ocrScale, true,
+          const render = () => renderResearchPdfPage(page, pageNumber, pdf.numPages, join(job.output, 'pages'), ocrScale, true,
             researchDocumentLimits.maxAssetBytes, {
               includeRgbaImage: !nativeTextOnly,
               text: nativeText,
               onStage: input.onStage
             });
+          const rendered = input.trace ? await input.trace.run('pdf_page_render', render,
+            {inputCount: 1, unit: 'pages'}, () => 1) : await render();
           // A Pick annotation alone would still retain the RGBA property.
           pageLayout = {
             page: rendered.page, pageCount: rendered.pageCount, width: rendered.width, height: rendered.height,
@@ -218,7 +235,7 @@ async function parsePdf(
           continue;
         }
         if (input.modelFiles === null) researchJobError('research_model_pack_required');
-        service ??= await createStructureService(input.modelFiles, options.device, registerSession, signal, input.onStage, input.trace);
+        service ??= await createStructureService(input.modelFiles, options.device, registerSession, signal, input);
         throwIfAborted(signal);
         if (ocrImage === null) researchJobError('research_pdf_ocr_raster_missing');
         const inferenceStartedAt = performance.now();
@@ -235,7 +252,7 @@ async function parsePdf(
           recordPdfStage(input.onStage, 'ocr-inference', pageNumber, inferenceStartedAt);
         }
         throwIfAborted(signal);
-        usedOcr = true;
+        ocrPages++;
         actualDevice = service.device;
         const pageRegions: unknown[] = [];
         const fusionRegions: FusionRegion[] = [];
@@ -295,9 +312,9 @@ async function parsePdf(
         if (input.trace) input.trace.page = null;
       }
     }
-    if (input.modelFiles === null && nativeTextPages.every((text) => text.length === 0)) researchJobError('research_model_pack_required');
+    input.trace?.sync('pdf_page_routes', () => {}, {inputCount: pages.length, outputCount: ocrPages, unit: 'pages'});
     let parseMode: ParseResult['parseMode'] = 'native-text';
-    if (usedOcr) {
+    if (ocrPages > 0) {
       parseMode = nativeTextPages.some((text) => text.length > 0) ? 'mixed' : 'ocr';
     }
     const warnings = [...(input.modelFiles === null ? ['research_models_missing_native_text_only'] : []),
@@ -329,11 +346,10 @@ async function parseImage(
   signal: AbortSignal
 ): Promise<ParseResult> {
   if (input.modelFiles === null) researchJobError('research_model_pack_required');
-  const rasterDocument = input.trace ? await input.trace.run('source_read', async () => await decodeRasterDocument(await readFile(job.source), extname(job.source)),
-    {unit: 'pages'}, result => result.pageCount) : await decodeRasterDocument(await readFile(job.source), extname(job.source));
+  const rasterDocument = await decodeRasterDocument(await readParserSource(job, signal, input.trace), extname(job.source));
   throwIfAborted(signal);
   const pages = parsePageRange(options.pageRange, rasterDocument.pageCount);
-  const service = await createStructureService(input.modelFiles, options.device, registerSession, signal, input.onStage, input.trace);
+  const service = await createStructureService(input.modelFiles, options.device, registerSession, signal, input);
   const blocks: ParseBlock[] = [];
   const assets: ParseAsset[] = [];
   const assetBudget = { totalBytes: 0 };
@@ -401,10 +417,10 @@ async function parseImage(
   });
 }
 
-async function parseHtml(job: ResearchJobPaths, options: ResearchParseOptions, trace?: ResearchProcessingTrace): Promise<ParseResult> {
+async function parseHtml(job: ResearchJobPaths, options: ResearchParseOptions, signal: AbortSignal,
+  trace?: ResearchProcessingTrace): Promise<ParseResult> {
   if (options.pageRange.length > 0 && options.pageRange !== '1') researchJobError('research_parse_page_range_invalid');
-  const bytes = trace ? await trace.run('source_read', async () => await readFile(job.source),
-    {unit: 'bytes'}, result => result.length) : await readFile(job.source);
+  const bytes = await readParserSource(job, signal, trace);
   const html = bytes.toString('utf8');
   const blocks: ParseBlock[] = [];
   const regions: unknown[] = [];
@@ -451,8 +467,7 @@ async function createStructureService(
   preferredDevice: ResearchParseOptions['device'],
   registerSession: OcrSessionRegistrar,
   signal: AbortSignal,
-  onStage?: ResearchPdfStageObserver,
-  trace?: ResearchProcessingTrace
+  {onStage, trace, retainOcrSessions}: ParserInput
 ): Promise<StructureRuntime> {
   const fileEntries: Array<[string, string]> = [
     ['ocr-det', files.detection], ['ocr-rec', files.recognition], ['ocr-dictionary', files.dictionary], ['layout', files.layout], ['table', files.table]
@@ -489,14 +504,14 @@ async function createStructureService(
     modelStages.set(value, stage);
     return value;
   };
-  const sessions = new OcrStageSessions(signal);
+  const sessions = new OcrStageSessions(signal, retainOcrSessions);
   registerSession(sessions);
   const configuredOrt: OrtModule = {
     Tensor: ort.Tensor,
     InferenceSession: {
       create: async (modelBuffer) => {
         const stage = modelStages.get(modelBuffer);
-        const nativeSession = await sessions.create(stage ?? 'unknown', async () => {
+        const openSession = async () => {
           let session: Awaited<ReturnType<typeof ort.InferenceSession.create>> | undefined;
           // Sessions are reopened at stage boundaries. CPU arenas retain large
           // allocations for reuse; avoid that extra footprint in this lifecycle.
@@ -513,6 +528,11 @@ async function createStructureService(
             }
           }
           return session ?? await ort.InferenceSession.create(modelBuffer, { ...sessionOptions, executionProviders: ['cpu'] });
+        };
+        const nativeSession = await sessions.create(stage ?? 'unknown', async () => {
+          const startedAt = performance.now();
+          try {return trace ? await trace.modelRun('ocr_session_create', openSession) : await openSession();}
+          finally {recordPdfStage(onStage, 'model-session-create', trace?.page ?? null, startedAt);}
         });
         return {
           inputNames: nativeSession.inputNames,
@@ -528,7 +548,7 @@ async function createStructureService(
   throwIfAborted(signal);
   const modelInitializationStartedAt = performance.now();
   try {
-    const service = await PaddleStructureService.createInstance({
+    const initialize = () => PaddleStructureService.createInstance({
       ort: configuredOrt,
       ocr: {
         modelPreset: 'PP-OCRv6_tiny',
@@ -539,9 +559,14 @@ async function createStructureService(
       tableStructure: { modelBuffer: modelBuffer(table, 'table_reconstruction'), preset: 'SLANet' },
       options: structureRunOptions()
     });
+    const service = trace ? await trace.run('ocr_model_init', initialize) : await initialize();
     await sessions.releaseIdle();
     return { service, sessions, get device() { return preferredDevice === 'coreml' && !usedCpuFallback ? 'coreml' : 'cpu'; } };
+  } catch (error) {
+    trace?.flushModels(error);
+    throw error;
   } finally {
+    trace?.flushModels();
     recordPdfStage(onStage, 'model-initialization', null, modelInitializationStartedAt);
   }
 }

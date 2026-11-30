@@ -75,19 +75,22 @@ export function assertScholarlyEnrichment(input: ScholarlyEnrichment, sourceHash
   }
   if (JSON.stringify(value.missingFields) !== JSON.stringify(missing(value.fields))) throw new Error('research_scholarly_source_changed');
 }
-export async function enrichScholarlyFields(pdf: Uint8Array, sourceHash: string, blocks: readonly PaperBlock[],
+/** The owner may supply a lazy PDF reader after validating the source hash in the parser. */
+export async function enrichScholarlyFields(source: Uint8Array | (() => Promise<Uint8Array>), sourceHash: string, blocks: readonly PaperBlock[],
   adapter: ScholarlyParserAdapter | null, signal: AbortSignal, trace?: ResearchProcessingTrace): Promise<ScholarlyEnrichment> {
   signal.throwIfAborted();
-  if (Buffer.from(pdf.subarray(0, 5)).toString() !== '%PDF-' || hash(pdf) !== sourceHash) {
+  const pdf = typeof source === 'function' ? (adapter ? await source() : null) : source;
+  signal.throwIfAborted();
+  if (pdf && (Buffer.from(pdf.subarray(0, 5)).toString() !== '%PDF-' || hash(pdf) !== sourceHash)) {
     throw new Error('research_scholarly_source_changed');
   }
   const start = performance.now();
   const result: ScholarlyEnrichment = {version: scholarlyParserVersion, adapterVersion: grobidAdapterVersion,
     sourceHash, sourceBlocksDigest: sourceDigest(blocks), status: 'disabled', failureCode: null,
     rawTei: null, teiHash: null, fields: null, resolutions: [], missingFields: missing(null), warnings: [], durationMs: 0};
-  if (adapter && pdf.byteLength > scholarlyParserLimits.maxPdfBytes) {
+  if (adapter && pdf && pdf.byteLength > scholarlyParserLimits.maxPdfBytes) {
     result.status = 'failed'; result.failureCode = 'research_grobid_input_too_large';
-  } else if (adapter) {
+  } else if (adapter && pdf) {
     const controller = new AbortController(), cancel = (): void => controller.abort(signal.reason);
     signal.addEventListener('abort', cancel, {once: true});
     const timer = setTimeout(() => controller.abort(new Error('research_grobid_timeout')), scholarlyParserLimits.timeoutMs);

@@ -12,6 +12,7 @@ import { DefaultJsonSchemaValidator } from '@modelcontextprotocol/client/_shims'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { z } from 'zod';
 
+import { AbortableSemaphore } from '../../services/abortable-semaphore';
 import type { McpToolContractV1 } from '../../../shared/types/agent';
 import type { McpServerConfig } from '../../../shared/types';
 import {
@@ -47,7 +48,7 @@ export function createMcpClientAdapter(): McpClientAdapter {
 
 class BoundedMcpClientAdapter implements McpClientAdapter {
   private readonly sessions = new Map<string, ClientSession>();
-  private readonly semaphores = new Map<string, Semaphore>();
+  private readonly semaphores = new Map<string, AbortableSemaphore>();
 
   async loadTools(runId: string, servers: readonly McpServerConfig[], signal: AbortSignal): Promise<unknown[]> {
     signal.throwIfAborted();
@@ -119,10 +120,10 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
     if (failures.length > 0) throw new AggregateError(failures, 'mcp_shutdown_failed');
   }
 
-  private getSemaphore(serverId: string): Semaphore {
+  private getSemaphore(serverId: string): AbortableSemaphore {
     let semaphore = this.semaphores.get(serverId);
     if (semaphore === undefined) {
-      semaphore = new Semaphore(MCP_MAX_CONCURRENT_CALLS_PER_SERVER);
+      semaphore = new AbortableSemaphore(MCP_MAX_CONCURRENT_CALLS_PER_SERVER, 'mcp_tool_call_aborted');
       this.semaphores.set(serverId, semaphore);
     }
     return semaphore;
@@ -487,62 +488,4 @@ function parseCommandLine(commandLine: string): { executable: string; args: stri
     throw new Error('mcp_command_empty');
   }
   return { executable, args };
-}
-
-class Semaphore {
-  private active = 0;
-  private readonly waiters: Array<{
-    reject: (error: Error) => void;
-    resolve: (release: () => void) => void;
-    signal: AbortSignal;
-    onAbort: () => void;
-  }> = [];
-
-  constructor(private readonly limit: number) {}
-
-  acquire(signal: AbortSignal): Promise<() => void> {
-    signal.throwIfAborted();
-    if (this.active < this.limit) {
-      this.active += 1;
-      return Promise.resolve(this.createRelease());
-    }
-    return new Promise((resolve, reject) => {
-      const waiter = {
-        reject,
-        resolve,
-        signal,
-        onAbort: () => {
-          const index = this.waiters.indexOf(waiter);
-          if (index >= 0) this.waiters.splice(index, 1);
-          reject(new Error('mcp_tool_call_aborted', { cause: signal.reason }));
-        }
-      };
-      this.waiters.push(waiter);
-      signal.addEventListener('abort', waiter.onAbort, { once: true });
-    });
-  }
-
-  private createRelease(): () => void {
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.active -= 1;
-      this.drain();
-    };
-  }
-
-  private drain(): void {
-    while (this.active < this.limit && this.waiters.length > 0) {
-      const waiter = this.waiters.shift();
-      if (waiter === undefined) return;
-      waiter.signal.removeEventListener('abort', waiter.onAbort);
-      if (waiter.signal.aborted) {
-        waiter.reject(new Error('mcp_tool_call_aborted', { cause: waiter.signal.reason }));
-        continue;
-      }
-      this.active += 1;
-      waiter.resolve(this.createRelease());
-    }
-  }
 }

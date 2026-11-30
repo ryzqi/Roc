@@ -18,6 +18,7 @@ export type ResearchProcessRequest = {
   timeoutMs: number;
   resourceLimits: ResearchProcessResourceLimits;
   admission: Omit<ResearchProcessAdmissionRequest, 'gpu'>;
+  onAdmitted?: (waitMs: number) => void;
   terminationGraceMs?: number;
   allowGpuAcceleration: boolean;
   /** Metal's system compiler may receive access only to this writable job cache. */
@@ -183,6 +184,7 @@ export async function runResearchProcess(request: ResearchProcessRequest): Promi
   try {
     const lease = await processCoordinator.acquireResearchProcess({ ...request.admission, gpu: request.allowGpuAcceleration }, request.signal);
     try {
+      request.onAdmitted?.(lease.waitMs);
       const result = await runAdmittedResearchProcess(request);
       const observation = lease.release();
       return { ...result, admission: { waitMs: lease.waitMs, holdMs: observation.holdMs } };

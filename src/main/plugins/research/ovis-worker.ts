@@ -9,6 +9,7 @@ import {z} from 'zod';
 import {adaptOvisPage, type OvisAdaptedPage, type OvisSourceBinding} from './ovis-document-adapter';
 import {runResearchProcess, type ResearchProcessRequest, type ResearchProcessResult} from './process-runner';
 import {hashResearchFile} from './research-job';
+import type {ResearchProcessingTrace} from './processing-trace';
 
 const exec = promisify(execFile);
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -69,6 +70,7 @@ export type OvisWorkerInput = {
   installation: OvisWorkerInstallation;
   pages: readonly {imagePath: string; binding: OvisSourceBinding}[];
   admission: ResearchProcessRequest['admission']; timeoutMs: number; signal: AbortSignal;
+  trace?: ResearchProcessingTrace;
   /** Awaited per page; the caller must publish only after the whole Worker succeeds. Consumed pages are not retained. */
   onPage?: (page: OvisAdaptedPage, index: number) => Promise<void>;
 };
@@ -117,6 +119,7 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
   }
   const cacheRoot = await realpath((await exec('/usr/bin/getconf', ['DARWIN_USER_CACHE_DIR'], {signal: input.signal})).stdout.trim());
   let job: string | undefined, cache: string | undefined, safeToClean = true;
+  let admission: ReturnType<ResearchProcessingTrace['start']> | undefined;
   try {
     job = await mkdtemp('/private/tmp/roc-ovis-document-');
     cache = await mkdtemp(join(cacheRoot, 'roc-ovis-document-'));
@@ -127,6 +130,7 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
     const wire = {installation: root, inference, inferenceSha256: model.inferenceSha256,
       receipt, receiptSha256: model.installationReceiptSha256, cacheSuffix: basename(cache),
       packagePath: join(runtime, 'lib/python3.14/site-packages'), pages: manifest, output};
+    admission = input.trace?.start('parse_admission_wait');
     const result = await run({command: join(runtime, 'bin/python'),
       args: ['-I', '-S', '-B', '-X', 'utf8', '-c', ovisWorkerBootstrap], input: JSON.stringify(wire), cwd: job,
       readablePaths: [pythonBase, runtime, receipt, join(root, 'spec'), join(root, 'model-8bit'),
@@ -137,7 +141,8 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
         HF_HUB_DISABLE_TELEMETRY: '1', TOKENIZERS_PARALLELISM: 'false', DO_NOT_TRACK: '1'},
       timeoutMs: input.timeoutMs, terminationGraceMs: 2000, maxOutputBytes: 1024 * 1024,
       resourceLimits: {mode: 'monitored', cpuTimeMs: input.timeoutMs, maxResidentBytes: 6 * 1024 ** 3},
-      admission: input.admission, signal: input.signal, allowGpuAcceleration: true,
+      admission: input.admission, onAdmitted: waitMs => admission?.finish(undefined, {}, waitMs),
+      signal: input.signal, allowGpuAcceleration: true,
       metalCompilerCachePath: cache, networkAccess: 'none',
       writeLimits: [
         {path: job, maxFileBytes: 16 * 1024 ** 2, maxTotalBytes: Math.min(512, 16 + pages.length * 8) * 1024 ** 2,
@@ -172,6 +177,7 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
     const ovisTiming = timingSchema.parse(report);
     return {pages: adapted, process: Object.values(ovisTiming).some(value => value !== undefined) ? {...result, ovisTiming} : result};
   } catch (error) {
+    admission?.fail(error);
     if (hasUnprovenResearchProcessExit(error)) safeToClean = false;
     throw error;
   } finally {

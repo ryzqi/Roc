@@ -394,6 +394,7 @@ export class ResearchIndexService {
         const directory = await mkdtemp(join(jobs, `${job.id}-`));
         work = directory;
         const parsed = await trace.run('document_parse', async () => await this.tools.parseDocument({ projectRoot: storage, sourcePath: source.path, outputDir: join(directory, 'output'), jobDir: directory, signal, trace,
+          expectedSourceHash: source.sourceHash,
           admission: { projectId: job.projectId, priority: 'background' },
           options: this.tools.defaultParseOptions(job.input.kind === 'html' ? 'text/html' : 'application/pdf') }), {unit: 'blocks'}, result => result.blocks.length);
         if (parsed.sourceHash !== source.sourceHash) throw new Error('research_index_source_changed');
@@ -402,7 +403,7 @@ export class ResearchIndexService {
         const semanticEnrichment = this.semanticGenerator ? await enrichPaperSemantics(parsed.blocks,
           parsed.structure, this.semanticGenerator, signal, trace) : undefined;
         const scholarlyEnrichment = job.input.kind === 'pdf' ? await enrichScholarlyFields(
-          await readResearchFile(storage, source.relativePath, 512 * 1024 * 1024), source.sourceHash,
+          () => readResearchFile(storage, source.relativePath, 512 * 1024 * 1024), source.sourceHash,
           parsed.blocks, this.scholarlyParser, signal, trace) : undefined;
         const chunks = indexDocumentBlocks(parsed.blocks, {paperId: knowledgeId(job.fileId), parseId: artifact.parseArtifactId, sourceHash: source.sourceHash}, trace,
           semanticEnrichment?.structure ?? parsed.structure);
@@ -426,7 +427,7 @@ export class ResearchIndexService {
         source: {kind: 'project', fileId: job.fileId, artifactId: payload.parseArtifactId ?? 'text'},
         generic: {id: knowledgeId(job.fileId), projectId: job.projectId, sourceType: 'file', sourceId: job.path,
           title: job.path, content: payload.content, chunks: payload.chunks, embeddingPolicy: 'none'},
-        metadata, embedding, signal}), {inputCount: payload.chunks.length, unit: 'vectors'});
+        metadata, embedding, signal, trace}), {inputCount: payload.chunks.length, unit: 'vectors'});
       scientific = staged.generation;
       const currentIR = payload.paperIR ? await new PaperIRRepository(storage).read(payload.paperIR) : null;
       await this.verifyJob(job, signal);

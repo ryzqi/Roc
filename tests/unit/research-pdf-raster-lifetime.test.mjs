@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -25,13 +26,14 @@ async function fixture(operation) {
 
 test('PNG and OCR pixels survive releasing the real native canvas after a page', async () => {
   await fixture(async ({root, page, pdf, canvas}) => {
-    const image = await renderResearchPdfPage(page, 1, pdf.numPages, root);
+    const image = await renderResearchPdfPage(page, 1, pdf.numPages, root, 1.5, false, undefined, {hashPngArtifact: true});
     assert.equal(canvas().width, 0);
     assert.equal(canvas().height, 0);
     assert.equal(image.image.data.byteLength, image.width * image.height * 4);
     assert.ok(image.image.data.some(value => value !== 0));
     const png = await readFile(image.path);
     assert.equal(png.byteLength, image.pngBytes);
+    assert.equal(image.pngSha256, createHash('sha256').update(png).digest('hex'));
     assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
   });
 });

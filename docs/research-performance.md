@@ -34,6 +34,10 @@
 
 PDF 原生提取事件、解析发布和 Electron 首次绘制是不同计时边界。解析版本以[运行时合同](../resources/research-runtime/README.md)为准。扫描件、混合 PDF、真实模型缓存与阅读器帧率需要各自的样本和运行。
 
+解析 trace 的 `parse_admission_wait.activeDurationMs` 记录进程准入等待，`pdf_page_render` 记录逐页渲染与 PNG 写入，`pdf_page_routes` 的输入和输出计数分别是已处理总页数和 OCR 页数。`ocr_model_init` 记录 PaddleOCR 服务初始化，`ocr_session_create` 按页汇总 ONNX session 创建次数与活动时间。`embedding_wait` 和 `embedding_request` 分别记录等待请求槽和调用 provider 的耗时。索引生成最多预取下一批完整输入，服务最多同时执行两次 Embedding 请求，超长文本的分片仍按顺序处理。
+
+已准备 compact 模型时，可运行 `node scripts/benchmark-pdf-document-parser.mjs <新报告.json> --ocr-models-root <模型目录>`，比较分阶段释放和单文档内复用的 CPU 解析。夹具包含三页扫描文本和版面，每组运行三次独立进程，记录 session 创建、耗时和进程峰值 RSS，并核对两组解析结果的哈希。复用策略仅在此对照入口启用。生产启用前需在 Apple Silicon 上核对长扫描件、混合 PDF、内存上限和取消后的资源回收。
+
 UI 基线先执行 `pnpm build`，随后串行量测，期间不并行运行 Electron 回归或构建。两个 UI 基准默认只保留 JSON 与 Markdown 报告；隔离数据根、数据库、诊断截图与 HTML 在结束时清理。需要检查失败现场时显式设 `ROC_PERF_KEEP_ARTIFACTS=1`，诊断目录会写入报告，复核后由执行者清理。报告保留构建 manifest 与脚本摘要；`trackedDirty` 必须连同具体变更范围解释。新 profile 不代表冷磁盘；助手首次懒加载就绪不等于热输入到绘制延迟。CDP heap/DOM 为采样点瞬时值，挂载消息只计用户/助手消息行，不能将总 DOM、控件或状态计数当消息数。`--idle-minutes 0` 不测长期空闲。
 
 普通 UI、React Profiler 与重复工作负载的上层入口统一清除继承的 `ROC_PERF_*`、`ELECTRON_RENDERER_URL` 和 `ELECTRON_RUN_AS_NODE`，再显式指定本轮模式、构建目录及清理策略，防止工作站开发服务或上一轮选项改变实际被测对象。需要自选原始 trace 等选项时，使用相应底层入口。子报告读取采用共同的容错路径：缺失报告保留 null；截断或无效 JSON 保留解析错误及原始内容，不因再次解析失败跳过最终失败状态保存。

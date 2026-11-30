@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,17 @@ async function createJobRoot() {
   await writeFile(sourcePath, 'source');
   return { temporaryRoot, projectRoot, sourcePath, outputDir: join(projectRoot, 'output') };
 }
+
+test('a known source hash mismatch stops the job before creating parse artifacts', async () => {
+  const job = await createJobRoot();
+  try {
+    await assert.rejects(runResearchJob({...job, maxSourceBytes: 100, expectedSourceHash: 'a'.repeat(64)},
+      async () => assert.fail('changed bytes reached the parser')), {code: 'research_document_source_changed'});
+    await assert.rejects(access(job.outputDir), {code: 'ENOENT'});
+  } finally {
+    await rm(job.temporaryRoot, {recursive: true, force: true});
+  }
+});
 
 test('research job forwards its timeout signal to the running operation', async () => {
   const job = await createJobRoot();

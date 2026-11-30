@@ -54,9 +54,9 @@ export function assertInsideProject(root: string, target: string): void {
   }
 }
 
-export async function hashResearchFile(path: string): Promise<string> {
+export async function hashResearchFile(path: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) {
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024, signal })) {
     hash.update(chunk);
   }
   return hash.digest('hex');
@@ -69,6 +69,8 @@ export async function prepareResearchJob(input: {
   maxSourceBytes: number;
   sourceExtensions?: readonly string[];
   sourceExtensionError?: string;
+  expectedSourceHash?: string;
+  signal?: AbortSignal;
 }): Promise<ResearchJobPaths> {
   const root = await resolveResearchPath(input.projectRoot, true);
   if (!(await lstat(root)).isDirectory()) {
@@ -102,12 +104,15 @@ export async function prepareResearchJob(input: {
   if (dirname(output) === output) {
     researchJobError('research_path_outside_project');
   }
-  return { root, source, output, sourceHash: await hashResearchFile(source) };
+  const sourceHash = await hashResearchFile(source, input.signal);
+  if (input.expectedSourceHash !== undefined && sourceHash !== input.expectedSourceHash) {
+    researchJobError('research_document_source_changed');
+  }
+  return { root, source, output, sourceHash };
 }
 
 export async function runResearchJob<T extends object>(
   input: Parameters<typeof prepareResearchJob>[0] & {
-    signal?: AbortSignal;
     timeoutMs?: number;
     awaitOperationCleanupOnAbort?: boolean;
   },
@@ -120,7 +125,10 @@ export async function runResearchJob<T extends object>(
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new Error('research_process_timeout_required');
   }
-  const job = await prepareResearchJob(input);
+  const job = await prepareResearchJob(input).catch(error => {
+    if (input.signal?.aborted) researchJobError('research_process_cancelled');
+    throw error;
+  });
   await mkdir(job.output, { recursive: true, mode: 0o700 });
   const created = await lstat(job.output);
   if (created.isSymbolicLink() || !created.isDirectory()) {

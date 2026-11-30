@@ -16,9 +16,10 @@ export const processingTraceContextSchema = z.object({
 }).strict();
 export type ProcessingTraceContext = z.infer<typeof processingTraceContextSchema>;
 const stages = ['index_job', 'document_processing', 'source_read', 'document_parse', 'native_text_extract', 'visual_inspection',
+  'parse_admission_wait', 'pdf_page_render', 'pdf_page_routes', 'ocr_model_init', 'ocr_session_create',
   'layout_inference', 'ocr_inference', 'table_reconstruction', 'formula_recognition',
   'paper_ir_build', 'semantic_classification', 'scholarly_parse', 'chunk_generation', 'embedding', 'index_publish',
-  'paper_card_generation', 'scientific_extraction', 'entity_extraction', 'fact_extraction',
+  'embedding_wait', 'embedding_request', 'paper_card_generation', 'scientific_extraction', 'entity_extraction', 'fact_extraction',
   'relation_extraction', 'extraction_publish', 'wiki_compile'] as const;
 export type ProcessingStage = typeof stages[number];
 const count = z.number().int().nonnegative().nullable();

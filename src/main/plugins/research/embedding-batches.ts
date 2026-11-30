@@ -17,7 +17,8 @@ export function embeddingCacheVersion(identity: {configId: string; revision: num
   return JSON.stringify({inputVersion, ...identity, algorithm: embeddingBatchVersion, policy});
 }
 type Fragment = {input: number; text: string; tokens: number};
-type Send = (texts: string[]) => Promise<number[][]>;
+type Send = (texts: string[], signal: AbortSignal) => Promise<number[][]>;
+type BatchResponse = {values: number[][]} | {error: unknown};
 export type CompletedEmbedding = {index: number; vector: Buffer};
 function boundary(text: string, end: number): number {
   return end < text.length && /[\uD800-\uDBFF]/u.test(text[end - 1] ?? '') ? end - 1 : end;
@@ -47,22 +48,28 @@ function halve(fragment: Fragment): Fragment[] {
 
 /** Stored objects remain whole; every provider fragment is an exact, contiguous slice of its input. */
 export async function embedTokenBatches(texts: readonly string[], dimensions: number, send: Send,
-  signal: AbortSignal, requireCurrent: () => void, policy: EmbeddingBatchPolicy = embeddingBatchDefaults,
-  onComplete?: (completed: CompletedEmbedding[]) => void): Promise<Buffer[]> {
+  parentSignal: AbortSignal, requireCurrent: () => void, policy: EmbeddingBatchPolicy = embeddingBatchDefaults,
+  onComplete?: (completed: CompletedEmbedding[]) => void, concurrency: 1 | 2 = 1): Promise<Buffer[]> {
   if (!Object.values(policy).every(value=>Number.isSafeInteger(value) && value>0) ||
     !Number.isSafeInteger(dimensions) || dimensions<1) throw new Error('embedding_batch_policy_invalid');
   const limit=Math.min(policy.maxInputTokens,policy.providerContextTokens,policy.maxBatchTokens);
+  const controller = new AbortController(), signal = AbortSignal.any([parentSignal, controller.signal]);
   const parts=texts.flatMap((text,input)=>fragments(text,input,limit));
   const sums=texts.map(()=>Array<number>(dimensions).fill(0)), counts=texts.map(()=>0);
   const single=new Map<number,Buffer>();
   const remaining=texts.map(()=>0), completed=new Map<number,Buffer>();
   for(const part of parts)remaining[part.input]!++;
-  const submit=async (batch: Fragment[], depth=0): Promise<void> => {
+  const request = async (batch: Fragment[]): Promise<BatchResponse> => {
+    try {
+      signal.throwIfAborted(); requireCurrent();
+      return {values: await send(batch.map(part => part.text), signal)};
+    } catch (error) {return {error};}
+  };
+  const submit=async (batch: Fragment[], depth=0, pending = request(batch)): Promise<void> => {
+    const response = await pending;
     signal.throwIfAborted();requireCurrent();
-    let values: number[][];
-    try {values=await send(batch.map(part=>part.text));}
-    catch(error) {
-      signal.throwIfAborted();requireCurrent();
+    if ('error' in response) {
+      const {error} = response;
       if (!(error instanceof Error) || error.message!=='embedding_provider_input_limit' || depth>=16) throw error;
       if (batch.length>1) {
         const middle=Math.ceil(batch.length/2);
@@ -74,7 +81,7 @@ export async function embedTokenBatches(texts: readonly string[], dimensions: nu
       }
       return;
     }
-    signal.throwIfAborted();requireCurrent();
+    const {values} = response;
     if (values.length!==batch.length) throw new Error('embedding_provider_count_mismatch');
     const accepted=batch.map((_,index)=>normalizeEmbeddingBlob(vectorToBlob(values[index]!),dimensions));
     batch.forEach((part,index)=>{
@@ -90,14 +97,36 @@ export async function embedTokenBatches(texts: readonly string[], dimensions: nu
     }
     if(ready.length)onComplete?.(ready);
   };
-  let batch: Fragment[]=[], tokens=0;
-  for (const part of parts) {
-    if (batch.length && (batch.length>=Math.min(policy.maxItems,embeddingRequestMaxItems) || tokens+part.tokens>policy.maxBatchTokens)) {
-      await submit(batch);batch=[];tokens=0;
+  function* batches(): Generator<Fragment[]> {
+    let batch: Fragment[] = [], tokens = 0;
+    for (const part of parts) {
+      if (batch.length && (batch.length >= Math.min(policy.maxItems, embeddingRequestMaxItems) ||
+          tokens + part.tokens > policy.maxBatchTokens)) {
+        yield batch;
+        batch = []; tokens = 0;
+      }
+      batch.push(part); tokens += part.tokens;
     }
-    batch.push(part);tokens+=part.tokens;
+    if (batch.length) yield batch;
   }
-  if(batch.length) await submit(batch);
-  signal.throwIfAborted();requireCurrent();
-  return texts.map((_,input)=>completed.get(input)!);
+  const queue = batches();
+  let current = queue.next();
+  let pending: Promise<BatchResponse> | undefined;
+  try {
+    while (!current.done) {
+      const batch = current.value;
+      const active = pending ?? request(batch);
+      current = queue.next();
+      // Oversized inputs may be split again by the provider. Keep those requests serial.
+      pending = concurrency === 2 && !current.done && [batch, current.value].every(group =>
+        group.every(part => part.text === texts[part.input])) ? request(current.value) : undefined;
+      await submit(batch, 0, active);
+    }
+    signal.throwIfAborted();requireCurrent();
+    return texts.map((_,input)=>completed.get(input)!);
+  } catch (error) {
+    controller.abort(error);
+    await pending;
+    throw error;
+  }
 }

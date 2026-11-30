@@ -3,6 +3,7 @@ import type { ResearchEmbeddingConfig, ResearchEmbeddingConfigSaveRequest, Resea
   ResearchKnowledgeSearchRequest, ResearchKnowledgeSearchResult } from '../../../shared/types';
 import type { RocPluginContext } from '../../kernel/types';
 import { RocDomainError } from '../../services/errors';
+import { AbortableSemaphore } from '../../services/abortable-semaphore';
 import { researchEmbeddingConfigSaveRequestSchema } from '../../../shared/schemas/research';
 import type { OpenAICompatibleEmbeddingClient } from './embedding-client';
 import { vectorToBlob } from './embedding-vectors';
@@ -22,6 +23,7 @@ export type PreparedKnowledgeEmbeddings = {
 
 export class ResearchEmbeddingService {
   private readonly tasks = new Set<EmbeddingTask>();
+  private readonly requests = new AbortableSemaphore(2, 'research_embedding_cancelled');
   private closed = false;
 
   constructor(private readonly knowledge: ResearchKnowledgeRepository, private readonly client: OpenAICompatibleEmbeddingClient,
@@ -122,10 +124,10 @@ export class ResearchEmbeddingService {
 
   /** Stage source vectors before a live-index transaction; no knowledge chunk is replaced here. */
   async prepareSource(input: KnowledgeSourceWrite, metadata: Record<string, unknown>, identity: ScientificEmbeddingIdentity | null,
-    signal?: AbortSignal): Promise<PreparedKnowledgeEmbeddings> {
+    signal?: AbortSignal, trace?: ResearchProcessingTrace): Promise<PreparedKnowledgeEmbeddings> {
     const chunks = knowledgeSourceEmbeddingInputs(input, metadata);
     return {identity, chunks, vectors: identity === null ? [] : await this.embedInputs(
-      chunks.map(chunk => ({text: chunk.embeddingInput, version: chunk.inputVersion})), identity, signal)};
+      chunks.map(chunk => ({text: chunk.embeddingInput, version: chunk.inputVersion})), identity, signal, trace)};
   }
 
   /** The source owner calls this within its publication transaction, after inserting the same source plan. */
@@ -139,15 +141,16 @@ export class ResearchEmbeddingService {
   }
 
   async embedInputs(inputs: Array<{text: string; version: string}>, identity: ScientificEmbeddingIdentity,
-    signal?: AbortSignal): Promise<Buffer[]> {
+    signal?: AbortSignal, trace?: ResearchProcessingTrace): Promise<Buffer[]> {
     this.requireOpen();
     const row = this.knowledge.requireEmbeddingConfig(identity.configId, identity.revision);
     if (row.model !== identity.model || row.dimensions !== identity.dimensions) throw new Error('research_embedding_config_changed');
     return await this.task(row.id, signal, async active => {
       const grouped = new Map<string, Array<{text: string; hash: string}>>();
-      for (const input of inputs) {
+      const indexed = inputs.map(input => ({...input, hash: createHash('sha256').update(input.text).digest('hex')}));
+      for (const input of indexed) {
         const group = grouped.get(input.version) ?? [];
-        group.push({text: input.text, hash: createHash('sha256').update(input.text).digest('hex')});
+        group.push(input);
         grouped.set(input.version, group);
       }
       const vectors = new Map<string, Map<string, Buffer>>();
@@ -158,13 +161,13 @@ export class ResearchEmbeddingService {
         const values=await this.embedMissing(missing.map(([,text])=>text),row,active,completed=>{
           this.knowledge.cacheEmbeddings(row.id,row.revision,cacheVersion,
             completed.map(value=>missing[value.index]![0]),completed.map(value=>value.vector));
-        });
+        }, trace, 2);
         missing.forEach(([hash],index)=>blobs.set(hash,values[index]!));
         this.requireActive(active); this.knowledge.requireEmbeddingConfig(row.id, row.revision);
         vectors.set(version, blobs);
       }
       this.requireActive(active); this.knowledge.requireEmbeddingConfig(row.id, row.revision);
-      return inputs.map(input => vectors.get(input.version)!.get(createHash('sha256').update(input.text).digest('hex'))!);
+      return indexed.map(input => vectors.get(input.version)!.get(input.hash)!);
     });
   }
 
@@ -220,17 +223,18 @@ export class ResearchEmbeddingService {
 
   private async embedChunks(documentId: string, row: EmbeddingConfigRow, signal: AbortSignal, trace: ResearchProcessingTrace): Promise<void> {
     const chunks = this.knowledge.knowledgeChunks(documentId);
-    await trace.run('embedding', async () => await this.embedChunksImpl(chunks, row, signal),
+    await trace.run('embedding', async () => await this.embedChunksImpl(chunks, row, signal, trace),
       {inputCount: chunks.length, unit: 'vectors'}, count => count);
   }
 
-  private async embedChunksImpl(chunks: ReturnType<ResearchKnowledgeRepository['knowledgeChunks']>, row: EmbeddingConfigRow, signal: AbortSignal): Promise<number> {
+  private async embedChunksImpl(chunks: ReturnType<ResearchKnowledgeRepository['knowledgeChunks']>, row: EmbeddingConfigRow,
+    signal: AbortSignal, trace: ResearchProcessingTrace): Promise<number> {
     const version=this.cacheVersion(row,chunks[0]?.inputVersion ?? 'raw-chunk-v1');
     const hashes=chunks.map(chunk=>{
       const hash=createHash('sha256').update(chunk.content).digest('hex');
       if(hash!==chunk.contentHash) throw new Error('research_knowledge_source_corrupt');
       return createHash('sha256').update(chunk.embeddingInput).digest('hex');
-    });
+    }, trace);
     const byHash=this.knowledge.cachedEmbeddings(row.id,row.revision,version,hashes);
     const missing=new Map<string,string>();
     chunks.forEach((chunk,index)=>{
@@ -256,10 +260,23 @@ export class ResearchEmbeddingService {
   }
 
   private async embedMissing(texts: string[], row: EmbeddingConfigRow, signal: AbortSignal,
-    onComplete?: (completed: CompletedEmbedding[]) => void): Promise<Buffer[]> {
-    return await embedTokenBatches(texts,row.dimensions,async batch=>await this.client.embed({
-      config:await this.config(row),apiKey:await this.apiKey(row),texts:batch,signal
-    }),signal,()=>{this.requireActive(signal);this.knowledge.requireEmbeddingConfig(row.id,row.revision);},this.batchPolicy,onComplete);
+    onComplete?: (completed: CompletedEmbedding[]) => void, trace?: ResearchProcessingTrace,
+    concurrency: 1 | 2 = 1): Promise<Buffer[]> {
+    const requireCurrent = () => {this.requireActive(signal); this.knowledge.requireEmbeddingConfig(row.id, row.revision);};
+    return await embedTokenBatches(texts, row.dimensions, async (batch, active) => {
+      const acquire = () => this.requests.acquire(active);
+      const release = trace ? await trace.run('embedding_wait', acquire) : await acquire();
+      try {
+        active.throwIfAborted(); requireCurrent();
+        const send = async () => {
+          const apiKey = await this.apiKey(row);
+          active.throwIfAborted(); requireCurrent();
+          return await this.client.embed({config: await this.config(row, true), apiKey, texts: batch, signal: active});
+        };
+        return trace ? await trace.run('embedding_request', send, {inputCount: batch.length, unit: 'vectors'},
+          result => result.length) : await send();
+      } finally {release();}
+    }, signal, requireCurrent, this.batchPolicy, onComplete, concurrency);
   }
 
   /** Scientific search uses the same token budgets, cancellation and credential boundary as generic search. */
@@ -379,9 +396,9 @@ export class ResearchEmbeddingService {
     }
   }
 
-  private async config(row: EmbeddingConfigRow): Promise<ResearchEmbeddingConfig> {
+  private async config(row: EmbeddingConfigRow, keyConfigured?: boolean): Promise<ResearchEmbeddingConfig> {
     return { id: row.id, name: row.name, baseUrl: row.base_url, model: row.model, dimensions: row.dimensions,
-      keyConfigured: (await this.readRecoverableKey(row)) !== null, enabled: row.enabled === 1, updatedAt: row.updated_at };
+      keyConfigured: keyConfigured ?? ((await this.readRecoverableKey(row)) !== null), enabled: row.enabled === 1, updatedAt: row.updated_at };
   }
 
   /**

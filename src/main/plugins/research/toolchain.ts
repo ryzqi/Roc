@@ -123,18 +123,19 @@ export class ResearchToolchain {
   }
 
   /** Complete PDF/image parsing requires the verified Ovis installation; compact retains native text support. */
-  async parseDocument(input: WorkerInput & { options: ResearchParseOptions }): Promise<z.infer<typeof researchParsedDocumentSchema>> {
+  async parseDocument(input: WorkerInput & { options: ResearchParseOptions; expectedSourceHash?: string }): Promise<z.infer<typeof researchParsedDocumentSchema>> {
     const isHtml = ['.html', '.htm'].includes(extname(input.sourcePath).toLowerCase());
     if (!isHtml && input.options.tier === 'complete') {
       return parseOvisDocument({projectRoot: input.projectRoot, sourcePath: input.sourcePath, outputDir: input.outputDir,
         sourceKind: extname(input.sourcePath).toLowerCase() === '.pdf' ? 'pdf' : 'image',
         pages: selectedPageNumbers(input.options.pageRange), admission: {...input.admission, resourceClass: 'parse'},
+        expectedSourceHash: input.expectedSourceHash, trace: input.trace,
         timeoutMs: 3_600_000, signal: input.signal ?? new AbortController().signal}, await this.models.ovis());
     }
     const models = isHtml ? null : await this.models.tryRequireCompact();
     try {
       return await this.job(input, {
-        operation: 'parse_document', options: {...input.options, tier: 'compact'},
+        operation: 'parse_document', options: {...input.options, tier: 'compact'}, expectedSourceHash: input.expectedSourceHash,
         ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {}),
         modelFiles: models?.files ?? null, modelManifest: models?.manifest ?? ''
       }, researchParsedDocumentSchema);
@@ -377,6 +378,7 @@ export class ResearchToolchain {
       const requestedTimeout = typeof operation.timeoutMs === 'number' ? operation.timeoutMs : 60_000;
       timeoutMs = Math.max(1, Math.min(3_600_000, requestedTimeout));
     }
+    const admission = parseOptions === null ? undefined : input.trace?.start('parse_admission_wait');
     let result: ResearchProcessResult;
     try {
       result = await runResearchProcess({
@@ -390,6 +392,7 @@ export class ResearchToolchain {
       timeoutMs,
       resourceLimits: { mode: 'monitored', cpuTimeMs: timeoutMs * 4, maxResidentBytes: 4 * 1024 ** 3 },
       admission: { ...input.admission, resourceClass },
+      onAdmitted: waitMs => admission?.finish(undefined, {}, waitMs),
       terminationGraceMs,
       signal: input.signal,
       input: JSON.stringify(request),
@@ -397,6 +400,7 @@ export class ResearchToolchain {
       networkAccess: 'none'
       });
     } catch (error) {
+      admission?.fail(error);
       if (error instanceof ResearchProcessError && input.trace) {
         try {input.trace.forwardWorker(error.stderr);}
         catch (diagnosticError) {

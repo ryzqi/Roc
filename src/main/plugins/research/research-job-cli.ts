@@ -36,6 +36,7 @@ const jobRequestSchema = z.discriminatedUnion('operation', [
     options: researchParseOptionsSchema,
     modelFiles: modelFilesSchema.nullable(),
     modelManifest: z.union([z.string().regex(/^[a-f0-9]{64}$/u), z.literal('')]),
+    expectedSourceHash: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
     traceContext: processingTraceContextSchema.optional()
   }).strict(),
   researchFigureRenderJobSchema
@@ -82,6 +83,7 @@ async function execute(request: JobRequest, signal: AbortSignal): Promise<unknow
         options: z.infer<typeof researchParseOptionsSchema>;
         modelFiles: ResearchModelFiles | null;
         modelManifest: string;
+        expectedSourceHash?: string;
         signal: AbortSignal;
         timeoutMs: number;
         trace?: ResearchProcessingTrace;

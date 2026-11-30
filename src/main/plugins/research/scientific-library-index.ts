@@ -6,6 +6,7 @@ import {ScientificIndexBuilder} from './scientific-index-builder';
 import {PaperIRRepository} from './paper-ir-repository';
 import {documentStorageRoot, maximumDocumentBytes} from './document-files';
 import {verifyDocumentSource} from './verified-document-source';
+import type {ResearchProcessingTrace} from './processing-trace';
 
 export type PreparedLibraryIndex = {
   documentId: string; parseId: string; data: StoredDocumentContent; staged: StagedScientificIndex;
@@ -17,13 +18,14 @@ export class ScientificLibraryIndexService {
   constructor(private readonly repository: ResearchRepository, private readonly embeddings: ResearchEmbeddingService,
     private readonly rootPath: string | null) {}
 
-  async prepare(documentId: string, parseId: string, data: StoredDocumentContent, signal: AbortSignal): Promise<PreparedLibraryIndex> {
+  async prepare(documentId: string, parseId: string, data: StoredDocumentContent, signal: AbortSignal,
+    trace?: ResearchProcessingTrace): Promise<PreparedLibraryIndex> {
     const root = await documentStorageRoot(this.rootPath);
     const ir = data.paperIR ? await new PaperIRRepository(root).read(data.paperIR) : null;
     const sourcePlan = this.repository.documents.indexSource(documentId, parseId, data);
     const staged = await new ScientificIndexBuilder(this.repository, this.embeddings).stage({
       ir, paperIR: data.paperIR ?? null, source: {kind: 'library'}, generic: sourcePlan.input,
-      metadata: sourcePlan.metadata, embedding: this.embeddings.selectedIdentity(null), signal});
+      metadata: sourcePlan.metadata, embedding: this.embeddings.selectedIdentity(null), signal, trace});
     try {
       // Read the immutable IR first, then verify original source bytes after all provider work.
       if (data.paperIR) await new PaperIRRepository(root).read(data.paperIR);

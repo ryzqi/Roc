@@ -12,7 +12,7 @@ export class OcrStageSessions {
   private readonly entries: Entry[] = [];
   private tail: Promise<unknown> = Promise.resolve();
   private closed = false;
-  constructor(private readonly signal: AbortSignal) {}
+  constructor(private readonly signal: AbortSignal, private readonly retainForDocument = false) {}
 
   async create(stage: string, open: () => Promise<InferenceSession>) {
     const entry: Entry = {stage, open, session: null, releasing: null};
@@ -34,11 +34,13 @@ export class OcrStageSessions {
   }
 
   /** A page is finished: release its last stage before asset publication or another page. */
-  releaseIdle(): Promise<void> { return this.exclusive(() => this.evictAll()); }
+  releaseIdle(): Promise<void> {
+    return this.retainForDocument ? Promise.resolve() : this.exclusive(() => this.evictAll());
+  }
 
   release(): Promise<void> {
     this.closed = true;
-    return this.releaseIdle();
+    return this.exclusive(() => this.evictAll());
   }
 
   private async activate(entry: Entry): Promise<InferenceSession> {
@@ -46,7 +48,7 @@ export class OcrStageSessions {
     this.signal.throwIfAborted();
     for (const previous of this.entries) {
       if (previous.releasing) await previous.releasing;
-      if (previous.stage !== entry.stage) await this.evict(previous);
+      if (!this.retainForDocument && previous.stage !== entry.stage) await this.evict(previous);
     }
     // A failed native release is never hidden by allocating a replacement.
     if (entry.releasing) await entry.releasing;

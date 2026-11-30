@@ -1,4 +1,5 @@
 import { mkdir, open, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createCanvas } from '@napi-rs/canvas';
@@ -76,6 +77,7 @@ export type ResearchPdfPageImage = {
   coordinateFrame: ResearchPdfCoordinateFrame;
   text: string;
   pngBytes: number;
+  pngSha256?: string;
   image: { width: number; height: number; data: Uint8Array } | null;
 };
 
@@ -91,13 +93,14 @@ export type ResearchPdfPageLayoutOptions = {
 };
 
 export type ResearchPdfStage = 'native-text' | 'visual-inspection' | 'page-layout' | 'page-render' | 'page-png-encode' | 'ocr-raster' |
-  'page-write' | 'model-validation' | 'model-initialization' | 'ocr-inference' | 'region-write' | 'parse-artifact-write';
+  'page-write' | 'model-validation' | 'model-initialization' | 'model-session-create' | 'ocr-inference' | 'region-write' | 'parse-artifact-write';
 export type ResearchPdfStageObserver = (event: { stage: ResearchPdfStage; page: number | null; durationMs: number }) => void;
 
 export type ResearchPdfPageRenderOptions = {
   /** Published document parses require this artifact; default true. */
   needPngArtifact?: boolean;
   includeRgbaImage?: boolean;
+  hashPngArtifact?: boolean;
   text?: string;
   onStage?: ResearchPdfStageObserver;
 };
@@ -186,12 +189,14 @@ export async function renderResearchPdfPage(
     options.onStage?.({ stage: 'page-render', page: pageNumber, durationMs: performance.now() - startedAt });
     let target: string | null = null;
     let pngBytes = 0;
+    let pngSha256: string | undefined;
     if (options.needPngArtifact !== false) {
       startedAt = performance.now();
       let png: Buffer | undefined = await canvas.encode('png');
       options.onStage?.({ stage: 'page-png-encode', page: pageNumber, durationMs: performance.now() - startedAt });
       if (maximumPngBytes !== undefined && png.byteLength > maximumPngBytes) researchJobError('research_document_asset_too_large');
       pngBytes = png.byteLength;
+      if (options.hashPngArtifact) pngSha256 = createHash('sha256').update(png).digest('hex');
       target = join(outputDir, `page-${pageNumber}.png`);
       startedAt = performance.now();
       await mkdir(outputDir, { recursive: true, mode: 0o700 });
@@ -211,7 +216,7 @@ export async function renderResearchPdfPage(
       image = { width, height, data: new Uint8Array(imageData.buffer, imageData.byteOffset, imageData.byteLength) };
       options.onStage?.({ stage: 'ocr-raster', page: pageNumber, durationMs: performance.now() - startedAt });
     }
-    return { path: target, page: pageNumber, pageCount, width, height, coordinateFrame, text, pngBytes, image };
+    return { path: target, page: pageNumber, pageCount, width, height, coordinateFrame, text, pngBytes, pngSha256, image };
   } finally {
     // Rendering/encoding has settled before clearing the backing dimensions.
     // Allocator RSS/footprint reclamation is measured separately.

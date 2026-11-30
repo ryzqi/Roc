@@ -120,6 +120,15 @@ test('optional service input cap preserves Roc PDFs accepted by the existing 512
   assert.equal(limited.fields, null);
 });
 
+test('a disabled scholarly adapter keeps its receipt without loading the verified PDF again', async () => {
+  const sourceHash = 'a'.repeat(64);
+  const disabled = await scholarly.enrichScholarlyFields(
+    async () => assert.fail('disabled scholarly adapter read the PDF'), sourceHash, [], null, new AbortController().signal);
+  assert.equal(disabled.status, 'disabled');
+  assert.equal(disabled.sourceHash, sourceHash);
+  scholarly.assertScholarlyEnrichment(disabled, sourceHash, []);
+});
+
 test('real loopback HTTP request sends original bytes and repeated coordinate fields with no consolidation or redirects', async () => {
   let requestBody = '';
   const server = createServer(async (req, res) => {

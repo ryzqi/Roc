@@ -20,8 +20,9 @@ export type OvisSourceArtifact = {
   model: OvisWorkerInput['installation']['identity']; pages: PageArtifact[];
   sourceVerification: 'unverified'; process: OvisWorkerResult['process'];
 };
-export type OvisSourceArtifactInput = Pick<OvisWorkerInput, 'installation' | 'admission' | 'timeoutMs' | 'signal'> & {
+export type OvisSourceArtifactInput = Pick<OvisWorkerInput, 'installation' | 'admission' | 'timeoutMs' | 'signal' | 'trace'> & {
   projectRoot: string; sourcePath: string; outputDir: string; sourceKind: 'pdf' | 'image';
+  expectedSourceHash?: string;
   /** Actual one-based PDF or image pages, strictly ascending. Null selects all pages. */
   pages: readonly number[] | null;
 };
@@ -76,12 +77,20 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
           try {
             const native = await extractResearchPdfPageNativeText(page, number);
             signal.throwIfAborted();
-            const image = await renderResearchPdfPage(page, number, pdf.numPages, join(job.output, 'pages'), 2, true,
-              researchDocumentLimits.maxAssetBytes, {includeRgbaImage: false, text: native.text});
+            const render = () => renderResearchPdfPage(page, number, pdf.numPages, join(job.output, 'pages'), 2, true,
+              researchDocumentLimits.maxAssetBytes, {includeRgbaImage: false, text: native.text, hashPngArtifact: true});
+            const span = input.trace?.start('pdf_page_render', {inputCount: 1, unit: 'pages'}, number);
+            const image = await render().then(result => {
+              span?.finish(undefined, {outputCount: 1});
+              return result;
+            }, error => {
+              span?.fail(error);
+              throw error;
+            });
             signal.throwIfAborted();
-            if (!image.path) throw new Error('research_pdf_ocr_raster_missing');
+            if (!image.path || !image.pngSha256) throw new Error('research_pdf_ocr_raster_missing');
             account(image.pngBytes);
-            const sha256 = await hashResearchFile(image.path);
+            const sha256 = image.pngSha256;
             const binding: OvisSourceBinding = {sourceHash: job.sourceHash, inputImageSha256: sha256,
               frame: image.coordinateFrame, model: input.installation.identity};
             requests.push({imagePath: image.path, binding});

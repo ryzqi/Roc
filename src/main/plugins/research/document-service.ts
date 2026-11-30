@@ -488,8 +488,6 @@ export class ResearchDocumentService {
     let prepared: PreparedLibraryIndex | null = null;
     try {
       const root = await documentStorageRoot(this.rootPath);
-      await trace.run('source_read', async () => await this.verifySource(root, document, signal),
-        {inputCount: document.size, unit: 'bytes'}, () => document.size);
       this.requireActive(signal);
       const runs = await createResearchDirectory(root, `documents/${documentId}/runs`);
       const job = join(runs, parseId);
@@ -498,14 +496,16 @@ export class ResearchDocumentService {
       const output = join(job, 'output');
       const sourcePath = await researchPath(root, this.repository.documents.sourcePath(documentId));
       const result = await trace.run('document_parse', async () => await this.tools.parseDocument({ projectRoot: root, sourcePath, outputDir: output, jobDir: job, signal, trace,
+        expectedSourceHash: document.sourceHash,
         admission: {projectId: null, priority: background?.origin === 'batch' ? 'background' : 'user'}, options }), {unit: 'blocks'}, result => result.blocks.length);
+      if (result.sourceHash !== document.sourceHash) throw new Error('research_document_source_changed');
       trace.bind({parser_fingerprint: result.parserFingerprint});
       this.requireActive(signal);
       const {data, coordinates} = await collectDocumentContent(root, output, result, signal);
       if (this.semanticGenerator) data.semanticEnrichment = await enrichPaperSemantics(data.content.blocks,
         data.content.structure, this.semanticGenerator, signal, trace);
       if (document.mediaType === 'application/pdf') data.scholarlyEnrichment = await enrichScholarlyFields(
-        await readResearchFile(root, this.repository.documents.sourcePath(documentId), maximumDocumentBytes),
+        () => readResearchFile(root, this.repository.documents.sourcePath(documentId), maximumDocumentBytes),
         document.sourceHash, data.content.blocks, this.scholarlyParser, signal, trace);
       if (background?.origin === 'acquisition') this.validateAcquiredContent(document, data);
       else if (background?.origin === 'batch' && !data.content.content.trim()) throw new Error('research_document_body_empty_or_invalid');
@@ -515,8 +515,9 @@ export class ResearchDocumentService {
         data.paperIRVersion = data.paperIR.version;
         retained = true;
       }
-      if (this.scientificIndex && !background) prepared = await this.scientificIndex.prepare(documentId, parseId, data, signal);
-      await this.verifySource(root, document, signal);
+      if (this.scientificIndex && !background) prepared = await this.scientificIndex.prepare(documentId, parseId, data, signal, trace);
+      await trace.run('source_read', () => this.verifySource(root, document, signal),
+        {inputCount: document.size, unit: 'bytes'}, () => document.size);
       this.requireActive(signal);
       background?.requireCurrent();
       trace.sync('index_publish', () => {

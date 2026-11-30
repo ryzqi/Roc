@@ -225,6 +225,48 @@ test('provider request grouping stays small without changing semantic fragment o
   assert.equal(batching.embeddingCacheVersion(identity,'original-v1'),before);
 });
 
+test('parallel transport overlaps two requests but accepts out-of-order responses in input order', {timeout: 5000}, async () => {
+  const first = Promise.withResolvers(), second = Promise.withResolvers(), started = Promise.withResolvers();
+  const sent = [], cached = [];
+  const operation = batching.embedTokenBatches(['first', 'second', 'third'], 3, async ([text]) => {
+    sent.push(text);
+    if (text === 'first') return first.promise;
+    if (text === 'second') {started.resolve(); return second.promise;}
+    return [[0, 0, 1]];
+  }, signal(), () => {}, {...policy, maxItems: 1},
+  completed => cached.push(...completed.map(item => item.index)), 2);
+  try {
+    await started.promise;
+    second.resolve([[0, 1, 0]]);
+    assert.deepEqual(sent, ['first', 'second']);
+    assert.deepEqual(cached, []);
+    first.resolve([[1, 0, 0]]);
+    const result = await operation;
+    assert.deepEqual(sent, ['first', 'second', 'third']);
+    assert.deepEqual(cached, [0, 1, 2]);
+    assert.deepEqual(result.map(vector), [[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
+  } finally {
+    first.resolve([[1, 0, 0]]);
+    second.resolve([[0, 1, 0]]);
+  }
+});
+
+test('failed parallel transport cancels speculative work and keeps later results out of checkpoints', {timeout: 5000}, async () => {
+  const first = Promise.withResolvers(), cancelled = Promise.withResolvers();
+  const cached = [];
+  const operation = batching.embedTokenBatches(['first', 'second'], 3, async ([text], active) => {
+    if (text === 'first') return first.promise;
+    active.addEventListener('abort', cancelled.resolve, {once: true});
+    await cancelled.promise;
+    return [[0, 1, 0]];
+  }, signal(), () => {}, {...policy, maxItems: 1}, completed => cached.push(...completed), 2);
+  const result = assert.rejects(operation, /embedding_provider_timeout/);
+  first.reject(new Error('embedding_provider_timeout'));
+  await result;
+  await cancelled.promise;
+  assert.deepEqual(cached, []);
+});
+
 test('derived embeddings resume only whole inputs and no-version probes never persist checkpoints',async()=>{
   const f=createResearchFixture(api,'reading');let service;
   try {

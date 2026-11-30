@@ -13,8 +13,12 @@ import {buildPerformancePdf as buildPdf, createPerformancePdf as longPdf, perfor
 const scriptPath = fileURLToPath(import.meta.url);
 const fixturePath = resolve('tests/smoke/lib/assets/p5-paper.pdf');
 const scenarios = ['native-text', 'native-text-clean', 'scanned', 'mixed', 'long-native', 'long-local', 'long-cancel', 'long-page-cache'];
+const ocrScenarios = ['ocr-stage-sessions', 'ocr-document-sessions'];
 const sampleCount = 3;
 const workerScenario = process.argv[2] === '--worker' ? process.argv[3] : null;
+const modelsRoot = workerScenario === null
+  ? (process.argv[3] === '--ocr-models-root' && process.argv[4] ? resolve(process.argv[4]) : null)
+  : (process.argv[4] ?? null);
 
 function pdfStream(stream) {
   return `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`;
@@ -71,10 +75,14 @@ async function benchmarkScenario(scenario) {
   try {
     const projectRoot = join(temporaryRoot, 'project');
     const outputDir = join(projectRoot, 'parsed');
-    const sourcePath = join(projectRoot, `${scenario}.pdf`);
+    const realOcr = ocrScenarios.includes(scenario);
     const { mkdir } = await import('node:fs/promises');
     await mkdir(projectRoot);
-    const bytes = scenario.startsWith('long-') ? longPdf() : scenario === 'native-text' ? await readFile(fixturePath) : generatedPdf(scenario);
+    const sourcePath = realOcr
+      ? (await (await import('../tests/fixtures/research-ocr-layout-source.mjs')).materializeOcrLayoutSource(projectRoot)).sourcePath
+      : join(projectRoot, `${scenario}.pdf`);
+    const bytes = scenario.startsWith('long-') ? longPdf() : realOcr ? await readFile(sourcePath)
+      : scenario === 'native-text' ? await readFile(fixturePath) : generatedPdf(scenario);
     await writeFile(sourcePath, bytes);
     const missingModelFiles = {
       detection: join(temporaryRoot, 'missing', 'detection.onnx'),
@@ -83,7 +91,7 @@ async function benchmarkScenario(scenario) {
       layout: join(temporaryRoot, 'missing', 'layout.onnx'),
       table: join(temporaryRoot, 'missing', 'table.onnx')
     };
-    const [{ parseResearchDocument }, { modelPackManifest }] = await Promise.all([
+    const [{ parseResearchDocument }, { modelPackManifest, modelAssetPath }] = await Promise.all([
       importTypeScriptModule('src/main/plugins/research/document-parser.ts', {
         platform: 'node',
         external: ['@napi-rs/canvas', 'onnxruntime-node', 'paddleocr', 'pdfjs-dist/legacy/build/pdf.mjs'],
@@ -94,6 +102,11 @@ async function benchmarkScenario(scenario) {
         tempDir: join(resolve('.runtime/tmp'))
       })
     ]);
+    const modelFiles = realOcr ? {
+      detection: modelAssetPath(modelsRoot, 'ocr-det'), recognition: modelAssetPath(modelsRoot, 'ocr-rec'),
+      dictionary: modelAssetPath(modelsRoot, 'ocr-dictionary'), layout: modelAssetPath(modelsRoot, 'layout'),
+      table: modelAssetPath(modelsRoot, 'table')
+    } : scenario === 'native-text' || scenario === 'native-text-clean' || scenario.startsWith('long-') ? null : missingModelFiles;
     const stages = [];
     const controller = new AbortController();
     let firstExtractedPageMs = null, cancelRequestedAt = null, cancelResponseMs = null;
@@ -136,8 +149,8 @@ async function benchmarkScenario(scenario) {
           projectRoot,
           sourcePath,
           outputDir,
-          options: { tier: 'compact', device: 'cpu', pageRange: scenario === 'long-local' ? '201' : scenario.startsWith('long-') ? '' : '1' },
-          modelFiles: scenario === 'native-text' || scenario === 'native-text-clean' || scenario.startsWith('long-') ? null : missingModelFiles,
+          options: { tier: 'compact', device: 'cpu', pageRange: scenario === 'long-local' ? '201' : scenario.startsWith('long-') || realOcr ? '' : '1' },
+          modelFiles, retainOcrSessions: scenario === 'ocr-document-sessions',
           modelManifest: modelPackManifest('compact'),
           signal: controller.signal, onStage: observe
         });
@@ -157,7 +170,13 @@ async function benchmarkScenario(scenario) {
       if (!(typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT')) throw error;
     }
     const stageNames = stages.map((event) => event.stage);
-    if (scenario === 'native-text' || scenario === 'native-text-clean') {
+    if (realOcr) {
+      assert.equal(errorCode, null);
+      assert.equal(parsed.parseMode, 'ocr');
+      assert.equal(parsed.pageCount, 3);
+      assert.equal(stageNames.filter(stage => stage === 'ocr-inference').length, 3);
+      assert.ok(stageNames.includes('model-session-create'));
+    } else if (scenario === 'native-text' || scenario === 'native-text-clean') {
       assert.equal(errorCode, null, `${scenario} must parse successfully`);
       assert.equal(parsed?.parseMode, 'native-text', `${scenario} must use the native-text route`);
       assert.ok((outputs['artifacts/middle.json'] ?? 0) > 0, `${scenario} must write middle.json`);
@@ -212,6 +231,8 @@ async function benchmarkScenario(scenario) {
       pageCache,
       inputBytes: bytes.byteLength,
       sourceSha256: createHash('sha256').update(bytes).digest('hex'),
+      parseSha256: realOcr ? createHash('sha256').update(JSON.stringify(parsed)).digest('hex') : null,
+      sessionCreates: stageNames.filter(stage => stage === 'model-session-create').length,
       parseMode: parsed?.parseMode ?? null,
       contractVersion: parsed?.contractVersion ?? null,
       pageAssetCount: parsed?.assets.filter((asset) => asset.kind === 'page').length ?? 0,
@@ -268,15 +289,19 @@ function summarizeSamples(samples) {
 }
 
 if (workerScenario !== null) {
-  if (!scenarios.includes(workerScenario)) throw new Error(`unsupported PDF scenario: ${workerScenario}`);
+  if (!(modelsRoot === null ? scenarios : ocrScenarios).includes(workerScenario)) {
+    throw new Error(`unsupported PDF scenario: ${workerScenario}`);
+  }
   console.log(JSON.stringify(await benchmarkScenario(workerScenario)));
 } else {
   const outputPath = resolve(process.argv[2] ?? '.artifacts/research-optimization/pdf-performance.json');
   const results = [];
-  for (const scenario of scenarios) {
+  if (process.argv.length > 3 && modelsRoot === null) throw new Error('Expected --ocr-models-root <directory>');
+  for (const scenario of modelsRoot === null ? scenarios : ocrScenarios) {
     const samples = [];
     for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
-      const child = spawnSync(process.execPath, [scriptPath, '--worker', scenario], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+      const child = spawnSync(process.execPath, [scriptPath, '--worker', scenario, ...(modelsRoot ? [modelsRoot] : [])],
+        { encoding: 'utf8', maxBuffer: 1024 * 1024 });
       if (child.status !== 0) throw new Error(child.stderr || child.stdout || `PDF benchmark failed for ${scenario}`);
       try {
         samples.push(JSON.parse(child.stdout.trim()));
@@ -287,9 +312,14 @@ if (workerScenario !== null) {
     }
     results.push(summarizeSamples(samples));
   }
-  const command = [
-    `node scripts/benchmark-pdf-document-parser.mjs ${process.argv[2] ?? '.artifacts/research-optimization/pdf-performance.json'}`
-  ].filter(Boolean).join(' ');
+  if (modelsRoot) {
+    const [baseline, retained] = results;
+    assert.equal(new Set(results.flatMap(result => result.samples.map(sample => sample.parseSha256))).size, 1,
+      'OCR session retention changed the parsed document');
+    assert.ok(retained.samples.every(sample => sample.sessionCreates < baseline.samples[0].sessionCreates),
+      'OCR session retention did not reduce session creations');
+  }
+  const command = ['node', ...process.argv.slice(1)].join(' ');
   const artifact = {
     measuredAt: new Date().toISOString(),
     command,
@@ -301,12 +331,13 @@ if (workerScenario !== null) {
     implementationSha256: createHash('sha256').update(await readFile(scriptPath)).digest('hex'),
     sourceFileHashes: Object.fromEntries(await Promise.all([
       'scripts/lib/research-pdf-performance-fixture.mjs', 'src/main/plugins/research/document-parser.ts',
-      'src/main/plugins/research/pdf-render.ts', 'src/shared/schemas/research-production.ts', 'pnpm-lock.yaml'
+      'src/main/plugins/research/pdf-render.ts', 'src/main/plugins/research/ocr-stage-sessions.ts',
+      'tests/fixtures/research-ocr-layout-source.mjs', 'src/shared/schemas/research-production.ts', 'pnpm-lock.yaml'
     ].map(async path => [path, createHash('sha256').update(await readFile(path)).digest('hex')]))),
     hardware: {cpu: cpus()[0].model, logicalCpus: cpus().length, memoryBytes: totalmem()},
     nodeVersion: process.version,
     platform: `${process.platform}-${process.arch}`,
-    modelPacksPresent: false,
+    modelPacksPresent: modelsRoot !== null,
     scenarios: results
   };
   mkdirSync(dirname(outputPath), { recursive: true });
