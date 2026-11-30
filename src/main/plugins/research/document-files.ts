@@ -38,7 +38,7 @@ export type CollectedDocumentContent = {data: StoredDocumentContent; coordinates
 export async function collectDocumentContent(root: string, output: string, input: z.infer<typeof researchParsedDocumentSchema>,
   signal = new AbortController().signal): Promise<CollectedDocumentContent> {
   signal.throwIfAborted();
-  // ResearchToolchain.parseDocument validates both compact worker envelopes and complete Ovis results.
+  // Callers pass either validated ResearchToolchain output or a persisted result parsed with researchParsedDocumentSchema.
   const parsed = input;
   const ovis = parsed.engine === 'ovisocr3-mlx' ? await verifyOvisParsedDocument(output, parsed, signal) : null;
   const parserMajorVersion = Number(/^roc-research-parser\/(\d+)$/u.exec(parsed.parserVersion)?.[1] ?? 0);
