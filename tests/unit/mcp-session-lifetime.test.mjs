@@ -23,7 +23,7 @@ async function waitForReceiptEvent(path, event) {
     }
     await delay(10);
   }
-  throw new Error(\`mcp_fixture_event_timeout:\${event}\`);
+  throw new Error(`mcp_fixture_event_timeout:${event}`);
 }
 
 async function waitForProcessExit(pid) {
@@ -37,7 +37,7 @@ async function waitForProcessExit(pid) {
     }
     await delay(10);
   }
-  throw new Error(\`mcp_fixture_process_still_alive:\${pid}\`);
+  throw new Error(`mcp_fixture_process_still_alive:${pid}`);
 }
 
 function fixtureServer(receiptPath, initializeDelayMs = 0) {
@@ -48,7 +48,7 @@ function fixtureServer(receiptPath, initializeDelayMs = 0) {
     transport: 'stdio',
     preset: false,
     riskLevel: 'medium',
-    command: \`"\${process.execPath}" "\${resolve('tests/fixtures/mcp/receipt-server.mjs')}" "\${receiptPath}" "\${initializeDelayMs}"\`,
+    command: `"${process.execPath}" "${resolve('tests/fixtures/mcp/receipt-server.mjs')}" "${receiptPath}" "${initializeDelayMs}"`,
     allowedTools: ['query'],
     status: 'ready',
     tools: 1

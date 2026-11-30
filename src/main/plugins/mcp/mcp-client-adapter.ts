@@ -109,7 +109,7 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
         if (this.sessions.get(runId) !== session) throw new Error('mcp_session_released');
         const allowed = selectAllowedRemoteTools(server, result.tools);
         for (const remoteTool of allowed) {
-          const runtimeToolName = \`\${server.id}_\${remoteTool.name}\`;
+          const runtimeToolName = `${server.id}_${remoteTool.name}`;
           const description = remoteTool.description ?? '';
           const contract = createMcpToolContract({
             description,
