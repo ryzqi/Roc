@@ -701,7 +701,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                           <CopyFeedbackIcon copied={hitCopy.copied && copiedChunkId === hit.chunkId} size={13}/>
                           {hitCopy.copied && copiedChunkId === hit.chunkId ? '已复制' : '复制'}
                         </ActionButton>
-                        {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending || !scope.writable || hit.sourceType === 'scientific'} title={hit.sourceType === 'scientific' ? '请从阅读器核验原文后存为证据' : undefined} onClick={() => captureHit(hit)}
+                        {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending || hit.sourceType === 'scientific'} title={hit.sourceType === 'scientific' ? '请从阅读器核验原文后存为证据' : undefined} onClick={() => captureHit(hit)}
                           data-testid={`rag-hit-capture-${hit.chunkId}`} className="rag-button"><FlaskConical size={13} aria-hidden="true" />存为证据</ActionButton> : null}
                         {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending || !scope.writable} onClick={() => saveHitAsNote(hit)}
                           data-testid={`rag-hit-save-${hit.chunkId}`} className="rag-button"><Bookmark size={13} aria-hidden="true" />写入知识库</ActionButton> : null}
