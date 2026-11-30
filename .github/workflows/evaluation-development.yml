@@ -1,0 +1,62 @@
+name: Roc trusted development evaluation
+
+on:
+  schedule:
+    # UTC; daily small plan Monday–Saturday, full plan Sunday.
+    - cron: '17 18 * * 1-6'
+    - cron: '17 18 * * 0'
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: Externally approved development plan
+        type: choice
+        default: daily
+        options:
+          - daily
+          - weekly
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roc-trusted-development
+  cancel-in-progress: false
+
+jobs:
+  development:
+    if: github.ref == 'refs/heads/main' && vars.ROC_EVALUATION_DEVELOPMENT_ENABLED == 'true'
+    runs-on: [self-hosted, macOS, ARM64, roc-evaluation-trusted]
+    environment: roc-evaluation-development
+    timeout-minutes: 240
+    env:
+      ROC_EVALUATION_DEVELOPMENT_ENABLED: ${{ vars.ROC_EVALUATION_DEVELOPMENT_ENABLED }}
+      ROC_EVAL_SCHEDULE: ${{ github.event.schedule }}
+      ROC_EVAL_MANUAL_PLAN: ${{ inputs.plan }}
+      ROC_EVAL_DAILY_PLAN_PATH: ${{ vars.ROC_EVAL_DAILY_PLAN_PATH }}
+      ROC_EVAL_DAILY_PLAN_SHA256: ${{ vars.ROC_EVAL_DAILY_PLAN_SHA256 }}
+      ROC_EVAL_WEEKLY_PLAN_PATH: ${{ vars.ROC_EVAL_WEEKLY_PLAN_PATH }}
+      ROC_EVAL_WEEKLY_PLAN_SHA256: ${{ vars.ROC_EVAL_WEEKLY_PLAN_SHA256 }}
+      ROC_EVAL_DEVELOPMENT_ROOT: ${{ runner.temp }}/roc-development-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate approved plan and run development evaluation
+        run: node evaluation/lib/development-workflow.mjs
+      - name: Retain verified development evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roc-qasper-development-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.ROC_EVAL_DEVELOPMENT_ROOT }}/artifacts/
+          if-no-files-found: warn
+          retention-days: 90
+          include-hidden-files: true

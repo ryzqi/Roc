@@ -3,7 +3,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFi
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { directory, EVAL_ROOT, fileInventory, ROOT, sha256, writeJson } from './common.mjs';
+import { directory, EVAL_ROOT, fileInventory, hash, ROOT, sha256, writeJson } from './common.mjs';
 import { command } from './process.mjs';
 import { inspectRun } from './report.mjs';
 
@@ -62,7 +62,7 @@ function onlyResultDirectory(parent) {
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('ci_result_directory_invalid');
   return result;
 }
-function archiveEvidence(source, target) {
+export function archiveEvidence(source, target) {
   const inventory = fileInventory(source);
   // Read every file before publishing any evidence. Partial or linked scratch
   // trees stay local and never enter the workflow's uploaded artifact directory.
@@ -76,8 +76,13 @@ function archiveEvidence(source, target) {
   for (const file of files) {
     const destination = join(target, file.path);
     mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
-    writeFileSync(destination, file.bytes, { flag: 'wx', mode: 0o600 });
+    const fd = openSync(destination, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+    try { writeFileSync(fd, file.bytes); } finally { closeSync(fd); }
   }
+  if (hash(fileInventory(source)) !== hash(inventory) || hash(fileInventory(target)) !== hash(inventory)) {
+    throw new Error('ci_evidence_changed_during_archive');
+  }
+  return { inventoryHash: hash(inventory), files: inventory.length };
 }
 function runEvidence(check, artifacts) {
   const source = onlyResultDirectory(check.outputRoot), run = inspectRun(source);

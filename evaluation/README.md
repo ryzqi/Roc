@@ -2,7 +2,7 @@
 
 **Draft / agent-reviewed**：Task Specs 与质量阈值需独立人审。本文集中维护 CLI、数据资格、[实验比较与采用](#实验比较与采用)、[验证方法](#验证方法)与证据留存；精确输入和评分合同见各 Task Spec。
 
-统一入口是 `pnpm evaluate`，`pnpm harness:bench` 为同一 CLI 的兼容别名。工程回归由 PR、main 更新或手动 CI 触发，真实模型评测仍由授权后的手动命令执行。评测使用隔离目录和数据库，不启动 Roc 界面。可运行套件以 [CLI](lib/cli.mjs) 和 [suite registry](lib/registry.json) 为准；Task 文档存在不代表已注册或具备质量资格。
+统一入口是 `pnpm evaluate`，`pnpm harness:bench` 为同一 CLI 的兼容别名。工程回归由 PR、main 更新或手动 CI 触发；真实模型 Development 运行使用外部批准的冻结计划，可手动执行或在受保护环境中启用日/周工作流。评测使用隔离目录和数据库，不启动 Roc 界面。可运行套件以 [CLI](lib/cli.mjs) 和 [suite registry](lib/registry.json) 为准；Task 文档存在不代表已注册或具备质量资格。
 
 Scientific RAG 的生产能力、公开组件与完整科学质量边界见[专题索引](../docs/scientific-rag/README.md)和[当前状态](../docs/scientific-rag/00-current-state.md)。独立脚本、来源锁、自采 PDF/结构标注/问题合同见 [scientific-rag corpus](corpora/scientific-rag/README.md)。获取公开数据、Agent 验收和工程 fixture 均不替代人工 gold 或完整科学基线。
 
@@ -127,6 +127,27 @@ QASPER 当前 adapter 为 `qasper-roc-runtime-v3`、application contract schemaV
 请求通过 `LangChainModelFactory`，复用配置参数和请求头；最多 4096 输出 tokens，更低的模型上限仍生效。[provider-options 示例](provider-options.example.json) 控制输入、超时与累计预算：默认输入 256 KiB/请求、120 秒/请求、300 秒/题；concurrency 默认 2，范围 1–8。manifest 保存配置摘要与限制，不保存密钥明文。模型 alias 漂移不能仅凭配置哈希识别。
 
 `--budget-options FILE` 与 provider-options.budget 合并后冻结，可限制 requests、input/output tokens、estimated cost、task/run duration。chat、embedding、rerank 共用宿主预算；dispatch 前持久化预留，无自动重试。成本必须使用冻结的 USD pricing 与实际 usage，缺价格或 usage 保持 null/unknown，不能通过相应 token/cost gate。预算示例不等于已校准产品门槛。
+
+## 冻结 Development 计划与日周运行
+
+[Development Draft Task](tasks/qasper-development/Task.md) 复用 QASPER 原 runner、选择、native grader 和预算账本。计划只允许官方锁定 QASPER 的 `development` 分区：smoke 为 1 题 × 1，fast 最多 5 题 × 1，full 最多 50 题 × 3。实际原始题 ID、来源簇、全部排除项、task/input hashes、完整 Roc 源码身份、依赖锁、生产 worker/tool manifest、实际模型配置、权限、并发和费用上限都在计划中冻结。
+
+在源码冻结后，用 `doctor` 返回的完整模型身份填入外部 spec。`create` 不打开模型，也不发送推理；它仅构建一次 worker 并在保存计划后清理构建临时目录。`validate` 只读当前模型配置和凭据可用性、检查实际 host 身份与 worker，并再次核对输入，推理请求为 0：
+
+```sh
+pnpm evaluate development create --spec /absolute/development-spec.json --output-root /absolute/plans
+pnpm evaluate development validate --plan /absolute/plan.json --plan-sha256 ACTUAL_SHA256
+# 模型、题数、native judge（none）、超时和费用上限获批准后：
+pnpm evaluate development run --plan /absolute/plan.json --plan-sha256 APPROVED_SHA256 --output-root /absolute/fresh-run
+```
+
+Spec 是严格 JSON，字段为 `schemaVersion:1`、`suite:"qasper"`、`profile`、`split:"development"`、绝对 `dataset` 和 `rocRoot`、完整 `model`、`providerOptions`、`concurrency` 和 `budget`。`model` 原样保留 `doctor` 的 `source`、`providerId`、`providerType`、`model`、`configurationHash`、`transport`、`contextWindowTokens`、`maxOutputTokens`、`applicationName`；不要复制响应外层的 `status` 或 `inferenceRequests`。`providerOptions` 必须显式声明 `maxInputBytes`、`requestTimeoutMs`、`taskTimeoutMs`。`budget` 必须显式声明 `maxModelRequests`、`maxInputTokens`、`maxOutputTokens`、`maxEstimatedCostUsd`、`maxTaskDurationMs`、`maxRunDurationMs` 和完整 USD `pricing`（`schemaVersion:1`、`version`、`currency:"USD"`、对应精确 provider/model 的唯一 `rates` 与输入/输出每百万 token 单价）。这些数值由操作者批准，示例不授予调用权限。Wire 上的名义 temperature 不能替代实际模型的 `configurationHash`。
+
+Plan/spec 只能存于 Git 忽略的路径或 checkout 外，拒绝链接、源码输入重叠及覆写。`run` 必须提供外部批准的文件 SHA256，不接受模型、题目、profile、费用、实验或 resume override。SHA 标识获批字节，本身不授予许可；源码、数据、模型或 worker 漂移在 dispatch 前拒绝。完成后在原位置重新核验 Runtime/checkpoint、原始 graded/verified seals、native QASPER 评分、journal 中的时间窗口和 budget usage，再逐字节归档。每笔账务必须一一绑定核验后的原始请求、响应、trial/trace、purpose 和 model call；请求字节决定预留，响应 usage 决定实测 Token，冻结 pricing 决定费用，宿主完成事件也必须对应同一原始 usage。预算初始化及每次采样时间须落在原始相邻日志时间窗口内，每个请求须位于任务 dispatch 与 completion 之间并先于 verified/graded。`artifacts/development.json` 与 `report.md` 分别报告质量、token、cost、unknown usage、P95 和证据身份；没有 CPU/内存/能耗测量时不补推算值。归档保留原 workspace 路径和 inode，因此下载副本不能冒充原位置的 Runtime 重验。
+
+[日周工作流](../.github/workflows/evaluation-development.yml) 默认未启用。启用时使用受信任的 Apple Silicon 自托管 runner（标签 `roc-evaluation-trusted`）与 protected environment `roc-evaluation-development`；触发只允许 main 的 schedule 或 daily/weekly 手动选择。Repository/environment variables 设置 `ROC_EVALUATION_DEVELOPMENT_ENABLED=true`、`ROC_EVAL_DAILY_PLAN_PATH` / `ROC_EVAL_DAILY_PLAN_SHA256`、`ROC_EVAL_WEEKLY_PLAN_PATH` / `ROC_EVAL_WEEKLY_PLAN_SHA256`。Plan、prepared dataset、只读 Roc 配置根和输出全部在 checkout 外；获批源码/Node/依赖身份必须匹配当次 checkout。每天的小计划限 smoke/fast，每周计划必须 full，缺失 weekly pin 不回退 daily。源码变更后应生成和批准新计划，旧 SHA 不自动续用。
+
+工作流先零推理 validate，再使用同一 SHA 执行，串行且不取消正在运行的 trial。每次核验通过的归档自动生成 `failures.json` / `failures.md`，Step Summary 显示失败、已分类与待审数量；不支持独立判断的根因保留 `needs_review`。Step Summary 与完整 `artifacts/`（含隐藏 seal）保留 90 天；原始 `scratch/` 不上传，runner 临时目录清理后原位置身份可能不可用。它不接受 PR/fork 输入，不连接普通 PR 的模型凭据，不自动改变 baseline、采用候选或部署。结果用于固定 `history` 和预注册 `experiment` 的配对比较；Holdout/Release 门禁与人工采用决定继续独立。
 
 ## 生产 RAG
 

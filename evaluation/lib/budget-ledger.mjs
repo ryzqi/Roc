@@ -41,17 +41,20 @@ function statOrNull(path) {
   }
 }
 
-function writableRoot(root) {
+function ledgerRoot(root, { sealed = false } = {}) {
   if (typeof root !== 'string' || !root) fail('state', 'budget_root_invalid');
   const directory = resolve(root), stat = statOrNull(directory);
   if (!stat?.isDirectory() || stat.isSymbolicLink()) fail('state', 'budget_root_invalid');
   // lstat also rejects a dangling seal symlink, without opening the seal or its target.
-  if (statOrNull(join(directory, 'seal.json'))) fail('state', 'budget_run_sealed');
+  const seal = statOrNull(join(directory, 'seal.json'));
+  if (seal && !sealed) fail('state', 'budget_run_sealed');
+  if (seal && (!seal.isFile() || seal.isSymbolicLink())) fail('state', 'budget_seal_not_regular');
   if (readdirSync(directory).some(name => name.startsWith(`${stateName}.`) && name.endsWith('.tmp'))) {
     fail('state', 'budget_snapshot_partial');
   }
   return directory;
 }
+const writableRoot = root => ledgerRoot(root);
 
 function readText(path, maxBytes, missingCode) {
   const stat = statOrNull(path);
@@ -167,8 +170,8 @@ function applyMutation(event, reservations) {
  * stateHash/anchorSequence/anchorHash; BudgetController.restore accepts those metadata fields.
  * previousEvents must be the complete journal, not just its budget subset.
  */
-export function validateBudgetLedger(root, policy, previousEvents = null) {
-  const options = policyOptions(policy), policyHash = hash(options), directory = writableRoot(root);
+function readValidatedLedger(root, policy, previousEvents, { sealed = false } = {}) {
+  const options = policyOptions(policy), policyHash = hash(options), directory = ledgerRoot(root, { sealed });
   const text = readText(join(directory, stateName), 64 * 1024 * 1024, 'budget_snapshot_missing');
   if (!text.endsWith('\n')) fail('state', 'budget_snapshot_torn_write');
   let saved;
@@ -225,6 +228,54 @@ export function validateBudgetLedger(root, policy, previousEvents = null) {
     fail('state', 'budget_snapshot_reservations_changed');
   }
   return saved;
+}
+export function validateBudgetLedger(root, policy, previousEvents = null) {
+  return readValidatedLedger(root, policy, previousEvents);
+}
+
+// Historical inspection shares the resume validator, but returns data only.
+// Writers and resume admission still reject sealed roots. The caller verifies
+// the complete run seal before and after reading these historical bytes.
+export function inspectBudgetLedger(root, policy, previousEvents = null) {
+  return readValidatedLedger(root, policy, previousEvents, { sealed: true });
+}
+
+// Reconstruct a reported run or completed trial snapshot from the validated
+// journal using the original accounting implementation. No writer, transport
+// or admission method is available to the report verifier.
+export function assertBudgetUsage(policy, events, usage, { trialId, beforeSequence } = {}) {
+  const options = policyOptions(policy);
+  if (!Array.isArray(events) || !object(usage) || !count(usage.capturedAtMs)
+    || beforeSequence !== undefined && (!count(beforeSequence) || beforeSequence < 1 || beforeSequence > events.length + 1)
+    || trialId !== undefined && (typeof trialId !== 'string' || !trialId)) fail('state', 'budget_report_usage_invalid');
+  const prefix = beforeSequence === undefined ? events : events.filter(event => event.sequence < beforeSequence);
+  if (prefix.some((event, index) => !validEvent(event) || event.sequence !== index + 1)) {
+    fail('state', 'budget_journal_sequence_invalid');
+  }
+  const initialized = prefix.find(event => event.type === 'budget_initialized');
+  const latest = prefix.findLast(event => event.type.startsWith('budget_') && event.type !== 'budget_checkpoint');
+  const finished = events.filter(event => event.type === 'run_finished');
+  const boundary = beforeSequence === undefined ? finished[0] : events.find(event => event.sequence === beforeSequence);
+  if (beforeSequence === undefined && (finished.length !== 1 || boundary !== events.at(-1))
+    || !boundary || !validEvent(boundary)) fail('state', 'budget_report_boundary_invalid');
+  if (!initialized || !latest || !count(latest.atMs) || !count(latest.elapsedMs)
+    || usage.capturedAtMs < latest.atMs || usage.capturedAtMs > Date.parse(boundary.at)) {
+    fail('state', 'budget_report_clock_changed');
+  }
+  const reservations = new Map();
+  for (const event of prefix) if (mutations.has(event.type)) applyMutation(event, reservations);
+  const values = [...reservations.values()];
+  if (values.some(value => (trialId === undefined || value.trialId === trialId)
+    && ['reserved', 'dispatched'].includes(value.state))) fail('state', 'budget_report_has_pending_requests');
+  const snapshot = { schemaVersion: 1, scope: 'run', policyHash: hash(options),
+    startedAtMs: initialized.startedAtMs, capturedAtMs: usage.capturedAtMs,
+    elapsedMs: latest.elapsedMs + usage.capturedAtMs - latest.atMs,
+    nextRequestNumber: values.length, reservations: values };
+  const checker = new BudgetController(options, () => {}, { now: () => usage.capturedAtMs });
+  checker.restore(snapshot);
+  const expected = checker.snapshot(trialId === undefined ? {} : { trialId });
+  if (!same(expected, usage)) fail('state', 'budget_report_usage_changed');
+  return expected;
 }
 
 function atomicSnapshot(root, saved) {

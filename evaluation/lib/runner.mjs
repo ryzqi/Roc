@@ -30,6 +30,7 @@ import { capabilityEngineeringCompletion } from '../adapters/capability/fixture.
 import { capabilityContract, capabilityInput, capabilityTaskContentHash, capabilityExecutionPreflight,
   executeCapability, openCapabilityResearch, capabilityResearchContract, capabilityResearchReference } from '../adapters/capability/run.mjs';
 import { gradeCapability } from '../graders/capability.mjs';
+import { assertDevelopmentInputs, assertDevelopmentManifest, assertDevelopmentModel } from './development-plan.mjs';
 
 export const profiles = { smoke: { limit: 1, repeats: 1, split: 'development' }, fast: { limit: 5, repeats: 1, split: 'development' },
   full: { limit: 50, repeats: 3, split: 'development' }, holdout: { limit: null, repeats: 3, split: 'holdout' },
@@ -50,6 +51,16 @@ export function selectTasks(tasks, profile, clusterById) {
   const ordered = [];
   while ([...clusters.values()].some(group => group.length)) for (const group of clusters.values()) if (group.length) ordered.push(group.shift());
   return ordered.slice(0, profile.limit ?? ordered.length);
+}
+export function benchmarkDatasetSelection(options, dataset, profile, qualification) {
+  const taskSelection = benchmarkTaskSelection(options.suite, dataset.tasks, qualification);
+  const selectionById = new Map(taskSelection.map(task => [task.id, task]));
+  const selected = selectTasks(dataset.tasks.filter(task => !options.task || task.id === options.task), profile,
+    new Map(taskSelection.map(task => [task.id, task.clusterId])));
+  const selectedIds = new Set(selected.map(task => task.id));
+  return { selected, selection: selected.map(task => selectionById.get(task.id)),
+    exclusions: dataset.tasks.filter(task => !selectedIds.has(task.id)).map(task => ({ id: task.id,
+      reason: task.unsupported ?? (task.split !== profile.split ? 'other_split' : options.task ? 'task_filter' : 'profile_limit') })) };
 }
 const isRag = suite => ['rag-paper-qa', 'rag-retrieval'].includes(suite);
 const isCapability = suite => ['roc-capability', 'roc-e2e-research', 'roc-security'].includes(suite);
@@ -131,7 +142,16 @@ export function benchmarkTaskInput(suite, task, manifest) {
     || contracts[0].contractHash !== hash(contract)) fail('state', 'capability_frozen_application_contract_required');
   return input;
 }
-function scorerHash(suite) {
+export function developmentObservations(manifest, dataset) {
+  const byId = new Map(dataset.tasks.map(task => [task.id, task]));
+  return { manifest, datasetManifest: dataset.manifest, qasperQualification: dataset.qasperQualification,
+    selection: manifest.selection.map(({ id, clusterId }) => {
+      const task = byId.get(id);
+      if (!task) fail('data', 'development_selected_task_missing');
+      return { id, clusterId, taskHash: hash(task), inputHash: hash(benchmarkTaskInput(manifest.suite, task, manifest)) };
+    }) };
+}
+export function scorerHash(suite) {
   const names = ['lib/report.mjs', 'lib/data.mjs', 'lib/comparison.mjs', 'lib/analysis.mjs'];
   if (usesApplication(suite)) names.push('lib/application-verifier.mjs', 'lib/application.mjs', 'lib/application-manifest.mjs');
   if (isCapability(suite)) names.push('adapters/capability/data.mjs', 'adapters/capability/sources.mjs',
@@ -147,10 +167,10 @@ function scorerHash(suite) {
   else if (suite === 'roc-native') names.push('adapters/native/run.mjs', 'adapters/native/scenarios.mjs', 'adapters/native/inventory.mjs');
   return hash(names.map(name => [name, sha256(readFileSync(join(EVAL_ROOT, name)))]));
 }
-function configuration(options) {
+export function configuration(options, supplied) {
   if (options.fixture && options.providerOptions) fail('policy', 'fixture_and_provider_are_exclusive');
-  const values = options.fixture ? { requestTimeoutMs: 30000, taskTimeoutMs: 30000 }
-    : options.suite === 'roc-native' ? { taskTimeoutMs: 600000 } : options.providerOptions ? readJson(options.providerOptions) : {};
+  const values = supplied ?? (options.fixture ? { requestTimeoutMs: 30000, taskTimeoutMs: 30000 }
+    : options.suite === 'roc-native' ? { taskTimeoutMs: 600000 } : options.providerOptions ? readJson(options.providerOptions) : {});
   const config = { ...validateProviderOptions(values), temperature: 0, ...(options.fixture ? fixtureConfig : {}) };
   if (options.budgetOptions) config.budget = budgetOptionsSchema.parse({ ...config.budget, ...readJson(options.budgetOptions) });
   return config;
@@ -176,7 +196,7 @@ function hostSelection(config, ablation) {
     rerank: arms.some(value => value.rerank === 'semantic') ? 'semantic' : 'none',
     embeddingConfigId: ids[0] ?? config.embeddingConfigId ?? null };
 }
-function suiteContracts(manifest, suite, config, count) {
+export function suiteContracts(manifest, suite, config, count) {
   manifest.scorerHash = scorerHash(suite.id); manifest.metrics = suite.metrics; manifest.adapter = suite.adapter;
   manifest.metricsHash = hash({ metrics: manifest.metrics, applicability: 'explicit-null-not-applicable-v1', scorerHash: manifest.scorerHash });
   manifest.taskSchemaHash = hash({ suite: suite.id, adapter: suite.adapter, taskSchemaVersion: suite.taskSchemaVersion ?? 1 });
@@ -186,6 +206,15 @@ function suiteContracts(manifest, suite, config, count) {
   if (usesApplication(suite.id)) manifest.applicationContract = applicationContract;
   if (isCapability(suite.id)) manifest.capabilityContract = capabilityContract;
   if (isRag(suite.id)) manifest.ragContract = suite.id === 'rag-retrieval' ? ragRetrievalContract : ragContract;
+}
+export function initialBenchmarkManifest(options) {
+  const profile = benchmarkProfile(options.suite, options.profile);
+  return { schemaVersion: 1, trigger: options.trigger ?? 'manual', command: process.argv.slice(2), suite: options.suite,
+    profile: options.profile, selection: [], exclusions: [], repeats: profile?.repeats ?? 1, split: profile?.split ?? null,
+    metrics: [], datasetIdentity: null, provider: null, environment: { platform: process.platform, arch: process.arch, node: process.version },
+    evidence: options.fixture || options.suite === 'roc-native' ? 'fixture' : options.suite === 'scienceagentbench' ? 'engineering-fixture'
+      : options.suite === 'rag-retrieval' ? 'production-component' : 'live-model',
+    source: null, scorerHash: null };
 }
 async function grade(suite, dataset, task, result, directory, signal) {
   const scored = isCapability(suite) ? gradeCapability(task, result, { directory }) : suite === 'qasper' ? gradeQasper(task, result.output, { directory })
@@ -263,8 +292,21 @@ function prevalidateRecovery(resume, options) {
   return { dataset, artifact, capability, recovered };
 }
 
-export async function runBenchmark(requested = {}) {
+export async function runBenchmark(requested = {}, { openModel = openRocModel, prepareWorker = prepareApplication } = {}) {
   let options = { suite: 'roc-harness', profile: 'fast', ...requested };
+  const developmentPlan = options.developmentPlan;
+  if (developmentPlan) {
+    if (options.suite !== 'qasper' || options.fixture || options.resume || options.task || options.experiment
+      || options.experimentArm || options.providerOptions || options.budgetOptions || options.retrievalOptions) {
+      fail('policy', 'development_run_options_must_use_frozen_plan');
+    }
+    const spec = developmentPlan.spec;
+    if (options.profile !== spec.profile || options.dataset !== spec.dataset || options.rocRoot !== spec.rocRoot
+      || options.providerId !== spec.model.providerId || options.modelId !== spec.model.model
+      || options.appName !== spec.model.applicationName || options.concurrency !== spec.concurrency) {
+      fail('policy', 'development_run_options_changed');
+    }
+  }
   const resume = options.resume ? inspectResumable(options.resume) : null;
   if (resume) {
     if (requested.suite !== undefined && requested.suite !== resume.manifest.suite
@@ -281,23 +323,19 @@ export async function runBenchmark(requested = {}) {
   const trials = new Map(); let fatal = null, artifact = recovery?.artifact, capability = recovery?.capability,
     modelHost, retrievalHost, execution, experiment, dataset = recovery?.dataset;
   const profile = benchmarkProfile(options.suite, options.profile);
-  const manifest = resume?.manifest ?? { schemaVersion: 1, trigger: 'manual', command: process.argv.slice(2), suite: options.suite,
-    profile: options.profile, selection: [], exclusions: [], repeats: profile?.repeats ?? 1, split: profile?.split ?? null,
-    metrics: [], datasetIdentity: null, provider: null, environment: { platform: process.platform, arch: process.arch, node: process.version },
-    evidence: options.fixture || options.suite === 'roc-native' ? 'fixture' : options.suite === 'scienceagentbench' ? 'engineering-fixture'
-      : options.suite === 'rag-retrieval' ? 'production-component' : 'live-model',
-    source: null, scorerHash: null };
+  const manifest = resume?.manifest ?? initialBenchmarkManifest(options);
   if (!resume) events.append({ type: 'run_started', startedAtMs, suite: options.suite, profile: options.profile });
   try {
     if (!profile) fail('policy', 'unknown_profile');
     const registry = readJson(new URL('./registry.json', import.meta.url)), suite = registry.suites.find(item => item.id === options.suite);
     if (!suite || !['available', 'requires-verified-environment'].includes(suite.status)) fail('environment', 'suite_not_implemented');
     const config = resume ? manifest.provider ?? { taskTimeoutMs: manifest.executionPolicy.taskTimeoutMs, budget: manifest.executionPolicy.budget }
-      : configuration(options);
+      : configuration(options, developmentPlan ? { ...developmentPlan.spec.providerOptions, budget: developmentPlan.spec.budget } : undefined);
     const ablation = declaration({ ...options, experiment: options.experiment ?? manifest.experiment?.path,
       experimentArm: options.experimentArm ?? manifest.experiment?.arm });
     if (!resume) {
       manifest.source = sourceIdentity(); suiteContracts(manifest, suite, config, options.concurrency ?? 2);
+      manifest.environment.lockfileHash = manifest.source.lockfileHash;
       cancel.configure(manifest.executionPolicy);
       if (options.suite === 'roc-native') {
         if (options.providerOptions || options.dataset || options.task || options.retrievalOptions || options.fixture) fail('policy', 'native_does_not_use_model_or_dataset');
@@ -321,14 +359,9 @@ export async function runBenchmark(requested = {}) {
             selectionProfile = { ...profile, split: 'fixture' }; manifest.split = 'fixture';
           }
         }
-        const taskSelection = benchmarkTaskSelection(options.suite, dataset.tasks, manifest.datasetQualification);
-        const selectionById = new Map(taskSelection.map(task => [task.id, task]));
-        const selected = selectTasks(dataset.tasks.filter(task => !options.task || task.id === options.task), selectionProfile,
-          new Map(taskSelection.map(task => [task.id, task.clusterId])));
-        const selectedIds = new Set(selected.map(task => task.id));
-        manifest.selection = selected.map(task => selectionById.get(task.id));
-        manifest.exclusions = dataset.tasks.filter(task => !selectedIds.has(task.id)).map(task => ({ id: task.id,
-          reason: task.unsupported ?? (task.split !== selectionProfile.split ? 'other_split' : options.task ? 'task_filter' : 'profile_limit') }));
+        const selection = benchmarkDatasetSelection(options, dataset, selectionProfile, manifest.datasetQualification);
+        const { selected } = selection;
+        manifest.selection = selection.selection; manifest.exclusions = selection.exclusions;
         manifest.datasetIdentity = dataset.manifest.identity; manifest.datasetProvenance = dataset.manifest.provenance;
         manifest.dataset = { path: dataset.root, identity: dataset.manifest.identity };
         if (isCapability(options.suite)) {
@@ -347,6 +380,10 @@ export async function runBenchmark(requested = {}) {
           manifest.retrievalConfig = retrievalConfig(options, ablation);
         } else if (options.retrievalOptions) fail('policy', 'retrieval_options_require_rag_suite');
       }
+      if (developmentPlan) {
+        manifest.provider = config;
+        assertDevelopmentInputs(developmentPlan, developmentObservations(manifest, dataset));
+      }
       if (options.experiment) {
         experiment = claimExperiment(options.experiment, root, manifest, { arm: options.experimentArm });
         manifest.experiment = experiment.binding; events.append({ type: 'experiment_claimed', ...experiment.binding });
@@ -354,7 +391,11 @@ export async function runBenchmark(requested = {}) {
       if (dataset) writeJson(join(root, 'dataset-manifest.json'), dataset.manifest);
       if (usesApplication(options.suite)) {
         if (options.fixture) Object.assign(config, fixtureConfig);
-        else { modelHost = await openRocModel(options); Object.assign(config, modelHost.identity); }
+        else {
+          modelHost = await openModel(options);
+          if (developmentPlan) assertDevelopmentModel(developmentPlan, modelHost.identity);
+          Object.assign(config, modelHost.identity);
+        }
         manifest.provider = config;
         if (options.suite === 'scienceagentbench') manifest.environment.science = await sciencePreflight(dataset,
           dataset.tasks.filter(task => manifest.selection.some(selected => selected.id === task.id)), root, cancel.signal);
@@ -362,7 +403,7 @@ export async function runBenchmark(requested = {}) {
         if (isCapability(options.suite)) {
           manifest.environment.capabilityExecution = capabilityExecutionPreflight(selectedTasks);
         }
-        artifact = await prepareApplication(root, { kind: options.suite,
+        artifact = await prepareWorker(root, { kind: options.suite,
           ...(isCapability(options.suite) ? { taskTools: selectedTasks.map(task => {
             const contract = experiment ? experimentTaskToolContract(experiment, task.id) : null;
             const input = capabilityInput(options.suite, task, contract ? { toolNames: contract.toolNames } : undefined);
@@ -385,6 +426,7 @@ export async function runBenchmark(requested = {}) {
         durableJson(join(root, 'component-capability.json'), capability);
       }
       manifest.environment.lockfileHash = manifest.source.lockfileHash;
+      if (developmentPlan) assertDevelopmentManifest(developmentPlan, manifest);
       if (experiment) assertExperimentManifest(experiment, manifest);
       durableJson(join(root, 'manifest.json'), manifest);
     } else {
@@ -426,7 +468,7 @@ export async function runBenchmark(requested = {}) {
     }
     const pending = plan.trials.filter(trial => !trials.has(trial.trialId));
     if (pending.length && resume && usesApplication(options.suite) && manifest.evidence !== 'fixture') {
-      modelHost = await openRocModel(options);
+      modelHost = await openModel(options);
       if (Object.entries(modelHost.identity).some(([key, value]) => hash(value) !== hash(config[key]))) fail('state', 'resume_model_configuration_changed');
     }
     if (pending.length && resume && isRag(options.suite)) {

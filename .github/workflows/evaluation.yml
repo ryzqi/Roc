@@ -44,4 +44,4 @@ jobs:
           path: ${{ env.ROC_EVAL_CI_ROOT }}/artifacts/
           if-no-files-found: error
           retention-days: 14
-          include-hidden-files: false
+          include-hidden-files: true

@@ -6,8 +6,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openBudgetLedger, validateBudgetLedger } from '../lib/budget-ledger.mjs';
-import { hash } from '../lib/common.mjs';
+import { assertBudgetUsage, inspectBudgetLedger, openBudgetLedger, validateBudgetLedger } from '../lib/budget-ledger.mjs';
+import { fileInventory, hash } from '../lib/common.mjs';
 import { createProvider, validateProviderOptions } from '../lib/provider.mjs';
 
 // Owned temporary directories and synthetic transport only; no archived runs/settings/models.
@@ -33,7 +33,7 @@ function fixture(t) {
   t.after(() => closeSync(fd));
   let sequence = 0;
   const append = payload => {
-    const event = { ...payload, sequence: ++sequence, at: '2026-11-14T00:00:00.000Z' };
+    const event = { ...payload, sequence: ++sequence, at: payload.at ?? '2026-11-14T00:00:00.000Z' };
     writeFileSync(fd, JSON.stringify(event) + '\n');
     fsyncSync(fd);
     return event;
@@ -362,4 +362,120 @@ test('sealed roots and snapshot links are refused without changing files or appe
     assert.deepEqual(readFileSync(eventsPath(root)), before);
     if (mode === 'link') assert.equal(readFileSync(join(root, 'synthetic-outside.json'), 'utf8'), 'owned-test-sentinel\n');
   });
+});
+
+test('historical inspection verifies sealed accounting without opening resume or changing evidence', t => {
+  const { root, append } = fixture(t);
+  const controller = openBudgetLedger(root, policy, append, { now: () => 1000 });
+  dispatch(controller);
+  controller.settle('request-1', { inputTokens: 5, outputTokens: 3 });
+  const saved = validateBudgetLedger(root, policy), previous = readEvents(root);
+  writeFileSync(join(root, 'seal.json'), '{"synthetic":true}\n');
+  const before = fileInventory(root);
+  assert.deepEqual(inspectBudgetLedger(root, policy, previous), saved);
+  assert.deepEqual(fileInventory(root), before);
+  assert.throws(() => validateBudgetLedger(root, policy, previous), /budget_run_sealed/);
+  assert.throws(() => openBudgetLedger(root, policy, append, { previousEvents: previous }), /budget_run_sealed/);
+  changeSnapshotAndCheckpoint(root, state => { state.accounted.inputTokens = 0; });
+  assert.throws(() => inspectBudgetLedger(root, policy), /budget_snapshot_invalid/);
+});
+
+test('historical inspection still refuses a linked seal or linked snapshot', t => {
+  const { root, append } = fixture(t);
+  openBudgetLedger(root, policy, append, { now: () => 1000 });
+  const target = join(root, 'sentinel.json');
+  writeFileSync(target, 'owned sentinel\n');
+  symlinkSync(target, join(root, 'seal.json'));
+  assert.throws(() => inspectBudgetLedger(root, policy), /budget_seal_not_regular/);
+  assert.equal(readFileSync(target, 'utf8'), 'owned sentinel\n');
+});
+
+test('reported totals are reconstructed from ordered reservations, preserving measured and unknown usage', t => {
+  const { root, append } = fixture(t);
+  let now = 1000;
+  const controller = openBudgetLedger(root, policy, append, { now: () => now });
+  dispatch(controller);
+  now += 10;
+  controller.settle('request-1', { inputTokens: 5, outputTokens: 3 });
+  const second = request('request-2', { trialId: 'trial-2' });
+  dispatch(controller, second);
+  now += 10;
+  controller.settle(second.requestId, { inputTokens: 4 });
+  now += 10;
+  const usage = controller.snapshot(), before = structuredClone(usage);
+  append({ type: 'run_finished', status: 'complete', at: new Date(now).toISOString() });
+  const events = readEvents(root);
+  inspectBudgetLedger(root, policy, events);
+  assert.deepEqual(assertBudgetUsage(policy, events, usage), before);
+  assert.deepEqual(usage, before);
+  assert.equal(usage.inputTokens, null); assert.equal(usage.knownInputTokens, 9);
+  for (const change of [
+    { inputTokens: 0 }, { knownInputTokens: 0 }, { costUsd: 0 }, { unknownUsageRequests: 0 },
+    { accounted: { ...usage.accounted, requests: 0 } }, { elapsedMs: usage.elapsedMs + 1 },
+    { reservations: [] }, { nextRequestNumber: 1 }
+  ]) assert.throws(() => assertBudgetUsage(policy, events, { ...usage, ...change }), /budget_report_usage_changed/);
+});
+
+test('run duration is bounded by the unique final run_finished event even with self-consistent usage', t => {
+  const { root, append } = fixture(t);
+  let now = 1000;
+  const controller = openBudgetLedger(root, policy, append, { now: () => now });
+  dispatch(controller);
+  now = 1010;
+  controller.settle('request-1', { inputTokens: 5, outputTokens: 3 });
+  now = 1020;
+  const usage = controller.snapshot();
+  append({ type: 'run_finished', status: 'complete', at: new Date(now).toISOString() });
+  const events = readEvents(root);
+  assert.deepEqual(assertBudgetUsage(policy, events, usage), usage);
+  now = 1021;
+  assert.throws(() => assertBudgetUsage(policy, events, controller.snapshot()), /budget_report_clock_changed/);
+  assert.throws(() => assertBudgetUsage(policy, events.slice(0, -1), usage), /budget_report_boundary_invalid/);
+  const duplicate = [...events, { ...events.at(-1), sequence: events.length + 1 }];
+  assert.throws(() => assertBudgetUsage(policy, duplicate, usage), /budget_report_boundary_invalid/);
+  const after = [...events, { type: 'untrusted_event', sequence: events.length + 1, at: new Date(now).toISOString() }];
+  assert.throws(() => assertBudgetUsage(policy, after, usage), /budget_report_boundary_invalid/);
+});
+
+test('trial usage cannot be captured after the original graded event even if accounting is unchanged', t => {
+  const { root, append } = fixture(t);
+  let now = 1000;
+  const controller = openBudgetLedger(root, policy, append, { now: () => now });
+  dispatch(controller);
+  now = 1010;
+  controller.settle('request-1', { inputTokens: 5, outputTokens: 3 });
+  const usage = controller.snapshot({ trialId: 'trial-1' });
+  const graded = append({ type: 'trial_state', to: 'graded', trialId: 'trial-1', at: new Date(now).toISOString() });
+  const events = readEvents(root), bounds = { trialId: 'trial-1', beforeSequence: graded.sequence };
+  assert.deepEqual(assertBudgetUsage(policy, events, usage, bounds), usage);
+  now = 1011;
+  assert.throws(() => assertBudgetUsage(policy, events, controller.snapshot({ trialId: 'trial-1' }), bounds),
+    /budget_report_clock_changed/);
+});
+
+test('trial usage uses its original journal prefix and cannot borrow later trial reservations', t => {
+  const { root, append } = fixture(t);
+  let now = 1000;
+  const controller = openBudgetLedger(root, policy, append, { now: () => now });
+  dispatch(controller);
+  now += 10;
+  controller.settle('request-1', { inputTokens: 5, outputTokens: 3 });
+  const other = request('request-2', { trialId: 'trial-2' });
+  dispatch(controller, other);
+  const usage = controller.snapshot({ trialId: 'trial-1' });
+  const graded = append({ type: 'trial_state', to: 'graded', trialId: 'trial-1' });
+  now += 10;
+  controller.settle(other.requestId, { inputTokens: 4, outputTokens: 2 });
+  const third = request('request-3', { trialId: 'trial-3', inputTokens: 0, outputTokens: 0 });
+  dispatch(controller, third);
+  controller.settle(third.requestId, { inputTokens: 0, outputTokens: 0 });
+  const events = readEvents(root);
+  inspectBudgetLedger(root, policy, events);
+  assert.deepEqual(assertBudgetUsage(policy, events, usage, { trialId: 'trial-1', beforeSequence: graded.sequence }), usage);
+  assert.equal(usage.nextRequestNumber, 2);
+  const later = controller.snapshot({ trialId: 'trial-1' });
+  assert.throws(() => assertBudgetUsage(policy, events, later, { trialId: 'trial-1', beforeSequence: graded.sequence }),
+    /budget_report_usage_changed/);
+  assert.throws(() => assertBudgetUsage(policy, events, usage, { trialId: 'trial-2', beforeSequence: graded.sequence }),
+    /budget_report_has_pending_requests/);
 });

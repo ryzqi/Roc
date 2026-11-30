@@ -41,6 +41,9 @@ const help = `Roc evaluation (four tracks; deterministic PR CI, manual model run
   pnpm evaluate inspect RUN
   pnpm evaluate failures RUN [--output-root PATH]
   pnpm evaluate history --spec FILE [--output-root PATH]
+  pnpm evaluate development create --spec FILE [--output-root PATH]
+  pnpm evaluate development validate --plan FILE [--plan-sha256 HASH]
+  pnpm evaluate development run --plan FILE --plan-sha256 HASH [--output-root FRESH_DIRECTORY]
   pnpm evaluate component list
   pnpm evaluate component parser [--limit N] [--output-root PATH]
   pnpm evaluate component public-pdf-pipeline [--limit 1] [--scenario both|success|embedding-failure-recovery] [--timeout-ms 600000] [--output-root PATH]
@@ -65,6 +68,9 @@ Trials default to 2 isolated workers (1-8); safe resume verifies existing eviden
 Exit: 0 complete/passing/inspect/eligible or review recorded; 2 incomplete/incompatible/insufficient/blocked; 3 failure/regression/rejected.
 Ordinary compare: 0 non-inferior/superior, 3 regression/inconclusive; with --protocol: 0 eligible, 2 blocked, 3 rejected.
 Experiment adoption is a local development review record, not deployment or holdout approval.
+Development plans freeze official QASPER development IDs, native model identity and all budgets.
+create and validate make zero inference requests; run requires the exact externally approved plan SHA256.
+Development run accepts no model, task, profile, budget or experiment overrides and never resumes a prior run.
 --output-root PATH places new run/compare/incident/experiment records under a chosen parent.
 Fixture completion and offline checks establish engineering behavior; model quality requires independently reviewed data and matched runs.
 New suite holdout and release profiles select separate source-isolated splits and require independently verified family/cluster quotas.
@@ -86,7 +92,7 @@ try {
     concurrency: { type: 'string' }, resume: { type: 'string' }, 'budget-options': { type: 'string' },
     'retrieval-options': { type: 'string' }, 'experiment-arm': { type: 'string' }, protocol: { type: 'string' },
     'include-datasets': { type: 'boolean', default: false }, 'include-legacy': { type: 'boolean', default: false },
-    apply: { type: 'boolean', default: false }, plan: { type: 'string' }
+    apply: { type: 'boolean', default: false }, plan: { type: 'string' }, 'plan-sha256': { type: 'string' }
   } });
   const providedOptions = Object.keys(values).filter(key => values[key] !== undefined && values[key] !== false);
   Object.assign(values, { providerOptions: values['provider-options'], rocRoot: values['roc-root'], providerId: values['provider-id'],
@@ -119,6 +125,22 @@ try {
     const report = await writeEvaluationHistory(values.spec,
       { outputRoot: values.outputRoot, summaryFile: process.env.GITHUB_STEP_SUMMARY });
     console.log(JSON.stringify(report, null, 2)); process.exitCode = report.exitCode;
+  }
+  else if (action === 'development' && args.length === 1) {
+    const [operation] = args;
+    const allowed = { create: ['spec', 'output-root'], validate: ['plan', 'plan-sha256'],
+      run: ['plan', 'plan-sha256', 'output-root'] }[operation];
+    if (!allowed || providedOptions.some(key => !allowed.includes(key))) throw new Error('development_cli_options_invalid');
+    if (operation === 'create' && !values.spec || operation !== 'create' && !values.plan) {
+      throw new Error('development_cli_spec_or_plan_required');
+    }
+    const { createDevelopment, validateDevelopment, runDevelopment } = await import('./development.mjs');
+    const options = operation === 'create' ? { specPath: resolve(values.spec), outputRoot: values.outputRoot }
+      : { planPath: resolve(values.plan), planSha256: values['plan-sha256'] };
+    const report = operation === 'create' ? await createDevelopment(options)
+      : operation === 'validate' ? await validateDevelopment(options)
+        : await runDevelopment({ ...options, outputRoot: values.outputRoot, summaryFile: process.env.GITHUB_STEP_SUMMARY });
+    console.log(JSON.stringify(report, null, 2)); process.exitCode = report.exitCode ?? 0;
   }
   else if (action === 'component' && args.length === 1) {
     const { executeScientificComponent, scientificComponentCatalog } = await import('./scientific-components.mjs');
