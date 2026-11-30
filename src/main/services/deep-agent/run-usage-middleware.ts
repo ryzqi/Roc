@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isRecord } from '../../../shared/records';
 import { AIMessage, HumanMessage, RemoveMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
 import { Command, REMOVE_ALL_MESSAGES, isGraphInterrupt } from '@langchain/langgraph';
@@ -69,7 +70,7 @@ export function createRunUsageMiddleware(
       let envelope: unknown = { name: request.toolCall.name, inputHash };
       if (isChildTask) {
         const args = request.toolCall.args;
-        if (typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error('run_child_task_arguments_invalid');
+        if (!isRecord(args)) throw new Error('run_child_task_arguments_invalid');
         const description = Reflect.get(args, 'description');
         const subagentType = Reflect.get(args, 'subagent_type');
         if (typeof description !== 'string' || typeof subagentType !== 'string') throw new Error('run_child_task_arguments_invalid');
@@ -122,8 +123,7 @@ export function createRunUsageMiddleware(
 /** LangChain 1.5 returns messages plus structuredResponse for a parsed response. */
 function readModelCallMessage(result: unknown): AIMessage | null {
   if (AIMessage.isInstance(result)) return result;
-  if (result === null || typeof result !== 'object' || !('messages' in result) ||
-    !Array.isArray(result.messages)) return null;
+  if (!isRecord(result) || !Array.isArray(result.messages)) return null;
   const message: unknown = result.messages[0];
   return AIMessage.isInstance(message) ? message : null;
 }
