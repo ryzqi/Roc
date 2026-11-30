@@ -93,7 +93,7 @@ function cleanTokenDefinitions(source) {
 
 function cleanThemeAliases(source) {
   const output = [];
-  const fontDeclarations = [];
+  const fontDeclarations = new Map();
   let inFontTheme = false;
 
   for (const line of source.split('\n')) {
@@ -105,10 +105,12 @@ function cleanThemeAliases(source) {
       inFontTheme = false;
       continue;
     }
-    if (inFontTheme) {
-      if (/--font-(?:sans|mono)\s*:/.test(line)) fontDeclarations.push(line);
+    const fontDeclaration = /^\s*(--font-(?:sans|mono))\s*:/.exec(line);
+    if (fontDeclaration) {
+      fontDeclarations.set(fontDeclaration[1], line);
       continue;
     }
+    if (inFontTheme) continue;
     if (line.includes('Existing semantic class names remain aliases for unmigrated surfaces')) continue;
     if (/^\s*--color-(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|line-soft|line|line-strong|accent|accent-deep|st-ok|st-warn|st-bad|st-info)\s*:/.test(line)) {
       continue;
@@ -138,21 +140,39 @@ function cleanThemeAliases(source) {
     '  --color-status-danger-ink: var(--status-danger-ink);',
   ]);
 
-  if (fontDeclarations.length) {
-    const radiusIndex = output.findIndex(line => line.includes('--radius-chip:'));
-    if (radiusIndex >= 0) output.splice(radiusIndex, 0, '', ...fontDeclarations, '');
-  }
+  while (output.length && output[output.length - 1] === '') output.pop();
+  const fonts = [...fontDeclarations.values()];
+  if (fonts.length) output.push('', '@theme {', ...fonts, '}');
 
-  return output.join('\n');
+  return output.join('\n') + '\n';
 }
 
 async function main() {
   const entries = await readdir(root).catch(() => null);
   if (!entries) throw new Error('src/renderer not found.');
   const files = await walk(root);
-  const tokens = await readFile(path.join(root, 'styles', 'tokens.css'), 'utf8');
-  if (!tokens.includes(":root[data-theme='light']") || !tokens.includes(":root[data-theme='paper']")) {
-    throw new Error('Light and Paper theme overrides must remain in tokens.css.');
+  const tokens = cleanTokenDefinitions(await readFile(path.join(root, 'styles', 'tokens.css'), 'utf8'));
+  const requiredTokens = [
+    '--r-chip:', '--r-control:', '--r-card:', '--r-window:',
+    '--space-1:', '--icon-file:', '--terminal-bg:',
+    ":root[data-theme='light']", ":root[data-theme='paper']",
+    ":root[data-forced-colors='true']", ":root[data-reduced-transparency='true']",
+  ];
+  const missingTokens = requiredTokens.filter(token => !tokens.includes(token));
+  if (missingTokens.length) {
+    throw new Error('Required renderer foundation tokens are missing: ' + missingTokens.join(', '));
+  }
+  if (tokens.includes('@deprecated:') || /^\\s*--(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|surface-card|line-soft|line|line-strong|mac-hairline|r-xs|r-sm|r-md|r-lg|ease-soft)\\s*:/m.test(tokens)) {
+    throw new Error('Deprecated semantic token declarations remain in tokens.css.');
+  }
+
+  const indexSource = await readFile(path.join(root, 'styles', 'index.css'), 'utf8');
+  const normalizedIndex = cleanThemeAliases(indexSource);
+  const inlineTheme = normalizedIndex.match(/@theme inline\\s*\\{([\\s\\S]*?)\\}/);
+  const fontTheme = normalizedIndex.match(/@theme\\s*\\{([\\s\\S]*?)\\}/);
+  if (!inlineTheme || !fontTheme || !fontTheme[1].includes('--font-sans') || !fontTheme[1].includes('--font-mono')
+    || inlineTheme[1].includes('--font-sans') || inlineTheme[1].includes('--font-mono')) {
+    throw new Error('Font declarations must remain in a standalone @theme block, outside @theme inline.');
   }
   let changed = 0;
   for (const filename of files) {
