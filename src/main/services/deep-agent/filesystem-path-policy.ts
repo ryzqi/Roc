@@ -1,4 +1,5 @@
 import { ToolMessage } from '@langchain/core/messages';
+import { isRecord } from '../../../shared/records';
 import { createMiddleware } from 'langchain';
 
 import {
@@ -61,6 +62,3 @@ export function normalizeFilesystemToolCall<TRequest extends ToolCallRequest>(
   return { ok: true, path, request };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
