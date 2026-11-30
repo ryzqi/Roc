@@ -2,6 +2,7 @@ import { RocDomainError } from '../errors';
 import {
   classifyProviderRequestFailure,
   isRetryableProviderHttpStatus,
+  readHttpStatusFromMessage,
   providerRequestTimeoutMessage
 } from '../provider-request-retry';
 import { redact } from './redaction';
@@ -183,8 +184,7 @@ function readToolFailure(error: Error): RunFailure | null {
     };
   }
   if (message.startsWith('web_read 请求失败：HTTP ')) {
-    const statusMatch = /\bHTTP\s+(\d{3})\b/iu.exec(message);
-    const status = statusMatch === null ? null : Number(statusMatch[1]);
+    const status = readHttpStatusFromMessage(message);
     return {
       code: 'web_read_http_error',
       message,
