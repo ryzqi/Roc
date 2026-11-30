@@ -159,6 +159,7 @@ export class AgentActiveRunLifecycle {
     // Make every run inactive before aborting it. executeRun then exits through
     // its cancellation guard instead of treating application shutdown as a failure.
     this.activeRuns.clear();
+    this.pendingInterrupts.clear();
     for (const abortController of this.abortControllers.values()) {
       if (!abortController.signal.aborted) {
         abortController.abort(new Error('agent_runtime_shutdown'));
@@ -171,7 +172,6 @@ export class AgentActiveRunLifecycle {
     this.pendingReleases.clear();
     this.abortControllers.clear();
     this.metadata.clear();
-    this.pendingInterrupts.clear();
   }
 
   private removePendingRun(runId: string, pendingRun: Promise<void>): void {
