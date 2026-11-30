@@ -202,6 +202,29 @@ test('literature row hover uses one continuous highlight for selected and unsele
   }
 });
 
+test('literature more-action hover has no raised rectangular backdrop',async()=>{
+  await page.evaluate(()=>mount(2,'paper-0'));
+  for(const theme of ['light','dark']) {
+    await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);
+    for(const id of ['paper-0','paper-1']) {
+      const more=page.getByTestId(`literature-more-${id}`);
+      await more.hover();
+      const style=await more.evaluate(button=>{
+        const actions=getComputedStyle(button.parentElement);
+        return {background:actions.backgroundColor,gradient:actions.backgroundImage,
+          shadow:actions.boxShadow,buttonBackground:getComputedStyle(button).backgroundColor};
+      });
+      assert.equal(style.background,'rgba(0, 0, 0, 0)',JSON.stringify({theme,id,style}));
+      assert.match(style.gradient,/linear-gradient\(/,JSON.stringify({theme,id,style}));
+      assert.equal(style.shadow,'none',JSON.stringify({theme,id,style}));
+      assert.notEqual(style.buttonBackground,'rgba(0, 0, 0, 0)',JSON.stringify({theme,id,style}));
+      await more.click();
+      await expect(page.getByTestId('literature-row-menu')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
 test('narrow literature navigation contains its filters and leaves reader controls clickable',async()=>{
   await page.evaluate(()=>mount());
   await page.getByTestId('literature-row-paper-layout').waitFor();
