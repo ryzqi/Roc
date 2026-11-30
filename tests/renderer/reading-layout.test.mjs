@@ -118,6 +118,29 @@ test('reader inspector retains notes, reuses citation actions and opens the capt
   await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
   await page.getByTestId('reader-inspector-toggle').click();
 });
+
+test('inspector long rich-text notes scroll once without a nested editor scrollbar',async()=>{
+  await page.setViewportSize({width:820,height:800});
+  await page.evaluate(()=>window.mountTranslation(420,598));
+  await page.getByTestId('reader-inspector-toggle').click();
+  await page.getByTestId('notes-create').click();
+  await page.getByTestId('notes-editor').fill(Array.from({length:40},(_,index)=>`Long note paragraph ${index}: supporting evidence and analysis.`).join('\n'));
+  const detail=page.locator('#reader-inspector .reading-note-detail');
+  const geometry=await detail.evaluate(scroller=>{
+    const rich=scroller.querySelector('.reading-rich-text');
+    return {detailOverflow:getComputedStyle(scroller).overflowY,
+      richOverflow:getComputedStyle(rich).overflowY,
+      detailScrollable:scroller.scrollHeight>scroller.clientHeight,
+      richScrollable:rich.scrollHeight>rich.clientHeight+1};
+  });
+  assert.deepEqual(geometry,{detailOverflow:'auto',richOverflow:'visible',detailScrollable:true,richScrollable:false});
+  await detail.evaluate(scroller=>{scroller.scrollTop=scroller.scrollHeight;});
+  assert.ok(await detail.evaluate(scroller=>scroller.scrollTop)>0,'the detail scrolls through the entire note');
+  await detail.evaluate(scroller=>{scroller.scrollTop=0;});
+  await page.getByRole('button',{name:'Markdown 源码',exact:true}).click();
+  assert.equal(await page.getByLabel('Markdown 源码',{exact:true}).evaluate(element=>getComputedStyle(element).overflowY),'auto');
+  await page.getByTestId('reader-inspector-toggle').click();
+});
 after(async () => {try {await app?.close();} finally {if(directory)await rm(directory,{recursive:true,force:true});}});
 
 test('translation output leaves a usable sibling reader and note region in a constrained column',async()=>{
