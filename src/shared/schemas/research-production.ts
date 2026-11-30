@@ -157,6 +157,7 @@ export const researchPaddleParsedDocumentSchema = z.object({
   modelManifest: z.union([hash, z.literal('')]),
   runtime: z.record(z.string(), z.string()),
   tier: z.enum(researchParseTiers),
+  tableCaptureDigest: hash.optional(),
   parseMode: z.enum(['ocr', 'native-text', 'mixed', 'html']),
   device: z.enum(['coreml', 'cpu']),
   sourceHash: hash,

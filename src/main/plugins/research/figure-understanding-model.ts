@@ -23,7 +23,7 @@ Do not infer hidden modules or connections. Preserve uncertainty and report unre
 Describe trends and comparisons qualitatively. Never estimate exact chart values or present interpretations as scientific facts.
 Exact values require the original table cells or paper text; all interpretations require original PDF verification.`;
 
-/** Constructed only by an explicit analysis request; no resident vision model or new provider configuration. */
+/** Uses the existing chat model for each requested figure. */
 export function createFigureUnderstandingSessionFactory(
   factory: Pick<LangChainModelFactory, 'createDefaultChatModel'>): FigureUnderstandingSessionFactory {
   return async () => {

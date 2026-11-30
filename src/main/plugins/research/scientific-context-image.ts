@@ -2,7 +2,7 @@ import {lstatSync, realpathSync} from 'node:fs';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import type {ScientificContextImage} from '../../../shared/schemas/research-scientific-context';
-import {loadImage} from '@napi-rs/canvas';
+import {createCanvas, loadImage} from '@napi-rs/canvas';
 import {readResearchFile, researchContentHash} from './research-files';
 import type {ScientificContextImageReader} from './scientific-context-assembler';
 
@@ -61,7 +61,7 @@ export function scientificVisualAssetReader(select: ImageSelector):
     }
     const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
     if (!width || !height) throw new Error('research_scientific_context_image_invalid');
-    if (width > maxDimension || height > maxDimension) {
+    if (width > maxDimension || height > maxDimension || width * height > 32_000_000) {
       return {asset: null, reason: 'image_dimension_budget_exceeded'};
     }
     const decoded = await loadImage(bytes);
@@ -77,4 +77,20 @@ export function scientificVisualAssetReader(select: ImageSelector):
     return {asset: {bytes, assertCurrent, image: {storage: file.storage, assetId: file.assetId, path: file.path,
       sha256, size: bytes.length, width, height, sourceLocator: figure.sourceLocator}}, reason: null};
   };
+}
+
+
+/** Resize only the inference input. The receipt continues to identify the original crop. */
+export async function scientificInferenceImage(asset: ScientificVisualAsset, signal: AbortSignal): Promise<Buffer> {
+  const {width, height} = asset.image;
+  const dimensions = 1600;
+  if (Math.max(width, height) <= dimensions && asset.bytes.length <= 8 * 1024 ** 2) return asset.bytes;
+  const factor = Math.min(1, dimensions / Math.max(width, height));
+  const canvas = createCanvas(Math.max(1, Math.round(width * factor)), Math.max(1, Math.round(height * factor)));
+  const image = await loadImage(asset.bytes);
+  signal.throwIfAborted();
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  const bytes = await canvas.encode('png');
+  signal.throwIfAborted();
+  return bytes;
 }

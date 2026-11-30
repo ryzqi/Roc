@@ -49,7 +49,8 @@ export const researchLegacyChecksums: Readonly<Record<number, string>> = {
   74: '92df0c54a7ba4deb1e11c4dd7299ac93666e5d528ba00bfd889f39aee94ebb90',
   75: '8beebe3cebc190fff4d75c6dad0d36f8b0d6863ab79e5f1a63e760af8dcdff0d',
   76: '1241f753c8a2dec38f2829a15e9955f4af5d99556b3f1ec154e09757f1f63f7f',
-  77: 'aa0f32e3338880b0da16ea73a33ee2bb11d059e50ff6e89d24059b2425e9b48a'
+  77: 'aa0f32e3338880b0da16ea73a33ee2bb11d059e50ff6e89d24059b2425e9b48a',
+  78: '058bfbccafd75a19caf787bdb0c6c926b1a8717eb5b7f86f1d7287096d095e26'
 };
 
 /**

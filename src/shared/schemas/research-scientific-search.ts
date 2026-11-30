@@ -36,6 +36,8 @@ export const scientificGenerationReceiptSchema = z.object({
 }).strict();
 export const scientificSelectionSchema = z.object({
   objectId: id, type: z.enum(['paragraph', 'table', 'table_row_group', 'figure', 'equation', 'algorithm', 'caption']),
+  parts: z.array(z.object({objectId: z.string().min(1), start: z.number().int().nonnegative(),
+    end: z.number().int().positive()}).strict()).min(2).max(32).optional(),
   span: z.object({start: z.number().int().nonnegative(), end: z.number().int().nonnegative()}).strict().optional(),
   rows: z.array(z.number().int().nonnegative()).optional(), steps: z.array(id).optional()
 }).strict();

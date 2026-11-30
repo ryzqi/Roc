@@ -3,7 +3,7 @@ import {paperStructureSchema, scientificBlockRoleSchema} from './research-paper-
 
 export const paperSemanticModelVersion = 'roc-paper-semantic-model/1';
 export const paperSemanticPolicy = {
-  version: 'roc-paper-semantic-sampling/1',
+  version: 'roc-paper-semantic-sampling/2',
   maxBlocks: 8, sampleFraction: .25, maxBlockTokens: 1000, maxInputTokens: 6000,
   maxOutputTokens: 1500, timeoutMs: 30_000, ruleThreshold: .8, modelThreshold: .75
 } as const;
@@ -16,7 +16,7 @@ export const paperSemanticModelOutputSchema = z.object({
 const tokenCount = z.number().int().nonnegative().nullable();
 export const paperSemanticEnrichmentSchema = z.object({
   version: z.literal(1), classifierVersion: z.literal(paperSemanticModelVersion),
-  policyVersion: z.literal(paperSemanticPolicy.version),
+  policyVersion: z.enum(['roc-paper-semantic-sampling/1', paperSemanticPolicy.version]),
   sourceDigest: z.string().regex(/^[a-f0-9]{64}$/u),
   structure: paperStructureSchema,
   observation: z.object({

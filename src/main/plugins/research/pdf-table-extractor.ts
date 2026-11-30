@@ -1,3 +1,4 @@
+import {researchContentHash} from './research-files';
 import {parseDocument} from 'htmlparser2';
 import {paperTableLimits, paperTableSchema, paperTableVersion, assertPaperTable, paperTableHeaderUnit,
   type NormalizedPaperTable} from '../../../shared/schemas/research-paper-table';
@@ -120,4 +121,13 @@ export function attachPaperTables<T extends TableBlock>(blocks: readonly T[], pa
   }
   return blocks.map(block => block.kind === 'table'
     ? {...block, table: extractPaperTable(block, regions.get(block.id) ?? null)} : {...block});
+}
+
+/** Bind unassigned recognizer output as well as the normalized grid and crop in the parse artifacts. */
+export function paddleTableCaptureDigest(pages: readonly {page: number; regions: unknown[]}[]): string | undefined {
+  const captures = pages.flatMap(({page, regions}) => regions.flatMap(value => {
+    const {id, table, tableMatches, tableOcr} = record(value);
+    return table || tableMatches || tableOcr ? [{page, id, table, tableMatches, tableOcr}] : [];
+  }));
+  return captures.length ? researchContentHash(JSON.stringify(captures)) : undefined;
 }

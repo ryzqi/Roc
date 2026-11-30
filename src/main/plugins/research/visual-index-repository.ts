@@ -7,6 +7,7 @@ import {visualManifestSchema, type VisualManifest} from '../../../shared/schemas
 import {createResearchDirectory, readResearchFile, researchContentHash} from './research-files';
 import {decodeVisualMatrix, encodeVisualMatrix, type VisualMatrix} from './visual-retrieval-adapter';
 
+export const maxVisualMatrixBytes = 128 * 1024 ** 2;
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
 const pointerSchema = z.strictObject({active: hash, previous: hash.nullable()});
 export type VisualIndex = {generation: string; manifest: VisualManifest; matrices: VisualMatrix[]};
@@ -36,6 +37,9 @@ export class VisualIndexRepository {
     if (researchContentHash(bytes) !== pointer.active) throw new Error('research_visual_index_changed');
     const manifest = visualManifestSchema.parse(JSON.parse(bytes.toString('utf8')));
     if (manifest.projectId !== projectId) throw new Error('research_visual_scope_invalid');
+    if (manifest.entries.reduce((sum, entry) => sum + entry.matrix.tokens * entry.matrix.dimensions * 4, 0) > maxVisualMatrixBytes) {
+      throw new Error('research_visual_matrix_budget_exceeded');
+    }
     const matrices: VisualMatrix[] = [];
     for (const entry of manifest.entries) {
       const buffer = await readResearchFile(dir, `${entry.matrix.sha256}.f32`, 8 * 1024 ** 2);
@@ -85,6 +89,9 @@ export class VisualIndexRepository {
   async publish(input: VisualManifest, matrices: VisualMatrix[], expected: string | null,
     assertCurrent: () => void): Promise<string> {
     const manifest = visualManifestSchema.parse(input), dir = await this.directory(manifest.projectId);
+    if (matrices.reduce((sum, matrix) => sum + matrix.values.byteLength, 0) > maxVisualMatrixBytes) {
+      throw new Error('research_visual_matrix_budget_exceeded');
+    }
     if (matrices.length !== manifest.entries.length) throw new Error('research_visual_matrix_count_invalid');
     for (const [i, matrix] of matrices.entries()) {
       assertCurrent();

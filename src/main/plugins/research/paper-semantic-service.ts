@@ -5,6 +5,8 @@ import type {LangChainModelFactory} from '../../services/langchain-model-factory
 import {assertPaperStructure, paperStructureSchema, type PaperStructure} from '../../../shared/schemas/research-paper-structure';
 import {paperSemanticEnrichmentSchema, paperSemanticModelOutputSchema, paperSemanticModelVersion,
   paperSemanticPolicy, type PaperSemanticEnrichment} from '../../../shared/schemas/research-paper-semantics';
+import type {ScholarlyEnrichment} from '../../../shared/schemas/research-scholarly-parser';
+import {containsPaperSpan, paperContentPlan, scholarlyReferenceSpans} from './paper-content-policy';
 import {buildPaperStructure} from './paper-structure';
 import {chunkTokenCount} from './knowledge-chunks';
 import type {PaperBlock} from './paper-ir';
@@ -42,16 +44,19 @@ export function paperSemanticSourceDigest(blocks: readonly PaperBlock[]): string
   return hash(blocks.filter(block => block.text.trim()).map(({id, kind, text, locator}) => ({id, kind, text, locator})));
 }
 
-export function selectPaperSemanticSample(blocks: readonly PaperBlock[], input?: PaperStructure): {
+export function selectPaperSemanticSample(blocks: readonly PaperBlock[], input?: PaperStructure,
+  scholarly?: ScholarlyEnrichment, legacy = false): {
   structure: PaperStructure; eligibleBlocks: number; sample: Sample[]; inputBudgetTokens: number;
 } {
   const structure = paperStructureSchema.parse(input ?? buildPaperStructure(blocks));
   assertPaperStructure(structure, blocks);
   const byBlock = new Map(blocks.map(b => [b.id, b])), bySection = new Map(structure.sections.map(s => [s.id, s]));
+  const plan = legacy ? null : paperContentPlan(blocks, structure, scholarlyReferenceSpans(scholarly));
   const headingBlocks = new Set(structure.sections.map(s => s.blockId));
   const candidates = structure.blocks.filter(a => {
     const block = byBlock.get(a.blockId)!;
     return block.kind === 'paragraph' && block.text.trim() &&
+      (!plan || containsPaperSpan(plan, block.id, {start: 0, end: block.text.length})) &&
       (a.semantic.status === 'unknown' || a.semantic.status === 'classified' &&
         a.semantic.roles.every(r => r.confidence < paperSemanticPolicy.ruleThreshold)) &&
       chunkTokenCount(block.text) <= paperSemanticPolicy.maxBlockTokens &&
@@ -73,8 +78,9 @@ export function selectPaperSemanticSample(blocks: readonly PaperBlock[], input?:
 }
 
 /** Reject rewritten trees, source IDs and any unsampled or high-confidence rule change. */
-export function assertPaperSemanticEnrichment(input: PaperSemanticEnrichment, blocks: readonly PaperBlock[], base?: PaperStructure): void {
-  const value = paperSemanticEnrichmentSchema.parse(input), selection = selectPaperSemanticSample(blocks, base);
+export function assertPaperSemanticEnrichment(input: PaperSemanticEnrichment, blocks: readonly PaperBlock[], base?: PaperStructure, scholarly?: ScholarlyEnrichment): void {
+  const value = paperSemanticEnrichmentSchema.parse(input);
+  const selection = selectPaperSemanticSample(blocks, base, scholarly, value.policyVersion !== paperSemanticPolicy.version);
   assertPaperStructure(value.structure, blocks);
   if (value.sourceDigest !== paperSemanticSourceDigest(blocks) ||
       hash(value.structure.sections) !== hash(selection.structure.sections) ||
@@ -104,9 +110,9 @@ export function assertPaperSemanticEnrichment(input: PaperSemanticEnrichment, bl
 }
 
 export async function enrichPaperSemantics(blocks: readonly PaperBlock[], base: PaperStructure | undefined,
-  generator: PaperSemanticGenerator | null, signal: AbortSignal, trace?: ResearchProcessingTrace): Promise<PaperSemanticEnrichment> {
+  generator: PaperSemanticGenerator | null, signal: AbortSignal, trace?: ResearchProcessingTrace, scholarly?: ScholarlyEnrichment): Promise<PaperSemanticEnrichment> {
   signal.throwIfAborted();
-  const started = performance.now(), selection = selectPaperSemanticSample(blocks, base);
+  const started = performance.now(), selection = selectPaperSemanticSample(blocks, base, scholarly);
   const value: PaperSemanticEnrichment = {
     version: 1, classifierVersion: paperSemanticModelVersion, policyVersion: paperSemanticPolicy.version,
     sourceDigest: paperSemanticSourceDigest(blocks), structure: structuredClone(selection.structure),
@@ -172,6 +178,6 @@ export async function enrichPaperSemantics(blocks: readonly PaperBlock[], base: 
     }
   }
   o.durationMs = performance.now() - started;
-  assertPaperSemanticEnrichment(value, blocks, selection.structure);
+  assertPaperSemanticEnrichment(value, blocks, selection.structure, scholarly);
   return paperSemanticEnrichmentSchema.parse(value);
 }

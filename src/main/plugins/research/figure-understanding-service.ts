@@ -1,18 +1,26 @@
+import type {Database} from 'better-sqlite3';
 import {figureUnderstandingRequestSchema, figureUnderstandingResultSchema, figureUnderstandingVersion,
   type FigureUnderstandingRequest, type FigureUnderstandingResult} from '../../../shared/schemas/research-figure-understanding';
 import type {ResearchRepository} from './repository';
-import {ScientificSearchSnapshots} from './scientific-search-snapshot';
+import {scientificInferenceImage} from './scientific-context-image';
+import {containsPaperSpan, irContentPlan} from './paper-content-policy';
+import {ScientificSearchSnapshots, type ScientificSearchPaper} from './scientific-search-snapshot';
 import {figureUnderstandingPromptVersion, type FigureUnderstandingSessionFactory} from './figure-understanding-model';
 
+const storedResultSchema = figureUnderstandingResultSchema.extend({
+  projectId: figureUnderstandingRequestSchema.shape.projectId.nullable()
+});
+type StoredResult = ReturnType<typeof storedResultSchema.parse>;
 type Job = {projectId: string; controller: AbortController; done: Promise<FigureUnderstandingResult>};
-/** Response-only candidates: no Evidence writes, automatic extraction, persistent history or model startup work. */
+/** Interpretations are source-bound candidates and never create approved Evidence. */
 export class FigureUnderstandingService {
   private readonly snapshots: ScientificSearchSnapshots;
   private readonly jobs = new Set<Job>();
   private readonly releasing = new Set<string>();
   private closed = false;
   constructor(private readonly repository: ResearchRepository, roots: {library: string | null; index: string | null},
-    private readonly createSession: FigureUnderstandingSessionFactory, private readonly modelStamp: () => string) {
+    private readonly createSession: FigureUnderstandingSessionFactory, private readonly modelStamp: () => string,
+    private readonly db?: Database) {
     this.snapshots = new ScientificSearchSnapshots(repository, roots);
   }
 
@@ -29,29 +37,60 @@ export class FigureUnderstandingService {
       const [paper] = await this.snapshots.capture(projectId, generations, signal);
       const figure = paper?.ir.figures.find(f => f.id === objectId);
       if (!paper || !figure) throw new Error('research_figure_object_invalid');
-      const {asset, reason} = await this.snapshots.readVisualAsset(paper, objectId, 2048, signal);
-      if (!asset) throw new Error(`research_figure_asset_unavailable:${reason}`);
-      if (asset.bytes.length > 8 * 1024 ** 2) throw new Error('research_figure_image_budget_exceeded');
-      const files = await this.snapshots.guardFiles(projectId, generations, signal), stamp = this.modelStamp();
-      const fence = () => {
-        signal.throwIfAborted(); this.requireProject(projectId);
-        if (this.modelStamp() !== stamp) throw new Error('research_figure_model_changed');
-        files(); asset.assertCurrent(); this.snapshots.assertReceiptCurrent(projectId, paper.receipt);
-      };
-      const session = await this.createSession();
-      await this.snapshots.assertCurrent(projectId, [paper.receipt], signal); fence();
-      const caption = figure.data.captions.filter(c => c.status === 'linked').map(c => c.evidence.text).join('\n');
-      const interpretation = await session.interpret({bytes: asset.bytes, caption: caption.slice(0, 8000) || null}, signal);
-      await this.snapshots.assertCurrent(projectId, [paper.receipt], signal); fence();
-      return figureUnderstandingResultSchema.parse({version: figureUnderstandingVersion, projectId,
-        source: {documentId, objectId, kind: 'figure', source: paper.receipt, image: asset.image},
-        model: session.model, promptVersion: figureUnderstandingPromptVersion, createdAt: new Date().toISOString(),
-        interpretationKind: 'derived', scientificApproval: 'unreviewed', verification: 'verify_original_pdf',
-        exactValues: 'requires_table_or_text', interpretation});
+      return figureUnderstandingResultSchema.parse(await this.inspect(projectId, paper, objectId, signal));
     });
     const job = {projectId, controller, done}; this.jobs.add(job);
     try {return await done;} finally {clearTimeout(timer); this.jobs.delete(job);}
   }
+  async prepareAutomatic(projectId: string | null, paper: ScientificSearchPaper, objectId: string,
+    signal: AbortSignal): Promise<void> {
+    if (projectId !== null) this.requireProject(projectId);
+    await this.inspect(projectId, paper, objectId, AbortSignal.any([signal, AbortSignal.timeout(120_000)]), true);
+  }
+
+  private async inspect(projectId: string | null, paper: ScientificSearchPaper, objectId: string,
+    signal: AbortSignal, persist = false): Promise<StoredResult> {
+    const figure = paper.ir.figures.find(f => f.id === objectId);
+    if (!figure) throw new Error('research_figure_object_invalid');
+    const plan = irContentPlan(paper.ir);
+    if (!plan.get(figure.blockId)?.include) throw new Error('research_figure_object_invalid');
+    const {asset, reason} = await this.snapshots.readVisualAsset(paper, objectId, 8192, signal);
+    if (!asset) throw new Error(`research_figure_asset_unavailable:${reason}`);
+    const files = await this.snapshots.guardFiles(projectId, [paper.generation], signal), stamp = this.modelStamp();
+    const fence = () => {
+      signal.throwIfAborted();
+      if (projectId !== null) this.requireProject(projectId);
+      if (this.modelStamp() !== stamp) throw new Error('research_figure_model_changed');
+      files(); asset.assertCurrent(); this.snapshots.assertReceiptCurrent(projectId, paper.receipt);
+    };
+    fence();
+    const cached = this.db?.prepare(`SELECT result_json FROM research_paper_figure_interpretations
+      WHERE generation_id=? AND object_id=? AND model_stamp=?`).pluck().get(paper.generation.id, objectId, stamp);
+    if (typeof cached === 'string') {
+      const saved = storedResultSchema.parse(JSON.parse(cached));
+      if (saved.promptVersion === figureUnderstandingPromptVersion && saved.source.objectId === objectId &&
+          saved.source.source.ownerHash === paper.receipt.ownerHash &&
+          saved.source.image.sha256 === asset.image.sha256) return {...saved, projectId};
+    }
+    const session = await this.createSession();
+    await this.snapshots.assertCurrent(projectId, [paper.receipt], signal); fence();
+    const caption = figure.data.captions.filter(c => c.status === 'linked' &&
+      containsPaperSpan(plan, c.evidence.blockId, c.evidence.textSpan)).map(c => c.evidence.text).join('\n');
+    const bytes = await scientificInferenceImage(asset, signal);
+    if (bytes.length > 8 * 1024 ** 2) throw new Error('research_figure_image_budget_exceeded');
+    const interpretation = await session.interpret({bytes, caption: caption.slice(0, 8000) || null}, signal);
+    await this.snapshots.assertCurrent(projectId, [paper.receipt], signal); fence();
+    const result = storedResultSchema.parse({version: figureUnderstandingVersion, projectId,
+      source: {documentId: paper.ir.identity.documentId, objectId, kind: 'figure', source: paper.receipt, image: asset.image},
+      model: session.model, promptVersion: figureUnderstandingPromptVersion, createdAt: new Date().toISOString(),
+      interpretationKind: 'derived', scientificApproval: 'unreviewed', verification: 'verify_original_pdf',
+      exactValues: 'requires_table_or_text', interpretation});
+    if (persist) this.db?.prepare(`INSERT INTO research_paper_figure_interpretations VALUES (?,?,?,?)
+      ON CONFLICT(generation_id,object_id) DO UPDATE SET model_stamp=excluded.model_stamp,result_json=excluded.result_json`)
+      .run(paper.generation.id, objectId, stamp, JSON.stringify(result));
+    return result;
+  }
+
   private requireProject(projectId: string): void {
     if (this.closed) throw new Error('research_figure_closed');
     if (this.releasing.has(projectId)) throw new Error('research_figure_project_releasing');

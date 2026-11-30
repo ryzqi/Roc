@@ -769,7 +769,7 @@ CREATE INDEX idx_performance_samples_sampled
 };
 
 export const researchSchema: RocDatabaseSchema = {
-  version: 78,
+  version: 79,
   sql: `
 CREATE TABLE research_external_experiments (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES research_projects(id) ON DELETE CASCADE,
@@ -938,6 +938,10 @@ CREATE TABLE research_document_import_batches (
   created_at TEXT NOT NULL
 );
 CREATE INDEX research_document_import_batches_scope ON research_document_import_batches(project_id,created_at,id);
+CREATE TABLE research_document_import_parse_settings (
+  batch_id TEXT PRIMARY KEY REFERENCES research_document_import_batches(id) ON DELETE CASCADE,
+  tier TEXT NOT NULL CHECK(tier IN ('compact','complete'))
+);
 CREATE TABLE research_document_import_entries (
   id TEXT PRIMARY KEY,
   batch_id TEXT NOT NULL REFERENCES research_document_import_batches(id) ON DELETE CASCADE,
@@ -1358,6 +1362,10 @@ CREATE TABLE research_paper_acquisition_jobs (
 CREATE UNIQUE INDEX research_paper_acquisition_target ON research_paper_acquisition_jobs(COALESCE(project_id,''),library_item_id);
 CREATE INDEX research_paper_acquisition_queue ON research_paper_acquisition_jobs(status,next_retry_at,updated_at);
 CREATE INDEX research_paper_acquisition_library ON research_paper_acquisition_jobs(library_item_id);
+CREATE TABLE research_acquisition_parse_settings (
+  job_id TEXT PRIMARY KEY REFERENCES research_paper_acquisition_jobs(id) ON DELETE CASCADE,
+  tier TEXT NOT NULL CHECK(tier IN ('compact','complete'))
+);
 CREATE TABLE research_paper_download_receipts (
   id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES research_paper_acquisition_jobs(id) ON DELETE CASCADE,
   generation TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>0), source_url TEXT,

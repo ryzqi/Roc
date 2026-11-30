@@ -1,6 +1,6 @@
 {
   "dbName": "research",
-  "targetVersion": 78,
+  "targetVersion": 79,
   "snapshots": [
     {
       "version": 71,
@@ -96,6 +96,18 @@
       "sha256": "c5aa863b7b01bc271af81dfede1b096feb3876c8fb8182473da83cf4e4658eb2",
       "inputs": {
         "src/main/infrastructure/database-schemas.ts": "eb8c27643fbf3080ffe72a29c3051c9af0675bd1d0874357520465747a9e467d",
+        "src/main/infrastructure/wiki-schema.ts": "a949a2d6aa2fcdb13d5034317c4ed4599bd9935d0183324035f15b620c30966c",
+        "src/main/infrastructure/scientific-index-schema.ts": "c9b8d723aec49b62537a4ae2aff902e6e57647542f8a5cb57042a4b72338c5e4",
+        "src/main/infrastructure/scientific-extraction-schema.ts": "1fd2755e2dd7d8fc4707f4e0885be20c86f3f096443c8f447ab5a292e4694323"
+      }
+    },
+    {
+      "version": 78,
+      "commit": "4d5ea7547dea8fa02b63e45b5982410232bfbc7e",
+      "filename": "research-v78.sql",
+      "sha256": "3d08b33392c6f407cf7a7cca28074c3f38388977881bd19ea559ba525c65ed1b",
+      "inputs": {
+        "src/main/infrastructure/database-schemas.ts": "bd80f9d122b0db10790cdedd9c40895548dd88d4b1621e112d476b4335094460",
         "src/main/infrastructure/wiki-schema.ts": "a949a2d6aa2fcdb13d5034317c4ed4599bd9935d0183324035f15b620c30966c",
         "src/main/infrastructure/scientific-index-schema.ts": "c9b8d723aec49b62537a4ae2aff902e6e57647542f8a5cb57042a4b72338c5e4",
         "src/main/infrastructure/scientific-extraction-schema.ts": "1fd2755e2dd7d8fc4707f4e0885be20c86f3f096443c8f447ab5a292e4694323"

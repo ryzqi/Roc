@@ -317,14 +317,14 @@ export class LiteraturePdfAcquisition {
     try {
       const parsed = await getDocuments().then(async documents => {
         requireCurrent();
-        return await documents.parseForAcquisition(document.id, signal, requireCurrent);
+        return await documents.parseForAcquisition(document.id, signal, requireCurrent, job.parseTier);
       });
       requireCurrent();
       if (parsed.status === 'ready' && parsed.currentParseId !== null) {
         return {stage: 'index', status: 'queued', documentId: parsed.id};
       }
       const errorCode = parseError(parsed);
-      return {stage: 'parse', status: /(?:not_configured|unavailable|not_ready|dependency|model_missing)/u.test(errorCode) ? 'blocked' : 'failed',
+      return {stage: 'parse', status: /(?:not_configured|unavailable|not_ready|dependency|model_missing|installation_missing|platform_unsupported)/u.test(errorCode) ? 'blocked' : 'failed',
         errorCode, documentId: parsed.id};
     } catch (error) {
       if (signal.aborted) throw signal.reason;

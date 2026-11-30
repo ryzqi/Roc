@@ -1,3 +1,4 @@
+import type {ResearchParseTier} from '../../../shared/schemas/research-production';
 import {randomUUID} from 'node:crypto';
 import type {Database} from 'better-sqlite3';
 import {paperAcquisitionJobSchema, type ListPaperAcquisition, type ListPaperAcquisitionResult,
@@ -24,7 +25,7 @@ const read = (row: unknown): PaperAcquisitionJob => {
 };
 
 type RadarPdfHints = {arxivId: string | null; coolPapersPdfUrl: string | null};
-export type AcquisitionClaim = PaperAcquisitionJob & {source: unknown; radarPdfHints?: RadarPdfHints};
+export type AcquisitionClaim = PaperAcquisitionJob & {source: unknown; parseTier?: ResearchParseTier; radarPdfHints?: RadarPdfHints};
 export type AcquisitionOutcome = {
   stage?: PaperAcquisitionStage;
   status: Exclude<PaperAcquisitionStatus, 'running'>;
@@ -36,7 +37,8 @@ export type AcquisitionOutcome = {
 };
 
 export class LiteratureAcquisitionRepository {
-  constructor(private readonly db: Database, readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly db: Database, readonly now: () => string = () => new Date().toISOString(),
+    private readonly selectedTier: () => ResearchParseTier = () => 'compact') {}
 
   /** The caller commits library metadata, membership and its operation result together. */
   enqueue(projectId: string | null, libraryItemId: string, operationId?: string): boolean {
@@ -51,6 +53,7 @@ export class LiteratureAcquisitionRepository {
       updated_at=CASE WHEN status IN ('failed','unavailable','cancelled') THEN excluded.updated_at ELSE updated_at END,
       status=CASE WHEN status IN ('failed','unavailable','cancelled') THEN 'queued' ELSE status END
       RETURNING id,status`).get(`acq_${randomUUID()}`, projectId, libraryItemId, randomUUID(), instant, instant) as {id: string; status: PaperAcquisitionStatus};
+    if (['queued', 'running'].includes(job.status)) this.pinTier(job.id);
     const joined = operationId === undefined || this.db.prepare(`INSERT OR IGNORE INTO ${members}(operation_id,job_id) VALUES (?,?)`)
       .run(operationId, job.id).changes === 1;
     return joined && ['queued', 'running'].includes(job.status);
@@ -179,8 +182,17 @@ export class LiteratureAcquisitionRepository {
       this.db.prepare(`UPDATE ${jobs} SET status='running',next_retry_at=NULL,updated_at=? WHERE id=? AND generation=?`)
         .run(instant, row.id, row.generation);
       return {...value, status: 'running' as const, nextRetryAt: null, updatedAt: instant,
-        source: source === null ? null : JSON.parse(source), ...(radarPdfHints === undefined ? {} : {radarPdfHints})};
+        source: source === null ? null : JSON.parse(source), parseTier: this.pinTier(value.id), ...(radarPdfHints === undefined ? {} : {radarPdfHints})};
     })();
+  }
+
+  private pinTier(jobId: string): ResearchParseTier {
+    const current = this.db.prepare('SELECT tier FROM research_acquisition_parse_settings WHERE job_id=?')
+      .pluck().get(jobId) as ResearchParseTier | undefined;
+    if (current) return current;
+    const tier = this.selectedTier();
+    this.db.prepare('INSERT INTO research_acquisition_parse_settings(job_id,tier) VALUES (?,?)').run(jobId, tier);
+    return tier;
   }
 
   private radarPdfHints(projectId: string, itemId: string): RadarPdfHints | undefined {

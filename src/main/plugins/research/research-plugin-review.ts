@@ -73,7 +73,8 @@ export function registerResearchReview(
       createPaperSemanticGenerator(options.modelFactory), options.scholarlyParser, production.scientificLibraryIndex, literature.prepareDocumentDoi);
     registerZoteroCapabilities(child, zotero, researchImports, pickZoteroAttachment, documents);
     registerResearchDocumentCapabilities(child, researchRepository.documents, documents);
-    documentBatches = new ResearchDocumentImportBatches(db, researchRepository, documents, options.libraryRoot ?? null);
+    documentBatches = new ResearchDocumentImportBatches(db, researchRepository, documents, options.libraryRoot ?? null,
+      () => toolchain.defaultParseOptions('application/pdf').tier);
     registerResearchDocumentImportBatches(child, documentBatches);
     documentBatches.recover();
     return documents;

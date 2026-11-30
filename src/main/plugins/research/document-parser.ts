@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { extname, join } from 'node:path';
 import {decodeRasterDocument, imagePng, type Raster} from './research-raster';
 import { parseDocument } from 'htmlparser2';
-import {attachPaperTables} from './pdf-table-extractor';
+import {attachPaperTables, paddleTableCaptureDigest} from './pdf-table-extractor';
 import {paperTableVersion} from '../../../shared/schemas/research-paper-table';
 import {attachPaperEquations} from './pdf-equation-extractor';
 import {paperEquationVersion, latexNormalizationVersion} from '../../../shared/schemas/research-paper-equation';
@@ -73,6 +73,7 @@ type ParseResult = {
   modelManifest: string;
   runtime: Record<string, string>;
   tier: ResearchParseOptions['tier'];
+  tableCaptureDigest?: string;
   parseMode: 'ocr' | 'native-text' | 'mixed' | 'html';
   device: 'coreml' | 'cpu';
   pageCount: number;
@@ -297,7 +298,8 @@ async function parsePdf(
             imagePath: relativeImagePath,
             formula: region.formula?.formula ?? null,
             table: regionContent.table?.structure ?? null,
-            tableMatches: regionContent.table?.matched ?? null
+            tableMatches: regionContent.table?.matched ?? null,
+            tableOcr: regionContent.table?.ocr ?? null
           });
         }
         const {blocks, ...fusion} = fusePdfPage({page: pageNumber, width: pageLayout.width,
@@ -397,7 +399,8 @@ async function parseImage(
       if (publishLayoutRegion(region, inference.regions)) blocks.push(block);
       regions.push({ id: block.id, type: region.type, label: region.label, score: region.score, bbox: region.bbox,
         status: region.status, text, imagePath, formula: region.formula?.formula ?? null,
-        table: regionContent.table?.structure ?? null, tableMatches: regionContent.table?.matched ?? null });
+        table: regionContent.table?.structure ?? null, tableMatches: regionContent.table?.matched ?? null,
+        tableOcr: regionContent.table?.ocr ?? null });
     }
     pageResults.push({ page: pageNumber, text: '', regions, coordinateFrame: researchRasterCoordinateFrameSchema.parse({
       kind: 'image', page: pageNumber, unit: 'raster-pixel', coordinateOrigin: 'TOPLEFT', width, height
@@ -634,6 +637,7 @@ async function writeParseResult(job: ResearchJobPaths, input: {
       onnxruntime: researchOcrRuntime.onnxruntimeNode
     },
     tier: input.options.tier,
+    tableCaptureDigest: paddleTableCaptureDigest(input.pageResults),
     parseMode: input.parseMode,
     device: input.device,
     pageCount: input.pageCount,

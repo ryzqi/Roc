@@ -5,7 +5,7 @@ import {visualConfigSchema, visualIndexRequestSchema, visualSearchRequestSchema,
   type VisualSearchResult, type VisualModel} from '../../../shared/schemas/research-visual-retrieval';
 import type {ResearchRepository} from './repository';
 import {ScientificSearchSnapshots, type ScientificSearchPaper} from './scientific-search-snapshot';
-import type {ScientificVisualAsset} from './scientific-context-image';
+import {scientificInferenceImage, type ScientificVisualAsset} from './scientific-context-image';
 import {inspectVisualModel} from './visual-model-files';
 import {researchContentHash} from './research-files';
 import {VisualIndexRepository} from './visual-index-repository';
@@ -45,15 +45,29 @@ export class VisualIndexService {
     return config;
   }
   rebuild(input: VisualIndexRequest, external: AbortSignal = new AbortController().signal) {
-    const request = visualIndexRequestSchema.parse(input);
+    return this.index(visualIndexRequestSchema.parse(input), external, false);
+  }
+  append(input: VisualIndexRequest, signal: AbortSignal) {
+    return this.index(visualIndexRequestSchema.parse(input), signal, true);
+  }
+  private index(request: VisualIndexRequest, external: AbortSignal, append: boolean) {
     return this.work(request.projectId, external, async signal => {
       const config = this.readConfig(request.projectId);
       if (!config.enabled || !config.model) throw new Error('research_visual_disabled');
       const old = await this.storage.active(request.projectId);
-      const captured = await this.capture(request.projectId, request.assets, signal);
+      const existing = append && old?.manifest.configHash === digest(config) ? old : null;
+      const activeIds = new Set(append ? this.snapshots.catalog(request.projectId, []).map(g => g.id) : []);
+      const retained = existing?.manifest.entries.flatMap((entry, i) => activeIds.has(entry.source.generationId)
+        ? [{entry, matrix: existing.matrices[i]!}] : []) ?? [];
+      const pending = request.assets.filter(asset => !retained.some(({entry}) =>
+        entry.documentId === asset.documentId && entry.objectId === asset.objectId));
+      if (!pending.length) return {generation: existing!.generation, assets: retained.length};
+      const captured = await this.capture(request.projectId, pending, signal, append);
+      if (!captured.assets.length) throw new Error('research_visual_asset_unavailable');
       const fence = await this.fence(request.projectId, config, captured.papers, captured.assets, signal);
       const encoded = await this.adapter.encode({projectId: request.projectId, model: config.model,
-        images: captured.assets.map(a => a.asset.bytes), query: null}, signal);
+        images: append ? await Promise.all(captured.assets.map(a => scientificInferenceImage(a.asset, signal)))
+          : captured.assets.map(a => a.asset.bytes), query: null}, signal);
       const {matrices} = encoded;
       if (matrices.length !== captured.assets.length) throw new Error('research_visual_matrix_count_invalid');
       await this.snapshots.assertCurrent(request.projectId, captured.papers.map(p => p.receipt), signal);
@@ -64,9 +78,10 @@ export class VisualIndexService {
           tokens: matrix.tokens, dimensions: matrix.dimensions}};
       });
       const generation = await this.storage.publish({version: visualRetrievalVersion, projectId: request.projectId,
-        configHash: digest(config), model: config.model, createdAt: new Date().toISOString(), entries}, matrices,
+        configHash: digest(config), model: config.model, createdAt: new Date().toISOString(), entries: [...retained.map(row => row.entry), ...entries]},
+        [...retained.map(row => row.matrix), ...matrices],
       old?.generation ?? null, () => {fence(); encoded.assertCurrent();});
-      return {generation, assets: entries.length};
+      return {generation, assets: retained.length + entries.length};
     });
   }
   search(input: VisualSearchRequest, external: AbortSignal = new AbortController().signal): Promise<VisualSearchResult> {
@@ -83,12 +98,12 @@ export class VisualIndexService {
         throw new Error('research_visual_config_changed');
       }
       // Validate explicit filters even when they match no indexed asset.
-      this.snapshots.catalog(request.projectId, request.documentIds);
+      const active = new Set(this.snapshots.catalog(request.projectId, request.documentIds).map(g => g.id));
       const selected = index.manifest.entries.map((entry, i) => ({entry, matrix: index.matrices[i]!}))
-        .filter(({entry}) => entry.kind === request.intent &&
+        .filter(({entry}) => active.has(entry.source.generationId) && entry.kind === request.intent &&
           (!request.documentIds.length || request.documentIds.includes(entry.documentId)));
       if (!selected.length) return {...empty('ready'), generation: index.generation};
-      const captured = await this.capture(request.projectId, selected.map(({entry}) => entry), signal);
+      const captured = await this.capture(request.projectId, selected.map(({entry}) => entry), signal, false, 8192);
       for (const [i, {entry}] of selected.entries()) {
         const {matrix: _, ...receipt} = entry;
         if (!isDeepStrictEqual(receipt, captured.assets[i]!.receipt)) throw new Error('research_visual_source_changed');
@@ -108,7 +123,7 @@ export class VisualIndexService {
           .slice(0, request.limit)};
     });
   }
-  private async capture(projectId: string, selections: VisualIndexRequest['assets'], signal: AbortSignal) {
+  private async capture(projectId: string, selections: VisualIndexRequest['assets'], signal: AbortSignal, skipUnavailable = false, maxDimension = skipUnavailable ? 8192 : 2048) {
     const ids = [...new Set(selections.map(a => a.documentId))];
     const generations = this.snapshots.catalog(projectId, ids).filter(g => ids.includes(g.snapshot.paperIR.identity.documentId));
     const papers = await this.snapshots.capture(projectId, generations, signal), assets: CapturedAsset[] = [];
@@ -117,8 +132,11 @@ export class VisualIndexService {
       const paper = papers.find(p => p.ir.identity.documentId === selected.documentId)!;
       const object = paper.ir.figures.find(f => f.id === selected.objectId) ?? paper.ir.tables.find(t => t.id === selected.objectId);
       if (!object || !object.sourceLocator) throw new Error('research_visual_object_invalid');
-      const result = await this.snapshots.readVisualAsset(paper, selected.objectId, 2048, signal);
-      if (!result.asset) throw new Error(`research_visual_asset_unavailable:${result.reason}`);
+      const result = await this.snapshots.readVisualAsset(paper, selected.objectId, maxDimension, signal);
+      if (!result.asset) {
+        if (skipUnavailable) continue;
+        throw new Error(`research_visual_asset_unavailable:${result.reason}`);
+      }
       bytes += result.asset.bytes.length;
       if (bytes > 128 * 1024 ** 2) throw new Error('research_visual_input_budget_exceeded');
       assets.push({receipt: {documentId: selected.documentId, objectId: selected.objectId, source: paper.receipt,

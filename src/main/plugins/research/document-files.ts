@@ -3,7 +3,7 @@ import { isAbsolute, relative } from 'node:path';
 import {z} from 'zod';
 import {assertDocumentReadingLinks} from '../../../shared/schemas/research-document-reading';
 import {assertPaperStructure, paperStructureSchema} from '../../../shared/schemas/research-paper-structure';
-import {attachPaperTables} from './pdf-table-extractor';
+import {attachPaperTables, paddleTableCaptureDigest} from './pdf-table-extractor';
 import {attachPaperEquations} from './pdf-equation-extractor';
 import {attachPaperVisuals} from './pdf-caption-linker';
 import {assessPdfQuality} from './pdf-quality-assessor';
@@ -127,6 +127,9 @@ export async function collectDocumentContent(root: string, output: string, input
   }).parse(value);
   if (captured.parserFingerprint !== parsed.parserFingerprint || captured.content !== parsed.content ||
       JSON.stringify(captured.blocks) !== JSON.stringify(parsed.blocks)) throw new Error('research_document_coordinate_artifact_mismatch');
+  if (parsed.tableCaptureDigest && paddleTableCaptureDigest(captured.pages) !== parsed.tableCaptureDigest) {
+    throw new Error('research_document_table_artifact_mismatch');
+  }
   // Reconstruct current objects from the preserved recognizer output; equal copies alone are insufficient.
   if ((requiresTables || parsed.blocks.some(block => block.table)) &&
       JSON.stringify(attachPaperTables(parsed.blocks, captured.pages)) !== JSON.stringify(parsed.blocks)) {

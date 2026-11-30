@@ -1,3 +1,4 @@
+import type {ResearchParseTier} from '../../../shared/schemas/research-production';
 import {randomUUID} from 'node:crypto';
 import {rm} from 'node:fs/promises';
 import {basename, extname, relative} from 'node:path';
@@ -15,7 +16,7 @@ type QueueStage = 'queued' | 'saved' | 'waiting_parse';
 type Entry = {
   id: string; filename: string; source_path: string | null; source_stamp: string | null;
   source_hash: string | null; size: number | null; document_id: string | null; attempts: number;
-  project_id: string | null; target_library_item_id: string | null;
+  project_id: string | null; target_library_item_id: string | null; batch_id: string;
 };
 const activeStatus = {queued: 'receiving', saved: 'importing', waiting_parse: 'parsing'} as const;
 const workerLimits: Record<QueueStage, number> = {queued: 1, saved: 1, waiting_parse: 2};
@@ -32,7 +33,8 @@ export class ResearchDocumentImportBatches {
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly db: Database, private readonly repository: ResearchRepository,
-    private readonly documents: ResearchDocumentService, private readonly rootPath: string | null) {}
+    private readonly documents: ResearchDocumentService, private readonly rootPath: string | null,
+    private readonly selectedTier: () => ResearchParseTier = () => 'compact') {}
 
   async start(input: DocumentImportBatchStart): Promise<DocumentImportBatch> {
     this.controller.signal.throwIfAborted();
@@ -42,6 +44,7 @@ export class ResearchDocumentImportBatches {
     const findExisting = () => this.db.prepare('SELECT request_hash FROM research_document_import_batches WHERE id=?')
       .pluck().get(input.requestId);
     if (findExisting() === undefined) {
+      const tier = this.selectedTier();
       const entries: Array<{stamp: string | null; error: string | null}> = [];
       for (let offset = 0; offset < input.sourcePaths.length; offset += 16) {
         entries.push(...await Promise.all(input.sourcePaths.slice(offset, offset + 16).map(async path => {
@@ -55,6 +58,7 @@ export class ResearchDocumentImportBatches {
         this.repository.library.validateDestination(input.projectId);
         this.db.prepare('INSERT INTO research_document_import_batches VALUES (?,?,?,?,?)')
           .run(input.requestId, input.projectId, input.libraryItemId, requestHash, new Date().toISOString());
+        this.pinTier(input.requestId, tier);
         const insert = this.db.prepare(`INSERT INTO research_document_import_entries
           (id,batch_id,position,filename,source_path,source_stamp,status,error) VALUES (?,?,?,?,?,?,?,?)`);
         input.sourcePaths.forEach((path, index) => {
@@ -119,6 +123,15 @@ export class ResearchDocumentImportBatches {
     await this.idle();
   }
 
+  private pinTier(batchId: string, selected?: ResearchParseTier): ResearchParseTier {
+    const existing = this.db.prepare('SELECT tier FROM research_document_import_parse_settings WHERE batch_id=?')
+      .pluck().get(batchId) as ResearchParseTier | undefined;
+    if (existing) return existing;
+    const tier = selected ?? this.selectedTier();
+    this.db.prepare('INSERT INTO research_document_import_parse_settings(batch_id,tier) VALUES (?,?)').run(batchId, tier);
+    return tier;
+  }
+
   private wake(): void {
     if (this.controller.signal.aborted) return;
     if (this.timer) clearTimeout(this.timer);
@@ -163,7 +176,7 @@ export class ResearchDocumentImportBatches {
           const parsed = await this.documents.parseForBatch(document.id, signal, () => {
             signal.throwIfAborted();
             this.repository.library.validateDestination(entry.project_id);
-          });
+          }, this.pinTier(entry.batch_id));
           if (parsed.status !== 'ready') throw new Error(parsed.error ?? 'research_document_parse_failed');
         }
         signal.throwIfAborted();

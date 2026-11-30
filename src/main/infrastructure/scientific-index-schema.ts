@@ -33,6 +33,19 @@ CREATE UNIQUE INDEX research_scientific_active_scope ON research_scientific_inde
 CREATE UNIQUE INDEX research_scientific_building_scope ON research_scientific_index_generations(scope_key)
   WHERE status='building';
 CREATE INDEX research_scientific_generation_scope ON research_scientific_index_generations(project_id,document_id,created_at);
+CREATE TABLE research_paper_visual_jobs (
+  generation_id TEXT PRIMARY KEY REFERENCES research_scientific_index_generations(id) ON DELETE CASCADE,
+  tier TEXT NOT NULL CHECK(tier IN ('compact','complete')),
+  status TEXT NOT NULL CHECK(status IN ('pending','ready','failed')),
+  error TEXT
+);
+CREATE TABLE research_paper_figure_interpretations (
+  generation_id TEXT NOT NULL REFERENCES research_paper_visual_jobs(generation_id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  model_stamp TEXT NOT NULL,
+  result_json TEXT NOT NULL CHECK(json_valid(result_json)),
+  PRIMARY KEY(generation_id,object_id)
+);
 CREATE TABLE research_scientific_chunks (
   generation_id TEXT NOT NULL REFERENCES research_scientific_index_generations(id) ON DELETE CASCADE,
   id TEXT NOT NULL,

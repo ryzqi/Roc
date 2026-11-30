@@ -1,5 +1,5 @@
 import type { Database } from 'better-sqlite3';
-import {indexDocumentBlocks} from './index-files';
+import {indexDocumentBlocks, indexedPaperContent} from './index-files';
 import { z } from 'zod';
 import { researchDocumentContentSchema, researchDocumentRunSchema, researchDocumentSchema } from '../../../shared/schemas/research-documents';
 import type { ResearchRepository } from './repository';
@@ -144,7 +144,7 @@ export class ResearchDocumentRepository {
   complete(documentId: string, parseId: string, input: StoredDocumentContent, coordinateInput: ResearchDocumentCoordinateSnapshot | null,
     trace?: ResearchProcessingTrace, prepared?: PreparedKnowledgeEmbeddings, deferPaperCard = false): void {
     const data = storedDocumentContentSchema.parse(input);
-    if (data.semanticEnrichment) assertPaperSemanticEnrichment(data.semanticEnrichment, data.content.blocks, data.content.structure);
+    if (data.semanticEnrichment) assertPaperSemanticEnrichment(data.semanticEnrichment, data.content.blocks, data.content.structure, data.scholarlyEnrichment);
     if (data.scholarlyEnrichment) assertScholarlyEnrichment(data.scholarlyEnrichment, data.content.sourceHash, data.content.blocks);
     const coordinates = coordinateInput === null ? null : researchDocumentCoordinateSnapshotSchema.parse(coordinateInput);
     if (coordinates !== null) this.requireCoordinateBinding(data, coordinates);
@@ -228,7 +228,7 @@ export class ResearchDocumentRepository {
 
   buildPaperIR(documentId: string, parseId: string, data: StoredDocumentContent, snapshot?: PaperIRMetadata) {
     const document = this.get(documentId), metadata = this.research.library.get(document.libraryItemId).metadata;
-    return buildPaperIR({identity: {paperId: document.libraryItemId, documentId, parseId,
+    return buildPaperIR({includeReading: !data.paperIR || data.paperIR.readingVersion === 1, identity: {paperId: document.libraryItemId, documentId, parseId,
       knowledgeDocumentId: `document:${parseId}`, sourceHash: document.sourceHash, parserFingerprint: data.content.parserFingerprint},
       content: data.content, structure: data.semanticEnrichment?.structure,
       metadata: snapshot ?? {title: metadata.title, authors: metadata.authors, doi: metadata.doi, year: metadata.publishedYear, origin: 'library'},
@@ -343,9 +343,9 @@ export class ResearchDocumentRepository {
       parser_fingerprint: data.content.parserFingerprint});
     trace.bind({chunk_version: knowledgeChunkVersion});
     const chunks = indexDocumentBlocks(data.content.blocks, {paperId: document.libraryItemId, parseId, sourceHash: document.sourceHash}, trace,
-      data.semanticEnrichment?.structure ?? data.content.structure);
+      data.semanticEnrichment?.structure ?? data.content.structure, data.scholarlyEnrichment);
     const input = { id: `document:${parseId}`, projectId: null as string | null, sourceType: 'file' as const, sourceId: document.libraryItemId,
-      title: `${this.research.library.get(document.libraryItemId).metadata.title} — ${document.filename}`, content: data.content.content, chunks, embeddingPolicy: 'none' as const };
+      title: `${this.research.library.get(document.libraryItemId).metadata.title} — ${document.filename}`, content: indexedPaperContent(chunks), chunks, embeddingPolicy: 'none' as const };
     return {input, metadata: {paperId: document.libraryItemId, documentId: document.id, parseId, sourceHash: document.sourceHash}};
   }
 
