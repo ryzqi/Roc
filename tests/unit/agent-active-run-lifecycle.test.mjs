@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { resolve } from 'node:path';
+
+import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
+
+const { AgentActiveRunLifecycle } = await importTypeScriptModule(
+  'src/main/plugins/agent/active-run-lifecycle.ts',
+  { platform: 'node', tempDir: resolve('.runtime/tmp') }
+);
+
+function createActivity() {
+  let active = 0;
+  let releases = 0;
+  return {
+    begin() {
+      active += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        active -= 1;
+        releases += 1;
+      };
+    },
+    get active() {
+      return active;
+    },
+    get releases() {
+      return releases;
+    }
+  };
+}
+
+function activate(lifecycle, runId = 'run') {
+  const abortController = new AbortController();
+  lifecycle.activate({
+    abortController,
+    runId,
+    request: {},
+    threadId: 'thread'
+  });
+  return abortController;
+}
+
+test('shutdown aborts active runs before waiting for their pending work', async () => {
+  const activity = createActivity();
+  const lifecycle = new AgentActiveRunLifecycle(() => undefined, activity);
+  const abortController = activate(lifecycle);
+  let resolvePending;
+  const pendingRun = new Promise(resolve => {
+    resolvePending = resolve;
+  });
+  lifecycle.replacePendingInterrupts('run', [{ interruptId: 'approval' }]);
+  lifecycle.trackPendingRun('run', pendingRun);
+
+  let shutdownFinished = false;
+  const shutdown = lifecycle.shutdown().then(() => {
+    shutdownFinished = true;
+  });
+
+  assert.equal(abortController.signal.aborted, true);
+  assert.equal(abortController.signal.reason.message, 'agent_runtime_shutdown');
+  assert.equal(lifecycle.isActive('run'), false);
+  assert.equal(shutdownFinished, false);
+  assert.equal(lifecycle.readPendingInterrupts('run'), undefined);
+
+  resolvePending();
+  await shutdown;
+
+  assert.equal(shutdownFinished, true);
+  assert.equal(activity.active, 0);
+  assert.equal(activity.releases, 1);
+  assert.throws(() => activate(lifecycle, 'late-run'), /agent_runtime_shutting_down/);
+});
+
+test('shutdown cancels scheduled starts, is idempotent, and ignores later scheduling', async () => {
+  const activity = createActivity();
+  const lifecycle = new AgentActiveRunLifecycle(() => undefined, activity);
+  let invoked = false;
+
+  lifecycle.schedule(() => {
+    invoked = true;
+  });
+  const shutdown = lifecycle.shutdown();
+  assert.strictEqual(lifecycle.shutdown(), shutdown);
+  await shutdown;
+  await delay(10);
+
+  assert.equal(invoked, false);
+  assert.equal(activity.active, 0);
+  assert.equal(activity.releases, 1);
+
+  lifecycle.schedule(() => {
+    invoked = true;
+  });
+  await delay(10);
+  assert.equal(invoked, false);
+  assert.equal(activity.active, 0);
+});
+
+test('shutdown waits for rejected pending runs without rejecting its own cleanup', async () => {
+  const failures = [];
+  const lifecycle = new AgentActiveRunLifecycle((error, runId) => {
+    failures.push({ error, runId });
+  });
+  activate(lifecycle);
+  lifecycle.trackPendingRun('run', Promise.reject(new Error('pending_run_failed')));
+
+  await assert.doesNotReject(lifecycle.shutdown());
+
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].runId, 'run');
+  assert.match(failures[0].error.message, /pending_run_failed/);
+});
