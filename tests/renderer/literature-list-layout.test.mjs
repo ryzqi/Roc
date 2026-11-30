@@ -184,6 +184,24 @@ test('literature search shows one outer focus ring for mouse and keyboard focus'
   await expect(frame).toHaveCSS('outline-style','solid');
 });
 
+
+test('literature row hover uses one continuous highlight for selected and unselected papers',async()=>{
+  await page.evaluate(()=>mount(2,'paper-0'));
+  const selected=page.getByTestId('literature-row-paper-0');
+  const unselected=page.getByTestId('literature-row-paper-1');
+  for(const theme of ['light','dark']) {
+    await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);
+    await page.getByTestId('adjacent-control').hover();
+    const selectedBackground=await selected.locator('..').evaluate(element=>getComputedStyle(element).backgroundColor);
+    await selected.hover();
+    await expect(selected.locator('..')).toHaveCSS('background-color',selectedBackground);
+    await expect(selected).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await unselected.hover();
+    await expect(unselected.locator('..')).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await expect(unselected).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  }
+});
+
 test('narrow literature navigation contains its filters and leaves reader controls clickable',async()=>{
   await page.evaluate(()=>mount());
   await page.getByTestId('literature-row-paper-layout').waitFor();
