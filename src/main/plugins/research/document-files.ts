@@ -58,7 +58,7 @@ export async function collectDocumentContent(root: string, output: string, input
   }
   assertDocumentReadingLinks(parsed.blocks);
   if (parsed.structure) assertPaperStructure(parsed.structure, parsed.blocks);
-  if (parsed.assets.length > researchDocumentLimits.maxAssets || new Set(parsed.blocks.map((block) => block.id)).size !== parsed.blocks.length) {
+  if (new Set(parsed.blocks.map((block) => block.id)).size !== parsed.blocks.length) {
     throw new Error('research_document_structure_invalid');
   }
   if (parsed.content !== parsed.blocks.filter((block) => block.text.trim()).map((block) => block.text).join('\n\n')) {
