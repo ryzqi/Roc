@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { AIMessage, HumanMessage, RemoveMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
-import { Command, REMOVE_ALL_MESSAGES } from '@langchain/langgraph';
+import { Command, REMOVE_ALL_MESSAGES, isGraphInterrupt } from '@langchain/langgraph';
 import { z } from 'zod';
+import { unwrapMiddlewareError } from '../forge-guardrails/middleware/middleware-error';
 import { readDeepAgentsExecutionIdentity } from './deep-agents-execution-identity-adapter';
 import { RunUsageLedger, runInputMessageId, type RunModelConfig } from './run-usage-ledger';
 import type { RunUsageObserver } from './run-usage-observer';
@@ -95,6 +96,10 @@ export function createRunUsageMiddleware(
       try {
         result = await handler(request);
       } catch (error) {
+        if (isChildTask && isGraphInterrupt(unwrapMiddlewareError(error))) {
+          ledger.suspendChild(runId, callId);
+          throw error;
+        }
         ledger.settle(runId, callId, 0, isChildTask ? 'unknown' : 'settled', undefined, isChildTask ? {
           outcomeStatus: 'failed',
           failureCode: safeChildFailureCode(error)

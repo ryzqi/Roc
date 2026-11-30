@@ -1,25 +1,16 @@
 import {
   GENERAL_PURPOSE_SUBAGENT,
-  createDeepAgent,
-  createPatchToolCallsMiddleware,
-  createSkillsMiddleware,
-  createSubAgent,
-  type CompiledSubAgent
+  createDeepAgent
 } from 'deepagents';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { ClientTool } from '@langchain/core/tools';
 import type { SubAgent } from 'deepagents';
 import { MessagesValue, StateSchema, type BaseCheckpointSaver, type BaseStore } from '@langchain/langgraph';
-import {
-  anthropicPromptCachingMiddleware,
-  createMiddleware,
-} from 'langchain';
-import { SystemMessage } from '@langchain/core/messages';
 import { z } from 'zod';
 import { describeHarnessTools, harnessImplementationHash } from './harness-revision';
 import { dependencies } from '../../../../package.json';
 import { hashToolInput } from './tool-effect-store';
-import type { InterruptDecisionType, RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionSnapshot } from '../../../shared/types';
+import type { InterruptDecisionType, RunCapabilityManifestV1, RunExecutionSnapshot } from '../../../shared/types';
 import type { RocHookMiddlewareOptions } from '../hooks';
 import type { RescueToolCandidate } from '../forge-guardrails';
 import type { RocCompositeBackend } from './backend';
@@ -30,12 +21,11 @@ import {
 import { ensureRocHarnessProfilesRegistered } from './harness-profiles';
 import {
   type ContextCompactionWiring,
-  type DeepAgentMiddleware,
   type MiddlewareStackContext,
   resolveMiddlewareStack,
   readMiddlewareName
 } from './middleware-stack';
-import { isPlanModeModelVisibleToolName } from './model-tool-exposure';
+import { createEffectiveToolPolicy, type EffectiveToolPolicy } from './model-tool-exposure';
 import { createCapabilityFilesystemMiddleware } from './framework-capability-middleware';
 import type { AgentToolEffectStore } from './tool-effect-store';
 import type { RunUsageLedger } from './run-usage-ledger';
@@ -155,20 +145,15 @@ function compileInterruptPolicy(
 export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<typeof createDeepAgent>; revision: string } {
   ensureRocHarnessProfilesRegistered();
   const policy = compileDeepAgentBuildPolicy(input);
-  const knownToolCandidates = (): RescueToolCandidate[] => {
-    const candidates = [...input.tools.map((tool) => createRescueToolCandidate(tool)), ...DEEP_AGENT_BUILT_IN_TOOLS];
-    if (policy.mode !== 'plan') {
-      return candidates;
-    }
-    return candidates.filter((candidate) =>
-      isPlanModeModelVisibleToolName(typeof candidate === 'string' ? candidate : candidate.name)
-    );
-  };
-  const tools = policy.mode === 'plan' ? createPlanModeCustomTools(input) : input.tools;
-  const subagentSpecs = createDeepAgentSubagentSpecs(input, policy, tools);
-  const subagents = subagentSpecs.map(spec => compileRocSubagent(input, policy, spec));
-
-  const middleware = resolveMiddlewareStack(createMiddlewareStackContext(input, policy, 'main', knownToolCandidates));
+  const mainTools = createEffectiveToolPolicy(policy.capabilityManifest, 'main', policy.mode);
+  const tools = policy.mode === 'plan' ? input.tools.filter(tool =>
+    mainTools.allowedTools.has(tool.name) && !DEEP_AGENT_RESERVED_TOOL_NAMES.has(tool.name)
+  ) : input.tools;
+  const subagents = createDeepAgentSubagentSpecs(input, policy, tools);
+  const knownToolCandidates = () => [...tools.map(createRescueToolCandidate), ...DEEP_AGENT_BUILT_IN_TOOLS];
+  const middleware = resolveMiddlewareStack(
+    createMiddlewareStackContext(input, policy, mainTools, knownToolCandidates)
+  );
   const revision = input.usageLedger.freezeRevision(input.snapshot.runId, {
     schemaVersion: 1, implementation: harnessImplementationHash, adapterVersion: 1, frameworkVersions: dependencies, model: input.snapshot.model,
     manifest: input.snapshot.capabilityManifest, contextPolicyVersion: 2,
@@ -176,7 +161,7 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
     tools: describeHarnessTools(tools),
     middleware: middleware.map(readMiddlewareName),
     permissions: policy.filesystemPermissions,
-    subagents: subagentSpecs.map(spec => ({
+    subagents: subagents.map(spec => ({
       name: spec.name, description: spec.description, systemPrompt: spec.systemPrompt,
       skills: spec.skills ?? [],
       tools: (spec.tools ?? []).map(tool => typeof tool === 'string' ? tool : tool.name),
@@ -205,7 +190,7 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
 function createMiddlewareStackContext(
   input: DeepAgentBuildInput,
   policy: DeepAgentBuildPolicy,
-  executionScope: RunCapabilityExecutionScopeV1,
+  toolPolicy: EffectiveToolPolicy,
   knownToolCandidates: () => RescueToolCandidate[]
 ): MiddlewareStackContext {
   return {
@@ -214,7 +199,8 @@ function createMiddlewareStackContext(
     modelConfig: input.snapshot.modelConfig,
     usageObserver: input.usageObserver,
     contextCompaction: input.contextCompaction,
-    executionScope,
+    executionScope: toolPolicy.scope,
+    toolPolicy,
     hookMiddleware: input.hookMiddleware,
     knownToolCandidates,
     memorySources: input.memorySources,
@@ -237,174 +223,48 @@ function subagentToolCandidates(): () => RescueToolCandidate[] {
   };
 }
 
-function createPlanModeCustomTools(input: DeepAgentBuildInput): ClientTool[] {
-  return input.tools.filter((tool) => {
-    if (!isPlanModeModelVisibleToolName(tool.name)) {
-      return false;
-    }
-    return !DEEP_AGENT_RESERVED_TOOL_NAMES.has(tool.name);
-  });
-}
-
 function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAgentBuildPolicy, tools: ClientTool[]): SubAgent[] {
   const declarativeSubagents = requireDeclarativeSubagents(input.subagents);
-  const scopedTools = filterToolsForExecutionScope(tools, policy.capabilityManifest, 'subagent');
-  // 每个子代理各解一份栈实例：hook middleware 持有排队上下文等可变闭包状态，共享实例会跨子代理泄漏。
-  const resolveSubagentGuardrails = (): DeepAgentMiddleware[] => resolveMiddlewareStack(
-    createMiddlewareStackContext(input, policy, 'subagent', subagentToolCandidates())
-  );
-  const generalPurposeSubagent: SubAgent = {
-    ...GENERAL_PURPOSE_SUBAGENT,
-    // SAFETY: The filtered tools' names are constrained by the manifest's subagent scope; the dynamic runtime list cannot express deepagents' literal SubagentTools union.
-    tools: scopedTools.filter((tool) => {
-      const contract = policy.capabilityManifest.tools.find((entry) => entry.modelVisibleName === tool.name);
-      return contract !== undefined && (contract.effectClass === 'none' || contract.effectClass === 'network_read');
-    }) as unknown as SubagentTools,
-    skills: [],
-    permissions: createRocReadOnlyFilesystemPermissions(),
-    middleware: resolveSubagentGuardrails(),
-    ...(policy.interruptOn === undefined ? {} : { interruptOn: policy.interruptOn })
-  };
-  return [
-    generalPurposeSubagent,
-    ...declarativeSubagents.map((subagent) =>
-      applySubagentMiddleware(policy, subagent, scopedTools, resolveSubagentGuardrails())
-    )
+  const toolPolicy = createEffectiveToolPolicy(policy.capabilityManifest, 'subagent', policy.mode);
+  const scopedTools = tools.filter(tool => toolPolicy.allowedTools.has(tool.name));
+  const permissions = createRocReadOnlyFilesystemPermissions();
+  const generalPurposeTools = scopedTools.filter(tool => {
+    const contract = toolPolicy.contracts.get(tool.name);
+    return contract?.effectClass === 'none' || contract?.effectClass === 'network_read';
+  });
+  const specs = [
+    { ...GENERAL_PURPOSE_SUBAGENT, tools: generalPurposeTools as unknown as SubagentTools, skills: [] },
+    ...declarativeSubagents
   ];
+  return specs.map(spec => {
+    const scopedSpecTools = spec.tools === undefined ? scopedTools
+      : spec.tools.filter(tool => toolPolicy.allowedTools.has(typeof tool === 'string' ? tool : tool.name));
+    // Each child gets its own stateful guardrails. Deep Agents installs skills,
+    // tool-call repair and provider caching around the declared Roc policy.
+    const guardrails = resolveMiddlewareStack(createMiddlewareStackContext(input, policy, toolPolicy, subagentToolCandidates()));
+    return {
+      ...spec,
+      mode: 'isolated',
+      // The manifest constrains these runtime names, which aren't a literal tool tuple.
+      tools: scopedSpecTools as unknown as SubagentTools,
+      permissions,
+      ...(policy.interruptOn === undefined ? {} : { interruptOn: policy.interruptOn }),
+      middleware: [
+        ...(spec.middleware ?? []),
+        createCapabilityFilesystemMiddleware(input.backend, permissions, policy.capabilityManifest, 'subagent'),
+        ...guardrails
+      ]
+    };
+  });
 }
 
 function requireDeclarativeSubagents(subagents: RuntimeSubagent[]): SubAgent[] {
-  const declarativeSubagents: SubAgent[] = [];
-  for (const subagent of subagents) {
+  return subagents.map(subagent => {
     if (!isSubAgentSpec(subagent)) {
       throw new Error(`agent_subagent_safety_contract_unsupported:${subagent.name}`);
     }
-    declarativeSubagents.push(subagent);
-  }
-  return declarativeSubagents;
-}
-
-function compileRocSubagent(input: DeepAgentBuildInput, policy: DeepAgentBuildPolicy, spec: SubAgent): CompiledSubAgent {
-  const tools = spec.tools === undefined ? [] : spec.tools;
-  const model = spec.model === undefined ? input.model : spec.model;
-  const middleware = [
-    createCapabilityFilesystemMiddleware(input.backend,
-      spec.permissions === undefined ? policy.filesystemPermissions : spec.permissions, policy.capabilityManifest, 'subagent'),
-    createPatchToolCallsMiddleware(),
-    ...(spec.skills === undefined || spec.skills.length === 0
-      ? []
-      : [createSkillsMiddleware({ backend: input.backend, sources: [...spec.skills] })]),
-    ...(spec.middleware === undefined ? [] : spec.middleware),
-    ...createRocSubagentCacheMiddleware(model)
-  ];
-  const runnable = createSubAgent({
-    ...spec,
-    model,
-    tools,
-    middleware
+    return subagent;
   });
-  return {
-    name: spec.name,
-    description: spec.description,
-    runnable
-  };
-}
-
-function createRocSubagentCacheMiddleware(model: NonNullable<SubAgent['model']>) {
-  if (!isAnthropicModel(model)) {
-    return [];
-  }
-  return [
-    anthropicPromptCachingMiddleware({ unsupportedModelBehavior: 'ignore', minMessagesToCache: 1 }),
-    createRocCacheBreakpointMiddleware()
-  ];
-}
-
-function createRocCacheBreakpointMiddleware() {
-  return createMiddleware({
-    name: 'RocCacheBreakpointMiddleware',
-    wrapModelCall: (request, handler) => {
-      if (!isAnthropicModel(request.model)) {
-        return handler(request);
-      }
-      const content = request.systemMessage.content;
-      const blocks = typeof content === 'string'
-        ? [{ type: 'text' as const, text: content }]
-        : Array.isArray(content)
-          ? [...content]
-          : [];
-      if (blocks.length === 0) {
-        return handler(request);
-      }
-      blocks[blocks.length - 1] = {
-        ...blocks[blocks.length - 1],
-        cache_control: { type: 'ephemeral' }
-      };
-      return handler({
-        ...request,
-        systemMessage: new SystemMessage({ content: blocks })
-      });
-    }
-  });
-}
-
-function isAnthropicModel(model: unknown): boolean {
-  if (typeof model === 'string') {
-    if (model.includes(':')) {
-      return model.split(':')[0] === 'anthropic';
-    }
-    return model.startsWith('claude');
-  }
-  if (!isRecord(model)) {
-    return false;
-  }
-  const getName = model.getName;
-  if (typeof getName !== 'function') {
-    return false;
-  }
-  const modelName = getName.call(model);
-  if (modelName === 'ConfigurableModel') {
-    const defaultConfig = model._defaultConfig;
-    if (!isRecord(defaultConfig)) {
-      return false;
-    }
-    return defaultConfig.modelProvider === 'anthropic';
-  }
-  return modelName === 'ChatAnthropic';
-}
-
-/** 声明式子代理自带的 middleware 排在 Roc guardrail 栈之前：它先声明，Roc 的安全契约后追加。 */
-function applySubagentMiddleware(
-  policy: DeepAgentBuildPolicy,
-  subagent: SubAgent,
-  defaultTools: ClientTool[],
-  guardrails: readonly DeepAgentMiddleware[]
-): SubAgent {
-  const declared = subagent.middleware === undefined ? [] : [...subagent.middleware];
-  const tools = subagent.tools === undefined
-    ? defaultTools
-    : filterToolsForExecutionScope(subagent.tools, policy.capabilityManifest, 'subagent');
-  return {
-    ...subagent,
-    // SAFETY: `tools` is either a declared subagent list or the main list filtered by the subagent manifest scope; deepagents' literal SubagentTools union cannot represent this runtime selection.
-    tools: tools as unknown as SubagentTools,
-    permissions: createRocReadOnlyFilesystemPermissions(),
-    ...(policy.interruptOn === undefined ? {} : { interruptOn: policy.interruptOn }),
-    middleware: [...declared, ...guardrails]
-  };
-}
-
-function filterToolsForExecutionScope<T extends { name: string }>(
-  tools: readonly T[],
-  manifest: RunCapabilityManifestV1,
-  executionScope: RunCapabilityExecutionScopeV1
-): T[] {
-  const allowedToolNames = new Set(
-    manifest.tools
-      .filter((tool) => tool.executionScopes.includes(executionScope))
-      .map((tool) => tool.modelVisibleName)
-  );
-  return tools.filter((tool) => allowedToolNames.has(tool.name));
 }
 
 function isSubAgentSpec(subagent: RuntimeSubagent): subagent is SubAgent {

@@ -8,6 +8,7 @@ import { createDeepAgent } from 'deepagents';
 import { createMiddleware } from 'langchain';
 import { z } from 'zod';
 import type { RunCapabilityManifestV1 } from '../../../src/shared/types';
+import { createEffectiveToolPolicy } from '../../../src/main/services/deep-agent/model-tool-exposure';
 import { createPreparedToolEffectMiddleware, createFinalToolGuardMiddleware, createToolAdmissionMiddleware } from '../../../src/main/services/deep-agent/prepared-tool-effect';
 
 export async function runExecutionScenario(name: string, directory: string, endpoint: string): Promise<unknown> {
@@ -44,7 +45,7 @@ export async function runExecutionScenario(name: string, directory: string, endp
       workspaceIdentity: null,
       researchProjectId: null
     }),
-    createFinalToolGuardMiddleware({ manifest, scope, boundToolNames: ['pilot_action', 'task'] })
+    createFinalToolGuardMiddleware(createEffectiveToolPolicy(manifest, scope, 'run'))
   ];
   const createAgent = (runId: string) => createDeepAgent({ model: new ChatOpenAI({ model: 'roc-pilot', apiKey: 'synthetic', maxRetries: 0,
     configuration: { baseURL: endpoint }, timeout: 10000 }), tools: [action], middleware: stack(runId, 'main'),

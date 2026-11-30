@@ -14,6 +14,7 @@ import {
   createRescueParsingMiddleware,
   createToolResolutionMiddleware,
   createToolRuntimeErrorMiddleware,
+  NETWORK_RETRY_TOOL_NAMES,
   handleNetworkToolRetryFailure,
   shouldRetryNetworkToolError
 } from '../forge-guardrails';
@@ -28,9 +29,9 @@ import {
 } from './context/context-compaction-pipeline';
 import { createRocFilesystemPathPolicyMiddleware } from './filesystem-path-policy';
 import {
-  createRocCapabilityToolExposureMiddleware,
   createRocPlanRuntimeToolGuardMiddleware,
-  createRocPlanToolExposureMiddleware
+  createRocToolExposureMiddleware,
+  type EffectiveToolPolicy
 } from './model-tool-exposure';
 import { createRocPlanFilesystemDefaultPathMiddleware } from './plan-filesystem-defaults';
 import { createRocPlanReadOnlyMemoryMiddleware } from './plan-readonly-tools';
@@ -49,10 +50,7 @@ import { createToolProtocolMiddleware } from './tool-protocol';
 import { createPreparedToolEffectMiddleware, createFinalToolGuardMiddleware, createToolAdmissionMiddleware } from './prepared-tool-effect';
 import type { ToolAdmissionObserver } from './tool-resource-coordinator';
 import {createResearchTaskContextMiddleware} from './research-task-context-middleware';
-import {createResearchToolRouter} from './research-tool-routing';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
-
-const NETWORK_SENSITIVE_TOOLS = ['web_read', 'web_search'] as const;
 
 export type DeepAgentMiddleware = NonNullable<NonNullable<Parameters<typeof createDeepAgent>[0]>['middleware']>[number];
 
@@ -88,6 +86,7 @@ export type MiddlewareStackContext = {
   backend: RocCompositeBackend;
   contextCompaction: ContextCompactionWiring;
   executionScope: RunCapabilityExecutionScopeV1;
+  toolPolicy: EffectiveToolPolicy;
   hookMiddleware: RocHookMiddlewareOptions | undefined;
   /**
    * 供 rescue 解析用的工具候选集。惰性求值：只有 main scope 真的装 rescue 时才会调用，
@@ -181,12 +180,6 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     })
   },
   {
-    name: 'RocPlanToolExposureMiddleware',
-    scopes: ALL_SCOPES,
-    modes: ['plan'],
-    create: () => createRocPlanToolExposureMiddleware()
-  },
-  {
     name: 'RocPlanRuntimeToolGuardMiddleware',
     scopes: ALL_SCOPES,
     modes: ['plan'],
@@ -216,8 +209,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     scopes: ALL_SCOPES,
     modes: ALL_MODES,
     create: (context) => createToolProtocolMiddleware({
-      capabilityManifest: context.policy.capabilityManifest,
-      executionScope: context.executionScope,
+      policy: context.toolPolicy,
       boundToolNames: context.policy.boundToolNames
     })
   },
@@ -242,10 +234,8 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
   },
   {
     // Intersect framework-added tools before context sizing and usage accounting.
-    name: 'RocCapabilityToolExposureMiddleware', scopes: ALL_SCOPES, modes: ALL_MODES,
-    create: context => createRocCapabilityToolExposureMiddleware(
-      context.policy.capabilityManifest, context.executionScope, context.policy.mode === 'run'
-    )
+    name: 'RocToolExposureMiddleware', scopes: ALL_SCOPES, modes: ALL_MODES,
+    create: context => createRocToolExposureMiddleware(context.toolPolicy)
   },
   {
     // Roc's compaction pipeline is the only middleware entry for context compaction.
@@ -284,8 +274,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     modes: ALL_MODES,
     create: (context) => createRescueParsingMiddleware({
       availableTools: context.knownToolCandidates,
-      selectToolNames: context.policy.mode === 'run'
-        ? createResearchToolRouter(context.policy.capabilityManifest) : undefined
+      selectToolNames: context.toolPolicy.selectModelTools
     })
   },
   {
@@ -294,7 +283,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     modes: ALL_MODES,
     create: () => toolRetryMiddleware({
       maxRetries: 2,
-      tools: [...NETWORK_SENSITIVE_TOOLS],
+      tools: [...NETWORK_RETRY_TOOL_NAMES],
       onFailure: handleNetworkToolRetryFailure,
       retryOn: shouldRetryNetworkToolError,
       backoffFactor: 1.5
@@ -328,7 +317,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     )
   },
   {
-    name: 'RocToolRuntimeErrorMiddleware',
+    name: 'toolErrorMiddleware',
     scopes: ALL_SCOPES,
     modes: ALL_MODES,
     create: () => createToolRuntimeErrorMiddleware()
@@ -355,7 +344,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
   },
   {
     name: 'RocFinalToolGuardMiddleware', scopes: ALL_SCOPES, modes: ALL_MODES,
-    create: context => createFinalToolGuardMiddleware({ manifest: context.policy.capabilityManifest, scope: context.executionScope, boundToolNames: context.policy.boundToolNames })
+    create: context => createFinalToolGuardMiddleware(context.toolPolicy)
   },
   {
     name: 'ForgeCleanupMiddleware',

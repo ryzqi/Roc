@@ -1,6 +1,6 @@
 import { ToolMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
-import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
+import type { EffectiveToolPolicy } from './model-tool-exposure';
 
 const JSON_HANDOFF_FIELDS_BY_TOOL = {
   propose_background_task: new Set(['trigger']),
@@ -8,21 +8,20 @@ const JSON_HANDOFF_FIELDS_BY_TOOL = {
 } as const;
 
 export type ToolProtocolOptions = {
-  capabilityManifest: RunCapabilityManifestV1;
-  executionScope: RunCapabilityExecutionScopeV1;
+  policy: EffectiveToolPolicy;
   /** 运行时实际绑定给 ToolNode 的工具名。用于把模型幻觉的名字与真实授权泄漏区分开。 */
   boundToolNames: readonly string[];
 };
 
-export function createToolProtocolMiddleware(_options: ToolProtocolOptions) {
+export function createToolProtocolMiddleware(options: ToolProtocolOptions) {
   return createMiddleware({
     name: 'RocToolProtocolMiddleware',
     wrapToolCall: async (request, handler) => {
-      const unboundToolCall = detectUnboundToolCall(_options, request);
+      const unboundToolCall = detectUnboundToolCall(options, request);
       if (unboundToolCall !== null) {
         return unboundToolCall;
       }
-      assertCapabilityManifestToolContract(_options, request);
+      assertCapabilityManifestToolContract(options.policy, request);
       const normalizedArgs = normalizeToolCallArgs(request.toolCall.name, request.toolCall.args);
       if (normalizedArgs === request.toolCall.args) {
         return await handler(request);
@@ -62,23 +61,20 @@ function detectUnboundToolCall(
   if (options.boundToolNames.includes(request.toolCall.name)) {
     return null;
   }
-  const authorizedToolNames = options.capabilityManifest.tools
-    .filter((tool) => tool.executionScopes.includes(options.executionScope))
-    .map((tool) => tool.modelVisibleName);
   return new ToolMessage({
     tool_call_id: request.toolCall.id === undefined || request.toolCall.id.length === 0
       ? `unknown_${request.toolCall.name}`
       : request.toolCall.id,
     name: request.toolCall.name,
-    content: `${request.toolCall.name} is not an available tool. Available tools: ${authorizedToolNames.join(', ')}.`,
+    content: `${request.toolCall.name} is not an available tool. Available tools: ${[...options.policy.allowedTools].join(', ')}.`,
     status: 'error'
   });
 }
 
 export function assertCapabilityManifestToolContract(
-  options: ToolProtocolOptions,
+  policy: EffectiveToolPolicy,
   request: { tool?: unknown; toolCall: { name: string } }
-): void {
+) {
   let runtimeToolName: unknown;
   if (request.tool !== null && typeof request.tool === 'object') {
     runtimeToolName = Reflect.get(request.tool, 'name');
@@ -86,13 +82,14 @@ export function assertCapabilityManifestToolContract(
   if (typeof runtimeToolName === 'string' && runtimeToolName !== request.toolCall.name) {
     throw new Error(`agent_capability_manifest_tool_identity_mismatch:${request.toolCall.name}`);
   }
-  const manifestTool = options.capabilityManifest.tools.find((tool) => tool.modelVisibleName === request.toolCall.name);
+  const manifestTool = policy.contracts.get(request.toolCall.name);
   if (manifestTool === undefined) {
     throw new Error(`agent_capability_manifest_tool_not_authorized:${request.toolCall.name}`);
   }
-  if (!manifestTool.executionScopes.includes(options.executionScope)) {
-    throw new Error(`agent_capability_manifest_scope_denied:${request.toolCall.name}:${options.executionScope}`);
+  if (!policy.authorizedTools.has(request.toolCall.name)) {
+    throw new Error(`agent_capability_manifest_scope_denied:${request.toolCall.name}:${policy.scope}`);
   }
+  return manifestTool;
 }
 
 export function normalizeToolCallArgs(toolName: string, args: unknown): unknown {

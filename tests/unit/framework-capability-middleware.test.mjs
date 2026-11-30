@@ -14,7 +14,7 @@ const options = { platform: 'node', tempDir: root,
   external: [...Object.keys(packages.dependencies), ...Object.keys(packages.devDependencies)] };
 const { createCapabilityFilesystemMiddleware, createCapabilityMemoryMiddleware, createCapabilityTodoMiddleware } = await importTypeScriptModule(
   'src/main/services/deep-agent/framework-capability-middleware.ts', options);
-const { createRocCapabilityToolExposureMiddleware } = await importTypeScriptModule(
+const { createEffectiveToolPolicy, createRocToolExposureMiddleware } = await importTypeScriptModule(
   'src/main/services/deep-agent/model-tool-exposure.ts', options);
 const { resolveMiddlewareStack, readMiddlewareName } = await importTypeScriptModule(
   'src/main/services/deep-agent/middleware-stack.ts', options);
@@ -145,7 +145,8 @@ test('production middleware stack installs todo guidance only in its authorized 
     for (const scopes of [[], ['main'], ['subagent'], ['main', 'subagent']]) {
       for (const executionScope of ['main', 'subagent']) {
         const capabilityManifest = manifest([['read_file', ['main', 'subagent']], ['write_todos', scopes]]);
-        const stack = resolveMiddlewareStack({ ...base, executionScope, policy: { ...base.policy, mode, capabilityManifest } });
+        const stack = resolveMiddlewareStack({ ...base, executionScope,
+          toolPolicy: createEffectiveToolPolicy(capabilityManifest, executionScope, mode), policy: { ...base.policy, mode, capabilityManifest } });
         const names = stack.map(readMiddlewareName);
         const todo = stack.find(middleware => readMiddlewareName(middleware) === 'todoListMiddleware');
         assert.ok(todo, 'same-name entry must suppress framework profile additions even when disabled');
@@ -182,7 +183,7 @@ test('disabled todo overrides model-profile additions in the real graph with a f
       middleware: [
         createCapabilityFilesystemMiddleware(backend, [], readonly, 'main'),
         ...(override ? [createCapabilityTodoMiddleware(readonly, 'main')] : []),
-        createRocCapabilityToolExposureMiddleware(readonly, 'main')
+        createRocToolExposureMiddleware(createEffectiveToolPolicy(readonly, 'main', 'run'))
       ]
     });
     await agent.invoke({ messages: [new HumanMessage('Return done.')] });

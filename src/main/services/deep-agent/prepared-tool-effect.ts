@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createMiddleware } from 'langchain';
-import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionSnapshot } from '../../../shared/types';
+import type { RunCapabilityManifestV1, RunExecutionSnapshot } from '../../../shared/types';
 import { assertCapabilityManifestToolContract, normalizeToolCallArgs } from './tool-protocol';
+import type { EffectiveToolPolicy } from './model-tool-exposure';
 import { normalizeFilesystemToolCall } from './filesystem-path-policy';
 import { hashToolInput } from './tool-effect-store';
 import { ToolExecutionGate } from './tool-execution-gate';
@@ -34,14 +35,13 @@ export function createPreparedToolEffectMiddleware() {
   } });
 }
 
-export function createFinalToolGuardMiddleware(options: { manifest: RunCapabilityManifestV1; scope: RunCapabilityExecutionScopeV1; boundToolNames: readonly string[] }) {
+export function createFinalToolGuardMiddleware(toolPolicy: EffectiveToolPolicy) {
   return createMiddleware({ name: 'RocFinalToolGuardMiddleware', wrapToolCall: async (request, handler) => {
     const effect = prepared.getStore();
     if (effect === undefined) throw new Error('prepared_tool_effect_missing');
     effect.signal?.throwIfAborted();
     if (request.runtime.signal !== effect.signal || request.tool !== effect.tool || request.toolCall.id !== effect.id || request.toolCall.name !== effect.name) throw new Error('prepared_tool_effect_identity_changed');
-    assertCapabilityManifestToolContract({ capabilityManifest: options.manifest, executionScope: options.scope, boundToolNames: options.boundToolNames }, request);
-    const policy = options.manifest.tools.find(tool => tool.modelVisibleName === effect.name)!;
+    const policy = assertCapabilityManifestToolContract(toolPolicy, request);
     if (policy.effectClass !== 'none' && policy.effectClass !== 'network_read' && hashToolInput(request.toolCall.args) !== effect.inputHash) throw new Error('prepared_tool_effect_input_changed');
     const path = normalizeFilesystemToolCall(request);
     if (!path.ok) throw new Error(path.error);
