@@ -138,12 +138,13 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
       if (this.sessions.get(runId) !== session) throw new Error('mcp_session_released');
       return tools;
     } catch (error) {
-      if (this.sessions.get(runId) === session) this.sessions.delete(runId);
       try {
         await this.closeSessionClients(session);
       } catch (cleanupError) {
+        if (session.releasePromise === null && this.sessions.get(runId) === session) this.sessions.delete(runId);
         throw new AggregateError([error, cleanupError], 'mcp_load_cleanup_failed');
       }
+      if (session.releasePromise === null && this.sessions.get(runId) === session) this.sessions.delete(runId);
       throw error;
     }
   }
@@ -171,13 +172,14 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
 
   private releaseSession(runId: string, session: ClientSession): Promise<void> {
     if (session.releasePromise !== null) return session.releasePromise;
-    if (this.sessions.get(runId) === session) this.sessions.delete(runId);
     session.releasePromise = Promise.resolve().then(async () => {
       session.controller.abort(new Error('mcp_session_released'));
-      // A connecting client is not in session.clients yet. Wait for initialization to
-      // observe cancellation and close its transport before considering release complete.
+      // Keep the session registered until this promise settles so adapter.close() can
+      // join an explicit release that was already in progress.
       if (session.loading !== null) await Promise.allSettled([session.loading]);
       await this.closeSessionClients(session);
+    }).finally(() => {
+      if (this.sessions.get(runId) === session) this.sessions.delete(runId);
     });
     return session.releasePromise;
   }

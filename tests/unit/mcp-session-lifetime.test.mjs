@@ -136,3 +136,29 @@ test('adapter close is terminal and waits for in-flight MCP initialization to st
   }
 });
 
+test('adapter close joins a release that was already in progress', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-release-close-race-'));
+  const receiptPath = join(dir, 'receipts.jsonl');
+  const adapter = createMcpClientAdapter();
+  let pid;
+  try {
+    const loading = adapter.loadTools('release-close-race', [fixtureServer(receiptPath, 1_500)], new AbortController().signal);
+    const initializing = await waitForReceiptEvent(receiptPath, 'initialize');
+    pid = initializing.pid;
+
+    const releasing = adapter.release('release-close-race');
+    const closing = adapter.close();
+    await closing;
+    await releasing;
+    await assert.rejects(loading, /mcp_initialization_aborted|mcp_session_released/);
+    await waitForProcessExit(pid);
+  } finally {
+    await adapter.close().catch(() => undefined);
+    if (pid !== undefined) {
+      try { process.kill(pid, 'SIGTERM'); } catch {}
+      await waitForProcessExit(pid).catch(() => undefined);
+    }
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
