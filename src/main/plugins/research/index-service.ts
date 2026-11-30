@@ -483,7 +483,7 @@ export class ResearchIndexService {
   private async publishArtifact(storage: string, sourceHash: string,
     input: z.infer<typeof researchParsedDocumentSchema>, workPath: string, signal: AbortSignal): Promise<{ parseArtifactId: string; artifactPath: string; parserFingerprint: string }> {
     this.requireActive(signal);
-    const parsed = researchParsedDocumentSchema.parse(input);
+    const parsed = input;
     if (parsed.sourceHash !== sourceHash) throw new Error('research_index_source_changed');
     const encoded = JSON.stringify(parsed);
     // The same source/model can produce different content. Bind the actual result and capture too.
