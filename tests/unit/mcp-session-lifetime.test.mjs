@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -8,6 +8,53 @@ import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 const {createMcpClientAdapter} = await importTypeScriptModule('src/main/plugins/mcp/mcp-client-adapter.ts', {
   platform: 'node', external: ['@langchain/*', '@modelcontextprotocol/*', 'zod'], tempDir: resolve('.runtime/tmp')
 });
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function waitForReceiptEvent(path, event) {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) {
+      const content = readFileSync(path, 'utf8').trim();
+      if (content) {
+        const record = content.split('\n').map(JSON.parse).find(item => item.event === event);
+        if (record) return record;
+      }
+    }
+    await delay(10);
+  }
+  throw new Error(`mcp_fixture_event_timeout:${event}`);
+}
+
+async function waitForProcessExit(pid) {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error?.code === 'ESRCH') return;
+      throw error;
+    }
+    await delay(10);
+  }
+  throw new Error(`mcp_fixture_process_still_alive:${pid}`);
+}
+
+function fixtureServer(receiptPath, initializeDelayMs = 0) {
+  return {
+    id: 'receipt',
+    name: 'Local fixture',
+    enabled: true,
+    transport: 'stdio',
+    preset: false,
+    riskLevel: 'medium',
+    command: `"${process.execPath}" "${resolve('tests/fixtures/mcp/receipt-server.mjs')}" "${receiptPath}" "${initializeDelayMs}"`,
+    allowedTools: ['query'],
+    status: 'ready',
+    tools: 1
+  };
+}
+
 
 test('connected MCP tools outlive initialization timeout but still obey run cancellation', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-lifetime-'));
@@ -36,3 +83,82 @@ test('connected MCP tools outlive initialization timeout but still obey run canc
     rmSync(dir, {recursive: true, force: true});
   }
 });
+
+test('release aborts and drains an MCP connection that has not registered its client yet', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-release-race-'));
+  const receiptPath = join(dir, 'receipts.jsonl');
+  const adapter = createMcpClientAdapter();
+  let pid;
+  try {
+    const loading = adapter.loadTools('release-race', [fixtureServer(receiptPath, 1_500)], new AbortController().signal);
+    const initializing = await waitForReceiptEvent(receiptPath, 'initialize');
+    pid = initializing.pid;
+
+    await adapter.release('release-race');
+    await assert.rejects(loading, /mcp_initialization_aborted|mcp_session_released/);
+    await waitForProcessExit(pid);
+  } finally {
+    await adapter.close().catch(() => undefined);
+    if (pid !== undefined) {
+      try { process.kill(pid, 'SIGTERM'); } catch {}
+      await waitForProcessExit(pid).catch(() => undefined);
+    }
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('adapter close is terminal and waits for in-flight MCP initialization to stop', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-close-race-'));
+  const receiptPath = join(dir, 'receipts.jsonl');
+  const adapter = createMcpClientAdapter();
+  let pid;
+  try {
+    const loading = adapter.loadTools('close-race', [fixtureServer(receiptPath, 1_500)], new AbortController().signal);
+    const initializing = await waitForReceiptEvent(receiptPath, 'initialize');
+    pid = initializing.pid;
+
+    const closing = adapter.close();
+    await closing;
+    await assert.rejects(loading, /mcp_initialization_aborted|mcp_session_released/);
+    await waitForProcessExit(pid);
+    await assert.rejects(
+      adapter.loadTools('after-close', [], new AbortController().signal),
+      /mcp_adapter_closed/
+    );
+    assert.equal(adapter.close(), closing, 'concurrent close callers share the same shutdown promise');
+  } finally {
+    await adapter.close().catch(() => undefined);
+    if (pid !== undefined) {
+      try { process.kill(pid, 'SIGTERM'); } catch {}
+      await waitForProcessExit(pid).catch(() => undefined);
+    }
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('adapter close joins a release that was already in progress', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-release-close-race-'));
+  const receiptPath = join(dir, 'receipts.jsonl');
+  const adapter = createMcpClientAdapter();
+  let pid;
+  try {
+    const loading = adapter.loadTools('release-close-race', [fixtureServer(receiptPath, 1_500)], new AbortController().signal);
+    const initializing = await waitForReceiptEvent(receiptPath, 'initialize');
+    pid = initializing.pid;
+
+    const releasing = adapter.release('release-close-race');
+    const closing = adapter.close();
+    await closing;
+    await releasing;
+    await assert.rejects(loading, /mcp_initialization_aborted|mcp_session_released/);
+    await waitForProcessExit(pid);
+  } finally {
+    await adapter.close().catch(() => undefined);
+    if (pid !== undefined) {
+      try { process.kill(pid, 'SIGTERM'); } catch {}
+      await waitForProcessExit(pid).catch(() => undefined);
+    }
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+

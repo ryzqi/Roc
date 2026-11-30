@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const receiptsPath = process.argv[2];
+const initializeDelayMs = Math.max(0, Number(process.argv[3] ?? 0));
 const send = (id, result) => process.stdout.write(`${JSON.stringify({jsonrpc: '2.0', id, result})}\n`);
 const record = value => appendFileSync(receiptsPath, `${JSON.stringify(value)}\n`);
 record({event: 'started', pid: process.pid});
@@ -10,8 +11,11 @@ createInterface({input: process.stdin}).on('line', line => {
   const request = JSON.parse(line);
   if (request.id === undefined) return;
   if (request.method === 'initialize') {
-    send(request.id, {protocolVersion: '2025-06-18', capabilities: {tools: {}},
-      serverInfo: {name: 'roc-local-receipt-fixture', version: '1'}});
+    record({event: 'initialize', pid: process.pid});
+    const result = {protocolVersion: '2025-06-18', capabilities: {tools: {}},
+      serverInfo: {name: 'roc-local-receipt-fixture', version: '1'}};
+    if (initializeDelayMs > 0) setTimeout(() => send(request.id, result), initializeDelayMs);
+    else send(request.id, result);
   } else if (request.method === 'tools/list') {
     send(request.id, {tools: ['write', 'query'].map(name => ({
       name, description: `Local ${name} receipt fixture`,

@@ -36,6 +36,9 @@ jobs:
       - name: Test Agent runtime event queue and shutdown lifecycle
         run: node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs
 
+      - name: Test MCP client session lifecycle
+        run: node --test tests/unit/mcp-session-lifetime.test.mjs
+
       - name: Test shared research document parse waiters
         run: node --test --test-name-pattern="batch waiter|cancelling a batch waiter" tests/unit/research-document-import-batch.test.mjs
 
