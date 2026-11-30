@@ -1,4 +1,5 @@
 import { isRetryableProviderHttpStatus } from '../provider-request-retry';
+import { isRecord } from '../../../shared/records';
 import type { RunFailure } from './types';
 import { toRunFailure } from './error-mapping';
 
@@ -156,15 +157,10 @@ export function classifyFailure(error: unknown): StructuredFailure {
 }
 
 function isRunFailure(value: unknown): value is RunFailure {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const record = value as { code: unknown; message: unknown; retryable: unknown };
-  return (
-    typeof record.code === 'string' &&
-    typeof record.message === 'string' &&
-    typeof record.retryable === 'boolean'
-  );
+  return isRecord(value) &&
+    typeof value.code === 'string' &&
+    typeof value.message === 'string' &&
+    typeof value.retryable === 'boolean';
 }
 
 function extractHttpStatus(message: string): number | null {
