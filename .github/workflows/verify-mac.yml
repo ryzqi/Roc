@@ -39,8 +39,8 @@ jobs:
       - name: Audit renderer design and motion contracts
         run: pnpm audit:design && pnpm audit:motion
 
-      - name: Build renderer before browser regressions
-        run: pnpm build
+      - name: Build renderer bundles before browser regressions
+        run: pnpm exec electron-vite build && pnpm check:renderer-chunks
 
       - name: Test renderer and design-audit regressions
         run: pnpm test:renderer && node --test tests/unit/ui-design-audit.test.mjs
