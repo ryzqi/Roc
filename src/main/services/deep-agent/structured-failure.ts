@@ -1,4 +1,4 @@
-import { isRetryableProviderHttpStatus } from '../provider-request-retry';
+import { isRetryableProviderHttpStatus, readHttpStatusFromMessage } from '../provider-request-retry';
 import { isRecord } from '../../../shared/records';
 import type { RunFailure } from './types';
 import { toRunFailure } from './error-mapping';
@@ -33,7 +33,7 @@ export function classifyFailure(error: unknown): StructuredFailure {
 
   // Provider HTTP 错误
   if (baseFailure.code === 'provider_http_error') {
-    const status = extractHttpStatus(baseFailure.message);
+    const status = readHttpStatusFromMessage(baseFailure.message);
     const retryable = status !== null && isRetryableProviderHttpStatus(status);
     const condition = status === 429 ? 'http_429' : status === 408 ? 'http_408' : status === 425 ? 'http_425' : 'http_5xx';
     return {
@@ -163,7 +163,3 @@ function isRunFailure(value: unknown): value is RunFailure {
     typeof value.retryable === 'boolean';
 }
 
-function extractHttpStatus(message: string): number | null {
-  const match = /\bHTTP\s+(\d{3})\b/u.exec(message);
-  return match ? Number(match[1]) : null;
-}
