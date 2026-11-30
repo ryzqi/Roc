@@ -20,6 +20,7 @@ export type PaperIRBuildInput = {
   structure?: PaperStructure;
   metadata?: PaperIRMetadata;
   scholarlyEnrichment?: ScholarlyEnrichment;
+  includeReading?: boolean;
 };
 export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
   const {content} = input, raw = content.blocks, byBlock = new Map(raw.map(b => [b.id, b]));
@@ -52,11 +53,13 @@ export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
   const ir: PaperIRV2 = {schemaVersion: 2, version: paperIrV2Version, identity,
     metadata: input.metadata ?? {title: null, authors: [], doi: null, year: null, origin: 'unknown'},
     structure,
+    ...(input.includeReading === false ? {} : {readingVersion: 1 as const}),
     sections: structure.sections.map(s => ({...sourced('section', s.blockId, s.id, {start: s.start, end: s.end}),
       originalId: s.id, parentId: s.parentId === null ? null : objectId('section', s.parentId),
       title: s.title, category: s.category, level: s.level})),
     blocks: raw.map(b => ({...sourced('block', b.id), originalId: b.id, kind: b.kind,
-      text: b.text, label: b.label ?? b.kind, sectionIds: annotations.get(b.id)!.sectionIds.map(id => objectId('section', id)),
+      text: b.text, label: b.label ?? b.kind,
+      ...(input.includeReading !== false && b.reading ? {reading: b.reading} : {}), sectionIds: annotations.get(b.id)!.sectionIds.map(id => objectId('section', id)),
       semantic: annotations.get(b.id)!.semantic})),
     tables: raw.flatMap(b => b.table ? [{...sourced('table', b.id), data: b.table,
       cells: b.table.rows.flatMap(r => r.cells.map(c => {
@@ -95,6 +98,30 @@ export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
     addRelation('contains', objectId('block', obj.blockId), obj.id, obj.sourceLocator);
     const section = annotations.get(obj.blockId)!.sectionIds.at(-1);
     if (section) addRelation('belongs_to', obj.id, objectId('section', section), obj.sourceLocator);
+  }
+  const rawPositions = new Map(raw.map((block, index) => [block.id, index]));
+  if (ir.readingVersion) for (const [index, table] of ir.tables.entries()) {
+    const previous = ir.tables[index - 1];
+    if (!previous || table.data.source.page !== previous.data.source.page + 1) continue;
+    const number = table.data.tableNumber ?? table.visual?.objectNumber;
+    const currentBlock = byBlock.get(table.blockId)!;
+    const blockIndex = rawPositions.get(table.blockId)!;
+    const labelled = raw.slice(Math.max(0, blockIndex - 2), blockIndex).flatMap(block => {
+      if (block.locations?.[0]?.page !== table.data.source.page || currentBlock.locations?.length !== 1) return [];
+      const match = block.text.trim().match(/^(?:table|tab\.?|表)\s*([A-Z]?\d+(?:[.-]\d+)*)\s*[（(]?(?:continued|续)/iu);
+      return match ? [{block, number: match[1]!.toUpperCase()}] : [];
+    });
+    const caption = labelled.length === 1 ? labelled[0] : undefined;
+    const priorNumber = previous.data.tableNumber ?? previous.visual?.objectNumber;
+    const captions = [table.data.caption, ...table.visual?.captions.filter(caption => caption.status === 'linked')
+      .map(caption => caption.evidence.text) ?? []];
+    const continued = captions.some(caption => caption && /\bcontinued\b|续表|[（(]续/iu.test(caption));
+    const effectiveNumber = number ?? caption?.number;
+    if (!effectiveNumber || effectiveNumber !== priorNumber || !(continued || caption?.number === effectiveNumber)) continue;
+    const headers = table.data.columns.map(column => column.header);
+    const priorHeaders = previous.data.columns.map(column => column.header);
+    if (headers.length && priorHeaders.length && JSON.stringify(headers) !== JSON.stringify(priorHeaders)) continue;
+    addRelation('follows', previous.id, table.id, table.sourceLocator);
   }
   for (const t of ir.tables) for (const c of t.cells) addRelation('contains', t.id, c.id, c.sourceLocator);
   for (const a of ir.algorithms) for (const [i, s] of a.steps.entries()) {

@@ -1,5 +1,6 @@
 import type {PaperChunk} from '../../../shared/schemas/research-paper-ir';
 import {isPageMargin, type ResearchBlockReading} from '../../../shared/schemas/research-document-reading';
+import {paperContentPlan} from './paper-content-policy';
 import {buildPaperStructure} from './paper-structure';
 import {assertPaperStructure, type PaperStructure} from '../../../shared/schemas/research-paper-structure';
 import {assertPaperTableBlock, type NormalizedPaperTable} from '../../../shared/schemas/research-paper-table';
@@ -43,7 +44,7 @@ export function paperHeading(text: string): {title: string; level: number} | nul
 }
 
 /** Derived annotations retain parser block IDs and exact original text/locators. */
-export function paperBlocks(blocks: readonly PaperBlock[], identity: PaperIdentity, suppliedStructure?: PaperStructure) {
+export function paperBlocks(blocks: readonly PaperBlock[], identity: PaperIdentity, suppliedStructure?: PaperStructure, references?: Parameters<typeof paperContentPlan>[2]) {
   blocks.forEach(assertPaperTableBlock);
   blocks.forEach(assertPaperEquationBlock);
   blocks.forEach(assertPaperVisualBlock);
@@ -52,6 +53,7 @@ export function paperBlocks(blocks: readonly PaperBlock[], identity: PaperIdenti
   assertPaperStructure(structure, blocks);
   const annotations = new Map(structure.blocks.map(block => [block.blockId, block]));
   const sections = new Map(structure.sections.map(section => [section.id, section]));
+  const plan = paperContentPlan(blocks, structure, references);
   const blockIds = new Set(blocks.map(block => block.id));
   return indexedPaperBlocks(blocks).map((block, index, source) => {
     const marginal = isPageMargin(block.reading?.role);
@@ -62,9 +64,15 @@ export function paperBlocks(blocks: readonly PaperBlock[], identity: PaperIdenti
         (['table', 'figure', 'formula'].includes(block.kind) || ['table', 'figure', 'formula'].includes(other.kind)))
       .map(other => other.id), ...[block.reading?.continuesFrom, block.reading?.continuesTo]
       .filter((id): id is string => typeof id === 'string' && blockIds.has(id))])];
+    const selection = plan.get(block.id)!;
+    const knowledgeSpans = selection.spans.map(({start, end, sectionIds}) => ({start, end,
+      section: sectionIds.map(id => sections.get(id)!.title.trim()).join(' / ').slice(0, 2000) || null}));
+    const restricted = !selection.include || knowledgeSpans.length !== 1 || knowledgeSpans[0]?.section !== (sectionPath.join(' / ') || null)
+      || knowledgeSpans[0]?.start !== 0 || knowledgeSpans[0]?.end !== block.text.length;
     const semantic: PaperChunk = {...identity, blockId: block.id, sectionPath,
       semanticRole: scientificRole(sectionPath.join(' / ')), blockKind: block.kind, relatedBlockIds,
       sectionIds: annotation.sectionIds, scientific: annotation.semantic,
+      ...(restricted ? {knowledgeSpans: selection.include ? knowledgeSpans : []} : {}),
       ...(block.table ? {table: block.table} : {}), ...(block.equation ? {equation: block.equation} : {}),
       ...(block.visual ? {visual: block.visual} : {})};
     return {content: block.text, locator: block.locator, section: sectionPath.join(' / ') || null, semantic};

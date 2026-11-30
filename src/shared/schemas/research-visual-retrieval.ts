@@ -4,6 +4,7 @@ import {scientificContextImageSchema} from './research-scientific-context';
 
 const id = z.string().min(1).max(2048);
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
+export const maxVisualIndexEntries = 256;
 export const visualRetrievalVersion = 'roc-visual-retrieval/1';
 export const visualModelSchema = z.strictObject({
   family: z.enum(['colpali', 'colqwen2']),
@@ -36,7 +37,7 @@ export const visualIndexEntrySchema = visualAssetSchema.extend({
 });
 export const visualManifestSchema = z.strictObject({
   version: z.literal(visualRetrievalVersion), projectId: id, configHash: hash,
-  model: visualModelSchema, createdAt: z.iso.datetime(), entries: z.array(visualIndexEntrySchema).min(1).max(32)
+  model: visualModelSchema, createdAt: z.iso.datetime(), entries: z.array(visualIndexEntrySchema).min(1).max(maxVisualIndexEntries)
 }).refine(value => new Set(value.entries.map(e => JSON.stringify([e.documentId, e.objectId]))).size === value.entries.length,
   'research_visual_duplicate_asset');
 export const visualIndexResultSchema = z.strictObject({generation: hash, assets: z.number().int().min(1).max(32)});

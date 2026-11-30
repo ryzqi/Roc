@@ -15,7 +15,8 @@ export function paperIRArtifact(ir: PaperIRV2): PaperIRArtifact {
     .map(b => ({id: b.blockId, kind: b.kind, text: b.text, locator: b.sourceLocator.rawLocator}))));
   return paperIrArtifactSchema.parse({version: paperIrV2Version,
     path: `paper-ir/${scope}/${ir.identity.parseHash}/${sha256}.json`, sha256, size: bytes.length,
-    identity: ir.identity, metadata: ir.metadata, indexedBlocksHash});
+    identity: ir.identity, metadata: ir.metadata, indexedBlocksHash,
+    ...(ir.readingVersion ? {readingVersion: ir.readingVersion} : {})});
 }
 export function assertPaperIRArtifact(input: PaperIRArtifact, ir: PaperIRV2): void {
   if (JSON.stringify(paperIrArtifactSchema.parse(input)) !== JSON.stringify(paperIRArtifact(ir))) {

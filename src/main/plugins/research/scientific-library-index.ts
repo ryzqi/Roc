@@ -1,3 +1,4 @@
+import type {ResearchParseTier} from '../../../shared/schemas/research-production';
 import type {ResearchRepository} from './repository';
 import type {ResearchEmbeddingService, ResearchEmbeddingReceipt} from './embedding-service';
 import type {StoredDocumentContent} from './document-repository';
@@ -16,7 +17,8 @@ export type PreparedLibraryIndex = {
 /** Library parses and configuration rebuilds use the same prepared, atomic publication boundary. */
 export class ScientificLibraryIndexService {
   constructor(private readonly repository: ResearchRepository, private readonly embeddings: ResearchEmbeddingService,
-    private readonly rootPath: string | null) {}
+    private readonly rootPath: string | null,
+    private readonly enqueueVisual?: (generationId: string, tier: ResearchParseTier) => void) {}
 
   async prepare(documentId: string, parseId: string, data: StoredDocumentContent, signal: AbortSignal,
     trace?: ResearchProcessingTrace): Promise<PreparedLibraryIndex> {
@@ -55,7 +57,7 @@ export class ScientificLibraryIndexService {
     if (generation) this.repository.scientificIndex.publish(generation.id, () => {
       validate();
       return {paperIR: generation.snapshot.paperIR, embedding: this.embeddings.selectedIdentity(null)};
-    }, consumer);
+    }, () => {consumer(); this.enqueueVisual?.(generation.id, prepared.data.content.tier);});
     else {validate(); consumer();}
   }
 

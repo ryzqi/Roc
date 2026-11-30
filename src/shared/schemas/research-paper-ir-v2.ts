@@ -4,6 +4,7 @@ import {paperBlockSemanticSchema, paperStructureSchema} from './research-paper-s
 import {paperTableSchema} from './research-paper-table';
 import {paperEquationSchema} from './research-paper-equation';
 import {paperVisualSchema} from './research-paper-visual';
+import {researchBlockReadingSchema} from './research-document-reading';
 import {paperParseQualitySchema} from './research-paper-quality';
 
 export const paperIrV2Version = 'roc-paper-ir/2.2';
@@ -20,19 +21,21 @@ export const paperIrMetadataSchema = z.object({
 }).strict();
 export const paperIrArtifactSchema = z.object({
   version: z.literal(paperIrV2Version), path: id, sha256: hash, size: z.number().int().positive(),
-  identity: paperIrIdentitySchema, metadata: paperIrMetadataSchema, indexedBlocksHash: hash
+  identity: paperIrIdentitySchema, metadata: paperIrMetadataSchema, indexedBlocksHash: hash,
+  readingVersion: z.literal(1).optional()
 }).strict();
 export const paperIrV2Schema = z.object({
   schemaVersion: z.literal(2), version: z.literal(paperIrV2Version), identity: paperIrIdentitySchema,
   metadata: paperIrMetadataSchema,
   /** Retain the source annotation contract as well as the parse-bound tree. */
   structure: paperStructureSchema,
+  readingVersion: z.literal(1).optional(),
   sections: z.array(sourced.extend({
     originalId: id, parentId: id.nullable(), title: z.string(), category: z.string(), level: z.number().int().positive()
   }).strict()),
   blocks: z.array(sourced.extend({
     originalId: id, kind: z.enum(['heading', 'paragraph', 'table', 'figure', 'formula']),
-    text: z.string(), label: z.string(), sectionIds: z.array(id), semantic: paperBlockSemanticSchema
+    text: z.string(), label: z.string(), reading: researchBlockReadingSchema.optional(), sectionIds: z.array(id), semantic: paperBlockSemanticSchema
   }).strict()),
   tables: z.array(sourced.extend({
     data: paperTableSchema,

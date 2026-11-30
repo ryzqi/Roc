@@ -14,7 +14,7 @@ const categories: Array<[PaperSection['category'], RegExp]> = [
   ['discussion', /^(?:discussion|limitations?|future work|讨论|局限(?:性)?|限制|未来工作)$/iu],
   ['conclusion', /^(?:conclusions?(?: and future work)?|concluding remarks|结论|总结)$/iu],
   ['appendix', /^(?:appendi(?:x|ces)(?:\s+[A-Z0-9]+)?(?:\s*[:.：]\s*.+)?|附录(?:\s*[\p{L}\p{N}]+)?)$/iu],
-  ['references', /^(?:references|bibliography|参考文献)$/iu]
+  ['references', /^(?:references|bibliography|works cited|literature cited|参考文献|引用文献)$/iu]
 ];
 
 export function paperSectionCategory(title: string): PaperSection['category'] {
@@ -34,7 +34,9 @@ export function scientificHeading(text: string): {level: number; category: Paper
     return {level: Math.min(6, numbered[1]!.split('.').length), category: paperSectionCategory(line)};
   }
   const category = paperSectionCategory(line);
-  return category === 'unknown' ? null : {level: 1, category};
+  return category === 'unknown' &&
+    !/^(?:acknowledg(?:e)?ments?|funding(?: information)?|conflicts? of interest|competing interests|author contributions|致谢|利益冲突|作者贡献)$/iu.test(line)
+    ? null : {level: 1, category};
 }
 
 const roleRules: Array<[PaperBlockSemantic['roles'][number]['role'], RegExp]> = [

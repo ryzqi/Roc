@@ -74,8 +74,8 @@ export class ResearchToolchain {
     }
   }
 
-  async identity(mediaType = 'application/pdf'): Promise<string> {
-    return this.models.identity(this.defaultParseOptions(mediaType).tier);
+  async identity(mediaType = 'application/pdf', tier = this.defaultParseOptions(mediaType).tier): Promise<string> {
+    return this.models.identity(tier);
   }
 
   /** Utility provenance includes pinned binaries, rules and styles; parser identity stays stable. */

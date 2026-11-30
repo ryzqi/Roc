@@ -22,7 +22,7 @@ const snapshotSchema = z.object({
   ]),
   paperIR: paperIrArtifactSchema,
   embedding: scientificEmbeddingIdentitySchema.nullable(),
-  chunkVersion: z.literal(scientificChunkVersion),
+  chunkVersion: z.enum(['roc-scientific-chunks/1', scientificChunkVersion]),
   policy: z.object({paragraphTokens: z.number().int(), tableTokens: z.number().int(), algorithmTokens: z.number().int()}).strict()
 }).strict();
 // Historical envelopes retain source ownership and hashes, without decoding obsolete IR content.

@@ -5,7 +5,7 @@ import {scientificCandidateSchema, type ScientificCandidate} from '../../../shar
 import type {ScientificQueryPlan} from '../../../shared/schemas/research-scientific-query-plan';
 import type {ScientificSearchPaper} from './scientific-search-snapshot';
 import {scientificChunkCandidate} from './scientific-search-candidate';
-import {serializeParagraph} from './scientific-text-serializer';
+import {irContentPlan, containsPaperSpan} from './paper-content-policy';
 import {chunkTokenCount} from './knowledge-chunks';
 import {researchContentHash} from './research-files';
 
@@ -41,16 +41,20 @@ function mergeObject(candidates: ScientificCandidate[]): ScientificCandidate['ob
 }
 function expansions(paper: ScientificSearchPaper, candidates: ScientificCandidate[], plan: ScientificQueryPlan): ScientificContextPassage[] {
   const {ir, chunks} = paper, first = candidates[0]!, proposed: ScientificContextPassage[] = [];
+  const contentPlan = irContentPlan(ir);
   const seen = new Set(candidates.flatMap(c => c.sources.map(s => digest({text: s.text, locator: s.locator}))));
   const add = (role: ScientificContextPassage['role'], text: string, sourceLocator: ScientificContextPassage['sourceLocator']) => {
     const key = digest({text, locator: sourceLocator});
     if (text && !seen.has(key)) {seen.add(key); proposed.push({role, text, sourceLocator});}
   };
-  const block = (value: Block, role: ScientificContextPassage['role']) =>
-    add(role, value.text, value.sourceLocator);
+  const block = (value: Block, role: ScientificContextPassage['role']) => {
+    for (const {start, end} of contentPlan.get(value.blockId)?.spans ?? []) {
+      add(role, value.text.slice(start, end), {...value.sourceLocator, textSpan: {start, end}});
+    }
+  };
   const original = ir.blocks.find(b => b.blockId === first.sourceLocator?.blockId)!;
   const sameSection = (b: Block) => original && b.sectionIds.at(-1) === original.sectionIds.at(-1);
-  const nearby = ir.blocks.filter(b => b.kind === 'paragraph' && sameSection(b));
+  const nearby = ir.blocks.filter(b => b.kind === 'paragraph' && sameSection(b) && contentPlan.get(b.blockId)?.include);
   const nearest = (items: Block[], count = 2) => items
     .map(b => ({b, distance: Math.abs(ir.blocks.indexOf(b) - ir.blocks.indexOf(original))}))
     .sort((a, b) => a.distance - b.distance || ir.blocks.indexOf(a.b) - ir.blocks.indexOf(b.b))
@@ -84,18 +88,25 @@ function expansions(paper: ScientificSearchPaper, candidates: ScientificCandidat
       const hit = chunks.find(c => c.id === candidate.chunkId)!;
       const parent = chunks.find(c => c.id === hit.parentId) ?? hit;
       if (parent.chunkType === 'paragraph') {
-        const source = serializeParagraph(ir, parent.selection).sources[0];
-        if (source) add('parent', source.text, source.locator);
+        for (const source of parent.sources) if (source.locator.textSpan &&
+          containsPaperSpan(contentPlan, source.locator.blockId, source.locator.textSpan)) add('parent', source.text, source.locator);
         const index = parents.findIndex(c => c.id === parent.id);
         if (index >= 0) for (const neighbor of [parents[index - 1], parents[index + 1]]) {
           if (neighbor && digest(neighbor.sectionPath) === digest(parent.sectionPath)) {
-            const adjacent = serializeParagraph(ir, neighbor.selection).sources[0];
-            if (adjacent) add('adjacent', adjacent.text, adjacent.locator);
+            for (const adjacent of neighbor.sources) if (adjacent.locator.textSpan &&
+              containsPaperSpan(contentPlan, adjacent.locator.blockId, adjacent.locator.textSpan)) add('adjacent', adjacent.text, adjacent.locator);
           }
         }
       }
     }
   } else if (first.object.kind === 'table') {
+    const continuations = new Set(ir.relations.filter(relation => relation.type === 'follows' &&
+      (relation.fromId === first.objectId || relation.toId === first.objectId))
+      .map(relation => relation.fromId === first.objectId ? relation.toId : relation.fromId));
+    for (const table of ir.tables.filter(value => continuations.has(value.id))) {
+      const continuation = chunks.find(value => value.objectId === table.id && value.chunkType === 'table');
+      for (const source of continuation?.sources ?? []) add('adjacent', source.text, source.locator);
+    }
     for (const setup of nearest(nearby.filter(b => b.semantic.roles.some(r =>
       ['method', 'dataset', 'metric', 'experimental_setup'].includes(r.role))))) block(setup, 'experimental_setup');
     for (const explanation of nearest(nearby.filter(b => !b.semantic.roles.some(r =>
@@ -103,6 +114,7 @@ function expansions(paper: ScientificSearchPaper, candidates: ScientificCandidat
   } else if (first.object.kind === 'equation') {
     const evidence = (value: {blockId: string; text: string; textSpan: {start: number; end: number}},
       role: ScientificContextPassage['role']) => {
+      if (!containsPaperSpan(contentPlan, value.blockId, value.textSpan)) return;
       const source = ir.blocks.find(b => b.blockId === value.blockId)!;
       add(role, value.text, {...source.sourceLocator, textSpan: value.textSpan});
     };
@@ -112,7 +124,7 @@ function expansions(paper: ScientificSearchPaper, candidates: ScientificCandidat
   } else if (first.object.kind === 'figure') {
     for (const link of [...first.object.data.captions, ...first.object.data.references]) {
       // Ambiguous caption/reference proposals remain proposals in the raw object.
-      if (link.status !== 'linked') continue;
+      if (link.status !== 'linked' || !containsPaperSpan(contentPlan, link.evidence.blockId, link.evidence.textSpan)) continue;
       const source = ir.blocks.find(b => b.blockId === link.evidence.blockId)!;
       add('number' in link && 'crossPage' in link ? 'caption' : 'reference', link.evidence.text,
         {...source.sourceLocator, textSpan: link.evidence.textSpan});
@@ -136,6 +148,7 @@ function expansions(paper: ScientificSearchPaper, candidates: ScientificCandidat
     const section = ir.sections.find(s => s.id === sectionId)!;
     const source = ir.blocks.find(b => b.blockId === section.blockId)!;
     const span = section.sourceLocator.textSpan;
+    if (span && !containsPaperSpan(contentPlan, source.blockId, span)) continue;
     add('section_heading', span ? source.text.slice(span.start, span.end) : section.title, section.sourceLocator);
   }
   return proposed;

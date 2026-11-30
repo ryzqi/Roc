@@ -1,5 +1,6 @@
 import {paperIrV2Schema, paperObjectId, type PaperIRV2} from '../../../shared/schemas/research-paper-ir-v2';
 import type {ResearchSourceLocator} from '../../../shared/schemas/research-source-locator';
+import {assertDocumentReadingLinks} from '../../../shared/schemas/research-document-reading';
 import {assertPaperStructure} from '../../../shared/schemas/research-paper-structure';
 import {assertPaperTableBlock} from '../../../shared/schemas/research-paper-table';
 import {assertPaperEquationBlock, assertEquationEvidence} from '../../../shared/schemas/research-paper-equation';
@@ -13,11 +14,12 @@ export function paperIRObjects(ir: PaperIRV2) {
 export function validatePaperIR(input: unknown): PaperIRV2 {
   const ir = paperIrV2Schema.parse(input), objects = paperIRObjects(ir), ids = new Set(objects.map(o => o.id));
   const raw = ir.blocks.map(b => ({id: b.blockId, text: b.text, kind: b.kind, locator: b.sourceLocator.rawLocator,
-    locations: b.sourceLocator.locations}));
+    locations: b.sourceLocator.locations, reading: b.reading}));
   const blocks = new Map(raw.map(b => [b.id, b]));
   const fail = (): never => {throw new Error('research_paper_ir_binding_invalid');};
   if (ids.size !== objects.length || blocks.size !== raw.length) fail();
   assertPaperStructure(ir.structure, raw);
+  assertDocumentReadingLinks(raw);
   const objectId = (kind: string, originalId: string) => paperObjectId(kind, ir.identity.parseId, originalId);
   const checkLocator = (l: ResearchSourceLocator, objectId?: string): void => {
     const b = blocks.get(l.blockId);

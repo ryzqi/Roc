@@ -42,7 +42,8 @@ const ResearchResourcesPanel = retryableLazy(() => import('./ResearchResourcesPa
 const HuggingFacePanel = retryableLazy(() => import('./HuggingFacePanel'));
 const OpenReviewPanel = retryableLazy(() => import('./OpenReviewPanel'));
 
-const TIER_OPTIONS: ReadonlyArray<{ value: ResearchParseTier; label: string; title: string }> = [
+const TIER_OPTIONS: ReadonlyArray<{ value: ResearchParseTier | 'settings'; label: string; title: string }> = [
+  { value: 'settings', label: '跟随设置', title: '使用设置页选定的论文解析档位' },
   { value: 'compact', label: '轻量', title: 'PP-OCRv6 Tiny + 文档布局和表格识别，约 19 MB' },
   { value: 'complete', label: '完整', title: 'OvisOCR3 8-bit，复杂文档、公式与表格识别' }
 ];
@@ -158,10 +159,9 @@ export function PaperReader({
   /**
    * 解析档位（`document.parse` 的 `tier`）。
    *
-   * compact 为默认轻量档，complete 加入公式识别。模型缺失时由 worker 明确
-   * 返回失败；用户选择的档位不会自动替换。
+   * 默认由主进程读取设置，用户可为本次任务显式指定其他档位。
    */
-  const [parseTier, setParseTier] = useState<ResearchParseTier>('compact');
+  const [parseTier, setParseTier] = useState<ResearchParseTier | 'settings'>('settings');
   /** 批量重解析的进行中状态：null = 没在跑；否则是这一批结束后的成/败计数。 */
   const [reparsePending, setReparsePending] = useState<{ ok: number; failed: number } | null>(null);
   const jumpHandledFor = useRef<string | null>(null);
@@ -182,7 +182,7 @@ export function PaperReader({
       .map((document) => document.id);
     if (documentIds.length === 0) return;
     setReparsePending({ ok: 0, failed: 0 });
-    const outcome = await literature.startParseMany({ documentIds, tier: parseTier });
+    const outcome = await literature.startParseMany({ documentIds, tier: parseTier === 'settings' ? null : parseTier });
     setReparsePending(outcome);
     // 结果留在按钮上而不是弹窗：批量是这次点击的直接交代，用户不需要再关一个框。
     if (outcome !== null) window.setTimeout(() => setReparsePending(null), 6_000);
@@ -762,7 +762,7 @@ export function PaperReader({
                   {scope.writable ? <ActionButton variant="unstyled" loading={literature.parseInFlight === activeDocument.id} loadingLabel="启动解析…"
                     type="button"
                     disabled={literature.parseInFlight !== null || literature.projectId === null}
-                    onClick={() => void literature.startParse(activeDocument.id, parseTier)}
+                    onClick={() => void literature.startParse(activeDocument.id, parseTier === 'settings' ? null : parseTier)}
                     data-testid="reader-start-parse"
                     className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                   >

@@ -97,7 +97,7 @@ test('long body respects original section parents; formula body never truncated 
 });
 test('missing table structure retains original OCR text and unknown visual content does not invent embedding facts', () => {
   const paper=ir({missingTable:true}), result=chunks.buildScientificChunks(paper);
-  const fallback=result.find(c => c.chunkType === 'paragraph' && c.sourceLocator.blockId === 'table');
+  const fallback=result.find(c => c.chunkType === 'table' && c.sourceLocator.blockId === 'table');
   assert.equal(fallback.content,'Original table OCR text.'); assert.ok(fallback.retrieval);
   assert.equal(fallback.sourceLocator.objectId,fallback.objectId);
   const copy=structuredClone(paper);
@@ -116,4 +116,27 @@ test('source corruption rejects, repeats are deterministic and parse/policy vers
   assert.throws(()=>chunks.buildScientificChunks(paper,{paragraphTokens:NaN}),/budget_invalid/);
   const bad=structuredClone(paper); bad.tables[0].cells[0].text='invented';
   assert.throws(()=>chunks.buildScientificChunks(bad));
+});
+
+
+test('reading units preserve both page locators while references and margins stay outside retrieval', () => {
+  const raw = source();
+  const reading = (role, from = null, to = null) =>
+    ({version: 1, role, source: 'rule', ruleScore: .9, signals: [], continuesFrom: from, continuesTo: to});
+  const nextPage = original => ({...original, locations: original.locations.map(location => ({...location, page: 2}))});
+  raw.blocks = [
+    {...block('left', 'paragraph', 'Our approach uses a shared', 200), reading: reading('body', null, 'right')},
+    {...block('footer', 'paragraph', 'Journal running footer', 251), reading: reading('page_footer')},
+    {...nextPage(block('right', 'paragraph', 'encoder across all inputs.', 30)), reading: reading('body', 'left')},
+    nextPage(block('mixed', 'paragraph', 'Results\nThe system converges.\nReferences\n[1] Bibliography token.\nAppendix A: Settings\nRetained setting.', 77))
+  ];
+  const paper = builder.buildPaperIR({identity, content: raw});
+  const result = chunks.buildScientificChunks(paper).filter(chunk => chunk.retrieval);
+  const joined = result.find(chunk => chunk.selection.parts?.length === 2);
+  assert.equal(joined.content, 'Our approach uses a shared encoder across all inputs.');
+  assert.deepEqual(joined.sources.map(source => source.locator.locations[0].page), [1, 2]);
+  assert.ok(result.some(chunk => chunk.content.includes('Retained setting.')));
+  assert.ok(result.some(chunk => chunk.content.includes('The system converges.')));
+  assert.ok(result.every(chunk => !/footer|Bibliography token/.test(chunk.content)));
+  assert.match(paper.blocks.at(-1).text, /Bibliography token/);
 });

@@ -25,7 +25,8 @@ async function example({withScientificIndex = false} = {}) {
     parseDocument: parser,
     normalizeBibliography: async input => (await api.normalizeResearchBibliography(input)).entries
   }, root, null, null, scientific);
-  const createQueue = (processor = documents) => new api.ResearchDocumentImportBatches(db, repository, processor, root);
+  const createQueue = (processor = documents, selectedTier) =>
+    new api.ResearchDocumentImportBatches(db, repository, processor, root, selectedTier);
   const source = async (filename, content) => {
     const path = join(root, filename);
     await writeFile(path, content);
@@ -237,5 +238,29 @@ test('background index publishes the scientific generation before enqueuing Pape
     assert.ok(f.repository.scientificIndex.active(null, document.id));
     assert.equal(f.repository.documents.runs(document.id).length, 1);
     assert.equal(f.db.prepare('SELECT count(*) FROM research_wiki_pages WHERE source_document_id=?').pluck().get(document.id), 1);
+  } finally {await queue.shutdown(); await f.close();}
+});
+
+
+test('batch captures the selected parse tier before the import starts', async () => {
+  const f = await example();
+  let tier = 'complete';
+  const usedTiers = [];
+  const queue = f.createQueue({
+    importStaged: (...args) => f.documents.importStaged(...args),
+    parseForBatch: (_id, _signal, _requireCurrent, selected) => {
+      usedTiers.push(selected);
+      return {status: 'ready'};
+    }
+  }, () => tier);
+  try {
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText('Parse tier stays pinned.');
+    const path = await f.source('tier.pdf', await pdf.save());
+    const {id} = await f.submit(queue, [path]);
+    tier = 'compact';
+    await queue.idle();
+    assert.equal(f.db.prepare('SELECT tier FROM research_document_import_parse_settings WHERE batch_id=?').pluck().get(id), 'complete');
+    assert.deepEqual(usedTiers, ['complete']);
   } finally {await queue.shutdown(); await f.close();}
 });

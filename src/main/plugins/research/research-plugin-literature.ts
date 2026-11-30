@@ -78,7 +78,7 @@ export async function registerResearchLiterature(
   registerResearchLibraryCapabilities(context, researchRepository.library, library);
   const researchLibrary = library;
   const deletionRepository = new LibraryDeletionRepository(db, researchRepository);
-  const acquisitionRepository = new LiteratureAcquisitionRepository(db);
+  const acquisitionRepository = new LiteratureAcquisitionRepository(db, undefined, () => toolchain.defaultParseOptions('application/pdf').tier);
   const acquisition = new LiteratureAcquisitionService(acquisitionRepository, () => {
     context.logger.error('Literature acquisition worker failed.');
   });

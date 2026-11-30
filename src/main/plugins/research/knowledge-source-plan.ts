@@ -11,7 +11,7 @@ export type KnowledgeEmbeddingInput = {
   id: string; content: string; contentHash: string; embeddingInput: string; inputVersion: string;
 };
 type PlannedChunk = {
-  id: string; index: number; content: string; locator: string | null; semantic: PaperChunk;
+  id: string; index: number; retrieval: boolean; content: string; locator: string | null; semantic: PaperChunk;
   structure: {parentId: string | null; start: number; end: number; section: string | null} | null;
 };
 
@@ -22,7 +22,15 @@ export function planKnowledgeSource(input: Pick<KnowledgeSourceWrite, 'id' | 'co
   const sourceHash = typeof metadata.sourceHash === 'string' ? metadata.sourceHash : publicationHash ?? researchContentHash(input.content);
   let childIndex = input.chunks.length;
   for (const [index, chunk] of input.chunks.entries()) {
-    const id = `${input.id}:chunk:${index}`, spans = structuredSpans(chunk.content, chunk.section ?? null);
+    const id = `${input.id}:chunk:${index}`;
+    const policy = chunk.semantic?.knowledgeSpans;
+    if (policy?.some((span, i) => span.start >= span.end || span.end > chunk.content.length ||
+        i > 0 && policy[i - 1]!.end > span.start)) throw new Error('research_paper_content_span_invalid');
+    const spans = policy === undefined
+      ? (chunk.semantic && ['table', 'formula', 'figure'].includes(chunk.semantic.blockKind) ? []
+        : structuredSpans(chunk.content, chunk.section ?? null))
+      : policy.flatMap(({start, end, section}) => structuredSpans(chunk.content.slice(start, end), section)
+        .map(span => ({start: start + span.start, end: start + span.end, section})));
     const section = chunk.section ?? spans[0]?.section ?? null;
     const semantic = paperChunkSchema.parse(chunk.semantic ?? {paperId: input.id,
       parseId: typeof metadata.parseId === 'string' ? metadata.parseId : null,
@@ -35,15 +43,19 @@ export function planKnowledgeSource(input: Pick<KnowledgeSourceWrite, 'id' | 'co
     if (semantic.visual) assertPaperVisualBlock({id: semantic.blockId, kind: semantic.blockKind,
       locator: chunk.locator ?? '', visual: semantic.visual});
     // Empty scientific objects have metadata/geometry, but no original text interval.
-    parents.push({id, index, content: chunk.content, locator: chunk.locator, semantic,
+    const needsChildren = spans.length > 1 || policy !== undefined && spans.some(span =>
+      span.start !== 0 || span.end !== chunk.content.length || span.section !== section);
+    parents.push({id, index, retrieval: !needsChildren && policy?.length !== 0 && Boolean(chunk.content.trim()),
+      content: chunk.content, locator: chunk.locator, semantic,
       structure: chunk.content.length ? {parentId: null, start: 0, end: chunk.content.length, section} : null});
-    if (spans.length > 1) for (const span of spans) {
+    const {knowledgeSpans: _policy, ...childSemantic} = semantic;
+    if (needsChildren) for (const span of spans) {
       const content = chunk.content.slice(span.start, span.end);
       if (!content.trim()) continue;
       const index = childIndex++;
-      children.push({id: `${input.id}:chunk:${index}`, index, content, locator: spanLocator(chunk.locator, span),
+      children.push({id: `${input.id}:chunk:${index}`, index, retrieval: true, content, locator: spanLocator(chunk.locator, span),
         structure: {parentId: id, start: span.start, end: span.end, section: span.section},
-        semantic: {...semantic, sectionPath: span.section?.split(' / ') ?? semantic.sectionPath,
+        semantic: {...childSemantic, sectionPath: span.section?.split(' / ') ?? semantic.sectionPath,
           semanticRole: scientificRole(span.section) === 'unknown' ? semantic.semanticRole : scientificRole(span.section)}});
     }
   }
@@ -67,9 +79,8 @@ export function knowledgeEmbeddingInput(title: string, section: string | null, r
 export function knowledgeSourceEmbeddingInputs(input: KnowledgeSourceWrite,
   metadata: Record<string, unknown>): KnowledgeEmbeddingInput[] {
   const plan = planKnowledgeSource(input, metadata);
-  const parents = new Set(plan.flatMap(chunk => chunk.structure?.parentId ? [chunk.structure.parentId] : []));
   const budgets = new Map<string, string>();
-  return plan.filter(chunk => !parents.has(chunk.id) && chunk.content.trim()).map(chunk => ({
+  return plan.filter(chunk => chunk.retrieval).map(chunk => ({
     id: chunk.id, content: chunk.content, contentHash: researchContentHash(chunk.content), inputVersion: knowledgeChunkVersion,
     embeddingInput: knowledgeEmbeddingInput(input.title, chunk.structure?.section ?? null, chunk.semantic.semanticRole, chunk.content, budgets)
   }));

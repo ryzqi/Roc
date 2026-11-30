@@ -1,3 +1,5 @@
+import {PaperVisualProcessing} from './paper-visual-processing';
+import type {ResearchParseTier} from '../../../shared/schemas/research-production';
 import {VisualIndexService} from './visual-index-service';
 import {VisualIndexRepository} from './visual-index-repository';
 import {PythonVisualRetrievalAdapter} from './visual-python-adapter';
@@ -117,7 +119,9 @@ export function registerResearchProduction(
   const researchEmbeddings = new ResearchEmbeddingService(researchRepository.knowledge, embeddingClient, context, reranker, readonlyQueries);
   lifecycle.own('embeddings', researchEmbeddings);
   researchRepository.wiki.configureSearch(researchEmbeddings);
-  const scientificLibraryIndex = new ScientificLibraryIndexService(researchRepository, researchEmbeddings, options.libraryRoot ?? null);
+  let paperVisuals: PaperVisualProcessing | null = null;
+  const enqueueVisual = (generationId: string, tier: ResearchParseTier) => paperVisuals?.enqueue(generationId, tier);
+  const scientificLibraryIndex = new ScientificLibraryIndexService(researchRepository, researchEmbeddings, options.libraryRoot ?? null, enqueueVisual);
   const scientificRetrieval = new ScientificRetrievalRouter(researchRepository, researchEmbeddings,
     {library: options.libraryRoot ?? null, index: options.indexRoot ?? null},
     new ScholarlyRelationsRepository(db, researchRepository), createScientificQueryGenerator(options.modelFactory), reranker);
@@ -143,7 +147,7 @@ export function registerResearchProduction(
   researchRepository.knowledgeJobs.start((id, signal, requireCurrent) => id.startsWith('document:')
     ? scientificLibraryIndex.rebuild(id, signal, requireCurrent) : researchEmbeddings.embedDocument(id, null, signal));
   const researchIndexer = new ResearchIndexService(researchRepository, toolchain, researchEmbeddings, options.indexRoot ?? null,
-    context.logger, options.indexWatch, undefined, createPaperSemanticGenerator(options.modelFactory), options.scholarlyParser);
+    context.logger, options.indexWatch, undefined, createPaperSemanticGenerator(options.modelFactory), options.scholarlyParser, enqueueVisual);
   lifecycle.own('indexer', researchIndexer);
   registerResearchIndexCapabilities(context, researchRepository.indexing, researchIndexer);
   const researchPythonEnvironments = new ResearchPythonEnvironmentService(researchRepository, options.pythonRoot, {onError: error => {
@@ -161,9 +165,12 @@ export function registerResearchProduction(
   registerResearchVisualCapabilities(context, visual);
   const figureUnderstanding = new FigureUnderstandingService(researchRepository,
     {library: options.libraryRoot ?? null, index: options.indexRoot ?? null},
-    createFigureUnderstandingSessionFactory(options.modelFactory), () => options.modelFactory.defaultChatModelStamp());
+    createFigureUnderstandingSessionFactory(options.modelFactory), () => options.modelFactory.defaultChatModelStamp(), db);
+  paperVisuals = new PaperVisualProcessing(db, researchRepository,
+    {library: options.libraryRoot ?? null, index: options.indexRoot ?? null}, visual, figureUnderstanding, context.logger);
+  paperVisuals.wake();
   lifecycle.ownBackgroundServices([scientificExtraction, researchRepository.paperCards,
-    researchRepository.wiki, researchRepository.knowledgeJobs, visual, figureUnderstanding]);
+    researchRepository.wiki, researchRepository.knowledgeJobs, visual, figureUnderstanding, paperVisuals]);
   registerFigureUnderstandingCapability(context, figureUnderstanding);
   registerResearchNotebookCapabilities(context, researchRepository.notebooks);
   const researchExperiments = new ResearchExperimentService(researchRepository, new ResearchExperimentEnvironmentService(toolchain, researchPythonEnvironments), options.experimentRoot ?? null, context.logger);

@@ -14,6 +14,8 @@ export const paperChunkSchema = z.object({
   relatedBlockIds: z.array(z.string()).max(4),
   sectionIds: z.array(z.string().min(1)).max(12).optional(),
   scientific: paperBlockSemanticSchema.optional(),
+  knowledgeSpans: z.array(z.object({start: z.number().int().nonnegative(), end: z.number().int().positive(),
+    section: z.string().max(2000).nullable()}).strict()).optional(),
   table: paperTableSchema.optional(), equation: paperEquationSchema.optional(), visual: paperVisualSchema.optional()
 }).strict().refine(value => !value.table || value.blockKind === 'table' && value.table.blockId === value.blockId,
   'research_table_binding_invalid').refine(value => !value.equation || value.blockKind === 'formula' && value.equation.blockId === value.blockId,

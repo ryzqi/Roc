@@ -33,7 +33,7 @@ async function fixture(options={}) {
   let stamp='first',calls=0,created=0,invoke=async()=>interpretation(),construct=async()=>{};
   const service=new figure.FigureUnderstandingService(f.repository,{library:f.root,index:null},async()=>{
     created++;await construct();return {model,interpret:async(...args)=>{calls++;return invoke(...args);}};
-  },()=>stamp);
+  },()=>stamp, options.cache ? f.db : undefined);
   return {...f,service,request:{projectId:f.project.id,documentId:f.document.id,objectId:f.ir.figures[0].id},
     calls:()=>calls,created:()=>created,stamp:()=>{stamp='changed';},invoke:fn=>{invoke=fn;},construct:fn=>{construct=fn;},
     close:async()=>{await service.shutdown();await f.close();}};
@@ -158,4 +158,22 @@ test('actual LangChain HTTP serialization sends only the selected PNG and parses
     await assert.rejects(session.interpret({bytes:Buffer.alloc(8*1024**2+1),caption:null},new AbortController().signal),/image_budget/);
     assert.equal(requests.length,1);
   } finally {server.close();server.closeAllConnections();await once(server,'close');}
+});
+
+
+test('automatic figure understanding is stored by generation and reused by the reader', async () => {
+  const f = await fixture({cache: true});
+  try {
+    f.db.prepare("INSERT INTO research_paper_visual_jobs VALUES (?,'complete','pending',NULL)").run(f.generation.id);
+    const [paper] = await f.router.snapshots.capture(null, [f.generation], new AbortController().signal);
+    await f.service.prepareAutomatic(null, paper, f.request.objectId, new AbortController().signal);
+    assert.equal(f.db.prepare('SELECT count(*) FROM research_paper_figure_interpretations').pluck().get(), 1);
+    const result = await f.service.analyze(f.request);
+    assert.equal(result.projectId, f.project.id);
+    assert.deepEqual(result.interpretation, interpretation());
+    assert.equal(f.calls(), 1);
+    f.stamp();
+    await f.service.analyze(f.request);
+    assert.equal(f.calls(), 2);
+  } finally {await f.close();}
 });

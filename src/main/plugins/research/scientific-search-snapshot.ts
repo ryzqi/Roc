@@ -96,7 +96,7 @@ export class ScientificSearchSnapshots {
     return guard;
   }
 
-  assertReceiptCurrent(projectId: string, receipt: ScientificGenerationReceipt): void {
+  assertReceiptCurrent(projectId: string | null, receipt: ScientificGenerationReceipt): void {
     const generation = this.repository.scientificIndex.get(receipt.generationId);
     if (generation.status !== 'active' || digest(this.owner(projectId, generation)) !== receipt.ownerHash ||
       this.repository.scientificIndex.active(generation.snapshot.projectId, generation.snapshot.paperIR.identity.documentId)?.id !== generation.id) {
@@ -106,7 +106,7 @@ export class ScientificSearchSnapshots {
   }
 
   /** Metadata fences surround byte-verified reads; checking every file synchronously closes later-paper races. */
-  async guardFiles(projectId: string, generations: readonly ScientificGeneration[], signal: AbortSignal): Promise<() => void> {
+  async guardFiles(projectId: string | null, generations: readonly ScientificGeneration[], signal: AbortSignal): Promise<() => void> {
     const guards: Array<() => void> = [];
     const failure = () => new Error('research_scientific_search_source_changed');
     const stamp = (path: string) => {
@@ -119,8 +119,8 @@ export class ScientificSearchSnapshots {
       const root = await this.root(generation), {snapshot} = generation;
       const original = snapshot.source.kind === 'library'
         ? {root, path: this.repository.documents.sourcePath(snapshot.paperIR.identity.documentId)}
-        : {root: this.repository.indexing.scope(projectId).root_path!,
-          path: this.repository.indexing.source(projectId, snapshot.source.fileId, snapshot.paperIR.identity.sourceHash).source.path};
+        : {root: this.repository.indexing.scope(projectId!).root_path!,
+          path: this.repository.indexing.source(projectId!, snapshot.source.fileId, snapshot.paperIR.identity.sourceHash).source.path};
       for (const file of [{root, path: snapshot.paperIR.path}, original]) {
         const path = await researchPath(file.root, file.path), before = stamp(path);
         guards.push(() => {
@@ -244,7 +244,7 @@ export class ScientificSearchSnapshots {
     }
     if (projectId === null || snapshot.projectId !== projectId) throw new Error('research_scientific_search_scope_invalid');
     const scope = this.repository.indexing.scope(projectId), cached = this.repository.indexing.cached(snapshot.source.fileId);
-    const source = this.repository.indexing.source(projectId, snapshot.source.fileId, identity.sourceHash).source;
+    const source = this.repository.indexing.source(projectId!, snapshot.source.fileId, identity.sourceHash).source;
     if (scope.archived || !scope.root_path || !cached.published || cached.payload?.sourceHash !== identity.sourceHash ||
       cached.payload.parseArtifactId !== identity.parseId || snapshot.source.artifactId !== identity.parseId ||
       cached.payload.parserFingerprint !== identity.parserFingerprint ||

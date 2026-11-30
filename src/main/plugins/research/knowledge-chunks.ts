@@ -2,7 +2,7 @@ import {Tiktoken} from 'js-tiktoken/lite';
 import ranks from 'js-tiktoken/ranks/cl100k_base';
 import {paperHeading} from './paper-ir';
 
-export const knowledgeChunkVersion = 'roc-paper-cl100k-2';
+export const knowledgeChunkVersion = 'roc-paper-cl100k-3';
 export const knowledgeChunkTokens = 512;
 let tokenizer: Tiktoken | undefined;
 export function chunkTokenCount(text: string): number {

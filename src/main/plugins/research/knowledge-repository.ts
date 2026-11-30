@@ -73,6 +73,10 @@ type CandidateBatch = {
   semantics: Map<string, PaperChunk | null>;
 };
 
+// Source parent rows remain available to original annotations without becoming retrieval candidates.
+const includedKnowledgeChunk = `NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_semantics policy
+  WHERE policy.chunk_id=c.id AND json_array_length(policy.metadata_json,'$.knowledgeSpans')=0)`;
+
 export class ResearchKnowledgeRepository {
   private readonly batchHydration = process.env.ROC_PERF_RAG_BATCH_HYDRATION !== '0';
   private readonly candidateBatches = new WeakMap<ResearchKnowledgeSearchResult, { token: string; batch: CandidateBatch }>();
@@ -184,7 +188,7 @@ export class ResearchKnowledgeRepository {
       for (const chunk of plan) {
         const inserted = insertChunk.run(chunk.id, request.id, request.projectId, chunk.index, chunk.content, chunk.locator,
           hashText(chunk.content), timestamp);
-        if (chunk.content.trim()) keywordIndex?.run(inserted.lastInsertRowid, keywordTextV1(chunk.content), keywordTextV1(request.title));
+        if (chunk.retrieval) keywordIndex?.run(inserted.lastInsertRowid, keywordTextV1(chunk.content), keywordTextV1(request.title));
         if (chunk.structure) structure.run(chunk.id, chunk.structure.parentId, chunk.structure.start, chunk.structure.end, chunk.structure.section);
         semantics.run(chunk.id, JSON.stringify(chunk.semantic));
       }
@@ -209,6 +213,7 @@ export class ResearchKnowledgeRepository {
       FROM research_knowledge_chunks c JOIN research_knowledge_documents d ON d.id=c.document_id
       LEFT JOIN research_knowledge_chunk_structure s ON s.chunk_id=c.id
       LEFT JOIN research_knowledge_chunk_semantics semantic ON semantic.chunk_id=c.id WHERE c.document_id=?
+      AND ${includedKnowledgeChunk}
       AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
       ORDER BY c.chunk_index`).all(documentId) as Array<{id: string; content: string; contentHash: string; section: string | null; title: string; semanticJson: string | null}>;
     const budgets = new Map<string, string>();
@@ -254,9 +259,14 @@ export class ResearchKnowledgeRepository {
         throw new Error('research_knowledge_source_corrupt');
       }
     }
-    let start = Math.max(0, Math.min((relation?.start_utf16 ?? 0) - Math.floor(maxChars / 4), parent.content.length - maxChars));
+    const policy = this.chunkSemantic(parentChunkId)?.knowledgeSpans;
+    const allowed = policy?.find(span => span.start <= (relation?.start_utf16 ?? 0) &&
+      span.end >= (relation?.end_utf16 ?? parent.content.length));
+    const lower = allowed?.start ?? (policy ? relation?.start_utf16 ?? 0 : 0);
+    const upper = allowed?.end ?? (policy ? relation?.end_utf16 ?? 0 : parent.content.length);
+    let start = Math.max(lower, Math.min((relation?.start_utf16 ?? 0) - Math.floor(maxChars / 4), upper - maxChars));
     if (start > 0 && /[\uDC00-\uDFFF]/u.test(parent.content[start]!)) start++;
-    let end = Math.min(start + maxChars, parent.content.length);
+    let end = Math.min(start + maxChars, upper);
     if (end < parent.content.length && /[\uD800-\uDBFF]/u.test(parent.content[end - 1]!)) end--;
     return {chunkId, parentChunkId, content: parent.content.slice(start, end), locator: parent.locator, start, end,
       totalChars: parent.content.length, indexedVersion: version.indexedVersion};
@@ -271,6 +281,7 @@ export class ResearchKnowledgeRepository {
     const adjacent = request.neighbors ? this.db.prepare(`SELECT c.id FROM research_knowledge_chunks c
       JOIN research_knowledge_chunk_structure s ON s.chunk_id=c.id
       WHERE c.document_id=? AND s.parent_chunk_id IS NULL AND c.id<>?
+      AND ${includedKnowledgeChunk}
       AND ABS(c.chunk_index-(SELECT chunk_index FROM research_knowledge_chunks WHERE id=?))=1
       ORDER BY c.chunk_index`).all(version.documentId, main.parentChunkId, main.parentChunkId) as Array<{id: string}> : [];
     const budget = Math.floor((request.maxChars - main.content.length) / Math.max(1, adjacent.length));
@@ -718,6 +729,7 @@ export class ResearchKnowledgeRepository {
       FROM research_knowledge_chunks c JOIN research_knowledge_documents d ON d.id=c.document_id
       WHERE (? IS NULL OR c.project_id=? OR c.project_id IS NULL) AND (? IS NULL OR d.project_id=? OR d.project_id IS NULL)
       AND (? IS NULL OR d.id=?) AND c.id NOT IN (SELECT value FROM json_each(?))
+      AND ${includedKnowledgeChunk}
       AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)),
       selected AS MATERIALIZED (
         SELECT * FROM matches WHERE content_score>0 OR title_score>0
@@ -752,7 +764,8 @@ export class ResearchKnowledgeRepository {
            JOIN research_knowledge_chunks c ON c.rowid = research_knowledge_chunks_fts.rowid
            JOIN research_knowledge_documents d ON d.id = c.document_id
            WHERE research_knowledge_chunks_fts MATCH ?
-             AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
+             AND ${includedKnowledgeChunk}
+      AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
              AND (? IS NULL OR (c.project_id = ? OR c.project_id IS NULL))
              AND (? IS NULL OR (d.project_id = ? OR d.project_id IS NULL))
              AND (? IS NULL OR d.id = ?)
@@ -765,7 +778,8 @@ export class ResearchKnowledgeRepository {
            JOIN research_knowledge_documents d ON d.rowid = research_knowledge_documents_fts.rowid
            JOIN research_knowledge_chunks c ON c.document_id = d.id
            WHERE research_knowledge_documents_fts MATCH ?
-             AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
+             AND ${includedKnowledgeChunk}
+      AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
              AND (? IS NULL OR (c.project_id = ? OR c.project_id IS NULL))
              AND (? IS NULL OR (d.project_id = ? OR d.project_id IS NULL))
              AND (? IS NULL OR d.id = ?)
@@ -805,6 +819,7 @@ export class ResearchKnowledgeRepository {
       SELECT c.id AS chunk_id,c.document_id,d.title,c.content,c.locator,d.source_type,d.source_id
       FROM hits JOIN research_knowledge_chunks c ON c.rowid=hits.rowid JOIN research_knowledge_documents d ON d.id=c.document_id
       WHERE (? IS NULL OR c.project_id=? OR c.project_id IS NULL) AND (? IS NULL OR d.project_id=? OR d.project_id IS NULL)
+      AND ${includedKnowledgeChunk}
       AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
       AND (? IS NULL OR d.id = ?)
       ORDER BY hits.source,hits.rank,c.document_id,c.chunk_index LIMIT ?`)

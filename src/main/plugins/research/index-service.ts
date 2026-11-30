@@ -1,3 +1,4 @@
+import type {ResearchParseTier} from '../../../shared/schemas/research-production';
 import {knowledgeChunkVersion} from './knowledge-chunks';
 import {paperIrVersion} from './paper-ir';
 import {paperIrV2Version, type PaperIRV2} from '../../../shared/schemas/research-paper-ir-v2';
@@ -24,7 +25,7 @@ import type { ResearchEmbeddingService } from './embedding-service';
 import {ScientificIndexBuilder} from './scientific-index-builder';
 import type {ScientificGeneration} from './scientific-index-repository';
 import { embeddingKey, knowledgeId, type IndexJob, type IndexPayload } from './index-repository';
-import { indexFileSignature, indexDocumentBlocks, indexText, readIndexFile, scanChangedIndexFiles, scanIndexFiles, type IndexFileKind } from './index-files';
+import { indexFileSignature, indexDocumentBlocks, indexedPaperContent, indexText, readIndexFile, scanChangedIndexFiles, scanIndexFiles, type IndexFileKind } from './index-files';
 import { collectDocumentContent, maximumArtifactBytes } from './document-files';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
 import { pruneResearchArtifacts } from './artifact-gc';
@@ -68,7 +69,8 @@ export class ResearchIndexService {
     private readonly logger: RocPluginContext['logger'], private readonly watchFactory: ResearchIndexWatch = (path, listener) => watch(path, { recursive: true }, listener),
     private readonly activity: ResourceActivity = mainResourceActivity,
     private readonly semanticGenerator: PaperSemanticGenerator | null = null,
-    private readonly scholarlyParser: ScholarlyParserAdapter | null = null) {}
+    private readonly scholarlyParser: ScholarlyParserAdapter | null = null,
+    private readonly enqueueVisual?: (generationId: string, tier: ResearchParseTier) => void) {}
 
   start(): void {
     this.repository.indexing.recover();
@@ -204,10 +206,10 @@ export class ResearchIndexService {
     const storage = await this.storage();
     const parsed = researchParsedDocumentSchema.parse(JSON.parse((await readResearchFile(storage,
       `${payload.artifactPath}/result.json`, maximumArtifactBytes)).toString('utf8')));
-    if (parsed.engine === 'ovisocr3-mlx') {
+    if (parsed.engine === 'ovisocr3-mlx' || parsed.tableCaptureDigest) {
       await collectDocumentContent(storage, join(storage, payload.artifactPath!), parsed, signal);
     }
-    const ir = buildPaperIR({identity: {paperId: knowledgeId(fileId), documentId: knowledgeId(fileId),
+    const ir = buildPaperIR({includeReading: payload.paperIR.readingVersion === 1, identity: {paperId: knowledgeId(fileId), documentId: knowledgeId(fileId),
       knowledgeDocumentId: knowledgeId(fileId), parseId: payload.parseArtifactId!, sourceHash: payload.sourceHash,
       parserFingerprint: payload.parserFingerprint!}, content: parsed,
       structure: payload.semanticEnrichment?.structure, scholarlyEnrichment: payload.scholarlyEnrichment});
@@ -273,13 +275,14 @@ export class ResearchIndexService {
       this.dirtyPaths.delete(projectId);
       scan = this.repository.indexing.beginScan(projectId);
       const settings = this.repository.indexing.settings(projectId);
+      const tier = this.tools.defaultParseOptions('application/pdf').tier;
       const watchError = this.setupWatch(projectId, root, settings.watch, storage);
       const incremental = !scan.force && initial.root_path === root && initial.last_scan_at !== null && changedPaths != null
         ? await scanChangedIndexFiles(root, changedPaths, settings, storage, signal) : null;
       const files = incremental ?? await scanIndexFiles(root, settings, storage, signal);
       const parserKeys = new Map<IndexFileKind, string>();
       for (const file of files) if (!parserKeys.has(file.kind)) {
-        parserKeys.set(file.kind, await this.parserKey(file.kind));
+        parserKeys.set(file.kind, await this.parserKey(file.kind, tier));
       }
       this.requireActive(signal);
       if (await researchWorkspace(this.repository.getProject(projectId).workspacePath) !== root) throw new Error('research_index_workspace_changed');
@@ -396,23 +399,24 @@ export class ResearchIndexService {
         const parsed = await trace.run('document_parse', async () => await this.tools.parseDocument({ projectRoot: storage, sourcePath: source.path, outputDir: join(directory, 'output'), jobDir: directory, signal, trace,
           expectedSourceHash: source.sourceHash,
           admission: { projectId: job.projectId, priority: 'background' },
-          options: this.tools.defaultParseOptions(job.input.kind === 'html' ? 'text/html' : 'application/pdf') }), {unit: 'blocks'}, result => result.blocks.length);
+          options: {...this.tools.defaultParseOptions(job.input.kind === 'html' ? 'text/html' : 'application/pdf'),
+            tier: pinnedParseTier(job)} }), {unit: 'blocks'}, result => result.blocks.length);
         if (parsed.sourceHash !== source.sourceHash) throw new Error('research_index_source_changed');
         const artifact = await this.publishArtifact(storage, source.sourceHash, parsed, work, signal);
         trace.bind({parse_id: artifact.parseArtifactId, parser_fingerprint: parsed.parserFingerprint});
-        const semanticEnrichment = this.semanticGenerator ? await enrichPaperSemantics(parsed.blocks,
-          parsed.structure, this.semanticGenerator, signal, trace) : undefined;
         const scholarlyEnrichment = job.input.kind === 'pdf' ? await enrichScholarlyFields(
           () => readResearchFile(storage, source.relativePath, 512 * 1024 * 1024), source.sourceHash,
           parsed.blocks, this.scholarlyParser, signal, trace) : undefined;
+        const semanticEnrichment = this.semanticGenerator ? await enrichPaperSemantics(parsed.blocks,
+          parsed.structure, this.semanticGenerator, signal, trace, scholarlyEnrichment) : undefined;
         const chunks = indexDocumentBlocks(parsed.blocks, {paperId: knowledgeId(job.fileId), parseId: artifact.parseArtifactId, sourceHash: source.sourceHash}, trace,
-          semanticEnrichment?.structure ?? parsed.structure);
+          semanticEnrichment?.structure ?? parsed.structure, scholarlyEnrichment);
         ir = parsed.quality ? buildPaperIR({
           identity: {paperId: knowledgeId(job.fileId), documentId: knowledgeId(job.fileId), knowledgeDocumentId: knowledgeId(job.fileId),
             parseId: artifact.parseArtifactId, sourceHash: source.sourceHash, parserFingerprint: parsed.parserFingerprint},
           content: parsed, structure: semanticEnrichment?.structure, scholarlyEnrichment}) : null;
         const paperIR = ir ? await new PaperIRRepository(storage).publish(ir) : undefined;
-        payload = { content: chunks.map((chunk) => chunk.content).join('\n\n'), chunks, parserVersion: parsed.parserVersion, sourceHash: source.sourceHash, parserKey: job.input.parserKey,
+        payload = { content: indexedPaperContent(chunks), chunks, parserVersion: parsed.parserVersion, sourceHash: source.sourceHash, parserKey: job.input.parserKey,
           ...artifact, ...(semanticEnrichment ? {semanticEnrichment} : {}), ...(scholarlyEnrichment ? {scholarlyEnrichment} : {}),
           ...(paperIR ? {paperIR, paperIRVersion: paperIR.version} : {}) };
       }
@@ -449,7 +453,7 @@ export class ResearchIndexService {
           assertPaperIRArtifact(payload.paperIR, currentIR);
           return {paperIR: payload.paperIR, embedding: this.embeddings.selectedIdentity(
             this.repository.indexing.settings(job.projectId).embeddingConfigId)};
-        }, publish);
+        }, () => {publish(); this.enqueueVisual?.(scientific.id, pinnedParseTier(job));});
         else publish();
       }, {inputCount: payload.chunks.length, unit: 'chunks'}, () => payload.chunks.length);
       span.finish();
@@ -481,7 +485,7 @@ export class ResearchIndexService {
     const encoded = JSON.stringify(parsed);
     // The same source/model can produce different content. Bind the actual result and capture too.
     const parseArtifactId = researchContentHash(encoded);
-    if (parsed.engine === 'ovisocr3-mlx') {
+    if (parsed.engine === 'ovisocr3-mlx' || parsed.tableCaptureDigest) {
       await collectDocumentContent(storage, join(workPath, 'output'), parsed, signal);
     }
     const root = await createResearchDirectory(storage, 'artifacts');
@@ -491,7 +495,7 @@ export class ResearchIndexService {
       if (!(await readResearchFile(target, 'result.json', maximumArtifactBytes)).equals(Buffer.from(encoded))) {
         throw new Error('research_index_artifact_conflict');
       }
-      if (parsed.engine === 'ovisocr3-mlx') await collectDocumentContent(storage, target, parsed, signal);
+      if (parsed.engine === 'ovisocr3-mlx' || parsed.tableCaptureDigest) await collectDocumentContent(storage, target, parsed, signal);
       this.requireActive(signal);
     };
     if (await pathExists(target)) {
@@ -503,7 +507,7 @@ export class ResearchIndexService {
     try {
       // 完整原件：MiddleJson / Markdown / structured_content / images 全在本次 job 的 output 里。
       await cp(join(workPath, 'output'), staging, { recursive: true, errorOnExist: false });
-      if (parsed.engine === 'ovisocr3-mlx') await collectDocumentContent(storage, staging, parsed, signal);
+      if (parsed.engine === 'ovisocr3-mlx' || parsed.tableCaptureDigest) await collectDocumentContent(storage, staging, parsed, signal);
       this.requireActive(signal);
       await writeFile(join(staging, 'result.json'), encoded, { mode: 0o600, flag: 'wx', signal });
       this.requireActive(signal);
@@ -532,7 +536,7 @@ export class ResearchIndexService {
   private async verifyJob(job: IndexJob, signal: AbortSignal): Promise<void> {
     this.requireActive(signal);
     this.repository.indexing.requireJob(job, 'running');
-    if (await this.parserKey(job.input.kind) !== job.input.parserKey) throw new Error('research_index_parser_changed');
+    if (await this.parserKey(job.input.kind, pinnedParseTier(job)) !== job.input.parserKey) throw new Error('research_index_parser_changed');
     if (embeddingKey(this.embeddings.selectedConfiguration(this.repository.indexing.settings(job.projectId).embeddingConfigId)) !== embeddingKey(job.input.embedding)) throw new Error('research_index_embedding_changed');
     if (await researchWorkspace(this.repository.getProject(job.projectId).workspacePath) !== job.input.root) throw new Error('research_index_workspace_changed');
     const path = await researchPath(job.input.root, job.path);
@@ -541,12 +545,11 @@ export class ResearchIndexService {
     this.repository.indexing.requireJob(job, 'running');
   }
 
-  private async parserKey(kind: IndexFileKind): Promise<string> {
-    // 解析档位是“可影响索引内容”的配置，所以 fingerprint 必须进入 parserKey；
-    // 否则换档位后旧索引会被当成命中，用户看不到新结果。
-    const tier = this.tools.defaultParseOptions(kind === 'html' ? 'text/html' : 'application/pdf').tier;
+  private async parserKey(kind: IndexFileKind, selectedTier: ResearchParseTier): Promise<string> {
+    const mediaType = kind === 'html' ? 'text/html' : 'application/pdf';
+    const tier = kind === 'html' ? 'compact' : selectedTier;
     return ['pdf', 'image', 'html'].includes(kind)
-      ? `document:${await this.tools.identity(kind === 'html' ? 'text/html' : 'application/pdf')}:${tier}:${knowledgeChunkVersion}:${paperIrVersion}:${paperIrV2Version}:${this.semanticGenerator ? paperSemanticModelVersion : 'rules'}:${scholarlyParserVersion}:${this.scholarlyParser?.identity ?? 'disabled'}`
+      ? `document:${await this.tools.identity(mediaType, tier)}:${tier}:${knowledgeChunkVersion}:${paperIrVersion}:${paperIrV2Version}:${this.semanticGenerator ? paperSemanticModelVersion : 'rules'}:${scholarlyParserVersion}:${this.scholarlyParser?.identity ?? 'disabled'}`
       : knowledgeChunkVersion;
   }
 
@@ -610,4 +613,11 @@ function failureCode(error: unknown): string {
   if (error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('research_')) return error.code;
   const code = error instanceof Error ? error.message.split(':', 1)[0] : '';
   return /^(research_|embedding_)[a-z_\d]+$/u.test(code) ? code : 'research_index_failed';
+}
+
+function pinnedParseTier(job: IndexJob): ResearchParseTier {
+  if (!['pdf', 'image', 'html'].includes(job.input.kind)) return 'compact';
+  const tier = job.input.parserKey.split(':')[2];
+  if (tier !== 'compact' && tier !== 'complete') throw new Error('research_index_parser_changed');
+  return tier;
 }

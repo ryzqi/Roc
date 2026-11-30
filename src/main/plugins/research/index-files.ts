@@ -1,3 +1,5 @@
+import {scholarlyReferenceSpans} from './paper-content-policy';
+import type {ScholarlyEnrichment} from '../../../shared/schemas/research-scholarly-parser';
 import {knowledgeChunkVersion, structuredSpans, spanLocator} from './knowledge-chunks';
 import {paperBlocks, paperIrVersion, type PaperIdentity, type PaperBlock} from './paper-ir';
 import type {ResearchProcessingTrace} from './processing-trace';
@@ -112,8 +114,15 @@ export function indexLocatedText(text: string, locator: string, section: string 
 
 /** Keep parser block identities stable; retrieval children are created by the repository. */
 export function indexDocumentBlocks(blocks: readonly PaperBlock[], identity: PaperIdentity, trace?: ResearchProcessingTrace,
-  structure?: PaperStructure): IndexedText['chunks'] {
+  structure?: PaperStructure, scholarly?: ScholarlyEnrichment): IndexedText['chunks'] {
   trace?.bind({paper_ir_version: paperIrVersion});
-  return trace ? trace.sync('paper_ir_build', () => paperBlocks(blocks, identity, structure), {inputCount: blocks.length, unit: 'blocks'}, result => result.length)
-    : paperBlocks(blocks, identity, structure);
+  const build = () => paperBlocks(blocks, identity, structure, scholarlyReferenceSpans(scholarly));
+  return trace ? trace.sync('paper_ir_build', build, {inputCount: blocks.length, unit: 'blocks'}, result => result.length)
+    : build();
+}
+
+
+export function indexedPaperContent(chunks: IndexedText['chunks']): string {
+  return chunks.flatMap(chunk => chunk.semantic?.knowledgeSpans?.map(span => chunk.content.slice(span.start, span.end))
+    ?? [chunk.content]).filter(text => text.trim()).join('\n\n');
 }

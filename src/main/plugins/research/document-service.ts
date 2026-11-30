@@ -7,7 +7,7 @@ import type {
   researchDocumentAssetRequestSchema, researchDocumentImportRequestSchema, researchDocumentParseSchema, researchDocumentSourceRequestSchema
 } from '../../../shared/schemas/research-documents';
 import type { ResearchBibliographyEntry, ResearchLiterature } from '../../../shared/types';
-import type { ResearchParseTier } from '../../../shared/schemas/research-production';
+import type { ResearchParseOptions, ResearchParseTier } from '../../../shared/schemas/research-production';
 import type {ResearchDocumentPreview, ResearchDocumentPreviewRequest} from '../../../shared/schemas/research-document-preview';
 import type {
   ResearchDocumentAnnotationCreateRequest, ResearchDocumentAnnotationCaptureRequest, ResearchDocumentAnnotationInspection
@@ -16,6 +16,8 @@ import type {ResearchRelationReviewer} from '../../../shared/schemas/research-ev
 import { collectDocumentContent, documentMediaTypes, documentStorageRoot, maximumDocumentBytes, maximumArtifactBytes } from './document-files';
 import type { ResearchDocument, StoredDocumentContent } from './document-repository';
 import {literatureIdentityAliases, normalizeResearchArxiv, normalizeResearchDoi} from './literature-identity';
+import {paperContentPlan, scholarlyReferenceSpans} from './paper-content-policy';
+import {buildPaperStructure} from './paper-structure';
 import {enrichPaperSemantics, type PaperSemanticGenerator} from './paper-semantic-service';
 import {enrichScholarlyFields, type ScholarlyParserAdapter} from './scholarly-parser-adapter';
 import type { ResearchRepository } from './repository';
@@ -30,7 +32,7 @@ import {inspectPdfImportMetadata, type DocumentDoiPreparation, type DocumentImpo
 
 type DocumentTools = Pick<ResearchToolchain, 'parseDocument' | 'normalizeBibliography' | 'defaultParseOptions'>;
 type ImportTask = { libraryItemId?: string; controller: AbortController; promise: Promise<ResearchDocument> };
-type ParseTask = ImportTask & { parseId: string };
+type ParseTask = ImportTask & { parseId: string; tier: ResearchParseTier };
 type BackgroundParse = {origin: 'acquisition' | 'batch'; signal: AbortSignal; requireCurrent: () => void};
 type ImportRequest = z.infer<typeof researchDocumentImportRequestSchema>;
 type StagedDocument = {id: string; root: string; directory: string; sourcePath: string; sourceHash: string; size: number; mediaType: string};
@@ -80,24 +82,31 @@ export class ResearchDocumentService {
   }
 
   /** Persist parser artifacts first; the durable knowledge outbox owns embeddings and retries. */
-  async parseForAcquisition(documentId: string, signal: AbortSignal, requireCurrent: () => void): Promise<ResearchDocument> {
-    return await this.startParse(documentId, null, {origin: 'acquisition', signal, requireCurrent});
+  async parseForAcquisition(documentId: string, signal: AbortSignal, requireCurrent: () => void, tier: ResearchParseTier | null = null): Promise<ResearchDocument> {
+    return await this.startParse(documentId, tier, {origin: 'acquisition', signal, requireCurrent});
   }
 
-  async parseForBatch(documentId: string, signal: AbortSignal, requireCurrent: () => void): Promise<ResearchDocument> {
-    return await this.startParse(documentId, null, {origin: 'batch', signal, requireCurrent});
+  async parseForBatch(documentId: string, signal: AbortSignal, requireCurrent: () => void, tier: ResearchParseTier | null = null): Promise<ResearchDocument> {
+    return await this.startParse(documentId, tier, {origin: 'batch', signal, requireCurrent});
   }
 
   private async startParse(documentId: string, tier: ResearchParseTier | null, background?: BackgroundParse): Promise<ResearchDocument> {
     this.requireOpen();
-    const active = this.parses.get(documentId);
-    if (active !== undefined) return await active.promise;
+    const document = this.repository.documents.get(documentId);
+    const defaults = this.tools.defaultParseOptions(document.mediaType);
+    const options = tier === null || document.mediaType === 'text/html' ? defaults : {...defaults, tier};
     background?.requireCurrent();
+    const active = this.parses.get(documentId);
+    if (active !== undefined) {
+      if (active.tier === options.tier) return await active.promise;
+      await active.promise;
+      return await this.startParse(documentId, options.tier, background);
+    }
     const parseId = `parse_${randomUUID()}`;
     const controller = new AbortController();
     const signal = background ? AbortSignal.any([controller.signal, background.signal]) : controller.signal;
-    const libraryItemId = this.repository.documents.get(documentId).libraryItemId;
-    const task: ParseTask = { libraryItemId, parseId, controller, promise: this.parseFile(documentId, parseId, signal, tier, background) };
+    const task: ParseTask = {libraryItemId: document.libraryItemId, parseId, tier: options.tier, controller,
+      promise: this.parseFile(documentId, parseId, signal, options, background)};
     this.parses.set(documentId, task);
     this.tasks.add(task);
     try { return await task.promise; }
@@ -113,13 +122,14 @@ export class ResearchDocumentService {
     const targets = input.documentIds === null
       ? this.repository.documents.needsReparse().map((document) => document.id)
       : input.documentIds;
+    const tier = input.tier ?? this.tools.defaultParseOptions('application/pdf').tier;
     const entries = [...new Set(targets)].entries();
     const results: Array<{document: ResearchDocument} | {documentId: string; error: string}> = [];
     const run = async (): Promise<void> => {
       for (const [index, documentId] of entries) {
         this.requireOpen();
         try {
-          const document = await this.parse(documentId, input.tier);
+          const document = await this.parse(documentId, tier);
           results[index] = document.status === 'ready' ? {document} : {documentId, error: document.error ?? 'research_document_parse_failed'};
         } catch (error) {
           results[index] = {documentId, error: failureCode(error)};
@@ -473,11 +483,9 @@ export class ResearchDocumentService {
     return record === null ? this.repository.documents.import(input, true) : this.repository.documents.importWithReceipt(input, record);
   }
 
-  private async parseFile(documentId: string, parseId: string, signal: AbortSignal, tier: ResearchParseTier | null,
+  private async parseFile(documentId: string, parseId: string, signal: AbortSignal, options: ResearchParseOptions,
     background?: BackgroundParse): Promise<ResearchDocument> {
     const document = this.repository.documents.get(documentId);
-    const defaults = this.tools.defaultParseOptions(document.mediaType);
-    const options = tier === null ? defaults : {...defaults, tier};
     this.repository.documents.begin(documentId, parseId, {tier: options.tier, origin: background?.origin ?? 'direct'});
     const trace = this.repository.processing.trace({trace_id: `document:${parseId}`, paper_id: document.libraryItemId,
       document_id: documentId, parse_id: parseId, source_hash: document.sourceHash});
@@ -502,11 +510,11 @@ export class ResearchDocumentService {
       trace.bind({parser_fingerprint: result.parserFingerprint});
       this.requireActive(signal);
       const {data, coordinates} = await collectDocumentContent(root, output, result, signal);
-      if (this.semanticGenerator) data.semanticEnrichment = await enrichPaperSemantics(data.content.blocks,
-        data.content.structure, this.semanticGenerator, signal, trace);
       if (document.mediaType === 'application/pdf') data.scholarlyEnrichment = await enrichScholarlyFields(
         () => readResearchFile(root, this.repository.documents.sourcePath(documentId), maximumDocumentBytes),
         document.sourceHash, data.content.blocks, this.scholarlyParser, signal, trace);
+      if (this.semanticGenerator) data.semanticEnrichment = await enrichPaperSemantics(data.content.blocks,
+        data.content.structure, this.semanticGenerator, signal, trace, data.scholarlyEnrichment);
       if (background?.origin === 'acquisition') this.validateAcquiredContent(document, data);
       else if (background?.origin === 'batch' && !data.content.content.trim()) throw new Error('research_document_body_empty_or_invalid');
       if (data.content.quality) {
@@ -543,8 +551,12 @@ export class ResearchDocumentService {
   }
 
   private validateAcquiredContent(document: ResearchDocument, data: StoredDocumentContent): void {
-    if (!data.content.content.trim() || !data.content.blocks.some(block =>
-      ['paragraph', 'table', 'formula'].includes(block.kind) && block.text.trim()) || data.content.quality?.status === 'failed') {
+    const blocks = data.content.blocks;
+    const plan = paperContentPlan(blocks, data.content.structure ?? buildPaperStructure(blocks),
+      scholarlyReferenceSpans(data.scholarlyEnrichment));
+    if (!data.content.content.trim() || !blocks.some(block =>
+      ['paragraph', 'table', 'formula'].includes(block.kind) && plan.get(block.id)?.spans.some(span =>
+        block.text.slice(span.start, span.end).trim())) || data.content.quality?.status === 'failed') {
       throw new Error('research_document_body_empty_or_invalid');
     }
     const metadata = this.repository.library.get(document.libraryItemId).metadata;
