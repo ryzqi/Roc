@@ -11,11 +11,11 @@ let api;
 before(async () => {api = await loadResearchTestApi();});
 after(() => api?.dispose());
 
-async function example({withScientificIndex = false} = {}) {
+async function example({withScientificIndex = false, parseDocument} = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-batch-')));
   const fixture = createResearchFixture(api, 'reading', root);
   const {db, repository, project} = fixture;
-  const parser = async input => api.parseResearchDocument({...input, modelFiles: null, modelManifest: ''});
+  const parser = parseDocument ?? (async input => api.parseResearchDocument({...input, modelFiles: null, modelManifest: ''}));
   const embeddings = withScientificIndex ? new api.ResearchEmbeddingService(repository.knowledge,
     {embed: async ({texts}) => texts.map(() => [1, 0])},
     {secrets: {get: async () => 'fixture-key'}, logger: {info() {}, warn() {}, error() {}}}) : null;
@@ -44,6 +44,71 @@ async function example({withScientificIndex = false} = {}) {
     }
   };
 }
+
+
+test('a batch waiter rechecks its own constraints after joining an active parse', async () => {
+  let enterParse;
+  let releaseParse;
+  const entered = new Promise(resolve => {enterParse = resolve;});
+  const gate = new Promise(resolve => {releaseParse = resolve;});
+  const f = await example({parseDocument: async input => {
+    enterParse();
+    await gate;
+    return await api.parseResearchDocument({...input, modelFiles: null, modelManifest: ''});
+  }});
+  try {
+    const source = await f.source('shared.html', '<h1>Methods</h1><p>Shared parsing keeps one parser execution.</p>');
+    const document = await f.documents.import({target: 'new-item', projectId: f.project.id, title: 'Shared parse',
+      citationKey: 'shared-parse', sourcePath: source});
+    const owner = f.documents.parse(document.id, 'compact');
+    await entered;
+
+    let destinationAvailable = true;
+    const waiter = f.documents.parseForBatch(document.id, new AbortController().signal, () => {
+      if (!destinationAvailable) throw new Error('research_library_item_archived');
+    }, 'compact');
+    destinationAvailable = false;
+    releaseParse();
+
+    assert.equal((await owner).status, 'ready');
+    await assert.rejects(waiter, /research_library_item_archived/u);
+    assert.equal(f.repository.documents.runs(document.id).length, 1, 'the shared parse is not repeated');
+  } finally {
+    releaseParse();
+    await f.close();
+  }
+});
+
+test('cancelling a batch waiter does not cancel the shared parse owner', async () => {
+  let enterParse;
+  let releaseParse;
+  const entered = new Promise(resolve => {enterParse = resolve;});
+  const gate = new Promise(resolve => {releaseParse = resolve;});
+  const f = await example({parseDocument: async input => {
+    enterParse();
+    await gate;
+    return await api.parseResearchDocument({...input, modelFiles: null, modelManifest: ''});
+  }});
+  try {
+    const source = await f.source('cancelled-waiter.html', '<p>The owner still needs this parse.</p>');
+    const document = await f.documents.import({target: 'new-item', projectId: f.project.id, title: 'Shared owner',
+      citationKey: 'shared-owner', sourcePath: source});
+    const owner = f.documents.parse(document.id, 'compact');
+    await entered;
+
+    const controller = new AbortController();
+    const waiter = f.documents.parseForBatch(document.id, controller.signal, () => {}, 'compact');
+    controller.abort(new Error('batch_wait_cancelled'));
+    await assert.rejects(waiter, /batch_wait_cancelled/u);
+
+    releaseParse();
+    assert.equal((await owner).status, 'ready');
+    assert.equal(f.repository.documents.runs(document.id).length, 1, 'cancelling a waiter does not start or stop shared work');
+  } finally {
+    releaseParse();
+    await f.close();
+  }
+});
 
 test('real mixed batch keeps source bytes, extracts file-backed PDF metadata, and returns every file outcome', async () => {
   const f = await example(), queue = f.createQueue();
