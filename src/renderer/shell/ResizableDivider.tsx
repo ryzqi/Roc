@@ -126,7 +126,7 @@ export function ResizableDivider({
       <div
         className={
           dragging
-            ? 'h-full w-[0.5px] bg-accent transition-colors ui-motion-fast'
+            ? 'h-full w-[0.5px] bg-accent-primary transition-colors ui-motion-fast'
             : 'h-full w-[0.5px] bg-line transition-colors ui-motion-fast group-hover:bg-line-strong'
         }
       />

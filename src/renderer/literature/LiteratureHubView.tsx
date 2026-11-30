@@ -290,7 +290,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             disabled={!scope.writable}
             onClick={() => openImport('document')}
             data-testid="literature-hub-import"
-            className="flex h-7 items-center gap-2 rounded-control bg-accent px-3 font-medium text-on-accent text-[length:var(--font-meta-size)] transition-colors ui-motion-fast hover:bg-accent-deep active:opacity-90"
+            className="flex h-7 items-center gap-2 rounded-control bg-accent-primary px-3 font-medium text-on-accent text-[length:var(--font-meta-size)] transition-colors ui-motion-fast hover:bg-accent-hover active:opacity-90"
           >
             <Plus size={13} aria-hidden="true" />
             添加文献

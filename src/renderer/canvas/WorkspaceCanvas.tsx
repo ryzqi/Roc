@@ -27,7 +27,7 @@ export function WorkspaceCanvas({ activeTab, subview, onTabChange, selectionBar 
             aria-current={(subview ?? activeTab) === id ? 'page' : undefined} data-testid={`canvas-view-${id}`}
             className="relative min-h-8 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-[current=page]:bg-[var(--overlay-active)] aria-[current=page]:text-ink-primary">
             {(subview ?? activeTab) === id ? <SelectionIndicator layoutId={`${selectionId}-canvas`} testId="canvas-view-selection"
-              className="inset-x-2 bottom-0 h-0.5 rounded-control bg-accent" /> : null}
+              className="inset-x-2 bottom-0 h-0.5 rounded-control bg-accent-primary" /> : null}
             {label}
           </button>)}
         </nav>}

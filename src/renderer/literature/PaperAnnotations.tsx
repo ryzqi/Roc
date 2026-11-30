@@ -197,7 +197,7 @@ function AnnotationForm({client, projectId, document, parsed, preview, draft, wr
     {error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{error}</p>}
     <div className="flex flex-wrap gap-2">
       {writable ? <button type="submit" disabled={!writable || pending || !note.trim()}
-        className="rounded-control bg-accent px-2 py-1 text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40">{pending ? '保存中…' : '保存批注'}</button> : null}
+        className="rounded-control bg-accent-primary px-2 py-1 text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40">{pending ? '保存中…' : '保存批注'}</button> : null}
       <button type="button" disabled={pending} onClick={onCancel}
         className="rounded-control px-2 py-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40">取消批注</button>
     </div>

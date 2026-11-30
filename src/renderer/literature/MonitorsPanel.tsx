@@ -98,7 +98,7 @@ function MonitorsContent({client, projectId, items, writable, active, onLockChan
         <h3 ref={detailHeading} tabIndex={-1}>{creating ? '设置监控' : monitor.data?.title ?? '监控详情'}</h3>
       </div> : <div className="monitor-empty"><h3>选择一项监控</h3></div>}
     {creating && defaults.status === 'loading' ? <p role="status">正在读取项目与最近使用的来源…</p> : null}
-    {creating && defaults.error !== null ? <p role="alert" className="text-st-bad">未能读取默认信息：{defaults.error}。请手动填写。</p> : null}
+    {creating && defaults.error !== null ? <p role="alert" className="text-status-danger-ink">未能读取默认信息：{defaults.error}。请手动填写。</p> : null}
     {creating && defaults.status !== 'loading' ? <MonitorEditor key="new" client={client} projectId={projectId} items={items} writable={writable}
       defaults={defaults.data ?? undefined}
       active={active} monitor={null} version={null} onLockChange={lock}

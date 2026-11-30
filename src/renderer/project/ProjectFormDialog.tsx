@@ -210,7 +210,7 @@ export function ProjectFormDialog({
       initialFocusRef={titleRef}
       footer={<>
         {submitError === null ? null : (
-          <p role="alert" className="basis-full wrap-anywhere text-st-bad" data-testid="project-form-error">{submitError}</p>
+          <p role="alert" className="basis-full wrap-anywhere text-status-danger-ink" data-testid="project-form-error">{submitError}</p>
         )}
         <button type="button" onClick={() => { if (beforeClose()) onCancel(); }} disabled={busy}
           data-testid="project-form-cancel" className={formButtonClass}>
@@ -250,7 +250,7 @@ export function ProjectFormDialog({
             className="h-[var(--control-height)] rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 text-ink-primary"
           />
           {errors.title === undefined ? null : (
-            <span id={titleErrorId} role="alert" className="text-st-bad text-[length:var(--font-meta-size)]" data-testid="project-form-title-error">
+            <span id={titleErrorId} role="alert" className="text-status-danger-ink text-[length:var(--font-meta-size)]" data-testid="project-form-title-error">
               {errors.title}
             </span>
           )}
@@ -274,7 +274,7 @@ export function ProjectFormDialog({
             className="resize-none rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-2 text-ink-primary"
           />
           {errors.description === undefined ? null : (
-            <span id={descriptionErrorId} role="alert" className="text-st-bad text-[length:var(--font-meta-size)]" data-testid="project-form-description-error">
+            <span id={descriptionErrorId} role="alert" className="text-status-danger-ink text-[length:var(--font-meta-size)]" data-testid="project-form-description-error">
               {errors.description}
             </span>
           )}

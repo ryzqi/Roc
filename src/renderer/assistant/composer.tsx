@@ -573,7 +573,7 @@ export function AssistantComposer({
         className={[
           'flex min-w-0 flex-col gap-2 rounded-window border-[0.5px] bg-surface-raised p-2 transition-colors ui-motion-fast',
           'focus-within:border-[var(--composer-border-focus)] focus-within:ring-1 focus-within:ring-accent-soft',
-          draggingFiles ? 'border-accent outline outline-2 outline-accent-soft-strong outline-offset-1' : 'border-line-default'
+          draggingFiles ? 'border-accent-primary outline outline-2 outline-accent-soft-strong outline-offset-1' : 'border-line-default'
         ].join(' ')}
         data-dragging-files={draggingFiles ? 'true' : 'false'}
       >

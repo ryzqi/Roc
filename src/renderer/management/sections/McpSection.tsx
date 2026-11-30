@@ -151,7 +151,7 @@ export function McpSection({
       {mcp.serverEnabled(server) ? '已启用' : '已停用'}
       <span
         aria-hidden="true"
-        className={`flex h-5 w-8 items-center rounded-full border-[0.5px] p-0.5 ${mcp.serverEnabled(server) ? 'justify-end border-accent bg-accent' : 'justify-start border-line-strong bg-[var(--surface-card-hover)]'}`}
+        className={`flex h-5 w-8 items-center rounded-full border-[0.5px] p-0.5 ${mcp.serverEnabled(server) ? 'justify-end border-accent-primary bg-accent-primary' : 'justify-start border-line-strong bg-[var(--surface-card-hover)]'}`}
       >
         <span className="h-3 w-3 rounded-full bg-[var(--control-thumb)]" />
       </span>

@@ -184,7 +184,7 @@ function OverviewResources({ client, projectId, binding, projects, onOpenProject
       <h3 className="px-2 py-1 text-ink-muted">最近文稿</h3>
       {manuscripts.status === 'loading' ? <p className="px-2 text-ink-muted" role="status">正在读取文稿…</p> :
         manuscripts.error !== null ? <>
-          <p className="px-2 text-st-bad" role="alert">{manuscripts.error}</p>
+          <p className="px-2 text-status-danger-ink" role="alert">{manuscripts.error}</p>
           <ContextAction icon={RotateCcw} label="重试" onClick={manuscripts.reload} />
         </> : (manuscripts.data?.length ?? 0) === 0 ? <ContextAction icon={FileText} label="打开项目文件" onClick={onOpenWriting} /> :
           manuscripts.data?.map(({ relativePath, name }) => <ContextAction key={relativePath} icon={FileText} label={name}

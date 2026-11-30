@@ -167,7 +167,7 @@ function ChatMessageRowImpl({ message, onApprovalDecision, approvalPending, acti
           {message.isStreaming ? (
             <span
               aria-hidden="true"
-              className="mt-0.5 h-3.5 w-1.5 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+              className="mt-0.5 h-3.5 w-1.5 animate-pulse rounded-full bg-accent-primary motion-reduce:animate-none"
               data-testid="assistant-typing-cursor"
             />
           ) : null}

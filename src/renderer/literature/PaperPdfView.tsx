@@ -449,14 +449,14 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
               disabled={selecting} query={query} highlights={highlights} onSelection={setTextSelection}
               onCommandSelection={enableInlineCommands ? () => setInlineCommandsOpen(true) : undefined}/>:null}
             {currentPaint?.region ? <div data-testid="reader-pdf-region" data-source-block-id={selected?.blockId}
-              data-source-location-index={selected?.locationIndex} role="note" aria-label="解析区域" className="pointer-events-none absolute border-2 border-accent bg-[var(--accent-soft)] transition-none"
+              data-source-location-index={selected?.locationIndex} role="note" aria-label="解析区域" className="pointer-events-none absolute border-2 border-accent-primary bg-[var(--accent-soft)] transition-none"
               style={{left: currentPaint.region[0], top: currentPaint.region[1], width: currentPaint.region[2]-currentPaint.region[0],
                 height: currentPaint.region[3]-currentPaint.region[1]}}/> : null}
             {annotationRegion === null ? null : <div data-testid="reader-pdf-annotation-region" role="note" aria-label="用户批注区域"
-              className="pointer-events-none absolute border-2 border-dashed border-accent transition-none"
+              className="pointer-events-none absolute border-2 border-dashed border-accent-primary transition-none"
               style={{left: annotationRegion[0], top: annotationRegion[1], width: annotationRegion[2]-annotationRegion[0],
                 height: annotationRegion[3]-annotationRegion[1]}}/>}
-            {selecting ? <div ref={dragOverlayRef} data-testid="reader-pdf-selection-drag" className="pointer-events-none absolute border-2 border-dashed border-accent transition-none"
+            {selecting ? <div ref={dragOverlayRef} data-testid="reader-pdf-selection-drag" className="pointer-events-none absolute border-2 border-dashed border-accent-primary transition-none"
               style={{display: 'none'}}/> : null}
           </div>
         </div>
