@@ -26,7 +26,7 @@ function artifactForValidatedIR(ir: PaperIRV2, bytes: Buffer<ArrayBufferLike> = 
   };
 }
 
-function assertArtifactMatchesValidatedIR(input: PaperIRArtifact, ir: PaperIRV2, bytes?: Buffer): void {
+function assertArtifactMatchesValidatedIR(input: PaperIRArtifact, ir: PaperIRV2, bytes?: Buffer<ArrayBufferLike>): void {
   if (JSON.stringify(input) !== JSON.stringify(artifactForValidatedIR(ir, bytes))) {
     throw new Error('research_paper_ir_artifact_changed');
   }
