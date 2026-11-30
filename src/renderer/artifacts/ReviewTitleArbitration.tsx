@@ -31,24 +31,24 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
   const editor = useArtifactDraft('标题摘要人工仲裁', {draft, reviewerId, revisionReason}, busy);
   const eligible = item.status === 'conflict' || item.status === 'uncertain' || parent?.currentDecisionSet === true;
   const canEdit = writable && eligible && editing;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-title-arbitration">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-title-arbitration">
     <h3 className="font-medium">人工仲裁</h3>
     <ul className="flex flex-col gap-2">{item.decisions.map(decision => <li key={decision.snapshot.id} className="break-words">
       <p>{decision.snapshot.reviewer.name} {screeningDecisions[decision.snapshot.request.outcome.decision]} 版本 {decision.snapshot.version}</p>
-      <p className="text-muted">{decision.snapshot.request.outcome.reason}</p>
-      <details><summary className="cursor-pointer text-muted">准则与审核引用</summary>
+      <p className="text-ink-muted">{decision.snapshot.request.outcome.reason}</p>
+      <details><summary className="cursor-pointer text-ink-muted">准则与审核引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify({request: decision.snapshot.request, id: decision.snapshot.id, snapshotHash: decision.snapshotHash}, null, 2)}
         </pre>
       </details>
     </li>)}</ul>
-    {item.status !== 'pending' ? null : <p className="text-muted">等待全部声明审核人完成审查。</p>}
+    {item.status !== 'pending' ? null : <p className="text-ink-muted">等待全部声明审核人完成审查。</p>}
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-title-arbitration-current">
       <h4 className="font-medium">仲裁 {screeningDecisions[parent.snapshot.request.outcome.decision]} 版本 {parent.snapshot.version}</h4>
-      <p className="text-muted">{parent.currentDecisionSet ? '对应当前全部审核决定' : '原审核决定已变化，此仲裁不适用于当前集合'}</p>
+      <p className="text-ink-muted">{parent.currentDecisionSet ? '对应当前全部审核决定' : '原审核决定已变化，此仲裁不适用于当前集合'}</p>
       <p className="break-words">{parent.snapshot.request.outcome.reason}</p>
-      <p className="text-muted break-words">仲裁人 {parent.snapshot.adjudicator.name} {parent.snapshot.adjudicator.id}</p>
-      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <p className="text-ink-muted break-words">仲裁人 {parent.snapshot.adjudicator.name} {parent.snapshot.adjudicator.id}</p>
+      <p className="text-ink-muted">记录时间 {parent.snapshot.recordedAt}</p>
       <TechnicalDetails label="来源校验信息" testId="artifact-review-title-arbitration-details-toggle">
         <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
       </TechnicalDetails>
@@ -72,7 +72,7 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
       });
     }}>
       <fieldset disabled={!canEdit || save.pending || editor.locked} className="flex flex-col gap-2">
-        <label className="flex flex-col gap-1 text-muted">标题摘要仲裁人
+        <label className="flex flex-col gap-1 text-ink-muted">标题摘要仲裁人
           <ChoiceField required aria-label="标题摘要仲裁人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
             onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明仲裁人</option>
@@ -81,7 +81,7 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
         </label>
         <ReviewScreeningOutcome protocol={protocol} value={draft} allowUncertain={false}
           onChange={value => {setDraft(value); save.reset();}} />
-        {parent === null ? null : <label className="flex flex-col gap-1 text-muted">仲裁修订原因
+        {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">仲裁修订原因
           <textarea required aria-label="仲裁修订原因" maxLength={10000} rows={3}
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={revisionReason}
             onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
@@ -99,8 +99,8 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
     {history.status !== 'ready' ? null : <details data-testid="artifact-review-title-arbitration-history">
-      <summary className="cursor-pointer text-muted">仲裁修订历史 {history.data!.length} 版</summary>
-      <ul className="mt-2 flex flex-col gap-2">{history.data!.map(arbitration => <li key={arbitration.snapshot.id} className="break-words text-muted">
+      <summary className="cursor-pointer text-ink-muted">仲裁修订历史 {history.data!.length} 版</summary>
+      <ul className="mt-2 flex flex-col gap-2">{history.data!.map(arbitration => <li key={arbitration.snapshot.id} className="break-words text-ink-muted">
         版本 {arbitration.snapshot.version} {screeningDecisions[arbitration.snapshot.request.outcome.decision]} {arbitration.snapshot.request.outcome.reason}
         <p>{arbitration.currentDecisionSet ? '对应当前审核集合' : '历史审核集合'}</p>
         <p>{arbitration.snapshot.request.revisionReason}</p><p>记录人 {arbitration.snapshot.actor.id} {arbitration.snapshot.recordedAt}</p>

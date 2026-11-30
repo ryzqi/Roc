@@ -34,7 +34,7 @@ export function DefaultModelSection({ store }: { store: SettingsStore }): React.
       testId="settings-section-default-model-body"
     >
       <label className="flex max-w-[420px] flex-col gap-0.5">
-        <span className="text-subtle text-[length:var(--font-micro-size)]">默认模型</span>
+        <span className="text-ink-muted text-[length:var(--font-micro-size)]">默认模型</span>
         <ChoiceField
           value={current ?? ''}
           onChange={choiceValue => {

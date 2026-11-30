@@ -76,7 +76,7 @@ export function TaskControls({ client, data, onChanged, surface = 'tasks' }: {
         ) : null}
       </div>
       {pending ? (
-        <p role="status" data-testid="task-action-pending" className="text-subtle">
+        <p role="status" data-testid="task-action-pending" className="text-ink-muted">
           {cleanupPending || intent === 'cancel' || intent === 'pause' ? '正在停止执行并等待资源清理…' : '正在恢复任务…'}
         </p>
       ) : null}

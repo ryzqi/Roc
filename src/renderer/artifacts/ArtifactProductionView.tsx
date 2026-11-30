@@ -36,14 +36,14 @@ export function ArtifactProductionView({client,request,writable,initialLocation,
     return client.api.research.inspectProductionReview({...request,expectedVersion:request.expectedVersion});
   },{label:'核对生成产物'});
   const input=production.status==='ready'?production.data:null;
-  return <section className="flex flex-col gap-3 border-t-[0.5px] border-line pt-3" aria-label="生产工件" data-testid="artifact-production">
+  return <section className="flex flex-col gap-3 border-t-[0.5px] border-line-default pt-3" aria-label="生产工件" data-testid="artifact-production">
     {production.status==='loading'?<p role="status">正在核对保存的生成产物…</p>:null}
     {production.error===null?null:<div className="flex flex-col items-start gap-2">
       <p role="alert" className="break-words text-[var(--st-warn)]">{production.error}</p>
       <button type="button" className={formSecondaryButtonClass} onClick={production.reload}>重试文件核对</button>
     </div>}
     {input===null?null:<>
-      <p className="text-muted">已校验保存的文件版本。工件{input.artifact.status==='approved'?'已批准':'仍等待人工决定'}。</p>
+      <p className="text-ink-muted">已校验保存的文件版本。工件{input.artifact.status==='approved'?'已批准':'仍等待人工决定'}。</p>
       <LazyBoundary resetKey={input.source.kind} fallback={<p role="status">正在加载生产来源…</p>}><SourceView input={input} client={client} request={request} writable={writable}/></LazyBoundary>
       <ProductionFiles client={client} input={input} request={request} initialLocation={initialLocation} onLocationChange={onLocationChange}/>
     </>}

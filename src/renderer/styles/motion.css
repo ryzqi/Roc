@@ -1,0 +1,185 @@
+/* Motion primitives and the global reduced-motion contract. */
+
+@layer utilities {
+
+  /* The browser retains only the closing pixels; logical state isolates input. */
+  .workspace-pane {
+    display: flex;
+  }
+
+
+
+  .workspace-pane[data-open='false'],
+  .workspace-scrim[data-open='false'] {
+    display: none;
+  }
+
+
+
+  .workspace-pane[data-side='start'] { --workspace-pane-offset: -100%; }
+
+
+  .workspace-pane[data-side='end'] { --workspace-pane-offset: 100%; }
+
+
+  .workspace-pane:dir(rtl)[data-side='start'] { --workspace-pane-offset: 100%; }
+
+
+  .workspace-pane:dir(rtl)[data-side='end'] { --workspace-pane-offset: -100%; }
+
+
+
+  .workspace-pane[data-floating='true'] {
+    opacity: 0;
+    transform: translateX(var(--workspace-pane-offset));
+    transition-property: opacity, transform, display;
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-apple-out);
+    transition-behavior: allow-discrete;
+  }
+
+
+
+  .workspace-pane[data-floating='true'][data-open='true'] {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+
+
+  .workspace-pane[data-floating='true'][data-open='false'],
+  .workspace-scrim[data-open='false'] {
+    transition-duration: var(--duration-exit);
+    transition-timing-function: var(--ease-exit);
+  }
+
+
+
+  .workspace-scrim {
+    opacity: 0;
+    transition-property: opacity, display;
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-apple-out);
+    transition-behavior: allow-discrete;
+  }
+
+
+
+  .workspace-scrim[data-open='true'] { opacity: 1; }
+
+
+  .workspace-scrim[data-open='false'] { pointer-events: none; }
+
+
+
+  @starting-style {
+    .workspace-pane[data-floating='true'][data-open='true'] {
+      opacity: 0;
+      transform: translateX(var(--workspace-pane-offset));
+    }
+    .workspace-scrim[data-open='true'] { opacity: 0; }
+  }
+
+
+
+  /* Choose the scale without changing the caller's transition properties or curve. */
+  .ui-motion-micro {
+    transition-duration: var(--duration-micro);
+  }
+
+
+
+  .ui-motion-fast {
+    transition-duration: var(--duration-fast);
+  }
+
+
+
+  .ui-motion-base {
+    transition-duration: var(--duration-base);
+  }
+
+
+
+  .ui-motion-overlay {
+    transition-duration: var(--duration-overlay);
+  }
+
+
+
+  @keyframes ui-feedback-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-feedback-enter {
+      animation: ui-feedback-enter var(--duration-fast) var(--ease-standard);
+    }
+  }
+
+
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-skeleton[data-motion='wave'] > *,
+    .ui-skeleton[data-motion='lockstep'] > * {
+      animation: ui-skeleton-breathe var(--skeleton-duration) ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes ui-skeleton-breathe {
+  50% { opacity: 0.6; }
+}
+
+/* The provider mirrors live system and app inputs into data-motion-reduced.
+   Keep discrete exits and structural transforms (popover anchors, centering,
+   virtual rows) intact. Only opacity transitions remain, at the shared 100ms. */
+:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']),
+:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) *,
+:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) *::before,
+:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) *::after,
+:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) ::details-content {
+  animation: none !important;
+  transition-property: opacity, display, overlay !important;
+  transition-duration: var(--duration-reduced) !important;
+  transition-delay: 0ms !important;
+  transition-timing-function: var(--ease-standard) !important;
+  scroll-behavior: auto !important;
+}
+
+:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true'])
+  .workspace-pane[data-floating='true'] {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::details-content {
+    animation: none !important;
+    transition-property: opacity, display, overlay !important;
+    transition-duration: var(--duration-reduced) !important;
+    transition-delay: 0ms !important;
+    transition-timing-function: var(--ease-standard) !important;
+    scroll-behavior: auto !important;
+  }
+
+  .workspace-pane[data-floating='true'] {
+    transform: none !important;
+  }
+}
+
+/* Press feedback uses the individual scale property; anchoring transforms stay intact. */
+:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) {
+  transition: scale var(--duration-micro) var(--ease-standard), background-color var(--duration-micro) var(--ease-standard), color var(--duration-micro) var(--ease-standard), border-color var(--duration-micro) var(--ease-standard);
+}
+:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button):enabled:not([aria-disabled='true']):active { scale: .97; }
+:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true'])
+  :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) { scale: 1 !important; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) { scale: 1 !important; }
+}

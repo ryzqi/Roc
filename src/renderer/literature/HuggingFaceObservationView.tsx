@@ -42,7 +42,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
   };
   return <section aria-label="Hub 观察" className="space-y-2" data-testid="reader-hf-observation">
     <h3 className="break-all font-medium">{observation.request.repo}</h3>
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted tabular-nums">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted tabular-nums">
       <dt>仓库类型</dt><dd>{observation.request.kind === 'dataset' ? '数据集' : '模型'}</dd>
       <dt>固定提交</dt><dd className="break-all font-mono">{observation.request.revision}</dd>
       <dt>查询时间</dt><dd>{observation.queriedAt}</dd>
@@ -52,8 +52,8 @@ export default function HuggingFaceObservationView({client, observation, writabl
       {observation.errorCode === null ? null : <><dt>错误</dt><dd className="break-all text-[var(--st-bad)]">{observation.errorCode}</dd></>}
     </dl>
     {metadata === null ? null : <details data-testid="reader-hf-access">
-      <summary className="cursor-pointer text-muted">来源许可与访问条件</summary>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-muted">
+      <summary className="cursor-pointer text-ink-muted">来源许可与访问条件</summary>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>私有仓库</dt><dd>{reported(metadata.private)}</dd>
         <dt>Gated 条件</dt><dd>{reported(metadata.gated)}</dd>
         <dt>已禁用</dt><dd>{reported(metadata.disabled)}</dd>
@@ -64,8 +64,8 @@ export default function HuggingFaceObservationView({client, observation, writabl
       </dl>
     </details>}
     <details data-testid="reader-hf-observation-receipts">
-      <summary className="cursor-pointer text-muted">元数据请求回执</summary>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-muted">
+      <summary className="cursor-pointer text-ink-muted">元数据请求回执</summary>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>观察 SHA-256</dt><dd className="break-all font-mono">{observation.contentHash}</dd>
         <dt>响应 SHA-256</dt><dd className="break-all font-mono">{reported(observation.responseHash)}</dd>
         <dt>端点</dt><dd className="break-all">{observation.endpoint}</dd>
@@ -75,21 +75,21 @@ export default function HuggingFaceObservationView({client, observation, writabl
       </dl>
     </details>
     <details open data-testid="reader-hf-files-disclosure">
-      <summary className="cursor-pointer text-muted">固定版本文件</summary>
+      <summary className="cursor-pointer text-ink-muted">固定版本文件</summary>
       {read.status === 'loading' ? <p role="status">读取文件中</p> : null}
       {read.error === null ? null : <div role="alert"><p>{read.error}</p>
         <button type="button" className={scholarlyButton} onClick={read.reload}>重试 Hub 文件读取</button></div>}
       {read.data === null ? null : <>
-        {read.data.total === null ? <p className="text-muted">文件数量未知</p> : read.data.total === 0 ? <p className="text-muted">来源报告 0 个文件</p> : null}
+        {read.data.total === null ? <p className="text-ink-muted">文件数量未知</p> : read.data.total === 0 ? <p className="text-ink-muted">来源报告 0 个文件</p> : null}
         <ul className="space-y-2 py-1" data-testid="reader-hf-files">
-          {read.data.files.map(file => <li key={file.path} className="border-b-[0.5px] border-line pb-1">
+          {read.data.files.map(file => <li key={file.path} className="border-b-[0.5px] border-line-default pb-1">
             <label className="flex items-start gap-2">
               <input type="checkbox" checked={selection.has(file.path)} onChange={event => change(file, event.target.checked)}
                 disabled={!writable || !allowed || !sourceReady || selectionLocked || file.size > 256 * 1024 * 1024 ||
                   !selection.has(file.path) && selection.size >= 20}/>
-              <span className="min-w-0 break-all">{file.path}<span className="ml-2 text-muted tabular-nums">{file.size.toLocaleString('zh-CN')} 字节</span></span>
+              <span className="min-w-0 break-all">{file.path}<span className="ml-2 text-ink-muted tabular-nums">{file.size.toLocaleString('zh-CN')} 字节</span></span>
             </label>
-            <details className="text-muted"><summary className="cursor-pointer">{file.lfs === null ? 'Git 文件标识' : 'LFS 内容标识'}</summary>
+            <details className="text-ink-muted"><summary className="cursor-pointer">{file.lfs === null ? 'Git 文件标识' : 'LFS 内容标识'}</summary>
               <p className="break-all font-mono">Git blob SHA-1 {file.blobId}</p>
               {file.lfs === null ? null : <p className="break-all font-mono">LFS SHA-256 {file.lfs.sha256}</p>}
             </details>
@@ -103,7 +103,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
         </div>
       </>}
     </details>
-    {selection.size === 0 ? null : <p className="break-all text-muted" data-testid="reader-hf-selected">所选文件：{paths.join(', ')}</p>}
+    {selection.size === 0 ? null : <p className="break-all text-ink-muted" data-testid="reader-hf-selected">所选文件：{paths.join(', ')}</p>}
     <HuggingFaceDownloadPanel client={client} observation={observation} paths={paths} selectedBytes={selectedBytes}
       sourceReady={sourceReady} writable={writable} onLockChange={onLockChange} onSelectionLockChange={onSelectionLock} onClear={clear}/>
   </section>;

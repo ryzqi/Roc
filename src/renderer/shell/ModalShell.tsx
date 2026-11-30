@@ -167,8 +167,8 @@ export function ModalShell({
 
   const content = <>
     {hideHeader ? <h2 id={titleId} className="sr-only">{title}</h2> : (
-    <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line px-4 py-2">
-      <h2 id={titleId} className="min-w-0 flex-1 wrap-anywhere text-balance text-ink text-[length:var(--font-h3-size)]">
+    <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-4 py-2">
+      <h2 id={titleId} className="min-w-0 flex-1 wrap-anywhere text-balance text-ink-primary text-[length:var(--font-h3-size)]">
         {title}
       </h2>
       <button
@@ -177,7 +177,7 @@ export function ModalShell({
         disabled={closeDisabled}
         aria-label={`关闭${title}`}
         data-testid={testId === undefined ? undefined : `${testId}-close`}
-        className="flex size-7 shrink-0 items-center justify-center rounded-control text-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
+        className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
       >
         <X size={14} aria-hidden="true" />
       </button>
@@ -197,7 +197,7 @@ export function ModalShell({
     </div>
 
     {footer === undefined ? null : (
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-line px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-line-default px-4 py-2">
         {footer}
       </div>
     )}

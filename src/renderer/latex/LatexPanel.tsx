@@ -337,14 +337,14 @@ export function LatexPanel(): React.JSX.Element {
       onClose={() => setPendingLeave(null)}
       widthClassName="w-[520px]"
       footer={<>
-        <button type="button" disabled={save.pending} onClick={() => setPendingLeave(null)} className="rounded-control border-[0.5px] border-line px-3 py-1">取消</button>
+        <button type="button" disabled={save.pending} onClick={() => setPendingLeave(null)} className="rounded-control border-[0.5px] border-line-default px-3 py-1">取消</button>
         <button type="button" disabled={save.pending} onClick={() => {
           const action = pendingLeave;
           setPendingLeave(null);
           dirtyRef.current = false;
           setDraft(baseline);
           action?.proceed();
-        }} className="rounded-control border-[0.5px] border-line px-3 py-1">放弃修改</button>
+        }} className="rounded-control border-[0.5px] border-line-default px-3 py-1">放弃修改</button>
         {canEdit ? <button type="button" disabled={save.pending || !canEdit} onClick={() => {
           const action = pendingLeave;
           void saveDraft().then((saved) => {
@@ -355,13 +355,13 @@ export function LatexPanel(): React.JSX.Element {
         }} className={primaryButtonClass}>{save.pending ? '正在保存…' : pendingLeave?.kind === 'unload' ? '保存' : '保存并继续'}</button> : null}
       </>}
     >
-      <p className="text-ink">{selectedPath} 有未保存的修改。放弃后无法恢复这些修改。{pendingLeave?.kind === 'unload' ? '处理后请重试关闭或刷新窗口。' : ''}</p>
+      <p className="text-ink-primary">{selectedPath} 有未保存的修改。放弃后无法恢复这些修改。{pendingLeave?.kind === 'unload' ? '处理后请重试关闭或刷新窗口。' : ''}</p>
       {save.error === null ? null : <p role="alert" className="text-[var(--st-bad)]">{save.error}</p>}
     </ModalShell>
     <div className="authoring-panel" data-testid="production-latex" data-files-open={filesOpen}>
       <header className="authoring-toolbar">
         <button type="button" className="authoring-toggle-files" aria-label={filesOpen?'收起文稿列表':'展开文稿列表'} aria-pressed={filesOpen} onClick={()=>setFilesOpen(value=>!value)}><PanelLeft size={15} aria-hidden="true"/></button>
-        <h1>文稿</h1><span className="text-muted">{entries.length} 个文件</span>
+        <h1>文稿</h1><span className="text-ink-muted">{entries.length} 个文件</span>
         <button type="button" className="authoring-refresh" onClick={files.reload} disabled={files.status==='loading'}>重新扫描</button>
       </header>
       <WorkspaceCompilePanel client={scope.client} projectId={scope.projectId} writable={canWrite}
@@ -374,13 +374,13 @@ export function LatexPanel(): React.JSX.Element {
       <div className="authoring-layout">
 
       <label className="authoring-file-picker">
-        <span className="shrink-0 text-muted text-[length:var(--font-meta-size)]">文稿</span>
+        <span className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]">文稿</span>
         <ChoiceField
           aria-label="选择文稿文件"
           value={selectedPath ?? ""}
           disabled={compiling || save.pending}
           onChange={choiceValue => onSelect(choiceValue === "" ? null : choiceValue)}
-          className="h-8 min-w-0 flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 text-ink text-[length:var(--font-meta-size)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+          className="h-8 min-w-0 flex-1 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 text-ink-primary text-[length:var(--font-meta-size)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
           <option value="">选择文稿文件</option>
           {entries.map((file) => (
@@ -393,12 +393,12 @@ export function LatexPanel(): React.JSX.Element {
         className="authoring-files"
         data-testid="production-latex-files"
       >
-        <span className="text-subtle text-[length:var(--font-meta-size)]">
+        <span className="text-ink-muted text-[length:var(--font-meta-size)]">
           文稿文件{files.data === null ? '' : `（${entries.length.toLocaleString('zh-CN')}）`}
         </span>
         <input aria-label="筛选文稿" placeholder="筛选文件名" value={fileQuery} onChange={event=>setFileQuery(event.target.value)} className="authoring-file-search"/>
         {fileState}
-        {entries.length > 0 && visibleEntries.length === 0 ? <p className="p-3 text-muted">没有匹配的文稿</p> : null}
+        {entries.length > 0 && visibleEntries.length === 0 ? <p className="p-3 text-ink-muted">没有匹配的文稿</p> : null}
         {entries.length === 0 ? null : (
           <ul className="flex flex-col gap-0.5">
             {visibleEntries.map((file) => (
@@ -414,8 +414,8 @@ export function LatexPanel(): React.JSX.Element {
                     'flex w-full min-w-0 flex-col items-start rounded-control px-2 py-1 text-left',
                     'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring',
                     file.path === selectedPath
-                      ? 'bg-[var(--overlay-active)] text-ink'
-                      : 'text-muted hover:bg-[var(--overlay-hover)] hover:text-ink'
+                      ? 'bg-[var(--overlay-active)] text-ink-primary'
+                      : 'text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary'
                   ].join(' ')}
                 >
                   <span className="w-full truncate font-mono text-[length:var(--font-meta-size)]" title={`${file.path}\n${formatBytes(file.sizeBytes)}\n${formatBeijingDateTime(file.updatedAt)}`}>
@@ -441,7 +441,7 @@ export function LatexPanel(): React.JSX.Element {
           <section className="flex min-h-0 flex-1 flex-col" data-testid="production-latex-editor">
             <header className="authoring-editor-toolbar">
               <h2 className="min-w-0 flex-1 truncate text-[length:var(--font-ui-size)] font-medium" title={selectedPath}>{fileName(selectedPath)}</h2>
-              {isText ? <span role="status" data-testid="latex-dirty-indicator" className="text-muted text-[length:var(--font-meta-size)]">{dirty ? '未保存' : canWrite && !isTruncated ? '已保存' : '只读'}</span> : null}
+              {isText ? <span role="status" data-testid="latex-dirty-indicator" className="text-ink-muted text-[length:var(--font-meta-size)]">{dirty ? '未保存' : canWrite && !isTruncated ? '已保存' : '只读'}</span> : null}
               {isText&&(markdownPreview||mathPreview)?<button type="button" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(value=>!value)} data-testid="latex-toggle-preview">{markdownPreview?'实时预览':'公式预览'}</button>:null}
               <button type="button" disabled={save.pending || compiling} data-testid="production-latex-reload"
                 onClick={() => requestLeave(() => {
@@ -450,7 +450,7 @@ export function LatexPanel(): React.JSX.Element {
                   dirtyRef.current = false;
                   preview.reload();
                 })}
-                className="rounded-control px-2 py-1 text-muted hover:bg-[var(--overlay-hover)] disabled:opacity-50">
+                className="rounded-control px-2 py-1 text-ink-muted hover:bg-[var(--overlay-hover)] disabled:opacity-50">
                 重新读取
               </button>
               {canEdit ? <ActionButton variant="unstyled" loading={save.pending} type="button" data-testid="production-latex-save" disabled={!canEdit || save.pending || compiling || !dirty}
@@ -493,12 +493,12 @@ export function LatexPanel(): React.JSX.Element {
                     <section ref={readingPreviewRef} className="authoring-live-preview" aria-label={markdownPreview?'Markdown 实时预览':'所选公式预览'}>
                     <header>{markdownPreview?'实时预览':'所选公式预览'}</header>
                     <div className="authoring-preview-content">{selected?<LazyBoundary fallback={<p role="status">正在加载预览…</p>}>
-                      {markdownPreview?<ScientificMarkdown text={liveDraft}/>:selectedFormula.trim()?<ReadingFormula text={selectedFormula.trim().replace(/^\\[[(]|\\[)\]]$/g,'')}/>:<p className="text-muted">选中源码中的公式以预览</p>}
+                      {markdownPreview?<ScientificMarkdown text={liveDraft}/>:selectedFormula.trim()?<ReadingFormula text={selectedFormula.trim().replace(/^\\[[(]|\\[)\]]$/g,'')}/>:<p className="text-ink-muted">选中源码中的公式以预览</p>}
                     </LazyBoundary>:null}</div>
                   </section></ReadingViewBoundary>:null}
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-t-[0.5px] border-line px-3 py-1.5">
-                  <span className="text-subtle text-[length:var(--font-meta-size)]" role="status" data-testid="production-latex-state">
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-t-[0.5px] border-line-default px-3 py-1.5">
+                  <span className="text-ink-muted text-[length:var(--font-meta-size)]" role="status" data-testid="production-latex-state">
                     {canEdit ? (dirty ? '有未保存的修改' : '与磁盘一致') : '只读'}　{formatBytes(entries.find(file => file.path === selectedPath)?.sizeBytes ?? previewData.sizeBytes)}
                   </span>
                   {canWrite ? null : (
@@ -508,12 +508,12 @@ export function LatexPanel(): React.JSX.Element {
                   )}
                 </div>
                 {note === null ? null : (
-                  <p role="status" className="shrink-0 px-3 text-muted text-[length:var(--font-meta-size)]" data-testid="production-latex-save-note">
+                  <p role="status" className="shrink-0 px-3 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="production-latex-save-note">
                     {note}
                   </p>
                 )}
                 {recovery === null ? null : (
-                  <p className="shrink-0 px-3 text-subtle text-[length:var(--font-meta-size)]" data-testid="production-latex-recovery">
+                  <p className="shrink-0 px-3 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="production-latex-recovery">
                     {recovery}
                   </p>
                 )}

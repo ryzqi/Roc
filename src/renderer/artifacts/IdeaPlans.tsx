@@ -23,7 +23,7 @@ function newBody(canvas: ResearchIdeaCanvas): ResearchIdeaPlanBody {
 export function IdeaPlanReceipt({plan}: {plan: ResearchIdeaPlanInspection}): React.JSX.Element {
   const {version, freeze} = plan;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-idea-plan-receipt">
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
       <dt>计划状态</dt><dd>{freeze === null ? '已保存草稿' : '已冻结'}{plan.isLatest ? ' 当前版本' : ' 历史版本'}</dd>
       <dt>计划版本</dt><dd>{version.version}</dd>
       <dt>记录方式</dt><dd>人工记录</dd>
@@ -38,8 +38,8 @@ export function IdeaPlanReceipt({plan}: {plan: ResearchIdeaPlanInspection}): Rea
     <TechnicalDetails label="来源校验信息">
       <p className="break-all">记录人标识 {version.actor.id}</p>
       {freeze === null ? null : <p className="break-all">审核人标识 {freeze.actor.id}</p>}
-      <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">计划 SHA-256 {plan.versionHash}</p>
-      {plan.freezeHash === null ? null : <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">冻结 SHA-256 {plan.freezeHash}</p>}
+      <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">计划 SHA-256 {plan.versionHash}</p>
+      {plan.freezeHash === null ? null : <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">冻结 SHA-256 {plan.freezeHash}</p>}
     </TechnicalDetails>
     <details><summary className="cursor-pointer">保存的方法与预期结果</summary>
       <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(version.request.body, null, 2)}</pre>
@@ -86,7 +86,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
     onPending(false);
     if (result.ok) {setDirty(false); onDirty(false); onSaved();}
   };
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-idea-plans">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-idea-plans">
     <h2 className="font-medium">假设与方法计划</h2>
     <ResearchProposalPicker writable={writable} client={client} projectId={canvas.projectId} artifactId={canvas.artifactId}
       artifactVersion={artifactVersion} kind="idea_plan" disabled={!canEdit || locked || dirty || pending || reviewNote.length > 0}
@@ -95,7 +95,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
         setBody(next); setParameters(next.sampleSize.kind === 'calculated' ?
           Object.entries(next.sampleSize.parameters).map(([key, value]) => `${key}=${value}`).join('\n') : '');
         setObservationChoice(''); setRevisionReason(proposal.payload.revisionReason ?? ''); setEditing(true); change();}}/>
-    {current === null ? <p className="text-muted">尚无已保存方法计划。</p> : <IdeaPlanReceipt plan={current}/>}
+    {current === null ? <p className="text-ink-muted">尚无已保存方法计划。</p> : <IdeaPlanReceipt plan={current}/>}
     {!canEdit || editing ? null : <button type="button" className={button} disabled={pending || locked} data-testid="artifact-idea-plan-revise"
       onClick={() => {setEditing(true); updateBody({...body, hypothesis: canvas.hypothesis});}}>修订方法计划</button>}
     {!editing ? null : <form className="flex min-w-0 flex-col gap-3" data-testid="artifact-idea-plan-form" onSubmit={event => {
@@ -146,7 +146,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
       {validation.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
     {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
     {current === null || !canEdit || editing || current.freeze !== null || !current.canvasCurrent ? null :
-      <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" onSubmit={event => {
+      <form className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" onSubmit={event => {
         event.preventDefault(); if (busy.current || locked) return;
         busy.current = true; onPending(true);
         void freeze.run({projectId: canvas.projectId, artifactId: canvas.artifactId, versionId: current.version.id,
@@ -170,7 +170,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
     {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}
       <button type="button" className={button} onClick={history.reload}>重试历史读取</button></p>}
     {history.data === null ? null : <div className="flex min-w-0 flex-col gap-2" data-testid="artifact-idea-plan-history-list">
-      <p className="text-muted">共 {history.data.total} 个版本</p>
+      <p className="text-ink-muted">共 {history.data.total} 个版本</p>
       {history.data.items.map(plan => <button type="button" className={`${button} max-w-full text-left`} key={plan.version.id}
         disabled={pending || locked || editing} data-testid="artifact-idea-plan-history-select" onClick={() => setSelection({versionId: plan.version.id, expectedHash: plan.versionHash})}>
         版本 {plan.version.version} {plan.freeze === null ? '草稿' : '已冻结'} {plan.version.recordedAt}
@@ -183,7 +183,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
       </div>
     </div>}
     {selected.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{selected.error}</p>}
-    {selected.data === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2"
+    {selected.data === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
       data-testid="artifact-idea-plan-history-receipt"><h3 className="font-medium">所选历史计划</h3><IdeaPlanReceipt plan={selected.data}/></section>}
   </section>;
 }

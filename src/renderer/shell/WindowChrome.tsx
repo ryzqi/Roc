@@ -71,9 +71,9 @@ export function WindowChrome({
         </button>
         {inProject ? <>
           <button type="button" popoverTarget={menuId} aria-label="切换项目" title={projectName ?? '切换项目'}
-            className="no-drag chrome-control min-w-7 border-[0.5px] border-line" data-testid="titlebar-projects">
+            className="no-drag chrome-control min-w-7 border-[0.5px] border-line-default" data-testid="titlebar-projects">
             <FolderOpen size={14} aria-hidden="true" className="shrink-0" />
-            <span className="min-w-0 truncate font-medium text-ink" data-testid="titlebar-project-name">{projectName ?? '研究项目'}</span>
+            <span className="min-w-0 truncate font-medium text-ink-primary" data-testid="titlebar-project-name">{projectName ?? '研究项目'}</span>
             <ChevronDown size={12} aria-hidden="true" className="shrink-0" />
           </button>
           <div popover="auto" ref={projectMenu} id={menuId} className="no-drag titlebar-project-menu" role="group" aria-label="研究项目"
@@ -88,7 +88,7 @@ export function WindowChrome({
             }} data-testid="titlebar-project-portal">
               <FolderOpen size={14} aria-hidden="true" />所有项目
             </button>
-            <div className="mt-1 border-t-[0.5px] border-line pt-1">
+            <div className="mt-1 border-t-[0.5px] border-line-default pt-1">
               {searchableProjects ? (
                 <label className="mb-1 flex min-h-8 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
                   <Search size={14} aria-hidden="true" className="shrink-0 text-ink-muted" />
@@ -115,7 +115,7 @@ export function WindowChrome({
               ))}
             </div>
           </div>
-        </> : <span className="truncate text-ink" data-testid="titlebar-portal-title">研究项目</span>}
+        </> : <span className="truncate text-ink-primary" data-testid="titlebar-portal-title">研究项目</span>}
       </div>
 
       <button type="button" onClick={onOpenSearch} aria-label="搜索文献、文件或命令" title="搜索（⌘K）" aria-keyshortcuts="Meta+K" data-testid="titlebar-search"

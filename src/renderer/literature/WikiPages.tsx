@@ -69,30 +69,30 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
         options={[{value: '', label: '全部模板'}, ...templateEntries.map(([value, label]) => ({value, label}))]}/>
       {writable ? <button type="button" className={formPrimaryButtonClass} disabled={locked}
         onClick={() => {if (!writable) return; onLock(true); setCreating(true); setBrowsing(false);}}><Plus size={14} aria-hidden="true"/>新建主题页</button> :
-        <span className="text-muted" data-testid="wiki-readonly">只读</span>}
+        <span className="text-ink-muted" data-testid="wiki-readonly">只读</span>}
       <ActionButton variant="compact" loading={pages.status === 'loading'} loadingLabel={<span className="sr-only">正在刷新列表…</span>}
         onClick={pages.reload} aria-label="刷新列表" title="刷新列表"><RefreshCw size={14} aria-hidden="true"/></ActionButton>
     </header>
     {pages.error && <ActionStatus state="error" className="p-3">{pages.error}</ActionStatus>}
-    {searchQuery && pages.data?.degradation === 'embedding_failed' && <ActionStatus state="idle" role="status" className="px-3 pb-2 text-xs text-subtle" testId="wiki-search-status">
+    {searchQuery && pages.data?.degradation === 'embedding_failed' && <ActionStatus state="idle" role="status" className="px-3 pb-2 text-xs text-ink-muted" testId="wiki-search-status">
       语义检索暂不可用，已显示关键词结果。
     </ActionStatus>}
     <div className="knowledge-browser">
       <aside className="knowledge-directory" aria-label="持久页面列表">
         <div className="knowledge-directory-heading"><span>页面目录</span><span>{pages.data?.pages.length ?? 0} 页</span></div>
         <div className="knowledge-directory-scroll">
-        {pages.data === null && !pages.error && <ActionStatus state="pending" icon={null} className="p-2 text-xs text-subtle">正在读取页面…</ActionStatus>}
-        {pages.data?.pages.length === 0 && <p className="p-2 text-xs text-subtle">{layer || template ? '没有符合筛选条件的页面。' : searchQuery ? '没有命中。可尝试原始文献检索。' : '暂无页面。先解析论文或捕获原始证据。'}</p>}
+        {pages.data === null && !pages.error && <ActionStatus state="pending" icon={null} className="p-2 text-xs text-ink-muted">正在读取页面…</ActionStatus>}
+        {pages.data?.pages.length === 0 && <p className="p-2 text-xs text-ink-muted">{layer || template ? '没有符合筛选条件的页面。' : searchQuery ? '没有命中。可尝试原始文献检索。' : '暂无页面。先解析论文或捕获原始证据。'}</p>}
         {pages.data?.pages.map(page => <button key={page.id} disabled={locked} aria-current={selected === page.id ? 'page' : undefined}
           data-testid="wiki-page-row" className="knowledge-page-row"
           onClick={() => {setSelected(page.id); setBrowsing(false);}}>
           <span className="block break-words">{page.title}</span>
-          <span className="flex flex-wrap gap-x-2 text-xs text-subtle">
+          <span className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
             <span>{kinds[page.kind]}</span>
             <span>{classification(page).layer}</span><span>{templates[classification(page).template]}</span>
             <span>{page.job ? jobs[page.job.status] : '待编译'}</span>
           </span>
-          {page.matches[0] && <span className="mt-1 flex flex-wrap gap-x-2 text-xs text-subtle"><span>{page.matches[0].title}</span><span>{page.matches[0].snippet.slice(0, 100)}</span></span>}
+          {page.matches[0] && <span className="mt-1 flex flex-wrap gap-x-2 text-xs text-ink-muted"><span>{page.matches[0].title}</span><span>{page.matches[0].snippet.slice(0, 100)}</span></span>}
         </button>)}
         </div>
         <div className="knowledge-directory-footer"><button className={button} disabled={locked || offset === 0}
@@ -168,14 +168,14 @@ function CreatePage({client, projectId, snapshot, writable, defaultTemplate, onC
     </ToolPopover> : null}
     <label className="flex flex-col gap-1.5 text-xs">选择原始证据（最多 50 条）<input aria-label="筛选原始证据" className={field} value={filter} disabled={create.pending}
       onChange={event => {setFilter(event.target.value); setOffset(0);}}/></label>
-    <div className="ui-scroll-region max-h-52 rounded-control border-[0.5px] border-line p-2">
+    <div className="ui-scroll-region max-h-52 rounded-control border-[0.5px] border-line-default p-2">
       {choices.slice(offset, offset + 20).map(source => <label key={source.evidence.id} className="flex items-start gap-2 py-1 text-xs">
         <input type="checkbox" checked={evidenceIds.includes(source.evidence.id)} disabled={disabled || (!evidenceIds.includes(source.evidence.id) && evidenceIds.length >= 50)}
           onChange={event => change({evidenceIds: event.target.checked ? [...current.current.evidenceIds, source.evidence.id] :
             current.current.evidenceIds.filter(id => id !== source.evidence.id)})}/>
         <span className="min-w-0 break-words">
-          <span className="flex flex-wrap gap-x-2"><span>{source.evidence.title}</span><span className="text-subtle">{source.evidence.locator}</span></span>
-          <span className="block text-subtle">{source.evidence.excerpt.slice(0, 160)}</span>
+          <span className="flex flex-wrap gap-x-2"><span>{source.evidence.title}</span><span className="text-ink-muted">{source.evidence.locator}</span></span>
+          <span className="block text-ink-muted">{source.evidence.excerpt.slice(0, 160)}</span>
         </span>
       </label>)}
       {choices.length === 0 && <p className="text-xs">没有符合条件的有效证据。</p>}
@@ -236,7 +236,7 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
     .map(issue => [`${issue.code}:${issue.message}`, issue])).values()];
   return <article className="knowledge-article space-y-3" data-testid="wiki-page-detail" aria-busy={pending}>
     <h2 className="break-words text-[length:var(--font-h2-size)] font-medium">{data.page.title}</h2>
-    <div className="flex flex-wrap gap-x-2 text-xs text-subtle" data-testid="wiki-page-status">
+    <div className="flex flex-wrap gap-x-2 text-xs text-ink-muted" data-testid="wiki-page-status">
       <span>{kinds[data.page.kind]}</span><span>草稿</span>
       <ActionStatus key={data.page.job ? `${data.page.job.generation}:${data.page.job.status}` : 'uncompiled'}
         state={data.page.job ? jobStates[data.page.job.status] : 'idle'} announce={false}>
@@ -262,7 +262,7 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
         </div>
       </details>
       <ToolPopover label="查看诊断信息" triggerTestId="wiki-page-diagnostics-toggle" testId="wiki-page-diagnostics">
-        <p className="break-all py-2 text-xs tabular-nums text-subtle">草稿修订 r{data.page.revision}</p>
+        <p className="break-all py-2 text-xs tabular-nums text-ink-muted">草稿修订 r{data.page.revision}</p>
       </ToolPopover>
       {writable && onAskAssistant && <button className={button} disabled={locked} onClick={() => onAskAssistant(
         `请用 research_wiki_read 读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
@@ -274,7 +274,7 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
       writable={writable} locked={locked} onPending={onHistoryPending} onChanged={() => {page.reload(); onChanged();}}/>}
     {(data.page.kind === 'comparison' || data.page.kind === 'dispute') && <ClaimComparisonPanel client={client} projectId={projectId}/>}
     {checks.length > 0 && <details className="knowledge-page-checks" data-testid="wiki-page-lint"><summary className="cursor-pointer">
-      <span className="inline-flex flex-wrap gap-x-2"><span>来源待处理</span><span className="tabular-nums text-subtle">{checks.length} 项</span></span>
+      <span className="inline-flex flex-wrap gap-x-2"><span>来源待处理</span><span className="tabular-nums text-ink-muted">{checks.length} 项</span></span>
     </summary>
       <ul className="max-h-40 overflow-auto text-xs">{checks.map(issue => <li key={`${issue.code}:${issue.message}`} className="break-words py-1">{issue.message}</li>)}</ul>
     </details>}
@@ -286,7 +286,7 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
             if (!writable || editor.busy()) return;
             onEditing(true); setEdit({section, page: data});
           }}>编辑章节</button>}</div>
-        <p className="flex flex-wrap gap-x-2 text-xs text-subtle">
+        <p className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
           <span>{section.owner === 'human' ? '人工维护' : '生成草稿'}</span>
           {section.status === 'stale' && <span>依据已改变，待更新</span>}
         </p>
@@ -318,12 +318,12 @@ function PageDetail({client, projectId, pageId, writable, onAskAssistant, onEdit
         {section.evidenceIds.map(id => {const source = data.sources.find(item => item.evidenceId === id); return <details key={id}>
           <summary className="cursor-pointer break-words text-xs">
             <span className="inline-flex flex-wrap gap-x-2"><span>原始证据：{source?.title ?? '来源不可读取'}</span>
-              <span className="text-subtle">{source?.status === 'recorded' ? '已记录来源' : '失效或缺失'}</span>
+              <span className="text-ink-muted">{source?.status === 'recorded' ? '已记录来源' : '失效或缺失'}</span>
             </span>
           </summary>
-          <p className="break-words text-xs text-subtle">{source?.locator}</p>
+          <p className="break-words text-xs text-ink-muted">{source?.locator}</p>
           <TechnicalDetails label="来源校验信息"><p className="break-all">证据标识 {id}</p></TechnicalDetails>
-          <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line pl-3 text-xs">{source?.excerpt ?? '此证据已不可读取，请核对来源。'}</blockquote>
+          <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line-default pl-3 text-xs">{source?.excerpt ?? '此证据已不可读取，请核对来源。'}</blockquote>
         </details>;})}
         <div className="flex flex-wrap gap-2">{section.links.map(id => <button key={id} className={button} disabled={pending}
           onClick={() => {if (!editor.busy()) onNavigate(id);}}>
@@ -401,11 +401,11 @@ function PaperOriginal({client, projectId, source}: {client: RocClient; projectI
   }), {label: '读取论文原文'});
   return <details>
     <summary className="cursor-pointer break-words text-xs">论文原文：{source.sectionPath.join(' / ') || source.locator}</summary>
-    <p className="text-xs text-subtle">{source.locator}</p>
+    <p className="text-xs text-ink-muted">{source.locator}</p>
     <ActionButton variant="compact" aria-label="读取原文上下文" loading={read.pending} loadingLabel="正在读取原文上下文…"
       onClick={() => {void read.run().then(result => {if (result.ok) setOriginal(result.data);});}}>读取原文上下文</ActionButton>
     {read.error && <ActionStatus state="error" className="text-xs">{read.error}</ActionStatus>}
-    {original && <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line pl-3 text-xs">
+    {original && <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line-default pl-3 text-xs">
       {original.context.content}{original.neighbors.map(context => `\n\n${context.locator ?? ''}\n${context.content}`).join('')}
     </blockquote>}
   </details>;
@@ -438,7 +438,7 @@ function History({client, projectId, pageId, currentRevision, writable, locked, 
       if (mounted.current) onPending(false);
     }
   };
-  return <section className="space-y-2 border-t-[0.5px] border-line pt-3" data-testid="wiki-history">
+  return <section className="space-y-2 border-t-[0.5px] border-line-default pt-3" data-testid="wiki-history">
     {writable && <p className="text-xs">恢复会新增修订并保留旧依据；旧来源仍需核查。生成章节在下一次来源更新时可能重新编译。</p>}
     {history.status === 'loading' && <ActionStatus state="pending" className="text-xs">正在读取修订历史…</ActionStatus>}
     <div className="flex flex-wrap gap-2">{history.data?.map(item => <button key={item.revision} className={`${button} aria-pressed:bg-[var(--overlay-active)]`}
@@ -452,7 +452,7 @@ function History({client, projectId, pageId, currentRevision, writable, locked, 
     {old.data && <div className="ui-scroll-region max-h-60 space-y-2" data-testid="wiki-history-content">
       <p className="flex flex-wrap gap-x-2 text-xs"><span className="tabular-nums">历史 r{old.data.revision}</span><span>以下为当时保存的内容与引用 ID</span></p>
       {old.data.sections.map(section => <div key={section.id}><h4>{section.title}</h4><p className="whitespace-pre-wrap break-words text-xs">{section.body}</p>
-        <p className="break-all text-xs text-subtle">引用：{section.evidenceIds.join('、') || '无'}</p></div>)}</div>}
+        <p className="break-all text-xs text-ink-muted">引用：{section.evidenceIds.join('、') || '无'}</p></div>)}</div>}
     {writable && selected !== null && selected !== currentRevision && <ActionButton variant="compact" aria-label={`恢复 r${selected} 为新修订`}
       loading={rollback.pending} loadingLabel={`正在恢复 r${selected}…`} disabled={locked || rollback.pending || old.data === null}
       onClick={() => {void restore();}}>恢复 r{selected} 为新修订</ActionButton>}

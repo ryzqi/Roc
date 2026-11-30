@@ -49,17 +49,17 @@ export function SessionListView({
           type="button"
           onClick={onStartNewThread}
           data-testid="session-new"
-          className="ui-press flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+          className="ui-press flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
         >
           <Plus size={11} aria-hidden="true" />
           <span className="text-[length:var(--font-meta-size)]">新建会话</span>
         </button>
-        {threads.status === 'ready' || threads.threads.length > 0 ? <span className="min-w-0 flex-1 truncate text-subtle text-[length:var(--font-micro-size)]">
+        {threads.status === 'ready' || threads.threads.length > 0 ? <span className="min-w-0 flex-1 truncate text-ink-muted text-[length:var(--font-micro-size)]">
           {threads.threads.length} 个会话
         </span> : null}
       </div>
       {threads.status === 'loading' && threads.threads.length === 0 ? (
-        <p className="px-3 py-4 text-muted" role="status" data-testid="session-list-loading">
+        <p className="px-3 py-4 text-ink-muted" role="status" data-testid="session-list-loading">
           正在读取会话…
         </p>
       ) : threads.error !== null ? (
@@ -70,7 +70,7 @@ export function SessionListView({
           <button
             type="button"
             onClick={threads.reload}
-            className="ui-press mt-2 h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+            className="ui-press mt-2 h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
           >
             <span className="text-[length:var(--font-meta-size)]">重试</span>
           </button>
@@ -82,7 +82,7 @@ export function SessionListView({
         {query ? <button className="ui-press" type="button" onClick={() => setQuery('')}>清空</button> : null}
       </label>
       {threads.threads.length === 0 ? <EmptyState compact icon={MessagesSquare} title="暂无会话" testId="sidebar-empty-sessions"/> : null}
-      {threads.threads.length > 0 && shown.length === 0 ? <p role="status" className="px-3 py-4 text-muted">没有匹配的会话</p> : null}
+      {threads.threads.length > 0 && shown.length === 0 ? <p role="status" className="px-3 py-4 text-ink-muted">没有匹配的会话</p> : null}
       <ul ref={scrollPause} className="session-results min-h-0 flex-1 overflow-y-auto py-1">
         {shown.map((thread) => {
           const active = thread.id === activeThreadId;
@@ -101,7 +101,7 @@ export function SessionListView({
                 }
               >
                 <span className="session-title text-[length:var(--font-meta-size)]">{thread.title}</span>
-                <span className="text-subtle text-[length:var(--font-micro-size)]">
+                <span className="text-ink-muted text-[length:var(--font-micro-size)]">
                   {formatRelativeBeijing(thread.updatedAt)}
                 </span>
               </button>
@@ -111,7 +111,7 @@ export function SessionListView({
                 onClick={() => setPendingDelete({ id: thread.id, title: thread.title })}
                 aria-label={`删除会话 ${thread.title}`}
                 data-testid={`session-delete-${thread.id}`}
-                className="ui-press mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-subtle hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] disabled:opacity-40"
+                className="ui-press mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] disabled:opacity-40"
               >
                 <Trash2 size={11} aria-hidden="true" />
               </button>

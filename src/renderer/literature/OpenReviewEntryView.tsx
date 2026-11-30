@@ -13,7 +13,7 @@ export default function OpenReviewEntryView({entry}: {entry: OpenReviewEntry}): 
       {preview === undefined ? null : <span className="ml-2">{preview.slice(0, 160)}{preview.length > 160 ? '…' : ''}</span>}</summary>
     {open ? <div className="space-y-2 py-2">
       <TechnicalDetails testId="reader-openreview-entry-details">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
         <dt>记录标识</dt><dd className="break-all select-text font-mono" data-testid="reader-openreview-entry-id">{value.id}</dd>
         <dt>来源 SHA-256</dt><dd className="break-all select-text font-mono" data-testid="reader-openreview-source-hash">{entry.sourceHash}</dd>
         <dt>所属会议或域</dt><dd className="break-all">{value.domain ?? '未报告'}</dd>
@@ -42,12 +42,12 @@ export default function OpenReviewEntryView({entry}: {entry: OpenReviewEntry}): 
       {entry.kind === 'note' ? <dl className="space-y-2" data-testid="reader-openreview-content">
         {Object.entries(entry.note.content).map(([name, field]) => <div key={name}>
           <dt className="font-medium break-all">{name}</dt><dd><pre className="whitespace-pre-wrap break-words font-[inherit]">{jsonText(field.value)}</pre>
-            <p className="text-muted">字段读者：{field.readers === null ? '继承公开 Note' : field.readers.join(', ')}</p></dd>
+            <p className="text-ink-muted">字段读者：{field.readers === null ? '继承公开 Note' : field.readers.join(', ')}</p></dd>
         </div>)}
       </dl> : <>
-        <p className="text-muted">差量包含修改操作，未重建完整历史 Note。</p>
+        <p className="text-ink-muted">差量包含修改操作，未重建完整历史 Note。</p>
         <pre className="whitespace-pre-wrap break-words font-mono" data-testid="reader-openreview-delta">{JSON.stringify(entry.edit.note, null, 2)}</pre>
-        {entry.edit.content === null ? null : <details><summary className="cursor-pointer text-muted">Edit 附加内容</summary>
+        {entry.edit.content === null ? null : <details><summary className="cursor-pointer text-ink-muted">Edit 附加内容</summary>
           <pre className="whitespace-pre-wrap break-words font-mono">{JSON.stringify(entry.edit.content, null, 2)}</pre></details>}
       </>}
     </div> : null}

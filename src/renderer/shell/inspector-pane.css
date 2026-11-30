@@ -1,3 +1,4 @@
+@layer components {
 .inspector-pane-dock {
   flex: 0 0 340px;
   min-inline-size: 0;
@@ -73,7 +74,7 @@
   transform: none;
   transition-property: transform, opacity;
   transition-duration: var(--duration-overlay);
-  transition-timing-function: var(--ease-soft);
+  transition-timing-function: var(--ease-apple-out);
 }
 .inspector-pane-overlay[data-state='close'] > .inspector-pane-panel,
 .inspector-pane-backdrop[data-state='close'] {
@@ -95,4 +96,5 @@
   transform: none !important;
   transition-property: opacity;
   transition-duration: var(--duration-reduced);
+}
 }

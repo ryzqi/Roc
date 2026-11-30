@@ -12,7 +12,7 @@ export function ExperimentResultReceipt({receipt}: {receipt: ResearchExperimentR
       <p className="break-all font-mono">输出 SHA-256 {execution.output.sha256}</p>
       <p className="break-all font-mono">环境 SHA-256 {execution.environmentHash}</p>
     </TechnicalDetails>
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
       <dt>分析脚本</dt><dd className="break-all">{execution.source.path}</dd>
       <dt>实际输出</dt><dd className="break-all">{execution.output.path}</dd>
       <dt>随机种子</dt><dd>{execution.seed===null?'未记录':execution.seed}</dd>
@@ -21,8 +21,8 @@ export function ExperimentResultReceipt({receipt}: {receipt: ResearchExperimentR
     </dl>
     <ul className="flex flex-col gap-2">{result.metrics.map(metric=>{
       const definition=request.definitions.find(value=>value.id===metric.id)!;
-      return <li key={metric.id} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line pt-2" data-testid="artifact-experiment-metric">
-        <h3 className="font-medium break-words">{definition.label} <span className="text-muted">{metric.id}</span></h3>
+      return <li key={metric.id} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-experiment-metric">
+        <h3 className="font-medium break-words">{definition.label} <span className="text-ink-muted">{metric.id}</span></h3>
         <p className="break-words">{definition.definition}</p>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
           <dt>指标值</dt><dd>{metric.value} {metric.unit}</dd>
@@ -39,7 +39,7 @@ export function ExperimentResultReceipt({receipt}: {receipt: ResearchExperimentR
         </dl>
       </li>;
     })}</ul>
-    <section className="flex flex-col gap-1 border-t-[0.5px] border-line pt-2">
+    <section className="flex flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
       <h3 className="font-medium">人工确认的统计方法</h3>
       <p className="break-words">{request.method.name}</p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
@@ -48,7 +48,7 @@ export function ExperimentResultReceipt({receipt}: {receipt: ResearchExperimentR
         <dt>分析限制</dt><dd className="break-words">{request.method.limitations}</dd>
       </dl>
     </section>
-    <details><summary className="cursor-pointer text-muted">完整输入、参数和审核回执</summary>
+    <details><summary className="cursor-pointer text-ink-muted">完整输入、参数和审核回执</summary>
       <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(receipt,null,2)}</pre>
     </details>
   </section>;

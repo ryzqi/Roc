@@ -71,7 +71,7 @@ function KnowledgeScope({client, projectId, documentIds = noDocuments, graph = f
         </div>
       </details> : null}
     </div>
-    {query !== searchQuery ? <p role="status" className="p-3 text-xs text-muted">等待搜索输入…</p> :
+    {query !== searchQuery ? <p role="status" className="p-3 text-xs text-ink-muted">等待搜索输入…</p> :
       <KnowledgePage key={JSON.stringify(request)} client={client} request={request} graph={graph} onFactFilter={chooseFilter}/>}
   </section>;
 }
@@ -107,13 +107,13 @@ function KnowledgePage({client, request, graph, onFactFilter}: {
         <div className="knowledge-directory">
           <div className="knowledge-directory-heading"><span>{graph ? '关系节点' : '知识目录'}</span></div>
           <div className="knowledge-directory-scroll">
-            {rows.length === 0 ? <p className="p-3 text-xs text-muted">没有当前有效的匹配记录。</p> : null}
+            {rows.length === 0 ? <p className="p-3 text-xs text-ink-muted">没有当前有效的匹配记录。</p> : null}
             <ul className="space-y-1" aria-label="科研知识搜索结果">{rows.map((row, index) => <li key={row.id}>
               <button type="button" data-testid="wiki-scientific-row" aria-pressed={selected !== null && scientificHitKey(selected) === row.id}
                 className="knowledge-page-row aria-pressed:bg-[var(--overlay-active)]"
                 onClick={() => setSelected(data.hits[index]!)}>
                 <span className="knowledge-row-title break-words">{row.label}</span>
-                <span className="block break-words text-xs text-muted">{row.subtitle}</span>
+                <span className="block break-words text-xs text-ink-muted">{row.subtitle}</span>
               </button>
             </li>)}</ul>
           </div>

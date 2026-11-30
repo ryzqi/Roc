@@ -27,7 +27,7 @@ export function ArtifactExperimentEvidence({client,evidence}:{client:RocClient;e
       <p role="alert" className="break-words text-[var(--st-warn)]">{trace.error}</p>
       <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} onClick={trace.reload}>重新复核指标证据</button>
     </>}
-    {trace.status==='ready'&&trace.data===null?<p className="text-muted">此证据引用原始实验输出，未关联指标审核回执。</p>:null}
+    {trace.status==='ready'&&trace.data===null?<p className="text-ink-muted">此证据引用原始实验输出，未关联指标审核回执。</p>:null}
     {receipt==null?null:<>
       <p role="status">已复核指标 {trace.data!.metricId} 的固定结果来源。</p>
       {!selected ? null : <ExperimentResultReceipt receipt={receipt}/>}

@@ -75,11 +75,11 @@ const STATUS_LABELS: Readonly<Record<ResearchDocument['status'], string>> = {
 };
 
 const BLOCK_STYLES: Readonly<Record<ParsedBlockKind, string>> = {
-  heading: 'text-ink font-medium',
-  paragraph: 'text-ink',
-  table: 'font-mono text-muted',
-  formula: 'font-mono text-ink',
-  figure: 'text-muted'
+  heading: 'text-ink-primary font-medium',
+  paragraph: 'text-ink-primary',
+  table: 'font-mono text-ink-muted',
+  formula: 'font-mono text-ink-primary',
+  figure: 'text-ink-muted'
 };
 
 export function PaperReader({
@@ -436,7 +436,7 @@ export function PaperReader({
             disabled={actionBusy}
             onClick={copyBibtex}
             data-testid="reader-copy-bibtex"
-            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
             <CopyFeedbackIcon copied={copy.copied} size={14}/>
             {copy.copied ? '已复制' : '复制 BibTeX'}
@@ -447,7 +447,7 @@ export function PaperReader({
             onClick={exportBibtexToWorkspace}
             data-testid="reader-export-bibtex"
             title="导出到项目工作目录"
-            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
             <Save size={11} aria-hidden="true" />
             导出 .bib 到工作区
@@ -457,7 +457,7 @@ export function PaperReader({
             disabled={actionBusy || !scope.writable}
             onClick={() => setKeyDraft(selected.bibliography.citationKey)}
             data-testid="reader-edit-key"
-            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
             <Pencil size={11} aria-hidden="true" />
             修改引用键
@@ -470,14 +470,14 @@ export function PaperReader({
               aria-label="引用 key"
               data-testid="reader-key-input"
               readOnly={!scope.writable}
-              className="h-[var(--control-height-compact)] min-w-0 max-w-full flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 font-mono text-ink text-[length:var(--font-micro-size)]"
+              className="h-[var(--control-height-compact)] min-w-0 max-w-full flex-1 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 font-mono text-ink-primary text-[length:var(--font-micro-size)]"
             />
             {scope.writable ? <button
               type="button"
               disabled={actionBusy || !scope.writable}
               onClick={saveCitationKey}
               data-testid="reader-key-save"
-              className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+              className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
             >
               保存
             </button> : null}
@@ -490,7 +490,7 @@ export function PaperReader({
                 year: selected.metadata.publishedYear
               }) ?? '')}
               data-testid="reader-key-derive"
-              className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink"
+              className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary"
             >
               推导
             </button> : null}
@@ -498,7 +498,7 @@ export function PaperReader({
               type="button"
               onClick={() => setKeyDraft(null)}
               data-testid="reader-key-cancel"
-              className="flex h-[var(--control-height-compact)] items-center gap-0.5 rounded-control border-[0.5px] border-line px-2 text-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink"
+              className="flex h-[var(--control-height-compact)] items-center gap-0.5 rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary"
             >
               <X size={10} aria-hidden="true" />
               取消
@@ -549,7 +549,7 @@ export function PaperReader({
         {inspectorTab === 'evidence' && evidenceTab === 'deep' ? activeDocumentId ? <LazyBoundary fallback={<p role="status">加载深读…</p>}>
           <PaperDeepKnowledge key={JSON.stringify([literature.projectId, activeDocumentId])} client={literature.client}
             projectId={literature.projectId} documentId={activeDocumentId}/>
-        </LazyBoundary> : <p className="text-xs text-muted">选择文档后可深入阅读。</p> : null}
+        </LazyBoundary> : <p className="text-xs text-ink-muted">选择文档后可深入阅读。</p> : null}
       </>},
       {id: 'network', label: '关联网络', content: <>
         <SegmentedControl ariaLabel="关联网络内容" value={networkTab} onChange={setNetworkTab} size="compact"
@@ -590,35 +590,35 @@ export function PaperReader({
     <div ref={readerRoot} className="reading-paper flex h-full min-h-0 min-w-0 flex-col" data-testid="paper-reader" data-library-item={selected.id} data-notes-open={notesOpen} data-reading-mode={readingMode}>
       <header className="reading-paper-header">
         <div className="reading-paper-heading">
-        <h2 className="text-ink" data-testid="reader-title" title={paperTitle}>
+        <h2 className="text-ink-primary" data-testid="reader-title" title={paperTitle}>
           {paperTitle}
         </h2>
-        <p className="flex flex-wrap gap-x-2 text-muted text-[length:var(--font-meta-size)]" data-testid="reader-authors">
+        <p className="flex flex-wrap gap-x-2 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="reader-authors">
           <span className="reading-paper-authors" title={paperAuthors}>{paperAuthors}</span>
           {selected.metadata.publishedYear === null ? null : <span>{selected.metadata.publishedYear}</span>}
           {selected.metadata.citationCount === null ? null : <span>被引 {selected.metadata.citationCount}</span>}
         </p>
         </div>
         <div className="reading-paper-header-actions">
-        {!scope.writable ? <span className="text-muted text-[length:var(--font-meta-size)]" data-testid="reader-readonly">只读</span> : null}
+        {!scope.writable ? <span className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="reader-readonly">只读</span> : null}
         <ToolPopover label="文献信息" triggerTestId="reader-tools-disclosure" testId="reader-metadata-popover" open={metadataOpen} onOpenChange={setMetadataOpen}>
           <div className="reading-disclosure-body">
-        <p className="break-words text-ink">{paperTitle}</p>
-        <p className="break-words text-muted">{paperAuthors}</p>
+        <p className="break-words text-ink-primary">{paperTitle}</p>
+        <p className="break-words text-ink-muted">{paperAuthors}</p>
         <p className="flex flex-wrap items-center gap-2 text-[length:var(--font-micro-size)]">
-          <span className="rounded-control border-[0.5px] border-line px-1 font-mono text-muted" data-testid="reader-citation-key">
+          <span className="rounded-control border-[0.5px] border-line-default px-1 font-mono text-ink-muted" data-testid="reader-citation-key">
             {selected.bibliography.citationKey}
           </span>
           {readerDoi === null ? null : (
-            <span className="text-subtle" data-testid="reader-doi">
+            <span className="text-ink-muted" data-testid="reader-doi">
               {readerDoi}
             </span>
           )}
-          <span className="text-subtle" data-testid="reader-revision">
+          <span className="text-ink-muted" data-testid="reader-revision">
             版本 {selected.revision}
           </span>
           {counts === null ? null : (
-            <span className="flex flex-wrap gap-x-2 text-subtle" data-testid="reader-block-counts">
+            <span className="flex flex-wrap gap-x-2 text-ink-muted" data-testid="reader-block-counts">
               <span>{counts.total} 块</span><span>标题 {counts.headings}</span><span>公式 {counts.formulas}</span>
               <span>表格 {counts.tables}</span><span>图 {counts.figures}</span><span>覆盖 {counts.pagesCovered} 页</span>
             </span>
@@ -638,17 +638,17 @@ export function PaperReader({
           onKnowledge={onOpenKnowledge ?? (() => scope.openView('knowledge'))}/>
         </div>
         {actionNote === null && copy.error === null && literature.assistant.error === null ? null : (
-          <p role="status" className="text-muted text-[length:var(--font-micro-size)]" data-testid="reader-action-note">
+          <p role="status" className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid="reader-action-note">
             {actionNote ?? copy.error ?? literature.assistant.error}
           </p>
         )}
       </header>
 
       {!reader.updateAvailable ? null : <div role="status" data-testid="reader-source-update"
-        className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line px-3 py-2 text-muted">
+        className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-2 text-ink-muted">
         <span>文档已有更新，当前保留原阅读版本。</span>
         <button type="button" onClick={reader.acceptUpdate}
-          className="rounded-control border-[0.5px] border-line px-2 py-1 text-ink hover:bg-[var(--overlay-hover)]">
+          className="rounded-control border-[0.5px] border-line-default px-2 py-1 text-ink-primary hover:bg-[var(--overlay-hover)]">
           读取更新版本
         </button>
       </div>}
@@ -669,7 +669,7 @@ export function PaperReader({
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="reading-document-controls" data-testid="reader-controls">
           {documents.length > 1 ? (
-          <div role="tablist" aria-label="文档" className="reading-document-tabs flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line px-2 py-1.5">
+          <div role="tablist" aria-label="文档" className="reading-document-tabs flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-1.5">
             {documents.map((document) => (
               <button
                 key={document.id}
@@ -692,8 +692,8 @@ export function PaperReader({
                 data-testid={`reader-document-tab-${document.id}`}
                 className={
                   document.id === activeDocumentId
-                    ? 'h-[var(--control-height-compact)] max-w-[16rem] truncate rounded-control border-[0.5px] border-line bg-accent-soft px-2 text-ink text-[length:var(--font-meta-size)]'
-                    : 'h-[var(--control-height-compact)] max-w-[16rem] truncate rounded-control border-[0.5px] border-transparent px-2 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink'
+                    ? 'h-[var(--control-height-compact)] max-w-[16rem] truncate rounded-control border-[0.5px] border-line-default bg-accent-soft px-2 text-ink-primary text-[length:var(--font-meta-size)]'
+                    : 'h-[var(--control-height-compact)] max-w-[16rem] truncate rounded-control border-[0.5px] border-transparent px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary'
                 }
               >
                 {document.filename}
@@ -728,13 +728,13 @@ export function PaperReader({
           {activeDocument !== null && activeDocument.status !== 'ready' ? <span role="status" className="reading-parse-status" data-testid="reader-parse-status">{STATUS_LABELS[activeDocument.status]}</span> : null}
           <ToolPopover label="处理" triggerTestId="reader-parse-disclosure" testId="reader-parse-popover" open={parseOpen} onOpenChange={setParseOpen}>
           {activeDocument === null ? null : (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line px-3 py-2 text-[length:var(--font-meta-size)]">
-              <span className="text-muted" data-testid="reader-document-status" data-status={activeDocument.status}>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-2 text-[length:var(--font-meta-size)]">
+              <span className="text-ink-muted" data-testid="reader-document-status" data-status={activeDocument.status}>
                 {STATUS_LABELS[activeDocument.status]}
               </span>
               {activeDocument.status === 'parsing' ? (
                 <>
-                  <ActionStatus state="pending" className="text-muted text-[length:var(--font-micro-size)]">
+                  <ActionStatus state="pending" className="text-ink-muted text-[length:var(--font-micro-size)]">
                     正在解析文档…
                   </ActionStatus>
                   {scope.writable ? <button
@@ -748,7 +748,7 @@ export function PaperReader({
                       void literature.cancelParse({ documentId: activeDocument.id, parseId });
                     }}
                     data-testid="reader-cancel-parse"
-                    className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-[var(--st-warn)] text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+                    className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-[var(--st-warn)] text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                   >
                     <Square size={11} aria-hidden="true" />
                     取消解析
@@ -764,7 +764,7 @@ export function PaperReader({
                     disabled={literature.parseInFlight !== null || literature.projectId === null}
                     onClick={() => void literature.startParse(activeDocument.id, parseTier === 'settings' ? null : parseTier)}
                     data-testid="reader-start-parse"
-                    className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+                    className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                   >
                   <Download size={11} aria-hidden="true" />
                   {activeDocument.status === 'ready' ? '重新解析' : '解析'}
@@ -781,7 +781,7 @@ export function PaperReader({
                 onClick={() => openInFilesView(activeDocument.filename)}
                 data-testid="reader-open-workspace-file"
                 title="在工作区找同名文件"
-                className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink"
+                className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary"
               >
                 <FileSearch size={11} aria-hidden="true" />
                 在工作区找同名文件
@@ -797,11 +797,11 @@ export function PaperReader({
             is reflected here too.
           */}
           <div
-            className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line px-3 py-1.5 text-[length:var(--font-micro-size)]"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-1.5 text-[length:var(--font-micro-size)]"
             data-testid="reader-models"
           >
             <span
-              className={modelsState.tone === 'bad' ? 'text-[var(--st-bad)]' : 'text-muted'}
+              className={modelsState.tone === 'bad' ? 'text-[var(--st-bad)]' : 'text-ink-muted'}
               data-testid="reader-models-state"
               data-ready={modelsState.ready ? 'true' : 'false'}
               data-downloading={modelsState.downloading ? 'true' : 'false'}
@@ -815,13 +815,13 @@ export function PaperReader({
                 onClick={startModelDownload}
                 data-testid="reader-models-download"
                 title="首次使用需下载解析模型，文件较大。"
-                className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+                className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
               >
                 <Download size={10} aria-hidden="true" />下载解析模型
               </ActionButton>
             ) : null}
             {modelsState.modelCount === 0 ? null : (
-              <span className="font-mono text-subtle" data-testid="reader-models-count">
+              <span className="font-mono text-ink-muted" data-testid="reader-models-count">
                 {modelsState.modelCount} 个模型
               </span>
             )}
@@ -838,7 +838,7 @@ export function PaperReader({
                 onClick={() => void startReparseAll()}
                 data-testid="reader-reparse-pending"
                 title="按当前档位重新解析所有还没有解析结果的文档。"
-                className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+                className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
               >
                 {`重解析待处理文档（${pendingReparseCount}）`}
               </ActionButton>
@@ -866,7 +866,7 @@ export function PaperReader({
             onClick={askAssistant}
             data-testid="reader-ask-assistant"
             title="就这条文献向助手提问"
-            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
             <Sparkles size={11} aria-hidden="true" />
             问助手
@@ -877,7 +877,7 @@ export function PaperReader({
             aria-pressed={largeText}
             title={largeText ? '切回标准字号' : '切换到大号字号'}
             data-testid="reader-text-size"
-            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
+            className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
           >
             <Type size={11} aria-hidden="true" />
             {largeText ? '标准' : '大号'}
@@ -892,7 +892,7 @@ export function PaperReader({
           <div className="reading-primary">
           {!reader.loading && showOriginal && activeDocument !== null && literature.projectId !== null ? (
             <div className={`reading-original ${showParsed ? 'reading-original-compare' : ''}`}>
-              <LazyBoundary fallback={<p role="status" className="p-2 text-muted">加载原文阅读器…</p>}>
+              <LazyBoundary fallback={<p role="status" className="p-2 text-ink-muted">加载原文阅读器…</p>}>
                 <PaperPdfView client={literature.client} projectId={literature.projectId} document={activeDocument} parsed={reader.parsed}
                   onNote={addNote} onTranslate={translate}
                   enableInlineCommands
@@ -968,33 +968,33 @@ export function PaperReader({
                   >
                     <div className={comparingAsset ? 'grid grid-cols-2 items-start gap-2' : undefined}>
                     {block.kind === 'heading' ? (
-                      <h3 className="text-ink">{block.text}</h3>
+                      <h3 className="text-ink-primary">{block.text}</h3>
                     ) : block.kind === 'formula' ? (
                       <LazyBoundary fallback={<pre>{block.text}</pre>}><ReadingFormula text={block.text}/></LazyBoundary>
                     ) : (
                       <p className="min-w-0 whitespace-pre-wrap break-words">
-                        {block.kind === 'figure' ? <span className="text-subtle">[图] </span> : null}
-                        {block.isBlank ? <span className="text-subtle">（空块）</span> : block.text}
+                        {block.kind === 'figure' ? <span className="text-ink-muted">[图] </span> : null}
+                        {block.isBlank ? <span className="text-ink-muted">（空块）</span> : block.text}
                       </p>
                     )}
                     {!comparingAsset || activeDocument === null || reader.parsed === null || literature.projectId === null ? null :
-                      <LazyBoundary fallback={<p role="status" className="text-muted">加载解析图像…</p>}>
+                      <LazyBoundary fallback={<p role="status" className="text-ink-muted">加载解析图像…</p>}>
                         <PaperBlockAsset client={literature.client} projectId={literature.projectId} document={activeDocument}
                           parsed={reader.parsed} block={content.blocks[index]}/>
                       </LazyBoundary>}
                     </div>
-                    {block.isBlank ? <p role="note" className="mt-1 text-[length:var(--font-meta-size)] text-muted"
+                    {block.isBlank ? <p role="note" className="mt-1 text-[length:var(--font-meta-size)] text-ink-muted"
                       data-testid="reader-quality-empty">此块没有解析文本，请核对原文。</p> : null}
-                    <p className="mt-0.5 font-mono text-subtle text-[length:var(--font-micro-size)]">
+                    <p className="mt-0.5 font-mono text-ink-muted text-[length:var(--font-micro-size)]">
                       <span>{block.label}</span>{' '}<span>{block.locator}</span>{' '}<span>第 {block.page ?? '?'} 页</span>
                     </p>
                     {!hasAssetSurface ? null : content.blocks[index].imageAssetId === null ?
-                      <p role="note" className="mt-1 text-[length:var(--font-meta-size)] text-muted" data-testid="reader-block-asset-absent">
+                      <p role="note" className="mt-1 text-[length:var(--font-meta-size)] text-ink-muted" data-testid="reader-block-asset-absent">
                         此块未保存解析图像。
                       </p> :
                       <button type="button" data-testid="reader-block-asset-toggle" aria-expanded={comparingAsset}
                         onClick={() => setOpenAsset(comparingAsset ? null : assetKey)}
-                        className="mt-1 rounded-control px-1 py-0.5 text-[length:var(--font-meta-size)] text-muted hover:bg-[var(--overlay-hover)]">
+                        className="mt-1 rounded-control px-1 py-0.5 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)]">
                         {comparingAsset ? '收起解析图像' : '核对解析图像'}
                       </button>}
                     <div className="reading-toolbar reading-block-actions">
@@ -1005,7 +1005,7 @@ export function PaperReader({
                     {activeDocument?.mediaType === 'application/pdf' ? (
                       <button type="button" disabled={content.blocks[index].locations.length === 0}
                         aria-label={`查看${block.label}原文位置`} aria-pressed={selectedPdfBlock === block.id}
-                        data-testid="reader-block-source" className="mt-1 flex items-center gap-1 rounded-control px-1 py-0.5 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+                        data-testid="reader-block-source" className="mt-1 flex items-center gap-1 rounded-control px-1 py-0.5 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                         onClick={() => requestReadingChange(literature.projectId ?? '', () => {
                           setReadingMode('compare');
                           setPdfSelection({parseId: reader.parsed!.run.id, blockId: block.id, locationIndex: 0});

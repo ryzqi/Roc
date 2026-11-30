@@ -58,14 +58,14 @@ export function EmptyState({
             tone === 'error'
               ? 'text-[var(--st-bad)]'
               : tone === 'loading'
-                ? 'animate-spin text-muted'
-                : 'text-subtle'
+                ? 'animate-spin text-ink-muted'
+                : 'text-ink-muted'
           }
         />
       )}
-      <p className={compact ? 'text-muted' : 'text-ink'}>{title}</p>
+      <p className={compact ? 'text-ink-muted' : 'text-ink-primary'}>{title}</p>
       {description === undefined ? null : (
-        <p className="max-w-[52ch] text-muted text-[length:var(--font-meta-size)]">{description}</p>
+        <p className="max-w-[52ch] text-ink-muted text-[length:var(--font-meta-size)]">{description}</p>
       )}
       {action === undefined && secondaryAction === undefined ? null : (
         <div className="mt-1 flex items-center gap-2">
@@ -75,7 +75,7 @@ export function EmptyState({
               onClick={action.onClick}
               disabled={action.disabled ?? false}
               aria-disabled={action.disabled ?? false}
-              className="h-[var(--control-height)] rounded-control border-[0.5px] border-line bg-surface-strong px-3 text-ink hover:bg-[var(--surface-card-hover)] active:bg-[var(--overlay-active)] disabled:opacity-50"
+              className="h-[var(--control-height)] rounded-control border-[0.5px] border-line-default bg-surface-raised px-3 text-ink-primary hover:bg-[var(--surface-card-hover)] active:bg-[var(--overlay-active)] disabled:opacity-50"
             >
               {action.label}
             </button>
@@ -84,7 +84,7 @@ export function EmptyState({
             <button
               type="button"
               onClick={secondaryAction.onClick}
-              className="h-[var(--control-height)] rounded-control px-2 text-muted hover:text-ink active:bg-[var(--overlay-active)]"
+              className="h-[var(--control-height)] rounded-control px-2 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
             >
               {secondaryAction.label}
             </button>

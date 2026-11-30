@@ -5,7 +5,7 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncResource, type AsyncResource} from '../app/use-async-resource';
 import {useViewSelected} from '../shared/view-activity';
 
-export const monitorButton = 'inline-flex flex-wrap items-center gap-2 rounded-control border-[0.5px] border-line px-2 py-1 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
+export const monitorButton = 'inline-flex flex-wrap items-center gap-2 rounded-control border-[0.5px] border-line-default px-2 py-1 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
 export const monitorStatus = {running: '检查中', complete: '检查完成', partial: '部分完成', failed: '检查失败', cancelled: '已取消', interrupted: '已中断'};
 const eventLabels = {new_paper: '新论文', retraction: '撤稿', correction: '勘误', other_update: '其他更新'};
 const coverageLabels = {unknown: '覆盖范围未知', limited: '有限覆盖', reported_end: '来源报告结束', failed: '读取失败'};
@@ -79,7 +79,7 @@ export default function MonitorHistory({client, projectId, monitorId, queryVersi
     () => client.api.research.getMonitorChecks({projectId, monitorId, offset: checkOffset, limit: 20}), {label: '检查历史'});
   const alerts = useAsyncResource(JSON.stringify([projectId, monitorId, queryVersion, alertOffset, refresh]),
     () => client.api.research.getMonitorAlerts({projectId, monitorId, offset: alertOffset, limit: 20}), {label: '提醒历史'});
-  return <div className="space-y-3 border-t-[0.5px] border-line pt-3">
+  return <div className="space-y-3 border-t-[0.5px] border-line-default pt-3">
     <details data-testid="literature-monitor-versions"><summary className="cursor-pointer">查询版本历史</summary>
       <MonitorReadState resource={versions} label="查询版本历史"/>
       {versions.data === null ? null : <><ul>{versions.data.records.map(value => <li key={value.version} className="py-2">
@@ -88,16 +88,16 @@ export default function MonitorHistory({client, projectId, monitorId, queryVersi
     </details>
     <details open data-testid="literature-monitor-checks"><summary className="cursor-pointer">检查历史</summary>
       <MonitorReadState resource={checks} label="检查历史"/>
-      {checks.data === null ? null : <>{checks.data.records.length === 0 ? <p className="py-2 text-muted">尚无检查</p> : checks.data.records.map(value => <MonitorCheckView key={value.id} check={value}/>)}
+      {checks.data === null ? null : <>{checks.data.records.length === 0 ? <p className="py-2 text-ink-muted">尚无检查</p> : checks.data.records.map(value => <MonitorCheckView key={value.id} check={value}/>)}
         <MonitorPager label="检查历史" offset={checkOffset} nextOffset={checks.data.nextOffset} setOffset={setCheckOffset} disabled={locked || checks.status === 'loading'}/></>}
     </details>
     <details open data-testid="literature-monitor-alerts"><summary className="cursor-pointer">提醒历史</summary>
       <MonitorReadState resource={alerts} label="提醒历史"/>
-      {alerts.data === null ? null : <>{alerts.data.records.length === 0 ? <p className="py-2 text-muted">暂无提醒</p> :
+      {alerts.data === null ? null : <>{alerts.data.records.length === 0 ? <p className="py-2 text-ink-muted">暂无提醒</p> :
         <ul className="divide-y divide-line">{alerts.data.records.map(value => <li key={value.id} className="space-y-1 py-2" data-testid="literature-monitor-alert">
           <p className="break-words">{eventLabels[value.kind]} / {value.title}</p>
-          <p className="break-all text-muted">{value.source} / {value.observedAt}</p>
-          <details><summary className="cursor-pointer text-muted">提醒来源</summary><dl className="break-all">
+          <p className="break-all text-ink-muted">{value.source} / {value.observedAt}</p>
+          <details><summary className="cursor-pointer text-ink-muted">提醒来源</summary><dl className="break-all">
             <dt>查询版本</dt><dd>{value.queryVersion}</dd>
             <dt>原始字段</dt><dd>{value.field}</dd><dt>来源类型</dt><dd>{value.providerType ?? '未报告'}</dd>
             <dt>目标 DOI</dt><dd>{value.subjectDoi ?? '未报告'}</dd><dt>通知 DOI</dt><dd>{value.noticeDoi ?? '未报告'}</dd>
@@ -106,7 +106,7 @@ export default function MonitorHistory({client, projectId, monitorId, queryVersi
             onClick={() => {if (writable && !locked) onAcknowledge(value);}}>标为已读</button> : null : <p>已读 / {value.acknowledgement.at}</p>}
         </li>)}</ul>}
         <MonitorPager label="提醒历史" offset={alertOffset} nextOffset={alerts.data.nextOffset} setOffset={setAlertOffset} disabled={locked || alerts.status === 'loading'}/></>}
-      <p className="py-1 text-muted">已读仅记录阅读状态；提醒不修改已批准结论。</p>
+      <p className="py-1 text-ink-muted">已读仅记录阅读状态；提醒不修改已批准结论。</p>
     </details>
   </div>;
 }

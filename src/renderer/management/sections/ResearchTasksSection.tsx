@@ -50,19 +50,19 @@ function ExecutionTree({ executions, client, onOpenArtifact }: { executions: Res
     children.set(parent, siblings);
   }
   const render = (parent: string | null): React.JSX.Element => (
-    <ol className={parent === null ? 'grid gap-2' : 'ml-2 grid gap-2 border-l-[0.5px] border-line pl-3 pt-2'}>
+    <ol className={parent === null ? 'grid gap-2' : 'ml-2 grid gap-2 border-l-[0.5px] border-line-default pl-3 pt-2'}>
       {(children.get(parent) ?? []).map(execution => {
         const association = execution.association;
         const key = `${association.kind}:${association.executionId}`;
         return (
           <li key={key} className="grid gap-1" data-testid="mgmt-task-execution">
-            <div className="flex flex-wrap justify-between gap-2 text-ink">
+            <div className="flex flex-wrap justify-between gap-2 text-ink-primary">
               <span>{execution.stage === null ? executionLabels[association.kind] : STAGE_LABELS[execution.stage]}</span>
               <span>{executionStatusLabels[execution.status]}</span>
             </div>
-            <p className="break-all font-mono text-subtle text-[length:var(--font-meta-size)]">{association.executionId}</p>
-            {execution.modelId === null ? null : <p className="text-subtle">{execution.providerId} / {execution.modelId}</p>}
-            <p className="tabular-nums text-subtle text-[length:var(--font-meta-size)]">
+            <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">{association.executionId}</p>
+            {execution.modelId === null ? null : <p className="text-ink-muted">{execution.providerId} / {execution.modelId}</p>}
+            <p className="tabular-nums text-ink-muted text-[length:var(--font-meta-size)]">
               开始 {execution.startedAt === null ? '未开始' : formatBeijingDateTime(execution.startedAt)}
               {' / 结束 '}{execution.endedAt === null ? '未结束' : formatBeijingDateTime(execution.endedAt)}
               {execution.startedAt === null || execution.endedAt === null ? '' :
@@ -70,13 +70,13 @@ function ExecutionTree({ executions, client, onOpenArtifact }: { executions: Res
             </p>
             {execution.error === null ? null : <p className="break-words text-[var(--st-bad)]">{execution.error}</p>}
             {execution.artifacts.length === 0 ? null : (
-              <ul className="grid gap-1 text-subtle" aria-label="工件">
+              <ul className="grid gap-1 text-ink-muted" aria-label="工件">
                 {execution.artifacts.map(artifact => <li key={artifact.id} className="grid gap-1 break-all font-mono">
                   {artifact.state === 'present' && onOpenArtifact !== undefined ? <button type="button"
                     className="text-left underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring"
                     data-testid={`mgmt-task-artifact-${artifact.id}`} onClick={() => onOpenArtifact({projectId: association.projectId,
                       artifactId: artifact.id, expectedVersion: artifact.version}, () => undefined)}>工件 {artifact.id}</button> : <span>工件 {artifact.id}</span>}
-                  <span className="text-subtle">{artifact.state === 'missing' ? '工件已缺失' : `当前版本 ${artifact.version}`} / 执行时版本未知</span>
+                  <span className="text-ink-muted">{artifact.state === 'missing' ? '工件已缺失' : `当前版本 ${artifact.version}`} / 执行时版本未知</span>
                 </li>)}
               </ul>
             )}
@@ -119,7 +119,7 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
     <div className="grid gap-3" data-testid="mgmt-task-detail" aria-busy={refreshing}>
       <ActionButton variant="compact" className="justify-self-start" loading={refreshing} loadingLabel="正在刷新任务详情…"
         data-testid="mgmt-task-refresh" onClick={refresh}>刷新任务详情</ActionButton>
-      {resource.status === 'loading' ? <ActionStatus state="pending" testId="mgmt-task-feedback" className="text-subtle">
+      {resource.status === 'loading' ? <ActionStatus state="pending" testId="mgmt-task-feedback" className="text-ink-muted">
         {resource.data === null ? '正在读取任务详情…' : '正在刷新任务详情…'}
       </ActionStatus> : null}
       {resource.status === 'error' ? <ActionStatus state="error" testId="mgmt-task-feedback" className="text-[var(--st-bad)]">
@@ -128,7 +128,7 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
       {resource.data === null ? null : (
           <>
             <TaskSummary data={resource.data} onOpenArtifact={onOpenArtifact} />
-            {resource.data.recoveryIssues.length === 0 ? null : <ul role="status" className="grid gap-1 text-subtle">
+            {resource.data.recoveryIssues.length === 0 ? null : <ul role="status" className="grid gap-1 text-ink-muted">
               {resource.data.recoveryIssues.map(issue => <li key={issue}>{({
                 historical_execution_not_resumable: '历史执行仅供查看，请新建任务以重新执行。',
                 research_execution_intent_uncommitted: '执行关联尚未完成，无法继续。',
@@ -138,7 +138,7 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
                 agent_tool_effect_receipt_missing: '操作回执缺失，无法验证执行结果。'
               })[issue]}</li>)}
             </ul>}
-            {resource.data.eventDelivery.pending === 0 ? null : <p role="status" className="tabular-nums text-subtle">
+            {resource.data.eventDelivery.pending === 0 ? null : <p role="status" className="tabular-nums text-ink-muted">
               {number.format(resource.data.eventDelivery.pending)} 条事件等待同步，其中 {number.format(resource.data.eventDelivery.failed)} 条投递失败。刷新详情可重试。
             </p>}
             {resource.status === 'error' ? null : <TaskControls client={client} data={resource.data} onChanged={refresh} />}
@@ -146,10 +146,10 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
         )}
       <TaskFactsPanel client={client} projectId={projectId} taskId={taskId} />
       <details className="task-usage-disclosure" data-testid="mgmt-task-diagnostics">
-        <summary className="min-h-7 cursor-pointer py-1 text-muted focus-visible:outline-2 focus-visible:outline-focus-ring">执行过程与诊断</summary>
+        <summary className="min-h-7 cursor-pointer py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">执行过程与诊断</summary>
         <div className="grid min-w-0 gap-4 py-2">
           {resource.data === null ? null : <>
-            <p className="break-all font-mono text-subtle">任务 {resource.data.task.id}</p>
+            <p className="break-all font-mono text-ink-muted">任务 {resource.data.task.id}</p>
             <TaskUsage usage={resource.data.usage} />
             <TaskGraph graph={resource.data.graph} />
             <FormSection title="执行记录与成果来源" testId="mgmt-task-executions">
@@ -164,20 +164,20 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
               {[...previousEvents, ...(events.data?.events ?? [])].map(event => (
                 <li key={event.sequence} className="grid gap-1" data-testid="mgmt-task-event">
                   <div className="flex flex-wrap justify-between gap-2">
-                    <span className="tabular-nums text-ink">#{number.format(event.sequence)} {eventLabels[event.eventType]}</span>
-                    <span className="tabular-nums text-subtle">{formatBeijingDateTime(event.createdAt)}</span>
+                    <span className="tabular-nums text-ink-primary">#{number.format(event.sequence)} {eventLabels[event.eventType]}</span>
+                    <span className="tabular-nums text-ink-muted">{formatBeijingDateTime(event.createdAt)}</span>
                   </div>
-                  <p className="break-all font-mono text-subtle text-[length:var(--font-meta-size)]">
+                  <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">
                     {event.payload.executionId === null ? '' : `执行 ${event.payload.executionKind} / ${event.payload.executionId}`}
                     {event.payload.callId === null ? '' : ` / 调用 ${event.payload.callId}`}
                   </p>
                   {event.payload.state === null && event.payload.reason === null ? null :
-                    <p className="break-words text-subtle">{event.payload.state} {event.payload.reason}</p>}
+                    <p className="break-words text-ink-muted">{event.payload.state} {event.payload.reason}</p>}
                 </li>
               ))}
             </ol>
-            {events.data?.gap ? <p role="status" className="text-subtle">部分历史事件缺失，当前记录不完整。</p> : null}
-            {events.status === 'loading' ? <ActionStatus state="pending" className="text-subtle">正在读取事件…</ActionStatus> : null}
+            {events.data?.gap ? <p role="status" className="text-ink-muted">部分历史事件缺失，当前记录不完整。</p> : null}
+            {events.status === 'loading' ? <ActionStatus state="pending" className="text-ink-muted">正在读取事件…</ActionStatus> : null}
             {events.data?.hasMore ? (
               <ActionButton variant="compact" className="justify-self-start" loading={events.status === 'loading'} loadingLabel="正在读取事件…"
                 data-testid="mgmt-task-events-more" onClick={() => {
@@ -241,10 +241,10 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
       <ActionStatus state="error" testId="mgmt-task-list-feedback" className="text-[var(--st-bad)]">{resource.error}</ActionStatus>
       <ActionButton variant="compact" onClick={reload}>重试任务列表</ActionButton>
     </div>
-  ) : resource.status === 'loading' ? <ActionStatus state="pending" testId="mgmt-task-list-feedback" className="text-subtle">
+  ) : resource.status === 'loading' ? <ActionStatus state="pending" testId="mgmt-task-list-feedback" className="text-ink-muted">
     {tasks.length === 0 ? '正在读取科研任务…' : '正在更新科研任务列表…'}
   </ActionStatus> :
-    tasks.length === 0 ? <p className="text-subtle">当前项目还没有科研任务。</p> : null;
+    tasks.length === 0 ? <p className="text-ink-muted">当前项目还没有科研任务。</p> : null;
   const moreTasks = resource.data?.hasMore ? (
     <ActionButton variant="compact" className="justify-self-start" loading={resource.status === 'loading'} loadingLabel="正在读取更多任务…"
       data-testid="mgmt-task-list-more" onClick={() => {
@@ -284,7 +284,7 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
             {moreTasks}
           </aside>
           <section id={detailId} className="research-task-detail" aria-label="科研任务详情" data-testid="canvas-task-detail">
-            {detail ?? <p className="text-subtle">从任务列表选择一项，查看进度、成果与执行记录。</p>}
+            {detail ?? <p className="text-ink-muted">从任务列表选择一项，查看进度、成果与执行记录。</p>}
           </section>
         </div>
       </FormSection>
@@ -293,7 +293,7 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
   return (
     <FormSection title="科研任务" testId="mgmt-research-tasks">
       <label className="grid gap-1">
-        <span className="text-subtle">选择任务</span>
+        <span className="text-ink-muted">选择任务</span>
         <ChoiceField className={formSelectClass} value={selectedTaskId ?? ''} data-testid="mgmt-task-select"
           disabled={guard.busy()} onChange={choiceValue => selectTask(choiceValue)}>
           <option value="" disabled>选择科研任务</option>

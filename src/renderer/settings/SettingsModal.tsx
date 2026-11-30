@@ -412,7 +412,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
             <div
               ref={listRef}
               aria-label="设置分区"
-              className="settings-navigation flex shrink-0 flex-col gap-1 overflow-y-auto border-e-[0.5px] border-line bg-surface-rail p-3"
+              className="settings-navigation flex shrink-0 flex-col gap-1 overflow-y-auto border-e-[0.5px] border-line-default bg-surface-rail p-3"
               data-testid="settings-sections"
             >
               <label className="settings-search flex shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
@@ -460,7 +460,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                       <Icon
                         size={13}
                         aria-hidden="true"
-                        className={selected ? 'shrink-0 text-ink' : 'shrink-0 text-subtle'}
+                        className={selected ? 'shrink-0 text-ink-primary' : 'shrink-0 text-ink-muted'}
                       />
                       <span className="text-[length:var(--font-meta-size)]">{section.label}</span>
                       {sectionDirty ? (

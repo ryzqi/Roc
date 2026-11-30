@@ -10,7 +10,7 @@ import {PipelineProgress} from './PipelineProgress';
 import {acquisitionPipelineStage, literaturePipeline, type PipelineStage} from './pipeline-state';
 import {canRetryAcquisition, changeLiteratureProcessing} from './literature-processing';
 
-const buttonClass = 'min-h-7 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
+const buttonClass = 'min-h-7 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
 type RetryContext = {key: string; locked: boolean};
 type RetryState = {context: RetryContext; pending: boolean; error: string | null; notice: string | null};
 
@@ -85,20 +85,20 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
   }, [receipt.status, processingFailure, failedStageId, retryFailure]);
   const body = <>
     {receipt.error !== null ? <div className="reading-pipeline-feedback">
-      <p role="alert" className="text-muted">处理回执读取失败：{receipt.error}</p>
+      <p role="alert" className="text-ink-muted">处理回执读取失败：{receipt.error}</p>
       <button type="button" onClick={receipt.reload} className={buttonClass}>重试</button>
     </div> : null}
     {failedStage || job?.errorCode || error !== null ? <div className="reading-pipeline-feedback">
       <div>
         {error === null ? null : <p role="alert" className="text-[var(--st-bad)]">{error}</p>}
         {job?.errorCode ? <p role="alert" className="text-[var(--st-bad)]">{job.errorCode}</p> :
-          failedStage ? <p className="text-muted">{failedStage.label}：{failedStage.state}</p> : null}
+          failedStage ? <p className="text-ink-muted">{failedStage.label}：{failedStage.state}</p> : null}
       </div>
       {failedStage ? (scope.writable ? <button type="button" className={buttonClass} disabled={!scope.writable || scope.projectId === null || pending}
         data-testid="reader-pipeline-retry" onClick={() => void retry()}>{pending ? '正在提交…' : `重试${failedStage.label}`}</button> : null) : null}
     </div> : null}
-    {notice === null ? null : <p role="status" className="text-muted">{notice}</p>}
-    {receipt.data === null ? <p role="status" className="text-[length:var(--font-meta-size)] text-muted">
+    {notice === null ? null : <p role="status" className="text-ink-muted">{notice}</p>}
+    {receipt.data === null ? <p role="status" className="text-[length:var(--font-meta-size)] text-ink-muted">
       {receipt.error === null ? '正在核验处理阶段…' : '处理阶段暂不可核验'}
     </p> : <PipelineProgress stages={stages} selected={selected} onSelect={stage => {
       setSelected(stage);
@@ -109,7 +109,7 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
     }}/>}
     <div className={presentation !== 'disclosure' ? 'reading-pipeline-stage-slot' : undefined}>
     {current === undefined ? null : <div data-testid="reader-pipeline-details" className="flex flex-wrap items-center gap-2 text-[length:var(--font-meta-size)]" aria-label={`${current.label}详情`}>
-      <span className="text-muted">{current.label}：{current.state}</span>
+      <span className="text-ink-muted">{current.label}：{current.state}</span>
       {selected !== 'pdf' || document !== null ? null : (scope.writable ? <button type="button" className={buttonClass} disabled={!scope.writable || pending}
         onClick={onPdf}>添加 PDF</button> : null)}
       {selected !== 'parse' || document?.error == null ? null : <span className="break-words text-[var(--st-bad)]">{document.error}</span>}

@@ -79,11 +79,11 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
     <ExperimentResultReceipt receipt={result}/>
     <fieldset disabled={!writable || locked || save.pending} className="flex min-w-0 flex-col gap-3">
       {plan.version.request.body.metrics.map((planned, index) => <section key={planned.id}
-        className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+        className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
         <h3 className="font-medium break-words">{planned.label} {planned.id}</h3>
         <p className="break-words">{planned.definition}，{planned.unit}，{{higher: '越高越好', lower: '越低越好', neutral: '无优劣方向'}[planned.direction]}</p>
         <p className="break-words">预期结果：{planned.expectedOutcome}</p>
-        <label className="flex min-w-0 flex-col gap-1 text-muted">{planned.label} 实测指标
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{planned.label} 实测指标
           <ChoiceField aria-label={`${planned.label} 实测指标`} required className={input} value={choices[index].metricId}
             onChange={choiceValue => {setChoices(choices.map((item, at) => at === index ? {...item, metricId: choiceValue} : item)); change();}}>
             <option value="">请选择实测指标或缺失</option>
@@ -97,7 +97,7 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
       {differences.length === 0 ? null : <ul className="break-words text-[var(--st-warn)]" data-testid="artifact-idea-outcome-differences">
         {differences.map(value => <li key={value}>{value}</li>)}
       </ul>}
-      <label className="flex min-w-0 flex-col gap-1 text-muted">人工结果评估
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">人工结果评估
         <ChoiceField aria-label="人工结果评估" required className={input} value={verdict}
           onChange={choiceValue => {setVerdict(choiceValue as typeof verdict); change();}}>
           <option value="">请选择人工判断</option>
@@ -111,7 +111,7 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
       {validation.map((issue, index) => <li key={index}>{issue}</li>)}
     </ul>}
     {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
-    {captured.length === 0 ? null : <p role="status" className="break-all text-muted">
+    {captured.length === 0 ? null : <p role="status" className="break-all text-ink-muted">
       已保存指标证据 {captured.join('、')}。评估失败时这些证据仍保留。
     </p>}
     <div className="flex flex-wrap gap-2">

@@ -316,8 +316,8 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
           event.key === 'Home' ? 1 : event.key === 'End' ? current.pdf.numPages : null;
         if (page !== null) {event.preventDefault(); navigate(page);}
       }}>
-      <div className="reading-pdf-navigation flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line px-2 py-1.5 text-[length:var(--font-meta-size)]">
-        <span className="mr-auto text-muted">原 PDF</span>
+      <div className="reading-pdf-navigation flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-1.5 text-[length:var(--font-meta-size)]">
+        <span className="mr-auto text-ink-muted">原 PDF</span>
         <button type="button" aria-label="上一页" disabled={current === null || pageNumber <= 1} onClick={() => navigate(pageNumber - 1)}
           className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ChevronLeft size={14}/></button>
         <form className="flex items-center gap-1" onSubmit={event => {
@@ -329,8 +329,8 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
           setPageError(null); navigate(requested);
         }}>
           <input type="number" min={1} max={current?.pdf.numPages} value={pageDraft} onChange={event => setPageDraft(event.target.value)}
-            aria-label="PDF 页码" disabled={current === null} className="w-12 rounded-control border-[0.5px] border-line bg-surface px-1 text-center"/>
-          <span className="text-muted">/ {current?.pdf.numPages ?? '…'}</span>
+            aria-label="PDF 页码" disabled={current === null} className="w-12 rounded-control border-[0.5px] border-line-default bg-surface-raised px-1 text-center"/>
+          <span className="text-ink-muted">/ {current?.pdf.numPages ?? '…'}</span>
           <button type="submit" disabled={current === null} className="rounded-control px-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40">前往</button>
         </form>
         <button type="button" aria-label="下一页" disabled={current === null || pageNumber >= current.pdf.numPages} onClick={() => navigate(pageNumber + 1)}
@@ -338,7 +338,7 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
         <button type="button" aria-label="缩小 PDF" disabled={current === null || zoom <= 0.5} onClick={() => setZoomSelection({key, value: Math.max(0.5, zoom - 0.25)})}
           className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ZoomOut size={14}/></button>
         <button type="button" aria-label="PDF 适宽" disabled={current === null} onClick={() => {setFitPage(false);setZoomSelection({key, value: 1});}}
-          className="rounded-control px-1 text-muted hover:bg-[var(--overlay-hover)] disabled:opacity-40">{zoom === 1 ? (fitPage?'适页':'适宽') : `${Math.round(zoom*100)}%`}</button>
+          className="rounded-control px-1 text-ink-muted hover:bg-[var(--overlay-hover)] disabled:opacity-40">{zoom === 1 ? (fitPage?'适页':'适宽') : `${Math.round(zoom*100)}%`}</button>
         <button type="button" disabled={current===null} aria-pressed={fitPage} onClick={()=>{setFitPage(true);setZoomSelection({key,value:1});}} className="rounded-control px-1 hover:bg-[var(--overlay-hover)]">适页</button>
         <button type="button" aria-label="放大 PDF" disabled={current === null || zoom >= 3} onClick={() => setZoomSelection({key, value: Math.min(3, zoom + 0.25)})}
           className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ZoomIn size={14}/></button>
@@ -362,7 +362,7 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
         {failure === null ? null : <ErrorBar error={{level: 'blocked', message: failure, retry: () => setRevision(revision => revision + 1)}}/>}
         {pageError === null ? null : <p role="alert" className="text-[var(--st-warn)]">{pageError}</p>}
         {regionError?.key === candidateKey ? <p role="alert" className="text-[var(--st-warn)]">{regionError.message}</p> : null}
-        {selecting ? <p role="status" className="mb-2 text-muted">拖动框选批注区域，Escape 取消。</p> : null}
+        {selecting ? <p role="status" className="mb-2 text-ink-muted">拖动框选批注区域，Escape 取消。</p> : null}
         {!showAnnotations || preview === null || parsed===null ? null : <PaperAnnotations key={key} client={client} projectId={projectId}
           document={document} parsed={parsed} preview={preview} canAnnotate={canAnnotate} draft={draft}
           transitionGuardRef={annotationGuard}
@@ -374,12 +374,12 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
             navigate(target.page);
             canvasRef.current?.scrollIntoView({block: 'nearest'});
           }}/>}
-        {currentPaint?.pageOnly ? <p role="note" className="mb-2 text-muted text-[length:var(--font-meta-size)]" data-testid="reader-pdf-page-only">该页未记录区域坐标，仅定位到页。</p> : null}
-        {currentPaint?.wholePage ? <p role="note" className="mb-2 text-muted text-[length:var(--font-meta-size)]" data-testid="reader-pdf-whole-page">解析器记录的是整页范围，未细分块区域。</p> : null}
+        {currentPaint?.pageOnly ? <p role="note" className="mb-2 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="reader-pdf-page-only">该页未记录区域坐标，仅定位到页。</p> : null}
+        {currentPaint?.wholePage ? <p role="note" className="mb-2 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="reader-pdf-whole-page">解析器记录的是整页范围，未细分块区域。</p> : null}
         {candidates === null ? null : <div className="mb-2 text-[length:var(--font-meta-size)]" data-testid="reader-pdf-block-candidates">
-          {candidates.pageOnly ? <p role="note" className="text-muted">仅有页定位，请选择本页解析块。</p> :
-            candidates.fromPoint && candidates.locations.length > 1 ? <p role="note" className="text-muted">多个区域覆盖该位置，请选择解析块。</p> : null}
-          {candidates.locations.length === 0 ? <p role="note" className="text-muted">此处没有已记录的解析区域。</p> :
+          {candidates.pageOnly ? <p role="note" className="text-ink-muted">仅有页定位，请选择本页解析块。</p> :
+            candidates.fromPoint && candidates.locations.length > 1 ? <p role="note" className="text-ink-muted">多个区域覆盖该位置，请选择解析块。</p> : null}
+          {candidates.locations.length === 0 ? <p role="note" className="text-ink-muted">此处没有已记录的解析区域。</p> :
             <ul>{candidates.locations.map(location => <li key={`${location.blockId}:${location.locationIndex}`}>
               <button type="button" data-testid="reader-pdf-block-candidate"
                 disabled={currentPaint === null}

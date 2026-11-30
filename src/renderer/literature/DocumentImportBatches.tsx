@@ -98,7 +98,7 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
           <ul className="max-h-52 overflow-auto">
             {entries.map(entry => <li key={entry.id} className="break-words py-1">
               {entry.filename} · {labels[entry.status]}
-              {entry.error && <span className="ml-2 text-muted">{explanations[entry.error] ?? entry.error}</span>}
+              {entry.error && <span className="ml-2 text-ink-muted">{explanations[entry.error] ?? entry.error}</span>}
             </li>)}
           </ul>
         </details>

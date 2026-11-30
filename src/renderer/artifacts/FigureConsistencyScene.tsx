@@ -25,7 +25,7 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
     current.report.trace.file.sha256 === report.trace.file.sha256;
   const navigationLocked = locked || candidateDirty || page.status === 'loading';
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-figure-consistency-scene">
-    <label className="flex min-w-0 flex-col gap-1 text-muted">场景标记
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">场景标记
       <ChoiceField aria-label="场景标记" className={`${formInputClass} border-[0.5px]`} value={markName} disabled={navigationLocked}
         onChange={choiceValue => {setMarkName(choiceValue); setOffset(0);}}>
         <option value="">请选择</option>
@@ -33,8 +33,8 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
       </ChoiceField>
     </label>
     {mark === undefined ? null : <>
-      <p className="break-words text-muted">常量通道：{mark.constantChannels.join('，') || '无'}。无法直接映射的通道：{mark.unsupportedChannels.join('，') || '无'}。</p>
-      <details className="text-muted"><summary className="cursor-pointer">完整场景编码</summary>
+      <p className="break-words text-ink-muted">常量通道：{mark.constantChannels.join('，') || '无'}。无法直接映射的通道：{mark.unsupportedChannels.join('，') || '无'}。</p>
+      <details className="text-ink-muted"><summary className="cursor-pointer">完整场景编码</summary>
         <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{mark.encoding}</pre>
       </details>
     </>}
@@ -44,14 +44,14 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
     </p>}
     {current === null || matches ? null : <p role="alert" className="text-[var(--st-warn)]">图稿或工件已变化，请放弃修改并刷新工件。</p>}
     {!matches || current === null || mark === undefined ? null : <>
-      <p className="text-muted tabular-nums" data-testid="artifact-figure-consistency-page">
+      <p className="text-ink-muted tabular-nums" data-testid="artifact-figure-consistency-page">
         场景数据 {current.report.items.length === 0 ? 0 : offset + 1}–{offset + current.report.items.length}，共 {current.report.total} 项
       </p>
       <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-figure-consistency-items">
         {current.report.items.map(item => <li className="min-w-0 break-words" key={JSON.stringify(item.scenePath)}>
           <p>路径 {item.scenePath.join('/')}</p>
           <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(item.numericFields)}</pre>
-          {item.unavailableFields.length === 0 ? null : <p className="text-muted">非数值字段：{item.unavailableFields.join('，')}</p>}
+          {item.unavailableFields.length === 0 ? null : <p className="text-ink-muted">非数值字段：{item.unavailableFields.join('，')}</p>}
         </li>)}
       </ul>
       <div className="flex flex-wrap gap-2">

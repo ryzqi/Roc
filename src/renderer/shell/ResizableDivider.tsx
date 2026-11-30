@@ -133,11 +133,11 @@ export function ResizableDivider({
       <div
         className={
           dragging
-            ? 'pointer-events-none absolute top-1/2 flex h-6 w-3.5 -translate-y-1/2 scale-105 items-center justify-center rounded-control border-[0.5px] border-line bg-[var(--surface-card-hover)] opacity-100 transition-[opacity,transform] ui-motion-fast'
-            : 'pointer-events-none absolute top-1/2 flex h-6 w-3.5 -translate-y-1/2 scale-100 items-center justify-center rounded-control border-[0.5px] border-line bg-surface opacity-0 transition-[opacity,transform] ui-motion-fast group-hover:opacity-100'
+            ? 'pointer-events-none absolute top-1/2 flex h-6 w-3.5 -translate-y-1/2 scale-105 items-center justify-center rounded-control border-[0.5px] border-line-default bg-[var(--surface-card-hover)] opacity-100 transition-[opacity,transform] ui-motion-fast'
+            : 'pointer-events-none absolute top-1/2 flex h-6 w-3.5 -translate-y-1/2 scale-100 items-center justify-center rounded-control border-[0.5px] border-line-default bg-surface-raised opacity-0 transition-[opacity,transform] ui-motion-fast group-hover:opacity-100'
         }
       >
-        <GripVertical size={10} aria-hidden="true" className="text-muted" />
+        <GripVertical size={10} aria-hidden="true" className="text-ink-muted" />
       </div>
       {atLimit === null ? null : (
         <span className="sr-only" aria-live="polite">

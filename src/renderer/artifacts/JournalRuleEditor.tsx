@@ -49,12 +49,12 @@ export const journalKindLabels: Record<string, string> = {sections: '小节标�
   reference_fields: '引用字段', figure_files: '图稿文件', supplements: '补充材料', manual: '人工核对'};
 export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; onChange: (value: JournalRuleDraft) => void}): React.JSX.Element {
   const text = (key: keyof JournalRuleDraft, label: string, type = 'text', required = true): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <input aria-label={label} type={type} step={type === 'number' ? 'any' : undefined} required={required} className={input} value={String(draft[key])}
         onChange={event => onChange({...draft, [key]: event.target.value})}/>
     </label>;
   const select = (key: keyof JournalRuleDraft, label: string, values: Record<string, string>): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <ChoiceField aria-label={label} required className={input} value={String(draft[key])}
         onChange={choiceValue => {
           const value = choiceValue;
@@ -66,7 +66,7 @@ export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; o
       </ChoiceField>
     </label>;
   const lines = (key: 'titles' | 'paths', label: string): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <textarea required rows={3} aria-label={label} className={textarea} value={draft[key]}
         onChange={event => onChange({...draft, [key]: event.target.value})}/>
     </label>;
@@ -74,7 +74,7 @@ export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; o
     {text('label', '规则名称')}
     {select('authority', '要求性质', {required: '硬性要求', guidance: '指导性建议'})}
     {text('sourceUrl', '规则来源 URL', 'url')}
-    <label className="flex min-w-0 flex-col gap-1 text-muted">规则原文
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">规则原文
       <textarea required rows={4} maxLength={12000} aria-label="规则原文" className={textarea} value={draft.excerpt}
         onChange={event => onChange({...draft, excerpt: event.target.value})}/>
     </label>
@@ -82,7 +82,7 @@ export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; o
     {draft.kind !== 'sections' ? null : lines('titles', '必需小节标题（每行一个）')}
     {draft.kind !== 'reference_count' ? null : text('maximum', '引用数量上限', 'number')}
     {draft.kind !== 'reference_fields' ? null : <fieldset className="flex flex-col gap-1">
-      <legend className="text-muted">必需引用字段</legend>
+      <legend className="text-ink-muted">必需引用字段</legend>
       {Object.entries({title: '标题', authors: '作者', doi: 'DOI', publishedYear: '发表年份', url: 'URL'}).map(([value, label]) =>
         <label className="flex items-center gap-2" key={value}><input type="checkbox" checked={draft.fields.includes(value)}
           onChange={event => onChange({...draft, fields: event.target.checked ? [...draft.fields, value] : draft.fields.filter(field => field !== value)})}/>{label}</label>)}
@@ -97,12 +97,12 @@ export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; o
     {draft.kind !== 'supplements' ? null : lines('paths', '必需补充文件相对路径（每行一个）')}
     {draft.kind !== 'manual' ? null : <>
       {select('area', '人工核对范围', {structure: '结构', references: '引用', figures: '图稿', supplements: '补充材料'})}
-      <label className="flex flex-col gap-1 text-muted">人工判断
+      <label className="flex flex-col gap-1 text-ink-muted">人工判断
         <ChoiceField aria-label="人工判断" className={input} value={draft.decision} onChange={choiceValue => onChange({...draft, decision: choiceValue})}>
           <option value="">尚未判断</option><option value="pass">通过</option><option value="fail">不通过</option><option value="not_applicable">不适用</option>
         </ChoiceField>
       </label>
-      <label className="flex flex-col gap-1 text-muted">人工判断理由
+      <label className="flex flex-col gap-1 text-ink-muted">人工判断理由
         <textarea rows={3} maxLength={12000} aria-label="人工判断理由" className={textarea} value={draft.rationale}
           onChange={event => onChange({...draft, rationale: event.target.value})}/>
       </label>

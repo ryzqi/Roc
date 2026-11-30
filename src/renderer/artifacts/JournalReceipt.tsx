@@ -4,7 +4,7 @@ import {journalKindLabels} from './JournalRuleEditor';
 export const journalStatusLabels = {pass: '通过', fail: '不通过', manual: '需人工核对', not_applicable: '不适用'};
 export function JournalReceipt({receipt}: {receipt: ResearchJournalReceipt}): React.JSX.Element {
   const {snapshot, snapshotHash} = receipt, {profile, manualReviews} = snapshot.request.selection;
-  return <details className="min-w-0 text-muted" data-testid="artifact-journal-receipt">
+  return <details className="min-w-0 text-ink-muted" data-testid="artifact-journal-receipt">
     <summary className="cursor-pointer">投稿检查第 {snapshot.version} 版，{profile.journal}</summary>
     <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       <dt>文章类型</dt><dd className="break-words">{profile.articleType}</dd>

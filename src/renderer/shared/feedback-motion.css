@@ -1,3 +1,4 @@
+@layer components {
 .ui-error-motion {
   display: grid;
   min-inline-size: 0;
@@ -8,3 +9,4 @@
 @starting-style { .ui-error-motion { grid-template-rows: 0fr; } }
 .ui-error-motion:is([data-immediate='true'], [data-motion-reduced='true']) { transition: none; }
 .ui-transient-status { display: inline-flex; min-inline-size: 0; }
+}

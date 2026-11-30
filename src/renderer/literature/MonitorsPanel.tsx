@@ -71,14 +71,14 @@ function MonitorsContent({client, projectId, items, writable, active, onLockChan
       {writable ? <button className={monitorButton} type="button" disabled={!writable || locked}
         onClick={() => select(null)}>新建监控</button> : null}
       <button className={monitorButton} type="button" disabled={locked} onClick={() => {if (!lockRef.current) refresh();}}>刷新监控</button>
-      {!writable ? <span className="text-muted">项目只读</span> : null}
+      {!writable ? <span className="text-ink-muted">项目只读</span> : null}
     </header>
     <div className="monitor-columns">
     <section data-testid="literature-monitor-list" className="monitor-index" aria-label="监控列表">
       <h3 ref={listHeading} tabIndex={-1}>监控列表{list.data === null ? '' : `（${list.data.total}）`}</h3>
       <MonitorReadState resource={list} label="监控列表"/>
       {list.data === null ? null : <>
-        {list.data.records.length === 0 ? <p className="py-2 text-muted">尚无文献监控</p> :
+        {list.data.records.length === 0 ? <p className="py-2 text-ink-muted">尚无文献监控</p> :
           <ul className="divide-y divide-line">
             {list.data.records.map(value => <li key={value.id}><button type="button" className="monitor-index-item"
               disabled={locked} aria-pressed={selected === value.id} onClick={() => select(value.id)}>

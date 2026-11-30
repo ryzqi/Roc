@@ -22,16 +22,16 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
   const [showExperiment,setShowExperiment]=useState(false);
   const guard = useArtifactEditorGuard();
   const evidence = source.evidence;
-  return <details data-reading-key={`evidence:${evidence.id}`} className="border-b-[0.5px] border-line py-2 [&::details-content]:overflow-clip!">
-    <summary data-reading-key={`evidence-summary:${evidence.id}`} className="cursor-pointer break-words text-ink">{evidence.title}
-      <span className="ml-2 text-muted">{source.referenceStatus === 'superseded' ? '来源引用已失效' : '已保存的来源片段'}</span>
+  return <details data-reading-key={`evidence:${evidence.id}`} className="border-b-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!">
+    <summary data-reading-key={`evidence-summary:${evidence.id}`} className="cursor-pointer break-words text-ink-primary">{evidence.title}
+      <span className="ml-2 text-ink-muted">{source.referenceStatus === 'superseded' ? '来源引用已失效' : '已保存的来源片段'}</span>
     </summary>
-    {!selected ? null : <><p className="mt-2 break-words text-muted">{evidence.locator}</p>
-    <blockquote className="mt-1 whitespace-pre-wrap break-words text-ink">{evidence.excerpt}</blockquote>
-    {source.invalidatedAt === null ? null : <p className="text-muted">失效时间 {source.invalidatedAt}</p>}
+    {!selected ? null : <><p className="mt-2 break-words text-ink-muted">{evidence.locator}</p>
+    <blockquote className="mt-1 whitespace-pre-wrap break-words text-ink-primary">{evidence.excerpt}</blockquote>
+    {source.invalidatedAt === null ? null : <p className="text-ink-muted">失效时间 {source.invalidatedAt}</p>}
     <TechnicalDetails label="来源校验信息">
-      <p className="break-all text-muted">证据 {evidence.id}，来源版本 {evidence.sourceVersion}</p>
-      <p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">SHA-256 {evidence.contentHash}</p>
+      <p className="break-all text-ink-muted">证据 {evidence.id}，来源版本 {evidence.sourceVersion}</p>
+      <p className="break-all font-mono text-[length:var(--font-meta-size)] text-ink-muted">SHA-256 {evidence.contentHash}</p>
     </TechnicalDetails></>}
     {evidence.sourceType!=='experiment'?null:<>
       <button type="button" className={`${formSecondaryButtonClass} mt-2 border-[0.5px]`} aria-expanded={showExperiment}

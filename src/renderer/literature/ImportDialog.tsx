@@ -94,8 +94,8 @@ const SEARCH_SOURCES: LiteratureSearchSource[] = [
   'europe_pmc'
 ];
 
-const fieldClass = `${formInputClass} text-[length:var(--font-meta-size)] placeholder:text-subtle`;
-const labelClass = 'text-muted text-[length:var(--font-micro-size)]';
+const fieldClass = `${formInputClass} text-[length:var(--font-meta-size)] placeholder:text-ink-muted`;
+const labelClass = 'text-ink-muted text-[length:var(--font-micro-size)]';
 type LocalOperation = 'import' | 'pick' | 'search';
 const operationLabels: Record<LocalOperation, string> = {
   import: '正在导入…',
@@ -456,7 +456,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               >
                 选择文件…
               </ActionButton>
-              <span className="min-w-0 flex-1 truncate font-mono text-muted text-[length:var(--font-micro-size)]" data-testid="literature-import-document-path">
+              <span className="min-w-0 flex-1 truncate font-mono text-ink-muted text-[length:var(--font-micro-size)]" data-testid="literature-import-document-path">
                 {multipleDocuments ? `已选择 ${documentPaths.length} 份文档` : documentPath === null ? '未选择' : `${documentPath}（${documentKindLabel(documentPath)}）`}
               </span>
             </div>
@@ -515,7 +515,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
                     </ActionStatus>
                   ) : null}
                   {documentDerivedKey === null && documentKey.trim().length === 0 && documentTitle.trim().length > 0 ? (
-                    <p className="text-muted text-[length:var(--font-micro-size)]">无法从题名生成引用键，请填写引用键。</p>
+                    <p className="text-ink-muted text-[length:var(--font-micro-size)]">无法从题名生成引用键，请填写引用键。</p>
                   ) : null}
                 </div>
               </details>
@@ -607,7 +607,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
                   data-testid={`literature-import-format-${entry.id}`}
                   className={
                     entry.id === bibliographyFormat
-                      ? `${formSecondaryButtonClass} bg-[var(--overlay-active)] text-ink`
+                      ? `${formSecondaryButtonClass} bg-[var(--overlay-active)] text-ink-primary`
                       : formSecondaryButtonClass
                   }
                 >
@@ -625,7 +625,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               >
                 选择文件…
               </ActionButton>
-              <span className="min-w-0 flex-1 truncate font-mono text-muted text-[length:var(--font-micro-size)]" data-testid="literature-import-bibliography-path">
+              <span className="min-w-0 flex-1 truncate font-mono text-ink-muted text-[length:var(--font-micro-size)]" data-testid="literature-import-bibliography-path">
                 {bibliographyPath ?? '未选择'}
               </span>
             </div>
@@ -669,7 +669,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               value={manualAuthors}
               onChange={(event) => setManualAuthors(event.target.value)}
               rows={2}
-              className="w-full rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink text-[length:var(--font-meta-size)]"
+              className="w-full rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary text-[length:var(--font-meta-size)]"
               data-testid="literature-import-manual-authors"
             />
             <div className="flex gap-2">
@@ -717,7 +717,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               value={manualAbstract}
               onChange={(event) => setManualAbstract(event.target.value)}
               rows={3}
-              className="w-full rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink text-[length:var(--font-meta-size)]"
+              className="w-full rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary text-[length:var(--font-meta-size)]"
               data-testid="literature-import-manual-abstract"
             />
             <label className={labelClass} htmlFor="literature-import-manual-key">
@@ -814,7 +814,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               </ActionButton>
             </div>
             {arxivId === null ? null : (
-              <p className="text-muted text-[length:var(--font-micro-size)]">
+              <p className="text-ink-muted text-[length:var(--font-micro-size)]">
                 识别为 arXiv id <span className="font-mono">{arxivId}</span>，只在 arXiv 上检索。
               </p>
             )}
@@ -825,7 +825,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
             )}
             {searchResult === null ? null : (
               <ActionStatus state={searchResult.status === 'failed' ? 'error' : searchResult.status === 'partial' ? 'idle' : 'success'}
-                role="status" className="text-muted tabular-nums text-[length:var(--font-micro-size)]">
+                role="status" className="text-ink-muted tabular-nums text-[length:var(--font-micro-size)]">
                 {searchResult.status === 'failed' ? '检索失败，请稍后重试。' : searchResult.status === 'partial' ? '部分来源未完成，以下为可用结果。' : `找到 ${searchResult.total} 篇候选，尚未加入文献库。`}
                 {searchResult.warnings.join(' ')}
               </ActionStatus>
@@ -845,7 +845,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
 
         {pending ? (
           <ActionStatus state="pending" icon={tab === 'search' && operation === 'import' ? undefined : null}
-            className="text-muted text-[length:var(--font-micro-size)]" testId="literature-import-pending">
+            className="text-ink-muted text-[length:var(--font-micro-size)]" testId="literature-import-pending">
             {operationLabels[operation!]}
           </ActionStatus>
         ) : null}
@@ -862,7 +862,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
             {message.text}
           </ActionStatus>
         )}
-        {!writable ? <p role="note" className="text-muted text-[length:var(--font-meta-size)]"
+        {!writable ? <p role="note" className="text-ink-muted text-[length:var(--font-meta-size)]"
           data-testid="literature-import-readonly">项目已归档，恢复项目后可添加文献。</p> : null}
 
         </div>

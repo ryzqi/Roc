@@ -1,3 +1,4 @@
+@layer components {
 .settings-layout { min-height: 0; }
 .settings-content { padding: var(--panel-padding); }
 .settings-navigation [role='tab'] { min-block-size: var(--list-row-height); }
@@ -6,7 +7,7 @@
 .settings-domain-item { font-weight: var(--font-weight-medium); }
 .settings-subsections button[role='tab'] { min-block-size: 30px; padding-block: var(--space-1); padding-inline: var(--space-2); font-size: var(--font-meta-size); }
 .sticky-save-bar { background: var(--surface-rail); }
-.settings-navigation-group { flex-shrink: 0; padding: var(--space-4) var(--space-3) var(--space-1); color: var(--subtle); font-size: var(--font-micro-size); font-weight: var(--font-weight-medium); }
+.settings-navigation-group { flex-shrink: 0; padding: var(--space-4) var(--space-3) var(--space-1); color: var(--ink-muted); font-size: var(--font-micro-size); font-weight: var(--font-weight-medium); }
 .settings-navigation-group:first-child { padding-top: var(--space-1); }
 .settings-form-content { width: 100%; max-width: 680px; margin-inline: auto; padding-block: var(--space-2) var(--space-4); overflow-wrap: anywhere; }
 .settings-form-content > .form-section { gap: var(--panel-padding-wide); }
@@ -44,3 +45,4 @@
 .settings-navigation-pills button { flex: 0 0 auto; min-height: var(--control-height); padding: var(--space-1) var(--space-3); border-radius: var(--r-control); white-space: nowrap; }
 .settings-navigation-pills button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .settings-navigation-pills button:disabled { opacity: .4; }
+}

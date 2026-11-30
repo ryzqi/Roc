@@ -27,15 +27,15 @@ export function ExportExecutionReceipt({client, record, writable, onPending, onD
   const current = read.status === 'ready' ? read.data : null;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-export-execution">
     <h3 className="font-medium break-words">{record.request.title}</h3>
-    <TechnicalDetails><p className="break-all text-muted">导出 ID {record.id}</p></TechnicalDetails>
+    <TechnicalDetails><p className="break-all text-ink-muted">导出 ID {record.id}</p></TechnicalDetails>
     {read.status === 'loading' ? <p role="status">正在读取生成状态…</p> : null}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{read.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{cancel.error}</p>}
     {current === null ? null : <>
       <p role="status">{exportStatusLabels[current.status]}，{approvals[current.approval]}</p>
       {current.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{current.error}</p>}
-      {current.archive === null ? null : <div><p className="text-muted">ZIP {current.archive.size} B</p><TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted">SHA-256 {current.archive.sha256}</p></TechnicalDetails></div>}
-      <p className="text-muted">创建时间 {current.createdAt}{current.endedAt === null ? '' : `，结束时间 ${current.endedAt}`}</p>
+      {current.archive === null ? null : <div><p className="text-ink-muted">ZIP {current.archive.size} B</p><TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-ink-muted">SHA-256 {current.archive.sha256}</p></TechnicalDetails></div>}
+      <p className="text-ink-muted">创建时间 {current.createdAt}{current.endedAt === null ? '' : `，结束时间 ${current.endedAt}`}</p>
     </>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`} disabled={read.status === 'loading' || cancel.pending || zenodoLocked}

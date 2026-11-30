@@ -103,7 +103,7 @@ export function SubagentActivityCard({ block, active, depth = 0 }: SubagentActiv
   const state = SUBAGENT_STATE[block.status];
 
   return (
-    <div className={depth > 0 ? 'ml-2 border-l-[0.5px] border-line-soft pl-1.5' : ''}>
+    <div className={depth > 0 ? 'ml-2 border-l-[0.5px] border-line-subtle pl-1.5' : ''}>
       <ActivityBlockShell
         testId="assistant-activity-subagent"
         icon={state.Icon}
@@ -118,13 +118,13 @@ export function SubagentActivityCard({ block, active, depth = 0 }: SubagentActiv
       >
         {hasBody ? (
           <NestedDisclosureProvider id={block.id}>
-            <div className="border-t-[0.5px] border-line-soft px-2 py-1.5" data-testid="assistant-subagent-body">
+            <div className="border-t-[0.5px] border-line-subtle px-2 py-1.5" data-testid="assistant-subagent-body">
             {metaChips.length === 0 ? null : (
               <div className="mb-1.5 flex flex-wrap gap-1" aria-label="子代理元信息">
                 {metaChips.map((chip) => (
                   <span
                     key={chip}
-                    className="rounded-control bg-[var(--overlay-hover)] px-1.5 py-0.5 text-subtle text-[length:var(--font-micro-size)]"
+                    className="rounded-control bg-[var(--overlay-hover)] px-1.5 py-0.5 text-ink-muted text-[length:var(--font-micro-size)]"
                   >
                     {chip}
                   </span>
@@ -137,7 +137,7 @@ export function SubagentActivityCard({ block, active, depth = 0 }: SubagentActiv
               </pre>
             )}
             {block.summary === null ? null : (
-              <p className="mb-1 text-muted text-[length:var(--font-meta-size)]">{block.summary}</p>
+              <p className="mb-1 text-ink-muted text-[length:var(--font-meta-size)]">{block.summary}</p>
             )}
             {block.blocks.map((child) => renderSubagentBlock(child, isStreaming))}
             {block.children.map((child) => (

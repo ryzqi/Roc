@@ -37,12 +37,12 @@ export function ClaimComparisonPanel({client, projectId}: {client: RocClient; pr
     {result && <div className="mt-2">
       <p role="status">{outcomes[result.outcome]}</p>
       <table className="my-2 w-full table-fixed text-left text-xs"><thead><tr><th>字段</th><th>主张 A</th><th>主张 B</th></tr></thead>
-        <tbody>{(Object.keys(experimentLabels) as Array<keyof typeof experimentLabels>).map(key => <tr key={key} className="border-t-[0.5px] border-line">
+        <tbody>{(Object.keys(experimentLabels) as Array<keyof typeof experimentLabels>).map(key => <tr key={key} className="border-t-[0.5px] border-line-default">
           <th className="py-1 align-top font-normal">{experimentLabels[key]}</th>
           <td className="break-words align-top">{result.left.experiment[key]}</td><td className="break-words align-top">{result.right.experiment[key]}</td>
         </tr>)}</tbody></table>
       {result.missing.length > 0 && <p>缺失字段：{result.missing.join('、')}</p>}
-      <p className="break-all text-xs text-muted">原始证据 A：{result.left.evidenceIds.join('、') || 'unknown'}；B：{result.right.evidenceIds.join('、') || 'unknown'}</p>
+      <p className="break-all text-xs text-ink-muted">原始证据 A：{result.left.evidenceIds.join('、') || 'unknown'}；B：{result.right.evidenceIds.join('、') || 'unknown'}</p>
     </div>}
   </details>;
 }

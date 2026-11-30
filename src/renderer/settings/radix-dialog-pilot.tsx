@@ -144,9 +144,9 @@ export function RadixSettingsDialogShell({
                   data-testid={testId === undefined ? undefined : `${testId}-panel`}
                   className={`relative z-10 row-start-2 mx-auto flex max-h-[min(86vh,calc(100dvh-2*var(--shadow-modal-gutter-block)))] max-w-[min(92vw,calc(100vw-2*var(--shadow-modal-gutter-inline)))] flex-col overflow-hidden rounded-window border-[0.5px] border-line-default bg-surface-overlay shadow-[var(--shadow-modal)] ${widthClassName ?? 'w-[680px]'}`}
                 >
-                  <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line px-4 py-2">
+                  <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-4 py-2">
                     <Dialog.Title asChild>
-                      <h2 className="min-w-0 flex-1 text-balance text-ink text-[length:var(--font-h3-size)]">{title}</h2>
+                      <h2 className="min-w-0 flex-1 text-balance text-ink-primary text-[length:var(--font-h3-size)]">{title}</h2>
                     </Dialog.Title>
                     <button
                       type="button"
@@ -154,7 +154,7 @@ export function RadixSettingsDialogShell({
                       disabled={closeDisabled}
                       aria-label={`关闭${title}`}
                       data-testid={testId === undefined ? undefined : `${testId}-close`}
-                      className="flex size-7 shrink-0 items-center justify-center rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                     >
                       <X size={14} aria-hidden="true" />
                     </button>
@@ -171,7 +171,7 @@ export function RadixSettingsDialogShell({
                   </div>
 
                   {footer === undefined ? null : (
-                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-line px-4 py-2">
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-line-default px-4 py-2">
                       {footer}
                     </div>
                   )}
@@ -224,7 +224,7 @@ export function RadixSettingsConfirmDialog({
             onClick={onCancel}
             disabled={pending}
             data-testid={`${testId}-cancel`}
-            className={`${actionClass} border-line text-ink enabled:hover:bg-[var(--overlay-hover)]`}
+            className={`${actionClass} border-line-default text-ink-primary enabled:hover:bg-[var(--overlay-hover)]`}
           >
             {cancelLabel}
           </button>
@@ -245,10 +245,10 @@ export function RadixSettingsConfirmDialog({
         </>
       }
     >
-      <p id={messageId} className="text-ink" data-testid={`${testId}-message`}>
+      <p id={messageId} className="text-ink-primary" data-testid={`${testId}-message`}>
         {message}
       </p>
-      {detail === undefined ? null : <p className="mt-2 whitespace-pre-line text-muted text-[length:var(--font-meta-size)]">{detail}</p>}
+      {detail === undefined ? null : <p className="mt-2 whitespace-pre-line text-ink-muted text-[length:var(--font-meta-size)]">{detail}</p>}
       {error == null ? null : <p className="mt-2 text-[var(--st-bad)]" role="alert">{error}</p>}
     </RadixSettingsDialogShell>
   );

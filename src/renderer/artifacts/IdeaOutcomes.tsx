@@ -27,12 +27,12 @@ export function IdeaOutcomes(props: Props): React.JSX.Element {
     {label: '读取可评估方法计划'});
   const selected = useAsyncResource(selection === null ? null : `idea:outcome:plan:${JSON.stringify(selection)}`,
     () => client.api.research.getIdeaPlan(selection!), {label: '复核所选冻结方法'});
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-idea-outcomes">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-idea-outcomes">
     <h2 className="font-medium">实验结果与假设评估</h2>
-    {heads.length === 0 ? <p className="text-muted">尚无保存的人工结果评估。</p> : <ul className="flex flex-col gap-2">
+    {heads.length === 0 ? <p className="text-ink-muted">尚无保存的人工结果评估。</p> : <ul className="flex flex-col gap-2">
       {heads.map(head => <li key={head.outcomeId} className="break-words">
         {outcomeVerdicts[head.verdict]} 评估版本 {head.version} {head.recordedAt}
-        <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">评估 SHA-256 {head.outcomeHash}</p></TechnicalDetails>
+        <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">评估 SHA-256 {head.outcomeHash}</p></TechnicalDetails>
       </li>)}
     </ul>}
     <button type="button" className={button} disabled={selectionLocked || history.status === 'loading'}
@@ -42,7 +42,7 @@ export function IdeaOutcomes(props: Props): React.JSX.Element {
     {history.status === 'loading' || selected.status === 'loading' ? <p role="status">正在读取方法计划…</p> : null}
     {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status !== 'ready' || history.data === null || offset === null ? null : <>
-      <p className="text-muted">方法计划共 {history.data.total} 版。只有冻结版本可评估。</p>
+      <p className="text-ink-muted">方法计划共 {history.data.total} 版。只有冻结版本可评估。</p>
       <ul className="flex min-w-0 flex-col gap-2">{history.data.items.map(plan => <li key={plan.version.id}>
         <button type="button" className={`${button} max-w-full text-left`} disabled={selectionLocked || plan.freeze === null}
           data-testid="artifact-idea-outcome-plan" onClick={() => {
@@ -110,7 +110,7 @@ function FrozenOutcome({client, canvas, heads, plan, writable, locked, selection
       </div>
     </>}
     {stored === undefined ? null : <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-idea-outcome-stored">
-      <p className="text-muted">保存回执。尚未复核当前运行与来源文件。</p>
+      <p className="text-ink-muted">保存回执。尚未复核当前运行与来源文件。</p>
       <IdeaOutcomeReceipt receipt={stored}/>
       <button type="button" className={button} disabled={selectionLocked || verified.status === 'loading'}
         data-testid="artifact-idea-outcome-verify" onClick={() => {
@@ -131,7 +131,7 @@ function FrozenOutcome({client, canvas, heads, plan, writable, locked, selection
     {runs.status === 'loading' || results.status === 'loading' || result.status === 'loading' ? <p role="status">正在读取实验结果…</p> : null}
     {[runs.error, results.error, result.error].map((error, index) => error === null ? null :
       <p key={index} role="alert" className="break-words text-[var(--st-warn)]">{error}</p>)}
-    {runs.status !== 'ready' || runs.data === null ? null : <label className="flex min-w-0 flex-col gap-1 text-muted">
+    {runs.status !== 'ready' || runs.data === null ? null : <label className="flex min-w-0 flex-col gap-1 text-ink-muted">
       实际实验运行（最近 200 次）
       <ChoiceField aria-label="实际实验运行" className={`${formInputClass} border-[0.5px]`} value={runId} disabled={selectionLocked}
         onChange={choiceValue => {setRunId(choiceValue); setResultOffset(0); setResultSelection(null);}}>
@@ -142,7 +142,7 @@ function FrozenOutcome({client, canvas, heads, plan, writable, locked, selection
       </ChoiceField>
     </label>}
     {results.status !== 'ready' || results.data === null ? null : <>
-      <p className="text-muted">人工审核结果共 {results.data.total} 份</p>
+      <p className="text-ink-muted">人工审核结果共 {results.data.total} 份</p>
       <ul className="flex min-w-0 flex-col gap-2">{results.data.items.map((receipt, index) => <li key={receipt.snapshot.id}>
         <button type="button" className={`${button} max-w-full break-all text-left`} disabled={selectionLocked}
           data-testid="artifact-idea-outcome-result" data-result-id={receipt.snapshot.id} onClick={() => {

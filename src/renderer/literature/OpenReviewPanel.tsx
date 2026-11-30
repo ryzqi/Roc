@@ -7,7 +7,7 @@ import {scholarlyButton} from './ScholarlySnapshotView';
 import OpenReviewObservationView from './OpenReviewObservationView';
 import {LiteratureEditorBoundary, useLiteratureEditor} from './literature-editor-guard';
 
-const inputStyle = 'w-full min-w-0 rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink';
+const inputStyle = 'w-full min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary';
 export const openReviewQueryLabels = {note: '论文 Note', forum: '论坛与回复', invitation: 'Invitation', edits: '论文修改记录'};
 type Props = {
   client: RocClient; projectId: string; writable: boolean; onLockChange: (locked: boolean) => void;
@@ -117,19 +117,19 @@ function OpenReviewContent({client, projectId, writable, onLockChange}: Props): 
       </> : null}
       {!busy && !uncertain && dirty ? <button type="button" className={scholarlyButton}
         onClick={() => editor.request(discard, '尚未保存的 OpenReview 查询范围和标识将被放弃。')}>放弃查询修改</button> : null}
-      {!writable ? <span className="text-muted">项目只读</span> : null}
+      {!writable ? <span className="text-ink-muted">项目只读</span> : null}
     </div>
     {validation === null ? null : <p role="alert">{validation}</p>}
     {capture.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{capture.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
     {note === null ? null : <p role="status">{note}</p>}
     <details open={selected === null} data-testid="reader-openreview-history">
-      <summary className="cursor-pointer text-muted tabular-nums">OpenReview 观察历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
+      <summary className="cursor-pointer text-ink-muted tabular-nums">OpenReview 观察历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
       {history.status === 'loading' ? <p role="status">读取 OpenReview 历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         <button type="button" className={scholarlyButton} onClick={history.reload}>重试 OpenReview 历史</button></div>}
       {history.data === null ? null : <>
-        {history.data.records.length === 0 ? <p className="text-muted">尚无 OpenReview 观察</p> : <ul className="space-y-1 py-1">
+        {history.data.records.length === 0 ? <p className="text-ink-muted">尚无 OpenReview 观察</p> : <ul className="space-y-1 py-1">
           {history.data.records.map(record => <li key={record.id}><button type="button" className={`${scholarlyButton} max-w-full text-left`}
             disabled={locked || history.status === 'loading'} aria-pressed={selected?.id === record.id} onClick={() => changeSource(() => {
               clean.current = {kind: record.request.query.kind, target: record.request.query.target};

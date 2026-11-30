@@ -25,7 +25,7 @@ export function ReviewExtractionPilot({client, protocol, phase, locked}: {
   const included = phase.freeze?.authority.items.filter(item => item.status === 'included') ?? [];
   return <section className="flex min-w-0 flex-col gap-2" aria-label="提取字段试跑" data-testid="artifact-review-pilot">
     <h3 className="font-medium">提取字段试跑</h3>
-    <p className="text-muted">选择 1–5 份纳入报告，核对现有提取中的缺项、单位和判读问题。填写仍使用下方原有表单。</p>
+    <p className="text-ink-muted">选择 1–5 份纳入报告，核对现有提取中的缺项、单位和判读问题。填写仍使用下方原有表单。</p>
     <fieldset className="flex min-w-0 flex-col gap-2" disabled={locked || read.pending}>
       <legend className="sr-only">少量纳入报告</legend>
       {included.map((item, index) => <label key={item.hit.id} className="flex items-start gap-2 break-words">
@@ -41,23 +41,23 @@ export function ReviewExtractionPilot({client, protocol, phase, locked}: {
     {read.pending ? <p role="status">正在核对冻结字段、当前全文和提取来源…</p> : null}
     {read.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}
     {report === null ? null : <div className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-pilot-report">
-      <p className="text-muted" role="status">{report.status === 'stale' ? '版本已变化，请重新核对协议。' :
+      <p className="text-ink-muted" role="status">{report.status === 'stale' ? '版本已变化，请重新核对协议。' :
         report.attentionRequired ? '试跑仍有待处理项。' : '所选报告的已保存字段已完成当前来源核对。'}人工科学判断仍需逐项审阅。</p>
-      {report.samples.map(sample => <section key={sample.hitId} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+      {report.samples.map(sample => <section key={sample.hitId} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
         <h4 className="break-words font-medium">{sample.title}</h4>
-        <p className="text-muted">{sample.sourceStatus === 'byte_checked' ? '当前文件已核对' : '当前来源尚未核实'}，
+        <p className="text-ink-muted">{sample.sourceStatus === 'byte_checked' ? '当前文件已核对' : '当前来源尚未核实'}，
           {sample.extraction === null ? '尚无提取记录' : '读取已保存提取'}</p>
         <ul className="flex min-w-0 flex-col gap-2">{[sample.studyDesign, ...sample.fields].map(field => <li key={field.fieldId} className="break-words">
           <p>{field.label}{field.unit === null ? '' : `（${field.unit}）`}：{states[field.status]}{field.required ? '，必填' : ''}</p>
           {field.value?.kind === 'number' ? <p className="tabular-nums">{field.value.number}</p> : null}
           {field.value?.kind === 'text' ? <p className="whitespace-pre-wrap">{field.value.text}</p> : null}
-          {field.reason === null ? null : <p className="text-muted whitespace-pre-wrap">{field.reason}</p>}
+          {field.reason === null ? null : <p className="text-ink-muted whitespace-pre-wrap">{field.reason}</p>}
         </li>)}</ul>
       </section>)}
       {report.nextActions.length === 0 ? null : <section className="flex min-w-0 flex-col gap-1">
         <h4 className="font-medium">接下来</h4>
         <ul className="flex min-w-0 flex-col gap-1">{report.nextActions.map((action, index) =>
-          <li key={index} className="break-words text-muted">{action.detail}</li>)}</ul>
+          <li key={index} className="break-words text-ink-muted">{action.detail}</li>)}</ul>
       </section>}
     </div>}
   </section>;

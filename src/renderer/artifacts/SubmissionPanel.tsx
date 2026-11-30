@@ -39,9 +39,9 @@ export function SubmissionPanel({client, record, writable, onDirty, onPending}: 
   const requirements = profile.status === 'ready' ? profile.data?.snapshot.request.requirements : null;
   const matchesMode = requirements !== null && requirements?.anonymous === (mode === 'anonymous');
   const active = prepare.pending;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" aria-label="期刊投稿包" data-testid="artifact-submission">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="期刊投稿包" data-testid="artifact-submission">
     <fieldset disabled={!writable || active} className="flex min-w-0 flex-col gap-3">
-      <label className="flex flex-col gap-1 text-muted">投稿配置
+      <label className="flex flex-col gap-1 text-ink-muted">投稿配置
         <ChoiceField className={formInputClass} value={profileId} onChange={choiceValue => {setProfileId(choiceValue); change();}}>
           <option value="">选择确切配置版本</option>
           {profiles.data?.items.map(profile => <option key={profile.snapshot.id} value={profile.snapshot.id}>
@@ -53,26 +53,26 @@ export function SubmissionPanel({client, record, writable, onDirty, onPending}: 
         <button type="button" className={button} disabled={profilesOffset === 0} onClick={() => {setProfilesOffset(profilesOffset - 10); setProfileId('');}}>上一页配置</button>
         <button type="button" className={button} disabled={profilesOffset + 10 >= profiles.data.total} onClick={() => {setProfilesOffset(profilesOffset + 10); setProfileId('');}}>下一页配置</button>
       </div>}
-      <label className="flex flex-col gap-1 text-muted">投稿版本
+      <label className="flex flex-col gap-1 text-ink-muted">投稿版本
         <ChoiceField className={formInputClass} value={mode} onChange={choiceValue => {setMode(choiceValue as typeof mode); change();}}>
           <option value="named">署名版</option><option value="anonymous">匿名版</option>
         </ChoiceField>
       </label>
       {requirements === null || matchesMode ? null : <p role="alert" className="text-[var(--st-warn)]">此配置要求{requirements?.anonymous ? '匿名版' : '署名版'}。</p>}
-      <label className="flex flex-col gap-1 text-muted">投稿包标题
+      <label className="flex flex-col gap-1 text-ink-muted">投稿包标题
         <input className={formInputClass} maxLength={300} value={title} onChange={event => {setTitle(event.target.value); change();}}/>
       </label>
-      {mode !== 'anonymous' ? null : <><label className="flex flex-col gap-1 text-muted">待替换的身份词（每行一项）
+      {mode !== 'anonymous' ? null : <><label className="flex flex-col gap-1 text-ink-muted">待替换的身份词（每行一项）
         <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={4} maxLength={50000} autoComplete="off" value={privateTerms}
           onChange={event => {setPrivateTerms(event.target.value); change();}}/>
-      </label><p className="text-muted">本次替换为 Anonymous，不写入公开回执。含数字的内容需另行核对。</p></>}
-      {record.files.length === 0 ? null : <fieldset className="flex min-w-0 flex-col gap-2"><legend className="mb-2 text-muted">附加文件</legend>
+      </label><p className="text-ink-muted">本次替换为 Anonymous，不写入公开回执。含数字的内容需另行核对。</p></>}
+      {record.files.length === 0 ? null : <fieldset className="flex min-w-0 flex-col gap-2"><legend className="mb-2 text-ink-muted">附加文件</legend>
         {record.files.filter(file => isSubmissionExtraPath(file.path)).map(file => <label key={file.path} className="flex items-start gap-2">
           <input type="checkbox" className="mt-1 shrink-0" checked={paths.includes(file.path)} onChange={event => {
             setPaths(event.target.checked ? [...paths, file.path] : paths.filter(path => path !== file.path)); change();
           }}/><span className="min-w-0 break-all">{file.path}</span>
         </label>)}
-        <p className="text-muted">所选文件在投稿包中的路径以 extras/ 开头。</p>
+        <p className="text-ink-muted">所选文件在投稿包中的路径以 extras/ 开头。</p>
       </fieldset>}
       {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!matchesMode || profile.data === null || record.sourceHash === null || receipt !== null}
         data-testid="artifact-submission-prepare" onClick={() => {
@@ -117,26 +117,26 @@ function SubmissionReceipt({client, receipt, writable, onDirty, onPending}: Call
   const deliver = useAsyncAction(() => client.api.research.deliverSubmission({projectId: record.projectId, submissionId: record.id,
     expectedHash: recordHash, manualReviewNote: note.trim() === '' ? null : note.trim()}), {label: '另存投稿包'});
   const failed = record.preflight?.status === 'fail' || record.journalChecks.some(check => check.status === 'fail');
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-submission-receipt">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-submission-receipt">
     <h3 className="font-medium">{record.mode === 'anonymous' ? '匿名投稿包' : '署名投稿包'}，{statusLabels[record.status]}</h3>
     {record.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{record.error}</p>}
     {record.preflight === null ? null : <>
-      <p className="text-muted tabular-nums">实际编译 PDF：{record.preflight.pdf.pages} 页</p>
+      <p className="text-ink-muted tabular-nums">实际编译 PDF：{record.preflight.pdf.pages} 页</p>
       <ul className="flex min-w-0 flex-col gap-2">{record.preflight.checks.map(check => <li key={check.kind} className="break-words">
         {kindLabels[check.kind]}：{checkLabels[check.status]}。{check.detail}
       </li>)}</ul>
     </>}
-    {record.journalChecks.length === 0 ? null : <details className="min-w-0"><summary className="cursor-pointer text-muted">期刊规则预检</summary>
+    {record.journalChecks.length === 0 ? null : <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">期刊规则预检</summary>
       <ul className="mt-2 space-y-1">{record.journalChecks.map(check => <li className="break-all" key={check.ruleId}>{check.ruleId}：{checkLabels[check.status]}</li>)}</ul>
     </details>}
-    <details className="min-w-0"><summary className="cursor-pointer text-muted">文件与版本</summary>
-      <p className="my-2 break-all font-mono text-muted">{record.id}，{recordHash}</p>
+    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">文件与版本</summary>
+      <p className="my-2 break-all font-mono text-ink-muted">{record.id}，{recordHash}</p>
       <ul className="space-y-1">{record.files.map(file => <li className="break-all" key={file.path}>{file.path}，{file.size.toLocaleString()} B</li>)}</ul>
     </details>
-    {record.manualReviewRequired ? <><label className="flex flex-col gap-1 text-muted">人工投稿核对说明
+    {record.manualReviewRequired ? <><label className="flex flex-col gap-1 text-ink-muted">人工投稿核对说明
       <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} maxLength={4000} value={note} disabled={!writable || deliver.pending}
         onChange={event => {setNote(event.target.value); onDirty(event.target.value !== ''); deliver.reset();}}/>
-    </label><p className="text-muted">请核对图像、附加文件和预检中标记的人工项目。</p></> : null}
+    </label><p className="text-ink-muted">请核对图像、附加文件和预检中标记的人工项目。</p></> : null}
     <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!writable || deliver.pending || record.status !== 'ready' ||
       failed || (record.manualReviewRequired && note.trim() === '')} data-testid="artifact-submission-deliver" onClick={() => {
       if (busy.current) return;
@@ -146,6 +146,6 @@ function SubmissionReceipt({client, receipt, writable, onDirty, onPending}: Call
       }});
     }}>{deliver.pending ? '正在保存…' : '另存投稿包'}</button>
     {deliver.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{deliver.error}</p>}
-    {delivered === null ? null : <p role="status" className="break-all text-muted">已保存到 {delivered}</p>}
+    {delivered === null ? null : <p role="status" className="break-all text-ink-muted">已保存到 {delivered}</p>}
   </section>;
 }

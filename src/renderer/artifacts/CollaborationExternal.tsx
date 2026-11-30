@@ -69,17 +69,17 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
         setExpectedFiles(structuredClone(proposal.payload.expectedFiles)); change();
       }}/>
     <fieldset disabled={!writable || status.locked || save.pending} className="flex min-w-0 flex-col gap-3">
-      <label className="flex flex-col gap-1 text-muted">外部实验标题<input className={formInputClass} maxLength={300} value={title} onChange={event => {setTitle(event.target.value); change();}}/></label>
-      <label className="flex flex-col gap-1 text-muted">交接要求<textarea rows={3} maxLength={12000} className={`${formInputClass} h-auto resize-y py-2`} value={instructions} onChange={event => {setInstructions(event.target.value); change();}}/></label>
-      {definitions.map((metric, index) => <fieldset key={index} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
-        <legend className="text-muted">预期指标 {index + 1}</legend>
-        {(['id', 'label', 'definition', 'unit'] as const).map(field => <label key={field} className="flex flex-col gap-1 text-muted">
+      <label className="flex flex-col gap-1 text-ink-muted">外部实验标题<input className={formInputClass} maxLength={300} value={title} onChange={event => {setTitle(event.target.value); change();}}/></label>
+      <label className="flex flex-col gap-1 text-ink-muted">交接要求<textarea rows={3} maxLength={12000} className={`${formInputClass} h-auto resize-y py-2`} value={instructions} onChange={event => {setInstructions(event.target.value); change();}}/></label>
+      {definitions.map((metric, index) => <fieldset key={index} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+        <legend className="text-ink-muted">预期指标 {index + 1}</legend>
+        {(['id', 'label', 'definition', 'unit'] as const).map(field => <label key={field} className="flex flex-col gap-1 text-ink-muted">
           {`指标 ${index + 1} ${{id: 'ID', label: '名称', definition: '定义', unit: '单位'}[field]}`}
           <input className={formInputClass} value={metric[field]} maxLength={field === 'definition' ? 4000 : 128} onChange={event => {
             setDefinitions(values => values.map((value, position) => position === index ? {...value, [field]: event.target.value} : value)); change();
           }}/>
         </label>)}
-        <label className="flex flex-col gap-1 text-muted">指标 {index + 1} 方向
+        <label className="flex flex-col gap-1 text-ink-muted">指标 {index + 1} 方向
           <ChoiceField className={formInputClass} value={metric.direction} onChange={choiceValue => {
             const direction = choiceValue as MetricDraft['direction']; setDefinitions(values => values.map((value, position) => position === index ? {...value, direction} : value)); change();
           }}><option value="">请选择</option><option value="higher">越高越好</option><option value="lower">越低越好</option><option value="neutral">中性</option></ChoiceField>
@@ -87,12 +87,12 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
         {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length === 1} onClick={() => {undo.remove({definitions: definitions.filter((_, position) => position !== index), expectedFiles}, "已移除指标");}}>移除此指标</button> : null}
       </fieldset>)}
       {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length >= 100} onClick={() => {setDefinitions([...definitions, metricDraft()]); change();}}>添加预期指标</button> : null}
-      <details className="min-w-0"><summary className="cursor-pointer text-muted">约定回传文件</summary>
+      <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">约定回传文件</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {expectedFiles.map(file => <div key={file.path} className="flex min-w-0 items-start gap-2"><span className="min-w-0 break-all">{file.role}：{file.path}</span>
             {writable ? <button type="button" className={button} onClick={() => {undo.remove({definitions, expectedFiles: expectedFiles.filter(value => value.path !== file.path)}, "已移除文件");}}>移除文件</button> : null}</div>)}
-          <label className="flex flex-col gap-1 text-muted">约定文件相对路径<input className={formInputClass} value={filePath} onChange={event => {setFilePath(event.target.value); change();}}/></label>
-          <label className="flex flex-col gap-1 text-muted">文件用途<ChoiceField className={formInputClass} value={role} onChange={choiceValue => setRole(choiceValue as typeof role)}>
+          <label className="flex flex-col gap-1 text-ink-muted">约定文件相对路径<input className={formInputClass} value={filePath} onChange={event => {setFilePath(event.target.value); change();}}/></label>
+          <label className="flex flex-col gap-1 text-ink-muted">文件用途<ChoiceField className={formInputClass} value={role} onChange={choiceValue => setRole(choiceValue as typeof role)}>
             <option value="input">输入数据</option><option value="output">输出结果</option><option value="source">分析源代码</option><option value="environment">运行环境</option>
           </ChoiceField></label>
           {writable ? <button type="button" className={`${button} self-start`} disabled={filePath.trim() === '' || expectedFiles.length >= 20} onClick={() => {
@@ -137,16 +137,16 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
     ...original.expectedFiles.map(file => `${file.role}：${file.path}`)].join('\n');
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-external-contract">
     <h3 className="font-medium break-words">{original.title}，{statuses[record.status]}</h3>
-    {!record.sourceCurrent ? <p className="text-muted">合同来源已变化；历史合同与回传报告仍保留原版本。</p> : null}
-    <details className="min-w-0"><summary className="cursor-pointer text-muted">冻结的交接要求</summary>
+    {!record.sourceCurrent ? <p className="text-ink-muted">合同来源已变化；历史合同与回传报告仍保留原版本。</p> : null}
+    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">冻结的交接要求</summary>
       <p className="mt-2 whitespace-pre-wrap break-words">{original.instructions}</p>
-      <p className="break-all font-mono text-muted">{contractId}，{record.contract.snapshotHash}</p>
+      <p className="break-all font-mono text-ink-muted">{contractId}，{record.contract.snapshotHash}</p>
       <ul className="mt-2 space-y-1">{original.definitions.map(metric => <li key={metric.id} className="break-words">{metric.label}：{metric.definition}（{metric.unit}）</li>)}</ul>
       <button type="button" className={`${button} mt-2`} onClick={() => copy.copy(handoff)}><CopyFeedbackIcon copied={copy.copied}/>{copy.copied ? '已复制' : '复制交接信息'}</button>
     </details>
     {record.binding === null ? <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
-      <label className="flex flex-col gap-1 text-muted">外部执行方<input className={formInputClass} maxLength={300} value={provider} onChange={event => {setProvider(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>
-      <label className="flex flex-col gap-1 text-muted">外部任务编号<input className={formInputClass} maxLength={300} value={externalId} onChange={event => {setExternalId(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>
+      <label className="flex flex-col gap-1 text-ink-muted">外部执行方<input className={formInputClass} maxLength={300} value={provider} onChange={event => {setProvider(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>
+      <label className="flex flex-col gap-1 text-ink-muted">外部任务编号<input className={formInputClass} maxLength={300} value={externalId} onChange={event => {setExternalId(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>
       {writable ? <button type="button" className={`${button} self-start`} disabled={provider.trim() === '' || externalId.trim() === ''} data-testid="artifact-external-bind" onClick={() => {
         if (busy.current || status.isLocked()) return;
         busy.current = true;
@@ -155,9 +155,9 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
         });
       }}>{bind.pending ? '正在记录…' : '记录编号并等待回传'}</button> : null}
     </fieldset> : <>
-      <p className="break-words text-muted">执行方 {record.binding.request.provider}，外部编号 {record.binding.request.externalId}</p>
+      <p className="break-words text-ink-muted">执行方 {record.binding.request.provider}，外部编号 {record.binding.request.externalId}</p>
       <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
-        <label className="flex flex-col gap-1 text-muted">回传报告 JSON（工作区相对路径）<input className={formInputClass} value={resultPath} maxLength={1024}
+        <label className="flex flex-col gap-1 text-ink-muted">回传报告 JSON（工作区相对路径）<input className={formInputClass} value={resultPath} maxLength={1024}
           onChange={event => {setResultPath(event.target.value); setPreview(null); setConfirmed(false); setDirty(true); importId.current = crypto.randomUUID(); read.reset(); save.reset();}}/></label>
         <button type="button" className={`${button} self-start`} disabled={resultPath.trim() === ''} data-testid="artifact-external-preview" onClick={() => {
           if (busy.current || status.isLocked()) return;
@@ -169,10 +169,10 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
             <h4 className="font-medium">外部报告的方法与环境</h4>
             <p className="break-words">{preview.report.environment.description}，报告人 {preview.report.environment.reportedBy}</p>
             <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">{Object.entries(preview.report.method).map(([field, value]) => <div className="contents" key={field}>
-              <dt className="text-muted">{{name: '方法', rationale: '选择理由', assumptions: '假设', limitations: '限制'}[field]}</dt><dd className="break-words">{value}</dd>
+              <dt className="text-ink-muted">{{name: '方法', rationale: '选择理由', assumptions: '假设', limitations: '限制'}[field]}</dt><dd className="break-words">{value}</dd>
             </div>)}</dl>
             <ul className="space-y-1">{preview.report.result.metrics.map(metric => <li key={metric.id} className="break-words tabular-nums">{metric.id}：{metric.value} {metric.unit}，样本量 {metric.sampleSize}</li>)}</ul>
-            <ul className="space-y-1">{preview.files.map(file => <li key={file.path} className="break-all text-muted">{file.path}，{file.size.toLocaleString()} B，{file.sha256}</li>)}</ul>
+            <ul className="space-y-1">{preview.files.map(file => <li key={file.path} className="break-all text-ink-muted">{file.path}，{file.size.toLocaleString()} B，{file.sha256}</li>)}</ul>
           </section>
           <label className="flex items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" checked={confirmed} onChange={event => {setConfirmed(event.target.checked); setDirty(true);}}/>
             <span>已核对报告的方法、环境及实际回传文件</span>

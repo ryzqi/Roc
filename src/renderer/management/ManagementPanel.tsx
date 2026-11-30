@@ -75,7 +75,7 @@ export function ManagementPanel({
           testIdPrefix="mgmt"
         />
 
-        {tab === 'skills' || tab === 'mcp' ? <p className="shrink-0 text-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-summary">
+        {tab === 'skills' || tab === 'mcp' ? <p className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-summary">
           {managementSummary(tab, visibleSummaries)}
         </p> : null}
 

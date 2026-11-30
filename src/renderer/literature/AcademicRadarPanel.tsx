@@ -189,10 +189,10 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
               onClick={()=>guard.request(()=>{const next=new Map(draft.current.names);next.delete(feed.id);draft.current.names=next;setNames(next);},`将放弃“${feed.title}”尚未保存的名称。`)}>放弃修改</button>:null}
             {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>saveFeed(feed,{pinned:!feed.pinned}))}><Pin size={12}/>{feed.pinned?'取消置顶':'置顶'}</button> : null}
             {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>archiveFeed(feed))}>{feed.archived?'恢复':'移除'}</button> : null}
-            {feed.error?<span className="text-[var(--st-warn)]">{feed.error}</span>:<span className="text-muted">{feed.refreshedAt??'未刷新'}</span>}
+            {feed.error?<span className="text-[var(--st-warn)]">{feed.error}</span>:<span className="text-ink-muted">{feed.refreshedAt??'未刷新'}</span>}
           </div>)}</div></details>
         </div>
-      </>:<div className="reading-toolbar"><label className="text-muted">arXiv 分类</label><input aria-label="推荐分类" disabled={busy||!writable} value={categories} onChange={event=>{if(!pending.current)setCategories(event.target.value);}}/>
+      </>:<div className="reading-toolbar"><label className="text-ink-muted">arXiv 分类</label><input aria-label="推荐分类" disabled={busy||!writable} value={categories} onChange={event=>{if(!pending.current)setCategories(event.target.value);}}/>
         {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>recommend(false))}>获取今日推荐</button> : null}{writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>recommend(true))}>重新计算</button> : null}
       </div>}
       <div className="reading-toolbar"><input ref={filterInput} aria-label="筛选论文" placeholder="筛选标题 / 摘要" disabled={busy} value={filter} onChange={event=>{if(!pending.current)setFilter(event.target.value);}}/>
@@ -203,20 +203,20 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
       </div>
       {error||feeds.error||articles.error?<div className="p-2"><p role="alert" className="whitespace-pre-wrap text-[var(--st-warn)]">{error??feeds.error??articles.error}</p>
         {feeds.error||articles.error?<button type="button" disabled={busy} onClick={()=>{if(!pending.current){feeds.reload();articles.reload();}}}>重新读取</button>:null}</div>:null}
-      <p role="status" className="tabular-nums px-3 py-1 text-muted">{busy?'正在处理…':loading?'正在读取订阅…':status||`${rows.length.toLocaleString('zh-CN')} 篇文章`}</p>
+      <p role="status" className="tabular-nums px-3 py-1 text-ink-muted">{busy?'正在处理…':loading?'正在读取订阅…':status||`${rows.length.toLocaleString('zh-CN')} 篇文章`}</p>
       <div className="radar-columns">
         <div className="radar-articles" data-testid="radar-articles">
-          {!viewSelected?null:rows.length===0&&!busy&&!loading&&!error&&!feeds.error&&!articles.error?<div className="py-8 text-center text-muted"><p>{filtered?'没有符合筛选条件的文章。':source==='daily'?'暂无推荐，请确认嵌入服务可用后获取。':'暂无文章，添加订阅后刷新。'}</p>
-            {filtered?<button type="button" onClick={()=>{setFilter('');setType('all');setUnread(false);}}>清除筛选</button>:null}</div>:rows.map(row=><article key={row.id} className="border-b-[0.5px] border-line py-3">
+          {!viewSelected?null:rows.length===0&&!busy&&!loading&&!error&&!feeds.error&&!articles.error?<div className="py-8 text-center text-ink-muted"><p>{filtered?'没有符合筛选条件的文章。':source==='daily'?'暂无推荐，请确认嵌入服务可用后获取。':'暂无文章，添加订阅后刷新。'}</p>
+            {filtered?<button type="button" onClick={()=>{setFilter('');setType('all');setUnread(false);}}>清除筛选</button>:null}</div>:rows.map(row=><article key={row.id} className="border-b-[0.5px] border-line-default py-3">
             <div className="flex items-start gap-2"><input type="checkbox" aria-label={`选择 ${row.title}`} disabled={busy||row.importedItemId!==null} checked={selected.has(row.id)} onChange={event=>{if(pending.current)return;const checked=event.target.checked;setSelected(current=>{const next=new Set(current);if(checked)next.add(row.id);else next.delete(row.id);return next;});}}/>
-              <button type="button" data-radar-article={row.id} disabled={busy} className={`text-left ${row.read?'text-muted':'font-medium text-ink'}`} onClick={event=>{if(pending.current)return;articleOpener.current=event.currentTarget;setArticle(row);if(writable)void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:row.id,read:true});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();});}}>{row.title}</button></div>
-            <p className="mt-1 line-clamp-2 text-muted">{row.summary}</p><div className="mt-2 flex flex-wrap items-center gap-3 text-[length:var(--font-meta-size)] text-muted"><span>{row.publishedAt?.slice(0,10)??'日期未知'}</span>
+              <button type="button" data-radar-article={row.id} disabled={busy} className={`text-left ${row.read?'text-ink-muted':'font-medium text-ink-primary'}`} onClick={event=>{if(pending.current)return;articleOpener.current=event.currentTarget;setArticle(row);if(writable)void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:row.id,read:true});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();});}}>{row.title}</button></div>
+            <p className="mt-1 line-clamp-2 text-ink-muted">{row.summary}</p><div className="mt-2 flex flex-wrap items-center gap-3 text-[length:var(--font-meta-size)] text-ink-muted"><span>{row.publishedAt?.slice(0,10)??'日期未知'}</span>
               {row.score!==null?<span className="tabular-nums">相关度 {row.score.toFixed(3)}</span>:null}<span>{row.read?'已读':'未读'}</span>
               {row.importedItemId?<span className="inline-flex items-center gap-1"><Check size={12}/>已入库</span>:(writable ? <button className="text-accent-ink" type="button" disabled={busy} onClick={()=>void run(()=>importSelected([row.id]))}>加入文献库</button> : null)}
             </div>
           </article>)}
         </div>
-        {article?<aside className="radar-detail" aria-label="文章详情"><button type="button" className="radar-detail-back" onClick={closeArticle}>关闭详情</button><h3 ref={articleHeading} tabIndex={-1} className="my-3 font-semibold">{article.title}</h3>{viewSelected?<><p className="text-muted">{article.authors.join(', ')}</p><p className="my-3 whitespace-pre-wrap">{article.summary}</p><p className="break-all text-muted">{article.url}</p></>:null}
+        {article?<aside className="radar-detail" aria-label="文章详情"><button type="button" className="radar-detail-back" onClick={closeArticle}>关闭详情</button><h3 ref={articleHeading} tabIndex={-1} className="my-3 font-semibold">{article.title}</h3>{viewSelected?<><p className="text-ink-muted">{article.authors.join(', ')}</p><p className="my-3 whitespace-pre-wrap">{article.summary}</p><p className="break-all text-ink-muted">{article.url}</p></>:null}
           <div className="reading-toolbar">{writable ? <button type="button" disabled={busy||article.importedItemId!==null} onClick={()=>void run(()=>importSelected([article.id]))}>入库</button> : null}{writable ? <button type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:article.id,read:false});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();closeArticle();})}>标为未读</button> : null}</div>
         </aside>:null}
       </div>

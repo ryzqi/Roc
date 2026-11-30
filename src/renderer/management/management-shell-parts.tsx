@@ -125,12 +125,12 @@ export function ManagementTabStrip({
             data-testid={`${testIdPrefix}-tab-${tab.id}`}
             className={
               selected
-                ? 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 font-[var(--font-weight-medium)] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
-                : 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
+                ? 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 font-[var(--font-weight-medium)] text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
+                : 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
             }
           >
             {selected ? <SelectionIndicator layoutId={selectionId} testId="mgmt-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
-            <Icon size={12} aria-hidden="true" className={selected ? tab.iconClass : 'text-subtle'} />
+            <Icon size={12} aria-hidden="true" className={selected ? tab.iconClass : 'text-ink-muted'} />
             <span className="text-[length:var(--font-meta-size)]">{tab.label}</span>
           </button>
         );
@@ -276,7 +276,7 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
 
 function ManagementSectionLoading(): React.JSX.Element {
   return (
-    <p role="status" className="p-3 text-muted">
+    <p role="status" className="p-3 text-ink-muted">
       正在加载管理数据…
     </p>
   );

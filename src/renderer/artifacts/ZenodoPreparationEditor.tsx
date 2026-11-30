@@ -31,7 +31,7 @@ export function ZenodoPreparationEditor({client,record,writable,onDirty,onPendin
     {undo.notice}
     <fieldset disabled={locked} className="flex min-w-0 flex-col gap-2">
       <legend>选择拟公开文件</legend>
-      {available.map(file=>{const chosen=files.find(value=>value.area===file.area&&value.path===file.path);return <div key={`${file.area}:${file.path}`} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line pt-2">
+      {available.map(file=>{const chosen=files.find(value=>value.area===file.area&&value.path===file.path);return <div key={`${file.area}:${file.path}`} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
         <label className="flex min-w-0 items-start gap-2"><input type="checkbox" checked={chosen!==undefined} onChange={event=>{setFiles(event.target.checked?[...files,{area:file.area,path:file.path,name:''}]:files.filter(value=>value!==chosen));change();}}/><span className="break-all">{file.area} / {file.path}，{file.size} B</span></label>
         {chosen===undefined?null:<ExportTextField label={`上传名 ${file.path}`} value={chosen.name} onChange={name=>{setFiles(files.map(value=>value===chosen?{...value,name}:value));change();}}/>}
       </div>;})}

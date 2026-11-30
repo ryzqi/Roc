@@ -130,7 +130,7 @@ function iconClassFor(row: FileTreeRow): string {
   if (CODE_EXTENSIONS.some((extension) => name.endsWith(extension))) {
     return 'text-[var(--icon-code)]';
   }
-  return 'text-subtle';
+  return 'text-ink-muted';
 }
 
 function RowIcon({ row, busy }: { row: FileTreeRow; busy: boolean }): React.JSX.Element {
@@ -435,7 +435,7 @@ export function FileTreeView({
             actionLabel: `被拒绝的路径：${rejectedPath.relativePath}`
           }}
         />
-        <p className="text-muted text-[length:var(--font-meta-size)]">文件路径必须位于工作目录之内。</p>
+        <p className="text-ink-muted text-[length:var(--font-meta-size)]">文件路径必须位于工作目录之内。</p>
       </div>
     );
   }
@@ -452,7 +452,7 @@ export function FileTreeView({
 
   if (tree.loadingRoot && tree.rows.length === 0) {
     return (
-      <p className="flex items-center gap-2 px-3 py-4 text-muted" role="status" data-testid="file-tree-loading">
+      <p className="flex items-center gap-2 px-3 py-4 text-ink-muted" role="status" data-testid="file-tree-loading">
         <StatusBadge tone="processing" label="正在读取文件树…"/>
       </p>
     );
@@ -464,15 +464,15 @@ export function FileTreeView({
 
   return (
     <div ref={scrollPause} className="flex h-full min-h-0 flex-col" data-testid="file-tree">
-      <div className="flex shrink-0 items-center gap-1 border-b-[0.5px] border-line-soft px-2 py-1">
-        <span className="min-w-0 flex-1 truncate tabular-nums text-subtle text-[length:var(--font-micro-size)]">
+      <div className="flex shrink-0 items-center gap-1 border-b-[0.5px] border-line-subtle px-2 py-1">
+        <span className="min-w-0 flex-1 truncate tabular-nums text-ink-muted text-[length:var(--font-micro-size)]">
           {tree.rows.length.toLocaleString('zh-CN')} 项
           {tree.truncatedRoot ? '，已截断' : ''}
         </span>
         <button
           type="button"
           onClick={tree.collapseAll}
-          className="ui-press min-h-[var(--control-height-compact)] rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+          className="ui-press min-h-[var(--control-height-compact)] rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
           data-testid="file-tree-collapse-all"
         >
           <span className="text-[length:var(--font-micro-size)]">折叠</span>
@@ -482,7 +482,7 @@ export function FileTreeView({
           onClick={tree.reload}
           aria-label="刷新文件树"
           data-testid="file-tree-refresh"
-          className="ui-press grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+          className="ui-press grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
           <RefreshCw size={14} aria-hidden="true" />
         </button>
@@ -516,12 +516,12 @@ export function FileTreeView({
         )}
         {virtualise ? (
           scrollParent === null ? (
-            <p className="flex items-center gap-2 px-3 py-2 text-muted" role="status" data-testid="file-tree-virtualizer-loading">
+            <p className="flex items-center gap-2 px-3 py-2 text-ink-muted" role="status" data-testid="file-tree-virtualizer-loading">
               <StatusBadge tone="processing" label="正在准备大型文件树…"/>
             </p>
           ) : (
             <LazyBoundary fallback={
-              <p className="flex items-center gap-2 px-3 py-2 text-muted" role="status" data-testid="file-tree-virtualizer-loading">
+              <p className="flex items-center gap-2 px-3 py-2 text-ink-muted" role="status" data-testid="file-tree-virtualizer-loading">
                 <StatusBadge tone="processing" label="正在准备大型文件树…"/>
               </p>
             }>
@@ -610,9 +610,9 @@ function TreeRow({
         {selected ? <SelectionIndicator layoutId={selectionId} testId="file-tree-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
         {directory ? (
           row.expanded ? (
-            <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-subtle" />
+            <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
           ) : (
-            <ChevronRight size={11} aria-hidden="true" className="shrink-0 text-subtle" />
+            <ChevronRight size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
           )
         ) : (
           <span className="w-[11px] shrink-0" aria-hidden="true" />

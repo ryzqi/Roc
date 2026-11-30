@@ -61,7 +61,7 @@ export function ViewContent({ view, subview = null, projectId }: ViewContentProp
       <div className="relative flex min-h-0 w-full flex-1 flex-col">
       {!warming || requestedResident || loadError !== null ? null :
         <p role="status" data-testid="view-loading"
-          className="absolute right-3 top-2 z-10 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5 text-muted text-[length:var(--font-meta-size)]">
+          className="absolute right-3 top-2 z-10 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5 text-ink-muted text-[length:var(--font-meta-size)]">
           正在加载{viewLabels[target]}…
         </p>}
       {retained.map(id => {

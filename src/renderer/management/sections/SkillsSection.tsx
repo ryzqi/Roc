@@ -72,7 +72,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
         testId="mgmt-skills-list-section"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-skills-summary">
+          <span className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-skills-summary">
             {skillSummary(skills.skills)}
           </span>
           <ActionButton
@@ -100,11 +100,11 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
           )}
         </div>
         {skills.status === 'loading' ? <ActionStatus state="pending" icon={null}
-          className="text-muted text-[length:var(--font-meta-size)]" testId="mgmt-skills-loading">
+          className="text-ink-muted text-[length:var(--font-meta-size)]" testId="mgmt-skills-loading">
           {skills.skills.length === 0 ? '正在读取技能目录…' : '正在更新技能目录…'}
         </ActionStatus> : null}
         {skills.toggleEnabled.pending ? <ActionStatus state="pending"
-          className="text-muted text-[length:var(--font-meta-size)]">正在更新技能启用状态…</ActionStatus> : null}
+          className="text-ink-muted text-[length:var(--font-meta-size)]">正在更新技能启用状态…</ActionStatus> : null}
 
         <label className="management-search">
           <Search size={14} aria-hidden="true" />
@@ -138,13 +138,13 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                       className="min-w-0 flex-1 rounded-control text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                     >
                       <span className="flex flex-wrap items-center gap-2">
-                        <Package size={12} aria-hidden="true" className="text-muted" />
-                        <span className="text-ink text-[length:var(--font-meta-size)]">{skill.name}</span>
+                        <Package size={12} aria-hidden="true" className="text-ink-muted" />
+                        <span className="text-ink-primary text-[length:var(--font-meta-size)]">{skill.name}</span>
 
                         <span
                           className={
                             skill.status === 'ready'
-                              ? 'text-muted text-[length:var(--font-micro-size)]'
+                              ? 'text-ink-muted text-[length:var(--font-micro-size)]'
                               : 'text-[var(--st-bad)] text-[length:var(--font-micro-size)]'
                           }
                           data-testid={`mgmt-skill-status-${skill.id}`}
@@ -152,7 +152,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                           {skillStatusLabels[skill.status]}
                         </span>
                         <span
-                          className="text-subtle text-[length:var(--font-micro-size)]"
+                          className="text-ink-muted text-[length:var(--font-micro-size)]"
                           data-testid={`mgmt-skill-origin-${skill.id}`}
                         >
                           {skill.origin === 'builtin'
@@ -162,7 +162,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                       </span>
                       <span className="management-skill-description">{skill.description}</span>
                     </button>
-                    <label className="flex min-h-6 items-center gap-1 text-[length:var(--font-micro-size)] text-muted">
+                    <label className="flex min-h-6 items-center gap-1 text-[length:var(--font-micro-size)] text-ink-muted">
                       <input
                         type="checkbox"
                         checked={skills.skillEnabled(skill)}
@@ -171,7 +171,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                           void skills.toggleEnabled.run(skill, event.target.checked);
                         }}
                         data-testid={`mgmt-skill-enabled-${skill.id}`}
-                        className="h-3.5 w-3.5 rounded-[3px] border-[0.5px] border-line accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+                        className="h-3.5 w-3.5 rounded-[3px] border-[0.5px] border-line-default accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                       />
                       启用
                     </label>
@@ -203,7 +203,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
 
       <FormSection title="导入技能" testId="mgmt-skills-import">
         <label className="flex flex-col gap-0.5">
-          <span className="text-subtle text-[length:var(--font-micro-size)]">技能目录的绝对路径</span>
+          <span className="text-ink-muted text-[length:var(--font-micro-size)]">技能目录的绝对路径</span>
           <input
             value={importPath}
             disabled={busy}
@@ -227,9 +227,9 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
             导入
           </ActionButton>
           {skills.importFrom.pending ? <ActionStatus state="pending" icon={null}
-            className="text-muted text-[length:var(--font-micro-size)]">正在导入技能…</ActionStatus> : null}
+            className="text-ink-muted text-[length:var(--font-micro-size)]">正在导入技能…</ActionStatus> : null}
           {skills.importFrom.lastImported === null ? null : (
-            <ActionStatus state="success" className="text-muted text-[length:var(--font-micro-size)]" testId="mgmt-skills-import-result">
+            <ActionStatus state="success" className="text-ink-muted text-[length:var(--font-micro-size)]" testId="mgmt-skills-import-result">
               已导入 {skills.importFrom.lastImported.name}（{skills.importFrom.lastImported.path}）
             </ActionStatus>
           )}
@@ -248,7 +248,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
         testId="mgmt-skills-builtin"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-skills-builtin-summary">
+          <span className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-skills-builtin-summary">
             {builtinSnapshot === null
               ? builtin.status === 'loading'
                 ? '读取内置技能源…'
@@ -269,7 +269,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
             <RefreshCw size={11} aria-hidden="true" />
             {builtinSnapshot?.updating === true ? '正在同步…' : '立即检查更新'}
           </ActionButton>
-          <label className="flex min-h-6 items-center gap-1 text-[length:var(--font-micro-size)] text-muted">
+          <label className="flex min-h-6 items-center gap-1 text-[length:var(--font-micro-size)] text-ink-muted">
             <input
               type="checkbox"
               checked={builtinSnapshot?.autoUpdate ?? true}
@@ -278,14 +278,14 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                 void builtin.autoUpdate.run(event.target.checked);
               }}
               data-testid="mgmt-skills-builtin-auto-update"
-              className="h-3.5 w-3.5 rounded-[3px] border-[0.5px] border-line accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+              className="h-3.5 w-3.5 rounded-[3px] border-[0.5px] border-line-default accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
             />
             每天自动检查
           </label>
         </div>
         {builtinPendingLabel === null ? null : <ActionStatus state="pending"
           icon={builtin.check.pending || builtin.restore.pending ? null : undefined}
-          className="text-muted text-[length:var(--font-meta-size)]">{builtinPendingLabel}</ActionStatus>}
+          className="text-ink-muted text-[length:var(--font-meta-size)]">{builtinPendingLabel}</ActionStatus>}
 
         {builtin.status === 'error' ? (
           <ActionStatus state="error" className="text-[var(--st-warn)] text-[length:var(--font-meta-size)]" testId="mgmt-skills-builtin-error">
@@ -298,11 +298,11 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
           </ActionStatus>
         )}
         {builtin.check.lastChanged === true ? (
-          <ActionStatus state="success" className="text-muted text-[length:var(--font-meta-size)]"
+          <ActionStatus state="success" className="text-ink-muted text-[length:var(--font-meta-size)]"
             testId="mgmt-skills-builtin-changed">已从上游同步到新版本。</ActionStatus>
         ) : null}
         {builtin.restore.lastResult === null ? null : (
-          <ActionStatus state="success" className="text-muted text-[length:var(--font-meta-size)]" testId="mgmt-skills-builtin-restored">
+          <ActionStatus state="success" className="text-ink-muted text-[length:var(--font-meta-size)]" testId="mgmt-skills-builtin-restored">
             已完成 {builtin.restore.lastResult.sourceName} 内置版本安装，共 {builtin.restore.lastResult.skillCount} 个技能。
           </ActionStatus>
         )}
@@ -317,10 +317,10 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                    <DownloadCloud size={12} aria-hidden="true" className="text-muted" />
-                    <span className="text-ink text-[length:var(--font-meta-size)]">{source.displayName}</span>
-                    <span className="font-mono text-subtle text-[length:var(--font-micro-size)]">{source.repo}</span>
-                    <span className="text-muted text-[length:var(--font-micro-size)]" data-testid={`mgmt-skills-builtin-license-${source.id}`}>
+                    <DownloadCloud size={12} aria-hidden="true" className="text-ink-muted" />
+                    <span className="text-ink-primary text-[length:var(--font-meta-size)]">{source.displayName}</span>
+                    <span className="font-mono text-ink-muted text-[length:var(--font-micro-size)]">{source.repo}</span>
+                    <span className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid={`mgmt-skills-builtin-license-${source.id}`}>
                       {source.license ?? '许可证未知'}
                     </span>
                   </span>
@@ -337,7 +337,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                     {builtinSourceActionLabel(source)}
                   </ActionButton>
                 </div>
-                <span className="text-muted text-[length:var(--font-micro-size)]" data-testid={`mgmt-skills-builtin-state-${source.id}`}>
+                <span className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid={`mgmt-skills-builtin-state-${source.id}`}>
                   {builtinSourceSummary(source)}，上游 {shortCommit(source.installedCommit)}，检查于{' '}
                   {formatBuiltinTimestamp(source.lastCheckedAt)}
                 </span>

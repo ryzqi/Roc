@@ -28,8 +28,8 @@ function RerankerEditor({client, initial}: {client: RocClient; initial: Config})
   }, {label: '保存精排配置'});
   useTransientSettingsEditor({label: '精排配置', dirty: apiKey.length > 0 || JSON.stringify(form) !== JSON.stringify(base),
     busy: save.pending, pendingRef, discard: () => {setForm(base); setApiKey('');}});
-  return <fieldset disabled={save.pending} className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2">
-    <legend className="text-ink">语义精排（可选）</legend>
+  return <fieldset disabled={save.pending} className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+    <legend className="text-ink-primary">语义精排（可选）</legend>
     <FormNote>需支持 Cohere Rerank 协议。超时范围 100–120000 毫秒；超时或不可用时使用融合排序。</FormNote>
     <div className="form-grid">
       <TextField testId="settings-reranker-endpoint" label="精排接口完整地址" value={form.endpoint} onChange={endpoint => setForm({...form, endpoint})} />

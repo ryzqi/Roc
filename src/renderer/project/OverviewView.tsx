@@ -109,7 +109,7 @@ function ProjectOverview({projectId}: {projectId: string}): React.JSX.Element {
     <div className="overview-content">
       <PageHeader title={scope.projectTitle ?? '项目工作台'}
         description={<Goal text={project.data?.description ?? ''}/>}
-        status={project.data === null ? undefined : <span className="text-[length:var(--font-meta-size)] text-muted">{projectStatusLabel(project.data.status)}</span>}
+        status={project.data === null ? undefined : <span className="text-[length:var(--font-meta-size)] text-ink-muted">{projectStatusLabel(project.data.status)}</span>}
         action={scope.writable || currentTask !== undefined || tasks.error !== null ? <ActionButton variant="primary" data-testid="overview-primary-action" loading={tasks.data === null && tasks.error === null}
           loadingLabel="正在读取任务"
           title={currentTask === undefined ? '打开助手后输入研究目标' : '打开任务详情，核对后继续操作'} onClick={primaryAction}>{actionLabel}</ActionButton> : undefined}/>
@@ -133,7 +133,7 @@ function ProjectOverview({projectId}: {projectId: string}): React.JSX.Element {
                 {latestExecution === undefined ? null : <span className="mt-1 block">最近完成：{latestExecution.stage === null ? '任务执行' : projectStageLabel(latestExecution.stage)}</span>}
               </>}/>}
         {diagnostics.error === null ? null : <ErrorBar error={{level:'page', message:diagnostics.error, retry:diagnostics.reload}}/>}
-        {tasks.data?.hasMore ? <p className="text-[length:var(--font-meta-size)] text-muted" data-testid="overview-task-scope">仅显示近期 {recentTasks.length} 项任务，完整记录见全部任务。</p> : null}
+        {tasks.data?.hasMore ? <p className="text-[length:var(--font-meta-size)] text-ink-muted" data-testid="overview-task-scope">仅显示近期 {recentTasks.length} 项任务，完整记录见全部任务。</p> : null}
       </PageSection>
 
       <div className="overview-priorities">

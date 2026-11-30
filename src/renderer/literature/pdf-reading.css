@@ -1,3 +1,4 @@
+@layer components {
 /* Text transforms follow pdfjs-dist's TextLayer contract. All annotation hues use Roc's tokens. */
 .roc-pdf-text-layer { position:absolute; inset:0; overflow:clip; line-height:1; letter-spacing:normal; word-spacing:normal; text-align:initial; text-size-adjust:none; forced-color-adjust:none; transform-origin:0 0; --scale-round-x:1px; --scale-round-y:1px; --min-font-size:1; --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv:calc(1 / var(--min-font-size)); }
 .roc-pdf-text-layer :is(span,br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0 0; user-select:text; }
@@ -11,3 +12,4 @@
 .pdf-highlight-green { background:var(--st-good); }
 .pdf-highlight-blue { background:var(--accent); }
 .pdf-highlight-pink { background:var(--icon-literature); }
+}

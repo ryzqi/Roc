@@ -233,7 +233,7 @@ export function ProjectFormDialog({
         }}
       >
         <label className="flex flex-col gap-1">
-          <span className="text-muted text-[length:var(--font-meta-size)]">标题</span>
+          <span className="text-ink-muted text-[length:var(--font-meta-size)]">标题</span>
           <input
             ref={titleRef}
             value={values.title}
@@ -247,7 +247,7 @@ export function ProjectFormDialog({
             aria-invalid={errors.title !== undefined}
             aria-describedby={errors.title === undefined ? undefined : titleErrorId}
             data-testid="project-form-title"
-            className="h-[var(--control-height)] rounded-control border-[0.5px] border-line bg-surface-strong px-2 text-ink"
+            className="h-[var(--control-height)] rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 text-ink-primary"
           />
           {errors.title === undefined ? null : (
             <span id={titleErrorId} role="alert" className="text-st-bad text-[length:var(--font-meta-size)]" data-testid="project-form-title-error">
@@ -257,7 +257,7 @@ export function ProjectFormDialog({
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-muted text-[length:var(--font-meta-size)]">研究目标</span>
+          <span className="text-ink-muted text-[length:var(--font-meta-size)]">研究目标</span>
           <textarea
             value={values.description}
             disabled={busy}
@@ -271,7 +271,7 @@ export function ProjectFormDialog({
             aria-invalid={errors.description !== undefined}
             aria-describedby={errors.description === undefined ? undefined : descriptionErrorId}
             data-testid="project-form-description"
-            className="resize-none rounded-control border-[0.5px] border-line bg-surface-strong px-2 py-2 text-ink"
+            className="resize-none rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-2 text-ink-primary"
           />
           {errors.description === undefined ? null : (
             <span id={descriptionErrorId} role="alert" className="text-st-bad text-[length:var(--font-meta-size)]" data-testid="project-form-description-error">
@@ -281,7 +281,7 @@ export function ProjectFormDialog({
         </label>
 
         <fieldset className="flex flex-col gap-1" title={languageLocked ? '创建后不可更改' : undefined}>
-          <legend className="text-muted text-[length:var(--font-meta-size)]">文稿语言</legend>
+          <legend className="text-ink-muted text-[length:var(--font-meta-size)]">文稿语言</legend>
           <div
             role="radiogroup"
             aria-label="文稿语言"
@@ -309,8 +309,8 @@ export function ProjectFormDialog({
                   data-testid={`project-form-language-${option.value}`}
                   className={
                     selected
-                      ? 'min-h-[var(--control-height-compact)] rounded-control bg-[var(--overlay-active)] px-2 font-medium text-ink disabled:opacity-60'
-                      : 'min-h-[var(--control-height-compact)] rounded-control px-2 text-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-60'
+                      ? 'min-h-[var(--control-height-compact)] rounded-control bg-[var(--overlay-active)] px-2 font-medium text-ink-primary disabled:opacity-60'
+                      : 'min-h-[var(--control-height-compact)] rounded-control px-2 text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-60'
                   }
                 >
                   <span className="text-[length:var(--font-meta-size)]">{option.label}</span>
@@ -321,15 +321,15 @@ export function ProjectFormDialog({
         </fieldset>
 
         <div className="flex flex-col gap-1">
-          <span className="text-muted text-[length:var(--font-meta-size)]">工作目录</span>
+          <span className="text-ink-muted text-[length:var(--font-meta-size)]">工作目录</span>
           <div className="flex items-center gap-2">
             <span
-              className="min-w-0 flex-1 truncate rounded-control border-[0.5px] border-line bg-bg-soft px-2 py-1 font-mono text-[length:var(--font-meta-size)]"
+              className="min-w-0 flex-1 truncate rounded-control border-[0.5px] border-line-default bg-surface-rail px-2 py-1 font-mono text-[length:var(--font-meta-size)]"
               title={values.workspacePath}
               data-testid="project-form-workspace"
             >
               {values.workspacePath.length === 0 ? (
-                <span className="font-sans text-subtle">未选择</span>
+                <span className="font-sans text-ink-muted">未选择</span>
               ) : (
                 truncateMiddle(values.workspacePath, 48)
               )}
@@ -340,7 +340,7 @@ export function ProjectFormDialog({
               disabled={busy}
               data-testid="project-form-pick-workspace"
               aria-busy={pickingWorkspace}
-              className="flex min-h-[var(--control-height)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line px-2 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
+              className="flex min-h-[var(--control-height)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
             >
               {pickingWorkspace ? null :
                 <FolderOpen size={14} aria-hidden="true" />}

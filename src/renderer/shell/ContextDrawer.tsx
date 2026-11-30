@@ -87,7 +87,7 @@ function WritingFiles({
 
   if (binding.status === 'binding') {
     return (
-      <p className="flex items-center gap-2 px-3 py-4 text-muted" role="status" data-testid="sidebar-files-binding">
+      <p className="flex items-center gap-2 px-3 py-4 text-ink-muted" role="status" data-testid="sidebar-files-binding">
         <StatusBadge tone="processing" label="正在绑定工作目录…"/>
       </p>
     );
@@ -109,7 +109,7 @@ function WritingFiles({
             onClick={onSelectWorkspace}
             disabled={workspacePending}
             data-testid="sidebar-files-reselect"
-            className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
+            className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
           >
             <span className="flex items-center gap-1 text-[length:var(--font-meta-size)]">
               <RotateCcw size={11} aria-hidden="true" />
@@ -181,8 +181,8 @@ function OverviewResources({ client, projectId, binding, projects, onOpenProject
 
   return <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2 [scrollbar-gutter:stable]">
     <section aria-label="最近文稿">
-      <h3 className="px-2 py-1 text-muted">最近文稿</h3>
-      {manuscripts.status === 'loading' ? <p className="px-2 text-muted" role="status">正在读取文稿…</p> :
+      <h3 className="px-2 py-1 text-ink-muted">最近文稿</h3>
+      {manuscripts.status === 'loading' ? <p className="px-2 text-ink-muted" role="status">正在读取文稿…</p> :
         manuscripts.error !== null ? <>
           <p className="px-2 text-st-bad" role="alert">{manuscripts.error}</p>
           <ContextAction icon={RotateCcw} label="重试" onClick={manuscripts.reload} />
@@ -191,7 +191,7 @@ function OverviewResources({ client, projectId, binding, projects, onOpenProject
             detail={relativePath} onClick={() => onOpenFile(relativePath)} />)}
     </section>
     {recentProjects.length === 0 ? null : <section aria-label="最近项目">
-      <h3 className="px-2 py-1 text-muted">最近项目</h3>
+      <h3 className="px-2 py-1 text-ink-muted">最近项目</h3>
       {recentProjects.map(project => <ContextAction key={project.id} icon={FolderOpen} label={project.title}
         onClick={() => onOpenProject(project.id)} />)}
     </section>}
@@ -213,7 +213,7 @@ function LiteratureResources({ onOpenLiterature, writable }: Pick<ContextDrawerP
   }, [literature.items]);
   const selectedCategory = category !== null && counts.has(category) ? category : null;
   return <>
-    <div className="shrink-0 space-y-1 border-b-[0.5px] border-line px-2 py-1">
+    <div className="shrink-0 space-y-1 border-b-[0.5px] border-line-default px-2 py-1">
       <details className="group">
         <summary className="chrome-control flex w-full list-none justify-between">
           {selectedCategory === null ? '文献分类' : entryTypeLabels[selectedCategory] ?? selectedCategory}
@@ -256,7 +256,7 @@ export function ContextDrawer(props: ContextDrawerProps): React.JSX.Element {
         view === 'writing' ? <>
           <div className="min-h-0 flex-1 overflow-y-auto"><WritingFiles {...props} /></div>
         </> : <>
-          <div className="shrink-0 border-b-[0.5px] border-line p-2">
+          <div className="shrink-0 border-b-[0.5px] border-line-default p-2">
             <ContextAction icon={ListChecks} label={taskLabel ?? '研究任务'} detail={taskSummary}
               onClick={onOpenTasks} testId="context-go-to-tasks" />
           </div>
@@ -264,7 +264,7 @@ export function ContextDrawer(props: ContextDrawerProps): React.JSX.Element {
             <SessionListView {...{ client, activeThreadId, onSelectThread, onStartNewThread, onThreadDeleted }} />
           </div>
         </>}
-      <div className="shrink-0 border-t-[0.5px] border-line p-2">
+      <div className="shrink-0 border-t-[0.5px] border-line-default p-2">
         <ContextAction icon={CircleHelp} label="开始引导" onClick={onOpenHelp} testId="context-help" />
       </div>
     </aside>

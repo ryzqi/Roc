@@ -26,7 +26,7 @@ export function ExperimentResultReview({client,run,request,writable,onSaved}: {
     return {ok:true as const,data:researchExperimentResultFileSchema.parse(JSON.parse(response.data.content))};
   },{label:'读取实际指标输出'});
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-experiment-result-review">
-    <label className="flex flex-col gap-1 text-muted">指标输出文件
+    <label className="flex flex-col gap-1 text-ink-muted">指标输出文件
       <ChoiceField className={input} value={path} disabled={guard.locked()}
         onChange={choiceValue =>{if(!guard.locked())setPath(choiceValue);}} aria-label="指标输出文件">
         <option value="">选择保存的输出文件</option>
@@ -88,15 +88,15 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
         setDefinitions(metrics.map(metric=>({id:metric.id,unit:metric.unit,label:byId.get(metric.id)?.label??'',
           definition:byId.get(metric.id)?.definition??'',direction:byId.get(metric.id)?.direction??''})));
         setMethod({...proposal.payload.method});save.reset();}}/>
-    <p className="text-muted">确认全部指标定义和统计方法后，保存不可修改的审核回执。</p>
+    <p className="text-ink-muted">确认全部指标定义和统计方法后，保存不可修改的审核回执。</p>
     <fieldset disabled={!writable||save.pending||draft.locked} className="flex min-w-0 flex-col gap-3">
-      {metrics.map((metric,index)=><section key={metric.id} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+      {metrics.map((metric,index)=><section key={metric.id} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
         <h3 className="font-medium break-words">{metric.id} <span className="tabular-nums">{metric.value} {metric.unit}</span></h3>
-        <p className="text-muted tabular-nums">样本量 {metric.sampleSize}</p>
-        <details><summary className="cursor-pointer text-muted">输出记录的误差、区间与效应量</summary>
+        <p className="text-ink-muted tabular-nums">样本量 {metric.sampleSize}</p>
+        <details><summary className="cursor-pointer text-ink-muted">输出记录的误差、区间与效应量</summary>
           <pre tabIndex={0} className="max-h-60 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(metric,null,2)}</pre>
         </details>
-        {(['label','definition'] as const).map(field=><label key={field} className="flex flex-col gap-1 text-muted">
+        {(['label','definition'] as const).map(field=><label key={field} className="flex flex-col gap-1 text-ink-muted">
           {metric.id}{field==='label'?'指标名称':'指标定义'}
           <input required maxLength={field==='label'?128:4000} className={input} value={definitions[index]![field]}
             onChange={event=>{
@@ -104,7 +104,7 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
               setDefinitions(values=>values.map((value,i)=>i===index?{...value,[field]:event.target.value}:value));save.reset();
             }}/>
         </label>)}
-        <label className="flex flex-col gap-1 text-muted">{metric.id}指标方向
+        <label className="flex flex-col gap-1 text-ink-muted">{metric.id}指标方向
           <ChoiceField required aria-label={`${metric.id}指标方向`} className={input} value={definitions[index]!.direction} onChange={choiceValue =>{
             if(busy.current||draft.isLocked())return;
             setDefinitions(values=>values.map((value,i)=>i===index?{...value,direction:choiceValue}:value));save.reset();
@@ -113,7 +113,7 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
           </ChoiceField>
         </label>
       </section>)}
-      {(Object.keys(methodLabels) as Array<keyof typeof methodLabels>).map(field=><label key={field} className="flex flex-col gap-1 text-muted">
+      {(Object.keys(methodLabels) as Array<keyof typeof methodLabels>).map(field=><label key={field} className="flex flex-col gap-1 text-ink-muted">
         {methodLabels[field]}
         <textarea required rows={field==='name'?1:2} maxLength={field==='name'?128:4000} className={`${input} h-auto resize-y py-1`}
           value={method[field]} onChange={event=>{

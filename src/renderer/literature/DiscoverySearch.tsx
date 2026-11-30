@@ -146,8 +146,8 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
   return <ReadingViewBoundary selected={viewSelected} identity={result?.searchId} containerRef={readingRoot}
     scrollSelectors={['.discovery-result-list', '.discovery-preview-scroll']}>
   <section ref={readingRoot} className="discovery-search flex h-full min-h-0 flex-col" aria-label="学术搜索" data-testid="discovery-search">
-    <form className="ui-scroll-region flex max-h-[48%] shrink-0 flex-col gap-3 border-b-[0.5px] border-line p-4" onSubmit={event => { event.preventDefault(); void search(); }}>
-      <label htmlFor="discovery-query" className="font-medium text-ink">研究主题或关键词</label>
+    <form className="ui-scroll-region flex max-h-[48%] shrink-0 flex-col gap-3 border-b-[0.5px] border-line-default p-4" onSubmit={event => { event.preventDefault(); void search(); }}>
+      <label htmlFor="discovery-query" className="font-medium text-ink-primary">研究主题或关键词</label>
       <div className="flex items-center gap-2">
         <input id="discovery-query" value={query} disabled={pending !== null} onChange={event => setQuery(event.target.value)} className={formInputClass}
           onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd}
@@ -160,14 +160,14 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
       </div>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="发表时间">
         {([0, 2, 5] as const).map(value => <button key={value} type="button" aria-pressed={years === value} disabled={pending !== null}
-          onClick={() => setYears(value)} className={`${formButtonClass} aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink`}>
+          onClick={() => setYears(value)} className={`${formButtonClass} aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink-primary`}>
           {value === 0 ? '不限时间' : `近 ${value} 年`}
         </button>)}
       </div>
       <details>
-        <summary className="min-h-7 cursor-pointer py-1 text-muted">检索来源（{sources.length} 个）</summary>
+        <summary className="min-h-7 cursor-pointer py-1 text-ink-muted">检索来源（{sources.length} 个）</summary>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-          {SOURCES.map(source => <label key={source.id} className="flex min-h-6 items-center gap-2 text-muted">
+          {SOURCES.map(source => <label key={source.id} className="flex min-h-6 items-center gap-2 text-ink-muted">
             <input type="checkbox" checked={sources.includes(source.id)} disabled={pending !== null}
               onChange={event => setSources(current => event.target.checked ? [...current, source.id] : current.filter(id => id !== source.id))} />
             {source.label}
@@ -180,7 +180,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
     <div ref={resultList} className="discovery-result-list" aria-busy={pending === 'search'}>
       {error === null ? null : <ActionStatus ref={errorRef} tabIndex={-1} state="error" className="mb-3 text-[var(--st-bad)]">{error}</ActionStatus>}
       {pending !== 'search' ? null : <section className="mb-4 flex flex-col gap-2" aria-label="来源检索进度" data-testid="discovery-source-progress">
-        <ul className="flex flex-wrap gap-x-4 gap-y-2 text-muted">{sources.map(source => {
+        <ul className="flex flex-wrap gap-x-4 gap-y-2 text-ink-muted">{sources.map(source => {
           const completed = progress.find(item => item.source.source === source)?.source;
           return <li key={source} className="flex min-w-0 items-center gap-2">
             <span>{SOURCES.find(item => item.id === source)?.label ?? source}：</span>
@@ -190,20 +190,20 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
           </li>;
         })}</ul>
         {progress.every(item => item.records.length === 0) ? null : <>
-          <p className="text-muted">已返回原始记录，来源合并完成后可选择加入。</p>
+          <p className="text-ink-muted">已返回原始记录，来源合并完成后可选择加入。</p>
           <ul>{progress.flatMap(item => item.records.map((record, index) => <li key={`${item.source.source}:${index}`}
-            className="border-b-[0.5px] border-line py-2 break-words">{record.title}</li>)).slice(0, 30)}</ul>
+            className="border-b-[0.5px] border-line-default py-2 break-words">{record.title}</li>)).slice(0, 30)}</ul>
         </>}
       </section>}
       {result === null ? <EmptyState compact tone={pending === 'search' ? 'loading' : 'empty'}
         icon={pending === 'search' ? Loader2 : Search} title={pending === 'search' ? '正在检索论文…' : '搜索论文后选择加入项目'} /> : <>
         <div role="status" className="flex flex-col gap-2" data-testid="discovery-source-report">
-          <h3 className="break-words font-medium text-ink">{resultQuery}</h3>
+          <h3 className="break-words font-medium text-ink-primary">{resultQuery}</h3>
           <ActionStatus state={result.status === 'failed' ? 'error' : result.status === 'partial' ? 'idle' : 'success'}
-            announce={false} className="tabular-nums text-ink">
+            announce={false} className="tabular-nums text-ink-primary">
             {result.status === 'failed' ? '各来源均未完成检索' : result.status === 'partial' ? '部分来源未完成，已保留可用结果' : '检索已返回'}，{result.total.toLocaleString('zh-CN')} 篇候选
           </ActionStatus>
-          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-muted">
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-ink-muted">
             {result.sources.map(source => <li key={source.source} className="flex min-w-0 flex-wrap items-center gap-2">
               <span>{SOURCES.find(entry => entry.id === source.source)?.label ?? source.source}：</span>
               <StatusBadge tone={SOURCE_TONE[source.status]} label={SOURCE_STATUS[source.status]} />
@@ -212,20 +212,20 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
               {source.errorCode === null ? null : <span>（{source.errorCode}）</span>}
             </li>)}
           </ul>
-          {result.warnings.length === 0 ? null : <details data-reading-detail="search-warnings" className="text-muted"><summary>检索说明</summary>
+          {result.warnings.length === 0 ? null : <details data-reading-detail="search-warnings" className="text-ink-muted"><summary>检索说明</summary>
             <ul className="mt-2 space-y-2">{result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
           </details>}
-          {result.truncated ? <p className="text-muted">候选仅覆盖本次已请求的来源页面，可缩小主题或时间范围继续检索。</p> : null}
+          {result.truncated ? <p className="text-ink-muted">候选仅覆盖本次已请求的来源页面，可缩小主题或时间范围继续检索。</p> : null}
         </div>
         {result.candidates.length === 0 ? <EmptyState compact title="没有匹配的文献" action={{ label: '修改查询', onClick: () => document.getElementById('discovery-query')?.focus() }} /> : <>
-          <div className="mt-4 flex items-center justify-between gap-2 border-b-[0.5px] border-line py-2">
-            <label className="flex min-h-6 items-center gap-2 text-muted">
+          <div className="mt-4 flex items-center justify-between gap-2 border-b-[0.5px] border-line-default py-2">
+            <label className="flex min-h-6 items-center gap-2 text-ink-muted">
               <input type="checkbox" checked={batch.length > 0 && batch.every(candidate => selected.has(candidate.candidateId))}
                 disabled={!writable || pending !== null || batch.length === 0}
                 onChange={event => setSelected(event.target.checked ? new Set(batch.map(candidate => candidate.candidateId)) : new Set())} />
               选择可添加文献
             </label>
-            <span className="tabular-nums text-muted">已选 {selected.size} 篇{selectable.length > 30 ? '，每次最多 30 篇' : ''}</span>
+            <span className="tabular-nums text-ink-muted">已选 {selected.size} 篇{selectable.length > 30 ? '，每次最多 30 篇' : ''}</span>
           </div>
           <ul>{result.candidates.map(candidate => <LiteratureCandidateReview key={candidate.candidateId} candidate={candidate}
             compact active={candidate.candidateId === previewCandidate?.candidateId}
@@ -240,21 +240,21 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
           </ActionButton>}
         </>}
       </>}
-      {receipt === null ? null : <section ref={receiptRef} tabIndex={-1} aria-label="添加结果" data-testid="discovery-receipt" className="mt-4 border-t-[0.5px] border-line pt-4">
+      {receipt === null ? null : <section ref={receiptRef} tabIndex={-1} aria-label="添加结果" data-testid="discovery-receipt" className="mt-4 border-t-[0.5px] border-line-default pt-4">
         <ActionStatus state={receipt.result.status === 'completed' ? 'success' : receipt.result.counts.failed > 0 ? 'error' : 'idle'}
           role="status" className="tabular-nums">
           已收录 {receipt.result.counts.created + receipt.result.counts.linked} 篇，重复 {receipt.result.counts.alreadyPresent} 篇，
           需处理 {receipt.result.counts.skippedArchived + receipt.result.counts.cancelled + receipt.result.counts.notProcessed} 篇，失败 {receipt.result.counts.failed} 篇
         </ActionStatus>
-        <p className="mt-2 text-muted">全文、解析与索引进度见文献库。</p>
-        <ul className="mt-2 space-y-2">{receipt.result.items.map(item => <li key={item.entryKey} className="flex min-w-0 flex-wrap items-center gap-2 text-muted">
+        <p className="mt-2 text-ink-muted">全文、解析与索引进度见文献库。</p>
+        <ul className="mt-2 space-y-2">{receipt.result.items.map(item => <li key={item.entryKey} className="flex min-w-0 flex-wrap items-center gap-2 text-ink-muted">
           <span>{item.inputPositions.map(index => receipt.titles[index]).join('、')}：</span>
           <StatusBadge tone={DISPOSITION_TONE[item.disposition]} label={DISPOSITION[item.disposition]} />
           {item.errorCode === null ? null : <span>（{item.errorCode}）</span>}
         </li>)}</ul>
         <button type="button" className={`${formButtonClass} mt-3`} onClick={onOpenLibrary}>查看文献库</button>
       </section>}
-      {!writable ? <p role="note" className="mt-3 text-muted">项目已归档，可搜索和查看，恢复项目后可添加文献。</p> : null}
+      {!writable ? <p role="note" className="mt-3 text-ink-muted">项目已归档，可搜索和查看，恢复项目后可添加文献。</p> : null}
     </div>
     {previewCandidate ? <DiscoveryCandidatePreview key={previewCandidate.candidateId} candidate={previewCandidate} revealed={previewOpen}
       pending={pending !== null || !writable} adding={addingIds.has(previewCandidate.candidateId)} inLibrary={inLibrary(previewCandidate)}
@@ -263,7 +263,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
         resultList.current?.querySelector<HTMLButtonElement>(`[data-testid="discovery-preview-${CSS.escape(previewCandidate.candidateId)}"]`)?.focus({preventScroll: true});
       });}}/> : null}
     </div> : null}
-    {selected.size === 0 ? null : <div className="flex shrink-0 items-center justify-end gap-2 border-t-[0.5px] border-line p-3">
+    {selected.size === 0 ? null : <div className="flex shrink-0 items-center justify-end gap-2 border-t-[0.5px] border-line-default p-3">
       {writable ? <ActionButton variant="primary" disabled={pending !== null || !writable}
         loading={pending === 'add' && [...selected].every(id => addingIds.has(id))} loadingLabel="添加中"
         data-testid="discovery-add-selected" onClick={() => void add([...selected])}>

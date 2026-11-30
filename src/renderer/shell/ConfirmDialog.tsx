@@ -77,7 +77,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={pending}
             data-testid={`${testId}-cancel`}
-            className="min-h-[var(--control-height)] max-w-full rounded-control border-[0.5px] border-line px-3 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
+            className="min-h-[var(--control-height)] max-w-full rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -99,11 +99,11 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-ink" data-testid={`${testId}-message`}>
+      <p className="text-ink-primary" data-testid={`${testId}-message`}>
         {message}
       </p>
       {detail === undefined ? null : (
-        <p className="mt-2 text-muted text-[length:var(--font-meta-size)]">{detail}</p>
+        <p className="mt-2 text-ink-muted text-[length:var(--font-meta-size)]">{detail}</p>
       )}
       {error ? <p role="alert" className="mt-2 text-st-bad">{error}</p> : null}
     </ModalShell>

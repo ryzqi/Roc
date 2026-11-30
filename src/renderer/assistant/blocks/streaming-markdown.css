@@ -1,5 +1,7 @@
+@layer components {
 /* Isolate leaf block layout without altering document-wide Markdown semantics,
    clipping focus rings, or applying intrinsic height guesses to virtual rows. */
 .assistant-streaming-blocks > :is(p, .roc-code, [data-streamdown='table-wrapper']) {
   contain: layout style;
+}
 }

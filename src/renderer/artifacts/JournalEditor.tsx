@@ -50,12 +50,12 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
     return true;
   };
   const profileText = (field: keyof typeof profile, label: string, type = 'text'): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <input required aria-label={label} className={input} type={type} value={profile[field]}
         onChange={event => {setProfile(previous => ({...previous, [field]: event.target.value})); change();}}/>
     </label>;
   const undo = useDraftUndo(rules, next => {setRules(next); setSelected(current => next.some(value => value.id === current) ? current : next[0]?.id ?? ''); change();}, !writable || pending || profilesDirty);
-  return <form className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-journal-editor"
+  return <form className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-journal-editor"
     onSubmit={event => {
       event.preventDefault();
       if (!writable || busy.current || profilesDirty || profilesPending) return;
@@ -106,14 +106,14 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
       {profileText('submissionStage', '投稿阶段')}
       {profileText('version', '规则版本')}
       {profileText('revisionDate', '规则日期', 'date')}
-      <label className="flex min-w-0 flex-col gap-1 text-muted">日期来源
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">日期来源
         <ChoiceField required aria-label="日期来源" className={input} value={profile.dateAuthority}
           onChange={choiceValue => {setProfile(previous => ({...previous, dateAuthority: choiceValue})); change();}}>
           <option value="">请选择</option><option value="official">官方日期</option><option value="human_transcription">人工整理日期</option>
         </ChoiceField>
       </label>
       {profileText('retrievedAt', '资料获取时间（ISO 8601，含时区）')}
-      <label className="flex min-w-0 flex-col gap-1 text-muted">选择规则
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">选择规则
         <ChoiceField aria-label="选择规则" className={input} value={selected} onChange={choiceValue => setSelected(choiceValue)}>
           <option value="">请选择</option>{rules.map(value => <option key={value.id} value={value.id}>{value.label || '未命名规则'}</option>)}
         </ChoiceField>
@@ -128,7 +128,7 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
           onClick={() => {undo.remove(rules.filter(value => value.id !== rule.id), "已移除规则");}}>移除这条规则</button> : null}
       </>}
       <fieldset className="flex min-w-0 flex-col gap-2" data-testid="artifact-journal-figures">
-        <legend className="text-muted">所选图稿</legend>
+        <legend className="text-ink-muted">所选图稿</legend>
         {figures.status === 'loading' ? <p role="status">正在读取图稿…</p> : null}
         {figures.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{figures.error}</p>}
         {figures.status !== 'ready' || figures.data === null ? null : <>
@@ -138,13 +138,13 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
                 onChange={event => {setFigureIds(previous => event.target.checked ? [...previous, figure.id] : previous.filter(id => id !== figure.id)); change();}}/>
               <span className="min-w-0 break-words">{figure.title}，{figure.status === 'approved' ? '已批准' : '已绘制'}</span>
             </label>)}
-          {figures.data.length < 200 ? null : <p className="text-muted">当前列出最近 200 个图稿。</p>}
+          {figures.data.length < 200 ? null : <p className="text-ink-muted">当前列出最近 200 个图稿。</p>}
           {figureIds.filter(id => !figures.data!.some(figure => figure.id === id && figure.status !== 'superseded')).map(id =>
             <label className="flex items-start gap-2 break-all" key={id}><input type="checkbox" checked aria-label={`移除失效图稿 ${id}`}
               onChange={() => {setFigureIds(previous => previous.filter(value => value !== id)); change();}}/>已选图稿需重新核对：{id}</label>)}
         </>}
       </fieldset>
-      <label className="flex min-w-0 flex-col gap-1 text-muted">所选补充文件相对路径（每行一个）
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">所选补充文件相对路径（每行一个）
         <textarea rows={3} aria-label="所选补充文件相对路径（每行一个）" className={textarea} value={paths}
           onChange={event => {setPaths(event.target.value); change();}}/>
       </label>
@@ -165,14 +165,14 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
         });
       }}>检查规则与材料</button>
       {preview === null ? null : <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-journal-preview-result">
-        <TechnicalDetails label="来源校验信息"><p className="break-all text-muted">材料 SHA-256：{preview.report.materialHash}</p></TechnicalDetails>
+        <TechnicalDetails label="来源校验信息"><p className="break-all text-ink-muted">材料 SHA-256：{preview.report.materialHash}</p></TechnicalDetails>
         <ul className="flex min-w-0 flex-col gap-2">{preview.report.checks.map(check =>
           <li className="break-words" key={check.ruleId}>{preview.report.selection!.profile.rules.find(value => value.id === check.ruleId)!.label}：
             {journalStatusLabels[check.status]}。{check.detail}
             {check.subjectIds.length === 0 ? null : <p className="break-all">{check.subjectIds.join('，')}</p>}
           </li>)}</ul>
       </section>}
-      <label className="flex min-w-0 flex-col gap-1 text-muted">投稿检查修订理由
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">投稿检查修订理由
         <textarea required rows={3} maxLength={12000} aria-label="投稿检查修订理由" className={textarea} value={rationale}
           onChange={event => {setRationale(event.target.value); setDirty(true); onDirty(true);
             requestId.current = crypto.randomUUID(); save.reset(); setValidation(null);}}/>
@@ -190,7 +190,7 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
           setPaths(initial?.supplementPaths.join('\n') ?? ''); setRationale(''); setDirty(false); onDirty(false);
           setPreview(null); setValidation(null); requestId.current = crypto.randomUUID(); inspect.reset(); save.reset();
         }}>放弃投稿检查修改</button>
-    {!writable ? <p className="text-muted">当前工件只读。</p> : null}
+    {!writable ? <p className="text-ink-muted">当前工件只读。</p> : null}
     {pending ? <p role="status">正在核对或保存投稿检查，请等待回执。</p> : null}
     {validation === null ? null : <p role="alert" className="text-[var(--st-warn)]">{validation}</p>}
     {inspect.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{inspect.error}</p>}

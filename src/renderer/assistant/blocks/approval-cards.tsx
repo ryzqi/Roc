@@ -49,7 +49,7 @@ export function isTaskApproval(approval: ChatPendingApproval): boolean {
 
 // Approval choices carry equal emphasis; the labels describe the decision.
 function approvalButtonClass(_kind: 'approve' | 'neutral' | 'reject' | 'edit'): string {
-  return 'min-h-[var(--control-height)] rounded-control border-[0.5px] border-line px-3 text-ink enabled:aria-[disabled=false]:hover:border-line-strong enabled:aria-[disabled=false]:hover:bg-[var(--overlay-hover)] enabled:aria-[disabled=false]:active:bg-[var(--overlay-active)] disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring';
+  return 'min-h-[var(--control-height)] rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:aria-[disabled=false]:hover:border-line-strong enabled:aria-[disabled=false]:hover:bg-[var(--overlay-hover)] enabled:aria-[disabled=false]:active:bg-[var(--overlay-active)] disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring';
 }
 
 function allowsDecision(approval: ChatPendingApproval, decision: 'approve' | 'reject' | 'edit'): boolean {
@@ -72,19 +72,19 @@ function ApprovalShell({
 }): React.JSX.Element {
   return (
     <section
-      className="my-2 rounded-card border-[0.5px] border-line bg-surface p-3"
+      className="my-2 rounded-card border-[0.5px] border-line-default bg-surface-raised p-3"
       data-testid={testId}
       aria-busy={pending || undefined}
     >
       <header className="mb-2 flex flex-col gap-1">
-        <span className="flex flex-wrap items-center gap-2 text-muted text-[length:var(--font-meta-size)]">
+        <span className="flex flex-wrap items-center gap-2 text-ink-muted text-[length:var(--font-meta-size)]">
           <ShieldCheck size={12} aria-hidden="true" />
           {eyebrow}
         </span>
-        <strong className="text-ink text-[length:var(--font-body-size)]" style={{textWrap: 'balance', fontWeight: 'var(--font-weight-semibold)'}}>{title}</strong>
+        <strong className="text-ink-primary text-[length:var(--font-body-size)]" style={{textWrap: 'balance', fontWeight: 'var(--font-weight-semibold)'}}>{title}</strong>
       </header>
       {children}
-      {pending ? <ActionStatus state="pending" className="mt-2 text-muted text-[length:var(--font-meta-size)]"
+      {pending ? <ActionStatus state="pending" className="mt-2 text-ink-muted text-[length:var(--font-meta-size)]"
         testId="assistant-approval-pending">正在提交审批决定…</ActionStatus> : null}
     </section>
   );
@@ -98,16 +98,16 @@ const impactLabels: Readonly<Record<string, string>> = {
 
 function ApprovalImpact({args}: {args: Record<string, unknown>}): React.JSX.Element {
   const fields = Object.entries(args).filter(([key]) => key in impactLabels);
-  return fields.length === 0 ? <p className="mt-1 text-muted">未提供可识别的影响范围，请核对完整参数。</p> :
+  return fields.length === 0 ? <p className="mt-1 text-ink-muted">未提供可识别的影响范围，请核对完整参数。</p> :
     <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[length:var(--font-meta-size)]">
-      {fields.map(([key, value]) => <div className="contents" key={key}><dt className="text-muted">{impactLabels[key]}</dt>
-        <dd className="min-w-0 whitespace-pre-wrap break-words text-ink">{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</dd></div>)}
+      {fields.map(([key, value]) => <div className="contents" key={key}><dt className="text-ink-muted">{impactLabels[key]}</dt>
+        <dd className="min-w-0 whitespace-pre-wrap break-words text-ink-primary">{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</dd></div>)}
     </dl>;
 }
 
 function ApprovalParameters({args}: {args: Record<string, unknown> | null}): React.JSX.Element {
   return <details className="mt-2 text-[length:var(--font-meta-size)]">
-    <summary className="min-h-7 cursor-pointer py-1 text-muted focus-visible:outline-2 focus-visible:outline-focus-ring">完整参数</summary>
+    <summary className="min-h-7 cursor-pointer py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">完整参数</summary>
     <pre className="mt-1 max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[var(--code-text)] text-[length:var(--font-code-size)]">{JSON.stringify(args, null, 2)}</pre>
   </details>;
 }
@@ -148,15 +148,15 @@ export function ChatApprovalCard({
         {approval.actionRequests.map((request, index) => {
           const reviewConfig = approval.reviewConfigs.find((config) => config.actionName === request.name);
           return (
-            <li key={`${request.name}-${index}`} className="border-t-[0.5px] border-line py-2">
-              <span className="font-mono text-ink text-[length:var(--font-meta-size)]" data-testid="assistant-approval-tool-name">
+            <li key={`${request.name}-${index}`} className="border-t-[0.5px] border-line-default py-2">
+              <span className="font-mono text-ink-primary text-[length:var(--font-meta-size)]" data-testid="assistant-approval-tool-name">
                 {request.name}
               </span>
-              {request.description ? <p className="mt-1 break-words text-ink">{request.description}</p> : null}
+              {request.description ? <p className="mt-1 break-words text-ink-primary">{request.description}</p> : null}
               <ApprovalImpact args={request.args} />
               <ApprovalParameters args={request.args} />
               {reviewConfig === undefined ? null : (
-                <span className="text-subtle text-[length:var(--font-micro-size)]" data-testid="assistant-approval-decisions">
+                <span className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid="assistant-approval-decisions">
                   {reviewConfig.allowedDecisions.map(decision => ({approve: '可批准', reject: '可拒绝', revise: '可要求修订', edit: '可按原文执行'})[decision]).join(' / ')}
                 </span>
               )}
@@ -209,7 +209,7 @@ export function ChatApprovalCard({
         ) : null}
       </div>
       {onApprovalDecision === undefined ? (
-        <p role="note" className="mt-2 text-subtle text-[length:var(--font-micro-size)]">当前审批仅供查看。</p>
+        <p role="note" className="mt-2 text-ink-muted text-[length:var(--font-micro-size)]">当前审批仅供查看。</p>
       ) : null}
     </ApprovalShell>
   );
@@ -307,10 +307,10 @@ export function ResearchGateApprovalCard({
         </span>
       }
     >
-      <p className="text-muted text-[length:var(--font-meta-size)]" data-testid="assistant-gate-summary">
+      <p className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="assistant-gate-summary">
         {summary === '' ? '确认通过本阶段产物并进入下一阶段。' : summary}
       </p>
-      {onApprovalDecision === undefined ? <ActionStatus state="idle" role="note" className="mt-2 text-muted" testId="assistant-gate-inactive">
+      {onApprovalDecision === undefined ? <ActionStatus state="idle" role="note" className="mt-2 text-ink-muted" testId="assistant-gate-inactive">
         此审批已不在当前待恢复运行中。可查看工件，或在助手中重新请求本阶段审核。
       </ActionStatus> : null}
       {reviewError === '' ? null : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]" testId="assistant-gate-review-error">
@@ -318,38 +318,38 @@ export function ResearchGateApprovalCard({
       </ActionStatus>}
       {links.success ? <ul className="mt-2 flex flex-col gap-1" data-testid="assistant-gate-artifacts">
         {links.data.map(link => <li key={link.artifactId}>
-          <button type="button" className="break-words text-left text-ink underline decoration-line underline-offset-2 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring"
+          <button type="button" className="break-words text-left text-ink-primary underline decoration-line underline-offset-2 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring"
             aria-disabled={approvalPending} data-testid="assistant-gate-artifact" onClick={() => { if (!approvalPending) onOpenArtifact({projectId: link.projectId, artifactId: link.artifactId, expectedVersion: link.expectedVersion}, acceptContext); }}>
             {link.title}
           </button>
         </li>)}
       </ul> : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">真实工件标识缺失或无效，闸门决定已禁用。请重新读取本阶段审核上下文。</ActionStatus>}
       {isDiscovery ? plan?.success && /^[a-f0-9]{64}$/u.test(planHash) ? (
-        <div className="mt-2 max-h-[320px] overflow-auto break-words text-ink text-[length:var(--font-meta-size)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring"
+        <div className="mt-2 max-h-[320px] overflow-auto break-words text-ink-primary text-[length:var(--font-meta-size)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring"
           tabIndex={0} aria-label="待确认检索计划" data-testid="assistant-gate-search-plan">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-            <dt className="text-muted">原始研究指令</dt><dd>{plan.data.researchQuestion}</dd>
-            <dt className="text-muted">计划版本</dt><dd>{plan.data.version}</dd>
-            <dt className="text-muted">建议研究问题</dt><dd>{plan.data.refinedQuestion}</dd>
-            <dt className="text-muted">领域</dt><dd>{plan.data.domain}</dd>
-            <dt className="text-muted">关键词</dt><dd>{plan.data.keywords.join('、')}</dd>
-            <dt className="text-muted">同义词</dt><dd>{plan.data.synonyms.length === 0 ? '无' : plan.data.synonyms.map(entry => `${entry.term}：${entry.alternatives.join('、')}`).join('；')}</dd>
-            <dt className="text-muted">筛选排除项</dt><dd>{plan.data.excludedTerms.length === 0 ? '无' : plan.data.excludedTerms.join('、')}</dd>
+            <dt className="text-ink-muted">原始研究指令</dt><dd>{plan.data.researchQuestion}</dd>
+            <dt className="text-ink-muted">计划版本</dt><dd>{plan.data.version}</dd>
+            <dt className="text-ink-muted">建议研究问题</dt><dd>{plan.data.refinedQuestion}</dd>
+            <dt className="text-ink-muted">领域</dt><dd>{plan.data.domain}</dd>
+            <dt className="text-ink-muted">关键词</dt><dd>{plan.data.keywords.join('、')}</dd>
+            <dt className="text-ink-muted">同义词</dt><dd>{plan.data.synonyms.length === 0 ? '无' : plan.data.synonyms.map(entry => `${entry.term}：${entry.alternatives.join('、')}`).join('；')}</dd>
+            <dt className="text-ink-muted">筛选排除项</dt><dd>{plan.data.excludedTerms.length === 0 ? '无' : plan.data.excludedTerms.join('、')}</dd>
           </dl>
           <ul className="mt-2 flex flex-col gap-2" aria-label="检索视角">
             {plan.data.perspectives.map(view => <li key={view.id}>
               <p className="font-medium">{view.label}</p>
               <p>{view.rationale}</p>
-              <p className="text-muted">预期证据：{view.expectedEvidence}；查询：{view.queryIds.join('、')}</p>
+              <p className="text-ink-muted">预期证据：{view.expectedEvidence}；查询：{view.queryIds.join('、')}</p>
             </li>)}
           </ul>
           <ol className="mt-2 flex flex-col gap-2">
             {plan.data.queries.map((query, index) => (
-              <li key={query.id} className="border-t-[0.5px] border-line pt-2">
+              <li key={query.id} className="border-t-[0.5px] border-line-default pt-2">
                 <p className="font-medium">查询 {index + 1}（{query.id}）：{query.query}</p>
-                <p className="text-muted">{query.sources.join('、')}，年份 {query.yearFrom ?? '不限'} 至 {query.yearTo ?? '不限'}，每来源最多 {query.maxPages} 页，每页 {query.limit} 条，最终最多 {query.limit} 篇</p>
-                <p className="text-muted">日期 {query.dateFrom ?? '不限'} 至 {query.dateTo ?? '不限'}（与年份取交集）；排序：{query.rerank === 'lexical' ? '词项相关性与多样性' : '融合排序'}</p>
-                {query.collections ? <p className="text-muted">官方目录范围：{Object.entries(query.collections).map(([source, scope]) => `${source} / ${scope}`).join('、')}（仅覆盖所选集合）</p> : null}
+                <p className="text-ink-muted">{query.sources.join('、')}，年份 {query.yearFrom ?? '不限'} 至 {query.yearTo ?? '不限'}，每来源最多 {query.maxPages} 页，每页 {query.limit} 条，最终最多 {query.limit} 篇</p>
+                <p className="text-ink-muted">日期 {query.dateFrom ?? '不限'} 至 {query.dateTo ?? '不限'}（与年份取交集）；排序：{query.rerank === 'lexical' ? '词项相关性与多样性' : '融合排序'}</p>
+                {query.collections ? <p className="text-ink-muted">官方目录范围：{Object.entries(query.collections).map(([source, scope]) => `${source} / ${scope}`).join('、')}（仅覆盖所选集合）</p> : null}
               </li>
             ))}
           </ol>
@@ -361,13 +361,13 @@ export function ResearchGateApprovalCard({
           aria-disabled={approvalPending || !gateRequest.success || refreshed.status === 'loading'}
           className={`${approvalButtonClass('neutral')} disabled:cursor-not-allowed disabled:opacity-50`}
           onClick={() => { if (!approvalPending) setRefreshNonce(value => value + 1); }}>重新读取本阶段审核上下文</button>
-        {refreshNonce > 0 && refreshed.status === 'loading' ? <ActionStatus state="pending" className="text-muted">正在读取全部阶段工件…</ActionStatus> : null}
-        {context === null ? null : <span className="text-muted text-[length:var(--font-meta-size)]" data-testid="assistant-gate-reviewed-at">
+        {refreshNonce > 0 && refreshed.status === 'loading' ? <ActionStatus state="pending" className="text-ink-muted">正在读取全部阶段工件…</ActionStatus> : null}
+        {context === null ? null : <span className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="assistant-gate-reviewed-at">
           已重读 {context.artifactLinks.length} 个工件，需重新确认，{context.readAt}
         </span>}
       </div>
       {refreshNonce > 0 && refreshed.error !== null ? <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">{refreshed.error}</ActionStatus> : null}
-      {!gateRequest.success ? <p className="mt-1 text-muted">项目或阶段已变化，请在助手中重新发起确认。</p> : null}
+      {!gateRequest.success ? <p className="mt-1 text-ink-muted">项目或阶段已变化，请在助手中重新发起确认。</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {decisions.includes('approve') ? (
           <button
@@ -439,8 +439,8 @@ export function TaskApprovalCard({
       pending={approvalPending && onApprovalDecision !== undefined}
     >
       <ApprovalImpact args={args ?? {}} />
-      {patch !== null && typeof patch === 'object' && !Array.isArray(patch) ? <div className="mt-2 border-t-[0.5px] border-line pt-2">
-        <p className="text-muted">拟修改内容</p><ApprovalImpact args={patch} />
+      {patch !== null && typeof patch === 'object' && !Array.isArray(patch) ? <div className="mt-2 border-t-[0.5px] border-line-default pt-2">
+        <p className="text-ink-muted">拟修改内容</p><ApprovalImpact args={patch} />
       </div> : null}
       <ApprovalParameters args={args} />
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -466,7 +466,7 @@ export function TaskApprovalCard({
         </button>
       </div>
       {onApprovalDecision === undefined ? (
-        <p role="note" className="mt-2 text-subtle text-[length:var(--font-micro-size)]">当前审批仅供查看。</p>
+        <p role="note" className="mt-2 text-ink-muted text-[length:var(--font-micro-size)]">当前审批仅供查看。</p>
       ) : null}
     </ApprovalShell>
   );

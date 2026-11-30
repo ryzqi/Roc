@@ -54,20 +54,20 @@ export function ArtifactDocumentSource({client, evidence, locator}: {
   const assetKey = JSON.stringify([key, selected.blockId]);
   const comparingAsset = assetSelection === assetKey;
   return <section className="mt-2 flex min-w-0 flex-col gap-2" data-testid="artifact-document-source" aria-label="证据原文固定版本">
-    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-[length:var(--font-meta-size)] text-muted">解析 {locator.parseId}，SHA-256 {locator.parseHash}</p></TechnicalDetails>
+    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-[length:var(--font-meta-size)] text-ink-muted">解析 {locator.parseId}，SHA-256 {locator.parseHash}</p></TechnicalDetails>
     {read.status !== 'loading' ? null : <p role="status">读取证据原文…</p>}
     {read.error === null ? null : <ErrorBar error={{level: 'blocked', message: read.error, retry: read.reload}}/>}
     {loaded === null || block === undefined ? null : <>
-      {block.locations.length <= 1 ? null : <label className="flex items-center gap-1 text-muted">块位置
+      {block.locations.length <= 1 ? null : <label className="flex items-center gap-1 text-ink-muted">块位置
         <ChoiceField aria-label="证据原文位置" value={selected.locationIndex}
-          className="rounded-control border-[0.5px] border-line bg-surface px-1"
+          className="rounded-control border-[0.5px] border-line-default bg-surface-raised px-1"
           onChange={choiceValue => setSelection({key, blockId: selected.blockId, locationIndex: Number(choiceValue)})}>
           {block.locations.map((location,index) => <option key={index} value={index}>第 {location.page} 页，位置 {index + 1}</option>)}
         </ChoiceField>
       </label>}
-      {loaded.document.mediaType !== 'application/pdf' ? <p role="note" className="text-muted">此来源没有 PDF 原文，以下为保存版本的解析块。</p> :
-        <div className="h-[480px] min-h-0 min-w-0 border-[0.5px] border-line">
-          <LazyBoundary fallback={<p role="status" className="p-2 text-muted">加载原文阅读器…</p>}>
+      {loaded.document.mediaType !== 'application/pdf' ? <p role="note" className="text-ink-muted">此来源没有 PDF 原文，以下为保存版本的解析块。</p> :
+        <div className="h-[480px] min-h-0 min-w-0 border-[0.5px] border-line-default">
+          <LazyBoundary fallback={<p role="status" className="p-2 text-ink-muted">加载原文阅读器…</p>}>
             <PaperPdfView client={client} projectId={evidence.projectId} document={loaded.document} parsed={loaded.parsed}
               canAnnotate={false}
               selection={{blockId: selected.blockId, locationIndex: selected.locationIndex}}
@@ -80,17 +80,17 @@ export function ArtifactDocumentSource({client, evidence, locator}: {
         </div>}
       <div ref={blockRef} tabIndex={-1} data-testid="artifact-document-source-block"
         className="min-w-0 focus-visible:outline-2 focus-visible:outline-focus-ring">
-        <p className="break-words text-muted">{block.label}，{block.locator}</p>
+        <p className="break-words text-ink-muted">{block.label}，{block.locator}</p>
         <div className={comparingAsset ? 'grid grid-cols-2 items-start gap-2' : undefined}>
-        {!viewSelected ? null : <p className="whitespace-pre-wrap break-words text-ink">{block.text}</p>}
-        {!viewSelected || !comparingAsset ? null : <LazyBoundary fallback={<p role="status" className="text-muted">加载固定解析图像…</p>}>
+        {!viewSelected ? null : <p className="whitespace-pre-wrap break-words text-ink-primary">{block.text}</p>}
+        {!viewSelected || !comparingAsset ? null : <LazyBoundary fallback={<p role="status" className="text-ink-muted">加载固定解析图像…</p>}>
           <PaperBlockAsset client={client} projectId={evidence.projectId} document={loaded.document} parsed={loaded.parsed} block={block}/>
         </LazyBoundary>}
         </div>
         {block.imageAssetId !== null ?
           <button type="button" aria-expanded={comparingAsset} data-testid="artifact-document-source-asset-toggle"
             onClick={() => setAssetSelection(comparingAsset ? null : assetKey)}
-            className="mt-1 rounded-control px-1 py-0.5 text-[length:var(--font-meta-size)] text-muted hover:bg-[var(--overlay-hover)]">
+            className="mt-1 rounded-control px-1 py-0.5 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)]">
             {comparingAsset ? '收起固定解析图像' : '核对固定解析图像'}
           </button> : null}
       </div>

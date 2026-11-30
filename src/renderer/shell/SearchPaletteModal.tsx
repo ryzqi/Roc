@@ -149,11 +149,11 @@ export function SearchPaletteModal({
       widthClassName="w-[720px]"
       testId="search-palette"
       initialFocusRef={inputRef}
-      footer={<p className="me-auto text-subtle text-[length:var(--font-meta-size)]">↑ ↓ 选择，Enter 打开，Esc 关闭</p>}
+      footer={<p className="me-auto text-ink-muted text-[length:var(--font-meta-size)]">↑ ↓ 选择，Enter 打开，Esc 关闭</p>}
     >
       <div className="search-palette-content flex flex-col gap-3">
-        <div className="flex min-h-[var(--control-height)] items-center gap-2 rounded-control border-[0.5px] border-line bg-surface-strong px-2">
-          <Search size={13} aria-hidden="true" className="shrink-0 text-subtle" />
+        <div className="flex min-h-[var(--control-height)] items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
+          <Search size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
           <input
             ref={inputRef}
             value={query}
@@ -175,7 +175,7 @@ export function SearchPaletteModal({
             aria-activedescendant={activeKey === null ? undefined : `${resultsId}-option-${clampedIndex}`}
             aria-label="搜索"
             data-testid="search-palette-input"
-            className="min-h-6 min-w-0 flex-1 bg-transparent text-ink placeholder:text-subtle"
+            className="min-h-6 min-w-0 flex-1 bg-transparent text-ink-primary placeholder:text-ink-muted"
           />
           {query.length === 0 ? null : (
             <button
@@ -184,7 +184,7 @@ export function SearchPaletteModal({
                 onQueryChange('');
                 inputRef.current?.focus({ preventScroll: true });
               }}
-              className="ui-press min-h-6 shrink-0 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+              className="ui-press min-h-6 shrink-0 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
             >
               清空
             </button>
@@ -203,11 +203,11 @@ export function SearchPaletteModal({
             /* An empty query is not a search that found nothing: rendering the
                groups here would show "没有匹配的文件名" the moment ⌘K opens, which
                reads as "your files are gone" rather than "type something". */
-            <p className="px-1 py-6 text-center text-muted" data-testid="search-palette-idle">
+            <p className="px-1 py-6 text-center text-ink-muted" data-testid="search-palette-idle">
               输入关键词搜索
             </p>
           ) : groups.length === 0 ? (
-            <p className="px-1 py-6 text-center text-muted">暂无可搜索的内容</p>
+            <p className="px-1 py-6 text-center text-ink-muted">暂无可搜索的内容</p>
           ) : (
             groups.map((group) => (
               <section
@@ -224,9 +224,9 @@ export function SearchPaletteModal({
                     该分组不可用{group.unavailableReason === undefined ? '' : `：${group.unavailableReason}`}
                   </p>
                 ) : group.status === 'loading' ? (
-                  <p className="px-1 py-1.5 text-muted text-[length:var(--font-meta-size)]">正在搜索…</p>
+                  <p className="px-1 py-1.5 text-ink-muted text-[length:var(--font-meta-size)]">正在搜索…</p>
                 ) : group.items.length === 0 ? (
-                  <p className="px-1 py-1.5 text-muted text-[length:var(--font-meta-size)]">
+                  <p className="px-1 py-1.5 text-ink-muted text-[length:var(--font-meta-size)]">
                     {group.emptyLabel ?? '没有匹配项'}
                   </p>
                 ) : (
@@ -258,9 +258,9 @@ export function SearchPaletteModal({
                             }
                           >
                             {active ? <SelectionIndicator layoutId={selectionId} testId="search-result-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
-                            <span className="search-palette-result-title text-ink">{item.title}</span>
+                            <span className="search-palette-result-title text-ink-primary">{item.title}</span>
                             {item.subtitle === undefined ? null : (
-                              <span className="w-full truncate text-muted text-[length:var(--font-micro-size)]">
+                              <span className="w-full truncate text-ink-muted text-[length:var(--font-micro-size)]">
                                 {item.subtitle}
                               </span>
                             )}

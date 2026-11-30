@@ -38,26 +38,26 @@ export function ResponseMatrixRow({row, original, snapshot, report, writable, di
   return <fieldset disabled={!writable || disabled} className="flex min-w-0 flex-col gap-3" data-testid="artifact-response-row">
     {undo.notice}
     <legend className="mb-2 break-all font-medium">意见 {row.commentId}</legend>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">审稿人{original ? '（原始记录，只读）' : ''}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">审稿人{original ? '（原始记录，只读）' : ''}
       <input required maxLength={300} aria-label="审稿人" className={input} readOnly={original} value={row.reviewer}
         onChange={event => onChange({...row, reviewer: event.target.value})}/>
     </label>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">原始审稿意见{original ? '（只读）' : ''}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">原始审稿意见{original ? '（只读）' : ''}
       <textarea required maxLength={12000} rows={4} aria-label="原始审稿意见" className={textarea} readOnly={original} value={row.comment}
         onChange={event => onChange({...row, comment: event.target.value})}/>
     </label>
     {finding === undefined ? null : <div className="flex min-w-0 flex-col gap-1" data-testid="artifact-response-linked-finding">
-      <p className="text-muted">{originalReview?.status === 'stale' ? '历史审稿意见' : '独立审稿意见'}</p>
+      <p className="text-ink-muted">{originalReview?.status === 'stale' ? '历史审稿意见' : '独立审稿意见'}</p>
       <p className="break-words">修改建议：{finding.action}</p><p className="break-words">验收条件：{finding.acceptance}</p>
     </div>}
-    <label className="flex min-w-0 flex-col gap-1 text-muted">人工处理状态
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">人工处理状态
       <ChoiceField aria-label="人工处理状态" className={input} value={row.status}
         onChange={choiceValue => onChange({...row, status: choiceValue as Row['status'],
           ...(findingLink === undefined ? {} : {finding: {...findingLink, reverification: choiceValue === 'addressed' ? findingLink.reverification : null}})})}>
         {Object.entries(responseStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </ChoiceField>
     </label>
-    {findingLink === undefined || row.status !== 'addressed' ? null : <label className="flex min-w-0 flex-col gap-1 text-muted">当前稿件核验记录
+    {findingLink === undefined || row.status !== 'addressed' ? null : <label className="flex min-w-0 flex-col gap-1 text-ink-muted">当前稿件核验记录
       <ChoiceField required aria-label="当前稿件核验记录" className={input}
         value={verifiers.some(review => review.artifactId === findingLink.reverification?.artifactId && review.reportHash === findingLink.reverification.reportHash)
           ? findingLink.reverification!.artifactId : ''} onChange={choiceValue => {
@@ -68,7 +68,7 @@ export function ResponseMatrixRow({row, original, snapshot, report, writable, di
         {verifiers.map(review => <option key={review.artifactId} value={review.artifactId}>{review.producer.role} / {review.producer.modelId}</option>)}
       </ChoiceField>
     </label>}
-    <label className="flex min-w-0 flex-col gap-1 text-muted">审稿回复或未采纳理由
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">审稿回复或未采纳理由
       <textarea required={row.status !== 'open'} maxLength={12000} rows={5} aria-label="审稿回复或未采纳理由"
         className={textarea} value={row.response} onChange={event => onChange({...row, response: event.target.value})}/>
     </label>
@@ -81,7 +81,7 @@ export function ResponseMatrixRow({row, original, snapshot, report, writable, di
           locations: row.locations.filter((_, position) => position !== index)}, claimId, start, end}, "已移除修改稿位置")}>移除此位置</button> : null}
       </li>)}
     </ul>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">选择修改稿段落
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">选择修改稿段落
       <ChoiceField aria-label="选择修改稿段落" className={input} value={claimId}
         onChange={choiceValue => {setClaimId(choiceValue); setStart(''); setEnd(''); candidate();}}>
         <option value="">请选择</option>
@@ -90,13 +90,13 @@ export function ResponseMatrixRow({row, original, snapshot, report, writable, di
     </label>
     {claim === undefined ? null : <div className="flex min-w-0 flex-col gap-2">
       <p className="whitespace-pre-wrap break-words" data-testid="artifact-response-current-text">{claim.content}</p>
-      <p className="text-muted">字符位置从 0 开始，结束位置不包含在选区内。</p>
+      <p className="text-ink-muted">字符位置从 0 开始，结束位置不包含在选区内。</p>
       <div className="grid grid-cols-2 gap-2">
-        <label className="flex min-w-0 flex-col gap-1 text-muted">起始字符
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">起始字符
           <input type="number" min={0} max={claim.content.length - 1} step={1} aria-label="起始字符" className={input} value={start}
             onChange={event => {setStart(event.target.value); candidate();}}/>
         </label>
-        <label className="flex min-w-0 flex-col gap-1 text-muted">结束字符
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">结束字符
           <input type="number" min={1} max={claim.content.length} step={1} aria-label="结束字符" className={input} value={end}
             onChange={event => {setEnd(event.target.value); candidate();}}/>
         </label>
@@ -123,9 +123,9 @@ export function ResponseMatrixRow({row, original, snapshot, report, writable, di
     </div>
     {validation === null ? null : <p role="alert" className="text-[var(--st-warn)]">{validation}</p>}
     <h3 className="font-medium">关联证据</h3>
-    {sources.length === 0 ? <p className="text-muted">当前工件没有可选证据。</p> : <div className="flex min-w-0 flex-col gap-2">
+    {sources.length === 0 ? <p className="text-ink-muted">当前工件没有可选证据。</p> : <div className="flex min-w-0 flex-col gap-2">
       {sources.map(source => <div key={source.evidence.id} className="flex min-w-0 flex-col gap-1">
-        <label className="flex min-w-0 items-start gap-2 text-muted">
+        <label className="flex min-w-0 items-start gap-2 text-ink-muted">
           <input type="checkbox" className="mt-1 shrink-0" checked={row.evidenceIds.includes(source.evidence.id)}
             disabled={disabled || (source.referenceStatus !== 'recorded' && !row.evidenceIds.includes(source.evidence.id))} aria-label={`关联证据 ${source.evidence.title}，${source.evidence.locator}`} data-evidence-id={source.evidence.id}
             onChange={event => onChange({...row, evidenceIds: event.target.checked ? [...row.evidenceIds, source.evidence.id] :

@@ -3,7 +3,7 @@ import type {ResearchResponseMatrixReceipt} from '../../shared/schemas/research-
 export const responseStatusLabels = {open: '未处理', addressed: '已处理', declined: '未采纳'};
 export function ResponseMatrixReceipt({receipt}: {receipt: ResearchResponseMatrixReceipt}): React.JSX.Element {
   const {snapshot, snapshotHash} = receipt;
-  return <details className="min-w-0 text-muted" data-testid="artifact-response-receipt">
+  return <details className="min-w-0 text-ink-muted" data-testid="artifact-response-receipt">
     <summary className="cursor-pointer">保存回执，第 {snapshot.version} 版，{snapshot.recordedAt}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       <p className="break-words">{snapshot.actor.id}：{snapshot.request.rationale}</p>

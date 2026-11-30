@@ -10,7 +10,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
 }): React.JSX.Element {
   return <section className="task-center" data-testid={`${testIdPrefix}-task-center`} aria-label="任务总览">
     <header className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-medium text-ink">任务总览</h3>
+      <h3 className="font-medium text-ink-primary">任务总览</h3>
       <ActionButton variant="compact" className="inline-flex items-center gap-1"
         loading={center.loading} loadingLabel="正在刷新任务…"
         data-testid={`${testIdPrefix}-task-center-refresh`} onClick={center.reload}>
@@ -25,7 +25,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
           <ActionStatus state="error" className="text-[var(--st-bad)]">{source.error}</ActionStatus>
           <ActionButton variant="compact" onClick={source.reload}>重试</ActionButton>
         </> : source.status === 'idle' ? <span>绑定工作区后显示</span> : <>
-          {source.status === 'loading' ? <ActionStatus state="pending" className="text-subtle">
+          {source.status === 'loading' ? <ActionStatus state="pending" className="text-ink-muted">
             {source.loaded === 0 ? '正在读取…' : '正在更新…'}
           </ActionStatus> : null}
           {source.status !== 'loading' || source.loaded > 0 ?
@@ -36,11 +36,11 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
     {TASK_CENTER_GROUPS.map(group => {
       const rows = center.rows.filter(row => row.group === group.id);
       return <section key={group.id} className="task-center-group" aria-label={group.label} data-testid={`${testIdPrefix}-task-group-${group.id}`}>
-        <h4 className="flex items-center gap-2 text-ink"><span>{group.label}</span><span className="text-muted tabular-nums">{center.partial ? '已加载 ' : ''}<AnimatedCount value={rows.length}/> 项</span></h4>
+        <h4 className="flex items-center gap-2 text-ink-primary"><span>{group.label}</span><span className="text-ink-muted tabular-nums">{center.partial ? '已加载 ' : ''}<AnimatedCount value={rows.length}/> 项</span></h4>
         {rows.length === 0 ? <p className="task-center-empty">{center.loading ? '正在读取任务…' : center.partial ? '已加载范围内暂无任务' : '暂无任务'}</p> :
           <ul className="task-center-list">{rows.map(row => <li key={row.key}>
             <button type="button" className="task-center-row" data-testid={`${testIdPrefix}-task-open-${row.key}`} disabled={disabled} onClick={() => onOpen(row)}>
-              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink">{row.title}</span><ArrowUpRight size={13} className="shrink-0 text-subtle" aria-hidden="true"/></span>
+              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><ArrowUpRight size={13} className="shrink-0 text-ink-muted" aria-hidden="true"/></span>
               <span className="task-center-row-meta"><span>{TASK_CENTER_SOURCE_LABELS[row.source]}</span><span>{row.status}</span><time dateTime={row.updatedAt} className="tabular-nums">{formatBeijingDateTime(row.updatedAt)}</time></span>
             </button>
           </li>)}</ul>}

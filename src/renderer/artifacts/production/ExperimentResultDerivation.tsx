@@ -46,9 +46,9 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
   const guard = useArtifactEditorGuard();
   const preview = read.status === 'ready' ? read.data : null;
 
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" aria-label="实验写作材料"
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="实验写作材料"
     data-testid="artifact-experiment-derivation">
-    {previous === undefined ? null : <p className="break-all text-muted">对照回执 {previous.resultId}</p>}
+    {previous === undefined ? null : <p className="break-all text-ink-muted">对照回执 {previous.resultId}</p>}
     {snapshot.result.metrics.length < 2 ? null : <details open={metricIds.length === 0 ? true : undefined}>
       <summary className="cursor-pointer">选取指标</summary>
       <fieldset disabled={guard.busy()} className="mt-2 flex flex-col gap-2">
@@ -66,20 +66,20 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
       {chooseManuscript ? '收起稿件选择' : '核对正文与回复'}
     </button>
     {chooseManuscript ? <>
-      <div className="flex min-w-0 flex-col gap-1 text-muted"><span>关联稿件</span>
+      <div className="flex min-w-0 flex-col gap-1 text-ink-muted"><span>关联稿件</span>
         <SelectMenu label="关联稿件" value={artifactId} disabled={guard.busy() || readList.status === 'loading'}
           onChange={value => {setArtifactId(value); setCommentId('');}} className="h-[var(--control-height)] w-full [&>span]:truncate"
           options={[{value: '', label: readList.status === 'loading' ? '正在读取稿件…' : '选择已保存稿件'},
             ...artifacts.map(value => ({value: value.id, label: value.title}))]}/>
       </div>
       {artifact.status === 'loading' || responses.status === 'loading' ? <p role="status"><StatusBadge tone="processing" label="正在读取稿件与意见…"/></p> : null}
-      {comments.length === 0 ? null : <div className="flex min-w-0 flex-col gap-1 text-muted"><span>审稿意见</span>
+      {comments.length === 0 ? null : <div className="flex min-w-0 flex-col gap-1 text-ink-muted"><span>审稿意见</span>
         <SelectMenu label="审稿意见" value={commentId} disabled={guard.busy()} onChange={setCommentId} className="h-[var(--control-height)] w-full [&>span]:truncate"
           options={[{value: '', label: '不生成回复草稿'},
             ...comments.map(row => ({value: row.commentId, label: `${row.reviewer}：${row.comment.slice(0, 100)}`}))]}/>
       </div>}
     </> : null}
-    {metricIds.length === 0 ? <p role="status" className="text-muted">请选择至少一个指标。</p> : null}
+    {metricIds.length === 0 ? <p role="status" className="text-ink-muted">请选择至少一个指标。</p> : null}
     {read.status === 'loading' ? <p role="status"><StatusBadge tone="processing" label="正在核对来源并生成材料…"/></p> : null}
     {[readList.error, artifact.error, responses.error, read.error].filter(error => error !== null).map((error, index) =>
       <p key={index} role="alert" className="break-words text-[var(--st-warn)]">{error}</p>)}
@@ -94,17 +94,17 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
       <div className="flex min-w-0 flex-col gap-2">
         {preview.figures.map(figure => <FigureSource key={figure.sourceHash} client={client} base={base} figure={figure} writable={writable}/>)}
       </div>
-      {preview.manuscript === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+      {preview.manuscript === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
         <h3 className="font-medium">正文修改建议</h3>
-        {preview.manuscript.changes.length === 0 ? <p className="text-muted">{preview.previous === null ?
+        {preview.manuscript.changes.length === 0 ? <p className="text-ink-muted">{preview.previous === null ?
           '从实验比较中指定对照回执，以定位正文中的旧指标。' : '未找到可更新的数值位置。'}</p> :
           <ul className="flex min-w-0 flex-col gap-2">{preview.manuscript.changes.map(change => <li
             key={`${change.binding.claimId}:${change.binding.start}:${change.binding.metricId}`} className="break-words">
             <p className="tabular-nums">{change.before} → {change.after} {change.binding.unit}</p>
-            <p className="break-all text-muted">{surfaceLabels[change.binding.surface]}，主张 {change.binding.claimId}</p>
-            {change.evidenceId === null ? <p className="text-muted">采纳前请捕获新版指标证据。</p> : null}
+            <p className="break-all text-ink-muted">{surfaceLabels[change.binding.surface]}，主张 {change.binding.claimId}</p>
+            {change.evidenceId === null ? <p className="text-ink-muted">采纳前请捕获新版指标证据。</p> : null}
           </li>)}</ul>}
-        {preview.manuscript.issues.map((issue, index) => <p key={index} className="break-words text-muted">
+        {preview.manuscript.issues.map((issue, index) => <p key={index} className="break-words text-ink-muted">
           {issueLabels[issue.reason]}：{issue.metricId}
         </p>)}
         {preview.manuscript.paragraphs.map(paragraph => <details key={paragraph.claimId} className="min-w-0">
@@ -114,9 +114,9 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
         </details>)}
         {preview.manuscript.bibliography === '' ? null : <CopyMaterial label="复制新增 BibTeX" value={preview.manuscript.bibliography}/>}
       </section>}
-      {preview.responseDraft === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+      {preview.responseDraft === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
         <h3 className="font-medium">回复草稿</h3>
-        <blockquote className="whitespace-pre-wrap break-words text-muted">{preview.responseDraft.row.comment}</blockquote>
+        <blockquote className="whitespace-pre-wrap break-words text-ink-muted">{preview.responseDraft.row.comment}</blockquote>
         <p className="whitespace-pre-wrap break-words">{preview.responseDraft.row.response}</p>
         <CopyMaterial label="复制回复" value={preview.responseDraft.row.response}/>
       </section>}
@@ -130,7 +130,7 @@ function FigureSource({client, base, figure, writable}: {client: RocClient; base
   const prepare = useAsyncAction(() => client.api.research.prepareResultFigureSource({...base, metricIds: figure.metricIds,
     sourceHash: figure.sourceHash}), {label: '生成绘图源'});
   const {locked, isLocked} = useArtifactEditorStatus({label: '绘图源', dirty: false, pending: () => busy.current});
-  return <div className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+  return <div className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
     <div className="flex flex-wrap items-center gap-2">
       <span className="min-w-0 break-words">绘图源（{figure.unit}）</span>
       {writable ? <ActionButton variant="compact" disabled={locked || prepare.pending} loading={prepare.pending} loadingLabel="正在生成…"
@@ -142,7 +142,7 @@ function FigureSource({client, base, figure, writable}: {client: RocClient; base
     </div>
     {prepare.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{prepare.error}</p>}
     {path === null ? null : <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <code className="break-all text-muted" data-testid="artifact-experiment-figure-source-path">{path}</code>
+      <code className="break-all text-ink-muted" data-testid="artifact-experiment-figure-source-path">{path}</code>
       <CopyMaterial label="复制路径" value={path}/>
     </div>}
   </div>;

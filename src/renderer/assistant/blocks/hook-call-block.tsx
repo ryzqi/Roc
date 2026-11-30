@@ -74,7 +74,7 @@ export function HookCallBlock({ block, active }: HookCallBlockProps): React.JSX.
         <dl className="flex flex-col gap-0.5">
           {rows.map((row) => (
             <div key={row.label} className="flex gap-2">
-              <dt className="w-[68px] shrink-0 text-subtle text-[length:var(--font-micro-size)]">{row.label}</dt>
+              <dt className="w-[68px] shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">{row.label}</dt>
               <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-[var(--code-text)] text-[length:var(--font-code-size)]">
                 {row.value}
               </dd>

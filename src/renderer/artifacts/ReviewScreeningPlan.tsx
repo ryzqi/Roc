@@ -40,7 +40,7 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
   const editable = writable && corpus.currentProtocol && dedup.currentProtocol && dedup.freezeHash !== null &&
     protocol.isLatest && protocol.version.id === corpus.snapshot.request.versionId;
   const plan = read.status === 'ready' ? read.data : null;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-screening-plan">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-screening-plan">
     <h2 className="font-medium">审核人声明</h2>
     <button type="button" className={`${button} self-start`} disabled={save.pending || titlePending || locked || read.status === 'loading'}
       data-testid="artifact-review-screening-plan-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读审核人声明</button>
@@ -60,7 +60,7 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
       });
     }}>
       <fieldset className="flex flex-col gap-3" disabled={!editable || save.pending || draft.locked}>
-        <p className="text-muted">协议要求标题摘要 {titleReviewers.length} 人、全文 {fullReviewers.length} 人；名单确认后冻结。</p>
+        <p className="text-ink-muted">协议要求标题摘要 {titleReviewers.length} 人、全文 {fullReviewers.length} 人；名单确认后冻结。</p>
         {([
           ['标题摘要', titleReviewers, setTitleReviewers],
           ['全文', fullReviewers, setFullReviewers]
@@ -73,7 +73,7 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
           <h3 className="font-medium">仲裁人</h3>
           <ReviewerFields reviewer={adjudicator} label="仲裁人" onChange={next => {setAdjudicator(next); save.reset();}} />
         </section>
-        <label className="flex flex-col gap-1 text-muted">审核人声明说明
+        <label className="flex flex-col gap-1 text-ink-muted">审核人声明说明
           <textarea required aria-label="审核人声明说明" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); save.reset();}} />
         </label>
@@ -91,17 +91,17 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {plan === null ? null : <section className="flex flex-col gap-2" data-testid="artifact-review-screening-plan-frozen">
       <h3 className="font-medium">审核人名单已冻结</h3>
-      <p className="text-muted">{plan.currentProtocol ? '当前协议' : '历史协议'}</p>
+      <p className="text-ink-muted">{plan.currentProtocol ? '当前协议' : '历史协议'}</p>
       {([
         ['标题摘要', plan.snapshot.request.titleAbstractReviewers],
         ['全文', plan.snapshot.request.fullTextReviewers],
         ['仲裁', [plan.snapshot.request.adjudicator]]
       ] as const).map(([phase, reviewers]) => <section key={phase}>
         <h4 className="font-medium">{phase}</h4>
-        <ul>{reviewers.map(reviewer => <li key={reviewer.id} className="break-words">{reviewer.name} <span className="text-muted">{reviewer.id}</span></li>)}</ul>
+        <ul>{reviewers.map(reviewer => <li key={reviewer.id} className="break-words">{reviewer.name} <span className="text-ink-muted">{reviewer.id}</span></li>)}</ul>
       </section>)}
       <p className="break-words">{plan.snapshot.request.reviewNote}</p>
-      <p className="text-muted">声明时间 {plan.snapshot.recordedAt}</p>
+      <p className="text-ink-muted">声明时间 {plan.snapshot.recordedAt}</p>
       <TechnicalDetails label="来源校验信息" testId="artifact-review-screening-plan-details-toggle">
         <p className="break-all">声明来源标识 {plan.snapshot.actor.id}</p>
       </TechnicalDetails>
@@ -117,11 +117,11 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
 
 function ReviewerFields({label, reviewer, onChange}: {label: string; reviewer: Reviewer; onChange: (reviewer: Reviewer) => void}): React.JSX.Element {
   return <div className="grid grid-cols-2 gap-2">
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}标识
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}标识
       <input required aria-label={`${label}标识`} maxLength={300} className={input} value={reviewer.id}
         onChange={event => onChange({...reviewer, id: event.target.value})} />
     </label>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}姓名
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}姓名
       <input required aria-label={`${label}姓名`} maxLength={300} className={input} value={reviewer.name}
         onChange={event => onChange({...reviewer, name: event.target.value})} />
     </label>

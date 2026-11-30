@@ -21,7 +21,7 @@ export function TaskDiagnosticsExportButton({client, projectId, taskId}: {
           .finally(() => {inFlight.current = false;});
       }}>{action.pending ? '导出中…' : '导出离线诊断'}</button>
     {action.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{action.error}</p>}
-    {receipt === null ? null : <div className="grid gap-1 text-subtle" role="status">
+    {receipt === null ? null : <div className="grid gap-1 text-ink-muted" role="status">
       <p>诊断已保存到本机 / {receipt.size} B</p>
       <p className="break-all select-text font-mono">{receipt.path}</p>
       <p className="break-all select-text font-mono">SHA256 {receipt.sha256}</p>

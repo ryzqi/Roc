@@ -37,7 +37,7 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
     requestId.current = crypto.randomUUID(); setDirty(true); onDirty(true); setValidation([]); save.reset();
   };
   const locked = dirty || save.pending;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2"
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2"
     aria-label="人工引用直接性审核" data-testid="artifact-citation-review-editor">
     <h3 className="font-medium">人工引用直接性审核</h3>
     <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
@@ -47,10 +47,10 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
       onPick={proposal => {if (proposal.kind !== 'citation_review') return;
         setDirectness(proposal.payload.directness); setRationale(proposal.payload.rationale); change();}}/>
     <p className="whitespace-pre-wrap break-words">{paragraph.claim.content}</p>
-    <p className="whitespace-pre-wrap break-words text-muted">来源原文：{source.source.evidence.excerpt}</p>
+    <p className="whitespace-pre-wrap break-words text-ink-muted">来源原文：{source.source.evidence.excerpt}</p>
     <TechnicalDetails label="来源校验信息"><p className="break-all">证据 {evidenceId}</p></TechnicalDetails>
-    {citation.directnessReview === null ? <p className="text-muted">尚无保存的直接性审核。</p> : <>
-      <p className={citation.directnessReview.current ? 'text-muted' : 'text-[var(--st-warn)]'}>
+    {citation.directnessReview === null ? <p className="text-ink-muted">尚无保存的直接性审核。</p> : <>
+      <p className={citation.directnessReview.current ? 'text-ink-muted' : 'text-[var(--st-warn)]'}>
         {citation.directnessReview.current ? '当前主张与来源版本的人工判断' : '保存判断已过期，请核对当前主张与来源。'}
       </p>
       <CitationReviewReceipt receipt={citation.directnessReview.receipt}/>
@@ -74,14 +74,14 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
       });
     }}>
       <fieldset disabled={!writable || save.pending} className="flex min-w-0 flex-col gap-3">
-        <label className="flex min-w-0 flex-col gap-1 text-muted">引用直接性
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">引用直接性
           <ChoiceField required aria-label="引用直接性" className={`${formInputClass} border-[0.5px]`} value={directness}
             onChange={choiceValue => {setDirectness(choiceValue as typeof directness); change();}}>
             <option value="">请选择人工判断</option>
             {Object.entries(directnessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </ChoiceField>
         </label>
-        <label className="flex min-w-0 flex-col gap-1 text-muted">审核理由
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">审核理由
           <textarea required maxLength={12000} aria-label="引用直接性审核理由" rows={4}
             className={`${formInputClass} resize-y border-[0.5px]`} value={rationale}
             onChange={event => {setRationale(event.target.value); change();}}/>
@@ -106,7 +106,7 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
     {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status !== 'ready' || history.data === null || offset === null ? null : <section className="flex min-w-0 flex-col gap-3"
       data-testid="artifact-citation-review-history">
-      <p className="text-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
+      <p className="text-ink-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
       {history.data.items.map(receipt => <CitationReviewReceipt key={receipt.snapshot.id} receipt={receipt}/>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={locked || offset === 0}

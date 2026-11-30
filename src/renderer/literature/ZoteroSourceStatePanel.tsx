@@ -34,7 +34,7 @@ export function ZoteroSourceStatePanel({client, projectId, collectionKey, origin
     } finally {pending.current = false;}
   }
 
-  return <section className="mt-2 flex flex-col gap-2 text-muted" aria-label="当前来源状态" data-testid="literature-zotero-source-state">
+  return <section className="mt-2 flex flex-col gap-2 text-ink-muted" aria-label="当前来源状态" data-testid="literature-zotero-source-state">
     <div className="flex flex-wrap items-center gap-2">
       <span>当前来源状态</span>
       <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`} disabled={observe.pending || stored.status === 'loading'}
@@ -45,7 +45,7 @@ export function ZoteroSourceStatePanel({client, projectId, collectionKey, origin
     {stored.status === 'loading' && state === null ? <p role="status">正在读取已保存的观察…</p> : null}
     {stored.status === 'ready' && state === null ? <p>尚无来源状态观察。</p> : null}
     {state === null ? null : <div className="flex flex-col gap-1" role="status" data-testid="literature-zotero-source-observation">
-      <p className="flex flex-wrap gap-x-3 gap-y-1 text-ink"><span>{availability[state.remote.status]}</span>
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-ink-primary"><span>{availability[state.remote.status]}</span>
         <span>{membership[state.membership]}</span><span>{versions[state.versionState]}</span></p>
       <p>检查时间 <time dateTime={state.remote.checkedAt}>{state.remote.checkedAt}</time></p>
       {state.remote.status === 'not_found' ? <p>本次未找到来源，不能据此确认永久删除。</p> : null}
@@ -63,7 +63,7 @@ export function ZoteroSourceStatePanel({client, projectId, collectionKey, origin
 
 export function ZoteroOriginalSource({client, projectId, collectionKey, original, attachments}: Omit<Props, 'original'> & {original: Original | null; attachments: ZoteroAttachmentJobs}): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  return <details className="mt-2 text-muted" data-testid="literature-zotero-previous-source"
+  return <details className="mt-2 text-ink-muted" data-testid="literature-zotero-previous-source"
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer">已收录的原始来源</summary>
     {original === null ? <p>当前范围没有已收录的原始来源。</p> : <>

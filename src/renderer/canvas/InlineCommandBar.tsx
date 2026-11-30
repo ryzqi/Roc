@@ -164,17 +164,17 @@ export function InlineCommandBar({
           </div>
           <div className="mt-1 grid min-w-0 gap-2 text-[length:var(--font-meta-size)]">
             <div className="min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-base p-2" dir="ltr">
-              <span className="text-muted">原文</span>
+              <span className="text-ink-muted">原文</span>
               <div className="max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono" data-testid="inline-command-original">{selection.selectionText}</div>
             </div>
             <label className="grid min-w-0 gap-1">
-              <span className="text-muted">替换为</span>
+              <span className="text-ink-muted">替换为</span>
               <textarea value={replacement} onChange={event => setReplacement(event.target.value)} rows={3}
                 className="min-h-16 min-w-0 resize-y rounded-control border-[0.5px] border-line-default bg-surface-base p-2 font-mono leading-6 text-ink-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
                 data-testid="inline-command-replacement-input" />
             </label>
             <div className="min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-base p-2" dir="ltr">
-              <span className="text-muted">预览</span>
+              <span className="text-ink-muted">预览</span>
               <div className="max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono text-[var(--st-good)]" data-testid="inline-command-replacement">{replacement}</div>
             </div>
           </div>

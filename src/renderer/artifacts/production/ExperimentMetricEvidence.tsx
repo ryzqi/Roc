@@ -27,7 +27,7 @@ export function ExperimentMetricEvidence({client,receipt,writable}:{
     void save.run(metricId).then(result=>{busy.current=false;if(mounted.current&&result.ok)setEvidence(result.data);});
   }}>
     <fieldset disabled={!writable||save.pending||status.locked} className="flex min-w-0 flex-col gap-2">
-      <label className="flex flex-col gap-1 text-muted">证据指标
+      <label className="flex flex-col gap-1 text-ink-muted">证据指标
         <ChoiceField aria-label="证据指标" className={`${formInputClass} border-[0.5px]`} value={metricId}
           onChange={choiceValue =>{if(busy.current||status.isLocked())return;setMetricId(choiceValue);setEvidence(null);save.reset();}}>
           <option value="">选择固定回执中的指标</option>
@@ -40,7 +40,7 @@ export function ExperimentMetricEvidence({client,receipt,writable}:{
     {save.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
     {evidence===null?null:<div data-testid="artifact-experiment-metric-evidence-saved" className="flex min-w-0 flex-col gap-1">
       <p role="status">指标证据已保存。</p>
-      <p className="break-all text-muted">{evidence.locator}</p>
+      <p className="break-all text-ink-muted">{evidence.locator}</p>
       <TechnicalDetails label="来源校验信息"><p className="break-all">证据 {evidence.id}</p>
         <p className="break-all font-mono">来源版本 {evidence.sourceVersion}</p>
       </TechnicalDetails>
