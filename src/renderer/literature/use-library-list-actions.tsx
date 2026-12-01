@@ -180,6 +180,6 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
       }).finally(() => {if (ingestionBusy.current === scope) ingestionBusy.current = null;});
     },
   };
-  return {canAsk, canRemove, copy, copyReceipt, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu,
+  return {canAsk, canRemove, copy, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu,
     currentDelete, setDeleteTarget, deletion, confirmDelete, deleteNotice, currentIngestion, dropActive, dropHandlers, openMenu};
 }

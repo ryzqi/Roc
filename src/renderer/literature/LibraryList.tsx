@@ -1,4 +1,3 @@
-import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useMemo, useRef} from 'react';
 import {AnimatePresence} from 'motion/react';
 import {AlertCircle, BookOpen, FilePlus2, Loader2, X} from 'lucide-react';
@@ -61,7 +60,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     ? literature.documents.filter(document => document.libraryItemId === literature.selectedId) : undefined,
   [literature.documents, literature.documentsStatus, literature.selectedId]);
 
-  const {canAsk, canRemove, copy, copyReceipt, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu,
+  const {canAsk, canRemove, copy, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu,
     currentDelete, setDeleteTarget, deletion, confirmDelete, deleteNotice, currentIngestion, dropActive, dropHandlers, openMenu} =
     useLibraryListActions({literature, scope, isCurrent, onReadItem, items, removal, closeFilters: setFiltersOpen});
   const navigation = useLibraryKeyboardNav({literature, scope, focusKey, items, entryType, sort, statusGroup, removal, mountedRef});
