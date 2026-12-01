@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import { extname, join } from 'node:path';
 import {decodeRasterDocument, imagePng, type Raster} from './research-raster';
+import {rasterDecodeBudget} from './research-raster-budget';
 import { parseDocument } from 'htmlparser2';
 import {attachPaperTables, paddleTableCaptureDigest} from './pdf-table-extractor';
 import {paperTableVersion} from '../../../shared/schemas/research-paper-table';
@@ -163,6 +164,7 @@ async function parsePdf(
   return await withResearchPdf(bytes, async (pdf) => {
     const pages = parsePageRange(options.pageRange, pdf.numPages);
     const nativeBudget = createPdfNativeBudget();
+    const accountPixels = rasterDecodeBudget();
     if (pages.length > MAX_SELECTED_PAGES) researchJobError('research_parse_page_limit');
     let service: StructureRuntime | null = null;
     const pageBlocks: ParseBlock[] = [];
@@ -213,6 +215,7 @@ async function parsePdf(
               includeRgbaImage: !nativeTextOnly,
               text: nativeText,
               onStage: input.onStage,
+              accountPixels,
               signal
             });
           const rendered = input.trace ? await input.trace.run('pdf_page_render', render,

@@ -14,6 +14,25 @@ Main 只读取最终内容及坐标，不接收原始页面识别证据。临时
 
 `buildPaperIR` 与 repository 仍执行严格的科学关系、schema 和事务验证。其同步对象处理、哈希、序列化与 SQLite 工作仍是后续需要测量的 Main 瓶颈；本次没有把全部发布过程变成短事务。
 
+## 文件权限与解码预算
+
+`parse_document`、`inspect_document_metadata`、`prepare_ovis_source`、`finish_ovis_source`、`render_pdf` 的文档输入读取权限收敛到当前源文件；`collect_document_publication` 只读取 parser 输出证据。另按阶段授予安装代码、运行时依赖、模型、捕获工件或推理输出的读取权限，以及本任务目录的写入权限。真实 Toolchain + Seatbelt 探针验证六类操作均不能读取同目录其他文档或写入源文件；正常 PDF 预览、元数据、Ovis capture/finish 与大结果发布仍通过。compact 模型租约也会在无法证明进程退出时保留，避免仍存活的进程失去模型文件。
+
+PNG/JPEG/WebP/BMP 在调用 native `loadImage` 前检查格式、声明尺寸和元数据预算，解码后核对实际尺寸。TIFF 在导入 UTIF 前检查 IFD 链、偏移、标签数量、样本位深、条带/瓦片布局和解码工作量；Deflate 额外执行一次限制输出长度的预解压，PackBits/Thunder 先计数压缩输入与输出，不分配像素。嵌入 JPEG 也校验尺寸与条带/瓦片声明一致。
+
+| 预算 | 上限与作用范围 |
+| --- | --- |
+| 单页像素 | 25,000,000；PDF 在创建 canvas 前计入 |
+| 文档累计栅格像素 | 1,000,000,000；PDF 只计实际渲染页，原生文本页不消耗；TIFF 检查完整源的声明总量，即使只选部分页 |
+| 解码次数 / 解析选页数 | 每文档最多 500；TIFF 默认全选超额会在模型校验和创建会话前拒绝 |
+| TIFF 目录 / 标签 | 最多 10,000 页、每 IFD 4,096 项、总标签值 1,000,000、元数据嵌套深度 4；拒绝环 |
+| 图像源 / 元数据 | 源最多 512 MiB、元数据最多 16 MiB；PNG 压缩元数据计入展开大小；PNG/JPEG/WebP 最多 16,384 chunks/segments |
+| TIFF 解码缓冲预算 | 每页/瓦片工作缓冲最多 256 MiB，全源累计声明解码量最多 4,000,000,000 bytes；不代表进程峰值 RSS |
+
+**兼容性收紧：** APNG、动画 WebP、BigTIFF、TIFF SubIFD/vendor/RAW 递归元数据和不支持的编码变体会显式失败。TIFF compression 3/4/5（CCITT G3/G4/LZW）在 UTIF 前拒绝：最小复现分别暴露了未受声明尺寸约束的运行长度扩张或不终止循环。保留受检查的未压缩、JPEG、Deflate、PackBits 和 Thunder 路径；合法像素回归覆盖这些编码，不承诺所有历史 TIFF 变体。超额或不支持均返回错误，不截断内容。
+
+这些检查约束输入和已知分配路径，进程监督仍覆盖剩余 decoder 内部行为。CPU、RSS 和磁盘仍是采样监控阈值：此次真实子进程组回归中，CPU 阈值 150 ms 时采样到 160 ms；RSS 阈值 8 MiB 时观察到 70,008,832 bytes（约 66.8 MiB）；单文件阈值 16 KiB 的探针写到 131,072 bytes 后被终止。确认进程组退出，但这些数字是该次探针观测值，不能当作最坏情况或硬上限。
+
 ## 原生文本工作预算
 
 行 bbox 增量维护，行文本末尾一次拼接，区域分配使用原地追加；保留区域归属顺序、跨行 caption 判断与最终内容。剩余成对比较和字符串比较有显式工作预算，PDF.js 文本以可取消的 stream 分批消费。
@@ -40,13 +59,17 @@ Apple M1 Pro / 32 GiB，Electron 45.3.4 内嵌 Node 24.22.3。400 页合成原�
 
 命令工作目录：仓库根 `/Users/Apple_501/Desktop/Roc/Roc`。各组有重叠，不累计为独立测试总数。
 
-发布服务迁移和生命周期回归 85/85；补齐字段与章节图后，传输、lifecycle、科学发布联合回归 25/25；真实进程集成 7/7。最新构建包含类型检查、skills 检查与 renderer chunks 检查，均通过。
+发布服务迁移和生命周期回归 85/85；补齐字段与章节图后，传输、lifecycle、科学发布联合回归 25/25。最终权限与解码部分：栅格/延迟加载/Ovis/架构回归 54/54，PDF 生命周期/模型租约/资源回归 25/25，真实进程集成 9/9，原生资源监督回归 24/24。最新构建包含类型检查、skills 检查与 renderer chunks 检查，路径检查也通过。
 
 ```sh
 node --test --test-concurrency=1 tests/unit/literature-document-pipeline.test.mjs tests/unit/research-document-auto-import.test.mjs tests/unit/research-document-import-batch.test.mjs tests/unit/research-document-process-lifecycle.test.mjs tests/unit/research-document-status.test.mjs tests/unit/research-grobid-publication.test.mjs tests/unit/research-ovis-downstream.test.mjs tests/unit/research-paper-semantics-publication.test.mjs tests/unit/research-pdf-table-publication.test.mjs tests/unit/research-processing-trace.test.mjs tests/unit/research-scientific-library-publication.test.mjs tests/unit/research-document-publication-worker.test.mjs
 node --test --test-concurrency=1 tests/unit/research-document-publication-worker.test.mjs tests/unit/research-document-process-lifecycle.test.mjs tests/unit/research-pdf-table-publication.test.mjs tests/unit/research-paper-semantics-publication.test.mjs tests/unit/research-ovis-downstream.test.mjs tests/unit/research-pdf-equation-publication.test.mjs tests/unit/research-pdf-visual-publication.test.mjs
+node --test --test-concurrency=1 tests/unit/research-raster-guards.test.mjs tests/unit/research-parser-lazy-load.test.mjs tests/unit/research-ovis-image-artifact.test.mjs tests/unit/research-ovis-source-stages.test.mjs tests/unit/architecture-repair-corpus.test.mjs
+node --test --test-concurrency=1 tests/unit/research-pdf-raster-lifetime.test.mjs tests/unit/research-worker-contract.test.mjs tests/unit/research-parser-lazy-load.test.mjs tests/unit/research-process-resources.test.mjs
+node --test tests/integration/research-process-resources.test.mjs
 pnpm build
-node --test --test-concurrency=1 tests/integration/research-document-publication.test.mjs tests/integration/research-document-metadata-worker.test.mjs tests/integration/research-ovis-stages.test.mjs
+node --test --test-concurrency=1 tests/integration/research-document-sandbox.test.mjs tests/integration/research-document-publication.test.mjs tests/integration/research-document-metadata-worker.test.mjs tests/integration/research-ovis-stages.test.mjs
+pnpm verify:paths
 git diff --check
 ```
 

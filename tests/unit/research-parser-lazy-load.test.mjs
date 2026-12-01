@@ -171,6 +171,31 @@ test('TIFF support loads on demand and decodes pixels from a Buffer slice', asyn
   assert.deepEqual(f.state.events, ['utif:load']);
 });
 
+test('TIFF page selection is bounded before any OCR model validation or session loading', async t => {
+  const f = await fixture(t, {forbidOrt: true});
+  // The existing page-range contract applies to TIFF as well as PDF. Empty input selects all.
+  // UTIF's test encoder has a fixed 20 KB buffer; construct a complete larger IFD chain.
+  const pageCount = 501, ifdBytes = 2 + 9 * 12 + 4, pixelsAt = 8 + pageCount * ifdBytes;
+  const source = Buffer.alloc(pixelsAt + 1);
+  source.write('II'); source.writeUInt16LE(42, 2); source.writeUInt32LE(8, 4); source[pixelsAt] = 42;
+  const tags = [[256, 4, 1], [257, 4, 1], [258, 3, 8], [259, 3, 1], [262, 3, 1],
+    [273, 4, pixelsAt], [277, 3, 1], [278, 4, 1], [279, 4, 1]];
+  for (let page = 0; page < pageCount; page++) {
+    const at = 8 + page * ifdBytes; source.writeUInt16LE(tags.length, at);
+    tags.forEach(([tag, type, value], index) => {
+      const entry = at + 2 + index * 12;
+      source.writeUInt16LE(tag, entry); source.writeUInt16LE(type, entry + 2); source.writeUInt32LE(1, entry + 4);
+      if (type === 3) source.writeUInt16LE(value, entry + 8); else source.writeUInt32LE(value, entry + 8);
+    });
+    source.writeUInt32LE(page + 1 < pageCount ? at + ifdBytes : 0, at + ifdBytes - 4);
+  }
+  await assert.rejects(f.parse('many-pages.tif', source, {options: {tier: 'compact', device: 'cpu', pageRange: ''}}),
+    /research_parse_page_limit/);
+  assert.ok(!f.state.events.some(event => /^(?:ort:|paddle:|model-)/u.test(event)));
+  assert.deepEqual(f.state.images, []);
+  await assert.rejects(access(join(f.projectRoot, 'parsed-1')), {code: 'ENOENT'});
+});
+
 test('a damaged final OCR model fails validation without loading ONNX', async t => {
   const f = await fixture(t, {forbidOrt: true});
   const damaged = Buffer.from(modelBuffers.get('table'));

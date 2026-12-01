@@ -13,6 +13,7 @@ import { researchFigureRenderJobResultSchema, researchFigureRenderJobSchema, typ
 import { assertResearchDescendant, createResearchDirectory, readResearchFile, researchContentHash, researchPath, researchRelativePath } from './research-files';
 import { lockedToolVersions, toolVersionsMatch } from './toolchain-versions';
 import { runResearchProcess, ResearchProcessError, type ResearchProcessResult } from './process-runner';
+import {hasUnprovenResearchProcessExit} from './process-exit-state';
 import type {ResearchModelFiles, ResearchModelsStatus} from './model-store';
 import {ResearchProductionModels, type OvisProductionConfig} from './production-models';
 import {selectedPageNumbers} from './parse-page-range';
@@ -155,14 +156,18 @@ export class ResearchToolchain {
       });
     }
     const models = isHtml ? null : await this.models.tryRequireCompact();
+    let retainModels = false;
     try {
       return await this.job(input, {
         operation: 'parse_document', options: {...input.options, tier: 'compact'}, expectedSourceHash: input.expectedSourceHash,
         ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {}),
         modelFiles: models?.files ?? null, modelManifest: models?.manifest ?? ''
       }, documentResultReceiptSchema);
+    } catch (error) {
+      retainModels = hasUnprovenResearchProcessExit(error);
+      throw error;
     } finally {
-      if (models !== null) this.models.releaseCompact();
+      if (models !== null && !retainModels) this.models.releaseCompact();
     }
   }
 
@@ -390,6 +395,12 @@ export class ResearchToolchain {
       packageScope = dirname(packageScope);
     }
     if (!existsSync(join(packageScope, 'package.json'))) throw new ResearchProcessError('research_worker_package_scope_missing');
+    // Document operations need one frozen source; publication needs only parser evidence.
+    // Figure and other project utilities keep their separately validated project inputs.
+    const sourceOnly = ['parse_document', 'inspect_document_metadata', 'prepare_ovis_source',
+      'finish_ovis_source', 'render_pdf'].includes(String(operation.operation));
+    const inputReadPaths = operation.operation === 'collect_document_publication' ? []
+      : [sourceOnly ? input.sourcePath : input.projectRoot];
     const readablePaths = [
       dirname(packagedCli),
       join(packageScope, 'package.json'),
@@ -397,8 +408,7 @@ export class ResearchToolchain {
       join(packageScope, 'node_modules'),
       process.execPath,
       join(dirname(process.execPath), '..'),
-      // The figure wire uses a relative source path; projectRoot already grants its frozen files.
-      ...(operation.operation === 'collect_document_publication' ? [] : [input.projectRoot]),
+      ...inputReadPaths,
       ...modelPaths, ...stageReadPaths
     ];
     const parseOptions = operation.operation === 'parse_document' && operation.options !== null && typeof operation.options === 'object'

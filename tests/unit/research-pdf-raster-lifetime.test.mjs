@@ -10,6 +10,8 @@ import {createPerformancePdf} from '../../scripts/lib/research-pdf-performance-f
 const {withResearchPdf, renderResearchPdfPage} = await importTypeScriptModule(
   'src/main/plugins/research/pdf-render.ts', {platform: 'node',
     external: ['@napi-rs/canvas', 'pdfjs-dist/legacy/build/pdf.mjs'], tempDir: '.runtime/test-bundles'});
+const {rasterDecodeBudget} = await importTypeScriptModule(
+  'src/main/plugins/research/research-raster-budget.ts', {platform: 'node', tempDir: '.runtime/test-bundles'});
 
 async function fixture(operation) {
   const root = await mkdtemp(join(tmpdir(), 'roc-raster-lifetime-'));
@@ -81,6 +83,20 @@ test('pre-aborted rendering never starts a native canvas or leaves a page artifa
   await fixture(async ({root, page, pdf, canvas}) => {
     await assert.rejects(renderResearchPdfPage(page, 1, pdf.numPages, root, 1.5, false, undefined,
       {signal: AbortSignal.abort(), text: ''}), {name: 'AbortError'});
+    assert.equal(canvas(), undefined);
+    assert.deepEqual(await readdir(root), []);
+  });
+});
+
+test('exhausted document pixel budget rejects the next real PDF page before rendering or writing', async () => {
+  await fixture(async ({root, page, pdf, canvas}) => {
+    const budget = rasterDecodeBudget();
+    for (let index = 0; index < 40; index++) budget({width: 5000, height: 5000});
+    let attempted;
+    await assert.rejects(renderResearchPdfPage(page, 1, pdf.numPages, root, 1.5, false, undefined,
+      {text: '', accountPixels: size => {attempted = size; budget(size);}}),
+    error => error.code === 'research_image_pixel_budget');
+    assert.deepEqual(attempted, {width: 918, height: 1188});
     assert.equal(canvas(), undefined);
     assert.deepEqual(await readdir(root), []);
   });

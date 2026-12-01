@@ -1,32 +1,37 @@
 import {createCanvas, loadImage} from '@napi-rs/canvas';
 import {researchJobError} from './research-job';
+import {inspectRasterHeader, inspectTiffHeaders} from './research-raster-headers';
+import {assertRasterSize, rasterDecodeBudget, type RasterDimensions} from './research-raster-budget';
 
-const MAX_PAGE_PIXELS = 25_000_000;
 export type Raster = {width: number; height: number; data: Uint8Array};
 
-type RasterDocument = { pageCount: number; page(pageNumber: number): Promise<Raster> };
+type RasterDocument = {pageCount: number; dimensions: readonly RasterDimensions[]; page(pageNumber: number): Promise<Raster>};
 
 export async function decodeRasterDocument(source: Buffer, extension: string): Promise<RasterDocument> {
   extension = extension.toLowerCase();
+  const accountDecode = rasterDecodeBudget();
   if (extension === '.tif' || extension === '.tiff') {
+    const dimensions = inspectTiffHeaders(source);
     const {default: UTIF} = await import('utif');
     const buffer = toArrayBuffer(source);
     const pages = UTIF.decode(buffer);
-    if (pages.length === 0) researchJobError('research_image_decode_failed');
-    const dimensions = pages.map((directory) => {
+    if (pages.length !== dimensions.length) researchJobError('research_image_decode_failed');
+    pages.forEach((directory, index) => {
       const widthTag = directory.t256;
       const heightTag = directory.t257;
       const width = Array.isArray(widthTag) && typeof widthTag[0] === 'number' ? widthTag[0] : undefined;
       const height = Array.isArray(heightTag) && typeof heightTag[0] === 'number' ? heightTag[0] : undefined;
       assertRasterSize(width, height);
-      return { width, height };
+      if (width !== dimensions[index].width || height !== dimensions[index].height) researchJobError('research_image_decode_failed');
     });
     return {
       pageCount: pages.length,
+      dimensions,
       page: async (pageNumber) => {
         const directory = pages[pageNumber - 1];
         const expectedDimensions = dimensions[pageNumber - 1];
         if (directory === undefined || expectedDimensions === undefined) researchJobError('research_image_page_invalid');
+        accountDecode(expectedDimensions);
         try {
           UTIF.decodeImage(buffer, directory);
           const width = directory.width;
@@ -44,23 +49,22 @@ export async function decodeRasterDocument(source: Buffer, extension: string): P
       }
     };
   }
-  const image = await loadImage(source);
-  assertRasterSize(image.width, image.height);
-  const canvas = createCanvas(image.width, image.height);
-  try {
-    const context = canvas.getContext('2d');
-    context.drawImage(image, 0, 0, image.width, image.height);
-    const imageData = context.getImageData(0, 0, image.width, image.height).data;
-    const raster = { width: image.width, height: image.height,
-      data: new Uint8Array(imageData.buffer, imageData.byteOffset, imageData.byteLength) };
-    return {
-      pageCount: 1,
-      page: async (pageNumber) => {
-        if (pageNumber !== 1) researchJobError('research_image_page_invalid');
-        return raster;
-      }
-    };
-  } finally {canvas.width = 0; canvas.height = 0;}
+  const expected = inspectRasterHeader(source, extension);
+  return {pageCount: 1, dimensions: [expected], page: async pageNumber => {
+    if (pageNumber !== 1) researchJobError('research_image_page_invalid');
+    accountDecode(expected);
+    const image = await loadImage(source);
+    assertRasterSize(image.width, image.height);
+    if (image.width !== expected.width || image.height !== expected.height) researchJobError('research_image_decode_failed');
+    const canvas = createCanvas(image.width, image.height);
+    try {
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, image.width, image.height);
+      const imageData = context.getImageData(0, 0, image.width, image.height).data;
+      return {width: image.width, height: image.height,
+        data: new Uint8Array(imageData.buffer, imageData.byteOffset, imageData.byteLength)};
+    } finally {canvas.width = 0; canvas.height = 0;}
+  }};
 }
 
 export async function imagePng(image: Raster): Promise<Buffer> {
@@ -94,13 +98,6 @@ export async function imagePng(image: Raster): Promise<Buffer> {
   } finally {
     canvas.width = 0;
     canvas.height = 0;
-  }
-}
-
-function assertRasterSize(width: number | undefined, height: number | undefined): void {
-  if (width === undefined || height === undefined || !Number.isInteger(width) || !Number.isInteger(height)
-    || width < 1 || height < 1 || width * height > MAX_PAGE_PIXELS) {
-    researchJobError('research_image_too_large');
   }
 }
 

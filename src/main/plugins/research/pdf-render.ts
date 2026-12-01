@@ -106,6 +106,8 @@ export type ResearchPdfPageRenderOptions = {
   text?: string;
   onStage?: ResearchPdfStageObserver;
   signal?: AbortSignal;
+  /** Document-wide decoded-pixel budget, charged before native canvas allocation. */
+  accountPixels?: (size: {width: number; height: number}) => void;
 };
 
 export function measureResearchPdfPage(options: ResearchPdfPageLayoutOptions): ResearchPdfPageLayout {
@@ -190,6 +192,7 @@ export async function renderResearchPdfPage(
   const text = options.text ?? await extractResearchPdfPageText(page, pageNumber, options.onStage, options.signal);
   options.signal?.throwIfAborted();
   const { viewport, width, height, coordinateFrame } = boundedPageViewport(page, pageNumber, scale, clampToPixelLimit);
+  options.accountPixels?.({width, height});
   const canvas = createCanvas(width, height);
   try {
     let startedAt = performance.now();
