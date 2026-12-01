@@ -574,12 +574,15 @@ test('Zotero import keyboard path reviews paginated groups collections and sourc
   assert.equal(await row('ITEM0003').locator('input').isDisabled(),true);
   assert.equal(await row('ITEM0004').locator('input').isDisabled(),true);
   await inspect('default');
-  await row('ITEM0000').locator('summary').focus();
+  const rawObject = row('ITEM0000').getByTestId('literature-zotero-object-details');
+  await rawObject.focus();
   await page.keyboard.press('Enter');
-  await row('ITEM0000').locator('pre').waitFor({state:'visible'});
-  assert.match(await row('ITEM0000').innerText(),/external-tag/u);
-  assert.match(await row('ITEM0000').innerText(),/unknownFutureField/u);
+  const rawPanel = page.getByRole('dialog',{name:'题录、标签、集合与附件引用',exact:true});
+  await rawPanel.locator('pre').waitFor({state:'visible'});
+  assert.match(await rawPanel.innerText(),/external-tag/u);
+  assert.match(await rawPanel.innerText(),/unknownFutureField/u);
   await inspect('expanded');
+  await page.keyboard.press('Escape');
   await row('ITEM0000').locator('input').check();
   await row('ITEM0001').locator('input').check();
   await page.getByTestId('literature-zotero-more-preview').click();
@@ -747,7 +750,7 @@ test('source page and selection caps are distinct and long originals remain usab
   for(const key of keys) await row(key).locator('input').check();
   assert.equal(await row('ITEM0033').locator('input').isDisabled(),true);
   assert.match(await page.getByTestId('literature-zotero-import').innerText(),/30 篇/u);
-  await row('ITEM0000').locator('summary').click();
+  await row('ITEM0000').getByTestId('literature-zotero-object-details').click();
   for(const theme of ['light','dark']){
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     for(const width of [1100,1099,800]){
@@ -1070,11 +1073,8 @@ test('attachment steps disclose exact input scope, native cancellation and retry
   const detail=await discoverAttachments();
   assert.match(await detail.innerText(),/子项 1–20 \/ 23/u);
   const diagnostics=detail.getByTestId('literature-zotero-children-diagnostics');
-  assert.equal(await diagnostics.evaluate(node=>node.open),false);
-  assert.equal(await diagnostics.getByText('文库版本 20',{exact:true}).isVisible(),false);
-  await diagnostics.locator('summary').focus();await page.keyboard.press('Enter');
-  await diagnostics.getByText('文库版本 20',{exact:true}).waitFor({state:'visible'});
-  await page.keyboard.press('Enter');
+  await expect(diagnostics).toHaveAttribute('aria-expanded','false');
+  assert.match(await readTechnicalText(diagnostics),/文库版本 20/u);
   assert.equal(await page.evaluate(()=>calls.filter(call=>call.method.startsWith('attachment')).length),0);
   assert.deepEqual(await page.evaluate(()=>calls.find(call=>call.method==='children').input),{
     serverId:'synthetic-instance',library:{kind:'user',id:0},projectId:'project-a',operationId:'prior-operation',

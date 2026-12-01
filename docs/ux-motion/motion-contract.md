@@ -43,7 +43,9 @@ Radix 的焦点范围、关闭守卫和浮层栈。
 
 原生 CSS transitions 用于受控显示和 anchored popover；只在保留卸载视觉时引入 presence。Floating UI 首次定位前隐藏；同一次挂载保留 positioned/entered 历史，退出坐标不被 isPositioned=false 清空，快速重开从当前插值点折返。已有 `AnimatePresence` 必须让退出子树读取实时 presence，不能依靠卸载前捕获的 `open=true`。View Transition 只作用于附件等局部稳定身份，检查支持与拒绝并在反向、换对象或卸载时跳过旧 transition。
 
-`ModalShell` 的焦点恢复保留首次打开者（包含无打开者的情况），以实际 panel DOM 是否脱离文档判断卸载。React StrictMode 的 effect 重放和 ref detach 不代表弹层已移除；不能在模拟清理时把焦点还给背景。结束交互只尝试一次恢复，即使旧打开者处于父层的 inert 树内，也不在视觉卸载时重试，防止父层重开后抢焦点。父级直接卸载仍 present 的弹层保留真实恢复。
+`ModalShell` 保留首次打开者并在逻辑关闭时恢复焦点。嵌套确认和父层同时关闭、焦点留在
+退出树时，Radix 卸载后尝试回到打开者；已有可交互元素获得焦点时让它保留。React StrictMode
+的 effect 重放和 ref detach 不触发关闭恢复。
 
 ## P3 壳体与内容接线
 

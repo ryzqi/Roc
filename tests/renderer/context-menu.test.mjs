@@ -15,7 +15,7 @@ const capture = process.env.ROC_CONTEXT_CAPTURE;
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'roc-context-menu-'));
   if (capture) await mkdir(capture, {recursive: true});
-  audit = await readFile('.agents/skills/desktop-agent-ui/scripts/clip-audit.js', 'utf8');
+  audit = await readFile('scripts/ui-audit/clip-audit.js', 'utf8');
   await buildViteRenderer({
     directory, plugins: [tailwindcss()],
     style: 'html,body,#root{height:100%;margin:0}body{background:var(--surface-app);color:var(--ink-primary)}',
