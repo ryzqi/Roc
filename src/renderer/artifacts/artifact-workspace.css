@@ -1,4 +1,6 @@
 @layer components {
+.review-report-section { contain: layout style; content-visibility: auto; contain-intrinsic-block-size: auto 240px; }
+
 .artifact-inspector-window {
   width: 920px;
   container: artifact-inspector / inline-size;

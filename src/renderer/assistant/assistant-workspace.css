@@ -1,4 +1,7 @@
 @layer components {
+/* Virtuoso must keep measuring the actual height of each transcript row. */
+.chat-message-row[data-streaming="false"] { contain: layout style; }
+
 .task-usage-disclosure summary { padding-block: 4px; color: var(--ink-muted); cursor: pointer; }
 .task-usage-disclosure > dl { padding-block: 4px 8px; }
 .task-usage-disclosure summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

@@ -21,6 +21,7 @@ before(async () => {
         import {createRoot} from 'react-dom/client';
         import {flushSync} from 'react-dom';
         import {LazyMotion, MotionConfig, domMax} from 'motion/react';
+        import {usePreventCanvasEviction} from './src/renderer/app/canvas-retention-scope';
         import {ViewContent} from './src/renderer/app/ViewContent';
         import {LazyBoundary, retryableLazy} from './src/renderer/shell/LazyBoundary';
         import {ChatMessageRow} from './src/renderer/assistant/blocks/message-row';
@@ -29,6 +30,8 @@ before(async () => {
         window.fixtureView = view => {
           window.loadCalls.push(view);
           const module = {default: () => {
+            const [draft,setDraft] = React.useState('Original '+view);
+            usePreventCanvasEviction(view !== 'overview' && draft !== 'Original '+view);
             React.useEffect(() => {
               window.mountCalls.push(view);
               const guard = event => {window.guardCalls.push(view); event.preventDefault();};
@@ -39,7 +42,7 @@ before(async () => {
               };
             }, []);
             return <section data-testid={'fixture-'+view}>
-              <label>Draft for {view}<input defaultValue={'Original '+view}/></label>
+              <label>Draft for {view}<input value={draft} onChange={event => setDraft(event.target.value)}/></label>
             </section>;
           }};
           const mode = window.modes[view];
@@ -240,7 +243,7 @@ test('rapid warm handoffs preserve editor identity, selection and scroll with on
   assert.deepEqual(pageErrors, []);
 });
 
-test('bounded navigation keeps pinned drafts, selection and lifecycle guards until the project host changes', async () => {
+test('bounded navigation keeps dirty drafts, selection and lifecycle guards until the project host changes', async () => {
   await fresh();
   await page.evaluate(() => window.mountFixture('writing'));
   await page.getByLabel('Draft for writing').fill('Unsaved writing text');
@@ -273,7 +276,7 @@ test('bounded navigation keeps pinned drafts, selection and lifecycle guards unt
   await expect(page.getByLabel('Draft for writing')).toHaveValue('Original writing');
   await expect(page.getByTestId('fixture-library')).toHaveCount(0);
   await expect(page.getByTestId('fixture-runs')).toHaveCount(0);
-  assert.deepEqual(await page.evaluate(() => window.cleanupCalls.filter(view => view !== 'overview')), ['writing', 'library', 'runs']);
+  assert.deepEqual(await page.evaluate(() => window.cleanupCalls.filter(view => view !== 'overview').sort()), ['library', 'runs', 'writing']);
   assert.deepEqual(pageErrors, []);
 });
 

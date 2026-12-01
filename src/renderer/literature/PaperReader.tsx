@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import { useVisiblePolling } from '../shared/view-activity';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {AnimatePresence} from 'motion/react';
@@ -165,6 +166,7 @@ export function PaperReader({
   /** 批量重解析的进行中状态：null = 没在跑；否则是这一批结束后的成/败计数。 */
   const [reparsePending, setReparsePending] = useState<{ ok: number; failed: number } | null>(null);
   const jumpHandledFor = useRef<string | null>(null);
+  usePreventCanvasEviction(keyDraft !== null || actionBusy || downloadPending || reparsePending !== null || resourcesLocked || huggingFaceLocked || openReviewLocked);
 
   /**
    * 还没有解析结果的文档数，决定「重解析待处理文档」是否出现。
@@ -962,7 +964,7 @@ export function PaperReader({
                     data-locator={block.locator}
                     data-focused={block.id === selectedPdfBlock ? 'true' : undefined}
                     tabIndex={-1}
-                    className={`${BLOCK_STYLES[block.kind]} ${
+                    className={`reading-section-block ${BLOCK_STYLES[block.kind]} ${
                       block.id === selectedPdfBlock ? 'rounded-control bg-[var(--accent-soft)] px-2 py-1' : ''
                     } focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-[-2px]`}
                   >

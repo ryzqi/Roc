@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref} from 'react';
 import type {ResearchDocument, ResearchDocumentParse} from '../../shared/types';
@@ -41,6 +42,7 @@ export default function PaperAnnotations(props: Props): React.JSX.Element {
   const confirmationRef = useRef(confirmation);
   const closeDraft = useRef(onCloseDraft); closeDraft.current = onCloseDraft;
   const busy = (): boolean => editor.current?.busy() === true || captures.current.size > 0;
+  usePreventCanvasEviction(busy() || editor.current?.dirty() === true || confirmation !== null);
   const request = (proceed: () => void): void => {
     if (busy()) return;
     if (!editor.current?.dirty()) {proceed(); return;}

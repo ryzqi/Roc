@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../../app/canvas-retention-scope';
 import '../tools-workspace.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
@@ -71,6 +72,7 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
   const [phase, setPhase] = useState<SessionPhase>(workspacePath === null ? 'error' : 'starting');
   const [error, setError] = useState<string | null>(null);
   const [sessionNonce, setSessionNonce] = useState(0);
+  usePreventCanvasEviction(writable && workspacePath !== null && (phase === 'starting' || phase === 'ready'));
 
   useEffect(() => {
     const host = hostRef.current;

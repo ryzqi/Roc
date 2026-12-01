@@ -43,7 +43,7 @@ export function ReviewReportBody({report}: {report: ResearchReviewReportInspecti
     <p className="text-ink-muted">{report.currentProtocol ? '对应当前冻结协议' : '协议版本已变化'} {report.sourcesCurrent ? '全文来源引用当前有效' : '全文来源引用已变化'}</p>
     <p className={body.searchCoverageComplete ? 'text-ink-muted' : 'text-[var(--st-warn)]'}>{body.searchCoverageComplete ?
       '已声明查询的分页覆盖完整' : '已声明查询仍有检索覆盖缺口'}</p>
-    <section className="flex flex-col gap-2" data-testid="artifact-review-report-counts">
+    <section className="review-report-section flex flex-col gap-2" data-testid="artifact-review-report-counts">
       <h3 className="font-medium">筛选流程计数</h3>
       <ol className="flex flex-col gap-2">
         <li>识别记录 {c.identifiedRecords} = 移除重复 {c.removedDuplicates} + 筛选记录 {c.recordsScreened}</li>

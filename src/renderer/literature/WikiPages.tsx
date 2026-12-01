@@ -1,5 +1,5 @@
 import { useVisiblePolling } from '../shared/view-activity';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {startTransition, useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowLeft, BookOpen, Plus, RefreshCw, Search} from 'lucide-react';
 import {SegmentedControl} from '../shared/SegmentedControl';
 import {SelectMenu} from '../shared/SelectMenu';
@@ -62,10 +62,10 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
           onChange={event => {setQuery(event.target.value); setOffset(0); setBrowsing(true);}} placeholder="搜索知识页面"/>
       </label>
       <SegmentedControl ariaLabel="筛选知识层级" value={layer} disabled={locked} size="compact"
-        onChange={next => {setLayer(next); setOffset(0); setBrowsing(true);}}
+        onChange={next => startTransition(() => {setLayer(next); setOffset(0); setBrowsing(true);})}
         options={[{value: '', label: '全部层级'}, ...Object.entries(layers).map(([value, label]) => ({value: value as keyof typeof layers, label}))]}/>
       <SelectMenu label="筛选页面模板" value={template} disabled={locked}
-        onChange={next => {setTemplate(next); setOffset(0); setBrowsing(true);}}
+        onChange={next => startTransition(() => {setTemplate(next); setOffset(0); setBrowsing(true);})}
         options={[{value: '', label: '全部模板'}, ...templateEntries.map(([value, label]) => ({value, label}))]}/>
       {writable ? <button type="button" className={formPrimaryButtonClass} disabled={locked}
         onClick={() => {if (!writable) return; onLock(true); setCreating(true); setBrowsing(false);}}><Plus size={14} aria-hidden="true"/>新建主题页</button> :
@@ -85,7 +85,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
         {pages.data?.pages.length === 0 && <p className="p-2 text-xs text-ink-muted">{layer || template ? '没有符合筛选条件的页面。' : searchQuery ? '没有命中。可尝试原始文献检索。' : '暂无页面。先解析论文或捕获原始证据。'}</p>}
         {pages.data?.pages.map(page => <button key={page.id} disabled={locked} aria-current={selected === page.id ? 'page' : undefined}
           data-testid="wiki-page-row" className="knowledge-page-row"
-          onClick={() => {setSelected(page.id); setBrowsing(false);}}>
+          onClick={() => startTransition(() => {setSelected(page.id); setBrowsing(false);})}>
           <span className="block break-words">{page.title}</span>
           <span className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
             <span>{kinds[page.kind]}</span>
@@ -110,7 +110,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
           }}/> :
           selected === null ? <EmptyState icon={BookOpen} title="选择一页知识"/> :
           <PageDetail key={selected} client={client} projectId={projectId} pageId={selected} writable={writable}
-            onAskAssistant={onAskAssistant} onEditing={onEditing} onNavigate={id => {setSelected(id); setBrowsing(false);}} onChanged={pages.reload}/>}
+            onAskAssistant={onAskAssistant} onEditing={onEditing} onNavigate={id => startTransition(() => {setSelected(id); setBrowsing(false);})} onChanged={pages.reload}/>}
         </div></div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import type {z} from 'zod';
@@ -71,6 +72,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
   },{label:'翻译阅读文本'});
   const ready=resource.status==='ready'&&baseline.current!==null;
   const busy=operation!==null;
+  usePreventCanvasEviction(dirty() || busy);
   const translate=async():Promise<void>=>{
     if(!ready||operationRef.current!==null||dirty())return;
     operationRef.current='translating';setOperation('translating');stopRequested.current=false;

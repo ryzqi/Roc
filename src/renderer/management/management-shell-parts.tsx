@@ -1,3 +1,4 @@
+import {startTransition} from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type {AppViewId} from '../app/routes';
@@ -221,7 +222,7 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
   const selectCategory = (next: TaskCategory, tablist?: HTMLDivElement): void => {
     if (store?.isBusy()) return;
     requestManagementEditorChange(() => {
-      setCategory(next);
+      startTransition(() => setCategory(next));
       tablist?.querySelector<HTMLButtonElement>(`[data-category="${next}"]`)?.focus();
     });
   };

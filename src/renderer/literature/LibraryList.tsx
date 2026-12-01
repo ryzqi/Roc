@@ -1,6 +1,7 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {SegmentedControl} from '../shared/SegmentedControl';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
+import {startTransition, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, useIsPresent} from 'motion/react';
 import {AlertCircle, BookOpen, FilePlus2, ListChecks, Loader2, RefreshCw, Search, SlidersHorizontal, Sparkles, Trash2, Unlink, X} from 'lucide-react';
 import type {ResearchLibraryItem} from '../../shared/types';
@@ -134,10 +135,11 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
   const focusKey = JSON.stringify([selectionKey, sort]);
   const [selection, setSelection] = useState<{scope: ListScope; key: string; ids: ReadonlySet<string>}>({scope, key: selectionKey, ids: EMPTY_IDS});
   const checkedIds = selection.scope === scope && selection.key === selectionKey ? selection.ids : EMPTY_IDS;
-  const baseItems = useMemo(() => literature.items.filter(item => entryType === null || item.bibliography.entryType === entryType)
+  const deferredItems = useDeferredValue(literature.items);
+  const baseItems = useMemo(() => deferredItems.filter(item => entryType === null || item.bibliography.entryType === entryType)
     .sort((left, right) => sort === 'year' ? (right.metadata.publishedYear ?? 0) - (left.metadata.publishedYear ?? 0)
       : sort === 'title' ? libraryItemTitle(left).localeCompare(libraryItemTitle(right), 'zh-CN')
-        : right.updatedAt.localeCompare(left.updatedAt)), [literature.items, entryType, sort]);
+        : right.updatedAt.localeCompare(left.updatedAt)), [deferredItems, entryType, sort]);
   const requestedIds = useMemo(() => {
     const ids = new Set<string>();
     if (!literature.parsingDocumentIds?.size) return EMPTY_IDS;
@@ -405,6 +407,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
   const unfilteredEmpty = literature.status === 'ready' && literature.items.length === 0 &&
     literature.query.trim().length === 0 && entryType === null && !literature.includeArchived;
   const currentIngestion = ingestion?.scope === scope ? ingestion : null;
+  usePreventCanvasEviction(deletion.pending || removal.pending || currentIngestion?.pending === true);
   const feedbackError = currentIngestion?.error ?? removal.error ?? (currentCopy ? copy.error : null) ?? (showActionError ? literature.action.error : null);
   const renderRow = (_index: number, item: ResearchLibraryItem): React.JSX.Element => <LibraryPaperRow item={item}
     selected={item.id === literature.selectedId} selecting={selecting} checked={checkedIds.has(item.id)}
@@ -453,7 +456,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     <div className="library-list-toolbar" data-testid="literature-list-toolbar" data-empty={unfilteredEmpty}>
       {unfilteredEmpty ? <span className="library-empty-heading">文献库</span> : <>
         <div className="library-state-track">
-          <LibraryStatusSegments value={statusGroup} counts={statusCounts} onChange={setStatusGroup}/>
+          <LibraryStatusSegments value={statusGroup} counts={statusCounts} onChange={next => startTransition(() => setStatusGroup(next))}/>
         </div>
         <div className="library-search-row">
           <label className="library-search">
@@ -471,10 +474,10 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
             <div className="library-filter-options">
               <div className="library-state-filter">
                 <span className="library-filter-label">已加载文献状态</span>
-                <LibraryStatusSegments value={statusGroup} counts={statusCounts} onChange={setStatusGroup} inFilter/>
+                <LibraryStatusSegments value={statusGroup} counts={statusCounts} onChange={next => startTransition(() => setStatusGroup(next))} inFilter/>
               </div>
               <div className="library-filter-field"><span>已加载结果排序</span>
-                <SegmentedControl ariaLabel="已加载结果排序" value={sort} onChange={setSort}
+                <SegmentedControl ariaLabel="已加载结果排序" value={sort} onChange={next => startTransition(() => setSort(next))}
                   testId="literature-sort" size="compact" options={[
                     {value: 'updated', label: '最近更新'}, {value: 'year', label: '发表年份'}, {value: 'title', label: '文献题名'}
                   ]}/>

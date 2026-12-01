@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
@@ -265,6 +266,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
   };
   const dirty = zoteroDirty || Object.entries(draftSignatures)
     .some(([key, value]) => value !== (savedDrafts[key as ImportTabRequest] ?? ''));
+  usePreventCanvasEviction(open && (dirty || pending || zoteroDraft.current));
 
   useEffect(() => {
     if (!open) return;
