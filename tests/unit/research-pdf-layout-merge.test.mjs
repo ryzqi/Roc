@@ -1,6 +1,7 @@
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
+import {createHash} from 'node:crypto';
 
 let api;
 before(async () => {api = await importTypeScriptModule('src/main/plugins/research/pdf-layout-merge.ts', {platform: 'node'});});
@@ -46,4 +47,34 @@ test('visual regions prefer OCR with disputed native alternatives; empty OCR ret
     assert.equal(result.blocks.length, 1); assert.equal(result.blocks[0].text, text || 'Native chart text');
     assert.ok(result.provenance[0].alternatives.some(a => a.text === 'Native chart text'));
   }
+});
+
+test('large same-line fusion retains the audited result byte for byte without mutating source items', () => {
+  const nativeItems = Array.from({length: 4000}, (_, i) => ({...item(`native${i}`, ' evidence\0 ', [10, 10, 50, 20]), itemIndex: i}));
+  const before = createHash('sha256').update(JSON.stringify(nativeItems)).digest('hex');
+  const result = api.fusePdfPage({page: 1, width: 100, nativeItems, regions: []});
+  assert.equal(result.blocks.length, 1);
+  assert.equal(result.blocks[0].text, Array(4000).fill('evidence').join(' '));
+  assert.deepEqual(result.blocks[0].locations[0].bbox, [10, 10, 50, 20]);
+  assert.deepEqual(result.provenance[0].nativeItemIds, nativeItems.map(item => item.id));
+  assert.equal(createHash('sha256').update(JSON.stringify(nativeItems)).digest('hex'), before);
+});
+
+test('fusion rejects excessive items, text and pairwise work before runaway allocations', () => {
+  assert.throws(() => api.fusePdfPage({page: 1, width: 100, nativeItems: Array(100001).fill(item('n', 'x', null)), regions: []}),
+    /research_pdf_native_item_limit/);
+  assert.throws(() => api.fusePdfPage({page: 1, width: 100, nativeItems: [item('n', 'x'.repeat(8 * 1024 ** 2 + 1), null)], regions: []}),
+    /research_pdf_native_text_limit/);
+  assert.throws(() => api.fusePdfPage({page: 1, width: 100,
+    nativeItems: Array.from({length: 3000}, (_, i) => item(`n${i}`, 'x', [0, i * 20, 10, i * 20 + 10])), regions: []}),
+    /research_pdf_fusion_work_limit/);
+});
+
+test('a caption prefix split across lines still separates the following paragraph', () => {
+  const result = api.fusePdfPage({page: 1, width: 600, regions: [], nativeItems: [
+    item('native1', 'Figure 1:', [30, 10, 240, 20]),
+    item('native2', 'The measured distribution.', [30, 23, 240, 33]),
+    item('native3', 'Following body paragraph.', [30, 36, 240, 46])
+  ]});
+  assert.deepEqual(result.blocks.map(block => block.text), ['Figure 1:\nThe measured distribution.', 'Following body paragraph.']);
 });

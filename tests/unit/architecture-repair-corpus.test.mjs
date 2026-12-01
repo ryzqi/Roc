@@ -516,7 +516,7 @@ test('actual rotated cropped UserUnit and clamped PDF pages preserve their exact
   } finally {await rm(temporaryRoot, {recursive: true, force: true});}
 });
 
-test('visual-only PDF retains OCR raster routing and removes output when its model pack is unavailable', async () => {
+test('visual-only PDF fails before raster allocation when its model pack is unavailable', async () => {
   const temporaryRoot = await mkdtemp(join(tmpdir(), 'roc-architecture-pdf-ocr-route-'));
   try {
     const projectRoot = join(temporaryRoot, 'project');
@@ -536,7 +536,11 @@ test('visual-only PDF retains OCR raster routing and removes output when its mod
       onStage: (event) => stages.push(event)
     }), (error) => error.code === 'research_model_pack_required');
 
-    assert.ok(stages.some((event) => event.stage === 'ocr-raster'));
+    assert.ok(stages.some((event) => event.stage === 'native-text'));
+    // The parser rejects an empty native-text result without a model before rendering.
+    for (const stage of ['page-render', 'page-write', 'ocr-raster', 'model-initialization']) {
+      assert.equal(stages.some((event) => event.stage === stage), false, stage);
+    }
     assert.equal(stages.some((event) => event.stage === 'ocr-inference'), false);
     await assert.rejects(access(outputDir), { code: 'ENOENT' });
   } finally {

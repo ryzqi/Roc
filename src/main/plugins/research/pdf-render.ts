@@ -8,6 +8,8 @@ import { pdfjsAssetDirectory } from './pdfjs-assets';
 import { researchJobError, runResearchJob, type ResearchJobPaths } from './research-job';
 import {researchPdfCoordinateFrameSchema, type ResearchPdfCoordinateFrame} from '../../../shared/schemas/research-document-coordinates';
 import {captureNativeTextItems, nativeItemsText, type NativeTextItem} from './pdf-native-text';
+import {readBoundedPdfText} from './pdf-native-stream';
+import type {createPdfNativeBudget} from './pdf-work-budget';
 
 const MAX_PAGE_PIXELS = 25_000_000;
 const MAX_SOURCE = 512 * 1024 * 1024;
@@ -150,19 +152,22 @@ export async function researchPdfPageHasVisualContent(page: PDFPageProxy): Promi
 export async function extractResearchPdfPageText(
   page: PDFPageProxy,
   pageNumber?: number,
-  onStage?: ResearchPdfStageObserver
+  onStage?: ResearchPdfStageObserver,
+  signal?: AbortSignal
 ): Promise<string> {
-  return (await extractResearchPdfPageNativeText(page, pageNumber ?? page.pageNumber, onStage)).text;
+  return (await extractResearchPdfPageNativeText(page, pageNumber ?? page.pageNumber, onStage, signal)).text;
 }
 
 export async function extractResearchPdfPageNativeText(
   page: PDFPageProxy,
   pageNumber: number,
-  onStage?: ResearchPdfStageObserver
+  onStage?: ResearchPdfStageObserver,
+  signal?: AbortSignal,
+  budget?: ReturnType<typeof createPdfNativeBudget>
 ): Promise<{text: string; items: NativeTextItem[]}> {
   const startedAt = performance.now();
   try {
-    const textContent = await page.getTextContent();
+    const textContent = await readBoundedPdfText(page, signal, budget);
     const items = captureNativeTextItems(textContent, pageNumber);
     return {text: nativeItemsText(items), items};
   } finally {
@@ -182,7 +187,7 @@ export async function renderResearchPdfPage(
   options: ResearchPdfPageRenderOptions = {}
 ): Promise<ResearchPdfPageImage> {
   options.signal?.throwIfAborted();
-  const text = options.text ?? await extractResearchPdfPageText(page, pageNumber, options.onStage);
+  const text = options.text ?? await extractResearchPdfPageText(page, pageNumber, options.onStage, options.signal);
   options.signal?.throwIfAborted();
   const { viewport, width, height, coordinateFrame } = boundedPageViewport(page, pageNumber, scale, clampToPixelLimit);
   const canvas = createCanvas(width, height);

@@ -11,6 +11,7 @@ import {extractResearchPdfPageNativeText, renderResearchPdfPage, withResearchPdf
 import {decodeRasterDocument, imagePng} from './research-raster';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
 import {inspectResearchFile, readResearchFile} from './research-files';
+import {createPdfNativeBudget} from './pdf-work-budget';
 import {assertOvisPreparedOutputIdentity, maximumOvisSourceBytes, validateOvisPreparedSource,
   type OvisPreparedSource} from './ovis-stage-contract';
 
@@ -101,11 +102,12 @@ export async function prepareOvisSource(input: OvisSourceArtifactInput): Promise
       signal.throwIfAborted();
       if (hash(source) !== job.sourceHash) throw new Error('research_source_changed_during_parse');
       return input.sourceKind === 'pdf' ? await withResearchPdf(source, async pdf => {
+        const nativeBudget = createPdfNativeBudget();
         for (const number of selection(pdf.numPages)) {
           signal.throwIfAborted();
           const page = await pdf.getPage(number);
           try {
-            const native = await extractResearchPdfPageNativeText(page, number);
+            const native = await extractResearchPdfPageNativeText(page, number, undefined, signal, nativeBudget);
             signal.throwIfAborted();
             const render = () => renderResearchPdfPage(page, number, pdf.numPages, join(job.output, 'pages'), 2, true,
               researchDocumentLimits.maxAssetBytes, {includeRgbaImage: false, text: native.text, hashPngArtifact: true, signal});

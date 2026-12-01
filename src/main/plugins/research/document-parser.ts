@@ -1,5 +1,6 @@
 import {parsePageRange} from './parse-page-range';
 import { createHash } from 'node:crypto';
+import {createPdfNativeBudget} from './pdf-work-budget';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import { extname, join } from 'node:path';
@@ -161,6 +162,7 @@ async function parsePdf(
   const bytes = await readParserSource(job, signal, input.trace);
   return await withResearchPdf(bytes, async (pdf) => {
     const pages = parsePageRange(options.pageRange, pdf.numPages);
+    const nativeBudget = createPdfNativeBudget();
     if (pages.length > MAX_SELECTED_PAGES) researchJobError('research_parse_page_limit');
     let service: StructureRuntime | null = null;
     const pageBlocks: ParseBlock[] = [];
@@ -178,7 +180,7 @@ async function parsePdf(
       const page = await pdf.getPage(pageNumber);
       let ocrImage: ResearchPdfPageImage['image'] = null;
       try {
-        const extract = async () => await extractResearchPdfPageNativeText(page, pageNumber, input.onStage);
+        const extract = async () => await extractResearchPdfPageNativeText(page, pageNumber, input.onStage, signal, nativeBudget);
         const native = input.trace ? await input.trace.run('native_text_extract', extract,
           {inputCount: 1, unit: 'pages'}, () => 1) : await extract();
         const nativeText = normalizeText(native.text);

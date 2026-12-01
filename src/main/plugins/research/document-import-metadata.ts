@@ -66,7 +66,7 @@ export async function inspectPdfImportMetadata(input: Uint8Array | URL, signal: 
         const page = await pdf.getPage(1);
         try {
           signal.throwIfAborted();
-          const text = (await extractResearchPdfPageText(page, 1)).slice(0, maximumMetadataText);
+          const text = (await extractResearchPdfPageText(page, 1, undefined, signal)).slice(0, maximumMetadataText);
           const header = text.split(/(?:^|\n)\s*(?:abstract|(?:\d+\.?\s+)?introduction|(?:\d+\.?\s+)?references|bibliography)\b/iu, 1)[0];
           // Only standalone, labelled identifiers before article sections qualify; references and body mentions do not.
           for (const line of header.split('\n')) {
