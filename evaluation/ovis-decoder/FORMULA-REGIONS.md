@@ -1,10 +1,11 @@
 # Formula measurement regions v3
 
 The user approved measuring formulas together with their numbers after observing
-the v2 mismatch documented in `docs/research-ovis-formula-geometry.md`. This is a
-new contract after seeing those results. The original v1/v2 contracts, scores,
-failures, raw coordinates and inference remain unchanged. The decoder candidate
-still fails the independent caption recall gate under v2.
+a v2 mismatch between combined gold regions and predictions with separate
+formula-number regions. This is a new contract after seeing those results.
+The original v1/v2 contracts, scores, failures, raw coordinates and inference
+remain unchanged. The decoder candidate still fails the independent caption
+recall gate under v2.
 
 `acceptance-regions-v3.json` pins the prior contract, matcher, implementation,
 seven saved score/inference arms and their qualified gold-denominator audits.

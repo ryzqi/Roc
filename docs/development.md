@@ -26,8 +26,6 @@ Electron 45 将二进制下载推迟到首次使用；项目的 `postinstall` �
 
 壳层专项入口为 `pnpm verify:p3-workspace`、`pnpm verify:p4-assistant`、`pnpm verify:p5-literature`、`pnpm verify:p8-settings`、`pnpm verify:p9-management`；按受影响的界面选择。先完成构建，再执行依赖 `dist/` 的测试，避免构建替换文件造成读取失败。
 
-历史覆盖范围见[界面重构](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/ui-refactor-validation.md)、[文献库验收](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/ui-library-refinement-2026-11-27.md)和[科研工作流验收](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-workflow-validation-2026-11-23.md)。
-
 `pnpm build` 自动执行 `check:renderer-chunks`：检查首屏静态依赖、所有 JS chunk 的 500,000 字节上限，以及已裁剪图表依赖是否重新进入产物；预算由[脚本](../scripts/check-renderer-chunks.mjs)维护。编辑器按入口拆分，Vite 的体积警告阈值保留。
 
 私有图表 worker 按[现有格式策略](../src/shared/research-diagram-policy.ts)保留 Mermaid 的流程图（含 `graph`）、时序图、状态图、类图和 ER 图。[构建插件](../scripts/mermaid-diagram-build.ts)在 tree shaking 前裁剪其他图表及 Cose 布局注册项，移除未使用的 Langium 解析器；保留原有默认 ELK 布局，将上游预压缩引擎作为本地 Worker 资源独立输出，renderer chunk 仅包含轻量 API。Worker 资源单独校验字节数和内容哈希，不计入 JS chunk 预算。Mermaid 的渲染专用函数在发送给 ELK 前从 JSON 图数据中剥离。插件校验 Mermaid 版本和注册结构；升级 Mermaid 或扩展格式策略时，须同步审查插件、核对产物，并执行 `node --test tests/integration/research-diagram-runtime.test.mjs`。该测试验证全部支持格式的 SVG、PNG 和 PDF，并与同一环境的未裁剪 Mermaid 比较 PNG，覆盖子图、循环边和嵌套状态。

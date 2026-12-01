@@ -13,6 +13,32 @@
 
 [paper-structure.ts](../../src/main/plugins/research/paper-structure.ts) 保存真实标题及 UTF-16 区间、父子章节和多语义角色。跳级标题不补造中间章节；caption、页边文字和普通 Results 章节不会自动变成科研结果。unknown 与 not_applicable 应按原状态传递。
 
+## 隔离执行与发布交接
+
+PDF 导入元数据由[独立 Worker](../../src/main/plugins/research/document-import-worker.ts)提取，绑定暂存源文件哈希。完整档位的 [Ovis 执行器](../../src/main/plugins/research/ovis-isolated-parser.ts)分别准入 Node capture、Python inference 和 Node finish，模型租约覆盖整条链；未能确认进程退出时保留输入、输出和租约。各阶段不嵌套占用同一计算槽位。
+
+轻量解析和 Ovis finish 的 stdout 只返回[结果回执](../../src/main/plugins/research/document-result-receipt.ts)，绑定源哈希、parser fingerprint、engine、输出目录 device/inode，以及 `artifacts/structured.json` 的大小和哈希。接收方独立读取并校验实际工件，不能仅信任回执自报的摘要。
+
+Parser 退出后，[发布 Worker](../../src/main/plugins/research/document-publication-worker.ts)只读 parser 输出，在独立临时目录执行 schema 规范化、工件验证、科研对象重建和坐标验证。Main 通过[分片传输](../../src/main/plugins/research/document-publication-transfer.ts)接收最终内容与坐标；临时 NDJSON 每条最多 64 KiB、字符串片段最多 8,192 个 UTF-16 单元、总量最多 512 MiB，每 128 项或 8 ms 让出事件循环。接收方验证请求、来源、工件、目录身份、字段形状、资源和章节关系，拒绝重复键、原型键、损坏或超额记录。IR 构建与数据库发布仍执行严格的科学关系、schema 和事务验证。
+
+[工具链权限](../../src/main/plugins/research/toolchain.ts)按阶段授予当前源文件、安装代码、依赖、模型及指定工件的读取权限，写入限定到任务目录。解析、元数据、Ovis capture/finish 和 PDF 渲染不因源文件所在目录而获得其他文档的读取权限；发布 Worker 只读取 parser 输出证据。CPU、RSS 和磁盘限制属于采样监测与终止阈值，不能当作操作系统硬配额，见[执行资源治理](../research-execution-resources.md)。
+
+## 输入与工作预算
+
+[原生文本预算](../../src/main/plugins/research/pdf-work-budget.ts)限制 PDF.js 文本输入和仍需成对比较的布局工作；[栅格预算](../../src/main/plugins/research/research-raster-budget.ts)与[图像头检查](../../src/main/plugins/research/research-raster-headers.ts)在 native 解码或 UTIF 分配前验证尺寸、元数据和解码工作量。超额或不支持的输入显式失败，不截断科学内容。
+
+| 范围 | 上限与含义 |
+| --- | --- |
+| 原生文本 | 每页 100,000 items、8 MiB 文本；每文档 500,000 items、64 MiB 文本 |
+| 布局融合 | 每页 4,000,000 次比较、67,108,864 个被比较文本单元 |
+| 栅格像素 | 单页 25,000,000；每文档 1,000,000,000。PDF 只计实际渲染页，TIFF 检查完整源的声明总量 |
+| 解码次数 | 每文档最多 500 次；TIFF 默认全选超额时在创建模型会话前拒绝 |
+| 图像源与元数据 | 源最多 512 MiB，元数据最多 16 MiB，PNG/JPEG/WebP 最多 16,384 chunks/segments |
+| TIFF 目录 | 最多 10,000 页，每 IFD 4,096 项，总标签值 1,000,000，元数据嵌套深度 4；拒绝环 |
+| TIFF 解码缓冲 | 每页/瓦片工作缓冲最多 256 MiB，全源累计声明解码量最多 4,000,000,000 bytes；不代表进程峰值 RSS |
+
+APNG、动画 WebP、BigTIFF、TIFF SubIFD/vendor/RAW 递归元数据及不支持的编码变体会显式失败。TIFF 保留受检查的未压缩、JPEG、Deflate、PackBits 和 Thunder 路径；CCITT G3/G4 和 LZW 在 UTIF 前拒绝。Deflate 限制解压输出长度，PackBits/Thunder 先计数再分配，嵌入 JPEG 核对尺寸与条带/瓦片声明。解码后仍核对实际尺寸，进程监督覆盖剩余 decoder 内部行为。
+
 ## 可选语义与学术补充
 
 [paper-semantic-service.ts](../../src/main/plugins/research/paper-semantic-service.ts) 对不确定正文作一次有界模型补充，不能改写原文、章节树、坐标或已有确定规则。当前[策略](../../src/shared/schemas/research-paper-semantics.ts)最多抽取候选的 25%（向上取整）、每篇 8 块；完整单块最多 1000 tokens，输入 6000、输出 1500、超时 30 秒。输入预算包含 prompt、schema、正文和 framing 预留。

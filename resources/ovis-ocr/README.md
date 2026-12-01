@@ -7,8 +7,7 @@ cancellation and removal; the installed model is separate from the application.
 Only `parse.py`, `prequantized.lock.json`, `requirements.in` and `requirements.lock`
 are packaged. The current pinned wheels require Apple Silicon and macOS 15+.
 See the [installation contract](../../docs/research-ovis-lifecycle.md) and
-[production installation and functional evidence](../../docs/research-ovis-adaptation.md)
-for the scope of the recorded checks.
+[production source boundary and verification entry points](../../docs/research-ovis-source-contract.md).
 
 ## Development and evaluation
 

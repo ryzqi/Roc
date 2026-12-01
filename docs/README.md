@@ -1,13 +1,13 @@
 # 文档索引
 
-产品简介与启动入口见根 [README](../README.md)，统一术语见 [CONTEXT](../CONTEXT.md)，开发命令见[开发指南](development.md)。本目录按专题维护当前合同；架构取舍保留在 ADR，评测方法集中在 [evaluation](../evaluation/README.md)。
+产品简介与启动入口见根 [README](../README.md)，统一术语见 [CONTEXT](../CONTEXT.md)，开发命令见[开发指南](development.md)。本目录按专题维护当前合同、操作指南和测量协议；架构取舍保留在 ADR，评测方法集中在 [evaluation](../evaluation/README.md)。已完成的执行记录、调研稿和旧测量快照从 Git 历史查阅，当次验收以对应版本的原始运行证据为准。
 
 ## 工作台与执行
 
 | 文档 | 内容 |
 | --- | --- |
 | [任务导航与组件设计契约](design-system.md) | 四个目的地及子视图、对象打开、状态与视觉约束、官方设计参考 |
-| [UX 与动效合同](ux-motion/README.md) | 状态索引、动效生命周期和固定性能样本 |
+| [UX 与动效合同](ux-motion/README.md) | 状态索引、动效生命周期和采样协议 |
 | [科研工作台](research-workbench.md) | 壳层、路由、助手输入与停止确认、文稿编辑和异步表单 |
 | [终端会话](terminal-sessions.md) | PTY 所有权、显示分离、输出回放与窗口清理 |
 | [阶段 Skill](research-skills.md) | 随包资源、依赖和执行准备 |
@@ -34,7 +34,7 @@
 | [结构化阅读、笔记与学术雷达](research-reading-radar.md) | 结构化阅读、笔记、翻译与学术雷达 |
 | [证据来源与关系审核](research-evidence-relations.md) | 固定来源、主张关系、人工审核与来源替代 |
 | [解析模型](../resources/research-models/README.md) | 轻量与完整档位、模型安装与系统要求 |
-| [Ovis 安装与输出](research-ovis-lifecycle.md) | 安装生命周期和恢复，另见[原始输出](research-ovis-source-contract.md)、[公式定位](research-ovis-formula-geometry.md)和[实验记录](research-ovis-adaptation.md) |
+| [Ovis 安装与输出](research-ovis-lifecycle.md) | 安装生命周期和恢复，另见[原始输出与定位合同](research-ovis-source-contract.md) |
 | [科研 RAG 与持久 Wiki](research-rag-wiki.md) | 正文筛选、科研分块、图表、精排、卡片与 Wiki 修订 |
 | [学术关系来源快照](research-scholarly-relations.md) | 引文网络、来源关系与数据边界 |
 | [系统性综述](research-systematic-review.md) | 协议、筛选、提取、质量评价与综述报告 |
@@ -74,9 +74,7 @@
 | [评测指南](../evaluation/README.md) | 套件、输入资格、运行、对照与证据保留 |
 | [文献检索与获取评测](literature-evaluation.md) | 公网捕获、独立标注、排名与获取指标及受控工程检查 |
 | [macOS GitHub 发布](github-releases.md) | main 自动预发布、版本标签发布、本地预演与失败重试 |
-| [科研性能测量](research-performance.md) | 测量入口、协议边界与固定测量文件 |
-| [PDF 到 Wiki 性能与内存优化](pdf-pipeline-performance.md) | 下载、解析、分块、Embedding 与科学 Wiki 的 macOS 基准、清理边界和回归结果 |
-| [macOS 性能与内存优化（2026-12-01）](mac-performance-2026-12-01.md) | 启动依赖、资源释放、轮询与监听优化的测量和回归证据 |
+| [科研性能测量](research-performance.md) | macOS 与科研管线测量入口、协议边界和资源预算 |
 | [Scientific RAG 当前实现](scientific-rag/00-current-state.md) | 生产能力、版本来源与科学质量边界 |
 | [Scientific RAG 专题索引](scientific-rag/README.md) | 架构、数据合同、抽取协议与评测方法 |
 | [科研运行时](../resources/research-runtime/README.md) | OCR 模型、原生工具链、准备与 smoke 环境 |

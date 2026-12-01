@@ -2,17 +2,11 @@
 
 本页维护测量方法与解释范围。生产行为见各功能专题；检查选择见[开发指南](development.md)，科学质量评估见[评测指南](../evaluation/README.md)。
 
-下载、文件校验、科学分块、Embedding 预处理和 Wiki 上下文装配的 2026-12-01 优化及 stdout 基准入口见 [PDF 到 Wiki 性能与内存优化](pdf-pipeline-performance.md)。这些脚本自动清理 fixture，不生成报告文件；本地阶段测量不代表远端模型或完整 OCR 吞吐。
-
 ## 测量入口
 
 在仓库根目录运行，显式指定新的报告路径。部分脚本会覆盖同名文件，不能复用已有基线的输出路径。报告保存协议、源码摘要、环境及样本；比较前须核对这些条件。
 
-2026-11-25 的 UX P6 普通构建五轮报告见[固定测量数据](ux-motion/README.md)与
-[验证范围](ux-motion/validation.md#p6)，涵盖动作、reduce、长历史、文献/视图切换和
-400 页 PDF。5000 历史加 5000 增量的 RAF P95 最高 25.2ms，起点同负载为 25.1ms，
-20ms 参考目标未达；20 次视图切换为 10.4→16.5ms。两份业务报告保留全部样本，
-构建身份见固定报告。该批次没有长期空闲/持续流式或物理显示帧结论。
+检索规模、查询和阈值使用脚本直接读取的[性能协议](research-performance-protocol.json)。UX 动作与状态测量见[采样协议](ux-motion/benchmark-protocol.md)。原始报告保存到本次独立输出目录；旧结果不能代表当前构建通过。
 
 | 范围 | 命令 | 测量边界 |
 | --- | --- | --- |
@@ -66,23 +60,20 @@ React 专用入口要求已有普通 `pnpm build` 产物。它以 `electron.prof
 
 `research.getStorageUsage({projectId})` 只盘点配置的受管目录。逻辑字节、按 inode 去重的分配块、索引 payload 与数据库分配各有含义；缺失目录和读取错误必须保留。盘点结果不授予删除权限，合同见[执行资源](research-execution-resources.md)。
 
-## 2026-11-23 UI 工程基线
+## PDF 到 Wiki 的本地基准
 
-[固定基线数据](ui-performance-baseline-2026-11-23.json)保留每次样本、进程采样及源码/构建摘要，供后续阶段同机比较。应用源码为 `42c3a78a0e45a017c389870edf06c07ae3c80def`；量测时未提交差异仅为本次 benchmark、审计脚本和文档，未修改被测生产代码。基准脚本 SHA256 为 `8cdbe04759a0b6e9a1297eba34b48462c6d0320dcfb6190cea148bf58f99543f`，renderer manifest 为 `7624252b6a1ca3b09e7b29460654df06363d43374f008b0ae50a6b2aad8b2fec`。
+以下命令从仓库根目录执行，仅向 stdout 输出报告；基线参数使用已核对的 Git 提交。比较前核对报告中的源码身份、运行环境和输出一致性，不将本地组件开销外推为远端模型或完整 OCR 的端到端吞吐。
 
-P0 的实际量测脚本随后提交于 `e57ec6c`，其内容摘要与上述 SHA256 完全一致；不能直接把 `42c3a78` 当作当时工作树中的脚本版本。静态核对确认，当前普通 `dist`、`--idle-minutes 0` 且未启用 UI / profiling 的启动计时边界、1440×900 视口、CDP 采样、事件规模和 P0 相同。普通启动夹具保留原有 0/1,000/10,000 事件数据，不新增 append cursor；只有需要真实追加消息的 UI 夹具显式初始化 `next_sequence`。单元回归分别检查原始启动数据和 UI 连续追加，避免修复流式夹具时改变启动对照。
+| 范围 | 命令 | 测量边界 |
+| --- | --- | --- |
+| PDF 下载与发布 | `node scripts/performance/bench-pdf-download.mjs --samples 5 --baseline <基线提交>` | 注入网络响应，实际执行本地写盘、SHA、发布与 fsync；区分首次发布和同内容复用 |
+| 原件完整校验 | `node scripts/performance/bench-research-file-inspection.mjs` | 独立进程比较整文件读取与流式校验，记录相同文件系统缓存条件下的耗时和内存采样 |
+| 科学分块 | `node scripts/performance/bench-scientific-chunks.mjs <基线提交>` | 固定表格、合并单元格与 Unicode 样本，核对完整 chunk 输出并测量暖进程成本 |
+| Embedding 与 Wiki 装配 | `node --expose-gc scripts/performance/bench-embedding-wiki.mjs <基线提交>` | 首次 Embedding 请求前处理和 Wiki 上下文预算拟合；不测真实 provider 延迟或模型回答质量 |
 
-当前启动报告在 fixture 中显式增加 `buildMode: production` 与 `appBuildDir: dist`，因此 `fixtureSha256` 与 P0 不同，通用 `compare-reports.mjs` 仍会拒绝直接比较。人工对照只能在两份原始报告之外说明这两个字段是 P0 默认值的显式记录，并逐项核对协议、依赖锁、同机环境 / 显示器 / 电源配置、实际构建模式、0/1,000/10,000 场景与各 5 次样本一致；记录原始摘要和本次源码 / 构建摘要，不改写旧报告或放宽通用比较器。必须单独运行普通启动入口，不能取 UI / Profiler 报告内不同 fixture 的启动样本替代。若还有其他差异，只并列展示并说明限制；脚本与口径核对本身不构成性能通过证据。
+脚本在结束时清理自己创建的 fixture。`external`、heap 和 RSS 是不同指标，不能相加，也不能当作整个 Electron/Metal 的统一内存占用。协议、源码、依赖、样本或运行条件不匹配时，应说明比较限制，不改写旧报告或放宽比较器。
 
-环境：Apple M1 Pro / 32 GiB、macOS 27.2.1 arm64、Node 26.13.1、Electron 45.3.4、pnpm 12.21.0；显示器 1512×982、scale 2，实际 CSS 视口 1440×900。每组 5 次独立资料根启动，串行运行；OS 缓存未清除。以下为 P50 / P95，5 次样本的 nearest-rank P95 等于最大值。
-
-| 合成用户消息 | 主窗就绪 ms | 首次内容绘制 ms | 首次助手输入区就绪 ms | 历史末条可见 ms | Renderer heap MiB | 已挂载消息行 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 1226.6 / 1289.8 | 200 / 224 | 630.9 / 669.4 | 不适用 | 15.2 / 15.4 | 0 |
-| 1,000 | 1254.2 / 1347.2 | 224 / 228 | 636.4 / 675.0 | 123.0 / 124.0 | 16.3 / 18.4 | 13 |
-| 10,000 | 1262.0 / 1276.6 | 212 / 228 | 635.2 / 646.0 | 120.2 / 134.8 | 16.3 / 16.7 | 13 |
-
-消息行数字只说明采样时的窗口化挂载；不证明 10,000 条流式模型消息全程性能。首次助手输入区就绪包含导航/懒加载，个别样本已提前完成加载，因此原始样本保留约 65–67ms 的低值；它不等同输入到绘制延迟。Heap 为采样点值，进程 working-set 合计包含共享页，不能代替峰值、独占内存或泄漏结论。30 分钟空闲、长时间流式、PDF 翻页、FPS 和 Profiler 热区尚待单独测量。
+生产解析的隔离、解码预算及发布交接见[PDF 解析与 Paper IR](scientific-rag/parsing.md#隔离执行与发布交接)，进程准入与监测阈值见[执行资源治理](research-execution-resources.md)。原始 PDF、已发布解析证据、IR、索引代次和 Wiki 修订属于正式数据；不能按 `middle`、`runs` 等名字清理。运行产物的清理边界见[开发指南](development.md#运行产物)。
 
 ## 冻结向量检索回归
 
@@ -97,21 +88,6 @@ pnpm evaluation:frozen-retrieval:check \
 Contract 2 要求来源/chunk 与实际上下文 embedding 输入哈希、向量 provenance、producer/reviewer/split，以及每种策略全部范围内 chunk 的 0–3 相关性标签。输入漂移、无效身份或缺失标签在评分前失败；输入变化须另建版本化 fixture，真实模型向量需要重新嵌入。
 
 仓库的 [context-role fixture](../tests/fixtures/local-retrieval-quality-context-role-v2.json) 使用合成向量，只验证工程排序。Recall@20、nDCG@10、证据链覆盖和无答案问题的非空检索分别报告；证据链覆盖不能证明推理正确，非空检索也不是回答拒答率。完整科学质量需要独立人工审查的数据和真实模型运行。
-
-## 固定测量文件
-
-以下 JSON 保留各自测量时的协议、来源与限制，不作为当前代码的通过声明。只有相关原始输入和产物齐备、合同兼容时才能重评分或比较。
-
-| 类型 | 数据 |
-| --- | --- |
-| 检索 | [协议](research-performance-protocol.json)、[初始测量](research-retrieval-baseline.json)、[窄排序测量](research-retrieval-narrow.json) |
-| PDF 与图谱 | PDF 原始报告 `docs/research-pdf-performance.json` 仅在本地留存；[图谱](research-graph-performance.json) |
-| 资源治理 | [准入](research-admission-performance.json)、[网络](research-network-performance.json)、[存储](research-storage-performance.json) |
-| 旧冻结 fixture | [输入](../tests/fixtures/local-retrieval-quality.json)、[结果](research-local-quality-fixture.json)，用于保留来源与输入漂移对照 |
-
-## 历史工具链测量
-
-固定样本与条件见[工具链基线](research-toolchain-baseline.json)及[验收数据](research-toolchain-validation.json)。[基线报告](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-baseline.md)、[依赖清理](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-cleanup.md)、[Python 专项](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-python.md)和[最终验收](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-toolchain-validation.md)记录当时的环境和边界。当前安装入口见[科研运行时](../resources/research-runtime/README.md)。
 
 ## 消息交接与滚动
 

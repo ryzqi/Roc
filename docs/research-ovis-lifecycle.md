@@ -21,11 +21,8 @@ failures wrapped in causes or aggregate errors.
 Both library document parsing and project-directory indexing preserve the job's
 input/output directory when process termination is unproven. Ordinary parse
 failure and confirmed cancellation remove only the new job, preserving earlier
-published artifacts and indexes. The project-index regression covers all three
-unproven-exit codes through nested causes/aggregate errors, cancellation and
-service shutdown. It reproduces the former unconditional deletion before the
-fix; the combined lifecycle, release, incremental-index and publication batch
-passes 25 tests:
+published artifacts and indexes. Lifecycle regressions cover unproven-exit codes
+through nested causes/aggregate errors, cancellation and service shutdown:
 
 ```sh
 node --test tests/unit/research-index-process-lifecycle.test.mjs \
@@ -35,9 +32,8 @@ node --test tests/unit/research-index-process-lifecycle.test.mjs \
   tests/unit/research-scientific-project-publication.test.mjs
 ```
 
-Evidence: `.artifacts/research-toolchain-p3/index-lifecycle-red.log` and
-`index-lifecycle-final.log`. The fixture does not launch an unresolved process;
-its simulated errors verify the consumers' retention decisions.
+These fixtures simulate unresolved-process errors to verify the consumers'
+retention decisions.
 
 `installed()` indicates a selection exists. It does not claim the payload is
 healthy or quality-qualified. `status()` validates the pinned receipt, selection
@@ -51,13 +47,13 @@ idempotent release function. Installation and removal refuse while any acquisiti
 or mutation is active. Parsing callers must retain the lease until the supervised
 Worker exits. No Python or MLX process starts merely to inspect model state.
 
-The Worker still validates every runtime/model file before importing installed
-executable packages. New parsers accept that verification result directly from
-the trusted bootstrap in the same Python process, avoiding a second identical
+The Worker validates every runtime/model file before importing installed
+executable packages. The current parser accepts that verification result directly
+from the trusted bootstrap in the same Python process, avoiding a second identical
 inventory pass in the parser. No command-line flag or environment variable can
 skip verification. Standalone parsing performs its own full verification; older
 installed parsers retain their original verified entry point until reinstalled.
-New parser reports include `installationVerificationSeconds`, `loadSeconds` and
+Current parser reports include `installationVerificationSeconds`, `loadSeconds` and
 `firstInferenceSeconds`; the Worker validates and retains available timings in
 the source artifact's `manifest.json` under `process.ovisTiming`, so cleanup of
 temporary Worker files does not discard them. Older reports may omit the added
@@ -95,11 +91,9 @@ Run the installation lifecycle and integrity checks from the repository root:
 ```sh
 node --test tests/unit/research-ovis-installation-manager.test.mjs \
   tests/unit/research-ovis-installation.test.mjs \
-  tests/unit/research-ovis-model-store.test.mjs
+  tests/unit/research-ovis-model-store.test.mjs \
+  tests/unit/research-ovis-operation-reservation.test.mjs
 ```
-
-The [historical conversion-based installation run](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/research-ovis-lifecycle.md)
-used a different model source and its verifier belongs to that checkout.
 
 Current functional verification uses `scripts/research/verify-ovis-production.mjs`
 with explicit `--models`, `--python`, `--source` and a new `--output` directory.
@@ -108,13 +102,10 @@ production complete-parser route on one page, verifies source-content collection
 and stable model identity, and cleans its temporary parse directory. It performs
 no precision or backend comparison. Installation remains available to Roc.
 
-Durable reservation verification adds real host `SIGKILL` and cross-process
+Durable reservation regressions cover real host `SIGKILL` and cross-process
 exclusion, shared-holder release, nested failure retention, marker replacement and
-simulated boot-change recovery. The focused lifecycle/download/parser/admission
-batch passed 37 tests. Boot-change recovery uses a controlled boot-identity fixture;
-the host-kill case uses actual separate Node processes and the actual macOS boot
-UUID. Evidence: `.artifacts/research-toolchain-p3/reservation-expanded-unit.log`.
-`node --test tests/integration/research-process-resources.test.mjs` passed 24 native
-process checks, and final `pnpm build` passed. Their logs are
-`reservation-native-process.log` and `reservation-build-final.log` in the same
-evidence directory. All test-created temporary directories were removed.
+simulated boot-change recovery. Boot-change recovery uses a controlled
+boot-identity fixture; the host-kill case uses actual separate Node processes and
+the actual macOS boot
+UUID. Native supervision checks are available through
+`node --test tests/integration/research-process-resources.test.mjs`.
