@@ -243,6 +243,20 @@ test('rapid warm handoffs preserve editor identity, selection and scroll with on
   assert.deepEqual(pageErrors, []);
 });
 
+test('clean navigation discards cold canvas hosts and remounts on demand', async () => {
+  await fresh();
+  await page.evaluate(() => window.mountFixture('writing'));
+  await expect(page.getByTestId('fixture-writing')).toBeVisible();
+  for (const target of ['library', 'runs', 'overview', 'writing']) {
+    await page.evaluate(view => window.selectView(view), target);
+    await expect(page.getByTestId(`fixture-${target}`)).toBeVisible();
+    assert.ok(await page.locator('[data-testid^="fixture-"]').count() <= 2);
+  }
+  await expect(page.getByTestId('fixture-library')).toHaveCount(0);
+  assert.equal(await page.evaluate(() => window.mountCalls.filter(view => view === 'writing').length), 2);
+  assert.deepEqual(pageErrors, []);
+});
+
 test('bounded navigation keeps dirty drafts, selection and lifecycle guards until the project host changes', async () => {
   await fresh();
   await page.evaluate(() => window.mountFixture('writing'));
