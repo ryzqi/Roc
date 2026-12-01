@@ -1,3 +1,4 @@
+import type {ParsedBlockKind} from './parse-blocks';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
 import {CircleAlert, Loader2, ScanLine, Timer} from 'lucide-react';
 

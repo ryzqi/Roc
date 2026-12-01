@@ -1,3 +1,4 @@
+import type {ResearchDocument, ResearchParseTier} from '../../shared/types';
 import {Download, FileSearch, Sparkles, Square, Type} from 'lucide-react';
 
 import {requestReadingChange} from './reading-interactions';

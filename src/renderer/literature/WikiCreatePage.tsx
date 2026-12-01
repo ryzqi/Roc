@@ -1,3 +1,5 @@
+import type {WikiPagesProps} from './wiki-page-presentation';
+import type {WikiTemplate} from '../../shared/schemas/research-wiki-pages';
 import {useEffect, useRef, useState} from 'react';
 
 import {SegmentedControl} from '../shared/SegmentedControl';

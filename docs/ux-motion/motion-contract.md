@@ -38,9 +38,8 @@ live region，传 `announce={false}`，避免重复播报。`TransientStatus` �
 
 第二次操作直接更新最新目标，不等待动画完成，不排队。WorkspacePane、共享 ModalShell
 和原生标题栏菜单关闭立即隔离退出内容的指针、键盘和可访问树；返回焦点不等待淡出。
-重新打开撤销旧退出，旧完成回调不得关闭新对象。设置的独立 Radix pilot 保留
-FocusScope 到退出结束的既有合同，避免改变 Radix 的隐藏、滚动锁和嵌套焦点生命周期；
-它的关闭守卫与快速重开仍由原逻辑控制，是本阶段的明确例外。
+重新打开撤销旧退出，旧完成回调不得关闭新对象。设置与其他 `ModalShell` 对话框共用
+Radix 的焦点范围、关闭守卫和浮层栈。
 
 原生 CSS transitions 用于受控显示和 anchored popover；只在保留卸载视觉时引入 presence。Floating UI 首次定位前隐藏；同一次挂载保留 positioned/entered 历史，退出坐标不被 isPositioned=false 清空，快速重开从当前插值点折返。已有 `AnimatePresence` 必须让退出子树读取实时 presence，不能依靠卸载前捕获的 `open=true`。View Transition 只作用于附件等局部稳定身份，检查支持与拒绝并在反向、换对象或卸载时跳过旧 transition。
 

@@ -101,10 +101,8 @@ test('real Electron/IPC: capture → create theme → edit human section → inv
   await detail.getByRole('button',{name:'交给助手综合',exact:true}).click();assert.match(await page.evaluate(()=>window.promptForAssistant),/research_wiki_draft/);
   f.repository.evidence.invalidateEvidence(f.evidence.id,f.project.id);
   f.repository.wiki.wake();await f.repository.wiki.idle();await detail.getByRole('button',{name:'刷新页面',exact:true}).click();
-  await detail.getByTestId('wiki-page-lint').locator('summary').click();
   await detail.getByTestId('wiki-page-lint').getByText(/原始证据已失效/).waitFor();
   assert.match(await detail.getByTestId('wiki-section-body').innerText(),/人工维护的比较/);
-  await detail.locator('summary').filter({hasText:'页面操作'}).click();
   await detail.getByRole('button',{name:'修订历史',exact:true}).click();
   const revision = page.getByTestId('wiki-history').getByRole('button',{name:'r1 来源编译',exact:true});
   await revision.click();
@@ -178,19 +176,15 @@ test('routine audit notes stay out of reading while source problems remain acces
   f.repository.evidence.invalidateEvidence(f.evidence.id,f.project.id);
   await detail.getByRole('button',{name:'刷新页面',exact:true}).click();
   const checks=detail.getByTestId('wiki-page-lint');
-  await checks.locator('summary').waitFor();
-  assert.equal(await checks.evaluate(element=>element.open),false);
-  assert.equal(await checks.locator('li').first().isVisible(),false);
+  await checks.getByRole('heading',{name:/来源待处理/}).waitFor();
+  assert.equal(await checks.locator('li').first().isVisible(),true);
   await detail.getByText('依据已改变，待更新',{exact:true}).first().waitFor();
-  await checks.locator('summary').focus();await page.keyboard.press('Enter');
   await checks.getByText(/原始证据已失效/).waitFor();
   const messages=await checks.locator('li').allTextContents();
   assert.equal(messages.length,new Set(messages).size);
   assert.doesNotMatch(messages.join('\n'),/不能据此确认科学支持|此页尚无到其他 Wiki/);
-  await checks.locator('summary').focus();await page.keyboard.press('Enter');
   await detail.getByRole('button',{name:'刷新页面',exact:true}).click();
   await detail.getByRole('button',{name:'刷新页面',exact:true}).waitFor();
-  assert.equal(await checks.evaluate(element=>element.open),false);
 });
 test('layer and template filters query real persisted pages and template creation retains draft protection',async()=>{
   const f=await scene();
@@ -266,7 +260,6 @@ test('stale edits retain typed text and expose conflict; read-only and no-projec
   await expect(page.getByRole('button',{name:'新建主题页',exact:true})).toHaveCount(0);
   await expect(page.getByTestId('wiki-readonly')).toHaveCount(1);
   await page.getByTestId('wiki-page-row').click();await expect(page.getByRole('button',{name:'编辑章节',exact:true})).toHaveCount(0);
-  await detail.locator('summary').filter({hasText:'页面操作'}).click();
   for(const name of ['重新编译','重新生成论文卡片','交给助手综合','更新此助手章节','用新论文更新此节'])
     await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'修订历史',exact:true})).toBeEnabled();
@@ -398,7 +391,6 @@ test('Wiki readonly history keeps the inspected revision and paging while hiding
   await openEditor('section');
   await page.getByRole('button',{name:'保存人工章节',exact:true}).click();
   await page.getByTestId('wiki-section-editor').waitFor({state:'detached'});
-  await page.getByTestId('wiki-page-detail').locator('summary').filter({hasText:'页面操作'}).click();
   await page.getByRole('button',{name:'修订历史',exact:true}).click();
   await page.getByRole('button',{name:'r1 来源编译',exact:true}).click();
   const content=page.getByTestId('wiki-history-content');
@@ -419,13 +411,11 @@ for(const kind of ['compile','history']){
       const editor=await openEditor('section');f=editor.fixture;
       await page.getByRole('button',{name:'保存人工章节',exact:true}).click();
       await page.getByTestId(editor.form).waitFor({state:'detached'});
-      await page.getByTestId('wiki-page-detail').locator('summary').filter({hasText:'页面操作'}).click();
       await page.getByRole('button',{name:'修订历史',exact:true}).click();
       await page.getByRole('button',{name:'r1 来源编译',exact:true}).click();
       await page.getByTestId('wiki-history-content').waitFor();
     }else{
       f=await scene();await page.getByTestId('wiki-page-row').click();
-      await page.getByTestId('wiki-page-detail').locator('summary').filter({hasText:'页面操作'}).click();
       await page.getByRole('button',{name:'重新编译',exact:true}).waitFor();
     }
     const method=kind==='compile'?'compileWiki':'rollbackWiki';

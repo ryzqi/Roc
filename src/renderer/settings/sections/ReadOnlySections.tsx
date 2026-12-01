@@ -11,7 +11,7 @@ import { KeyValueRow, FormNote, FormSection, SelectField, TextField, formSeconda
 import { formatBytes } from '../../shared/format';
 import {ZoteroSection} from './ZoteroSection';
 import { useTransientSettingsEditor } from '../settings-editor-guard';
-import { RadixSettingsConfirmDialog } from '../radix-dialog-pilot';
+import {ConfirmDialog} from '../../shell/ConfirmDialog';
 
 /**
  * 文献与解析、编译与沙箱 — the two sections with **no writer** (T8.3).
@@ -285,7 +285,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
       {cancelAction.error === null ? null : (
         <FormNote tone="warn" testId="settings-models-cancel-error">{cancelAction.error}</FormNote>
       )}
-      <RadixSettingsConfirmDialog
+      <ConfirmDialog
         open={removePack !== null}
         title="卸载解析模型？"
         message={`将删除「${removePack === null ? '' : PACK_LABELS[removePack].label}」在本机的模型文件。`}

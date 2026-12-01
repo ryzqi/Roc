@@ -23,7 +23,7 @@ before(async () => {
     import {focusDialogInitialElement} from './src/renderer/shell/focus-trap';
     import {ModelPicker} from './src/renderer/assistant/model-picker';
     import {RemoteModelPicker} from './src/renderer/settings/RemoteModelPicker';
-    import {RadixSettingsDialogShell} from './src/renderer/settings/radix-dialog-pilot';
+
     import {SearchPaletteModal} from './src/renderer/shell/SearchPaletteModal';
     import {WorkspaceCanvas} from './src/renderer/canvas/WorkspaceCanvas';
     import {ProjectFormDialog} from './src/renderer/project/ProjectFormDialog';
@@ -118,13 +118,13 @@ before(async () => {
           <ModelPicker choices={[]} currentKey={null} label="模型未配置" pending={false} error={null}
             onSelect={() => {}} onOpenSettings={() => {}} />
         </ModalShell>
-        <RadixSettingsDialogShell open={settingsOpen} onClose={() => setSettingsOpen(false)} title="设置" testId="nested-settings"
+        <ModalShell open={settingsOpen} onClose={() => setSettingsOpen(false)} title="设置" testId="nested-settings"
           widthClassName="w-[760px] h-[600px]" closeOnBackdrop={false}>
           <input data-testid="parent-draft" aria-label="设置草稿" defaultValue="保留草稿" />
           <button data-testid="open-remote" onClick={() => setRemoteOpen(true)}>拉取模型</button>
           <RemoteModelPicker open={remoteOpen} client={remoteClient} endpoint="http://localhost/v1" testId="nested-remote"
             onClose={() => setRemoteOpen(false)} onConfirm={() => setRemoteOpen(false)} />
-        </RadixSettingsDialogShell>
+        </ModalShell>
         <div data-testid="opener-scroll" style={{height: 80, overflowY: 'auto', marginTop: 12}}>
           <div style={{height: 160}} />
           <button data-testid="open-focus-dialog" onClick={() => setFocusDialogOpen(true)}>打开高级编辑</button>
@@ -497,7 +497,7 @@ test('model picker focuses an enabled choice when the current model is disabled'
   });
   const composer = page.getByTestId('assistant-composer-input').locator('xpath=ancestor::div[@data-testid="assistant-composer"]');
   await composer.getByTestId('assistant-model-settings').click();
-  const enabledChoice = composer.getByTestId('assistant-model-picker-option-p:a');
+  const enabledChoice = page.getByTestId('assistant-model-picker-option-p:a');
   const initiallyFocused = await enabledChoice.evaluate(element => element === document.activeElement);
   await enabledChoice.press('Escape');
   assert.equal(initiallyFocused, true);
@@ -512,7 +512,7 @@ test('model picker permits one pending change with retry', async () => {
   });
   const composer = page.getByTestId('assistant-composer');
   await composer.getByTestId('assistant-model-settings').click();
-  const enabledChoice = composer.getByTestId('assistant-model-picker-option-p:a');
+  const enabledChoice = page.getByTestId('assistant-model-picker-option-p:a');
   await page.evaluate(() => {
     document.querySelector('[data-testid="assistant-model-picker-option-p:a"]').click();
     document.querySelector('[data-testid="assistant-model-picker-option-p:b"]').click();
@@ -521,11 +521,11 @@ test('model picker permits one pending change with retry', async () => {
   await expect(enabledChoice).toHaveAttribute('aria-disabled', 'true');
   await enabledChoice.focus();
   await page.evaluate(() => {setModelError('切换失败'); setModelPending(false);});
-  await composer.getByTestId('assistant-model-picker-error').waitFor();
+  await page.getByTestId('assistant-model-picker-error').waitFor();
   await enabledChoice.click();
   const retryCount = await page.evaluate(() => modelSelectCalls.length);
   await page.evaluate(() => {setModelKey('p:a'); setModelError(null); setModelPending(false);});
-  await composer.getByTestId('assistant-model-picker').waitFor({state: 'detached'});
+  await page.getByTestId('assistant-model-picker').waitFor({state: 'detached'});
   assert.equal(pendingCount, 1);
   assert.equal(retryCount, 2);
   await resetComposer();
@@ -829,7 +829,7 @@ test('model popover stays inside the minimum assistant column', async () => {
   await composer.evaluate(element => {element.parentElement.style.width = '280px';});
   try {
     await composer.getByTestId('assistant-model-settings').click();
-    const menu = composer.getByTestId('assistant-model-picker');
+    const menu = page.getByTestId('assistant-model-picker');
     await menu.waitFor();
     const columnBounds = await composer.boundingBox();
     const menuBounds = await menu.boundingBox();
@@ -853,7 +853,7 @@ test('model popover preserves its shadow gutter at the right window edge in both
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => {document.documentElement.dataset.theme = theme;}, theme);
       await composer.getByTestId('assistant-model-settings').click();
-      const menu = composer.getByTestId('assistant-model-picker');
+      const menu = page.getByTestId('assistant-model-picker');
       await menu.waitFor();
       const bounds = await menu.boundingBox();
       const column = await composer.boundingBox();

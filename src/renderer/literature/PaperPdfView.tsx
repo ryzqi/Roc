@@ -13,6 +13,7 @@ import {PdfPageSurface} from './PdfPageSurface';
 
 export default function PaperPdfView(props: PaperPdfViewProps): React.JSX.Element {
   const {
+    document,
     annotationButtonRef, annotationGuard, annotationRegion, areaRef, beginDraft, canAnnotate,
     candidateKey, candidates, canvasRef, changeAnnotation, client, current,
     currentPaint, draft, drag, dragOverlayRef, enableInlineCommands, failure,

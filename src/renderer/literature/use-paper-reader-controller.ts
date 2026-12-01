@@ -9,7 +9,7 @@ import {useWorkspaceScope} from '../app/workspace-scope';
 import {useAsyncResource} from '../app/use-async-resource';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
 
-import {countParsedBlocks} from './parse-blocks';
+import {countParsedBlocks, parseDocumentBlocks} from './parse-blocks';
 
 import {getModelsStatus} from '../shared/research-models-store';
 

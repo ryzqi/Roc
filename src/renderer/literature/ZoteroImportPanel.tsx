@@ -1,3 +1,5 @@
+import {DisclosurePanel} from '../shared/DisclosurePanel';
+import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AlertTriangle} from 'lucide-react';
@@ -339,11 +341,10 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
         {sync.checkpointVersion === null ? '完整检查点尚未建立' : '完整检查点已建立'}
         {sync.errorCode === null ? null : `，${sync.errorCode}`}
       </ActionStatus>}
-      {sync === null ? null : <details className="text-ink-muted" data-testid="literature-zotero-sync-diagnostics">
-        <summary className="cursor-pointer">核对诊断</summary>
+      {sync === null ? null : <TechnicalDetails label="核对诊断" testId="literature-zotero-sync-diagnostics">
         <p className="tabular-nums py-1">核对修订 {sync.revision}，完整版本 {sync.checkpointVersion ?? '尚未建立'}
           {sync.targetVersion === null ? null : `，本次版本 ${sync.targetVersion}`}</p>
-      </details>}
+      </TechnicalDetails>}
       {sync?.mode === 'rebaseline' ? <p className="text-ink-muted">本次按当前来源版本重新建立检查点；旧核对历史与本地资料保留。</p> : null}
       {[lookup.error, begin.error, syncPage.error, readPending.error, readState.error, control.error, acknowledge.error]
         .filter((message): message is string => message !== null).map((message, index) => <Failure key={index} message={message} />)}
@@ -432,11 +433,10 @@ function ObjectRow({item, checked, disabled, imported, onSelect, client, attachm
       {reason === null ? null : <span>{reason}</span>}
       {imported ? <span>本页已收录</span> : null}
     </div>
-    <details className="mt-1 pl-5" data-testid="literature-zotero-object-details">
-      <summary className="cursor-pointer text-ink-muted">题录、标签、集合与附件引用</summary>
+    <TechnicalDetails label="题录、标签、集合与附件引用" testId="literature-zotero-object-details">
       <p className="mt-1 text-ink-muted">对象 {item.key}，版本 {item.version}</p>
       <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)] text-ink-muted">{JSON.stringify(item, null, 2)}</pre>
-    </details>
+    </TechnicalDetails>
     {imported ? <ImportedSource client={client} attachments={attachments} previewId={previewId} itemKey={item.key} collectionKey={collectionKey} /> : null}
   </li>;
 }
@@ -448,19 +448,19 @@ function ImportedSource({client, attachments, previewId, itemKey, collectionKey}
   const input = {projectId: attachments.projectId, previewId, itemKeys: [itemKey]};
   const review = useAsyncResource(open ? `zotero:imported-review:${JSON.stringify(input)}` : null,
     () => client.api.research.reviewZotero(input), {label: '查看已收录来源'});
-  return <details className="mt-2 pl-5" data-testid="literature-zotero-imported-source"
-    onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-ink-primary">查看已收录来源与附件</summary>
+  return <DisclosurePanel className="mt-2 pl-5" testId="literature-zotero-imported-source"
+    open={open} onOpenChange={setOpen} immediate summary="查看已收录来源与附件">
     {review.status === 'loading' ? <ActionStatus state="pending">正在读取已收录来源…</ActionStatus> : null}
     {review.error === null ? null : <Failure message={review.error} />}
     {review.status !== 'ready' || review.data === null ? null : <SourceReview review={review.data} client={client}
       projectId={attachments.projectId} collectionKey={collectionKey} attachments={attachments} />}
-  </details>;
+  </DisclosurePanel>;
 }
 
 function SourceReview({review, client, projectId, collectionKey, attachments}: {
   review: ZoteroReview; client: RocClient; projectId: string | null; collectionKey: string | null; attachments: ZoteroAttachmentJobs
 }): React.JSX.Element {
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const states: Record<ZoteroReview['items'][number]['objectState'], string> = {
     new: '新来源对象', unchanged: '来源版本未变化', new_version: '新来源版本',
     version_regressed: '来源版本回退，不能收录', version_conflict: '同版本内容不同，不能收录',
@@ -471,14 +471,16 @@ function SourceReview({review, client, projectId, collectionKey, attachments}: {
   return <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" aria-label="来源与本地字段" data-testid="literature-zotero-source-review">
     <p className="text-ink-muted">题名、已有作者与本地注释保留；缺失字段可补齐，原始来源另存。</p>
     <div className="max-h-60 overflow-y-auto px-1" tabIndex={0} aria-label="选中来源差异">
-      {review.items.map(item => <details key={item.source.item.key} className="border-b-[0.5px] border-line-default py-2"
+      {review.items.map(item => <section key={item.source.item.key} className="border-b-[0.5px] border-line-default py-2"
         data-testid="literature-zotero-reviewed-object" data-item-key={item.source.item.key}>
-        <summary className="cursor-pointer break-words text-ink-primary">
+        <button type="button" className="break-words text-start text-ink-primary" aria-expanded={activeKey === item.source.item.key}
+          onClick={() => setActiveKey(key => key === item.source.item.key ? null : item.source.item.key)}>
           {item.source.metadata.title}{' '}
           <span className="ml-2 text-ink-muted">{states[item.objectState]}</span>{' '}
           {item.local?.archived ? <><span className="ml-2 text-ink-muted">已归档，不能收录</span>{' '}</> : null}
           <span className="ml-2 text-ink-muted">{item.differences.length} 个字段不同</span>
-        </summary>
+        </button>
+        {activeKey !== item.source.item.key ? null : <>
         <p className="mt-1 flex flex-wrap gap-x-3 text-ink-muted">
           {item.mappedVersion === null ? null : <span>已记录对象版本 {item.mappedVersion}</span>}
           {item.local === null ? null : <span>本地版本 {item.local.revision}</span>}
@@ -494,12 +496,12 @@ function SourceReview({review, client, projectId, collectionKey, attachments}: {
             <td className="whitespace-pre-wrap break-all px-1 py-1 text-ink-muted">{value(difference.local)}</td>
           </tr>)}</tbody>
         </table>}
-        {item.local === null ? null : <details className="mt-2 text-ink-muted" data-testid="literature-zotero-local-fields">
-          <summary className="cursor-pointer">本地书目字段</summary>
+        {item.local === null ? null : <TechnicalDetails label="本地书目字段" testId="literature-zotero-local-fields">
           <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(item.local.bibliography.fields, null, 2)}</pre>
-        </details>}
+        </TechnicalDetails>}
         <ZoteroOriginalSource client={client} projectId={projectId} collectionKey={collectionKey} original={item.previousScopedSource} attachments={attachments} />
-      </details>)}
+        </>}
+      </section>)}
     </div>
   </section>;
 }

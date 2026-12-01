@@ -25,7 +25,7 @@ before(async () => {
         import { ModelsSection } from './src/renderer/settings/sections/ModelsSection';
         import { validateDraft } from './src/renderer/settings/settings-validation';
         import { SettingsEditorGuardContext, useSettingsEditorGuards } from './src/renderer/settings/settings-editor-guard';
-        import { RadixSettingsConfirmDialog } from './src/renderer/settings/radix-dialog-pilot';
+        import { ConfirmDialog } from './src/renderer/shell/ConfirmDialog';
         const root = createRoot(document.getElementById('root'));
         let generation = 0;
         function Harness({ seed }) {
@@ -58,7 +58,7 @@ before(async () => {
           };
           return <SettingsEditorGuardContext.Provider value={guard.context}>
             <ModelsSection store={store} />
-            <RadixSettingsConfirmDialog open={guard.transition !== null} title="放弃未保存的编辑？"
+            <ConfirmDialog open={guard.transition !== null} title="放弃未保存的编辑？"
               message="供应商密钥尚未保存。" confirmLabel="放弃修改并继续" tone="destructive"
               testId="settings-editor-discard" confirmDisabled={guard.busy()}
               onCancel={guard.cancel} onConfirm={guard.confirm} />

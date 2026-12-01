@@ -176,7 +176,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
       <FilePlus2 size={24}/><span>松开以导入 PDF</span>
     </div> : null}
     <ContextMenu open={currentMenu !== null} onOpenChange={open => {if (!open) setMenu(null);}}
-      label="文献操作" anchor={currentMenu?.anchor ?? {x: 0, y: 0}} returnFocusRef={menuFocusRef}
+          label="文献操作" {...(currentMenu?.anchor ? {anchor: currentMenu.anchor} : {})} returnFocusRef={menuFocusRef}
       actions={menuActions} testId="literature-row-menu"/>
     <ConfirmDialog open={currentDelete !== null} title={currentDelete?.cleanupPending ? '文献文件仍待清理' : '永久删除文献'}
       message={currentDelete?.cleanupPending ? '文献已从文献库移除。剩余文件将自动重试清理，也可以立即重试。'

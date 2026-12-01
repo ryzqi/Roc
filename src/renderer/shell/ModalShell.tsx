@@ -1,5 +1,7 @@
 import { useCallback, useId, useRef, type ReactNode, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
+import * as Dialog from '@radix-ui/react-dialog';
+import {focusDialogInitialElement} from './focus-trap';
+import {DialogPopoverRoot} from './dialog-popover-root';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import * as motion from 'motion/react-m';
 import { X } from 'lucide-react';
@@ -7,33 +9,6 @@ import { OverlayMotionSurface } from './OverlayMotionSurface';
 import { useOverlayBehavior, OverlayFocusRestore } from './use-overlay-behavior';
 import { OVERLAY_Z_INDEX, type OverlayLayer } from './overlay-stack';
 
-/**
- * Shared overlay shell for drawers and modals.
- *
- * One implementation so the four requirements cannot drift between overlays:
- * focus trap, Escape closing one layer at a time, `aria-modal` semantics, and a
- * before-close guard that unsaved drafts can veto.
- *
- * Rendered through a portal so a drawer can stack above a modal without either
- * needing to know the other's DOM position.
- *
- * ## Entrance and exit
- *
- * Panels and scrims share the entry/exit budgets in `shared/motion.ts`.
- * Reduced motion keeps a short opacity handoff without spatial movement.
- *
- * The early `return null` that used to guard the closed state is gone: it would
- * unmount the panel before it could animate out, and `AnimatePresence` needs the
- * subtree to survive one exit frame. Two consequences had to be handled:
- *
- *   1. **The lazy panel is still not fetched at boot.** `children` is only
- *      rendered inside the `open` branch, so `GitPanel`'s module is still
- *      requested on first open, not at startup (see `AppShell`'s latch comment).
- *   2. **A click during the exit must not close twice.** The exiting subtree is a
- *      snapshot from the frame where `open` was still true, so its `close`
- *      closure would happily re-run `onClose`. `openRef` is read at call time,
- *      which is the live value.
- */
 
 export type OverlayKind = 'modal' | 'drawer';
 
@@ -50,6 +25,7 @@ export type ModalShellProps = {
   widthClassName?: string;
   testId?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  descriptionId?: string;
   /** Allows the owning view to preserve its reading position across closing. */
   bodyRef?: RefObject<HTMLDivElement | null>;
   /**
@@ -130,6 +106,7 @@ export function ModalShell({
   testId,
   initialFocusRef,
   bodyRef,
+  descriptionId,
   returnFocusSelector,
   beforeClose,
   closeDisabled = false,
@@ -154,10 +131,6 @@ export function ModalShell({
   const openRef = useRef(open);
   openRef.current = open;
 
-  // Background inertness lives in the hook, which reference-counts the overlay
-  // stack so layers closing out of order cannot leave `#root` hidden forever.
-  useOverlayBehavior({ open: open && !embedded, panelRef, overlayId, layer, onRequestClose: onClose, canClose, initialFocusRef });
-
   const close = (): void => {
     if (!openRef.current || !canClose()) {
       return;
@@ -165,12 +138,22 @@ export function ModalShell({
     onClose();
   };
 
+  // Roc orders nested modal and nonmodal Escape ownership across portals.
+  // Radix owns the focus trap and modal semantics.
+  useOverlayBehavior({
+    open: open && !embedded, panelRef, overlayId, layer, onRequestClose: close,
+    canClose: () => true, inertBackground: false, modal: true, manageFocus: false, captureEscape: true
+  });
+
+  const titleElement = (className: string): React.JSX.Element => {
+    const heading = <h2 id={embedded ? titleId : undefined} className={className}>{title}</h2>;
+    return embedded ? heading : <Dialog.Title asChild>{heading}</Dialog.Title>;
+  };
+
   const content = <>
-    {hideHeader ? <h2 id={titleId} className="sr-only">{title}</h2> : (
+    {hideHeader ? titleElement('sr-only') : (
     <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-4 py-2">
-      <h2 id={titleId} className="min-w-0 flex-1 wrap-anywhere text-balance text-ink-primary text-[length:var(--font-h3-size)]">
-        {title}
-      </h2>
+      {titleElement('min-w-0 flex-1 wrap-anywhere text-balance text-ink-primary text-[length:var(--font-h3-size)]')}
       <button
         type="button"
         onClick={close}
@@ -216,32 +199,41 @@ export function ModalShell({
     </div> : null;
   }
 
-  return createPortal(
+  return <Dialog.Root open={open} onOpenChange={next => {if (!next) close();}}>
+    <Dialog.Portal forceMount>
+    <div className="contents">
     // The container is a `motion.div` so presence is propagated to the scrim and
     // the panel unambiguously; it carries no animation of its own.
     <AnimatePresence>
       {open ? (
         <OverlayPresence kind={kind} layer={layer} testId={testId}
           panelRef={panelRef} returnFocusSelector={returnFocusSelector}>
-          {/* The scrim is a child covering the container, so the click must be
-              handled *here*: on the container, `event.target` would always be the
-              scrim and the guard would never pass. */}
+          <Dialog.Overlay asChild forceMount>
           <OverlayMotionSurface kind={kind} scrim
             aria-hidden="true"
             data-testid={testId === undefined ? undefined : `${testId}-scrim`}
-            onClick={closeOnBackdrop ? close : undefined}
             className={
               kind === 'drawer'
                 ? 'absolute inset-0 bg-[var(--overlay-backdrop)]'
                 : 'absolute inset-0 bg-[var(--overlay-scrim)]'
             }
           />
+          </Dialog.Overlay>
+          <Dialog.Content asChild forceMount
+            aria-describedby={descriptionId ?? bodyId}
+            onEscapeKeyDown={event => event.preventDefault()}
+            onPointerDownOutside={event => {
+              if (!closeOnBackdrop || !openRef.current) event.preventDefault();
+            }}
+            onOpenAutoFocus={event => {
+              event.preventDefault();
+              if (panelRef.current !== null) focusDialogInitialElement(panelRef.current, initialFocusRef?.current ?? null);
+            }}
+            onCloseAutoFocus={event => event.preventDefault()}
+          >
           <OverlayMotionSurface kind={kind}
             ref={panelRef}
-            role="dialog"
             aria-modal="true"
-            aria-labelledby={titleId}
-            aria-describedby={bodyId}
             data-testid={testId === undefined ? undefined : `${testId}-panel`}
             className={
               kind === 'drawer'
@@ -249,11 +241,13 @@ export function ModalShell({
                 : `relative z-10 row-start-2 mx-auto flex max-h-[min(86vh,calc(100dvh-2*var(--shadow-modal-gutter-block)))] max-w-[min(92vw,calc(100vw-2*var(--shadow-modal-gutter-inline)))] flex-col overflow-clip rounded-window border-[0.5px] border-line-default bg-surface-overlay shadow-[var(--shadow-modal)] ${widthClassName ?? 'w-[680px]'}`
             }
           >
-            {content}
+            <DialogPopoverRoot value={panelRef}>{content}</DialogPopoverRoot>
           </OverlayMotionSurface>
+          </Dialog.Content>
         </OverlayPresence>
       ) : null}
-    </AnimatePresence>,
-    document.body
-  );
+    </AnimatePresence>
+    </div>
+    </Dialog.Portal>
+  </Dialog.Root>;
 }

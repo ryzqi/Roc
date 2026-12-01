@@ -509,8 +509,8 @@ test('settings dialog layers focus, Escape, animations, shortcuts, and ambient d
   await page.keyboard.down('Escape');
   await page.waitForTimeout(10);
   assert.equal(await page.getByTestId('settings-modal-panel').count(), 1, 'the dialog remains mounted during its exit animation');
-  assert.equal(await page.evaluate(() => document.querySelector('[data-testid="settings-modal-panel"]')?.contains(document.activeElement)), true,
-    'focus stays inside the dialog while it animates out');
+  await expect(opener).toBeFocused();
+  await expect(page.getByTestId('settings-modal')).toHaveAttribute('data-present', 'false');
   await page.keyboard.up('Escape');
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'activity-settings');

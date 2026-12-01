@@ -1,5 +1,5 @@
 import {useVisiblePolling} from '../shared/view-activity';
-import {useCallback, useEffect, useReducer} from 'react';
+import {useCallback, useEffect, useReducer, useRef} from 'react';
 
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';

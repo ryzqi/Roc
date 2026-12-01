@@ -1,3 +1,6 @@
+import type {PDFPageProxy} from 'pdfjs-dist';
+import type {ResearchDocumentPreview} from '../../shared/schemas/research-document-preview';
+import type {TranslationSegment} from './PdfReadingTools';
 import {useEffect, useMemo, useRef, useState} from 'react';
 
 import type {ResearchDocument, ResearchDocumentParse} from '../../shared/types';
@@ -154,6 +157,7 @@ export function usePaperPdfView({client, projectId, document, parsed, selection,
     viewportRegion(shownLocation.bbox, currentPaint.viewport, currentPaint.ratio) : null;
   const resetDrag = (): void => {drag.current = null; if (dragOverlayRef.current !== null) dragOverlayRef.current.style.display = 'none';};
   return {
+    document,
     annotationButtonRef, annotationGuard, annotationRegion, areaRef, beginDraft, canAnnotate,
     candidateKey, candidates, canvasRef, changeAnnotation, client, current,
     currentPaint, draft, drag, dragOverlayRef, enableInlineCommands, failure,

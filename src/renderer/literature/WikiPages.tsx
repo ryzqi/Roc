@@ -1,6 +1,6 @@
 import {jobs} from './wiki-page-presentation';
 import {useVisiblePolling} from '../shared/view-activity';
-import {startTransition, useCallback, useEffect, useState} from 'react';
+import {startTransition, useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowLeft, BookOpen, Plus, RefreshCw, Search} from 'lucide-react';
 import {SegmentedControl} from '../shared/SegmentedControl';
 import {SelectMenu} from '../shared/SelectMenu';
@@ -22,6 +22,7 @@ import {WikiPageDetail} from './WikiPageDetail';
 import './knowledge-workspace.css';
 const button = formSecondaryButtonClass;
 export function WikiPages({client, projectId, snapshot, writable, onAskAssistant, onLock}: WikiPagesProps): React.JSX.Element {
+  const inspectionAnchor = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(''), [offset, setOffset] = useState(0), [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false), [editing, setEditing] = useState(false);
   const [browsing, setBrowsing] = useState(true);
@@ -79,7 +80,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
           <button className={button} disabled={locked || pages.data?.nextOffset == null}
             onClick={() => setOffset(pages.data?.nextOffset ?? offset)}>下一页</button></div>
       </aside>
-      <div className="knowledge-detail">
+      <div ref={inspectionAnchor} className="knowledge-detail">
         <button type="button" className={`knowledge-back ${button}`} disabled={locked}
           onClick={() => setBrowsing(true)}><ArrowLeft size={14} aria-hidden="true"/>返回页面目录</button>
         <div className="knowledge-detail-scroll"><div className="knowledge-reading-column">
@@ -88,7 +89,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
             setSelected(id); setCreating(false); setLayer(''); setTemplate(''); setQuery(''); setOffset(0); pages.reload();
           }}/> :
           selected === null ? <EmptyState icon={BookOpen} title="选择一页知识"/> :
-          <WikiPageDetail key={selected} client={client} projectId={projectId} pageId={selected} writable={writable}
+          <WikiPageDetail inspectionAnchor={inspectionAnchor} key={selected} client={client} projectId={projectId} pageId={selected} writable={writable}
             onAskAssistant={onAskAssistant} onEditing={onEditing} onNavigate={id => startTransition(() => {setSelected(id); setBrowsing(false);})} onChanged={pages.reload}/>}
         </div></div>
       </div>

@@ -10,7 +10,7 @@ import type {ListScope} from './use-library-keyboard-nav';
 import type {LiteratureStore} from './use-literature-store';
 import type {useLibraryRemoval} from './use-library-removal';
 
-type RowMenu = {scope: ListScope; item: ResearchLibraryItem; anchor: {x: number; y: number}};
+type RowMenu = {scope: ListScope; item: ResearchLibraryItem; anchor: {x: number; y: number} | undefined};
 type IngestionState = {scope: ListScope; pending: boolean; error: string | null};
 type DeleteTarget = {scope: ListScope; item: ResearchLibraryItem; cleanupPending: boolean};
 
@@ -137,9 +137,8 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
 
   const openMenu = (item: ResearchLibraryItem, target: HTMLElement, point?: {x: number; y: number}): void => {
     menuFocusRef.current = target;
-    const bounds = target.getBoundingClientRect();
     setFiltersOpen(false);
-    setMenu({scope, item, anchor: point ?? {x: bounds.right, y: bounds.bottom}});
+    setMenu({scope, item, anchor: point});
   };
 
   const dropHandlers: HTMLAttributes<HTMLDivElement> = {

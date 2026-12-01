@@ -3,7 +3,7 @@ import {ChevronDown} from 'lucide-react';
 import {ActionButton, formSecondaryButtonClass} from '../shared/form-ui';
 import {ActionStatus} from '../shared/action-status';
 import {fieldClass, labelClass} from './import-dialog-fields';
-import {DOCUMENT_EXTENSIONS, documentImportFallback, documentKindLabel, isDocumentPathSupported, isCitationKeyValid} from './format';
+import {DOCUMENT_EXTENSIONS, documentImportFallback, documentKindLabel, isCitationKeyValid} from './format';
 import {DocumentImportBatches} from './DocumentImportBatches';
 
 type Props = Pick<ImportDialogController, 'documentTarget' | 'setDocumentTarget' | 'writable' | 'props' | 'documentPaths' | 'documentPath' | 'multipleDocuments' | 'documentMetadataMode' | 'setDocumentMetadataMode' | 'documentTitle' | 'setDocumentTitle' | 'documentKey' | 'setDocumentKeyOverride' | 'titleRef' | 'documentReady' | 'run' | 'perform' | 'setDocumentPaths' | 'submitBatch' | 'activeBatchId' | 'pending' | 'writableRef' | 'operation' | 'busy' | 'documentKeyOverride' | 'documentDerivedKey' | 'open'>;

@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../shared/SegmentedControl';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useState} from 'react';
 import type {ResearchReviewReportInspection} from '../../shared/schemas/research-review-report';
@@ -36,10 +37,10 @@ export function ReviewReportBody({report}: {report: ResearchReviewReportInspecti
   const selected = useViewSelected();
   const {body} = report, c = body.counts;
   const [recordOffset, setRecordOffset] = useState(0), [exclusionOffset, setExclusionOffset] = useState(0), [evidenceOffset, setEvidenceOffset] = useState(0);
+  const [tab, setTab] = useState<'basis' | 'queries' | 'records' | 'exclusions' | 'evidence'>('basis');
   if (!selected) return null;
   const evidenceStatus = new Map(report.evidenceStatus.map(status => [status.hitId, status]));
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-report-body">
-    <TechnicalDetails label="来源校验信息"><p className="text-ink-muted break-all">正文 SHA-256 {report.bodyHash}</p></TechnicalDetails>
     <p className="text-ink-muted">{report.currentProtocol ? '对应当前冻结协议' : '协议版本已变化'} {report.sourcesCurrent ? '全文来源引用当前有效' : '全文来源引用已变化'}</p>
     <p className={body.searchCoverageComplete ? 'text-ink-muted' : 'text-[var(--st-warn)]'}>{body.searchCoverageComplete ?
       '已声明查询的分页覆盖完整' : '已声明查询仍有检索覆盖缺口'}</p>
@@ -54,47 +55,60 @@ export function ReviewReportBody({report}: {report: ResearchReviewReportInspecti
       <p>纳入报告 {c.includedReports} 人工声明研究 {c.includedStudies === null ? '尚未审核，未报告' : c.includedStudies}</p>
       <p className="text-ink-muted">计数依据 PRISMA 2020 的记录、报告与研究定义。正式模板尚需确认综述类型及全部检索来源。</p>
     </section>
-    <details data-reading-key="review-report-basis" data-testid="artifact-review-report-basis"><summary className="cursor-pointer font-medium">准确冻结依据与协议</summary>
+    <SegmentedControl ariaLabel="综述报告分区" value={tab} onChange={setTab} size="compact"
+      testId="artifact-review-report-sections" options={[
+        {value: 'basis', label: '冻结依据'},
+        {value: 'queries', label: '查询附录', count: body.queries.length},
+        {value: 'records', label: '原始记录', count: body.records.length},
+        {value: 'exclusions', label: '人工排除', count: body.exclusions.length},
+        {value: 'evidence', label: '证据表', count: body.evidenceTable.length}
+      ]}/>
+    <div className="review-report-section min-h-48">
+      {tab !== 'basis' ? null : <section className="min-w-0" data-reading-key="review-report-basis" data-testid="artifact-review-report-basis">
+      <TechnicalDetails label="准确冻结依据与协议">
       <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify({
         basis: body.basis, protocol: body.protocol, deduplication: body.deduplication, title: body.title, fullText: body.fullText, studyGrouping: body.studyGrouping
       }, null, 2)}</pre>
-    </details>
-    <details data-reading-key="review-report-queries" data-testid="artifact-review-report-queries"><summary className="cursor-pointer font-medium">查询附录 {body.queries.length}</summary>
+      </TechnicalDetails>
+      </section>}
+      {tab !== 'queries' ? null : <section className="min-w-0" data-reading-key="review-report-queries" data-testid="artifact-review-report-queries">
       <ol className="mt-2 flex flex-col gap-3">{body.queries.map(query => <li key={query.source.reviewSearchId} className="flex min-w-0 flex-col gap-1">
         <p className="whitespace-pre-wrap break-words">{query.search.snapshot.parameters.query}</p>
         <p className="text-ink-muted">分库 {query.source.databaseIndex + 1} 查询 {query.source.queryIndex + 1} 原始记录 {query.source.rawRecordCount}</p>
         <p className="text-ink-muted break-words">{query.source.status} {query.source.coverageComplete ? '分页覆盖完整' : '分页覆盖有缺口'}
           {' '}开始 {query.search.snapshot.startedAt} 结束 {query.search.receipt!.endedAt}</p>
-        <details data-reading-key={`review-report-query:${query.source.reviewSearchId}`}><summary className="cursor-pointer text-ink-muted">查询参数、来源错误与真实回执</summary>
+        <TechnicalDetails label="查询参数、来源错误与真实回执">
           <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(query, null, 2)}</pre>
-        </details>
+        </TechnicalDetails>
       </li>)}</ol>
-    </details>
-    <details data-reading-key="review-report-records" data-testid="artifact-review-report-records"><summary className="cursor-pointer font-medium">全部原始记录 {body.records.length}</summary>
+      </section>}
+      {tab !== 'records' ? null : <section className="min-w-0" data-reading-key="review-report-records" data-testid="artifact-review-report-records">
       <ol start={recordOffset + 1} className="mt-2 flex flex-col gap-3">{body.records.slice(recordOffset, recordOffset + 10).map(row => <li key={row.hit.id} className="flex min-w-0 flex-col gap-1">
         <p className="break-words">{row.record.record.title}</p>
         <p className="text-ink-muted">原始命中 {row.hit.recordIndex + 1} 年份 {row.record.record.publishedYear ?? '未报告'}</p>
-        <details data-reading-key={`review-report-record:${row.hit.id}`}><summary className="cursor-pointer text-ink-muted">原始元数据与准确命中</summary>
+        <TechnicalDetails label="原始元数据与准确命中">
           <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(row, null, 2)}</pre>
-        </details>
+        </TechnicalDetails>
       </li>)}</ol>
       <ReportPage label="原始记录" offset={recordOffset} total={body.records.length} onOffset={setRecordOffset} />
-    </details>
-    <details data-reading-key="review-report-exclusions" data-testid="artifact-review-report-exclusions"><summary className="cursor-pointer font-medium">人工排除清单 {body.exclusions.length}</summary>
+      </section>}
+      {tab !== 'exclusions' ? null : <section className="min-w-0" data-reading-key="review-report-exclusions" data-testid="artifact-review-report-exclusions">
       <ol start={exclusionOffset + 1} className="mt-2 flex flex-col gap-3">{body.exclusions.slice(exclusionOffset, exclusionOffset + 10).map(row => <li key={row.hit.id} className="flex min-w-0 flex-col gap-1">
         <p>{row.phase === 'title_abstract' ? '标题摘要排除' : '全文资格排除'} 原始命中 {row.hit.recordIndex + 1}</p>
         <p className="break-words">主原因 {row.criterion.text}</p>
-        <details data-reading-key={`review-report-exclusion:${row.hit.id}`}><summary className="cursor-pointer text-ink-muted">人工决定、仲裁与来源引用</summary>
+        <TechnicalDetails label="人工决定、仲裁与来源引用">
           <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(row, null, 2)}</pre>
-        </details>
+        </TechnicalDetails>
       </li>)}</ol>
       <ReportPage label="排除清单" offset={exclusionOffset} total={body.exclusions.length} onOffset={setExclusionOffset} />
-    </details>
-    <details data-reading-key="review-report-evidence" data-testid="artifact-review-report-evidence"><summary className="cursor-pointer font-medium">报告级证据表 {body.evidenceTable.length}</summary>
+      </section>}
+      {tab !== 'evidence' ? null : <section className="min-w-0" data-reading-key="review-report-evidence" data-testid="artifact-review-report-evidence">
       <ul className="mt-2 flex flex-col gap-3">{body.evidenceTable.slice(evidenceOffset, evidenceOffset + 10).map(row => <li key={row.hit.id}>
         <ReviewReportEvidence row={row} status={evidenceStatus.get(row.hit.id)!} />
       </li>)}</ul>
       <ReportPage label="证据表" offset={evidenceOffset} total={body.evidenceTable.length} onOffset={setEvidenceOffset} />
-    </details>
+      </section>}
+    </div>
+    <TechnicalDetails label="来源校验信息"><p className="text-ink-muted break-all">正文 SHA-256 {report.bodyHash}</p></TechnicalDetails>
   </section>;
 }

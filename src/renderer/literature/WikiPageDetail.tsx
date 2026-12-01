@@ -1,3 +1,6 @@
+import type {WikiPagesProps} from './wiki-page-presentation';
+import {useRef, type RefObject} from 'react';
+import {InspectorPane} from '../shell/InspectorPane';
 import {jobs, reasons} from './wiki-page-presentation';
 import {ToolPopover} from '../shared/ToolPopover';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
@@ -21,8 +24,9 @@ const ScientificMarkdown = retryableLazy(() => import('./ScientificMarkdown'));
 const button = formSecondaryButtonClass;
 const paperJobs = {queued: '排队中', running: '生成中', ready: '已生成', failed: '生成失败'};
 const jobStates = {queued: 'pending', running: 'pending', ready: 'success', failed: 'error'} as const;
-export function WikiPageDetail({client, projectId, pageId, writable, onAskAssistant, onEditing, onNavigate, onChanged}: Omit<WikiPagesProps, 'snapshot' | 'onLock'> & {
-  pageId: string; onEditing: (value: boolean) => void; onNavigate: (id: string) => void; onChanged: () => void}): React.JSX.Element {
+export function WikiPageDetail({client, projectId, pageId, writable, onAskAssistant, onEditing, onNavigate, onChanged, inspectionAnchor}: Omit<WikiPagesProps, 'snapshot' | 'onLock'> & {
+  pageId: string; inspectionAnchor: RefObject<HTMLElement | null>; onEditing: (value: boolean) => void; onNavigate: (id: string) => void; onChanged: () => void}): React.JSX.Element {
+  const historyTrigger = useRef<HTMLButtonElement>(null);
   const {
     page, edit, setEdit, sectionOffset, setSectionOffset, historyOpen, setHistoryOpen, compile,
     retryPaper, synthesize, editor, pending, locked, onHistoryPending, mutate
@@ -49,7 +53,7 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
     <div className="knowledge-page-actions">
       <ActionButton variant="compact" aria-label="刷新页面" disabled={locked} loading={page.status === 'loading'}
         loadingLabel="正在刷新页面…" onClick={page.reload}>刷新页面</ActionButton>
-      <details className="knowledge-maintenance"><summary>页面操作</summary>
+      <div className="knowledge-maintenance">
         <div className="knowledge-maintenance-actions">
       {writable && <ActionButton variant="compact" aria-label="重新编译" loading={compile.pending} loadingLabel="正在提交编译…"
         disabled={locked || ['running', 'queued'].includes(data.page.job?.status ?? '')}
@@ -57,9 +61,9 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
       {writable && data.paperJob && <ActionButton variant="compact" aria-label="重新生成论文卡片" loading={retryPaper.pending} loadingLabel="正在提交生成…"
         disabled={locked || ['running', 'queued'].includes(data.paperJob.status)}
         onClick={() => {void mutate(() => retryPaper.run());}}>重新生成论文卡片</ActionButton>}
-      <button className={button} disabled={locked} aria-expanded={historyOpen} onClick={() => setHistoryOpen(value => !value)}>修订历史</button>
+      <button ref={historyTrigger} data-inspector-trigger type="button" className={button} disabled={locked} aria-expanded={historyOpen} onClick={() => setHistoryOpen(value => !value)}>修订历史</button>
         </div>
-      </details>
+      </div>
       <ToolPopover label="查看诊断信息" triggerTestId="wiki-page-diagnostics-toggle" testId="wiki-page-diagnostics">
         <p className="break-all py-2 text-xs tabular-nums text-ink-muted">草稿修订 r{data.page.revision}</p>
       </ToolPopover>
@@ -69,14 +73,16 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
     {synthesize.pending && <ActionStatus state="pending" testId="wiki-synthesis-status">正在更新助手章节…</ActionStatus>}
     {(page.error || compile.error || retryPaper.error || synthesize.error || data.page.job?.error || data.paperJob?.error) &&
       <ActionStatus state="error">{page.error ?? compile.error ?? retryPaper.error ?? synthesize.error ?? data.page.job?.error ?? data.paperJob?.error}</ActionStatus>}
-    {historyOpen && <WikiRevisionInspector key={data.page.revision} client={client} projectId={projectId} pageId={pageId} currentRevision={data.page.revision}
-      writable={writable} locked={locked} onPending={onHistoryPending} onChanged={() => {page.reload(); onChanged();}}/>}
+    <InspectorPane open={historyOpen} overlay anchorRef={inspectionAnchor} returnFocusRef={historyTrigger}
+      title="修订历史" testId="wiki-revision-inspector" onClose={() => {if (!pending) setHistoryOpen(() => false);}}>
+      <WikiRevisionInspector key={data.page.revision} client={client} projectId={projectId} pageId={pageId} currentRevision={data.page.revision}
+      writable={writable} locked={locked} onPending={onHistoryPending} onChanged={() => {page.reload(); onChanged();}}/>
+    </InspectorPane>
     {(data.page.kind === 'comparison' || data.page.kind === 'dispute') && <ClaimComparisonPanel client={client} projectId={projectId}/>}
-    {checks.length > 0 && <details className="knowledge-page-checks" data-testid="wiki-page-lint"><summary className="cursor-pointer">
-      <span className="inline-flex flex-wrap gap-x-2"><span>来源待处理</span><span className="tabular-nums text-ink-muted">{checks.length} 项</span></span>
-    </summary>
+    {checks.length > 0 && <section className="knowledge-page-checks" data-testid="wiki-page-lint">
+      <h3 className="inline-flex flex-wrap gap-x-2"><span>来源待处理</span><span className="tabular-nums text-ink-muted">{checks.length} 项</span></h3>
       <ul className="max-h-40 overflow-auto text-xs">{checks.map(issue => <li key={`${issue.code}:${issue.message}`} className="break-words py-1">{issue.message}</li>)}</ul>
-    </details>}
+    </section>}
     {edit !== null ? <WikiSectionEditor client={client} projectId={projectId} data={edit.page} section={edit.section} writable={writable}
       onClose={() => setEdit(null)} onSaved={() => {setEdit(null); page.reload(); onChanged();}}/> :
       <div>{data.current?.sections.slice(sectionOffset, sectionOffset + 10).map(section => <section key={section.id} className="knowledge-section">
@@ -102,9 +108,9 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
         {section.scientificExplanation ? <>
           <WikiScientificExplanation client={client} projectId={projectId} explanation={section.scientificExplanation}
             current={section.status === 'current'} sourceReady={page.status === 'ready'}/>
-          <details className="knowledge-auxiliary"><summary>完整章节记录与原始条件</summary>
+          <TechnicalDetails label="完整章节记录与原始条件">
             <div className="knowledge-section-body" data-testid="wiki-section-body"><LazyBoundary fallback={<p className="whitespace-pre-wrap">{section.body}</p>}><ScientificMarkdown text={section.body}/></LazyBoundary></div>
-          </details>
+          </TechnicalDetails>
         </> : <div className="knowledge-section-body" data-testid="wiki-section-body"><LazyBoundary fallback={<p className="whitespace-pre-wrap">{section.body}</p>}><ScientificMarkdown text={section.body}/></LazyBoundary></div>}
         {page.status !== 'ready' ? null : <>
           {section.scientificStatements?.map((statement, index) => <ScientificStatementReference
@@ -114,16 +120,20 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
         </>}
         {section.paperSources?.map(source => <PaperOriginal key={`${source.chunkId}:${source.indexedVersion}`}
           client={client} projectId={projectId} source={source}/>)}
-        {section.evidenceIds.map(id => {const source = data.sources.find(item => item.evidenceId === id); return <details key={id}>
-          <summary className="cursor-pointer break-words text-xs">
-            <span className="inline-flex flex-wrap gap-x-2"><span>原始证据：{source?.title ?? '来源不可读取'}</span>
-              <span className="text-ink-muted">{source?.status === 'recorded' ? '已记录来源' : '失效或缺失'}</span>
-            </span>
-          </summary>
-          <p className="break-words text-xs text-ink-muted">{source?.locator}</p>
-          <TechnicalDetails label="来源校验信息"><p className="break-all">证据标识 {id}</p></TechnicalDetails>
-          <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line-default pl-3 text-xs">{source?.excerpt ?? '此证据已不可读取，请核对来源。'}</blockquote>
-        </details>;})}
+        {section.evidenceIds.map(id => {
+          const source = data.sources.find(item => item.evidenceId === id);
+          return <div key={id} className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="break-words">原始证据：{source?.title ?? '来源不可读取'}</span>
+            <span className="text-ink-muted">{source?.status === 'recorded' ? '已记录来源' : '失效或缺失'}</span>
+            <TechnicalDetails label="原文摘录与校验">
+              <p className="break-words">{source?.locator}</p>
+              <p className="break-all">证据标识 {id}</p>
+              <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line-default pl-3">
+                {source?.excerpt ?? '此证据已不可读取，请核对来源。'}
+              </blockquote>
+            </TechnicalDetails>
+          </div>;
+        })}
         <div className="flex flex-wrap gap-2">{section.links.map(id => <button key={id} className={button} disabled={pending}
           onClick={() => {if (!editor.busy()) onNavigate(id);}}>
           {data.links.find(link => link.id === id)?.title ?? '链接已缺失'}</button>)}</div>

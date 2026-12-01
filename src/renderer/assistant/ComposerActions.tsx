@@ -1,3 +1,5 @@
+import type {ChatRunMode} from '../../shared/types';
+import type {RunInputKind} from './session-store';
 import type {ComposerController} from './use-composer-controller';
 import {ArrowUp, Square} from 'lucide-react';
 import {StatusBadge} from '../shared/StatusBadge';

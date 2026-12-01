@@ -1,3 +1,6 @@
+import {TechnicalDetails} from '../shared/TechnicalDetails';
+import type {knowledgeContextResultSchema} from '../../shared/schemas/research-knowledge-context';
+import {AnchoredPopover} from '../shell/AnchoredPopover';
 import {reasons} from './wiki-page-presentation';
 import {useEffect, useRef, useState} from 'react';
 
@@ -18,10 +21,10 @@ export function ScientificPaperSourceReference({client, projectId, source}: {
   client: RocClient; projectId: string; source: WikiPaperKnowledgeSource
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-xs">科研知识来源状态</summary>
+  return <AnchoredPopover open={open} onOpenChange={setOpen} label="科研知识来源状态"
+    renderTrigger={props => <button {...props} className={button}>科研知识来源状态</button>}>
     {open ? <ScientificPaperKnowledge client={client} projectId={projectId} reference={source}/> : null}
-  </details>;
+  </AnchoredPopover>;
 }
 
 export function PaperOriginal({client, projectId, source}: {client: RocClient; projectId: string; source: PaperSource}): React.JSX.Element {
@@ -29,8 +32,7 @@ export function PaperOriginal({client, projectId, source}: {client: RocClient; p
   const read = useAsyncAction(() => client.api.research.readKnowledgeContext({
     projectId, chunkId: source.chunkId, expectedIndexedVersion: source.indexedVersion, maxChars: 4000, neighbors: true
   }), {label: '读取论文原文'});
-  return <details>
-    <summary className="cursor-pointer break-words text-xs">论文原文：{source.sectionPath.join(' / ') || source.locator}</summary>
+  return <TechnicalDetails label={`论文原文：${source.sectionPath.join(' / ') || source.locator}`}>
     <p className="text-xs text-ink-muted">{source.locator}</p>
     <ActionButton variant="compact" aria-label="读取原文上下文" loading={read.pending} loadingLabel="正在读取原文上下文…"
       onClick={() => {void read.run().then(result => {if (result.ok) setOriginal(result.data);});}}>读取原文上下文</ActionButton>
@@ -38,7 +40,7 @@ export function PaperOriginal({client, projectId, source}: {client: RocClient; p
     {original && <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line-default pl-3 text-xs">
       {original.context.content}{original.neighbors.map(context => `\n\n${context.locator ?? ''}\n${context.content}`).join('')}
     </blockquote>}
-  </details>;
+  </TechnicalDetails>;
 }
 
 export function WikiRevisionInspector({client, projectId, pageId, currentRevision, writable, locked, onPending, onChanged}: {

@@ -8,7 +8,11 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
 
 export function useLibraryListResults(literature: LiteratureStore, entryType: string | null,
   sort: LibrarySortOrder, statusGroup: LibraryStatusGroup, hiddenIds: ReadonlySet<string>) {
-  const deferredItems = useDeferredValue(literature.items);
+  const snapshot = useMemo(() => ({items: literature.items, projectId: literature.projectId, client: literature.client}),
+    [literature.items, literature.projectId, literature.client]);
+  const deferred = useDeferredValue(snapshot);
+  const deferredItems = deferred.projectId === snapshot.projectId && deferred.client === snapshot.client
+    ? deferred.items : snapshot.items;
   const baseItems = useMemo(() => deferredItems.filter(item => entryType === null || item.bibliography.entryType === entryType)
     .sort((left, right) => sort === 'year' ? (right.metadata.publishedYear ?? 0) - (left.metadata.publishedYear ?? 0)
       : sort === 'title' ? libraryItemTitle(left).localeCompare(libraryItemTitle(right), 'zh-CN')

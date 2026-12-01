@@ -1,5 +1,6 @@
-import type {ChatRunMode} from '../../shared/types';
-import type {AssistantComposerDraft} from './composer-draft';
+import type {RunInputKind} from './session-store';
+import type {ChatImageAttachment, ChatRunMode} from '../../shared/types';
+import type {AssistantComposerDraft, AssistantComposerDraftUpdater} from './composer-draft';
 
 /**
  * Composer (T4.5). Written fresh for the new shell (D3: the input area is redone, only the
