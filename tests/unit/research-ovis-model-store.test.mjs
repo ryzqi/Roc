@@ -51,6 +51,49 @@ test('integrity inspection verifies all recorded bytes and never implies quality
   } finally {await f.cleanup();}
 });
 
+test('unrecorded Finder metadata does not invalidate an otherwise intact installation', async () => {
+  const f = await fixture();
+  try {
+    for (const directory of ['', 'runtime', 'model-8bit', 'spec', 'tools']) {
+      await writeFile(join(f.root, directory, '.DS_Store'), 'Finder metadata');
+    }
+    const result = await api.inspectOvisInstallation(f.input, new AbortController().signal);
+    assert.equal(result.entries, Object.keys(f.receipt.files).length);
+    assert.equal(result.bytes, Object.values(f.receipt.files).reduce((n, e) => n + (e.size ?? 0), 0));
+    assert.equal(await readFile(join(f.root, 'runtime/.DS_Store'), 'utf8'), 'Finder metadata');
+  } finally {await f.cleanup();}
+});
+
+test('Finder metadata exceptions do not allow unrecorded directories or symlinks', async () => {
+  for (const type of ['directory', 'symlink']) {
+    const f = await fixture();
+    try {
+      const path = join(f.root, 'runtime/.DS_Store');
+      if (type === 'directory') await mkdir(path);
+      else await symlink(f.input.inferenceScript, path);
+      await assert.rejects(api.inspectOvisInstallation(f.input, new AbortController().signal),
+        /research_ovis_installation_inventory_changed/u);
+    } finally {await f.cleanup();}
+  }
+});
+
+test('Finder metadata already pinned by a receipt remains integrity checked', async () => {
+  const f = await fixture();
+  try {
+    const path = join(f.root, 'runtime/.DS_Store');
+    await writeFile(path, 'pinned Finder metadata');
+    const info = await lstat(path);
+    f.receipt.files['runtime/.DS_Store'] = {type: 'file', mode: info.mode & 0o7777,
+      size: info.size, sha256: hash(await readFile(path))};
+    const bytes = Buffer.from(JSON.stringify(f.receipt));
+    await writeFile(join(f.root, 'receipt.json'), bytes);
+    f.input.identity.installationReceiptSha256 = hash(bytes);
+    await api.inspectOvisInstallation(f.input, new AbortController().signal);
+    await writeFile(path, 'changed Finder metadata');
+    await assert.rejects(api.inspectOvisInstallation(f.input, new AbortController().signal), /research_ovis_/u);
+  } finally {await f.cleanup();}
+});
+
 test('changed, omitted, extra and symlinked installed bytes are rejected without repair', async () => {
   for (const mode of ['weights', 'extra', 'missing', 'link', 'receipt', 'python', 'library', 'inference']) {
     const f = await fixture();

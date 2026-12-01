@@ -12,6 +12,7 @@ import platform
 import re
 import resource
 import signal
+import stat
 import sys
 import tempfile
 import threading
@@ -156,7 +157,13 @@ def verify_installation(root: Path) -> tuple[Path, str, dict]:
             raise ValueError(f"Invalid installation directory: {area}")
         actual.add(area)
         for folder, directories, files in os.walk(base, followlinks=False):
-            actual.update((Path(folder) / name).relative_to(root).as_posix() for name in directories + files)
+            for name in directories + files:
+                path = Path(folder) / name
+                key = path.relative_to(root).as_posix()
+                # Finder metadata is not payload; recorded files retain their integrity checks.
+                if key not in expected and name == ".DS_Store" and stat.S_ISREG(path.lstat().st_mode):
+                    continue
+                actual.add(key)
     if actual != set(expected):
         raise ValueError("Installation file set changed")
     for name, entry in expected.items():

@@ -2,6 +2,8 @@
 
 import argparse
 import importlib.util
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +16,81 @@ spec.loader.exec_module(parser)
 
 class BeforeModelLoad(Exception):
     pass
+
+
+class InstallationInventoryTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        for area in ("runtime", "model-8bit", "spec"):
+            (self.root / area).mkdir()
+        executable = self.root / "runtime/python"
+        executable.write_bytes(b"python")
+        (self.root / "model-8bit/weights").write_bytes(b"weights")
+        prompt = self.root / "model-8bit/prompts/document_structured.txt"
+        prompt.parent.mkdir()
+        prompt.write_text("prompt", encoding="utf-8")
+        (self.root / "spec/prequantized.lock.json").write_text(
+            json.dumps({"model": {"revision": parser.REVISION}}), encoding="utf-8")
+        files = {}
+        for folder, directories, names in os.walk(self.root):
+            for name in directories + names:
+                path = Path(folder) / name
+                files[path.relative_to(self.root).as_posix()] = (
+                    {"type": "directory"} if path.is_dir()
+                    else {"type": "file", "sha256": parser.digest(path)})
+        self.receipt = {"schemaVersion": 2, "status": "installed", "files": files,
+                        "python": {"executableSha256": parser.digest(executable)}}
+        self.write_receipt()
+        for target, name, value in ((parser.platform, "python_version", lambda: "3.14.10"),
+                                    (parser.sys, "prefix", str(self.root / "runtime")),
+                                    (parser.sys, "executable", str(executable)),
+                                    (parser, "PROMPT_SHA256", parser.digest(prompt))):
+            self.enterContext(patch.object(target, name, value))
+        self.enterContext(patch.object(parser.importlib.metadata, "version",
+                                       side_effect=lambda name: {"mlx": "0.32.5", "mlx-vlm": "0.8.1"}[name]))
+
+    def write_receipt(self):
+        (self.root / "receipt.json").write_text(json.dumps(self.receipt), encoding="utf-8")
+
+    def test_unrecorded_finder_metadata_preserves_verified_inventory(self):
+        for area in ("", "runtime", "model-8bit", "model-8bit/prompts", "spec"):
+            (self.root / area / ".DS_Store").write_bytes(b"Finder metadata")
+        model, prompt, receipt = parser.verify_installation(self.root)
+        self.assertEqual(model, self.root / "model-8bit")
+        self.assertEqual(prompt, "prompt")
+        self.assertEqual(receipt, self.receipt)
+
+    def test_metadata_name_does_not_exempt_directories_links_or_other_files(self):
+        for kind in ("directory", "symlink", "other"):
+            with self.subTest(kind=kind):
+                path = self.root / "runtime" / ("extra.py" if kind == "other" else ".DS_Store")
+                if kind == "directory":
+                    path.mkdir()
+                elif kind == "symlink":
+                    path.symlink_to(self.root / "runtime/python")
+                else:
+                    path.write_bytes(b"pass")
+                try:
+                    with self.assertRaisesRegex(ValueError, "Installation file set changed"):
+                        parser.verify_installation(self.root)
+                finally:
+                    path.rmdir() if kind == "directory" else path.unlink()
+
+    def test_recorded_metadata_and_payload_remain_hash_checked(self):
+        metadata = self.root / "runtime/.DS_Store"
+        metadata.write_bytes(b"pinned metadata")
+        self.receipt["files"]["runtime/.DS_Store"] = {"type": "file", "sha256": parser.digest(metadata)}
+        self.write_receipt()
+        parser.verify_installation(self.root)
+        metadata.write_bytes(b"changed metadata")
+        with self.assertRaisesRegex(ValueError, "Installation file changed"):
+            parser.verify_installation(self.root)
+        metadata.write_bytes(b"pinned metadata")
+        (self.root / "model-8bit/weights").write_bytes(b"changed weights")
+        with self.assertRaisesRegex(ValueError, "Installation file changed"):
+            parser.verify_installation(self.root)
 
 
 class VerificationHandoffTests(unittest.TestCase):

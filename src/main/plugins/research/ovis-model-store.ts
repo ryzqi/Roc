@@ -111,9 +111,11 @@ export async function inspectOvisInstallation(input: OvisWorkerInstallation, sig
     for (const name of (await readdir(directory)).sort()) {
       if (directory === root && name === 'receipt.json') continue;
       const path = join(directory, name), key = relative(root, path).split(sep).join('/'), expected = receipt.files[key];
+      const info = await lstat(path);
+      // Finder writes view metadata after installation; receipt-pinned entries still verify normally.
+      if (!expected && name === '.DS_Store' && info.isFile()) continue;
       if (!expected || seen.size >= 100_000) throw new Error('research_ovis_installation_inventory_changed');
       seen.add(key);
-      const info = await lstat(path);
       if ((info.mode & 0o7777) !== expected.mode) throw new Error('research_ovis_installation_mode_changed');
       if (expected.type === 'symlink') {
         if (!info.isSymbolicLink() || await readlink(path) !== expected.target) throw new Error('research_ovis_installation_link_changed');

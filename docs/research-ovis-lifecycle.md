@@ -60,6 +60,16 @@ temporary Worker files does not discard them. Older reports may omit the added
 metrics. Main-process acquisition remains an independent full
 check before the Python interpreter starts.
 
+Both inventory verifiers allow unrecorded regular files named `.DS_Store`, which
+Finder creates when browsing an installed generation. They do not count these
+files as installed payload or remove them. Directories, symlinks and other
+unrecorded files remain invalid; `.DS_Store` entries already pinned by a receipt
+retain their original integrity checks. Existing generations keep their pinned
+Python parser, so this Python-side tolerance applies to new installations.
+For an older generation affected by Finder metadata, retain a backup of only
+the unrecorded `.DS_Store` files outside the generation before moving them out;
+do not rewrite its receipt, selection or parser to adopt changed bytes.
+
 Explicit removal can delete a damaged generation, but refuses changed directory
 identities, aliases and symlinks. It removes only the selected generation and its
 selection, leaving the shared interpreter and other files intact. Interrupted
