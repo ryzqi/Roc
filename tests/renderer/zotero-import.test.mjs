@@ -687,9 +687,7 @@ test('local/source differences retain both sides and stale or failed comparison 
   assert.match(text,/Synthetic object 0/u);
   assert.match(text,/Existing canonical title/u);
   assert.match(text,/本地版本 3/u);
-  await reviewed.getByText('本地书目字段',{exact:true}).click();
-  await readTechnicalText(page.getByTestId('literature-zotero-local-fields'));
-  assert.match(await reviewed.innerText(),/User local note/u);
+  assert.match(await readTechnicalText(page.getByTestId('literature-zotero-local-fields')),/User local note/u);
   await reviewed.getByText('已收录的原始来源',{exact:true}).click();
   await page.getByTestId('literature-zotero-previous-source').locator('pre').waitFor({state:'visible'});
   assert.match(await reviewed.innerText(),/来源版本 7/u);

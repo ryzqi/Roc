@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, type ReactNode, type RefObject } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import {focusDialogInitialElement} from './focus-trap';
+import {captureDialogOpener, focusDialogInitialElement, restoreDialogFocus} from './focus-trap';
 import {DialogPopoverRoot} from './dialog-popover-root';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import * as motion from 'motion/react-m';
@@ -116,6 +116,7 @@ export function ModalShell({
   layer = 'dialog'
 }: ModalShellProps): React.JSX.Element | null {
   const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const overlayId = useId();
   const bodyId = useId();
@@ -202,8 +203,7 @@ export function ModalShell({
   return <Dialog.Root open={open} onOpenChange={next => {if (!next) close();}}>
     <Dialog.Portal forceMount>
     <div className="contents">
-    // The container is a `motion.div` so presence is propagated to the scrim and
-    // the panel unambiguously; it carries no animation of its own.
+    {/* Keep the portal mounted while the scrim and panel finish their exit. */}
     <AnimatePresence>
       {open ? (
         <OverlayPresence kind={kind} layer={layer} testId={testId}
@@ -227,9 +227,19 @@ export function ModalShell({
             }}
             onOpenAutoFocus={event => {
               event.preventDefault();
+              openerRef.current = (returnFocusSelector ? document.querySelector<HTMLElement>(returnFocusSelector) : null)
+                ?? captureDialogOpener();
               if (panelRef.current !== null) focusDialogInitialElement(panelRef.current, initialFocusRef?.current ?? null);
             }}
-            onCloseAutoFocus={event => event.preventDefault()}
+            onCloseAutoFocus={event => {
+              event.preventDefault();
+              // Closing parent and confirmation together can temporarily leave focus
+              // in the parent's exit tree. Retry only if no live control has focus.
+              const active = document.activeElement;
+              if (!openRef.current && (active === document.body || active?.closest('[data-present="false"]'))) {
+                restoreDialogFocus(openerRef.current);
+              }
+            }}
           >
           <OverlayMotionSurface kind={kind}
             ref={panelRef}
