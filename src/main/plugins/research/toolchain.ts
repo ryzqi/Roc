@@ -19,6 +19,8 @@ import {selectedPageNumbers} from './parse-page-range';
 import type { ResearchProcessAdmissionRequest } from '../../services/deep-agent/tool-resource-coordinator';
 import { experimentFileLimit } from './experiment-files';
 import {processingTraceContextSchema, type ResearchProcessingTrace} from './processing-trace';
+import {documentImportMetadataResultSchema, type DocumentImportMetadata} from './document-import-contract';
+import {ovisPreparedSourceSchema} from './ovis-stage-contract';
 
 const utilityOutputLimits = { maxFileBytes: experimentFileLimit, maxTotalBytes: researchDocumentLimits.maxTotalAssetBytes,
   maxFiles: 10_000, maxEntries: 20_000 };
@@ -126,13 +128,24 @@ export class ResearchToolchain {
     const isHtml = ['.html', '.htm'].includes(extname(input.sourcePath).toLowerCase());
     if (!isHtml && input.options.tier === 'complete') {
       input.signal?.throwIfAborted();
-      const {parseOvisDocument} = await import('./ovis-document-parser');
+      const {parseIsolatedOvisDocument} = await import('./ovis-isolated-parser');
       input.signal?.throwIfAborted();
-      return parseOvisDocument({projectRoot: input.projectRoot, sourcePath: input.sourcePath, outputDir: input.outputDir,
+      return parseIsolatedOvisDocument({projectRoot: input.projectRoot, sourcePath: input.sourcePath, outputDir: input.outputDir,
         sourceKind: extname(input.sourcePath).toLowerCase() === '.pdf' ? 'pdf' : 'image',
         pages: selectedPageNumbers(input.options.pageRange), admission: {...input.admission, resourceClass: 'parse'},
         expectedSourceHash: input.expectedSourceHash, trace: input.trace,
-        timeoutMs: 3_600_000, signal: input.signal ?? new AbortController().signal}, await this.models.ovis());
+        timeoutMs: 3_600_000, signal: input.signal ?? new AbortController().signal}, await this.models.ovis(), {
+        prepare: request => this.job({...input, signal: request.signal}, {
+          operation: 'prepare_ovis_source', sourceKind: request.sourceKind, pages: request.pages,
+          installation: request.installation, expectedSourceHash: request.expectedSourceHash,
+          ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {})
+        }, ovisPreparedSourceSchema),
+        finish: (request, prepared, artifacts) => this.job({...input, signal: request.signal}, {
+          operation: 'finish_ovis_source', sourceKind: request.sourceKind, pages: request.pages,
+          installation: request.installation, expectedSourceHash: request.expectedSourceHash, prepared, artifacts,
+          ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {})
+        }, researchParsedDocumentSchema, [artifacts.output])
+      });
     }
     const models = isHtml ? null : await this.models.tryRequireCompact();
     try {
@@ -144,6 +157,13 @@ export class ResearchToolchain {
     } finally {
       if (models !== null) this.models.releaseCompact();
     }
+  }
+
+  async inspectDocumentMetadata(input: WorkerInput & {expectedSourceHash: string}): Promise<DocumentImportMetadata> {
+    const result = await this.job(input, {operation: 'inspect_document_metadata', expectedSourceHash: input.expectedSourceHash},
+      documentImportMetadataResultSchema);
+    if (result.sourceHash !== input.expectedSourceHash) throw new Error('research_document_source_changed');
+    return result.metadata;
   }
 
   /** Basic parsing defaults to CPU; the complete route records its actual Metal device. */
@@ -339,7 +359,8 @@ export class ResearchToolchain {
   }
   async removeModels(pack: ResearchModelPack): Promise<ResearchModelsStatus> {return this.models.remove(pack);}
 
-  private async job<T>(input: WorkerInput, operation: Record<string, unknown>, schema: z.ZodType<T>): Promise<T> {
+  private async job<T>(input: WorkerInput, operation: Record<string, unknown>, schema: z.ZodType<T>,
+    stageReadPaths: string[] = []): Promise<T> {
     const request = { ...operation, projectRoot: input.projectRoot, sourcePath: input.sourcePath, outputDir: input.outputDir };
     const packagedCli = fileURLToPath(new URL('./research-job-cli.js', import.meta.url));
     if (!existsSync(packagedCli)) throw new ResearchProcessError('research_worker_unavailable');
@@ -362,7 +383,7 @@ export class ResearchToolchain {
       join(dirname(process.execPath), '..'),
       // The figure wire uses a relative source path; projectRoot already grants its frozen files.
       input.projectRoot,
-      ...modelPaths
+      ...modelPaths, ...stageReadPaths
     ];
     const parseOptions = operation.operation === 'parse_document' && operation.options !== null && typeof operation.options === 'object'
       ? operation.options as Partial<ResearchParseOptions> : null;
@@ -374,6 +395,11 @@ export class ResearchToolchain {
       // The parser's own timeout aborts its job first; leave time for an active native inference to settle and release sessions.
       timeoutMs = 660_000;
       terminationGraceMs = 60_000;
+    }
+    else if (['prepare_ovis_source', 'finish_ovis_source', 'inspect_document_metadata'].includes(String(operation.operation))) {
+      resourceClass = 'native-parse';
+      timeoutMs = operation.operation === 'inspect_document_metadata' ? 60_000 : 660_000;
+      terminationGraceMs = 1000;
     }
     else if (operation.operation === 'render_figure') {
       resourceClass = 'compute';

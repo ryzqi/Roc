@@ -123,6 +123,44 @@ test('page consumers finish before the next page is read and results are not ret
   } finally {await rm(f.root, {recursive: true, force: true});}
 });
 
+test('artifact handoff runs after process completion and defers raw decoding to the independent consumer', async () => {
+  const f = await fixture(); let request, rawPath, invoked = false;
+  try {
+    const result = await api.runOvisDocumentPages({...f.input, onArtifacts: async artifacts => {
+      invoked = true;
+      assert.equal(artifacts.process.exitCode, 0);
+      await access(artifacts.output);
+      // A damaged raw result must reach the independent reader, not be parsed in the orchestrator.
+      await assert.rejects(api.readOvisWorkerOutput(f.input, artifacts));
+      await writeFile(rawPath, JSON.stringify([{category: 'text', content: 'page-1', bbox: [10, 20, 100, 200]}]));
+      const read = await api.readOvisWorkerOutput(f.input, artifacts);
+      assert.deepEqual(read.pages.map(p => p.frame.page), [3, 7]);
+    }}, async value => {
+      request = value;
+      const response = await respond(value);
+      rawPath = join(response.wire.output, 'page-1.raw.txt');
+      await writeFile(rawPath, 'invalid raw');
+      return response.result;
+    });
+    assert.equal(invoked, true); assert.deepEqual(result.pages, []);
+    for (const path of request.writablePaths) await missing(path);
+  } finally {await rm(f.root, {recursive: true, force: true});}
+});
+
+test('unproven finalizer exit keeps inference artifacts available to the still-running consumer', async () => {
+  const f = await fixture(); let request;
+  try {
+    const failure = Object.assign(new Error('finalizer exit unproven'), {code: 'research_process_kill_failed'});
+    await assert.rejects(api.runOvisDocumentPages({...f.input, onArtifacts: async () => {throw failure;}}, async value => {
+      request = value; return (await respond(value)).result;
+    }), error => error === failure);
+    for (const path of request.writablePaths) await access(path);
+  } finally {
+    for (const path of request?.writablePaths ?? []) await rm(path, {recursive: true, force: true});
+    await rm(f.root, {recursive: true, force: true});
+  }
+});
+
 test('preflight rejects changed runtime identities, images and duplicate pages before launching', async () => {
   for (const mode of ['script', 'receipt', 'image', 'duplicate', 'mixed-source', 'cancelled']) {
     const f = await fixture(); let calls = 0;

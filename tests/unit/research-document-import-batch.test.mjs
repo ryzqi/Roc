@@ -6,9 +6,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {PDFDocument} from 'pdf-lib';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
-let api;
-before(async () => {api = await loadResearchTestApi();});
+let api, inspectDocumentMetadata;
+before(async () => {
+  api = await loadResearchTestApi();
+  ({inspectDocumentMetadata} = await importTypeScriptModule('src/main/plugins/research/document-import-worker.ts', {
+    platform: 'node', external: ['@napi-rs/canvas', 'pdfjs-dist', 'pdfjs-dist/*'], tempDir: '.runtime/tmp'
+  }));
+});
 after(() => api?.dispose());
 
 async function example({withScientificIndex = false, parseDocument} = {}) {
@@ -22,6 +28,7 @@ async function example({withScientificIndex = false, parseDocument} = {}) {
   const scientific = embeddings && new api.ScientificLibraryIndexService(repository, embeddings, root);
   const documents = new api.ResearchDocumentService(repository, {
     defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}),
+    inspectDocumentMetadata: async input => (await inspectDocumentMetadata(input)).metadata,
     parseDocument: parser,
     normalizeBibliography: async input => (await api.normalizeResearchBibliography(input)).entries
   }, root, null, null, scientific);

@@ -12,6 +12,7 @@ import {applyAgentDatabaseSchema, applyResearchDatabaseSchema} from '../../src/m
 import {ResearchRepository} from '../../src/main/plugins/research/repository';
 import {ResearchTaskRepository} from '../../src/main/plugins/research/research-task-repository';
 import {ResearchDocumentService} from '../../src/main/plugins/research/document-service';
+import {inspectDocumentMetadata} from '../../src/main/plugins/research/document-import-worker';
 import {parseResearchDocument} from '../../src/main/plugins/research/document-parser';
 import {normalizeResearchBibliography} from '../../src/main/plugins/research/bibliography';
 import {modelPackManifest} from '../../src/main/plugins/research/model-catalog';
@@ -180,6 +181,7 @@ export async function executePublicScientificPipelinePhase(request: unknown): Pr
       baseUrl: 'https://embedding.fixture.invalid/v1', model: 'sha256-vector4/1', dimensions: 4, apiKey: 'offline-evaluation-only', enabled: true});
     const scientific = new ScientificLibraryIndexService(repo, embeddings, libraryRoot);
     documents = new ResearchDocumentService(repo, {
+      inspectDocumentMetadata: async request => (await inspectDocumentMetadata(request)).metadata,
       normalizeBibliography: async request => z.array(researchBibliographyEntrySchema)
         .parse((await normalizeResearchBibliography(request)).entries),
       defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}),

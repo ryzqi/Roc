@@ -66,9 +66,13 @@
 - **批次执行**：主进程在 SQLite 保存清单、逐文件状态与收据。同一 `requestId` 仅可重用同一输入。接收和登记各至多一份并行，解析最多两份且仍受计算资源准入限制。启动时重新排队未完成的接收、登记和解析；已复制的文件用哈希复核后重用。重复文件和失败独立记账，失败重试从已提交的阶段继续。文件未完成接收且原件不可读时，该文件会报告失败。
 - **完成范围**：「已解析」表示批次解析完成。索引和 Wiki 使用各自的后台流程及就绪收据。
 
+自动识别 PDF 元数据使用受监督、无网络的独立 Worker：接收暂存原件路径与预期哈希，解码前后校验内容，只返回长度受限的题名、作者、DOI、arXiv ID 和发表年份。主进程继续负责精确补全与登记。PDF 无可用元数据时可按本地材料导入；原件校验失败、Worker 超时或取消仍报告失败。无法确认 Worker 已退出时，保留暂存原件与任务目录；批次失败后沿用已接收的原件重试。执行边界见[元数据 Worker](../src/main/plugins/research/document-import-worker.ts)与[返回合同](../src/main/plugins/research/document-import-contract.ts)。
+
 批次合同见 [IPC schema](../src/shared/schemas/research-document-import-batch.ts)、[主进程实现](../src/main/plugins/research/document-import-batches.ts)及[恢复测试](../tests/unit/research-document-import-batch.test.mjs)。
 
 ## 解析档位与共享任务
+
+完整档由主进程依次调度源文件预处理、Ovis 推理和产物重建三个受监督进程，每段独立经过计算资源准入。预处理和重建不占用 GPU 权限；阶段间只传递受限的路径、哈希、页码和坐标清单，原件、图像及原始模型输出在消费者进程内重新验证。模型安装租约覆盖全部阶段；无法确认任一进程退出时，保留租约和仍可能使用的输入。该阶段协议不改变已保存的文档产物合同。
 
 「文献与解析」默认选择轻量结构解析（`compact`）。选择完整解析（`complete`）后，PDF 使用 OvisOCR3 8-bit，需先准备完整模型和运行环境。HTML 固定使用轻量档位。模型安装与系统要求见[解析模型](../resources/research-models/README.md)。
 

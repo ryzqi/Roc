@@ -1,16 +1,15 @@
 import type {ResearchBibliographyEntry, ResearchLiterature} from '../../../shared/types';
 import {literatureIdentityAliases, normalizeResearchArxiv, normalizeResearchDoi} from './literature-identity';
+import type {DocumentImportMetadata} from './document-import-contract';
+export type {DocumentImportMetadata} from './document-import-contract';
 
 export type DocumentImportEntry = {metadata: ResearchLiterature; bibliography: ResearchBibliographyEntry};
 export type DocumentDoiPreparation = (doi: string, projectId: string | null, signal: AbortSignal) => Promise<DocumentImportEntry>;
-export type DocumentImportMetadata = {
-  title: string | null; authors: string[]; doi: string | null; arxivId: string | null; publishedYear: number | null;
-};
 
 const emptyMetadata = (): DocumentImportMetadata => ({title: null, authors: [], doi: null, arxivId: null, publishedYear: null});
 const maximumMetadataText = 16_384;
 
-/** Read source metadata before creating a library item; PDF.js must never transfer the original source buffer. */
+/** Worker decoder; PDF.js must never transfer the original source buffer. */
 export async function inspectPdfImportMetadata(input: Uint8Array | URL, signal: AbortSignal): Promise<DocumentImportMetadata> {
   signal.throwIfAborted();
   try {
@@ -105,7 +104,7 @@ function stringValues(value: unknown): string[] {
 function firstTitle(value: unknown): string | null {
   for (const candidate of stringValues(value)) {
     const title = candidate.replace(/[\u0000-\u001f\u007f]/gu, ' ').replace(/\s+/gu, ' ').trim();
-    if (title.length <= 1000 && !/^(?:untitled|unknown|none)$/iu.test(title)) return title;
+    if (title.length > 0 && title.length <= 1000 && !/^(?:untitled|unknown|none)$/iu.test(title)) return title;
   }
   return null;
 }

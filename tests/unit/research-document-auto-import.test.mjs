@@ -1,20 +1,20 @@
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, realpath, readFile, readdir, symlink, writeFile, rm} from 'node:fs/promises';
+import {access, mkdtemp, realpath, readFile, readdir, symlink, writeFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {PDFDocument, PDFName, PDFString, StandardFonts} from 'pdf-lib';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
-let api, bibliographyTools, inspectPdfImportMetadata, ScientificLibraryIndexService, moduleRoot;
+let api, bibliographyTools, inspectPdfImportMetadata, inspectDocumentMetadata, ScientificLibraryIndexService, moduleRoot;
 before(async () => {
   moduleRoot = await mkdtemp(join(tmpdir(), 'roc-auto-import-modules-'));
   await symlink(join(process.cwd(), 'node_modules'), join(moduleRoot, 'node_modules'), 'dir');
-  [api, bibliographyTools, {inspectPdfImportMetadata}, {ScientificLibraryIndexService}] = await Promise.all([
+  [api, bibliographyTools, {inspectPdfImportMetadata}, {inspectDocumentMetadata}, {ScientificLibraryIndexService}] = await Promise.all([
     loadResearchTestApi(),
-    ...['bibliography', 'document-import-metadata', 'scientific-library-index'].map(name =>
+    ...['bibliography', 'document-import-metadata', 'document-import-worker', 'scientific-library-index'].map(name =>
       importTypeScriptModule(`src/main/plugins/research/${name}.ts`, {platform: 'node',
         external: ['@napi-rs/canvas', 'pdfjs-dist', 'pdfjs-dist/*'], tempDir: moduleRoot}))
   ]);
@@ -49,11 +49,13 @@ async function pdfBytes({title = 'Embedded local title', author = 'Local Writer'
   return Buffer.from(await pdf.save());
 }
 
-async function fixture({fetcher = null, afterNormalize = null, metadataPreparation = true} = {}) {
+async function fixture({fetcher = null, afterNormalize = null, metadataPreparation = true, inspectMetadata = null} = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-document-auto-import-')));
   const f = createResearchFixture(api, 'reading', root);
   const requests = [];
   const tools = {
+    inspectDocumentMetadata: async input => inspectMetadata === null
+      ? (await inspectDocumentMetadata(input)).metadata : inspectMetadata(input),
     readBibliography: async input => (await bibliographyTools.readResearchBibliography(input)).entries,
     normalizeBibliography: async input => {
       const entries = (await bibliographyTools.normalizeResearchBibliography(input)).entries;
@@ -99,6 +101,90 @@ async function fixture({fetcher = null, afterNormalize = null, metadataPreparati
       await f.close(); await rm(root, {recursive: true, force: true});
     }};
 }
+
+test('automatic metadata uses the admitted tool interface with the immutable staged path and expected hash', async () => {
+  let inspected;
+  const metadata = {title: 'Worker metadata title', authors: ['Worker Author'], doi: null, arxivId: null, publishedYear: 2025};
+  const f = await fixture({inspectMetadata: async input => {
+    inspected = input;
+    assert.equal(input.expectedSourceHash, hash(await readFile(input.sourcePath)));
+    assert.notEqual(input.sourcePath, join(f.root, 'selected.pdf'));
+    assert.equal(input.projectRoot, f.root);
+    assert.deepEqual(input.admission, {projectId: f.project.id, priority: 'user'});
+    await access(input.jobDir);
+    return metadata;
+  }});
+  try {
+    const bytes = await pdfBytes(), document = await f.importPdf(bytes);
+    assert.ok(inspected, 'metadata decoding must cross the tool interface');
+    assert.equal(f.repository.library.get(document.libraryItemId).metadata.title, metadata.title);
+    assert.deepEqual(await readFile(inspected.sourcePath), bytes);
+    await assert.rejects(access(inspected.jobDir), {code: 'ENOENT'});
+  } finally {await f.close();}
+});
+
+test('unproven metadata worker exit retains staged source and diagnostics without publishing a document', async () => {
+  let inspected;
+  const f = await fixture({inspectMetadata: async input => {
+    inspected = input;
+    await writeFile(join(input.jobDir, 'diagnostic'), 'worker still owns source');
+    throw new AggregateError([Object.assign(new Error('research_process_kill_failed'), {code: 'research_process_kill_failed'})],
+      'research_metadata_worker_failed');
+  }});
+  try {
+    const bytes = await pdfBytes();
+    await assert.rejects(f.importPdf(bytes), /research_metadata_worker_failed/);
+    assert.deepEqual(await readFile(inspected.sourcePath), bytes);
+    assert.equal(await readFile(join(inspected.jobDir, 'diagnostic'), 'utf8'), 'worker still owns source');
+    assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_documents').pluck().get(), 0);
+    assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_library').pluck().get(), 0);
+  } finally {await f.close();}
+});
+
+test('ordinary metadata failure cleans staging and keeps the selected source bytes', async () => {
+  let inspected;
+  const f = await fixture({inspectMetadata: async input => {
+    inspected = input;
+    throw new Error('research_process_timeout');
+  }});
+  try {
+    const bytes = await pdfBytes();
+    await assert.rejects(f.importPdf(bytes), /research_process_timeout/);
+    await assert.rejects(access(inspected.jobDir), {code: 'ENOENT'});
+    await assert.rejects(access(inspected.sourcePath), {code: 'ENOENT'});
+    assert.deepEqual(await readFile(join(f.root, 'selected.pdf')), bytes);
+    assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_documents').pluck().get(), 0);
+  } finally {await f.close();}
+});
+
+test('shutdown waits for metadata cancellation and retains staging only for an unproven exit', async () => {
+  for (const uncertain of [false, true]) {
+    const entered = Promise.withResolvers();
+    let inspected;
+    const f = await fixture({inspectMetadata: async input => {
+      inspected = input;
+      return new Promise((_resolve, reject) => {
+        input.signal.addEventListener('abort', () => reject(Object.assign(new Error(uncertain
+          ? 'research_process_kill_failed' : 'research_process_cancelled'), {code: uncertain
+          ? 'research_process_kill_failed' : 'research_process_cancelled'})), {once: true});
+        entered.resolve();
+      });
+    }});
+    try {
+      const bytes = await pdfBytes(), importing = f.importPdf(bytes);
+      const rejected = assert.rejects(importing, uncertain ? /research_process_kill_failed/ : /research_process_cancelled/);
+      await entered.promise;
+      await f.documents.shutdown(); await rejected;
+      assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_documents').pluck().get(), 0);
+      assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_library').pluck().get(), 0);
+      assert.deepEqual(await readFile(join(f.root, 'selected.pdf')), bytes);
+      if (uncertain) {
+        await access(inspected.jobDir);
+        assert.deepEqual(await readFile(inspected.sourcePath), bytes);
+      } else await assert.rejects(access(inspected.sourcePath), {code: 'ENOENT'});
+    } finally {await f.close();}
+  }
+});
 
 test('automatic real PDF metadata and exact DOI CSL precede creation, then original text reaches both indexes', async () => {
   const f = await fixture();

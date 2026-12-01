@@ -10,6 +10,7 @@ import type { ResearchModelFiles } from './model-store';
 import { researchParseOptionsSchema } from '../../../shared/schemas/research-production';
 import { researchFigureRenderJobSchema } from '../../../shared/schemas/research-figures';
 import {processingTraceContextSchema, ResearchProcessingTrace, processingTraceWirePrefix} from './processing-trace';
+import {ovisStageInputSchema, ovisFinishInputSchema} from './ovis-stage-request';
 
 const absolutePath = z.string().min(1).max(4096).refine(isAbsolute);
 const baseRequest = z.object({
@@ -26,6 +27,11 @@ const modelFilesSchema = z.object({
 }).strict();
 
 const jobRequestSchema = z.discriminatedUnion('operation', [
+  baseRequest.extend({operation: z.literal('inspect_document_metadata'), expectedSourceHash: z.string().regex(/^[a-f0-9]{64}$/u)}).strict(),
+  baseRequest.extend({...ovisStageInputSchema.shape, operation: z.literal('prepare_ovis_source'),
+    traceContext: processingTraceContextSchema.optional()}).strict(),
+  baseRequest.extend({...ovisFinishInputSchema.shape, operation: z.literal('finish_ovis_source'),
+    traceContext: processingTraceContextSchema.optional()}).strict(),
   baseRequest.extend({ operation: z.literal('extract_template') }).strict(),
   baseRequest.extend({ operation: z.literal('render_pdf'), page: z.number().int().positive(), scale: z.number().min(0.5).max(4) }).strict(),
   baseRequest.extend({ operation: z.literal('read_bibliography'), format: z.enum(['bibtex', 'biblatex', 'csl-json']) }).strict(),
@@ -64,6 +70,20 @@ async function readRequest(): Promise<JobRequest> {
 
 async function execute(request: JobRequest, signal: AbortSignal): Promise<unknown> {
   switch (request.operation) {
+    case 'inspect_document_metadata': {
+      const {inspectDocumentMetadata} = await import('./document-import-worker');
+      return inspectDocumentMetadata({...request, signal});
+    }
+    case 'prepare_ovis_source':
+    case 'finish_ovis_source': {
+      const {prepareOvisStage, finishOvisStage} = await import('./ovis-stage-worker');
+      const stage = {signal, timeoutMs: 600_000,
+        ...(request.traceContext ? {trace: new ResearchProcessingTrace(request.traceContext, event => {
+          process.stderr.write(`${processingTraceWirePrefix}${JSON.stringify(event)}\n`);
+        })} : {})};
+      return request.operation === 'prepare_ovis_source'
+        ? prepareOvisStage({...request, ...stage}) : finishOvisStage({...request, ...stage});
+    }
     case 'extract_template':
       return await extractResearchTemplate({ ...request, signal });
     case 'render_pdf':

@@ -73,7 +73,10 @@ export type OvisWorkerInput = {
   trace?: ResearchProcessingTrace;
   /** Awaited per page; the caller must publish only after the whole Worker succeeds. Consumed pages are not retained. */
   onPage?: (page: OvisAdaptedPage, index: number) => Promise<void>;
+  /** After inference exit/admission release; raw content is decoded only by this independent consumer. */
+  onArtifacts?: (artifacts: OvisWorkerArtifacts) => Promise<void>;
 };
+export type OvisWorkerArtifacts = {output: string; pagesManifestSha256: string; process: ResearchProcessResult};
 export type OvisWorkerResult = {pages: OvisAdaptedPage[];
   process: ResearchProcessResult & {ovisTiming?: z.infer<typeof timingSchema>}};
 
@@ -151,31 +154,13 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
       ]});
     input.signal.throwIfAborted();
     if (result.exitCode !== 0) throw new Error('research_ovis_worker_failed');
-    const report = reportSchema.parse(JSON.parse((await regularFile(join(output, 'report.json'), 16 * 1024 ** 2)).toString('utf8')));
-    if (report.revision !== model.revision || report.receiptSha256 !== model.installationReceiptSha256 ||
-        report.evaluatorSha256 !== model.inferenceSha256 || report.promptSha256 !== model.promptSha256 ||
-        report.pagesManifestSha256 !== digest(manifestBytes) || report.pages.length !== pages.length) {
-      throw new Error('research_ovis_worker_report_invalid');
-    }
-    const adapted: OvisAdaptedPage[] = [];
-    for (const [index, expected] of pages.entries()) {
+    const artifacts: OvisWorkerArtifacts = {output, pagesManifestSha256: digest(manifestBytes), process: result};
+    if (input.onArtifacts) {
+      await input.onArtifacts(artifacts);
       input.signal.throwIfAborted();
-      const page = report.pages[index], binding = input.pages[index].binding;
-      if (page.id !== expected.id || page.sha256 !== expected.sha256 || await hashResearchFile(expected.image) !== expected.sha256) {
-        throw new Error('research_ovis_worker_report_invalid');
-      }
-      const raw = await regularFile(join(output, `${expected.id}.raw.txt`), 4 * 1024 ** 2);
-      const tokens = JSON.parse((await regularFile(join(output, `${expected.id}.tokens.json`), 256 * 1024)).toString('utf8'));
-      const adaptedPage = adaptOvisPage(raw, {protocolVersion: 1, sourceHash: binding.sourceHash,
-        inputImageSha256: expected.sha256, page: binding.frame.page, width: page.width, height: page.height,
-        model, rawSha256: page.rawSha256, generation: {finishReason: page.termination.finishReason,
-          generationTokens: page.generationTokens, tokenIds: tokens}}, binding);
-      if (input.onPage) await input.onPage(adaptedPage, index);
-      else adapted.push(adaptedPage);
+      return {pages: [], process: result};
     }
-    input.signal.throwIfAborted();
-    const ovisTiming = timingSchema.parse(report);
-    return {pages: adapted, process: Object.values(ovisTiming).some(value => value !== undefined) ? {...result, ovisTiming} : result};
+    return await readOvisWorkerOutput(input, artifacts);
   } catch (error) {
     admission?.fail(error);
     if (hasUnprovenResearchProcessExit(error)) safeToClean = false;
@@ -188,4 +173,42 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
       if (errors.length) throw new AggregateError(errors, 'research_ovis_cleanup_failed');
     }
   }
+}
+
+/** Same strict report/token/raw checks in both direct tests and the isolated finalizer. */
+export async function readOvisWorkerOutput(input: Pick<OvisWorkerInput, 'installation' | 'pages' | 'signal' | 'onPage'>,
+  artifacts: OvisWorkerArtifacts): Promise<OvisWorkerResult> {
+  input.signal.throwIfAborted();
+  if (artifacts.process.exitCode !== 0) throw new Error('research_ovis_worker_failed');
+  const model = ovisModelIdentitySchema.parse(input.installation.identity), output = artifacts.output;
+  const pages = input.pages.map((page, index) => ({id: `page-${index + 1}`, image: page.imagePath,
+    sha256: page.binding.inputImageSha256}));
+  if (digest(Buffer.from(JSON.stringify({schemaVersion: 1, pages}))) !== artifacts.pagesManifestSha256) {
+    throw new Error('research_ovis_worker_report_invalid');
+  }
+  const report = reportSchema.parse(JSON.parse((await regularFile(join(output, 'report.json'), 16 * 1024 ** 2)).toString('utf8')));
+  if (report.revision !== model.revision || report.receiptSha256 !== model.installationReceiptSha256 ||
+      report.evaluatorSha256 !== model.inferenceSha256 || report.promptSha256 !== model.promptSha256 ||
+      report.pagesManifestSha256 !== artifacts.pagesManifestSha256 || report.pages.length !== pages.length) {
+    throw new Error('research_ovis_worker_report_invalid');
+  }
+  const adapted: OvisAdaptedPage[] = [];
+  for (const [index, expected] of pages.entries()) {
+    input.signal.throwIfAborted();
+    const page = report.pages[index], binding = input.pages[index].binding;
+    if (page.id !== expected.id || page.sha256 !== expected.sha256 || await hashResearchFile(expected.image) !== expected.sha256) {
+      throw new Error('research_ovis_worker_report_invalid');
+    }
+    const raw = await regularFile(join(output, `${expected.id}.raw.txt`), 4 * 1024 ** 2);
+    const tokens = JSON.parse((await regularFile(join(output, `${expected.id}.tokens.json`), 256 * 1024)).toString('utf8'));
+    const adaptedPage = adaptOvisPage(raw, {protocolVersion: 1, sourceHash: binding.sourceHash,
+      inputImageSha256: expected.sha256, page: binding.frame.page, width: page.width, height: page.height,
+      model, rawSha256: page.rawSha256, generation: {finishReason: page.termination.finishReason,
+        generationTokens: page.generationTokens, tokenIds: tokens}}, binding);
+    if (input.onPage) await input.onPage(adaptedPage, index);
+    else adapted.push(adaptedPage);
+  }
+  input.signal.throwIfAborted();
+  const ovisTiming = timingSchema.parse(report);
+  return {pages: adapted, process: Object.values(ovisTiming).some(value => value !== undefined) ? {...artifacts.process, ovisTiming} : artifacts.process};
 }

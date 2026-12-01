@@ -1,15 +1,18 @@
 import {createHash} from 'node:crypto';
-import {mkdir, readFile, rename, rm, writeFile} from 'node:fs/promises';
-import {extname, join} from 'node:path';
+import {lstat, mkdir, rename, rm, writeFile} from 'node:fs/promises';
+import {extname, join, relative} from 'node:path';
 import {createCanvas, loadImage} from '@napi-rs/canvas';
+import {z} from 'zod';
 import {researchDocumentLimits} from '../../../shared/schemas/research-production';
 import {adaptOvisPage, type OvisAdaptedPage, type OvisSourceBinding} from './ovis-document-adapter';
 import {runOvisDocumentPages, type OvisWorkerInput, type OvisWorkerResult} from './ovis-worker';
-import {hashResearchFile, prepareResearchJob} from './research-job';
+import {prepareResearchJob} from './research-job';
 import {extractResearchPdfPageNativeText, renderResearchPdfPage, withResearchPdf} from './pdf-render';
 import {decodeRasterDocument, imagePng} from './research-raster';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
-import {readResearchFile} from './research-files';
+import {inspectResearchFile, readResearchFile} from './research-files';
+import {assertOvisPreparedOutputIdentity, maximumOvisSourceBytes, validateOvisPreparedSource,
+  type OvisPreparedSource} from './ovis-stage-contract';
 
 const hash = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
 type Asset = {path: string; sha256: string; bytes: number};
@@ -27,21 +30,15 @@ export type OvisSourceArtifactInput = Pick<OvisWorkerInput, 'installation' | 'ad
   pages: readonly number[] | null;
 };
 
-/** Capture source-bound evidence before producing Paper IR and publishing a document. */
-export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
-  run: (request: OvisWorkerInput) => Promise<OvisWorkerResult> = runOvisDocumentPages
-): Promise<OvisSourceArtifact> {
-  input.signal.throwIfAborted();
+function stageDeadline(input: OvisSourceArtifactInput): {signal: AbortSignal; close(): void} {
   if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs <= 0) throw new Error('research_ovis_request_invalid');
-  if (input.sourceKind !== 'pdf' && input.sourceKind !== 'image') throw new Error('research_ovis_source_kind_invalid');
-  const job = await prepareResearchJob({...input, maxSourceBytes: 512 * 1024 ** 2,
-    sourceExtensions: input.sourceKind === 'pdf' ? ['.pdf'] : ['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp']});
-  // Exclusive creation protects an existing successful artifact, including a concurrent creator.
-  await mkdir(job.output, {mode: 0o700});
   const deadline = new AbortController(), timer = setTimeout(() => deadline.abort(), input.timeoutMs);
   timer.unref();
-  const signal = AbortSignal.any([input.signal, deadline.signal]);
-  let safeToClean = true, totalBytes = 0;
+  return {signal: AbortSignal.any([input.signal, deadline.signal]), close: () => clearTimeout(timer)};
+}
+
+function artifactWriter(output: string, signal: AbortSignal, initialBytes = 0) {
+  let totalBytes = initialBytes;
   const account = (bytes: number): void => {
     totalBytes += bytes;
     if (totalBytes > researchDocumentLimits.maxTotalAssetBytes) throw new Error('research_document_asset_limit');
@@ -50,15 +47,47 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
     signal.throwIfAborted();
     if (bytes.byteLength > limit) throw new Error('research_document_asset_too_large');
     account(bytes.byteLength);
-    await writeFile(join(job.output, path), bytes, {flag: 'wx', mode: 0o600});
+    await writeFile(join(output, path), bytes, {flag: 'wx', mode: 0o600});
     return {path, sha256: hash(bytes), bytes: bytes.byteLength};
   };
+  return {account, store, totalBytes: () => totalBytes};
+}
+
+async function cleanupOwnedOutput(prepared: Pick<OvisPreparedSource, 'job' | 'outputIdentity'>, error: unknown): Promise<never> {
+  if (!hasUnprovenResearchProcessExit(error)) {
+    try {
+      await assertOvisPreparedOutputIdentity(prepared);
+      await rm(prepared.job.output, {recursive: true, force: true});
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], 'research_ovis_artifact_cleanup_failed', {cause: error});
+    }
+  }
+  throw error;
+}
+
+/** Decode only within the capture stage, then hand off bounded source bindings and asset hashes. */
+export async function prepareOvisSource(input: OvisSourceArtifactInput): Promise<OvisPreparedSource> {
+  input.signal.throwIfAborted();
+  if (input.sourceKind !== 'pdf' && input.sourceKind !== 'image') throw new Error('research_ovis_source_kind_invalid');
+  const deadline = stageDeadline(input), {signal} = deadline;
+  let owned: Pick<OvisPreparedSource, 'job' | 'outputIdentity'> | undefined;
   try {
+    const job = await prepareResearchJob({...input, signal, maxSourceBytes: maximumOvisSourceBytes,
+      sourceExtensions: input.sourceKind === 'pdf' ? ['.pdf'] : ['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp']});
+    // Exclusive creation protects an existing successful artifact, including a concurrent creator.
+    await mkdir(job.output, {mode: 0o700});
+    const info = await lstat(job.output), outputIdentity = {dev: info.dev, ino: info.ino};
+    owned = {job, outputIdentity};
+    await assertOvisPreparedOutputIdentity(owned);
+    const {account, store, totalBytes} = artifactWriter(job.output, signal);
     signal.throwIfAborted();
     const requests: OvisWorkerInput['pages'][number][] = [];
     const rendered: Array<{image: Asset; native: Asset | null}> = [];
     await mkdir(join(job.output, 'native'), {mode: 0o700});
     const selection = (pageCount: number): number[] => {
+      if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 10_000 || input.pages === null && pageCount > 500) {
+        throw new Error('research_parse_page_range_invalid');
+      }
       const selected = input.pages === null ? Array.from({length: pageCount}, (_, i) => i + 1) : [...input.pages];
       if (!selected.length || selected.length > 500 || selected.some((page, index) =>
         !Number.isSafeInteger(page) || page < 1 || page > pageCount || (index > 0 && page <= selected[index - 1]))) {
@@ -68,7 +97,8 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
     };
     // Keep source bytes and PDF/image decoder state out of the inference/consumption lifetime.
     const pageCount = await (async () => {
-      const source = await readFile(job.source, {signal});
+      const source = await readResearchFile(job.root, relative(job.root, job.source), maximumOvisSourceBytes);
+      signal.throwIfAborted();
       if (hash(source) !== job.sourceHash) throw new Error('research_source_changed_during_parse');
       return input.sourceKind === 'pdf' ? await withResearchPdf(source, async pdf => {
         for (const number of selection(pdf.numPages)) {
@@ -117,6 +147,78 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
       })();
     })();
     signal.throwIfAborted();
+    await verifySource(job, signal);
+    return await validateOvisPreparedSource({protocolVersion: 1, job, outputIdentity, pageCount, requests, rendered,
+      totalBytes: totalBytes()}, {...input, model: input.installation.identity});
+  } catch (error) {
+    if (owned) return await cleanupOwnedOutput(owned, error);
+    throw error;
+  } finally {deadline.close();}
+}
+
+async function verifySource(job: OvisPreparedSource['job'], signal: AbortSignal): Promise<void> {
+  const current = await inspectResearchFile(job.root, relative(job.root, job.source), maximumOvisSourceBytes, signal);
+  if (current.sha256 !== job.sourceHash) throw new Error('research_source_changed_during_parse');
+}
+
+async function readCapturedAsset(output: string, asset: Asset, signal: AbortSignal): Promise<Buffer> {
+  signal.throwIfAborted();
+  const bytes = await readResearchFile(output, asset.path, asset.bytes);
+  signal.throwIfAborted();
+  if (bytes.length !== asset.bytes || hash(bytes) !== asset.sha256) throw new Error('research_ovis_input_changed');
+  return bytes;
+}
+
+async function verifyCapturedAsset(output: string, asset: Asset, signal: AbortSignal): Promise<void> {
+  const current = await inspectResearchFile(output, asset.path, asset.bytes, signal);
+  if (current.bytes !== asset.bytes || current.sha256 !== asset.sha256) throw new Error('research_ovis_input_changed');
+}
+
+function validateRasterHeader(bytes: Buffer, frame: OvisSourceBinding['frame']): void {
+  // Validate dimensions without entering a native decoder, including pages with no visual blocks.
+  if (bytes.length < 33 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
+      bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR' ||
+      bytes.readUInt32BE(16) !== frame.width || bytes.readUInt32BE(20) !== frame.height) {
+    throw new Error('research_ovis_input_changed');
+  }
+}
+
+const nativeEvidenceSchema = z.object({text: z.string(), items: z.array(z.object({
+  page: z.number().int().positive(), text: z.string(),
+  pdfQuad: z.array(z.tuple([z.number(), z.number()])).length(4).nullable()
+}).passthrough()).max(researchDocumentLimits.maxBlocks)}).strict();
+
+async function readCapturedNative(output: string, asset: Asset, page: number, signal: AbortSignal) {
+  const native = nativeEvidenceSchema.parse(JSON.parse((await readCapturedAsset(output, asset, signal)).toString('utf8')));
+  if (native.items.some(item => item.page !== page)) throw new Error('research_ovis_input_changed');
+  return native;
+}
+
+/** Revalidate the capture, then consume independently validated raw evidence in the finish stage. */
+export async function finishOvisSource(input: OvisSourceArtifactInput, value: OvisPreparedSource,
+  run: (request: OvisWorkerInput) => Promise<OvisWorkerResult> = runOvisDocumentPages
+): Promise<OvisSourceArtifact> {
+  // Validation is outside cleanup: an untrusted handoff cannot claim ownership of an arbitrary directory.
+  const prepared = await validateOvisPreparedSource(value, {...input, model: input.installation.identity});
+  const deadline = stageDeadline(input), {signal} = deadline;
+  const {job, requests, rendered, pageCount} = prepared;
+  const {account, store} = artifactWriter(job.output, signal, prepared.totalBytes);
+  let claimed = false;
+  try {
+    // Exclusive creation makes this invocation the sole owner of finish cleanup. Keep the
+    // empty claim directory in completed artifacts so an already validated concurrent call
+    // cannot acquire it after publication and erase the result on its own failure.
+    await mkdir(join(job.output, '.finish'), {mode: 0o700});
+    claimed = true;
+    await assertOvisPreparedOutputIdentity(prepared);
+    signal.throwIfAborted();
+    await verifySource(job, signal);
+    for (const [index, request] of requests.entries()) {
+      validateRasterHeader(await readCapturedAsset(job.output, rendered[index].image, signal), request.binding.frame);
+      const native = rendered[index].native;
+      // Native JSON is decoded only when its page is consumed; the preflight hash stays bounded.
+      if (native) await verifyCapturedAsset(job.output, native, signal);
+    }
     await mkdir(join(job.output, 'evidence'), {mode: 0o700});
     await mkdir(join(job.output, 'regions'), {mode: 0o700});
     const artifacts: PageArtifact[] = [];
@@ -133,8 +235,8 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
       }, request.binding);
       blockCount += page.blocks.length;
       if (blockCount > researchDocumentLimits.maxBlocks) throw new Error('research_document_block_limit');
-      const imageBytes = await readFile(request.imagePath);
-      if (hash(imageBytes) !== request.binding.inputImageSha256) throw new Error('research_ovis_input_changed');
+      const imageBytes = await readCapturedAsset(job.output, rendered[index].image, signal);
+      validateRasterHeader(imageBytes, request.binding.frame);
       const crops: PageArtifact['crops'] = [];
       const visualBlocks = page.blocks.filter(block => block.kind === 'figure' || block.kind === 'table');
       if (visualBlocks.length) {
@@ -155,18 +257,13 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
         }
       }
       const nativeAsset = rendered[index].native;
-      let native: Awaited<ReturnType<typeof extractResearchPdfPageNativeText>> = {text: '', items: []};
-      if (nativeAsset) {
-        const bytes = await readResearchFile(job.output, nativeAsset.path, nativeAsset.bytes);
-        if (hash(bytes) !== nativeAsset.sha256) throw new Error('research_ovis_input_changed');
-        native = JSON.parse(bytes.toString('utf8'));
-      }
+      const native = nativeAsset ? await readCapturedNative(job.output, nativeAsset, request.binding.frame.page, signal) : {text: '', items: []};
       const evidence = await store(`evidence/page-${page.frame.page}.json`, Buffer.from(JSON.stringify({
         ...page, native
       }) + '\n'), researchDocumentLimits.maxArtifactBytes);
       if (nativeAsset) {
         await rm(join(job.output, nativeAsset.path));
-        totalBytes -= nativeAsset.bytes;
+        account(-nativeAsset.bytes);
       }
       artifacts.push({page: page.frame.page, image: rendered[index].image, evidence, crops});
     };
@@ -180,7 +277,7 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
     if (artifacts.length !== requests.length) throw new Error('research_ovis_worker_report_invalid');
     await rm(join(job.output, 'native'), {recursive: true});
     signal.throwIfAborted();
-    if (await hashResearchFile(job.source) !== job.sourceHash) throw new Error('research_source_changed_during_parse');
+    await verifySource(job, signal);
     const artifact: OvisSourceArtifact = {contractVersion: 1, status: 'completed', sourceHash: job.sourceHash, pageCount,
       selectedPages: artifacts.map(page => page.page), model: input.installation.identity, pages: artifacts,
       sourceVerification: 'unverified', process: result.process};
@@ -190,11 +287,19 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
     await rename(join(job.output, 'manifest.json.part'), join(job.output, 'manifest.json'));
     return artifact;
   } catch (error) {
-    if (hasUnprovenResearchProcessExit(error)) safeToClean = false;
-    if (safeToClean) {
-      try {await rm(job.output, {recursive: true, force: true});}
-      catch (cleanup) {throw new AggregateError([error, cleanup], 'research_ovis_artifact_cleanup_failed', {cause: error});}
-    }
-    throw error;
-  } finally {clearTimeout(timer);}
+    if (!claimed) throw error;
+    return await cleanupOwnedOutput(prepared, error);
+  } finally {deadline.close();}
+}
+
+/** Compatibility entry point with one deadline across capture, inference and finishing. */
+export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
+  run: (request: OvisWorkerInput) => Promise<OvisWorkerResult> = runOvisDocumentPages
+): Promise<OvisSourceArtifact> {
+  const deadline = stageDeadline(input);
+  try {
+    const request = {...input, signal: deadline.signal};
+    const prepared = await prepareOvisSource(request);
+    return await finishOvisSource(request, prepared, run);
+  } finally {deadline.close();}
 }

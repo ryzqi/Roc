@@ -23,3 +23,18 @@ test('missing production worker refuses metadata processing instead of executing
     await rm(temporary, {recursive: true, force: true});
   }
 });
+
+test('missing production worker refuses PDF import metadata decoding in the main process', async () => {
+  const temporary = await mkdtemp(join(tmpdir(), 'roc-metadata-worker-contract-'));
+  try {
+    const root = await realpath(temporary);
+    await writeFile(join(root, 'input.pdf'), '%PDF-invalid');
+    const tools = new api.ResearchToolchain(null);
+    await assert.rejects(tools.inspectDocumentMetadata({
+      projectRoot: root, sourcePath: join(root, 'input.pdf'), outputDir: join(root, 'output'), jobDir: root,
+      expectedSourceHash: 'a'.repeat(64), admission: {projectId: null, priority: 'user'}
+    }), /research_worker_unavailable/u);
+  } finally {
+    await rm(temporary, {recursive: true, force: true});
+  }
+});

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
-import {pathToFileURL} from 'node:url';
 import type { z } from 'zod';
 import type {
   researchDocumentAssetRequestSchema, researchDocumentImportRequestSchema, researchDocumentParseSchema, researchDocumentSourceRequestSchema
@@ -28,9 +27,9 @@ import {documentSourceRange, VerifiedDocumentSources, verifyDocumentSource} from
 import {PaperIRRepository} from './paper-ir-repository';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
 import type {ScientificLibraryIndexService, PreparedLibraryIndex} from './scientific-library-index';
-import {inspectPdfImportMetadata, type DocumentDoiPreparation, type DocumentImportEntry} from './document-import-metadata';
+import type {DocumentDoiPreparation, DocumentImportEntry} from './document-import-metadata';
 
-type DocumentTools = Pick<ResearchToolchain, 'parseDocument' | 'normalizeBibliography' | 'defaultParseOptions'>;
+type DocumentTools = Pick<ResearchToolchain, 'parseDocument' | 'normalizeBibliography' | 'defaultParseOptions' | 'inspectDocumentMetadata'>;
 type ImportTask = { libraryItemId?: string; controller: AbortController; promise: Promise<ResearchDocument> };
 type ParseTask = ImportTask & { parseId: string; tier: ResearchParseTier };
 type BackgroundParse = {origin: 'acquisition' | 'batch'; signal: AbortSignal; requireCurrent: () => void};
@@ -432,30 +431,35 @@ export class ResearchDocumentService {
     const directory = join(documentsRoot, id);
     await mkdir(directory, { mode: 0o700 });
     let persisted = false;
+    let retainSource = false;
     try {
       this.requireActive(signal);
       const sourcePath = join(directory, `source${extension}`);
       await writeFile(sourcePath, bytes, { mode: 0o600, flag: 'wx' });
       const result = await this.registerStaged(request, {id, root, directory, sourcePath, sourceHash, size: bytes.length, mediaType},
-        bytes, record, signal, automaticMetadata);
+        record, signal, automaticMetadata);
       persisted = result.created;
       return result.document;
-    } finally { if (!persisted) await rm(directory, { recursive: true, force: true }); }
+    } catch (error) {
+      retainSource = hasUnprovenResearchProcessExit(error);
+      throw error;
+    } finally { if (!persisted && !retainSource) await rm(directory, { recursive: true, force: true }); }
   }
 
   /** The batch owns the staged source and removes it only after a duplicate receipt commits. */
   async importStaged(request: ImportRequest, staged: StagedDocument, record: ImportReceipt, signal: AbortSignal): Promise<void> {
-    await this.registerStaged(request, staged, pathToFileURL(staged.sourcePath), record, signal, request.target === 'new-item');
+    await this.registerStaged(request, staged, record, signal, request.target === 'new-item');
   }
 
-  private async registerStaged(request: ImportRequest, staged: StagedDocument, metadataSource: Buffer | URL,
+  private async registerStaged(request: ImportRequest, staged: StagedDocument,
     record: ImportReceipt | null, signal: AbortSignal, automaticMetadata: boolean) {
     const {id, root, directory, sourcePath, sourceHash, size, mediaType} = staged;
     this.requireActive(signal);
     let entry: { metadata: ResearchLiterature; bibliography: ResearchBibliographyEntry } | null = null;
     const sourceEntries: DocumentImportEntry[] = [];
     if (request.target === 'new-item') {
-      const extracted = automaticMetadata && mediaType === 'application/pdf' ? await inspectPdfImportMetadata(metadataSource, signal) : null;
+      const extracted = automaticMetadata && mediaType === 'application/pdf'
+        ? await this.inspectMetadata(staged, request.projectId, signal) : null;
       this.requireActive(signal);
       const arxivId = extracted?.arxivId ?? null;
       const arxivDoiAlias = arxivId === null ? null :
@@ -498,12 +502,25 @@ export class ResearchDocumentService {
       }
     }
     const storedSource = researchRelativePath(relative(root, sourcePath));
-    if (metadataSource instanceof URL) await verifyDocumentSource(root, storedSource, size, sourceHash, signal);
+    await verifyDocumentSource(root, storedSource, size, sourceHash, signal);
     this.requireActive(signal);
     const input = { id, libraryItemId: request.target === 'library-item' ? request.libraryItemId : null, entry, sourceEntries,
       automaticCitationKey: request.target === 'new-item' && automaticMetadata,
       projectId: request.projectId, filename: basename(request.sourcePath), mediaType, sourcePath: storedSource, sourceHash, size };
     return record === null ? this.repository.documents.import(input, true) : this.repository.documents.importWithReceipt(input, record);
+  }
+
+  private async inspectMetadata(staged: StagedDocument, projectId: string | null, signal: AbortSignal) {
+    const job = await createResearchDirectory(staged.directory, `metadata_inspect_${randomUUID()}`);
+    let retain = false;
+    try {
+      return await this.tools.inspectDocumentMetadata({projectRoot: staged.root, sourcePath: staged.sourcePath,
+        expectedSourceHash: staged.sourceHash, outputDir: join(job, 'output'), jobDir: job, signal,
+        admission: {projectId, priority: 'user'}});
+    } catch (error) {
+      retain = hasUnprovenResearchProcessExit(error);
+      throw error;
+    } finally {if (!retain) await rm(job, {recursive: true, force: true});}
   }
 
   private async parseFile(documentId: string, parseId: string, signal: AbortSignal, options: ResearchParseOptions,
