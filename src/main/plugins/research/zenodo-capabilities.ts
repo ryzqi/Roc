@@ -1,4 +1,4 @@
-import {z} from 'zod';
+import type {z} from 'zod';
 import {zenodoInputsRequestSchema, zenodoInputsSchema, zenodoPrepareSchema, zenodoPreparedSchema, zenodoReadSchema,
   zenodoListSchema, zenodoListResultSchema} from '../../../shared/schemas/research-zenodo';
 import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';

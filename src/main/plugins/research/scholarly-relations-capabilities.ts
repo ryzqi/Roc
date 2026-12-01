@@ -1,4 +1,4 @@
-import {z} from 'zod';
+import type {z} from 'zod';
 import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
 import {
   scholarlyCaptureSchema, scholarlyCancelSchema, scholarlyCancelResultSchema, scholarlySnapshotSummarySchema,

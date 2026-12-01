@@ -4,7 +4,7 @@ import type {ResearchExportExecution, ResearchExportSources} from '../../../shar
 import {researchCitationStyles} from '../../../shared/schemas/research-citation-style';
 import {defaultTypstCitationStyle} from './typst-report';
 import {createResearchDirectory, readResearchFile, researchContentHash} from './research-files';
-import {type ExportToolchain, ResearchExportFiles, exportFileLimit} from './export-files';
+import {type ExportToolchain, type ResearchExportFiles, exportFileLimit} from './export-files';
 import {assertPublicExportText} from './export-public-files';
 
 // Claims are plain text in Roc. Never reinterpret TeX/HTML/Markdown as executable markup.

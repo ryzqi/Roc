@@ -1,6 +1,6 @@
 import {join} from 'node:path';
 import {createExportZipArchive} from './export-archive';
-import {ResearchExportFiles, exportFileLimit, type ExportToolchain} from './export-files';
+import {type ResearchExportFiles, exportFileLimit, type ExportToolchain} from './export-files';
 import {readResearchFile, researchContentHash} from './research-files';
 import {runArxivPreflight} from './arxiv-preflight';
 import {compileLatex} from './latex-service';

@@ -8,7 +8,7 @@ import type {ResearchLibraryRepository} from './library-repository';
 import type {WorkspacePathStructureChangeNotifier} from '../../services/workspace-path-structure-event';
 import {normalizeResearchArxiv, normalizeResearchDoi, normalizeResearchPmid} from './literature-identity';
 import {resolvePdfSources, type PdfResolverDependencies, type PdfSourceCandidate, type PdfSourceInput} from './pdf-source-resolver';
-import {PdfDownloadService, pdfFailureRetryAfterMs, type PdfPublication} from './pdf-download-service';
+import {type PdfDownloadService, pdfFailureRetryAfterMs, type PdfPublication} from './pdf-download-service';
 import type {ResearchDocument} from './document-repository';
 import type {ResearchDocumentService} from './document-service';
 import {inspectResearchFile, readResearchFile, researchAbsolutePath, researchContentHash, researchWorkspace} from './research-files';

@@ -7,7 +7,7 @@ import {
 } from '../../../shared/schemas/research-huggingface-downloads';
 import {requireResearchHuman} from '../../services/research-human-context';
 import {resourceContentHash} from './resource-repository';
-import {HuggingFaceRepository, huggingFaceSummary} from './huggingface-repository';
+import {type HuggingFaceRepository, huggingFaceSummary} from './huggingface-repository';
 
 type Row = {
   id: string; project_id: string; request_id: string; observation_id: string; authorization_json: string;

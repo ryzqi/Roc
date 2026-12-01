@@ -1,6 +1,6 @@
 import type {z} from 'zod';
 import {
-  monitorSaveSchema, monitorControlSchema, monitorCheckRequestSchema, monitorCancelSchema,
+  type monitorSaveSchema, type monitorControlSchema, monitorCheckRequestSchema, monitorCancelSchema,
   type ResearchMonitor, type MonitorCheck, type MonitorSource
 } from '../../../shared/schemas/research-monitors';
 import {BackgroundDeadlines} from '../../services/background-deadlines';
@@ -9,7 +9,7 @@ import {requireResearchHuman} from '../../services/research-human-context';
 import {monitorUpdateEndpoint, readMonitorUpdates, searchMonitorMaterial} from './monitor-provider-adapter';
 import type {LiteratureSearchService} from './literature-service';
 import type {LiteratureImportService} from './literature-import-service';
-import {ResearchMonitorRepository} from './monitor-repository';
+import type {ResearchMonitorRepository} from './monitor-repository';
 
 type Job = {check: MonitorCheck; controller: AbortController; pending: Promise<MonitorCheck>};
 export class ResearchMonitorService {

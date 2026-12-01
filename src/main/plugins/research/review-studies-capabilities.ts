@@ -1,4 +1,4 @@
-import {z} from 'zod';
+import type {z} from 'zod';
 import {researchReviewStudiesSaveSchema,researchReviewStudiesGetSchema,researchReviewStudiesInspectionSchema} from '../../../shared/schemas/research-review-studies';
 import type {CapabilityDescriptor,RocPluginContext} from '../../kernel/types';
 import {requireResearchHuman} from '../../services/research-human-context';

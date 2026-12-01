@@ -4,7 +4,7 @@ import { lstat, open, realpath, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { WorkspaceWriteFileIdentity, WorkspaceWriteRecoveryProof } from '../../kernel/capability-operation-context';
 import { withAtomicFilesystemPathLock } from './atomic-filesystem-backend';
-import { AgentToolEffectStore, hashToolInput, type ToolEffectRecoveryRecord } from './tool-effect-store';
+import { type AgentToolEffectStore, hashToolInput, type ToolEffectRecoveryRecord } from './tool-effect-store';
 
 type WorkspaceIdentity = WorkspaceWriteRecoveryProof['workspace'];
 type RecoveryItem = { toolCallId: string; toolName: string; reason: string };

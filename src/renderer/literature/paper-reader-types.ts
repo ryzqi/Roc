@@ -1,6 +1,6 @@
 import type {LiteratureStore} from './use-literature-store';
 
-import {type OpenLiteratureKnowledge} from './ResourceStatus';
+import type {OpenLiteratureKnowledge} from './ResourceStatus';
 
 /** Structured reading stays bound to the selected source and parse. Personal notes and
  * highlights are stored separately from immutable scientific evidence. */

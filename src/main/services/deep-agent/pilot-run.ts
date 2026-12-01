@@ -5,10 +5,10 @@ import {
   type PilotRunSummary,
   type PilotStatus
 } from '../../../shared/schemas/harness-pilot';
-import {
+import type {
   PilotStateStore,
-  type PilotDecision,
-  type PilotRequest
+  PilotDecision,
+  PilotRequest
 } from './pilot-gate';
 import type { PilotRunRow, RunUsageLedger } from './run-usage-ledger';
 

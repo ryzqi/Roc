@@ -11,7 +11,7 @@ import type {
 import type { StringDynamicStructuredTool } from './types';
 import { PROPOSE_TOOL_DESCRIPTION, PROPOSE_TOOL_NAME } from '../../../shared/background-task-tool-contract';
 import { RocDomainError } from '../errors';
-import { PreviewStore, RocToolResolutionError } from '../forge-guardrails';
+import { type PreviewStore, RocToolResolutionError } from '../forge-guardrails';
 import { validateCronExpression } from '../../plugins/task/cron-parser';
 
 const manualTriggerSchema = z.strictObject({

@@ -18,7 +18,7 @@ import {
 import { readIterationFromMessage } from '../../forge-guardrails/state-schema';
 import { isContextDigestMessage } from '../../forge-guardrails/context-digest';
 import {
-  ContextArtifactStore,
+  type ContextArtifactStore,
   formatContextArtifactLocator,
   formatContextArtifactReference,
   type PersistedContextArtifact

@@ -16,8 +16,8 @@ import type {
 import type { MemoryKind } from '../../../shared/types';
 import { readBackendSlice } from './backend-file-read';
 import { parseAutoMemoryEntries, projectAutoMemoryScope } from '../memory/auto-memory-candidates';
-import { CapacityService } from '../memory/capacity';
-import { SecurityScanService } from '../memory/security-scan';
+import type { CapacityService } from '../memory/capacity';
+import type { SecurityScanService } from '../memory/security-scan';
 import { withStoreMemoryMutation } from '../memory/memory-mutations';
 import {
   MAX_MEMORY_TOPICS_PER_SCOPE,

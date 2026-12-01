@@ -8,7 +8,7 @@ import type {ResearchRepository} from './repository';
 import type {ZenodoPreparationService} from './zenodo-preparation';
 import type {ZenodoOperationRepository} from './zenodo-operation-repository';
 import type {ResearchExportService} from './export-service';
-import {ZenodoTransport, ZenodoTransportError, readZenodoDeposition, zenodoBucket} from './zenodo-transport';
+import {type ZenodoTransport, ZenodoTransportError, readZenodoDeposition, zenodoBucket} from './zenodo-transport';
 import {ResearchJobSession} from './research-job-session';
 import {requireResearchHuman} from '../../services/research-human-context';
 

@@ -1,6 +1,6 @@
 import {lstat, realpath, rm} from 'node:fs/promises';
 import {relative} from 'node:path';
-import {type z} from 'zod';
+import type {z} from 'zod';
 import {researchDocumentLimits, type researchOvisParsedDocumentSchema} from '../../../shared/schemas/research-production';
 import {createOvisSourceArtifact, type OvisSourceArtifactInput} from './ovis-source-artifact';
 import type {OvisInstallationManager} from './ovis-installation-manager';

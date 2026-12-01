@@ -4,6 +4,10 @@
 
 Electron 45 将二进制下载推迟到首次使用；项目的 `postinstall` 会提前调用官方安装器并校验下载，避免测试或启动时才联网。默认下载缓存位于 `.runtime/electron-cache/`，可用 `electron_config_cache` 指定位置。安装子进程通过 Node 的 `NODE_USE_ENV_PROXY` 读取已有的 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY` 配置，显式设置的 `NODE_USE_ENV_PROXY` 值会被保留。
 
+TypeScript 使用锁定的稳定版原生编译器，由 `pnpm typecheck` 调用本地 `tsc`。更新前用 `pnpm view typescript dist-tags --json` 核对稳定版，再用 `pnpm exec tsc --version` 核对实际编译器；`beta`、`next` 不作为稳定版升级目标。当前构建和测试使用 Vite、esbuild 与 tsx 转译，无需旧版 JavaScript 编译器 API。
+
+[tsconfig.json](../tsconfig.json) 覆盖应用、评测、构建脚本、Electron 构建配置和随包 TypeScript 实验运行器。`verbatimModuleSyntax` 要求纯类型依赖明确使用 `import type` / `export type`；整条导入只用于类型时使用 `import type { T }`，避免 `import { type T }` 留下运行时空导入。仅用于类型的类、`typeof` 引用和 schema 也应标记为类型导入。TypeScript 7 的 `DOM` 已包含可迭代声明，无需单列 `DOM.Iterable`；`target` 继续固定为现有运行时支持的 `ES2022`，实际产物由各构建入口控制。
+
 ## 按变更选择检查
 
 | 变更 | 命令与范围 |

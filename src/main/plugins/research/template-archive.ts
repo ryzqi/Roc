@@ -3,7 +3,7 @@ import type { EventEmitter } from 'node:events';
 import { mkdir, open, lstat, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { crc32 } from 'node:zlib';
-import { Readable, Writable, Transform } from 'node:stream';
+import { type Readable, Writable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import * as yauzl from 'yauzl';
 import { ArchivePolicy, ArchivePolicyError } from './archive-policy';

@@ -4,7 +4,7 @@ import {open, rename, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {z} from 'zod';
-import {type hfFileSchema, type HfIdentity} from '../../../shared/schemas/research-huggingface';
+import type {hfFileSchema, HfIdentity} from '../../../shared/schemas/research-huggingface';
 import type {HfDownloadReceipt, HfDownloadRequestReceipt} from '../../../shared/schemas/research-huggingface-downloads';
 import type {LiteratureProviderGovernor} from './literature-provider-governor';
 

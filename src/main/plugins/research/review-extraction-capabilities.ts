@@ -1,4 +1,4 @@
-import {z} from 'zod';
+import type {z} from 'zod';
 import {
   researchReviewExtractionSaveSchema,researchReviewExtractionInspectionSchema,
   researchReviewExtractionGetSchema,researchReviewExtractionHistorySchema,researchReviewExtractionListSchema

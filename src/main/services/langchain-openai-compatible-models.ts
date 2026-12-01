@@ -17,7 +17,7 @@ import {
   ToolMessageChunk,
   type BaseMessage
 } from '@langchain/core/messages';
-import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
+import type { ChatGenerationChunk, ChatResult } from '@langchain/core/outputs';
 import type { Runnable } from '@langchain/core/runnables';
 import { isLangChainTool } from '@langchain/core/utils/function_calling';
 import {

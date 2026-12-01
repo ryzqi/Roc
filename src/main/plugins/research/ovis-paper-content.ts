@@ -2,7 +2,7 @@ import {ovisModelIdentitySchema, type OvisModelIdentity} from '../../../shared/s
 import {lstat, realpath} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {z} from 'zod';
-import {researchDocumentLimits, researchParsedBlocksSchema, researchParsedDocumentSchema} from '../../../shared/schemas/research-production';
+import {researchDocumentLimits, researchParsedBlocksSchema, type researchParsedDocumentSchema} from '../../../shared/schemas/research-production';
 import {paperQualityVersion, paperParseQualitySchema, type PaperParseQuality} from '../../../shared/schemas/research-paper-quality';
 import {paperTableVersion} from '../../../shared/schemas/research-paper-table';
 import {paperEquationVersion, latexNormalizationVersion} from '../../../shared/schemas/research-paper-equation';

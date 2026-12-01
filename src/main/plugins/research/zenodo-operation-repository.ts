@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import type {Database} from 'better-sqlite3';
 import type {z} from 'zod';
 import {zenodoOperationSchema, zenodoPublicationApprovalSchema, zenodoOperationListSchema,
-  zenodoOperationListResultSchema,
+  type zenodoOperationListResultSchema,
   type ZenodoOperation, type ZenodoPublicationApproval, type zenodoStartSchema,
   type zenodoPublicationApproveSchema} from '../../../shared/schemas/research-zenodo-remote';
 import type {ZenodoPrepared} from '../../../shared/schemas/research-zenodo';

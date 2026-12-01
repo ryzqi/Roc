@@ -23,7 +23,7 @@ import type {
   TaskUpdateEvent
 } from '../../../shared/types';
 import type { CapabilityDescriptor, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
-import { AgentTaskHistoryContract } from '../agent/agent-task-history-contract';
+import type { AgentTaskHistoryContract } from '../agent/agent-task-history-contract';
 import {
   readAgentRunStartedPayload,
   readAgentTaskEventPayload,

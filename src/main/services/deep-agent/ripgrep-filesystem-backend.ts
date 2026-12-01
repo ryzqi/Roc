@@ -1,4 +1,4 @@
-import { type GrepResult } from 'deepagents';
+import type { GrepResult } from 'deepagents';
 import { AtomicFilesystemBackend } from './atomic-filesystem-backend';
 import type { RipgrepService } from '../ripgrep-service';
 import type { WorkspacePathStructureChangeNotifier } from '../workspace-path-structure-event';

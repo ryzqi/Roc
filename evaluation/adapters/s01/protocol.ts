@@ -1,4 +1,4 @@
-import { QUALITY_FAMILIES, QUALITY_TARGETS, auditQualityDataset, qualityHash, type FrozenQualityDataset } from './dataset';
+import { type QUALITY_FAMILIES, QUALITY_TARGETS, auditQualityDataset, qualityHash, type FrozenQualityDataset } from './dataset';
 export { QUALITY_TARGETS } from './dataset';
 
 export type QualityEvaluationProtocol = {

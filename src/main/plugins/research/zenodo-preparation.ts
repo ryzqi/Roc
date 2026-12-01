@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import type {Database} from 'better-sqlite3';
-import {zenodoInputsRequestSchema, zenodoInputsSchema, zenodoListSchema, zenodoListResultSchema, zenodoPrepareSchema, zenodoPreparedSchema,
+import {zenodoInputsRequestSchema, zenodoInputsSchema, zenodoListSchema, type zenodoListResultSchema, zenodoPrepareSchema, zenodoPreparedSchema,
   type ZenodoInputsRequest, type ZenodoInputs, type ZenodoPrepare, type ZenodoPrepared} from '../../../shared/schemas/research-zenodo';
 import type {z} from 'zod';
 import type {ResearchRepository} from './repository';

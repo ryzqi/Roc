@@ -3,13 +3,13 @@ import {lstat, mkdir, realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {z} from 'zod';
 import {
-  hfDownloadStartSchema, hfDownloadReadSchema, hfDownloadCancelSchema, hfDownloadHistorySchema,
+  hfDownloadStartSchema, hfDownloadReadSchema, hfDownloadCancelSchema, type hfDownloadHistorySchema,
   type HfDownloadStart, type HfDownloadReceipt, type hfDownloadHistoryResultSchema
 } from '../../../shared/schemas/research-huggingface-downloads';
 import {createResearchDirectory} from './research-files';
-import {HuggingFaceDownloadRepository} from './huggingface-download-repository';
-import {HuggingFaceRepository} from './huggingface-repository';
-import {HuggingFaceDownloader, removeHuggingFacePartial, type HfDownloadProgress} from './huggingface-downloader';
+import type {HuggingFaceDownloadRepository} from './huggingface-download-repository';
+import type {HuggingFaceRepository} from './huggingface-repository';
+import {type HuggingFaceDownloader, removeHuggingFacePartial, type HfDownloadProgress} from './huggingface-downloader';
 
 type Job = HfDownloadProgress & {controller: AbortController; pending: Promise<void>; persistenceFailed: boolean};
 export function huggingFaceDownloadDirectory(projectId: string, downloadId: string): string {

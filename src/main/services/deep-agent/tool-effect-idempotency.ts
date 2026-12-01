@@ -19,7 +19,7 @@ import {
   runWithCapabilityOperationContext
 } from '../../kernel/capability-operation-context';
 import { readDeepAgentsExecutionIdentity } from './deep-agents-execution-identity-adapter';
-import { AgentToolEffectStore, type ToolEffectKey } from './tool-effect-store';
+import type { AgentToolEffectStore, ToolEffectKey } from './tool-effect-store';
 
 type ToolEffectIdempotencyOptions = {
   runId: string;

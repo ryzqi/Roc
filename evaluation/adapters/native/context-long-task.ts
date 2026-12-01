@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import type { ContextContractAudit } from '../../../src/shared/schemas/run-diagnostics';
 import {
-  ContextArtifactStore,
+  type ContextArtifactStore,
   isValidContextArtifactLocator
 } from '../../../src/main/services/deep-agent/context/context-artifact-store';
 import { createContextArtifactReadTool } from '../../../src/main/services/deep-agent/context/context-artifact-tool';

@@ -1,4 +1,4 @@
-import { createDeepAgent } from 'deepagents';
+import type { createDeepAgent } from 'deepagents';
 import { toolRetryMiddleware } from 'langchain';
 
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';

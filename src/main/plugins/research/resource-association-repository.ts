@@ -9,7 +9,7 @@ import {
 } from '../../../shared/schemas/research-resource-associations';
 import {requireResearchHuman} from '../../services/research-human-context';
 import type {ResearchRepository} from './repository';
-import {ResearchResourceRepository, resourceContentHash} from './resource-repository';
+import {type ResearchResourceRepository, resourceContentHash} from './resource-repository';
 
 type Row = {id: string; project_id: string; request_id: string; resource_id: string;
   target_kind: ResourceTarget['kind']; target_id: string; snapshot_json: string};

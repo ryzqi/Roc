@@ -5,7 +5,7 @@ import {resourceCaptureSchema, resourceCancelSchema, resourceObservationSchema,
 import {normalizeResearchDoi} from './literature-identity';
 import {dataciteEndpoint, readDataCiteMetadata} from './datacite-adapter';
 import type {LiteratureSearchService} from './literature-service';
-import {ResearchResourceRepository, resourceContentHash} from './resource-repository';
+import {type ResearchResourceRepository, resourceContentHash} from './resource-repository';
 
 type Job = {request: ResourceCapture; controller: AbortController; pending: Promise<ResourceSummary>};
 export class ResearchResourceService {

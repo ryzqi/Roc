@@ -15,7 +15,7 @@ import {paperCardKnowledgeSchema, type PaperCardKnowledge,
   type PaperCardKnowledgeReadRequest} from '../../../shared/schemas/research-paper-card-knowledge';
 import {ScientificSearchSnapshots, type ScientificSearchPaper} from './scientific-search-snapshot';
 import {scientificExtractionInputHash, scientificResolutionHash} from './scientific-extraction-repository';
-import {type ScientificExtractionSession, type ScientificExtractionSessionFactory} from './scientific-extraction-model';
+import type {ScientificExtractionSession, ScientificExtractionSessionFactory} from './scientific-extraction-model';
 import {runScientificExtraction} from './scientific-extraction-pipeline';
 import {processingFailureCode, type ProcessingStage} from './processing-trace';
 import {wikiPaperKnowledgeDigest, type WikiPaperKnowledgeState} from './wiki-paper-knowledge';

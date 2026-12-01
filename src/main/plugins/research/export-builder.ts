@@ -3,7 +3,7 @@ import {researchCitationStyles} from '../../../shared/schemas/research-citation-
 import { writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import type { ResearchExportExecution, ResearchExportSources } from '../../../shared/schemas/research-exports';
-import { exportFileLimit, ResearchExportFiles, type ExportToolchain } from './export-files';
+import { exportFileLimit, type ResearchExportFiles, type ExportToolchain } from './export-files';
 import { unknownCitationKeysIn } from './citation-integrity';
 import { latexReachability } from './arxiv-preflight';
 import {buildArxivSubmission} from './arxiv-submission';

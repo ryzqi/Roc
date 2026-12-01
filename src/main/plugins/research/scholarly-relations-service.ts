@@ -6,7 +6,7 @@ import {
 } from '../../../shared/schemas/research-scholarly-relations';
 import type {LiteratureSearchService} from './literature-service';
 import {readScholarlyMaterial, scholarlyEndpoint} from './scholarly-provider-adapters';
-import {ScholarlyRelationsRepository, scholarlyContentHash} from './scholarly-relations-repository';
+import {type ScholarlyRelationsRepository, scholarlyContentHash} from './scholarly-relations-repository';
 
 type Job = {request: ScholarlyCapture; controller: AbortController; pending: Promise<ScholarlySnapshotSummary>};
 

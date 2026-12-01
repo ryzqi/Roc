@@ -5,7 +5,7 @@ import { dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import toolsLock from '../../../../resources/research-runtime/tools.lock.json';
-import { researchDocumentLimits, researchParseOptionsSchema, researchParsedDocumentSchema, researchRenderedPdfSchema, researchToolchainStatusSchema,
+import { researchDocumentLimits, researchParseOptionsSchema, type researchParsedDocumentSchema, researchRenderedPdfSchema, type researchToolchainStatusSchema,
   type ResearchParseOptions } from '../../../shared/schemas/research-production';
 import { researchBibliographyEntrySchema, type researchBibliographyFormatSchema } from '../../../shared/schemas/research-library';
 import type { ResearchModelPack } from '../../../shared/schemas/research-production';
@@ -116,8 +116,7 @@ export class ResearchToolchain {
     const nodeVersion = process.versions.node;
     const platform = process.platform;
     const architecture = process.arch;
-    const features = process.features as NodeJS.ProcessFeatures & { typescript?: string };
-    if (features.typescript !== 'strip' || process.versions.electron === undefined) {
+    if (process.features.typescript !== 'strip' || process.versions.electron === undefined) {
       throw new ResearchProcessError('research_experiment_typescript_runtime_unavailable');
     }
     const identity = { engine: 'typescript', sourceVersion: 1, nodeVersion, electronVersion: process.versions.electron,

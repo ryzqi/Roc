@@ -22,7 +22,7 @@ import type {
   UpdateBackgroundTaskRequest
 } from '../../../shared/types';
 import { RocDomainError } from '../../services/errors';
-import { AgentTaskHistoryContract } from '../agent/agent-task-history-contract';
+import type { AgentTaskHistoryContract } from '../agent/agent-task-history-contract';
 import { BackgroundTaskRepository } from './background-task-repository';
 import {
   ScheduledOccurrenceRepository,

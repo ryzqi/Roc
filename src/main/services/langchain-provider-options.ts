@@ -1,6 +1,6 @@
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { ChatOpenAICallOptions } from '@langchain/openai';
-import { type ProviderConfig, type ProviderModelOptions } from '../../shared/types';
+import type { ProviderConfig, ProviderModelOptions } from '../../shared/types';
 import {
   applyProviderOverride,
   resolveSamplingProfile,

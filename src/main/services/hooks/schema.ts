@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { rocHookConfigSchema } from '../../../shared/schemas/ipc-memory-settings';
-import {
-  type RocHookCommandOutput,
-  type RocHookCommandOutputAction,
-  type RocHookConfig,
-  type RocHookEventName
+import type {
+  RocHookCommandOutput,
+  RocHookCommandOutputAction,
+  RocHookConfig,
+  RocHookEventName
 } from '../../../shared/types';
 
 export const HookConfigSchema = rocHookConfigSchema;

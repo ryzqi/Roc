@@ -1,4 +1,4 @@
-import { ContextArtifactStore } from './context/context-artifact-store';
+import type { ContextArtifactStore } from './context/context-artifact-store';
 import { redactUnknown } from './redaction';
 import {researchReviewLinksSchema, reviewLinksPayload} from '../../../shared/schemas/research-review-links';
 

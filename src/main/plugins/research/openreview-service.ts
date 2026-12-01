@@ -3,7 +3,7 @@ import type {z} from 'zod';
 import {openReviewCaptureSchema, openReviewCancelSchema, openReviewObservationSchema, type OpenReviewCapture, type OpenReviewSummary} from '../../../shared/schemas/research-openreview';
 import {openReviewEndpoint, readOpenReviewPage} from './openreview-adapter';
 import type {LiteratureSearchService} from './literature-service';
-import {OpenReviewRepository} from './openreview-repository';
+import type {OpenReviewRepository} from './openreview-repository';
 import {resourceContentHash} from './resource-repository';
 
 type Job = {request: OpenReviewCapture; controller: AbortController; pending: Promise<OpenReviewSummary>};

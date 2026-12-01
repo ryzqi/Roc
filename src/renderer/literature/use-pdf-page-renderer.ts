@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 
-import {type PDFPageProxy, type RenderTask} from 'pdfjs-dist';
+import type {PDFPageProxy, RenderTask} from 'pdfjs-dist';
 
 import type {OpenDocument, usePdfDocument} from './use-pdf-document';
 

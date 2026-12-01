@@ -1,7 +1,7 @@
 import type {PaperAcquisitionJob, ChangePaperAcquisition, ListPaperAcquisition, ListPaperAcquisitionResult} from '../../../shared/schemas/literature-acquisition';
 import {assertLiteratureActive, literatureContext} from '../../services/literature-context';
 import {mainResourceActivity} from '../../services/resource-activity';
-import {LiteratureAcquisitionRepository, type AcquisitionClaim, type AcquisitionOutcome} from './literature-acquisition-repository';
+import type {LiteratureAcquisitionRepository, AcquisitionClaim, AcquisitionOutcome} from './literature-acquisition-repository';
 
 export type AcquisitionStep = (job: AcquisitionClaim, signal: AbortSignal, requireCurrent: () => void) => Promise<AcquisitionOutcome>;
 

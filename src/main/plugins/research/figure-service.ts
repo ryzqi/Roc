@@ -1,8 +1,8 @@
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { z } from 'zod';
-import { researchExperimentFileRequestSchema, type ResearchExperimentFile } from '../../../shared/schemas/research-experiments';
-import { researchFigureStartSchema, type ResearchFigurePublication, type ResearchFigureRun, type ResearchFigureStart, type ResearchFigureRendererEnvironment, researchFigureSourceRequestSchema } from '../../../shared/schemas/research-figures';
+import type { researchExperimentFileRequestSchema, ResearchExperimentFile } from '../../../shared/schemas/research-experiments';
+import { researchFigureStartSchema, type ResearchFigurePublication, type ResearchFigureRun, type ResearchFigureStart, type ResearchFigureRendererEnvironment, type researchFigureSourceRequestSchema } from '../../../shared/schemas/research-figures';
 import { researchFigureValidationSchema } from '../../../shared/schemas/research-plotting';
 import { collectExperimentFiles, experimentFileLimit, experimentStorage, snapshotExperimentInputs } from './experiment-files';
 import { assertFigureRun, figureManifest, figureManifestPath } from './figure-repository';

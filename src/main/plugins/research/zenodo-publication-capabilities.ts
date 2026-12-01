@@ -1,4 +1,4 @@
-import {z} from 'zod';
+import type {z} from 'zod';
 import {zenodoCredentialSchema, zenodoCredentialStatusSchema, zenodoCredentialReadSchema, zenodoStartSchema, zenodoOperationSchema, zenodoOperationReadSchema, zenodoOperationForPreparationSchema, zenodoOperationListSchema, zenodoOperationListResultSchema, zenodoOperationActionSchema, zenodoPublicationApproveSchema, zenodoPublicationApprovalSchema, zenodoPublishSchema} from '../../../shared/schemas/research-zenodo-remote';
 import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
 import type {ZenodoPublicationService} from './zenodo-publication';

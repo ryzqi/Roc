@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { notebookExperimentPaths, researchPythonSourcePath, researchExperimentFileRequestSchema, researchExperimentStartSchema, type ResearchExperimentExecution, type ResearchExperimentFile,
   type ResearchExperimentRuntime, type ResearchExperimentStart } from '../../../shared/schemas/research-experiments';
 import type { RocPluginContext } from '../../kernel/types';
-import { ResearchExperimentEnvironmentService, type PreparedExperimentEnvironment } from './experiment-environment';
+import type { ResearchExperimentEnvironmentService, PreparedExperimentEnvironment } from './experiment-environment';
 import { assertPythonCodeReceipt, pythonCodeReportSchema } from './experiment-python-code-schema';
 import { runPythonExperimentProcess, pythonExecutionReportSchema, pythonExecutionStartupSchema,
   pythonExperimentBootstrapHash, pythonExperimentToolchainHash, type PythonExecutionStartup } from './experiment-python-process';

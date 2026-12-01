@@ -1,6 +1,6 @@
 import {lstat, mkdir, realpath, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {z} from 'zod';
+import type {z} from 'zod';
 import {researchDocumentLimits, researchOvisParsedDocumentSchema, researchParseContractVersion} from '../../../shared/schemas/research-production';
 import {ovisParserVersion, ovisRuntime} from '../../../shared/schemas/research-ovis';
 import {researchCoordinateFrameContractVersion, type ResearchDocumentCoordinateFrame} from '../../../shared/schemas/research-document-coordinates';

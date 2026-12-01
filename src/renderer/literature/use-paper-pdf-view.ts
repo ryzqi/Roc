@@ -9,13 +9,13 @@ import type {ResearchSourceLocator} from '../../shared/schemas/research-source-l
 import type {RocClient} from '../shared/roc-client';
 import {projectParsedRegionToPdf} from '../../shared/research-document-coordinates';
 
-import {type AnnotationDraft, type AnnotationTransitionGuard} from './PaperAnnotations';
-import {type PdfTextSelection} from './PdfTextLayer';
+import type {AnnotationDraft, AnnotationTransitionGuard} from './PaperAnnotations';
+import type {PdfTextSelection} from './PdfTextLayer';
 
 import type {ReadingHighlight} from '../../shared/schemas/research-reading';
 import type {ResearchDocumentAnnotationTarget} from '../../shared/schemas/research-document-annotations';
 
-import {type InlineCommandAction, type InlineSelectionContext} from '../canvas/InlineCommandBar';
+import type {InlineCommandAction, InlineSelectionContext} from '../canvas/InlineCommandBar';
 
 import {usePdfDocument} from './use-pdf-document';
 import {usePdfViewport} from './use-pdf-viewport';

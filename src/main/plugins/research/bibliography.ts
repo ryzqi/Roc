@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { z } from 'zod';
-import { researchBibliographyEntrySchema, researchBibliographyFormatSchema } from '../../../shared/schemas/research-library';
+import type { z } from 'zod';
+import { researchBibliographyEntrySchema, type researchBibliographyFormatSchema } from '../../../shared/schemas/research-library';
 import { researchJobError, runResearchJob } from './research-job';
 import {
   bibliographyCodec,

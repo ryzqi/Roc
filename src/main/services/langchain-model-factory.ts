@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { ChatAnthropic, type ChatAnthropicInput } from '@langchain/anthropic';
-import { type ChatOpenAIFields } from '@langchain/openai';
+import type { ChatOpenAIFields } from '@langchain/openai';
 import { DEFAULT_CONTEXT_WINDOW_TOKENS, resolveNvidiaBaseUrl } from '../../shared/provider-defaults';
 import { DEFAULT_MODEL_OUTPUT_TOKENS, resolveRunModelOutputTokens } from '../../shared/model-context';
-import { type ProviderConfig, type ProviderModelOptions, type ProviderType } from '../../shared/types';
+import type { ProviderConfig, ProviderModelOptions, ProviderType } from '../../shared/types';
 import type { ConfigService } from './config-service';
 import { RocDomainError } from './errors';
 import {

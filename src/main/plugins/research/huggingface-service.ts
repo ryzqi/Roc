@@ -3,7 +3,7 @@ import type {z} from 'zod';
 import {hfCaptureSchema, hfCancelSchema, hfObservationSchema, type HfCapture, type HfSummary} from '../../../shared/schemas/research-huggingface';
 import {huggingFaceEndpoint, readHuggingFaceMetadata} from './huggingface-adapter';
 import type {LiteratureSearchService} from './literature-service';
-import {HuggingFaceRepository} from './huggingface-repository';
+import type {HuggingFaceRepository} from './huggingface-repository';
 import {resourceContentHash} from './resource-repository';
 
 type Job = {request: HfCapture; controller: AbortController; pending: Promise<HfSummary>};

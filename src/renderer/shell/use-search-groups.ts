@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react';
 import useSWR from 'swr';
 import type {DrawerSectionId} from '../../shared/surfaces';
 import type { ResearchLibraryItem, SkillSnapshot } from '../../shared/types';
-import { IpcResourceError } from '../app/ipc-resource';
+import type { IpcResourceError } from '../app/ipc-resource';
 import { useAsyncResource, type AsyncStatus } from '../app/use-async-resource';
 import { useDebouncedValue } from '../app/use-debounced-value';
 import type { RocClient } from '../shared/roc-client';

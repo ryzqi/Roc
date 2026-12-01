@@ -9,7 +9,7 @@ import type {
 } from '../../shared/types';
 import type { AsyncStatus } from '../app/use-async-resource';
 import { errorMessage } from '../app/loaded-state';
-import { IpcResourceError, unwrapIpcResource } from '../app/ipc-resource';
+import { type IpcResourceError, unwrapIpcResource } from '../app/ipc-resource';
 import type { RocClient } from '../shared/roc-client';
 import { notifySettingsChanged, useSettingsRevision } from '../shared/settings-events';
 import { projectMcpRows, type McpRow } from '../shared/mcp-state';

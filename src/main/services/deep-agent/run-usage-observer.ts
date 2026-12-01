@@ -6,7 +6,7 @@ import { AIMessage, type BaseMessage } from '@langchain/core/messages';
 import type { RunUsageStatus } from '../../../shared/types';
 import { redactUnknown } from './redaction';
 import { hashToolInput } from './tool-effect-store';
-import { RunUsageLedger, type RunModelConfig } from './run-usage-ledger';
+import type { RunUsageLedger, RunModelConfig } from './run-usage-ledger';
 
 type RunUsageObserverOptions = {
   providerId?: string;

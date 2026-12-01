@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import Database, { type Database as DatabaseConnection } from 'better-sqlite3';
+import Database from 'better-sqlite3';
+import type { Database as DatabaseConnection } from 'better-sqlite3';
 
 import type { RocLogicalDatabaseName } from './database-pragmas';
 import { registerExecutionEventFunctions } from './execution-events';

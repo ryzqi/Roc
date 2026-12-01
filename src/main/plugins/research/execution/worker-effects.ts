@@ -1,5 +1,5 @@
 import {createCapabilityOperationContext, runWithCapabilityOperationContext} from '../../../kernel/capability-operation-context';
-import {AgentToolEffectStore, hashToolInput, type ToolEffectOperationInput} from '../../../services/deep-agent/tool-effect-store';
+import {type AgentToolEffectStore, hashToolInput, type ToolEffectOperationInput} from '../../../services/deep-agent/tool-effect-store';
 import type {ResearchTaskGraphRepository} from './task-graph';
 import {researchWorkerLease} from './worker-context';
 

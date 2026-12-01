@@ -1,11 +1,11 @@
 import {defineConfig, mergeConfig} from 'electron-vite';
 import {createRequire} from 'node:module';
 import {basename, dirname, resolve} from 'node:path';
-import base from './electron.vite.config';
+import base from './electron.vite.config.ts';
 // This configuration is used only by the isolated performance build.
 import {rendererProfilingPlugin, preloadProfilingPlugin} from './scripts/performance/profiling/build-plugin.mjs';
 
-const root = __dirname;
+const root = import.meta.dirname;
 const directory = process.env.ROC_PROFILE_BUILD_DIR;
 if (directory === undefined) throw new Error('ROC_PROFILE_BUILD_DIR is required');
 const output = resolve(directory);

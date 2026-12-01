@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import { researchProseLintReportSchema, researchProseLintRequestSchema, researchTexLintRequestSchema } from '../../../shared/schemas/research-prose';
 import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';

@@ -15,7 +15,7 @@ import type {
 import type { RTKBinaryManager } from '../../../rtk-integration';
 import type { CapabilityDescriptor, RocPlugin } from '../../kernel/types';
 import type { WorkspaceService } from '../../services/workspace-service';
-import { ExecutionGrantBroker, assertConsumedExecutionGrant, type ExecutionGrantBinding } from '../../services/deep-agent/execution-grant-broker';
+import { type ExecutionGrantBroker, assertConsumedExecutionGrant, type ExecutionGrantBinding } from '../../services/deep-agent/execution-grant-broker';
 import { MacOsIsolatedEnvironment, type ExecutionEnvironment, type IsolationProfile } from '../../services/execution-environment';
 import { WebReadService, type WebReadExecutionRequest, type WebReadResult } from '../../services/web-read-service';
 import { RocPaths } from '../../services/paths';

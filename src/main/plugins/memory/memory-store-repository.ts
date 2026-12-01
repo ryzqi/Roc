@@ -29,7 +29,7 @@ import {
   type MemorySlotResolveResult
 } from '../../services/memory/store-slots';
 import { buildWorkspaceHash } from '../../services/paths';
-import { RocSqliteStore } from '../../services/memory/sqlite-store';
+import type { RocSqliteStore } from '../../services/memory/sqlite-store';
 
 export type MemoryStoreRepositorySettings = AppSettings['memory'];
 

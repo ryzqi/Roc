@@ -15,8 +15,8 @@ import {
 import type { RunCapabilityManifestSkillV1 } from '../../../shared/types';
 import { SelectedSkillsFilesystemBackend } from './skill-backend';
 import type { BaseStore } from '@langchain/langgraph';
-import { CapacityService } from '../memory/capacity';
-import { SecurityScanService } from '../memory/security-scan';
+import type { CapacityService } from '../memory/capacity';
+import type { SecurityScanService } from '../memory/security-scan';
 import { listMemorySlots } from '../memory/store-slots';
 import { buildWorkspaceHash, type RocPaths } from '../paths';
 import type { WorkspaceService } from '../workspace-service';

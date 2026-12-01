@@ -27,7 +27,7 @@ import {
   hookRunSummarySchema,
   subagentEventPayloadSchema,
   subagentIdentitySchema,
-  toolCallAssistantBlockSchema
+  type toolCallAssistantBlockSchema
 } from './task-event';
 
 const identifierSchema = z.string().trim().min(1);

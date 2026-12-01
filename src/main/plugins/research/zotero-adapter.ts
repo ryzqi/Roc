@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {z} from 'zod';
 import {
-  zoteroServerIdSchema, zoteroProbeSchema, zoteroGroupsRequestSchema, zoteroGroupSchema,
+  zoteroServerIdSchema, type zoteroProbeSchema, zoteroGroupsRequestSchema, zoteroGroupSchema,
   zoteroPageRequestSchema, zoteroItemsRequestSchema, zoteroItemSchema, zoteroCollectionSchema,
   zoteroScopeSchema, zoteroItemKeySchema,
   type ZoteroScope

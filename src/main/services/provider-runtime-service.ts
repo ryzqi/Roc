@@ -5,7 +5,7 @@ import type {
 } from '../../shared/types';
 import type { ConfigService } from './config-service';
 import { RocDomainError } from './errors';
-import { LangChainModelFactory } from './langchain-model-factory';
+import type { LangChainModelFactory } from './langchain-model-factory';
 import type { MetricsService } from './metrics-service';
 import {
   executeWithProviderRequestRetry,

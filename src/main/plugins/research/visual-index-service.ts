@@ -8,7 +8,7 @@ import {ScientificSearchSnapshots, type ScientificSearchPaper} from './scientifi
 import {scientificInferenceImage, type ScientificVisualAsset} from './scientific-context-image';
 import {inspectVisualModel} from './visual-model-files';
 import {researchContentHash} from './research-files';
-import {VisualIndexRepository} from './visual-index-repository';
+import type {VisualIndexRepository} from './visual-index-repository';
 import {encodeVisualMatrix, visualMaxSim, type VisualRetrievalAdapter} from './visual-retrieval-adapter';
 
 const digest = (value: unknown) => researchContentHash(JSON.stringify(value));

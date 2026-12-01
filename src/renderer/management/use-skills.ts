@@ -8,7 +8,7 @@ import type {
 } from '../../shared/types';
 import type { AsyncStatus } from '../app/use-async-resource';
 import { errorMessage } from '../app/loaded-state';
-import { IpcResourceError } from '../app/ipc-resource';
+import type { IpcResourceError } from '../app/ipc-resource';
 import type { RocClient } from '../shared/roc-client';
 import { notifySettingsChanged } from '../shared/settings-events';
 import { sortEntries } from './skill-model';
