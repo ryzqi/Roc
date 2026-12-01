@@ -61,6 +61,7 @@ export function AnchoredPopover({
   }, [selected, requestedOpen, onOpenChange]);
   const overlayId = useId();
   const [metrics, setMetrics] = useState({gutter: 0, gap: 0});
+  const gutterFor = (): number => readLength('--shadow-popover-gutter');
   useLayoutEffect(() => {
     if (!open) return;
     const readMetrics = (): void => {
@@ -91,10 +92,10 @@ export function AnchoredPopover({
     whileElementsMounted: autoUpdate,
     middleware: [
       offset(metrics.gap),
-      flip(({elements}) => ({padding: metrics.gutter, boundary: collisionBoundary(elements.reference)})),
-      shift(({elements}) => ({padding: metrics.gutter, boundary: collisionBoundary(elements.reference), crossAxis: true})),
+      flip(({elements}) => ({padding: gutterFor(), boundary: collisionBoundary(elements.reference)})),
+      shift(({elements}) => ({padding: gutterFor(), boundary: collisionBoundary(elements.reference), crossAxis: true})),
       size(({elements}) => ({
-        padding: metrics.gutter,
+        padding: gutterFor(),
         boundary: collisionBoundary(elements.reference),
         apply({availableWidth, availableHeight, elements}) {
           elements.floating.style.setProperty('--anchored-available-width', `${Math.max(0, availableWidth)}px`);

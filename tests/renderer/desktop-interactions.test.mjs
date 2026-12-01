@@ -861,7 +861,7 @@ test('model popover preserves its shadow gutter at the right window edge in both
       const viewport = await page.evaluate(() => innerWidth);
       assert.ok(bounds.x >= column.x && bounds.x + bounds.width <= column.x + column.width,
         `${theme}: menu ${JSON.stringify(bounds)} outside column ${JSON.stringify(column)}`);
-      assert.ok(bounds.x + bounds.width <= viewport - gutter + 1, `${theme}: shadow remains inside window`);
+      assert.ok(bounds.x + bounds.width <= viewport - gutter + 1, `${theme}: shadow gutter ${gutter}, bounds ${JSON.stringify(bounds)}, viewport ${viewport}`);
       await page.keyboard.press('Escape');
     }
   } finally {
