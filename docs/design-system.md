@@ -22,10 +22,10 @@
 
 - 主窗口最小宽度来自 [chat-layout.ts](../src/shared/chat-layout.ts)，当前为 1184px。1440px 起且画布至少保留 760px 时可同时内联左栏、画布与助手；1100–1439px 保留左栏与画布，助手覆盖；1099px 及以下两侧面板均为抽屉。默认左栏 232px、助手 344px；较宽的手动面板会触发助手覆盖。1184、1280、1440px 是实机检查尺寸，不是三套页面。
 - 打开导航抽屉或助手抽屉不改变当前画布对象。关闭后焦点返回触发控件；Escape 只关闭顶层可关闭浮层。未保存表单沿用导航保护，待确认操作不因尺寸变化被清空。
-- 浮层栈在布局阶段登记归属。设置的 Radix Dialog 继续负责焦点陷阱、Tab 和无障碍语义；只有不含内部弹出控件的确认框启用 Roc 栈顶 Escape 捕获，避免确认框已经获得焦点、Radix 的旧父层监听器却尚未交接。首次聚焦时的 Escape 同样只取消确认，保留设置草稿；退出动画期间继续阻止键盘作用于底层。设置表单和远端模型选择器沿用 Radix 的 Escape 路径，不扩大捕获到含 select 或自管 popover 的表单。
+- 浮层栈在布局阶段登记归属。共享 `ModalShell` 使用 Radix Dialog 处理焦点陷阱、Tab 和无障碍语义。顶部浮层处理 Escape，表单关闭守卫统一处理关闭按钮、遮罩和 Escape，嵌套确认框取消后保留父级草稿。
 - 窗口红绿灯、标题栏拖动区、文本选择和原生滚动保持 Electron 原生语义。按钮区域设置 `no-drag`；页面外层不横向滚动，代码、宽表格和终端只在各自容器内滚动。
 - 主内容宽度不足时先收起辅助面板，不缩小字体。阅读器和编辑器保留当前滚动与编辑位置。
-- 原生缩放导致 CSS 视口高度不超过 400px 时，两套模态壳统一取消外投影并缩减外部留白，面板负责滚动，正文与底部确认动作保持原字号和目标尺寸。设置在宽度不超过 719px 的短视口中，将分区导航、表单与保存栏交给同一滚动容器；活动栏高度不足时独立滚动。确认仍默认聚焦取消，取消保留草稿，明确确认后才保存或放弃，尺寸适配不改变关闭守卫。[设置与共用确认回归](../tests/renderer/radix-settings-dialog.test.mjs)覆盖真实 400% 原生缩放下保存/放弃的完整按钮与回执，并检查控件、焦点环和五点命中可见性。
+- 原生缩放导致 CSS 视口高度不超过 400px 时，共享模态壳取消外投影并缩减外部留白，面板负责滚动，正文与底部确认动作保持原字号和目标尺寸。设置在宽度不超过 719px 的短视口中，将分区导航、表单与保存栏交给同一滚动容器；活动栏高度不足时独立滚动。确认仍默认聚焦取消，取消保留草稿，明确确认后才保存或放弃，尺寸适配不改变关闭守卫。[设置与共用确认回归](../tests/renderer/radix-settings-dialog.test.mjs)覆盖真实 400% 原生缩放下保存/放弃的完整按钮与回执，并检查控件、焦点环和五点命中可见性。
 
 ## 对象、动作与状态归属
 
@@ -277,7 +277,7 @@ CSS 调用使用 `ui-motion-micro/fast/base/overlay` 选择时长；这些类只
 浮动 `WorkspacePane` 保持资源挂载，逻辑关闭立即 `inert/aria-hidden`；CSS 的离散
 display 过渡只保留退出视觉，opacity/transform 表达边缘归属。遮罩同步退出且立即停止接收
 指针。`ModalShell` 的保留子树读取实时 presence，关闭立即还焦点；旧嵌套弹层的恢复尝试
-只执行一次，不能在父层重开后再次抢焦点。设置 Radix pilot 保留原 FocusScope 生命周期。
+只执行一次，不能在父层重开后再次抢焦点。设置与其他对话框使用同一焦点生命周期。
 原生顶栏 popover 使用 `beforetoggle` 同步交互状态，几何不依赖打开选择器，重开无需等待。
 
 分栏不对宽度加 tween，RAF 只更新视觉；释放合并最终帧并写一次偏好，取消恢复基线。
@@ -330,7 +330,7 @@ display 过渡只保留退出视觉，opacity/transform 表达边缘归属。遮
 | [Fluent Toolbar](https://fluent2.microsoft.design/components/web/react/core/toolbar/usage/) | 按操作对象分组，图标按钮保留可访问名称；窄栏输入操作分层 |
 | [IBM Carbon Data table](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines) | 搜索与筛选位于数据区前，批量动作仅在选择后显示；任务与文献采用平面条目 |
 | [shadcn Sidebar](https://ui.shadcn.com/docs/components/base/sidebar) | 参考头部、滚动内容、底部职责分离；沿用现有唯一壳和分栏状态，不复制第二套 SidebarProvider |
-| [Radix Dialog](https://www.radix-ui.com/primitives/docs/components/dialog) | 复用已装 Dialog 与现有设置壳，保留焦点、嵌套浮层和草稿关闭保护 |
+| [Radix Dialog](https://www.radix-ui.com/primitives/docs/components/dialog) | 作为共享 ModalShell 的底座，保留焦点、嵌套浮层和草稿关闭保护 |
 | [React Virtuoso](https://virtuoso.dev/) | 复用已装虚拟列表；长列表模块动态导入，小列表保持原生列表，保留选中对象和键盘操作 |
 
 项目门户页头固定，查询、状态筛选、显示方式与新建不随数据滚出；视口高度不超过 400px 时改为整页滚动，避免高缩放将结果压为零高度；最近项目是紧凑入口，完整列表保留目标和更新时间。工作台优先展示任务，近期成果与文献在画布足够宽时并列，窄时按阅读顺序堆叠。尺寸依据所在容器，不能仅凭窗口宽度推断可用空间。

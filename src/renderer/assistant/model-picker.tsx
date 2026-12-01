@@ -1,25 +1,8 @@
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {StatusBadge} from '../shared/StatusBadge';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {useCallback, useEffect, useId, useRef, useState} from 'react';
+import {AnchoredPopover} from '../shell/AnchoredPopover';
 import { Check, ChevronDown, Settings2 } from 'lucide-react';
-
-/**
- * 默认模型选择器（P10 把模型切换从助手头部挪到输入区下方）。
- *
- * ## 为什么是一个自绘的弹出层，而不是 `<select>`
- *
- * 选项要带 provider 分组、停用标记和「在设置里管理模型」入口，`<select>` 给不了这些；
- * 而 `ModalShell` 是**模态**层（会把 `#root` 对辅助技术设为 aria-hidden 并把 Tab 困在层内），
- * 用在这里会把整个助手和画布一起挡掉。所以这里是**非模态**浮层：不进 overlay 栈，
- * 只自己处理外部点击与 Escape，焦点在关闭时回到触发按钮。
- *
- * ## 键盘行为照搬原生 select 弹层
- *
- * 打开即把焦点放进选项列表（当前项）→ ↑/↓/Home/End 在选项间移动 →
- * Enter/Space 选中并关闭 → Escape 关闭并把焦点还给触发按钮 → Tab 离开即关闭。
- * 触发按钮仍是唯一的 Tab 停靠点（`aria-haspopup="listbox"` + `aria-expanded`），
- * 所以「先 Tab 到选择器、再按空格打开」在任何时候都成立。
- */
 
 export type ModelChoice = {
   /** `provider:model`，与 `settings.defaultModelId` 同一格式。 */
@@ -65,9 +48,7 @@ export function ModelPicker({
   const [submitted, setSubmitted] = useState(false);
   const selectionPendingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const manageRef = useRef<HTMLButtonElement | null>(null);
+  const initialFocusRef = useRef<HTMLButtonElement | null>(null);
   const selectionId = useId();
   const listId = useId();
 
@@ -96,80 +77,6 @@ export function ModelPicker({
     }
   }, [close, error, open, pending, submitted]);
 
-  // 外部点击关闭：`pointerdown` 而不是 `click`，否则在别处按下的那一下会先生效
-  // （比如画布里的按钮），浮层才消失。
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const onPointerDown = (event: PointerEvent): void => {
-      const container = containerRef.current;
-      if (container !== null && event.target instanceof Node && container.contains(event.target)) {
-        return;
-      }
-      setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [open]);
-
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!open || list === null) return;
-    const column = containerRef.current?.closest<HTMLElement>('.assistant-composer');
-    const fitViewport = (): void => {
-      list.style.translate = 'none';
-      const gutter = Number.parseFloat(getComputedStyle(list).getPropertyValue('--shadow-popover-gutter')) || 0;
-      const columnBounds = column?.getBoundingClientRect();
-      const left = Math.max(gutter, columnBounds?.left ?? 0);
-      const right = Math.min(window.innerWidth - gutter, columnBounds?.right ?? window.innerWidth);
-      // Dark shadows need more room. Shrink before shifting so preserving the
-      // window gutter never pushes the menu across the assistant's left edge.
-      list.style.maxWidth = `${Math.max(0, Math.min(list.offsetParent?.clientWidth ?? 320, right - left))}px`;
-      const bounds = list.getBoundingClientRect();
-      const fittedLeft = Math.max(left, Math.min(bounds.left, right - bounds.width));
-      list.style.translate = `${fittedLeft - bounds.left}px 0`;
-    };
-    fitViewport();
-    const resize = new ResizeObserver(fitViewport);
-    resize.observe(list);
-    if (column) resize.observe(column);
-    window.addEventListener('resize', fitViewport);
-    return () => {
-      resize.disconnect();
-      window.removeEventListener('resize', fitViewport);
-    };
-  }, [open]);
-
-  // 打开后焦点进入当前项（没有当前项就是第一项）：弹出层若不给焦点，
-  // 键盘用户按 ↑/↓ 什么也不会发生。
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const list = listRef.current;
-    if (list === null) {
-      return;
-    }
-    const options = [...list.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)')];
-    const selected = options.find((option) => option.getAttribute('aria-selected') === 'true');
-    (selected ?? options[0] ?? manageRef.current)?.focus();
-  }, [open]);
-
-  const moveFocus = (direction: -1 | 1): void => {
-    const list = listRef.current;
-    if (list === null) {
-      return;
-    }
-    const options = [...list.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)')];
-    if (options.length === 0) {
-      return;
-    }
-    const index = options.indexOf(document.activeElement as HTMLButtonElement);
-    const next = index === -1 ? 0 : (index + direction + options.length) % options.length;
-    options[next]?.focus();
-  };
-
   const providerGroups: Array<{ providerId: string; providerLabel: string; items: ModelChoice[] }> = [];
   for (const choice of choices) {
     const existing = providerGroups.find((group) => group.providerId === choice.providerId);
@@ -180,26 +87,19 @@ export function ModelPicker({
     }
   }
 
+  const firstChoice = choices.find(choice => choice.key === currentKey && choice.enabled) ?? choices.find(choice => choice.enabled);
+
   return (
-    <div ref={containerRef} className="min-w-0 flex-1">
-      <button
-        ref={triggerRef}
+    <div className="min-w-0 flex-1">
+    <AnchoredPopover open={open} onOpenChange={next => {
+      if (!next || (!pending && !selectionPendingRef.current)) setOpen(next);
+    }} label="默认模型" role="listbox" id={listId} placement="top-start" inlineBoundarySelector=".assistant-composer"
+      testId="assistant-model-picker" className="w-[320px] max-h-[min(320px,50dvh,var(--anchored-available-height))] p-0 flex flex-col"
+      returnFocusRef={triggerRef} initialFocusRef={initialFocusRef}
+      renderTrigger={({ref, ...triggerProps}) => <button
+        {...triggerProps}
+        ref={element => {ref(element); triggerRef.current = element;}}
         type="button"
-        onClick={() => {
-          // 写入中不打开：`disabled` 会让焦点从触发按钮上掉下去（切换后刚把焦点还回来），
-          // 所以这里只是忽略点击，按钮本身仍可聚焦。
-          if (pending || selectionPendingRef.current) {
-            return;
-          }
-          setOpen((current) => !current);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && open) {
-            event.preventDefault();
-            event.stopPropagation();
-            close(true);
-          }
-        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
@@ -221,49 +121,11 @@ export function ModelPicker({
           {label}
         </span>
         <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
-      </button>
-
-      {open ? (
-        <div
-          id={listId}
-          role="listbox"
-          aria-label="默认模型"
-          ref={listRef}
-          data-testid="assistant-model-picker"
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              moveFocus(1);
-              return;
-            }
-            if (event.key === 'ArrowUp') {
-              event.preventDefault();
-              moveFocus(-1);
-              return;
-            }
-            if (event.key === 'Home' || event.key === 'End') {
-              event.preventDefault();
-              const options = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? [])];
-              (event.key === 'Home' ? options[0] : options[options.length - 1])?.focus();
-              return;
-            }
-            if (event.key === 'Escape') {
-              // 只关这一层：浮层不是模态，不能让 Escape 穿透去关别的东西。
-              event.preventDefault();
-              event.stopPropagation();
-              close(true);
-              return;
-            }
-            if (event.key === 'Tab') {
-              setOpen(false);
-            }
-          }}
-          className="absolute bottom-[calc(100%+var(--space-2))] start-0 z-30 flex max-h-[min(320px,50dvh)] w-[320px] max-w-full flex-col overflow-hidden rounded-card border-[0.5px] border-line-default bg-surface-overlay shadow-[var(--shadow-popover)]"
-        >
+      </button>}>
           <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-2 py-1.5">
             <span className="text-ink-muted text-[length:var(--font-micro-size)]">默认模型</span>
             <button
-              ref={manageRef}
+              ref={firstChoice === undefined ? initialFocusRef : undefined}
               type="button"
               onClick={() => {
                 close(false);
@@ -291,6 +153,7 @@ export function ModelPicker({
                     return (
                       <button
                         key={choice.key}
+                        ref={choice === firstChoice ? initialFocusRef : undefined}
                         type="button"
                         role="option"
                         aria-selected={selected}
@@ -339,8 +202,7 @@ export function ModelPicker({
               {error}
             </p>
           )}
-        </div>
-      ) : null}
+    </AnchoredPopover>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ModalShell } from './ModalShell';
 
@@ -46,6 +46,7 @@ export function ConfirmDialog({
   onCancel,
   testId = 'confirm-dialog'
 }: ConfirmDialogProps): React.JSX.Element {
+  const messageId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmingRef = useRef(false);
 
@@ -69,6 +70,7 @@ export function ConfirmDialog({
       widthClassName="w-[400px]"
       testId={testId}
       initialFocusRef={cancelRef}
+      descriptionId={messageId}
       footer={
         <>
           <button
@@ -99,7 +101,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-ink-primary" data-testid={`${testId}-message`}>
+      <p id={messageId} className="text-ink-primary" data-testid={`${testId}-message`}>
         {message}
       </p>
       {detail === undefined ? null : (

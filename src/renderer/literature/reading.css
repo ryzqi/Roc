@@ -1,4 +1,7 @@
 @layer components {
+.reading-section-block { contain: layout style; content-visibility: auto; contain-intrinsic-block-size: auto 120px; }
+.reading-section-block:focus-within { content-visibility: visible; }
+
 .reading-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: .5px solid var(--border-default); flex-shrink: 0; font-size: var(--font-meta-size); }
 .reading-toolbar button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 4px 8px; border-radius: var(--radius-control); }
 .reading-toolbar button:enabled:hover { background: var(--overlay-hover); }

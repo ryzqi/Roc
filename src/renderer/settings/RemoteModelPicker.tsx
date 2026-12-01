@@ -6,7 +6,8 @@ import { useAsyncResource } from '../app/use-async-resource';
 import { FormNote, TextField, formButtonClass, formPrimaryButtonClass } from '../shared/form-ui';
 import type { RocClient } from '../shared/roc-client';
 import { listRemoteModels } from './settings-store';
-import { RadixSettingsConfirmDialog, RadixSettingsDialogShell } from './radix-dialog-pilot';
+import {ModalShell} from '../shell/ModalShell';
+import {ConfirmDialog} from '../shell/ConfirmDialog';
 
 /**
  * 「从端点拉取模型」浮层（P10）。
@@ -139,7 +140,7 @@ export function RemoteModelPicker({
   };
 
   return (
-    <RadixSettingsDialogShell
+    <ModalShell
       closeOnBackdrop={false}
       open={open}
       title="从端点拉取模型"
@@ -295,7 +296,7 @@ export function RemoteModelPicker({
           </>
         )}
       </div>
-      <RadixSettingsConfirmDialog
+      <ConfirmDialog
         open={open && discardOpen}
         title="放弃模型拉取草稿？"
         message="临时填写的接入信息和所选模型将被清除。"
@@ -309,6 +310,6 @@ export function RemoteModelPicker({
           onClose();
         }}
       />
-    </RadixSettingsDialogShell>
+    </ModalShell>
   );
 }

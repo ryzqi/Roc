@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -33,6 +34,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   const reread=useAsyncAction(()=>client.api.research.listReadingNotes({projectId}),{label:'重读笔记'});
   const pending=busy||operation!==null;
   const dirty=draft!==null && (baseline===null || ['title','markdown','itemId','archived'].some(key=>draft[key as keyof Draft]!==baseline[key as keyof ReadingNote]));
+  usePreventCanvasEviction(dirty || pending);
   const latest=useRef({draft,baseline});latest.current={draft,baseline};
   const save=useCallback(async():Promise<boolean>=>{
     const {draft:current,baseline:previous}=latest.current;

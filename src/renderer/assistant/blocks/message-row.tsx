@@ -142,8 +142,9 @@ function ChatMessageRowImpl({ message, onApprovalDecision, approvalPending, acti
 
   return (
     <div
-      className={`flex ${isAssistant ? 'justify-start' : 'justify-end'} px-4 py-3 ${motionClass}`}
+      className={`chat-message-row flex ${isAssistant ? 'justify-start' : 'justify-end'} px-4 py-3 ${motionClass}`}
       data-role={message.role}
+      data-streaming={message.isStreaming}
       data-testid={isAssistant ? 'assistant-message-assistant' : 'assistant-message-user'}
     >
       {isAssistant ? (

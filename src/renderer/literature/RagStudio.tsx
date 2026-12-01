@@ -1,10 +1,11 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import type {ScientificQueryResult} from '../../shared/schemas/research-scientific-query';
 import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
 import {scientificQueryHits} from './scientific-query-view';
 import { useViewSelected, useVisiblePolling } from '../shared/view-activity';
 import {KnowledgeJobs} from './KnowledgeJobs';
 import {ReadingViewBoundary} from './ReadingViewBoundary';
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Bookmark, DatabaseZap, ExternalLink, FlaskConical, Loader2, Play, RefreshCw, Search, Settings2, Square } from 'lucide-react';
 import type { ResearchIndexedFile, ResearchIndexJob, ResearchIndexStatus, ResearchKnowledgeSearchHit } from '../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
@@ -133,11 +134,13 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
     (request: Parameters<typeof controlIndex>[1]) => controlIndex(client, request),
     { label: '操作索引' }
   );
+  usePreventCanvasEviction(asking || controlAction.pending || controlIntent !== null);
   const askInFlight = useRef(false);
   const controlInFlight = useRef(false);
   const mounted = useRef(true);
   const ime = useImeGuard();
   const [fileQuery, setFileQuery] = useState('');
+  const indexedFileQuery = useDeferredValue(fileQuery);
   const actionPending = controlAction.pending;
   const [note, setNote] = useState<string | null>(null);
   /**
@@ -195,9 +198,11 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
     load: request => queryScientificKnowledge(client, request),
     received: data => {
       const displayHits = scientificQueryHits(data);
-      setResult({...data, displayHits});
-      setExpandedHits(new Set());
-      setSelectedHitId(displayHits[0]?.chunkId ?? null);
+      startTransition(() => {
+        setResult({...data, displayHits});
+        setExpandedHits(new Set());
+        setSelectedHitId(displayHits[0]?.chunkId ?? null);
+      });
       lastOpenedHit.current = null;
     }
   });
@@ -212,8 +217,8 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   }, [query]);
 
   const filesResource = useAsyncResource(
-    projectId === null || !projectIndexOpen ? null : `index-files:${projectId}:${fileQuery}`,
-    () => listIndexedFiles(client, { projectId: projectId ?? '', query: fileQuery, includeMissing: true, limit: 100 }),
+    projectId === null || !projectIndexOpen ? null : `index-files:${projectId}:${indexedFileQuery}`,
+    () => listIndexedFiles(client, { projectId: projectId ?? '', query: indexedFileQuery, includeMissing: true, limit: 100 }),
     { label: '读取索引文件' }
   );
   const jobsResource = useAsyncResource(

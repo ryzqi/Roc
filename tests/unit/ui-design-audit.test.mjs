@@ -31,8 +31,7 @@ test('ROC-001/002/003 are blocking while ROC-004/005 remain warnings', async () 
       '<details/><details/><details/><details/>',
       '</>;',
       'node.getBoundingClientRect();',
-    ].join('
-');
+    ].join('\n');
     await writeFile(join(renderer, 'assistant', 'Broken.tsx'), broken);
     await writeFile(join(renderer, 'assistant', 'Broken.css'), '.broken { color: var(--line); }');
     await writeFile(join(renderer, 'assistant', 'Partial.css'),

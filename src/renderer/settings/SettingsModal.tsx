@@ -16,7 +16,8 @@ import {
   Webhook,
   type LucideIcon
 } from 'lucide-react';
-import { RadixSettingsConfirmDialog, RadixSettingsDialogShell } from './radix-dialog-pilot';
+import {ModalShell} from '../shell/ModalShell';
+import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {ErrorMotion} from '../shared/ErrorMotion';
 import {useContentHandoff} from '../shared/use-content-handoff';
@@ -367,7 +368,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
 
   return (
     <SettingsEditorGuardContext.Provider value={editorGuard.context}>
-      <RadixSettingsDialogShell
+      <ModalShell
         open={props.open}
         title="设置"
         onClose={props.onClose}
@@ -550,7 +551,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
           </div>
         </div>
 
-        <RadixSettingsConfirmDialog
+        <ConfirmDialog
           open={discardIntent !== null}
           title="放弃未保存的设置？"
           message={transientDirty
@@ -581,7 +582,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
           }}
         />
 
-        <RadixSettingsConfirmDialog
+        <ConfirmDialog
           open={editorGuard.transition !== null}
           title="放弃未保存的编辑内容？"
           message={`${editorGuard.labels.join('、')}尚未保存，放弃后需要重新填写。`}
@@ -594,7 +595,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
           onConfirm={editorGuard.confirm}
         />
 
-        <RadixSettingsConfirmDialog
+        <ConfirmDialog
           open={impactOpen}
           title="保存这些高影响设置？"
           message={impacts.map((impact) => impact.title).join("、")}
@@ -612,7 +613,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
             });
           }}
         />
-      </RadixSettingsDialogShell>
+      </ModalShell>
     </SettingsEditorGuardContext.Provider>
   );
 }

@@ -433,7 +433,7 @@ test('Zotero current-source observations serialize same-event checks',async()=>{
 
 test('Zotero child discovery consumes one source page per action',async()=>{
   await open({reviewDifference:true,heldMethods:['children']});await preview();await originalSource();
-  await page.getByTestId('literature-zotero-attachments').locator(':scope > summary').click();
+  await page.getByTestId('literature-zotero-attachments').locator(':scope > button').click();
   await page.evaluate(()=>{
     const button=document.querySelector('[data-testid="literature-zotero-children-read"]');button.click();button.click();
   });
@@ -574,12 +574,15 @@ test('Zotero import keyboard path reviews paginated groups collections and sourc
   assert.equal(await row('ITEM0003').locator('input').isDisabled(),true);
   assert.equal(await row('ITEM0004').locator('input').isDisabled(),true);
   await inspect('default');
-  await row('ITEM0000').locator('summary').focus();
+  const rawObject = row('ITEM0000').getByTestId('literature-zotero-object-details');
+  await rawObject.focus();
   await page.keyboard.press('Enter');
-  await row('ITEM0000').locator('pre').waitFor({state:'visible'});
-  assert.match(await row('ITEM0000').innerText(),/external-tag/u);
-  assert.match(await row('ITEM0000').innerText(),/unknownFutureField/u);
+  const rawPanel = page.getByRole('dialog',{name:'题录、标签、集合与附件引用',exact:true});
+  await rawPanel.locator('pre').waitFor({state:'visible'});
+  assert.match(await rawPanel.innerText(),/external-tag/u);
+  assert.match(await rawPanel.innerText(),/unknownFutureField/u);
   await inspect('expanded');
+  await page.keyboard.press('Escape');
   await row('ITEM0000').locator('input').check();
   await row('ITEM0001').locator('input').check();
   await page.getByTestId('literature-zotero-more-preview').click();
@@ -680,16 +683,14 @@ test('local/source differences retain both sides and stale or failed comparison 
   await row('ITEM0000').locator('input').check();
   await page.getByTestId('literature-zotero-source-review').waitFor();
   const reviewed=page.getByTestId('literature-zotero-reviewed-object');
-  assert.doesNotMatch(await reviewed.locator(':scope > summary').innerText(),/本地版本 \d+|已记录对象版本 \d+/u);
-  await reviewed.locator(':scope > summary').click();
+  assert.doesNotMatch(await reviewed.locator(':scope > button').innerText(),/本地版本 \d+|已记录对象版本 \d+/u);
+  await reviewed.locator(':scope > button').click();
   await reviewed.getByRole('table').waitFor({state:'visible'});
   const text=await reviewed.innerText();
   assert.match(text,/Synthetic object 0/u);
   assert.match(text,/Existing canonical title/u);
   assert.match(text,/本地版本 3/u);
-  await reviewed.getByText('本地书目字段',{exact:true}).click();
-  await page.getByTestId('literature-zotero-local-fields').locator('pre').waitFor({state:'visible'});
-  assert.match(await reviewed.innerText(),/User local note/u);
+  assert.match(await readTechnicalText(page.getByTestId('literature-zotero-local-fields')),/User local note/u);
   await reviewed.getByText('已收录的原始来源',{exact:true}).click();
   await page.getByTestId('literature-zotero-previous-source').locator('pre').waitFor({state:'visible'});
   assert.match(await reviewed.innerText(),/来源版本 7/u);
@@ -714,7 +715,7 @@ test('local/source differences retain both sides and stale or failed comparison 
   await page.mouse.wheel(0,300);
   await page.waitForFunction(()=>document.querySelector('.literature-import-content').scrollTop>0);
   assert.equal(await page.getByRole('dialog').evaluate(panel=>panel.scrollTop),0);
-  await reviewed.locator(':scope > summary').focus();
+  await reviewed.locator(':scope > button').focus();
   await page.getByTestId('literature-import-dialog-close').isVisible().then(visible=>assert.equal(visible,true));
   await inspect('source-local-differences');
   assert.equal(await page.getByTestId('literature-zotero-import').isDisabled(),false);
@@ -749,7 +750,7 @@ test('source page and selection caps are distinct and long originals remain usab
   for(const key of keys) await row(key).locator('input').check();
   assert.equal(await row('ITEM0033').locator('input').isDisabled(),true);
   assert.match(await page.getByTestId('literature-zotero-import').innerText(),/30 篇/u);
-  await row('ITEM0000').locator('summary').click();
+  await row('ITEM0000').getByTestId('literature-zotero-object-details').click();
   for(const theme of ['light','dark']){
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     for(const width of [1100,1099,800]){
@@ -826,11 +827,8 @@ test('sync UI restores a paused pending page and actual import receipts before e
   await page.waitForFunction(()=>document.querySelector('[data-testid="literature-zotero-sync"]').textContent.includes('本次核对完成'));
   assert.match(await page.getByTestId('literature-zotero-sync').innerText(),/已确认 43.*完整检查点已建立/u);
   const diagnostics=page.getByTestId('literature-zotero-sync-diagnostics');
-  assert.equal(await diagnostics.evaluate(node=>node.open),false);
-  assert.equal(await diagnostics.getByText(/完整版本 20/u).isVisible(),false);
-  await diagnostics.locator('summary').focus();await page.keyboard.press('Enter');
-  await diagnostics.getByText(/完整版本 20/u).waitFor({state:'visible'});
-  await page.keyboard.press('Enter');
+  await expect(diagnostics).toHaveAttribute('aria-expanded','false');
+  assert.match(await readTechnicalText(diagnostics),/完整版本 20/u);
   assert.equal(await page.evaluate(()=>calls.filter(call=>call.method==='add').length),1);
   await inspect('sync-complete');
 });
@@ -900,7 +898,7 @@ test('late sync lookup from the previous collection cannot replace the current s
 async function originalSource() {
   await row('ITEM0000').locator('input').check();
   const reviewed=page.getByTestId('literature-zotero-reviewed-object').first();
-  await reviewed.locator(':scope > summary').click();
+  await reviewed.locator(':scope > button').click();
   const previous=reviewed.getByTestId('literature-zotero-previous-source');
   await previous.locator(':scope > summary').waitFor({state:'visible'});
   await previous.locator(':scope > summary').focus();
@@ -1044,7 +1042,7 @@ test('failed current-source checks preserve valid observations; damaged reads re
   await open({});
   await preview();
   await row('ITEM0000').locator('input').check();
-  await page.getByTestId('literature-zotero-reviewed-object').locator(':scope > summary').click();
+  await page.getByTestId('literature-zotero-reviewed-object').locator(':scope > button').click();
   await page.getByTestId('literature-zotero-previous-source').locator(':scope > summary').click();
   assert.equal(await page.getByTestId('literature-zotero-source-state').count(),0);
   assert.equal(await page.evaluate(()=>calls.filter(call=>['sourceState','sourceObserve'].includes(call.method)).length),0);
@@ -1053,8 +1051,8 @@ test('failed current-source checks preserve valid observations; damaged reads re
 const child = key => page.locator(`[data-testid="literature-zotero-child"][data-item-key="${key}"]`);
 async function attachments(previous) {
   const detail=previous.getByTestId('literature-zotero-attachments');
-  await detail.locator(':scope > summary').waitFor({state:'visible'});
-  await detail.locator(':scope > summary').focus();
+  await detail.locator(':scope > button').waitFor({state:'visible'});
+  await detail.locator(':scope > button').focus();
   await page.keyboard.press('Enter');
   await detail.getByTestId('literature-zotero-children-read').waitFor({state:'visible'});
   return detail;
@@ -1075,11 +1073,8 @@ test('attachment steps disclose exact input scope, native cancellation and retry
   const detail=await discoverAttachments();
   assert.match(await detail.innerText(),/子项 1–20 \/ 23/u);
   const diagnostics=detail.getByTestId('literature-zotero-children-diagnostics');
-  assert.equal(await diagnostics.evaluate(node=>node.open),false);
-  assert.equal(await diagnostics.getByText('文库版本 20',{exact:true}).isVisible(),false);
-  await diagnostics.locator('summary').focus();await page.keyboard.press('Enter');
-  await diagnostics.getByText('文库版本 20',{exact:true}).waitFor({state:'visible'});
-  await page.keyboard.press('Enter');
+  await expect(diagnostics).toHaveAttribute('aria-expanded','false');
+  assert.match(await readTechnicalText(diagnostics),/文库版本 20/u);
   assert.equal(await page.evaluate(()=>calls.filter(call=>call.method.startsWith('attachment')).length),0);
   assert.deepEqual(await page.evaluate(()=>calls.find(call=>call.method==='children').input),{
     serverId:'synthetic-instance',library:{kind:'user',id:0},projectId:'project-a',operationId:'prior-operation',
@@ -1163,11 +1158,11 @@ test('already imported paused rows expose readonly original sources while repeat
   await entry.getByTestId('literature-zotero-imported-source').waitFor();
   assert.equal(await entry.locator('input').isDisabled(),true);
   await page.getByTestId('literature-zotero-sync-pause').click();
-  await entry.getByTestId('literature-zotero-imported-source').locator(':scope > summary').focus();
+  await entry.getByTestId('literature-zotero-imported-source').locator(':scope > button').focus();
   await page.keyboard.press('Enter');
   const reviewed=entry.getByTestId('literature-zotero-reviewed-object');
-  await reviewed.locator(':scope > summary').waitFor({state:'visible'});
-  await reviewed.locator(':scope > summary').click();
+  await reviewed.locator(':scope > button').waitFor({state:'visible'});
+  await reviewed.locator(':scope > button').click();
   const original=reviewed.getByTestId('literature-zotero-previous-source');
   await original.locator(':scope > summary').waitFor({state:'visible'});
   await original.locator(':scope > summary').click();
@@ -1329,8 +1324,8 @@ test('late granted-file output cannot authorize another original parent and scop
   await row('ITEM0000').locator('input').uncheck();
   await row('ITEM0001').locator('input').check();
   const reviewed=page.getByTestId('literature-zotero-reviewed-object');
-  await reviewed.locator(':scope > summary').waitFor({state:'visible'});
-  await reviewed.locator(':scope > summary').click();
+  await reviewed.locator(':scope > button').waitFor({state:'visible'});
+  await reviewed.locator(':scope > button').click();
   const previous=reviewed.getByTestId('literature-zotero-previous-source');
   await previous.locator(':scope > summary').waitFor({state:'visible'});
   await previous.locator(':scope > summary').click();

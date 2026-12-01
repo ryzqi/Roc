@@ -72,11 +72,11 @@ export function ReviewReadonlyContent({client, link}: {client: RocClient; link: 
     {read.status !== 'loading' ? null : <p role="status">正在读取准确综述回执…</p>}
     {read.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}
     {read.data === null || read.status === 'ready' ? null : <p className="text-ink-muted">以下为上次已核对的回执。</p>}
-    <details data-reading-key="review-link-target"><summary className="cursor-pointer text-ink-muted">链接目标与校验依据</summary>
+    <TechnicalDetails label="链接目标与校验依据">
       {!selected ? null : <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
         {JSON.stringify({projectId: link.projectId, target: link.target}, null, 2)}
       </pre>}
-    </details>
+    </TechnicalDetails>
     {read.data === null ? null : <ReceiptBody key={JSON.stringify(link.target)} client={client} inspection={read.data} />}
   </section>;
 }
@@ -107,21 +107,22 @@ function ProtocolBody({protocol}: {protocol: ResearchReviewProtocolInspection}):
     <h4 className="font-medium">排除标准</h4>
     <ol className="list-decimal pl-5">{body.exclusionCriteria.map(criterion =>
       <li key={criterion.id} className="whitespace-pre-wrap break-words">{criterion.text}</li>)}</ol>
-    <details data-reading-key="review-protocol-databases"><summary className="cursor-pointer font-medium">分库查询 {body.databases.length}</summary>
+    <section data-reading-key="review-protocol-databases"><h4 className="font-medium">分库查询 {body.databases.length}</h4>
       <ul className="mt-2 flex flex-col gap-2">{body.databases.map(database => <li key={database.source}>
         <p>{database.source} 每页 {database.pageSize} 条 最多 {database.maxPages} 页</p>
         <ol className="list-decimal pl-5">{database.queries.map(query => <li key={query} className="whitespace-pre-wrap break-words">{query}</li>)}</ol>
       </li>)}</ul>
-    </details>
-    <details data-reading-key="review-protocol-fields"><summary className="cursor-pointer font-medium">质量框架与提取字段</summary>
+    </section>
+    <section data-reading-key="review-protocol-fields"><h4 className="font-medium">质量框架与提取字段</h4>
       <ul className="mt-2 flex flex-col gap-1">{body.qualityAssessment.map((framework, index) => <li key={index} className="break-words">
         {framework.studyDesign} {framework.framework} {framework.version}
       </li>)}</ul>
       <ul className="mt-2 flex flex-col gap-1">{body.extractionFields.map(field => <li key={field.id} className="break-words">
         {field.label} {field.unit ?? '未声明单位'} {field.required ? '必填' : '可选'}
       </li>)}</ul>
-    </details>
-    <details data-reading-key="review-protocol-receipt"><summary className="cursor-pointer text-ink-muted">完整协议与冻结回执</summary>
+    </section>
+    <details data-reading-key="review-protocol-receipt">
+      <summary className="cursor-pointer text-ink-muted">完整协议与冻结回执</summary>
       <pre tabIndex={0} className="max-h-96 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
         {JSON.stringify(protocol, null, 2)}
       </pre>
@@ -140,11 +141,11 @@ function ReceiptBody({client, inspection}: {client: RocClient; inspection: Inspe
       <p data-testid="artifact-review-readonly-corpus">准确语料原始记录 {inspection.corpus.identifiedRecords}
         {' '}{inspection.corpus.searchCoverageComplete ? '查询分页覆盖完整' : '查询分页覆盖有缺口'}
         {' '}{inspection.corpus.currentProtocol ? '对应当前协议' : '协议版本已变化'}</p>
-      <details data-reading-key="review-corpus-receipt"><summary className="cursor-pointer text-ink-muted">固定查询来源与回执</summary>
+      <TechnicalDetails label="固定查询来源与回执">
         {!selected ? null : <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify(inspection.corpus.snapshot.sources, null, 2)}
         </pre>}
-      </details>
+      </TechnicalDetails>
       <ReviewCorpusRecords client={client} corpus={inspection.corpus} disabled={false} onSelect={null} />
     </>;
   }
@@ -177,11 +178,11 @@ function QueryBody({client, search, protocol}: {
     </TechnicalDetails>
     {search.receipt?.errorCode == null ? null :
       <p role="alert" className="break-words text-[var(--st-warn)]">{search.receipt.errorCode}</p>}
-    <details data-reading-key="review-query-receipt"><summary className="cursor-pointer text-ink-muted">准确请求、来源与终态回执</summary>
+    <TechnicalDetails label="准确请求、来源与终态回执">
       {!selected ? null : <pre tabIndex={0} className="max-h-96 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
         {JSON.stringify(search, null, 2)}
       </pre>}
-    </details>
+    </TechnicalDetails>
     {search.receipt?.poolHash == null ? <p className="text-ink-muted">{search.receipt === null ?
       '原始记录等待终态回执。' : '本次未产生原始记录回执。'}</p> :
       <ReviewSearchPool key={`${snapshot.id}:${search.receipt.poolHash}`} client={client}

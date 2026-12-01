@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { useTransientSettingsEditor } from '../settings-editor-guard';
-import { RadixSettingsConfirmDialog } from '../radix-dialog-pilot';
+import {ConfirmDialog} from '../../shell/ConfirmDialog';
 import { writeTextFile } from '../../workspace/workspace-store';
 import { applyImport, serializeSettingsExport } from '../settings-rules';
 import { parseSettingsImport } from '../settings-validation';
@@ -206,7 +206,7 @@ export function BackupSection({
         </div>
       </div>
 
-      <RadixSettingsConfirmDialog
+      <ConfirmDialog
         open={resetOpen}
         title="重置本地界面偏好？"
         message="将清除本机保存的界面偏好，回到默认值。"

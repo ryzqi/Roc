@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
+import {AnchoredPopover} from '../shell/AnchoredPopover';
 import { FileText, MessageSquareText, PenLine, Search, X, type LucideIcon } from 'lucide-react';
 
 export type InlineSelectionSource = 'workspace-file' | 'pdf';
@@ -60,7 +60,6 @@ export function InlineCommandBar({
   polishDisabled = false
 }: InlineCommandBarProps): React.JSX.Element | null {
   const firstAction = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [replacement, setReplacement] = useState('');
 
@@ -68,22 +67,6 @@ export function InlineCommandBar({
     setEditing(false);
     setReplacement(selection?.selectionText ?? '');
   }, [selection]);
-
-  useLayoutEffect(() => {
-    const panel = panelRef.current;
-    if (panel === null || anchor === null) return;
-    const place = (): void => {
-      const { width, height } = panel.getBoundingClientRect();
-      // CSS keeps the inset current across viewport and theme changes; explicit
-      // intrinsic width prevents positioning from changing shrink-to-fit width.
-      panel.style.left = `clamp(var(--shadow-popover-gutter), ${anchor.x}px, calc(100vw - ${width}px - var(--shadow-popover-gutter)))`;
-      panel.style.top = `clamp(var(--shadow-popover-gutter), ${anchor.y}px, calc(100dvh - ${height}px - var(--shadow-popover-gutter)))`;
-    };
-    place();
-    const resize = new ResizeObserver(place);
-    resize.observe(panel);
-    return () => resize.disconnect();
-  }, [anchor, selection]);
 
   useEffect(() => {
     if (selection === null) return;
@@ -105,14 +88,11 @@ export function InlineCommandBar({
 
   if (selection === null || selection.selectionText.trim().length === 0 || anchor === null) return null;
 
-  return createPortal(
-    <div
-      ref={panelRef}
-      className="ui-scroll-region fixed z-40 flex w-max max-h-[calc(100dvh-2*var(--shadow-popover-gutter))] max-w-[min(560px,calc(100vw-2*var(--shadow-popover-gutter)))] flex-col gap-2 rounded-window border-[0.5px] border-line-default bg-surface-overlay p-2 text-ink-primary shadow-[var(--shadow-popover)]"
-      role="toolbar"
-      aria-label="文本选区命令"
-      data-testid="inline-command-bar"
-    >
+  return (
+    <AnchoredPopover open anchor={anchor} placement="bottom-start" label="文本选区命令"
+      role="toolbar" testId="inline-command-bar" autofocus={false} restoreFocus={false}
+      onOpenChange={open => {if (!open) onDismiss();}}
+      className="flex max-w-[min(560px,var(--anchored-available-width))] flex-col gap-2 p-2">
       {proposal === null && !editing ? (
         <div className="flex flex-wrap items-center gap-1">
           {actions.map(({ id, label, icon: Icon }, index) => (
@@ -185,7 +165,6 @@ export function InlineCommandBar({
           </div>
         </div>
       )}
-    </div>,
-    document.body
+    </AnchoredPopover>
   );
 }

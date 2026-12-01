@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
 import {ChoiceField} from '../shared/ChoiceField';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -235,6 +236,7 @@ export function LatexPanel(): React.JSX.Element {
 
   const dirty = draft !== null && baseline !== null && draft !== baseline;
   dirtyRef.current = dirty;
+  usePreventCanvasEviction(dirty || savingRef.current || compilingRef.current || pendingLeave !== null);
 
   const requestLeave = (proceed: () => void): void => {
     if (savingRef.current) return;

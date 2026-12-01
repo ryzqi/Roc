@@ -6,7 +6,7 @@ import { ChevronRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { ProviderConfig, ProviderTestResult, RemoteModelEntry } from '../../../shared/types';
 import { buildProviderModelKey, parseProviderModelKey } from '../../../shared/provider-model-key';
 import { useAsyncAction } from '../../app/use-async-resource';
-import { RadixSettingsConfirmDialog } from '../radix-dialog-pilot';
+import {ConfirmDialog} from '../../shell/ConfirmDialog';
 import {
   CREATABLE_PROVIDER_TYPES,
   DEFAULT_PROVIDER_ENDPOINTS,
@@ -356,7 +356,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
           });
           setPullModelsOpen(false);
         }} />
-      <RadixSettingsConfirmDialog open={clearSecretOpen} title="清除供应商密钥？"
+      <ConfirmDialog open={clearSecretOpen} title="清除供应商密钥？"
         message={`将立即删除 ${provider.name || provider.id} 已保存的 API Key。`} detail="下次调用前需要重新录入密钥。"
         confirmLabel="清除密钥" pending={clearSecret.pending} error={clearSecret.error} tone="destructive" testId="settings-secret-clear-confirm" onCancel={() => setClearSecretOpen(false)}
         onConfirm={() => {
@@ -372,7 +372,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
             if (lifetime.current === requestLifetime) secretInFlight.current = false;
           });
         }} />
-      <RadixSettingsConfirmDialog open={removeProviderOpen} title="移除供应商？"
+      <ConfirmDialog open={removeProviderOpen} title="移除供应商？"
         message={`将移除 ${provider.name || provider.id} 及其模型。`} detail="保存设置后生效；已存密钥会保留。"
         confirmLabel="移除供应商" tone="destructive" testId="settings-provider-remove-confirm" onCancel={() => setRemoveProviderOpen(false)}
         onConfirm={() => {
@@ -382,7 +382,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
             if (next.defaultModelId !== null && parseProviderModelKey(next.defaultModelId)?.providerId === provider.id) next.defaultModelId = null;
           });
         }} />
-      <RadixSettingsConfirmDialog open={removeModelIndex !== null} title="移除模型？"
+      <ConfirmDialog open={removeModelIndex !== null} title="移除模型？"
         message={`将移除 ${provider.models[removeModelIndex ?? -1]?.displayName || provider.models[removeModelIndex ?? -1]?.id || '此模型'}。`}
         detail="保存设置后生效；若为默认模型，将同时清除默认选择。" confirmLabel="移除模型" tone="destructive"
         testId="settings-model-remove-confirm" onCancel={() => setRemoveModelIndex(null)}

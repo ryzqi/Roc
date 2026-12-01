@@ -31,7 +31,7 @@ function WorkspacePane({ open, floating, inactive = false, side, title, testId, 
   return <aside ref={ref} data-testid={open ? `${testId}-${floating ? 'drawer' : 'column'}` : undefined} aria-label={title}
     role={floating ? 'dialog' : undefined} aria-hidden={!open || inactive || undefined} inert={!open || inactive}
     data-workspace-pane={testId} data-open={open} data-floating={floating} data-side={side}
-    className={`workspace-pane min-h-0 min-w-0 shrink-0 flex-col ${floating ? 'absolute inset-y-0 bg-surface-overlay' : 'bg-surface-rail'}`}
+    className={`workspace-pane [contain:layout_style] min-h-0 min-w-0 shrink-0 flex-col ${floating ? 'absolute inset-y-0 bg-surface-overlay' : 'bg-surface-rail'}`}
     style={floating ? {
       width, maxWidth: `calc(100% - ${ACTIVITY_RAIL_WIDTH + 32}px)`, zIndex: OVERLAY_Z_INDEX.ambient + 1,
       ...(side === 'start' ? { insetInlineStart: ACTIVITY_RAIL_WIDTH } : { insetInlineEnd: 0 })
@@ -87,7 +87,7 @@ export function WorkspaceLayout({ layout, assistantOpen, onCloseAssistant, activ
     {!drawerFloating && layout.drawerOpen ? <ResizableDivider ariaLabel="调整左栏宽度" value={layout.drawerWidth}
       min={SIDEBAR_WIDTH.min} max={SIDEBAR_WIDTH.max} onResize={layout.resizeDrawer} onReset={layout.resetDrawer}
       onDragChange={layout.setResizing} testId="divider-sidebar" /> : null}
-    <main id="roc-main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col" data-testid="canvas-column"
+    <main id="roc-main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col [contain:layout_style]" data-testid="canvas-column"
       inert={drawerOverlay || rightOverlay}>
       {canvas}
     </main>

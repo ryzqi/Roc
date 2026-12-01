@@ -31,7 +31,7 @@ before(async () => {
       import {AnchoredPopover} from './src/renderer/shell/AnchoredPopover';
       import {InspectorPane} from './src/renderer/shell/InspectorPane';
       import {ModalShell} from './src/renderer/shell/ModalShell';
-      import {RadixSettingsDialogShell} from './src/renderer/settings/radix-dialog-pilot';
+
       import './src/renderer/styles/index.css';
       function Fixture({kind}) {
         const [open,setOpen]=useState(false);
@@ -55,8 +55,8 @@ before(async () => {
           </main>
           {kind==='modal'||kind==='drawer'?<ModalShell open={open} kind={kind} title="内容"
             testId={'motion-'+kind} onClose={()=>setOpen(false)}>{content}</ModalShell>:null}
-          {kind==='radix'?<RadixSettingsDialogShell open={open} title="设置" testId="motion-radix"
-            onClose={()=>setOpen(false)}>{content}</RadixSettingsDialogShell>:null}
+          {kind==='radix'?<ModalShell open={open} title="设置" testId="motion-radix"
+            onClose={()=>setOpen(false)}>{content}</ModalShell>:null}
         </>;
       }
       const root=createRoot(document.getElementById('root'));let key=0;
@@ -136,7 +136,7 @@ for (const kind of Object.keys(panels)) {
       assert.ok(Math.abs(flip.before.opacity - flip.immediate.opacity) < 0.04,
         `${kind} flip ${index} snapped: ${JSON.stringify(flip)}`);
       assert.ok(flip.frames.every(frame => frame.same && frame.visibility === 'visible'), JSON.stringify(flip));
-      if (kind !== 'radix') {
+      {
         assert.equal(flip.immediate.inert, index % 2 === 0);
         assert.equal(flip.immediate.hidden, index % 2 === 0 ? 'true' : null);
       }

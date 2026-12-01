@@ -351,7 +351,7 @@ test('existing-item attachments retain their request contract and enforce attach
 
 test('automatic and disclosed document forms preserve focus and shadows in both native window sizes and themes', async () => {
   await reopenDocument();
-  const auditSource = readFileSync(join(process.cwd(), '.agents/skills/desktop-agent-ui/scripts/clip-audit.js'), 'utf8');
+  const auditSource = readFileSync(join(process.cwd(), 'scripts/ui-audit/clip-audit.js'), 'utf8');
   const assertShadows = async state => {
     const result = await page.evaluate(source => (0, eval)(source)({root: 'body', viewport: true}), auditSource);
     assert.equal(result.cut, 0, JSON.stringify({state, result}));
