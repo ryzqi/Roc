@@ -35,7 +35,7 @@ type PopoverContentProps = {
 export type AnchoredPopoverProps = PopoverContentProps & (
   | {renderTrigger: (props: AnchoredPopoverTriggerProps) => ReactNode; anchor?: {x: number; y: number}}
   | {renderTrigger?: never; anchor: {x: number; y: number}}
-  | {renderTrigger?: never; anchor?: never; returnFocusRef: RefObject<HTMLElement | null>}
+  | {renderTrigger?: never; anchor?: {x: number; y: number}; returnFocusRef: RefObject<HTMLElement | null>}
 );
 
 function readLength(name: string): number {

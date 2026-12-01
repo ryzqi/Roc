@@ -24,7 +24,7 @@ type MenuContentProps = {
 export type ContextMenuProps = MenuContentProps & (
   | {renderTrigger: (props: AnchoredPopoverTriggerProps) => ReactNode; anchor?: {x: number; y: number}}
   | {renderTrigger?: never; anchor: {x: number; y: number}}
-  | {renderTrigger?: never; anchor?: never; returnFocusRef: RefObject<HTMLElement | null>}
+  | {renderTrigger?: never; anchor?: {x: number; y: number}; returnFocusRef: RefObject<HTMLElement | null>}
 );
 
 /** One menu contract for an explicit trigger or the coordinates of a context action. */
