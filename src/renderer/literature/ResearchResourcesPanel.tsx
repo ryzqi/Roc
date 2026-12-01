@@ -86,9 +86,9 @@ function ResourcesContent({client, projectId, writable, onLockChange}: Props): R
     run();
   };
   return <section aria-label="项目科研资源" className="space-y-3 px-3 py-2 text-[length:var(--font-body-size)]" data-testid="reader-resources-panel">
-    <p className="text-muted">元数据许可字段不构成内容下载授权。</p>
+    <p className="text-ink-muted">元数据许可字段不构成内容下载授权。</p>
     <label className="block">数据集或软件 DOI
-      <input className="w-full min-w-0 rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink" value={doi}
+      <input className="w-full min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary" value={doi}
         disabled={locked || request !== null || !writable} onChange={event => {
           if (!writable || submitting.current || cancelling.current || associationLock.current || requestRef.current !== null) return;
           doiRef.current = event.target.value; setDoi(event.target.value); reportLock();
@@ -106,18 +106,18 @@ function ResourcesContent({client, projectId, writable, onLockChange}: Props): R
       </> : null}
       {!busy && request === null && dirty ? <button type="button" className={scholarlyButton} disabled={associationLocked}
         onClick={() => editor.request(discard, '尚未保存的资源 DOI 将被放弃。')}>放弃资源草稿</button> : null}
-      {!writable ? <span className="text-muted">项目只读</span> : null}
+      {!writable ? <span className="text-ink-muted">项目只读</span> : null}
     </div>
     {capture.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{capture.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
     {note === null ? null : <p role="status">{note}</p>}
     <details open={selected === null} data-testid="reader-resource-history">
-      <summary className="cursor-pointer text-muted">资源观察历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
+      <summary className="cursor-pointer text-ink-muted">资源观察历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取资源历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         <button type="button" className={scholarlyButton} onClick={history.reload}>重试资源历史</button></div>}
       {history.data === null ? null : <>
-        {history.data.records.length === 0 ? <p className="text-muted">尚无资源观察</p> :
+        {history.data.records.length === 0 ? <p className="text-ink-muted">尚无资源观察</p> :
           <ul className="space-y-1 py-1">{history.data.records.map(resource => <li key={resource.id}>
             <button type="button" className={`${scholarlyButton} max-w-full text-left`} disabled={locked} aria-pressed={selected?.id === resource.id}
               onClick={() => changeSource(() => {setSelected(resource); setNote(null);})}>

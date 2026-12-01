@@ -1,3 +1,4 @@
+@layer components {
 /* Only the named content region is captured. The live document remains interactive. */
 html[data-content-handoff]::view-transition { pointer-events: none; }
 html[data-content-handoff]::view-transition-group(*) {
@@ -23,3 +24,4 @@ html[data-content-handoff="reduced"]::view-transition-new(*) { animation-name: r
 @keyframes roc-content-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes roc-content-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes roc-content-out { from { opacity: 1; } to { opacity: 0; } }
+}

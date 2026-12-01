@@ -1,3 +1,4 @@
+@layer components {
 .literature-hub-container { position: relative; }
 .literature-action-feedback { position: absolute; inset-inline: var(--space-3); bottom: var(--space-3); z-index: 4; }
 .literature-toolbar {
@@ -20,4 +21,5 @@
   .library-hub-action > span { display: none; }
   .literature-toolbar .literature-actions { gap: var(--space-1); }
   .literature-toolbar [data-testid='literature-review-inspect'] { display: none; }
+}
 }

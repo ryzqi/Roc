@@ -79,7 +79,7 @@ export function FilePreview(props: FilePreviewProps): React.JSX.Element {
   if (previewKindFor(props.relativePath) === 'notebook') {
     return (
       <LazyBoundary resetKey={JSON.stringify([props.workspacePath, props.relativePath])}
-        fallback={<ActionStatus state="pending" className="p-3 text-muted">读取 Notebook 中…</ActionStatus>}>
+        fallback={<ActionStatus state="pending" className="p-3 text-ink-muted">读取 Notebook 中…</ActionStatus>}>
         <NotebookPreview client={props.client} projectId={props.projectId} workspacePath={props.workspacePath}
           relativePath={props.relativePath} writable={props.writable} onClose={props.onClose} />
       </LazyBoundary>
@@ -181,7 +181,7 @@ function OrdinaryFilePreview({
     if (resource.status === 'error' && resource.data === null) return null;
     if (resource.status === 'loading' && resource.data === null) {
       return (
-        <ActionStatus state="pending" className="p-4 text-muted" testId="file-preview-loading">
+        <ActionStatus state="pending" className="p-4 text-ink-muted" testId="file-preview-loading">
           正在读取文件…
         </ActionStatus>
       );
@@ -197,7 +197,7 @@ function OrdinaryFilePreview({
           title={`PDF 预览 ${relativePath}`}
           src={pdf.resourceUrl}
           data-testid="file-preview-pdf"
-          className="h-full w-full border-0 bg-surface"
+          className="h-full w-full border-0 bg-surface-raised"
         />
       );
     }
@@ -287,7 +287,7 @@ function OrdinaryFilePreview({
           {relativePath}
         </span>
         {!isPdf && loaded !== null ? (
-          <span dir="ltr" className="tabular-nums text-subtle text-[length:var(--font-meta-size)]">{formatBytes(loaded.sizeBytes)}</span>
+          <span dir="ltr" className="tabular-nums text-ink-muted text-[length:var(--font-meta-size)]">{formatBytes(loaded.sizeBytes)}</span>
         ) : null}
         {loaded?.truncated === true ? (
           <span className="text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="file-preview-truncated">
@@ -309,7 +309,7 @@ function OrdinaryFilePreview({
             disabled={saving}
             aria-label={`关闭 ${relativePath} 的预览`}
             data-testid="file-preview-close"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
           >
             <X size={13} aria-hidden="true" />
           </button>
@@ -371,13 +371,13 @@ function OrdinaryFilePreview({
       </div>
 
       {!writable ? (
-        <p role="note" className="shrink-0 border-b-[0.5px] border-line bg-bg-soft px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="file-preview-readonly">
+        <p role="note" className="shrink-0 border-b-[0.5px] border-line-default bg-surface-rail px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="file-preview-readonly">
           项目已归档，仅可阅读。
         </p>
       ) : null}
 
       {loaded?.truncated && isEditablePreviewKind(kind) ? (
-        <p role="note" className="shrink-0 border-b-[0.5px] border-line bg-bg-soft px-3 py-1 text-muted text-[length:var(--font-micro-size)]" data-testid="file-preview-truncated-readonly">
+        <p role="note" className="shrink-0 border-b-[0.5px] border-line-default bg-surface-rail px-3 py-1 text-ink-muted text-[length:var(--font-micro-size)]" data-testid="file-preview-truncated-readonly">
           预览仅包含文件的部分内容，无法编辑。
         </p>
       ) : null}

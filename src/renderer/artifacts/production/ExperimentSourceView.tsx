@@ -14,7 +14,7 @@ export function ExperimentSourceView({source,client,request,writable}: {
   const run=source.execution;
   return <section className="flex flex-col gap-2" data-testid="artifact-production-experiment">
     <h2 className="font-medium">实验执行来源</h2>
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
       <dt>源文件</dt><dd className="break-all">{run.request.engine==='python'&&run.request.source.kind==='notebook'?`Notebook ${run.request.source.notebookId}`:researchExperimentSourcePath(run.request)}</dd>
       <dt>运行环境</dt><dd>{run.environment===null?'未记录':<>{run.environment.runtime.kind}<span className="ml-2">{run.environment.version}</span></>}</dd>
       <dt>退出码</dt><dd>{run.exitCode===null?'未记录':run.exitCode}</dd>
@@ -25,7 +25,7 @@ export function ExperimentSourceView({source,client,request,writable}: {
       <p className="break-all">执行标识 {run.id}</p>
       <p className="break-all font-mono">输入 SHA-256 {run.inputHash??'未记录'}</p>
     </TechnicalDetails>
-    <details data-reading-key="experiment-request" className="text-muted"><summary data-reading-key="experiment-request-summary" className="cursor-pointer">保存的运行参数</summary>
+    <details data-reading-key="experiment-request" className="text-ink-muted"><summary data-reading-key="experiment-request-summary" className="cursor-pointer">保存的运行参数</summary>
       {!selected ? null : <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(run.request,null,2)}</pre>}
     </details>
     <ExperimentResults client={client} run={run} request={request} writable={writable}/>

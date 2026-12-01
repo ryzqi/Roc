@@ -1,10 +1,11 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import type {ScientificQueryResult} from '../../shared/schemas/research-scientific-query';
 import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
 import {scientificQueryHits} from './scientific-query-view';
 import { useViewSelected, useVisiblePolling } from '../shared/view-activity';
 import {KnowledgeJobs} from './KnowledgeJobs';
 import {ReadingViewBoundary} from './ReadingViewBoundary';
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Bookmark, DatabaseZap, ExternalLink, FlaskConical, Loader2, Play, RefreshCw, Search, Settings2, Square } from 'lucide-react';
 import type { ResearchIndexedFile, ResearchIndexJob, ResearchIndexStatus, ResearchKnowledgeSearchHit } from '../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
@@ -133,11 +134,13 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
     (request: Parameters<typeof controlIndex>[1]) => controlIndex(client, request),
     { label: '操作索引' }
   );
+  usePreventCanvasEviction(asking || controlAction.pending || controlIntent !== null);
   const askInFlight = useRef(false);
   const controlInFlight = useRef(false);
   const mounted = useRef(true);
   const ime = useImeGuard();
   const [fileQuery, setFileQuery] = useState('');
+  const indexedFileQuery = useDeferredValue(fileQuery);
   const actionPending = controlAction.pending;
   const [note, setNote] = useState<string | null>(null);
   /**
@@ -195,9 +198,11 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
     load: request => queryScientificKnowledge(client, request),
     received: data => {
       const displayHits = scientificQueryHits(data);
-      setResult({...data, displayHits});
-      setExpandedHits(new Set());
-      setSelectedHitId(displayHits[0]?.chunkId ?? null);
+      startTransition(() => {
+        setResult({...data, displayHits});
+        setExpandedHits(new Set());
+        setSelectedHitId(displayHits[0]?.chunkId ?? null);
+      });
       lastOpenedHit.current = null;
     }
   });
@@ -212,8 +217,8 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   }, [query]);
 
   const filesResource = useAsyncResource(
-    projectId === null || !projectIndexOpen ? null : `index-files:${projectId}:${fileQuery}`,
-    () => listIndexedFiles(client, { projectId: projectId ?? '', query: fileQuery, includeMissing: true, limit: 100 }),
+    projectId === null || !projectIndexOpen ? null : `index-files:${projectId}:${indexedFileQuery}`,
+    () => listIndexedFiles(client, { projectId: projectId ?? '', query: indexedFileQuery, includeMissing: true, limit: 100 }),
     { label: '读取索引文件' }
   );
   const jobsResource = useAsyncResource(
@@ -390,9 +395,9 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
         <div className="rag-heading-title">
           {indexOpen ? <button ref={backRef} type="button" className="rag-button" aria-label="返回检索" onClick={() => showProjectIndex(false)}>
             <ArrowLeft size={16} aria-hidden="true" />
-          </button> : <Search size={18} aria-hidden="true" className="text-muted" />}
+          </button> : <Search size={18} aria-hidden="true" className="text-ink-muted" />}
           <h2>{literatureIndex ? '文献索引' : projectIndexOpen ? '管理索引' : '问我的资料'}</h2>
-          {!scope.writable ? <span className="text-muted" data-testid="rag-readonly">只读</span> : null}
+          {!scope.writable ? <span className="text-ink-muted" data-testid="rag-readonly">只读</span> : null}
         </div>
         {indexOpen ? null : <button type="button" className="rag-button" onClick={() => showProjectIndex(true)} data-testid="rag-index-toggle">
           <DatabaseZap size={14} aria-hidden="true" />
@@ -413,7 +418,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                 state={statusResource.status==='error'||status?.phase==='failed'?'error':statusResource.status==='loading'||busy?'pending':'idle'}>
                 {status === null ? statusResource.status === 'error' ? '索引状态不可用' : '读取索引状态…' : PHASE_LABELS[status.phase]}
               </ActionStatus>
-              {counts === null ? null : <span className="text-muted tabular-nums" data-testid="rag-counts">
+              {counts === null ? null : <span className="text-ink-muted tabular-nums" data-testid="rag-counts">
                 {counts.total.toLocaleString()} 个工作区文件，已索引 {counts.ready.toLocaleString()}，排队 {counts.queued.toLocaleString()}，进行中 {counts.running.toLocaleString()}，失败 {counts.failed.toLocaleString()}
               </span>}
             </div>
@@ -464,27 +469,27 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           <KnowledgeJobs client={client} projectId={projectId} />
         <section className="mb-4">
           <div className="mb-2 flex items-center gap-2">
-            <h3 className="text-muted text-[length:var(--font-meta-size)]">已索引文件</h3>
+            <h3 className="text-ink-muted text-[length:var(--font-meta-size)]">已索引文件</h3>
             <input
               value={fileQuery}
               onChange={(event) => setFileQuery(event.target.value)}
               placeholder="按路径过滤"
               aria-label="按路径过滤索引文件"
               data-testid="rag-file-filter"
-              className="ml-auto h-[var(--control-height-compact)] w-40 rounded-control border-[0.5px] border-line bg-surface px-2 text-ink text-[length:var(--font-micro-size)] placeholder:text-subtle"
+              className="ml-auto h-[var(--control-height-compact)] w-40 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 text-ink-primary text-[length:var(--font-micro-size)] placeholder:text-ink-muted"
             />
           </div>
           {filesResource.status === 'error' ? (
             <ErrorBar error={{ level: 'page', message: filesResource.error ?? '读取索引文件失败', retry: reloadFiles }} />
           ) : filesResource.status === 'loading' ? <ActionStatus state="pending">正在读取索引文件…</ActionStatus> : indexedFiles.length === 0 ? (
-            <p className="text-subtle text-[length:var(--font-micro-size)]" data-testid="rag-no-files">
+            <p className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid="rag-no-files">
               暂无已索引文件，选择「增量扫描」添加。
             </p>
           ) : (
             <div role="region" aria-label="已索引文件" tabIndex={0} className="max-w-full overflow-x-auto" data-testid="rag-files-scroll">
               <table className="w-full min-w-[36rem] table-fixed border-collapse text-[length:var(--font-meta-size)]" data-testid="rag-files">
                 <thead>
-                  <tr className="text-left text-subtle text-[length:var(--font-micro-size)]">
+                  <tr className="text-left text-ink-muted text-[length:var(--font-micro-size)]">
                     <th scope="col" className="w-2/5 py-1 pr-3 font-normal">路径</th>
                     <th scope="col" className="w-24 py-1 pr-3 font-normal">类型</th>
                     <th scope="col" className="py-1 pr-3 font-normal">状态</th>
@@ -493,16 +498,16 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                 </thead>
                 <tbody>
                   {indexedFiles.map((file) => (
-                    <tr key={file.id} className="border-t-[0.5px] border-line-soft" data-testid={`rag-file-${file.id}`}>
-                      <td title={file.path} className="break-all py-1 pr-3 align-top font-mono text-ink">{file.path}</td>
-                      <td className="break-words py-1 pr-3 align-top text-muted">{file.kind}</td>
+                    <tr key={file.id} className="border-t-[0.5px] border-line-subtle" data-testid={`rag-file-${file.id}`}>
+                      <td title={file.path} className="break-all py-1 pr-3 align-top font-mono text-ink-primary">{file.path}</td>
+                      <td className="break-words py-1 pr-3 align-top text-ink-muted">{file.kind}</td>
                       <td className="break-words py-1 pr-3 align-top" data-file-status={file.status}>
-                        <span className={file.status === 'failed' ? 'text-[var(--st-bad)]' : file.status === 'ready' ? 'text-[var(--st-ok)]' : 'text-muted'}>
+                        <span className={file.status === 'failed' ? 'text-[var(--st-bad)]' : file.status === 'ready' ? 'text-[var(--st-ok)]' : 'text-ink-muted'}>
                           {FILE_STATUS_LABELS[file.status]}
                         </span>
-                        {file.error === null ? null : <span className="ml-1 text-subtle">（{file.error}）</span>}
+                        {file.error === null ? null : <span className="ml-1 text-ink-muted">（{file.error}）</span>}
                       </td>
-                      <td className="py-1 align-top text-muted">{file.textIndexed ? '已抽文本' : '未抽文本'}</td>
+                      <td className="py-1 align-top text-ink-muted">{file.textIndexed ? '已抽文本' : '未抽文本'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -512,11 +517,11 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
         </section>
 
         <section className="mb-4">
-          <h3 className="mb-2 text-muted text-[length:var(--font-meta-size)]">索引作业</h3>
+          <h3 className="mb-2 text-ink-muted text-[length:var(--font-meta-size)]">索引作业</h3>
           {jobsResource.error ? (
             <ErrorBar error={{level: 'page', message: jobsResource.error, retry: reloadJobs}} />
           ) : jobsResource.status === 'loading' ? <ActionStatus state="pending">正在读取索引作业…</ActionStatus> : jobs.length === 0 ? (
-            <p className="text-subtle text-[length:var(--font-micro-size)]" data-testid="rag-no-jobs">
+            <p className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid="rag-no-jobs">
               还没有索引作业记录。
             </p>
           ) : (
@@ -525,10 +530,10 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                 <li key={job.id} className="flex items-start gap-2 text-[length:var(--font-meta-size)]" data-testid={`rag-job-${job.id}`}>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
-                      <span className="shrink-0 text-muted">{JOB_STATUS_LABELS[job.status]}</span>
-                      <span title={job.path} className="min-w-0 flex-1 break-all font-mono text-ink">{job.path}</span>
+                      <span className="shrink-0 text-ink-muted">{JOB_STATUS_LABELS[job.status]}</span>
+                      <span title={job.path} className="min-w-0 flex-1 break-all font-mono text-ink-primary">{job.path}</span>
                     </div>
-                    {job.finishedAt === null ? null : <time dateTime={job.finishedAt} className="mt-1 block break-all tabular-nums text-subtle text-[length:var(--font-micro-size)]">{job.finishedAt}</time>}
+                    {job.finishedAt === null ? null : <time dateTime={job.finishedAt} className="mt-1 block break-all tabular-nums text-ink-muted text-[length:var(--font-micro-size)]">{job.finishedAt}</time>}
                     <ToolPopover label="查看诊断信息" triggerTestId={`rag-job-diagnostics-toggle-${job.id}`} testId={`rag-job-diagnostics-${job.id}`}>
                       <p className="tabular-nums">索引代次 {job.generation}</p>
                     </ToolPopover>
@@ -552,7 +557,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
         </section>
 
         <section>
-          <h3 className="mb-2 flex items-center gap-2 text-muted text-[length:var(--font-meta-size)]">
+          <h3 className="mb-2 flex items-center gap-2 text-ink-muted text-[length:var(--font-meta-size)]">
             索引设置
             <button
               type="button"
@@ -566,30 +571,30 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           </h3>
           {status === null ? null : (
             <dl className="rag-settings-grid" data-testid="rag-settings">
-              <dt className="text-subtle">文件类型</dt>
-              <dd className="text-ink">{status.settings.kinds.join(', ')}</dd>
-              <dt className="text-subtle">包含路径</dt>
-              <dd className="text-ink">{status.settings.include.join(', ')}</dd>
-              <dt className="text-subtle">排除路径</dt>
-              <dd className="text-ink">{status.settings.exclude.join(', ')}</dd>
-              <dt className="text-subtle">自动监听 / 暂停</dt>
-              <dd className="text-ink">
+              <dt className="text-ink-muted">文件类型</dt>
+              <dd className="text-ink-primary">{status.settings.kinds.join(', ')}</dd>
+              <dt className="text-ink-muted">包含路径</dt>
+              <dd className="text-ink-primary">{status.settings.include.join(', ')}</dd>
+              <dt className="text-ink-muted">排除路径</dt>
+              <dd className="text-ink-primary">{status.settings.exclude.join(', ')}</dd>
+              <dt className="text-ink-muted">自动监听 / 暂停</dt>
+              <dd className="text-ink-primary">
                 {status.settings.watch ? '开启' : '关闭'} / {status.settings.paused ? '是' : '否'}
               </dd>
-              <dt className="text-subtle">嵌入模型配置</dt>
-              <dd className="text-ink">{status.settings.embeddingConfigId ?? '未配置'}</dd>
-              <dt className="text-subtle">工作目录</dt>
-              <dd className="min-w-0 truncate text-ink">{status.workspacePath ?? '未绑定'}</dd>
-              <dt className="text-subtle">最近扫描</dt>
-              <dd className="text-ink">{status.lastScanAt ?? '从未'}</dd>
+              <dt className="text-ink-muted">嵌入模型配置</dt>
+              <dd className="text-ink-primary">{status.settings.embeddingConfigId ?? '未配置'}</dd>
+              <dt className="text-ink-muted">工作目录</dt>
+              <dd className="min-w-0 truncate text-ink-primary">{status.workspacePath ?? '未绑定'}</dd>
+              <dt className="text-ink-muted">最近扫描</dt>
+              <dd className="text-ink-primary">{status.lastScanAt ?? '从未'}</dd>
             </dl>
           )}
           {status === null ? null : (
             <ToolPopover label="查看诊断信息" triggerTestId="rag-index-diagnostics" testId="rag-index-diagnostics-popover">
               <dl className="rag-settings-grid py-1">
-                <dt className="text-subtle">阶段</dt><dd className="font-mono text-ink">{status.phase}</dd>
-                <dt className="text-subtle">设置修订</dt><dd className="tabular-nums text-ink">{status.settings.revision}</dd>
-                <dt className="text-subtle">索引代次</dt><dd className="tabular-nums text-ink">{status.generation}</dd>
+                <dt className="text-ink-muted">阶段</dt><dd className="font-mono text-ink-primary">{status.phase}</dd>
+                <dt className="text-ink-muted">设置修订</dt><dd className="tabular-nums text-ink-primary">{status.settings.revision}</dd>
+                <dt className="text-ink-muted">索引代次</dt><dd className="tabular-nums text-ink-primary">{status.generation}</dd>
               </dl>
             </ToolPopover>
           )}
@@ -605,7 +610,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           <section className="rag-search-header" aria-label="检索条件">
             <form className="rag-query-form" onSubmit={event => {event.preventDefault(); void runAsk();}}>
               <label className="rag-query-field">
-                <Search size={16} aria-hidden="true" className="shrink-0 text-muted" />
+                <Search size={16} aria-hidden="true" className="shrink-0 text-ink-muted" />
                 <span className="sr-only">向项目资料提问</span>
                 <input ref={queryRef} type="search" value={query} onChange={event => {
                   search.invalidate();
@@ -629,16 +634,16 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
               <ActionButton variant="unstyled" aria-label="检索证据" disabled={!query.trim() || composing || searching || asking} loading={searching && !asking} loadingLabel="检索中"
                 onClick={() => {void runSearch();}} data-testid="rag-search" className="rag-button"><Search size={14} aria-hidden="true" />检索证据</ActionButton>
               <ActionStatus state={asking || literature.assistant.pending ? 'pending' : 'idle'} icon={null}
-                className="text-muted" testId="rag-ask-status">
+                className="text-ink-muted" testId="rag-ask-status">
                 {asking || literature.assistant.pending ? searching ? '正在检索证据…' : '正在移交助手…' : '答案在助手中生成'}
               </ActionStatus>
               <ToolPopover label="检索选项" triggerTestId="rag-search-options" testId="rag-search-options-popover">
                 <SegmentedControl ariaLabel="排序方式" value={rerank} disabled={searching || asking} onChange={setRerank}
                   options={[{value: 'semantic', label: '语义精排'}, {value: 'none', label: '关键词与语义融合'}]}/>
-                <p className="mt-2 text-muted">检索范围：项目文献、笔记与工作区文件</p>
+                <p className="mt-2 text-ink-muted">检索范围：项目文献、笔记与工作区文件</p>
               </ToolPopover>
             </div>
-            <ActionStatus className="rag-availability text-muted" testId="rag-availability"
+            <ActionStatus className="rag-availability text-ink-muted" testId="rag-availability"
               state={statusResource.error ? 'error' : status === null || busy ? 'pending' : 'idle'}>
               {statusResource.error ? '工作区文件索引状态读取失败，可在管理索引中重试。'
                 : status === null ? '正在读取工作区文件可用性…'
@@ -664,9 +669,9 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                 title={searching ? '正在查找相关内容…' : '输入问题，查找项目资料'} testId="rag-search-empty" />
             ) : <>
               <div className="rag-results-heading">
-                <ActionStatus state="success" className="min-w-0 break-words"><strong><AnimatedCount value={result.displayHits.length}/> 条结果</strong><span className="ml-2 text-muted">“{result.query}”</span></ActionStatus>
+                <ActionStatus state="success" className="min-w-0 break-words"><strong><AnimatedCount value={result.displayHits.length}/> 条结果</strong><span className="ml-2 text-ink-muted">“{result.query}”</span></ActionStatus>
                 <ToolPopover label="检索详情" triggerTestId="rag-result-details" testId="rag-result-details-popover">
-                  <div className="text-muted" data-testid="rag-search-meta">
+                  <div className="text-ink-muted" data-testid="rag-search-meta">
                     <p>科研检索 {result.rounds.length} 轮，原文命中 {result.hits.length} 条，其他资料 {result.legacy?.hits.length ?? 0} 条</p>
                     <p>来源版本已核对；科学支持关系仍需核验。</p>
                     <p>用时 {Math.round(result.elapsedMs)} ms</p>

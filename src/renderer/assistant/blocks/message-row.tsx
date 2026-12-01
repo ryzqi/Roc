@@ -136,14 +136,15 @@ function ChatMessageRowImpl({ message, onApprovalDecision, approvalPending, acti
     <ChatActivityBlockView key={block.id} block={block} active={message.isStreaming} />, [message.isStreaming]);
   const animateEntry = shouldPlayEnter(message.key, message.source);
   const entering = useEnterTransition(message.key, animateEntry);
-  const motionClass = `transition-[opacity,transform] ui-motion-base ease-[var(--ease-soft)] motion-reduce:transition-none ${
+  const motionClass = `transition-[opacity,transform] ui-motion-base ease-[var(--ease-apple-out)] motion-reduce:transition-none ${
     animateEntry ? (entering ? ENTER_CLASS : ENTERED_CLASS) : ''
   }`;
 
   return (
     <div
-      className={`flex ${isAssistant ? 'justify-start' : 'justify-end'} px-4 py-3 ${motionClass}`}
+      className={`chat-message-row flex ${isAssistant ? 'justify-start' : 'justify-end'} px-4 py-3 ${motionClass}`}
       data-role={message.role}
+      data-streaming={message.isStreaming}
       data-testid={isAssistant ? 'assistant-message-assistant' : 'assistant-message-user'}
     >
       {isAssistant ? (
@@ -167,7 +168,7 @@ function ChatMessageRowImpl({ message, onApprovalDecision, approvalPending, acti
           {message.isStreaming ? (
             <span
               aria-hidden="true"
-              className="mt-0.5 h-3.5 w-1.5 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+              className="mt-0.5 h-3.5 w-1.5 animate-pulse rounded-full bg-accent-primary motion-reduce:animate-none"
               data-testid="assistant-typing-cursor"
             />
           ) : null}
@@ -177,18 +178,18 @@ function ChatMessageRowImpl({ message, onApprovalDecision, approvalPending, acti
         </article>
       ) : (
         <article className="flex max-w-[85%] flex-col gap-1.5 rounded-window rounded-br-control border-[0.5px] border-line-strong bg-[var(--surface-card-hover)] px-4 py-3">
-          <p className="whitespace-pre-wrap text-ink text-[length:var(--font-body-size)] leading-relaxed">
+          <p className="whitespace-pre-wrap text-ink-primary text-[length:var(--font-body-size)] leading-relaxed">
             {message.content}
           </p>
           {attachments.length === 0 ? null : (
             <div className="flex flex-wrap gap-1" data-testid="assistant-message-attachments">
               {attachments.map((attachment) => (
                 <span
-                  className="flex items-center gap-1 rounded-control bg-[var(--overlay-hover)] px-1.5 py-0.5 text-muted text-[length:var(--font-micro-size)]"
+                  className="flex items-center gap-1 rounded-control bg-[var(--overlay-hover)] px-1.5 py-0.5 text-ink-muted text-[length:var(--font-micro-size)]"
                   key={`${attachment.name}-${attachment.sizeBytes}`}
                 >
                   <span className="max-w-[180px] truncate">{attachment.name}</span>
-                  <span className="text-subtle">{Math.ceil(attachment.sizeBytes / 1024)} KB</span>
+                  <span className="text-ink-muted">{Math.ceil(attachment.sizeBytes / 1024)} KB</span>
                 </span>
               ))}
             </div>
@@ -247,7 +248,7 @@ function CopyAnswerButton({ content }: { content: string }): React.JSX.Element {
       title={label}
       data-testid="assistant-copy-answer"
       onClick={() => copy.copy(content)}
-      className="flex h-6 w-6 items-center justify-center self-start rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+      className="flex h-6 w-6 items-center justify-center self-start rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
     >
       <CopyFeedbackIcon copied={copy.copied} size={12} />
     </button>

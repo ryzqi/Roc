@@ -7,6 +7,7 @@ import {X} from 'lucide-react';
 import {OVERLAY_Z_INDEX} from './overlay-stack';
 import {useOverlayBehavior} from './use-overlay-behavior';
 import {useFloatingSurfacePresence} from './use-floating-surface-presence';
+import {useViewSelected} from '../shared/view-activity';
 import './inspector-pane.css';
 
 type Bounds = {x: number; y: number; width: number; height: number};
@@ -16,7 +17,7 @@ type Bounds = {x: number; y: number; width: number; height: number};
  * The dock keeps its width while closed; opening details cannot resize the list.
  * Floating UI owns the overlay's fixed position and focus order.
  */
-export function InspectorPane({open, overlay, anchorRef, returnFocusRef, title, testId, onClose, children}: {
+export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFocusRef, title, testId, onClose, children}: {
   open: boolean;
   overlay: boolean;
   anchorRef: RefObject<HTMLElement | null>;
@@ -26,6 +27,8 @@ export function InspectorPane({open, overlay, anchorRef, returnFocusRef, title, 
   onClose: () => void;
   children: ReactNode;
 }): React.JSX.Element {
+  const viewSelected = useViewSelected();
+  const open = requestedOpen && viewSelected;
   const overlayId = useId();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -53,7 +56,7 @@ export function InspectorPane({open, overlay, anchorRef, returnFocusRef, title, 
   // effects. Read it after that commit, including an initially narrow window.
   useEffect(() => {
     const anchor = anchorRef.current;
-    if (!overlay || anchor === null) return;
+    if (!open || !overlay || anchor === null) return;
     setReference({
       contextElement: anchor,
       getBoundingClientRect: () => {
@@ -76,7 +79,7 @@ export function InspectorPane({open, overlay, anchorRef, returnFocusRef, title, 
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
     };
-  }, [overlay, anchorRef, setReference]);
+  }, [open, overlay, anchorRef, setReference]);
   const dismiss = useDismiss(context, {
     escapeKey: false,
     outsidePressEvent: 'pointerdown',

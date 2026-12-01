@@ -268,3 +268,25 @@ test('floating panes reverse during exit, isolate input immediately and retain d
   await page.keyboard.press('Escape');
   await page.emulateMedia({reducedMotion:'no-preference'});
 });
+
+test('window resize bursts are coalesced into one animation frame', async () => {
+  const scheduledFrames = await page.evaluate(async () => {
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    const nativeRequestAnimationFrame = originalRequestAnimationFrame.bind(window);
+    let scheduled = 0;
+    window.requestAnimationFrame = callback => {
+      scheduled += 1;
+      return nativeRequestAnimationFrame(callback);
+    };
+    try {
+      for (let index = 0; index < 8; index += 1) {
+        window.dispatchEvent(new Event('resize'));
+      }
+      await new Promise(resolve => nativeRequestAnimationFrame(resolve));
+      return scheduled;
+    } finally {
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+    }
+  });
+  assert.equal(scheduledFrames, 1);
+});

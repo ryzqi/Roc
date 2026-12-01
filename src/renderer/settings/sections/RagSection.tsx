@@ -125,7 +125,7 @@ function PatternsArea({
   }, [patterns]);
   return (
     <label className="flex flex-col gap-0.5">
-      <span className="text-subtle text-[length:var(--font-micro-size)]">{label}</span>
+      <span className="text-ink-muted text-[length:var(--font-micro-size)]">{label}</span>
       <textarea
         value={text}
         rows={4}
@@ -210,11 +210,11 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
       title="向量与 RAG"
       testId="settings-section-rag-body"
     >
-      <section className="flex flex-col gap-2 rounded-card border-[0.5px] border-line bg-bg-soft px-3 py-2">
+      <section className="flex flex-col gap-2 rounded-card border-[0.5px] border-line-default bg-surface-rail px-3 py-2">
         <header className="flex flex-wrap items-center gap-2">
-          <h4 className="text-ink text-[length:var(--font-meta-size)]">索引（当前项目）</h4>
+          <h4 className="text-ink-primary text-[length:var(--font-meta-size)]">索引（当前项目）</h4>
           {indexStatus === null ? null : (
-            <span className="text-subtle text-[length:var(--font-micro-size)]" data-testid="settings-index-status">
+            <span className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid="settings-index-status">
               已索引 <span className="tabular-nums">{indexStatus.counts.ready}/{indexStatus.counts.total}</span> 个文件，
               {INDEX_PHASE_LABELS[indexStatus.phase]}
               {indexStatus.counts.failed > 0 ? `，${indexStatus.counts.failed} 个失败` : ''}
@@ -232,7 +232,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
         )}
 
         {store.projectId === null ? (
-          <p className="text-muted" data-testid="settings-index-no-project">未打开项目</p>
+          <p className="text-ink-muted" data-testid="settings-index-no-project">未打开项目</p>
         ) : store.indexError !== null ? (
           <FormNote tone="warn" testId="settings-index-error">
             {store.indexError}
@@ -291,7 +291,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
                 testId="settings-index-paused"
               />
               <label className="flex w-[260px] flex-col gap-0.5">
-                <span className="text-subtle text-[length:var(--font-micro-size)]">嵌入配置</span>
+                <span className="text-ink-muted text-[length:var(--font-micro-size)]">嵌入配置</span>
                 <ChoiceField
                   value={index.embeddingConfigId ?? ''}
                   onChange={choiceValue => {
@@ -315,9 +315,9 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
         )}
       </section>
 
-      <fieldset disabled={saveEmbedding.pending} className="flex min-w-0 flex-col gap-2 rounded-card border-[0.5px] border-line bg-bg-soft px-3 py-2">
+      <fieldset disabled={saveEmbedding.pending} className="flex min-w-0 flex-col gap-2 rounded-card border-[0.5px] border-line-default bg-surface-rail px-3 py-2">
         <header className="flex flex-wrap items-center gap-2">
-          <h4 className="text-ink text-[length:var(--font-meta-size)]">嵌入配置（{configs.length}）</h4>
+          <h4 className="text-ink-primary text-[length:var(--font-meta-size)]">嵌入配置（{configs.length}）</h4>
           <button
             type="button"
             data-testid="settings-embedding-add"
@@ -377,14 +377,14 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
                 }}
                 className={
                   config.id === selectedConfigId
-                    ? 'rounded-control bg-accent-soft px-2 py-0.5 text-left text-ink'
-                    : 'rounded-control px-2 py-0.5 text-left text-muted hover:bg-[var(--overlay-hover)] hover:text-ink'
+                    ? 'rounded-control bg-accent-soft px-2 py-0.5 text-left text-ink-primary'
+                    : 'rounded-control px-2 py-0.5 text-left text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary'
                 }
               >
                 {config.name || config.id}
               </button>
-              <span className="font-mono text-subtle text-[length:var(--font-micro-size)]">{config.model}</span>
-              <span className="text-subtle text-[length:var(--font-micro-size)]">
+              <span className="font-mono text-ink-muted text-[length:var(--font-micro-size)]">{config.model}</span>
+              <span className="text-ink-muted text-[length:var(--font-micro-size)]">
                 {config.dimensions} 维，{config.enabled ? '启用' : '停用'}，{' '}
                 {config.keyConfigured ? '密钥已配置' : '需重新配置密钥'}
               </span>
@@ -394,7 +394,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
       
 
         {form === null ? null : (
-          <div className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" data-testid="settings-embedding-editor">
+          <div className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="settings-embedding-editor">
             <div className="form-grid">
               <TextField
                 label="标识"

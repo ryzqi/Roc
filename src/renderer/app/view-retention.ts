@@ -1,32 +1,29 @@
 import type { AppViewId, AppViewTarget } from './routes';
 
+export const MAX_RETAINED_CLEAN_HOSTS = 1;
+
 /** Related literature destinations share drafts, selection and one host identity. */
 export function viewHostFor(view: AppViewTarget): AppViewId {
   return view === 'discover' || view === 'knowledge' ? 'library' : view;
 }
 
-const hostRetention = {
-  overview: 'readonly',
-  // Notes, Wiki drafts and unresolved monitor operations are still component-owned.
-  library: 'pinned',
-  // Editor drafts, selection and terminal effects must survive canvas navigation.
-  writing: 'pinned',
-  // Background-task editors keep pending changes and navigation guards mounted.
-  runs: 'pinned'
-} satisfies Record<AppViewId, 'readonly' | 'pinned'>;
-
-/**
- * Zero inactive readonly hosts; visited draft/session hosts are explicit exceptions.
- * Apply only after the destination module resolves, so a cold or failed import cannot
- * evict the visible canvas. Module caching is independent of component retention.
- */
+/** Preserve React's mount order while keeping only the newest eligible clean host. */
 export function retainedViewsAfterNavigation(
   current: readonly AppViewTarget[],
-  target: AppViewTarget
+  target: AppViewTarget,
+  canEvictHost: (host: AppViewId) => boolean
 ): readonly AppViewTarget[] {
   const activeHost = viewHostFor(target);
-  const retained = new Map(current.map(view => [viewHostFor(view), view]));
-  retained.set(activeHost, target);
-  return [...retained].filter(([host]) => host === activeHost || hostRetention[host] === 'pinned')
-    .map(([, view]) => view);
+  const recent = current.filter(view => viewHostFor(view) !== activeHost);
+  const keep = new Set<AppViewId>([activeHost]);
+  let clean = 0;
+  for (let index = recent.length - 1; index >= 0; index--) {
+    const host = viewHostFor(recent[index]);
+    if (!canEvictHost(host)) keep.add(host);
+    else if (host !== 'overview' && clean < MAX_RETAINED_CLEAN_HOSTS) {
+      keep.add(host);
+      clean++;
+    }
+  }
+  return [...recent.filter(view => keep.has(viewHostFor(view))), target];
 }

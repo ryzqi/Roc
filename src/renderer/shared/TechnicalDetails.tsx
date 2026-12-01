@@ -7,6 +7,6 @@ export function TechnicalDetails({children, label = '技术详情', testId}: {ch
   const [open, setOpen] = useState(false);
   return <AnchoredPopover label={label} open={open} onOpenChange={setOpen}
     renderTrigger={props => <button {...props} data-testid={testId} className={`${formSecondaryButtonClass} self-start`}>{label}</button>}>
-    <div className="flex min-w-0 max-w-[560px] flex-col gap-2 p-3 text-muted">{children}</div>
+    <div className="flex min-w-0 max-w-[560px] flex-col gap-2 p-3 text-ink-muted">{children}</div>
   </AnchoredPopover>;
 }

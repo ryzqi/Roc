@@ -99,18 +99,18 @@ export function WorkspaceCompilePanel({ client, projectId, writable, files, befo
         </ActionButton>
       </> : null}
     </div>
-    {busy ? <ActionStatus state="pending" icon={null} className="mt-2 w-full text-muted">
+    {busy ? <ActionStatus state="pending" icon={null} className="mt-2 w-full text-ink-muted">
       {requestId === null ? '正在保存当前草稿' : cancelRequested ? '正在停止编译，等待完成回执' : `正在编译 ${entryPath}`}
     </ActionStatus> : null}
     {result !== null ? <ActionStatus
       state={result.status === 'ready' ? 'success' : result.status === 'cancelled' ? 'idle' : 'error'}
       role={result.status === 'cancelled' ? 'status' : undefined}
-      className="mt-2 w-full text-muted" testId="writing-compile-result">
+      className="mt-2 w-full text-ink-muted" testId="writing-compile-result">
       {result.status === 'ready' ? `上次编译成功：${result.entryPath}` : result.status === 'cancelled' ? '编译已取消' : '编译失败'}
       {result.outputPath ? <span className="authoring-output-path" title={result.outputPath}>{result.outputPath}</span> : null}
     </ActionStatus> : null}
-    {error ? <ActionStatus state="error" className="mt-2 w-full text-muted">{error}</ActionStatus> : null}
-    {exported ? <div className="mt-2 text-muted">
+    {error ? <ActionStatus state="error" className="mt-2 w-full text-ink-muted">{error}</ActionStatus> : null}
+    {exported ? <div className="mt-2 text-ink-muted">
       <TransientStatus completionId={exported.id} announce={false}>导出完成</TransientStatus>
       <p role="status">已导出至 <span className="authoring-output-path" title={exported.path}>{exported.path}</span></p>
     </div> : null}

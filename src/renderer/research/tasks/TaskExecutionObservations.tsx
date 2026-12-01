@@ -24,11 +24,11 @@ function Observations({client, execution}: {client: RocClient; execution: Resear
     <button type="button" className={`${formSecondaryButtonClass} justify-self-start`} onClick={reload}>刷新观测</button>
     {resource.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{resource.error}</p>}
     {resource.status === 'loading' ? <p role="status">读取观测中…</p> : null}
-    {telemetry === null ? <p className="text-subtle">运行观测未知：尚无持久化回执。</p> : <>
-      <p className="text-subtle tabular-nums">首次输出 {telemetry.firstOutputMs === null ? '未知' : `${telemetry.firstOutputMs} ms`}
+    {telemetry === null ? <p className="text-ink-muted">运行观测未知：尚无持久化回执。</p> : <>
+      <p className="text-ink-muted tabular-nums">首次输出 {telemetry.firstOutputMs === null ? '未知' : `${telemetry.firstOutputMs} ms`}
         {' / 工具失败 '}{telemetry.toolErrors}/{telemetry.toolCalls}
         {' / 资源等待 '}{telemetry.admission.waitMs} ms</p>
-      <ol className="grid gap-1 text-subtle" aria-label="运行时间线">
+      <ol className="grid gap-1 text-ink-muted" aria-label="运行时间线">
         {telemetry.trace.spans.map(span => <li key={span.spanId} className="break-words tabular-nums">
           {span.spanId} / {operations[span.operation]} / {span.status} / {span.durationMs === null ? '耗时未知' : `${span.durationMs} ms`}
         </li>)}
@@ -39,18 +39,18 @@ function Observations({client, execution}: {client: RocClient; execution: Resear
       <ol className="grid gap-2" aria-label="调用记录">
         {data.calls.calls.map(call => <li key={call.sequence} className="grid gap-1" data-testid="mgmt-task-call">
           <p className="break-all font-mono">调用 {call.callId}</p>
-          <p className="text-subtle">{call.kind} / {call.state} / {call.invocation === null ? '耗时未知' : `${call.invocation.durationMs} ms / ${call.invocation.status}`}</p>
-          <p className="text-subtle">Tokens {call.actualTokens ?? '未知'}</p>
+          <p className="text-ink-muted">{call.kind} / {call.state} / {call.invocation === null ? '耗时未知' : `${call.invocation.durationMs} ms / ${call.invocation.status}`}</p>
+          <p className="text-ink-muted">Tokens {call.actualTokens ?? '未知'}</p>
         </li>)}
       </ol>
-      {data.calls.calls.length === 0 ? <p className="text-subtle">当前页没有调用记录。</p> : null}
+      {data.calls.calls.length === 0 ? <p className="text-ink-muted">当前页没有调用记录。</p> : null}
       {data.calls.hasMore ? <button type="button" className={`${formSecondaryButtonClass} justify-self-start`} disabled={resource.status === 'loading'}
         onClick={() => setAfterCallSequence(data.calls.nextSequence)}>下一页调用</button> : null}
-      {data.replay === null ? <p className="text-subtle">此执行没有主助手重放日志。</p> : <>
+      {data.replay === null ? <p className="text-ink-muted">此执行没有主助手重放日志。</p> : <>
         {data.replay.gap === null ? null : <p className="text-[var(--st-warn)]" data-testid="mgmt-task-replay-gap">
           事件历史存在缺口，已折叠至 #{data.replay.gap.throughSequence}；{data.replay.gap.historyComplete ? '快照完整' : '快照历史不完整'}。
         </p>}
-        <ol className="grid gap-1 text-subtle" aria-label="事件重放">
+        <ol className="grid gap-1 text-ink-muted" aria-label="事件重放">
           {data.replay.events.map(event => <li key={event.sequence} className="break-all">
             #{event.sequence} {event.type}{event.toolCallId === null ? '' : ` / 工具调用 ${event.toolCallId}`}
             {event.status === null ? '' : ` / ${event.status}`}{event.failed ? ' / 失败' : ''}
@@ -59,7 +59,7 @@ function Observations({client, execution}: {client: RocClient; execution: Resear
         {data.replay.hasMore ? <button type="button" className={`${formSecondaryButtonClass} justify-self-start`} disabled={resource.status === 'loading'}
           onClick={() => setAfterEventSequence(data.replay!.nextSequence)}>下一页事件</button> : null}
       </>}
-      {data.resources === null ? <p className="text-subtle">进程资源未知：没有资源回执。</p> : <div className="grid gap-1 text-subtle" data-testid="mgmt-task-resources">
+      {data.resources === null ? <p className="text-ink-muted">进程资源未知：没有资源回执。</p> : <div className="grid gap-1 text-ink-muted" data-testid="mgmt-task-resources">
         <p>进程资源 / {data.resources.outcome}</p>
         <p>排队 {data.resources.admission === null ? '未知' : `${data.resources.admission.waitMs} ms`}
           {' / CPU '}{data.resources.usage?.observedCpuTimeMs === null || data.resources.usage === null ? '未知' : `${data.resources.usage.observedCpuTimeMs} ms`}
@@ -72,7 +72,7 @@ function Observations({client, execution}: {client: RocClient; execution: Resear
 export function TaskExecutionObservations(props: {client: RocClient; execution: ResearchTaskExecutionDiagnostics}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-subtle">调用与观测</summary>
+    <summary className="cursor-pointer text-ink-muted">调用与观测</summary>
     {open ? <Observations {...props} /> : null}
   </details>;
 }

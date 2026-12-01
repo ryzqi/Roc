@@ -10,7 +10,7 @@ import {useLiteratureEditor} from './literature-editor-guard';
 const states: Record<ResourceAssociationResult['currentState'], string> = {
   current: '目标版本一致', target_changed: '目标版本已变化', target_unavailable: '目标已不可用'
 };
-const control = 'w-full min-w-0 rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink';
+const control = 'w-full min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary';
 export default function ResourceAssociationsPanel({client, resource, writable, onLockChange}: {
   client: RocClient; resource: ResourceSummary; writable: boolean; onLockChange: (locked: boolean) => void;
 }): React.JSX.Element {
@@ -61,9 +61,9 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
     setTarget(null); setRationale(''); setRequest(null); save.reset(); history.reload(); targets.reload();
   };
   const nextTarget = targets.data?.nextOffset ?? null, nextHistory = history.data?.nextOffset ?? null;
-  return <section aria-label="资源版本关联" className="space-y-2 border-t-[0.5px] border-line pt-3" data-testid="reader-resource-associations">
+  return <section aria-label="资源版本关联" className="space-y-2 border-t-[0.5px] border-line-default pt-3" data-testid="reader-resource-associations">
     <h3 className="font-medium">资源版本关联</h3>
-    <p className="text-muted">关联仅为人工声明，不证明资源已下载或使用。</p>
+    <p className="text-ink-muted">关联仅为人工声明，不证明资源已下载或使用。</p>
     {!writable ? <p role="status">项目只读，保存历史仍可查看</p> : null}
     {resource.status !== 'ok' ? <p>失败观察不能关联到论文或实验</p> : <>
       <fieldset disabled={!writable || locked} className="space-y-2">
@@ -105,8 +105,8 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
             setRationale(event.target.value); setSaved(null);
           }}/>
         </label>
-        {target === null ? null : <details><summary className="cursor-pointer text-muted">将绑定的版本身份</summary>
-          <pre className="whitespace-pre-wrap break-all text-muted text-[length:var(--font-meta-size)]">{JSON.stringify(target.target, null, 2)}</pre></details>}
+        {target === null ? null : <details><summary className="cursor-pointer text-ink-muted">将绑定的版本身份</summary>
+          <pre className="whitespace-pre-wrap break-all text-ink-muted text-[length:var(--font-meta-size)]">{JSON.stringify(target.target, null, 2)}</pre></details>}
       </fieldset>
       <div className="flex flex-wrap gap-2">
         {writable ? <button type="button" className={scholarlyButton} disabled={!writable || locked || target === null || rationale.trim() === ''}
@@ -118,24 +118,24 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
           onClick={() => editor.request(discard, '尚未保存的目标版本、关联依据和原请求将被放弃。')}>放弃关联草稿并刷新</button> : null}
       </div>
     </>}
-    {dirty ? <p role="status" className="text-muted">关联草稿未确认，暂不能切换资源</p> : null}
+    {dirty ? <p role="status" className="text-ink-muted">关联草稿未确认，暂不能切换资源</p> : null}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-bad)]">{save.error}</p>}
     {saved === null ? null : <p role="status">关联已保存：{states[saved.currentState]}</p>}
     <details open data-testid="reader-resource-association-history">
-      <summary className="cursor-pointer text-muted">关联历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
+      <summary className="cursor-pointer text-ink-muted">关联历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取关联历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         {history.data === null ? <button type="button" className={scholarlyButton} disabled={save.pending}
           onClick={history.reload}>重试关联历史</button> : null}</div>}
       {history.data === null ? null : <>
-        {history.data.records.length === 0 ? <p className="text-muted">尚无人工关联</p> :
-          <ul className="space-y-2 py-1">{history.data.records.map(record => <li key={record.association.id} className="border-b-[0.5px] border-line pb-2">
+        {history.data.records.length === 0 ? <p className="text-ink-muted">尚无人工关联</p> :
+          <ul className="space-y-2 py-1">{history.data.records.map(record => <li key={record.association.id} className="border-b-[0.5px] border-line-default pb-2">
             <p className="break-words">{record.association.targetTitle}</p>
-            <p className="text-muted">{states[record.currentState]}</p>
+            <p className="text-ink-muted">{states[record.currentState]}</p>
             <p className="whitespace-pre-wrap break-words">{record.association.request.rationale}</p>
-            <p className="break-words text-muted">{record.association.actor.id} {record.association.createdAt}</p>
-            <details><summary className="cursor-pointer text-muted">保存的关联身份</summary>
-              <pre className="whitespace-pre-wrap break-all text-muted text-[length:var(--font-meta-size)]">{JSON.stringify(record.association, null, 2)}</pre>
+            <p className="break-words text-ink-muted">{record.association.actor.id} {record.association.createdAt}</p>
+            <details><summary className="cursor-pointer text-ink-muted">保存的关联身份</summary>
+              <pre className="whitespace-pre-wrap break-all text-ink-muted text-[length:var(--font-meta-size)]">{JSON.stringify(record.association, null, 2)}</pre>
             </details>
           </li>)}</ul>}
         <div className="flex flex-wrap gap-2">

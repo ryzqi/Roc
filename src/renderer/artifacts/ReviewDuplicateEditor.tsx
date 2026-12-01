@@ -51,7 +51,7 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
         if (result.ok) {draft.saved(); onSaved();}
       });
   };
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-duplicate-editor">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-duplicate-editor">
     <h3 className="font-medium">成对核查</h3>
     <ConfirmDialog open={confirmDuplicate} title="合并重复报告" message="记录 A 将从后续筛选中移除，记录 B 保留。该决定会影响语料计数；保存后须通过修订决定更正。"
       confirmLabel="移除 A，保留 B" testId="artifact-review-duplicate-confirm" confirmDisabled={!canEdit || !ready || save.pending || draft.locked}
@@ -62,20 +62,20 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
       {resource.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{resource.error}</p>}
       {resource.status !== 'ready' ? null : <>
         <p className="break-words">{resource.data!.record.record.title}</p>
-        <p className="text-muted break-words">{resource.data!.record.record.doi ?? 'DOI 未提供'}</p>
-        <p className="text-muted">数据库 {resource.data!.source.databaseIndex + 1} 检索式 {resource.data!.source.queryIndex + 1}
+        <p className="text-ink-muted break-words">{resource.data!.record.record.doi ?? 'DOI 未提供'}</p>
+        <p className="text-ink-muted">数据库 {resource.data!.source.databaseIndex + 1} 检索式 {resource.data!.source.queryIndex + 1}
           原始记录 {resource.data!.reference.recordIndex + 1}</p>
       </>}
     </section>)}
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-duplicate-current">
       <p>最新决定：{parent.snapshot.request.decision === 'duplicate' ? '同一报告' : '不同报告，均保留'} 版本 {parent.snapshot.version}</p>
-      {parent.snapshot.request.decision !== 'duplicate' ? null : <p className="text-muted">
+      {parent.snapshot.request.decision !== 'duplicate' ? null : <p className="text-ink-muted">
         移除原始记录 {parent.snapshot.left.hit.recordIndex + 1}（检索式 {parent.snapshot.left.source.queryIndex + 1}），
         保留原始记录 {parent.snapshot.right.hit.recordIndex + 1}（检索式 {parent.snapshot.right.source.queryIndex + 1}）
       </p>}
       <p className="break-words">{parent.snapshot.request.reason}</p>
-      <p className="text-muted break-words">规则 {parent.snapshot.request.rule.name} 版本 {parent.snapshot.request.rule.version}</p>
-      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <p className="text-ink-muted break-words">规则 {parent.snapshot.request.rule.name} 版本 {parent.snapshot.request.rule.version}</p>
+      <p className="text-ink-muted">记录时间 {parent.snapshot.recordedAt}</p>
       <TechnicalDetails label="来源校验信息" testId="artifact-review-duplicate-details-toggle">
         <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
       </TechnicalDetails>
@@ -87,7 +87,7 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
       if (decision === 'duplicate') setConfirmDuplicate(true); else submitDecision();
     }}>
       <fieldset disabled={!canEdit || !canEdit || !ready || save.pending || draft.locked} className="flex flex-col gap-2">
-        <label className="flex flex-col gap-1 text-muted">去重决定
+        <label className="flex flex-col gap-1 text-ink-muted">去重决定
           <ChoiceField required aria-label="去重决定" className={input} value={decision}
             onChange={choiceValue => setDecision(choiceValue as typeof decision)}>
             <option value="">选择人工决定</option>
@@ -95,17 +95,17 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
             <option value="distinct">不同报告，均保留</option>
           </ChoiceField>
         </label>
-        <label className="flex flex-col gap-1 text-muted">去重规则
+        <label className="flex flex-col gap-1 text-ink-muted">去重规则
           <input required maxLength={300} className={input} value={ruleName} onChange={event => setRuleName(event.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-muted">规则版本
+        <label className="flex flex-col gap-1 text-ink-muted">规则版本
           <input required maxLength={300} className={input} value={ruleVersion} onChange={event => setRuleVersion(event.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-muted">核查理由
+        <label className="flex flex-col gap-1 text-ink-muted">核查理由
           <textarea aria-label="核查理由" required maxLength={10000} rows={3} value={reason}
             className={`${input} h-auto resize-y py-1`} onChange={event => setReason(event.target.value)} />
         </label>
-        {parent === null ? null : <label className="flex flex-col gap-1 text-muted">决定修订原因
+        {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">决定修订原因
           <textarea aria-label="决定修订原因" required maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => setRevisionReason(event.target.value)} />
         </label>}
@@ -124,8 +124,8 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
     {history.status !== 'ready' ? null : <details data-testid="artifact-review-duplicate-history">
-      <summary className="cursor-pointer text-muted">决定修订历史 {history.data!.length} 版</summary>
-      <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="break-words text-muted">
+      <summary className="cursor-pointer text-ink-muted">决定修订历史 {history.data!.length} 版</summary>
+      <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="break-words text-ink-muted">
         版本 {item.snapshot.version} {item.snapshot.request.decision === 'duplicate' ? '同一报告' : '不同报告'} {item.snapshot.request.reason}
         <p>{item.snapshot.request.revisionReason}</p><p>记录人 {item.snapshot.actor.id} {item.snapshot.recordedAt}</p>
       </li>)}</ul>

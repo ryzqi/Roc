@@ -304,7 +304,7 @@ export function FileSidebarPanel({
 
   const createForm = writable && creating ? (
     <form
-      className="flex shrink-0 flex-col gap-1 border-b-[0.5px] border-line-soft px-2 pb-2"
+      className="flex shrink-0 flex-col gap-1 border-b-[0.5px] border-line-subtle px-2 pb-2"
       data-testid="file-create-form"
       aria-busy={createAction.pending}
       onSubmit={(event) => {
@@ -321,7 +321,7 @@ export function FileSidebarPanel({
           placeholder="新文件名，例如 notes.md"
           aria-label="新文件名"
           data-testid="file-create-name"
-          className="h-[var(--control-height-compact)] min-w-0 flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 text-ink placeholder:text-subtle"
+          className="h-[var(--control-height-compact)] min-w-0 flex-1 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 text-ink-primary placeholder:text-ink-muted"
         />
         <ActionButton variant="unstyled" loading={createAction.pending}
           type="submit"
@@ -342,12 +342,12 @@ export function FileSidebarPanel({
           }}
           aria-label="取消新建文件"
           data-testid="file-create-cancel"
-          className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] shrink-0 items-center justify-center rounded-control text-muted hover:text-ink active:bg-[var(--overlay-active)]"
+          className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
           <X size={12} aria-hidden="true" />
         </button>
       </div>
-      <p className="text-subtle text-[length:var(--font-micro-size)]">
+      <p className="text-ink-muted text-[length:var(--font-micro-size)]">
         创建于 {targetDirectory.length === 0 ? '工作目录根' : `${targetDirectory}/`}
       </p>
       {createError === null ? null : (
@@ -361,15 +361,15 @@ export function FileSidebarPanel({
   return (
     <div className="tools-file-sidebar flex h-full min-h-0 flex-col" data-testid="file-sidebar-panel">
       <div className="flex shrink-0 items-center gap-1 px-2 py-2">
-        <div className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-2 rounded-control border-[0.5px] border-line bg-surface px-2">
-          <Search size={12} aria-hidden="true" className="shrink-0 text-subtle" />
+        <div className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
+          <Search size={12} aria-hidden="true" className="shrink-0 text-ink-muted" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索文件名"
             aria-label="按文件名搜索"
             data-testid="file-search-input"
-            className="h-full min-w-0 flex-1 bg-transparent text-ink placeholder:text-subtle"
+            className="h-full min-w-0 flex-1 bg-transparent text-ink-primary placeholder:text-ink-muted"
           />
           {searching ? (
             <button
@@ -377,7 +377,7 @@ export function FileSidebarPanel({
               onClick={() => setQuery('')}
               aria-label="清空搜索"
               data-testid="file-search-clear"
-              className="grid size-6 shrink-0 place-items-center rounded-control text-muted hover:text-ink active:bg-[var(--overlay-active)]"
+              className="grid size-6 shrink-0 place-items-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
             >
               <X size={11} aria-hidden="true" />
             </button>
@@ -390,7 +390,7 @@ export function FileSidebarPanel({
             aria-label="新建文件"
             title="新建文件"
             data-testid="file-create-open"
-            className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] shrink-0 items-center justify-center rounded-control text-muted hover:text-ink active:bg-[var(--overlay-active)]"
+            className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
           >
             <FilePlus2 size={13} aria-hidden="true" />
           </button>
@@ -437,14 +437,14 @@ export function FileSidebarPanel({
                   }
                 >
                   <span className="w-full truncate text-[length:var(--font-meta-size)]">{match.name}</span>
-                  <span className="w-full truncate text-subtle text-[length:var(--font-micro-size)]">
+                  <span className="w-full truncate text-ink-muted text-[length:var(--font-micro-size)]">
                     {match.relativePath}
                   </span>
                 </button>
               </li>
             ))}
             {search.data.truncated ? (
-              <li className="px-2 py-1 text-subtle text-[length:var(--font-micro-size)]">
+              <li className="px-2 py-1 text-ink-muted text-[length:var(--font-micro-size)]">
                 结果已截断，请使用更具体的关键词。
               </li>
             ) : null}

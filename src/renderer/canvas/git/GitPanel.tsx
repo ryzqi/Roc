@@ -147,7 +147,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         data-testid="git-current-branch"
         aria-expanded={branchOpen}
         title={writable ? '切换或创建分支' : '查看分支'}
-        className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-40"
+        className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
       >
         <GitBranch size={13} aria-hidden="true" className="shrink-0" />
         <span className="min-w-0 flex-1 truncate font-mono text-left text-[length:var(--font-meta-size)]">
@@ -163,7 +163,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
           aria-busy={git.cancellingPush || undefined}
           data-testid="git-cancel-push"
           title={git.cancellingPush ? '正在请求取消当前推送' : '停止当前推送'}
-          className="flex min-h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-muted hover:text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline focus-visible:outline-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="flex min-h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-ink-muted hover:text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline focus-visible:outline-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
           {git.cancellingPush ? <StatusBadge tone="processing" label="请求取消中…"/> : <><X size={12} aria-hidden="true" />
             <span className="text-[length:var(--font-micro-size)]">取消</span></>}
@@ -175,7 +175,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
           onClick={() => void git.push()}
           data-testid="git-push"
           title={writable ? '推送当前分支' : '项目已归档，无法推送'}
-          className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-muted hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-40"
+          className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
           <Upload size={12} aria-hidden="true" />
           <span className="text-[length:var(--font-micro-size)]">推送</span>
@@ -189,7 +189,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         onClick={() => void git.refresh()}
         aria-label="刷新 Git 状态"
         data-testid="git-refresh"
-        className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] items-center justify-center rounded-control text-muted hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-40"
+        className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] items-center justify-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
       >
         <RefreshCw size={12} aria-hidden="true" />
       </ActionButton>
@@ -214,7 +214,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         aria-label="提交信息"
         rows={1}
         data-testid="git-commit-message"
-        className="w-full resize-none rounded-control border-[0.5px] border-line bg-surface px-2 py-1.5 text-ink placeholder:text-subtle disabled:opacity-60"
+        className="w-full resize-none rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5 text-ink-primary placeholder:text-ink-muted disabled:opacity-60"
       />
       {writable ? <div className="flex items-center gap-2">
         <ActionButton
@@ -228,7 +228,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         >
           <span>提交（<bdi className="tabular-nums">{(git.snapshot?.changedFiles ?? 0).toLocaleString()}</bdi> 个文件）</span>
         </ActionButton>
-        <span className="min-w-0 flex-1 truncate text-muted text-[length:var(--font-micro-size)]">
+        <span className="min-w-0 flex-1 truncate text-ink-muted text-[length:var(--font-micro-size)]">
           {commitState.enabled || git.pending === 'commit' ? '' : commitState.reason}
         </span>
       </div> : null}
@@ -236,13 +236,13 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
   ) : null;
 
   const historySection = (
-    <section className="mt-3 border-t-[0.5px] border-line-soft pt-2" data-testid="git-history">
-      <h3 className="flex items-center gap-1.5 px-1 py-0.5 text-subtle text-[length:var(--font-micro-size)]">
+    <section className="mt-3 border-t-[0.5px] border-line-subtle pt-2" data-testid="git-history">
+      <h3 className="flex items-center gap-1.5 px-1 py-0.5 text-ink-muted text-[length:var(--font-micro-size)]">
         <History size={11} aria-hidden="true" />
         提交历史
       </h3>
       {git.lastCommit === null ? null : (
-        <ActionStatus state="success" className="w-full px-1 py-1 text-muted text-[length:var(--font-micro-size)]" testId="git-last-commit">
+        <ActionStatus state="success" className="w-full px-1 py-1 text-ink-muted text-[length:var(--font-micro-size)]" testId="git-last-commit">
           本次会话提交 <span className="font-mono">{git.lastCommit.commitSha.slice(0, 8)}</span>，{' '}
           {git.lastCommit.commitMessage}
         </ActionStatus>
@@ -252,7 +252,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
 
   const footer = (
     <div
-      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-t-[0.5px] border-line-soft px-1 pt-1.5 text-[length:var(--font-micro-size)]"
+      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-t-[0.5px] border-line-subtle px-1 pt-1.5 text-[length:var(--font-micro-size)]"
       data-testid="git-footer"
     >
       {rtk.status === 'idle' ? null : (
@@ -265,7 +265,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
               ? 'text-[var(--st-warn)]'
               : rtk.summary?.tone === 'ok'
                 ? 'text-[var(--st-ok)]'
-                : 'text-subtle'
+                : 'text-ink-muted'
           }
         >
           {rtk.status === 'loading' ? 'RTK 状态读取中…' : rtk.status === 'error' ? 'RTK 状态不可用' : rtk.summary?.label}
@@ -273,7 +273,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
       )}
       {git.diffStatError === null ? null : <span className="text-[var(--st-warn)]">diff --stat：{git.diffStatError}</span>}
       {git.lastPush === null ? null : (
-        <ActionStatus state="success" className="text-muted" testId="git-last-push">
+        <ActionStatus state="success" className="text-ink-muted" testId="git-last-push">
           最近推送：{git.lastPush.remoteName}/{git.lastPush.branch}
         </ActionStatus>
       )}
@@ -321,7 +321,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
   if (git.phase === 'loading' && git.snapshot === null) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-2 p-2" data-testid="git-panel" data-state="loading">
-        <ActionStatus state="pending" className="text-muted">
+        <ActionStatus state="pending" className="text-ink-muted">
           正在读取 Git 状态…
         </ActionStatus>
         {footer}
@@ -402,7 +402,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
     >
       {header}
       {git.pending === 'push' ? <ActionStatus state="pending" icon={git.cancellingPush ? null : undefined}
-        className="shrink-0 px-1 text-muted text-[length:var(--font-micro-size)]" testId="git-push-status">
+        className="shrink-0 px-1 text-ink-muted text-[length:var(--font-micro-size)]" testId="git-push-status">
         {git.cancellingPush ? '正在请求取消推送…' : '正在推送…'}
       </ActionStatus> : null}
       {commitBox}

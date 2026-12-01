@@ -23,17 +23,17 @@ export function WritingView(): React.JSX.Element {
   }, [terminalOpen]);
 
   return <section className="flex h-full min-h-0 flex-col" aria-label="写作" data-testid="writing-workspace">
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line px-3 py-2" role="group" aria-label="写作工具">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-2" role="group" aria-label="写作工具">
       <button type="button" onClick={() => scope.openTool(null)} aria-pressed={!terminalOpen} data-testid="writing-editor"
-        className="flex h-7 items-center gap-2 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink">
+        className="flex h-7 items-center gap-2 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink-primary">
         <FileText size={14} aria-hidden="true" />正文
       </button>
       <button type="button" onClick={() => scope.openTool('terminal')} aria-pressed={terminalOpen} data-testid="writing-terminal"
-        className="flex h-7 items-center gap-2 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink">
+        className="flex h-7 items-center gap-2 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink-primary">
         <Terminal size={14} aria-hidden="true" />终端
       </button>
       {scope.projectId === null || scope.workspacePath === null ? null : <button type="button" aria-haspopup="dialog"
-        className="flex h-7 items-center gap-2 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring"
+        className="flex h-7 items-center gap-2 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring"
         data-testid="writing-manuscript-sync" onClick={() => setSync({scope: syncKey, open: true})}>
         <FileDiff size={14} aria-hidden="true" />稿件同步
       </button>}

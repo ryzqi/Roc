@@ -1,5 +1,7 @@
+@layer components {
 .tool-popover { inline-size: min(520px, var(--anchored-available-width)); }
 .tool-popover-chevron { transition: rotate var(--duration-fast) var(--ease-apple-out); }
 .tool-popover-chevron[data-open='true'] { rotate: 180deg; }
 @media (prefers-reduced-motion: reduce) { .tool-popover-chevron { transition: none; } }
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) .tool-popover-chevron { transition: none; }
+}

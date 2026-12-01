@@ -114,11 +114,11 @@ function BranchControls({
       aria-label="分支切换"
       aria-busy={locked}
       data-testid="git-branch-controls"
-      className="flex flex-col gap-2 rounded-card border-[0.5px] border-line bg-surface-strong p-2"
+      className="flex flex-col gap-2 rounded-card border-[0.5px] border-line-default bg-surface-raised p-2"
     >
       <header className="flex items-center gap-2">
-        <GitBranch size={13} aria-hidden="true" className="shrink-0 text-subtle" />
-        <span className="min-w-0 flex-1 truncate text-ink text-[length:var(--font-meta-size)]">
+        <GitBranch size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
+        <span className="min-w-0 flex-1 truncate text-ink-primary text-[length:var(--font-meta-size)]">
           当前分支，{currentBranch.length === 0 ? '（未命名）' : currentBranch}
         </span>
         <button
@@ -127,7 +127,7 @@ function BranchControls({
           disabled={locked}
           aria-label="关闭分支切换"
           data-testid="git-branch-close"
-          className="flex h-6 w-6 items-center justify-center rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+          className="flex h-6 w-6 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
           <X size={12} aria-hidden="true" />
         </button>
@@ -140,7 +140,7 @@ function BranchControls({
         placeholder="搜索分支…"
         aria-label="搜索分支"
         data-testid="git-branch-search"
-        className="h-[var(--control-height-compact)] w-full rounded-control border-[0.5px] border-line bg-surface px-2 text-ink placeholder:text-subtle"
+        className="h-[var(--control-height-compact)] w-full rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 text-ink-primary placeholder:text-ink-muted"
       />
 
       {action.error === null ? null : (
@@ -149,7 +149,7 @@ function BranchControls({
 
       <ul className="max-h-52 min-h-0 overflow-y-auto" data-testid="git-branch-list">
         {visibleBranches.length === 0 ? (
-          <li className="px-1 py-2 text-muted text-[length:var(--font-meta-size)]">
+          <li className="px-1 py-2 text-ink-muted text-[length:var(--font-meta-size)]">
             {branchInfo === null ? '分支列表尚未加载。' : '没有匹配的分支。'}
           </li>
         ) : (
@@ -157,7 +157,7 @@ function BranchControls({
             <li key={branch.name}>
               {readOnly ? <div className="flex min-h-[var(--control-height-compact)] items-center gap-2 px-2">
                 <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{branch.name}</span>
-                {branch.current ? <span className="text-subtle text-[length:var(--font-micro-size)]">当前</span> : null}
+                {branch.current ? <span className="text-ink-muted text-[length:var(--font-micro-size)]">当前</span> : null}
               </div> : <ActionButton variant="unstyled" loading={locked}
                 type="button"
                 disabled={locked || readOnly || branch.current}
@@ -171,14 +171,14 @@ function BranchControls({
                   <span className="w-3 shrink-0" aria-hidden="true" />
                 )}
                 <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{branch.name}</span>
-                {branch.current ? <span className="text-subtle text-[length:var(--font-micro-size)]">当前</span> : null}
+                {branch.current ? <span className="text-ink-muted text-[length:var(--font-micro-size)]">当前</span> : null}
               </ActionButton>}
             </li>
           ))
         )}
       </ul>
 
-      {writable || draft.length > 0 ? <div className="flex items-center gap-1.5 border-t-[0.5px] border-line-soft pt-2">
+      {writable || draft.length > 0 ? <div className="flex items-center gap-1.5 border-t-[0.5px] border-line-subtle pt-2">
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -196,9 +196,9 @@ function BranchControls({
           placeholder="新分支名称"
           aria-label="新分支名称"
           data-testid="git-branch-create-input"
-          className="h-[var(--control-height-compact)] min-w-0 flex-1 rounded-control border-[0.5px] border-line bg-surface px-2 font-mono text-ink placeholder:text-subtle"
+          className="h-[var(--control-height-compact)] min-w-0 flex-1 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 font-mono text-ink-primary placeholder:text-ink-muted"
         />
-        {writable ? <><label className="flex shrink-0 items-center gap-1 text-muted text-[length:var(--font-micro-size)]">
+        {writable ? <><label className="flex shrink-0 items-center gap-1 text-ink-muted text-[length:var(--font-micro-size)]">
           <input
             type="checkbox"
             checked={checkoutAfterCreate}
@@ -213,7 +213,7 @@ function BranchControls({
           disabled={locked || readOnly || draft.trim().length === 0}
           onClick={() => void create()}
           data-testid="git-branch-create"
-          className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
+          className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
           <Plus size={11} aria-hidden="true" />
           创建

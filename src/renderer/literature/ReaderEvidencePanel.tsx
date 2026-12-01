@@ -15,11 +15,11 @@ export function ReaderEvidencePanel({literature}: {literature: LiteratureStore})
     {literature.derivedStatus === 'loading' && snapshot === null ? <p role="status">正在读取证据…</p> : null}
     {literature.derivedError ? <div><p role="alert">{literature.derivedError}</p>
       <button type="button" className={formButtonClass} onClick={literature.reloadDerived}>重试读取证据</button></div> : null}
-    {sources.length === 0 && literature.derivedStatus === 'ready' ? <p className="text-muted">当前文献尚无已保存证据</p> : null}
+    {sources.length === 0 && literature.derivedStatus === 'ready' ? <p className="text-ink-muted">当前文献尚无已保存证据</p> : null}
     <ul className="reading-evidence-list">{sources.slice(0, shown).map(source => <li key={source.evidence.id}>
       <p className="font-medium">{source.evidence.title}</p>
-      <p className="text-muted">{source.evidence.locator}</p>
-      <p className={source.referenceStatus === 'superseded' ? 'text-[var(--st-warn)]' : 'text-muted'}>
+      <p className="text-ink-muted">{source.evidence.locator}</p>
+      <p className={source.referenceStatus === 'superseded' ? 'text-[var(--st-warn)]' : 'text-ink-muted'}>
         {source.referenceStatus === 'superseded' ? '来源已失效，保留历史摘录' : '已记录来源'}
       </p>
       <blockquote>{source.evidence.excerpt}</blockquote>
@@ -28,7 +28,7 @@ export function ReaderEvidencePanel({literature}: {literature: LiteratureStore})
           kind: 'reader', libraryItemId: itemId ?? null, parseId: source.sourceLocator!.parseId,
           locator: source.sourceLocator!.rawLocator, text: source.evidence.excerpt
         })}>{source.referenceStatus === 'superseded' ? '查看历史原文' : '定位原文'}</button>
-        : <p className="text-muted">未记录解析位置</p>}
+        : <p className="text-ink-muted">未记录解析位置</p>}
     </li>)}</ul>
     {sources.length > shown ? <button type="button" className={formButtonClass} onClick={() => setShown(value => value + 20)}>显示更多证据</button> : null}
   </section>;

@@ -52,20 +52,20 @@ function ProposalPicker(props: Props): React.JSX.Element {
     {list.status === 'loading' ? <p role="status">正在读取提案…</p> : null}
     {list.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{list.error}</p>}
     {list.status !== 'ready' || list.data === null || offset === null ? null : <>
-      {items.length !== 0 ? null : <p className="text-muted">本页没有适用于当前表单的提案。</p>}
+      {items.length !== 0 ? null : <p className="text-ink-muted">本页没有适用于当前表单的提案。</p>}
       <ul className="flex min-w-0 flex-col gap-3">{items.map(stored => {
         const item = selected?.snapshot.id === stored.snapshot.id ? selected : stored;
         const request = item.snapshot.request;
         const stale = item.freshness !== 'current' || request.expectedArtifactVersion !== artifactVersion;
         const inactive = item.status !== 'pending';
-        return <li key={item.snapshot.id} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2"
+        return <li key={item.snapshot.id} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
           data-testid="artifact-proposal-item">
           <p className="whitespace-pre-wrap break-words">{request.rationale}</p>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted">
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-ink-muted">
             <span>{inactive ? '已拒绝' : stale ? '来源已变化' : '待人工核对'}</span>
             <time className="tabular-nums" dateTime={item.snapshot.recordedAt}>{new Date(item.snapshot.recordedAt).toLocaleString()}</time>
           </div>
-          <details className="min-w-0 text-muted"><summary className="cursor-pointer">来源与依据</summary>
+          <details className="min-w-0 text-ink-muted"><summary className="cursor-pointer">来源与依据</summary>
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
               <dt>提案</dt><dd className="break-all">{item.snapshot.id}</dd>
               <dt>助手运行</dt><dd className="break-all">{item.snapshot.origin.runId}</dd>
@@ -77,7 +77,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
             {item.staleReasons.map((value, index) => <p key={`${value.artifactId}:${index}`} className="break-words">
               {value.artifactId}：{value.reason}</p>)}
           </details>
-          {item.rejection === null ? null : <p className="whitespace-pre-wrap break-words text-muted">拒绝理由：{item.rejection.request.reason}</p>}
+          {item.rejection === null ? null : <p className="whitespace-pre-wrap break-words text-ink-muted">拒绝理由：{item.rejection.request.reason}</p>}
           <div className="flex flex-wrap gap-2">
             {writable ? <button type="button" className={button} disabled={disabled || locked || pending || stale || inactive || rejecting !== null}
               data-testid="artifact-proposal-fill" onClick={() => {
@@ -101,7 +101,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
               data-testid="artifact-proposal-reject-open" onClick={() => {setRejecting(item.snapshot.id); setReason('');}}>拒绝提案</button> : null}
           </div>
           {rejecting !== item.snapshot.id ? null : <div className="flex min-w-0 flex-col gap-2">
-            <label className="flex min-w-0 flex-col gap-1 text-muted">拒绝提案理由
+            <label className="flex min-w-0 flex-col gap-1 text-ink-muted">拒绝提案理由
               <textarea rows={2} maxLength={4000} className={`${formInputClass} h-auto resize-y border-[0.5px]`}
                 disabled={!writable || disabled || pending} value={reason} onChange={event => setReason(event.target.value)}/>
             </label>
@@ -126,7 +126,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
         </li>;
       })}</ul>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted tabular-nums">共 {list.data.total.toLocaleString()} 项</span>
+        <span className="text-ink-muted tabular-nums">共 {list.data.total.toLocaleString()} 项</span>
         <button type="button" className={button} disabled={pending || offset === 0} onClick={() => {
           setSelected(null); setRejecting(null); setReason(''); setOffset(offset - pageSize);
         }}>上一页提案</button>
@@ -136,7 +136,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
       </div>
     </>}
     {pending ? <p role="status">{get.pending ? '正在核对提案…' : '正在保存拒绝决定…'}</p> : null}
-    {message === null ? null : <p role="status" className="text-muted">{message}</p>}
+    {message === null ? null : <p role="status" className="text-ink-muted">{message}</p>}
     {get.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{get.error}</p>}
     {reject.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{reject.error}</p>}
   </section>;

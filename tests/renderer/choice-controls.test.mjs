@@ -13,7 +13,7 @@ const errors = [];
 
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'roc-choice-controls-'));
-  clip = await readFile('.agents/skills/desktop-agent-ui/scripts/clip-audit.js', 'utf8');
+  clip = await readFile('scripts/ui-audit/clip-audit.js', 'utf8');
   await buildViteRenderer({directory, plugins: [tailwindcss()],
     style: 'html,body,#root{height:100%;margin:0}body{background:var(--surface-base);color:var(--ink-primary)}main{padding:32px;max-width:600px}section{margin-block:16px}#reading{height:180px;overflow:auto}',
     script: `

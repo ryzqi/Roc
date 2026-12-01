@@ -69,7 +69,7 @@ export function SkillFilesModal({
               type="button"
               onClick={() => skills.setDirPath('')}
               data-testid="mgmt-skill-crumb-root"
-              className="min-h-6 min-w-6 shrink-0 rounded-control px-1 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+              className="min-h-6 min-w-6 shrink-0 rounded-control px-1 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
             >
               {selected.name}
             </button>
@@ -77,12 +77,12 @@ export function SkillFilesModal({
               const path = segments.slice(0, index + 1).join('/');
               return (
                 <span key={path} className="flex shrink-0 items-center gap-1">
-                  <ChevronRight size={10} aria-hidden="true" className="text-subtle" />
+                  <ChevronRight size={10} aria-hidden="true" className="text-ink-muted" />
                   <button
                     type="button"
                     onClick={() => skills.setDirPath(path)}
                     data-testid={`mgmt-skill-crumb-${path}`}
-                    className="min-h-6 min-w-6 shrink-0 rounded-control px-1 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+                    className="min-h-6 min-w-6 shrink-0 rounded-control px-1 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                   >
                     {segment}
                   </button>
@@ -113,7 +113,7 @@ export function SkillFilesModal({
                         onClick={() => skills.setDirPath(parentRelativePath(skills.dirPath))}
                         data-testid="mgmt-skill-up"
                         aria-label="返回上级目录"
-                        className="flex min-h-6 w-full items-center gap-1 rounded-control px-1 text-start text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+                        className="flex min-h-6 w-full items-center gap-1 rounded-control px-1 text-start text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                       >
                         <Folder size={11} aria-hidden="true" />
                         ..
@@ -138,12 +138,12 @@ export function SkillFilesModal({
                           className="flex min-h-6 w-full items-center gap-1 rounded-control px-1 text-start hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-[current=true]:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                         >
                           {entry.type === 'directory' ? (
-                            <Folder size={11} aria-hidden="true" className="shrink-0 text-muted" />
+                            <Folder size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
                           ) : (
-                            <FileIcon size={11} aria-hidden="true" className="shrink-0 text-muted" />
+                            <FileIcon size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
                           )}
-                          <span className="min-w-0 flex-1 truncate text-muted text-[length:var(--font-micro-size)]">{entry.name}</span>
-                          <span className="shrink-0 text-subtle text-[length:var(--font-micro-size)]">
+                          <span className="min-w-0 flex-1 truncate text-ink-muted text-[length:var(--font-micro-size)]">{entry.name}</span>
+                          <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">
                             {entry.type === 'directory' ? '' : formatBytes(entry.size)}
                           </span>
                         </button>
@@ -159,15 +159,15 @@ export function SkillFilesModal({
               ) : null}
             </div>
 
-            <div className="skill-files-preview ui-scroll-region flex flex-col gap-1 border-l-[0.5px] border-line-soft p-1 pl-3">
+            <div className="skill-files-preview ui-scroll-region flex flex-col gap-1 border-l-[0.5px] border-line-subtle p-1 pl-3">
               {skills.previewPath === null ? (
                 <FormNote testId="mgmt-skill-preview-empty">选择一个文件查看内容。</FormNote>
               ) : (
                 <div className="flex flex-col gap-1" data-testid="mgmt-skill-preview">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-muted text-[length:var(--font-micro-size)]">{skills.previewPath}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-ink-muted text-[length:var(--font-micro-size)]">{skills.previewPath}</span>
                     {skills.preview === null ? null : (
-                      <span className="shrink-0 text-subtle text-[length:var(--font-micro-size)]">{previewSizeLabel(skills.preview)}</span>
+                      <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">{previewSizeLabel(skills.preview)}</span>
                     )}
                     <button
                       type="button"
@@ -199,7 +199,7 @@ export function SkillFilesModal({
                           src={skills.preview.content}
                           alt={skills.preview.relativePath}
                           data-testid="mgmt-skill-preview-image"
-                          className="max-h-[240px] max-w-full rounded-card border-[0.5px] border-line"
+                          className="max-h-[240px] max-w-full rounded-card border-[0.5px] border-line-default"
                         />
                       ) : filePreviewKind(skills.preview) === 'binary' ? (
                         <FormNote testId="mgmt-skill-preview-binary">
@@ -208,7 +208,7 @@ export function SkillFilesModal({
                       ) : filePreviewKind(skills.preview) === 'markdown' ? (
                         <LazyBoundary fallback={<DelayedFallback label="正在加载 Markdown 渲染…" />}>
                           <div
-                            className="rounded-card border-[0.5px] border-line bg-surface px-2 py-1.5"
+                            className="rounded-card border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5"
                             data-testid="mgmt-skill-preview-markdown"
                           >
                             <MarkdownView text={skills.preview.content} />
@@ -216,7 +216,7 @@ export function SkillFilesModal({
                         </LazyBoundary>
                       ) : (
                         <pre
-                          className="whitespace-pre-wrap break-words rounded-card border-[0.5px] border-line bg-bg-soft px-2 py-1.5 font-mono text-[length:var(--font-code-size)] text-muted"
+                          className="whitespace-pre-wrap break-words rounded-card border-[0.5px] border-line-default bg-surface-rail px-2 py-1.5 font-mono text-[length:var(--font-code-size)] text-ink-muted"
                           data-testid="mgmt-skill-preview-text"
                         >
                           {skills.preview.content}

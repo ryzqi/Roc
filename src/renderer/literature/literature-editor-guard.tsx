@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
@@ -34,6 +35,7 @@ export function LiteratureEditorBoundary({projectId, children, protectReadingCha
     const next = {run, message};
     currentTransition.current = next; setTransition(next);
   }, [busy, read]);
+  usePreventCanvasEviction(transition !== null || read().some(editor => editor.dirty() || editor.busy()));
   const guard = useMemo(() => ({register, notify, busy, request}), [register, notify, busy, request]);
   useEffect(() => {
     const protect = (event: Event, defer: () => () => void): void => {

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ModalShell } from './ModalShell';
 
@@ -46,6 +46,7 @@ export function ConfirmDialog({
   onCancel,
   testId = 'confirm-dialog'
 }: ConfirmDialogProps): React.JSX.Element {
+  const messageId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmingRef = useRef(false);
 
@@ -69,6 +70,7 @@ export function ConfirmDialog({
       widthClassName="w-[400px]"
       testId={testId}
       initialFocusRef={cancelRef}
+      descriptionId={messageId}
       footer={
         <>
           <button
@@ -77,7 +79,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={pending}
             data-testid={`${testId}-cancel`}
-            className="min-h-[var(--control-height)] max-w-full rounded-control border-[0.5px] border-line px-3 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
+            className="min-h-[var(--control-height)] max-w-full rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -89,7 +91,7 @@ export function ConfirmDialog({
             data-testid={`${testId}-confirm`}
             className={`inline-flex min-h-[var(--control-height)] max-w-full items-center justify-center gap-2 rounded-control border-[0.5px] px-3 disabled:opacity-50 ${
               tone === 'destructive'
-                ? 'border-[var(--st-bad-line)] text-st-bad enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)]'
+                ? 'border-[var(--st-bad-line)] text-status-danger-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)]'
                 : 'border-transparent bg-[var(--fill-strong)] text-[var(--fill-strong-text)] enabled:hover:bg-[var(--fill-strong-hover)] enabled:active:opacity-90'
             }`}
           >
@@ -99,13 +101,13 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-ink" data-testid={`${testId}-message`}>
+      <p id={messageId} className="text-ink-primary" data-testid={`${testId}-message`}>
         {message}
       </p>
       {detail === undefined ? null : (
-        <p className="mt-2 text-muted text-[length:var(--font-meta-size)]">{detail}</p>
+        <p className="mt-2 text-ink-muted text-[length:var(--font-meta-size)]">{detail}</p>
       )}
-      {error ? <p role="alert" className="mt-2 text-st-bad">{error}</p> : null}
+      {error ? <p role="alert" className="mt-2 text-status-danger-ink">{error}</p> : null}
     </ModalShell>
   );
 }

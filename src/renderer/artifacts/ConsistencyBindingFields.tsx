@@ -46,7 +46,7 @@ export function ConsistencyBindingFields({client, snapshot, report, writable, di
     if (JSON.stringify(next) === JSON.stringify(empty)) onDiscard(); else onChange();
   }, !writable || disabled);
   const select = (name: keyof Fields, label: string, options: Record<string, string>): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <ChoiceField aria-label={label} className={inputClass} value={fields[name]} onChange={choiceValue => change(name, choiceValue)}>
         <option value="">请选择</option>
         {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
@@ -69,7 +69,7 @@ export function ConsistencyBindingFields({client, snapshot, report, writable, di
         <button type="button" className={formSecondaryButtonClass} onClick={trace.reload}>重读指标</button>
       </p>}
       {trace.status === 'ready' && trace.data === null ? <p role="alert" className="text-[var(--st-warn)]">该证据未关联实验结果指标。</p> : null}
-      {metric === undefined || metricSource === null ? null : <section className="flex min-w-0 flex-col gap-1 text-muted">
+      {metric === undefined || metricSource === null ? null : <section className="flex min-w-0 flex-col gap-1 text-ink-muted">
         <p>来源指标 {metricSource.metricId}：{metric.value} {metric.unit}</p>
         <TechnicalDetails label="来源校验信息"><p className="break-all">结果 {metricSource.receipt.snapshot.id}，SHA-256 {metricSource.receipt.snapshotHash}</p></TechnicalDetails>
       </section>}

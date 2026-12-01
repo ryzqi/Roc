@@ -37,7 +37,7 @@ export function ZenodoPanel({client,record,writable,onDirty,onPending}:{client:R
     const result=secret.run(kind);setPlaintext('');changeCredential(false);
     void result.then(value=>{busy.current=false;if(!mounted.current)return;reportPending(false);if(value.ok)refresh();});
   };
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-3" data-testid="artifact-zenodo-panel" aria-label="审核式 Zenodo 发布">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-3" data-testid="artifact-zenodo-panel" aria-label="审核式 Zenodo 发布">
     <h2 className="font-medium">审核式 Zenodo 发布</h2>
     <fieldset className="flex min-w-0 flex-col gap-2" disabled={pending||dirty||secret.pending||!writable}>
       <legend>环境凭据</legend>

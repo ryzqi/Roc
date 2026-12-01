@@ -6,7 +6,7 @@ import { ChevronRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { ProviderConfig, ProviderTestResult, RemoteModelEntry } from '../../../shared/types';
 import { buildProviderModelKey, parseProviderModelKey } from '../../../shared/provider-model-key';
 import { useAsyncAction } from '../../app/use-async-resource';
-import { RadixSettingsConfirmDialog } from '../radix-dialog-pilot';
+import {ConfirmDialog} from '../../shell/ConfirmDialog';
 import {
   CREATABLE_PROVIDER_TYPES,
   DEFAULT_PROVIDER_ENDPOINTS,
@@ -47,11 +47,11 @@ export function ModelsSection({ store }: { store: SettingsStore }): React.JSX.El
 
   return (
     <FormSection title="模型与服务" testId="settings-section-models-body">
-      {provider === null ? <p className="text-muted" data-testid="settings-models-empty">尚未添加供应商</p> : null}
+      {provider === null ? <p className="text-ink-muted" data-testid="settings-models-empty">尚未添加供应商</p> : null}
       <div className="form-action-row">
         {provider === null ? null : (
           <label className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-muted text-[length:var(--font-meta-size)]">供应商</span>
+            <span className="text-ink-muted text-[length:var(--font-meta-size)]">供应商</span>
             <ChoiceField value={provider.id} disabled={busy} onChange={choiceValue => {
               const id = choiceValue;
               if (id !== provider.id) transition(() => setSelectedId(id));
@@ -94,7 +94,7 @@ function ModelAdvancedOptions({ hasIssue, testId, children }: {
   }, [hasIssue]);
   return (
     <details ref={disclosure} className="group" data-testid={testId}>
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-control py-1 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-control py-1 text-ink-muted hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
         <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" />参数与能力
       </summary>
       {children}
@@ -174,7 +174,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
           if (!manualProtocol && inferred !== null) entry.type = inferred;
         })} testId="settings-provider-endpoint" />
       <div className="form-action-row">
-        <span className="text-muted" data-testid="settings-provider-protocol-status">
+        <span className="text-ink-muted" data-testid="settings-provider-protocol-status">
           {PROVIDER_TYPE_LABELS[provider.type]}{manualProtocol ? '（手动设置）' : inferProviderType(provider.endpoint, secretInput) === provider.type ? '（已自动识别协议）' : ''}
         </span>
         <AnchoredPopover label="高级选项" open={protocolOpen && !editorBusy} onOpenChange={setProtocolOpen}
@@ -199,7 +199,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
       <CheckboxField label="启用供应商" checked={provider.enabled}
         onChange={(enabled) => patchProvider((entry) => void (entry.enabled = enabled))} testId="settings-provider-enabled" />
 
-      <div className="flex flex-col gap-2 border-t-[0.5px] border-line pt-4">
+      <div className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-4">
         <div className="form-action-row">
           <TextField label="API Key" type="password" value={secretInput} onChange={secret => {
             setSecretInput(secret);
@@ -236,15 +236,15 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
             清除密钥
           </button>
         </div>
-        <span className="text-muted text-[length:var(--font-meta-size)]" role="status"
+        <span className="text-ink-muted text-[length:var(--font-meta-size)]" role="status"
           data-testid="settings-provider-secret-status" data-stored={String(stored)}>{stored ? '已配置' : '未配置'}</span>
         {setSecret.error === null ? null : <FormNote tone="warn" testId="settings-provider-secret-error">{setSecret.error}</FormNote>}
         {clearSecret.error === null ? null : <FormNote tone="warn" testId="settings-provider-secret-clear-error">{clearSecret.error}</FormNote>}
       </div>
 
-      <section className="flex flex-col gap-3 border-t-[0.5px] border-line pt-4" aria-label="模型">
+      <section className="flex flex-col gap-3 border-t-[0.5px] border-line-default pt-4" aria-label="模型">
         <header className="flex flex-wrap items-center gap-2">
-          <h4 className="mr-auto font-medium text-ink">模型</h4>
+          <h4 className="mr-auto font-medium text-ink-primary">模型</h4>
           <button type="button" data-testid="settings-model-pull" onClick={() => setPullModelsOpen(true)} className={formSecondaryButtonClass}>
             <RefreshCw size={14} aria-hidden="true" />拉取模型
           </button>
@@ -253,7 +253,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
             <Plus size={14} aria-hidden="true" />手动添加
           </button>
         </header>
-        {provider.models.length === 0 ? <p className="text-muted" data-testid="settings-models-list-empty">尚未添加模型</p> : null}
+        {provider.models.length === 0 ? <p className="text-ink-muted" data-testid="settings-models-list-empty">尚未添加模型</p> : null}
         <ul className="flex flex-col divide-y-[0.5px] divide-line">
           {provider.models.map((model, modelIndex) => (
             <li key={`${provider.id}:${modelIndex}`} className="flex flex-col gap-3 py-4 first:pt-0" data-testid={`settings-model-${modelIndex}`}>
@@ -309,10 +309,10 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
         </ul>
       </section>
 
-      <section className="flex flex-col gap-2 border-t-[0.5px] border-line pt-4" aria-label="连接测试">
+      <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-4" aria-label="连接测试">
         <div className="form-action-row">
           <label className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-muted text-[length:var(--font-meta-size)]">测试模型</span>
+            <span className="text-ink-muted text-[length:var(--font-meta-size)]">测试模型</span>
             <ChoiceField value={testModelId ?? ''} data-testid="settings-test-model" className={formInputClass}
               onChange={choiceValue => { setSelectedTestModel(choiceValue); setTestResult(null); test.reset(); }}>
               {testModelOptions.length === 0 ? <option value="">无可测试模型</option> : null}
@@ -329,7 +329,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
               });
             }}>测试连通</ActionButton>
         </div>
-        {saved ? null : <p id="settings-test-save-required" className="text-muted text-[length:var(--font-meta-size)]">保存设置后可测试此供应商</p>}
+        {saved ? null : <p id="settings-test-save-required" className="text-ink-muted text-[length:var(--font-meta-size)]">保存设置后可测试此供应商</p>}
         {test.error === null ? null : <FormNote tone="warn" testId="settings-test-error">{test.error}</FormNote>}
         {visibleTestResult === null ? null : (
           <FormNote tone={visibleTestResult.status === 'ready' ? 'default' : 'warn'} testId="settings-test-result">
@@ -339,7 +339,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
           </FormNote>
         )}
       </section>
-      <div className="border-t-[0.5px] border-line pt-4">
+      <div className="border-t-[0.5px] border-line-default pt-4">
         <button type="button" data-testid="settings-provider-remove" onClick={() => setRemoveProviderOpen(true)}
           disabled={setSecret.pending || clearSecret.pending} className={formSecondaryButtonClass}>
           <Trash2 size={14} aria-hidden="true" />移除供应商
@@ -356,7 +356,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
           });
           setPullModelsOpen(false);
         }} />
-      <RadixSettingsConfirmDialog open={clearSecretOpen} title="清除供应商密钥？"
+      <ConfirmDialog open={clearSecretOpen} title="清除供应商密钥？"
         message={`将立即删除 ${provider.name || provider.id} 已保存的 API Key。`} detail="下次调用前需要重新录入密钥。"
         confirmLabel="清除密钥" pending={clearSecret.pending} error={clearSecret.error} tone="destructive" testId="settings-secret-clear-confirm" onCancel={() => setClearSecretOpen(false)}
         onConfirm={() => {
@@ -372,7 +372,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
             if (lifetime.current === requestLifetime) secretInFlight.current = false;
           });
         }} />
-      <RadixSettingsConfirmDialog open={removeProviderOpen} title="移除供应商？"
+      <ConfirmDialog open={removeProviderOpen} title="移除供应商？"
         message={`将移除 ${provider.name || provider.id} 及其模型。`} detail="保存设置后生效；已存密钥会保留。"
         confirmLabel="移除供应商" tone="destructive" testId="settings-provider-remove-confirm" onCancel={() => setRemoveProviderOpen(false)}
         onConfirm={() => {
@@ -382,7 +382,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
             if (next.defaultModelId !== null && parseProviderModelKey(next.defaultModelId)?.providerId === provider.id) next.defaultModelId = null;
           });
         }} />
-      <RadixSettingsConfirmDialog open={removeModelIndex !== null} title="移除模型？"
+      <ConfirmDialog open={removeModelIndex !== null} title="移除模型？"
         message={`将移除 ${provider.models[removeModelIndex ?? -1]?.displayName || provider.models[removeModelIndex ?? -1]?.id || '此模型'}。`}
         detail="保存设置后生效；若为默认模型，将同时清除默认选择。" confirmLabel="移除模型" tone="destructive"
         testId="settings-model-remove-confirm" onCancel={() => setRemoveModelIndex(null)}

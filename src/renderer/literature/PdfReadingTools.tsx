@@ -111,18 +111,18 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
     {busy?<ActionStatus state="pending" icon={null} className="p-2" testId="reader-pdf-feedback">{operationLabel}</ActionStatus>:null}
     {copy.error&&copySelection===selectionIdentity?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{copy.error}</ActionStatus>:null}
     {error?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{error}</ActionStatus>:null}
-    {panel==='outline'?<nav aria-label="PDF 目录" className="max-h-48 overflow-auto border-b-[0.5px] border-line p-2">
-      {outline.length?outline.map((item,index)=><button type="button" key={index} className="block w-full rounded-control py-1 text-left hover:bg-[var(--overlay-hover)]" style={{paddingInlineStart:8+item.depth*12}} onClick={()=>navigate(item.page)}>{item.title}，{item.page}</button>):<p className="text-muted">原 PDF 未提供目录。</p>}
+    {panel==='outline'?<nav aria-label="PDF 目录" className="max-h-48 overflow-auto border-b-[0.5px] border-line-default p-2">
+      {outline.length?outline.map((item,index)=><button type="button" key={index} className="block w-full rounded-control py-1 text-left hover:bg-[var(--overlay-hover)]" style={{paddingInlineStart:8+item.depth*12}} onClick={()=>navigate(item.page)}>{item.title}，{item.page}</button>):<p className="text-ink-muted">原 PDF 未提供目录。</p>}
     </nav>:null}
-    {panel==='highlights'?<div className="max-h-56 overflow-auto border-b-[0.5px] border-line p-2">
-      {highlights.length?highlights.map(row=><div key={row.id} className="mb-2 border-b-[0.5px] border-line pb-2">
+    {panel==='highlights'?<div className="max-h-56 overflow-auto border-b-[0.5px] border-line-default p-2">
+      {highlights.length?highlights.map(row=><div key={row.id} className="mb-2 border-b-[0.5px] border-line-default pb-2">
         <button type="button" className="block text-left" onClick={()=>navigate(row.page)}>第 {row.page} 页，{row.text}</button>
-        <textarea aria-label={`第 ${row.page} 页高亮备注`} className="w-full rounded-control border-[0.5px] border-line bg-surface p-1" defaultValue={row.note} readOnly={!writable||row.archived} disabled={busy}
+        <textarea aria-label={`第 ${row.page} 页高亮备注`} className="w-full rounded-control border-[0.5px] border-line-default bg-surface-raised p-1" defaultValue={row.note} readOnly={!writable||row.archived} disabled={busy}
           onBlur={event=>{if(writable&&!row.archived&&event.target.value!==row.note)void run(()=>saveHighlight({...row,note:event.target.value}),{kind:'highlight',id:row.id});}}/>
         {writable?<ActionButton variant="unstyled" aria-label={row.archived?'恢复高亮':'归档高亮'} disabled={busy}
           loading={operation?.kind==='highlight'&&operation.id===row.id} loadingLabel="正在更新高亮"
           onClick={()=>void run(()=>saveHighlight({...row,archived:!row.archived}),{kind:'highlight',id:row.id})}>{row.archived?'恢复高亮':'归档高亮'}</ActionButton>:null}
-      </div>):<p className="text-muted">在 PDF 中选择文字以创建高亮。</p>}
+      </div>):<p className="text-ink-muted">在 PDF 中选择文字以创建高亮。</p>}
     </div>:null}
   </details>;
 }

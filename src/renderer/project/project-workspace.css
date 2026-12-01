@@ -1,5 +1,6 @@
+@layer components {
 .project-portal { container: project-portal / inline-size; display: flex; min-height: 0; flex-direction: column; }
-.project-portal-header { flex-shrink: 0; border-bottom: .5px solid var(--line); background: var(--surface-base); }
+.project-portal-header { flex-shrink: 0; border-bottom: .5px solid var(--border-default); background: var(--surface-base); }
 .project-portal-heading, .project-portal-content { display: flex; flex-direction: column; gap: var(--space-6); width: 100%; max-width: 1120px; margin-inline: auto; padding: var(--spacing-page); }
 .project-portal-heading { gap: var(--space-4); }
 .project-portal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -15,9 +16,9 @@
 .project-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.5; overflow-wrap: anywhere; }
 .project-row-goal { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.6; font-size: var(--font-meta-size); overflow-wrap: anywhere; }
 .project-row-actions { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 4px; padding: 4px 8px; }
-.project-row[data-variant=cards] .project-row-actions { border-top: .5px solid var(--line-soft); }
+.project-row[data-variant=cards] .project-row-actions { border-top: .5px solid var(--border-subtle); }
 .project-row-more { min-width: 0; }
-.project-row-more summary { padding: 4px 8px; min-height: 28px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--font-meta-size); cursor: pointer; }
+.project-row-more summary { padding: 4px 8px; min-height: 28px; border-radius: var(--radius-control); color: var(--ink-muted); font-size: var(--font-meta-size); cursor: pointer; }
 .project-row-more summary:hover { background: var(--overlay-hover); }
 .project-row-more summary:active { background: var(--overlay-active); }
 .project-row-action-list { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
@@ -54,4 +55,5 @@
 }
 @container overview (max-width: 560px) {
   .overview-content { padding: var(--space-4); gap: var(--space-5); }
+}
 }

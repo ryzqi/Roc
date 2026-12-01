@@ -36,7 +36,7 @@ export function SubmissionProfiles({client, projectId, artifactId, artifactVersi
     });
   };
   const change = (next: typeof draft): void => {setDraft(next); setDirty(true); onDirty(true); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();};
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" aria-label="可复用投稿配置" data-testid="artifact-submission-profiles">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="可复用投稿配置" data-testid="artifact-submission-profiles">
     {list.status === 'loading' ? <p role="status">正在读取投稿配置…</p> : null}
     <ul className="flex min-w-0 flex-col gap-2">{list.data?.items.map(receipt => <li key={receipt.snapshot.id}>
       <button type="button" className={`${formSecondaryButtonClass} max-w-full break-words text-left`} disabled={!writable || pending}
@@ -47,13 +47,13 @@ export function SubmissionProfiles({client, projectId, artifactId, artifactVersi
       <button type="button" className={formSecondaryButtonClass} disabled={offset + 10 >= list.data.total || pending} onClick={() => setOffset(offset + 10)}>下一页配置</button>
     </div>}
     {selected === null ? null : <div className="flex min-w-0 flex-col gap-2">
-      <p className="break-words text-muted">已选：{selected.snapshot.request.profile.journal}，规则 {selected.snapshot.request.profile.version}</p>
+      <p className="break-words text-ink-muted">已选：{selected.snapshot.request.profile.journal}，规则 {selected.snapshot.request.profile.version}</p>
       {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={!writable || pending} onClick={() => guard.request(() => {
         onDirty(false); onFill(selected);
       }, '填入规则将放弃投稿配置修改。')}>填入期刊规则</button> : null}
     </div>}
-    {profile === null ? <p className="text-muted">保存当前期刊规则后，可将它们存为可复用投稿配置。</p> : <>
-      <p className="break-words text-muted">使用当前已保存的 {profile.journal} 规则。</p>
+    {profile === null ? <p className="text-ink-muted">保存当前期刊规则后，可将它们存为可复用投稿配置。</p> : <>
+      <p className="break-words text-ink-muted">使用当前已保存的 {profile.journal} 规则。</p>
       <ResearchProposalPicker writable={writable} client={client} projectId={projectId} artifactId={artifactId} artifactVersion={artifactVersion}
         kind="submission_profile" disabled={!writable || dirty || pending}
         matches={proposal => proposal.kind === 'submission_profile' && JSON.stringify(proposal.payload.profile) === JSON.stringify(profile) &&
@@ -66,18 +66,18 @@ export function SubmissionProfiles({client, projectId, artifactId, artifactVersi
             supplementPaths: requirements.supplementPaths.join('\n')});
         }}/>
       <fieldset disabled={!writable || pending} className="flex min-w-0 flex-col gap-3">
-        <label className="flex flex-col gap-1 text-muted">最多页数（留空不限制）
+        <label className="flex flex-col gap-1 text-ink-muted">最多页数（留空不限制）
           <input className={formInputClass} type="number" min={1} max={5000} value={draft.maximumPages} onChange={event => change({...draft, maximumPages: event.target.value})}/>
         </label>
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" checked={draft.anonymous}
           onChange={event => change({...draft, anonymous: event.target.checked})}/><span>匿名审稿</span></label>
-        <label className="flex flex-col gap-1 text-muted">必要声明（每行一项）
+        <label className="flex flex-col gap-1 text-ink-muted">必要声明（每行一项）
           <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} value={draft.declarations} onChange={event => change({...draft, declarations: event.target.value})}/>
         </label>
-        <label className="flex flex-col gap-1 text-muted">最少可编辑表格数
+        <label className="flex flex-col gap-1 text-ink-muted">最少可编辑表格数
           <input className={formInputClass} type="number" min={0} max={1000} value={draft.minimumEditableTables} onChange={event => change({...draft, minimumEditableTables: event.target.value})}/>
         </label>
-        <label className="flex flex-col gap-1 text-muted">必要补充文件（相对路径，每行一项）
+        <label className="flex flex-col gap-1 text-ink-muted">必要补充文件（相对路径，每行一项）
           <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} value={draft.supplementPaths} onChange={event => change({...draft, supplementPaths: event.target.value})}/>
         </label>
         {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-submission-profile-save" onClick={() => {

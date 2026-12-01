@@ -32,7 +32,7 @@ import { ChevronDown, type LucideIcon } from 'lucide-react';
 export type ActivityTone = 'neutral' | 'start' | 'progress' | 'end' | 'error';
 
 const TONE_PILL: Record<ActivityTone, string> = {
-  neutral: 'bg-[var(--overlay-hover)] text-muted',
+  neutral: 'bg-[var(--overlay-hover)] text-ink-muted',
   start: 'bg-[var(--tool-st-start-bg)] text-[var(--tool-st-start-text)]',
   progress: 'bg-[var(--tool-st-progress-bg)] text-[var(--tool-st-progress-text)]',
   end: 'bg-[var(--tool-st-end-bg)] text-[var(--tool-st-end-text)]',
@@ -40,7 +40,7 @@ const TONE_PILL: Record<ActivityTone, string> = {
 };
 
 const TONE_ICON: Record<ActivityTone, string> = {
-  neutral: 'text-subtle',
+  neutral: 'text-ink-muted',
   start: 'text-[var(--tool-st-start-text)]',
   progress: 'text-[var(--tool-st-progress-text)]',
   end: 'text-[var(--tool-st-end-text)]',
@@ -90,7 +90,7 @@ export function ActivityBlockShell({
       className={
         visualDensity === 'quiet'
           ? 'rounded-control border-[0.5px] border-transparent bg-transparent hover:bg-[var(--overlay-hover)]'
-          : 'rounded-card border-[0.5px] border-line bg-surface'
+          : 'rounded-card border-[0.5px] border-line-default bg-surface-raised'
       }
       data-testid={testId}
       data-tone={tone}
@@ -121,7 +121,7 @@ export function ActivityBlockShell({
           {title}
         </span>
         {meta === undefined ? null : (
-          <span title={meta} className="max-w-[35%] truncate text-subtle tabular-nums text-[length:var(--font-micro-size)]">{meta}</span>
+          <span title={meta} className="max-w-[35%] truncate text-ink-muted tabular-nums text-[length:var(--font-micro-size)]">{meta}</span>
         )}
         {statusLabel === undefined ? null : (
           <span role={busy ? 'status' : undefined}
@@ -135,8 +135,8 @@ export function ActivityBlockShell({
             aria-hidden="true"
             className={
               open
-                ? 'shrink-0 rotate-180 text-subtle'
-                : 'shrink-0 text-subtle'
+                ? 'shrink-0 rotate-180 text-ink-muted'
+                : 'shrink-0 text-ink-muted'
             }
           />
         ) : null}
@@ -159,7 +159,7 @@ export function ActivityBlockBody({
 }): React.JSX.Element {
   return (
     <div
-      className="min-w-0 border-t-[0.5px] border-line-soft px-3 py-2.5 text-[length:var(--font-meta-size)]"
+      className="min-w-0 border-t-[0.5px] border-line-subtle px-3 py-2.5 text-[length:var(--font-meta-size)]"
       data-testid={testId}
     >
       {children}

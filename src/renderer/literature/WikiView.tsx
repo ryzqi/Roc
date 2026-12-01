@@ -160,19 +160,19 @@ export function WikiView({
   return (
     <div className="knowledge-concepts flex h-full min-h-0 min-w-0 flex-col" data-testid="wiki-view" data-browsing={browsing || selected === null}>
       <div className="knowledge-toolbar">
-        <span className="text-muted" data-testid="wiki-counts">
+        <span className="text-ink-muted" data-testid="wiki-counts">
           {projection.pages.length} 个概念，{projection.timeline.length} 个年份
         </span>
-        {onRefresh ? <button type="button" onClick={onRefresh} className="rounded-control border-[0.5px] border-line px-2 py-1" data-testid="wiki-refresh">刷新审核状态</button> : null}
-        <div className="ml-auto flex h-[var(--control-height-compact)] min-w-[150px] items-center gap-1.5 rounded-control border-[0.5px] border-line bg-surface px-2 sm:max-w-[240px]">
-          <Search size={11} aria-hidden="true" className="shrink-0 text-subtle" />
+        {onRefresh ? <button type="button" onClick={onRefresh} className="rounded-control border-[0.5px] border-line-default px-2 py-1" data-testid="wiki-refresh">刷新审核状态</button> : null}
+        <div className="ml-auto flex h-[var(--control-height-compact)] min-w-[150px] items-center gap-1.5 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 sm:max-w-[240px]">
+          <Search size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
           <input
             value={query}
             onChange={(event) => { setQuery(event.target.value); setBrowsing(true); setOffsets(current => ({...current, concepts: 0, neighbors: 0})); }}
             placeholder="搜索概念、证据、文献…"
             aria-label="搜索概念页"
             data-testid="wiki-search"
-            className="min-w-0 flex-1 bg-transparent text-ink text-[length:var(--font-micro-size)] placeholder:text-subtle"
+            className="min-w-0 flex-1 bg-transparent text-ink-primary text-[length:var(--font-micro-size)] placeholder:text-ink-muted"
           />
           {query.length === 0 ? null : (
             <button
@@ -180,7 +180,7 @@ export function WikiView({
               onClick={() => setQuery('')}
               aria-label="清除搜索"
               data-testid="wiki-search-clear"
-              className="shrink-0 rounded-control text-subtle hover:text-ink"
+              className="shrink-0 rounded-control text-ink-muted hover:text-ink-primary"
             >
               <X size={11} aria-hidden="true" />
             </button>
@@ -197,7 +197,7 @@ export function WikiView({
           <div className="knowledge-directory-scroll">
           <ul className="flex flex-col gap-0.5" data-testid="wiki-concept-list">
             {visiblePages.length === 0 ? (
-              <li className="px-2 py-3 text-muted text-[length:var(--font-meta-size)]" data-testid="wiki-no-match">
+              <li className="px-2 py-3 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="wiki-no-match">
                 没有匹配的概念。
               </li>
             ) : null}
@@ -216,10 +216,10 @@ export function WikiView({
                         : 'border-transparent hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
                     }`}
                   >
-                    <span className="knowledge-row-title text-ink">{page.title}</span>
+                    <span className="knowledge-row-title text-ink-primary">{page.title}</span>
                     <span className="flex items-center gap-1.5 text-[length:var(--font-micro-size)]">
                       <span className={reviewClass(page.review)}>{REVIEW_LABELS[page.review]}</span>
-                      <span className="text-subtle">{page.evidence.length} 条证据</span>
+                      <span className="text-ink-muted">{page.evidence.length} 条证据</span>
                     </span>
                   </button>
                 </li>
@@ -241,19 +241,19 @@ export function WikiView({
                     <button
                       type="button"
                       onClick={() => selectConcept(link.fromClaimId, true)}
-                      className="max-w-full truncate rounded-control px-1 text-left text-ink hover:bg-[var(--overlay-hover)]"
+                      className="max-w-full truncate rounded-control px-1 text-left text-ink-primary hover:bg-[var(--overlay-hover)]"
                     >
                       {conceptLabelFor(projection, link.fromClaimId)}
                     </button>
-                    <span className="mx-0.5 text-subtle">↔</span>
+                    <span className="mx-0.5 text-ink-muted">↔</span>
                     <button
                       type="button"
                       onClick={() => selectConcept(link.toClaimId, true)}
-                      className="max-w-full truncate rounded-control px-1 text-left text-ink hover:bg-[var(--overlay-hover)]"
+                      className="max-w-full truncate rounded-control px-1 text-left text-ink-primary hover:bg-[var(--overlay-hover)]"
                     >
                       {conceptLabelFor(projection, link.toClaimId)}
                     </button>
-                    <span className="ml-1 text-subtle">共享 {link.sharedEvidenceIds.length} 条证据</span>
+                    <span className="ml-1 text-ink-muted">共享 {link.sharedEvidenceIds.length} 条证据</span>
                   </li>
                 ))}
               </ul>
@@ -280,10 +280,10 @@ export function WikiView({
                       }}
                       data-testid={`wiki-timeline-${entry.year}`}
                       title="按主张引用文献的最早发表年份归组"
-                      className="rounded-control border-[0.5px] border-line px-2 py-1 text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
+                      className="rounded-control border-[0.5px] border-line-default px-2 py-1 text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
                     >
-                      <span className="font-mono text-ink">{entry.year}</span>{' '}
-                      <span className="text-muted">{entry.claimIds.length} 条主张</span>
+                      <span className="font-mono text-ink-primary">{entry.year}</span>{' '}
+                      <span className="text-ink-muted">{entry.claimIds.length} 条主张</span>
                     </button>
                   </li>
                 ))}
@@ -300,8 +300,8 @@ export function WikiView({
               <ul className="flex flex-col gap-1" data-testid="wiki-orphan-evidence">
                 {slice(projection.orphanEvidence, 'orphans').map((card) => (
                   <li key={card.id} className="truncate text-[length:var(--font-micro-size)]">
-                    <span className="text-ink">{card.title}</span>
-                    <span className="ml-1.5 font-mono text-subtle">{card.locator}</span>
+                    <span className="text-ink-primary">{card.title}</span>
+                    <span className="ml-1.5 font-mono text-ink-muted">{card.locator}</span>
                   </li>
                 ))}
               </ul>
@@ -327,7 +327,7 @@ export function WikiView({
               data-testid={`wiki-page-${selected.claimId}`}
             >
               <header className="flex flex-wrap items-start gap-2">
-                <h4 className="min-w-0 flex-1 text-ink text-[length:var(--font-h2-size)]" data-testid={`wiki-page-title-${selected.claimId}`}>
+                <h4 className="min-w-0 flex-1 text-ink-primary text-[length:var(--font-h2-size)]" data-testid={`wiki-page-title-${selected.claimId}`}>
                   {selected.title}
                 </h4>
                 <span className={`shrink-0 text-[length:var(--font-micro-size)] ${reviewClass(selected.review)}`}>
@@ -338,14 +338,14 @@ export function WikiView({
                   onClick={() => copy.copy(pageAsMarkdown(selected))}
                   title="复制这一页为 Markdown"
                   data-testid="wiki-copy-markdown"
-                  className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
+                  className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
                 >
                   <CopyFeedbackIcon copied={copy.copied} size={12}/>
                   {copy.copied ? '已复制' : '复制'}
                 </button>
               </header>
 
-              <p className="mt-1 text-muted text-[length:var(--font-meta-size)]">声明状态：{STATUS_LABELS[selected.status]}</p>
+              <p className="mt-1 text-ink-muted text-[length:var(--font-meta-size)]">声明状态：{STATUS_LABELS[selected.status]}</p>
               <div
                 className="knowledge-section-body"
                 data-testid={`wiki-page-content-${selected.claimId}`}
@@ -357,11 +357,11 @@ export function WikiView({
                 <ul className="mt-2 flex flex-col gap-1.5" data-testid={`wiki-page-evidence-${selected.claimId}`}>
                   {slice(selected.evidence, 'evidence').map((card) => (
                     <li key={card.id} className="knowledge-evidence-row">
-                      <p className="text-ink text-[length:var(--font-meta-size)]">{card.title}</p>
+                      <p className="text-ink-primary text-[length:var(--font-meta-size)]">{card.title}</p>
                       {card.referenceStatus !== 'recorded' && <p className="text-[var(--st-warn)] text-[length:var(--font-meta-size)]">
                         {card.referenceStatus === 'superseded' ? '来源已失效，保留历史摘录' : '来源状态未加载'}
                       </p>}
-                      {card.relations.map(relation => <p key={relation.id} className="break-words text-muted text-[length:var(--font-meta-size)]">
+                      {card.relations.map(relation => <p key={relation.id} className="break-words text-ink-muted text-[length:var(--font-meta-size)]">
                         {RELATION_LABELS[relation.kind]}：{DECISION_LABELS[relation.status]}
                         {relation.condition ? `；条件：${relation.condition}` : ''}
                         {relation.reviewer ? '；已人工审核' : ''}
@@ -370,8 +370,8 @@ export function WikiView({
                         <p className="break-all">证据标识 {card.id}</p>
                         {card.relations.map(relation => relation.reviewer === null ? null : <p key={relation.id} className="break-all">审核人标识 {relation.reviewer.id}</p>)}
                       </TechnicalDetails>
-                      <p className="line-clamp-3 text-muted text-[length:var(--font-micro-size)]">{card.excerpt}</p>
-                      <p className="font-mono text-subtle text-[length:var(--font-micro-size)]">
+                      <p className="line-clamp-3 text-ink-muted text-[length:var(--font-micro-size)]">{card.excerpt}</p>
+                      <p className="font-mono text-ink-muted text-[length:var(--font-micro-size)]">
                         {card.sourceType}，{card.locator}
                       </p>
                       <WikiEvidenceSource key={JSON.stringify([projectId, card.id, card.sourceLocator])}
@@ -388,12 +388,12 @@ export function WikiView({
                 </p>
               ) : null}
 
-              <footer className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t-[0.5px] border-line-soft pt-2">
+              <footer className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t-[0.5px] border-line-subtle pt-2">
                 {slice(selected.papers, 'papers').map((paper) =>
                   onOpenPaper === undefined ? (
                     <span
                       key={paper.libraryItemId}
-                      className="rounded-control border-[0.5px] border-line px-1.5 text-muted text-[length:var(--font-micro-size)]"
+                      className="rounded-control border-[0.5px] border-line-default px-1.5 text-ink-muted text-[length:var(--font-micro-size)]"
                       data-testid={`wiki-page-paper-${paper.libraryItemId}`}
                     >
                       {paper.title}
@@ -406,7 +406,7 @@ export function WikiView({
                       onClick={() => onOpenPaper(paper.libraryItemId)}
                       title="在阅读器里打开这条文献"
                       data-testid={`wiki-page-paper-${paper.libraryItemId}`}
-                      className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+                      className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
                     >
                       {paper.title}
                       {paper.year === null ? '' : `，${paper.year}`}
@@ -419,7 +419,7 @@ export function WikiView({
                       type="button"
                       onClick={() => onAskAssistant(`请在对话中分析知识库概念：${selected.title}`)}
                       data-testid="wiki-ask-assistant"
-                      className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+                      className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
                     >
                       <Bot size={11} aria-hidden="true" className="text-[var(--icon-agent)]" />
                       问助手
@@ -429,7 +429,7 @@ export function WikiView({
                     type="button"
                     onClick={() => onOpenClaim(selected.claimId)}
                     data-testid={`wiki-page-graph-${selected.claimId}`}
-                    className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+                    className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
                   >
                     <Link2 size={10} aria-hidden="true" />
                     在图谱里看关系
@@ -438,7 +438,7 @@ export function WikiView({
               </footer>
 
               {pager('papers', selected.papers.length)}
-              <p className="mt-1.5 text-subtle text-[length:var(--font-micro-size)]">
+              <p className="mt-1.5 text-ink-muted text-[length:var(--font-micro-size)]">
                 来源：当前文献、主张与关联证据
               </p>
             </article>
@@ -477,9 +477,9 @@ function WikiPager({area, offset, total, onChange}: {
   if (total <= WIKI_PAGE_SIZE) return <></>;
   return <nav aria-label={`${({concepts:'概念',neighbors:'共现',orphans:'未归类证据',evidence:'证据',papers:'文献',years:'年份'} as Record<string,string>)[area]}分页`} className="flex flex-wrap items-center gap-2 py-1 text-[length:var(--font-meta-size)]" data-testid={`wiki-pager-${area}`}>
     <button type="button" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - WIKI_PAGE_SIZE))}
-      className="rounded-control border-[0.5px] border-line px-2 disabled:opacity-50">上一页</button>
+      className="rounded-control border-[0.5px] border-line-default px-2 disabled:opacity-50">上一页</button>
     <span>{offset + 1}–{Math.min(total, offset + WIKI_PAGE_SIZE)} / {total}</span>
     <button type="button" disabled={offset + WIKI_PAGE_SIZE >= total} onClick={() => onChange(offset + WIKI_PAGE_SIZE)}
-      className="rounded-control border-[0.5px] border-line px-2 disabled:opacity-50">下一页</button>
+      className="rounded-control border-[0.5px] border-line-default px-2 disabled:opacity-50">下一页</button>
   </nav>;
 }

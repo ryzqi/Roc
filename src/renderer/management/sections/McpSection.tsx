@@ -146,12 +146,12 @@ export function McpSection({
         void mcp.toggle.run(server.id, !mcp.serverEnabled(server));
       }}
       data-testid={`mgmt-mcp-enabled-${server.id}`}
-      className="inline-flex shrink-0 items-center gap-2 rounded-control px-2 py-2 text-[length:var(--font-meta-size)] text-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring"
+      className="inline-flex shrink-0 items-center gap-2 rounded-control px-2 py-2 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring"
     >
       {mcp.serverEnabled(server) ? '已启用' : '已停用'}
       <span
         aria-hidden="true"
-        className={`flex h-5 w-8 items-center rounded-full border-[0.5px] p-0.5 ${mcp.serverEnabled(server) ? 'justify-end border-accent bg-accent' : 'justify-start border-line-strong bg-[var(--surface-card-hover)]'}`}
+        className={`flex h-5 w-8 items-center rounded-full border-[0.5px] p-0.5 ${mcp.serverEnabled(server) ? 'justify-end border-accent-primary bg-accent-primary' : 'justify-start border-line-strong bg-[var(--surface-card-hover)]'}`}
       >
         <span className="h-3 w-3 rounded-full bg-[var(--control-thumb)]" />
       </span>
@@ -179,7 +179,7 @@ export function McpSection({
         <MoreHorizontal size={16} aria-hidden="true" />
       </summary>
       <div
-        className="mt-2 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-line pt-2"
+        className="mt-2 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-line-default pt-2"
         onClick={(event) => {
           const details = event.currentTarget.closest('details');
           if (details) details.open = false;
@@ -247,12 +247,12 @@ export function McpSection({
               <h3
                 ref={heading}
                 tabIndex={-1}
-                className="text-[length:var(--font-h3-size)] font-semibold text-ink outline-none"
+                className="text-[length:var(--font-h3-size)] font-semibold text-ink-primary outline-none"
               >
                 MCP 服务
               </h3>
               <p
-                className="mt-1 text-[length:var(--font-meta-size)] text-muted"
+                className="mt-1 text-[length:var(--font-meta-size)] text-ink-muted"
                 data-testid="mgmt-mcp-summary"
               >
                 {mcp.rows.length} 个服务，{enabledCount} 个已启用
@@ -278,7 +278,7 @@ export function McpSection({
               <Search
                 size={14}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2.5 top-2 text-subtle"
+                className="pointer-events-none absolute left-2.5 top-2 text-ink-muted"
               />
               <input
                 type="search"
@@ -334,7 +334,7 @@ export function McpSection({
           )}
           <div data-testid="mgmt-mcp-servers">
             <ul
-              className="divide-y divide-line border-y-[0.5px] border-line"
+              className="divide-y divide-line border-y-[0.5px] border-line-default"
               data-testid="mgmt-mcp-rows"
             >
               {visibleRows.map(({ server }) => {
@@ -362,16 +362,16 @@ export function McpSection({
                         className="shrink-0 text-[var(--icon-mcp)]"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-semibold text-ink">
+                        <div className="truncate font-semibold text-ink-primary">
                           {server.name}
                         </div>
-                        <p className="mt-1 text-[length:var(--font-meta-size)] text-muted">
+                        <p className="mt-1 text-[length:var(--font-meta-size)] text-ink-muted">
                           {server.transport === 'stdio'
                             ? '本地命令'
                             : server.transport.toUpperCase()}，{toolSummary(server)}
                         </p>
                         <p
-                          className={`mt-1 flex items-start gap-1 text-[length:var(--font-meta-size)] ${issue ? 'text-[var(--st-warn)]' : 'text-subtle'}`}
+                          className={`mt-1 flex items-start gap-1 text-[length:var(--font-meta-size)] ${issue ? 'text-[var(--st-warn)]' : 'text-ink-muted'}`}
                           data-testid={`mgmt-mcp-status-${server.id}`}
                         >
                           {issue ? (
@@ -395,7 +395,7 @@ export function McpSection({
                       <ChevronRight
                         size={14}
                         aria-hidden="true"
-                        className="shrink-0 text-subtle"
+                        className="shrink-0 text-ink-muted"
                       />
                     </button>
                     {toggle(server)}
@@ -406,7 +406,7 @@ export function McpSection({
             </ul>
             {visibleRows.length > 0 ? null : (
               <div
-                className="flex flex-col items-center gap-2 py-10 text-center text-muted"
+                className="flex flex-col items-center gap-2 py-10 text-center text-ink-muted"
                 data-testid="mgmt-mcp-empty"
               >
                 <Server
@@ -469,7 +469,7 @@ export function McpSection({
           <h3
             ref={heading}
             tabIndex={-1}
-            className="text-[length:var(--font-h3-size)] font-semibold text-ink outline-none"
+            className="text-[length:var(--font-h3-size)] font-semibold text-ink-primary outline-none"
           >
             添加服务
           </h3>
@@ -521,11 +521,11 @@ export function McpSection({
               <h3
                 ref={heading}
                 tabIndex={-1}
-                className="break-words text-[length:var(--font-h3-size)] font-semibold text-ink outline-none"
+                className="break-words text-[length:var(--font-h3-size)] font-semibold text-ink-primary outline-none"
               >
                 {selected.server.name}
               </h3>
-              <p className="mt-1 text-[length:var(--font-meta-size)] text-muted">
+              <p className="mt-1 text-[length:var(--font-meta-size)] text-ink-muted">
                 {mcp.serverEnabled(selected.server) ? '已启用' : '已停用'}，{' '}
                 {mcpTransportLabels[selected.server.transport]}
               </p>
@@ -554,7 +554,7 @@ export function McpSection({
             testId={`mgmt-mcp-tools-${selected.server.id}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-muted" aria-live="polite">
+              <p className="text-ink-muted" aria-live="polite">
                 {toolSummary(selected.server)}
               </p>
               <button
@@ -577,10 +577,10 @@ export function McpSection({
                       key={tool.name}
                       className="flex items-start justify-between gap-3 py-3"
                     >
-                      <span className="min-w-0 break-all font-mono text-[length:var(--font-code-size)] text-ink">
+                      <span className="min-w-0 break-all font-mono text-[length:var(--font-code-size)] text-ink-primary">
                         {tool.name}
                       </span>
-                      <span className="shrink-0 text-[length:var(--font-meta-size)] text-muted">
+                      <span className="shrink-0 text-[length:var(--font-meta-size)] text-ink-muted">
                         {tool.approval === 'native_dialog'
                           ? '系统对话框确认'
                           : tool.approval === 'required'
@@ -596,7 +596,7 @@ export function McpSection({
             mcp.previewStatus === 'ready' &&
             manifestToolsForServer(mcp.preview, selected.server.id).length ===
               0 ? (
-              <p className="py-3 text-muted">
+              <p className="py-3 text-ink-muted">
                 暂无工具。检查配置或工具限制后刷新。
               </p>
             ) : null}
@@ -667,7 +667,7 @@ export function McpSection({
         </FormNote>
       )}
       {page === 'editor' || page === 'add' ? null : (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-line pt-3 text-[length:var(--font-meta-size)] text-muted">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-line-default pt-3 text-[length:var(--font-meta-size)] text-ink-muted">
           <span data-testid="mgmt-mcp-approval-mode">
             {mcpApprovalModeLabels[mcp.config.approvalMode]}
           </span>
@@ -683,7 +683,7 @@ export function McpSection({
       )}
       {page !== 'list' ? null : (
         <details
-          className="text-[length:var(--font-meta-size)] text-muted"
+          className="text-[length:var(--font-meta-size)] text-ink-muted"
           data-testid="mgmt-mcp-preview"
         >
           <summary className="cursor-pointer rounded-control py-1 focus-visible:outline-2 focus-visible:outline-focus-ring">

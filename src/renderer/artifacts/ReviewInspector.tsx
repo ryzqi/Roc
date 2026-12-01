@@ -67,19 +67,19 @@ export function ReviewInspector({client, request, writable, drafts, readingLocat
       {protocols.status === 'loading' ? <p role="status">正在读取综述协议…</p> : null}
       {protocols.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{protocols.error}</p>}
       {protocols.status !== 'ready' ? null : <section className="artifact-protocol-list flex flex-col gap-1" aria-label="最近100份综述协议" tabIndex={0}>
-        {protocols.data!.length === 0 ? <p className="text-muted">尚无综述协议。</p> :
+        {protocols.data!.length === 0 ? <p className="text-ink-muted">尚无综述协议。</p> :
           <ul className="flex flex-col gap-1">{protocols.data!.map(item => <li key={item.version.protocolId}>
             <button type="button" className={`${button} h-auto w-full py-1 text-left break-words`}
               disabled={pending || locked} aria-pressed={item.version.id === versionId}
               data-testid="artifact-review-protocol" onClick={() => select({kind: 'version', versionId: item.version.id})}>
-              {item.version.body.question}<span className="ml-2 text-subtle">版本 {item.version.version}
+              {item.version.body.question}<span className="ml-2 text-ink-muted">版本 {item.version.version}
                 {item.freeze === null ? ' 草稿' : ' 已冻结'}</span>
             </button>
           </li>)}</ul>}
       </section>}
       {protocol.status === 'loading' ? <p role="status">正在读取协议版本…</p> : null}
       {protocol.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{protocol.error}</p>}
-      {current === null ? null : <section className="flex flex-col gap-1 border-t-[0.5px] border-line pt-2">
+      {current === null ? null : <section className="flex flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
         <h2 className="font-medium">修订历史</h2>
         {history.status === 'loading' ? <p role="status">正在读取修订历史…</p> : null}
         {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
@@ -89,7 +89,7 @@ export function ReviewInspector({client, request, writable, drafts, readingLocat
               data-testid="artifact-review-history-version" onClick={() => select({kind: 'version', versionId: item.version.id})}>
               版本 {item.version.version}{item.freeze === null ? ' 草稿' : ' 已冻结'}{item.isLatest ? ' 当前' : ''}
             </button>
-            <span className="ml-2 break-words text-muted">{item.version.deviationReason}</span>
+            <span className="ml-2 break-words text-ink-muted">{item.version.deviationReason}</span>
           </li>)}
         </ul>}
       </section>}

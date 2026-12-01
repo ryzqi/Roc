@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
 import type {AppViewId} from '../app/routes';
@@ -33,6 +34,7 @@ export function ManagementEditorBoundary({ projectId, canvasView, children }: {
     notify();
     return () => { editors.current.delete(get); notify(); };
   }, [notify]);
+  usePreventCanvasEviction(continuation !== null || read().some(editor => editor.dirty() || editor.busy()));
   const guard = useMemo(() => ({ register, notify, busy }), [register, notify, busy]);
 
   useEffect(() => {

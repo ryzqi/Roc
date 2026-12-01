@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import type {z} from 'zod';
@@ -71,6 +72,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
   },{label:'翻译阅读文本'});
   const ready=resource.status==='ready'&&baseline.current!==null;
   const busy=operation!==null;
+  usePreventCanvasEviction(dirty() || busy);
   const translate=async():Promise<void>=>{
     if(!ready||operationRef.current!==null||dirty())return;
     operationRef.current='translating';setOperation('translating');stopRequested.current=false;
@@ -95,7 +97,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
   };
   const error=resource.error??saveAction.error??translateAction.error;
   const {target,provider,region,baseUrl,model,apiKey}=draft;
-  return <section className="max-h-[55%] min-h-0 overflow-auto border-b-[0.5px] border-line" data-testid="reader-translation" aria-label="阅读翻译">
+  return <section className="max-h-[55%] min-h-0 overflow-auto border-b-[0.5px] border-line-default" data-testid="reader-translation" aria-label="阅读翻译">
     <div className="reading-toolbar"><strong>{label}</strong><ChoiceField aria-label="翻译目标语言" value={target} disabled={!ready||busy} onChange={choiceValue =>updateDraft({target:choiceValue})}>
       <option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="de">Deutsch</option><option value="fr">Français</option></ChoiceField>
       {writable ? <ActionButton variant="unstyled" aria-label="开始翻译" disabled={!ready||busy||dirty()} loading={operation==='translating'}
@@ -117,7 +119,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
         onClick={()=>void saveSettings()}>保存翻译设置</ActionButton></fieldset>:null}
     {error?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{error}{resource.status==='error'?
       <ActionButton variant="unstyled" className="ml-2 underline" onClick={resource.reload}>重试</ActionButton>:null}</ActionStatus>:null}
-    <ActionStatus role="status" icon={busy ? null : undefined} testId="reader-translation-status" className="px-3 text-muted tabular-nums"
+    <ActionStatus role="status" icon={busy ? null : undefined} testId="reader-translation-status" className="px-3 text-ink-muted tabular-nums"
       state={busy||(!ready&&resource.status!=='error')?'pending':ready&&output.length>0&&!stopped&&!dirty()&&saveAction.error===null&&translateAction.error===null?'success':'idle'}>
       {resource.status==='error'?'翻译设置读取失败':!ready?'读取翻译设置…':operation==='saving'?'保存翻译设置…':
       stopping?`已请求停止，等待当前段返回（${output.length} / ${segments.length} 段）`:
@@ -126,7 +128,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       translateAction.error!==null?`翻译未完成，已保留 ${output.length} / ${segments.length} 段`:
       dirty()?'请先保存翻译设置':output.length?`已翻译 ${output.length} / ${segments.length} 段`:
       `${providers[baseline.current?.provider??provider].label}，${segments.length} 段`}</ActionStatus>
-    {output.map((part,index)=><div key={index} className="grid grid-cols-2 gap-3 border-b-[0.5px] border-line p-3"><div><b>{part.label}，原文</b><p className="mt-1 whitespace-pre-wrap">{part.source}</p></div><div><b>译文</b><p className="mt-1 whitespace-pre-wrap">{part.text}</p></div></div>)}
+    {output.map((part,index)=><div key={index} className="grid grid-cols-2 gap-3 border-b-[0.5px] border-line-default p-3"><div><b>{part.label}，原文</b><p className="mt-1 whitespace-pre-wrap">{part.source}</p></div><div><b>译文</b><p className="mt-1 whitespace-pre-wrap">{part.text}</p></div></div>)}
     {output.length?<div className="reading-toolbar">{writable ? <ActionButton variant="unstyled" disabled={!writable}
       onClick={()=>onNote(output.map(part=>`## ${part.label}\n\n${part.text}`).join('\n\n'))}>译文存为笔记</ActionButton> : null}</div>:null}
     <ConfirmDialog open={confirmation!==null} title="放弃翻译设置草稿？" message={confirmation?.message??''}

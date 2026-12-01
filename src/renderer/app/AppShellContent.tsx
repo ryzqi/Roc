@@ -141,7 +141,7 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
           Visible only while focused. */}
       <a
         href="#roc-main"
-        className="sr-only rounded-control border-[0.5px] border-line bg-surface px-3 py-1 text-ink focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50"
+        className="sr-only rounded-control border-[0.5px] border-line-default bg-surface-raised px-3 py-1 text-ink-primary focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50"
         data-testid="skip-to-canvas"
       >
         跳到内容
@@ -177,7 +177,7 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
               type="button"
               data-testid="project-load-error-back"
               onClick={() => openProject(null)}
-              className="h-[var(--control-height)] rounded-control border-[0.5px] border-line px-3 text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
+              className="h-[var(--control-height)] rounded-control border-[0.5px] border-line-default px-3 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
             >
               返回项目列表
             </button>
@@ -222,7 +222,7 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
                 <p
                   role="note"
                   data-testid="project-readonly-banner"
-                  className="shrink-0 border-b-[0.5px] border-line bg-bg-soft px-3 py-1.5 text-[var(--st-warn)] text-[length:var(--font-meta-size)]"
+                  className="shrink-0 border-b-[0.5px] border-line-default bg-surface-rail px-3 py-1.5 text-[var(--st-warn)] text-[length:var(--font-meta-size)]"
                 >
                   项目已归档，仅可阅读：无法启动阶段运行、修改产物或写入文件。恢复项目后才能继续。
                 </p>

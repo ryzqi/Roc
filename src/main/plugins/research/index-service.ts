@@ -3,7 +3,7 @@ import {knowledgeChunkVersion} from './knowledge-chunks';
 import {paperIrVersion} from './paper-ir';
 import {paperIrV2Version, type PaperIRV2} from '../../../shared/schemas/research-paper-ir-v2';
 import {buildPaperIR} from './paper-ir-builder';
-import {PaperIRRepository} from './paper-ir-repository';
+import {assertPaperIRArtifact, PaperIRRepository} from './paper-ir-repository';
 import {enrichPaperSemantics, type PaperSemanticGenerator} from './paper-semantic-service';
 import {paperSemanticModelVersion} from '../../../shared/schemas/research-paper-semantics';
 import {enrichScholarlyFields, type ScholarlyParserAdapter} from './scholarly-parser-adapter';

@@ -27,7 +27,7 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
     importId.current = crypto.randomUUID(); mergeId.current = crypto.randomUUID();};
   return <section className="flex min-w-0 flex-col gap-3" aria-label="Word 与 PDF 意见导入" data-testid="artifact-feedback">
     <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
-      <label className="flex min-w-0 flex-col gap-1 text-muted">意见文件（工作区 .docx / .pdf 相对路径）
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">意见文件（工作区 .docx / .pdf 相对路径）
         <input className={formInputClass} maxLength={1024} value={path} onChange={event => {
           setPath(event.target.value); setDirty(true); importId.current = crypto.randomUUID(); setValidation(null); importFile.reset();
         }}/>
@@ -44,24 +44,24 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
       }}>{importFile.pending ? '正在读取意见…' : '读取原始批注与修订'}</button> : null}
     </fieldset>
     {current === null ? null : <>
-      <p className="break-words text-muted">{current.snapshot.source.path}，{current.snapshot.items.length.toLocaleString()} 条原始记录</p>
+      <p className="break-words text-ink-muted">{current.snapshot.source.path}，{current.snapshot.items.length.toLocaleString()} 条原始记录</p>
       {!current.currentArtifact || !current.sourceCurrent ? <p role="alert" className="text-[var(--st-warn)]">
         {!current.currentArtifact ? '稿件内容已变化。' : ''}{!current.sourceCurrent ? '原文件已变化。' : ''}请重新导入后合并。
       </p> : null}
-      <p className="text-muted">所选原始记录将加入待回复意见，正文修订仍需另行确认。</p>
-      {current.snapshot.issues.map(issue => <p key={issue} className="break-words text-muted">{issue}</p>)}
-      <ul className="flex min-w-0 flex-col gap-3">{current.snapshot.items.map(item => <li key={item.id} className="min-w-0 border-t-[0.5px] border-line pt-2">
+      <p className="text-ink-muted">所选原始记录将加入待回复意见，正文修订仍需另行确认。</p>
+      {current.snapshot.issues.map(issue => <p key={issue} className="break-words text-ink-muted">{issue}</p>)}
+      <ul className="flex min-w-0 flex-col gap-3">{current.snapshot.items.map(item => <li key={item.id} className="min-w-0 border-t-[0.5px] border-line-default pt-2">
         <label className="flex min-w-0 items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" checked={itemIds.includes(item.id)}
           disabled={!writable || status.locked || pending || !current.currentArtifact || !current.sourceCurrent}
           onChange={event => {setItemIds(event.target.checked ? [...itemIds, item.id] : itemIds.filter(id => id !== item.id));
             setDirty(true); mergeId.current = crypto.randomUUID(); merge.reset();}}/>
           <span className="min-w-0 whitespace-pre-wrap break-words">{kinds[item.kind]}：{item.text}</span>
         </label>
-        <p className="mt-1 break-words text-muted">{item.author || '未记录作者'}{item.date ? `，${item.date}` : ''}，{mappings[item.mapping.status]}</p>
-        {item.quote === '' ? null : <blockquote className="mt-2 whitespace-pre-wrap break-words text-muted">原文：{item.quote}</blockquote>}
-        {item.mapping.location === null ? null : <p className="break-all text-muted">主张 {item.mapping.location.claimId}，字符 {item.mapping.location.start}–{item.mapping.location.end}</p>}
-        {item.page === null ? null : <p className="text-muted tabular-nums">原 PDF 第 {item.page} 页</p>}
-        <details className="mt-1 min-w-0 text-muted"><summary className="cursor-pointer">原记录身份</summary>
+        <p className="mt-1 break-words text-ink-muted">{item.author || '未记录作者'}{item.date ? `，${item.date}` : ''}，{mappings[item.mapping.status]}</p>
+        {item.quote === '' ? null : <blockquote className="mt-2 whitespace-pre-wrap break-words text-ink-muted">原文：{item.quote}</blockquote>}
+        {item.mapping.location === null ? null : <p className="break-all text-ink-muted">主张 {item.mapping.location.claimId}，字符 {item.mapping.location.start}–{item.mapping.location.end}</p>}
+        {item.page === null ? null : <p className="text-ink-muted tabular-nums">原 PDF 第 {item.page} 页</p>}
+        <details className="mt-1 min-w-0 text-ink-muted"><summary className="cursor-pointer">原记录身份</summary>
           <p className="break-all">{item.originalId}</p><p className="break-all font-mono">文件 SHA-256 {current.snapshot.source.sha256}</p>
         </details>
       </li>)}</ul>
@@ -77,7 +77,7 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
     {[history.error, get.error, importFile.error, merge.error, validation].filter(error => error !== null).map((error, index) =>
       <p role="alert" key={index} className="break-words text-[var(--st-warn)]">{error}</p>)}
     {pending ? <p role="status">正在保存协作回执…</p> : null}
-    <details className="min-w-0"><summary className="cursor-pointer text-muted">已导入意见</summary>
+    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">已导入意见</summary>
       <ul className="mt-2 flex min-w-0 flex-col gap-2">{history.data?.items.map(item => <li key={item.snapshot.id}>
         <button type="button" className={`${button} max-w-full break-words text-left`} disabled={dirty || pending} onClick={() => {setSelectedId(item.snapshot.id); setReceipt(null);}}>
           {item.snapshot.source.path}，{item.snapshot.recordedAt}

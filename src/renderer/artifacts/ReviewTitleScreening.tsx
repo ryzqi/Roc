@@ -41,13 +41,13 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
   }, [hitId, selected?.hit.id]);
   const editable = writable && phaseRead.status === 'ready' && phase?.plan.currentProtocol === true &&
     phase.freeze === null && plan.currentProtocol;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-title">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-title">
     <h2 className="font-medium">标题摘要筛选</h2>
     <button type="button" className={`${button} self-start`} disabled={pending || locked || phaseRead.status === 'loading'}
       data-testid="artifact-review-title-refresh" onClick={() => {if (!guard.locked()) phaseRead.reload();}}>重读标题摘要筛选</button>
     {phaseRead.status !== 'loading' ? null : <p role="status">正在读取实际人工筛选状态…</p>}
     {phaseRead.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{phaseRead.error}</p>}
-    {phase === null || phaseRead.status === 'ready' ? null : <p className="text-muted">以下为上次成功读取的筛选回执。</p>}
+    {phase === null || phaseRead.status === 'ready' ? null : <p className="text-ink-muted">以下为上次成功读取的筛选回执。</p>}
     {phase === null ? null : <>
       <p className="tabular-nums" data-testid="artifact-review-title-counts">待筛选 {phase.counts.recordsToScreen} = 待审 {phase.counts.pending}
         {' + '}无法判断 {phase.counts.uncertain}{' + '}冲突 {phase.counts.conflict}
@@ -55,7 +55,7 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
       {phase.freeze === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-title-frozen">
         <h3 className="font-medium">标题摘要筛选已冻结</h3>
         <p className="break-words">{phase.freeze.request.reviewNote}</p>
-        <p className="text-muted">冻结时间 {phase.freeze.frozenAt}</p>
+        <p className="text-ink-muted">冻结时间 {phase.freeze.frozenAt}</p>
         <TechnicalDetails label="来源校验信息" testId="artifact-review-title-freeze-details-toggle">
           <p className="break-all">审核来源标识 {phase.freeze.actor.id}</p>
         </TechnicalDetails>
@@ -80,7 +80,7 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
         </li>)}</ol>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={pending || offset === 0} onClick={() => setOffset(offset - 10)}>上一页记录</button>
-        <span className="text-muted">第 {Math.floor(offset / 10) + 1} 页</span>
+        <span className="text-ink-muted">第 {Math.floor(offset / 10) + 1} 页</span>
         <button type="button" className={button} disabled={pending || offset + 10 >= phase.items.length}
           onClick={() => setOffset(offset + 10)}>下一页记录</button>
       </div>
@@ -89,7 +89,7 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
           client={client} protocol={protocol} phase={phase} item={selected} writable={editable && !freeze.pending}
           onPending={value => {setRecordPending(value); onPending(value);}} onSaved={phaseRead.reload} />
       </div>}
-      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2"
+      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
         data-testid="artifact-review-title-freeze-form" onSubmit={event => {
           event.preventDefault();
           if (busy.current || draft.isLocked() || !editable || pending || phase.counts.pending !== 0 || phase.counts.uncertain !== 0 || phase.counts.conflict !== 0) return;
@@ -102,7 +102,7 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
             busy.current = false; onPending(false); if (result.ok) {draft.saved(); phaseRead.reload();}
           });
         }}>
-        <label className="flex flex-col gap-1 text-muted">标题摘要整轮审核说明
+        <label className="flex flex-col gap-1 text-ink-muted">标题摘要整轮审核说明
           <textarea required aria-label="标题摘要整轮审核说明" disabled={!editable || pending || draft.locked} maxLength={10000} rows={3}
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={reviewNote}
             onChange={event => {setReviewNote(event.target.value); freeze.reset();}} />
@@ -133,21 +133,21 @@ function ReviewTitleRecord({client, protocol, phase, item, writable, onPending, 
   const guard = useArtifactEditorGuard();
   const locked = guard.locked();
   const parent = item.decisions.find(decision => decision.snapshot.request.reviewerId === reviewerId) ?? null;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-title-record">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-title-record">
     <h3 className="font-medium">原始标题摘要 {screeningStatuses[item.status]}</h3>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确原始命中…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
     {read.status !== 'ready' ? null : <>
       <p className="font-medium break-words">{read.data!.record.record.title}</p>
       <p className="break-words">{read.data!.record.record.abstract ?? '摘要未提供'}</p>
-      <p className="text-muted">数据库 {read.data!.source.databaseIndex + 1} 检索式 {read.data!.source.queryIndex + 1}
+      <p className="text-ink-muted">数据库 {read.data!.source.databaseIndex + 1} 检索式 {read.data!.source.queryIndex + 1}
         {' '}原始记录 {read.data!.reference.recordIndex + 1}</p>
-      <details><summary className="cursor-pointer text-muted">完整原始元数据与固定引用</summary>
+      <details><summary className="cursor-pointer text-ink-muted">完整原始元数据与固定引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify(read.data, null, 2)}
         </pre>
       </details>
-      <label className="flex flex-col gap-1 text-muted">标题摘要审核人
+      <label className="flex flex-col gap-1 text-ink-muted">标题摘要审核人
         <ChoiceField aria-label="标题摘要审核人" className={`${formInputClass} border-[0.5px]`} disabled={pending || locked} value={reviewerId}
           onChange={choiceValue => {if (!guard.locked()) setReviewerId(choiceValue);}}>
           <option value="">选择已声明审核人</option>

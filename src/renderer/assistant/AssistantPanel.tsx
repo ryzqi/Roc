@@ -358,7 +358,7 @@ export function AssistantPanel({
         : null;
 
   return (
-    // `bg-bg`, not `--bg-soft`: all three columns share one colour and are separated by
+    // `bg-surface-base`, not `--bg-soft`: all three columns share one colour and are separated by
     // hairlines only. Tinting the transcript wrapper the same colour keeps it deliberately
     // invisible.
     <div className="flex h-full min-h-0 flex-col bg-surface-rail text-ink-primary" data-testid="assistant-panel"
@@ -373,7 +373,7 @@ export function AssistantPanel({
 
       {!session.runState.historyComplete ? (
         <div
-          className="shrink-0 border-b-[0.5px] border-line bg-[var(--tool-st-progress-bg)] px-3 py-2 text-[var(--tool-st-progress-text)] text-[length:var(--font-micro-size)]"
+          className="shrink-0 border-b-[0.5px] border-line-default bg-[var(--tool-st-progress-bg)] px-3 py-2 text-[var(--tool-st-progress-text)] text-[length:var(--font-micro-size)]"
           data-testid="assistant-history-gap"
           role="status"
         >
@@ -433,35 +433,35 @@ export function AssistantPanel({
 
       {pendingApprovals.length > 0 ? <HitlApprovalDock pendingItems={pendingApprovals} pending={session.sending || session.cancelling} onDecide={onApprovalDecision}
         onOpenArtifact={onOpenArtifact} onReadGateContext={onReadGateContext} /> : waitingUser ? (
-        <p className="shrink-0 border-t-[0.5px] border-line px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="assistant-waiting-note">
+        <p className="shrink-0 border-t-[0.5px] border-line-default px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="assistant-waiting-note">
           <AlertTriangle size={10} aria-hidden="true" className="mr-1 inline" />
           等待你的回答。
         </p>
       ) : null}
 
       {session.runInputs.length === 0 && session.runInputsError === null ? null : (
-        <div className="shrink-0 border-t-[0.5px] border-line px-3 py-2 text-[length:var(--font-micro-size)]" data-testid="assistant-run-inputs">
+        <div className="shrink-0 border-t-[0.5px] border-line-default px-3 py-2 text-[length:var(--font-micro-size)]" data-testid="assistant-run-inputs">
           {session.runInputs.length === 0 ? null : (
             <details>
-              <summary className="cursor-pointer text-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
+              <summary className="cursor-pointer text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
                 补充指令 {session.runInputs.length} 条
                 {session.runInputs.some(item => item.status === 'queued') ? '，有指令尚未送入上下文' : '，已送入上下文'}
               </summary>
               <ol className="mt-2 max-h-32 space-y-2 overflow-y-auto overscroll-contain">
                 {session.runInputs.map(item => (
                   <li key={item.submissionId} data-testid="assistant-run-input" data-status={item.status}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-subtle">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-ink-muted">
                       <span>{item.kind === 'steer' ? '纠正当前任务' : '完成后追加'}</span>
                       <span>{item.status === 'consumed' ? '已送入上下文' : activeRun || waitingUser ? '已排队' : '未送入上下文，运行已结束'}</span>
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-ink">{item.content}</p>
+                    <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-ink-primary">{item.content}</p>
                   </li>
                 ))}
               </ol>
             </details>
           )}
           {session.runInputsError === null ? null : (
-            <div role="alert" className="flex items-center gap-2 text-muted">
+            <div role="alert" className="flex items-center gap-2 text-ink-muted">
               <span className="min-w-0 flex-1 wrap-anywhere">补充指令状态读取失败：{session.runInputsError}</span>
               <button type="button" onClick={session.refreshRunInputs} className={formSecondaryButtonClass}>重试</button>
             </div>

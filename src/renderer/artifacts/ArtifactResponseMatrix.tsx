@@ -41,16 +41,16 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
         <button type="button" className={button} disabled={locked} data-testid="artifact-response-recapture"
           onClick={() => {setEditing(false); baseline.current = result.reportHash; read.reload();}}>按当前版本核对回复</button>
       </div>}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted tabular-nums">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted tabular-nums">
         <dt>未处理</dt><dd>{result.report.openCommentIds.length}</dd>
         <dt>{result.report.reviewCurrent ? '已处理' : '历史已处理'}</dt><dd>{result.report.addressedCommentIds.length}</dd>
         <dt>{result.report.reviewCurrent ? '未采纳' : '历史未采纳'}</dt><dd>{result.report.declinedCommentIds.length}</dd>
       </dl>
       <TechnicalDetails label="版本详情" testId="artifact-response-hash-trigger"><p className="break-all font-mono" data-testid="artifact-response-hash">{result.reportHash}</p></TechnicalDetails>
-      {result.report.review === null ? <p className="text-muted">尚无保存的审稿矩阵。</p> : <>
+      {result.report.review === null ? <p className="text-ink-muted">尚无保存的审稿矩阵。</p> : <>
         {!result.report.reviewCurrent ? <p role="alert" className="text-[var(--st-warn)]" data-testid="artifact-response-source-changed">
           修改稿或证据已变化。以下为历史人工判断，需要重新核对。
-        </p> : <p className="text-muted">人工回复已绑定当前修改稿；论文接受仍需人工决定。</p>}
+        </p> : <p className="text-ink-muted">人工回复已绑定当前修改稿；论文接受仍需人工决定。</p>}
         <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-response-comments">
           {result.report.review.snapshot.request.rows.map(row => <li className="whitespace-pre-wrap break-words" key={row.commentId}>
             {row.reviewer}，{responseStatusLabels[row.status]}{result.report.reviewCurrent ? '' : '（历史判断）'}：{row.comment}
@@ -69,7 +69,7 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
     {history.status === 'loading' ? <p role="status">正在读取保存的矩阵历史…</p> : null}
     {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status !== 'ready' || history.data === null || offset === null ? null : <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-response-history">
-      <p className="text-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
+      <p className="text-ink-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
       {history.data.items.map(receipt => <ResponseMatrixReceipt key={receipt.snapshot.id} receipt={receipt}/>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={locked || offset === 0} data-testid="artifact-response-history-prev"

@@ -1,20 +1,6 @@
-/* Roc foundations, category palettes and aliases for existing components. */
+/* Roc foundations, category palettes and shared component tokens. */
 
 :root {
-  /* @deprecated: new surfaces and text use the explicit semantic roles. */
-  --ink: var(--ink-primary);
-  --text: var(--ink-secondary);
-  --muted: var(--ink-muted);
-  --subtle: var(--ink-muted);
-  --bg: var(--surface-base);
-  --bg-soft: var(--surface-rail);
-  --surface: var(--surface-raised);
-  --surface-strong: var(--surface-raised);
-  --surface-card: var(--surface-raised);
-  --line-soft: var(--border-subtle);
-  --line: var(--border-default);
-  --line-strong: var(--border-strong);
-  --mac-hairline: var(--border-default);
   --surface-card-hover: color-mix(in srgb, var(--surface-raised) 96%, var(--ink-primary));
   --surface-translucent: color-mix(in srgb, var(--surface-overlay) 92%, transparent);
   --glass-bg: var(--surface-translucent);
@@ -86,27 +72,15 @@
   --tool-st-error-bg: color-mix(in srgb, var(--status-danger) 12%, transparent);
   --tool-st-error-text: var(--st-bad);
 
-  /* Radii: four tiers, 6 / 8 / 12 / 16.
-
-     `--r-chip` 6 (chips, badges, the inner buttons of a segmented track) /
-     `--r-control` 8 (controls, inputs, list rows) / `--r-card` 12 (cards,
-     popovers, drawers) / `--r-window` 16 (modal panels).
-
-     `--r-chip` is its own tier because a track's inner button has to sit inside
-     its outer radius. `--r-xs`/`--r-sm`/`--r-md`/`--r-lg` are the pre-rename
-     spelling still used by a handful of components — do not use them in new code. */
+  /* Radii: four tiers, 6 / 8 / 12 / 16. Use the semantic tier directly. */
   --r-chip: 6px;
   --r-control: 8px;
   --r-card: 12px;
   --r-window: 16px;
-  --r-xs: var(--r-chip);
-  --r-sm: var(--r-card);
-  --r-md: var(--r-card);
-  --r-lg: var(--r-window);
-  --radius-xs: var(--r-xs);
-  --radius-sm: var(--r-sm);
-  --radius-md: var(--r-md);
-  --radius-lg: var(--r-lg);
+  --radius-xs: var(--r-chip);
+  --radius-sm: var(--r-card);
+  --radius-md: var(--r-card);
+  --radius-lg: var(--r-window);
 
   /* Spacing: 4px grid */
   --space-1: 4px;
@@ -145,11 +119,11 @@
   /* macOS system colors (informational; controls use --accent) */
   --system-blue: #0a84ff;
   --system-gray: #8e8e93;
-  --label-primary: var(--ink);
-  --label-secondary: var(--muted);
-  --label-tertiary: var(--subtle);
-  --separator: var(--line);
-  --control-bg: var(--surface-strong);
+  --label-primary: var(--ink-primary);
+  --label-secondary: var(--ink-muted);
+  --label-tertiary: var(--ink-muted);
+  --separator: var(--border-default);
+  --control-bg: var(--surface-raised);
 
   /* Controls: desktop density */
   --control-height-textarea: 88px;
@@ -176,7 +150,6 @@
   --duration-slow: var(--duration-legacy-slow);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-apple-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-soft: var(--ease-apple-out);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   /* Existing names resolve through the same event scale. */
   --easing-standard: var(--ease-standard);
@@ -214,14 +187,14 @@
   --chat-gap: 24px;
   --chat-avatar-size: 32px;
   --chat-bubble-assistant-bg: transparent;
-  --chat-bubble-assistant-border: var(--line);
+  --chat-bubble-assistant-border: var(--border-default);
   --chat-bubble-assistant-shadow: none;
-  --chat-bubble-user-bg: var(--bg-soft);
-  --chat-bubble-user-color: var(--text);
+  --chat-bubble-user-bg: var(--surface-rail);
+  --chat-bubble-user-color: var(--ink-secondary);
   --chat-bubble-user-shadow: none;
-  --composer-border: var(--line);
+  --composer-border: var(--border-default);
   --composer-border-focus: color-mix(in srgb, var(--accent) 42%, transparent);
-  --workband-border: var(--mac-hairline);
+  --workband-border: var(--border-default);
 
   /* Code */
   --code-surface: var(--surface-base);

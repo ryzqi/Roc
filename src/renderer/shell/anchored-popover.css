@@ -1,3 +1,4 @@
+@layer components {
 .anchored-popover-position {
   inline-size: max-content;
   max-inline-size: calc(100vw - 2 * var(--shadow-popover-gutter));
@@ -76,4 +77,5 @@
   transform: none !important;
   transition-property: opacity;
   transition-duration: var(--duration-reduced);
+}
 }

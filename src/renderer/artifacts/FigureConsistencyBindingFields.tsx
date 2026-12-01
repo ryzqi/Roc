@@ -36,7 +36,7 @@ export function FigureConsistencyBindingFields({client, snapshot, report, markNa
     setError(null); onChange();
   };
   const select = (name: keyof typeof empty, label: string, options: Record<string, string>): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <ChoiceField aria-label={label} className={`${formInputClass} border-[0.5px]`} value={fields[name]}
         onChange={choiceValue => change(name, choiceValue)}>
         <option value="">请选择</option>
@@ -63,7 +63,7 @@ export function FigureConsistencyBindingFields({client, snapshot, report, markNa
       <button type="button" className={formSecondaryButtonClass} onClick={trace.reload}>重读图稿指标</button>
     </p>}
     {trace.status === 'ready' && source === null ? <p role="alert" className="text-[var(--st-warn)]">该证据未关联实验结果指标。</p> : null}
-    {source === null || metric === undefined ? null : <div className="flex min-w-0 flex-col gap-1 text-muted">
+    {source === null || metric === undefined ? null : <div className="flex min-w-0 flex-col gap-1 text-ink-muted">
       <p>来源指标 {metric.id}：{metric.value} {metric.unit}</p>
       <TechnicalDetails label="来源校验信息"><p className="break-all">结果 {source.receipt.snapshot.id}，SHA-256 {source.receipt.snapshotHash}</p></TechnicalDetails>
     </div>}

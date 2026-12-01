@@ -8,12 +8,12 @@
     min-inline-size: 28px;
     border-radius: var(--r-control);
     padding-inline: 8px;
-    color: var(--muted);
+    color: var(--ink-muted);
     line-height: 1.5;
   }
 
   .chrome-control:not(:disabled):hover {
-    color: var(--ink);
+    color: var(--ink-primary);
     background: var(--overlay-hover);
   }
 
@@ -23,14 +23,14 @@
 
   .chrome-control[aria-pressed='true'],
   .chrome-control[aria-current='page'] {
-    color: var(--ink);
+    color: var(--ink-primary);
     background: var(--overlay-active);
   }
 
   .chrome-control:disabled {
     opacity: 0.4;
   }
-}
+
 
 .activity-selection {
   position: absolute;
@@ -122,3 +122,4 @@
 :where([data-motion-reduced='true']) .chrome-control:not(:disabled):active { transform: none; }
 :where([data-motion-reduced='true']) .titlebar-project-menu,
 :where([data-motion-reduced='true']) .titlebar-layout-menu { transform: none !important; }
+}

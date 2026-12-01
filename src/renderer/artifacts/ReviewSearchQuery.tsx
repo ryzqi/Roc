@@ -39,11 +39,11 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
   };
   const begin = (): void => {busy.current = true; onPending(true);};
   const finish = (ok: boolean): void => {busy.current = false; onPending(false); if (ok) {draft.saved(); onChanged();}};
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-query">
+  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-query">
     <h3 className="font-medium">{database.source} 检索式 {queryIndex + 1}</h3>
     <p className="whitespace-pre-wrap break-words">{database.queries[queryIndex]}</p>
-    <p className="text-muted">每页 {database.pageSize} 条，最多 {database.maxPages} 页</p>
-    {latest === undefined ? <p className="text-muted">{historyComplete ? '尚未执行' : '最近100次记录未包含此查询，执行状态尚未核查。'}</p> :
+    <p className="text-ink-muted">每页 {database.pageSize} 条，最多 {database.maxPages} 页</p>
+    {latest === undefined ? <p className="text-ink-muted">{historyComplete ? '尚未执行' : '最近100次记录未包含此查询，执行状态尚未核查。'}</p> :
       <p role="status" data-testid="artifact-review-query-status">
       {reviewSearchStatuses[latest.status]}{latest.receipt === null ? '，记录数待终态回执' :
         `，原始记录 ${latest.rawRecordCount} 条，${latest.coverageComplete ? '查询范围已到报告终点' : '检索覆盖不完整'}`}
@@ -69,7 +69,7 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
       };
       begin(); void cancel.run(request).then(result => finish(result.ok));
     }}>
-      <label className="flex flex-col gap-1 text-muted">取消原因
+      <label className="flex flex-col gap-1 text-ink-muted">取消原因
         <input required maxLength={10000} className={`${formInputClass} border-[0.5px]`} disabled={pending || draft.locked}
           value={cancelNote} onChange={event => {setCancelNote(event.target.value); cancel.reset();}} />
       </label>
@@ -82,13 +82,13 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
     {start.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{start.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{cancel.error}</p>}
     {searches.length === 0 ? null : <details>
-      <summary className="cursor-pointer text-muted">最近执行记录 {searches.length} 次</summary>
+      <summary className="cursor-pointer text-ink-muted">最近执行记录 {searches.length} 次</summary>
       <ul className="mt-2 flex flex-col gap-2">{searches.map(search => <li key={search.snapshot.id} className="flex flex-col gap-1">
-        <p className="text-muted break-words">{search.snapshot.startedAt} {reviewSearchStatuses[search.status]}
+        <p className="text-ink-muted break-words">{search.snapshot.startedAt} {reviewSearchStatuses[search.status]}
           {search.receipt === null ? '' : ` 原始记录 ${search.rawRecordCount} 条`}</p>
-        <p className="text-muted break-all">记录人 {search.snapshot.actor.id}</p>
+        <p className="text-ink-muted break-all">记录人 {search.snapshot.actor.id}</p>
         {search.receipt?.errorCode == null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{search.receipt.errorCode}</p>}
-        {search.sources.map((source, index) => <div key={index} className="text-muted break-words">
+        {search.sources.map((source, index) => <div key={index} className="text-ink-muted break-words">
           <p>{source.source} {stopReasons[source.stopReason]} {source.errorCode}</p>
           {source.pages.map((page, pageIndex) => page.cache.state !== 'hit' ? null :
             <p key={pageIndex}>使用缓存 原始取回时间 {page.cache.fetchedAt}</p>)}

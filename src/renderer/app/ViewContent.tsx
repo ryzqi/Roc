@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { m } from 'motion/react';
 import type { AppSubview, AppViewId, AppViewTarget } from './routes';
 import { DelayedFallback } from '../shell/DelayedFallback';
@@ -8,6 +8,7 @@ import { ViewActivity } from '../shared/view-activity';
 import { getMotionTransition } from '../shared/motion';
 import { useEffectiveReducedMotion } from '../shared/motion-preference';
 import { isViewResolved, loadView, preloadView, retryView, useViewResolution, viewLoadError, type ViewProps } from './view-registry';
+import { CanvasRetentionContext, createCanvasProtection } from './canvas-retention-scope';
 import { retainedViewsAfterNavigation, viewHostFor } from './view-retention';
 
 type ViewContentProps = {
@@ -27,8 +28,7 @@ const viewLabels: Record<AppViewTarget, string> = {
 
 /**
  * Keep the current canvas visible while a cold module loads, then swap immediately.
- * Draft/session hosts stay mounted within one project; readonly hosts are released on
- * successful navigation. Hidden panels leave the keyboard/accessibility tree, while
+ * Pending edits and live sessions protect their host from eviction within one project. Hidden panels leave the keyboard/accessibility tree, while
  * ViewActivity lets hidden resources pause without removing draft guards.
  * The shell keys this host by project id so no cached workspace crosses project scope.
  */
@@ -36,8 +36,25 @@ export function ViewContent({ view, subview = null, projectId }: ViewContentProp
   useViewResolution();
   const reducedMotion = useEffectiveReducedMotion();
   const target = subview ?? view;
-  const [shownView, setShownView] = useState<AppViewTarget>(target);
-  const [retained, setRetained] = useState<readonly AppViewTarget[]>(() => [target]);
+  const [protection] = useState(createCanvasProtection);
+  const protectedHosts = useSyncExternalStore(protection.subscribe, protection.getSnapshot);
+  const protectByHost = useMemo(() => ({
+    overview: () => protection.protect('overview'),
+    library: () => protection.protect('library'),
+    writing: () => protection.protect('writing'),
+    runs: () => protection.protect('runs')
+  } satisfies Record<AppViewId, () => () => void>), [protection]);
+  const [visited, setVisited] = useState<readonly AppViewTarget[]>(() => [target]);
+  const shownView = visited.at(-1)!;
+  const retained = retainedViewsAfterNavigation(visited, shownView, host => !protectedHosts.has(host));
+
+  // Prune only after commit so a draft added during a pending transition is still checked.
+  useLayoutEffect(() => {
+    if (visited.length !== retained.length) {
+      const evicted = new Set(visited.filter(id => !retained.includes(id)));
+      setVisited(current => current.filter((id, index) => index === current.length - 1 || !evicted.has(id)));
+    }
+  }, [retained, visited]);
   const requestedResident = isViewResolved(target);
   const loadError = viewLoadError(target);
   const warming = target !== shownView;
@@ -48,8 +65,7 @@ export function ViewContent({ view, subview = null, projectId }: ViewContentProp
       return;
     }
     if (warming && requestedResident) {
-      setRetained(current => retainedViewsAfterNavigation(current, target));
-      setShownView(target);
+      startTransition(() => setVisited(current => [...current.filter(id => viewHostFor(id) !== viewHostFor(target)), target]));
     }
   }, [warming, requestedResident, loadError, target]);
 
@@ -61,10 +77,10 @@ export function ViewContent({ view, subview = null, projectId }: ViewContentProp
       <div className="relative flex min-h-0 w-full flex-1 flex-col">
       {!warming || requestedResident || loadError !== null ? null :
         <p role="status" data-testid="view-loading"
-          className="absolute right-3 top-2 z-10 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5 text-muted text-[length:var(--font-meta-size)]">
+          className="absolute right-3 top-2 z-10 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5 text-ink-muted text-[length:var(--font-meta-size)]">
           正在加载{viewLabels[target]}…
         </p>}
-      {retained.map(id => {
+      {[...retained].sort((left, right) => viewHostFor(left).localeCompare(viewHostFor(right))).map(id => {
         const View = loadView(id);
         const active = viewHostFor(id) === viewHostFor(shownView);
         return (
@@ -72,11 +88,13 @@ export function ViewContent({ view, subview = null, projectId }: ViewContentProp
             data-view={active ? view : undefined}
             data-shown-view={active ? shownView : undefined}
             data-project={projectId ?? ''}>
+            <CanvasRetentionContext value={protectByHost[viewHostFor(id)]}>
             <ViewActivity active={active}><LazyBoundary fallback={<DelayedFallback />}
               testId="view-content-error" onRetry={() => retryView(id)}>
               {isViewResolved(id) ? <View view={id} projectId={projectId} /> :
                 viewLoadError(id) === null ? <DelayedFallback /> : null}
             </LazyBoundary></ViewActivity>
+            </CanvasRetentionContext>
           </div>
         );
       })}

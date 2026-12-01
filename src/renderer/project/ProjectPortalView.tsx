@@ -291,8 +291,8 @@ export function ProjectPortalView({
             </button>}/>
           {all.length > 0 ? (
             <div className="project-portal-filters">
-              <div className="flex min-h-[var(--control-height)] min-w-[min(160px,100%)] flex-1 items-center gap-2 rounded-control border-[0.5px] border-line bg-surface px-2">
-                <Search size={13} aria-hidden="true" className="shrink-0 text-subtle" />
+              <div className="flex min-h-[var(--control-height)] min-w-[min(160px,100%)] flex-1 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
+                <Search size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
                 <input
                   value={query}
                   onChange={(event) => {
@@ -303,7 +303,7 @@ export function ProjectPortalView({
                   placeholder="搜索项目"
                   aria-label="搜索项目"
                   data-testid="portal-search"
-                  className="min-h-6 min-w-0 flex-1 bg-transparent text-ink placeholder:text-subtle"
+                  className="min-h-6 min-w-0 flex-1 bg-transparent text-ink-primary placeholder:text-ink-muted"
                 />
                 {query.length === 0 ? null : (
                   <button
@@ -313,7 +313,7 @@ export function ProjectPortalView({
                       setQuery('');
                       resetListFocus();
                     }}
-                    className="min-h-6 shrink-0 rounded-control px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]"
+                    className="min-h-6 shrink-0 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
                   >
                     清空
                   </button>
@@ -335,8 +335,8 @@ export function ProjectPortalView({
                       data-testid={`portal-filter-${entry.id}`}
                       className={
                         selected
-                          ? 'h-[var(--control-height-compact)] rounded-chip bg-surface px-2.5 font-medium text-ink active:bg-[var(--accent-soft-strong)]'
-                          : 'h-[var(--control-height-compact)] rounded-chip px-2.5 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]'
+                          ? 'h-[var(--control-height-compact)] rounded-chip bg-surface-raised px-2.5 font-medium text-ink-primary active:bg-[var(--accent-soft-strong)]'
+                          : 'h-[var(--control-height-compact)] rounded-chip px-2.5 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]'
                       }
                     >
                       <span className="text-[length:var(--font-meta-size)]">{entry.label}</span>
@@ -348,7 +348,7 @@ export function ProjectPortalView({
                 {([['cards', '卡片视图', LayoutGrid], ['list', '紧凑列表', List]] as const).map(([id, label, Icon]) => (
                   <button key={id} type="button" aria-label={label} title={label} aria-pressed={projectView === id}
                     data-testid={`portal-view-${id}`} onClick={() => { cancelPinMotion(); setProjectView(id); writeProjectView(id); }}
-                    className="flex h-7 w-7 items-center justify-center rounded-control text-muted hover:bg-[var(--overlay-hover)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink">
+                    className="flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink-primary">
                     <Icon size={14} aria-hidden="true" />
                   </button>
                 ))}
@@ -367,7 +367,7 @@ export function ProjectPortalView({
                   <button key={project.id} type="button" onClick={() => onOpenProject(project.id)}
                     className="project-recent-row">
                     <span className="min-w-0 flex-1 truncate font-medium">{project.title}</span>
-                    <span className="shrink-0 text-muted text-[length:var(--font-meta-size)]">{projectStageLabel(project.currentStage)}</span>
+                    <span className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]">{projectStageLabel(project.currentStage)}</span>
                   </button>
                 ))}
               </div>
@@ -375,7 +375,7 @@ export function ProjectPortalView({
           )}
           <section aria-labelledby={all.length > 0 ? 'portal-all-heading' : undefined} className="flex flex-col gap-3">
           {all.length > 0 ?
-          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-ui-size)] font-medium">{filter === 'archived' ? '已归档项目' : filter === 'active' ? '进行中的项目' : '全部项目'} <span className="font-normal text-muted tabular-nums text-[length:var(--font-meta-size)]">{shown.length.toLocaleString('zh-CN')} 个</span></h2> : null}
+          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-ui-size)] font-medium">{filter === 'archived' ? '已归档项目' : filter === 'active' ? '进行中的项目' : '全部项目'} <span className="font-normal text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">{shown.length.toLocaleString('zh-CN')} 个</span></h2> : null}
 
           {projects.list.status === 'error' ? (
             <ErrorBar
@@ -396,7 +396,7 @@ export function ProjectPortalView({
 
           {projects.list.status === 'error' && projects.list.data === null ? null :
           projects.list.status === 'loading' && projects.list.data === null ? (
-            <div className="flex items-center gap-2 px-1 py-6 text-muted" role="status">
+            <div className="flex items-center gap-2 px-1 py-6 text-ink-muted" role="status">
               <StatusBadge tone="processing" label="正在读取科研项目…"/>
             </div>
           ) : all.length === 0 ? (
@@ -460,7 +460,7 @@ export function ProjectPortalView({
                 </div>
               ))}
             </div>
-            {rendered.length >= shown.length ? null : <button type="button" className="self-start rounded-control px-3 py-2 text-muted hover:bg-[var(--overlay-hover)]"
+            {rendered.length >= shown.length ? null : <button type="button" className="self-start rounded-control px-3 py-2 text-ink-muted hover:bg-[var(--overlay-hover)]"
               data-testid="portal-load-more" onClick={() => {
                 cancelPinMotion();
                 const next = shown[rendered.length];

@@ -27,12 +27,12 @@ import {ErrorMotion} from './ErrorMotion';
  */
 
 export const formInputClass =
-  'h-[var(--control-height)] min-w-0 w-full rounded-control border-[0.5px] border-line bg-bg px-3 text-ink transition-colors enabled:hover:border-line-strong disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
+  'h-[var(--control-height)] min-w-0 w-full rounded-control border-[0.5px] border-line-default bg-surface-base px-3 text-ink-primary transition-colors enabled:hover:border-line-strong disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
 export const formSelectClass = formInputClass;
 export const formTextAreaClass =
-  'w-full min-w-0 min-h-[72px] resize-y rounded-control border-[0.5px] border-line bg-bg px-2 py-1 font-mono text-[length:var(--font-code-size)] text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
+  'w-full min-w-0 min-h-[72px] resize-y rounded-control border-[0.5px] border-line-default bg-surface-base px-2 py-1 font-mono text-[length:var(--font-code-size)] text-ink-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
 export const formSecondaryButtonClass =
-  'inline-flex min-h-[var(--control-height-compact)] shrink-0 items-center justify-center gap-2 rounded-control border-[0.5px] border-line px-2 text-muted text-[length:var(--font-meta-size)] enabled:hover:text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] ui-press disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
+  'inline-flex min-h-[var(--control-height-compact)] shrink-0 items-center justify-center gap-2 rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-meta-size)] enabled:hover:text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] ui-press disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
 /**
  * 与输入框同高的按钮（P10）。
  *
@@ -41,7 +41,7 @@ export const formSecondaryButtonClass =
  * 高度不一致也让 hover 区域与输入框不是同一条水平带。所以凡是与输入框同排的动作按钮用这个。
  */
 export const formButtonClass =
-  'inline-flex min-h-[var(--control-height)] shrink-0 items-center justify-center gap-2 rounded-control border-[0.5px] border-line px-3 text-muted text-[length:var(--font-meta-size)] enabled:hover:text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] ui-press disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
+  'inline-flex min-h-[var(--control-height)] shrink-0 items-center justify-center gap-2 rounded-control border-[0.5px] border-line-default px-3 text-ink-muted text-[length:var(--font-meta-size)] enabled:hover:text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] ui-press disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
 /** 与输入框同高的主按钮（保存/确认）。 */
 export const formPrimaryButtonClass =
   'inline-flex min-h-[var(--control-height)] shrink-0 items-center justify-center gap-2 rounded-control border-[0.5px] border-transparent bg-[var(--fill-strong)] px-3 font-medium text-[var(--fill-strong-text)] text-[length:var(--font-meta-size)] enabled:hover:bg-[var(--fill-strong-hover)] enabled:active:opacity-90 ui-press disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
@@ -99,10 +99,10 @@ export function FormSection({
 }): React.JSX.Element {
   return (
     <section className="form-section flex flex-col gap-4" data-testid={testId}>
-      <header className="flex flex-wrap items-baseline gap-2 border-b-[0.5px] border-line pb-2.5">
-        <h3 className="font-medium text-ink text-[length:var(--font-h3-size)]">{title}</h3>
+      <header className="flex flex-wrap items-baseline gap-2 border-b-[0.5px] border-line-default pb-2.5">
+        <h3 className="font-medium text-ink-primary text-[length:var(--font-h3-size)]">{title}</h3>
         {readOnly ? (
-          <span className="rounded-control border-[0.5px] border-line px-1.5 text-muted text-[length:var(--font-meta-size)]">
+          <span className="rounded-control border-[0.5px] border-line-default px-1.5 text-ink-muted text-[length:var(--font-meta-size)]">
             只读
           </span>
         ) : null}
@@ -127,7 +127,7 @@ export function Field({
 }): React.JSX.Element {
   return (
     <div className={inline ? 'flex min-w-0 flex-wrap items-center gap-2' : 'flex min-w-0 flex-col gap-1.5'} data-testid={testId}>
-      <span className="text-muted text-[length:var(--font-meta-size)]">{label}</span>
+      <span className="text-ink-muted text-[length:var(--font-meta-size)]">{label}</span>
       <div className={inline ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex min-w-0 flex-col gap-1'}>
         {children}
       </div>
@@ -150,14 +150,14 @@ function fieldDescriptionIds(id: string, description?: string, issue?: string | 
 
 function FieldLabel({id, label, readOnly = false}: {id: string; label: string; readOnly?: boolean}): React.JSX.Element {
   return <span className="flex min-w-0 flex-wrap items-baseline gap-2">
-    <span id={`${id}-label`} className="text-muted text-[length:var(--font-meta-size)]">{label}</span>
-    {readOnly ? <span id={`${id}-readonly`} className="rounded-control border-[0.5px] border-line px-1.5 text-muted text-[length:var(--font-meta-size)]">只读</span> : null}
+    <span id={`${id}-label`} className="text-ink-muted text-[length:var(--font-meta-size)]">{label}</span>
+    {readOnly ? <span id={`${id}-readonly`} className="rounded-control border-[0.5px] border-line-default px-1.5 text-ink-muted text-[length:var(--font-meta-size)]">只读</span> : null}
   </span>;
 }
 
 function FieldFeedback({id, description, issue}: {id: string; description?: string; issue?: string | null}): React.JSX.Element {
   return <>
-    {description === undefined ? null : <span id={`${id}-description`} className="text-subtle text-[length:var(--font-meta-size)]">{description}</span>}
+    {description === undefined ? null : <span id={`${id}-description`} className="text-ink-muted text-[length:var(--font-meta-size)]">{description}</span>}
     {issue === undefined || issue === null ? null : (
       <span id={`${id}-issue`} className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
         <ErrorMotion inline errorId={issue} contentClassName="flex min-w-0 items-start gap-1">
@@ -342,12 +342,12 @@ export function CheckboxField({
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
         data-testid={testId}
-        className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-[3px] border-[0.5px] border-line accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+        className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-[3px] border-[0.5px] border-line-default accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
       />
       <span className="min-w-0">
-        <span id={`${id}-label`} className="block text-ink text-[length:var(--font-meta-size)]">{label}</span>
+        <span id={`${id}-label`} className="block text-ink-primary text-[length:var(--font-meta-size)]">{label}</span>
         {description === undefined ? null : (
-          <span id={`${id}-description`} className="block text-muted text-[length:var(--font-meta-size)]">{description}</span>
+          <span id={`${id}-description`} className="block text-ink-muted text-[length:var(--font-meta-size)]">{description}</span>
         )}
       </span>
     </label>
@@ -415,7 +415,7 @@ export function FormNote({
       className={
         tone === 'warn'
           ? 'flex items-start gap-1.5 text-[var(--st-warn)] text-[length:var(--font-meta-size)]'
-          : 'flex items-start gap-1.5 text-muted text-[length:var(--font-meta-size)]'
+          : 'flex items-start gap-1.5 text-ink-muted text-[length:var(--font-meta-size)]'
       }
       data-testid={testId}
       role={tone === 'warn' ? 'note' : undefined}
@@ -433,8 +433,8 @@ export function FormNote({
 export function KeyValueRow({ label, value, testId }: { label: string; value: string; testId?: string }): React.JSX.Element {
   return (
     <div className="flex gap-2 text-[length:var(--font-micro-size)]" data-testid={testId}>
-      <dt className="w-[110px] shrink-0 text-subtle">{label}</dt>
-      <dd className="min-w-0 flex-1 break-words font-mono text-muted">{value}</dd>
+      <dt className="w-[110px] shrink-0 text-ink-muted">{label}</dt>
+      <dd className="min-w-0 flex-1 break-words font-mono text-ink-muted">{value}</dd>
     </div>
   );
 }

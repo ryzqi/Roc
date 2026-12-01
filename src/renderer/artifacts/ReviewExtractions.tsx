@@ -22,7 +22,7 @@ export function ReviewExtractions({client, protocol, phase, writable, onPending}
   const included = phase.freeze?.authority.items.filter(item => item.status === 'included') ?? [];
   const item = phase.items.find(item => item.hit.id === hitId);
   const parent = read.data?.find(extraction => extraction.snapshot.request.hitId === hitId) ?? null;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-extractions">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-extractions">
     <h2 className="font-medium">证据提取</h2>
     <ReviewExtractionPilot key={`pilot:${protocol.versionHash}:${phase.freezeHash}:${JSON.stringify(read.data?.map(item => item.snapshotHash) ?? [])}`}
       client={client} protocol={protocol} phase={phase} locked={pending || selectionLocked}/>
@@ -30,7 +30,7 @@ export function ReviewExtractions({client, protocol, phase, writable, onPending}
       data-testid="artifact-review-extractions-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读提取记录</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确提取记录…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
-    {read.data === null || read.status === 'ready' ? null : <p className="text-muted">以下为上次成功读取的提取回执。</p>}
+    {read.data === null || read.status === 'ready' ? null : <p className="text-ink-muted">以下为上次成功读取的提取回执。</p>}
     <ul className="flex flex-col gap-2">{included.map((includedItem, index) => <li key={includedItem.hit.id}>
       <button type="button" className={`${button} h-auto py-1 text-left break-words`} disabled={pending || selectionLocked}
         data-testid="artifact-review-extraction-select" aria-pressed={hitId === includedItem.hit.id}

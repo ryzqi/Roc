@@ -26,7 +26,7 @@ export function ExportPublicationReceipt({review}: {review: ResearchExportPublic
       </li>)}
     </ul>
     <ul className="flex min-w-0 flex-col gap-3" aria-label="资源交付决定">
-      {review.resources.map((value, index) => <li className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line pt-2" key={index}>
+      {review.resources.map((value, index) => <li className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2" key={index}>
         <p className="break-all">{value.source.path}</p>
         <p>{{software: '软件', dataset: '数据', result: '结果', figure: '图稿'}[value.kind]}，
           {value.delivery.kind === 'bundled' ? '已确认再分发权限，原件随包交付' : '仅元数据'}</p>
@@ -35,15 +35,15 @@ export function ExportPublicationReceipt({review}: {review: ResearchExportPublic
           {value.delivery.url === null ? null : <p className="break-all">获取 URL {value.delivery.url}</p>}
           <p className="break-words">获取说明 {value.delivery.instructions}</p>
         </>}
-        <p className="text-muted">原件 {value.source.size} B</p>
-        <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted">原件 SHA-256 {value.source.sha256}</p></TechnicalDetails>
+        <p className="text-ink-muted">原件 {value.source.size} B</p>
+        <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-ink-muted">原件 SHA-256 {value.source.sha256}</p></TechnicalDetails>
       </li>)}
-      {review.references.map(value => <li className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line pt-2" key={value.id}>
+      {review.references.map(value => <li className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2" key={value.id}>
         <p className="break-all">参考文献 {value.id}，仅元数据</p>
         <MetadataReceipt value={value}/>
         <p className="break-words">获取说明 {value.instructions}</p>
       </li>)}
     </ul>
-    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted">来源 SHA-256 {review.sourceHash}</p></TechnicalDetails>
+    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-ink-muted">来源 SHA-256 {review.sourceHash}</p></TechnicalDetails>
   </section>;
 }

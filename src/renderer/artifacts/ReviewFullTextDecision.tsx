@@ -42,13 +42,13 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-full-current">
       <h4 className="font-medium">人工决定 {screeningDecisions[parent.snapshot.request.outcome.decision]} 版本 {parent.snapshot.version}</h4>
       <p className="break-words">{parent.snapshot.request.outcome.reason}</p>
-      <p className="text-muted">{parent.sourceCurrent ? '对应当前来源' : '来源已变化，原决定保留'}</p>
-      <p className="text-muted break-words">审核人 {parent.snapshot.reviewer.name} {parent.snapshot.reviewer.id}</p>
-      <p className="text-muted">记录时间 {parent.snapshot.recordedAt}</p>
+      <p className="text-ink-muted">{parent.sourceCurrent ? '对应当前来源' : '来源已变化，原决定保留'}</p>
+      <p className="text-ink-muted break-words">审核人 {parent.snapshot.reviewer.name} {parent.snapshot.reviewer.id}</p>
+      <p className="text-ink-muted">记录时间 {parent.snapshot.recordedAt}</p>
       <TechnicalDetails label="来源校验信息" testId="artifact-review-full-details-toggle">
         <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
       </TechnicalDetails>
-      <details><summary className="cursor-pointer text-muted">决定准则与准确引用</summary>
+      <details><summary className="cursor-pointer text-ink-muted">决定准则与准确引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify(parent.snapshot.request, null, 2)}
         </pre>
@@ -57,19 +57,19 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
         disabled={editor.locked} data-testid="artifact-review-full-revise"
         onClick={() => {if (!editor.isLocked()) setEditing(true);}}>修订此审核人决定</button>}
     </section>}
-    <section className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-full-suggestions">
+    <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-full-suggestions">
       <h4 className="font-medium">独立模型建议</h4>
       <button type="button" className={`${button} self-start`} disabled={save.pending || editor.locked || suggestions.status === 'loading'}
         onClick={() => {if (!editor.isLocked()) suggestions.reload();}}>重读模型建议</button>
       {suggestions.status !== 'loading' ? null : <p role="status">正在读取原始建议…</p>}
       {suggestions.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{suggestions.error}</p>}
-      {suggestions.status !== 'ready' ? null : suggestions.data!.length === 0 ? <p className="text-muted">本页没有模型建议。</p> :
+      {suggestions.status !== 'ready' ? null : suggestions.data!.length === 0 ? <p className="text-ink-muted">本页没有模型建议。</p> :
         <ul className="flex flex-col gap-2">{suggestions.data!.map(item => <li key={item.snapshot.id}
           className="flex flex-col gap-1" data-testid="artifact-review-full-suggestion">
           <p>建议 {screeningDecisions[item.snapshot.request.outcome.decision]}</p>
-          <p className="text-muted">{item.sourceCurrent ? '当前来源建议' : '历史来源建议，不适用于当前绑定'}</p>
+          <p className="text-ink-muted">{item.sourceCurrent ? '当前来源建议' : '历史来源建议，不适用于当前绑定'}</p>
           <p className="break-words">{item.snapshot.request.outcome.reason}</p>
-          <details><summary className="cursor-pointer text-muted">建议准则与工具来源</summary>
+          <details><summary className="cursor-pointer text-ink-muted">建议准则与工具来源</summary>
             <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
               {JSON.stringify({outcome: item.snapshot.request.outcome, origin: item.snapshot.origin, recordedAt: item.snapshot.recordedAt}, null, 2)}
             </pre>
@@ -83,13 +83,13 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={save.pending || editor.locked || suggestions.status === 'loading' || offset === 0}
           onClick={() => {if (!editor.isLocked()) setOffset(offset - 30);}}>上一页建议</button>
-        <span className="text-muted">第 {Math.floor(offset / 30) + 1} 页</span>
+        <span className="text-ink-muted">第 {Math.floor(offset / 30) + 1} 页</span>
         <button type="button" className={button} disabled={save.pending || editor.locked || suggestions.status !== 'ready' || suggestions.data!.length < 30}
           onClick={() => {if (!editor.isLocked()) setOffset(offset + 30);}}>下一页建议</button>
       </div>
     </section>
     {considered === null ? null : <div className="flex flex-col gap-1">
-      <p className="text-muted">已参考建议</p>
+      <p className="text-ink-muted">已参考建议</p>
       <TechnicalDetails label="建议引用信息" testId="artifact-review-full-suggestion-details-toggle">
         <p className="break-all">建议标识 {considered.id}</p>
       </TechnicalDetails>
@@ -114,7 +114,7 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
     }}>
       <fieldset disabled={!canEdit || save.pending || editor.locked} className="flex flex-col gap-2">
         <ReviewScreeningOutcome protocol={protocol} value={draft} allowUncertain onChange={value => {setDraft(value); save.reset();}} />
-        {parent === null ? null : <label className="flex flex-col gap-1 text-muted">筛选修订原因
+        {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">筛选修订原因
           <textarea required aria-label="筛选修订原因" maxLength={10000} rows={3}
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={revisionReason}
             onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
@@ -133,8 +133,8 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
     {history.status !== 'ready' ? null : <details data-testid="artifact-review-full-history">
-      <summary className="cursor-pointer text-muted">人工决定修订历史 {history.data!.length} 版</summary>
-      <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="break-words text-muted">
+      <summary className="cursor-pointer text-ink-muted">人工决定修订历史 {history.data!.length} 版</summary>
+      <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="break-words text-ink-muted">
         版本 {item.snapshot.version} {screeningDecisions[item.snapshot.request.outcome.decision]} {item.snapshot.request.outcome.reason}
         <p>{item.snapshot.request.revisionReason}</p><p>记录人 {item.snapshot.actor.id} {item.snapshot.recordedAt}</p>
       </li>)}</ul>

@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -33,6 +34,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   const reread=useAsyncAction(()=>client.api.research.listReadingNotes({projectId}),{label:'重读笔记'});
   const pending=busy||operation!==null;
   const dirty=draft!==null && (baseline===null || ['title','markdown','itemId','archived'].some(key=>draft[key as keyof Draft]!==baseline[key as keyof ReadingNote]));
+  usePreventCanvasEviction(dirty || pending);
   const latest=useRef({draft,baseline});latest.current={draft,baseline};
   const save=useCallback(async():Promise<boolean>=>{
     const {draft:current,baseline:previous}=latest.current;
@@ -116,7 +118,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
     onKeyDown={event=>{if((event.metaKey||event.ctrlKey)&&event.key==='s'&&!event.nativeEvent.isComposing){event.preventDefault();void save();}}}>
     <header className="reading-toolbar reading-notes-header">
       <NotebookPen size={15} aria-hidden="true"/><h2>阅读笔记</h2>
-      <span className="tabular-nums text-muted">{visibleNotes.length.toLocaleString('zh-CN')} 篇</span>
+      <span className="tabular-nums text-ink-muted">{visibleNotes.length.toLocaleString('zh-CN')} 篇</span>
       {writable ? <button type="button" disabled={!writable || dirty || pending} onClick={()=>create()} data-testid="notes-create"><FilePlus2 size={13} aria-hidden="true"/>新建</button> : null}
     </header>
     {list.error?<p role="alert" className="p-2">{list.error}<button type="button" onClick={list.reload}>重试</button></p>:null}
@@ -140,7 +142,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
       </aside>
       <div className="reading-note-detail">
         <div className="reading-toolbar reading-note-savebar">
-          <span role="status" className="text-muted">{operation==='delete'?(deleting?'删除中…':'等待确认删除'):operation==='export'?'导出中…':operation==='reload'?'重读中…':busy?'保存中…':conflict?'保存未完成':dirty?'未保存':draft?'已保存':deleted?'笔记已删除':list.status==='loading'?'读取笔记…':'未选择笔记'}</span>
+          <span role="status" className="text-ink-muted">{operation==='delete'?(deleting?'删除中…':'等待确认删除'):operation==='export'?'导出中…':operation==='reload'?'重读中…':busy?'保存中…':conflict?'保存未完成':dirty?'未保存':draft?'已保存':deleted?'笔记已删除':list.status==='loading'?'读取笔记…':'未选择笔记'}</span>
           {draft?(writable ? <ActionButton variant="unstyled" loading={busy} type="button" disabled={!writable||pending||!draft.title.trim()} aria-busy={busy} onClick={()=>void save()} data-testid="notes-save">
             {busy?null:null}{busy?'保存中…':'保存 ⌘S'}</ActionButton> : null):null}
         </div>
@@ -158,7 +160,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
               {writable ? <button type="button" disabled={!writable||pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><Trash2 size={13} aria-hidden="true"/>删除笔记</button> : null}
             </div>
           </details>
-          {!writable&&dirty?<p className="p-2 text-muted">当前为只读，未保存草稿已保留。可复制内容，或放弃草稿并重读。</p>:null}
+          {!writable&&dirty?<p className="p-2 text-ink-muted">当前为只读，未保存草稿已保留。可复制内容，或放弃草稿并重读。</p>:null}
           {conflict||(!writable&&dirty)?<div className="reading-toolbar">
             <button type="button" disabled={pending} onClick={()=>setDiscardOpen(true)}>放弃草稿并重读</button>
             {writable ? <button type="button" disabled={pending} onClick={()=>{setBaseline(null);setDraft({...draft,id:crypto.randomUUID(),title:`${draft.title}（副本）`});setConflict(false);}}>将草稿另存为副本</button> : null}

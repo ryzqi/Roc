@@ -42,29 +42,29 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
     domain.question.trim() !== '' && validChoices(domain.judgements)) && validChoices(overall) &&
     new Set(domains.map(domain => domain.id.trim())).size === domains.length && documentationNote.trim() !== '' &&
     reviewerId !== '' && reviewNote.trim() !== '';
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-quality-plan">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-quality-plan">
     <h2 className="font-medium">研究设计与质量框架</h2>
-    <p className="text-muted break-words">提取版本 {extraction.snapshot.version} 研究设计 {design.kind === 'text' ? design.text : design.kind === 'missing' ? '原文未报告' : '无法判断'}</p>
+    <p className="text-ink-muted break-words">提取版本 {extraction.snapshot.version} 研究设计 {design.kind === 'text' ? design.text : design.kind === 'missing' ? '原文未报告' : '无法判断'}</p>
     <button type="button" className={`${button} self-start`} disabled={create.pending || assessmentPending || selectionLocked || read.status === 'loading'}
       data-testid="artifact-review-quality-plan-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读质量框架</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确质量框架…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
-    {read.data === null || read.status === 'ready' ? null : <p className="text-muted">以下为上次成功读取的质量框架回执。</p>}
-    {read.status !== 'ready' || read.data !== null ? null : <p className="text-muted">此提取版本尚未冻结质量框架。</p>}
+    {read.data === null || read.status === 'ready' ? null : <p className="text-ink-muted">以下为上次成功读取的质量框架回执。</p>}
+    {read.status !== 'ready' || read.data !== null ? null : <p className="text-ink-muted">此提取版本尚未冻结质量框架。</p>}
     {design.kind === 'text' ? frameworks.length > 0 ? null : <p className="text-[var(--st-warn)]">协议未声明此研究设计的框架。</p> :
       <p className="text-[var(--st-warn)]">研究设计尚不能确定，无法选择质量框架。</p>}
     {read.data === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-quality-plan-frozen">
       <h3 className="font-medium">{read.data.snapshot.request.framework.framework} {read.data.snapshot.request.framework.version}</h3>
       <p>用户声明的评价框架已冻结</p>
-      <p className="text-muted">{read.data.currentExtraction && read.data.currentProtocol && read.data.referenceStatus === 'current' ?
+      <p className="text-ink-muted">{read.data.currentExtraction && read.data.currentProtocol && read.data.referenceStatus === 'current' ?
         '对应当前提取与来源' : '框架引用的提取或来源已变化'}</p>
       <p className="break-words">{read.data.snapshot.request.reviewNote}</p>
-      <p className="text-muted break-words">审核人 {read.data.snapshot.reviewer.name} {read.data.snapshot.reviewer.id}</p>
-      <p className="text-muted">记录时间 {read.data.snapshot.recordedAt}</p>
+      <p className="text-ink-muted break-words">审核人 {read.data.snapshot.reviewer.name} {read.data.snapshot.reviewer.id}</p>
+      <p className="text-ink-muted">记录时间 {read.data.snapshot.recordedAt}</p>
       <TechnicalDetails label="来源校验信息" testId="artifact-review-quality-plan-details-toggle">
         <p className="break-all">记录来源标识 {read.data.snapshot.actor.id}</p>
       </TechnicalDetails>
-      <details><summary className="cursor-pointer text-muted">冻结的逐域定义与准确版本</summary>
+      <details><summary className="cursor-pointer text-ink-muted">冻结的逐域定义与准确版本</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(read.data.snapshot, null, 2)}</pre>
       </details>
       <button type="button" className={`${button} self-start`} disabled={create.pending || assessmentPending || selectionLocked}
@@ -91,7 +91,7 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
       });
     }}>
       <fieldset disabled={!editable || create.pending || draft.locked} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-muted">协议声明的质量框架
+        <label className="flex flex-col gap-1 text-ink-muted">协议声明的质量框架
           <ChoiceField required aria-label="协议声明的质量框架" className={`${formInputClass} border-[0.5px]`} value={frameworkIndex}
             onChange={choiceValue => {setFrameworkIndex(choiceValue); create.reset();}}>
             <option value="">明确选择已声明框架</option>
@@ -101,7 +101,7 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
         <ReviewQualityDefinition writable={editable && !create.pending && !draft.locked} domains={domains} overall={overall} documentationNote={documentationNote}
           onDomains={value => {setDomains(value); create.reset();}} onOverall={value => {setOverall(value); create.reset();}}
           onDocumentation={value => {setDocumentationNote(value); create.reset();}} />
-        <label className="flex flex-col gap-1 text-muted">框架审核人
+        <label className="flex flex-col gap-1 text-ink-muted">框架审核人
           <ChoiceField required aria-label="框架审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
             onChange={choiceValue => {setReviewerId(choiceValue); create.reset();}}>
             <option value="">选择已声明审核人</option>
@@ -109,7 +109,7 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
               .map(reviewer => [reviewer.id, reviewer])).values()].map(reviewer => <option key={reviewer.id} value={reviewer.id}>{reviewer.name} {reviewer.id}</option>)}
           </ChoiceField>
         </label>
-        <label className="flex flex-col gap-1 text-muted">框架审核说明
+        <label className="flex flex-col gap-1 text-ink-muted">框架审核说明
           <textarea required aria-label="框架审核说明" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); create.reset();}} />
         </label>

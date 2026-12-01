@@ -235,31 +235,29 @@ test('explicit grouping produces a real reviewed study count and zero included s
 
 test('query appendix preserves exact parameters/dates/source receipts and raw repeated records with unknown metadata',async()=>{
   const f=await fixture();await mount(f);const report=f.reports.get(f.get),queries=tid('artifact-review-report-queries');
-  await queries.locator('summary').first().click();assert.equal(await queries.locator('li').count(),2);
-  await queries.locator('li').first().locator('summary').click();await queries.locator('li').first().locator('pre').waitFor({state:'visible'});
-  assert.deepEqual(JSON.parse(await queries.locator('li').first().locator('pre').innerText()),report.body.queries[0]);
-  const records=tid('artifact-review-report-records');await records.locator('summary').first().click();assert.equal(await records.locator('li').count(),8);
-  await records.locator('li').first().locator('summary').click();await records.locator('li').first().locator('pre').waitFor({state:'visible'});
-  assert.deepEqual(JSON.parse(await records.locator('li').first().locator('pre').innerText()),report.body.records[0]);
+  await page.getByRole('radio',{name:'查询附录',exact:true}).click();assert.equal(await queries.locator('li').count(),2);
+  assert.deepEqual(JSON.parse(await readTechnicalText(queries.getByRole('button',{name:'查询参数、来源错误与真实回执'}).first())),report.body.queries[0]);
+  const records=tid('artifact-review-report-records');await page.getByRole('radio',{name:'原始记录',exact:true}).click();assert.equal(await records.locator('li').count(),8);
+  assert.deepEqual(JSON.parse(await readTechnicalText(records.getByRole('button',{name:'原始元数据与准确命中'}).first())),report.body.records[0]);
   assert.equal(report.body.records[0].record.record.publishedYear,null);assert.equal(new Set(report.body.records.map(row=>row.record.record.id)).size,4);
   await audit('report-queries-records-expanded');
 });
 
 test('title and fulltext exclusion rows retain primary criteria and exact human source refs while unreceived reports stay separate',async()=>{
   const f=await fixture();await mount(f);const details=tid('artifact-review-report-exclusions'),rows=f.reports.get(f.get).body.exclusions;
-  await details.locator('summary').first().click();assert.equal(await details.locator('li').count(),2);
+  await page.getByRole('radio',{name:'人工排除',exact:true}).click();assert.equal(await details.locator('li').count(),2);
   await details.locator('li').first().waitFor({state:'visible'});
   assert.match(await details.innerText(),/标题摘要排除/u);assert.match(await details.innerText(),/全文资格排除/u);
   for(const [index,row] of rows.entries()) {
-    const item=details.locator('li').nth(index);await item.locator('summary').click();await item.locator('pre').waitFor({state:'visible'});
-    assert.deepEqual(JSON.parse(await item.locator('pre').innerText()),row);
+    const trigger=details.getByRole('button',{name:'人工决定、仲裁与来源引用'}).nth(index);
+    assert.deepEqual(JSON.parse(await readTechnicalText(trigger)),row);
   }
   assert.equal(rows[0].binding,null);assert.equal(rows[1].binding.expectedHash,f.bound.get(2).snapshotHash);
 });
 
 test('evidence table retains missing unit-linked extraction and exact human framework/unjudgeable quality result',async()=>{
   const f=await fixture();await quality(f);await mount(f);const details=tid('artifact-review-report-evidence');
-  await details.locator('summary').first().click();await tid('artifact-review-report-evidence-row').waitFor();
+  await page.getByRole('radio',{name:'证据表',exact:true}).click();await tid('artifact-review-report-evidence-row').waitFor();
   assert.match(await details.innerText(),/单位 mg\/L/u);assert.match(await details.innerText(),/原文未报告：Synthetic original/u);
   assert.match(await details.innerText(),/总体 无法判断/u);
   const row=tid('artifact-review-report-evidence-row');await row.getByText('字段及原文定位的完整提取',{exact:true}).click();
@@ -275,10 +273,9 @@ test('larger original corpus paginates exact raw hits and partial query coverage
     const f=await fixture(options);await mount(f);await tid('artifact-review-report-body').waitFor();
     const report=f.reports.get(f.get),records=tid('artifact-review-report-records');
     if(options.maxPages===1) {await page.getByText('已声明查询仍有检索覆盖缺口',{exact:true}).waitFor();assert.equal(report.body.searchCoverageComplete,false);continue;}
-    await records.locator('summary').first().click();assert.equal(await records.locator('li').count(),10);
-    await page.getByRole('button',{name:'下一页原始记录',exact:true}).click();await records.locator('li').first().locator('summary').click();
-    await records.locator('li').first().locator('pre').waitFor({state:'visible'});
-    assert.deepEqual(JSON.parse(await records.locator('li').first().locator('pre').innerText()),report.body.records[10]);
+    await page.getByRole('radio',{name:'原始记录',exact:true}).click();assert.equal(await records.locator('li').count(),10);
+    await page.getByRole('button',{name:'下一页原始记录',exact:true}).click();
+    assert.deepEqual(JSON.parse(await readTechnicalText(records.getByRole('button',{name:'原始元数据与准确命中'}).first())),report.body.records[10]);
   }
 });
 
@@ -301,6 +298,6 @@ test('archived source reparse preserves exact frozen report body/hash/counts whi
   const before=f.changes();await mount(f,false);await tid('artifact-review-report-body').waitFor();
   assert.match(await readTechnicalText(tid('artifact-review-report-body').getByRole('button', {name:'来源校验信息', exact:true}).first()),new RegExp(report.bodyHash));
   await page.getByText('全文来源引用已变化',{exact:false}).waitFor();assert.deepEqual(f.reports.get(f.get).body,report.body);
-  assert.equal(f.changes(),before);await tid('artifact-review-report-evidence').locator('summary').first().click();
+  assert.equal(f.changes(),before);await page.getByRole('radio',{name:'证据表',exact:true}).click();
   await page.getByText('提取来源引用已变化',{exact:true}).waitFor();await audit('report-archived-dark-narrow');
 });

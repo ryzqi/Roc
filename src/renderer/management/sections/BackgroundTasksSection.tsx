@@ -334,8 +334,8 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             <ul className="flex flex-col gap-0.5" data-testid="mgmt-task-runs">
               {tasks.runs.map((run) => (
                 <li key={run.id} className="flex flex-col gap-0.5 text-[length:var(--font-micro-size)]">
-                  <span className="text-muted">{scheduledRunLine(run)}</span>
-                  <span className="text-subtle">
+                  <span className="text-ink-muted">{scheduledRunLine(run)}</span>
+                  <span className="text-ink-muted">
                     scheduled {run.scheduledAt}
                     {run.taskRunId === null ? '' : `，run ${run.taskRunId}`}
                   </span>
@@ -353,7 +353,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
         >
           <fieldset disabled={tasks.busy} className="flex min-w-0 flex-col gap-3 disabled:opacity-50">
           <label className="flex flex-col gap-0.5">
-            <span className="text-subtle text-[length:var(--font-micro-size)]">任务目标</span>
+            <span className="text-ink-muted text-[length:var(--font-micro-size)]">任务目标</span>
             <textarea
               value={draft.goal}
               rows={3}
@@ -364,7 +364,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           </label>
           <div className="form-grid">
             <label className="flex flex-col gap-0.5">
-              <span className="text-subtle text-[length:var(--font-micro-size)]">触发方式</span>
+              <span className="text-ink-muted text-[length:var(--font-micro-size)]">触发方式</span>
               <ChoiceField
                 value={draft.triggerType}
                 onChange={choiceValue =>
@@ -379,7 +379,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
               </ChoiceField>
             </label>
             <label className="flex flex-col gap-0.5">
-              <span className="text-subtle text-[length:var(--font-micro-size)]">触发描述</span>
+              <span className="text-ink-muted text-[length:var(--font-micro-size)]">触发描述</span>
               <input
                 value={draft.triggerDescription}
                 onChange={(event) => tasks.setDraft(draftField(draft, 'triggerDescription', event.target.value))}
@@ -389,7 +389,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             </label>
             {draft.triggerType === 'manual' ? null : (
               <label className="flex flex-col gap-0.5">
-                <span className="text-subtle text-[length:var(--font-micro-size)]">
+                <span className="text-ink-muted text-[length:var(--font-micro-size)]">
                   首次运行时间（本地时间）
                 </span>
                 <input
@@ -403,7 +403,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             )}
             {draft.triggerType === 'cron' ? (
               <label className="flex flex-col gap-0.5">
-                <span className="text-subtle text-[length:var(--font-micro-size)]">cron（五段，例如 0 9 * * *）</span>
+                <span className="text-ink-muted text-[length:var(--font-micro-size)]">cron（五段，例如 0 9 * * *）</span>
                 <input
                   value={draft.cronExpression}
                   onChange={(event) => tasks.setDraft(draftField(draft, 'cronExpression', event.target.value))}
@@ -415,7 +415,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           </div>
           <div className="form-grid">
             <label className="flex flex-col gap-0.5">
-              <span className="text-subtle text-[length:var(--font-micro-size)]">允许的动作（每行一个；空表示未限制）</span>
+              <span className="text-ink-muted text-[length:var(--font-micro-size)]">允许的动作（每行一个；空表示未限制）</span>
               <textarea
                 value={draft.allowedActionsText}
                 rows={3}
@@ -425,7 +425,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
               />
             </label>
             <label className="flex flex-col gap-0.5">
-              <span className="text-subtle text-[length:var(--font-micro-size)]">禁止的动作（每行一个）</span>
+              <span className="text-ink-muted text-[length:var(--font-micro-size)]">禁止的动作（每行一个）</span>
               <textarea
                 value={draft.forbiddenActionsText}
                 rows={3}
@@ -437,7 +437,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           </div>
           {tasks.mode === 'edit' ? (
             <label className="flex flex-col gap-0.5">
-              <span className="text-subtle text-[length:var(--font-micro-size)]">修改原因（必填）</span>
+              <span className="text-ink-muted text-[length:var(--font-micro-size)]">修改原因（必填）</span>
               <input
                 value={draft.reason}
                 onChange={(event) => tasks.setDraft(draftField(draft, 'reason', event.target.value))}
@@ -512,7 +512,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             </FormNote>
           )}
           {tasks.preview === null ? null : (
-            <dl className="flex flex-col gap-0.5 rounded-card border-[0.5px] border-line px-2 py-1.5" data-testid="mgmt-task-preview-result">
+            <dl className="flex flex-col gap-0.5 rounded-card border-[0.5px] border-line-default px-2 py-1.5" data-testid="mgmt-task-preview-result">
               <KeyValueRow label="会调度" value={tasks.preview.scheduled ? '是' : '否（手动）'} testId="mgmt-task-preview-scheduled" />
               <KeyValueRow label="cron" value={tasks.preview.cronExpression ?? '—'} testId="mgmt-task-preview-cron" />
               <KeyValueRow

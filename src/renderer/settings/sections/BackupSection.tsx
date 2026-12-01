@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { useTransientSettingsEditor } from '../settings-editor-guard';
-import { RadixSettingsConfirmDialog } from '../radix-dialog-pilot';
+import {ConfirmDialog} from '../../shell/ConfirmDialog';
 import { writeTextFile } from '../../workspace/workspace-store';
 import { applyImport, serializeSettingsExport } from '../settings-rules';
 import { parseSettingsImport } from '../settings-validation';
@@ -114,7 +114,7 @@ export function BackupSection({
             {writeSnapshot.pending ? '写入中…' : '写入工作目录'}
           </ActionButton>
         </div>
-        {written ? <p role="status" data-testid="settings-export-written" className="text-muted">已写入 {exportFileName}</p> : null}
+        {written ? <p role="status" data-testid="settings-export-written" className="text-ink-muted">已写入 {exportFileName}</p> : null}
         {writeSnapshot.error === null ? null : (
           <FormNote tone="warn" testId="settings-export-write-error">
             {writeSnapshot.error}
@@ -122,17 +122,17 @@ export function BackupSection({
         )}
         {exportText === null ? null : (
           <label className="flex flex-col gap-1.5">
-            <span className="text-muted text-[length:var(--font-meta-size)]">{exportFileName}</span>
+            <span className="text-ink-muted text-[length:var(--font-meta-size)]">{exportFileName}</span>
             <textarea value={exportText} readOnly rows={5} spellCheck={false}
               data-testid="settings-export-text" className={formTextAreaClass} />
           </label>
         )}
-        <p className="text-muted text-[length:var(--font-meta-size)] break-all" data-testid="settings-export-destination">
+        <p className="text-ink-muted text-[length:var(--font-meta-size)] break-all" data-testid="settings-export-destination">
           {workspacePath === null ? '未打开工作目录' : workspacePath}
         </p>
       </section>
 
-      <section className="flex flex-col gap-3 border-t-[0.5px] border-line pt-4" aria-label="导入设置">
+      <section className="flex flex-col gap-3 border-t-[0.5px] border-line-default pt-4" aria-label="导入设置">
         <h4 className="font-medium">导入设置</h4>
         <label className="flex flex-col gap-1.5">
           <span className="sr-only">设置 JSON</span>
@@ -181,7 +181,7 @@ export function BackupSection({
             导入到草稿
           </button>
           {imported ? (
-            <span className="text-[length:var(--font-micro-size)] text-muted" data-testid="settings-import-ok">
+            <span className="text-[length:var(--font-micro-size)] text-ink-muted" data-testid="settings-import-ok">
               已导入，待保存
             </span>
           ) : null}
@@ -193,7 +193,7 @@ export function BackupSection({
         )}
       </section>
 
-      <div className="flex flex-col gap-1 border-t-[0.5px] border-line pt-4">
+      <div className="flex flex-col gap-1 border-t-[0.5px] border-line-default pt-4">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -206,7 +206,7 @@ export function BackupSection({
         </div>
       </div>
 
-      <RadixSettingsConfirmDialog
+      <ConfirmDialog
         open={resetOpen}
         title="重置本地界面偏好？"
         message="将清除本机保存的界面偏好，回到默认值。"

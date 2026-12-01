@@ -1,3 +1,4 @@
+import {usePreventCanvasEviction} from '../../app/canvas-retention-scope';
 import '../tools-workspace.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
@@ -12,6 +13,7 @@ import { ErrorBar } from '../../shell/ErrorBar';
 import {ConfirmDialog} from '../../shell/ConfirmDialog';
 import {useViewActive} from '../../shared/view-activity';
 import {TerminalOutputCursor} from './terminal-output-cursor';
+import { terminalThemeFallback } from './terminal-theme-fallback';
 import {ActionStatus} from '../../shared/action-status';
 
 /** The main process owns PTYs; this view owns only an attached xterm display. */
@@ -34,27 +36,27 @@ function readTerminalTheme(): Record<string, string> {
     return raw.length === 0 ? fallback : raw;
   };
   return {
-    background: value('--terminal-bg', '#0c121e'),
-    foreground: value('--terminal-text', '#dce4ef'),
-    cursor: value('--terminal-cursor', '#7aa7ff'),
-    cursorAccent: value('--terminal-bg', '#0c121e'),
-    selectionBackground: value('--terminal-selection', 'rgba(122, 167, 255, 0.28)'),
-    black: value('--term-ansi-black', '#1f2430'),
-    red: value('--term-ansi-red', '#e06c75'),
-    green: value('--term-ansi-green', '#98c379'),
-    yellow: value('--term-ansi-yellow', '#e5c07b'),
-    blue: value('--term-ansi-blue', '#61afef'),
-    magenta: value('--term-ansi-magenta', '#c678dd'),
-    cyan: value('--term-ansi-cyan', '#56b6c2'),
-    white: value('--term-ansi-white', '#dce4ef'),
-    brightBlack: value('--term-ansi-bright-black', '#5c6773'),
-    brightRed: value('--term-ansi-bright-red', '#ef8a96'),
-    brightGreen: value('--term-ansi-bright-green', '#b4d39a'),
-    brightYellow: value('--term-ansi-bright-yellow', '#f0d399'),
-    brightBlue: value('--term-ansi-bright-blue', '#82c0f5'),
-    brightMagenta: value('--term-ansi-bright-magenta', '#d7a3e8'),
-    brightCyan: value('--term-ansi-bright-cyan', '#7fcdd5'),
-    brightWhite: value('--term-ansi-bright-white', '#ffffff')
+    background: value('--terminal-bg', terminalThemeFallback.background),
+    foreground: value('--terminal-text', terminalThemeFallback.foreground),
+    cursor: value('--terminal-cursor', terminalThemeFallback.cursor),
+    cursorAccent: value('--terminal-bg', terminalThemeFallback.background),
+    selectionBackground: value('--terminal-selection', terminalThemeFallback.selectionBackground),
+    black: value('--term-ansi-black', terminalThemeFallback.black),
+    red: value('--term-ansi-red', terminalThemeFallback.red),
+    green: value('--term-ansi-green', terminalThemeFallback.green),
+    yellow: value('--term-ansi-yellow', terminalThemeFallback.yellow),
+    blue: value('--term-ansi-blue', terminalThemeFallback.blue),
+    magenta: value('--term-ansi-magenta', terminalThemeFallback.magenta),
+    cyan: value('--term-ansi-cyan', terminalThemeFallback.cyan),
+    white: value('--term-ansi-white', terminalThemeFallback.white),
+    brightBlack: value('--term-ansi-bright-black', terminalThemeFallback.brightBlack),
+    brightRed: value('--term-ansi-bright-red', terminalThemeFallback.brightRed),
+    brightGreen: value('--term-ansi-bright-green', terminalThemeFallback.brightGreen),
+    brightYellow: value('--term-ansi-bright-yellow', terminalThemeFallback.brightYellow),
+    brightBlue: value('--term-ansi-bright-blue', terminalThemeFallback.brightBlue),
+    brightMagenta: value('--term-ansi-bright-magenta', terminalThemeFallback.brightMagenta),
+    brightCyan: value('--term-ansi-bright-cyan', terminalThemeFallback.brightCyan),
+    brightWhite: value('--term-ansi-bright-white', terminalThemeFallback.brightWhite)
   };
 }
 
@@ -70,6 +72,7 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
   const [phase, setPhase] = useState<SessionPhase>(workspacePath === null ? 'error' : 'starting');
   const [error, setError] = useState<string | null>(null);
   const [sessionNonce, setSessionNonce] = useState(0);
+  usePreventCanvasEviction(writable && workspacePath !== null && (phase === 'starting' || phase === 'ready'));
 
   useEffect(() => {
     const host = hostRef.current;

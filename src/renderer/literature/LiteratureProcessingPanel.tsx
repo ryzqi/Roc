@@ -25,7 +25,7 @@ type Props = {
   onDocumentsChanged: () => void;
   presentation?: 'disclosure' | 'inspector';
 };
-const buttonClass = 'min-h-7 rounded-control px-2 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
+const buttonClass = 'min-h-7 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
 
 /** Mounted once in the existing project canvas, never duplicated in the sidebar. */
 export function LiteratureProcessingPanel(props: Props): React.JSX.Element {
@@ -95,13 +95,13 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
     }
   }
 
-  return <section aria-label="文献后台处理" data-testid="literature-processing" className="shrink-0 border-b-[0.5px] border-line text-[length:var(--font-meta-size)]">
+  return <section aria-label="文献后台处理" data-testid="literature-processing" className="shrink-0 border-b-[0.5px] border-line-default text-[length:var(--font-meta-size)]">
     <div className="flex flex-wrap items-center gap-2 px-3 py-1">
       {presentation === 'inspector' ? null : <button type="button" className={`${buttonClass} flex items-center gap-1`} aria-expanded={expanded} aria-controls="literature-processing-details"
         onClick={() => setExpanded(value => !value)}>
         {expanded ? <ChevronDown size={14} aria-hidden="true"/> : <ChevronRight size={14} aria-hidden="true"/>}文献处理
       </button>}
-      <span role="status" aria-atomic="true" className="min-w-0 flex-1 text-muted tabular-nums">
+      <span role="status" aria-atomic="true" className="min-w-0 flex-1 text-ink-muted tabular-nums">
         {page.data === null ? page.status === 'loading' ? '正在读取后台进度…' : '进度暂不可用' :
           page.data.total === 0 ? '暂无任务' : `共 ${page.data.total} 篇任务`}
       </span>
@@ -113,19 +113,19 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
     {preferences ? <AcquisitionPreferences client={client} writable={writable}/> : null}
     {page.error !== null ? <ActionStatus state="error" className="px-3 py-1 text-[var(--st-bad)]">{page.error}</ActionStatus> : null}
     {actionError !== null ? <ActionStatus state="error" className="px-3 py-1 text-[var(--st-bad)]">{actionError}</ActionStatus> : null}
-    {notice !== null ? <ActionStatus state="success" className="px-3 py-1 text-muted">{notice}</ActionStatus> : null}
+    {notice !== null ? <ActionStatus state="success" className="px-3 py-1 text-ink-muted">{notice}</ActionStatus> : null}
     <div id="literature-processing-details" hidden={!expanded}
       className={`${presentation === 'inspector' ? '' : 'max-h-60 overflow-y-auto'} px-3 pb-2`}>
-      {page.data !== null && jobs.length > 0 ? <p className="flex flex-wrap gap-x-4 gap-y-1 py-2 text-muted tabular-nums" aria-label="本页处理概况">
+      {page.data !== null && jobs.length > 0 ? <p className="flex flex-wrap gap-x-4 gap-y-1 py-2 text-ink-muted tabular-nums" aria-label="本页处理概况">
         <span>元数据 {progress.metadata} 篇</span><span>PDF {progress.pdf} 篇</span>
         <span>全文索引 {progress.indexed} 篇</span><span>知识库 {progress.wiki} 篇</span>
       </p> : null}
-      {page.data !== null && jobs.length === 0 ? <p className="py-2 text-muted">当前页无后台任务。仅导入元数据的文献不创建全文任务。</p> : null}
+      {page.data !== null && jobs.length === 0 ? <p className="py-2 text-ink-muted">当前页无后台任务。仅导入元数据的文献不创建全文任务。</p> : null}
       <ul aria-label="逐篇处理进度" className="m-0 list-none p-0">
-        {jobs.map(job => <li key={job.id} id={`literature-processing-row-${job.id}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t-[0.5px] border-line py-2" data-testid={`literature-processing-job-${job.id}`} aria-busy={pending === job.id}>
+        {jobs.map(job => <li key={job.id} id={`literature-processing-row-${job.id}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t-[0.5px] border-line-default py-2" data-testid={`literature-processing-job-${job.id}`} aria-busy={pending === job.id}>
           <div className="min-w-0 flex-[1_1_240px]">
-            <button type="button" onClick={() => onOpenItem(job.libraryItemId)} className={`${buttonClass} max-w-full break-words text-left text-ink`}>{job.title}</button>
-            <p className="px-2 text-muted">{acquisitionStageLabels[job.stage]}：{acquisitionStatusLabels[job.status]}</p>
+            <button type="button" onClick={() => onOpenItem(job.libraryItemId)} className={`${buttonClass} max-w-full break-words text-left text-ink-primary`}>{job.title}</button>
+            <p className="px-2 text-ink-muted">{acquisitionStageLabels[job.stage]}：{acquisitionStatusLabels[job.status]}</p>
             <div className="p-2"><PipelineProgress stages={literaturePipeline(null, job)} onSelect={stage => {
               setInspectedStage({jobId: job.id, stage});
               if (stage === 'metadata') {onOpenItem(job.libraryItemId); return;}
@@ -143,13 +143,13 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
               onOpenItem(job.libraryItemId);
             }} selected={inspectedStage?.jobId === job.id ? inspectedStage.stage : null}/></div>
             <div className={presentation === 'inspector' ? 'literature-processing-stage-slot' : undefined}>
-            {inspectedStage?.jobId !== job.id ? null : <p className="px-2 text-muted" data-testid="literature-processing-stage-detail">
+            {inspectedStage?.jobId !== job.id ? null : <p className="px-2 text-ink-muted" data-testid="literature-processing-stage-detail">
               {literaturePipeline(null, job).find(stage => stage.id === inspectedStage.stage)?.label}：
               {literaturePipeline(null, job).find(stage => stage.id === inspectedStage.stage)?.state}
               {inspectedStage.stage !== acquisitionPipelineStage(job) || !canRetryAcquisition(job) ? null : '，可核对下方原因后重试。'}
             </p>}
             </div>
-            {job.receipt ? <div className="break-words px-2 text-muted">
+            {job.receipt ? <div className="break-words px-2 text-ink-muted">
               <p>全文来源：{job.receipt.provider}，版本：{{published: '正式发表版', accepted: '接受稿', preprint: '预印本', unknown: '未标注'}[job.receipt.version]}，许可证：{job.receipt.license ?? '未标注'}</p>
               <details><summary className="cursor-pointer">下载凭证</summary>
                 <p className="break-all">SHA-256：{job.receipt.sha256}</p>
@@ -158,21 +158,21 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
               </details>
             </div> : null}
             {job.errorCode === null ? null : <p className="break-words px-2 text-[var(--st-bad)]">错误：{job.errorCode}</p>}
-            {job.lastFailure ? <p className="break-words px-2 text-muted">最近下载失败：{job.lastFailure.provider}，{{rate_limited: '来源限流', temporary: '暂时不可用', permanent: '地址不可用', restricted: '访问受限', invalid_content: '内容校验失败'}[job.lastFailure.category]}</p> : null}
-            {job.nextRetryAt === null ? null : <p className="break-words px-2 text-muted">计划重试：{job.nextRetryAt}</p>}
+            {job.lastFailure ? <p className="break-words px-2 text-ink-muted">最近下载失败：{job.lastFailure.provider}，{{rate_limited: '来源限流', temporary: '暂时不可用', permanent: '地址不可用', restricted: '访问受限', invalid_content: '内容校验失败'}[job.lastFailure.category]}</p> : null}
+            {job.nextRetryAt === null ? null : <p className="break-words px-2 text-ink-muted">计划重试：{job.nextRetryAt}</p>}
           </div>
           <div className="flex flex-wrap gap-1">
             {job.receipt?.relativePath ? <button type="button" className={buttonClass} onClick={() => {if (job.receipt?.relativePath) onOpenPdf(job.receipt.relativePath);}} aria-label={`打开 PDF：${job.title}`}>打开 PDF</button> : null}
             {canRetryAcquisition(job) ? (writable ? <ActionButton variant="unstyled" data-processing-retry className={buttonClass} disabled={!writable || pending !== null} onClick={() => void act(job, 'retry')} aria-label={`重试处理：${job.title}`}>重试</ActionButton> : null) : null}
             {writable && canCancelAcquisition(job) ? <ActionButton variant="unstyled" className={buttonClass} disabled={pending !== null} onClick={() => void act(job, 'cancel')} aria-label={`取消处理：${job.title}`}>取消处理</ActionButton> : null}
             {canRetryAcquisition(job) ? (writable ? <ActionButton variant="unstyled" className={buttonClass} disabled={!writable || pending !== null} onClick={() => void act(job, 'attach')} aria-label={`手动补充 PDF：${job.title}`}>手动补充 PDF</ActionButton> : null) : null}
-            {pending === job.id ? <ActionStatus state="pending" className="self-center text-muted">正在提交…</ActionStatus> : null}
+            {pending === job.id ? <ActionStatus state="pending" className="self-center text-ink-muted">正在提交…</ActionStatus> : null}
           </div>
         </li>)}
       </ul>
       {page.data !== null && (offset > 0 || page.data.nextOffset !== null) ? <nav aria-label="处理任务分页" className="flex items-center justify-end gap-2 pt-2">
         <button type="button" className={buttonClass} disabled={offset === 0 || page.status === 'loading' || pending !== null} onClick={() => setOffset(value => Math.max(0, value - 20))}>上一页</button>
-        <span className="text-muted tabular-nums">第 {Math.floor(offset / 20) + 1} 页</span>
+        <span className="text-ink-muted tabular-nums">第 {Math.floor(offset / 20) + 1} 页</span>
         <button type="button" className={buttonClass} disabled={page.data.nextOffset === null || page.status === 'loading' || pending !== null} onClick={() => {if (page.data?.nextOffset != null) setOffset(page.data.nextOffset);}}>下一页</button>
       </nav> : null}
     </div>

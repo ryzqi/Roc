@@ -69,7 +69,7 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
   };
   return <FormSection title="任务事实" testId="mgmt-task-facts">
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-subtle tabular-nums">版本 {resource.data?.snapshot?.revision ?? 0}</span>
+      <span className="text-ink-muted tabular-nums">版本 {resource.data?.snapshot?.revision ?? 0}</span>
       <button type="button" className={formSecondaryButtonClass} disabled={action.pending}
         data-testid="mgmt-task-facts-refresh" onClick={() => {if (!saving.current) resource.reload();}}>刷新事实</button>
       <button type="button" className={formSecondaryButtonClass} aria-expanded={historyOpen}
@@ -78,12 +78,12 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
     {resource.status === 'loading' ? <p role="status">读取事实中…</p> : null}
     {resource.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{resource.error}</p>}
     {action.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{action.error}</p>}
-    {resource.status === 'ready' && entries.length === 0 ? <p className="text-subtle">尚无任务事实。</p> : null}
+    {resource.status === 'ready' && entries.length === 0 ? <p className="text-ink-muted">尚无任务事实。</p> : null}
     <ol className="grid gap-3">
-      {entries.map(entry => <li key={entry.id} className="grid gap-1 border-b-[0.5px] border-line pb-2" data-testid="mgmt-task-fact">
-        <div className="flex flex-wrap justify-between gap-2"><span>{kinds[entry.kind]}</span><span className="text-subtle">{states[entry.state]}</span></div>
+      {entries.map(entry => <li key={entry.id} className="grid gap-1 border-b-[0.5px] border-line-default pb-2" data-testid="mgmt-task-fact">
+        <div className="flex flex-wrap justify-between gap-2"><span>{kinds[entry.kind]}</span><span className="text-ink-muted">{states[entry.state]}</span></div>
         <p className="whitespace-pre-wrap break-words">{entry.content}</p>
-        <ul className="grid gap-1 text-subtle text-[length:var(--font-meta-size)]" aria-label="事实出处">
+        <ul className="grid gap-1 text-ink-muted text-[length:var(--font-meta-size)]" aria-label="事实出处">
           {entry.sources.map((source, index) => {
             const freshness = resource.data?.freshness.find(row => row.entryId === entry.id && row.sourceIndex === index);
             const locator = source.kind === 'user' ? source.locator : source.kind === 'artifact' ? `${source.artifactId} / ${source.version}`
@@ -111,7 +111,7 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
       void save([...entries, {id: crypto.randomUUID(), kind: draft.kind, content: draft.content, state: 'active',
         sources: [{kind: 'user', locator: '用户在任务事实面板录入'}]}], true);
     }}>
-      <label className="grid gap-1"><span className="text-subtle">记录类型</span>
+      <label className="grid gap-1"><span className="text-ink-muted">记录类型</span>
         <ChoiceField className={formSelectClass} value={kind} disabled={locked} data-testid="mgmt-task-fact-kind"
           onChange={choiceValue => {
             if (saving.current) return;
@@ -121,7 +121,7 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
           {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </ChoiceField>
       </label>
-      <label className="grid gap-1"><span className="text-subtle">事实内容</span>
+      <label className="grid gap-1"><span className="text-ink-muted">事实内容</span>
         <textarea className={formTextAreaClass} value={content} disabled={locked} maxLength={2000} rows={3}
           data-testid="mgmt-task-fact-content" onChange={event => {
             if (saving.current) return;
@@ -136,13 +136,13 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
       {history.error === null ? null : <p role="alert">{history.error}</p>}
       {history.status === 'loading' ? <p role="status">读取历史中…</p> : null}
       {history.data?.snapshots.map(snapshot => <details key={snapshot.revision}>
-        <summary className="cursor-pointer text-subtle">版本 {snapshot.revision} / {snapshot.createdAt}</summary>
-        <p className="break-all text-subtle">记录来源标识 {snapshot.savedBy.id}</p>
+        <summary className="cursor-pointer text-ink-muted">版本 {snapshot.revision} / {snapshot.createdAt}</summary>
+        <p className="break-all text-ink-muted">记录来源标识 {snapshot.savedBy.id}</p>
         <ul className="grid gap-1 pt-2">{snapshot.entries.map(entry => <li key={entry.id} className="whitespace-pre-wrap break-words">
           {kinds[entry.kind]} / {states[entry.state]}：{entry.content}
         </li>)}</ul>
       </details>)}
-      {history.data?.hasMore ? <p className="text-subtle">展示最近 50 个修订。</p> : null}
+      {history.data?.hasMore ? <p className="text-ink-muted">展示最近 50 个修订。</p> : null}
     </div> : null}
   </FormSection>;
 }

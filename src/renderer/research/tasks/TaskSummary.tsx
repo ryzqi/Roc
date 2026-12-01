@@ -15,7 +15,7 @@ const executionLabel = (execution: ResearchTaskExecutionDiagnostics): string =>
 
 export function TaskUsage({ usage }: { usage: RunUsageStatus }): React.JSX.Element {
   return (
-    <dl className="grid gap-1 tabular-nums text-subtle text-[length:var(--font-meta-size)]" data-testid="task-usage">
+    <dl className="grid gap-1 tabular-nums text-ink-muted text-[length:var(--font-meta-size)]" data-testid="task-usage">
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         <dt>Tokens</dt>
         <dd>已知 {number.format(usage.tokens.settled)} tokens</dd>
@@ -61,19 +61,19 @@ export function TaskSummary({ data, onOpenArtifact, surface = 'tasks' }: {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="min-w-0 flex-1 break-words font-medium text-ink" style={{textWrap: 'balance'}}>{data.task.goal}</p>
+        <p className="min-w-0 flex-1 break-words font-medium text-ink-primary" style={{textWrap: 'balance'}}>{data.task.goal}</p>
         <ActionStatus key={`${data.task.id}:${data.task.status}:${cleanupReason ?? ''}`}
           state={presentation.group === 'current' ? 'pending' : presentation.group === 'completed' ? 'success' :
             presentation.group === 'failed' ? 'error' : 'idle'}
-          testId="task-status" data-status={data.task.status} className="text-muted">
+          testId="task-status" data-status={data.task.status} className="text-ink-muted">
           {presentation.label}
         </ActionStatus>
       </div>
-      {current === undefined ? null : <p className="text-muted" data-testid="task-current-stage">当前阶段：{executionLabel(current)}</p>}
-      {latest === undefined ? null : <p className="text-subtle" data-testid="task-latest-progress">
+      {current === undefined ? null : <p className="text-ink-muted" data-testid="task-current-stage">当前阶段：{executionLabel(current)}</p>}
+      {latest === undefined ? null : <p className="text-ink-muted" data-testid="task-latest-progress">
         最近完成：{executionLabel(latest)}<time className="ml-2 tabular-nums" dateTime={latest.endedAt ?? undefined}>{formatBeijingDateTime(latest.endedAt ?? '')}</time>
       </p>}
-      <p className="tabular-nums text-subtle text-[length:var(--font-meta-size)]" data-testid="task-progress">
+      <p className="tabular-nums text-ink-muted text-[length:var(--font-meta-size)]" data-testid="task-progress">
         执行已完成 {number.format(completed)} / {number.format(data.executions.length)} 次
       </p>
       {artifacts.length === 0 ? null : <details open className="task-usage-disclosure" data-testid="task-outcomes">
@@ -84,13 +84,13 @@ export function TaskSummary({ data, onOpenArtifact, surface = 'tasks' }: {
               recordUxEvent('action_initiated', surface);
               onOpenArtifact({projectId: data.task.projectId, artifactId: artifact.id, expectedVersion: artifact.version}, () => undefined);
             }}><span className="break-all">查看{artifact.label}成果{artifacts.length > 1 ? ` ${index + 1}` : ''}</span></button>
-            : <span className="break-all text-subtle">{artifact.label}成果{artifact.state === 'missing' ? '已缺失' : '仅供查看'}</span>}
+            : <span className="break-all text-ink-muted">{artifact.label}成果{artifact.state === 'missing' ? '已缺失' : '仅供查看'}</span>}
         </li>)}</ul>
       </details>}
       {data.task.statusReason === null ? null : (
         <div className="break-words text-[var(--st-warn)]" data-testid="task-reason">
           <p>{researchTaskReasonLabel(data.task.statusReason) ?? '查看任务详情中的停止回执。'}</p>
-          {/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/u.test(data.task.statusReason) ? <details className="mt-1 text-muted">
+          {/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/u.test(data.task.statusReason) ? <details className="mt-1 text-ink-muted">
             <summary className="cursor-pointer rounded-control focus-visible:outline-2 focus-visible:outline-focus-ring">错误标识</summary>
             <code className="break-all" data-testid="task-reason-code">{data.task.statusReason}</code>
           </details> : null}

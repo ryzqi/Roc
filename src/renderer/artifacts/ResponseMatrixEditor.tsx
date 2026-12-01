@@ -31,7 +31,7 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
     ? review.output.findings.filter(finding => !rows.some(row => row.finding?.artifactId === review.artifactId && row.finding.findingId === finding.id))
       .map(finding => ({review, finding})) : []);
   const undo = useDraftUndo(rows, next => {setRows(next); setSelected(current => next.some(value => value.commentId === current) ? current : next[0]?.commentId ?? ''); setCandidateDirty(false); change();}, !writable || save.pending);
-  return <form className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-response-editor" onSubmit={event => {
+  return <form className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-response-editor" onSubmit={event => {
     event.preventDefault();
     if (!writable || busy.current) return;
     if (candidateDirty) {setValidation('先关联或清空待关联位置，再保存整份矩阵。'); return;}
@@ -57,7 +57,7 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
         const next = structuredClone(proposal.payload.rows);
         setRows(next); setSelected(next[0]?.commentId ?? ''); setRationale(proposal.payload.rationale); change();}}/>
     <fieldset disabled={!writable || save.pending} className="flex min-w-0 flex-col gap-3">
-      {availableFindings.length === 0 ? null : <label className="flex min-w-0 flex-col gap-1 text-muted">纳入独立审稿意见
+      {availableFindings.length === 0 ? null : <label className="flex min-w-0 flex-col gap-1 text-ink-muted">纳入独立审稿意见
         <ChoiceField aria-label="纳入独立审稿意见" className={`${formInputClass} border-[0.5px]`} value=""
           disabled={!writable || save.pending || candidateDirty || rows.length >= 200} onChange={choiceValue => {
             const item = availableFindings.find(item => `${item.review.artifactId}:${item.finding.id}` === choiceValue);
@@ -74,7 +74,7 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
           </option>)}
         </ChoiceField>
       </label>}
-      <label className="flex min-w-0 flex-col gap-1 text-muted">选择审稿意见
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">选择审稿意见
         <ChoiceField aria-label="选择审稿意见" className={`${formInputClass} border-[0.5px]`} value={selected} disabled={!writable || save.pending || candidateDirty}
           onChange={choiceValue => setSelected(choiceValue)}>
           <option value="">请选择</option>
@@ -97,7 +97,7 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
         {initial.some(item => item.commentId === row.commentId) ? null : (writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`}
           data-testid="artifact-response-remove-new" onClick={() => {undo.remove(rows.filter(item => item.commentId !== row.commentId), "已移除未保存意见");}}>移除未保存意见</button> : null)}
       </>}
-      <label className="flex min-w-0 flex-col gap-1 text-muted">矩阵修订理由
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">矩阵修订理由
         <textarea required rows={4} maxLength={12000} aria-label="矩阵修订理由" className={`${formTextAreaClass} border-[0.5px] font-sans`}
           value={rationale} onChange={event => {setRationale(event.target.value); change();}}/>
       </label>
@@ -111,7 +111,7 @@ export function ResponseMatrixEditor({client, snapshot, report, writable, onDirt
             onDirty(false); setNonce(value => value + 1); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();}}>
           放弃矩阵修改
         </button>
-    {!writable ? <p className="text-muted">当前工件只读。</p> : null}
+    {!writable ? <p className="text-ink-muted">当前工件只读。</p> : null}
     {save.pending ? <p role="status">正在保存审稿矩阵，请等待回执。</p> : null}
     {validation === null ? null : <p role="alert" className="text-[var(--st-warn)]">{validation}</p>}
     {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}

@@ -104,11 +104,11 @@ export function CodeBlock({ children, className }: CodeBlockProps): React.JSX.El
 
   return (
     <div
-      className="roc-code my-2 overflow-hidden rounded-card border-[0.5px] border-line bg-code-surface"
+      className="roc-code my-2 overflow-hidden rounded-card border-[0.5px] border-line-default bg-code-surface"
       data-language={language ?? 'text'}
       data-testid="assistant-code-block"
     >
-      <div className="flex items-center gap-2 border-b-[0.5px] border-line-soft bg-code-header-bg px-2 py-1">
+      <div className="flex items-center gap-2 border-b-[0.5px] border-line-subtle bg-code-header-bg px-2 py-1">
         <span className="min-w-0 flex-1 truncate font-mono text-[var(--code-header-text)] text-[length:var(--font-micro-size)]">
           {language ?? 'text'}
         </span>
@@ -118,7 +118,7 @@ export function CodeBlock({ children, className }: CodeBlockProps): React.JSX.El
           disabled={codeText.length === 0}
           aria-label={copy.copied ? '已复制' : '复制代码'}
           data-testid="assistant-code-copy"
-          className="flex h-6 items-center gap-1 rounded-control px-1.5 text-[var(--code-header-text)] hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-40"
+          className="flex h-6 items-center gap-1 rounded-control px-1.5 text-[var(--code-header-text)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
           <CopyFeedbackIcon copied={copy.copied} size={12} />
           <span className="text-[length:var(--font-micro-size)]">{copy.copied ? '已复制' : '复制'}</span>
