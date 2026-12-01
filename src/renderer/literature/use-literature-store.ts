@@ -1,4 +1,4 @@
-import { useVisiblePolling } from '../shared/view-activity';
+import { useViewActive, useVisiblePolling } from '../shared/view-activity';
 import type {ResearchWikiSnapshot} from '../../shared/schemas/research-wiki';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -233,7 +233,8 @@ export type LiteratureStore = {
 
 type DocumentContentResult = { run: ResearchDocumentRun; content: ResearchDocumentContent };
 
-export function useLiteratureStore(client: RocClient, projectId: string | null, writable = true): LiteratureStore {
+export function useLiteratureStore(client: RocClient, projectId: string | null, writable = true,
+  {derivedView = 'library'}: {derivedView?: 'library' | 'knowledge' | null} = {}): LiteratureStore {
   const [query, setQuery] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
   const debouncedQuery = useDebouncedValue(query, LIBRARY_QUERY_DEBOUNCE_MS);
@@ -311,9 +312,9 @@ export function useLiteratureStore(client: RocClient, projectId: string | null, 
   /**
    * Claims + evidence for the whole project.
    *
-   * Keyed on the project (not on the sub-view): switching to 知识库 / 图谱 must
-   * not re-fetch what the previous sub-view already had, and the ⌘K 概念 group
-   * reads the same snapshot. Both lists are small (ids, titles, locators).
+   * The reader, 知识库 / 图谱 and ⌘K concepts share one project snapshot.
+   * Keep the current data while refreshing on entry, but only poll while a
+   * consumer is visible: the backend validates every evidence and relation.
    */
   const derived = useAsyncResource(
     projectId === null ? null : `literature-derived:${projectId}`,
@@ -323,8 +324,18 @@ export function useLiteratureStore(client: RocClient, projectId: string | null, 
 
   const evidence = useMemo(() => derived.data?.sources.map(source => source.evidence) ?? null, [derived.data]);
   const reloadDerived = derived.reload;
+  const active = useViewActive();
+  const previousDerivedView = useRef({projectId, derivedView});
+  useEffect(() => {
+    const previous = previousDerivedView.current;
+    previousDerivedView.current = {projectId, derivedView};
+    // Initial and project-switch reads belong to useAsyncResource. Native
+    // visibility resumes belong to useVisiblePolling; route entry is local.
+    if (active && projectId !== null && previous.projectId === projectId &&
+      derivedView !== null && previous.derivedView !== derivedView) reloadDerived();
+  }, [active, projectId, derivedView, reloadDerived]);
   // Relation reviews and source replacements may happen in another window.
-  useVisiblePolling(reloadDerived, 5000, projectId !== null);
+  useVisiblePolling(reloadDerived, 5000, projectId !== null && derivedView !== null);
   useEffect(() => {
     if (projectId === null) return;
     const refresh = () => { if (document.visibilityState === 'visible') reloadDerived(); };

@@ -75,6 +75,7 @@
 | [文献检索与获取评测](literature-evaluation.md) | 公网捕获、独立标注、排名与获取指标及受控工程检查 |
 | [macOS GitHub 发布](github-releases.md) | main 自动预发布、版本标签发布、本地预演与失败重试 |
 | [科研性能测量](research-performance.md) | 测量入口、协议边界与固定测量文件 |
+| [macOS 性能与内存优化（2026-12-01）](mac-performance-2026-12-01.md) | 启动依赖、资源释放、轮询与监听优化的测量和回归证据 |
 | [Scientific RAG 当前实现](scientific-rag/00-current-state.md) | 生产能力、版本来源与科学质量边界 |
 | [Scientific RAG 专题索引](scientific-rag/README.md) | 架构、数据合同、抽取协议与评测方法 |
 | [科研运行时](../resources/research-runtime/README.md) | OCR 模型、原生工具链、准备与 smoke 环境 |

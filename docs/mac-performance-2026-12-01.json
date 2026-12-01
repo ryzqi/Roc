@@ -1,0 +1,1975 @@
+{
+  "schemaVersion": 1,
+  "scope": "macOS arm64 ordinary production dist; synthetic isolated profiles",
+  "baselineCommit": "7e43fe28faa68047b18f198eb360dfaa1a7bf156",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "macOS": "27.2.1",
+    "chip": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "totalMemoryBytes": 34359738368,
+    "node": "v26.13.1",
+    "electron": "45.3.4",
+    "display": [
+      {
+        "size": {
+          "width": 1512,
+          "height": 982
+        },
+        "scaleFactor": 2
+      }
+    ]
+  },
+  "protocolSha256": "2cbf596de6db55db4e1bebb22d1d4c0ab0f5dc15bfe9f7ffb42ff1439e44b720",
+  "lockSha256": "a5936bc6b83eedeb00f5febfb28c1f2edfda849ae9614c921d4d1193e80627ff",
+  "measurements": {
+    "before": {
+      "measuredAt": "2026-12-01T03:17:03.347Z",
+      "status": "complete",
+      "fixture": {
+        "events": [
+          0,
+          1000,
+          10000
+        ],
+        "samples": 5,
+        "idleMinutes": 0,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "buildMode": "production",
+        "appBuildDir": "dist"
+      },
+      "compiledHashes": {
+        "dist/main/index.js": "1d21321a50dcf51724e23cd9e402ed2dce176fad83724d198dae9f5119ba2914",
+        "dist/preload/index.cjs": "0950878631d274c8b62930e297d7baf3ff0edd0e2e90bd6e6a9ae1e1df5bc6eb",
+        "dist/renderer/.vite/manifest.json": "e5ea88a9e44a8f28ef85a137bd9402062f5ff5049836dab0929854804d77c976"
+      },
+      "scenarios": [
+        {
+          "id": "events-0",
+          "samples": [
+            {
+              "rendererReadyMs": 1290.25225,
+              "firstPaintMs": 160,
+              "inputReadyMs": 697.5869170000003,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16640748,
+              "rendererHeapTotalBytes": 22413312,
+              "rendererDomNodes": 931,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 512966656,
+              "mainHeapUsedBytes": 82171996,
+              "mainExternalBytes": 124632319,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 336791552,
+              "processWorkingSetSumBytes": 838549504
+            },
+            {
+              "rendererReadyMs": 1306.4702499999999,
+              "firstPaintMs": 200,
+              "inputReadyMs": 641.701,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 17526096,
+              "rendererHeapTotalBytes": 22937600,
+              "rendererDomNodes": 841,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 505987072,
+              "mainHeapUsedBytes": 82449828,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 331843584,
+              "processWorkingSetSumBytes": 832110592
+            },
+            {
+              "rendererReadyMs": 1349.3609999999999,
+              "firstPaintMs": 180,
+              "inputReadyMs": 657.4072910000004,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16644780,
+              "rendererHeapTotalBytes": 22675456,
+              "rendererDomNodes": 931,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 513589248,
+              "mainHeapUsedBytes": 82378784,
+              "mainExternalBytes": 124632319,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 335808512,
+              "processWorkingSetSumBytes": 839663616
+            },
+            {
+              "rendererReadyMs": 1365.8044999999993,
+              "firstPaintMs": 180,
+              "inputReadyMs": 647.3687090000003,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16692724,
+              "rendererHeapTotalBytes": 22413312,
+              "rendererDomNodes": 838,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 507559936,
+              "mainHeapUsedBytes": 82338700,
+              "mainExternalBytes": 124632319,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 335677440,
+              "processWorkingSetSumBytes": 835190784
+            },
+            {
+              "rendererReadyMs": 1319.1345839999994,
+              "firstPaintMs": 208,
+              "inputReadyMs": 630.7132089999996,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16678236,
+              "rendererHeapTotalBytes": 22413312,
+              "rendererDomNodes": 841,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 506413056,
+              "mainHeapUsedBytes": 82275464,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 332367872,
+              "processWorkingSetSumBytes": 831209472
+            }
+          ],
+          "summary": {
+            "rendererReadyMs": {
+              "count": 5,
+              "min": 1290.25225,
+              "p50": 1319.1345839999994,
+              "p95": 1365.8044999999993,
+              "max": 1365.8044999999993
+            },
+            "firstPaintMs": {
+              "count": 5,
+              "min": 160,
+              "p50": 180,
+              "p95": 208,
+              "max": 208
+            },
+            "inputReadyMs": {
+              "count": 5,
+              "min": 630.7132089999996,
+              "p50": 647.3687090000003,
+              "p95": 697.5869170000003,
+              "max": 697.5869170000003
+            },
+            "historyReadyMs": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "rendererHeapUsedBytes": {
+              "count": 5,
+              "min": 16640748,
+              "p50": 16678236,
+              "p95": 17526096,
+              "max": 17526096
+            },
+            "rendererHeapTotalBytes": {
+              "count": 5,
+              "min": 22413312,
+              "p50": 22413312,
+              "p95": 22937600,
+              "max": 22937600
+            },
+            "rendererDomNodes": {
+              "count": 5,
+              "min": 838,
+              "p50": 841,
+              "p95": 931,
+              "max": 931
+            },
+            "rendererDocuments": {
+              "count": 5,
+              "min": 2,
+              "p50": 2,
+              "p95": 2,
+              "max": 2
+            },
+            "mountedMessageRows": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainRssBytes": {
+              "count": 5,
+              "min": 505987072,
+              "p50": 507559936,
+              "p95": 513589248,
+              "max": 513589248
+            },
+            "mainHeapUsedBytes": {
+              "count": 5,
+              "min": 82171996,
+              "p50": 82338700,
+              "p95": 82449828,
+              "max": 82449828
+            },
+            "mainExternalBytes": {
+              "count": 5,
+              "min": 84579071,
+              "p50": 124632319,
+              "p95": 124632319,
+              "max": 124632319
+            },
+            "mainArrayBufferBytes": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainPrivateMemoryBytes": {
+              "count": 5,
+              "min": 331843584,
+              "p50": 335677440,
+              "p95": 336791552,
+              "max": 336791552
+            },
+            "processWorkingSetSumBytes": {
+              "count": 5,
+              "min": 831209472,
+              "p50": 835190784,
+              "p95": 839663616,
+              "max": 839663616
+            }
+          },
+          "hostLoadAverages": [
+            [
+              3.25732421875,
+              3.7265625,
+              3.7744140625
+            ],
+            [
+              3.25732421875,
+              3.7265625,
+              3.7744140625
+            ],
+            [
+              3.076171875,
+              3.68115234375,
+              3.7578125
+            ],
+            [
+              3.076171875,
+              3.68115234375,
+              3.7578125
+            ],
+            [
+              3.39013671875,
+              3.73583984375,
+              3.7763671875
+            ]
+          ]
+        },
+        {
+          "id": "events-1000",
+          "samples": [
+            {
+              "rendererReadyMs": 1308.388332999999,
+              "firstPaintMs": 192,
+              "inputReadyMs": 639.6548330000005,
+              "historyReadyMs": 145.00370799999837,
+              "rendererHeapUsedBytes": 18652720,
+              "rendererHeapTotalBytes": 30277632,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 506789888,
+              "mainHeapUsedBytes": 89978488,
+              "mainExternalBytes": 124632319,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 334874624,
+              "processWorkingSetSumBytes": 848691200
+            },
+            {
+              "rendererReadyMs": 1305.2492500000008,
+              "firstPaintMs": 192,
+              "inputReadyMs": 639.6182919999992,
+              "historyReadyMs": 147.62195900000006,
+              "rendererHeapUsedBytes": 18996732,
+              "rendererHeapTotalBytes": 29753344,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 507068416,
+              "mainHeapUsedBytes": 89970260,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 333694976,
+              "processWorkingSetSumBytes": 849510400
+            },
+            {
+              "rendererReadyMs": 1311.8044580000023,
+              "firstPaintMs": 200,
+              "inputReadyMs": 641.5632499999992,
+              "historyReadyMs": 146.2289579999997,
+              "rendererHeapUsedBytes": 18648064,
+              "rendererHeapTotalBytes": 30015488,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 506855424,
+              "mainHeapUsedBytes": 89895468,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 333268992,
+              "processWorkingSetSumBytes": 848199680
+            },
+            {
+              "rendererReadyMs": 1329.2608330000003,
+              "firstPaintMs": 204,
+              "inputReadyMs": 630.414125000003,
+              "historyReadyMs": 146.08087499999965,
+              "rendererHeapUsedBytes": 18592912,
+              "rendererHeapTotalBytes": 29491200,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 507248640,
+              "mainHeapUsedBytes": 90252476,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 333744128,
+              "processWorkingSetSumBytes": 847331328
+            },
+            {
+              "rendererReadyMs": 1279.6117080000004,
+              "firstPaintMs": 180,
+              "inputReadyMs": 662.6315829999985,
+              "historyReadyMs": 140.0419159999983,
+              "rendererHeapUsedBytes": 18818684,
+              "rendererHeapTotalBytes": 29491200,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 507052032,
+              "mainHeapUsedBytes": 90196432,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 334645248,
+              "processWorkingSetSumBytes": 849313792
+            }
+          ],
+          "summary": {
+            "rendererReadyMs": {
+              "count": 5,
+              "min": 1279.6117080000004,
+              "p50": 1308.388332999999,
+              "p95": 1329.2608330000003,
+              "max": 1329.2608330000003
+            },
+            "firstPaintMs": {
+              "count": 5,
+              "min": 180,
+              "p50": 192,
+              "p95": 204,
+              "max": 204
+            },
+            "inputReadyMs": {
+              "count": 5,
+              "min": 630.414125000003,
+              "p50": 639.6548330000005,
+              "p95": 662.6315829999985,
+              "max": 662.6315829999985
+            },
+            "historyReadyMs": {
+              "count": 5,
+              "min": 140.0419159999983,
+              "p50": 146.08087499999965,
+              "p95": 147.62195900000006,
+              "max": 147.62195900000006
+            },
+            "rendererHeapUsedBytes": {
+              "count": 5,
+              "min": 18592912,
+              "p50": 18652720,
+              "p95": 18996732,
+              "max": 18996732
+            },
+            "rendererHeapTotalBytes": {
+              "count": 5,
+              "min": 29491200,
+              "p50": 29753344,
+              "p95": 30277632,
+              "max": 30277632
+            },
+            "rendererDomNodes": {
+              "count": 5,
+              "min": 1246,
+              "p50": 1250,
+              "p95": 1250,
+              "max": 1250
+            },
+            "rendererDocuments": {
+              "count": 5,
+              "min": 2,
+              "p50": 2,
+              "p95": 2,
+              "max": 2
+            },
+            "mountedMessageRows": {
+              "count": 5,
+              "min": 13,
+              "p50": 13,
+              "p95": 13,
+              "max": 13
+            },
+            "mainRssBytes": {
+              "count": 5,
+              "min": 506789888,
+              "p50": 507052032,
+              "p95": 507248640,
+              "max": 507248640
+            },
+            "mainHeapUsedBytes": {
+              "count": 5,
+              "min": 89895468,
+              "p50": 89978488,
+              "p95": 90252476,
+              "max": 90252476
+            },
+            "mainExternalBytes": {
+              "count": 5,
+              "min": 84579071,
+              "p50": 84579071,
+              "p95": 124632319,
+              "max": 124632319
+            },
+            "mainArrayBufferBytes": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainPrivateMemoryBytes": {
+              "count": 5,
+              "min": 333268992,
+              "p50": 333744128,
+              "p95": 334874624,
+              "max": 334874624
+            },
+            "processWorkingSetSumBytes": {
+              "count": 5,
+              "min": 847331328,
+              "p50": 848691200,
+              "p95": 849510400,
+              "max": 849510400
+            }
+          },
+          "hostLoadAverages": [
+            [
+              3.39013671875,
+              3.73583984375,
+              3.7763671875
+            ],
+            [
+              3.43896484375,
+              3.73974609375,
+              3.77734375
+            ],
+            [
+              3.43896484375,
+              3.73974609375,
+              3.77734375
+            ],
+            [
+              3.43896484375,
+              3.73974609375,
+              3.77734375
+            ],
+            [
+              4.28466796875,
+              3.90966796875,
+              3.8369140625
+            ]
+          ]
+        },
+        {
+          "id": "events-10000",
+          "samples": [
+            {
+              "rendererReadyMs": 1477.8194589999985,
+              "firstPaintMs": 224,
+              "inputReadyMs": 653.9073329999992,
+              "historyReadyMs": 145.98504200000025,
+              "rendererHeapUsedBytes": 18779092,
+              "rendererHeapTotalBytes": 30015488,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 511557632,
+              "mainHeapUsedBytes": 89982216,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 339281920,
+              "processWorkingSetSumBytes": 853884928
+            },
+            {
+              "rendererReadyMs": 1306.9828749999979,
+              "firstPaintMs": 204,
+              "inputReadyMs": 647.3635829999985,
+              "historyReadyMs": 138.38295800000196,
+              "rendererHeapUsedBytes": 18932872,
+              "rendererHeapTotalBytes": 30015488,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 511754240,
+              "mainHeapUsedBytes": 89981536,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 340936704,
+              "processWorkingSetSumBytes": 852803584
+            },
+            {
+              "rendererReadyMs": 1374.322666,
+              "firstPaintMs": 200,
+              "inputReadyMs": 644.3164589999978,
+              "historyReadyMs": 142.7287090000027,
+              "rendererHeapUsedBytes": 19070688,
+              "rendererHeapTotalBytes": 29753344,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 511229952,
+              "mainHeapUsedBytes": 90130020,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 340723712,
+              "processWorkingSetSumBytes": 854261760
+            },
+            {
+              "rendererReadyMs": 1299.3741249999985,
+              "firstPaintMs": 184,
+              "inputReadyMs": 661.140457999998,
+              "historyReadyMs": 139.0254580000037,
+              "rendererHeapUsedBytes": 18647652,
+              "rendererHeapTotalBytes": 30539776,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 511541248,
+              "mainHeapUsedBytes": 90144472,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 340215808,
+              "processWorkingSetSumBytes": 851918848
+            },
+            {
+              "rendererReadyMs": 1317.6482079999987,
+              "firstPaintMs": 200,
+              "inputReadyMs": 659.8887499999983,
+              "historyReadyMs": 140.08083299999998,
+              "rendererHeapUsedBytes": 18433964,
+              "rendererHeapTotalBytes": 29229056,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 511344640,
+              "mainHeapUsedBytes": 90269676,
+              "mainExternalBytes": 84579071,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 339200000,
+              "processWorkingSetSumBytes": 851017728
+            }
+          ],
+          "summary": {
+            "rendererReadyMs": {
+              "count": 5,
+              "min": 1299.3741249999985,
+              "p50": 1317.6482079999987,
+              "p95": 1477.8194589999985,
+              "max": 1477.8194589999985
+            },
+            "firstPaintMs": {
+              "count": 5,
+              "min": 184,
+              "p50": 200,
+              "p95": 224,
+              "max": 224
+            },
+            "inputReadyMs": {
+              "count": 5,
+              "min": 644.3164589999978,
+              "p50": 653.9073329999992,
+              "p95": 661.140457999998,
+              "max": 661.140457999998
+            },
+            "historyReadyMs": {
+              "count": 5,
+              "min": 138.38295800000196,
+              "p50": 140.08083299999998,
+              "p95": 145.98504200000025,
+              "max": 145.98504200000025
+            },
+            "rendererHeapUsedBytes": {
+              "count": 5,
+              "min": 18433964,
+              "p50": 18779092,
+              "p95": 19070688,
+              "max": 19070688
+            },
+            "rendererHeapTotalBytes": {
+              "count": 5,
+              "min": 29229056,
+              "p50": 30015488,
+              "p95": 30539776,
+              "max": 30539776
+            },
+            "rendererDomNodes": {
+              "count": 5,
+              "min": 1246,
+              "p50": 1250,
+              "p95": 1250,
+              "max": 1250
+            },
+            "rendererDocuments": {
+              "count": 5,
+              "min": 2,
+              "p50": 2,
+              "p95": 2,
+              "max": 2
+            },
+            "mountedMessageRows": {
+              "count": 5,
+              "min": 13,
+              "p50": 13,
+              "p95": 13,
+              "max": 13
+            },
+            "mainRssBytes": {
+              "count": 5,
+              "min": 511229952,
+              "p50": 511541248,
+              "p95": 511754240,
+              "max": 511754240
+            },
+            "mainHeapUsedBytes": {
+              "count": 5,
+              "min": 89981536,
+              "p50": 90130020,
+              "p95": 90269676,
+              "max": 90269676
+            },
+            "mainExternalBytes": {
+              "count": 5,
+              "min": 84579071,
+              "p50": 84579071,
+              "p95": 84579071,
+              "max": 84579071
+            },
+            "mainArrayBufferBytes": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainPrivateMemoryBytes": {
+              "count": 5,
+              "min": 339200000,
+              "p50": 340215808,
+              "p95": 340936704,
+              "max": 340936704
+            },
+            "processWorkingSetSumBytes": {
+              "count": 5,
+              "min": 851017728,
+              "p50": 852803584,
+              "p95": 854261760,
+              "max": 854261760
+            }
+          },
+          "hostLoadAverages": [
+            [
+              4.28466796875,
+              3.90966796875,
+              3.8369140625
+            ],
+            [
+              4.90234375,
+              4.0439453125,
+              3.88427734375
+            ],
+            [
+              4.90234375,
+              4.0439453125,
+              3.88427734375
+            ],
+            [
+              4.75,
+              4.0263671875,
+              3.87890625
+            ],
+            [
+              4.75,
+              4.0263671875,
+              3.87890625
+            ]
+          ]
+        }
+      ]
+    },
+    "after": {
+      "measuredAt": "2026-12-01T04:43:41.517Z",
+      "status": "complete",
+      "fixture": {
+        "events": [
+          0,
+          1000,
+          10000
+        ],
+        "samples": 5,
+        "idleMinutes": 1,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "buildMode": "production",
+        "appBuildDir": "dist",
+        "idleVisibility": "both"
+      },
+      "compiledHashes": {
+        "dist/main/index.js": "571cdbae86f2bc0086c6e5878baa6c0255fe5064da4db64716b1ed4410808888",
+        "dist/preload/index.cjs": "0950878631d274c8b62930e297d7baf3ff0edd0e2e90bd6e6a9ae1e1df5bc6eb",
+        "dist/renderer/.vite/manifest.json": "49e2adee6a45b56195fd53ec14548c02b85dd1c32492af2b19925d6e93e1fad4"
+      },
+      "scenarios": [
+        {
+          "id": "events-0",
+          "samples": [
+            {
+              "rendererReadyMs": 1216.8662090000003,
+              "firstPaintMs": 172,
+              "inputReadyMs": 657.6415000000002,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16806480,
+              "rendererHeapTotalBytes": 22413312,
+              "rendererDomNodes": 841,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 493568000,
+              "mainHeapUsedBytes": 78506756,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 323946496,
+              "processWorkingSetSumBytes": 820756480
+            },
+            {
+              "rendererReadyMs": 1139.4623330000031,
+              "firstPaintMs": 192,
+              "inputReadyMs": 658.6429160000116,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16504100,
+              "rendererHeapTotalBytes": 22675456,
+              "rendererDomNodes": 931,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 493551616,
+              "mainHeapUsedBytes": 78412412,
+              "mainExternalBytes": 122984588,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 322553856,
+              "processWorkingSetSumBytes": 819658752
+            },
+            {
+              "rendererReadyMs": 1173.244040999998,
+              "firstPaintMs": 220,
+              "inputReadyMs": 628.7456249999959,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16637436,
+              "rendererHeapTotalBytes": 22413312,
+              "rendererDomNodes": 841,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 482410496,
+              "mainHeapUsedBytes": 78420968,
+              "mainExternalBytes": 122984588,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 312936448,
+              "processWorkingSetSumBytes": 809484288
+            },
+            {
+              "rendererReadyMs": 1194.5932500000054,
+              "firstPaintMs": 196,
+              "inputReadyMs": 639.5186670000112,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16666072,
+              "rendererHeapTotalBytes": 22413312,
+              "rendererDomNodes": 841,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 481837056,
+              "mainHeapUsedBytes": 78420748,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 313788416,
+              "processWorkingSetSumBytes": 810008576
+            },
+            {
+              "rendererReadyMs": 1147.190917,
+              "firstPaintMs": 184,
+              "inputReadyMs": 619.1867080000084,
+              "historyReadyMs": 0,
+              "rendererHeapUsedBytes": 16738776,
+              "rendererHeapTotalBytes": 22675456,
+              "rendererDomNodes": 841,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 0,
+              "mainRssBytes": 481820672,
+              "mainHeapUsedBytes": 78325688,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 313346048,
+              "processWorkingSetSumBytes": 809877504
+            }
+          ],
+          "summary": {
+            "rendererReadyMs": {
+              "count": 5,
+              "min": 1139.4623330000031,
+              "p50": 1173.244040999998,
+              "p95": 1216.8662090000003,
+              "max": 1216.8662090000003
+            },
+            "firstPaintMs": {
+              "count": 5,
+              "min": 172,
+              "p50": 192,
+              "p95": 220,
+              "max": 220
+            },
+            "inputReadyMs": {
+              "count": 5,
+              "min": 619.1867080000084,
+              "p50": 639.5186670000112,
+              "p95": 658.6429160000116,
+              "max": 658.6429160000116
+            },
+            "historyReadyMs": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "rendererHeapUsedBytes": {
+              "count": 5,
+              "min": 16504100,
+              "p50": 16666072,
+              "p95": 16806480,
+              "max": 16806480
+            },
+            "rendererHeapTotalBytes": {
+              "count": 5,
+              "min": 22413312,
+              "p50": 22413312,
+              "p95": 22675456,
+              "max": 22675456
+            },
+            "rendererDomNodes": {
+              "count": 5,
+              "min": 841,
+              "p50": 841,
+              "p95": 931,
+              "max": 931
+            },
+            "rendererDocuments": {
+              "count": 5,
+              "min": 2,
+              "p50": 2,
+              "p95": 2,
+              "max": 2
+            },
+            "mountedMessageRows": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainRssBytes": {
+              "count": 5,
+              "min": 481820672,
+              "p50": 482410496,
+              "p95": 493568000,
+              "max": 493568000
+            },
+            "mainHeapUsedBytes": {
+              "count": 5,
+              "min": 78325688,
+              "p50": 78420748,
+              "p95": 78506756,
+              "max": 78506756
+            },
+            "mainExternalBytes": {
+              "count": 5,
+              "min": 82931340,
+              "p50": 82931340,
+              "p95": 122984588,
+              "max": 122984588
+            },
+            "mainArrayBufferBytes": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainPrivateMemoryBytes": {
+              "count": 5,
+              "min": 312936448,
+              "p50": 313788416,
+              "p95": 323946496,
+              "max": 323946496
+            },
+            "processWorkingSetSumBytes": {
+              "count": 5,
+              "min": 809484288,
+              "p50": 810008576,
+              "p95": 820756480,
+              "max": 820756480
+            }
+          },
+          "hostLoadAverages": [
+            [
+              3.28125,
+              3.68212890625,
+              3.92626953125
+            ],
+            [
+              3.369140625,
+              3.60400390625,
+              3.8603515625
+            ],
+            [
+              3.97998046875,
+              3.7265625,
+              3.90185546875
+            ],
+            [
+              3.97998046875,
+              3.7265625,
+              3.90185546875
+            ],
+            [
+              4.0615234375,
+              3.74755859375,
+              3.908203125
+            ]
+          ]
+        },
+        {
+          "id": "events-1000",
+          "samples": [
+            {
+              "rendererReadyMs": 1178.3757910000131,
+              "firstPaintMs": 220,
+              "inputReadyMs": 643.2205420000246,
+              "historyReadyMs": 140.83924999999,
+              "rendererHeapUsedBytes": 18686040,
+              "rendererHeapTotalBytes": 30015488,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 494272512,
+              "mainHeapUsedBytes": 86419088,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 321849344,
+              "processWorkingSetSumBytes": 834961408
+            },
+            {
+              "rendererReadyMs": 1131.7707920000248,
+              "firstPaintMs": 176,
+              "inputReadyMs": 660.6369169999962,
+              "historyReadyMs": 147.68658400001004,
+              "rendererHeapUsedBytes": 18650012,
+              "rendererHeapTotalBytes": 29753344,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 483655680,
+              "mainHeapUsedBytes": 86789540,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 315557888,
+              "processWorkingSetSumBytes": 827244544
+            },
+            {
+              "rendererReadyMs": 1163.1368340000045,
+              "firstPaintMs": 192,
+              "inputReadyMs": 637.4053750000021,
+              "historyReadyMs": 137.53920900000958,
+              "rendererHeapUsedBytes": 18432104,
+              "rendererHeapTotalBytes": 30277632,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 483016704,
+              "mainHeapUsedBytes": 86780256,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 314804224,
+              "processWorkingSetSumBytes": 822247424
+            },
+            {
+              "rendererReadyMs": 1149.339874999976,
+              "firstPaintMs": 160,
+              "inputReadyMs": 662.2228330000071,
+              "historyReadyMs": 145.61787499999627,
+              "rendererHeapUsedBytes": 18447872,
+              "rendererHeapTotalBytes": 29491200,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 483459072,
+              "mainHeapUsedBytes": 86746564,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 314787840,
+              "processWorkingSetSumBytes": 824623104
+            },
+            {
+              "rendererReadyMs": 1160.3192920000001,
+              "firstPaintMs": 184,
+              "inputReadyMs": 651.9947080000129,
+              "historyReadyMs": 141.44645899999887,
+              "rendererHeapUsedBytes": 18847720,
+              "rendererHeapTotalBytes": 30277632,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 494567424,
+              "mainHeapUsedBytes": 86806332,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 325011456,
+              "processWorkingSetSumBytes": 835321856
+            }
+          ],
+          "summary": {
+            "rendererReadyMs": {
+              "count": 5,
+              "min": 1131.7707920000248,
+              "p50": 1160.3192920000001,
+              "p95": 1178.3757910000131,
+              "max": 1178.3757910000131
+            },
+            "firstPaintMs": {
+              "count": 5,
+              "min": 160,
+              "p50": 184,
+              "p95": 220,
+              "max": 220
+            },
+            "inputReadyMs": {
+              "count": 5,
+              "min": 637.4053750000021,
+              "p50": 651.9947080000129,
+              "p95": 662.2228330000071,
+              "max": 662.2228330000071
+            },
+            "historyReadyMs": {
+              "count": 5,
+              "min": 137.53920900000958,
+              "p50": 141.44645899999887,
+              "p95": 147.68658400001004,
+              "max": 147.68658400001004
+            },
+            "rendererHeapUsedBytes": {
+              "count": 5,
+              "min": 18432104,
+              "p50": 18650012,
+              "p95": 18847720,
+              "max": 18847720
+            },
+            "rendererHeapTotalBytes": {
+              "count": 5,
+              "min": 29491200,
+              "p50": 30015488,
+              "p95": 30277632,
+              "max": 30277632
+            },
+            "rendererDomNodes": {
+              "count": 5,
+              "min": 1246,
+              "p50": 1246,
+              "p95": 1250,
+              "max": 1250
+            },
+            "rendererDocuments": {
+              "count": 5,
+              "min": 2,
+              "p50": 2,
+              "p95": 2,
+              "max": 2
+            },
+            "mountedMessageRows": {
+              "count": 5,
+              "min": 13,
+              "p50": 13,
+              "p95": 13,
+              "max": 13
+            },
+            "mainRssBytes": {
+              "count": 5,
+              "min": 483016704,
+              "p50": 483655680,
+              "p95": 494567424,
+              "max": 494567424
+            },
+            "mainHeapUsedBytes": {
+              "count": 5,
+              "min": 86419088,
+              "p50": 86780256,
+              "p95": 86806332,
+              "max": 86806332
+            },
+            "mainExternalBytes": {
+              "count": 5,
+              "min": 82931340,
+              "p50": 82931340,
+              "p95": 82931340,
+              "max": 82931340
+            },
+            "mainArrayBufferBytes": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainPrivateMemoryBytes": {
+              "count": 5,
+              "min": 314787840,
+              "p50": 315557888,
+              "p95": 325011456,
+              "max": 325011456
+            },
+            "processWorkingSetSumBytes": {
+              "count": 5,
+              "min": 822247424,
+              "p50": 827244544,
+              "p95": 835321856,
+              "max": 835321856
+            }
+          },
+          "hostLoadAverages": [
+            [
+              4.0615234375,
+              3.74755859375,
+              3.908203125
+            ],
+            [
+              3.89599609375,
+              3.71826171875,
+              3.89697265625
+            ],
+            [
+              3.89599609375,
+              3.71826171875,
+              3.89697265625
+            ],
+            [
+              3.89599609375,
+              3.71826171875,
+              3.89697265625
+            ],
+            [
+              4.3046875,
+              3.8056640625,
+              3.9267578125
+            ]
+          ]
+        },
+        {
+          "id": "events-10000",
+          "samples": [
+            {
+              "rendererReadyMs": 1163.9508750000095,
+              "firstPaintMs": 148,
+              "inputReadyMs": 647.9339580000087,
+              "historyReadyMs": 141.5268330000108,
+              "rendererHeapUsedBytes": 18664008,
+              "rendererHeapTotalBytes": 30539776,
+              "rendererDomNodes": 1340,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 498941952,
+              "mainHeapUsedBytes": 86586068,
+              "mainExternalBytes": 122984588,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 331630592,
+              "processWorkingSetSumBytes": 841400320
+            },
+            {
+              "rendererReadyMs": 1177.2000419999822,
+              "firstPaintMs": 200,
+              "inputReadyMs": 652.5970000000088,
+              "historyReadyMs": 134.79099999999744,
+              "rendererHeapUsedBytes": 18671736,
+              "rendererHeapTotalBytes": 29753344,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 487178240,
+              "mainHeapUsedBytes": 86588324,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 319490048,
+              "processWorkingSetSumBytes": 828456960
+            },
+            {
+              "rendererReadyMs": 1174.0510420000064,
+              "firstPaintMs": 200,
+              "inputReadyMs": 641.0338750000228,
+              "historyReadyMs": 142.47758299999987,
+              "rendererHeapUsedBytes": 18774156,
+              "rendererHeapTotalBytes": 29491200,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 486129664,
+              "mainHeapUsedBytes": 86422856,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 319195136,
+              "processWorkingSetSumBytes": 827441152
+            },
+            {
+              "rendererReadyMs": 1214.5655419999966,
+              "firstPaintMs": 196,
+              "inputReadyMs": 669.3881669999973,
+              "historyReadyMs": 145.21916700000293,
+              "rendererHeapUsedBytes": 18552632,
+              "rendererHeapTotalBytes": 30015488,
+              "rendererDomNodes": 1246,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 487424000,
+              "mainHeapUsedBytes": 86430876,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 320423936,
+              "processWorkingSetSumBytes": 827801600
+            },
+            {
+              "rendererReadyMs": 1213.3412499999977,
+              "firstPaintMs": 208,
+              "inputReadyMs": 657.4239159999997,
+              "historyReadyMs": 147.45595799997682,
+              "rendererHeapUsedBytes": 18816724,
+              "rendererHeapTotalBytes": 30015488,
+              "rendererDomNodes": 1250,
+              "rendererDocuments": 2,
+              "mountedMessageRows": 13,
+              "mainRssBytes": 486785024,
+              "mainHeapUsedBytes": 86617844,
+              "mainExternalBytes": 82931340,
+              "mainArrayBufferBytes": 0,
+              "mainPrivateMemoryBytes": 319080448,
+              "processWorkingSetSumBytes": 826458112
+            }
+          ],
+          "summary": {
+            "rendererReadyMs": {
+              "count": 5,
+              "min": 1163.9508750000095,
+              "p50": 1177.2000419999822,
+              "p95": 1214.5655419999966,
+              "max": 1214.5655419999966
+            },
+            "firstPaintMs": {
+              "count": 5,
+              "min": 148,
+              "p50": 200,
+              "p95": 208,
+              "max": 208
+            },
+            "inputReadyMs": {
+              "count": 5,
+              "min": 641.0338750000228,
+              "p50": 652.5970000000088,
+              "p95": 669.3881669999973,
+              "max": 669.3881669999973
+            },
+            "historyReadyMs": {
+              "count": 5,
+              "min": 134.79099999999744,
+              "p50": 142.47758299999987,
+              "p95": 147.45595799997682,
+              "max": 147.45595799997682
+            },
+            "rendererHeapUsedBytes": {
+              "count": 5,
+              "min": 18552632,
+              "p50": 18671736,
+              "p95": 18816724,
+              "max": 18816724
+            },
+            "rendererHeapTotalBytes": {
+              "count": 5,
+              "min": 29491200,
+              "p50": 30015488,
+              "p95": 30539776,
+              "max": 30539776
+            },
+            "rendererDomNodes": {
+              "count": 5,
+              "min": 1246,
+              "p50": 1250,
+              "p95": 1340,
+              "max": 1340
+            },
+            "rendererDocuments": {
+              "count": 5,
+              "min": 2,
+              "p50": 2,
+              "p95": 2,
+              "max": 2
+            },
+            "mountedMessageRows": {
+              "count": 5,
+              "min": 13,
+              "p50": 13,
+              "p95": 13,
+              "max": 13
+            },
+            "mainRssBytes": {
+              "count": 5,
+              "min": 486129664,
+              "p50": 487178240,
+              "p95": 498941952,
+              "max": 498941952
+            },
+            "mainHeapUsedBytes": {
+              "count": 5,
+              "min": 86422856,
+              "p50": 86586068,
+              "p95": 86617844,
+              "max": 86617844
+            },
+            "mainExternalBytes": {
+              "count": 5,
+              "min": 82931340,
+              "p50": 82931340,
+              "p95": 122984588,
+              "max": 122984588
+            },
+            "mainArrayBufferBytes": {
+              "count": 5,
+              "min": 0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "mainPrivateMemoryBytes": {
+              "count": 5,
+              "min": 319080448,
+              "p50": 319490048,
+              "p95": 331630592,
+              "max": 331630592
+            },
+            "processWorkingSetSumBytes": {
+              "count": 5,
+              "min": 826458112,
+              "p50": 827801600,
+              "p95": 841400320,
+              "max": 841400320
+            }
+          },
+          "hostLoadAverages": [
+            [
+              4.3046875,
+              3.8056640625,
+              3.9267578125
+            ],
+            [
+              4.5205078125,
+              3.8583984375,
+              3.9443359375
+            ],
+            [
+              4.5205078125,
+              3.8583984375,
+              3.9443359375
+            ],
+            [
+              5.439453125,
+              4.0595703125,
+              4.0146484375
+            ],
+            [
+              5.439453125,
+              4.0595703125,
+              4.0146484375
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "startupComparison": [
+    {
+      "id": "events-0",
+      "metrics": {
+        "rendererReadyMs": {
+          "beforeP50": 1319.1345839999994,
+          "afterP50": 1173.244040999998,
+          "delta": -145.89054300000134,
+          "changePercent": -11.059564715346848
+        },
+        "inputReadyMs": {
+          "beforeP50": 647.3687090000003,
+          "afterP50": 639.5186670000112,
+          "delta": -7.8500419999891164,
+          "changePercent": -1.2126075744555487
+        },
+        "historyReadyMs": {
+          "beforeP50": 0,
+          "afterP50": 0,
+          "delta": 0,
+          "changePercent": null
+        },
+        "mainRssBytes": {
+          "beforeP50": 507559936,
+          "afterP50": 482410496,
+          "delta": -25149440,
+          "changePercent": -4.954969495464667
+        },
+        "mainPrivateMemoryBytes": {
+          "beforeP50": 335677440,
+          "afterP50": 313788416,
+          "delta": -21889024,
+          "changePercent": -6.520850492663433
+        },
+        "mainHeapUsedBytes": {
+          "beforeP50": 82338700,
+          "afterP50": 78420748,
+          "delta": -3917952,
+          "changePercent": -4.758335995103158
+        },
+        "mainExternalBytes": {
+          "beforeP50": 124632319,
+          "afterP50": 82931340,
+          "delta": -41700979,
+          "changePercent": -33.45920170192773
+        },
+        "rendererHeapUsedBytes": {
+          "beforeP50": 16678236,
+          "afterP50": 16666072,
+          "delta": -12164,
+          "changePercent": -0.07293337257009425
+        },
+        "processWorkingSetSumBytes": {
+          "beforeP50": 835190784,
+          "afterP50": 810008576,
+          "delta": -25182208,
+          "changePercent": -3.01514438166981
+        }
+      }
+    },
+    {
+      "id": "events-1000",
+      "metrics": {
+        "rendererReadyMs": {
+          "beforeP50": 1308.388332999999,
+          "afterP50": 1160.3192920000001,
+          "delta": -148.06904099999883,
+          "changePercent": -11.316903190392402
+        },
+        "inputReadyMs": {
+          "beforeP50": 639.6548330000005,
+          "afterP50": 651.9947080000129,
+          "delta": 12.339875000012398,
+          "changePercent": 1.9291459023514257
+        },
+        "historyReadyMs": {
+          "beforeP50": 146.08087499999965,
+          "afterP50": 141.44645899999887,
+          "delta": -4.634416000000783,
+          "changePercent": -3.172500164720937
+        },
+        "mainRssBytes": {
+          "beforeP50": 507052032,
+          "afterP50": 483655680,
+          "delta": -23396352,
+          "changePercent": -4.614191547111279
+        },
+        "mainPrivateMemoryBytes": {
+          "beforeP50": 333744128,
+          "afterP50": 315557888,
+          "delta": -18186240,
+          "changePercent": -5.449156546658407
+        },
+        "mainHeapUsedBytes": {
+          "beforeP50": 89978488,
+          "afterP50": 86780256,
+          "delta": -3198232,
+          "changePercent": -3.55444070142632
+        },
+        "mainExternalBytes": {
+          "beforeP50": 84579071,
+          "afterP50": 82931340,
+          "delta": -1647731,
+          "changePercent": -1.9481545263130173
+        },
+        "rendererHeapUsedBytes": {
+          "beforeP50": 18652720,
+          "afterP50": 18650012,
+          "delta": -2708,
+          "changePercent": -0.014517989869577974
+        },
+        "processWorkingSetSumBytes": {
+          "beforeP50": 848691200,
+          "afterP50": 827244544,
+          "delta": -21446656,
+          "changePercent": -2.527027027027029
+        }
+      }
+    },
+    {
+      "id": "events-10000",
+      "metrics": {
+        "rendererReadyMs": {
+          "beforeP50": 1317.6482079999987,
+          "afterP50": 1177.2000419999822,
+          "delta": -140.4481660000165,
+          "changePercent": -10.659003302041958
+        },
+        "inputReadyMs": {
+          "beforeP50": 653.9073329999992,
+          "afterP50": 652.5970000000088,
+          "delta": -1.3103329999903508,
+          "changePercent": -0.2003851209281926
+        },
+        "historyReadyMs": {
+          "beforeP50": 140.08083299999998,
+          "afterP50": 142.47758299999987,
+          "delta": 2.3967499999998836,
+          "changePercent": 1.7109764046019604
+        },
+        "mainRssBytes": {
+          "beforeP50": 511541248,
+          "afterP50": 487178240,
+          "delta": -24363008,
+          "changePercent": -4.7626673499455485
+        },
+        "mainPrivateMemoryBytes": {
+          "beforeP50": 340215808,
+          "afterP50": 319490048,
+          "delta": -20725760,
+          "changePercent": -6.091945028021739
+        },
+        "mainHeapUsedBytes": {
+          "beforeP50": 90130020,
+          "afterP50": 86586068,
+          "delta": -3543952,
+          "changePercent": -3.9320439516156824
+        },
+        "mainExternalBytes": {
+          "beforeP50": 84579071,
+          "afterP50": 82931340,
+          "delta": -1647731,
+          "changePercent": -1.9481545263130173
+        },
+        "rendererHeapUsedBytes": {
+          "beforeP50": 18779092,
+          "afterP50": 18671736,
+          "delta": -107356,
+          "changePercent": -0.5716783324774211
+        },
+        "processWorkingSetSumBytes": {
+          "beforeP50": 852803584,
+          "afterP50": 827801600,
+          "delta": -25001984,
+          "changePercent": -2.93174002420703
+        }
+      }
+    }
+  ],
+  "idleComparison": {
+    "beforeSource": "app-before.json",
+    "beforeReportStatus": "failed",
+    "beforeReportFailure": {
+      "scenario": "events-0-sample-5",
+      "phase": "startup",
+      "error": "Error: page.waitForSelector: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - waiting for locator('[data-testid=\"roc-app\"], [data-testid=\"roc-app-startup\"], [data-testid=\"roc-app-startup-error\"]') to be visible\u001b[22m\n"
+    },
+    "beforeSamples": [
+      {
+        "visibility": "visible",
+        "minutes": 0,
+        "elapsedMs": 3.4236249999999018,
+        "nativeVisible": true,
+        "forwardedHidden": false,
+        "main": {
+          "rss": 506314752,
+          "heapTotal": 161873920,
+          "heapUsed": 67806284,
+          "external": 84579151,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 332302336,
+        "mainCpuOneCorePercent": null,
+        "renderer": {
+          "heapUsedBytes": 16731440,
+          "heapTotalBytes": 22151168,
+          "domNodes": 841,
+          "documents": 2
+        }
+      },
+      {
+        "visibility": "visible",
+        "minutes": 1,
+        "elapsedMs": 60014.540542,
+        "nativeVisible": true,
+        "forwardedHidden": false,
+        "main": {
+          "rss": 374308864,
+          "heapTotal": 69074944,
+          "heapUsed": 66751288,
+          "external": 12955000,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 150865920,
+        "mainCpuOneCorePercent": 2.8202207973245748,
+        "renderer": {
+          "heapUsedBytes": 11710500,
+          "heapTotalBytes": 14024704,
+          "domNodes": 568,
+          "documents": 1
+        }
+      },
+      {
+        "visibility": "hidden",
+        "minutes": 0,
+        "elapsedMs": 7.18712499999674,
+        "nativeVisible": false,
+        "forwardedHidden": true,
+        "main": {
+          "rss": 374734848,
+          "heapTotal": 69599232,
+          "heapUsed": 66139640,
+          "external": 12955000,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 151570432,
+        "mainCpuOneCorePercent": null,
+        "renderer": {
+          "heapUsedBytes": 12202492,
+          "heapTotalBytes": 14548992,
+          "domNodes": 568,
+          "documents": 1
+        }
+      },
+      {
+        "visibility": "hidden",
+        "minutes": 1,
+        "elapsedMs": 60011.950915999994,
+        "nativeVisible": false,
+        "forwardedHidden": true,
+        "main": {
+          "rss": 374603776,
+          "heapTotal": 69337088,
+          "heapUsed": 67046332,
+          "external": 12955000,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 155830272,
+        "mainCpuOneCorePercent": 2.81178175432308,
+        "renderer": {
+          "heapUsedBytes": 12674676,
+          "heapTotalBytes": 15073280,
+          "domNodes": 568,
+          "documents": 1
+        }
+      }
+    ],
+    "afterSamples": [
+      {
+        "visibility": "visible",
+        "minutes": 0,
+        "elapsedMs": 3.5252919999998085,
+        "nativeVisible": true,
+        "forwardedHidden": false,
+        "main": {
+          "rss": 494174208,
+          "heapTotal": 153550848,
+          "heapUsed": 63785672,
+          "external": 82931420,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 324159488,
+        "mainCpuOneCorePercent": null,
+        "renderer": {
+          "heapUsedBytes": 16852100,
+          "heapTotalBytes": 22413312,
+          "domNodes": 841,
+          "documents": 2
+        }
+      },
+      {
+        "visibility": "visible",
+        "minutes": 1,
+        "elapsedMs": 60014.466875,
+        "nativeVisible": true,
+        "forwardedHidden": false,
+        "main": {
+          "rss": 358514688,
+          "heapTotal": 64159744,
+          "heapUsed": 62390244,
+          "external": 11307269,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 139003904,
+        "mainCpuOneCorePercent": 2.623493247181434,
+        "renderer": {
+          "heapUsedBytes": 10395932,
+          "heapTotalBytes": 11665408,
+          "domNodes": 568,
+          "documents": 1
+        }
+      },
+      {
+        "visibility": "hidden",
+        "minutes": 0,
+        "elapsedMs": 5.636749999997846,
+        "nativeVisible": false,
+        "forwardedHidden": true,
+        "main": {
+          "rss": 358858752,
+          "heapTotal": 64159744,
+          "heapUsed": 62534356,
+          "external": 11307269,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 139626496,
+        "mainCpuOneCorePercent": null,
+        "renderer": {
+          "heapUsedBytes": 11053504,
+          "heapTotalBytes": 12451840,
+          "domNodes": 568,
+          "documents": 1
+        }
+      },
+      {
+        "visibility": "hidden",
+        "minutes": 1,
+        "elapsedMs": 60023.14816599999,
+        "nativeVisible": false,
+        "forwardedHidden": true,
+        "main": {
+          "rss": 362479616,
+          "heapTotal": 64946176,
+          "heapUsed": 62327080,
+          "external": 11307269,
+          "arrayBuffers": 0
+        },
+        "mainPrivateMemoryBytes": 143706112,
+        "mainCpuOneCorePercent": 2.1732540540697585,
+        "renderer": {
+          "heapUsedBytes": 10889576,
+          "heapTotalBytes": 13500416,
+          "domNodes": 568,
+          "documents": 1
+        }
+      }
+    ],
+    "beforeReopenMs": 51.900125000000116,
+    "afterReopenMs": 45.83262500001001
+  },
+  "optimizedSourceHashes": {
+    "src/main/plugins/research/toolchain.ts": "3373b7765c73787b9b075e2ca273bebab5adaef02d635254cf7c03bdcada1fab",
+    "src/main/plugins/research/figure-runner.ts": "f92dc2b80a5e9b8b9b6082e12a8ca5a09001fa78734a7629f94d1fb1b93085cf",
+    "src/main/plugins/research/submission-service.ts": "133521da4f47b8a3763dc53237ae242cb70b73a76ac675760af49e4d6c624228",
+    "src/main/plugins/research/scientific-context-image.ts": "edd1e5e44660b6040389c16b86c3b318de972df5df60157a491b284b635e39f2",
+    "src/main/plugins/research/document-import-metadata.ts": "abc8f483579572c5f47581b2a56287fab5311f56047717f7916161968b4a903c",
+    "src/main/plugins/research/feedback-parser.ts": "cdc369ce71bdd25f00d29b6c393691c3dc56bf530885d2784f56afaedb1b9550",
+    "src/main/services/file-service.ts": "9b05f396144ccc13cf990684305582056d24326b2cb5533ba91d09f8f03fe7e0",
+    "src/renderer/app/use-async-resource.ts": "8b04153ebebcbd326c24eadea7dbf27552d19cbf1ac5261bfb0b108745394579",
+    "src/renderer/app/workspace-controller.ts": "942fdc03f3773e29c278163ad04a97084c02b7b16b06a5ea2af476a57a76ff61",
+    "src/renderer/app/panel-controller.ts": "4d82f017f9088f9c55452203ede3325f73ac9288f8f7f786a051cda7ed38b6ba",
+    "src/renderer/literature/use-literature-store.ts": "0834c24fa18cbd556d5165058e3d0a067ddfd9b5a2d077457a600524baaa9d70"
+  },
+  "limitations": [
+    "Five launches per workload; filesystem cache remains warm. Before and after are serial batches, not randomized pairs.",
+    "RSS is process residency; private memory and summed working sets are not exclusive macOS footprint.",
+    "Samples are post-readiness observations, not maximum allocation measurements.",
+    "Fresh profiles include first-run builtin skill extraction. This allocation is not a leak finding.",
+    "Idle baseline observations come from a run that later failed on its fifth startup.",
+    "One minute visible and one minute hidden cannot establish battery life or long-term leak behavior.",
+    "No packaged .app, real user profile, external model, OCR heavy load or Instruments footprint validation."
+  ],
+  "watcher-before": {
+    "node": "v26.13.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "chip": "Apple M1 Pro",
+    "paths": 20000,
+    "eventsPerSample": 1000,
+    "warmups": 1,
+    "samples": [
+      304.29133300000007,
+      307.6295,
+      315.8946249999999,
+      302.90537500000005,
+      301.21354199999996
+    ],
+    "p50Ms": 304.29133300000007,
+    "maxMs": 315.8946249999999,
+    "buildMs": 47.236208,
+    "invalidations": 0,
+    "published": 1,
+    "limits": [
+      "Synthetic traversal feeding production snapshot builder and watcher callback.",
+      "Measures event handling only; native FSEvents, disk writes and filesystem scan excluded."
+    ]
+  },
+  "watcher-after": {
+    "node": "v26.13.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "chip": "Apple M1 Pro",
+    "paths": 20000,
+    "eventsPerSample": 1000,
+    "warmups": 1,
+    "samples": [
+      0.8790829999999943,
+      0.8870830000000041,
+      0.8904999999999887,
+      0.8817920000000044,
+      0.8619999999999948
+    ],
+    "p50Ms": 0.8817920000000044,
+    "maxMs": 0.8904999999999887,
+    "buildMs": 50.748625,
+    "invalidations": 0,
+    "published": 1,
+    "limits": [
+      "Synthetic traversal feeding production snapshot builder and watcher callback.",
+      "Measures event handling only; native FSEvents, disk writes and filesystem scan excluded."
+    ]
+  },
+  "verification": {
+    "unitSuite": {
+      "tests": 3179,
+      "pass": 3164,
+      "fail": 14,
+      "skipped": 1,
+      "durationMs": 955498.693917,
+      "command": "node --test --test-concurrency=2 tests/unit/",
+      "workingDirectory": "/Users/Apple_501/Desktop/Roc/Roc",
+      "failedTests": [
+        "test at tests/unit/architecture-repair-corpus.test.mjs:519:1",
+        "test at tests/unit/context-prompt-policy.test.mjs:199:1",
+        "test at tests/unit/research-index-text.test.mjs:26:1",
+        "test at tests/unit/research-ovis-project-index.test.mjs:96:1",
+        "test at tests/unit/research-ovis-project-index.test.mjs:128:1",
+        "test at tests/unit/research-ovis-project-index.test.mjs:143:1",
+        "test at tests/unit/research-paper-card-versions.test.mjs:76:1",
+        "test at tests/unit/research-pdf-caption-link.test.mjs:80:1",
+        "test at tests/unit/research-pdf-table-publication.test.mjs:32:1",
+        "test at tests/unit/research-review-tools.test.mjs:388:1",
+        "test at tests/unit/research-review-tools.test.mjs:414:1",
+        "test at tests/unit/run-usage-observer.test.mjs:95:1",
+        "test at tests/unit/ui-audit.test.mjs:14:1",
+        "test at tests/unit/ui-audit.test.mjs:26:1"
+      ]
+    },
+    "unitFailureAttribution": {
+      "reproducedOnIsolatedHead": 14,
+      "evidence": [
+        "unit-failure-context-head.json",
+        "unit-failure-audit.json",
+        "unit-table-audit.json",
+        "unit-redaction-head-isolation.json",
+        "unit-ui-audit-head-isolation.json"
+      ]
+    },
+    "rendererSuite": {
+      "full_suite": {
+        "tests": 1262,
+        "pass": 1187,
+        "fail": 75,
+        "named_test_failures": 74,
+        "after_hook_failures": 1,
+        "skipped": 0,
+        "cancelled": 0,
+        "exit_code": 1
+      },
+      "before_comparison": {
+        "files": 28,
+        "executed_tests": 140,
+        "pass": 75,
+        "fail": 65,
+        "all_74_original_failed_names_executed": true,
+        "definition": "All 11 performance production files restored from HEAD; user UI/tests/fixtures/current CSS retained. Not a clean full-HEAD baseline.",
+        "note": "Initial markdown name selection had missing prior state; its full-file follow-up reproduced the original error."
+      },
+      "final_attribution": {
+        "same_original_error_and_frame_before_changes": 66,
+        "original_browser_closed_tests": {
+          "count": 7,
+          "passed_both_before_and_current": 6,
+          "same_cancel_timeout_both_before_and_current": 1
+        },
+        "receipt_expiry_passed_both": 1,
+        "unresolved_named_failures": 0,
+        "demonstrated_task_caused_regressions": 0
+      },
+      "after_hook": {
+        "original_failures": 1,
+        "before_recheck_failures": 0,
+        "current_recheck_failures": 0,
+        "full_suite_cleanup_intervention": "Exact failed fixture Electron PID 17829 required SIGTERM then SIGKILL after after-hook output; intervention log retained.",
+        "comparison_cleanup_interventions": 0
+      },
+      "cleanup": {
+        "isolated_copy_removed": true,
+        "remaining_test_processes": 0,
+        "logs_manifests_ui_artifacts_retained": true
+      },
+      "details": "renderer-attribution-summary.json and renderer-attribution-details.json",
+      "commands": "renderer-before-comparison-manifest.json, renderer-followup-manifest.json, renderer-followups/before-desktop-repeat-command.json",
+      "cwd": "/Users/Apple_501/Desktop/Roc/Roc"
+    },
+    "compiledPdf": {
+      "status": "passed",
+      "mainEntrySha256": "571cdbae86f2bc0086c6e5878baa6c0255fe5064da4db64716b1ed4410808888",
+      "imports": [
+        {
+          "index": 1,
+          "title": "Compiled PDF metadata 1",
+          "authors": [
+            "Synthetic PDF Author"
+          ],
+          "sourceHash": "23897dd74142bce92a71a3dfdab5170e3792155ee88e9607380778dda4a5b48b",
+          "importMs": 1782.087167
+        },
+        {
+          "index": 2,
+          "title": "Compiled PDF metadata 2",
+          "authors": [
+            "Synthetic PDF Author"
+          ],
+          "sourceHash": "df92a3c56bd0b77f42cf95a0e2e6fa1452d44dc8e9e29e850d68b6086b6074fb",
+          "importMs": 454.37787500000013
+        }
+      ]
+    }
+  }
+}

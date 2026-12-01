@@ -57,7 +57,7 @@ export function WindowChrome({
   const gitLabel = gitChangeCount === null ? branch : `${branch}，${gitChangeCount.toLocaleString('zh-CN')} 项变更`;
 
   return (
-    <header className="titlebar drag-region grid h-[38px] shrink-0 grid-cols-[minmax(0,1fr)_min(320px,35vi)_minmax(0,1fr)] items-center gap-2 border-b-[0.5px] border-line-default bg-surface-rail px-3 text-[length:var(--font-meta-size)]"
+    <header className="titlebar drag-region grid h-[38px] shrink-0 items-center border-b-[0.5px] border-line-default bg-surface-rail px-3 text-[length:var(--font-meta-size)]"
       data-testid="titlebar">
       {/* Native hiddenInset traffic lights reserve 74px plus the toolbar's 12px padding. */}
       <div className="flex min-w-0 items-center gap-1 ps-[74px]">
@@ -119,7 +119,7 @@ export function WindowChrome({
       </div>
 
       <button type="button" onClick={onOpenSearch} aria-label="搜索文献、文件或命令" title="搜索（⌘K）" aria-keyshortcuts="Meta+K" data-testid="titlebar-search"
-        className="no-drag chrome-control min-w-0 justify-between border-[0.5px] border-line-default bg-surface-raised px-3">
+        className="titlebar-search no-drag chrome-control min-w-0 justify-between border-[0.5px] border-line-default bg-surface-raised">
         <span className="flex min-w-0 items-center gap-2">
           <Search size={14} aria-hidden="true" className="shrink-0" />
           <span className="truncate">搜索文献、文件或命令…</span>
@@ -128,12 +128,12 @@ export function WindowChrome({
       </button>
 
       {inProject ? (
-        <div className="flex min-w-0 items-center justify-end gap-2">
+        <div className="titlebar-actions flex min-w-0 items-center justify-end">
           <button type="button" onClick={onOpenGit} title={gitLabel} aria-label={`打开 Git 面板，${gitLabel}`}
-            className="no-drag chrome-control min-w-0" data-testid="titlebar-git">
+            className="no-drag chrome-control min-w-8" data-testid="titlebar-git">
             <GitBranch size={14} aria-hidden="true" className="shrink-0 text-[var(--icon-git)]" />
             <span dir="ltr" className="hidden truncate font-mono min-[920px]:block" data-testid="titlebar-branch">{branch}</span>
-            {gitChangeCount !== null && gitChangeCount > 0 ? <span dir="ltr" aria-hidden="true" className="tabular-nums"><AnimatedCount value={gitChangeCount}/></span> : null}
+            {gitChangeCount !== null && gitChangeCount > 0 ? <span dir="ltr" aria-hidden="true" className="titlebar-git-count min-w-0 truncate tabular-nums"><AnimatedCount value={gitChangeCount}/></span> : null}
           </button>
           <button type="button" popoverTarget={layoutMenuId} aria-label="工作布局" title="工作布局"
             className="no-drag chrome-control shrink-0" data-testid="titlebar-layout">

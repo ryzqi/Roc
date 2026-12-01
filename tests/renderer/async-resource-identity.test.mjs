@@ -98,3 +98,51 @@ test('late prior request and uncoded transport failure never invent or restore a
   assert.equal((await state()).errorCode, null);
   assert.equal((await state()).status, 'error');
 });
+
+test('returning through a disabled or failed scope does not revive an obsolete resource', async () => {
+  for (const nextScope of [null, 'project-b:plan']) {
+    await mount('project-a:plan');
+    await resolve(0, {ok: true, data: {id: 'obsolete-a'}});
+    await waitStatus('ready');
+    await page.evaluate(scope => window.selectScope(scope), nextScope);
+    if (nextScope !== null) {
+      await page.waitForFunction(() => window.calls.length === 2);
+      await resolve(1, {ok: false, error: {message: 'New scope unavailable'}});
+      await waitStatus('error');
+    } else await waitStatus('idle');
+    await page.evaluate(() => {window.frames = []; window.selectScope('project-a:plan');});
+    const frames = await page.evaluate(() => window.frames);
+    assert.ok(frames.length > 0);
+    assert.ok(frames.every(frame => frame.data === null), 'a revisited scope must fetch current data without resurrecting discarded payloads');
+  }
+});
+
+test('disabling a mounted resource releases its payload while same-scope refresh preserves it', async () => {
+  await mount('large-resource');
+  await page.evaluate(() => {
+    const payload = {buffer: new ArrayBuffer(8 * 1024 * 1024)};
+    window.payloadRef = new WeakRef(payload);
+    window.pending[0].resolve({ok: true, data: payload});
+    delete window.pending[0];
+  });
+  await waitStatus('ready');
+  await page.getByTestId('resource-reload').click();
+  await page.waitForFunction(() => window.calls.length === 2);
+  await page.evaluate(() => {window.frames = [];});
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('HeapProfiler.collectGarbage');
+    assert.equal(await page.evaluate(() => window.payloadRef.deref() !== undefined), true,
+      'same-scope refresh keeps the current result usable');
+    await page.evaluate(() => window.selectScope(null));
+    await waitStatus('idle');
+    // Advance the alternate React fiber as well; no old render or fixture resolver owns the payload.
+    await page.getByTestId('resource-reload').click();
+    await page.evaluate(() => {window.frames = []; window.pending = {};});
+    await cdp.send('HeapProfiler.collectGarbage');
+    assert.equal(await page.evaluate(() => window.payloadRef.deref() === undefined), true,
+      'disabled resources must release data, not just hide it from consumers');
+  } finally {
+    await cdp.detach();
+  }
+});

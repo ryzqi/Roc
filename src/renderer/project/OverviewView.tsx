@@ -107,12 +107,22 @@ function ProjectOverview({projectId}: {projectId: string}): React.JSX.Element {
 
   return <div data-testid="overview" className="overview ui-scroll-region h-full">
     <div className="overview-content">
-      <PageHeader title={scope.projectTitle ?? '项目工作台'}
-        description={<Goal text={project.data?.description ?? ''}/>}
-        status={project.data === null ? undefined : <span className="text-[length:var(--font-meta-size)] text-ink-muted">{projectStatusLabel(project.data.status)}</span>}
-        action={scope.writable || currentTask !== undefined || tasks.error !== null ? <ActionButton variant="primary" data-testid="overview-primary-action" loading={tasks.data === null && tasks.error === null}
-          loadingLabel="正在读取任务"
-          title={currentTask === undefined ? '打开助手后输入研究目标' : '打开任务详情，核对后继续操作'} onClick={primaryAction}>{actionLabel}</ActionButton> : undefined}/>
+      <div className="overview-heading">
+        <PageHeader testId="overview-header" title={scope.projectTitle ?? '项目工作台'}
+          description={<Goal text={project.data?.description ?? ''}/>}
+          status={project.data === null ? undefined : <span className="rounded-chip bg-surface-rail px-2 py-1 text-[length:var(--font-meta-size)] text-ink-muted">{projectStatusLabel(project.data.status)}</span>}
+          action={scope.writable || currentTask !== undefined || tasks.error !== null ? <ActionButton variant="primary" data-testid="overview-primary-action" loading={tasks.data === null && tasks.error === null}
+            loadingLabel="正在读取任务"
+            title={currentTask === undefined ? '打开助手后输入研究目标' : '打开任务详情，核对后继续操作'} onClick={primaryAction}>{actionLabel}</ActionButton> : undefined}/>
+        <nav aria-label="研究操作" className="overview-shortcuts" data-testid="overview-shortcuts">
+          {scope.firstStepsVisible ? null : <>
+            <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('discover')}><Search size={16} aria-hidden="true"/>检索论文</button>
+            {scope.writable ? <button type="button" className={formSecondaryButtonClass} onClick={addLiterature}><Upload size={16} aria-hidden="true"/>导入 PDF</button> : null}
+            <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('writing')}><FileText size={16} aria-hidden="true"/>打开写作</button>
+          </>}
+          <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('knowledge')}><BookOpen size={16} aria-hidden="true"/>问我的资料</button>
+        </nav>
+      </div>
       {project.error === null ? null : <ErrorBar error={{level: 'page', message: project.error, retry: project.reload}}/>}
       {scope.workspaceError === null ? null : <ErrorBar error={{level: 'blocked', message: scope.workspaceError, retry: scope.rebindWorkspace}}/>}
 
@@ -121,66 +131,59 @@ function ProjectOverview({projectId}: {projectId: string}): React.JSX.Element {
         onRead={() => scope.openLiterature({kind: 'reader', libraryItemId: literature.selectedId})}
         onWrite={() => scope.openView('writing')}/> : null}
 
-      <PageSection title="当前研究" action={<ActionButton variant="compact" onClick={() => scope.openTasks()}>全部任务</ActionButton>}>
-        {tasks.error !== null ? <ErrorBar error={{level: 'page', message: tasks.error, retry: tasks.reload}}/> : null}
-        {tasks.data === null ? tasks.error === null ? <EmptyState compact tone="loading" title="正在读取任务" testId="overview-tasks-loading"/> : null :
-          currentTask === undefined ? <EmptyState compact title={tasks.data.hasMore ? '近期任务中没有进行中的研究' : '暂无进行中的研究'} testId="overview-tasks-empty"/> :
-            <PageListRow title={currentTask.goal} leading={<ListTodo size={16}/>} trailing={<ArrowRight size={16} aria-hidden="true"/>}
-              data-testid="overview-current-task" onClick={() => scope.openTasks(currentTask.id)} description={<>
-                <span className="flex flex-wrap gap-x-3 gap-y-1"><span>{researchTaskPresentation(currentTask).label}</span>
-                  {project.data === null ? null : <span>项目阶段：{projectStageLabel(project.data.currentStage)}</span>}
-                  <time dateTime={currentTask.updatedAt} className="tabular-nums">更新于 {formatBeijingDateTime(currentTask.updatedAt)}</time></span>
-                {latestExecution === undefined ? null : <span className="mt-1 block">最近完成：{latestExecution.stage === null ? '任务执行' : projectStageLabel(latestExecution.stage)}</span>}
-              </>}/>}
-        {diagnostics.error === null ? null : <ErrorBar error={{level:'page', message:diagnostics.error, retry:diagnostics.reload}}/>}
-        {tasks.data?.hasMore ? <p className="text-[length:var(--font-meta-size)] text-ink-muted" data-testid="overview-task-scope">仅显示近期 {recentTasks.length} 项任务，完整记录见全部任务。</p> : null}
-      </PageSection>
-
-      <div className="overview-priorities">
-        <PageSection title="待我处理" action={pendingTasks.length > 3 || tasks.data?.hasMore ?
-          <ActionButton variant="compact" onClick={() => scope.openTasks()}>查看全部待办</ActionButton> : undefined}>
-          {tasks.data === null ? <EmptyState compact title={tasks.error === null ? '正在读取待办' : '待办尚未读取'} tone={tasks.error === null ? 'loading' : 'empty'}/> :
-            pendingTasks.length === 0 ? <EmptyState compact title={tasks.data.hasMore ? '近期任务中没有待办' : '暂无待办'}/> :
-            <ul className="grid gap-1" data-testid="overview-pending">{pendingTasks.slice(0, 3).map(task => <li key={task.id}>
-              <PageListRow title={task.goal} onClick={() => scope.openTasks(task.id)} trailing={<ArrowRight size={16} aria-hidden="true"/>}
-                description={<><span>{researchTaskPresentation(task).label}</span>{researchTaskReasonLabel(task.statusReason) === null ? null :
-                  <span className="mt-1 block" data-testid={`overview-task-reason-${task.id}`}>{researchTaskReasonLabel(task.statusReason)}</span>}</>}/>
-            </li>)}</ul>}
-        </PageSection>
-        <PageSection title="近期成果">
-          {artifacts.error !== null ? <ErrorBar error={{level: 'page', message: artifacts.error, retry: artifacts.reload}}/> :
-            artifacts.data === null ? <EmptyState compact tone="loading" title="正在读取成果"/> :
-              recentArtifacts.length === 0 ? <EmptyState compact title="尚无研究成果"/> :
-                <ul className="grid gap-1" data-testid="overview-artifacts">{recentArtifacts.map(artifact => {
-                  const kind = artifactKinds[artifact.kind];
-                  const Icon = kind.icon;
-                  return <li key={artifact.id}><PageListRow title={artifact.title} leading={<Icon size={16}/>}
-                    description={<span className="flex flex-wrap gap-x-3 gap-y-1"><span>{kind.label}</span>
-                      <time dateTime={artifact.updatedAt} className="tabular-nums">{formatBeijingDateTime(artifact.updatedAt)}</time></span>}
-                    onClick={() => scope.openArtifact({projectId, artifactId: artifact.id, expectedVersion: null}, () => undefined)}/></li>;
-                })}</ul>}
-        </PageSection>
-      </div>
-
-      <PageSection title={literature.query.trim() === '' ? '近期文献' : '当前筛选文献'}
-        action={scope.firstStepsVisible ? undefined : <ActionButton variant="compact" onClick={() => scope.openView('library')}>打开文献库</ActionButton>}>
-        {literature.error !== null ? <ErrorBar error={{level:'page', message:literature.error, retry:literature.reload}}/> :
-          literature.status === 'loading' && recentItems.length === 0 ? <EmptyState compact tone="loading" title="正在读取文献"/> :
-            recentItems.length === 0 ? <EmptyState compact title={literature.query.trim() === '' ? '尚未添加文献' : '当前筛选没有文献'}/> :
-              <ul className="grid gap-1" data-testid="overview-literature">{recentItems.map(item => <li key={item.id}>
-                <PageListRow title={libraryItemTitle(item)} leading={<BookOpen size={16}/>} onClick={() => openLiterature(item.id)}
-                  description={item.metadata.publishedYear === null ? undefined : <span className="tabular-nums">{item.metadata.publishedYear} 年</span>}/>
+      <div className="overview-dashboard" data-testid="overview-dashboard">
+        <div className="overview-column">
+          <PageSection className="overview-section" title="当前研究" action={<ActionButton variant="compact" onClick={() => scope.openTasks()}>全部任务</ActionButton>}>
+            {tasks.error !== null ? <ErrorBar error={{level: 'page', message: tasks.error, retry: tasks.reload}}/> : null}
+            {tasks.data === null ? tasks.error === null ? <EmptyState compact="inline" tone="loading" title="正在读取任务" testId="overview-tasks-loading"/> : null :
+              currentTask === undefined ? <EmptyState compact="inline" icon={ListTodo} title={tasks.data.hasMore ? '近期任务中没有进行中的研究' : '暂无进行中的研究'} testId="overview-tasks-empty"/> :
+                <PageListRow title={currentTask.goal} leading={<ListTodo size={16}/>} trailing={<ArrowRight size={16} aria-hidden="true"/>}
+                  data-testid="overview-current-task" onClick={() => scope.openTasks(currentTask.id)} description={<>
+                    <span className="flex flex-wrap gap-x-3 gap-y-1"><span>{researchTaskPresentation(currentTask).label}</span>
+                      {project.data === null ? null : <span>项目阶段：{projectStageLabel(project.data.currentStage)}</span>}
+                      <time dateTime={currentTask.updatedAt} className="tabular-nums">更新于 {formatBeijingDateTime(currentTask.updatedAt)}</time></span>
+                    {latestExecution === undefined ? null : <span className="mt-1 block">最近完成：{latestExecution.stage === null ? '任务执行' : projectStageLabel(latestExecution.stage)}</span>}
+                  </>}/>}
+            {diagnostics.error === null ? null : <ErrorBar error={{level:'page', message:diagnostics.error, retry:diagnostics.reload}}/>}
+            {tasks.data?.hasMore ? <p className="text-[length:var(--font-meta-size)] text-ink-muted" data-testid="overview-task-scope">仅显示近期 {recentTasks.length} 项任务，完整记录见全部任务。</p> : null}
+          </PageSection>
+          <PageSection className="overview-section" title="待我处理" action={pendingTasks.length > 3 || tasks.data?.hasMore ?
+            <ActionButton variant="compact" onClick={() => scope.openTasks()}>查看全部待办</ActionButton> : undefined}>
+            {tasks.data === null ? <EmptyState compact="inline" title={tasks.error === null ? '正在读取待办' : '待办尚未读取'} tone={tasks.error === null ? 'loading' : 'empty'}/> :
+              pendingTasks.length === 0 ? <EmptyState compact="inline" icon={ListTodo} title={tasks.data.hasMore ? '近期任务中没有待办' : '暂无待办'}/> :
+              <ul className="grid gap-1" data-testid="overview-pending">{pendingTasks.slice(0, 3).map(task => <li key={task.id}>
+                <PageListRow title={task.goal} onClick={() => scope.openTasks(task.id)} trailing={<ArrowRight size={16} aria-hidden="true"/>}
+                  description={<><span>{researchTaskPresentation(task).label}</span>{researchTaskReasonLabel(task.statusReason) === null ? null :
+                    <span className="mt-1 block" data-testid={`overview-task-reason-${task.id}`}>{researchTaskReasonLabel(task.statusReason)}</span>}</>}/>
               </li>)}</ul>}
-      </PageSection>
-      <nav aria-label="研究操作" className="overview-shortcuts" data-testid="overview-shortcuts">
-        {scope.firstStepsVisible ? null : <>
-          <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('discover')}><Search size={16} aria-hidden="true"/>检索论文</button>
-          {scope.writable ? <button type="button" className={formSecondaryButtonClass} onClick={addLiterature}><Upload size={16} aria-hidden="true"/>导入 PDF</button> : null}
-          <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('writing')}><FileText size={16} aria-hidden="true"/>打开写作</button>
-        </>}
-        <button type="button" className={formSecondaryButtonClass} onClick={() => scope.openView('knowledge')}><BookOpen size={16} aria-hidden="true"/>问我的资料</button>
-      </nav>
-
+          </PageSection>
+        </div>
+        <div className="overview-column">
+          <PageSection className="overview-section" title={literature.query.trim() === '' ? '近期文献' : '当前筛选文献'}
+            action={scope.firstStepsVisible ? undefined : <ActionButton variant="compact" onClick={() => scope.openView('library')}>打开文献库</ActionButton>}>
+            {literature.error !== null ? <ErrorBar error={{level:'page', message:literature.error, retry:literature.reload}}/> :
+              literature.status === 'loading' && recentItems.length === 0 ? <EmptyState compact="inline" tone="loading" title="正在读取文献"/> :
+                recentItems.length === 0 ? <EmptyState compact="inline" icon={BookOpen} title={literature.query.trim() === '' ? '尚未添加文献' : '当前筛选没有文献'}/> :
+                  <ul className="grid gap-1" data-testid="overview-literature">{recentItems.map(item => <li key={item.id}>
+                    <PageListRow title={libraryItemTitle(item)} leading={<BookOpen size={16}/>} onClick={() => openLiterature(item.id)}
+                      description={item.metadata.publishedYear === null ? undefined : <span className="tabular-nums">{item.metadata.publishedYear} 年</span>}/>
+                  </li>)}</ul>}
+          </PageSection>
+          <PageSection className="overview-section" title="近期成果">
+            {artifacts.error !== null ? <ErrorBar error={{level: 'page', message: artifacts.error, retry: artifacts.reload}}/> :
+              artifacts.data === null ? <EmptyState compact="inline" tone="loading" title="正在读取成果"/> :
+                recentArtifacts.length === 0 ? <EmptyState compact="inline" icon={FileText} title="尚无研究成果"/> :
+                  <ul className="grid gap-1" data-testid="overview-artifacts">{recentArtifacts.map(artifact => {
+                    const kind = artifactKinds[artifact.kind];
+                    const Icon = kind.icon;
+                    return <li key={artifact.id}><PageListRow title={artifact.title} leading={<Icon size={16}/>}
+                      description={<span className="flex flex-wrap gap-x-3 gap-y-1"><span>{kind.label}</span>
+                        <time dateTime={artifact.updatedAt} className="tabular-nums">{formatBeijingDateTime(artifact.updatedAt)}</time></span>}
+                      onClick={() => scope.openArtifact({projectId, artifactId: artifact.id, expectedVersion: null}, () => undefined)}/></li>;
+                  })}</ul>}
+          </PageSection>
+        </div>
+      </div>
     </div>
   </div>;
 }

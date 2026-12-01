@@ -36,10 +36,12 @@ export function usePanelController(client: RocClient, {route, navigate}: AppRout
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchToken, setSearchToken] = useState(0);
+  const reloadConcepts = literature.reloadDerived;
   const openSearch = useCallback((): void => {
+    reloadConcepts();
     setSearchToken(current => current + 1);
     setSearchOpen(true);
-  }, []);
+  }, [reloadConcepts]);
   const [artifactSelection, setArtifactSelection] = useState<ArtifactInspectorSelection | null>(null);
   const [artifactReadingLocations] = useState<ArtifactReadingLocations>(() => new Map());
   const [reviewProtocolDrafts] = useState<ReviewProtocolDrafts>(() => new Map());

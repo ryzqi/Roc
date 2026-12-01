@@ -68,6 +68,9 @@ export function useAsyncResource<T>(
   loadRef.current = load;
 
   useEffect(() => {
+    // Retire the payload as well as masking it in the return value. A disabled
+    // resource or a failing new scope must not keep the previous result alive.
+    setSnapshot(current => current?.key === key ? current : null);
     if (key === null) {
       setState({ key, status: 'idle', error: null, errorCode: null });
       return;

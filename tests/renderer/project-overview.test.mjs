@@ -112,6 +112,43 @@ test('overview shows real task reasons, artifact kinds and the partial history b
   await expect(page.getByTestId('overview-primary-action')).toHaveText('查看任务');
 });
 
+test('overview keeps gutters, shortcuts and section states compact at every canvas width',async()=>{
+  await page.evaluate(()=>window.mount());
+  await expect(page.getByTestId('overview-tasks-empty')).toBeVisible();
+  for(const width of [1440,1184,900,760,720,560,380,320]) {
+    await page.setViewportSize({width,height:900});
+    const geometry=await page.evaluate(()=>{
+      const content=document.querySelector('.overview-content');
+      const style=getComputedStyle(content);
+      const rect=content.getBoundingClientRect();
+      const dashboard=document.querySelector('[data-testid="overview-dashboard"]');
+      const columns=[...dashboard.children].map(element=>element.getBoundingClientRect());
+      const header=document.querySelector('[data-testid="overview-header"]').getBoundingClientRect();
+      const shortcuts=document.querySelector('[data-testid="overview-shortcuts"]').getBoundingClientRect();
+      const empty=document.querySelector('[data-testid="overview-tasks-empty"]');
+      const icon=empty.querySelector('svg').getBoundingClientRect();
+      const label=empty.querySelector('p').getBoundingClientRect();
+      return {padding:parseFloat(style.paddingInlineStart),margin:parseFloat(style.marginInlineStart),
+        contentWidth:rect.width,canvasWidth:document.querySelector('[data-testid="overview"]').clientWidth,
+        columnY:columns.map(column=>column.y),sectionHeight:empty.getBoundingClientRect().height,
+        iconCenter:icon.y+icon.height/2,labelCenter:label.y+label.height/2,
+        headerBottom:header.bottom,shortcutsTop:shortcuts.top,shortcutsBottom:shortcuts.bottom,dashboardTop:dashboard.getBoundingClientRect().top};
+    });
+    assert.ok(geometry.padding>=16,`page gutters at ${width}px: ${JSON.stringify(geometry)}`);
+    if(width>=1184)assert.ok(Math.abs(geometry.margin-(geometry.canvasWidth-geometry.contentWidth)/2)<=1,'content centered in available canvas');
+    assert.ok(geometry.shortcutsTop>=geometry.headerBottom && geometry.shortcutsBottom<geometry.dashboardTop,'shortcuts follow context before data');
+    assert.ok(geometry.sectionHeight<=60,'empty section stays compact');
+    assert.ok(Math.abs(geometry.iconCenter-geometry.labelCenter)<=1,'empty icon and label share a row');
+    if(geometry.canvasWidth>=760)assert.equal(geometry.columnY[0],geometry.columnY[1],'wide canvas uses columns');
+    else assert.ok(geometry.columnY[1]>geometry.columnY[0],'narrow canvas stacks sections');
+    assert.equal(await page.getByTestId('overview').evaluate(element=>element.scrollWidth>element.clientWidth),false);
+    if(process.env.ROC_UI_AUDIT_DIR && [1440,720,380].includes(width)) {
+      await mkdir(process.env.ROC_UI_AUDIT_DIR,{recursive:true});
+      await page.screenshot({path:join(process.env.ROC_UI_AUDIT_DIR,`overview-empty-${width}.png`)});
+    }
+  }
+});
+
 test('overview goal expands by keyboard and layouts stay readable in both themes and densities',async()=>{
   await page.evaluate(()=>window.mount({goal:'核对完整研究条件和原始证据。'.repeat(45),tasks:[window.task('paused','paused','等待补充实验来源')],resumable:true}));
   const toggle=page.getByTestId('overview-goal-toggle');
@@ -121,7 +158,7 @@ test('overview goal expands by keyboard and layouts stay readable in both themes
   await expect(toggle).toHaveAttribute('aria-expanded','true');
   assert.ok((await page.getByTestId('overview-goal').boundingBox()).height>collapsed.height);
   await toggle.press('Enter');
-  for(const theme of ['light','dark'])for(const density of ['compact','comfortable'])for(const width of [1184,1280,1440]) {
+  for(const theme of ['light','dark'])for(const density of ['compact','comfortable'])for(const width of [380,720,1184,1280,1440]) {
     await page.setViewportSize({width,height:1000});
     await page.evaluate(({theme,density})=>{document.documentElement.dataset.theme=theme;document.documentElement.dataset.density=density;},{theme,density});
     assert.equal(await page.getByTestId('overview').evaluate(element=>element.scrollWidth>element.clientWidth),false);

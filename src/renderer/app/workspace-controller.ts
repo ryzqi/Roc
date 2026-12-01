@@ -24,7 +24,9 @@ export function useWorkspaceController(client: RocClient, route: AppRoute) {
   const gitSummary = useGitSummary(client, boundWorkspace.path, route.tool === 'git');
   // One store serves the context drawer, retained canvas and object-opening commands.
   const projectWritable = isProjectWritable(project);
-  const literature = useLiteratureStore(client, route.projectId, route.projectId === null || projectWritable);
+  const derivedView = route.page === 'research' && route.view === 'library'
+    ? route.subview === 'knowledge' ? 'knowledge' : 'library' : null;
+  const literature = useLiteratureStore(client, route.projectId, route.projectId === null || projectWritable, {derivedView});
   const conceptRows = useMemo(() => {
     if (literature.claims === null || literature.evidence === null) return [];
     return wikiConceptRows(literature.claims, literature.evidence, literature.wikiSnapshot?.relations);

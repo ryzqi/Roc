@@ -1,7 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { researchFigureOutputCheckSchema, researchFigureValidationSchema, type ResearchFigureOptions } from '../../../shared/schemas/research-plotting';
-import { inspectFigureOutput } from './figure-validation';
 import { experimentFileLimit } from './experiment-files';
 import { ResearchProcessError } from './process-runner';
 import { readResearchFile, researchContentHash } from './research-files';
@@ -17,6 +16,9 @@ export async function validateFigureOutput(
 ): Promise<void> {
   let report;
   try {
+    signal.throwIfAborted();
+    const {inspectFigureOutput} = await import('./figure-validation');
+    signal.throwIfAborted();
     const value = await inspectFigureOutput(output, options, signal);
     report = researchFigureValidationSchema.parse({
       ...researchFigureOutputCheckSchema.parse(value),

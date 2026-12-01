@@ -39,7 +39,8 @@ before(async()=>{
       projectId={current} projectName={projects.find(p=>p.id===current)?.title??null} projects={projects}
       onOpenProject={id=>{window.opened.push(id);setCurrent(id);}} onBackToPortal={()=>{}} onOpenSearch={()=>{}}
       sidebarCollapsed={false} onToggleSidebar={()=>{}} assistantOpen={false} onToggleAssistant={()=>{}}
-      assistantRunning={false} onOpenGit={()=>{}} onOpenManagement={()=>{}} layoutPreset="research" onChangePreset={()=>{}}/>;}
+      assistantRunning={false} onOpenGit={()=>{}} onOpenManagement={()=>{}} layoutPreset="research" onChangePreset={()=>{}}
+      branchLabel={window.chromeBranch??null} gitChangeCount={window.chromeChanges??null}/>;}
     const root=createRoot(document.getElementById('root'));let key=0;
     window.pinNow=id=>flushSync(()=>document.querySelector('[data-testid="portal-card-pin-'+id+'"]').click());
     window.mount=(surface)=>flushSync(()=>root.render(<SWRConfig value={{provider:()=>new Map()}}><MotionConfig reducedMotion="user"><MotionPreferenceProvider><LazyMotion features={domMax} strict><React.Fragment key={++key}>
@@ -107,6 +108,53 @@ test('project menu searches one hundred titles, clears empty results and retains
   } finally {
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.evaluate(()=>{window.projectData.splice(0,window.projectData.length,...window.savedProjects);delete window.savedProjects;mount('portal');});
+  }
+});
+
+test('titlebar preserves separate reachable controls with long names at desktop and zoomed widths',async()=>{
+  await page.evaluate(()=>{
+    document.getElementById('root').style.width='100%';
+    window.chromeBranch='research/long-branch-name-for-evidence-review'.repeat(5);
+    window.chromeChanges=123456;
+    mount('chrome');
+  });
+  try {
+    for(const theme of ['light','dark'])for(const width of [1440,1184,1100,1099,920,800,720,719,380,360]) {
+      await page.setViewportSize({width,height:820});
+      await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+      const problems=await page.getByTestId('titlebar').evaluate(header=>{
+        const controls=[...header.querySelectorAll('button')].filter(button=>button.checkVisibility());
+        const problems=[];
+        for(let index=0;index<controls.length;index++) {
+          const button=controls[index];
+          const rect=button.getBoundingClientRect();
+          if(rect.width<24 || rect.left<0 || rect.right>innerWidth || rect.top<0 || rect.bottom>header.getBoundingClientRect().bottom)
+            problems.push({id:button.dataset.testid,rect:rect.toJSON()});
+          const hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+          if(!button.contains(hit))problems.push({covered:button.dataset.testid});
+          for(const other of controls.slice(index+1)) {
+            const next=other.getBoundingClientRect();
+            if(Math.min(rect.right,next.right)-Math.max(rect.left,next.left)>1)problems.push({overlap:[button.dataset.testid,other.dataset.testid]});
+          }
+          for(const icon of button.querySelectorAll('svg')) {
+            if(!icon.checkVisibility())continue;
+            const bounds=icon.getBoundingClientRect();
+            if(bounds.left<rect.left || bounds.right>rect.right)problems.push({iconOutside:button.dataset.testid});
+          }
+        }
+        return problems;
+      });
+      assert.deepEqual(problems,[],`${theme} ${width}px titlebar controls`);
+      await expect(page.getByTestId('titlebar-git')).toHaveAttribute('aria-label',/123,456 项变更/u);
+      await page.getByTestId('titlebar-search').focus();
+      await expect(page.getByTestId('titlebar-search')).toBeFocused();
+    }
+  } finally {
+    await page.setViewportSize({width:1450,height:900});
+    await page.evaluate(()=>{
+      document.getElementById('root').style.width='1100px';document.documentElement.dataset.theme='light';
+      delete window.chromeBranch;delete window.chromeChanges;mount('portal');
+    });
   }
 });
 

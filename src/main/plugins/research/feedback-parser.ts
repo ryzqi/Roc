@@ -3,7 +3,6 @@ import * as yauzl from 'yauzl';
 import {XMLParser, XMLValidator} from 'fast-xml-parser';
 import type {ResearchFeedbackItem} from '../../../shared/schemas/research-feedback';
 import {ArchivePolicy} from './archive-policy';
-import {withResearchPdf} from './pdf-render';
 import {captureNativeTextItems, nativeItemsText, type PdfBox} from './pdf-native-text';
 
 export type ParsedFeedbackItem = Omit<ResearchFeedbackItem, 'mapping'>;
@@ -88,6 +87,7 @@ export async function parseFeedbackDocx(bytes: Buffer): Promise<ParsedFeedback> 
 }
 
 export async function parseFeedbackPdf(bytes: Buffer): Promise<ParsedFeedback> {
+  const {withResearchPdf} = await import('./pdf-render');
   return withResearchPdf(Uint8Array.from(bytes), async document => {
     if (document.numPages > 500) throw new Error('research_feedback_file_limit');
     const items: ParsedFeedbackItem[] = [], issues: string[] = [];

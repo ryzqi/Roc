@@ -241,6 +241,8 @@ test('the path snapshot enforces the 20,000-file ceiling even when the query has
   assert.equal(visited, 20_001);
   assert.deepEqual(names(result), []);
   assert.equal(result.truncated, true);
+  assert.equal(service.hasFileNamePathSnapshotEntry(root, 'file-19999.md'), true);
+  assert.equal(service.hasFileNamePathSnapshotEntry(root, 'file-20000.md'), false);
 });
 
 test('known content changes publish events without rebuilding for each write', async () => {
@@ -290,6 +292,69 @@ test('known content changes publish events without rebuilding for each write', a
   assert.ok(published.length >= 2 && published.length < 100, 'content bursts are coalesced');
   assert.deepEqual(published[0], { workspacePath: root, relativePath: 'existing-file.md', eventType: 'change' });
   watcher.shutdown();
+});
+
+test('content-change bursts do not scan every path in a full snapshot', async () => {
+  const root = createWorkspace('watcher-large-snapshot');
+  const { service } = createFileService(root);
+  const count = 20_000;
+  service.visitFiles = async (_root, visit) => {
+    for (let index = 0; index < count; index += 1) {
+      if (await visit(join(root, `file-${index}.md`))) return true;
+    }
+    return false;
+  };
+  await service.searchByName({ query: 'file' });
+  let inspectedPaths = 0;
+  const snapshot = service.fileNamePathSnapshots.get(root).snapshot.snapshot;
+  for (const entry of snapshot.entries) {
+    const relativePath = entry.relativePath;
+    Object.defineProperty(entry, 'relativePath', { get() { inspectedPaths += 1; return relativePath; } });
+  }
+  let changed;
+  const invalidations = [];
+  const watcher = new watcherModule.WorkspaceChangeWatcherService({
+    logger: { warn() {} },
+    isKnownSnapshotPath: (workspacePath, relativePath) => service.hasFileNamePathSnapshotEntry(workspacePath, relativePath),
+    onInvalidate: (_path, reason) => invalidations.push(reason),
+    onChange() {},
+    watch: (_path, _options, listener) => {
+      changed = listener;
+      return { close() {}, on() {} };
+    }
+  });
+  watcher.setWorkspace(root);
+  try {
+    const events = 100;
+    for (let index = 0; index < events; index += 1) changed('change', `file-${count - 1}.md`);
+    assert.deepEqual(invalidations, []);
+    assert.ok(inspectedPaths <= events * Math.ceil(Math.log2(count)) * 2,
+      `content-change lookup inspected ${inspectedPaths} paths for ${events} events`);
+  } finally {
+    watcher.shutdown();
+  }
+});
+
+test('membership lookup preserves traversal order and exact path identity across invalidation', async () => {
+  const root = createWorkspace('membership-path-identity');
+  const { service } = createFileService(root);
+  let paths = ['z-last.md', '目录/分析.md', 'A.md', 'a.md', ' leading.md'];
+  service.visitFiles = async (_root, visit) => {
+    for (const path of paths) if (await visit(join(root, path))) return true;
+    return false;
+  };
+  assert.deepEqual((await service.searchByName({ query: '' })).matches.map(item => item.relativePath), paths);
+  for (const path of paths) assert.equal(service.hasFileNamePathSnapshotEntry(root, path), true, path);
+  for (const path of ['missing.md', 'A.MD', 'leading.md', '目录', '']) {
+    assert.equal(service.hasFileNamePathSnapshotEntry(root, path), false, path);
+  }
+  assert.equal(service.hasFileNamePathSnapshotEntry(`${root}-other`, paths[0]), false);
+  service.invalidateFileNameSnapshot(root, 'watcher.path-structure');
+  assert.equal(service.hasFileNamePathSnapshotEntry(root, 'A.md'), false);
+  paths = ['renamed.md'];
+  await service.searchByName({ query: '' });
+  assert.equal(service.hasFileNamePathSnapshotEntry(root, 'A.md'), false);
+  assert.equal(service.hasFileNamePathSnapshotEntry(root, 'renamed.md'), true);
 });
 
 test('a new path reported as a content change invalidates the snapshot', async () => {

@@ -1,6 +1,5 @@
 import type {ResearchBibliographyEntry, ResearchLiterature} from '../../../shared/types';
 import {literatureIdentityAliases, normalizeResearchArxiv, normalizeResearchDoi} from './literature-identity';
-import {extractResearchPdfPageText, withResearchPdf} from './pdf-render';
 
 export type DocumentImportEntry = {metadata: ResearchLiterature; bibliography: ResearchBibliographyEntry};
 export type DocumentDoiPreparation = (doi: string, projectId: string | null, signal: AbortSignal) => Promise<DocumentImportEntry>;
@@ -15,6 +14,8 @@ const maximumMetadataText = 16_384;
 export async function inspectPdfImportMetadata(input: Uint8Array | URL, signal: AbortSignal): Promise<DocumentImportMetadata> {
   signal.throwIfAborted();
   try {
+    const {extractResearchPdfPageText, withResearchPdf} = await import('./pdf-render');
+    signal.throwIfAborted();
     return await withResearchPdf(input instanceof URL ? input : Uint8Array.from(input), async pdf => {
       signal.throwIfAborted();
       const {info, metadata} = await pdf.getMetadata();

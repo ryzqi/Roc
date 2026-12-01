@@ -2,7 +2,6 @@ import {lstatSync, realpathSync} from 'node:fs';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import type {ScientificContextImage} from '../../../shared/schemas/research-scientific-context';
-import {createCanvas, loadImage} from '@napi-rs/canvas';
 import {readResearchFile, researchContentHash} from './research-files';
 import type {ScientificContextImageReader} from './scientific-context-assembler';
 
@@ -64,6 +63,8 @@ export function scientificVisualAssetReader(select: ImageSelector):
     if (width > maxDimension || height > maxDimension || width * height > 32_000_000) {
       return {asset: null, reason: 'image_dimension_budget_exceeded'};
     }
+    const {loadImage} = await import('@napi-rs/canvas');
+    signal.throwIfAborted();
     const decoded = await loadImage(bytes);
     signal.throwIfAborted();
     if (decoded.width !== width || decoded.height !== height) {
@@ -82,15 +83,23 @@ export function scientificVisualAssetReader(select: ImageSelector):
 
 /** Resize only the inference input. The receipt continues to identify the original crop. */
 export async function scientificInferenceImage(asset: ScientificVisualAsset, signal: AbortSignal): Promise<Buffer> {
+  signal.throwIfAborted();
   const {width, height} = asset.image;
   const dimensions = 1600;
   if (Math.max(width, height) <= dimensions && asset.bytes.length <= 8 * 1024 ** 2) return asset.bytes;
+  const {createCanvas, loadImage} = await import('@napi-rs/canvas');
+  signal.throwIfAborted();
   const factor = Math.min(1, dimensions / Math.max(width, height));
-  const canvas = createCanvas(Math.max(1, Math.round(width * factor)), Math.max(1, Math.round(height * factor)));
   const image = await loadImage(asset.bytes);
   signal.throwIfAborted();
-  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-  const bytes = await canvas.encode('png');
-  signal.throwIfAborted();
-  return bytes;
+  const canvas = createCanvas(Math.max(1, Math.round(width * factor)), Math.max(1, Math.round(height * factor)));
+  try {
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const bytes = await canvas.encode('png');
+    signal.throwIfAborted();
+    return bytes;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }

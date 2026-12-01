@@ -22,7 +22,8 @@ export type EmptyStateProps = {
   action?: { label: string; onClick: () => void; disabled?: boolean };
   /** Secondary escape hatch, e.g. "打开设置" for a blocked state. */
   secondaryAction?: { label: string; onClick: () => void };
-  compact?: boolean;
+  /** Inline keeps short section states on one row without a full empty panel. */
+  compact?: boolean | 'inline';
   testId?: string;
 };
 
@@ -42,7 +43,9 @@ export function EmptyState({
   return (
     <div
       className={
-        compact
+        compact === 'inline'
+          ? 'flex items-center gap-2 px-3 py-4 [&>svg]:shrink-0'
+          : compact
           ? 'flex flex-col items-start gap-1 px-3 py-6'
           : 'flex h-full w-full flex-col items-center justify-center gap-2 px-6 py-10 text-center'
       }

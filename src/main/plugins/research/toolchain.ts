@@ -15,7 +15,6 @@ import { lockedToolVersions, toolVersionsMatch } from './toolchain-versions';
 import { runResearchProcess, ResearchProcessError, type ResearchProcessResult } from './process-runner';
 import type {ResearchModelFiles, ResearchModelsStatus} from './model-store';
 import {ResearchProductionModels, type OvisProductionConfig} from './production-models';
-import {parseOvisDocument} from './ovis-document-parser';
 import {selectedPageNumbers} from './parse-page-range';
 import type { ResearchProcessAdmissionRequest } from '../../services/deep-agent/tool-resource-coordinator';
 import { experimentFileLimit } from './experiment-files';
@@ -126,6 +125,9 @@ export class ResearchToolchain {
   async parseDocument(input: WorkerInput & { options: ResearchParseOptions; expectedSourceHash?: string }): Promise<z.infer<typeof researchParsedDocumentSchema>> {
     const isHtml = ['.html', '.htm'].includes(extname(input.sourcePath).toLowerCase());
     if (!isHtml && input.options.tier === 'complete') {
+      input.signal?.throwIfAborted();
+      const {parseOvisDocument} = await import('./ovis-document-parser');
+      input.signal?.throwIfAborted();
       return parseOvisDocument({projectRoot: input.projectRoot, sourcePath: input.sourcePath, outputDir: input.outputDir,
         sourceKind: extname(input.sourcePath).toLowerCase() === '.pdf' ? 'pdf' : 'image',
         pages: selectedPageNumbers(input.options.pageRange), admission: {...input.admission, resourceClass: 'parse'},

@@ -102,6 +102,8 @@ type FileNamePathSnapshotEntry = {
 
 type FileNamePathSnapshot = {
   entries: FileNamePathSnapshotEntry[];
+  /** Sorted references preserve suggestion order without duplicating the path strings. */
+  entriesByPath: FileNamePathSnapshotEntry[];
   truncated: boolean;
 };
 
@@ -353,7 +355,17 @@ export class FileService {
   /** Returns whether a path is part of the current cached snapshot for the supplied root. */
   hasFileNamePathSnapshotEntry(workspacePath: string, relativePath: string): boolean {
     const snapshot = this.fileNamePathSnapshots.get(workspacePath)?.snapshot?.snapshot;
-    return snapshot?.entries.some((entry) => entry.relativePath === relativePath) ?? false;
+    if (snapshot === undefined) return false;
+    let first = 0;
+    let last = snapshot.entriesByPath.length - 1;
+    while (first <= last) {
+      const middle = first + Math.floor((last - first) / 2);
+      const path = snapshot.entriesByPath[middle].relativePath;
+      if (path === relativePath) return true;
+      if (path < relativePath) first = middle + 1;
+      else last = middle - 1;
+    }
+    return false;
   }
 
   /** Drop all cached paths when the selected workspace changes. */
@@ -512,7 +524,9 @@ export class FileService {
       });
       return false;
     });
-    return { entries, truncated };
+    const entriesByPath = [...entries].sort((left, right) =>
+      left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0);
+    return { entries, entriesByPath, truncated };
   }
 
   async readPreview(request: FilePreviewRequest): Promise<FilePreviewResult> {

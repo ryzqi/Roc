@@ -3,7 +3,6 @@ import {copyFile, mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {basename, dirname, join, relative} from 'node:path';
 import type {Database} from 'better-sqlite3';
-import {PDFDocument, PDFName} from 'pdf-lib';
 import {
   researchSubmissionPrepareSchema, researchSubmissionGetSchema, researchSubmissionListSchema,
   researchSubmissionDeliverSchema, researchSubmissionRecordSchema, researchSubmissionReceiptSchema,
@@ -25,7 +24,6 @@ import {escapeLatex} from './latex-source';
 import {writeBibliography} from './bibliography';
 import {compileLatex} from './latex-service';
 import {checkJournalCompliance} from './journal-compliance-checks';
-import {inspectSubmissionPreflight} from './submission-preflight';
 
 type Tools = Pick<ResearchToolchain, 'compile' | 'identity' | 'status'>;
 type Row = {id: string; project_id: string; request_json: string; request_hash: string; actor_json: string;
@@ -190,6 +188,9 @@ export class ResearchSubmissionService {
       if (compiled.status !== 'ready' || compiled.pdfPath === null || compiled.pdfHash === null) throw new Error('research_submission_compile_failed');
       const bytes = await readResearchFile(scratch, relative(scratch, compiled.pdfPath), exportFileLimit);
       if (researchContentHash(bytes) !== compiled.pdfHash) throw new Error('research_submission_changed');
+      signal.throwIfAborted();
+      const {PDFDocument, PDFName} = await import('pdf-lib');
+      signal.throwIfAborted();
       const pdf = await PDFDocument.load(bytes, {updateMetadata: false});
       pdf.setTitle(title); pdf.setAuthor(authors.join('; ')); pdf.setSubject(''); pdf.setKeywords([]); pdf.setCreator('Roc'); pdf.setProducer('Roc');
       pdf.catalog.delete(PDFName.of('Metadata'));
@@ -209,6 +210,9 @@ export class ResearchSubmissionService {
       const logicalPaths = new Map(extras.map(file => [file.path, file.logicalPath]));
       const files = await Promise.all(writer.list().map(async file => ({path: file.path, logicalPath: logicalPaths.get(file.path),
         bytes: new Uint8Array(await readResearchFile(writer.root, file.path, exportFileLimit))})));
+      signal.throwIfAborted();
+      const {inspectSubmissionPreflight} = await import('./submission-preflight');
+      signal.throwIfAborted();
       const preflight = await inspectSubmissionPreflight({profile, pdf: cleanPdf, files, journalChecks: checks,
         privateIdentityTokens: request.replacements.map(rule => rule.find), signal});
       const manualReviewRequired = preflight.status === 'manual' || checks.some(check => check.status === 'manual') ||
