@@ -92,7 +92,12 @@ test('actual SQLite publication/restart/search retain visual metadata; wrong loc
     assert.equal(f.db.prepare('SELECT chunk_id FROM research_knowledge_chunk_structure WHERE chunk_id=?').get(row.chunk_id), undefined);
     assert.ok(restarted.knowledge.knowledgeChunks(request.id).every(c => c.content.trim()),
       'An empty object has no fabricated text span or embedding input');
-    const populated = structuredClone(request); populated.chunks[0].content = 'Original diagram text.';
+    // Regenerate semantic spans with the actual populated source; the empty figure
+    // deliberately published no retrievable spans in its original metadata.
+    const populatedBlocks = figure(); populatedBlocks[0].text = 'Original diagram text.';
+    const populated = {...request, content: populatedBlocks.map(b => b.text).join('\n\n'),
+      chunks: indexing.indexDocumentBlocks(linker.attachPaperVisuals(populatedBlocks),
+        {paperId: 'visual', parseId: 'parse', sourceHash: 'a'.repeat(64)})};
     restarted.knowledge.upsertFromSource(populated);
     const hits = restarted.knowledge.searchKnowledge({request: {projectId: f.project.id, query: 'diagram',
       limit: 10, embeddingConfigId: null}, vector: null}).hits;

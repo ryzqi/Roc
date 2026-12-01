@@ -1,4 +1,4 @@
-export const diagramRendererVersion = 'mermaid-12.3.0/roc-v1';
+export const diagramRendererVersion = 'mermaid-12.4.0/roc-v1';
 export const diagramSourceLimit = 50_000;
 export function validateDiagramSource(source: string): void {
   if (!source.trim() || source.length > diagramSourceLimit || /\u0000/u.test(source)) throw new Error('research_diagram_source_limit');

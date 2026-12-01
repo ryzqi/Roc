@@ -226,7 +226,7 @@ export async function runScenario(scenario: Scenario, directory: string, endpoin
         assert.equal(restored?.checkpoint.id, checkpoint.checkpoint.id);
         const persisted = JSON.stringify(restored?.checkpoint.channel_values);
         for (let turn = 1; turn < turns; turn++) assert.ok(persisted.includes(`constraint-${turn}`));
-        assert.equal(result.messages.filter(m => m.getType() === 'tool').length, turns);
+        assert.equal(result.messages.filter(m => m.type === 'tool').length, turns);
       } finally { reopened.close(); }
     }
     const accounting = db.prepare('SELECT kind, state, actual_tokens FROM agent_calls WHERE run_id = ?').all('run') as

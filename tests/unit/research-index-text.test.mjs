@@ -28,7 +28,7 @@ test('indexText keeps short text grouped by source lines', async () => {
   try {
     const result = files.indexText(Buffer.from('title\n\nbody text', 'utf8'));
 
-    assert.equal(result.parserVersion, 'roc-paper-cl100k-2');
+    assert.equal(result.parserVersion, 'roc-paper-cl100k-3');
     assert.equal(result.content, 'title\n\nbody text');
     assert.deepEqual(result.chunks, [{ content: 'title\n\nbody text', locator: 'text; UTF-16 1-16', section: null }]);
   } finally {

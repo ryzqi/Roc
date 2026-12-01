@@ -300,6 +300,8 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
   }
 
   private createSseTransport(url: string, tracker: HttpResponseTracker): McpTransport {
+    // Compatibility for configured pre-2025-03-26 servers; HTTP connections use
+    // StreamableHTTPClientTransport above. Their SSE endpoints cannot be converted locally.
     return new SSEClientTransport(parseMcpUrl(url), {
       fetch: this.createTrackedFetch(url, tracker)
     });

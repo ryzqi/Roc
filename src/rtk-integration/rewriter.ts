@@ -38,8 +38,8 @@ export class CommandRewriter {
     try {
       const execution =
         signal === undefined
-          ? await this.runRewrite(this.binaryPath, ['rewrite', command], this.timeoutMs)
-          : await this.runRewrite(this.binaryPath, ['rewrite', command], this.timeoutMs, signal);
+          ? await this.runRewrite(this.binaryPath, ['rewrite', '--', command], this.timeoutMs)
+          : await this.runRewrite(this.binaryPath, ['rewrite', '--', command], this.timeoutMs, signal);
       return this.toRewriteResult(execution);
     } catch {
       if (signal?.aborted) {

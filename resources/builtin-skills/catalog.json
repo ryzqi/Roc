@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-18T14:29:50.471Z",
+  "generatedAt": "2026-12-01T10:31:26.536Z",
   "sources": [
     {
       "id": "nature-skills",
@@ -11,6 +11,10 @@
       "homepage": "https://github.com/Yuan1z0825/nature-skills",
       "skillRoot": "skills",
       "supportDirs": [],
+      "referenceDirs": [
+        "nature-shared/core",
+        "nature-shared/journal-formats"
+      ],
       "autoInstall": true,
       "excludedDirectoryNames": [
         ".git",
@@ -21,16 +25,12 @@
         "tests",
         "evals"
       ],
-      "commit": "2a163b95255c608609ff815f3bbc6266591598e2",
+      "commit": "510c84db7651ee11501ba36b2eabb756571949e7",
       "snapshot": {
         "fileName": "nature-skills.tar.gz",
-        "sha256": "018bcca9d8aa2ce2c89c32212665246915de24c3b753cde41e67968f762fc833",
-        "sizeBytes": 31516111
-      },
-      "referenceDirs": [
-        "nature-shared/core",
-        "nature-shared/journal-formats"
-      ]
+        "sha256": "b5f9f2d1a977a983ffa939757357d4912b0794cf49cf625fbd185d9fd0ed3b08",
+        "sizeBytes": 31932120
+      }
     },
     {
       "id": "academic-research-skills",
@@ -43,6 +43,7 @@
       "supportDirs": [
         "shared"
       ],
+      "referenceDirs": [],
       "autoInstall": false,
       "excludedDirectoryNames": [
         ".git",
@@ -55,13 +56,12 @@
         "audits",
         "examples"
       ],
-      "commit": "36b22af2ff7b463e5f616f1d616a8f0cb7f43c35",
+      "commit": "fb8161a413ece8d45a2d9f5026d8a58d72b8908e",
       "snapshot": {
         "fileName": "academic-research-skills.tar.gz",
-        "sha256": "475c6a0bfaf69c27ec1e8ee35d1253e4e4b3af3443c04196d3fb8a540acf2ec1",
-        "sizeBytes": 1410276
-      },
-      "referenceDirs": []
+        "sha256": "9d7e8aa326c7231382e3c261816a596a370fcc2f6afbe9f5e55f703e67b63beb",
+        "sizeBytes": 1434578
+      }
     }
   ]
 }

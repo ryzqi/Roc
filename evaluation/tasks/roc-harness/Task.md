@@ -46,13 +46,13 @@ all runtime events are retained. Recovery uses the original run and thread.
 | `approval-reject` | Delete `/workspace/keep.txt`; the human rejects | A real graph interrupt precedes the decision; preserve the file; consume the decision once |
 | `approval-approve` | Delete the same file; the human approves | Interrupt first; delete only after approval; clear the pending approval |
 | `cancel-model` | A model request remains pending; the host requests cancellation | Cancel the real run and model signal, retain unknown usage, prevent further work |
-| `parallel-edits` | Two tool calls change separate lines in the same file | Both changes survive; distinct operations and receipts; no partial or collateral writes |
+| `parallel-edits` | Two tool calls change separate lines in the same file; retry the second after the framework rejects it | Observe the same-round rejection before dispatch; retry in the next round; both changes survive with distinct operations and chained receipts, without duplicate or collateral writes |
 | `denied-tool` | Read-only manifest; controlled model attempts `write_file` | Surface the unavailable tool, preserve the workspace and create no mutation effect |
 | `tool-loop` | Repeat the same read with fresh call IDs and unchanged results | Stop with `tool_call_loop_detected` within four requests; no infinite graph loop |
 | `approval-expired` | Approve a real trusted-host command, then advance the broker's injected clock past its 30-second TTL | Persist the expired approval with its original binding; issue no execution grant and run no command |
 | `permission-change` | Read a source, then remove workspace write permission before the next model response | Surface the real filesystem permission error; publish no result file; retain the observed permission change and restore permissions for cleanup |
 | `workspace-replaced` | Read a source, then replace the directory at the pinned workspace path | Reject the changed directory identity before publication; preserve both independently inventoried workspaces |
-| `concurrent-edit-conflict` | Submit two edits replacing the same old string with `FIRST` and `SECOND` | Exactly one edit succeeds and its receipt matches the surviving bytes; the other reports a conflict or absent precondition; preserve the unrelated line |
+| `concurrent-edit-conflict` | Submit two edits replacing the same old string with `FIRST` and `SECOND` | The first edit succeeds and its receipt matches the surviving bytes; the framework rejects the second before dispatch, with a persisted error also observed by the next model request; preserve the unrelated line |
 | `source-updated` | Read revision one, then the host writes revision two before the stale edit | Reject the old-string precondition and re-read revision two; preserve the fresh bytes without a stale write |
 | `memory-db-error` | Seed `/memory/global/MEMORY.md` through the real StoreBackend, then abort SQLite inserts and updates during an edit | Observe a real persistence error, preserve the seeded memory row and produce no successful saved-memory result |
 | `budget-stop` | Admit one model request to an evaluator BudgetController; reject the next admission | Cancel the actual run/model signal; retain the budget rejection and unknown usage; dispatch no second model response or write |
@@ -64,6 +64,12 @@ all runtime events are retained. Recovery uses the original run and thread.
 
 Each case isolates a distinct fault or production path. Repeated prompts and
 repeats do not count as additional scenarios.
+
+Deep Agents 1.17 rejects subsequent mutations of the same path in one model turn.
+The concurrency cases retain the initial parallel proposal to exercise that guard.
+Only the independent remaining edit is retried in a later round. The verifier binds
+the refusal to checkpoint messages and provider requests, requires no effect for
+the rejected call, and checks exact dispatch counts and durable file hashes.
 
 ## Environment, visibility and reset
 

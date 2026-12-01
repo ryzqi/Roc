@@ -352,6 +352,13 @@ test('formula drafts and Markdown source render math live without saving or expo
   const preview=page.getByTestId('notes-markdown-preview');
   await expect(preview.getByRole('heading',{name:'Live preview'})).toBeVisible();
   await expect(preview.locator('.katex')).toHaveCount(2);
+  // KaTeX 0.18+ prefixes its layout classes. A nested 0.16 renderer paired
+  // with the app's current CSS still emits math, but loses fraction layout.
+  assert.equal(await preview.locator('.base, .strut').count(),0);
+  assert.ok(await preview.locator('.katex-base').count()>0);
+  const fraction=preview.locator('.katex-display .frac-line');
+  await expect(fraction).toBeVisible();
+  assert.equal(await fraction.evaluate(node=>getComputedStyle(node).borderBottomStyle),'solid');
   assert.equal(await page.evaluate(()=>window.mathUnsafe),undefined);
   assert.equal(await preview.locator('script').count(),0);
   await page.evaluate(()=>{document.getElementById('root').firstElementChild.style.width='420px';});

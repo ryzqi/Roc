@@ -1,5 +1,6 @@
 import {PDFDocument} from 'pdf-lib';
-import {XMLParser, XMLValidator} from 'fast-xml-parser';
+import {XMLParser} from 'fast-xml-parser';
+import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import {crc32} from 'node:zlib';
 import * as yauzl from 'yauzl';
 import {z} from 'zod';
@@ -156,7 +157,7 @@ export async function inspectSubmissionDocx(bytes: Uint8Array, signal?: AbortSig
       }
       if (size !== entry.uncompressedSize || checksum !== entry.crc32) throw new Error('research_submission_docx_invalid');
       const text = new TextDecoder('utf8', {fatal: true}).decode(Buffer.concat(chunks));
-      if (/<!DOCTYPE|<!ENTITY/iu.test(text) || XMLValidator.validate(text) !== true) throw new Error('research_submission_docx_invalid');
+      if (/<!DOCTYPE|<!ENTITY/iu.test(text) || !isWellFormedXml(text)) throw new Error('research_submission_docx_invalid');
       texts.push(text);
       if (item.path === 'word/document.xml') document = text;
     }

@@ -17,6 +17,9 @@ test('vendored UI audit snapshots retain their source hashes and licenses', asyn
   for (const source of manifest.sources) {
     const script = await readFile(join(auditDirectory, source.file));
     const license = await readFile(join(auditDirectory, source.licenseFile));
+    // Local skill snapshots are provenance, not required checkout inputs.
+    assert.match(source.sourceSha256, /^[a-f0-9]{64}$/u);
+    if (source.sourceSha256 !== source.sha256) assert.ok(source.modifications.length > 0);
     assert.equal(createHash('sha256').update(script).digest('hex'), source.sha256);
     assert.equal(createHash('sha256').update(license).digest('hex'), source.licenseSha256);
     assert.match(license.toString('utf8'), /Permission is hereby granted/);
@@ -35,10 +38,16 @@ test('design audit passes valid source and rejects violations and incomplete inp
     assert.equal(passing.status, 0, passing.stderr);
 
     const violation = join(directory, 'violation.tsx');
-    await writeFile(violation, '<div className="border-black" />');
+    await writeFile(violation, '<button variant="primary" className="bg-red-500">删除</button>');
     const failing = run(violation);
     assert.equal(failing.status, 1, failing.stderr);
-    assert.match(failing.stdout, /DS-001/);
+    assert.match(failing.stdout, /DS-002/);
+
+    const warning = join(directory, 'warning.tsx');
+    await writeFile(warning, '<div className="border-black" />');
+    const warned = run(warning);
+    assert.equal(warned.status, 0, warned.stderr);
+    assert.match(warned.stdout, /DS-001/);
 
     assert.equal(run(join(directory, 'missing')).status, 2);
     const unreadable = join(directory, 'invalid.tsx');

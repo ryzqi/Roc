@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "tectonicVersion": "0.17.0",
-  "valeVersion": "3.28.1",
+  "valeVersion": "3.29.0",
   "typstVersion": "0.15.1",
   "texBundle": {
     "url": "https://data1b.fullyjustified.net/tlextras-2022.0r0.tar",
@@ -17,8 +17,8 @@
         "sha256": "a3f1cac7c5678f01661a92212f58480ae3b0634115d880dbc59e2953ded45667"
       },
       "vale": {
-        "url": "https://github.com/vale-cli/vale/releases/download/v3.28.1/vale_3.28.1_macOS_arm64.tar.gz",
-        "sha256": "b5362c16d2c95db9d773078b957f5bd59cef27d05dac34c5248a93fed130e9f1"
+        "url": "https://github.com/vale-cli/vale/releases/download/v3.29.0/vale_3.29.0_macOS_arm64.tar.gz",
+        "sha256": "62b0eb911aa9255ad4520afa5284d0b8a27f11eea5ffe40390a1eaaca9baab73"
       },
       "typst": {
         "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-aarch64-apple-darwin.tar.xz",

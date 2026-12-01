@@ -52,7 +52,7 @@ before(async () => {
   const source = join(job, 'downloads.json');
   await writeFile(source, JSON.stringify(Object.fromEntries(Object.entries(pin.python.downloads).map(([key, value]) => [key, { ...value, url: pathToFileURL(archive).href }]))));
   const version = await run({ ...base(), args: ['--version'] });
-  assert.equal(version.exitCode, 0); assert.match(version.stdout, /^uv 0\.13\.9 /);
+  assert.equal(version.exitCode, 0); assert.equal(version.stdout.split(' ')[1], pin.uv.version);
   const installed = await run({ ...base(), args: ['python', 'install', pin.python.key, '--python-downloads-json-url', pathToFileURL(source).href,
     '--install-dir', managed, '--no-bin', '--no-config', '--offline'], writablePaths: [managed, cache, scratch] });
   assert.equal(installed.exitCode, 0, installed.stderr);

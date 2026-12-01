@@ -2,19 +2,25 @@
 
 This directory uses the actual OmniDocBench scorer at commit `0ff4f3cfbcd45636cc6d9933a551036893f0d83c`. Its CDM renders colored LaTeX glyphs through pdfTeX, ImageMagick and Ghostscript. Its TEDS uses the official table tree implementation. No approximate formula metric is labeled CDM, and no evaluator source has been patched.
 
-The installed environment is private to `.runtime/ovis-evaluator/`. It is separate from the Ovis Python 3.14 inference installation because the upstream evaluator requires Python `>=3.10,<3.12`. There are no global packages, shell-profile changes or host ImageMagick policy changes.
+The refreshed environment is private to `.runtime/dependency-upgrade/evaluator/`; the historical `.runtime/ovis-evaluator/` remains unchanged. It is separate from the Ovis Python 3.14 inference installation because the upstream evaluator requires Python `>=3.10,<3.12`. Installation does not change global packages, shell profiles or host ImageMagick policy.
 
-## Frozen environment
+## Pinned environment
 
-[`environment.lock.json`](environment.lock.json) identifies the upstream archive and 94 executable/configuration source files, all native package URLs/builds/SHA-256, 151 TeX package revisions/container checksums and cached BLEU/METEOR/NLTK resources. [`requirements.in`](requirements.in) states dependency intent; [`requirements.lock`](requirements.lock) freezes the Python dependency closure with hashes.
+[`environment.lock.json`](environment.lock.json) identifies the CPython distribution archive, upstream evaluator archive and 94 executable/configuration source files, 93 native package URLs/builds/SHA-256, 155 TeX package revisions/container checksums and cached BLEU/METEOR/NLTK resources. [`requirements.in`](requirements.in) states dependency intent; [`requirements.lock`](requirements.lock) freezes the Python dependency closure with hashes.
 
-The measured environment is macOS arm64, CPython 3.11.18, TeX Live 2025/pdfTeX 1.40.28, ImageMagick 7.1.1-47 and Ghostscript 10.05.1. This is a calibrated **macOS variant**, not a claim of equivalence to the README's Linux/Python 3.10/Ghostscript 9.55.0 reference.
+The 2026-12-01 dependency refresh keeps the unmodified scorer and its 17 exact upstream requirements. The latest upstream `main`, `3b9b0bb6c778fff2a28c9123e2616443f1888296`, still declares these versions and Python `>=3.10,<3.12`. Support packages now use PyMuPDF 2.2, scikit-image 0.24.0, datasets 5.2.0, huggingface-hub 2.5.0, PyArrow 25.0.1, setuptools 84.2.1 and wheel 0.48.0. scikit-image 0.25+ requires SciPy 1.11.4+, which conflicts with the official 1.10.1 pin. PyArrow 26 imports fail with the scorer's NumPy 1.24.4 because its wheels require NumPy 2. ContourPy, NetworkX and tifffile also resolve to their newest releases supporting the scorer's Python 3.11 and NumPy 1.24.
 
-Installation used uv 0.13.9 with a task-private Python installation/cache, micromamba 2.0.5 with a task-private native prefix and the archived TeX Live 2025 final repository. TeX's portable profile disabled PATH adjustment and documentation/source installation; `scheme-basic` was extended with `geometry booktabs multirow amsmath amsfonts was xcolor cjk arphic`. `upgreek.sty` belongs to `was`. The TeX repository/container hashes were recorded; GPG verification was unavailable and is not claimed. Archive installers and package-manager caches are disposable; the actual environment and verification receipts remain local.
+Existing result and runtime receipts continue to describe their original environment. The historical environment-lock SHA-256 is `07660824ae0ac1ab548fc3dc388152808a1b2f3e833a763d3dd7fbbaf6cf5153`; its Python-lock SHA-256 is `d4871cc92a0dc8ad3fc71098c1be34ab686fd21d062b8fb4238d4a8862b6f219`. Replaying those results requires the corresponding revision and receipt. The refreshed lock is installed and calibrated in a separate environment; it does not relabel old scores or change the existing private runtime.
 
-Two real preflight failures are retained in the local evidence: the unconstrained latest PyArrow required NumPy 2 while the official scorer pins NumPy 1.24, and Ghostscript 9.56.1 lacked the `png16malpha` device used by this ImageMagick build. The final lock fixes the former dependency graph and uses Ghostscript 10.05.1. `lxml`, `pylatexenc` and `func-timeout` were rebuilt with isolation disabled under pinned setuptools 80.9.0/wheel 0.45.1. No failing run was treated as a model score.
+The refreshed environment is macOS arm64, CPython 3.11.18 from python-build-standalone build 20261124, TeX Live 2026/pdfTeX 1.40.29, ImageMagick 7.1.2-31 and Ghostscript 10.08.0. ImageMagick uses the newest osx-arm64 build available from the existing conda-forge channel; upstream source release 7.1.2-36 has no matching channel build. The native and TeX package managers report no remaining updates. This is a calibrated **macOS variant**; equivalence to the upstream Linux/Python 3.10/Ghostscript 9.55.0 reference is not established.
 
-`snapshot_runtime.py` hashes every file/link/directory in the private interpreter, Python environment, native prefix, TeX tree and official checkout. The local receipt has 33,536 entries; verify it before using saved results or scoring new model predictions. Writable caches are excluded from that inventory; the offline resource files have separate hashes in the committed environment lock.
+The CPython archive SHA-256 is `e9840948169972436f80241773458cdb95923a639f652c01bdc3f1066e45f113`, verified against both the upstream release digest and `SHA256SUMS`. The 20261124 interpreter replaced the earlier task-private 20261110 copy; the historical evaluator remained untouched.
+
+The refresh used uv 0.13.10, micromamba 2.10.0 and the TeX Live 2026 repository, each with task-private installation paths and caches. Micromamba's executable SHA-256 is `c547639f5caf742236641c362746abb4a3505774753ecd08fe341643670c4c01`. The historical installation used uv 0.13.9, micromamba 2.0.5 and the TeX Live 2025 final repository. TeX's portable profile disabled PATH adjustment and documentation/source installation; `scheme-basic` was extended with `geometry booktabs multirow amsmath amsfonts was xcolor cjk arphic`. `upgreek.sty` belongs to `was`. The TeX repository/container hashes were recorded; GPG verification was unavailable and is not claimed. Archive installers and package-manager caches are disposable; the actual environment and verification receipts remain local.
+
+Historical preflight evidence records two failures: the unconstrained latest PyArrow required NumPy 2 while the official scorer pins NumPy 1.24, and Ghostscript 9.56.1 lacked the `png16malpha` device used by this ImageMagick build. That original lock used PyArrow 17.0.0 and Ghostscript 10.05.1. The current lock uses compatible PyArrow 25.0.1 and Ghostscript 10.08.0; `lxml`, `pylatexenc` and `func-timeout` now build with isolation disabled under pinned setuptools 84.2.1/wheel 0.48.0. No failing run was treated as a model score.
+
+`snapshot_runtime.py` hashes every file/link/directory in the private interpreter, Python environment, native prefix, TeX tree and official checkout. The refreshed local receipt has 35,042 entries; verify it before scoring new predictions. The verifier can separately validate historical TeX Live 2025 receipts without changing their area list or file identities. Writable caches are excluded from that inventory; the offline resource files have separate hashes in the committed environment lock.
 
 ## Checks and evidence
 
@@ -22,23 +28,25 @@ All commands below run from the repository root. Use a new output directory for 
 
 ```sh
 python3 -B evaluation/ovis-evaluator/snapshot_runtime.py \
-  --runtime .runtime/ovis-evaluator \
-  --receipt .artifacts/research-toolchain-p3/evaluator-runtime-receipt.json --verify
+  --runtime .runtime/dependency-upgrade/evaluator \
+  --receipt .artifacts/dependency-upgrade/evaluator-pbs20261124-runtime-receipt.json --verify
 
-.runtime/ovis-evaluator/venv/bin/python -B -m unittest discover \
-  -s evaluation/ovis-evaluator -p test_evaluator.py -v
-
-/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
-  .runtime/ovis-evaluator/venv/bin/python -B evaluation/ovis-evaluator/calibrate.py \
-  --runtime .runtime/ovis-evaluator --output .artifacts/research-toolchain-p3/evaluator-calibration-recheck
+.runtime/dependency-upgrade/evaluator/venv/bin/python -B -m unittest discover \
+  -s evaluation/ovis-evaluator -p 'test_*.py' -v
 
 /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
-  .runtime/ovis-evaluator/venv/bin/python -B evaluation/ovis-evaluator/calibrate_pipeline.py \
-  --runtime .runtime/ovis-evaluator --output .artifacts/research-toolchain-p3/evaluator-pipeline-recheck
+  .runtime/dependency-upgrade/evaluator/venv/bin/python -B evaluation/ovis-evaluator/calibrate.py \
+  --runtime .runtime/dependency-upgrade/evaluator --output .artifacts/dependency-upgrade/evaluator-calibration-recheck
 
-.runtime/ovis-evaluator/venv/bin/python -B evaluation/ovis-evaluator/verify_pdf_slices.py \
-  --output .artifacts/research-toolchain-p3/pdf-slices-recheck
+/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
+  .runtime/dependency-upgrade/evaluator/venv/bin/python -B evaluation/ovis-evaluator/calibrate_pipeline.py \
+  --runtime .runtime/dependency-upgrade/evaluator --output .artifacts/dependency-upgrade/evaluator-pipeline-recheck
+
+.runtime/dependency-upgrade/evaluator/venv/bin/python -B evaluation/ovis-evaluator/verify_pdf_slices.py \
+  --output .artifacts/dependency-upgrade/pdf-slices-recheck
 ```
+
+On 2026-12-01, all 30 evaluator regression tests passed with the refreshed lock, including real PDF raster geometry and historical-receipt preservation. The 24 repeated direct CDM/TEDS cases, three full-pipeline fixtures and offline BLEU/METEOR checks also passed under network denial. These checks were repeated after the final CPython build update; evidence is under `.artifacts/dependency-upgrade/evaluator-pbs20261124-calibration/` and `evaluator-pbs20261124-pipeline/`, with a separate final runtime receipt. Earlier task receipts remain unchanged and describe the interpreter build used at that time. These checks establish scorer behavior; they do not transfer historical model quality scores to the refreshed environment.
 
 On 2026-11-25, six regression tests passed, including real raster markers on cropped pages rotated 0/90/180/270 degrees. The coordinate mapping uses the exact 200/72 DPI scale and outward-rounded raster canvas, then maps to upstream image pixels and `TOPLEFT_NORMALIZED`. PyMuPDF 1.26.7's rotated-page matrix omits CropBox offsets, so the verifier reads the matrix with the in-memory page unrotated, restores rotation and composes the full transform. It never changes the source PDF bytes.
 
@@ -57,6 +65,8 @@ All estimated translation offsets were zero. Median unshifted SSIM was about 0.9
 [`pdf-pairing-findings.json`](pdf-pairing-findings.json) records the mismatch and text-layer exceptions. Full render PNGs, native text, normalized annotation polygons, transforms, source hashes and per-page diagnostics stay under `.artifacts/research-toolchain-p3/pdf-slices-audit/`. The final corrected audit replaced two task-owned intermediate renders; its cleanup receipt is retained.
 
 No complete scientific-PDF qualification, original-paper identity count, cross-page table gold, independent reviewer attestation or verified training holdout is established by these checks. On 2026-11-25 the user elected to skip additional scientific-scan/cross-page gold and independent review work. Those categories remain unverified; this does not waive the existing-sample quality or backend parity checks.
+
+The remaining sections record historical inference and quality protocols. Their fixed environment hashes require the original repository revision and runtime receipts when replayed. The dependency refresh does not update those hashes or claim a new model acceptance run.
 
 ## Frozen paired inference
 

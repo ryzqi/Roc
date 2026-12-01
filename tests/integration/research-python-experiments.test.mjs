@@ -1,3 +1,4 @@
+import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
@@ -720,7 +721,7 @@ async function fixture(code = source, options = {}) {
   const packagePath = join(venv, 'lib/python3.14/site-packages'), executable = join(venv, 'bin/python3');
   for (const dir of [workspace, packagePath, join(venv, 'bin')]) await mkdir(dir, { recursive: true });
   await symlink(python.executable, executable);
-  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = 0.13.9\n`);
+  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = ${runtimePin.uv.version}\n`);
   await mkdir(join(packagePath, 'fixture_pkg'));
   await writeFile(join(packagePath, 'fixture_pkg/__init__.py'), 'VALUE = 42\n');
   const metadata = join(packagePath, 'Fixture_Pkg-1.0.0.dist-info');

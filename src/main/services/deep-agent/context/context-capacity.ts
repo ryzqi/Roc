@@ -118,7 +118,7 @@ export function createContextTokenCounter(input: { modelId: string; providerType
             tool_calls: AIMessage.isInstance(message) ? message.tool_calls : undefined,
             tool_name: ToolMessage.isInstance(message) ? message.name : undefined,
             tool_status: ToolMessage.isInstance(message) ? message.status : undefined,
-            type: message.getType()
+            type: message.type
           });
           return await countText(content);
         })

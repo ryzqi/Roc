@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "platform": "macos-arm64",
   "python": "3.11.18",
+  "pythonBuild": {
+    "provider": "python-build-standalone",
+    "release": "20261124",
+    "archiveUrl": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.11.18%2B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz",
+    "archiveBytes": 27017942,
+    "archiveSha256": "e9840948169972436f80241773458cdb95923a639f652c01bdc3f1066e45f113"
+  },
   "referenceLinuxParity": "not_established",
   "officialSource": {
     "repository": "opendatalab/OmniDocBench",
@@ -387,7 +394,7 @@
       }
     ]
   },
-  "pythonRequirementsSha256": "d4871cc92a0dc8ad3fc71098c1be34ab686fd21d062b8fb4238d4a8862b6f219",
+  "pythonRequirementsSha256": "169489dc081bd91a4c51a34db43f60a52afb3051d5a246b6cb85dc30f9a9849b",
   "native": [
     {
       "name": "_openmp_mutex",
@@ -409,12 +416,12 @@
     },
     {
       "name": "aom",
-      "version": "3.9.1",
-      "build": "h7bae524_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/aom-3.9.1-h7bae524_0.conda",
-      "sha256": "ec238f18ce8140485645252351a0eca9ef4f7a1c568a420f240a585229bc12ef",
-      "md5": "7adba36492a1bb22d98ffffe4f6fc6de",
-      "size": 2235747
+      "version": "3.15.3",
+      "build": "pl5321h204ab31_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/aom-3.15.3-pl5321h204ab31_0.conda",
+      "sha256": "ec62a55ca5f034dfd5cd8345bafca8ae5ad8270ade98b40a866b8a6b36041309",
+      "md5": "32b5e4417b561580504f6ef0f0c5d09b",
+      "size": 2816823
     },
     {
       "name": "atk-1.0",
@@ -435,22 +442,22 @@
       "size": 124965
     },
     {
-      "name": "cairo",
-      "version": "1.18.4",
-      "build": "h6a3b0d2_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/cairo-1.18.4-h6a3b0d2_0.conda",
-      "sha256": "00439d69bdd94eaf51656fdf479e0c853278439d22ae151cabf40eb17399d95f",
-      "md5": "38f6df8bc8c668417b904369a01ba2e2",
-      "size": 896173
+      "name": "ca-certificates",
+      "version": "2026.11.20",
+      "build": "hbd8a1cb_0",
+      "url": "https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda",
+      "sha256": "8c104262bf331b14478e36c6cedd63b558d4b7ff96f218742a91878353edeed1",
+      "md5": "05f63e1cbcb57e737619f989a2b8c8b3",
+      "size": 123617
     },
     {
-      "name": "dav1d",
-      "version": "1.2.1",
-      "build": "hb547adb_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/dav1d-1.2.1-hb547adb_0.conda",
-      "sha256": "93e077b880a85baec8227e8c72199220c7f87849ad32d02c14fb3807368260b8",
-      "md5": "5a74cdee497e6b65173e10d94582fae6",
-      "size": 316394
+      "name": "cairo",
+      "version": "1.18.6",
+      "build": "h580cee5_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/cairo-1.18.6-h580cee5_0.conda",
+      "sha256": "32ad9b731d0b4c6dd82061201206164b07bd695bc695e5eb3addc0087ed54cca",
+      "md5": "0d25672f63cd1c9b08653a0becfbf31a",
+      "size": 844614
     },
     {
       "name": "epoxy",
@@ -562,21 +569,21 @@
     },
     {
       "name": "ghostscript",
-      "version": "10.05.1",
-      "build": "h8df48aa_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/ghostscript-10.05.1-h8df48aa_0.conda",
-      "sha256": "dc160bfbe1cc55f281c24f0192fc124aae936c7359fd3e3ac858bbb0fc7974bb",
-      "md5": "361eea5448e03434834b7a483f3869d6",
-      "size": 59337526
+      "version": "10.08.0",
+      "build": "h61c1aad_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/ghostscript-10.08.0-h61c1aad_0.conda",
+      "sha256": "2ca00e06d29b124d859c7690d892a7a122b7e87f45d455e8d6a85cf4f7916d1a",
+      "md5": "ccfc1a6af25a23d6281d0bea9225ea3c",
+      "size": 60199716
     },
     {
       "name": "giflib",
-      "version": "5.2.2",
-      "build": "hd20048c_1",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/giflib-5.2.2-hd20048c_1.conda",
-      "sha256": "be9b4cf253c7d3bf20ccc9ff278ea7ec6f144ebbe8fdc9a131d18c35ff49692f",
-      "md5": "93963a54079e27fdb1bf8d289ad592d4",
-      "size": 73137
+      "version": "6.1.3",
+      "build": "h74c22ad_2",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/giflib-6.1.3-h74c22ad_2.conda",
+      "sha256": "36a1605ea258ea805fd5a0f23f07ce3febcf4ac041d1ea99d0b31902b79f4358",
+      "md5": "edc562dcbe5872664817e64575aa325f",
+      "size": 82055
     },
     {
       "name": "glib-tools",
@@ -598,21 +605,21 @@
     },
     {
       "name": "graphviz",
-      "version": "12.2.1",
-      "build": "hff64154_1",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/graphviz-12.2.1-hff64154_1.conda",
-      "sha256": "54e3ce5668b17ea41fed515e57fbd9e805969df468eaf7ff65389d7f53b46d54",
-      "md5": "b0b656550a16dfba7efa1479756c5b63",
-      "size": 2189259
+      "version": "14.1.2",
+      "build": "hec8c438_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/graphviz-14.1.2-hec8c438_0.conda",
+      "sha256": "755c72d469330265f80a615912a3b522aef6f26cbc52763862b6a3c492fbf97c",
+      "md5": "1f3d859de3ca2bcaa845e92e87d73660",
+      "size": 2218284
     },
     {
       "name": "gtk3",
-      "version": "3.24.43",
-      "build": "h5febe37_6",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/gtk3-3.24.43-h5febe37_6.conda",
-      "sha256": "bd66a3325bf3ce63ada3bf12eaafcfe036698741ee4bb595e83e5fdd3dba9f3d",
-      "md5": "a99f96906158ebae5e3c0904bcd45145",
-      "size": 4768791
+      "version": "3.24.52",
+      "build": "hc0f3e19_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/gtk3-3.24.52-hc0f3e19_0.conda",
+      "sha256": "26862a9898054b8552e55e609e5ce73c7ef1eb28bbe6fb87f0b9109d73cd09df",
+      "md5": "5557a2433b1339b8e536c264afea41ef",
+      "size": 9385734
     },
     {
       "name": "gts",
@@ -625,12 +632,12 @@
     },
     {
       "name": "harfbuzz",
-      "version": "12.2.0",
-      "build": "haf38c7b_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/harfbuzz-12.2.0-haf38c7b_0.conda",
-      "sha256": "2f8d95fe1cb655fe3bac114062963f08cc77b31b042027ef7a04ebde3ce21594",
-      "md5": "1c7ff9d458dd8220ac2ee71dd4af1be5",
-      "size": 1537764
+      "version": "15.0.0",
+      "build": "hce30654_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/harfbuzz-15.0.0-hce30654_0.conda",
+      "sha256": "9c6ecd0710afef27f90042414586096adc52893d71786bdaeea17416e6651243",
+      "md5": "b6887db6e5a69a764f174068911100f1",
+      "size": 11071
     },
     {
       "name": "hicolor-icon-theme",
@@ -643,30 +650,48 @@
     },
     {
       "name": "icu",
-      "version": "75.1",
-      "build": "hfee45f7_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/icu-75.1-hfee45f7_0.conda",
-      "sha256": "9ba12c93406f3df5ab0a43db8a4b4ef67a5871dfd401010fbe29b218b2cbe620",
-      "md5": "5eb22c1d7b3fc4abb50d92d621583137",
-      "size": 11857802
+      "version": "78.3",
+      "build": "py310h579977c_2",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/icu-78.3-py310h579977c_2.conda",
+      "sha256": "6cdb5dee54c72e56ab189fb3ad33cb28533553d42590e7e831160248f4416a43",
+      "md5": "a5efc0b42bb8b42e97d0a29ae3e3c187",
+      "size": 14070242
     },
     {
       "name": "imagemagick",
-      "version": "7.1.1_47",
-      "build": "gpl_h1845f4d_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/imagemagick-7.1.1_47-gpl_h1845f4d_0.conda",
-      "sha256": "cf808d9db48429e47a1ba4c2b401e8441fb71f5a496b4e7a21dc76025012098a",
-      "md5": "db79835a4c876192eaa570a6fe1611a2",
-      "size": 1861395
+      "version": "7.1.2_31",
+      "build": "agpl_hea89e72_103",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/imagemagick-7.1.2_31-agpl_hea89e72_103.conda",
+      "sha256": "f8f17a9481da3beeaf96be697ec06c23a4afeed232c49bab956fd22601be3664",
+      "md5": "1fa32f40d858b30c2fcb6033de7ab6f2",
+      "size": 2011426
     },
     {
-      "name": "jbig",
-      "version": "2.2",
-      "build": "h74c22ad_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/jbig-2.2-h74c22ad_0.conda",
-      "sha256": "83ae81285fd0e4818fda33dd0a118a3751b9d9b9cbd42184c5b95c15d2784cb9",
-      "md5": "ff200577cd4f6236bfd5b800d748f55d",
-      "size": 44538
+      "name": "imath",
+      "version": "3.2.3",
+      "build": "h83d81d2_1",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/imath-3.2.3-h83d81d2_1.conda",
+      "sha256": "ee996315909ab9eff406db69c68edcfbb6bb33e50e286bee50f3f3f946c79bb0",
+      "md5": "cb384534b653a798e509a9e236e60708",
+      "size": 155546
+    },
+    {
+      "name": "jasper",
+      "version": "4.2.9",
+      "build": "hc111fee_2",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/jasper-4.2.9-hc111fee_2.conda",
+      "sha256": "b717ed9222e06ee94304aee16c0b205bc40db10b379b04326944cf481cea09a6",
+      "md5": "40ae216887ee092bdc53eb70c2656f8e",
+      "size": 632962
+    },
+    {
+      "name": "lcms2",
+      "version": "2.20",
+      "build": "hce41798_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/lcms2-2.20-hce41798_0.conda",
+      "sha256": "a5474fb5eea0d8d7219c29362df161327f09f02cb32f11c5ab4fa7460fe7b356",
+      "md5": "574f07d7e1cde285094dbd9ffef67504",
+      "size": 213277
     },
     {
       "name": "lerc",
@@ -680,11 +705,38 @@
     {
       "name": "libavif16",
       "version": "1.4.2",
-      "build": "hfce71f6_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libavif16-1.4.2-hfce71f6_0.conda",
-      "sha256": "587bf5ae30a80bf95921fec83190d8c2fc86dedfcc784aa63d54480ed7d6aaa0",
-      "md5": "63225683f46e75fb7b85fd08361e0468",
-      "size": 119727
+      "build": "hfd25f01_7",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libavif16-1.4.2-hfd25f01_7.conda",
+      "sha256": "11185fa33701973eeb79e7bfba461f96e82fe91fd8c984cc3dfe84c72d759905",
+      "md5": "75cc1620abfaac10d689155cd6557d1b",
+      "size": 136492
+    },
+    {
+      "name": "libbrotlicommon",
+      "version": "1.2.1",
+      "build": "h1dcdb26_1",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libbrotlicommon-1.2.1-h1dcdb26_1.conda",
+      "sha256": "21eb0f62d75c11e4d85b2502eae8978f6f5f918121ac114bb62fb23ed627fcfe",
+      "md5": "48e56134b60deb4ccb8049cd3aee42d6",
+      "size": 79726
+    },
+    {
+      "name": "libbrotlidec",
+      "version": "1.2.1",
+      "build": "h5295a6a_1",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libbrotlidec-1.2.1-h5295a6a_1.conda",
+      "sha256": "52c76b52f9dabe3ef66f146f2abf5c9a42fc119b74885eae7fde269d5194baa6",
+      "md5": "2dd7c01a81eb132b3619827a56b21539",
+      "size": 29996
+    },
+    {
+      "name": "libbrotlienc",
+      "version": "1.2.1",
+      "build": "h2ddc9cb_1",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libbrotlienc-1.2.1-h2ddc9cb_1.conda",
+      "sha256": "b69e43362ea2ec100983f25d414ee7d7d3d852230e130de0784072a8b8548468",
+      "md5": "d4256e11a1445d020b0ce7cb0cac4789",
+      "size": 295939
     },
     {
       "name": "libcxx",
@@ -696,13 +748,22 @@
       "size": 566632
     },
     {
+      "name": "libdav1d7",
+      "version": "1.5.5",
+      "build": "h602ebc4_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libdav1d7-1.5.5-h602ebc4_0.conda",
+      "sha256": "8ac62d590c1d7476af6a32ab339aee73659cceef98e5fc266cf5b9e8dd19c6fd",
+      "md5": "fe357a8670b91e902a22bf6e8f1809a0",
+      "size": 369756
+    },
+    {
       "name": "libde265",
-      "version": "1.0.15",
-      "build": "h2ffa867_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libde265-1.0.15-h2ffa867_0.conda",
-      "sha256": "13747fa634f7f16d7f222b7d3869e3c1aab9d3a2791edeb2fc632a87663950e0",
-      "md5": "7c718ee6d8497702145612fa0898a12d",
-      "size": 277861
+      "version": "1.1.3",
+      "build": "he80e296_2",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libde265-1.1.3-he80e296_2.conda",
+      "sha256": "403557a59ec7b47501116ee33101fa00b02768992fad981ad47f59d1d1263043",
+      "md5": "d6d2abbd56584fcbbb6fd0c68e708de7",
+      "size": 254809
     },
     {
       "name": "libdeflate",
@@ -715,12 +776,12 @@
     },
     {
       "name": "libexpat",
-      "version": "2.9.0",
-      "build": "h6111c0a_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libexpat-2.9.0-h6111c0a_0.conda",
-      "sha256": "b155c524118f751ad8b1c823397bab8b7f715f7e3ca10479925867a7e23e7e9d",
-      "md5": "f85a1fda9a2758a7aef2a7787d9c0203",
-      "size": 69681
+      "version": "2.11.0",
+      "build": "h367fcd6_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libexpat-2.11.0-h367fcd6_0.conda",
+      "sha256": "d65a925b2a1c9356d37ee9417ff6e03bf31b91dfb0c3dc519ca5948488b17305",
+      "md5": "1652250d9ee91ee93a0e6377e8a2178c",
+      "size": 73087
     },
     {
       "name": "libffi",
@@ -761,11 +822,11 @@
     {
       "name": "libgd",
       "version": "2.3.3",
-      "build": "hb2c3a21_11",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libgd-2.3.3-hb2c3a21_11.conda",
-      "sha256": "be038eb8dfe296509aee2df21184c72cb76285b0340448525664bc396aa6146d",
-      "md5": "4581aa3cfcd1a90967ed02d4a9f3db4b",
-      "size": 156868
+      "build": "h05bcc79_12",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libgd-2.3.3-h05bcc79_12.conda",
+      "sha256": "269edce527e204a80d3d05673301e0207efcd0dbeebc036a118ceb52690d6341",
+      "md5": "fa4a92cfaae9570d89700a292a9ca714",
+      "size": 159247
     },
     {
       "name": "libgfortran",
@@ -795,13 +856,40 @@
       "size": 4489939
     },
     {
+      "name": "libharfbuzz",
+      "version": "15.0.0",
+      "build": "hcda0f7c_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libharfbuzz-15.0.0-hcda0f7c_0.conda",
+      "sha256": "1cf7900cfd17b60a8e3f76a31ca95140deca4781899e290b499b6caad82058b2",
+      "md5": "2bf1803b0f15fa26d9f22ce8364d16df",
+      "size": 1146987
+    },
+    {
+      "name": "libharfbuzz-devel",
+      "version": "15.0.0",
+      "build": "hcda0f7c_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libharfbuzz-devel-15.0.0-hcda0f7c_0.conda",
+      "sha256": "764b95c1630e66f7eebca2f75ab3dd2cb039aa1d007d00c763e122cd29564a8a",
+      "md5": "14a65f11238f07714323d65bc2c9034f",
+      "size": 1673578
+    },
+    {
       "name": "libheif",
-      "version": "1.19.7",
-      "build": "gpl_h79e6334_100",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libheif-1.19.7-gpl_h79e6334_100.conda",
-      "sha256": "19384a0c0922cbded842e1fa14d8c40a344cb735d1d85598b11f67dc0cd1f4cc",
-      "md5": "4f5369442ff2de5983831d321f584eb4",
-      "size": 442619
+      "version": "1.23.7",
+      "build": "gpl_h0a5996c_104",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libheif-1.23.7-gpl_h0a5996c_104.conda",
+      "sha256": "35a5e8d1a4eda38ed1e83de9335508a86ff0af99cdc13c7600c81fe4e8793b9d",
+      "md5": "ec9747de45fde5b1f3a7f0999cbe8747",
+      "size": 772979
+    },
+    {
+      "name": "libhwy",
+      "version": "1.4.0",
+      "build": "hd2bdd19_2",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libhwy-1.4.0-hd2bdd19_2.conda",
+      "sha256": "117e856df7fcce374f1a8721fca521e759cd861010047fc5e277f8af13f448f8",
+      "md5": "40816a342c4116d1b58ce21bc0fb0bd4",
+      "size": 615265
     },
     {
       "name": "libiconv",
@@ -831,6 +919,15 @@
       "size": 555606
     },
     {
+      "name": "libjxl",
+      "version": "0.13.0",
+      "build": "hb9757ac_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libjxl-0.13.0-hb9757ac_0.conda",
+      "sha256": "00013629c9a53380be5abd45b166263648d8f7743e7efbf2a5e9ee48da257b86",
+      "md5": "7232356e3d82b4a10a514f4382289a78",
+      "size": 1070191
+    },
+    {
       "name": "liblzma",
       "version": "5.8.3",
       "build": "h8088a28_1",
@@ -840,13 +937,22 @@
       "size": 91720
     },
     {
-      "name": "liblzma-devel",
-      "version": "5.8.3",
-      "build": "h8088a28_1",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/liblzma-devel-5.8.3-h8088a28_1.conda",
-      "sha256": "dc1b1369813f946ac40207222f439f40f6c4c9b5eac6746f61676d819b247282",
-      "md5": "2f003d60c66aa780d26c5aec7ee1c94d",
-      "size": 118908
+      "name": "libpango",
+      "version": "1.58.2",
+      "build": "hc2ac4f2_3",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libpango-1.58.2-hc2ac4f2_3.conda",
+      "sha256": "90118019ce64d713888abbe41a15be9e5885bdc8d5d4f84480e615299d2b5a01",
+      "md5": "1261a045589c8d98219cbd258b71ea95",
+      "size": 308102
+    },
+    {
+      "name": "libpango-devel",
+      "version": "1.58.2",
+      "build": "haa2d88b_3",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libpango-devel-1.58.2-haa2d88b_3.conda",
+      "sha256": "2434b8c792ce63ba089da94a21acb25ec45430a053d5cbe537d18f18771b27a7",
+      "md5": "4bac42499647d2567ef309b6193d63f6",
+      "size": 213942
     },
     {
       "name": "libpng",
@@ -858,31 +964,31 @@
       "size": 290299
     },
     {
+      "name": "libraw",
+      "version": "0.22.3",
+      "build": "hf3a213d_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libraw-0.22.3-hf3a213d_0.conda",
+      "sha256": "9c4603f4662954a3fc8d8be5dca14eae2c6a3c26f6a2d25281c595789c202a1d",
+      "md5": "ec65c2ab37f58ee338422a75d04f91d2",
+      "size": 698406
+    },
+    {
       "name": "librsvg",
-      "version": "2.58.4",
-      "build": "h266df6f_3",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/librsvg-2.58.4-h266df6f_3.conda",
-      "sha256": "0ec066d7f22bcd9acb6ca48b2e6a15e9be4f94e67cb55b0a2c05a37ac13f9315",
-      "md5": "95d6ad8fb7a2542679c08ce52fafbb6c",
-      "size": 4607782
+      "version": "2.62.4",
+      "build": "hc8ac265_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/librsvg-2.62.4-hc8ac265_0.conda",
+      "sha256": "3bd54de0136907782249a0d5797744ecac5bbd77026f5f2712dd62390c5c9f77",
+      "md5": "878c79beee628e3b683ddc9094aaad1e",
+      "size": 3888310
     },
     {
       "name": "libtiff",
       "version": "4.7.2",
-      "build": "h87d37ca_2",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libtiff-4.7.2-h87d37ca_2.conda",
-      "sha256": "3c1cf481a60ed8598093641b3a41ee1a7bb78413029ec566a238927504e941bd",
-      "md5": "ac0e529ed6020472c12f740602e58ab5",
-      "size": 380333
-    },
-    {
-      "name": "libwebp",
-      "version": "1.6.0",
-      "build": "hc0253d1_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libwebp-1.6.0-hc0253d1_0.conda",
-      "sha256": "a2ed07c20ea34224f4b1f47acece03ae5ef97dbd4481ec649eecdf0d3b780bc3",
-      "md5": "9aaaf3669a32f6ebb63c445cc19fdc64",
-      "size": 89030
+      "build": "h2d8d499_3",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libtiff-4.7.2-h2d8d499_3.conda",
+      "sha256": "85a81ab1c3b7b72629c4c14f2b48515db0a7c71f4574c3aec74001cdc2aa0e1e",
+      "md5": "427a25baee546446aba12dfc5957659a",
+      "size": 381330
     },
     {
       "name": "libwebp-base",
@@ -904,12 +1010,30 @@
     },
     {
       "name": "libxml2",
-      "version": "2.13.9",
-      "build": "h4a9ca0c_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libxml2-2.13.9-h4a9ca0c_0.conda",
-      "sha256": "7ab9b3033f29ac262cd3c846887e5b512f5916c3074d10f298627d67b7a32334",
-      "md5": "763c7e76295bf142145d5821f251b884",
-      "size": 581379
+      "version": "2.15.4",
+      "build": "h550178d_1",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libxml2-2.15.4-h550178d_1.conda",
+      "sha256": "f333b4c6c823ea317aeb0b817520ae3ba2fb16277923d848f5f2aee2049198e5",
+      "md5": "5881b9ab679553078d590db82d7e57b3",
+      "size": 41382
+    },
+    {
+      "name": "libxml2-16",
+      "version": "2.15.4",
+      "build": "heb56d2d_1",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libxml2-16-2.15.4-heb56d2d_1.conda",
+      "sha256": "1acd4dd49c6f54440dc172ab469d0e2c7c3c02de5b1f21158a233eb585ec3c38",
+      "md5": "ef82ce9c5e6a0bb8bc9cb0e6935f18ca",
+      "size": 469239
+    },
+    {
+      "name": "libzip",
+      "version": "1.12.1",
+      "build": "hcd2b5ac_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libzip-1.12.1-hcd2b5ac_0.conda",
+      "sha256": "ddc4a39a4cb6b5914a0172bfd672ed424bd8b7a36756535e668f45e7ce96ad1f",
+      "md5": "43eb87bbfd2c295292a8ba3b13a3152d",
+      "size": 132391
     },
     {
       "name": "libzlib",
@@ -930,6 +1054,15 @@
       "size": 287949
     },
     {
+      "name": "openexr",
+      "version": "3.5.5",
+      "build": "h70601e3_1",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/openexr-3.5.5-h70601e3_1.conda",
+      "sha256": "6c830f7eff192267a51512dd6a86fd6ac69738e02e9bdb131b3f8de99f5d38a6",
+      "md5": "64a8ec88277a1759141c5602596a5948",
+      "size": 1027780
+    },
+    {
       "name": "openjpeg",
       "version": "2.5.4",
       "build": "h4d1e80c_2",
@@ -939,13 +1072,31 @@
       "size": 377958
     },
     {
+      "name": "openjph",
+      "version": "0.33.0",
+      "build": "he09e3c4_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/openjph-0.33.0-he09e3c4_0.conda",
+      "sha256": "6a59822009524ea227ef1e7585fc18b0835c127069661f5b3a1165c0e3fb32d5",
+      "md5": "c85a7602da98067c1161c982407d2b71",
+      "size": 206738
+    },
+    {
+      "name": "openssl",
+      "version": "3.6.5",
+      "build": "h55eecbc_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/openssl-3.6.5-h55eecbc_0.conda",
+      "sha256": "44fbc526456571a9fb8fa18157f6f269d4d4bd40eef20183a93b9c9296f94497",
+      "md5": "45d9179cdf6e53d88aec034246f0dad6",
+      "size": 3111573
+    },
+    {
       "name": "pango",
-      "version": "1.56.4",
-      "build": "h875632e_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/pango-1.56.4-h875632e_0.conda",
-      "sha256": "705484ad60adee86cab1aad3d2d8def03a699ece438c864e8ac995f6f66401a6",
-      "md5": "7d57f8b4b7acfc75c777bc231f0d31be",
-      "size": 426931
+      "version": "1.58.2",
+      "build": "hc6efcc1_3",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/pango-1.58.2-hc6efcc1_3.conda",
+      "sha256": "4206a8d179dbc2ae070d7c5ed148b73ccf5ec8a962f428e2645527bad9c016de",
+      "md5": "17bb0626b5ac18be2c28e65b6d949e3a",
+      "size": 15035
     },
     {
       "name": "pcre2",
@@ -964,15 +1115,6 @@
       "sha256": "4779cd57231ce2e96fac643fcbdd4a6f51a57986264545445574e9c4acf526d3",
       "md5": "9a99c0b60efe41c194d01c182d000733",
       "size": 198717
-    },
-    {
-      "name": "pkg-config",
-      "version": "0.29.2",
-      "build": "he0b766d_1013",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/pkg-config-0.29.2-he0b766d_1013.conda",
-      "sha256": "a9be4e8eddb816ab4e8fe1836ed140012cd2008ef3fa28fa21bd2c89db3455bb",
-      "md5": "ab638a9427a61fa1347b75918bfda1ea",
-      "size": 273899
     },
     {
       "name": "pthread-stubs",
@@ -994,12 +1136,12 @@
     },
     {
       "name": "svt-av1",
-      "version": "4.0.1",
-      "build": "h0cb729a_0",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/svt-av1-4.0.1-h0cb729a_0.conda",
-      "sha256": "bdef3c1c4d2a396ad4f7dc64c5e9a02d4c5a21ff93ed07a33e49574de5d2d18d",
-      "md5": "8badc3bf16b62272aa2458f138223821",
-      "size": 1456245
+      "version": "4.3.0",
+      "build": "h6111c0a_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/svt-av1-4.3.0-h6111c0a_0.conda",
+      "sha256": "7009db715fc6c6df07e734495c138d5c860872e152d3b8b70cca941760ea2804",
+      "md5": "240ffe358ea516667b01e74733d243e8",
+      "size": 1503504
     },
     {
       "name": "x265",
@@ -1083,28 +1225,19 @@
       "size": 187427
     },
     {
-      "name": "zlib",
-      "version": "1.3.2",
-      "build": "h8088a28_3",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda",
-      "sha256": "ab46d85e4fcffff1b1c5cac517afa40b7ae784cf76fc9da1f55f6a6934291eb6",
-      "md5": "2c966485853aa27985fbec7e3fcc4e77",
-      "size": 81744
-    },
-    {
       "name": "zstd",
-      "version": "1.5.7",
-      "build": "hf451053_7",
-      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda",
-      "sha256": "da867f5092eb0cb746d353694f0098031fd9817a4ce7d5743121209ae0f406ca",
-      "md5": "4ec2684c73812cc2c3d78379384a39cc",
-      "size": 433687
+      "version": "1.6.0",
+      "build": "hc9dc16f_0",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.6.0-hc9dc16f_0.conda",
+      "sha256": "b16003e36dbfc224fc06e0e789e70a8d17e97872d5b0f2dae9092d3a5394a875",
+      "md5": "0e9b9855283934934f2aea29583c27e2",
+      "size": 388749
     }
   ],
   "texlive": {
-    "year": 2025,
-    "repository": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final",
-    "installerSha256": "311df9f1477fd90c520159d1feddc2d6270f010d8349d1f6bdb9461a93b48a5c",
+    "year": 2026,
+    "repository": "https://mirrors.mit.edu/CTAN/systems/texlive/tlnet",
+    "installerSha256": "7389704fc92909ca4f767ab636c856eae22d2f2fbc6f57d8d2324252f79f4b4d",
     "scheme": "basic",
     "extraPackages": [
       "geometry",
@@ -1117,32 +1250,32 @@
       "cjk",
       "arphic"
     ],
-    "localDatabaseSha256": "c134164ff8bdcf4cfc96bbc6a6a5586c6a2e746fb47ac96e86c20732c368bf12",
+    "localDatabaseSha256": "b486adcb713ce7b4c888d169647804e04f37466972b13b9b32d69a466c4e251a",
     "gpgSignatureVerified": false,
     "packages": [
       {
         "name": "ae",
-        "revision": "15878",
-        "containersize": "57348",
-        "containerchecksum": "6b1c57d5bd3f0959e611659f979ed42b81e397a182d09b3482e98865196077334a9796777aa112ff367b97c232859d4f9637730dcd2654e6232c577d2f59c39a"
+        "revision": "79618",
+        "containersize": "57336",
+        "containerchecksum": "b1b980c1c7196c3a67676a02cc0b9e8149a0ee7bed2b8017086209d44d17b7a4a68cb87364ea9f21ae326d6adbbb5680721f18d8ed33b80b0279e4f7625763d1"
       },
       {
         "name": "amscls",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "32244",
-        "containerchecksum": "4cdddd807a88957f9c22eec97c05414ae3841eabbeb23e7aa6e059d4e168454051031cd23870fc17739fb8fe7acdd0199668d12cbda6ba24af3b5e79f3b77b48"
+        "containerchecksum": "84f4f0dcd7844ed51c6f2ab5bfb97b78e4beabd77f6f037ba2b853fd048646f746a4b39218a0b36e5f67a63d563046a2c4aa2169c3131577f369927659531792"
       },
       {
         "name": "amsfonts",
-        "revision": "77677",
-        "containersize": "3626288",
-        "containerchecksum": "6f60ae687e26b34e0335565453246a8850fd1a254213ca2adfdc281ef2496cf291f04ebfde2966b01e9e57d98e13dffac4122ad1b3c9a48d381f918eb52f9336"
+        "revision": "77682",
+        "containersize": "3626284",
+        "containerchecksum": "be514397b9844ae4a4f2e4f8c79d78e8b3b434bacffc18ccde3cbca462bfc49cbf7affd75b70fb013266c00f8f9be8636729ee18ee1274b0241ad74293751450"
       },
       {
         "name": "amsmath",
-        "revision": "78116",
-        "containersize": "31636",
-        "containerchecksum": "45d5b1dfb9e80394c331b727117d84fc12bb1a4a9c0b934f2dff29bdf84d9d0ff30557e0cbdde479461c579a3accb86c47c44661108871a744191291fdf7df1d"
+        "revision": "80868",
+        "containersize": "31748",
+        "containerchecksum": "e86ea09fbde28557ee62aa7efe9153850591bda991f94b2eb8544e15a61d1bc6f995323f621cc35a80eb300bc03c6b265fba0b76844c932a7d96109c8d7a7ae4"
       },
       {
         "name": "arphic",
@@ -1152,33 +1285,33 @@
       },
       {
         "name": "atbegshi",
-        "revision": "77677",
-        "containersize": "4736",
-        "containerchecksum": "2896f2100b4acd735c5333e130ff85a4be52c26746b920ef5900be303bf15994ec04ff94bf17a15008ce46a24556bf1119364d6026a272b119875462247949ef"
+        "revision": "79461",
+        "containersize": "4748",
+        "containerchecksum": "35d16e9d0566ec7bf7928fc443f763a942e9e93499dbed4d83416bfa33cf39dd0a6003dfb3f220cac5b28b950bb3224887ffeeab94ba744098b63d23187fd66b"
       },
       {
         "name": "atveryend",
-        "revision": "77677",
-        "containersize": "1172",
-        "containerchecksum": "d9290c3cd0481d3c22c7c9e6584bafa980d0466d89535694048f89d243cf3cbe029ef75d51f3734efa165cc7150c307542d11f8ca3288ac84bfea52b8c8741dc"
+        "revision": "79461",
+        "containersize": "1184",
+        "containerchecksum": "bf4e066a4b8c3a346471234ba1708a9c770d5ec761bfdd04beadff150b6b2be93bfc9f5756b4213059f65f8dc514d395afa021c1581dc786cc4fab5e0415fd15"
       },
       {
         "name": "auxhook",
-        "revision": "77677",
-        "containersize": "1668",
-        "containerchecksum": "c37a70820ea2b2cea1b59b4dc54cc29d8b197e97c6cc420cafe89d3d29ac7e1597b5dee0ea7beb93a2304516df45f75056a91c2b1ca82c07640126fa262354f3"
+        "revision": "79461",
+        "containersize": "1684",
+        "containerchecksum": "0a81cff4887cad14b89839c85ef3ed7be06eebbe4c105b28b17f58198d04d630ea2351b9bc6bd7a10a5590bf2a1a660cd5d388b45a9180e01d72dbaada53742b"
       },
       {
         "name": "babel",
-        "revision": "77821",
-        "containersize": "243580",
-        "containerchecksum": "3b85869a0ab1c1ff541d795a5219c65413e0224ef7b858c383fda15d6d9618b6a8bad1095af6708c86e12bf65d92cec6dc698bc30be6c239bed53ec6f130045e"
+        "revision": "81049",
+        "containersize": "254548",
+        "containerchecksum": "46c00c19ba9118bfbc0a50a27d1e84976ff5c397c8d902c37ce2dd60a92cbee09740a40dedd03cebc008095fb531606b1acbb1b5cb81aa397292d11e4e5265a0"
       },
       {
         "name": "babel-english",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "3032",
-        "containerchecksum": "503c2741a17ceae727c3e784d6b0020001025d135b24ad9a550316ab20b55f94341136e6d9ba6b9c384b1a272a16ac97b9d9678915f82d5809bef59a66eed466"
+        "containerchecksum": "7fd348777fef761e1a3b89b729ee0b89a20331d1cd7637a9a809043f2397b0cc3e889925967bf221824e245ea1f2ecdb4598e6568fa76b34fdaa6976b6e31f31"
       },
       {
         "name": "babelbib",
@@ -1187,46 +1320,52 @@
         "containerchecksum": "78a76d174eade2a6baae13dd52cf7a25c824f832e7925804abf9e35846655f9eadf5430531e7e2f512e8b8b902dabac7b3a66e3f8dd58ece8bc544421412fbc7"
       },
       {
+        "name": "backref",
+        "revision": "80953",
+        "containersize": "3712",
+        "containerchecksum": "5d00f13d8a1360bf60c3080a9c3c330f474c6029938953ecb261d58fdab0b800f30e83c56cf5949129eb6a7615a469590cc0739b9ba22eff05351c4e66097668"
+      },
+      {
         "name": "bibtex",
-        "revision": "77677",
+        "revision": "77830",
         "containersize": "14896",
-        "containerchecksum": "cc81600961153f15b213a0de9482e744990598ea0861fc5a05127ac0bad68738ca57dedb2309b65739ec5ac709c6b22c97b2db53b25d91ab9306ae1753493c52"
+        "containerchecksum": "caf442c0fd7cf927741171f53a765d94b2c9547a866061cf496f5051bac4decabfc35bb9c81eeb9d9c0ac60f8c8e0adbe044e5d02bba8b96cdecb2119d48dd38"
       },
       {
         "name": "bibtex.universal-darwin",
-        "revision": "73806",
-        "containersize": "179180",
-        "containerchecksum": "b711a2c2923b464d82e9e330977e6ea91821ebd097da587de07efe485375acf3adc26e9d1f09cd1aa1a2eb3039970da3a94617249b006b52e0128f4a415ca2fe"
+        "revision": "77928",
+        "containersize": "179176",
+        "containerchecksum": "ffe93b5126b5192b153d978ba5f408cb98d268bb9acf2ec1e62c6521e336eb5bd28f9f822bbda7481376e9deee5526e8d39713bcdecdc6dd5e580dbf527d7cf0"
       },
       {
         "name": "bigintcalc",
-        "revision": "77677",
-        "containersize": "6520",
-        "containerchecksum": "e95f15ab3515e45d2d40d96f56ba29b942b27533af900899de1c109e780a16b4edde1b1e78d45b03d47712b72cfe040b66ef9f6f6165295b642940538f393699"
+        "revision": "79461",
+        "containersize": "6532",
+        "containerchecksum": "e7230b29a08d1ef9d84254eff59c4db1dce1a9afd2a8d70f8e71c14f34a2d8fdd7f87840d2df055fba1821170504a2519bc7d73e719cca33cc03e74e171a62c1"
       },
       {
         "name": "bitset",
-        "revision": "77677",
-        "containersize": "5724",
-        "containerchecksum": "d9115bfcaee29b7517d38d9187b44c026e099519eab7122346c16e9ce8f0e38be1a4b3444b14a7fc1424c23e4b73086ffff1982109c6b5913ab10864468a51c4"
+        "revision": "79461",
+        "containersize": "5736",
+        "containerchecksum": "fec1098a0affe5ac333cf813ed2183b7c2975ffd9f1dc281bcc7f9c608592ce5139b40b5b65363378d079b9bb77ae4a837916d6641476f312f681815ad4141fa"
       },
       {
         "name": "bookmark",
-        "revision": "77677",
-        "containersize": "8036",
-        "containerchecksum": "4fc2080a53725707ffeed9d6bae7f7585fe1543925a479fc261be46901e9abf580001cb4ffdbd4c4dd7ff5f6bede1cfc81a900880f9426d165a72f5bb36664ad"
+        "revision": "80800",
+        "containersize": "8396",
+        "containerchecksum": "3bbe5ee2fb297396cf5fb9b356629cfc093126ff35f5068971e490b7f57978c0f150de2ade8600f6029854548dcbe4c7e886b7bc69207c6f7e27662cbad1b06e"
       },
       {
         "name": "booktabs",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "2208",
-        "containerchecksum": "e8e69f00b08f3177ae91d2d3c1750a296caef7baaa087410e0b425765e3a8f7a26222f97563621951d557e3ab5cace465cf620fd63c4a2a610af87e6ebb75748"
+        "containerchecksum": "9e0175d459c29cb5c13cbcdb966c45ef253c775f45d156ac5874bdf0b866e89652851411d9425e09c19287fb35bc255d588a3c59237b9d03179c0b91ba36ace7"
       },
       {
         "name": "carlisle",
-        "revision": "59577",
-        "containersize": "8688",
-        "containerchecksum": "345c61b7eb6637e73a66b5f9183ec39188d4e2ffdd418f12d8ae70394f447eaf8a5d8c62e1adfa515ab7879e1afac4163957ae0b6facafd9ae6ad6f300acbe03"
+        "revision": "79618",
+        "containersize": "8692",
+        "containerchecksum": "d3ae69795c55ddfc5c5e61da322fcb9f33ab54315a32bc8c774a84301a7f78fabb2192d2774039e648843169b3403e322aba6b34a14e0e77a5117e9880ed332a"
       },
       {
         "name": "cjk",
@@ -1254,9 +1393,9 @@
       },
       {
         "name": "collection-latex",
-        "revision": "77034",
-        "containersize": "724",
-        "containerchecksum": "5947c04975cd5fed3e856320bbd7808c943a47c3a32cbf0560080751da2f2fb315ad380c63f500d108e112f81219a67b2c36a5811f7b233231f34ba669425f67"
+        "revision": "80953",
+        "containersize": "736",
+        "containerchecksum": "9d918e0f44ed8f8c9eff9981bbb8cfe566981e124adc9354da47f208e23c74222c80fdef9900de8514e023f1082db10633f04a5f007ab57ed2bcfca0ac8f864b"
       },
       {
         "name": "colorprofiles",
@@ -1266,9 +1405,9 @@
       },
       {
         "name": "colortbl",
-        "revision": "77677",
-        "containersize": "3748",
-        "containerchecksum": "4bcd1ccf3c3000e30f4004855b8f80f2295f93376a39d294abba623acdbc507f550a330fa8fa91dae1612187d4b8ba9de75122568136a8356eab0e15b84e1311"
+        "revision": "79618",
+        "containersize": "3876",
+        "containerchecksum": "f149830c0fe4fb4612aba7ade37c970565386f91063370a85daf1a5c765d614fd4b0b7733dd1064e47b8d94a2c41bf9d2fb868d1c730b26380954e65e698eb7b"
       },
       {
         "name": "dehyph",
@@ -1278,27 +1417,27 @@
       },
       {
         "name": "dvipdfmx",
-        "revision": "76377",
-        "containersize": "26976",
-        "containerchecksum": "83dc7dd26a4d85683dbc5f17781b2f6fa03b90bc1ebca28facc92f7366e3e3a701f3501704c6a5afb03c2c666ecf4d658e9abb31e5f6a034ba5f2ea3a1666fad"
+        "revision": "78409",
+        "containersize": "27224",
+        "containerchecksum": "96bed8d72f0f5cb4332aa8c5a8c1217e9fb0deb175b241323045986566b3a1135790d8321226ac0b65274bfb18b28e136c6959b466e0dd79fbdd440d2e5b7ed2"
       },
       {
         "name": "dvipdfmx.universal-darwin",
-        "revision": "74936",
-        "containersize": "812000",
-        "containerchecksum": "0f6c82beee74ffeaa3174e3e61d50c1e47b701fc7e4c8ef71cda708c212725ea6009f9d51a36d8ce8dd7909da025e1b341447a1136972a4b7a30fb55d78c6633"
+        "revision": "78429",
+        "containersize": "807288",
+        "containerchecksum": "98bebd0d1f38be7edf76763adb61db283000c681bc3aca011a449dafeb47e8ffd77a7df5902218ad0df62c639e6f67a6bc89c4de87f1c38513d7a3b1393ff795"
       },
       {
         "name": "dvips",
-        "revision": "73850",
+        "revision": "77830",
         "containersize": "58076",
-        "containerchecksum": "cc938ebf2fbeca40d430bc43a6b66dce9f6410a63459b6c9debdf537b0765b25d8024293d0ebb19adaa6a282f5302e3796779ba16357115e588a1264a46edce9"
+        "containerchecksum": "609a450ea68e4444c6a893747dc03a64c718cdc91d5c79787a973474c4d8a015db346f0b8a5ea39108e3e0ee0b310719363b73c55001f4d18ab4107e8aee5af1"
       },
       {
         "name": "dvips.universal-darwin",
-        "revision": "73806",
-        "containersize": "297100",
-        "containerchecksum": "0f3d2bf205022b8189c893a6859b36b5ad8d65f3dbe87fa47f017d934a1289e3881ce452e771f5d30d7cd30fa866da0305d7eb8e23055d2219f5035ea2a25e18"
+        "revision": "77928",
+        "containersize": "296136",
+        "containerchecksum": "408eaeba4484d9232cd10877c6775bcbefc30daf183f52735b573912b0330ff556ffd7f583e0fb47f5388d8fa556b68a0042899abc7683b5d37db0bf3bc7ed56"
       },
       {
         "name": "ec",
@@ -1320,9 +1459,9 @@
       },
       {
         "name": "epstopdf-pkg",
-        "revision": "77677",
-        "containersize": "4200",
-        "containerchecksum": "e9f159b536cfe01b49e724bb4d0c05a631d0ec4da64139887ae3a9ebc589375caaa2a7a6bc03ad5c71f0ac7c3cefdd2928e58c7ead8eb74e80fdd9581a74c4be"
+        "revision": "79461",
+        "containersize": "4212",
+        "containerchecksum": "4a5121f3bc7e268b4e3201c2d441052cbc595b372bb49401844d313d24014e0021bef983b2ad1051cbc3ff165c93de0b8160548281e89e67a4abc3a8da5e12ee"
       },
       {
         "name": "epstopdf.universal-darwin",
@@ -1332,33 +1471,33 @@
       },
       {
         "name": "etex",
-        "revision": "73850",
-        "containersize": "11572",
-        "containerchecksum": "78bec7371541769eeb3e9d8dda666be6557091f824cb93960e7ad083ce54a90012524b16c0294cfcdadf475b2707db0e32437f70b085270359232267f184b1d3"
+        "revision": "77830",
+        "containersize": "11568",
+        "containerchecksum": "70b4b5bbdc2b554ca8eb69dc0607e535cc8c068e793592c13ddab4b90caee504856b66c59f6a6e3f9aa83175829e74e136f16cc59e534020068d760cbd5394e4"
       },
       {
         "name": "etex-pkg",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "6040",
-        "containerchecksum": "c826f2e8678600344f4e760616180454e0a91f02e192d7315bc742b5fc00ca617b6d990e4597df39d8c0374e7439265cd65cf0c4efd791c7a57a53794163212f"
+        "containerchecksum": "b868b5c542eee6d5b0b61a1dbcd308d0be6a2cc4d766193cee10315babb65d374e5455b5939c2a1958bb6f521fa8a3d1fc56b7df1d6dfef1ff88b2f01f6632ad"
       },
       {
         "name": "etexcmds",
-        "revision": "78116",
-        "containersize": "2460",
-        "containerchecksum": "910672e62cab056995203ec1f7528ce80150b768b663bfa0e3f027ecae21a8ac24270c05780f71e5fbbca7bc123e37f1014469a17975d05841a8a19154dec71b"
+        "revision": "79461",
+        "containersize": "2476",
+        "containerchecksum": "5d9d3fc05a3e097f4cf6bb486fde026e94d539fe3e7c3939468ab00127ce781308a12ab1bf58ffcac6dabe720e2f7176954baa46095b424b3c5b685a64a6ec33"
       },
       {
         "name": "etoolbox",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "8780",
-        "containerchecksum": "b2b3c5b29498553088b7a86a9e088c0f1a66daf354680beb30e0c4730b17a0917764d583c1b2af2f3a06c734a49de60b2087b9d7ea0e931e888d73f74e515e78"
+        "containerchecksum": "0de30a7f0329add368a764d28d5be57b23a5c552e80472d48b5e0c78be6c13c6e032bd09620ad2690198f88dbfcaa723dd22bdbf3054da1b63a8e115f7a45ecb"
       },
       {
         "name": "extractbb",
-        "revision": "73916",
-        "containersize": "5964",
-        "containerchecksum": "316aeff9d1455426f486f297e8791d7f74ce0f0e3012b4ef098820fe8e6d78b37b8d174e9eb1e704e66b93815301c6d6ebd7340cd803b6dc04e655509279a454"
+        "revision": "77855",
+        "containersize": "5972",
+        "containerchecksum": "64e7435b0e1b8baa7ddfb6a350c1757af7a0c8ee57708c855856f628eadf6784cfd2550bc652c08b7be3318a5cf36a937242b423b98f5393429c3325e9d24f7c"
       },
       {
         "name": "extractbb.universal-darwin",
@@ -1368,27 +1507,27 @@
       },
       {
         "name": "fancyhdr",
-        "revision": "78116",
-        "containersize": "8412",
-        "containerchecksum": "232aae9c526e548bd73f43a2f6b887be3641967445159208c9b4b0f5769c06d68c549a5a73dc48345eb391192ebd24e470e8004b431a7f38fe207471b8834835"
+        "revision": "78348",
+        "containersize": "8404",
+        "containerchecksum": "2c27b7438d234a18f0128c52d43dce97dbba730db21f03ac61a33340cb2d2bdddd0447407920b51bfa3b3fc935048024ee0b7094fd184b079bb6ea38d76a0c70"
       },
       {
         "name": "firstaid",
-        "revision": "76740",
-        "containersize": "5184",
-        "containerchecksum": "a9c52037430294b047a5d069a8e15f7c1864dc1d9b0d420f0ac3716f0deefa76bb68141d601d9397a788eb16f0055a489da7f2fed5405c493e0210f997bfc2a9"
+        "revision": "80868",
+        "containersize": "5624",
+        "containerchecksum": "b727c91002b5fc3c458f7594a18ed8ccea9bdf5b1096205795484f3353a180942858d4bd465d7799811b8dacc248fcdb225e7f25eca20ef4694efd13e7f9eb33"
       },
       {
         "name": "fix2col",
-        "revision": "38770",
-        "containersize": "2684",
-        "containerchecksum": "b3f096a64fcea6c6b2864d4e8a86733afb852f3decae4704e6c275c41e1295622f1eb1c8db0e0d33a29e369a9b757495477c9ebcf82ae0003c4316967c03f0dc"
+        "revision": "78931",
+        "containersize": "2668",
+        "containerchecksum": "7911c81a930743881019d3816864eb5ba7d0eab742eed7f57bc45a597292f698eebf2cbd6e600ae14f58c8a4c4e730249d8ab2cefd79c7c5a115a58bb01be635"
       },
       {
         "name": "fonts-tlwg",
-        "revision": "60817",
-        "containersize": "5031944",
-        "containerchecksum": "3b1894d677b63c88010fe583381ff7c0c8a7c5c6753e62e166ffa8ae7f18d6a521b12a4e57f16634855f3b807605407cfad110eb405a3ad334f8a14bfacb6338"
+        "revision": "79529",
+        "containersize": "5049712",
+        "containerchecksum": "c8586fad30d340f19e013b542fb924e5346ed608bac655e2313e1172a10547455b17ec43982fcd20adc7e1b01cd1895ec80801c5a4e278cfc30fe2e6b21745fb"
       },
       {
         "name": "garuda-c90",
@@ -1398,15 +1537,15 @@
       },
       {
         "name": "geometry",
-        "revision": "77677",
-        "containersize": "8720",
-        "containerchecksum": "83ab6691fa711f70c8dfb57a3042e555e3658ee95014a5e2ef7e5be130ce544817b89194d623e2b258d1d24942591e7d3f06e751698ba5ca62b3f2542f888d36"
+        "revision": "81301",
+        "containersize": "9168",
+        "containerchecksum": "7d9738c04dd01584744ef3c66849bdeb857202bfccde3571d11a5c313262823acafdc7d144d3d7a8b2de492def6f4ff7ec9aa8957322849651d3e4f135d19c8a"
       },
       {
         "name": "gettitlestring",
-        "revision": "77677",
-        "containersize": "2792",
-        "containerchecksum": "ff35c71d4d742d1e4d727e3447ca43857a944aec9b7301f68bcf3ea01d0eaab2458f8f4f76437d55d98a10a2c1bad68ff4fd8ba3330baeb0f7ef9792ab224815"
+        "revision": "81207",
+        "containersize": "2820",
+        "containerchecksum": "d74d33f5e21dfaa8c5445b6b49c7039da05298cfde8b3e66ec56f423d17aeee1cd8f3b266670331c9c5169848d3e28ac8b26d46e391923aa6b0b7f64de417afa"
       },
       {
         "name": "glyphlist",
@@ -1416,9 +1555,9 @@
       },
       {
         "name": "graphics",
-        "revision": "75374",
-        "containersize": "15980",
-        "containerchecksum": "be003ee31cd33508d5ba8549848776b292a9c54d143dbbbb61254aa3fec331223b372ea163d8ba08a09766e929d33bb6e53c857c19e9370c28915e3cc94448fc"
+        "revision": "80868",
+        "containersize": "16052",
+        "containerchecksum": "53c99e66f919de66df458f221f1e571c4cdd364dc8d9080affad641c1533cccaba05de924981b371a3436ca0bcc440db24cb65ae8cbadfc9c71280db94ca9d45"
       },
       {
         "name": "graphics-cfg",
@@ -1434,57 +1573,57 @@
       },
       {
         "name": "grfext",
-        "revision": "77677",
-        "containersize": "2328",
-        "containerchecksum": "9b008a2fa836c6e6bce517bb0b768a9df5e76069c52d360f16458cf57182e40f4cd084fd6ecd8a10a7697981111989190b7d55859688d8f32ae618823b5bfd69"
+        "revision": "79461",
+        "containersize": "2344",
+        "containerchecksum": "af508fefd126606889f40d0cfeb7dc0aa7558acc2b4903717b557c7c507dfac52a12f7bdd6c1936a277b2ab6630a3b2edfe1e83ca33bd2c73f4667936a2f4905"
       },
       {
         "name": "grffile",
-        "revision": "78116",
-        "containersize": "3860",
-        "containerchecksum": "881200bcbf8fe10f5227fde79ced27539f230ac6d7424c92d6bf63670d8ce3c209ee38d722ce341bf896e1d18c52c5db8949bde7c665a0cdf17322faaff1f62d"
+        "revision": "79461",
+        "containersize": "3876",
+        "containerchecksum": "435eb11a51036ed75106772f770dec2b27fd79f1576ce9f5ca34b67e9c3ca3a0da75ac06d855e1766ea25445c33312b0b9bfc9bbff47d7a0fef4abcde01373f4"
       },
       {
         "name": "hopatch",
-        "revision": "65491",
-        "containersize": "2184",
-        "containerchecksum": "6c0f9549ce0321d9080cd0dfd3062eab47722bedac79293a14019c25edfdca7afd0cd6bd3b7be67a99a93ea0b347ac798a7b24909886d300e7085ca67d1a5c42"
+        "revision": "81103",
+        "containersize": "2208",
+        "containerchecksum": "32b82321d0ba393c30b19a78be197d0fb20d63a7728d8ce1f6f04b0582020f93e003b853eb29448def95fe74a5c69240245ee18c02dc700472519c90f1a0583e"
       },
       {
         "name": "hycolor",
-        "revision": "77677",
-        "containersize": "4052",
-        "containerchecksum": "5f4b8730e468da55c792a41520c434685b38beaa74314da9db8c4ad284f2fb62f960435b48e3684a78dd822de82bb15ec78cd1364974275c365ce9364c820405"
+        "revision": "79461",
+        "containersize": "4064",
+        "containerchecksum": "2da57e41723e7db7d610425d59eb290a1e20b6bcb0052fda9694fcd082f85d7d27e25f076932c1082ab608a7a6dcf2746cbc3fbfe51a0790b06298efdd48a6be"
       },
       {
         "name": "hypcap",
-        "revision": "77677",
-        "containersize": "2032",
-        "containerchecksum": "f8a83ec6ed374c881277872900b7a59eb68263dd7cfb68f781217346c0fceec862c7c5500c1b54532a2405af2c799434dae75caedff54de2b7ac97606c0661c4"
+        "revision": "79461",
+        "containersize": "2048",
+        "containerchecksum": "29e2c9e531a5b6bb11c73c65091045f16a8ed4dd4f0083ab970878a0c95e7d6e1f6f7ff28a0f6df1f0fbb74cc0bdb33132e11928ef7fbd68e5c9ad19df5232e5"
       },
       {
         "name": "hyperref",
-        "revision": "77677",
-        "containersize": "89088",
-        "containerchecksum": "2396dbbf8b1d15359af6bed98b72e4962155d822886e08652f9464e99bbd2592f6f53e8a246d1bcd0042311341eff2aefc7dfeac8288745e0de9c5bbbfcfe7f8"
+        "revision": "80959",
+        "containersize": "84928",
+        "containerchecksum": "9d44ae51ab4af005fd8c1abe9577ea617ca447bc9b24f4175cfdf157fb18ce631ccbc895a05aa27c899a269d0407ada2641c303fb0fb690e49240a0fcdda9254"
       },
       {
         "name": "hyph-utf8",
-        "revision": "74823",
-        "containersize": "15988",
-        "containerchecksum": "132d7658db67b71e82123cbe8054f5766858a1c405966c82b6f76ab43b9b967429cb74ee081405dd3e690af0d0479482499b0cd882445489dd65bce69ad77bd1"
+        "revision": "79618",
+        "containersize": "16008",
+        "containerchecksum": "8474e12b06d1f0c4cf10932d0d85510de8953b82196eba930fcffbfb28e259a5591186260b3aa85c40185445d73babb7e9d553c21a0bd8cfd99c3eeecc1af927"
       },
       {
         "name": "hyphen-base",
-        "revision": "74125",
-        "containersize": "22636",
-        "containerchecksum": "004e08de194563dd70c02a487465728bdf9bf235a01793495e048df7674581fe9641d0077bbe1d3fbdc982273da7d29a17abe462d2387dd5c6390bfcf3630770"
+        "revision": "78076",
+        "containersize": "22644",
+        "containerchecksum": "dc110200707c395dd61dcf30ed32b8eb4dd648fbb98eaa897e473ff683fe79af05464028a4b0a4685c9c17ebf61f19c592825f2a778d512ad68e1a57925a033f"
       },
       {
         "name": "hyphen-english",
-        "revision": "73410",
-        "containersize": "41380",
-        "containerchecksum": "45ef57447251eca794998f373651ca85429f347396185b3d9b8d0467062dd77b1f2dd94090b9e393f52e5cf503ea7cf344bf61785072b4740d99a77fab4b1f0e"
+        "revision": "78069",
+        "containersize": "41348",
+        "containerchecksum": "574aba29d055953ebb4bbaa63fcb88afa0375a9bb7c7cfd06340e8a9641f7f3b347a0564dd235c6bb2fb5258fef2f9edbb696df37f5d88a218d642982f2f6f5e"
       },
       {
         "name": "hyphenex",
@@ -1494,27 +1633,27 @@
       },
       {
         "name": "ifplatform",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "2008",
-        "containerchecksum": "efa7dd7a7bdf685c7557e594524fc015c4fc080dd95ce3f008a4894187e1496b029d0da9fad57edb48dd73a7da6e54a78ab68483df8e581c0ac978111585f813"
+        "containerchecksum": "b62aafbcc01a338ddaac050c2806042203fbffec82def3cfa15587b9b254915b8718f085dde74e88dffc9e5b2e94ed17d9c06a82f8fc03382cd9ae66422e4a89"
       },
       {
         "name": "iftex",
-        "revision": "77677",
-        "containersize": "3256",
-        "containerchecksum": "b958d8285b1ce12010034fbea4c3155a7f44c8aecefd16559581e24cace453dc6b25ab5a40a2340940fa9e540da5a5a8e46ab5a726cd1b7aad8f0996afea1553"
+        "revision": "81180",
+        "containersize": "3276",
+        "containerchecksum": "5c64a42ca687120e5e5d8f0260ada903e60a79d5ca443ea8e7137c5953137a46421ab1f3d198ceb3103c6f9e59219e6d837adba2ac64c6e63efe7a4eb1d594f4"
       },
       {
         "name": "infwarerr",
-        "revision": "77677",
-        "containersize": "2656",
-        "containerchecksum": "eb441377de3ad2055b61a5170391209ce669f3dc345bdf86efa9de8b2936db6e13e73a83b26e925e3a492219261dec2c0dc35397b4de2533846a39d5804e5876"
+        "revision": "79461",
+        "containersize": "2672",
+        "containerchecksum": "646b6a43b4fe964192bcfe0b0af7149bcfdefbb1bd6f44806176c07e41fb3be17a6227329745e195649342a371f4044505c829f2075d5efb232ea93e5d535fa2"
       },
       {
         "name": "intcalc",
-        "revision": "77677",
-        "containersize": "5448",
-        "containerchecksum": "35cc89fb58761ae3afe91c11cbb4e4694b48baa80f06dfb00fb347b0252238d18c10d7ce2db8f0cce761d655e62da88c3fdc73dd4d5890784f8a69604fe5669f"
+        "revision": "79461",
+        "containersize": "5464",
+        "containerchecksum": "94515d10212baead746e1fa1b39baca6146bf42eea09579a5b6c06a3649b08cc37a4dd0f9f4d2e4d1644e04ceaabdee0d26cc6c317e20450c06ddecd0e988bdb"
       },
       {
         "name": "knuth-lib",
@@ -1530,45 +1669,39 @@
       },
       {
         "name": "kpathsea",
-        "revision": "75425",
-        "containersize": "33128",
-        "containerchecksum": "77af79f31614f265ac43611b18b4ed35da0ada30263f78e7b23c434538e1c67fd1fdd1693c89ea5d53fb2964b7e4eece713e28e6a2d50ff2a2a63e1e20165f34"
+        "revision": "79498",
+        "containersize": "33684",
+        "containerchecksum": "46db6b1d08a53e057d95b7f4484b53a78f974ad7f4f35ecfd033add5dbfda987dfe6e00cc99a5866f87a8cb3611d0824d8a465a58d04b429b3e3ecd3f2ebded6"
       },
       {
         "name": "kpathsea.universal-darwin",
-        "revision": "73806",
-        "containersize": "84944",
-        "containerchecksum": "c1d08a88667caa69a9b5dd7e6bb559fce2f3c5a4c4f9f7e059c5207847dff1254cbc43a6a80b51223b9d3f58e6d24a53bd0763a650f682f9551c76ed7850242b"
+        "revision": "77928",
+        "containersize": "84044",
+        "containerchecksum": "5bd611ef8d552f3aa640ae76fb24cc73cfef26341269c8fb3edcd092d24a29e71197e13bc341ec8f2e43c6a8a8363d31f08863d1b474f4914e22aaedfbbe2179"
       },
       {
         "name": "kvdefinekeys",
-        "revision": "77677",
-        "containersize": "2104",
-        "containerchecksum": "d4e75bb8f4662243f33b78fbcc42f595e84e26c915e69c3c4bc1502ad270410eee8602e32cb9efa19c3fa6af5f2067b4a2dae32ff876093ff16ff1cf35092096"
+        "revision": "79461",
+        "containersize": "2116",
+        "containerchecksum": "31c04dd6f185fdc807b4dc1901a04bdbba306ad4af95669ace38f9809bc15da5e60725993d16af60612797d5f74f1a09c40003a167293756abd4dffdb9afa1d7"
       },
       {
         "name": "kvoptions",
-        "revision": "77677",
-        "containersize": "7192",
-        "containerchecksum": "a86e9948dca5cfd6ea06844b453a2e622af79d319837484bded0e5875fca8c990c09ded664149d6d0a4a9f9803670eb39dd5acea35e33314fdb282a159efb898"
+        "revision": "81194",
+        "containersize": "7212",
+        "containerchecksum": "6d62817dd3fde31212a589cadf6009bc5001e1ecb840f801a62ce0ae4a794be17823e51e1ac64797eeeb1ffdf1df6452c6d727363eb77f0d5a2deb2d8a8b1059"
       },
       {
         "name": "kvsetkeys",
-        "revision": "77677",
-        "containersize": "3580",
-        "containerchecksum": "dacc4c995caaea57f78e0563ad9d54ecc1bf933e24680ba6a4a7b1b410e5cd619ae600570bb0ba8554ba4edc13fa2cc33675ef84401d391792d15b3a2f1a77f6"
-      },
-      {
-        "name": "l3backend",
-        "revision": "76924",
-        "containersize": "16544",
-        "containerchecksum": "dbc3f7b699ca69504c61b207286daeffe0da699ad2a6439fa271691b5b825b156a4a3e1e67b423daaa86a011bd671d56259ca7e285e2bd9d15131b5a88ee6865"
+        "revision": "79461",
+        "containersize": "3592",
+        "containerchecksum": "2ed2a56d262ef1d14ad7de4ce580aa3dc12fa0d9358fabe56e1346617e7c8bd86aaa6e04d6101b3bf7515fbd7b4b48f0b8767f14f70db67c1c058c3af90ecfb1"
       },
       {
         "name": "l3kernel",
-        "revision": "77438",
-        "containersize": "188720",
-        "containerchecksum": "def3bb6f94a0b78d8e27d7d6ca1cddf2cb480164c32a84dae5c5d05f79d7ebecd9ca5a4f4554c55a32092a342c6341a9e618c246ff0a1bcffba33565c09d8669"
+        "revision": "81255",
+        "containersize": "207880",
+        "containerchecksum": "cb665ed437c287719f4b21498d3ab6d2549a62995bb363bef0b1b723febed3ee4731113a7ce880f046315290a2953c0b7be05dbb430979720e381c5c52b86840"
       },
       {
         "name": "l3packages",
@@ -1578,15 +1711,15 @@
       },
       {
         "name": "latex",
-        "revision": "76924",
-        "containersize": "260056",
-        "containerchecksum": "4ac48b1a1d59365d5efe06897bb7db085931ceffc77b6076d74d664ba7af1bf171b0af4e9408ebff236c29b80c9567dcb25ff81020a035ccd2f2e1b9ca31cd46"
+        "revision": "80868",
+        "containersize": "266540",
+        "containerchecksum": "325f77d78d93be245e53943808a2020ef926688527e36151f45f3c7dc7087ad251c2dd1db0096cd58f049bd5df972b2303aa92d6bb5ed396572430c02813f341"
       },
       {
         "name": "latex-bin",
-        "revision": "77033",
-        "containersize": "600",
-        "containerchecksum": "e992f71fd145ad3451c9ba6a0b8a07fb8ddd635aa32f6dd4386a901e2ddd3a7ee9d9ef108bd4618a52876c6809c0583ed71984bce393f6f3233a45b5a3edf2b4"
+        "revision": "80015",
+        "containersize": "604",
+        "containerchecksum": "57ed9a48fb17ccb9bdf2edbe533aca8863cf8cf934714df0c5554f591aa3f8d4eadaff14df7ccb6210372d9268623fe52022ab6dab3056ebbffdf6e73768e87c"
       },
       {
         "name": "latex-bin.universal-darwin",
@@ -1596,15 +1729,15 @@
       },
       {
         "name": "latex-fonts",
-        "revision": "28888",
-        "containersize": "17972",
-        "containerchecksum": "98549dd0c7b29511abc3a1a6b6803a86af0b48121d47e292066f3b67e4b5847efbb7025352c1ec996778c7ea3a5cba552385e9b4dfd6ab005d716f503e37a26e"
+        "revision": "79618",
+        "containersize": "17956",
+        "containerchecksum": "64915845acf0218c69802c9602ceb126412cc02cf856f430dd89e915536c318c61f53801db8a888b2eb1d03ef252eb3cd2563612f4ee26891ff261737ceabd1e"
       },
       {
         "name": "latex-lab",
-        "revision": "76739",
-        "containersize": "56400",
-        "containerchecksum": "b16fc432bc8c7c15cb3ca21b73bea3592a5fa4a099e124264412ca9ca6a2b31d9d2781d9c02b21b3d0386c2429d764680942e26e6422d1819a948a71a3939712"
+        "revision": "80868",
+        "containersize": "75580",
+        "containerchecksum": "b99bacbe843f247e67aafea06bc55585bc70a2679cce70dabb79177e38caac7910556488b65c511be7be9907d042b614d02d40e66fac040fc410449108b2c7a8"
       },
       {
         "name": "latexconfig",
@@ -1614,21 +1747,21 @@
       },
       {
         "name": "letltxmacro",
-        "revision": "77677",
-        "containersize": "2084",
-        "containerchecksum": "ba4c7d6422153428336a861dad72be6d261da55b6859c4a0eca7ad150a60723b2a195f83d72780e992aaa4412a8455c4c310d72830b9b23a969edeead7af9562"
+        "revision": "79461",
+        "containersize": "2096",
+        "containerchecksum": "7deeb4f044579ea2e80886fcedf12630f889ac40ca468c3195c3008d9258ca6212e96b10f3afb2c64c7f96d84291d23f85577415897e72faa5936ef2a82be7ff"
       },
       {
         "name": "lm",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "11944800",
-        "containerchecksum": "bacdb541c99bcf1b25fdfd87094a98ce48642e534e0017676fccdc81843f9f1e64af271180589a96513915dfa15a782458e151c760ddb26929a29ba0b9e141ef"
+        "containerchecksum": "c4fae36dbf06177583c2dd3431176deca7f6fc1919a2aa9d7dbef89b77f26501e7d323dbda3a72fb3c9644074f8c4aec90d0389d72d87ab4dd38efd99b757d5b"
       },
       {
         "name": "ltxcmds",
-        "revision": "77677",
-        "containersize": "4132",
-        "containerchecksum": "9206308fed3c14f21ced9c5ed7873943201e42217cedeb8fa5b14bddcc5e6720e36a1b63db340b1afccaf500c1406c7c5891c8e3d8e687f85ea4ea52dd80dc66"
+        "revision": "79461",
+        "containersize": "4144",
+        "containerchecksum": "e123a338ecffc630d5f2447e4f2fd5df05b1ee06d0a2d7630625b4528b83ae6e4972aa9417d51efbc0a41621611c5020e50d50b62d985991d22dcd08c55441d1"
       },
       {
         "name": "ltxmisc",
@@ -1638,9 +1771,9 @@
       },
       {
         "name": "lua-alt-getopt",
-        "revision": "56414",
-        "containersize": "2008",
-        "containerchecksum": "60ad4731ac61f9b5c4360bb3d0c6475e2abd358418e20bed29cc94761fdfb97fcf02829b9785e559ca6052a1e82ee7f0b104b166592b9fd87237679ac3caa2e6"
+        "revision": "78415",
+        "containersize": "2004",
+        "containerchecksum": "2acee2480197b0cac8cb98f27c1fa37faec6a011ca8159a554bce7c3b72b18d8c708ea63d3553f43ec35181e1da1a9b184e16c3dc7663f574fedcdfab1e9c73b"
       },
       {
         "name": "lua-uni-algos",
@@ -1650,21 +1783,27 @@
       },
       {
         "name": "luahbtex",
-        "revision": "73848",
+        "revision": "77830",
         "containersize": "460",
-        "containerchecksum": "9c9ff51255befd74735dfdecfc4c7d1fdb184e8dbf10e34311601f1ec39dd414e179e3f290ea296d40d8f0a02ea3f9df24a733d4d6b9738a24a3d5ea9e669975"
+        "containerchecksum": "cdf786f2a582cd417901f07f2e07bc7c8d952555d3d6f9eb19499964fdb44cd26cac5f891d47e28fa5c057c02f4015a1d7ad2a062fb846ffa12f09af8711d64e"
       },
       {
         "name": "luahbtex.universal-darwin",
-        "revision": "74677",
-        "containersize": "4393824",
-        "containerchecksum": "9427bde2bd97a1de73fd25218818e343495c724d8079d4d14900b85925b1bdd6104552c03df2abde05ac5571e4a6c7208fde59cbd9a5876dedf788c1cb156bf7"
+        "revision": "78048",
+        "containersize": "4678604",
+        "containerchecksum": "f90c0853ee68fdbc66fdad22a0f17e767331c34d444be856af316a43f9a60471418551f47d53aba0f63556182a74334b397d866e5311d3683fedf0115957209b"
       },
       {
         "name": "lualibs",
-        "revision": "67994",
-        "containersize": "133320",
-        "containerchecksum": "4387311fb78a29d63959114e401a2b97a8743a50c76a22163e0d14f15cd7b51a50f4be7a19232b32fa4152eac71c73fbeebcb8e38fee3bfc997aaea37bef78bf"
+        "revision": "78415",
+        "containersize": "133324",
+        "containerchecksum": "d45648849aba192828036b33c5594c03f7071bb619b522fc5e60032824e4edeaadde5d1abda460d0c09acff2cfd63b4e30c1b1b9139369b4b18d8f62b4e0c410"
+      },
+      {
+        "name": "luamml",
+        "revision": "80875",
+        "containersize": "25728",
+        "containerchecksum": "fd8778d41be583e21c34906f5e4defdaddbedeae947b7c12b0bae3e5ad9220e095015f29cb66b34f8c971967c81a8e4a302a00b5255caa8e77a866578cba0cac"
       },
       {
         "name": "luaotfload",
@@ -1680,15 +1819,15 @@
       },
       {
         "name": "luatex",
-        "revision": "76924",
-        "containersize": "9840",
-        "containerchecksum": "5a502ea42eb0d23c9575e3e9f6e46e0ebb8bb8034ea912deaa16616f23ae81a34d9372537c3099058ce1a65af4df0d39e20fa81b59bba68ffc75ebfded7a6d25"
+        "revision": "78218",
+        "containersize": "9844",
+        "containerchecksum": "958355b105ff2f603dfd682555aef27c9a7794e6a69f2fce4a6363cc0f835bc884ef60db114b3664e76d26965d41b0516264daf0fcbcdb618022a7a3680f9118"
       },
       {
         "name": "luatex.universal-darwin",
-        "revision": "74677",
-        "containersize": "3067912",
-        "containerchecksum": "3c66ced0c1ed0c00e5c4f7a35305d6228d5edd7cfe0917759a7ae273bc610f3d5e4d360d5db0236381143f5d7a27cc185c2d07a1c3d6ece74538a4480598608d"
+        "revision": "78048",
+        "containersize": "3041568",
+        "containerchecksum": "b02147c01b94a3ef302fd47cd2c8d5d482e089529759d1e4045c3a9c8c6f870b679f914bcbe151476af0c845a85e27768998e3efeb5df8a610747906f67a4978"
       },
       {
         "name": "makeindex",
@@ -1698,45 +1837,45 @@
       },
       {
         "name": "makeindex.universal-darwin",
-        "revision": "73806",
-        "containersize": "95124",
-        "containerchecksum": "cf1c5b52f637e3d0f3d16aebdbd7f3d60255a69b0381dc834ac41a92c752d38428cbe401a82669bd2e495872ebe55fa17de905dcb921966a766b0b72f2248fd0"
+        "revision": "77928",
+        "containersize": "95076",
+        "containerchecksum": "d215fbd8c18cdf2fdf684d4ee4f71592e6a324a2dc464c0dbfe136e8e5cde9cbeecee54eb7b00036756acb55a025ab2810750651fa4a0e9299708c1f7d942e8d"
       },
       {
         "name": "metafont",
-        "revision": "73848",
-        "containersize": "8824",
-        "containerchecksum": "e2c384d133cb315f894815ba06dcfa04b1477203cd0db06df78753ffefda88253489f1fa80612ae46f14b792b928bd0cc1400e1c7481609766c8ddef9278a7f3"
+        "revision": "77830",
+        "containersize": "8820",
+        "containerchecksum": "15646d8dc1222bc3368bab15b67fde99eb6402e821320416f50ebb04e9c75ab42dfafa850c05acf9d01f64180eb090d56c395775211d588edb428f26525b982a"
       },
       {
         "name": "metafont.universal-darwin",
-        "revision": "74380",
-        "containersize": "474536",
-        "containerchecksum": "bc866f84a4b96b5d63bbc50b18bad854896ea8518f158fedac905041d2c3199ad6e6419c81ce81d11235b5fd6ed120f7ee3c9a18144f2fc260ae5e6a71429d62"
+        "revision": "77928",
+        "containersize": "474220",
+        "containerchecksum": "16d22b8f84a8df23fca0e4d2c6a05731f7f8b4ddd8376e85bb9589896269c3e8d6206b6d4dca13431f69038aeeaaf26a1b0fe590788749d23196b94706c26799"
       },
       {
         "name": "mflogo",
-        "revision": "77677",
+        "revision": "79618",
         "containersize": "1592",
-        "containerchecksum": "ab1776dffb38d9db87ae4b5026cdb98beba74ce3aba8633b04702bc6d90ec3544fb04ef6843a74bc98cd272b39a290d1797ab479fab1558ad12a31abb12e3416"
+        "containerchecksum": "85bf069952c740b2f446d8fc26eae08d219efffd02ccaf01caee9e8b730c7fdb55cd8461ae8b873230dfb3900f298b01f18c260e551cf7184d5847ba0212f314"
       },
       {
         "name": "mfnfss",
-        "revision": "77677",
+        "revision": "79618",
         "containersize": "2124",
-        "containerchecksum": "05f6f0d8cfd5413718a9a3149a0fa351b39bb4b3a4f39acde9ae6c8d568d7740b7b7abcca86941cefd09bf147d1b28e88fb2980fc3c46fff0977f45afd652eb6"
+        "containerchecksum": "336f0dda1a8e83541df25d9dc63ca75c035dfc0dafbc193504be4804e516c344abe69c30adec887371adc80626cb35a4afba236381bb0a66de84cc4b0c544ba2"
       },
       {
         "name": "mfware",
-        "revision": "77677",
+        "revision": "77830",
         "containersize": "3308",
-        "containerchecksum": "1b401513eb655edfb59cb05ce50271078efd326b2ecd11c04b8fc0d12ded2fd41d19145d5f9452c18b2d583d157d05c83f618c6bf02e4bde518eb57bb49053f8"
+        "containerchecksum": "72fc9a1b0b017942f2bb7dc34d817ded57860d263790f70c545ee932dc4c62b8ce4a4fbce66f35e1cfd6b37d6742a5e3ded297e091f5ce473f0c2d00e4a12749"
       },
       {
         "name": "mfware.universal-darwin",
-        "revision": "73806",
-        "containersize": "250396",
-        "containerchecksum": "70ff0edcacc14f78e86cf464e0b1e274442f67f7090e0ef78eea5a3b68984545e6545eba7212f627e65528f0b82f5e8c8993c257d69e60a4227e6a6d2613da18"
+        "revision": "77928",
+        "containersize": "251112",
+        "containerchecksum": "e8d2f3dbc7ec923221118658f3c5d20a01dedebc32e4d7aaf5e539959228f5e6b95c7d0dceef4a663bb308e30833b0b75c5e3bbb871fb557bb765c64dca5ddf0"
       },
       {
         "name": "modes",
@@ -1746,9 +1885,9 @@
       },
       {
         "name": "mptopdf",
-        "revision": "78011",
-        "containersize": "37308",
-        "containerchecksum": "76e75d8658d6ffcb09148aff95f0469f94b65cb8452a497af5ceb86fda14499c6b4e5f0f4f8c81b6f384cb3541a105d73ef2e6ec201331718bf36947cd0e8e40"
+        "revision": "80243",
+        "containersize": "37332",
+        "containerchecksum": "3ae7dd927813ee0255641b8f7e5beefb33dde5893dbeaa39987476451c419f06d0386d29f3a892f11c92684de1063380927d2dd8a4084773579a398bda858ded"
       },
       {
         "name": "mptopdf.universal-darwin",
@@ -1758,15 +1897,21 @@
       },
       {
         "name": "multirow",
-        "revision": "77677",
-        "containersize": "2844",
-        "containerchecksum": "28ee4cc5168a5b981e78c0eff8f4483d0c36538f8e6fe8fa724c0b5e04f02a0c8fe5246148ff2d6d13cbc7d6251726fac4307b056a4332fb4715600933e3928c"
+        "revision": "77682",
+        "containersize": "2848",
+        "containerchecksum": "8997335f17c8820bac7daa385166c7c5dad5b7cb6107c5962bbe2b3dd42a3f0851f64ad664d538207222361dc33718d8c367198e5a0d10efa9478fc9fef19332"
+      },
+      {
+        "name": "nameref",
+        "revision": "80948",
+        "containersize": "3412",
+        "containerchecksum": "97d7174b09c07b207704063107fc2282b7b2533f14cf3ffc24db02e1d173084f238eb3b840fff81c952f3ba212913074aebae42dc1bf98c707930dc42a47f91a"
       },
       {
         "name": "natbib",
-        "revision": "77677",
+        "revision": "79618",
         "containersize": "16604",
-        "containerchecksum": "c8704de4bbf6981070c9a8cf15aa2d95f6a3571673864e75740079de5dedf6afa87a6eef7ee4704fadb3f6edfabdc765bcd2fd58466dd4a5f86665fa231a1100"
+        "containerchecksum": "0527994cc2d6c24595ade08021400126fb9d08abbc19f6e6252d0c56dad3daf7343e92014753b31b064c9cedc452fc2c6cb57b71f213e1ba429e89ce17347c9d"
       },
       {
         "name": "norasi-c90",
@@ -1776,39 +1921,45 @@
       },
       {
         "name": "oberdiek",
-        "revision": "71916",
-        "containersize": "35540",
-        "containerchecksum": "aeb4e0a7cec967e08e29f40bd4033f6d35b6210660e11cfa75a226d132e9997a9ac681729c99c35bc460f0c6a812c7994e489c64ddcb07b12e2434ed56fc8a01"
+        "revision": "79461",
+        "containersize": "31916",
+        "containerchecksum": "8984f4dcdf7623fda25c80d0da9b687e8c29ba9ae746085c302adb6c6a165f5d1859896ca6dfd5e590665d7245fc72d402ae22830d3f91e0bdf5c09b9779d405"
       },
       {
         "name": "pagesel",
-        "revision": "77677",
-        "containersize": "2492",
-        "containerchecksum": "ff37ebccebdea4807b177dabdc48c86696d59becda4bfcdccc8f69ea10bb6c6ba51ab757223041efb22b43419c62de9db21480a3701058b380fa8d30518963b1"
+        "revision": "79461",
+        "containersize": "2508",
+        "containerchecksum": "f11ff4acaad22aaa3c2b7bda0de8fb02f72536ae453d8d8f5835c093f1ef24fcda2edf5fa46added4104f928a2c5e64f0fe7b2f25afeb66918818a86bfffcc75"
       },
       {
         "name": "pdfescape",
-        "revision": "77677",
-        "containersize": "4252",
-        "containerchecksum": "c539bed6b18cb6f710d4b2928613d2ea37ce995119455106fd72b1a2803c0cbf869660a8ee5f0ee2063a2fbd85ae9b3e22ba4f55e48a541cab073e98b35bd4e4"
+        "revision": "79461",
+        "containersize": "4268",
+        "containerchecksum": "25e9c69209cde2be2cbed5afeee2912023883ad245c7b69a817df1b7ce0ff0d9a47bcc4d0d5e9592f6f8b03db612ac5a24616ca86d08bcab9f44723b966ad890"
+      },
+      {
+        "name": "pdfmanagement",
+        "revision": "80541",
+        "containersize": "63808",
+        "containerchecksum": "faba83c1fafe5c9022245b74d90171794c4953a3bc7bf9c29b9d724c4e7f94f022e76c89eee35f7b96f53fd9c2420ad5a6de38888a2614352ccf60a209224417"
       },
       {
         "name": "pdftex",
-        "revision": "74113",
-        "containersize": "39588",
-        "containerchecksum": "12150665a45d81682a7d355d02f98f1e9035dd720b81622717eafad2973a504c5f648d50e73c521e2dca984ff69afe2fbe0ac8255912478a7ddf2b568740a225"
+        "revision": "79618",
+        "containersize": "39624",
+        "containerchecksum": "1df1a9eea3632b5ed9ef4ec742b9745a80e0764784affbc872c6a4156f0239945a0c26f9003f1178bff70a09c8cf13735dd42f33c8ab8ebe0cae8e7c91fc5987"
       },
       {
         "name": "pdftex.universal-darwin",
-        "revision": "75293",
-        "containersize": "1695652",
-        "containerchecksum": "35337bf76e98be93b3c9067f6677d408a153759615711695f6cebdab0032b3656e53c7d336dfca69d3eff30ae3d03f84c1c0fb9f1c92315ac933ab5f86315623"
+        "revision": "78096",
+        "containersize": "1738364",
+        "containerchecksum": "507a60bf72697230e2a27df5b9ccd7d636a36fb4b3c534be4353a672c924394563691649b04492a2c5aecf001166cf7585452cc6f48bb94a7e7cb23d2fc2d046"
       },
       {
         "name": "pdftexcmds",
-        "revision": "77677",
-        "containersize": "6324",
-        "containerchecksum": "36778bf7472189a6b78bf2627571210f319b6201ac80e2f5d2f3d29fc93e35dcab5402e50436218cbc48c8be7706da876ad64f7795a31ee8172de51b308be3d4"
+        "revision": "81091",
+        "containersize": "6332",
+        "containerchecksum": "1adec4f5faedd0d6af9051dcdfa2bde4f608159de3a2c33974dea2eef612fd7e32a4dca090ebe3aaeeec40df0faf024c9b8e90882c158b156d727a993829f73c"
       },
       {
         "name": "plain",
@@ -1818,15 +1969,15 @@
       },
       {
         "name": "pslatex",
-        "revision": "67469",
+        "revision": "79618",
         "containersize": "5832",
-        "containerchecksum": "b08cbb8ed7a4b89b9018b5b31bbaaf8ae9c520ffbf47b54d239b30ca67a26e138206c1f2f9951f8cc5da49357c0eca9a3df9eda4f02119355cf2be0a85c3a825"
+        "containerchecksum": "209bbcf1800cae5a7a2144f70267ff473e2ecc13115b240b0b5d4ec530547b6ad01cd92af05dee712c84b8362bb7d837c6eaf2bb96122a5396acb3bc73d13114"
       },
       {
         "name": "psnfss",
-        "revision": "77677",
-        "containersize": "11948",
-        "containerchecksum": "dd1dc8477e1e530b2e91be931066729520f9cc2543afaaf53031fdaf9f0d63f8c78a04f421df5e18090185bbb69e4757ba489b744bb1b654fac461fab0d05e72"
+        "revision": "79618",
+        "containersize": "11952",
+        "containerchecksum": "5f24616f65b3b441938f192bf61599abbce128f2c9bddcb0d41fa1d062e77f8dea6eff8d2b194f99f73f4656eee08385fa67728a5a06cb23dc927955fd41d5d1"
       },
       {
         "name": "pspicture",
@@ -1836,15 +1987,15 @@
       },
       {
         "name": "refcount",
-        "revision": "77677",
-        "containersize": "3052",
-        "containerchecksum": "ed3b4cd4df204e3b34743b4e469ea97a19fe17c35083a89f4d84f6fccce0064d8d2786799d28d0052b9d5c4a5b0c2f1e48c46d0212de214e5af68afa17f5f2f5"
+        "revision": "79461",
+        "containersize": "3068",
+        "containerchecksum": "a3cf2f2dcea4641d19f96cee5631f3c218770f33eb4ffb9560f2c33e1e7911911039680c89aae98807f9509f2fdaa6c76ff8d2e240b1c7e99b99284b5628191c"
       },
       {
         "name": "rerunfilecheck",
-        "revision": "77677",
-        "containersize": "3144",
-        "containerchecksum": "c70f019cc5aed5cb83c6861517f51956cd5203fe330fb2590c9ce948e038028ecb086cf29fc4b80948f581a2c873f2e11850e33d86e714a3ba1c606160e7f986"
+        "revision": "79461",
+        "containersize": "3156",
+        "containerchecksum": "bdca3107b24a51cdc5b8284b25822a6f235723967a5dce8055ed34299b5ce4cb7cbd14f359f11c6ff7dbdce558ccdf5e2626adbd5f36bba83b26e37382b8d598"
       },
       {
         "name": "scheme-basic",
@@ -1866,9 +2017,9 @@
       },
       {
         "name": "stringenc",
-        "revision": "77677",
-        "containersize": "23368",
-        "containerchecksum": "02b88c695d02cb777d107cd3a230af438cb566c0c427928fc0be261ca0f606a738538a72696383217a201568b19510b12536cdeb0dc372870db326d4b33cbcc1"
+        "revision": "79461",
+        "containersize": "23384",
+        "containerchecksum": "581007b261584771dcaedefa982511c8e9869a085ae6da15b13fad86ec5b832ea17c96067eaa66c302f1af7624de0b4f3edf402abf54d8993b2d8e32ef73d1b2"
       },
       {
         "name": "symbol",
@@ -1877,52 +2028,58 @@
         "containerchecksum": "058eb735dc19f76b9431069de9f5ce2fcbeb1d52a1e49906744e824c48567c0e9c76dc09dec6d078e5c3c79caa08f1cabad8933f9dcfec47b5385d62328154b5"
       },
       {
+        "name": "tagpdf",
+        "revision": "81142",
+        "containersize": "44168",
+        "containerchecksum": "3c6ccf0d75476399b9a923e7a383042d43118eed6e8415b008c22ced889a4cfaecf42c39e16a5d9a94e8d9a55895d3a4a10edb63a1da1bd4fcdc3970474ebc16"
+      },
+      {
         "name": "tex",
-        "revision": "73848",
-        "containersize": "896",
-        "containerchecksum": "c34dbfbc3448646d090984574f1d30a4ddb338e44a7db0b7a25a4727afd7e3d5d4833b84146b0aca9513a5fbdfb0325adf082c6f82925a5993bccdd7a5f1864a"
+        "revision": "77830",
+        "containersize": "892",
+        "containerchecksum": "561e31957430aa30c28ee8e56f8cd36acae1f4bc57bcf207d5353273d9ade4e130985e357a770d0c61e639e62a950c88fd7fd255165199c51c3525cd048be4ea"
       },
       {
         "name": "tex-ini-files",
-        "revision": "73863",
-        "containersize": "4400",
-        "containerchecksum": "4f7e5478e1037d28237567cdd10ecbb59758e1b309662e29a30bc3ef7e8b1a38c7ce80c54e48ddfef497db4a5016b2ec96889be1587f67f6630b883759d9463e"
+        "revision": "78524",
+        "containersize": "4628",
+        "containerchecksum": "bb60c588186061ea9489ca7c2778d0cb2ddc9d6628d39433938596b3a5ba6d688cce7fed1840a7fb281ea3379df897303d6e1bd33cc5d2bc46e7395416739627"
       },
       {
         "name": "tex.universal-darwin",
-        "revision": "74380",
-        "containersize": "438420",
-        "containerchecksum": "0c9b9a894efac6ae33fa98c3c56ff06dc396ae789ecc798bc48001f8524c3258298ee1bfebe7876f95a80f4a13ca787a3c31d9be067ab59a6ce9566c5c5756f7"
+        "revision": "77928",
+        "containersize": "438320",
+        "containerchecksum": "3be8808149202a4542cf207a825fed9abbc967a0c24ca8179140d95842bd2da607463915921b0c725199436a8896a49aa72c46e68d6a6e767028562c8b550234"
       },
       {
         "name": "texlive-common",
-        "revision": "75685",
+        "revision": "80691",
         "containersize": "348",
-        "containerchecksum": "baca87fa47db1e4fcdeb32c9b92db8d9190d43e9e46fb2959918f58cea7b1c7e08ad6aea59e709ae671addc6bacbe9ee3216f8a440be26a1e0c83c4d5b9ddd72"
+        "containerchecksum": "83d433f3844c2fe7a8493c995007c12a7f2aeb58d5024f3eeea8e4cabbf853a953d6cdbc5fffbea79bfc1675b676bf7816a97584265bf2d644f547492fb8b467"
       },
       {
         "name": "texlive-en",
-        "revision": "74120",
-        "containersize": "276",
-        "containerchecksum": "53508d85f3544c3d35fcdff050dd888a8bf09418c7f461c3acba60f189b2bacab4d37fbc37edd43fa28fa174155bb3e974999a8c2a314b9ea16ff762aad03255"
+        "revision": "79177",
+        "containersize": "272",
+        "containerchecksum": "8234af4678311cddb7f8bfb608c525719094ea36df2826325406b4654b2ba1d3507066744f4d1cfb5e123f99c7c642d4a7e953e8f5fee1bb0de8c7ce16eed06e"
       },
       {
         "name": "texlive-msg-translations",
-        "revision": "77642",
-        "containersize": "153432",
-        "containerchecksum": "977021a23d075a37f748a9a0216e804858149a81995072aa20335c3addd618368f089bb16bf9485e68a82a513b3281d748ffd980b2c332893b8ba05987d41eb4"
+        "revision": "80618",
+        "containersize": "153356",
+        "containerchecksum": "fca3c9eb510036a1c9062b1ed40903786270f1a33bfc54d82b8a1a7301b10580c28c10433199cc3aaacbd27a21ac07331a2265689a6ec5bd6035c2c15bd676b6"
       },
       {
         "name": "texlive-scripts",
-        "revision": "78221",
-        "containersize": "115224",
-        "containerchecksum": "7b3365e054384d1acd91eb50d34c43dbd7d7ea7bcc98eee91ccc62c6ede11b32c1bdebfa34593eda672b13918059e895e3aa969948d988b578a1482e2712efbb"
+        "revision": "81352",
+        "containersize": "781560",
+        "containerchecksum": "3756f8dd31f6ec1a0e9aa336b9e19b840236be38e14ffb43b2fc9c090dfc3b99166319b12ad4a3cc7a1ceb39b0fa765fa5b277c6f6d9a24a5b0dec53752d5b73"
       },
       {
         "name": "texlive-scripts-extra",
-        "revision": "76585",
-        "containersize": "22020",
-        "containerchecksum": "3fa911cdae9ce0982b91f5c30fe53c5cde3c0c3330b050cd564fe7707eabc831918e59edf6e705ab2a508061ae30d5f081c151340033c5a9617991ea11d9e66c"
+        "revision": "78162",
+        "containersize": "22124",
+        "containerchecksum": "1c78c711e8eb7de3302f930e81a2af7b40d75f8aa10a1f543d63a112ebaec39f749d6d2f03d2bb17eab2a7bb4b73335d59f68cd8141e79126fc8802afbaaabd0"
       },
       {
         "name": "texlive-scripts-extra.universal-darwin",
@@ -1938,9 +2095,9 @@
       },
       {
         "name": "texlive.infra",
-        "revision": "76780",
-        "containersize": "419208",
-        "containerchecksum": "d7c0409b4af94f6c5874b72bbacdc431c46495d8406d73f4aff376692e6a4f541e54ccee1a7179dc423a095a9208149afb1f1e8a331911806f58ed26ef028d5c"
+        "revision": "80721",
+        "containersize": "476936",
+        "containerchecksum": "c18cf095e6e65350138222112775ed19d13b353917a345fd4cb98108005679e33f88592f5dd763f8d527e210e4b75894acf34258338c0a18cea4c35fde7b2fc6"
       },
       {
         "name": "texlive.infra.universal-darwin",
@@ -1950,9 +2107,9 @@
       },
       {
         "name": "tlshell",
-        "revision": "75412",
-        "containersize": "33144",
-        "containerchecksum": "b69a7b528e3222bc4f1c27f0b400b964868ecfe4f7161edf887e6170dcea3ab621326dc4b441332ed56ce04512a31efbb77ea6e4fb90da9aede9e99e2db19abc"
+        "revision": "78053",
+        "containersize": "33580",
+        "containerchecksum": "e9ab63f7a5663368b51119883fde38ab475b828c2a275b1efdbb5cf61faf79bc05c7854c3ba3726ca765bb0a350230c45e316706d5c56768cc7b7f5987f8d0e4"
       },
       {
         "name": "tlshell.universal-darwin",
@@ -1962,9 +2119,9 @@
       },
       {
         "name": "tools",
-        "revision": "76708",
-        "containersize": "47548",
-        "containerchecksum": "83d87be518e6634c4b62bc5683c2c3618999c92b234f66c74ef836552348a186dc8dd8969885b8562bfc579bf2b871f0e2474c3848981a743fe2a247dd2cee42"
+        "revision": "80868",
+        "containersize": "49524",
+        "containerchecksum": "3a9a104e254e20bb34413ed2e64d515d10ca01dc9e628a09ca792470eca687b60203da51ace2e7be11fe6a234cb866652f64b959b79bbddc7871558b71e27263"
       },
       {
         "name": "uhc",
@@ -1974,21 +2131,21 @@
       },
       {
         "name": "unicode-data",
-        "revision": "76413",
-        "containersize": "316692",
-        "containerchecksum": "217639c4d4dd58714db6b581cf94beb90015061ab6d20a7531845edd3765082f746c43f7e9c5607bea3ece07c46565775f1b8947ad8c19ae7fff9daeb7235a5d"
+        "revision": "80380",
+        "containersize": "323356",
+        "containerchecksum": "45f63c930ac35d6072fb51f2575bc5d56df79422b26a26523f03af95b5599bd5867c7ac527d787256fe4df9afa4ae9ff4c4b8a25d30ede1ebec951cdc34be534"
       },
       {
         "name": "uniquecounter",
-        "revision": "77677",
-        "containersize": "2284",
-        "containerchecksum": "387b4b896ce18d29534ea1aab569f344dfb627687ccb4d2e8985500b8cc999ed031e0d16d0db10cb2e4b8beafbaeeee6011316602f2a2175aeb381395a5adfcf"
+        "revision": "79461",
+        "containersize": "2300",
+        "containerchecksum": "37e18ccc52fbb4c8acb84226af85da37d4ccc0775b5bf52cdac0568841e3c67bb26ee29711c60cbe01cbfc7a295ea584965b80c072c1bb793bc464de04436f90"
       },
       {
         "name": "url",
-        "revision": "77677",
+        "revision": "77682",
         "containersize": "5516",
-        "containerchecksum": "30da38393373578949beeff9453c294281d7549a3758b5961f2db86ec233ca2329d2ea17f7d0074cdfbf89734a2c3c5fef4632be708e78884bc1a2fbd3c81778"
+        "containerchecksum": "4d036b664abd4917c9237aaa84bd5f93baa5589fda698543ac31fe18ab686ec25926a127733435a0cb5f4230d0d3be05b392c0395eb57991e3e9f0b93fe4a35a"
       },
       {
         "name": "wadalab",
@@ -2004,21 +2161,21 @@
       },
       {
         "name": "xcolor",
-        "revision": "77677",
-        "containersize": "18296",
-        "containerchecksum": "dd516a3bcd38118711c37fbaa37c202e97608efe28c087e3e372167e7737be9fe6391638894f68a39dea2b41dd2ffc18d9a4b8f854225ba006f5fb4467798def"
+        "revision": "77682",
+        "containersize": "18300",
+        "containerchecksum": "3ba03742b310e82e5d51df140ac1322afd46d0e18700e3b827f6d5771fd94ee2d82e3d284c548c8159f1360a8ec0c085c65e33c03dc71fb9f308ad66e4f930aa"
       },
       {
         "name": "xdvi",
-        "revision": "62387",
-        "containersize": "6816",
-        "containerchecksum": "57024e05928f45e253e236d7e8c6b9cef07359c1cabc10b3f6ac13a9b98dc04530517d8d66b20cefaeced793fbc57a5373c226fb3d26186ba3bb7eaadb0f4ef2"
+        "revision": "79618",
+        "containersize": "6820",
+        "containerchecksum": "48c9f6f3261207612308353bf1b26e95a870a310c3bd5b27e681fcb75d323ac0501df80329a090879190cd997d46f852ef9b5199c21c4976636f90253b15bcbe"
       },
       {
         "name": "xdvi.universal-darwin",
-        "revision": "74152",
-        "containersize": "999508",
-        "containerchecksum": "3776a1fd471453595b09c1a3c9d94b92fa4393be8c4150d1f17624689fee1c6981ecb40e400d9eda4aff929aaf8ee6fed016f656a928c00cd39ed2586c4833fa"
+        "revision": "77928",
+        "containersize": "1000480",
+        "containerchecksum": "71c85763300dc0bbf3269048b8a655f24e56819caa02f7ad5af6212853cca11402ce45045e65cb9bf9e4529cec60ff2803e76a3e6f2c413f8201fc0e84728593"
       },
       {
         "name": "zapfding",
@@ -2754,7 +2911,7 @@
       "func-timeout==4.3.5"
     ],
     "buildIsolation": false,
-    "setuptools": "80.9.0",
-    "wheel": "0.45.1"
+    "setuptools": "84.2.1",
+    "wheel": "0.48.0"
   }
 }

@@ -80,7 +80,7 @@ test('legacy cards retain six sections and explicit missing IR while each deriva
     f.cards.start(async (_title,blocks) => {calls++; return result(blocks);}, {versions:() => config,pollMs:60_000});
     const id = f.publish(); await f.cards.idle(); await f.wiki.idle();
     assert.deepEqual(f.cards.fingerprint(id), {
-      ...config,sourceHash:'a'.repeat(64),parseId:'parse1',paperIrHash:null,chunkVersion:'roc-paper-cl100k-2'
+      ...config,sourceHash:'a'.repeat(64),parseId:'parse1',paperIrHash:null,chunkVersion:'roc-paper-cl100k-3'
     });
     assert.equal(f.row().status,'ready');
     assert.equal(JSON.parse(f.row().snapshot_json).length,6);

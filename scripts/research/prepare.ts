@@ -19,7 +19,10 @@ const LOCK_FILES = ['tools.lock.json', 'tex-bundle-files.txt'] as const;
  * `smoke.ts` 会 import 主进程的 pdf.js 资源目录助手，所以它也是构建输入：
  * 不登记的话，改一行助手既不会要求重建工具链，也抓不到脏构建。
  */
-const SCRIPTED_SRC_FILES = ['src/main/plugins/research/pdfjs-assets.ts'] as const;
+const SCRIPTED_SRC_FILES = [
+  'src/main/plugins/research/pdfjs-assets.ts',
+  'src/main/plugins/research/document-result-receipt.ts'
+] as const;
 const SCRIPT_FILES = [
   'prepare.ts',
   'archive-utils.ts',

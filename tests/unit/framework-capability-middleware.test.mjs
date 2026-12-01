@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { ChatOpenAI } from '@langchain/openai';
 import { createDeepAgent, createMemoryMiddleware } from 'deepagents';
 
@@ -114,6 +114,36 @@ test('filesystem guidance matches literal search, explicit paths and zero-based 
   assert.match(page[0].text, /^@@.*102.*@@\nline 101\nline 102$/);
   await search.invoke({path: '/workspace/', pattern: 'foo|bar', max_count: 10});
   assert.deepEqual(calls[1], {pattern: 'foo|bar', path: '/workspace/', glob: null, maxCount: 10});
+});
+
+test('filesystem rejects same-round mutations before dispatch and accepts separate paths or later rounds', async () => {
+  const scoped = manifest(['read_file', 'write_file', 'edit_file', 'delete'].map(name => [name, ['main']]));
+  const middleware = createCapabilityFilesystemMiddleware(backend, [], scoped, 'main');
+  for (const file_path of ['/workspace/shared.txt', '/memory/global/MEMORY.md']) {
+    for (const name of ['write_file', 'edit_file', 'delete']) {
+      const first = { id: 'first', name: 'edit_file', args: { file_path, old_string: 'before', new_string: 'after' } };
+      const second = { id: 'second', name, args: { file_path, content: 'later', old_string: 'after', new_string: 'later' } };
+      const turn = new AIMessage({ content: '', tool_calls: [first, second] });
+      const dispatched = [];
+      const handler = async request => {
+        dispatched.push(request.toolCall.id);
+        return new ToolMessage({ content: 'saved', tool_call_id: request.toolCall.id });
+      };
+      const invoke = (toolCall, messages) => middleware.wrapToolCall({ toolCall, state: { messages }, runtime: {} }, handler);
+      await invoke(first, [turn]);
+      const rejection = await invoke(second, [turn]);
+      assert.equal(rejection.status, 'error');
+      assert.equal(rejection.tool_call_id, 'second');
+      assert.match(rejection.content, /parallel file mutations to the same path are not allowed/);
+      assert.deepEqual(dispatched, ['first']);
+      const retry = { ...second, id: 'retry' };
+      await invoke(retry, [turn, rejection, new AIMessage({ content: '', tool_calls: [retry] })]);
+      assert.deepEqual(dispatched, ['first', 'retry']);
+      const separate = { ...second, id: 'separate', args: { ...second.args, file_path: file_path + '.other' } };
+      await invoke(separate, [new AIMessage({ content: '', tool_calls: [first, separate] })]);
+      assert.deepEqual(dispatched, ['first', 'retry', 'separate']);
+    }
+  }
 });
 
 test('Roc retains long human input and single-line reads for its own context compactor', async () => {

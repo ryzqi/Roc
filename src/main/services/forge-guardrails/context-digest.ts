@@ -67,7 +67,7 @@ export function refreshContextDigestMessage(messages: BaseMessage[], keepRecent:
   const digestMessage = markIterationOnMessage(createContextDigestMessage(digest), 0);
   if (existingIndex === -1) {
     const first = messages[0];
-    const insertIndex = first !== undefined && first.getType() === 'system' ? 1 : 0;
+    const insertIndex = first !== undefined && first.type === 'system' ? 1 : 0;
     messages.splice(insertIndex, 0, digestMessage);
     return;
   }

@@ -2,8 +2,8 @@ import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'node:path';
-import { packageNameFromModuleId, rendererChunkMetadata } from './scripts/renderer-chunk-metadata';
-import { mermaidDiagramBuild } from './scripts/mermaid-diagram-build';
+import { packageNameFromModuleId, rendererChunkMetadata } from './scripts/renderer-chunk-metadata.ts';
+import { mermaidDiagramBuild } from './scripts/mermaid-diagram-build.ts';
 
 type RendererChunkRule = {
   chunk: string;
@@ -99,10 +99,10 @@ export default defineConfig({
       // Vite 8 已弃用 build.rollupOptions（别名），electron-vite 6 的规范键是 rolldownOptions。
       rolldownOptions: {
         input: {
-          index: resolve(__dirname, 'src/main/index.ts'),
-          'database-maintenance-cli': resolve(__dirname, 'src/main/infrastructure/database-maintenance-cli.ts'),
-          'research-job-cli': resolve(__dirname, 'src/main/plugins/research/research-job-cli.ts'),
-          'research-query-worker': resolve(__dirname, 'src/main/workers/research-query-worker.ts')
+          index: resolve(import.meta.dirname, 'src/main/index.ts'),
+          'database-maintenance-cli': resolve(import.meta.dirname, 'src/main/infrastructure/database-maintenance-cli.ts'),
+          'research-job-cli': resolve(import.meta.dirname, 'src/main/plugins/research/research-job-cli.ts'),
+          'research-query-worker': resolve(import.meta.dirname, 'src/main/workers/research-query-worker.ts')
         },
         external: ['better-sqlite3', 'electron', 'node-pty', '@napi-rs/canvas', 'onnxruntime-node', 'pdfjs-dist']
       }
@@ -114,7 +114,7 @@ export default defineConfig({
       minify: 'oxc',
       rolldownOptions: {
         input: {
-          index: resolve(__dirname, 'src/preload/index.ts')
+          index: resolve(import.meta.dirname, 'src/preload/index.ts')
         },
         external: ['electron'],
         output: {
@@ -131,7 +131,7 @@ export default defineConfig({
       apply: 'serve',
       // Vite's React refresh preamble and HMR socket exist only in development.
       transformIndexHtml(html, context) {
-        if (context.filename !== resolve(__dirname, 'index.html')) return html;
+        if (context.filename !== resolve(import.meta.dirname, 'index.html')) return html;
         return html.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
           .replace("connect-src 'self' roc-preview:", "connect-src 'self' roc-preview: ws: wss:");
       }
@@ -142,8 +142,8 @@ export default defineConfig({
       minify: 'oxc',
       rolldownOptions: {
         input: {
-          index: resolve(__dirname, 'index.html'),
-          'diagram-worker': resolve(__dirname, 'diagram-worker.html')
+          index: resolve(import.meta.dirname, 'index.html'),
+          'diagram-worker': resolve(import.meta.dirname, 'diagram-worker.html')
         },
         output: {
           codeSplitting: {

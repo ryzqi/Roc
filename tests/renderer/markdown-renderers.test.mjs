@@ -85,7 +85,7 @@ before(async () => {
       write: false,
       cssCodeSplit: false,
       assetsInlineLimit: 10_000_000,
-      rollupOptions: { input: stylesEntry }
+      rolldownOptions: { input: stylesEntry }
     }
   });
   const stylesheet = stylesBuild.output.find((item) => item.type === 'asset' && item.fileName.endsWith('.css'));

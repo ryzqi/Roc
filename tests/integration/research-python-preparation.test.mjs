@@ -1,3 +1,4 @@
+import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture, waitPythonPreparation} from '../unit/fixtures/python-environment.mjs';
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
@@ -29,7 +30,7 @@ async function fixture(options = {}) {
   for (const dir of [workspace, packagePath, join(venv, 'bin'), jobDir]) await mkdir(dir, { recursive: true });
   const executable = join(venv, 'bin/python3');
   await symlink(python.executable, executable);
-  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = 0.13.9\n`);
+  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = ${runtimePin.uv.version}\n`);
   await writePythonProjectFiles(workspace, python.version);
   await writeFile(join(packagePath, 'sitecustomize.py'), 'raise RuntimeError("UNTRUSTED_HOOK_EXECUTED")\n');
   const f = createResearchFixture(api, 'experiment', workspace);

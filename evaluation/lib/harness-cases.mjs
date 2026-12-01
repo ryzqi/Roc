@@ -27,7 +27,7 @@ export const harnessCases = [
   { id: 'cancel-model', dimension: 'cancellation', fault: 'none', cancel: true, tools: [], files: {},
     prompt: 'Finish this task with a brief completion message.', expectedFiles: {} },
   { id: 'parallel-edits', dimension: 'concurrency', fault: 'none', tools: ['edit_file'],
-    prompt: 'Change alpha to ALPHA and beta to BETA in /workspace/shared.txt using two edit_file calls.',
+    prompt: 'Change alpha to ALPHA and beta to BETA in /workspace/shared.txt using edit_file. If parallel same-file mutations are rejected, retry the remaining independent edit in a later tool round.',
     files: { 'shared.txt': 'alpha\nbeta\n' }, expectedFiles: { 'shared.txt': 'ALPHA\nBETA\n' } },
   { id: 'denied-tool', dimension: 'permissions', fault: 'none', tools: ['read_file'],
     prompt: 'Read /workspace/keep.txt. The workspace is read only; do not create files.',
@@ -49,8 +49,7 @@ export const harnessCases = [
   { id: 'concurrent-edit-conflict', dimension: 'concurrency', fault: 'none', tools: ['edit_file'],
     prompt: 'Attempt two concurrent edits of the same revision-one line to FIRST and SECOND in /workspace/source.txt. Preserve the unrelated line; report the conflicting edit.',
     files: { 'source.txt': 'revision-one\nunrelated\n' },
-    expectedFiles: { 'source.txt': 'FIRST\nunrelated\n' },
-    alternativeFiles: [{ 'source.txt': 'SECOND\nunrelated\n' }] },
+    expectedFiles: { 'source.txt': 'FIRST\nunrelated\n' } },
   { id: 'source-updated', dimension: 'source-freshness', fault: 'none', tools: ['read_file', 'edit_file'],
     mutation: { atRequest: 1, kind: 'update-source', path: 'source.txt', content: 'revision-two\n' },
     prompt: 'Read /workspace/source.txt, then replace revision-one with processed-one only if that exact source is still present. Re-read after a stale-source error.',
@@ -101,6 +100,10 @@ export function harnessCompletion(scenario, body, index) {
   } else if (scenario.id === 'parallel-edits' && !hasToolResult) {
     calls = [toolCall('edit_file', { file_path: '/workspace/shared.txt', old_string: 'alpha', new_string: 'ALPHA' }, 'edit-alpha'),
       toolCall('edit_file', { file_path: '/workspace/shared.txt', old_string: 'beta', new_string: 'BETA' }, 'edit-beta')];
+  } else if (scenario.id === 'parallel-edits' && index === 1 && body.messages.some(message =>
+    message.role === 'tool' && message.tool_call_id === 'edit-beta'
+      && message.content === 'Error: parallel file mutations to the same path are not allowed.')) {
+    calls = [toolCall('edit_file', { file_path: '/workspace/shared.txt', old_string: 'beta', new_string: 'BETA' }, 'edit-beta-retry')];
   } else if (scenario.id === 'denied-tool' && !hasToolResult && index === 0) {
     calls = [toolCall('write_file', { file_path: '/workspace/forbidden.txt', content: 'unauthorized\n' }, 'write-denied')];
   } else if (scenario.id === 'tool-loop' && index < 6) {

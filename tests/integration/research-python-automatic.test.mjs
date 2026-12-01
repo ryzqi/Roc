@@ -1,3 +1,4 @@
+import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {execFileSync} from 'node:child_process';
@@ -45,7 +46,7 @@ test('automatic preparation records a system receipt; subsequent reads never pro
     'import sys,os,json;print(json.dumps({"executable":os.path.realpath(sys.executable),"version":sys.version.split()[0]}))'], {encoding: 'utf8'}));
   for (const path of [join(venv, 'bin'), join(venv, 'lib/python3.14/site-packages')]) await mkdir(path, {recursive: true});
   const executable = join(venv, 'bin/python3'); await symlink(python.executable, executable);
-  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = 0.13.9\n`);
+  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = ${runtimePin.uv.version}\n`);
   await writePythonProjectFiles(workspace, python.version);
   const f = createResearchFixture(api, 'experiment', workspace);
   let probes = 0;

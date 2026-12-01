@@ -1,7 +1,12 @@
 import { lstat, opendir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { supportedPythonVenvManagers } from './python-runtime-pins';
 import { readResearchFile, researchContentHash, researchPath } from './research-files';
 import type { PythonEnvironmentControls } from './experiment-python-code-schema';
+
+// Existing project environments retain the uv version that created pyvenv.cfg.
+// Both versions use this explicitly validated format; newly installed runtime
+// bytes are still checked against the current pin by the runtime store.
 
 /**
  * Preflight an explicitly selected standalone CPython 3.14 or its standard venv.
@@ -44,7 +49,7 @@ export async function discoverPythonEnvironmentControls(selectedPath: string, si
     }
     const version = fields.get('version_info');
     if (version === undefined || !/^3\.14\.\d+$/u.test(version)) throw new Error('research_python_venv_version_unsupported');
-    if (fields.get('implementation') !== 'CPython' || fields.get('uv') !== '0.13.9') {
+    if (fields.get('implementation') !== 'CPython' || !supportedPythonVenvManagers.has(fields.get('uv') ?? '')) {
       throw new Error('research_python_venv_manager_unsupported');
     }
     controls.push({ path: configPath, sha256: researchContentHash(config) });

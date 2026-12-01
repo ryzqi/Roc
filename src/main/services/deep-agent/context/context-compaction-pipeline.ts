@@ -632,7 +632,7 @@ function compactToSummaryTail(messages: readonly BaseMessage[], digestMessage: A
 
 function selectProtectedHead(messages: readonly BaseMessage[]): BaseMessage[] {
   const protectedMessages = selectProtectedPrefix(messages);
-  for (const human of messages.filter(message => message.getType() === 'human')) {
+  for (const human of messages.filter(message => message.type === 'human')) {
     if (!protectedMessages.includes(human)) protectedMessages.push(human);
   }
   return protectedMessages;
@@ -641,10 +641,10 @@ function selectProtectedHead(messages: readonly BaseMessage[]): BaseMessage[] {
 function selectProtectedPrefix(messages: readonly BaseMessage[]): BaseMessage[] {
   const protectedMessages: BaseMessage[] = [];
   const first = messages[0];
-  if (first !== undefined && first.getType() === 'system') {
+  if (first !== undefined && first.type === 'system') {
     protectedMessages.push(first);
   }
-  const firstHuman = messages.find((message) => message.getType() === 'human');
+  const firstHuman = messages.find((message) => message.type === 'human');
   if (firstHuman !== undefined && !protectedMessages.includes(firstHuman)) {
     protectedMessages.push(firstHuman);
   }
@@ -689,7 +689,7 @@ function selectRecentSummaryTail(messages: readonly BaseMessage[]): BaseMessage[
     }
   }
 
-  const latestHuman = [...messages].reverse().find((message) => message.getType() === 'human');
+  const latestHuman = [...messages].reverse().find((message) => message.type === 'human');
   if (latestHuman !== undefined) {
     included.add(latestHuman);
   }
@@ -716,7 +716,7 @@ function findMaxIteration(messages: readonly BaseMessage[]): number {
 }
 
 function inferGoal(messages: readonly BaseMessage[]): string {
-  const firstHuman = messages.find((message) => message.getType() === 'human');
+  const firstHuman = messages.find((message) => message.type === 'human');
   if (firstHuman === undefined) {
     return 'Maintain Roc DeepAgents runtime context.';
   }
@@ -737,7 +737,7 @@ function serializeMessages(messages: readonly BaseMessage[]): string {
       tool_calls: AIMessage.isInstance(message) ? message.tool_calls : undefined,
       tool_name: ToolMessage.isInstance(message) ? message.name : undefined,
       tool_status: ToolMessage.isInstance(message) ? message.status : undefined,
-      type: message.getType()
+      type: message.type
     }))
   );
 }

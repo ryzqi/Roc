@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
 import {load} from 'sqlite-vec';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {createResearchFixture, documentPublicationTools, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 
 let api;
 before(async () => {
@@ -44,8 +44,8 @@ async function fixture(operation) {
       {secrets: {get: async () => 'fixture-key'}, logger: {info() {}, warn() {}, error() {}}});
     let label = 'first', hook = async () => {}, parses = 0;
     const outputs = [], leases = {acquired: 0, released: 0};
-    indexer = new api.ResearchIndexService(f.repository, {
-      identity: async () => JSON.stringify(model),
+    indexer = new api.ResearchIndexService(f.repository, documentPublicationTools(api, {
+      identity: async () => hash(JSON.stringify(model)),
       defaultParseOptions: () => ({tier: 'complete', device: 'auto', pageRange: ''}),
       parseDocument: async input => {
         parses++; outputs.push(input.outputDir);
@@ -67,7 +67,7 @@ async function fixture(operation) {
           })})), write: api.writeOvisParsedDocument});
         await hook(input, parsed); return parsed;
       }
-    }, embeddings, storage, {info() {}, warn() {}, error() {}});
+    }), embeddings, storage, {info() {}, warn() {}, error() {}});
     const run = async (force = true) => {
       f.repository.indexing.requestScan(projectId, force);
       await indexer.scan(projectId, new AbortController().signal);

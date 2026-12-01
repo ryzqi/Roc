@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {isAIMessage} from '@langchain/core/messages';
+import {AIMessage} from '@langchain/core/messages';
 import type {LangChainModelFactory} from '../../services/langchain-model-factory';
 import {assertPaperStructure, paperStructureSchema, type PaperStructure} from '../../../shared/schemas/research-paper-structure';
 import {paperSemanticEnrichmentSchema, paperSemanticModelOutputSchema, paperSemanticModelVersion,
@@ -32,7 +32,7 @@ export function createPaperSemanticGenerator(factory: Pick<LangChainModelFactory
     ], {signal});
     if (result.parsed === null) throw new Error('research_semantic_output_invalid');
     const count = (value: unknown): number | null => typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
-    const usage = isAIMessage(result.raw) ? result.raw.usage_metadata : undefined;
+    const usage = AIMessage.isInstance(result.raw) ? result.raw.usage_metadata : undefined;
     return {output: result.parsed, providerId: handle.provider.id, modelId: handle.modelId,
       inputTokens: count(usage?.input_tokens), outputTokens: count(usage?.output_tokens)};
   };

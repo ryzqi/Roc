@@ -1,3 +1,4 @@
+import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -35,7 +36,7 @@ async function fixture() {
   const selectedExecutable = join(venv, 'bin/python3');
   await symlink(python.executable, selectedExecutable);
   const config = join(venv, 'pyvenv.cfg');
-  await writeFile(config, `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nimplementation = CPython\nuv = 0.13.9\nversion_info = ${python.version}\n`);
+  await writeFile(config, `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nimplementation = CPython\nuv = ${runtimePin.uv.version}\nversion_info = ${python.version}\n`);
   const locked = [{ name: 'fixture-pkg', version: '1.0.0' }];
   const packagePath = join(venv, 'lib/python3.14/site-packages');
   const metadata = join(packagePath, 'Fixture_Pkg-1.0.0.dist-info');

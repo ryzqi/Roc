@@ -127,6 +127,9 @@ for (const file of modulepreload) {
 for (const [key, item] of entries) {
   if (!item.file.endsWith('.js')) continue;
   if (Object.hasOwn(workerAssets, item.file)) continue;
+  // Vite 8.4 also exposes separately built Worker assets as manifest entries.
+  // They have no parent-build module attribution and remain tracked below.
+  if (item.isWorker === true) continue;
   const path = join(rendererRoot, item.file);
   const packages = readChunkPackages(rendererRoot, item.file, readFileSync(path, 'utf8'));
   for (const name of unsupportedDiagramPackages.filter(name => packages.has(name))) {
@@ -139,8 +142,8 @@ for (const [key, item] of entries) {
   }
 }
 
-// Vite lists ?worker outputs (including the existing PDF worker) in an entry's
-// assets rather than as standalone chunks. Keep those references tracked too.
+// Vite lists ?worker outputs (including the PDF worker) in an entry's assets
+// and, since 8.4, as separate Worker entries. Keep both references tracked.
 const knownJS = new Set([
   ...entries.flatMap(([, item]) => [item.file, ...(Array.isArray(item.assets) ? item.assets : [])]),
   ...Object.keys(workerAssets)

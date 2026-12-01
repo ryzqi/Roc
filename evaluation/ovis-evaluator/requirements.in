@@ -1,4 +1,5 @@
-# Actual pinned OmniDocBench scorer dependencies plus PDF geometry verifier.
+# OmniDocBench 1.6.0 still exact-pins these dependencies upstream.
+# Verified against main 3b9b0bb6c778fff2a28c9123e2616443f1888296 on 2026-12-01.
 apted==1.0.3
 beautifulsoup4==4.11.1
 evaluate==0.4.3
@@ -16,11 +17,12 @@ PyYAML==6.0.2
 scipy==1.10.1
 tabulate==0.9.0
 tqdm==4.67.1
-PyMuPDF==1.26.7
-scikit-image==0.21.0
-setuptools==80.9.0
-wheel==0.45.1
-# evaluate 0.4.3 API and NumPy 1.24 ABI requirements, verified during preflight.
-datasets==2.21.0
-pyarrow==17.0.0
-huggingface-hub==0.26.5
+PyMuPDF==2.2
+scikit-image==0.24.0
+setuptools==84.2.1
+wheel==0.48.0
+# Latest compatible support packages, calibrated against the unchanged scorer.
+# scikit-image >=0.25 requires SciPy >=1.11.4. PyArrow 26 requires NumPy >=2 at import.
+datasets==5.2.0
+pyarrow==25.0.1
+huggingface-hub==2.5.0

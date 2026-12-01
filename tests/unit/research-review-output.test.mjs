@@ -37,7 +37,7 @@ test('actual panel corrects a child-only scientific report before durable synthe
     async _generate(messages) {
       requests++;
       assert.ok(requests <= 2);
-      if (requests === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+      if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
         String(message.content).includes('scientificReview')), 'the forbidden field must be returned for correction');
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{
         id: `panel-${requests}`, name: responseToolName, type: 'tool_call', args: requests === 1 ? invalid : plain
@@ -159,7 +159,7 @@ test('evidence review fits bounded responses and saves only the complete frozen 
       return this;
     }
     async _generate(messages) {
-      const initial = JSON.parse(String(messages.find(message => message.getType() === 'human').content));
+      const initial = JSON.parse(String(messages.find(message => message.type === 'human').content));
       assert.equal(initial.scientificInputHash, valid.inputHash, 'batches retain the full frozen input identity');
       assert.ok(initial.frozenClaims.length <= 4);
       const ids = initial.frozenClaims.map(claim => claim.claimId);
@@ -206,7 +206,7 @@ for (const fault of ['locator_correction', 'cancelled', 'later_failure', 'correc
       bindTools(tools) { responseToolName = tools[0].function?.name ?? tools[0].name; return this; }
       async _generate(messages) {
         requests++;
-        const initial = JSON.parse(String(messages.find(message => message.getType() === 'human').content));
+        const initial = JSON.parse(String(messages.find(message => message.type === 'human').content));
         const ids = initial.frozenClaims.map(claim => claim.claimId);
         const review = structuredClone({...valid, suggestions: valid.suggestions.filter(item => ids.includes(item.claimId))});
         if (ids.length === 1) {
@@ -219,7 +219,7 @@ for (const fault of ['locator_correction', 'cancelled', 'later_failure', 'correc
             review.suggestions[0].supporting[0] = {...f.reference, quote: 'Wrong frozen text.'};
           }
           if (fault === 'locator_correction' && laterRequests === 2) {
-            assert.match(String(messages.findLast(message => message.getType() === 'tool').content),
+            assert.match(String(messages.findLast(message => message.type === 'tool').content),
               /research_scientific_locator_invalid/);
           }
         }
@@ -285,15 +285,15 @@ for (const role of ['methods-reviewer', 'evidence-reviewer', 'writing-reviewer']
       async _generate(messages) {
         requests++;
         assert.ok(requests <= 3);
-        const initial = JSON.parse(String(messages.find(message => message.getType() === 'human').content));
+        const initial = JSON.parse(String(messages.find(message => message.type === 'human').content));
         assert.deepEqual(initial.frozenClaims, f.input.claims.map(claim => ({
           claimId: claim.id, claimVersion: claim.version, claimHash: api.relationClaimHash(claim),
           content: claim.content, evidenceIds: claim.evidenceIds, experiment: claim.experiment
         })));
-        if (requests === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+        if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
           String(message.content).includes(String(claimCount))), 'partial length must be returned to the model');
         if (requests === 3) {
-          const feedback = String(messages.findLast(message => message.getType() === 'tool').content);
+          const feedback = String(messages.findLast(message => message.type === 'tool').content);
           const coverage = role === 'evidence-reviewer' ? 'claim' : 'finding';
           assert.match(feedback, new RegExp(`research_scientific_${coverage}_coverage_required`));
           assert.ok(feedback.includes(`missingClaimIds=${JSON.stringify(f.input.claims.slice(1, 3).map(claim => claim.id))}`));
@@ -345,7 +345,7 @@ for (const fault of ['met_without_reference', 'missing_required_criterion']) {
       async _generate(messages) {
         requests++;
         assert.ok(requests <= 2);
-        if (requests === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+        if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
           String(message.content).includes(errorCode) &&
           JSON.parse(String(message.content)).some(issue =>
             issue.path.join('.') === (fault === 'met_without_reference'
@@ -394,7 +394,7 @@ for (const role of ['methods-reviewer', 'evidence-reviewer', 'writing-reviewer']
       async _generate(messages) {
         requests++;
         assert.ok(requests <= 2);
-        if (requests === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+        if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
           String(message.content).includes('scientificReview')), 'missing review must be returned to the model');
         assert.equal(f.repository.runs.get(child.id, f.project.id).outputArtifactIds.length, 0);
         return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{
@@ -441,12 +441,12 @@ test('actual reviewer corrects a shortened quote through exact frozen excerpt lo
       requests++;
       assert.ok(requests <= 3, 'the tool should resolve the exact quote without repeated guessing');
       if (requests === 2) {
-        const feedback = String(messages.findLast(message => message.getType() === 'tool').content);
+        const feedback = String(messages.findLast(message => message.type === 'tool').content);
         assert.match(feedback, /research_scientific_locator_invalid/);
         assert.match(feedback, /quote.*inspect_evidence_source|inspect_evidence_source.*quote/);
       }
       if (requests === 3) {
-        const toolResult = String(messages.findLast(message => message.getType() === 'tool').content);
+        const toolResult = String(messages.findLast(message => message.type === 'tool').content);
         assert.doesNotMatch(toolResult, /Error invoking tool/, 'exact quote lookup must be accepted by the real tool');
         const response = JSON.parse(toolResult);
         reference = response.excerptPage.reference;
@@ -656,7 +656,7 @@ for (const role of ['methods-reviewer', 'evidence-reviewer', 'writing-reviewer']
       async _generate(messages) {
         requests++;
         assert.ok(requests <= 2);
-        if (requests === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+        if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
           String(message.content).includes('research_scientific_locator_invalid')),
         'the frozen locator rejection must be returned to the model');
         assert.equal(f.repository.runs.get(child.id, f.project.id).outputArtifactIds.length, 0);
@@ -712,7 +712,7 @@ for (const fault of ['empty', 'text', 'missing_limit', 'mixed_limit', 'cancelled
             'continue with the original read result without replaying the tool');
           if (requests >= 3) {
             if (fault === 'provider_failure') throw new Error('controlled_provider_failure');
-            assert.match(String(messages.findLast(message => message.getType() === 'human').content),
+            assert.match(String(messages.findLast(message => message.type === 'human').content),
               /research_role_output_missing/);
           }
           if (fault === 'cancelled') controller.abort(new Error('controlled_output_cancelled'));

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
+import runtimePin from '../resources/research-runtime/python-tools.lock.json' with {type: 'json'};
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
@@ -51,7 +52,7 @@ async function sample(api, store, directory, index) {
     const first = await prepared(service, fixture.project.id), freshPrepareMs = performance.now() - freshStarted;
     const snapshot = first.snapshot;
     assert.deepEqual(snapshot.actor, {kind: 'system', id: 'roc-python-environment'});
-    assert.equal(snapshot.version, '3.14.10');
+    assert.equal(snapshot.version, runtimePin.python.version);
     assert.equal(dirname(snapshot.selectedExecutable), join(workspace, '.venv/bin'));
     const files = Object.fromEntries(await Promise.all(['pyproject.toml', 'uv.lock', '.python-version', '.venv/pyvenv.cfg']
       .map(async path => [path, sha256(await readFile(join(workspace, path)))])));
@@ -106,7 +107,7 @@ async function main(args) {
     host: {platform: process.platform, arch: process.arch, osRelease: release(), chip: cpus()[0]?.model ?? null,
       logicalCpus: cpus().length, totalMemoryBytes: totalmem(), node: process.version},
     fixture: {samples, preparationApi: 'ResearchPythonEnvironmentService.prepareAutomatic',
-      runtime: 'real pinned CPython 3.14.10 and uv 0.13.9; production installer and Seatbelt',
+      runtime: `real pinned CPython ${runtimePin.python.version} and uv ${runtimePin.uv.version}; production installer and Seatbelt`,
       runtimeArchiveSource: process.env.ROC_TEST_PYTHON_ARCHIVES ? 'verified-local-archives' : 'pinned-network-download',
       runtimePrepareMs, managedRuntime: {version: runtime.version, pythonKey: runtime.pythonKey, uvHash: runtime.uvHash, receiptHash: runtime.receiptHash}},
     rows, summary: Object.fromEntries(['freshPrepareMs', 'reusePrepareMs'].map(metric => [metric, summarize(rows.map(row => row[metric]))])),

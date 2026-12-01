@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadResearchTestApi } from './fixtures/research-test-kit.mjs';
+import { createHash } from 'node:crypto';
+import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 
 async function createLedger(location = ':memory:') {
   const api = await loadResearchTestApi();
@@ -20,9 +22,37 @@ async function createLedger(location = ':memory:') {
   return {
     dispose: api.dispose,
     db,
+    RunUsageObserver: api.RunUsageObserver,
     ledger: new api.RunUsageLedger(db)
   };
 }
+
+test('persisted model receipt retains redacted message arrays and binds their complete JSON', async () => {
+  const { dispose, db, ledger, RunUsageObserver } = await createLedger();
+  try {
+    const observer = new RunUsageObserver(ledger, 'run', makeLimits(), 'revision');
+    const secret = 'sk-' + 'receipt-array-fixture';
+    await observer.invoke({
+      purpose: 'agent',
+      messages: [new HumanMessage('Read the result.'), new ToolMessage({tool_call_id: 'read',
+        content: [{type: 'text', text: `Measured 42; api_key=${secret}`}],
+        artifact: {nested: [1, undefined, {credential: `Bearer ${secret}`}], omitted: undefined}})],
+      invoke: async () => new AIMessage('Done'), responseMessage: value => value
+    });
+    const row = db.prepare("SELECT input_hash, envelope_json FROM agent_calls WHERE kind='model'").get();
+    const envelope = JSON.parse(row.envelope_json);
+    assert.deepEqual(envelope.messages.map(message => message.type), ['human', 'tool']);
+    assert.deepEqual(envelope.messages[1].data.content, [{type: 'text', text: 'Measured 42; api_key=[REDACTED]'}]);
+    assert.deepEqual(envelope.messages[1].data.artifact, {nested: [1, null, {credential: '[REDACTED]'}]});
+    assert.equal(row.envelope_json.includes(secret), false);
+    const canonical = value => Array.isArray(value) ? value.map(canonical) : value !== null && typeof value === 'object'
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+    const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+    assert.equal(row.input_hash, hash({purpose: envelope.purpose, messages: envelope.messages}));
+    envelope.messages[0].data.content = 'Changed after recording.';
+    assert.notEqual(row.input_hash, hash({purpose: envelope.purpose, messages: envelope.messages}));
+  } finally {db.close(); dispose();}
+});
 
 function makeLimits(overrides = {}) {
   return {

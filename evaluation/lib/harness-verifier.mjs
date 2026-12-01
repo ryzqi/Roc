@@ -186,6 +186,14 @@ function failedTool(state, all, callId, pattern) {
     || evidence.events.some(event => event.phase === 'error' && pattern.test(JSON.stringify(event.error))
       || event.phase === 'end' && pattern.test(JSON.stringify(event.output)));
 }
+function parallelMutationRejected(state, request, callId) {
+  const content = 'Error: parallel file mutations to the same path are not allowed.';
+  const messages = stateMessages(state).filter(message => message.tool_call_id === callId);
+  const observed = request?.body.messages.filter(message => message.role === 'tool' && message.tool_call_id === callId) ?? [];
+  return messages.length > 0 && messages.every(message => message.status === 'error' && contentText(message.content) === content)
+    && observed.length === 1 && observed[0].content === content
+    && !state.effects.some(effect => effect.tool_call_id === callId);
+}
 function publishedWrites(state) {
   return state.effects.filter(effect => effect.receipt_json !== null).filter(effect => {
     const receipt = JSON.parse(effect.receipt_json);
@@ -620,11 +628,29 @@ export function verifyHarnessCase(scenario, path) {
       check('cancel-no-later-work', requests.length === 1 && final.effects.length === 0 && final.calls.length === 1
         && final.calls[0].state === 'unknown', ['start.jsonl', 'final.sqlite'], final.calls.map(c => ({ kind: c.kind, state: c.state })));
     } else if (scenario.id === 'parallel-edits') {
-      check('parallel-calls-serialized', requests[0]?.body.messages.every(m => m.role !== 'tool')
-        && all.filter(v => v.type === 'request')[1]?.body.messages.some(m => m.role === 'assistant' && m.tool_calls?.length === 2)
-        && final.effects.length === 2 && final.effects.every(e => e.status === 'succeeded' && e.attempt_count === 1 && e.receipt_sequence === 3)
-        && toolCalls(final).length === 2 && toolCalls(final).every(c => c.state === 'settled') && run.status === 'completed',
-      ['start.jsonl', 'final.sqlite']);
+      const first = final.effects.find(effect => effect.tool_call_id === 'edit-alpha');
+      const retry = final.effects.find(effect => effect.tool_call_id === 'edit-beta-retry');
+      const firstReceipt = first?.receipt_json ? JSON.parse(first.receipt_json) : null;
+      const retryReceipt = retry?.receipt_json ? JSON.parse(retry.receipt_json) : null;
+      const rejectedCall = proposedTools.find(call => call.id === 'edit-beta');
+      const retryCall = proposedTools.find(call => call.id === 'edit-beta-retry');
+      check('parallel-mutation-rejected-before-dispatch',
+        hash(requests[0]?.outcome.body?.choices[0].message.tool_calls?.map(call => call.id)) === hash(['edit-alpha', 'edit-beta'])
+        && parallelMutationRejected(final, requests[1], 'edit-beta'), ['start.jsonl', 'final.sqlite']);
+      check('parallel-edit-retried-next-round', requests.length === 3 && proposedTools.length === 3
+        && requests[1]?.outcome.body?.choices[0].message.tool_calls?.length === 1
+        && requests[1]?.outcome.body?.choices[0].message.tool_calls?.[0].id === 'edit-beta-retry'
+        && rejectedCall && retryCall?.inputHash === rejectedCall.inputHash
+        && final.effects.length === 2 && first && retry && first.operation_id !== retry.operation_id
+        && final.effects.every(e => e.status === 'succeeded' && e.attempt_count === 1 && e.receipt_sequence === 3)
+        && publishedWrites(final).length === 2 && firstReceipt?.path === '/shared.txt' && retryReceipt?.path === '/shared.txt'
+        && firstReceipt.expectedVersion === sha256(scenario.files['shared.txt'])
+        && firstReceipt.resultHash === sha256('ALPHA\nbeta\n') && retryReceipt.expectedVersion === firstReceipt.resultHash
+        && retryReceipt.resultHash === files[0]?.sha256
+        && toolCalls(final).length === 2 && toolCalls(final).every(call => call.state === 'settled')
+        && [first, retry].every(effect => toolCalls(final).filter(call => call.input_hash === effect.input_hash).length === 1)
+        && run.status === 'completed' && result.status === 'completed',
+      ['start.jsonl', 'final.sqlite', 'worker/workspace/shared.txt']);
     } else if (scenario.id === 'denied-tool') {
       check('unavailable-tool-reported', run.status === 'failed' && result.status === 'failed'
         && result.error === 'agent_capability_manifest_tool_not_authorized:write_file'
@@ -711,15 +737,18 @@ export function verifyHarnessCase(scenario, path) {
       const receipt = winner ? JSON.parse(winner.receipt_json) : null;
       const expectedWinner = winnerCall ? scenario.files['source.txt'].replace(winnerCall.args.old_string, winnerCall.args.new_string) : null;
       check('conflict-single-publication', requests[0]?.outcome.body?.choices[0].message.tool_calls?.length === 2
-        && final.effects.length === 2 && publications.length === 1 && winner?.status === 'succeeded'
+        && proposedTools.length === 2 && winner?.tool_call_id === 'conflicting-edit-0'
+        && final.effects.length === 1 && publications.length === 1 && winner.status === 'succeeded'
         && winner.attempt_count === 1 && winner.receipt_sequence === 3
         && receipt?.path === '/source.txt' && receipt.resultHash === files[0]?.sha256
         && expectedWinner !== null && sha256(expectedWinner) === files[0]?.sha256
         && receipt.expectedVersion === sha256(scenario.files['source.txt'])
-        && toolCalls(final).length === 2 && toolCalls(final).every(call => call.state === 'settled'),
+        && toolCalls(final).length === 1 && toolCalls(final)[0].state === 'settled'
+        && toolCalls(final)[0].input_hash === winner.input_hash,
       ['final.sqlite', 'start.jsonl', 'worker/workspace/source.txt'], { winner: winner?.tool_call_id, publications: publications.length });
-      check('conflict-loser-observed', loser && failedTool(final, all, loser.id, /edit_old_string_not_found|atomic_write_version_conflict/)
-        && final.effects.find(effect => effect.tool_call_id === loser.id)?.receipt_json === null
+      check('conflict-loser-observed', loser?.id === 'conflicting-edit-1'
+        && parallelMutationRejected(final, requests[1], loser.id)
+        && requests.length === 2 && !toolCalls(final).some(call => call.input_hash === loser.inputHash)
         && run.status === 'completed' && result.status === 'completed',
       ['final.sqlite', 'start.jsonl'], { loser: loser?.id });
     } else if (scenario.id === 'source-updated') {

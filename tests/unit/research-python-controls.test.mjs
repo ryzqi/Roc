@@ -1,3 +1,4 @@
+import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -20,7 +21,7 @@ async function fixture() {
   await mkdir(join(environment, 'bin'), { recursive: true });
   await mkdir(join(environment, 'lib/python3.14/site-packages'), { recursive: true });
   await symlink(python.executable, join(environment, 'bin/python3'));
-  const config = `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nimplementation = CPython\nuv = 0.13.9\nversion_info = ${python.version}\n`;
+  const config = `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nimplementation = CPython\nuv = ${runtimePin.uv.version}\nversion_info = ${python.version}\n`;
   await writeFile(join(environment, 'pyvenv.cfg'), config);
   return { root, environment, executable: join(environment, 'bin/python3'), config,
     async dispose() { await rm(root, { recursive: true, force: true }); } };
@@ -71,6 +72,17 @@ test('actual ._pth starts site hooks despite -I -S, and host preflight refuses b
   } finally { await f.dispose(); }
 });
 
+test('existing uv 0.13.9 environments remain discoverable after updating the installer pin', async () => {
+  const f = await fixture();
+  try {
+    const config = f.config.replace(`uv = ${runtimePin.uv.version}`, 'uv = 0.13.9');
+    await writeFile(join(f.environment, 'pyvenv.cfg'), config);
+    const controls = await discoverPythonEnvironmentControls(f.executable, signal());
+    assert.deepEqual(controls.controls, [{path: join(f.environment, 'pyvenv.cfg'),
+      sha256: createHash('sha256').update(config).digest('hex')}]);
+  } finally { await f.dispose(); }
+});
+
 test('venv controls refuse system packages, duplicate keys, missing home, wrong home and unsupported version', async () => {
   const f = await fixture();
   try {
@@ -80,6 +92,7 @@ test('venv controls refuse system packages, duplicate keys, missing home, wrong 
       [f.config.split('\n').slice(1).join('\n'), /research_python_venv_home_mismatch/u],
       [f.config.replace(dirname(python.executable), f.root), /research_python_venv_home_mismatch/u],
       [f.config.replace(`version_info = ${python.version}`, 'version_info = 3.13.1'), /research_python_venv_version_unsupported/u],
+      [f.config.replace(`uv = ${runtimePin.uv.version}`, 'uv = 99.0.0'), /research_python_venv_manager_unsupported/u],
       [f.config + 'unknown-option = yes\n', /research_python_venv_config_invalid/u]
     ]) {
       await writeFile(join(f.environment, 'pyvenv.cfg'), config);

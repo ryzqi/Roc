@@ -193,7 +193,7 @@ function readMessages(state: unknown): BaseMessage[] {
 function readUserPrompt(messages: BaseMessage[]): string {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (message !== undefined && message._getType() === 'human') {
+    if (message !== undefined && message.type === 'human') {
       return stringifyContent(message.content);
     }
   }

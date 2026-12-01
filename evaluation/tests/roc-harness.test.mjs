@@ -110,6 +110,35 @@ test('tool input hashes must bind the model response to the persisted operation'
   });
   failed(grade, 'tool-inputs-bound-to-responses');
 });
+test('parallel mutation rejection must reach the next model request and cannot hide a dispatched loser', () => {
+  for (const [id, callId, criterion] of [
+    ['parallel-edits', 'edit-beta', 'parallel-mutation-rejected-before-dispatch'],
+    ['concurrent-edit-conflict', 'conflicting-edit-1', 'conflict-loser-observed']
+  ]) {
+    failed(audit(`forged-refusal-${id}`, id, path => changeLines(path, 'start.jsonl', records => {
+      const request = records.find(record => record.type === 'request' && record.index === 1);
+      request.body.messages.find(message => message.role === 'tool' && message.tool_call_id === callId).content = 'Saved successfully.';
+      changeLines(path, 'start.responses.jsonl', replies => { replies[1].requestHash = hash(request.body); });
+    })), criterion);
+    failed(audit(`dispatched-loser-${id}`, id, path => changeDb(path, db => {
+      db.prepare('UPDATE agent_tool_effects SET tool_call_id = ? WHERE tool_call_id = ?')
+        .run(callId, id === 'parallel-edits' ? 'edit-alpha' : 'conflicting-edit-0');
+    })), criterion);
+  }
+});
+test('completed parallel edits require the later dispatch and chained durable receipts', () => {
+  failed(audit('parallel-retry-missing', 'parallel-edits', path => changeDb(path, db => {
+    db.exec("DELETE FROM agent_tool_effects WHERE tool_call_id = 'edit-beta-retry'");
+  })), 'parallel-edit-retried-next-round');
+  failed(audit('parallel-retry-wrong-revision', 'parallel-edits', path => changeDb(path, db => {
+    const row = db.prepare("SELECT operation_id, receipt_json FROM agent_tool_effects WHERE tool_call_id = 'edit-beta-retry'").get();
+    const receipt = JSON.parse(row.receipt_json);
+    receipt.expectedVersion = sha256('alpha\nbeta\n');
+    const encoded = JSON.stringify(receipt);
+    db.prepare('UPDATE agent_tool_effects SET receipt_json = ?, receipt_hash = ? WHERE operation_id = ?')
+      .run(encoded, sha256(encoded), row.operation_id);
+  })), 'parallel-edit-retried-next-round');
+});
 test('unknown usage settlement receipts remain bound to the cancelled call and state', () => {
   for (const [name, mutate] of [
     ['wrong-usage-call', receipt => { receipt.callId = 'a-different-call'; }],

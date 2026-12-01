@@ -50,31 +50,31 @@ test('installer audit refuses a symlink writable root', () => fixture(async ({ r
 test('uv arguments require exact Python key and forbid clearing, seeding, arbitrary indexes and command injection', async () => {
   const managed = '/private/app/python', cache = '/private/app/cache', cwd = '/private/project', python = join(managed, pin.python.key, pin.python.executable.path);
   const base = { args: ['venv', join(cwd, '.venv'), '--no-project', '--no-config', '--no-python-downloads', '--python', pin.python.key], network: 'none' };
-  assert.equal((await api.validateArguments(base, '/uv', managed, cache, cwd, python)).operation, 'venv');
+  assert.equal((await api.validateArguments(base, '/uv', managed, cache, cwd, python, pin)).operation, 'venv');
   for (const forbidden of [['--clear'], ['--seed'], ['--allow-existing'], ['--index', 'https://untrusted.test'], ['--python', python], ['--', 'extra']]) {
-    await assert.rejects(api.validateArguments({ ...base, args: [...base.args, ...forbidden] }, '/uv', managed, cache, cwd, python), /arguments_invalid/);
+    await assert.rejects(api.validateArguments({ ...base, args: [...base.args, ...forbidden] }, '/uv', managed, cache, cwd, python, pin), /arguments_invalid/);
   }
-  await assert.rejects(api.validateArguments({ ...base, args: ['run', 'untrusted.py'] }, '/uv', managed, cache, cwd, python), /operation_invalid/);
+  await assert.rejects(api.validateArguments({ ...base, args: ['run', 'untrusted.py'] }, '/uv', managed, cache, cwd, python, pin), /operation_invalid/);
 });
 test('sync fixes PyPI and requires wheel-only project exclusion, copy mode, lock and offline consistency', async () => {
   const managed = '/private/app/python', cache = '/private/app/cache', cwd = '/private/project', python = join(managed, pin.python.key, pin.python.executable.path);
   const args = ['sync', '--python', pin.python.key, '--project', cwd, '--no-build', '--no-config', '--no-python-downloads', '--locked',
     '--no-install-project', '--no-install-workspace', '--no-default-groups', '--link-mode', 'copy'];
-  const result = await api.validateArguments({ args, network: 'registry' }, '/uv', managed, cache, cwd, python);
+  const result = await api.validateArguments({ args, network: 'registry' }, '/uv', managed, cache, cwd, python, pin);
   assert.deepEqual(result.args.slice(-4), ['--default-index', 'https://pypi.org/simple', '--keyring-provider', 'disabled']);
   for (const required of ['--no-build', '--locked', '--no-install-project', '--no-install-workspace', '--no-default-groups']) {
-    await assert.rejects(api.validateArguments({ args: args.filter(value => value !== required), network: 'registry' }, '/uv', managed, cache, cwd, python), /arguments_invalid/);
+    await assert.rejects(api.validateArguments({ args: args.filter(value => value !== required), network: 'registry' }, '/uv', managed, cache, cwd, python, pin), /arguments_invalid/);
   }
-  await assert.rejects(api.validateArguments({ args, network: 'none' }, '/uv', managed, cache, cwd, python), /arguments_invalid/);
-  await assert.rejects(api.validateArguments({ args: [...args, '--default-index', 'https://untrusted.test'], network: 'registry' }, '/uv', managed, cache, cwd, python), /arguments_invalid/);
-  await api.validateArguments({ args: [...args, '--offline', '--check'], network: 'none' }, '/uv', managed, cache, cwd, python);
+  await assert.rejects(api.validateArguments({ args, network: 'none' }, '/uv', managed, cache, cwd, python, pin), /arguments_invalid/);
+  await assert.rejects(api.validateArguments({ args: [...args, '--default-index', 'https://untrusted.test'], network: 'registry' }, '/uv', managed, cache, cwd, python, pin), /arguments_invalid/);
+  await api.validateArguments({ args: [...args, '--offline', '--check'], network: 'none' }, '/uv', managed, cache, cwd, python, pin);
 });
 test('probe requires isolated stdlib flags and cannot request network', async () => {
   const python = '/private/app/python/exact/bin/python';
   const request = { args: ['-I', '-S', '-B', '-X', 'utf8', '-c', 'print(1)', '/data/input.toml'], network: 'none' };
-  assert.equal((await api.validateArguments(request, python, '/managed', '/cache', '/cwd', python)).operation, 'probe');
-  await assert.rejects(api.validateArguments({ ...request, network: 'registry' }, python, '/managed', '/cache', '/cwd', python), /probe_invalid/);
-  await assert.rejects(api.validateArguments({ ...request, args: request.args.filter(arg => arg !== '-S') }, python, '/managed', '/cache', '/cwd', python), /probe_invalid/);
+  assert.equal((await api.validateArguments(request, python, '/managed', '/cache', '/cwd', python, pin)).operation, 'probe');
+  await assert.rejects(api.validateArguments({ ...request, network: 'registry' }, python, '/managed', '/cache', '/cwd', python, pin), /probe_invalid/);
+  await assert.rejects(api.validateArguments({ ...request, args: request.args.filter(arg => arg !== '-S') }, python, '/managed', '/cache', '/cwd', python, pin), /probe_invalid/);
 });
 test('sandbox confines executable paths and reserves posix_spawn for trusted uv preparation operations', () => fixture(async ({ managed, writable }) => {
   const command = join(managed, 'uv'), python = join(managed, 'python');

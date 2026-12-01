@@ -117,6 +117,23 @@ test('new controlled sequences dispatch concrete production tools with independe
   }
 });
 
+test('parallel edits retry only the rejected independent edit in the next tool round', () => {
+  const current = scenario('parallel-edits');
+  const body = request(0).body;
+  const first = harnessCompletion(current, body, 0).choices[0].message.tool_calls;
+  assert.deepEqual(first.map(call => call.id), ['edit-alpha', 'edit-beta']);
+  const observed = { ...body, messages: [...body.messages,
+    { role: 'tool', tool_call_id: 'edit-alpha', content: 'Successfully replaced 1 occurrence(s)' },
+    { role: 'tool', tool_call_id: 'edit-beta', content: 'Error: parallel file mutations to the same path are not allowed.' }] };
+  const retry = harnessCompletion(current, observed, 1).choices[0].message.tool_calls;
+  assert.equal(retry.length, 1);
+  assert.equal(retry[0].id, 'edit-beta-retry');
+  assert.deepEqual(retry[0].function, first[1].function);
+  assert.equal(harnessCompletion(current, observed, 2).choices[0].finish_reason, 'stop');
+  observed.messages.at(-1).content = 'A different error.';
+  assert.equal(harnessCompletion(current, observed, 1).choices[0].finish_reason, 'stop');
+});
+
 test('summary enforces full catalog, profiles, repeats and the selected scope', () => {
   for (const [profile, expected, coverage] of [['smoke', 3, 'selected-cases'], ['fast', 22, 'all-cases'], ['full', 66, 'all-cases']]) {
     const manifest = selection(profile), trials = passingTrials(manifest), summary = summarizeHarness(manifest, trials);

@@ -233,7 +233,7 @@ function serializeMessages(messages: readonly BaseMessage[]): string {
   return JSON.stringify(
     messages.map((message) => ({
       id: message.id,
-      type: message.getType(),
+      type: message.type,
       content: typeof message.content === 'string' ? message.content : JSON.stringify(message.content),
       additional_kwargs: message.additional_kwargs,
       invalid_tool_calls: AIMessage.isInstance(message) ? message.invalid_tool_calls : undefined,

@@ -1,6 +1,7 @@
 import {crc32} from 'node:zlib';
 import * as yauzl from 'yauzl';
-import {XMLParser, XMLValidator} from 'fast-xml-parser';
+import {XMLParser} from 'fast-xml-parser';
+import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import type {ResearchFeedbackItem} from '../../../shared/schemas/research-feedback';
 import {ArchivePolicy} from './archive-policy';
 import {captureNativeTextItems, nativeItemsText, type PdfBox} from './pdf-native-text';
@@ -130,7 +131,7 @@ export async function parseFeedbackPdf(bytes: Buffer): Promise<ParsedFeedback> {
 }
 
 function parseWordXml(xml: string): WordNode[] {
-  if (/<!DOCTYPE|<!ENTITY/iu.test(xml) || XMLValidator.validate(xml) !== true) throw new Error('research_feedback_docx_invalid');
+  if (/<!DOCTYPE|<!ENTITY/iu.test(xml) || !isWellFormedXml(xml)) throw new Error('research_feedback_docx_invalid');
   const parsed: unknown = new XMLParser({ignoreAttributes: false, processEntities: false, preserveOrder: true, trimValues: false, parseTagValue: false}).parse(xml);
   let nodes = 0;
   const convert = (value: unknown, scope: Record<string, string>, depth: number): WordNode[] => {

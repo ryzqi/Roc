@@ -1,0 +1,2823 @@
+{
+  "checkedOn": "2026-12-01",
+  "baseCommit": "bb3212939077ae8583c815680015d7931b3db2b6",
+  "platform": "macOS arm64",
+  "scope": "Current dependency surfaces; historical scientific/performance evidence retains original identities.",
+  "npm": [
+    {
+      "group": "dependencies",
+      "name": "@langchain/anthropic",
+      "previous": "1.6.5",
+      "current": "1.6.6",
+      "latestStable": "1.6.6",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "@langchain/core",
+      "previous": "1.4.1",
+      "current": "1.5.1",
+      "latestStable": "1.5.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "@langchain/langgraph",
+      "previous": "1.7.5",
+      "current": "1.7.5",
+      "latestStable": "1.7.5",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "@langchain/openai",
+      "previous": "1.8.4",
+      "current": "1.8.5",
+      "latestStable": "1.8.5",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "@modelcontextprotocol/client",
+      "previous": "2.4.0",
+      "current": "2.4.0",
+      "latestStable": "2.4.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "@napi-rs/canvas",
+      "previous": "1.1.1",
+      "current": "1.2.1",
+      "latestStable": "1.2.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "@retorquere/bibtex-parser",
+      "previous": "14.0.6",
+      "current": "14.0.8",
+      "latestStable": "14.0.8",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "better-sqlite3",
+      "previous": "13.2.0",
+      "current": "13.2.0",
+      "latestStable": "13.2.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "croner",
+      "previous": "11.0.1",
+      "current": "11.0.1",
+      "latestStable": "11.0.1",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "csv-parse",
+      "previous": "7.0.3",
+      "current": "7.0.3",
+      "latestStable": "7.0.3",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "csv-stringify",
+      "previous": "6.9.0",
+      "current": "6.9.0",
+      "latestStable": "6.9.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "deepagents",
+      "previous": "1.17.0",
+      "current": "1.17.1",
+      "latestStable": "1.17.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "fast-xml-parser",
+      "previous": "5.12.1",
+      "current": "5.12.1",
+      "latestStable": "5.12.1",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "htmlparser2",
+      "previous": "12.0.0",
+      "current": "12.0.0",
+      "latestStable": "12.0.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "js-tiktoken",
+      "previous": "1.0.21",
+      "current": "1.0.21",
+      "latestStable": "1.0.21",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "langchain",
+      "previous": "1.6.6",
+      "current": "1.6.8",
+      "latestStable": "1.6.8",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "node-pty",
+      "previous": "1.1.0",
+      "current": "1.1.0",
+      "latestStable": "1.1.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "onnxruntime-node",
+      "previous": "1.31.1",
+      "current": "1.31.1",
+      "latestStable": "1.31.1",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "opencc-js",
+      "previous": "1.4.2",
+      "current": "1.4.2",
+      "latestStable": "1.4.2",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "p-retry",
+      "previous": "9.0.0",
+      "current": "9.0.0",
+      "latestStable": "9.0.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "paddleocr",
+      "previous": "1.2.1",
+      "current": "1.2.1",
+      "latestStable": "1.2.1",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "pdf-lib",
+      "previous": "1.17.1",
+      "current": "1.17.1",
+      "latestStable": "1.17.1",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "pdfjs-dist",
+      "previous": "6.5.438",
+      "current": "6.5.438",
+      "latestStable": "6.5.438",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "pino",
+      "previous": "10.4.0",
+      "current": "10.4.0",
+      "latestStable": "10.4.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "pinyin-pro",
+      "previous": "3.29.5",
+      "current": "3.29.5",
+      "latestStable": "3.29.5",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "shell-env",
+      "previous": "4.0.3",
+      "current": "4.0.3",
+      "latestStable": "4.0.3",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "simple-statistics",
+      "previous": "8.0.0",
+      "current": "8.0.0",
+      "latestStable": "8.0.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "sqlite-vec",
+      "previous": "0.1.9",
+      "current": "0.1.9",
+      "latestStable": "0.1.9",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "utif",
+      "previous": "3.1.0",
+      "current": "3.1.0",
+      "latestStable": "3.1.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "vega",
+      "previous": "6.4.0",
+      "current": "6.4.0",
+      "latestStable": "6.4.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "vega-lite",
+      "previous": "6.5.0",
+      "current": "6.5.0",
+      "latestStable": "6.5.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "yauzl",
+      "previous": "3.4.0",
+      "current": "3.4.0",
+      "latestStable": "3.4.0",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "yazl",
+      "previous": "3.3.1",
+      "current": "3.3.1",
+      "latestStable": "3.3.1",
+      "status": "already-current"
+    },
+    {
+      "group": "dependencies",
+      "name": "zod",
+      "previous": "4.6.7",
+      "current": "4.6.7",
+      "latestStable": "4.6.7",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@babel/parser",
+      "previous": "8.1.2",
+      "current": "8.1.3",
+      "latestStable": "8.1.3",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@codemirror/commands",
+      "previous": "6.11.1",
+      "current": "6.11.2",
+      "latestStable": "6.11.2",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@codemirror/language",
+      "previous": "6.13.1",
+      "current": "6.13.1",
+      "latestStable": "6.13.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@codemirror/legacy-modes",
+      "previous": "6.5.5",
+      "current": "6.5.5",
+      "latestStable": "6.5.5",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@codemirror/search",
+      "previous": "6.7.2",
+      "current": "6.7.3",
+      "latestStable": "6.7.3",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@codemirror/state",
+      "previous": "6.7.6",
+      "current": "6.7.6",
+      "latestStable": "6.7.6",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@codemirror/view",
+      "previous": "6.43.15",
+      "current": "6.44.2",
+      "latestStable": "6.44.2",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@floating-ui/react",
+      "previous": "0.27.20",
+      "current": "0.27.20",
+      "latestStable": "0.27.20",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@lezer/highlight",
+      "previous": "1.2.5",
+      "current": "1.2.5",
+      "latestStable": "1.2.5",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@playwright/test",
+      "previous": "1.65.1",
+      "current": "1.65.1",
+      "latestStable": "1.65.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@radix-ui/react-dialog",
+      "previous": "1.3.1",
+      "current": "1.3.1",
+      "latestStable": "1.3.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tailwindcss/vite",
+      "previous": "4.3.5",
+      "current": "4.3.5",
+      "latestStable": "4.3.5",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tiptap/extension-mathematics",
+      "previous": "3.34.0",
+      "current": "3.35.1",
+      "latestStable": "3.35.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tiptap/extension-placeholder",
+      "previous": "3.34.0",
+      "current": "3.35.1",
+      "latestStable": "3.35.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tiptap/extension-table",
+      "previous": "3.34.0",
+      "current": "3.35.1",
+      "latestStable": "3.35.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tiptap/markdown",
+      "previous": "3.34.0",
+      "current": "3.35.1",
+      "latestStable": "3.35.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tiptap/pm",
+      "previous": "3.34.0",
+      "current": "3.35.1",
+      "latestStable": "3.35.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tiptap/react",
+      "previous": "3.34.0",
+      "current": "3.35.1",
+      "latestStable": "3.35.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@tiptap/starter-kit",
+      "previous": "3.34.0",
+      "current": "3.35.1",
+      "latestStable": "3.35.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@types/better-sqlite3",
+      "previous": "9.6.0",
+      "current": "9.6.0",
+      "latestStable": "9.6.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@types/node",
+      "previous": "26.6.6",
+      "current": "26.6.11",
+      "latestStable": "26.6.11",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@types/react",
+      "previous": "19.3.0",
+      "current": "19.3.3",
+      "latestStable": "19.3.3",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@types/react-dom",
+      "previous": "19.3.0",
+      "current": "19.3.0",
+      "latestStable": "19.3.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@types/utif",
+      "previous": "3.0.6",
+      "current": "3.0.6",
+      "latestStable": "3.0.6",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@types/yauzl",
+      "previous": "3.4.0",
+      "current": "3.4.0",
+      "latestStable": "3.4.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@types/yazl",
+      "previous": "3.3.1",
+      "current": "3.3.1",
+      "latestStable": "3.3.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@vitejs/plugin-react",
+      "previous": "6.3.0",
+      "current": "6.3.0",
+      "latestStable": "6.3.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@xterm/addon-fit",
+      "previous": "0.11.0",
+      "current": "0.11.0",
+      "latestStable": "0.11.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "@xterm/xterm",
+      "previous": "6.0.0",
+      "current": "6.0.0",
+      "latestStable": "6.0.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "electron",
+      "previous": "45.3.4",
+      "current": "45.5.0",
+      "latestStable": "45.5.0",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "electron-builder",
+      "previous": "26.18.0",
+      "current": "26.18.0",
+      "latestStable": "26.18.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "electron-vite",
+      "previous": "6.0.0",
+      "current": "6.0.0",
+      "latestStable": "6.0.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "esbuild",
+      "previous": "0.28.2",
+      "current": "0.28.2",
+      "latestStable": "0.28.2",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "highlight.js",
+      "previous": "11.12.0",
+      "current": "11.12.0",
+      "latestStable": "11.12.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "katex",
+      "previous": "0.19.1",
+      "current": "0.19.1",
+      "latestStable": "0.19.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "lowlight",
+      "previous": "3.3.0",
+      "current": "3.3.0",
+      "latestStable": "3.3.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "lucide-react",
+      "previous": "1.75.0",
+      "current": "1.85.0",
+      "latestStable": "1.85.0",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "mermaid",
+      "previous": "12.3.0",
+      "current": "12.4.0",
+      "latestStable": "12.4.0",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "motion",
+      "previous": "14.14.0",
+      "current": "14.14.0",
+      "latestStable": "14.14.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "react",
+      "previous": "19.3.1",
+      "current": "19.3.1",
+      "latestStable": "19.3.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "react-diff-view",
+      "previous": "3.3.3",
+      "current": "3.3.3",
+      "latestStable": "3.3.3",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "react-dom",
+      "previous": "19.3.1",
+      "current": "19.3.1",
+      "latestStable": "19.3.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "react-markdown",
+      "previous": "10.1.0",
+      "current": "10.1.0",
+      "latestStable": "10.1.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "react-virtuoso",
+      "previous": "4.18.23",
+      "current": "4.18.24",
+      "latestStable": "4.18.24",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "rehype-katex",
+      "previous": "7.0.1",
+      "current": "7.0.1",
+      "latestStable": "7.0.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "remark-gfm",
+      "previous": "4.0.1",
+      "current": "4.0.1",
+      "latestStable": "4.0.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "remark-math",
+      "previous": "6.0.0",
+      "current": "6.0.0",
+      "latestStable": "6.0.0",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "streamdown",
+      "previous": "2.8.0",
+      "current": "2.8.1",
+      "latestStable": "2.8.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "swr",
+      "previous": "2.5.1",
+      "current": "2.5.1",
+      "latestStable": "2.5.1",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "tailwindcss",
+      "previous": "4.3.5",
+      "current": "4.3.5",
+      "latestStable": "4.3.5",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "tsx",
+      "previous": "4.23.15",
+      "current": "4.23.15",
+      "latestStable": "4.23.15",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "typescript",
+      "previous": "7.0.2",
+      "current": "7.0.2",
+      "latestStable": "7.0.2",
+      "status": "already-current"
+    },
+    {
+      "group": "devDependencies",
+      "name": "vite",
+      "previous": "8.3.8",
+      "current": "8.4.0",
+      "latestStable": "8.4.0",
+      "status": "upgraded"
+    },
+    {
+      "group": "devDependencies",
+      "name": "zustand",
+      "previous": "5.1.0",
+      "current": "5.1.0",
+      "latestStable": "5.1.0",
+      "status": "already-current"
+    },
+    {
+      "group": "optionalDependencies",
+      "name": "sqlite-vec-darwin-arm64",
+      "previous": "0.1.9",
+      "current": "0.1.9",
+      "latestStable": "0.1.9",
+      "status": "already-current"
+    },
+    {
+      "group": "packageManager",
+      "name": "pnpm",
+      "previous": "12.21.0",
+      "current": "12.25.1",
+      "latestStable": "12.25.1",
+      "status": "upgraded"
+    },
+    {
+      "group": "dependencies",
+      "name": "fast-xml-validator",
+      "previous": null,
+      "current": "1.4.4",
+      "latestStable": "1.4.4",
+      "status": "added"
+    }
+  ],
+  "python": [
+    {
+      "name": "aiohappyeyeballs",
+      "latestStable": "2.7.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.7.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "aiohttp",
+      "latestStable": "3.14.5",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.14.5",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "aiosignal",
+      "latestStable": "1.4.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.4.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "annotated-doc",
+      "latestStable": "0.0.7",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.0.7",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.0.7",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "annotated-types",
+      "latestStable": "0.8.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.8.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.8.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "anyio",
+      "latestStable": "4.16.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "4.16.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "4.16.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.16.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "apted",
+      "latestStable": "1.0.3",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.0.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "attrs",
+      "latestStable": "26.1.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "26.1.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "beautifulsoup4",
+      "latestStable": "4.15.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.11.1",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "certifi",
+      "latestStable": "2026.11.20",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2026.11.20",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2026.11.20",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "cffi",
+      "latestStable": "2.1.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.1.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "charset-normalizer",
+      "latestStable": "3.5.3",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "3.5.3",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.5.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "click",
+      "latestStable": "8.5.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "8.5.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "8.5.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "8.5.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "cloudpickle",
+      "latestStable": "3.1.3",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.1.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "contourpy",
+      "latestStable": "1.4.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.3.2",
+          "status": "constrained",
+          "reason": "Newest release compatible with evaluator Python3.11 and NumPy1.24."
+        }
+      ]
+    },
+    {
+      "name": "cryptography",
+      "latestStable": "50.0.2",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "50.0.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "cycler",
+      "latestStable": "0.12.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.12.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "datasets",
+      "latestStable": "5.2.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "5.2.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "5.2.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "dill",
+      "latestStable": "0.4.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.4.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.4.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "evaluate",
+      "latestStable": "0.4.6",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.4.3",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "fastapi",
+      "latestStable": "0.165.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.165.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "filelock",
+      "latestStable": "4.3.2",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "4.3.2",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "4.3.2",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.3.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "flatbuffers",
+      "latestStable": "25.12.19",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "25.12.19",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "fonttools",
+      "latestStable": "4.69.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.69.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "frozenlist",
+      "latestStable": "1.8.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.8.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "fsspec",
+      "latestStable": "2026.9.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2026.9.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2026.9.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2026.9.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "func-timeout",
+      "latestStable": "4.3.5",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.3.5",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "h11",
+      "latestStable": "0.16.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.16.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.16.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.16.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "hf-xet",
+      "latestStable": "1.8.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.8.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "1.8.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.8.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "httpcore",
+      "latestStable": "1.0.9",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.0.9",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "httpcore2",
+      "latestStable": "2.17.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.17.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.17.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.17.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "httpx",
+      "latestStable": "0.29.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.29.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "httpx2",
+      "latestStable": "2.17.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.17.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.17.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.17.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "huggingface-hub",
+      "latestStable": "2.5.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.5.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.5.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.5.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "idna",
+      "latestStable": "3.20",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "3.20",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "3.20",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.20",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "imageio",
+      "latestStable": "2.38.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.38.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "jinja2",
+      "latestStable": "3.1.6",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "3.1.6",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "3.1.6",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "joblib",
+      "latestStable": "1.6.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.6.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "kiwisolver",
+      "latestStable": "1.5.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.5.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "lazy-loader",
+      "latestStable": "0.6",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.6",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "levenshtein",
+      "latestStable": "0.27.5",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.25.1",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "llguidance",
+      "latestStable": "1.9.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.9.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "loguru",
+      "latestStable": "0.8.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.7.2",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "lxml",
+      "latestStable": "6.2.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.9.1",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "markdown-it-py",
+      "latestStable": "4.3.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "4.3.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "4.3.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "markupsafe",
+      "latestStable": "3.0.4",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "3.0.4",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "3.0.4",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "matplotlib",
+      "latestStable": "3.11.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.7.5",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "mdurl",
+      "latestStable": "0.1.2",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.1.2",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.1.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "miniaudio",
+      "latestStable": "1.73",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.73",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "mlx",
+      "latestStable": "0.32.5",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.32.5",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "mlx-audio",
+      "latestStable": "0.6.9",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.6.9",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "mlx-metal",
+      "latestStable": "0.32.5",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.32.5",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "mlx-vlm",
+      "latestStable": "0.8.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.8.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "mpmath",
+      "latestStable": "1.4.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "1.3.0",
+          "status": "constrained",
+          "reason": "SymPy dependency requires mpmath<1.4."
+        }
+      ]
+    },
+    {
+      "name": "multidict",
+      "latestStable": "7.2.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "7.2.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "multiprocess",
+      "latestStable": "0.70.19",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.70.19",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.70.19",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "networkx",
+      "latestStable": "3.7",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "3.7",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.6.1",
+          "status": "constrained",
+          "reason": "Newest release compatible with evaluator Python3.11."
+        }
+      ]
+    },
+    {
+      "name": "nltk",
+      "latestStable": "3.10.4",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.9.1",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "numpy",
+      "latestStable": "2.5.5",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.5.5",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.5.5",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.24.4",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "onnxruntime",
+      "latestStable": "1.32.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.32.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "opencv-python",
+      "latestStable": "5.1.0.95",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "5.1.0.95",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "opentelemetry-api",
+      "latestStable": "1.45.3",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.45.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "packaging",
+      "latestStable": "26.4",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "26.4",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "26.4",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "26.4",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pandas",
+      "latestStable": "3.1.2",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "3.1.2",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.0.3",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "pillow",
+      "latestStable": "13.0.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "13.0.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "13.0.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "10.4.0",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "propcache",
+      "latestStable": "0.5.4",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.5.4",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "protobuf",
+      "latestStable": "7.36.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "7.36.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "psutil",
+      "latestStable": "7.2.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "7.2.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pyarrow",
+      "latestStable": "26.0.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "26.0.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "25.0.1",
+          "status": "constrained",
+          "reason": "Evaluator NumPy1.24.4 cannot import the NumPy2-based PyArrow26 wheels;25.0.1 calibrated."
+        },
+        {
+          "file": "evaluation/tests/scientific-m3sciqa.test.py.lock",
+          "version": "26.0.1",
+          "status": "current"
+        },
+        {
+          "file": "scripts/prepare-scientific-m3sciqa.py.lock",
+          "version": "26.0.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pycparser",
+      "latestStable": "3.12",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "3.12",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pydantic",
+      "latestStable": "2.14.4",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.14.4",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.14.4",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pydantic-core",
+      "latestStable": "2.50.5",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.50.5",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.50.5",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pygments",
+      "latestStable": "2.21.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.21.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.21.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pylatexenc",
+      "latestStable": "2.11",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.10",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "pymupdf",
+      "latestStable": "2.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pymupdf-layout",
+      "latestStable": "2.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pymupdf4llm",
+      "latestStable": "2.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pyparsing",
+      "latestStable": "3.3.3",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.3.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "python-dateutil",
+      "latestStable": "4.0.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "4.0.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.0.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "python-multipart",
+      "latestStable": "0.0.34",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.0.34",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pytz",
+      "latestStable": "2026.6",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2026.6",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "pyyaml",
+      "latestStable": "6.0.4",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "6.0.4",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "6.0.4",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "6.0.2",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "rapidfuzz",
+      "latestStable": "3.14.6",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "3.14.6",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "regex",
+      "latestStable": "2026.11.30",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2026.11.30",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2026.11.30",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2026.11.30",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "requests",
+      "latestStable": "2.34.2",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.34.2",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.34.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "rich",
+      "latestStable": "15.0.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "15.0.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "15.0.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "safetensors",
+      "latestStable": "0.8.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.8.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.8.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "scikit-image",
+      "latestStable": "0.26.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.24.0",
+          "status": "constrained",
+          "reason": "0.25+ requires SciPy>=1.11.4; official scorer pins1.10.1."
+        }
+      ]
+    },
+    {
+      "name": "scipy",
+      "latestStable": "1.18.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.18.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.10.1",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "sentencepiece",
+      "latestStable": "0.2.3",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.2.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "setuptools",
+      "latestStable": "84.2.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "84.2.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "84.2.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "shellingham",
+      "latestStable": "1.5.4",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.5.4",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "1.5.4",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "sounddevice",
+      "latestStable": "0.5.6",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.5.6",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "soupsieve",
+      "latestStable": "4.1.3",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.1.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "starlette",
+      "latestStable": "1.10.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "1.10.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "sympy",
+      "latestStable": "1.14.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "1.14.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "tabulate",
+      "latestStable": "0.10.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.9.0",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "tifffile",
+      "latestStable": "2026.11.26",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2026.3.3",
+          "status": "constrained",
+          "reason": "Newest release compatible with evaluator Python3.11 and NumPy1.24."
+        }
+      ]
+    },
+    {
+      "name": "tokenizers",
+      "latestStable": "0.23.3",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.23.3",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.23.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "torch",
+      "latestStable": "2.15.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "2.15.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "torchvision",
+      "latestStable": "0.29.2",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.29.2",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "tqdm",
+      "latestStable": "4.70.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "4.70.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "4.70.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.67.1",
+          "status": "constrained",
+          "reason": "Unmodified OmniDocBench official exact requirement (confirmed against upstream main3b9b0bb6)."
+        }
+      ]
+    },
+    {
+      "name": "transformers",
+      "latestStable": "5.24.1",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "5.24.1",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "5.24.1",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "truststore",
+      "latestStable": "0.10.5",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.10.5",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.10.5",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.10.5",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "typer",
+      "latestStable": "0.29.3",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.29.3",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.29.3",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "typing-extensions",
+      "latestStable": "4.16.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "4.16.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "4.16.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.16.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "typing-inspection",
+      "latestStable": "0.4.5",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.4.5",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-pytorch-reference/requirements.lock",
+          "version": "0.4.5",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "tzdata",
+      "latestStable": "2026.6",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2026.6",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2026.6",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "urllib3",
+      "latestStable": "2.8.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "2.8.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "2.8.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "uvicorn",
+      "latestStable": "0.55.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "0.55.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "websockets",
+      "latestStable": "17.4",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "17.4",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "wheel",
+      "latestStable": "0.48.0",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "0.48.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "xxhash",
+      "latestStable": "4.1.0",
+      "consumers": [
+        {
+          "file": "resources/ovis-ocr/requirements.lock",
+          "version": "4.1.0",
+          "status": "current"
+        },
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "4.1.0",
+          "status": "current"
+        }
+      ]
+    },
+    {
+      "name": "yarl",
+      "latestStable": "1.25.1",
+      "consumers": [
+        {
+          "file": "evaluation/ovis-evaluator/requirements.lock",
+          "version": "1.25.1",
+          "status": "current"
+        }
+      ]
+    }
+  ],
+  "pythonChanges": {
+    "resources/ovis-ocr/requirements.lock": {
+      "upgraded": {
+        "filelock": {
+          "old": "4.3.1",
+          "new": "4.3.2"
+        },
+        "httpcore2": {
+          "old": "2.16.2",
+          "new": "2.17.0"
+        },
+        "httpx": {
+          "old": "0.28.1",
+          "new": "0.29.0"
+        },
+        "httpx2": {
+          "old": "2.16.2",
+          "new": "2.17.0"
+        },
+        "huggingface-hub": {
+          "old": "2.4.0",
+          "new": "2.5.0"
+        },
+        "mlx-audio": {
+          "old": "0.6.8",
+          "new": "0.6.9"
+        },
+        "opentelemetry-api": {
+          "old": "1.45.2",
+          "new": "1.45.3"
+        },
+        "pandas": {
+          "old": "3.1.1",
+          "new": "3.1.2"
+        },
+        "regex": {
+          "old": "2026.11.24",
+          "new": "2026.11.30"
+        },
+        "typer": {
+          "old": "0.29.2",
+          "new": "0.29.3"
+        },
+        "uvicorn": {
+          "old": "0.54.0",
+          "new": "0.55.0"
+        }
+      },
+      "added": {},
+      "removed": {}
+    },
+    "evaluation/ovis-pytorch-reference/requirements.lock": {
+      "upgraded": {
+        "filelock": {
+          "old": "4.3.1",
+          "new": "4.3.2"
+        },
+        "httpcore2": {
+          "old": "2.16.2",
+          "new": "2.17.0"
+        },
+        "httpx2": {
+          "old": "2.16.2",
+          "new": "2.17.0"
+        },
+        "huggingface-hub": {
+          "old": "2.4.0",
+          "new": "2.5.0"
+        },
+        "regex": {
+          "old": "2026.11.24",
+          "new": "2026.11.30"
+        },
+        "typer": {
+          "old": "0.29.2",
+          "new": "0.29.3"
+        }
+      },
+      "added": {},
+      "removed": {}
+    },
+    "evaluation/ovis-evaluator/requirements.lock": {
+      "upgraded": {
+        "datasets": {
+          "old": "2.21.0",
+          "new": "5.2.0"
+        },
+        "dill": {
+          "old": "0.3.8",
+          "new": "0.4.1"
+        },
+        "filelock": {
+          "old": "4.3.1",
+          "new": "4.3.2"
+        },
+        "fonttools": {
+          "old": "4.68.0",
+          "new": "4.69.1"
+        },
+        "fsspec": {
+          "old": "2024.6.1",
+          "new": "2026.9.0"
+        },
+        "huggingface-hub": {
+          "old": "0.26.5",
+          "new": "2.5.0"
+        },
+        "multiprocess": {
+          "old": "0.70.16",
+          "new": "0.70.19"
+        },
+        "pyarrow": {
+          "old": "17.0.0",
+          "new": "25.0.1"
+        },
+        "pymupdf": {
+          "old": "1.26.7",
+          "new": "2.2"
+        },
+        "regex": {
+          "old": "2026.11.24",
+          "new": "2026.11.30"
+        },
+        "scikit-image": {
+          "old": "0.21.0",
+          "new": "0.24.0"
+        },
+        "setuptools": {
+          "old": "80.9.0",
+          "new": "84.2.1"
+        },
+        "wheel": {
+          "old": "0.45.1",
+          "new": "0.48.0"
+        }
+      },
+      "added": {
+        "anyio": "4.16.0",
+        "flatbuffers": "25.12.19",
+        "h11": "0.16.0",
+        "hf-xet": "1.8.0",
+        "httpcore2": "2.17.0",
+        "httpx2": "2.17.0",
+        "onnxruntime": "1.32.0",
+        "protobuf": "7.36.2",
+        "psutil": "7.2.2",
+        "pymupdf-layout": "2.2",
+        "pymupdf4llm": "2.2",
+        "truststore": "0.10.5"
+      },
+      "removed": {
+        "pywavelets": "1.8.0"
+      }
+    }
+  },
+  "audit": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0
+    },
+    "dependencies": 233,
+    "devDependencies": 628,
+    "optionalDependencies": 55,
+    "totalDependencies": 882
+  },
+  "lockSha256": {
+    "pnpm-lock.yaml": "b910aa7994e611bdb3f3bd6b9379b1fceb6218844acc552a66b1bb934d9d6f42",
+    "resources/ovis-ocr/requirements.lock": "c283acfb5c62c81806251e63b360f0b27f11f1a580e32072f86a4a491ba444e7",
+    "evaluation/ovis-pytorch-reference/requirements.lock": "3635f03451c3f77074f4b8d7f3ae9ea3771f71a84a2f8a08d3627bd1f7ca235b",
+    "evaluation/ovis-evaluator/requirements.lock": "169489dc081bd91a4c51a34db43f60a52afb3051d5a246b6cb85dc30f9a9849b",
+    "evaluation/ovis-evaluator/environment.lock.json": "e108f7917746e69e0c06fcd5a37c93d59d9f36c435a7f187d20f84b324688a09",
+    "resources/research-runtime/tools.lock.json": "9a258dd9e9c8994d6dacac18cfb3176dd5b81b544355e63d7093049c1cb55052",
+    "resources/research-runtime/python-tools.lock.json": "9de607fb28a8cc27a3c6d39d6f29b8efa53b2662c9b0bf04d0ddf02f13be2d92",
+    "evaluation/tests/scientific-m3sciqa.test.py.lock": "5f6de640dfc14483947e397ec78595300b54b040b24b5c55cd1c8fc3a519ef0e",
+    "scripts/prepare-scientific-m3sciqa.py.lock": "5f6de640dfc14483947e397ec78595300b54b040b24b5c55cd1c8fc3a519ef0e"
+  },
+  "bundledTools": [
+    {
+      "name": "Node",
+      "previous": "26.13.1",
+      "current": "26.14.0",
+      "status": "latest-stable"
+    },
+    {
+      "name": "uv",
+      "previous": "0.13.9",
+      "current": "0.13.10",
+      "status": "latest-stable"
+    },
+    {
+      "name": "CPython production",
+      "previous": "3.14.10/PBS20261110",
+      "current": "3.14.10/PBS20261124",
+      "status": "constrained",
+      "reason": "Torchvision0.29.2 has no macOS cp315 or abi3 wheel."
+    },
+    {
+      "name": "CPython evaluator",
+      "previous": "3.11.18/PBS20261110",
+      "current": "3.11.18/PBS20261124",
+      "status": "constrained",
+      "reason": "Official scorer requires Python>=3.10,<3.12."
+    },
+    {
+      "name": "Vale",
+      "previous": "3.28.1",
+      "current": "3.29.0",
+      "status": "latest-stable"
+    },
+    {
+      "name": "ripgrep",
+      "previous": "15.2.0",
+      "current": "16.0.0",
+      "status": "latest-stable"
+    },
+    {
+      "name": "RTK OSS",
+      "previous": "1.2.1",
+      "current": "1.3.0",
+      "status": "latest-stable"
+    },
+    {
+      "name": "Tectonic",
+      "previous": "0.17.0",
+      "current": "0.17.0",
+      "status": "already-current"
+    },
+    {
+      "name": "Typst",
+      "previous": "0.15.1",
+      "current": "0.15.1",
+      "status": "already-current"
+    },
+    {
+      "name": "Pandoc",
+      "previous": "3.14",
+      "current": "3.14",
+      "status": "already-current"
+    },
+    {
+      "name": "Tectonic TeX bundle",
+      "previous": "tlextras-2022.0r0/format33",
+      "current": "tlextras-2022.0r0/format33",
+      "status": "already-current",
+      "reason": "Live default-bundle URL resolves to the exact same verified archive."
+    },
+    {
+      "name": "Evaluator TeX Live",
+      "previous": "2025",
+      "current": "2026",
+      "status": "latest-stable",
+      "packages": 155
+    },
+    {
+      "name": "Evaluator pdfTeX",
+      "previous": "1.40.28",
+      "current": "1.40.29",
+      "status": "latest-stable"
+    },
+    {
+      "name": "Evaluator ImageMagick",
+      "previous": "7.1.1-47",
+      "current": "7.1.2-31",
+      "status": "channel-current",
+      "reason": "Upstream7.1.2-36 has no osx-arm64 build on the existing conda-forge channel."
+    },
+    {
+      "name": "Evaluator Ghostscript",
+      "previous": "10.05.1",
+      "current": "10.08.0",
+      "status": "latest-stable"
+    },
+    {
+      "name": "Evaluator micromamba",
+      "previous": "2.0.5",
+      "current": "2.10.0",
+      "status": "latest-stable"
+    }
+  ],
+  "evaluatorNativeChanges": {
+    "upgraded": {
+      "aom": {
+        "old": "3.9.1",
+        "new": "3.15.3"
+      },
+      "cairo": {
+        "old": "1.18.4",
+        "new": "1.18.6"
+      },
+      "ghostscript": {
+        "old": "10.05.1",
+        "new": "10.08.0"
+      },
+      "giflib": {
+        "old": "5.2.2",
+        "new": "6.1.3"
+      },
+      "graphviz": {
+        "old": "12.2.1",
+        "new": "14.1.2"
+      },
+      "gtk3": {
+        "old": "3.24.43",
+        "new": "3.24.52"
+      },
+      "harfbuzz": {
+        "old": "12.2.0",
+        "new": "15.0.0"
+      },
+      "icu": {
+        "old": "75.1",
+        "new": "78.3"
+      },
+      "imagemagick": {
+        "old": "7.1.1_47",
+        "new": "7.1.2_31"
+      },
+      "libde265": {
+        "old": "1.0.15",
+        "new": "1.1.3"
+      },
+      "libexpat": {
+        "old": "2.9.0",
+        "new": "2.11.0"
+      },
+      "libheif": {
+        "old": "1.19.7",
+        "new": "1.23.7"
+      },
+      "librsvg": {
+        "old": "2.58.4",
+        "new": "2.62.4"
+      },
+      "libxml2": {
+        "old": "2.13.9",
+        "new": "2.15.4"
+      },
+      "pango": {
+        "old": "1.56.4",
+        "new": "1.58.2"
+      },
+      "svt-av1": {
+        "old": "4.0.1",
+        "new": "4.3.0"
+      },
+      "zstd": {
+        "old": "1.5.7",
+        "new": "1.6.0"
+      }
+    },
+    "added": [
+      "ca-certificates",
+      "imath",
+      "jasper",
+      "lcms2",
+      "libbrotlicommon",
+      "libbrotlidec",
+      "libbrotlienc",
+      "libdav1d7",
+      "libharfbuzz",
+      "libharfbuzz-devel",
+      "libhwy",
+      "libjxl",
+      "libpango",
+      "libpango-devel",
+      "libraw",
+      "libxml2-16",
+      "libzip",
+      "openexr",
+      "openjph",
+      "openssl"
+    ],
+    "removed": [
+      "dav1d",
+      "jbig",
+      "liblzma-devel",
+      "libwebp",
+      "pkg-config",
+      "zlib"
+    ]
+  },
+  "ciActions": [
+    {
+      "name": "actions/checkout",
+      "version": "v7.0.1",
+      "commit": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "already-current"
+    },
+    {
+      "name": "actions/setup-node",
+      "version": "v7.1.0",
+      "commit": "949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "status": "already-current"
+    },
+    {
+      "name": "pnpm/action-setup",
+      "version": "v6.1.1",
+      "commit": "73e46992e05b19abd31f2f3c20e0e7370d762115",
+      "status": "already-current"
+    },
+    {
+      "name": "actions/upload-artifact",
+      "version": "v7.0.2",
+      "commit": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "status": "already-current"
+    },
+    {
+      "name": "actions/cache",
+      "version": "v6.1.0",
+      "commit": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "status": "already-current"
+    }
+  ],
+  "externalResources": [
+    {
+      "name": "Nature Skills",
+      "revision": "510c84db7651ee11501ba36b2eabb756571949e7",
+      "status": "updated",
+      "skills": 24
+    },
+    {
+      "name": "Academic Research Skills",
+      "revision": "fb8161a413ece8d45a2d9f5026d8a58d72b8908e",
+      "status": "updated",
+      "skills": 5
+    },
+    {
+      "name": "CSL styles",
+      "revision": "92058423c6cc23b030b5de741ac89a3a90194225",
+      "status": "bytes-current-provenance-refreshed",
+      "count": 6
+    },
+    {
+      "name": "UI audit scripts",
+      "status": "local-snapshot",
+      "upstreamRevision": null,
+      "reason": "Installed skill snapshots have no upstream revision/remote. Original bytes and license verified; Roc customization provenance corrected. Latest upstream cannot be claimed."
+    },
+    {
+      "name": "OmniDocBench scorer",
+      "revision": "0ff4f3cfbcd45636cc6d9933a551036893f0d83c",
+      "latestMain": "3b9b0bb6c778fff2a28c9123e2616443f1888296",
+      "status": "executable-bytes-current",
+      "reason": "No release/tag. The5 commits change only2 READMEs; all94 locked executable/config files have identical Git blobs and local SHA256."
+    },
+    {
+      "name": "Ovis and compact model assets",
+      "status": "bytes-current",
+      "assets": 7,
+      "evidence": "model-upstream-audit.json"
+    },
+    {
+      "name": "process-guard and research skill catalog",
+      "status": "project-owned",
+      "reason": "Local source/assets, not an upstream release dependency."
+    },
+    {
+      "name": "Scientific benchmark datasets and historical receipts",
+      "status": "fixed-scientific-input",
+      "reason": "Keep recorded source/model/scoring identities. ToolSandbox/AgentDojo records are data; blocked ScienceAgentBench graders are not executed runtime dependencies."
+    }
+  ]
+}

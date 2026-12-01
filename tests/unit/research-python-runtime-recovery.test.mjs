@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import pin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import { mkdtemp, realpath, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 const { ResearchPythonRuntimeStore } = await importTypeScriptModule('src/main/plugins/research/python-runtime-store.ts', { platform: 'node' });
 const signal = () => new AbortController().signal;
+const publishedReceiptName = `python-${pin.python.version}-${createHash('sha256').update(JSON.stringify(pin)).digest('hex')}.json`;
 
 test('an ordinary download failure removes only its own attempt and retries without adopting unknown or live roots', async () => {
   const root = await realpath(await mkdtemp('/private/tmp/roc-runtime-store-unit-'));
@@ -33,11 +35,11 @@ test('an ordinary download failure removes only its own attempt and retries with
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('publication rejects legacy receipts and escaping, noncanonical or symlinked attempt targets', async () => {
+test('current publication rejects unsupported receipts and escaping, noncanonical or symlinked attempt targets', async () => {
   const root = await realpath(await mkdtemp('/private/tmp/roc-runtime-pointer-unit-'));
   try {
     const store = new ResearchPythonRuntimeStore(root, () => { assert.fail('unexpected process'); }, () => { assert.fail('unexpected download'); });
-    const pointer = join(root, 'python-3.14.10.json');
+    const pointer = join(root, publishedReceiptName);
     await writeFile(pointer, '{"schemaVersion":1}');
     await assert.rejects(store.prepare('3.14.10', 'legacy', signal()), /research_python_runtime_receipt_invalid/);
     await rm(pointer);

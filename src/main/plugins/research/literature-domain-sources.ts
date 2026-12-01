@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {parseDocument, DomUtils} from 'htmlparser2';
-import {XMLValidator} from 'fast-xml-parser';
+import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import type {ResearchLiterature} from '../../../shared/types';
 import type {LiteratureSearchInput} from '../../../shared/schemas/literature-import';
 import {normalizeResearchDoi} from './literature-identity';
@@ -88,7 +88,7 @@ export async function searchDomainSource(
 
 /** XML text traversal retains inline title order (fixed-case, italics, math). */
 export function readAclCollection(xml: string, collection: string, timestamp: string): ResearchLiterature[] {
-  if (XMLValidator.validate(xml) !== true || /<!DOCTYPE|<!ENTITY/iu.test(xml)) throw new Error('literature_provider_response_invalid');
+  if (/<!DOCTYPE|<!ENTITY/iu.test(xml) || !isWellFormedXml(xml)) throw new Error('literature_provider_response_invalid');
   const document = parseDocument(xml, {xmlMode: true, decodeEntities: true});
   const roots = DomUtils.getElementsByTagName('collection', document.children);
   if (roots.length !== 1 || roots[0].attribs.id !== collection) throw new Error('literature_provider_response_invalid');

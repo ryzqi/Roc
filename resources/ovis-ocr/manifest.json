@@ -157,16 +157,16 @@
     "pythonVersion": "3.14.10",
     "system": "Darwin",
     "machine": "arm64",
-    "minimumMacOS": "14.0"
+    "minimumMacOS": "15.0"
   },
   "uv": {
-    "version": "0.13.9",
-    "url": "https://github.com/astral-sh/uv/releases/download/0.13.9/uv-aarch64-apple-darwin.tar.gz",
-    "size": 14554974,
-    "sha256": "5aeca67f2283f75235de40d0bd9c0a5bbc5fce23b6d48b3bf9fa1b2db08382ca",
+    "version": "0.13.10",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-apple-darwin.tar.gz",
+    "size": 14700626,
+    "sha256": "e419bf07533bdbf48795fc793601c834dd79db57a8c49ce8e25cfe3a8639958d",
     "member": "uv-aarch64-apple-darwin/uv",
-    "binarySize": 28309040,
-    "binarySha256": "0e17c316d23b33b4e840669f516f5cb7f5c1faa816ebd3824052ab50082ecefb"
+    "binarySize": 28604656,
+    "binarySha256": "4ff271e49765b1d8ed72cfbf720401941efccac6b2997ce87bb05ee790312ab3"
   },
   "conversion": {
     "quantize": true,

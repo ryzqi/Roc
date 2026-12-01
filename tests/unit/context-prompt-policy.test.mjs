@@ -230,8 +230,8 @@ test('real Roc worker receives the filtered policy and strict QASPER scoring kee
         })
       ).join('\n');
       assert.match(system, /Available Tools:\n- ls\n- read_file\n/);
-      assert.match(system, /return only the requested JSON value: no Markdown fences/);
-      assert.match(system, /shortest sufficient answer/);
+      assert.match(system, /For JSON-only replies, emit valid JSON with just the requested keys/);
+      assert.match(system, /Give only the requested answer units and all required parts/);
       assert.equal(system.includes('BLOCK:context_recall:'), false);
       assert.ok(system.includes('BLOCK:task_contract:'));
     }

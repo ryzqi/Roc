@@ -23,4 +23,4 @@ Typst 原生读取这些 XML 样式，用于导出报告的参考文献；决策
 2. 在[样式表](../../../src/shared/schemas/research-citation-style.ts)登记请求枚举与文件名。
 3. 重新[准备工具链](../README.md)：本目录全部普通文件（含 README）进入 manifest 的 `lockHashes`，原工具链不会自动覆盖。
 
-当前六份样式固定于上游 `master` 提交 `ffd2a7b91280d84c9237ae97f9e5fd1f5abbe756`（2026-10-19），逐文件摘要以 provenance 为准。
+当前六份样式固定于上游 `master` 提交 `92058423c6cc23b030b5de741ac89a3a90194225`（2026-11-30），逐文件摘要以 provenance 为准。

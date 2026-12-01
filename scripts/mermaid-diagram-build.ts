@@ -3,9 +3,9 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import type {Plugin} from 'vite';
-import {packageNameFromModuleId} from './renderer-chunk-metadata';
+import {packageNameFromModuleId} from './renderer-chunk-metadata.ts';
 
-const mermaidVersion = '12.3.0';
+const mermaidVersion = '12.4.0';
 const elkWorkerModule = '\0roc-mermaid-elk-worker';
 // These are the default renderers for the formats accepted by
 // src/shared/research-diagram-policy.ts. Keep both flowchart and graph syntax.
@@ -189,14 +189,14 @@ export default class WorkerELK extends ELK {
             }
             if (!elements.some(element => layoutName(element) === 'cose-bilkent')) return;
             // Cose is used by unsupported diagram formats, including mindmap. Keep
-            // the ELK spread and the default Dagre/swimlane loaders intact.
+            // the ELK spread and the Dagre, swimlane, grid and layered loaders intact.
             edits.push({start: child.start, end: child.end, text: `[${elements
               .filter(element => layoutName(element) !== 'cose-bilkent')
               .map(element => code.slice(element.start, element.end)).join(', ')}]`});
           });
         });
-        if (registrations !== 1 || edits.length !== 1 || elkLoaders !== 1 || names.size !== 3 ||
-            !['dagre', 'swimlane', 'cose-bilkent'].every(name => names.has(name))) {
+        if (registrations !== 1 || edits.length !== 1 || elkLoaders !== 1 || names.size !== 5 ||
+            !['dagre', 'swimlane', 'grid', 'layered', 'cose-bilkent'].every(name => names.has(name))) {
           contractError('default_layout_registrations');
         }
         layoutsPruned = true;

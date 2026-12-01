@@ -1,4 +1,5 @@
-import {XMLParser, XMLValidator} from 'fast-xml-parser';
+import {XMLParser} from 'fast-xml-parser';
+import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import {grobidFieldsSchema, scholarlyParserLimits, type GrobidFields} from '../../../shared/schemas/research-scholarly-parser';
 import type {ScholarlyParserAdapter} from './scholarly-parser-adapter';
 
@@ -27,7 +28,7 @@ const walk = (n: Node | undefined, name: string): Node[] => !n ? [] : [...(n.nam
 /** Raw GROBID coordinates remain in their own measured TEI frame, never assigned Roc raster units. */
 export function parseGrobidTei(xml: string): {fields: GrobidFields; warnings: string[]} {
   if (Buffer.byteLength(xml) > scholarlyParserLimits.maxTeiBytes || /<!DOCTYPE|<!ENTITY/iu.test(xml) ||
-      XMLValidator.validate(xml) !== true) return invalid();
+      !isWellFormedXml(xml)) return invalid();
   const roots = nodes(new XMLParser({preserveOrder: true, ignoreAttributes: false, parseTagValue: false, trimValues: false}).parse(xml));
   if (roots.length === 1 && ['tei', 'teiCorpus'].includes(roots[0]!.name)) throw new Error('research_grobid_output_unsupported');
   if (roots.length !== 1 || roots[0]!.name !== 'TEI') return invalid();

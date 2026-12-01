@@ -1,3 +1,4 @@
+import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
@@ -41,7 +42,7 @@ before(async () => {
   assert.match(python.version, /^3\.14\.\d+$/u);
   const executable = join(venv, 'bin/python3');
   await symlink(python.executable, executable);
-  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = 0.13.9\n`);
+  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = ${runtimePin.uv.version}\n`);
   await writePythonProjectFiles(workspace, python.version);
   await writeFile(join(workspace, 'analysis.py'), `import json, os, statistics
 import roc_experiment as roc

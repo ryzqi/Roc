@@ -25,10 +25,10 @@ for (const looping of [false, true]) {
       }
       async _generate(messages) {
         assert.ok(++requests <= 30, 'loop detection must stop repeated reads promptly');
-        const initial = JSON.parse(String(messages.find(message => message.getType() === 'human').content));
+        const initial = JSON.parse(String(messages.find(message => message.type === 'human').content));
         const ids = initial.frozenClaims.map(claim => claim.claimId);
         batchIds.add(ids.join(','));
-        const reads = messages.filter(message => message.getType() === 'tool' && message.name === 'read_artifact');
+        const reads = messages.filter(message => message.type === 'tool' && message.name === 'read_artifact');
         assert.ok(reads.every(message => message.status !== 'error'), 'valid manuscript pages must be readable');
         const call = reads.length < 2 || looping ? {
           name: 'read_artifact', args: {artifactId: f.artifactId, offset: (reads.length % 2) * 8000, limit: 8000}

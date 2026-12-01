@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {build} from 'vite';
+import {build, loadConfigFromFile} from 'vite';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {readChunkPackages} from '../../scripts/lib/renderer-chunk-attribution.mjs';
 
@@ -124,6 +124,9 @@ test('the chunk guard tracks Vite Worker assets and rejects unreferenced JavaScr
       build: {outDir: rendererRoot, manifest: true, minify: 'oxc'}});
     const manifest = JSON.parse(readFileSync(join(rendererRoot, '.vite/manifest.json'), 'utf8'));
     assert.ok(manifest['index.html'].assets.some(file => /worker/u.test(file)));
+    const worker = Object.values(manifest).find(item => item.isWorkerEntry === true);
+    assert.ok(worker?.isWorker, 'Vite identifies the separate Worker build');
+    assert.ok(manifest['index.html'].assets.includes(worker.file));
     const check = () => spawnSync(process.execPath, [resolve('scripts/check-renderer-chunks.mjs')], {
       cwd: directory, encoding: 'utf8'
     });
@@ -146,9 +149,14 @@ test('Mermaid keeps supported layouts with a local ELK Worker asset and bounded 
     writeFileSync(join(directory, 'index.html'), '<script type="module" src="/main.js"></script>');
     writeFileSync(join(directory, 'main.js'),
       `window.loadDiagram = () => import(${JSON.stringify(resolve('src/renderer/diagram-worker/index.ts'))});`);
+    // Vite 8.4 changes automatic splitting when no groups are configured. Check
+    // the production chunk rules instead of a different default-only build.
+    const loaded = await loadConfigFromFile({command: 'build', mode: 'production'}, resolve('electron.vite.config.ts'));
+    assert.ok(loaded);
     await build({configFile: false, root: directory, base: './', logLevel: 'silent',
       plugins: [mermaidDiagramBuild(), rendererChunkMetadata()],
-      build: {outDir: rendererRoot, manifest: true, minify: 'oxc'}});
+      build: {outDir: rendererRoot, manifest: true, minify: 'oxc',
+        rolldownOptions: {output: loaded.config.renderer.build.rolldownOptions.output}}});
     const metadata = JSON.parse(readFileSync(join(rendererRoot, '.vite/diagram-worker-assets.json'), 'utf8'));
     const workers = Object.keys(metadata.assets);
     assert.equal(workers.length, 1);

@@ -11,6 +11,7 @@ import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 const { ResearchPythonRuntimeStore } = await importTypeScriptModule('src/main/plugins/research/python-runtime-store.ts', { platform: 'node' });
 const { downloadVerified } = await importTypeScriptModule('scripts/research/download-asset.ts', { platform: 'node' });
 const pin = JSON.parse(await readFile('resources/research-runtime/python-tools.lock.json', 'utf8'));
+const publishedReceiptName = `python-${pin.python.version}-${createHash('sha256').update(JSON.stringify(pin)).digest('hex')}.json`;
 const exec = promisify(execFile), evidence = [];
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; throw error; } };
@@ -119,7 +120,7 @@ test('host SIGKILL leaves an unreceipted attempt; retry installs fresh and never
     assert.notEqual(retry.executable, observed.executable);
     assert.deepEqual(await readFile(observed.executable), originalBinary);
     assert.deepEqual(JSON.parse(await readFile(join(oldAttempt, 'owner.json'), 'utf8')), owner);
-    assert.equal((await lstat(join(managed, `python-${pin.python.version}.json`))).isSymbolicLink(), true);
+    assert.equal((await lstat(join(managed, publishedReceiptName))).isSymbolicLink(), true);
     const reused = await new ResearchPythonRuntimeStore(managed, () => { assert.fail('reuse dispatched a process'); },
       () => { assert.fail('reuse downloaded a runtime'); }).prepare(pin.python.version, 'reuse', signal());
     assert.deepEqual(reused, retry);
@@ -170,7 +171,7 @@ test('unproven process cleanup preserves its owned attempt and job without publi
     const attempt = join(managed, 'attempts', attempts[0]);
     assert.equal(JSON.parse(await readFile(join(attempt, 'owner.json'), 'utf8')).pid, process.pid);
     assert.equal((await readdir(join(attempt, 'jobs'))).length, 1);
-    await assert.rejects(lstat(join(managed, `python-${pin.python.version}.json`)), { code: 'ENOENT' });
+    await assert.rejects(lstat(join(managed, publishedReceiptName)), { code: 'ENOENT' });
     evidence.push({ scenario: 'unproven-process-cleanup', code, preserved: true, published: false });
   }
 });

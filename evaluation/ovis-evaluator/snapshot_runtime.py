@@ -9,12 +9,22 @@ import os
 from pathlib import Path
 import stat
 
-AREAS = ["python", "venv", "native", "texlive/2025", "OmniDocBench-0ff4f3cfbcd45636cc6d9933a551036893f0d83c"]
+from runtime import REVISION, environment_lock
 
 
-def inventory(root: Path) -> dict:
+def runtime_areas(year: int | None = None) -> list[str]:
+    year = environment_lock()["texlive"]["year"] if year is None else year
+    if year not in (2025, 2026):
+        raise ValueError(f"unsupported TeX Live runtime year: {year}")
+    return ["python", "venv", "native", f"texlive/{year}", f"OmniDocBench-{REVISION}"]
+
+
+def inventory(root: Path, *, areas: list[str] | None = None) -> dict:
+    areas = runtime_areas() if areas is None else areas
+    if areas not in (runtime_areas(2025), runtime_areas(2026)):
+        raise ValueError("unsupported runtime receipt areas")
     result = {}
-    for area in AREAS:
+    for area in areas:
         base = root / area
         if base.is_symlink() or not base.is_dir():
             raise ValueError(f"invalid runtime area: {area}")
@@ -43,16 +53,18 @@ def main() -> None:
     parser.add_argument("--receipt", required=True, type=Path)
     parser.add_argument("--verify", action="store_true")
     args = parser.parse_args()
-    files = inventory(args.runtime.absolute())
     if args.verify:
         recorded = json.loads(args.receipt.read_text(encoding="utf-8"))
+        files = inventory(args.runtime.absolute(), areas=recorded["areas"])
         expected = recorded["files"]
         changes = [p for p in sorted(set(expected) | set(files)) if expected.get(p) != files.get(p)]
         if changes:
             raise ValueError(f"runtime file identity changed ({len(changes)}): {changes[:10]}")
         print(f"Verified {len(files)} runtime entries")
     else:
-        receipt = {"schemaVersion": 1, "areas": AREAS, "excluded": ["task-private writable caches, downloads, installer staging"], "files": files}
+        areas = runtime_areas()
+        files = inventory(args.runtime.absolute(), areas=areas)
+        receipt = {"schemaVersion": 1, "areas": areas, "excluded": ["task-private writable caches, downloads, installer staging"], "files": files}
         with args.receipt.open("x", encoding="utf-8") as stream:
             json.dump(receipt, stream, indent=2, ensure_ascii=False)
             stream.write("\n")

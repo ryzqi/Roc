@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
-import {XMLParser, XMLValidator} from 'fast-xml-parser';
+import {XMLParser} from 'fast-xml-parser';
+import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import {Parser} from 'htmlparser2';
 import {z} from 'zod';
 import type {RadarArticle} from '../../../shared/schemas/research-reading';
@@ -13,7 +14,7 @@ export function plainArticleText(html: string): string {
   parser.write(html); parser.end(); return chunks.join('').replace(/[ \t]+/gu,' ').replace(/\n{3,}/gu,'\n\n').trim();
 }
 export function parseRadarFeed(xml: string, feedId: string, sourceUrl: string): RadarArticle[] {
-  if (/<!DOCTYPE|<!ENTITY/iu.test(xml) || XMLValidator.validate(xml) !== true) throw new Error('来源不是有效的 RSS/Atom 文档。');
+  if (/<!DOCTYPE|<!ENTITY/iu.test(xml) || !isWellFormedXml(xml)) throw new Error('来源不是有效的 RSS/Atom 文档。');
   const root = object(new XMLParser({ignoreAttributes: false, removeNSPrefix: true, processEntities: false, parseTagValue: false}).parse(xml));
   const atom = root.feed !== undefined, channel = atom ? object(root.feed) : object(object(root.rss).channel);
   if (!atom && root.rss === undefined) throw new Error('仅支持 RSS 2.0 与 Atom 订阅。');

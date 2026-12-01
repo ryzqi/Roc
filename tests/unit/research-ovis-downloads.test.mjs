@@ -19,7 +19,7 @@ test('prequantized downloads are pinned with no original weights or remote execu
   assert.ok(actual.every(asset => !asset.path.startsWith('source/') && !asset.path.endsWith('.py')));
   assert.equal(actual.find(asset => asset.path === 'model-8bit/model.safetensors').sha256,
     '9fd155c8fbd83af37007e736099a60e927de72e52b6634758d0e4b0d97391fd8');
-  assert.equal(actual.filter(a => a.path.startsWith('wheels/')).reduce((n,a) => n+a.size, 0), 199429047);
+  assert.equal(actual.filter(a => a.path.startsWith('wheels/')).reduce((n,a) => n+a.size, 0), 199488951);
   assert.equal(api.ovisDownloadTarget.minimumMacOS, '15.0');
 });
 

@@ -1,12 +1,12 @@
 /** Actual offline installation of all pinned wheels under the production supervisor. */
 import assert from 'node:assert/strict';
 import {constants} from 'node:fs';
-import {copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
+import {copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {importTypeScriptModule} from '../lib/bundle-ts.mjs';
 
-const {values} = parseArgs({options: {output: {type: 'string'}}, strict: true});
+const {values} = parseArgs({options: {output: {type: 'string'}, 'runtime-archives': {type: 'string'}}, strict: true});
 if (!values.output) throw new Error('--output required');
 const output = resolve(values.output); await mkdir(output);
 const {ResearchPythonRuntimeStore} = await importTypeScriptModule('src/main/plugins/research/python-runtime-store.ts', {platform: 'node'});
@@ -25,8 +25,13 @@ const unprovenExit = error => ['research_process_completion_failed', 'research_p
 try {
   const runtime = await new ResearchPythonRuntimeStore(join(root, 'python-tools'), runPythonInstallerProcess,
     async (url, hash, target, options) => {
-      const archive = resolve('.runtime/research-toolchain-p2-probe', url.endsWith('uv-aarch64-apple-darwin.tar.gz') ? 'uv.tar.gz' : 'python.tar.gz');
-      await copyFile(archive, target, constants.COPYFILE_EXCL);
+      if (values['runtime-archives']) {
+        const archive = resolve(values['runtime-archives'], url.endsWith('uv-aarch64-apple-darwin.tar.gz') ? 'uv.tar.gz' : 'python.tar.gz');
+        const info = await lstat(archive);
+        assert.ok(info.isFile() && !info.isSymbolicLink(), 'runtime archive must be a regular file');
+        assert.equal(await fileSha256(archive), hash, 'runtime archive must match the current dependency pin');
+        await copyFile(archive, target, constants.COPYFILE_EXCL);
+      }
       return await downloadVerified(url, hash, target, options);
     }).prepare('3.14.10', 'ovis-package-check', new AbortController().signal);
   const requirements = await realpath('resources/ovis-ocr/requirements.lock');

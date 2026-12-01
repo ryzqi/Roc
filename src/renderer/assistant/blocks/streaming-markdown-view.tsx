@@ -30,7 +30,7 @@ export const StreamingMarkdownView = memo(
 
     return (
       <div className="roc-prose" data-testid="assistant-streaming-markdown">
-        <Streamdown className="assistant-streaming-blocks" animated={false} components={markdownComponents} BlockComponent={StreamingBlock} isAnimating={isStreaming}>
+        <Streamdown className="assistant-streaming-blocks space-y-(--roc-prose-paragraph-spacing)" animated={false} components={markdownComponents} BlockComponent={StreamingBlock} isAnimating={isStreaming}>
           {frameText}
         </Streamdown>
       </div>

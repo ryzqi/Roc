@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import { z } from 'zod';
 import { researchLiteratureSchema } from '../../../shared/schemas/research';
 import { literatureSearchInputSchema, type LiteraturePagePosition, type LiteratureSearchInput, type LiteratureSearchResult } from '../../../shared/schemas/literature-import';
@@ -374,7 +375,7 @@ export class LiteratureSearchService {
 
   private async readArxivFeed(url: string): Promise<z.infer<typeof arxivSearchPayload>['feed']> {
     const xml = await this.readResponse(url, 'application/atom+xml, application/xml, text/xml');
-    if (XMLValidator.validate(xml) !== true) throw new Error('literature_provider_response_invalid');
+    if (!isWellFormedXml(xml)) throw new Error('literature_provider_response_invalid');
     return arxivSearchPayload.parse(this.xmlParser.parse(xml)).feed;
   }
 

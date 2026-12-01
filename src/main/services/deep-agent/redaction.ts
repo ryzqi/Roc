@@ -39,15 +39,15 @@ function redactJsonValue(value: unknown): unknown {
   if (typeof value === 'bigint') {
     return value.toString();
   }
-  if (!recordUtils.isRecord(value)) {
-    // undefined / function / symbol
-    return noJsonRepresentation;
-  }
   if (Array.isArray(value)) {
     return value.map((item) => {
       const entry = redactJsonValue(item);
       return entry === noJsonRepresentation ? null : entry;
     });
+  }
+  if (!recordUtils.isRecord(value)) {
+    // undefined / function / symbol
+    return noJsonRepresentation;
   }
   const record: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {

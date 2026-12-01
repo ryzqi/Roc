@@ -49,7 +49,7 @@ const MAX_SOURCE_SPANS = 32;
 const MAX_WORKSPACE_VERSIONS = 8;
 
 export function isContextContract(message: BaseMessage): boolean {
-  return message.getType() === 'human' && message.id === contractId && message.additional_kwargs.roc_context_contract === true;
+  return message.type === 'human' && message.id === contractId && message.additional_kwargs.roc_context_contract === true;
 }
 
 export function contextEvidenceLocators(messages: readonly BaseMessage[]): string[] {
@@ -61,7 +61,7 @@ export function collectUserConstraints(messages: readonly BaseMessage[]): string
   for (const message of messages) {
     if (isContextContract(message)) {
       constraints.push(...(readContextContract(message)?.userConstraints ?? []));
-    } else if (message.getType() === 'human') {
+    } else if (message.type === 'human') {
       constraints.push(typeof message.content === 'string' ? message.content : JSON.stringify(message.content));
     }
   }
@@ -109,7 +109,7 @@ export function pinContextContractWithAudit(
     return contract === null ? [] : [contract];
   });
   const invalidContractCount = contractMessages.length - previous.length;
-  const retained = new Set(messages.filter(message => message.getType() === 'human' && !isContextContract(message))
+  const retained = new Set(messages.filter(message => message.type === 'human' && !isContextContract(message))
     .map(message => typeof message.content === 'string' ? message.content : JSON.stringify(message.content)));
   const allConstraints = collectUserConstraints(original);
   const expectedConstraints = allConstraints.filter(text => !retained.has(text));
@@ -179,7 +179,7 @@ export function pinContextContractWithAudit(
   const pinned = new HumanMessage({ id: contractId, content: JSON.stringify(contract),
     additional_kwargs: { roc_context_contract: true } });
   const result = messages.filter(message => !isContextContract(message));
-  const firstHuman = result.findIndex(message => message.getType() === 'human');
+  const firstHuman = result.findIndex(message => message.type === 'human');
   result.splice(firstHuman < 0 ? 0 : firstHuman + 1, 0, pinned);
   return { messages: result, audit };
 }

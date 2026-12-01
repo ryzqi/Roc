@@ -7,7 +7,9 @@ import { createCanvas } from '@napi-rs/canvas';
 import { getDocument, type PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { ResearchModelStore, type ResearchModelLease } from '../../src/main/plugins/research/model-store.ts';
 import { pdfjsAssetDirectory } from '../../src/main/plugins/research/pdfjs-assets.ts';
+import { readDocumentParseResult, type DocumentResultReceipt } from '../../src/main/plugins/research/document-result-receipt.ts';
 import { verifyManifest, type Manifest } from './manifest.ts';
+import { fileSha256 } from './download-asset.ts';
 import { decodeJson } from '../lib/decode-json.ts';
 
 const PROJECT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -182,17 +184,20 @@ export async function smokeWithModels(toolchainPath: string, outputPath: string,
     options: SmokeParseOptions,
     models: ResearchModelLease | null
   ): Promise<SmokeParseResult> => {
-    const response = decodeJson<{ ok: boolean; result: SmokeParseResult }>(
+    const sourceHash = await fileSha256(sourcePath);
+    const response = decodeJson<{ ok: boolean; result: DocumentResultReceipt }>(
       await run(label, PARSER_COMMAND, {
         request: {
           operation: 'parse_document', projectRoot: output, sourcePath, outputDir, options,
-          modelFiles: models?.files ?? null, modelManifest: models?.manifest ?? ''
+          modelFiles: models?.files ?? null, modelManifest: models?.manifest ?? '', expectedSourceHash: sourceHash
         }
       }),
       'research_smoke_parser_output_corrupt'
     );
     if (!response.ok) fail('research_smoke_parse_failed');
-    return response.result;
+    const parsed = await readDocumentParseResult(outputDir, response.result, sourceHash);
+    if (parsed.engine !== 'paddleocr.js') fail('research_smoke_parser_engine_invalid');
+    return parsed;
   };
 
   const figureInput = join(output, 'input');

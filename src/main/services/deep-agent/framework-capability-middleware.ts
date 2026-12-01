@@ -48,8 +48,8 @@ export function createCapabilityFilesystemMiddleware(
         'Choose output_mode: files_with_matches for paths, content for matching lines, or count for counts per file. Use max_count to bound matches.',
         'Truncated matches or clipped lines are partial evidence. Narrow the query or read the relevant file range before claiming completeness.'
       ].join(' '),
-      write_file: 'Create or replace the entire file at file_path under /workspace/ or /memory/. Before replacing an existing file, inspect its current contents and preserve unrelated work; use targeted edits for partial changes. Read back or run a focused check after writing.',
-      edit_file: 'Replace exact old_string with new_string in file_path under /workspace/ or /memory/. Read the relevant current range first and preserve whitespace. Include enough context for one match; set replace_all only when all occurrences should change. On a missing or ambiguous match, re-read and correct the edit before retrying. Read back or run a focused check afterward.'
+      write_file: 'Create or replace the entire file at file_path under /workspace/ or /memory/. Before replacing an existing file, inspect its current contents and preserve unrelated work; use targeted edits for partial changes. Submit at most one mutation per file in each tool round; wait for its result before another mutation of that file. Read back or run a focused check after writing.',
+      edit_file: 'Replace exact old_string with new_string in file_path under /workspace/ or /memory/. Read the relevant current range first and preserve whitespace. Include enough context for one match; set replace_all only when all occurrences should change. Submit at most one mutation per file in each tool round; parallel mutations of the same file are rejected. Retry a rejected remaining edit in a later round after checking the earlier result. On a missing or ambiguous match, re-read and correct the edit before retrying. Read back or run a focused check afterward.'
     }
   });
 }

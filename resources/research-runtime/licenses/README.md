@@ -5,7 +5,7 @@ Tectonic、Vale、Typst、Pandoc 与 CSL 的许可来源及 SHA-256 记录在 [`
 | 资源 | 固定来源与许可证位置 |
 | --- | --- |
 | Tectonic | 0.17.0；`tectonic-MIT.txt` |
-| Vale | 3.28.1；`vale-MIT.txt`。规则集是 Roc 自己编写的（`vale/styles/`），随工具链打包并进入 lockHashes |
+| Vale | 3.29.0；`vale-MIT.txt`。规则集是 Roc 自己编写的（`vale/styles/`），随工具链打包并进入 lockHashes |
 | Typst | 0.15.1；`typst-APACHE.txt`，只用于附带报告 |
 | Pandoc | 3.14；GPL-2.0-or-later，`pandoc-COPYRIGHT.txt` 与 `pandoc-GPL-2.0.md`，用于可选 DOCX/HTML |
 | CSL 样式 | [六种样式](../csl/README.md)来自 citation-style-language/styles，CC BY-SA 3.0（`csl-CC-BY-SA-3.0.txt`） |

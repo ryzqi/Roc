@@ -2,6 +2,8 @@
 
 所有命令从仓库根目录执行。安装和启动见[根 README](../README.md)，Node 版本见 [.node-version](../.node-version)，pnpm、依赖及脚本以 [package.json](../package.json) 和锁文件为准。本页维护检查方法；通过结论必须来自对应代码版本的新运行。
 
+Electron 45 将二进制下载推迟到首次使用；项目的 `postinstall` 会提前调用官方安装器并校验下载，避免测试或启动时才联网。默认下载缓存位于 `.runtime/electron-cache/`，可用 `electron_config_cache` 指定位置。安装子进程通过 Node 的 `NODE_USE_ENV_PROXY` 读取已有的 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY` 配置，显式设置的 `NODE_USE_ENV_PROXY` 值会被保留。
+
 ## 按变更选择检查
 
 | 变更 | 命令与范围 |

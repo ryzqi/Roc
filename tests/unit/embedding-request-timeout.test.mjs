@@ -28,9 +28,11 @@ test('embedding header deadline is explicit and external cancellation is never r
     let calls=0;
     const client=new api.OpenAICompatibleEmbeddingClient(async(_url,init)=>{
       calls++;
-      if(external)setTimeout(()=>controller.abort(reason),5);
-      return await new Promise((_resolve,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
-    },20);
+      return await new Promise((_resolve,reject)=>{
+        init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true});
+        if(external)controller.abort(reason);
+      });
+    },external?5000:20);
     await assert.rejects(()=>client.embed({...input,...(external?{signal:controller.signal}:{})}),error=>external?error===reason:error.message==='embedding_provider_timeout');
     assert.equal(calls,1);
   }

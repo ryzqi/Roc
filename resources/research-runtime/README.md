@@ -10,6 +10,8 @@
 
 `python-tools.lock.json` 固定 uv 和 CPython 下载来源、版本及字节身份；主进程按需下载到私有 runtime/cache，为项目创建独立 `.venv`。实验支持离线 TypeScript 和已准备的 Python 3.14 项目环境；新建和重跑均须符合当前协议，旧 `bundled-python` / `uv` 快照没有兼容执行路径。环境、冻结输入与发布合同见[实验运行](../../docs/research-experiments.md)和[Python 环境](../../docs/research-python-environment.md)。
 
+Runtime 发布指针包含完整 pin 的 `specHash`，因此 uv 或 CPython 构建更新会安装到独立目录，保留现有 `.venv` 与冻结实验的绝对解释器路径。`python-tools.legacy-20261110.json` 仅用于校验已发布的上一版 runtime：必须匹配发布指针、收据版本、完整文件清单与精确二进制哈希，才可继续准备已有项目；不能下载该历史 pin 或创建旧版环境。新项目和 OCR 始终使用当前 pin。收据仍为 schemaVersion 2，项目与数据库中的历史记录不改写。
+
 TypeScript 使用 Electron 内置 Node 执行版本化 `.mts` 源码，不额外安装转译器；Python 使用已准备并复核的项目环境。图稿使用本地 Vega-Lite v6 spec 与快照数据隔离渲染；请求显式声明 engine/sourceVersion、输入、尺寸、DPI 和 seed，运行保存实际环境及 pipeline 身份。可选 `expectedEnvironmentHash` 固定已检查环境；合同见[图稿](../../docs/research-figures.md)。
 
 [`tools.lock.json`](tools.lock.json) 固定 Tectonic、Vale、Typst 和 Pandoc。Vale 与本地规则集负责[写作检查](../../docs/research-writing-checks.md)，Typst 生成附带报告，Pandoc 生成可选 DOCX/HTML；LaTeX 正文仍由 Tectonic 编译。六种[CSL 样式](csl/README.md)和 TeX 离线子集随工具链分发，交付合同见[导出](../../docs/research-exports.md)。

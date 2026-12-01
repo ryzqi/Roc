@@ -12,7 +12,7 @@ import platform
 import subprocess
 import sys
 
-from runtime import configure, sha256
+from runtime import configure, environment_lock, sha256
 
 FORMULAS = [
     {"id": "ascii-identical", "gold": r"x^2+y^2=z^2", "prediction": r"x^2+y^2=z^2", "expected": "perfect"},
@@ -88,8 +88,12 @@ def main() -> None:
     for name, argv in {"magick": ["magick", "-version"], "ghostscript": ["gs", "--version"]}.items():
         binaries[name] = subprocess.run(argv, check=True, capture_output=True, text=True, timeout=15).stdout.strip()
     passed = all(row["passed"] for row in rows) and repeated_scores_match
+    lock = environment_lock()
+    native_versions = {package["name"]: package["version"] for package in lock["native"]}
+    variant = (f"macOS-native-TeXLive{lock['texlive']['year']}"
+               f"-IM{native_versions['imagemagick']}-GS{native_versions['ghostscript']}")
     report = {"schemaVersion": 1, "status": "calibration-passed" if passed else "calibration-failed",
-              "referenceLinuxParity": "not_established", "environmentVariant": "macOS-native-TeXLive2025-IM7.1.1.47-GS10.05.1",
+              "referenceLinuxParity": "not_established", "environmentVariant": variant,
               "sourceCommit": source.name.removeprefix("OmniDocBench-"), "scriptSha256": sha256(Path(__file__)),
               "environmentLockSha256": sha256(Path(__file__).parent / "environment.lock.json"),
               "fixturesSha256": sha256(output / "fixtures.json"), "python": sys.version, "platform": platform.platform(),

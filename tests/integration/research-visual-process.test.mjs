@@ -1,3 +1,4 @@
+import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {writePythonProjectFiles} from '../unit/fixtures/python-environment.mjs';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +23,7 @@ before(async()=>{
   const venv=join(root,'venv'), packages=join(venv,'lib/python3.14/site-packages'), workspace=join(root,'workspace'), jobs=join(root,'jobs');
   for(const path of [packages,workspace,jobs,join(venv,'bin'),join(root,'model')]) await mkdir(path,{recursive:true});
   const executable=join(venv,'bin/python3'); await symlink(python.executable,executable);
-  await writeFile(join(venv,'pyvenv.cfg'),`home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = 0.13.9\n`);
+  await writeFile(join(venv,'pyvenv.cfg'),`home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = ${runtimePin.uv.version}\n`);
   const dist=join(packages,'sentence_transformers-6.0.1.dist-info'); await mkdir(dist);
   await writeFile(join(dist,'METADATA'),'Metadata-Version: 2.4\nName: sentence-transformers\nVersion: 6.0.1\n');
   await writeFile(join(packages,'sitecustomize.py'),'raise RuntimeError("unexpected site execution")\n');

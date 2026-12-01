@@ -236,7 +236,7 @@ test('actual stage createAgent returns unsupported claim validation to the model
     async _generate(messages) {
       attempts++;
       if (attempts > 1) {
-        assert.ok(messages.some(message => message.getType() === 'tool' &&
+        assert.ok(messages.some(message => message.type === 'tool' &&
           JSON.stringify(message.content).includes('evidenceIds')),
         'the model must receive the evidence validation failure');
       }
@@ -281,7 +281,7 @@ test('actual ideation createAgent publishes one canonical text per Canvas field'
     }
     async _generate(messages) {
       attempts++;
-      if (attempts === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+      if (attempts === 2) assert.ok(messages.some(message => message.type === 'tool' &&
         String(message.content).includes('fieldAssessments')), 'the model must receive the missing assessment validation');
       assert.ok(attempts <= 2, 'the incompatible duplicated representation must be rejected once');
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{
@@ -323,7 +323,7 @@ test('actual ideation createAgent corrects a discovery-only searchPlan before pu
     }
     async _generate(messages) {
       attempts++;
-      if (attempts === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+      if (attempts === 2) assert.ok(messages.some(message => message.type === 'tool' &&
         String(message.content).includes('searchPlan')), 'the model must receive the stage validation error');
       assert.ok(attempts <= 2, 'the model can correct the stage-incompatible field once');
       assert.deepEqual(f.repository.listArtifacts(f.project.id), []);
@@ -494,7 +494,7 @@ test('actual writing createAgent corrects a one-based out-of-range claim index b
     async _generate(messages) {
       requests++;
       assert.ok(requests <= 2);
-      if (requests === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+      if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
         String(message.content).includes('research_output_claim_index_invalid')), 'the model must receive the exact index validation');
       assert.equal(f.repository.listArtifacts(f.project.id).length, 0);
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{
@@ -543,7 +543,7 @@ for (const [label, invalidSections] of [
     async _generate(messages) {
       requests++;
       assert.ok(requests <= 2);
-      if (requests === 2) assert.ok(messages.some(message => message.getType() === 'tool' &&
+      if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
         String(message.content).includes('research_output_manuscript_invalid')), 'return manuscript validation to the model');
       assert.equal(f.repository.listArtifacts(f.project.id).length, 0);
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{

@@ -85,9 +85,14 @@ export async function prepareProjectPythonEnvironment(input: Input, dependencies
     const hadLock = await present(join(workspace, 'uv.lock'));
     const existingLock = hadLock ? await readResearchFile(workspace, 'uv.lock', 4 * 1024 ** 2) : null;
     const store = dependencies.store ?? new ResearchPythonRuntimeStore(input.rootPath);
-    const runtime = await store.prepare(version, projectId, signal, onPhase);
-    await assertWorkspace();
     const existed = await present(venv);
+    // Existing project venvs keep the published interpreter that their frozen
+    // receipts reference. The store validates its exact supported pin/inventory.
+    const resolveRuntime = () => existed
+      ? store.forExistingInterpreter(version, join(venv, 'bin/python'), signal)
+      : store.prepare(version, projectId, signal, onPhase);
+    const runtime = await resolveRuntime();
+    await assertWorkspace();
     let expectedCodeHash: string | undefined;
     if (existed) {
       const codeHash = await preflightVenv(venv, runtime, signal);
@@ -104,7 +109,7 @@ export async function prepareProjectPythonEnvironment(input: Input, dependencies
     const run = dependencies.run ?? runPythonInstallerProcess;
     const command = async (args: string[], cwd: string, writablePaths: string[], network: 'registry' | 'none', python = false): Promise<void> => {
       await assertWorkspace();
-      if (JSON.stringify(await store.prepare(version, projectId, signal)) !== JSON.stringify(runtime)) throw new Error('research_python_runtime_changed');
+      if (JSON.stringify(await resolveRuntime()) !== JSON.stringify(runtime)) throw new Error('research_python_runtime_changed');
       if (!python && args[0] === 'sync') {
         const codeHash = await preflightVenv(venv, runtime, signal);
         if (expectedCodeHash !== undefined && codeHash !== expectedCodeHash) throw new Error('research_python_environment_changed');
@@ -112,7 +117,8 @@ export async function prepareProjectPythonEnvironment(input: Input, dependencies
       const result = await run({ command: python ? runtime.executable : runtime.uv, args, cwd,
         readablePaths: [runtime.managedPythonRoot, job!, ...(cwd === workspace
           ? [...declarations, 'uv.lock', '.venv'].map(path => join(workspace, path)) : [])], writablePaths,
-        environment, signal, projectId, network, managedPythonRoot: runtime.managedPythonRoot, pythonExecutable: runtime.executable });
+        environment, signal, projectId, network, managedPythonRoot: runtime.managedPythonRoot, pythonExecutable: runtime.executable,
+        runtimeSpecHash: runtime.specHash });
       // A synchronization may install some wheels before reporting a cache miss.
       // Bind its resulting code before a controlled retry; checks never rebind it.
       if (!python && args[0] === 'sync' && !args.includes('--check')) expectedCodeHash = await preflightVenv(venv, runtime, signal);
@@ -181,7 +187,7 @@ export async function prepareProjectPythonEnvironment(input: Input, dependencies
       jobDir: scratch, signal, admission: { projectId, priority: 'user' }, onProbe: () => {}, run: runResearchProcess });
     if (inspected.code.hash !== expectedCodeHash) throw new Error('research_python_environment_changed');
     await assertWorkspace();
-    if (JSON.stringify(await store.prepare(version, projectId, signal)) !== JSON.stringify(runtime)) throw new Error('research_python_runtime_changed');
+    if (JSON.stringify(await resolveRuntime()) !== JSON.stringify(runtime)) throw new Error('research_python_runtime_changed');
     if (JSON.stringify(await readPythonProjectFiles(workspace)) !== JSON.stringify(frozen)) throw new Error('research_python_project_changed');
     completed = true;
     return { inspected, runtime };
