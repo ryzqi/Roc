@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
 import {load} from 'sqlite-vec';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {scientificWikiCandidates} from './fixtures/scientific-wiki-fixture.mjs';
 
 let api;
@@ -82,7 +82,7 @@ async function fixture() {
       signal.throwIfAborted(); leases.acquired++;
       return {installation: {identity: model}, release: () => {leases.released++;}};
     }};
-    documents = new api.ResearchDocumentService(f.repository, {
+    documents = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, {
       defaultParseOptions: () => ({tier: 'complete', device: 'auto', pageRange: ''}),
       parseDocument: async request => {
         outputs.push(request.outputDir);
@@ -102,7 +102,7 @@ async function fixture() {
         await resultHook(request, result);
         return result;
       }
-    }, root, null, null, library);
+    }), root, null, null, library);
     const document = await documents.import({target: 'library-item', libraryItemId: item.id,
       projectId: f.project.id, sourcePath: input});
     const source = join(root, f.repository.documents.sourcePath(document.id));

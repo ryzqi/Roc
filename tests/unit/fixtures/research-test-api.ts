@@ -5,6 +5,9 @@ export {ScientificLibraryIndexService} from '../../../src/main/plugins/research/
 export {ResearchEmbeddingService} from '../../../src/main/plugins/research/embedding-service';
 export {ResearchIndexService} from '../../../src/main/plugins/research/index-service';
 export {parseResearchDocument} from '../../../src/main/plugins/research/document-parser';
+export {createDocumentResultReceipt} from '../../../src/main/plugins/research/document-result-receipt';
+export {collectDocumentPublication} from '../../../src/main/plugins/research/document-publication-worker';
+export {readDocumentPublication} from '../../../src/main/plugins/research/document-publication-transfer';
 export { RocDomainError } from '../../../src/main/services/errors';
 export { ResearchProductionEffectService } from '../../../src/main/plugins/research/production-effects';
 export { createResearchRoleTools } from '../../../src/main/plugins/research/role-tools';

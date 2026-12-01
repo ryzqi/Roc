@@ -6,7 +6,7 @@ import {extname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {load} from 'sqlite-vec';
 import {importTypeScriptModule} from '../lib/bundle-ts.mjs';
-import {createResearchFixture, loadResearchTestApi} from '../../tests/unit/fixtures/research-test-kit.mjs';
+import {createResearchFixture, loadResearchTestApi, documentPublicationTools} from '../../tests/unit/fixtures/research-test-kit.mjs';
 
 const {values} = parseArgs({options: {installation: {type: 'string'}, 'source-relative': {type: 'string'},
   output: {type: 'string'}, 'project-index': {type: 'boolean', default: false}}, strict: true});
@@ -77,7 +77,7 @@ try {
       } catch (error) {parserError = error; throw error;}
     }
   };
-  documents = new api.ResearchDocumentService(fixture.repository, parseTools, output, null, null,
+  documents = new api.ResearchDocumentService(fixture.repository, documentPublicationTools(api, parseTools), output, null, null,
     new helpers.ScientificLibraryIndexService(fixture.repository, embeddings, output));
   const roles = ['problem', 'contribution', 'method', 'experimental_setup', 'results', 'limitations'];
   fixture.repository.paperCards.start(async (_title, blocks) => {

@@ -22,6 +22,8 @@ import {processingTraceContextSchema, type ResearchProcessingTrace} from './proc
 import {documentImportMetadataResultSchema, type DocumentImportMetadata} from './document-import-contract';
 import {ovisPreparedSourceSchema} from './ovis-stage-contract';
 import {documentResultReceiptSchema, readDocumentParseResult, type DocumentResultReceipt} from './document-result-receipt';
+import {documentPublicationInputSchema, documentPublicationLimits, documentPublicationReceiptSchema,
+  readDocumentPublication} from './document-publication-transfer';
 
 const utilityOutputLimits = { maxFileBytes: experimentFileLimit, maxTotalBytes: researchDocumentLimits.maxTotalAssetBytes,
   maxFiles: 10_000, maxEntries: 20_000 };
@@ -169,6 +171,15 @@ export class ResearchToolchain {
       documentImportMetadataResultSchema);
     if (result.sourceHash !== input.expectedSourceHash) throw new Error('research_document_source_changed');
     return result.metadata;
+  }
+
+  async collectDocumentPublication(input: WorkerInput & {parseOutputDir: string; parseReceipt: DocumentResultReceipt;
+    expectedSourceHash: string; requestId: string}) {
+    const request = documentPublicationInputSchema.parse({projectRoot: input.projectRoot, parseOutputDir: input.parseOutputDir,
+      outputDir: input.outputDir, parseReceipt: input.parseReceipt, expectedSourceHash: input.expectedSourceHash, requestId: input.requestId});
+    const receipt = await this.job(input, {...request, operation: 'collect_document_publication'}, documentPublicationReceiptSchema,
+      [input.parseOutputDir]);
+    return readDocumentPublication(input.outputDir, receipt, request, input.signal);
   }
 
   /** Basic parsing defaults to CPU; the complete route records its actual Metal device. */
@@ -387,7 +398,7 @@ export class ResearchToolchain {
       process.execPath,
       join(dirname(process.execPath), '..'),
       // The figure wire uses a relative source path; projectRoot already grants its frozen files.
-      input.projectRoot,
+      ...(operation.operation === 'collect_document_publication' ? [] : [input.projectRoot]),
       ...modelPaths, ...stageReadPaths
     ];
     const parseOptions = operation.operation === 'parse_document' && operation.options !== null && typeof operation.options === 'object'
@@ -401,7 +412,7 @@ export class ResearchToolchain {
       timeoutMs = 660_000;
       terminationGraceMs = 60_000;
     }
-    else if (['prepare_ovis_source', 'finish_ovis_source', 'inspect_document_metadata'].includes(String(operation.operation))) {
+    else if (['prepare_ovis_source', 'finish_ovis_source', 'inspect_document_metadata', 'collect_document_publication'].includes(String(operation.operation))) {
       resourceClass = 'native-parse';
       timeoutMs = operation.operation === 'inspect_document_metadata' ? 60_000 : 660_000;
       terminationGraceMs = 1000;
@@ -421,7 +432,9 @@ export class ResearchToolchain {
       readablePaths,
       writablePaths: [input.jobDir],
       environment: { ELECTRON_RUN_AS_NODE: '1', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
-      writeLimits: [{ path: input.jobDir, ...workerOutputLimits }],
+      writeLimits: [{ path: input.jobDir, ...(operation.operation === 'collect_document_publication'
+        ? {maxFileBytes: documentPublicationLimits.maxBytes, maxTotalBytes: documentPublicationLimits.maxBytes, maxFiles: 1, maxEntries: 2}
+        : workerOutputLimits) }],
       timeoutMs,
       resourceLimits: { mode: 'monitored', cpuTimeMs: timeoutMs * 4, maxResidentBytes: 4 * 1024 ** 3 },
       admission: { ...input.admission, resourceClass },

@@ -5,7 +5,7 @@ import {mkdtemp, realpath, readFile, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 let api, ScientificLibraryIndexService;
@@ -44,10 +44,10 @@ async function fixture(enabled = true) {
     {embed: async ({texts, signal}) => {calls++; return await provider(texts, signal);}},
     {secrets: {get: async () => 'fixture-key'}, logger: {info() {}, warn() {}, error() {}}});
   const scientific = new ScientificLibraryIndexService(f.repository, embeddings, root);
-  const service = new api.ResearchDocumentService(f.repository, {
+  const service = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, {
     defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}),
     parseDocument: async input => {parses++; return await api.parseResearchDocument({...input, modelFiles: null, modelManifest: ''});}
-  }, root, null, null, scientific);
+  }), root, null, null, scientific);
   const handlers = new Map();
   api.registerResearchDocumentCapabilities({pluginId: 'research', capabilities: {
     register(_pluginId, capability, handler) {handlers.set(capability.name, {capability, handler});}

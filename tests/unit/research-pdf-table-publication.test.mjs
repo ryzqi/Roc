@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, realpath, readFile, writeFile, rm} from 'node:fs/promise
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 let api, files;
 before(async () => {
@@ -31,7 +31,7 @@ async function until(check) {
 
 test('production parser, artifact readback, library restart and SQLite chunks preserve table structure', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-table-library-'))), f = createResearchFixture(api, 'reading');
-  const service = new api.ResearchDocumentService(f.repository, tools(), root);
+  const service = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, tools()), root);
   try {
     await writeFile(join(root, 'source.html'), source);
     const document = f.repository.documents.import({id: 'table-document', libraryItemId: null, projectId: f.project.id,

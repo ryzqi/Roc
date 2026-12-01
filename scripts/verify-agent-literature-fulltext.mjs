@@ -37,6 +37,9 @@ import {ResearchRepository} from './src/main/plugins/research/repository';
 import {ResearchTaskRepository} from './src/main/plugins/research/research-task-repository';
 import {ResearchDocumentService} from './src/main/plugins/research/document-service';
 import {parseResearchDocument} from './src/main/plugins/research/document-parser';
+import {createDocumentResultReceipt} from './src/main/plugins/research/document-result-receipt';
+import {collectDocumentPublication} from './src/main/plugins/research/document-publication-worker';
+import {readDocumentPublication} from './src/main/plugins/research/document-publication-transfer';
 import {modelPackManifest} from './src/main/plugins/research/model-catalog';
 import {normalizeResearchBibliography} from './src/main/plugins/research/bibliography';
 import {ResearchLibraryService} from './src/main/plugins/research/library-service';
@@ -178,7 +181,14 @@ async function createRuntimeFixture(root, options = {}) {
   const normalizeBibliography = async input => (await normalizeResearchBibliography(input)).entries;
   const documents = new ResearchDocumentService(repo, {normalizeBibliography,
     defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}),
-    parseDocument: async input => {counters.parses++; return await parseResearchDocument({...input, modelFiles: null, modelManifest: modelPackManifest('compact')});}
+    parseDocumentReceipt: async input => {counters.parses++;
+      return await createDocumentResultReceipt(input.outputDir,
+        await parseResearchDocument({...input, modelFiles: null, modelManifest: modelPackManifest('compact')}), input.signal);},
+    collectDocumentPublication: async request => {
+      const {projectRoot, parseOutputDir, outputDir, parseReceipt, expectedSourceHash, requestId, signal} = request;
+      const input = {projectRoot, parseOutputDir, outputDir, parseReceipt, expectedSourceHash, requestId};
+      return readDocumentPublication(outputDir, await collectDocumentPublication({...input, signal}), input, signal);
+    }
   }, root, null, null, scientific);
   cleanup.push(() => documents.shutdown());
   const governor = createLiteratureProviderGovernor(), search = new LiteratureSearchService(providerFetch, governor);

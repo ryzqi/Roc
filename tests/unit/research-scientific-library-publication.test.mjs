@@ -5,7 +5,7 @@ import {mkdtemp, realpath, readFile, readdir, writeFile, rm} from 'node:fs/promi
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 let api, ScientificLibraryIndexService;
@@ -41,10 +41,10 @@ async function fixture(enabled = true) {
     {embed:async ({texts,signal}) => {calls++; return await provider(texts,signal);}},
     {secrets:{get:async ()=>'test-key'},logger});
   const library = new ScientificLibraryIndexService(f.repository,embeddings,root);
-  const service = new api.ResearchDocumentService(f.repository,{
+  const service = new api.ResearchDocumentService(f.repository,documentPublicationTools(api, {
     defaultParseOptions:()=>options,
     parseDocument:async input => {parses++; return await api.parseResearchDocument({...input,modelFiles:null,modelManifest:''});}
-  },root,null,null,library);
+  }),root,null,null,library);
   const startJobs = () => f.repository.knowledgeJobs.start((id,signal,requireCurrent) =>
     id.startsWith('document:') ? library.rebuild(id,signal,requireCurrent) : embeddings.embedDocument(id,null,signal));
   return {...f,root,source,bytes,document,embeddings,library,service,startJobs,

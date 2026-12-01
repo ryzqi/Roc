@@ -5,7 +5,7 @@ import {access, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promis
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {PDFDocument} from 'pdf-lib';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 let api, inspectDocumentMetadata;
@@ -26,12 +26,12 @@ async function example({withScientificIndex = false, parseDocument} = {}) {
     {embed: async ({texts}) => texts.map(() => [1, 0])},
     {secrets: {get: async () => 'fixture-key'}, logger: {info() {}, warn() {}, error() {}}}) : null;
   const scientific = embeddings && new api.ScientificLibraryIndexService(repository, embeddings, root);
-  const documents = new api.ResearchDocumentService(repository, {
+  const documents = new api.ResearchDocumentService(repository, documentPublicationTools(api, {
     defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}),
     inspectDocumentMetadata: async input => (await inspectDocumentMetadata(input)).metadata,
     parseDocument: parser,
     normalizeBibliography: async input => (await api.normalizeResearchBibliography(input)).entries
-  }, root, null, null, scientific);
+  }), root, null, null, scientific);
   const createQueue = (processor = documents, selectedTier) =>
     new api.ResearchDocumentImportBatches(db, repository, processor, root, selectedTier);
   const source = async (filename, content) => {

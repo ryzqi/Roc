@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 let api;
 before(async () => {api = await loadResearchTestApi();});
 after(() => api?.dispose());
@@ -41,7 +41,7 @@ test('real PDF library persists supplementary TEI, verifies restart/tampering an
     if (mode === 'unavailable') throw new Error('research_grobid_unavailable');
     return xml;
   }};
-  const service = new api.ResearchDocumentService(f.repository, tools(), root, null, adapter);
+  const service = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, tools()), root, null, adapter);
   try {
     const source = await bytes(); await writeFile(join(root, 'source.pdf'), source);
     const document = f.repository.documents.import({id: 'grobid-document', libraryItemId: null, projectId: f.project.id,

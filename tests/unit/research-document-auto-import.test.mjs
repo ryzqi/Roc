@@ -5,7 +5,7 @@ import {access, mkdtemp, realpath, readFile, readdir, symlink, writeFile, rm} fr
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {PDFDocument, PDFName, PDFString, StandardFonts} from 'pdf-lib';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 let api, bibliographyTools, inspectPdfImportMetadata, inspectDocumentMetadata, ScientificLibraryIndexService, moduleRoot;
@@ -79,7 +79,7 @@ async function fixture({fetcher = null, afterNormalize = null, metadataPreparati
     {embed: async ({texts}) => texts.map(() => [3, 4, 0])},
     {secrets: {get: async () => 'test-key'}, logger: {info() {}, warn() {}, error() {}}});
   const scientific = new ScientificLibraryIndexService(f.repository, embeddings, root);
-  const documents = new api.ResearchDocumentService(f.repository, tools, root, null, null, scientific,
+  const documents = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, tools), root, null, null, scientific,
     metadataPreparation ? (doi, projectId, signal) => library.prepareDoi(doi, projectId, signal) : null);
   const handlers = new Map();
   api.registerResearchDocumentCapabilities({pluginId: 'research', capabilities: {

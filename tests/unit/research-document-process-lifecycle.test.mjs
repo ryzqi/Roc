@@ -1,10 +1,10 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, realpath, readFile, writeFile, rm, access} from 'node:fs/promises';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 
 let api;
 before(async () => {api = await loadResearchTestApi();});
@@ -26,12 +26,16 @@ async function fixture(operation) {
           csl: null, title: 'Lifecycle fixture', authors: [], doi: null, publishedYear: null, abstract: null, url: null}}
     }, false);
     let invoke = input => api.parseResearchDocument({...input, modelFiles: null, modelManifest: ''});
-    service = new api.ResearchDocumentService(f.repository, {
+    const publicationTools = documentPublicationTools(api, {
       defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}), parseDocument: input => invoke(input)
-    }, root);
+    });
+    let collect = publicationTools.collectDocumentPublication;
+    service = new api.ResearchDocumentService(f.repository, {...publicationTools,
+      collectDocumentPublication: input => collect(input)}, root);
     const ready = await service.parse(document.id); assert.equal(ready.status, 'ready');
     const original = service.parsed(document.id, ready.currentParseId);
-    await operation({...f, service, document: ready, original, replace: work => {invoke = work;}});
+    await operation({...f, service, document: ready, original, replace: work => {invoke = work;},
+      replaceCollector: work => {collect = work;}});
     assert.equal(f.repository.documents.get(document.id).currentParseId, ready.currentParseId);
     assert.deepEqual(service.parsed(document.id, ready.currentParseId), original);
   } finally {
@@ -86,5 +90,58 @@ test('user cancellation retains diagnostics only when Worker termination remains
     assert.equal(repository.documents.runs(document.id)[0].status, 'cancelled');
     if (uncertain) await access(join(output, 'worker-input'));
     else await assert.rejects(access(output), {code: 'ENOENT'});
+  });
+});
+
+test('collector failures preserve the earlier publication and retain evidence only for unproven process exit', async () => {
+  for (const mode of ['ordinary', 'unproven', 'nested-unproven']) await fixture(async ({service, document, replaceCollector, repository}) => {
+    let collector, artifact, evidence;
+    replaceCollector(async input => {
+      collector = input.outputDir;
+      artifact = join(input.parseOutputDir, input.parseReceipt.artifact.path);
+      evidence = await readFile(artifact);
+      assert.ok(evidence.length > 0, 'parser receipt identifies completed evidence before the collector runs');
+      await writeFile(join(collector, 'collector-input'), 'diagnostic');
+      throw mode === 'ordinary' ? new Error('research_document_publication_invalid') : mode === 'unproven'
+        ? Object.assign(new Error('research_process_kill_failed'), {code: 'research_process_kill_failed'}) : unproven();
+    });
+    await service.parse(document.id);
+    assert.equal(repository.documents.runs(document.id)[0].status, 'failed');
+    if (mode === 'ordinary') {
+      await assert.rejects(access(collector), {code: 'ENOENT'});
+      await assert.rejects(access(dirname(collector)), {code: 'ENOENT'});
+    } else {
+      assert.equal(await readFile(join(collector, 'collector-input'), 'utf8'), 'diagnostic');
+      assert.deepEqual(await readFile(artifact), evidence);
+      await service.shutdown();
+      await access(join(collector, 'collector-input'));
+      assert.deepEqual(await readFile(artifact), evidence);
+    }
+  });
+});
+
+test('collector cancellation keeps both parser and collector evidence when termination is unproven', async () => {
+  for (const uncertain of [false, true]) await fixture(async ({service, document, replaceCollector, repository}) => {
+    const entered = Promise.withResolvers(); let collector, artifact, evidence;
+    replaceCollector(async input => {
+      collector = input.outputDir;
+      artifact = join(input.parseOutputDir, input.parseReceipt.artifact.path);
+      evidence = await readFile(artifact);
+      await writeFile(join(collector, 'collector-input'), 'diagnostic');
+      return new Promise((resolve, reject) => {
+        input.signal.addEventListener('abort', () => reject(uncertain ? unproven() : new Error('research_process_cancelled')), {once: true});
+        entered.resolve();
+      });
+    });
+    const pending = service.parse(document.id); await entered.promise;
+    service.cancel(document.id, repository.documents.get(document.id).activeParseId); await pending;
+    assert.equal(repository.documents.runs(document.id)[0].status, 'cancelled');
+    if (uncertain) {
+      assert.equal(await readFile(join(collector, 'collector-input'), 'utf8'), 'diagnostic');
+      assert.deepEqual(await readFile(artifact), evidence);
+    } else {
+      await assert.rejects(access(collector), {code: 'ENOENT'});
+      await assert.rejects(access(dirname(collector)), {code: 'ENOENT'});
+    }
   });
 });

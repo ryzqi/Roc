@@ -4,7 +4,7 @@ import {mkdtemp, realpath, readFile, writeFile, rm, mkdir} from 'node:fs/promise
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 let api, LiteraturePdfAcquisition, PdfDownloadService, ScientificLibraryIndexService;
@@ -39,10 +39,10 @@ async function fixture({embedding = true, empty = false, mismatch = false} = {})
   const embeddings = new api.ResearchEmbeddingService(f.repository.knowledge,
     {embed: async ({texts}) => provider(texts)}, {secrets: {get: async () => 'test-key'}, logger: {info() {}, warn() {}, error() {}}});
   const scientific = new ScientificLibraryIndexService(f.repository, embeddings, root);
-  const documents = new api.ResearchDocumentService(f.repository, {
+  const documents = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, {
     defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}),
     parseDocument: async input => {parses++; const result = await api.parseResearchDocument({...input, modelFiles: null, modelManifest: ''}); afterParse(); return result;}
-  }, root, null, mismatch ? {identity: 'fixture-grobid', parse: async () =>
+  }), root, null, mismatch ? {identity: 'fixture-grobid', parse: async () =>
     '<TEI><teiHeader><fileDesc><titleStmt><title>Acquisition Fulltext</title></titleStmt><sourceDesc><biblStruct><idno type="DOI">10.5555/wrong</idno></biblStruct></sourceDesc></fileDesc></teiHeader><text><body/></text></TEI>'} : null, scientific);
   const downloader = new PdfDownloadService(root, {lookup: async () => [{address: '93.184.216.34', family: 4}],
     request: async () => {downloads++; return {status: 200, headers: {'content-length': String(bytes.length)},

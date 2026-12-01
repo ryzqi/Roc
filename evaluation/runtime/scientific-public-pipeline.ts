@@ -14,6 +14,9 @@ import {ResearchTaskRepository} from '../../src/main/plugins/research/research-t
 import {ResearchDocumentService} from '../../src/main/plugins/research/document-service';
 import {inspectDocumentMetadata} from '../../src/main/plugins/research/document-import-worker';
 import {parseResearchDocument} from '../../src/main/plugins/research/document-parser';
+import {createDocumentResultReceipt} from '../../src/main/plugins/research/document-result-receipt';
+import {collectDocumentPublication} from '../../src/main/plugins/research/document-publication-worker';
+import {readDocumentPublication} from '../../src/main/plugins/research/document-publication-transfer';
 import {normalizeResearchBibliography} from '../../src/main/plugins/research/bibliography';
 import {modelPackManifest} from '../../src/main/plugins/research/model-catalog';
 import {ResearchEmbeddingService} from '../../src/main/plugins/research/embedding-service';
@@ -185,7 +188,13 @@ export async function executePublicScientificPipelinePhase(request: unknown): Pr
       normalizeBibliography: async request => z.array(researchBibliographyEntrySchema)
         .parse((await normalizeResearchBibliography(request)).entries),
       defaultParseOptions: () => ({tier: 'compact', device: 'cpu', pageRange: ''}),
-      parseDocument: async request => {
+      // Controlled offline adapter; production uses the supervised Toolchain methods.
+      collectDocumentPublication: async request => {
+        const {projectRoot, parseOutputDir, outputDir, parseReceipt, expectedSourceHash, requestId, signal} = request;
+        const input = {projectRoot, parseOutputDir, outputDir, parseReceipt, expectedSourceHash, requestId};
+        return readDocumentPublication(outputDir, await collectDocumentPublication({...input, signal}), input, signal);
+      },
+      parseDocumentReceipt: async request => {
         const sourceHash = digest(readFileSync(request.sourcePath)), pin = input.selected.find(pin => pin.sha256 === sourceHash);
         if (!pin) throw new Error('scientific_public_pipeline_parser_source_unselected');
         const clock = performance.now(), resultPath = `parser-results/${pin.paperId}.json`;
@@ -195,7 +204,7 @@ export async function executePublicScientificPipelinePhase(request: unknown): Pr
           writeFileSync(join(phaseRoot, resultPath), bytes, {flag: 'wx', mode: 0o600});
           parserCalls.push({paperId: pin.paperId, sourceHash, options: request.options, status: 'ready', resultPath,
             resultHash: digest(bytes), failureCode: null, elapsedMs: performance.now() - clock});
-          return result;
+          return await createDocumentResultReceipt(request.outputDir, result, request.signal ?? new AbortController().signal);
         } catch (error) {
           parserCalls.push({paperId: pin.paperId, sourceHash, options: request.options, status: 'failed', resultPath: null,
             resultHash: null, failureCode: failureCode(error), elapsedMs: performance.now() - clock});

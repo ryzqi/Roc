@@ -9,7 +9,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createResearchFixture, loadResearchWorkerTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchWorkerTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 let api, paperIrVersion;
@@ -96,7 +96,7 @@ test('library parsing publishes original IR and chunks with exact library/docume
   const {observer, events} = observation();
   f.repository.processing.emit = event => observer.emit(event);
   const tools = htmlTools();
-  const service = new api.ResearchDocumentService(f.repository, tools, root);
+  const service = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, tools), root);
   try {
     const text = '<html><h1>Results</h1><p>Library original evidence.</p></html>';
     await writeFile(join(root, 'source.html'), text);

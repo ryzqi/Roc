@@ -1,5 +1,7 @@
 # PDF 到 Wiki：macOS 性能与内存优化
 
+后续解析审查的 P1/P2 隔离、工作预算与验证迁移见 [文档解析隔离与有界处理](document-parsing-hardening.md)。本文保留此前优化的测量范围。
+
 2026-12-01，状态：**Verified passing（下述定向检查范围）**。本次覆盖下载、解析交接、科学分块、Embedding 预处理和 LLM Wiki 上下文装配。优化减少重复拷贝、重复扫描和过早分配，保持现有解析档位、科学对象、来源校验与发布合同。
 
 基线提交为 `25a18dfb60848aafc743e478b75c3e217d592f38`。实测主机为 Apple M1 Pro、32 GiB、macOS arm64（Darwin 27.2.0）、Node 26.13.1；项目使用 pnpm 12.21.0、TypeScript 7.0.2、Electron 45.3.4。以下是本地组件测量，不能合并成整篇论文的端到端加速比。

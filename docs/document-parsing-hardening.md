@@ -1,0 +1,53 @@
+# 文档解析隔离与有界处理
+
+2026-12-01。此记录覆盖解析工程审查后的 P1/P2 修复，与 [PDF 管线性能记录](pdf-pipeline-performance.md) 中更早的优化区分。数据库 schema、已发布 structured/middle 工件、持久回执和 parser fingerprint 规则未改变。
+
+## 执行边界
+
+导入 PDF 元数据在独立受监督进程中提取，绑定暂存源文件哈希。complete 使用分别准入的三个阶段：Node capture → Python Ovis inference → Node finish。模型租约覆盖整条链，各阶段不嵌套占用同一计算槽位。未能证明进程退出时保留输入、输出和租约；普通失败与取消在确认退出后清理。
+
+compact parser 和 Ovis finish 的 stdout 只返回小回执，绑定源哈希、parser fingerprint、engine、输出目录 device/inode，以及既有 `artifacts/structured.json` 的大小和哈希。下游不信任自报哈希，仍独立校验工件与原始科学证据。真实监督进程已覆盖约 18.9 MB 的合法结果，stdout 小于 1 KiB，消除了原 16 MiB stdout 与 128 MiB 工件上限的冲突。
+
+文档服务在 parser 退出后启动独立 publication collector，读取 parser 的只读输出，在不重叠的临时目录生成分片传输。collector 完整执行 schema 规范化、工件验证、表格/公式/视觉对象重建和坐标验证。规范化同时修复 raw blocks 与 schema 输出键顺序不同导致的误拒绝。
+
+Main 只读取最终内容及坐标，不接收原始页面识别证据。临时 NDJSON 有大小、记录、节点、深度和字符串预算，每条最大 64 KiB，字符串分片最多 8,192 个 UTF-16 单元，总量最大 512 MiB；每 128 项或 8 ms 让出事件循环。接收端验证请求、源、工件和目录身份，拒绝重复/原型键、非法枚举顺序、损坏或超额记录，并逐项验证科学字段形状、资源和坐标绑定。章节父节点必须先出现且层级更低，章节来源与每个 block 的章节链也须匹配，避免接收后遍历损坏图。内容哈希按记录增量计算，保持既有 JSON 哈希语义。
+
+`buildPaperIR` 与 repository 仍执行严格的科学关系、schema 和事务验证。其同步对象处理、哈希、序列化与 SQLite 工作仍是后续需要测量的 Main 瓶颈；本次没有把全部发布过程变成短事务。
+
+## 原生文本工作预算
+
+行 bbox 增量维护，行文本末尾一次拼接，区域分配使用原地追加；保留区域归属顺序、跨行 caption 判断与最终内容。剩余成对比较和字符串比较有显式工作预算，PDF.js 文本以可取消的 stream 分批消费。
+
+- 每页最多 100,000 items、8 MiB 文本；每文档最多 500,000 items、64 MiB 文本。
+- 每页融合最多 4,000,000 次比较、64 MiB 被比较文本单元。
+- 超额报错，不静默截断科学内容。
+
+4,000 个同基线重叠 item 的合成热点中位耗时由约 1,214.260 ms 降至 4.107 ms，输出哈希相同；1,000 组确定性混合布局与原实现逐项对照通过。这不代表普通论文或真实 OCR 的同等端到端提速。
+
+## 发布交接测量
+
+Apple M1 Pro / 32 GiB，Electron 45.3.4 内嵌 Node 24.22.3。400 页合成原生 PDF 的 structured 工件为 8,573,943 bytes；实际 supervised collector 加 Main 分片读取三次测量：
+
+| 指标 | 运行 1 | 运行 2 | 运行 3 |
+| --- | ---: | ---: | ---: |
+| 总耗时 ms | 1152.38 | 799.60 | 833.35 |
+| Main CPU ms | 178.65 | 125.13 | 106.13 |
+| 心跳最大间隔 ms | 5.97 | 2.22 | 2.43 |
+
+之前在 Node 26.13.1 原地 collector 测得总耗时 52–66 ms、心跳间隔 46–56 ms。运行时版本不同，不能视为严格同运行时速度比；隔离和分片显著增加总成本，目标是隔离解码/重建并改善宿主响应。这里的宿主心跳不是窗口帧率，尚未测真实 CoreML/MLX 模型吞吐或 Electron UI 帧延迟。
+
+## 验证
+
+命令工作目录：仓库根 `/Users/Apple_501/Desktop/Roc/Roc`。各组有重叠，不累计为独立测试总数。
+
+发布服务迁移和生命周期回归 85/85；补齐字段与章节图后，传输、lifecycle、科学发布联合回归 25/25；真实进程集成 7/7。最新构建包含类型检查、skills 检查与 renderer chunks 检查，均通过。
+
+```sh
+node --test --test-concurrency=1 tests/unit/literature-document-pipeline.test.mjs tests/unit/research-document-auto-import.test.mjs tests/unit/research-document-import-batch.test.mjs tests/unit/research-document-process-lifecycle.test.mjs tests/unit/research-document-status.test.mjs tests/unit/research-grobid-publication.test.mjs tests/unit/research-ovis-downstream.test.mjs tests/unit/research-paper-semantics-publication.test.mjs tests/unit/research-pdf-table-publication.test.mjs tests/unit/research-processing-trace.test.mjs tests/unit/research-scientific-library-publication.test.mjs tests/unit/research-document-publication-worker.test.mjs
+node --test --test-concurrency=1 tests/unit/research-document-publication-worker.test.mjs tests/unit/research-document-process-lifecycle.test.mjs tests/unit/research-pdf-table-publication.test.mjs tests/unit/research-paper-semantics-publication.test.mjs tests/unit/research-ovis-downstream.test.mjs tests/unit/research-pdf-equation-publication.test.mjs tests/unit/research-pdf-visual-publication.test.mjs
+pnpm build
+node --test --test-concurrency=1 tests/integration/research-document-publication.test.mjs tests/integration/research-document-metadata-worker.test.mjs tests/integration/research-ovis-stages.test.mjs
+git diff --check
+```
+
+未运行完整测试套件；更早基线已有 `research-index-text.test.mjs` 对 cl100k 分块版本的过期断言，未改该无关测试。没有更改持久合同，也未进行默认用户资料根的 packaged 启动验收。

@@ -32,6 +32,20 @@ async function loadApi(productionWorkers) {
 export function loadResearchTestApi() { return loadApi(false); }
 export function loadResearchWorkerTestApi() { return loadApi(true); }
 
+/** Explicit in-process publication adapter for repository tests; production always uses separate workers. */
+export function documentPublicationTools(api, tools) {
+  return {...tools,
+    parseDocumentReceipt: async input => api.createDocumentResultReceipt(input.outputDir,
+      await tools.parseDocument(input), input.signal ?? new AbortController().signal),
+    collectDocumentPublication: async input => {
+      const expected = {projectRoot: input.projectRoot, parseOutputDir: input.parseOutputDir, outputDir: input.outputDir,
+        parseReceipt: input.parseReceipt, expectedSourceHash: input.expectedSourceHash, requestId: input.requestId};
+      const receipt = await api.collectDocumentPublication({...expected, signal: input.signal});
+      return api.readDocumentPublication(input.outputDir, receipt, expected, input.signal);
+    }
+  };
+}
+
 const testWorkerLeases = new WeakMap();
 /** Explicit worker adapter for repository tests; uses the production claim and fencing checks. */
 export function withResearchTestWorker(api, repository, runId, projectId, work) {

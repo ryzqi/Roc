@@ -12,6 +12,7 @@ import { researchFigureRenderJobSchema } from '../../../shared/schemas/research-
 import {processingTraceContextSchema, ResearchProcessingTrace, processingTraceWirePrefix} from './processing-trace';
 import {ovisStageInputSchema, ovisFinishInputSchema} from './ovis-stage-request';
 import {createDocumentResultReceipt} from './document-result-receipt';
+import {documentPublicationInputSchema} from './document-publication-transfer';
 
 const absolutePath = z.string().min(1).max(4096).refine(isAbsolute);
 const baseRequest = z.object({
@@ -28,6 +29,7 @@ const modelFilesSchema = z.object({
 }).strict();
 
 const jobRequestSchema = z.discriminatedUnion('operation', [
+  baseRequest.extend({...documentPublicationInputSchema.shape, operation: z.literal('collect_document_publication')}).strict(),
   baseRequest.extend({operation: z.literal('inspect_document_metadata'), expectedSourceHash: z.string().regex(/^[a-f0-9]{64}$/u)}).strict(),
   baseRequest.extend({...ovisStageInputSchema.shape, operation: z.literal('prepare_ovis_source'),
     traceContext: processingTraceContextSchema.optional()}).strict(),
@@ -71,6 +73,11 @@ async function readRequest(): Promise<JobRequest> {
 
 async function execute(request: JobRequest, signal: AbortSignal): Promise<unknown> {
   switch (request.operation) {
+    case 'collect_document_publication': {
+      const {collectDocumentPublication} = await import('./document-publication-worker');
+      const {operation: _operation, sourcePath: _sourcePath, ...input} = request;
+      return collectDocumentPublication({...input, signal});
+    }
     case 'inspect_document_metadata': {
       const {inspectDocumentMetadata} = await import('./document-import-worker');
       return inspectDocumentMetadata({...request, signal});

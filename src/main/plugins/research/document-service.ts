@@ -12,7 +12,7 @@ import type {
   ResearchDocumentAnnotationCreateRequest, ResearchDocumentAnnotationCaptureRequest, ResearchDocumentAnnotationInspection
 } from '../../../shared/schemas/research-document-annotations';
 import type {ResearchRelationReviewer} from '../../../shared/schemas/research-evidence-relations';
-import { collectDocumentContent, documentMediaTypes, documentStorageRoot, maximumDocumentBytes, maximumArtifactBytes } from './document-files';
+import { documentMediaTypes, documentStorageRoot, maximumDocumentBytes, maximumArtifactBytes } from './document-files';
 import type { ResearchDocument, StoredDocumentContent } from './document-repository';
 import {literatureIdentityAliases, normalizeResearchArxiv, normalizeResearchDoi} from './literature-identity';
 import {paperContentPlan, scholarlyReferenceSpans} from './paper-content-policy';
@@ -29,7 +29,8 @@ import {hasUnprovenResearchProcessExit} from './process-exit-state';
 import type {ScientificLibraryIndexService, PreparedLibraryIndex} from './scientific-library-index';
 import type {DocumentDoiPreparation, DocumentImportEntry} from './document-import-metadata';
 
-type DocumentTools = Pick<ResearchToolchain, 'parseDocument' | 'normalizeBibliography' | 'defaultParseOptions' | 'inspectDocumentMetadata'>;
+type DocumentTools = Pick<ResearchToolchain, 'parseDocumentReceipt' | 'collectDocumentPublication' |
+  'normalizeBibliography' | 'defaultParseOptions' | 'inspectDocumentMetadata'>;
 type ImportTask = { libraryItemId?: string; controller: AbortController; promise: Promise<ResearchDocument> };
 type ParseTask = ImportTask & { parseId: string; tier: ResearchParseTier };
 type BackgroundParse = {origin: 'acquisition' | 'batch'; signal: AbortSignal; requireCurrent: () => void};
@@ -543,13 +544,23 @@ export class ResearchDocumentService {
       directory = job;
       const output = join(job, 'output');
       const sourcePath = await researchPath(root, this.repository.documents.sourcePath(documentId));
-      const result = await trace.run('document_parse', async () => await this.tools.parseDocument({ projectRoot: root, sourcePath, outputDir: output, jobDir: job, signal, trace,
-        expectedSourceHash: document.sourceHash,
-        admission: {projectId: null, priority: background?.origin === 'batch' ? 'background' : 'user'}, options }), {unit: 'blocks'}, result => result.blocks.length);
-      if (result.sourceHash !== document.sourceHash) throw new Error('research_document_source_changed');
-      trace.bind({parser_fingerprint: result.parserFingerprint});
+      const admission = {projectId: null, priority: background?.origin === 'batch' ? 'background' as const : 'user' as const};
+      const {data, coordinates} = await trace.run('document_parse', async () => {
+        const parseReceipt = await this.tools.parseDocumentReceipt({projectRoot: root, sourcePath, outputDir: output, jobDir: job,
+          signal, trace, expectedSourceHash: document.sourceHash, admission, options});
+        if (parseReceipt.sourceHash !== document.sourceHash) throw new Error('research_document_source_changed');
+        trace.bind({parser_fingerprint: parseReceipt.parserFingerprint});
+        this.requireActive(signal);
+        const requestId = randomUUID(), collector = join(job, `publication_${requestId}`);
+        await mkdir(collector, {mode: 0o700});
+        let retainCollector = false;
+        try {
+          return await this.tools.collectDocumentPublication({projectRoot: root, sourcePath, jobDir: collector, outputDir: collector,
+            parseOutputDir: output, parseReceipt, expectedSourceHash: document.sourceHash, requestId, signal, admission, trace});
+        } catch (error) {retainCollector = hasUnprovenResearchProcessExit(error); throw error;}
+        finally {if (!retainCollector) await rm(collector, {recursive: true, force: true});}
+      }, {unit: 'blocks'}, collected => collected.data.content.blocks.length);
       this.requireActive(signal);
-      const {data, coordinates} = await collectDocumentContent(root, output, result, signal);
       if (document.mediaType === 'application/pdf') data.scholarlyEnrichment = await enrichScholarlyFields(
         () => readResearchFile(root, this.repository.documents.sourcePath(documentId), maximumDocumentBytes),
         document.sourceHash, data.content.blocks, this.scholarlyParser, signal, trace);
@@ -574,7 +585,7 @@ export class ResearchDocumentService {
         if (prepared) this.scientificIndex!.publish(prepared, publish, () => this.requireActive(signal));
         else publish();
       },
-        {inputCount: result.blocks.length, unit: 'blocks'}, () => result.blocks.length);
+        {inputCount: data.content.blocks.length, unit: 'blocks'}, () => data.content.blocks.length);
       published = true;
       span.finish();
       return this.repository.documents.get(documentId);

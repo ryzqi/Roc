@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 
 let api;
 before(async () => {api = await loadResearchTestApi();});
@@ -41,7 +41,7 @@ test('real PDF library publication keeps parser coordinates/artifacts separate a
   const parser = tools();
   let calls = 0, mode = 'classify', providerSignal, release, entered;
   const ready = new Promise(resolve => {entered = resolve;});
-  const service = new api.ResearchDocumentService(f.repository, parser, root, async (rows, signal) => {
+  const service = new api.ResearchDocumentService(f.repository, documentPublicationTools(api, parser), root, async (rows, signal) => {
     calls++;
     if (mode === 'cancel') {
       providerSignal = signal; entered();
