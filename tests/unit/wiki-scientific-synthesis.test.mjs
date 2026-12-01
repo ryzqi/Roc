@@ -171,6 +171,28 @@ test('an oversized table closure is omitted whole; canonical oversized scientifi
   } finally {await f.finish();}
 });
 
+test('scientific ranking reads complete object text once per target and preserves exact fitted evidence', async () => {
+  const f = await scientificWikiFixture(api, services);
+  try {
+    await f.publishKnowledge();
+    const scientific = await basisFor(f), targets = [
+      {id: 'results', title: 'results'}, {id: 'methods', title: 'methods'}, {id: 'equations', title: 'equations'}
+    ];
+    const expected = structured.fitScientificWikiBasis(scientific, targets, 12000);
+    const table = scientific.knowledge[0].objects.tables[0], original = structuredClone(table);
+    let rankingReads = 0;
+    Object.defineProperty(table, 'toJSON', {value(key) {
+      if (key === '') rankingReads++;
+      return original;
+    }});
+    const fitted = structured.fitScientificWikiBasis(scientific, targets, 12000);
+    assert.equal(rankingReads, targets.length);
+    assert.deepEqual(fitted.messages, expected.messages);
+    assert.equal(fitted.inputTokens, expected.inputTokens);
+    assert.deepEqual([...fitted.entries.keys()], [...expected.entries.keys()]);
+  } finally {await f.finish();}
+});
+
 test('request cancellation prevents publication and shutdown waits for an in-flight provider to release', async () => {
   const f = await scientificWikiFixture(api, services);
   try {

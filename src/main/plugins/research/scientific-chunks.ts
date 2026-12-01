@@ -6,7 +6,7 @@ import {containsPaperSpan, irContentPlan} from './paper-content-policy';
 import {researchContentHash} from './research-files';
 import {chunkTokenCount} from './knowledge-chunks';
 import {validatePaperIR} from './paper-ir-validation';
-import {serializeScientificChunk, type ScientificChunkType, type ScientificSelection, type ScientificTextSource} from './scientific-text-serializer';
+import {createScientificChunkSerializer, type ScientificChunkType, type ScientificSelection, type ScientificTextSource} from './scientific-text-serializer';
 
 export const scientificChunkVersion = 'roc-scientific-chunks/2';
 export const scientificChunkDefaults = {paragraphTokens: 450, tableTokens: 450, algorithmTokens: 450} as const;
@@ -65,6 +65,13 @@ export function buildScientificChunks(input: PaperIRV2, overrides: Partial<Scien
   }
   const policyHash = researchContentHash(JSON.stringify(policy)), result: ScientificChunk[] = [];
   const plan = irContentPlan(ir);
+  const serialize = createScientificChunkSerializer(ir, plan);
+  const relations = new Map<string, string[]>();
+  for (const relation of ir.relations) for (const id of new Set([relation.fromId, relation.toId])) {
+    let ids = relations.get(id);
+    if (!ids) relations.set(id, ids = []);
+    ids.push(relation.id);
+  }
   const blockMap = new Map(ir.blocks.map(b => [b.blockId, b]));
   const sectionMap = new Map(ir.sections.map(s => [s.id, s]));
   const path = (ids: readonly string[]) => ids.map(id => sectionMap.get(id)!.title);
@@ -72,7 +79,7 @@ export function buildScientificChunks(input: PaperIRV2, overrides: Partial<Scien
     sectionIds?: string[], retrieval = true): ScientificChunk => {
     const block = blockMap.get(locator.blockId)!;
     const sectionPath = path(sectionIds ?? block.sectionIds);
-    const serialized = serializeScientificChunk(ir, selection, sectionPath, plan);
+    const serialized = serialize(selection, sectionPath);
     const id = `scientific:${researchContentHash(JSON.stringify({version: scientificChunkVersion, policyHash,
       identity: ir.identity, selection, parentId}))}`;
     const budget = selection.type === 'table_row_group' ? policy.tableTokens :
@@ -81,7 +88,7 @@ export function buildScientificChunks(input: PaperIRV2, overrides: Partial<Scien
       chunkVersion: scientificChunkVersion, policyHash, selection, sectionPath, semantic: block.semantic,
       ...serialized, contentHash: researchContentHash(serialized.content), embeddingTextHash: researchContentHash(serialized.embeddingText),
       sourceLocator: {...locator, ...(selection.span ? {textSpan: selection.span} : {})},
-      relationIds: ir.relations.filter(r => r.fromId === selection.objectId || r.toId === selection.objectId).map(r => r.id),
+      relationIds: [...relations.get(selection.objectId) ?? []],
       retrieval: retrieval && serialized.sources.some(s => s.text.trim()), oversized: chunkTokenCount(serialized.embeddingText) > budget};
     result.push(chunk); return chunk;
   };
@@ -129,8 +136,8 @@ export function buildScientificChunks(input: PaperIRV2, overrides: Partial<Scien
   for (const table of ir.tables) {
     if (!plan.get(table.blockId)?.include) continue;
     const parent = add({objectId: table.id, type: 'table'}, table.sourceLocator, null);
-    const rows = groups(table.data.rows.map(r => r.index), rows => serializeScientificChunk(ir,
-      {objectId: table.id, type: 'table_row_group', rows}, parent.sectionPath, plan).embeddingText, policy.tableTokens);
+    const rows = groups(table.data.rows.map(r => r.index), rows => serialize(
+      {objectId: table.id, type: 'table_row_group', rows}, parent.sectionPath).embeddingText, policy.tableTokens);
     if (rows.length) {
       parent.retrieval = false;
       for (const selected of rows) add({objectId: table.id, type: 'table_row_group', rows: selected}, table.sourceLocator, parent.id);

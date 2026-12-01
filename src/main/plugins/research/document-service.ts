@@ -229,6 +229,22 @@ export class ResearchDocumentService {
     return bytes;
   }
 
+  /** Recheck immutable acquisition bytes without retaining another complete PDF in memory. */
+  async verifyAcquisitionSource(documentId: string, signal: AbortSignal): Promise<void> {
+    this.requireOpen();
+    signal.throwIfAborted();
+    const document = this.repository.documents.get(documentId);
+    if (this.repository.library.get(document.libraryItemId).archived) throw new Error('research_library_item_archived');
+    await this.verifySource(await documentStorageRoot(this.rootPath), document, signal);
+    this.requireOpen();
+    signal.throwIfAborted();
+    const current = this.repository.documents.get(documentId);
+    if (current.sourceHash !== document.sourceHash || current.size !== document.size || current.libraryItemId !== document.libraryItemId) {
+      throw new Error('research_document_source_changed');
+    }
+    if (this.repository.library.get(current.libraryItemId).archived) throw new Error('research_library_item_archived');
+  }
+
   async sourceResponse(request: z.infer<typeof researchDocumentSourceRequestSchema>): Promise<Response> {
     this.requireOpen();
     if (process.env.ROC_PERF_PDF_RANGE_READER === '0') {

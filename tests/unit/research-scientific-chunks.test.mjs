@@ -2,12 +2,42 @@ import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
-let chunks, builder, tables, equations, visuals, quality, tokenizer;
+let chunks, builder, tables, equations, visuals, quality, tokenizer, serializer;
 before(async () => {
-  [chunks, builder, tables, equations, visuals, quality, tokenizer] = await Promise.all([
+  [chunks, builder, tables, equations, visuals, quality, tokenizer, serializer] = await Promise.all([
     'scientific-chunks', 'paper-ir-builder', 'pdf-table-extractor', 'pdf-equation-extractor',
-    'pdf-caption-linker', 'pdf-quality-assessor', 'knowledge-chunks'
+    'pdf-caption-linker', 'pdf-quality-assessor', 'knowledge-chunks', 'scientific-text-serializer'
   ].map(name => importTypeScriptModule(`src/main/plugins/research/${name}.ts`, {platform: 'node'})));
+});
+
+test('scoped serialization reuses table preparation and preserves merged-cell source order for every selection', () => {
+  const paper = ir(), table = paper.tables[0];
+  const serialize = serializer.createScientificChunkSerializer(paper);
+  for (const rows of [[0], [1], [2], [2, 0], [1, 2], []]) {
+    const selection = {objectId: table.id, type: 'table_row_group', rows};
+    assert.deepEqual(serialize(selection, ['Results']), serializer.serializeScientificChunk(paper, selection, ['Results']));
+  }
+  for (const chunk of chunks.buildScientificChunks(paper)) {
+    assert.deepEqual(serialize(chunk.selection, chunk.sectionPath),
+      serializer.serializeScientificChunk(paper, chunk.selection, chunk.sectionPath));
+  }
+  assert.throws(() => serialize({objectId: table.id, type: 'table_row_group', rows: [1, 1]}, []), /rows_invalid/u);
+  assert.throws(() => serialize({objectId: table.id, type: 'table_row_group', rows: [999]}, []), /rows_invalid/u);
+  const other = ir({long: true});
+  const next = serializer.createScientificChunkSerializer(other);
+  const selection = {objectId: other.tables[0].id, type: 'table_row_group', rows: [20]};
+  assert.deepEqual(next(selection, []), serializer.serializeScientificChunk(other, selection, []));
+  const measured = ir({long: true}), measuredTable = measured.tables[0];
+  let cellReads = 0;
+  for (const row of measuredTable.data.rows) {
+    const cells = row.cells;
+    Object.defineProperty(row, 'cells', {get() {cellReads++; return cells;}});
+  }
+  const measuredSerialize = serializer.createScientificChunkSerializer(measured);
+  for (let row = 0; row < measuredTable.data.rows.length; row++) {
+    measuredSerialize({objectId: measuredTable.id, type: 'table_row_group', rows: [row]}, []);
+  }
+  assert.equal(cellReads, measuredTable.data.rows.length, 'row-group fitting must prepare each cell once per index build');
 });
 const identity = {paperId: 'paper', documentId: 'document', parseId: 'parse:one', knowledgeDocumentId: 'knowledge',
   sourceHash: 'a'.repeat(64), parserFingerprint: 'b'.repeat(64)};

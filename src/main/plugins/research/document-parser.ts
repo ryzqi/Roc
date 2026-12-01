@@ -210,7 +210,8 @@ async function parsePdf(
             researchDocumentLimits.maxAssetBytes, {
               includeRgbaImage: !nativeTextOnly,
               text: nativeText,
-              onStage: input.onStage
+              onStage: input.onStage,
+              signal
             });
           const rendered = input.trace ? await input.trace.run('pdf_page_render', render,
             {inputCount: 1, unit: 'pages'}, () => 1) : await render();

@@ -194,32 +194,49 @@ function relevance(entry: ScientificWikiEntry, target: SectionTarget): number {
 export function fitScientificWikiBasis(basis: ScientificWikiBasis, targets: SectionTarget[], inputTokens: number) {
   const entries = scientificWikiRegistry(basis), selected = new Map<string, ScientificWikiEntry>();
   const input = () => modelInput(targets, [...selected.values()], entries.size - selected.size);
-  const messages = () => [{role: 'system', content: scientificWikiPrompt}, {role: 'user', content: JSON.stringify(input())}];
-  const tokens = () => wikiSynthesisInputTokens(messages(), scientificWikiOutputSchema, scientificWikiCallName);
-  if (targets.length === 0 || targets.length > 3 || tokens() > inputTokens) throw new Error('wiki_context_budget');
+  // The schema is fixed throughout fitting; keep its conversion and each
+  // accepted request local to this call, without retaining document caches.
+  const schema = z.toJSONSchema(scientificWikiOutputSchema);
+  const request = () => {
+    const messages = [{role: 'system', content: scientificWikiPrompt}, {role: 'user', content: JSON.stringify(input())}];
+    return {messages, inputTokens: chunkTokenCount(JSON.stringify({messages, schema, name: scientificWikiCallName})) + 256};
+  };
+  let fitted = request();
+  if (targets.length === 0 || targets.length > 3 || fitted.inputTokens > inputTokens) throw new Error('wiki_context_budget');
   // Interleave target-specific rankings so a large first section cannot consume the whole request.
   const ranked = targets.map(target => {
-    const sorted = [...entries.values()].sort((a, b) =>
-      relevance(b, target) - relevance(a, target) || scientificStatementKey(a.ref).localeCompare(scientificStatementKey(b.ref)));
+    // Sorting must not repeatedly serialize large original tables/figures.
+    const sorted = [...entries.values()].map(entry => ({entry, score: relevance(entry, target), key: scientificStatementKey(entry.ref)}))
+      .sort((a, b) => b.score - a.score || a.key.localeCompare(b.key)).map(item => item.entry);
     if (!isScientificComparisonTarget(target)) return sorted.slice(0, 80);
     // Each source gets an opportunity to offer its complete result closure before a large paper fills the request.
     const grouped = basis.knowledge.map(read => sorted.filter(entry => entry.ref.source.documentId === read.documentId));
     return Array.from({length: Math.max(0, ...grouped.map(group => group.length))}, (_, index) =>
       grouped.flatMap(group => group[index] ? [group[index]!] : [])).flat().slice(0, 80);
   });
+  // Targets often nominate the same oversized dependency closure. Reconsider
+  // a rejected candidate only after the accepted context changes.
+  const rejected = new Map<string, number>();
+  let revision = 0;
   for (let index = 0; index < 80; index++) {
     for (const candidates of ranked) {
       const candidate = candidates[index];
-      if (!candidate || selected.has(scientificStatementKey(candidate.ref))) continue;
+      if (!candidate) continue;
+      const key = scientificStatementKey(candidate.ref);
+      if (selected.has(key) || rejected.get(key) === revision) continue;
       let group: ScientificWikiEntry[];
       try {group = closure(candidate, entries);} catch {continue;} // Missing/stale dependencies are unavailable, never inferred.
       const added = group.filter(entry => !selected.has(scientificStatementKey(entry.ref)));
-      if (selected.size + added.length > 120) continue;
+      if (added.length === 0 || selected.size + added.length > 120) continue;
       for (const entry of added) selected.set(scientificStatementKey(entry.ref), entry);
-      if (tokens() > inputTokens) for (const entry of added) selected.delete(scientificStatementKey(entry.ref));
+      const candidateRequest = request();
+      if (candidateRequest.inputTokens > inputTokens) {
+        for (const entry of added) selected.delete(scientificStatementKey(entry.ref));
+        rejected.set(key, revision);
+      } else {fitted = candidateRequest; revision++;}
     }
   }
-  return {messages: messages(), entries: selected, inputTokens: tokens(), omittedCount: entries.size - selected.size};
+  return {...fitted, entries: selected, omittedCount: entries.size - selected.size};
 }
 function factText(fact: ScientificFact): string {
   return `事实候选 · ${fact.factType}\n${fact.predicate}\n\n原始数值：${fact.value?.raw ?? 'unknown'}\n` +

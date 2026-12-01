@@ -68,7 +68,7 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
     };
     // Keep source bytes and PDF/image decoder state out of the inference/consumption lifetime.
     const pageCount = await (async () => {
-      const source = await readFile(job.source);
+      const source = await readFile(job.source, {signal});
       if (hash(source) !== job.sourceHash) throw new Error('research_source_changed_during_parse');
       return input.sourceKind === 'pdf' ? await withResearchPdf(source, async pdf => {
         for (const number of selection(pdf.numPages)) {
@@ -78,7 +78,7 @@ export async function createOvisSourceArtifact(input: OvisSourceArtifactInput,
             const native = await extractResearchPdfPageNativeText(page, number);
             signal.throwIfAborted();
             const render = () => renderResearchPdfPage(page, number, pdf.numPages, join(job.output, 'pages'), 2, true,
-              researchDocumentLimits.maxAssetBytes, {includeRgbaImage: false, text: native.text, hashPngArtifact: true});
+              researchDocumentLimits.maxAssetBytes, {includeRgbaImage: false, text: native.text, hashPngArtifact: true, signal});
             const span = input.trace?.start('pdf_page_render', {inputCount: 1, unit: 'pages'}, number);
             const image = await render().then(result => {
               span?.finish(undefined, {outputCount: 1});

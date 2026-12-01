@@ -11,7 +11,7 @@ import {resolvePdfSources, type PdfResolverDependencies, type PdfSourceCandidate
 import {PdfDownloadService, pdfFailureRetryAfterMs, type PdfPublication} from './pdf-download-service';
 import type {ResearchDocument} from './document-repository';
 import type {ResearchDocumentService} from './document-service';
-import {readResearchFile, researchAbsolutePath, researchContentHash, researchWorkspace} from './research-files';
+import {inspectResearchFile, readResearchFile, researchAbsolutePath, researchContentHash, researchWorkspace} from './research-files';
 
 const candidateSchema = z.object({url: z.string().url().max(4096), provider: z.enum(['arxiv', 'openalex', 'semantic_scholar', 'europe_pmc', 'openreview', 'acl', 'cvf', 'unpaywall', 'cool_papers']),
   version: z.string().nullable(), license: z.string().nullable(), doi: z.string().nullable(), arxivId: z.string().nullable(),
@@ -284,11 +284,20 @@ export class LiteraturePdfAcquisition {
         requireCurrent();
         const workspace = await researchWorkspace(workspacePath);
         const sourcePath = researchAbsolutePath(workspace, receipt.relativePath!);
+        const existing = this.findDocument(job, receipt.sha256);
+        if (existing !== null) {
+          const inspected = await inspectResearchFile(workspace, receipt.relativePath!, receipt.bytes, signal);
+          if (inspected.bytes !== receipt.bytes || inspected.sha256 !== receipt.sha256) throw new Error('research_pdf_receipt_changed');
+          requireCurrent();
+          const current = this.findDocument(job, receipt.sha256);
+          if (current === null) throw new Error('research_document_source_changed');
+          return current;
+        }
         const bytes = await readResearchFile(workspace, receipt.relativePath!, receipt.bytes);
         if (bytes.length !== receipt.bytes || researchContentHash(bytes) !== receipt.sha256) throw new Error('research_pdf_receipt_changed');
         requireCurrent();
-        const existing = this.findDocument(job, receipt.sha256);
-        if (existing !== null) return existing;
+        const imported = this.findDocument(job, receipt.sha256);
+        if (imported !== null) return imported;
         return await documents.importPrepared({target: 'library-item', sourcePath, libraryItemId: job.libraryItemId,
           projectId: job.projectId}, bytes, () => requireCurrent(), signal);
       });
@@ -359,10 +368,11 @@ export class LiteraturePdfAcquisition {
       const documents = await this.documentService?.();
       if (documents === undefined) return {stage: 'index', status: 'blocked', errorCode: 'research_document_import_not_configured', documentId: document.id};
       const ir = await documents.paperIR(document.id, document.currentParseId);
-      await documents.acquisitionSource(document.id, signal);
+      await documents.verifyAcquisitionSource(document.id, signal);
       if (job.receipt?.relativePath) {
-        const bytes = await readResearchFile(await researchWorkspace(await this.workspacePath(job, signal, requireCurrent)), job.receipt.relativePath, job.receipt.bytes);
-        if (bytes.length !== job.receipt.bytes || researchContentHash(bytes) !== job.receipt.sha256) throw new Error('research_pdf_receipt_changed');
+        const inspected = await inspectResearchFile(await researchWorkspace(await this.workspacePath(job, signal, requireCurrent)),
+          job.receipt.relativePath, job.receipt.bytes, signal);
+        if (inspected.bytes !== job.receipt.bytes || inspected.sha256 !== job.receipt.sha256) throw new Error('research_pdf_receipt_changed');
       }
       signal.throwIfAborted();
       requireCurrent();

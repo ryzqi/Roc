@@ -103,6 +103,7 @@ export type ResearchPdfPageRenderOptions = {
   hashPngArtifact?: boolean;
   text?: string;
   onStage?: ResearchPdfStageObserver;
+  signal?: AbortSignal;
 };
 
 export function measureResearchPdfPage(options: ResearchPdfPageLayoutOptions): ResearchPdfPageLayout {
@@ -180,12 +181,24 @@ export async function renderResearchPdfPage(
   maximumPngBytes?: number,
   options: ResearchPdfPageRenderOptions = {}
 ): Promise<ResearchPdfPageImage> {
+  options.signal?.throwIfAborted();
   const text = options.text ?? await extractResearchPdfPageText(page, pageNumber, options.onStage);
+  options.signal?.throwIfAborted();
   const { viewport, width, height, coordinateFrame } = boundedPageViewport(page, pageNumber, scale, clampToPixelLimit);
   const canvas = createCanvas(width, height);
   try {
     let startedAt = performance.now();
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport, canvas } as never).promise;
+    const task = page.render({ canvasContext: canvas.getContext('2d'), viewport, canvas } as never);
+    const cancel = (): void => task.cancel();
+    options.signal?.addEventListener('abort', cancel, {once: true});
+    try {
+      if (options.signal?.aborted) cancel();
+      await task.promise;
+    } catch (error) {
+      options.signal?.throwIfAborted();
+      throw error;
+    } finally {options.signal?.removeEventListener('abort', cancel);}
+    options.signal?.throwIfAborted();
     options.onStage?.({ stage: 'page-render', page: pageNumber, durationMs: performance.now() - startedAt });
     let target: string | null = null;
     let pngBytes = 0;
@@ -193,6 +206,7 @@ export async function renderResearchPdfPage(
     if (options.needPngArtifact !== false) {
       startedAt = performance.now();
       let png: Buffer | undefined = await canvas.encode('png');
+      options.signal?.throwIfAborted();
       options.onStage?.({ stage: 'page-png-encode', page: pageNumber, durationMs: performance.now() - startedAt });
       if (maximumPngBytes !== undefined && png.byteLength > maximumPngBytes) researchJobError('research_document_asset_too_large');
       pngBytes = png.byteLength;
@@ -200,6 +214,7 @@ export async function renderResearchPdfPage(
       target = join(outputDir, `page-${pageNumber}.png`);
       startedAt = performance.now();
       await mkdir(outputDir, { recursive: true, mode: 0o700 });
+      options.signal?.throwIfAborted();
       const handle = await open(target, 'wx', 0o600);
       try {
         await handle.writeFile(png);
@@ -210,6 +225,7 @@ export async function renderResearchPdfPage(
       png = undefined;
     }
     let image: ResearchPdfPageImage['image'] = null;
+    options.signal?.throwIfAborted();
     if (options.includeRgbaImage !== false) {
       startedAt = performance.now();
       const imageData = canvas.getContext('2d').getImageData(0, 0, width, height).data;
@@ -258,21 +274,22 @@ export async function renderResearchPdf(input: {
     researchJobError('research_pdf_render_options_invalid');
   }
   return await runResearchJob(
-    { ...input, maxSourceBytes: MAX_SOURCE, sourceExtensions: ['.pdf'], sourceExtensionError: 'research_pdf_source_required', timeoutMs: 60_000 },
-    async (job) => await renderPage(job, input.page, input.scale)
+    { ...input, maxSourceBytes: MAX_SOURCE, sourceExtensions: ['.pdf'], sourceExtensionError: 'research_pdf_source_required',
+      timeoutMs: 60_000, awaitOperationCleanupOnAbort: true },
+    async (job, signal) => await renderPage(job, input.page, input.scale, signal)
   );
 }
 
-async function renderPage(job: ResearchJobPaths, pageNumber: number, scale: number): Promise<{
+async function renderPage(job: ResearchJobPaths, pageNumber: number, scale: number, signal: AbortSignal): Promise<{
   path: string; page: number; pageCount: number; width: number; height: number; text: string;
 }> {
-  const bytes = await readFile(job.source);
+  const bytes = await readFile(job.source, {signal});
   return await withResearchPdf(bytes, async (pdf) => {
     if (pageNumber > pdf.numPages) researchJobError('research_pdf_page_out_of_range');
     const page: PDFPageProxy = await pdf.getPage(pageNumber);
     try {
       const rendered = await renderResearchPdfPage(page, pageNumber, pdf.numPages, job.output, scale, false, undefined, {
-        includeRgbaImage: false
+        includeRgbaImage: false, signal
       });
       if (rendered.path === null) researchJobError('research_pdf_render_artifact_missing');
       return { path: rendered.path, page: rendered.page, pageCount: rendered.pageCount, width: rendered.width, height: rendered.height, text: rendered.text };

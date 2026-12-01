@@ -6,7 +6,7 @@ import {createOvisSourceArtifact, type OvisSourceArtifactInput} from './ovis-sou
 import type {OvisInstallationManager} from './ovis-installation-manager';
 import {writeOvisParsedDocument} from './ovis-parsed-document';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
-import {readResearchFile, researchContentHash} from './research-files';
+import {inspectResearchFile, readResearchFile, researchContentHash} from './research-files';
 
 type Dependencies = {capture: typeof createOvisSourceArtifact; write: typeof writeOvisParsedDocument};
 
@@ -31,9 +31,9 @@ export async function parseOvisDocument(input: Omit<OvisSourceArtifactInput, 'in
     const manifest = await readResearchFile(path, 'manifest.json', researchDocumentLimits.maxArtifactBytes);
     const result = await dependencies.write({directory: path, manifestSha256: researchContentHash(manifest),
       sourceHash: capture.sourceHash, model: lease.installation.identity, signal: input.signal});
-    const source = await readResearchFile(await realpath(input.projectRoot), relative(input.projectRoot, input.sourcePath),
-      researchDocumentLimits.maxTotalAssetBytes);
-    if (researchContentHash(source) !== capture.sourceHash) throw new Error('research_source_changed_during_parse');
+    const source = await inspectResearchFile(await realpath(input.projectRoot), relative(input.projectRoot, input.sourcePath),
+      researchDocumentLimits.maxTotalAssetBytes, input.signal);
+    if (source.sha256 !== capture.sourceHash) throw new Error('research_source_changed_during_parse');
     input.signal.throwIfAborted();
     return result;
   } catch (error) {

@@ -22,6 +22,37 @@ type Table = PaperIRV2['tables'][number];
 type Figure = PaperIRV2['figures'][number];
 type Equation = PaperIRV2['equations'][number];
 type Algorithm = PaperIRV2['algorithms'][number];
+type TableCell = Table['data']['rows'][number]['cells'][number] & {row: number};
+type TablePreparation = {
+  raw: TableCell[]; headers: TableCell[]; headerIds: Set<string>;
+  cells: Map<string, Table['cells'][number]>; anchors: Map<number, number[]>; merged: number[];
+};
+type SerializationContext = {
+  blocks: Map<string, PaperIRV2['blocks'][number]>; tables: Map<string, Table>;
+  preparedTables: Map<Table, TablePreparation>;
+};
+
+function prepareTable(table: Table): TablePreparation {
+  const raw = table.data.rows.flatMap(r => r.cells.map(c => ({...c, row: r.index})));
+  const headerIds = new Set(table.data.columns.flatMap(c => c.headerCellIds));
+  const anchors = new Map<number, number[]>(), merged: number[] = [];
+  for (const [index, cell] of raw.entries()) {
+    let row = anchors.get(cell.row);
+    if (!row) anchors.set(cell.row, row = []);
+    row.push(index);
+    if (cell.rowSpan > 1) merged.push(index);
+  }
+  return {raw, headers: raw.filter(c => headerIds.has(c.id)), headerIds,
+    cells: new Map(table.cells.map(c => [c.originalId, c])), anchors, merged};
+}
+
+/** The IR must stay immutable while this per-build closure lives; no process-wide cache retains it. */
+export function createScientificChunkSerializer(ir: PaperIRV2, plan?: ContentPlan) {
+  const context: SerializationContext = {blocks: new Map(ir.blocks.map(b => [b.id, b])),
+    tables: new Map(ir.tables.map(t => [t.id, t])), preparedTables: new Map()};
+  return (selection: ScientificSelection, sectionPath: readonly string[]): ScientificSerializedText =>
+    serializeScientificChunk(ir, selection, sectionPath, plan, context);
+}
 
 function evidenceSource(ir: PaperIRV2, evidence: {blockId: string; text: string; textSpan: {start: number; end: number}},
   field: string): ScientificTextSource {
@@ -36,15 +67,15 @@ function captions(ir: PaperIRV2, visual: Table['visual'] | Figure['data'], plan?
   return visual?.captions.filter(c => c.status === 'linked' && (!plan ||
     containsPaperSpan(plan, c.evidence.blockId, c.evidence.textSpan))).map(c => evidenceSource(ir, c.evidence, 'caption')) ?? [];
 }
-export function serializeParagraph(ir: PaperIRV2, selection: ScientificSelection): Serialization {
+export function serializeParagraph(ir: PaperIRV2, selection: ScientificSelection, context?: SerializationContext): Serialization {
   if (selection.parts) {
     if (selection.parts[0]?.objectId !== selection.objectId) throw new Error('research_scientific_span_invalid');
     const parts = selection.parts.map(({objectId, start, end}) =>
-      serializeParagraph(ir, {objectId, type: selection.type, span: {start, end}}));
+      serializeParagraph(ir, {objectId, type: selection.type, span: {start, end}}, context));
     const content = parts.map(part => part.content.trim()).join(' ');
     return {content, body: `Text:\n${content}`, sources: parts.flatMap(part => part.sources)};
   }
-  const block = ir.blocks.find(b => b.id === selection.objectId);
+  const block = context ? context.blocks.get(selection.objectId) : ir.blocks.find(b => b.id === selection.objectId);
   if (!block) throw new Error('research_scientific_object_missing');
   const span = selection.span ?? {start: 0, end: block.text.length};
   if (!Number.isInteger(span.start) || !Number.isInteger(span.end) || span.start < 0 || span.end > block.text.length ||
@@ -55,19 +86,25 @@ export function serializeParagraph(ir: PaperIRV2, selection: ScientificSelection
     locator: {...block.sourceLocator, textSpan: span}
   }] : []};
 }
-export function serializeTable(ir: PaperIRV2, table: Table, selectedRows?: readonly number[], plan?: ContentPlan): Serialization {
+export function serializeTable(ir: PaperIRV2, table: Table, selectedRows?: readonly number[], plan?: ContentPlan,
+  context?: SerializationContext): Serialization {
   const rows = selectedRows ?? table.data.rows.map(r => r.index);
   if (new Set(rows).size !== rows.length || rows.some(r => !table.data.rows[r])) throw new Error('research_scientific_rows_invalid');
   // Include anchors of merged cells intersecting the selected rows, even when their anchor is earlier.
-  const raw = table.data.rows.flatMap(r => r.cells.map(c => ({...c, row: r.index})));
-  const rowSet = new Set(rows);
-  const selected = raw.filter(c => {
-    for (let row = c.row; row < c.row + c.rowSpan; row++) if (rowSet.has(row)) return true;
-    return false;
-  });
-  const headerIds = new Set(table.data.columns.flatMap(c => c.headerCellIds));
-  const headers = raw.filter(c => headerIds.has(c.id));
-  const cells = new Map(table.cells.map(c => [c.originalId, c]));
+  let prepared = context?.preparedTables.get(table);
+  if (!prepared) {
+    prepared = prepareTable(table);
+    context?.preparedTables.set(table, prepared);
+  }
+  const {raw, headers, headerIds, cells, anchors, merged} = prepared;
+  const selectedIndices = new Set<number>();
+  for (const row of rows) for (const index of anchors.get(row) ?? []) selectedIndices.add(index);
+  for (const index of merged) {
+    const cell = raw[index]!;
+    if (rows.some(row => row >= cell.row && row < cell.row + cell.rowSpan)) selectedIndices.add(index);
+  }
+  // Preserve original anchor order for reversed selections and merged cells shared by several rows.
+  const selected = selectedRows === undefined ? raw : [...selectedIndices].sort((a, b) => a - b).map(index => raw[index]!);
   const cell = (id: string) => {
     const found = cells.get(id);
     if (!found) throw new Error('research_scientific_cell_missing');
@@ -132,14 +169,15 @@ export function serializeAlgorithm(algorithm: Algorithm, steps?: readonly string
   return {content, body: `Original Algorithm:\n${content}`,
     sources: selected.map(s => ({text: s.text, field: 'step', locator: s.sourceLocator}))};
 }
-export function serializeScientificChunk(ir: PaperIRV2, selection: ScientificSelection, sectionPath: readonly string[], plan?: ContentPlan): ScientificSerializedText {
+export function serializeScientificChunk(ir: PaperIRV2, selection: ScientificSelection, sectionPath: readonly string[],
+  plan?: ContentPlan, context?: SerializationContext): ScientificSerializedText {
   let value: Serialization;
   switch (selection.type) {
-    case 'paragraph': case 'caption': value = serializeParagraph(ir, selection); break;
+    case 'paragraph': case 'caption': value = serializeParagraph(ir, selection, context); break;
     case 'table': case 'table_row_group': {
-      const table = ir.tables.find(t => t.id === selection.objectId);
+      const table = context ? context.tables.get(selection.objectId) : ir.tables.find(t => t.id === selection.objectId);
       if (!table) throw new Error('research_scientific_object_missing');
-      value = serializeTable(ir, table, selection.type === 'table' ? undefined : selection.rows ?? [], plan);
+      value = serializeTable(ir, table, selection.type === 'table' ? undefined : selection.rows ?? [], plan, context);
       break;
     }
     case 'figure': {

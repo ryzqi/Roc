@@ -12,7 +12,7 @@ import {verifyOvisParsedDocument} from './ovis-parsed-document';
 import {paperParseQualitySchema} from '../../../shared/schemas/research-paper-quality';
 import { researchDocumentLimits, researchParsedBlocksSchema, researchParsedDocumentSchema } from '../../../shared/schemas/research-production';
 import {storedDocumentContentSchema, type StoredDocumentContent} from './document-repository';
-import { readResearchFile, researchContentHash, researchRelativePath } from './research-files';
+import { inspectResearchFile, readResearchFile, researchContentHash, researchRelativePath } from './research-files';
 import {researchCoordinateFrameContractVersion, researchDocumentCoordinateFrameSchema, researchDocumentCoordinateSnapshotSchema,
   type ResearchDocumentCoordinateSnapshot} from '../../../shared/schemas/research-document-coordinates';
 
@@ -94,8 +94,12 @@ export async function collectDocumentContent(root: string, output: string, input
       ...(block.visual ? {visual: {...block.visual, assetId: imageAssetId}} : {}) };
   });
   // 工件是发布的一部分：缺件不能被当成一次完整成功（提案 §7/§8）。
-  const [, , structured] = await Promise.all([parsed.artifacts.middleJson, parsed.artifacts.markdown, parsed.artifacts.structuredContent].map(path =>
-    readResearchFile(output, researchRelativePath(path), maximumArtifactBytes)));
+  // These two artifacts must exist and remain stable, but their bytes are not consumed here.
+  // Finish each read before returning an error so the caller can safely remove its output directory.
+  for (const path of [parsed.artifacts.middleJson, parsed.artifacts.markdown]) {
+    await inspectResearchFile(output, researchRelativePath(path), maximumArtifactBytes, signal);
+  }
+  const structured = await readResearchFile(output, researchRelativePath(parsed.artifacts.structuredContent), maximumArtifactBytes);
   signal.throwIfAborted();
   const data = storedDocumentContentSchema.parse({
     outputPath: researchRelativePath(relative(root, output)),

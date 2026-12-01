@@ -54,11 +54,20 @@ export async function embedTokenBatches(texts: readonly string[], dimensions: nu
     !Number.isSafeInteger(dimensions) || dimensions<1) throw new Error('embedding_batch_policy_invalid');
   const limit=Math.min(policy.maxInputTokens,policy.providerContextTokens,policy.maxBatchTokens);
   const controller = new AbortController(), signal = AbortSignal.any([parentSignal, controller.signal]);
-  const parts=texts.flatMap((text,input)=>fragments(text,input,limit));
-  const sums=texts.map(()=>Array<number>(dimensions).fill(0)), counts=texts.map(()=>0);
+  signal.throwIfAborted(); requireCurrent();
+  // Most scientific chunks fit one request. Allocate a pooling accumulator only
+  // for an input that is actually split, then release it at its checkpoint.
+  const sums=new Map<number, number[]>();
   const single=new Map<number,Buffer>();
-  const remaining=texts.map(()=>0), completed=new Map<number,Buffer>();
-  for(const part of parts)remaining[part.input]!++;
+  const remaining=new Array<number>(texts.length).fill(0), completed=new Map<number,Buffer>();
+  function* parts(): Generator<Fragment> {
+    for (let input=0; input<texts.length; input++) {
+      signal.throwIfAborted();
+      const prepared=fragments(texts[input]!,input,limit);
+      remaining[input]=prepared.length;
+      yield* prepared;
+    }
+  }
   const request = async (batch: Fragment[]): Promise<BatchResponse> => {
     try {
       signal.throwIfAborted(); requireCurrent();
@@ -86,20 +95,27 @@ export async function embedTokenBatches(texts: readonly string[], dimensions: nu
     const accepted=batch.map((_,index)=>normalizeEmbeddingBlob(vectorToBlob(values[index]!),dimensions));
     batch.forEach((part,index)=>{
       const blob=accepted[index]!;
-      single.set(part.input,blob);counts[part.input]!++;remaining[part.input]!--;
-      for (let offset=0;offset<dimensions;offset++) sums[part.input]![offset]!+=blob.readFloatLE(offset*4)*part.tokens;
+      let sum=sums.get(part.input);
+      if (sum===undefined && remaining[part.input]!>1) {
+        sum=new Array<number>(dimensions).fill(0);sums.set(part.input,sum);
+      }
+      if (sum===undefined) single.set(part.input,blob);
+      else for (let offset=0;offset<dimensions;offset++) sum[offset]!+=blob.readFloatLE(offset*4)*part.tokens;
+      remaining[part.input]!--;
     });
     const ready: CompletedEmbedding[]=[];
     for(const part of batch) {
       if(remaining[part.input]!==0 || completed.has(part.input))continue;
-      const vector=counts[part.input]===1 ? single.get(part.input)! : normalizeEmbeddingBlob(vectorToBlob(sums[part.input]!),dimensions);
+      const sum=sums.get(part.input);
+      const vector=sum===undefined ? single.get(part.input)! : normalizeEmbeddingBlob(vectorToBlob(sum),dimensions);
       completed.set(part.input,vector);ready.push({index:part.input,vector});
+      sums.delete(part.input);single.delete(part.input);
     }
     if(ready.length)onComplete?.(ready);
   };
   function* batches(): Generator<Fragment[]> {
     let batch: Fragment[] = [], tokens = 0;
-    for (const part of parts) {
+    for (const part of parts()) {
       if (batch.length && (batch.length >= Math.min(policy.maxItems, embeddingRequestMaxItems) ||
           tokens + part.tokens > policy.maxBatchTokens)) {
         yield batch;
@@ -110,12 +126,12 @@ export async function embedTokenBatches(texts: readonly string[], dimensions: nu
     if (batch.length) yield batch;
   }
   const queue = batches();
-  let current = queue.next();
-  let pending: Promise<BatchResponse> | undefined;
+  let pending: Promise<BatchResponse> | undefined, active: Promise<BatchResponse> | undefined;
   try {
+    let current = queue.next();
     while (!current.done) {
       const batch = current.value;
-      const active = pending ?? request(batch);
+      active = pending ?? request(batch);
       current = queue.next();
       // Oversized inputs may be split again by the provider. Keep those requests serial.
       pending = concurrency === 2 && !current.done && [batch, current.value].every(group =>
@@ -123,10 +139,12 @@ export async function embedTokenBatches(texts: readonly string[], dimensions: nu
       await submit(batch, 0, active);
     }
     signal.throwIfAborted();requireCurrent();
-    return texts.map((_,input)=>completed.get(input)!);
+    return Array.from({length:texts.length},(_,input)=>completed.get(input)!);
   } catch (error) {
     controller.abort(error);
-    await pending;
+    await Promise.all([active,pending]);
     throw error;
+  } finally {
+    queue.return(undefined);
   }
 }

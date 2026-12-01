@@ -1,7 +1,7 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdtemp, readFile, readdir, rm, writeFile, symlink, lstat} from 'node:fs/promises';
+import {mkdtemp, open, readFile, readdir, rm, writeFile, symlink, lstat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -102,6 +102,105 @@ test('bounded download publishes an intact PDF atomically and reuses identical c
     assert.equal(second.sha256, first.sha256);
     assert.deepEqual(await readFile(join(f.workspace, second.relativePath)), pdf);
     assert.equal(f.calls.length, 1, 'reusing the same PDF does not publish another workspace change');
+  } finally {await f.dispose();}
+});
+
+test('downloads remove owned staging directories on success, failure and cancellation', async () => {
+  const f = await setupDownload();
+  try {
+    await f.acquire();
+    assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+    await assert.rejects(f.acquire({candidates: [candidate('http://invalid.example/paper.pdf')]}), /research_pdf_url_rejected/u);
+    assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+    const controller = new AbortController();
+    await assert.rejects(f.acquire({signal: controller.signal, requireCurrent() {controller.abort(new Error('cancelled'));}}), /cancelled/u);
+    assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+  } finally {await f.dispose();}
+});
+
+test('identical destinations avoid another PDF copy while keeping a distinct-inode ownership receipt', async t => {
+  const f = await setupDownload();
+  try {
+    const first = await f.acquire();
+    const handle = await open(join(f.root, 'probe'), 'w');
+    const prototype = Object.getPrototypeOf(handle), write = prototype.write;
+    await handle.close();
+    let bytesWritten = 0, publication;
+    const instrumented = t.mock.method(prototype, 'write', async function(...args) {
+      const result = await write.apply(this, args); bytesWritten += result.bytesWritten; return result;
+    });
+    let second;
+    try {second = await f.acquire({recordPublication(value) {publication = value;}});}
+    finally {instrumented.mock.restore();}
+    assert.equal(bytesWritten, pdf.length, 'only the incoming download is written, never a duplicate workspace PDF');
+    assert.notEqual(publication.inode, String((await lstat(join(f.workspace, first.relativePath), {bigint: true})).ino));
+    assert.equal(second.created, false);
+    assert.equal(second.relativePath, first.relativePath);
+    assert.deepEqual(await readFile(join(f.workspace, first.relativePath)), pdf);
+  } finally {await f.dispose();}
+});
+
+test('a stalled response body is cancelled promptly and cannot retain a partial download', async () => {
+  let release, cancelled = 0;
+  const stalled = new Promise(resolve => {release = resolve;});
+  const f = await setupDownload({timeoutMs: 25, request: async () => ({status: 200, headers: {},
+    body: {async *[Symbol.asyncIterator]() {yield pdf.subarray(0, 120); await stalled; yield pdf.subarray(120);}},
+    cancel() {cancelled++; release();}})});
+  try {
+    const result = f.acquire().then(() => null, error => error);
+    const timer = setTimeout(release, 500);
+    const start = performance.now();
+    let error;
+    try {error = await result;} finally {clearTimeout(timer);}
+    assert.match(error.message, /research_pdf_download_timeout/u);
+    assert.ok(performance.now() - start < 300, 'timeout must interrupt waiting for the next body chunk');
+    assert.equal(cancelled, 1);
+    assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+    assert.deepEqual(await readdir(join(f.workspace, 'papers', '2024')), []);
+  } finally {release(); await f.dispose();}
+});
+
+test('overlapping attempts own separate staging files and cannot remove a sibling download', async () => {
+  let release, arrived = 0;
+  const gate = new Promise(resolve => {release = resolve;});
+  const content = Buffer.from(pdf); content[80] = 0x41;
+  const f = await setupDownload({request: async url => ({status: 200, headers: {},
+    body: {async *[Symbol.asyncIterator]() {
+      const bytes = url.pathname === '/first.pdf' ? pdf : content;
+      if (++arrived === 2) release();
+      await gate; yield bytes;
+    }}, cancel() {}})});
+  try {
+    const results = await Promise.all(['/first.pdf', '/second.pdf'].map(path =>
+      f.acquire({jobId: 'same-job', generation: 'same-generation',
+        candidates: [candidate(`https://overlap-${randomUUID()}.example${path}`)]})));
+    assert.notEqual(results[0].relativePath, results[1].relativePath);
+    for (const result of results) assert.equal(sha(await readFile(join(f.workspace, result.relativePath))), result.sha256);
+    assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+    assert.ok((await readdir(join(f.workspace, 'papers', '2024'))).every(path => path.endsWith('.pdf')));
+  } finally {release(); await f.dispose();}
+});
+
+test('signature checks handle single-byte chunks and Uint8Array views without retaining unrelated bytes', async () => {
+  const source = Buffer.concat([Buffer.alloc(20), pdf, Buffer.alloc(20)]);
+  for (const chunks of [Array.from(pdf, value => Uint8Array.of(value)), [new Uint8Array(source.buffer, source.byteOffset + 20, pdf.length)]]) {
+    const f = await setupDownload({request: async () => ({status: 200, headers: {}, body: stream(...chunks), cancel() {}})});
+    try {assert.equal((await f.acquire()).sha256, sha(pdf));}
+    finally {await f.dispose();}
+  }
+});
+
+test('a reused publication still checks cancellation after recording its ownership receipt', async () => {
+  const f = await setupDownload();
+  try {
+    const first = await f.acquire(), controller = new AbortController();
+    await assert.rejects(f.service.publishExisting({jobId: 'cancel-reuse', generation: 'g', libraryItemId: 'library-item',
+      title: 'PDF Fixture', year: 2024, workspacePath: f.workspace, bytes: pdf, signal: controller.signal,
+      requireCurrent() {}, notifyWorkspaceChanged() {assert.fail('reused content must not notify');},
+      recordPublication() {controller.abort(new Error('cancelled_after_receipt'));}}), /cancelled_after_receipt/u);
+    assert.deepEqual(await readFile(join(f.workspace, first.relativePath)), pdf);
+    assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+    assert.deepEqual(await readdir(join(f.workspace, 'papers', '2024')), [first.relativePath.split('/').at(-1)]);
   } finally {await f.dispose();}
 });
 

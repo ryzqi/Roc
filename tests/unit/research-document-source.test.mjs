@@ -294,3 +294,22 @@ test('native request contexts remain isolated across concurrent capability calls
     assert.deepEqual(Buffer.from(await last.arrayBuffer()), f.bytes.subarray(-7));
   } finally {await f.cleanup();}
 });
+
+test('acquisition verification checks actual bytes without creating a preview snapshot or returning the PDF', async () => {
+  const f = await serviceFixture();
+  try {
+    assert.equal(await f.service.verifyAcquisitionSource(f.document.id, signal()), undefined);
+    assert.equal(f.service.sourceMetrics().sessions, 0);
+    assert.deepEqual((await readdir(f.root)).sort(), ['source.pdf']);
+    const damaged = Buffer.from(f.bytes);
+    damaged[128] ^= 1;
+    await writeFile(join(f.root, 'source.pdf'), damaged);
+    await assert.rejects(f.service.verifyAcquisitionSource(f.document.id, signal()), /research_document_source_changed/u);
+    await writeFile(join(f.root, 'source.pdf'), f.bytes);
+    const abort = new AbortController();
+    abort.abort(new Error('acquisition_cancel'));
+    await assert.rejects(f.service.verifyAcquisitionSource(f.document.id, abort.signal), /acquisition_cancel/u);
+    await f.service.shutdown();
+    await assert.rejects(f.service.verifyAcquisitionSource(f.document.id, signal()), /research_documents_closed/u);
+  } finally {await f.cleanup();}
+});

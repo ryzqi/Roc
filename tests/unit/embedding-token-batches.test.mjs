@@ -267,6 +267,50 @@ test('failed parallel transport cancels speculative work and keeps later results
   assert.deepEqual(cached, []);
 });
 
+test('embedding preprocessing is demand-driven and cancellation leaves later inputs unread', async () => {
+  const values = Array.from({length: 4000}, (_, index) => `Original scientific input ${index}`);
+  const read = new Set();
+  const texts = new Proxy(values, {get(target, property, receiver) {
+    if (typeof property === 'string' && /^\d+$/u.test(property)) read.add(Number(property));
+    return Reflect.get(target, property, receiver);
+  }});
+  const controller = new AbortController(), cancelled = new Error('cancel-after-first-request');
+  let calls = 0;
+  await assert.rejects(() => batching.embedTokenBatches(texts, 1536, async batch => {
+    calls++;
+    assert.ok(read.size <= 9, `first request read ${read.size} inputs`);
+    controller.abort(cancelled);
+    return batch.map(() => Array(1536).fill(1));
+  }, controller.signal, () => {}), error => error === cancelled);
+  assert.equal(calls, 1);
+  assert.ok(read.size <= 9);
+  read.clear();
+  await assert.rejects(() => batching.embedTokenBatches(texts, 1536, async () => {
+    throw new Error('cancelled operation sent provider request');
+  }, controller.signal, () => {}), error => error === cancelled);
+  assert.equal(read.size, 0);
+});
+
+test('a later preprocessing failure aborts and drains the active provider before returning', async () => {
+  const failure = new Error('later-input-unavailable');
+  const texts = new Proxy(Array.from({length: 12}, (_, index) => `Original input ${index}`), {
+    get(target, property, receiver) {
+      if (property === '5') throw failure;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  let started = false, released = false;
+  await assert.rejects(() => batching.embedTokenBatches(texts, 3, async (_batch, active) => {
+    started = true;
+    await new Promise(resolve => active.addEventListener('abort', resolve, {once: true}));
+    await Promise.resolve();
+    released = true;
+    throw active.reason;
+  }, signal(), () => {}), error => error === failure);
+  assert.equal(started, true);
+  assert.equal(released, true);
+});
+
 test('derived embeddings resume only whole inputs and no-version probes never persist checkpoints',async()=>{
   const f=createResearchFixture(api,'reading');let service;
   try {

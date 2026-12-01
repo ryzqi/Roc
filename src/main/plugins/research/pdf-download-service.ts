@@ -1,6 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';
-import {lstat, link, mkdir, open, realpath, rm, unlink, writeFile} from 'node:fs/promises';
+import {lstat, link, mkdir, open, realpath, rm, rmdir, unlink, writeFile} from 'node:fs/promises';
 import {lookup} from 'node:dns/promises';
 import type {LookupAddress} from 'node:dns';
 import {isIP} from 'node:net';
@@ -31,10 +31,24 @@ export type PdfDownloadFailure = Error & {
   provider: PdfSourceCandidate['provider']; retryAfterMs: number | null;
 };
 const coordinator = new ToolResourceCoordinator();
-const hostNextAt = new Map<string, number>();
-const hostCooldownUntil = new Map<string, number>();
+type HostDeadline = {until: number; timer: NodeJS.Timeout};
+const hostNextAt = new Map<string, HostDeadline>();
+const hostCooldownUntil = new Map<string, HostDeadline>();
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 const maximumRetryAfterMs = 24 * 60 * 60_000;
+
+function forgetHostDeadline(deadlines: Map<string, HostDeadline>, host: string): void {
+  const previous = deadlines.get(host);
+  if (previous) clearTimeout(previous.timer);
+  deadlines.delete(host);
+}
+
+function setHostDeadline(deadlines: Map<string, HostDeadline>, host: string, until: number, now: number): void {
+  forgetHostDeadline(deadlines, host);
+  const timer = setTimeout(() => deadlines.delete(host), Math.max(1, until - now));
+  timer.unref();
+  deadlines.set(host, {until, timer});
+}
 
 /** Read only bounded retry metadata; never carry transport messages, URLs or causes across the adapter. */
 export function pdfFailureRetryAfterMs(error: unknown): number | null {
@@ -152,7 +166,10 @@ const defaultRequest: PdfRequest = (url, address, signal, connectSignal) => new 
     });
   if (connectSignal?.aborted) abortBeforeResponse();
   else connectSignal?.addEventListener('abort', abortBeforeResponse, {once: true});
-  req.once('error', error => { if (response === null) reject(error); });
+  req.once('error', error => {
+    connectSignal?.removeEventListener('abort', abortBeforeResponse);
+    if (response === null) reject(error);
+  });
   req.end();
 });
 
@@ -183,6 +200,29 @@ function pdfFilename(title: string, year: number | null, itemId: string): string
 function isPdf(header: Buffer, tail: Buffer, bytes: number): boolean {
   return bytes >= 100 && header.includes(Buffer.from('%PDF-')) && tail.includes(Buffer.from('%%EOF'));
 }
+
+/** Own only the signature windows; retaining a tail view can pin an entire network chunk. */
+function pdfSignature() {
+  const header = Buffer.alloc(1024), tail = Buffer.alloc(2048);
+  let headerBytes = 0, tailBytes = 0;
+  return {
+    update(bytes: Buffer): void {
+      const prefix = Math.min(header.length - headerBytes, bytes.length);
+      bytes.copy(header, headerBytes, 0, prefix);
+      headerBytes += prefix;
+      if (bytes.length >= tail.length) {
+        bytes.copy(tail, 0, bytes.length - tail.length);
+        tailBytes = tail.length;
+      } else {
+        const kept = Math.min(tailBytes, tail.length - bytes.length);
+        tail.copy(tail, 0, tailBytes - kept, tailBytes);
+        bytes.copy(tail, kept);
+        tailBytes = kept + bytes.length;
+      }
+    },
+    valid(bytes: number): boolean {return isPdf(header.subarray(0, headerBytes), tail.subarray(0, tailBytes), bytes);}
+  };
+}
 function mapVersion(candidate: PdfSourceCandidate): PaperAcquisitionReceipt['version'] {
   if (candidate.version === 'publishedVersion' || candidate.version === 'published') return 'published';
   if (candidate.version === 'acceptedVersion' || candidate.version === 'accepted') return 'accepted';
@@ -190,7 +230,10 @@ function mapVersion(candidate: PdfSourceCandidate): PaperAcquisitionReceipt['ver
   return 'unknown';
 }
 async function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
+  if (signal.aborted) {
+    void promise.catch(() => undefined);
+    signal.throwIfAborted();
+  }
   let listener: (() => void) | undefined;
   try {
     return await Promise.race([promise, new Promise<T>((_resolve, reject) => {
@@ -201,25 +244,32 @@ async function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
   } finally { if (listener !== undefined) signal.removeEventListener('abort', listener); }
 }
 
-async function inspectFile(path: string, maxBytes: number): Promise<InspectedPdf> {
+async function inspectFile(path: string, maxBytes: number, signal?: AbortSignal): Promise<InspectedPdf> {
+  signal?.throwIfAborted();
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const before = await handle.stat();
     if (!before.isFile() || before.size > maxBytes) throw new Error('research_pdf_staged_file_invalid');
     const hash = createHash('sha256');
-    let header = Buffer.alloc(0), tail = Buffer.alloc(0), position = 0;
+    const signature = pdfSignature();
+    let position = 0;
     const buffer = Buffer.alloc(256 * 1024);
     for (;;) {
+      signal?.throwIfAborted();
       const result = await handle.read(buffer, 0, buffer.length, position);
       if (result.bytesRead === 0) break;
+      if (result.bytesRead > before.size - position) throw new Error('research_pdf_staged_file_invalid');
       const chunk = buffer.subarray(0, result.bytesRead);
       hash.update(chunk);
-      if (header.length < 1024) header = Buffer.concat([header, chunk.subarray(0, 1024 - header.length)]);
-      tail = Buffer.concat([tail, chunk]).subarray(-2048);
+      signature.update(chunk);
       position += result.bytesRead;
     }
     const after = await handle.stat();
-    if (position !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs || !isPdf(header, tail, position)) {
+    const current = await lstat(path);
+    signal?.throwIfAborted();
+    if (position !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
+      after.ctimeMs !== before.ctimeMs || current.dev !== before.dev || current.ino !== before.ino ||
+      !signature.valid(position)) {
       throw new Error('research_pdf_staged_file_invalid');
     }
     return {sha256: hash.digest('hex'), bytes: position};
@@ -263,6 +313,25 @@ export class PdfDownloadService {
     return await createResearchDirectory(this.root, 'literature-pdf-library');
   }
 
+  private async stagingDirectory(jobId: string, generation: string, signal: AbortSignal): Promise<{path: string; cleanup(): Promise<void>}> {
+    const jobPath = `literature-pdf/${createHash('sha256').update(jobId).digest('hex')}`;
+    const claims = [{kind: 'research' as const, key: `pdf-staging:${this.root}:${jobPath}`, access: 'write' as const}];
+    const release = await coordinator.acquire(claims, signal);
+    let path: string;
+    try {path = await createResearchDirectory(this.root, `${jobPath}/${generation}-${randomUUID()}`);}
+    finally {release();}
+    return {path, cleanup: async () => {
+      await rm(path, {recursive: true, force: true});
+      // Serialize the empty-parent removal with creation, and never remove sibling attempts.
+      const unlock = await coordinator.acquire(claims);
+      try {
+        await rmdir(join(this.root, jobPath)).catch(error => {
+          if (!['ENOENT', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+        });
+      } finally {unlock();}
+    }};
+  }
+
   async publishExisting(input: {jobId: string; generation: string; libraryItemId: string; title: string; year: number | null;
     workspacePath: string; bytes: Buffer; signal: AbortSignal; requireCurrent: () => void;
     notifyWorkspaceChanged: (workspacePath: string, reason: string) => void; recordPublication?: RecordPublication}): Promise<PublishedPdf> {
@@ -271,18 +340,18 @@ export class PdfDownloadService {
     const stablePath = pdfFilename(input.title, input.year, input.libraryItemId);
     const root = await researchWorkspace(input.workspacePath);
     const destinationDirectory = await createResearchDirectory(root, stablePath.slice(0, stablePath.lastIndexOf('/')));
-    const stageDirectory = await createResearchDirectory(this.root, `literature-pdf/${createHash('sha256').update(input.jobId).digest('hex')}/${input.generation}-${randomUUID()}`);
-    const stagedPdf = join(stageDirectory, 'source.pdf');
+    const stage = await this.stagingDirectory(input.jobId, input.generation, input.signal);
+    const stagedPdf = join(stage.path, 'source.pdf');
     try {
       await writeFile(stagedPdf, input.bytes, {mode: 0o600, flag: 'wx'});
-      const inspected = await inspectFile(stagedPdf, this.maxBytes);
+      const inspected = await inspectFile(stagedPdf, this.maxBytes, input.signal);
       input.signal.throwIfAborted(); input.requireCurrent();
       const {created, relativePath} = await this.publishVersioned(destinationDirectory, stablePath, stagedPdf, inspected,
         input.signal, input.requireCurrent, root, input.recordPublication);
       if (created) input.notifyWorkspaceChanged(root, 'literature-pdf-published');
       return {...inspected, relativePath, created, receipt: {...inspected, relativePath, sourceUrl: null,
         provider: 'library', version: 'unknown', license: null, doi: null, arxivId: null}};
-    } finally {await rm(stageDirectory, {recursive: true, force: true});}
+    } finally {await stage.cleanup();}
   }
 
   async acquire(input: {jobId: string; generation: string; libraryItemId: string; title: string; year: number | null;
@@ -294,10 +363,8 @@ export class PdfDownloadService {
     const stablePath = pdfFilename(input.title, input.year, input.libraryItemId);
     const root = await researchWorkspace(input.workspacePath);
     const destinationDirectory = await createResearchDirectory(root, stablePath.slice(0, stablePath.lastIndexOf('/')));
-    const stagePath = `literature-pdf/${createHash('sha256').update(input.jobId).digest('hex')}/${input.generation}`;
-    const stageDirectory = await createResearchDirectory(this.root, stagePath);
-    const stagedPdf = join(stageDirectory, 'source.pdf');
-    await unlink(stagedPdf).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
+    const stage = await this.stagingDirectory(input.jobId, input.generation, input.signal);
+    const stagedPdf = join(stage.path, 'source.pdf');
     let failure: PdfDownloadFailure | null = null;
     let retryAt = 0;
     try {
@@ -335,13 +402,13 @@ export class PdfDownloadService {
       if (failure !== null && failure.retryAfterMs !== null) failure.retryAfterMs = Math.max(0, retryAt - this.now());
       throw failure ?? new Error('research_pdf_sources_unavailable');
     } finally {
-      await rm(stageDirectory, {recursive: true, force: true});
+      await stage.cleanup();
     }
   }
 
   private async downloadCandidate(rawUrl: string, stagedPdf: string, signal: AbortSignal): Promise<InspectedPdf> {
     const initial = requirePdfUrl(rawUrl);
-    try { return await inspectFile(stagedPdf, this.maxBytes); }
+    try { return await inspectFile(stagedPdf, this.maxBytes, signal); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         if (error instanceof Error && error.message === 'research_pdf_staged_file_invalid') await unlink(stagedPdf).catch(() => undefined);
@@ -350,7 +417,8 @@ export class PdfDownloadService {
     }
     const partial = `${stagedPdf}.${randomUUID()}.part`;
     const handle = await open(partial, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
-    let closed = false, total = 0, header = Buffer.alloc(0), tail = Buffer.alloc(0);
+    let closed = false, total = 0;
+    const signature = pdfSignature();
     const hash = createHash('sha256');
     const timeout = AbortSignal.timeout(this.timeoutMs);
     const requestSignal = AbortSignal.any([signal, timeout]);
@@ -366,12 +434,12 @@ export class PdfDownloadService {
         const address = addresses[0]!;
         const release = await coordinator.acquire([{kind: 'network', key: `literature-pdf:${current.hostname}`, access: 'write'}], requestSignal);
         try {
-          const cooldown = (hostCooldownUntil.get(current.hostname) ?? 0) - this.now();
+          const cooldown = (hostCooldownUntil.get(current.hostname)?.until ?? 0) - this.now();
           if (cooldown > 0) throw Object.assign(new Error('research_pdf_http_retryable'), {retryAfterMs: cooldown});
-          hostCooldownUntil.delete(current.hostname);
-          const remaining = Math.max(0, (hostNextAt.get(current.hostname) ?? 0) - this.now());
+          forgetHostDeadline(hostCooldownUntil, current.hostname);
+          const remaining = Math.max(0, (hostNextAt.get(current.hostname)?.until ?? 0) - this.now());
           if (remaining > 0) await delay(remaining, undefined, {signal: requestSignal});
-          hostNextAt.set(current.hostname, this.now() + 1000);
+          setHostDeadline(hostNextAt, current.hostname, this.now() + 1000, this.now());
           let connectTimedOut = false;
           const connectController = new AbortController();
           const connectTimer = setTimeout(() => {
@@ -382,7 +450,10 @@ export class PdfDownloadService {
           const requestAbort = AbortSignal.any([requestSignal, connectController.signal]);
           let response: PdfResponse;
           try {
-            response = await withAbort(this.request(current, address, requestAbort, connectController.signal), requestAbort);
+            response = await withAbort(this.request(current, address, requestAbort, connectController.signal).then(value => {
+              if (requestAbort.aborted) value.cancel();
+              return value;
+            }), requestAbort);
           } catch (error) {
             if (connectTimedOut) throw new Error('research_pdf_download_timeout', {cause: error});
             throw error;
@@ -400,8 +471,8 @@ export class PdfDownloadService {
             if (response.status !== 200) {
               const transient = response.status === 429 || response.status >= 500 && response.status <= 599;
               const wait = transient ? retryAfter(responseHeader(response, 'retry-after'), this.now()) : null;
-              if (wait !== null && wait > 0) hostCooldownUntil.set(current.hostname,
-                Math.max(hostCooldownUntil.get(current.hostname) ?? 0, this.now() + wait));
+              if (wait !== null && wait > 0) setHostDeadline(hostCooldownUntil, current.hostname,
+                Math.max(hostCooldownUntil.get(current.hostname)?.until ?? 0, this.now() + wait), this.now());
               const code = response.status === 404 || response.status === 410 ? 'research_pdf_unavailable' :
                 response.status === 401 || response.status === 403 ? 'research_pdf_restricted' :
                   transient ? 'research_pdf_http_retryable' : 'research_pdf_http_error';
@@ -411,22 +482,32 @@ export class PdfDownloadService {
             const length = responseHeader(response, 'content-length');
             if ((encoding !== null && encoding.toLowerCase() !== 'identity') ||
               (length !== null && (!/^\d+$/u.test(length) || Number(length) > this.maxBytes))) throw new Error('research_pdf_size_invalid');
-            for await (const chunk of response.body) {
-              requestSignal.throwIfAborted();
-              if (chunk.byteLength > this.maxBytes - total) throw new Error('research_pdf_size_invalid');
-              const bytes = Buffer.from(chunk);
-              if (header.length < 1024) header = Buffer.concat([header, bytes.subarray(0, 1024 - header.length)]);
-              tail = Buffer.concat([tail, bytes]).subarray(-2048);
-              hash.update(bytes);
-              let offset = 0;
-              while (offset < bytes.length) {
-                const result = await handle.write(bytes, offset, bytes.length - offset, total + offset);
-                if (result.bytesWritten === 0) throw new Error('research_pdf_storage_failed');
-                offset += result.bytesWritten;
+            const chunks = response.body[Symbol.asyncIterator]();
+            let complete = false;
+            try {
+              for (;;) {
+                const item = await withAbort(chunks.next(), requestSignal);
+                if (item.done) {complete = true; break;}
+                const chunk = item.value;
+                requestSignal.throwIfAborted();
+                if (chunk.byteLength > this.maxBytes - total) throw new Error('research_pdf_size_invalid');
+                const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+                signature.update(bytes);
+                hash.update(bytes);
+                let offset = 0;
+                while (offset < bytes.length) {
+                  requestSignal.throwIfAborted();
+                  const result = await handle.write(bytes, offset, bytes.length - offset, total + offset);
+                  if (result.bytesWritten === 0) throw new Error('research_pdf_storage_failed');
+                  offset += result.bytesWritten;
+                }
+                total += bytes.length;
               }
-              total += bytes.length;
+            } finally {
+              // cancel() below closes the transport; an uncooperative iterator must not delay cleanup.
+              if (!complete) void chunks.return?.().catch(() => undefined);
             }
-            if ((length !== null && Number(length) !== total) || !isPdf(header, tail, total)) throw new Error('research_pdf_content_invalid');
+            if ((length !== null && Number(length) !== total) || !signature.valid(total)) throw new Error('research_pdf_content_invalid');
             requestSignal.throwIfAborted();
             await handle.sync();
             await handle.close(); closed = true;
@@ -444,8 +525,10 @@ export class PdfDownloadService {
       }
       throw error;
     } finally {
-      if (!closed) await handle.close();
-      await unlink(partial).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
+      try {if (!closed) await handle.close();}
+      finally {
+        await unlink(partial).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
+      }
     }
   }
 
@@ -469,10 +552,23 @@ export class PdfDownloadService {
   private async publish(directory: string, relativePath: string, stagedPdf: string, sha256: string, bytes: number,
     signal: AbortSignal, requireCurrent: () => void, workspacePath: string, recordPublication?: RecordPublication): Promise<boolean> {
     const destination = join(directory, posix.basename(relativePath));
+    let reused = false;
+    try {
+      const existing = await inspectFile(destination, this.maxBytes, signal);
+      signal.throwIfAborted(); requireCurrent();
+      if (existing.bytes !== bytes || existing.sha256 !== sha256) throw new Error('research_pdf_existing_file_conflict');
+      reused = true;
+      if (!recordPublication) return false;
+    } catch (error) {
+      signal.throwIfAborted(); requireCurrent();
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('research_pdf_existing_file_conflict', {cause: error});
+    }
     const temporaryName = `.roc-${randomUUID()}.part`;
     const temporary = join(directory, temporaryName);
     const source = await open(stagedPdf, constants.O_RDONLY | constants.O_NOFOLLOW);
-    const target = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
+    let target;
+    try {target = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);}
+    catch (error) {await source.close(); throw error;}
     let temporaryExists = true, sourceClosed = false, targetClosed = false;
     try {
       if (recordPublication) {
@@ -483,6 +579,8 @@ export class PdfDownloadService {
         recordPublication({workspacePath, relativePath, temporaryPath: posix.join(posix.dirname(relativePath), temporaryName),
           device: String(info.dev), inode: String(info.ino), sha256, bytes});
       }
+      // Keep the distinct-inode receipt for deletion accounting, without copying identical bytes.
+      if (reused) {signal.throwIfAborted(); requireCurrent(); return false;}
       const sourceInfo = await source.stat();
       if (!sourceInfo.isFile() || sourceInfo.size !== bytes) throw new Error('research_pdf_staged_file_invalid');
       const hash = createHash('sha256'), buffer = Buffer.alloc(256 * 1024);
@@ -491,6 +589,7 @@ export class PdfDownloadService {
         signal.throwIfAborted(); requireCurrent();
         const result = await source.read(buffer, 0, buffer.length, position);
         if (result.bytesRead === 0) break;
+        if (result.bytesRead > bytes - position) throw new Error('research_pdf_staged_file_changed');
         const chunk = buffer.subarray(0, result.bytesRead);
         hash.update(chunk);
         let offset = 0;
@@ -515,15 +614,17 @@ export class PdfDownloadService {
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
         let existing: InspectedPdf;
-        try { existing = await inspectFile(destination, this.maxBytes); }
+        try { existing = await inspectFile(destination, this.maxBytes, signal); }
         catch (cause) { throw new Error('research_pdf_existing_file_conflict', {cause}); }
         if (existing.bytes !== bytes || existing.sha256 !== sha256) throw new Error('research_pdf_existing_file_conflict');
         return false;
       }
     } finally {
-      if (!sourceClosed) await source.close();
-      if (!targetClosed) await target.close();
-      if (temporaryExists) await rm(temporary, {force: true});
+      try {if (!sourceClosed) await source.close();}
+      finally {
+        try {if (!targetClosed) await target.close();}
+        finally {if (temporaryExists) await rm(temporary, {force: true});}
+      }
     }
   }
 }

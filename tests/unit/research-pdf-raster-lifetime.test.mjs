@@ -77,6 +77,57 @@ test('an explicit OCR-only output plan does no PNG encoding or filesystem writes
   });
 });
 
+test('pre-aborted rendering never starts a native canvas or leaves a page artifact', async () => {
+  await fixture(async ({root, page, pdf, canvas}) => {
+    await assert.rejects(renderResearchPdfPage(page, 1, pdf.numPages, root, 1.5, false, undefined,
+      {signal: AbortSignal.abort(), text: ''}), {name: 'AbortError'});
+    assert.equal(canvas(), undefined);
+    assert.deepEqual(await readdir(root), []);
+  });
+});
+
+test('cancelling a real PDF.js render settles its task before releasing canvas and skips PNG', async () => {
+  await fixture(async ({root, page, pdf, canvas}) => {
+    const controller = new AbortController(), render = page.render.bind(page);
+    let cancelled = 0, settled = false, fallback;
+    page.render = options => {
+      const task = render(options), cancel = task.cancel.bind(task);
+      task.cancel = () => {cancelled++; cancel();};
+      task.onContinue = continuation => {
+        controller.abort();
+        // Baseline has no cancellation hook. Finish it so the regression fails without hanging.
+        fallback = setTimeout(continuation, 50);
+      };
+      task.promise.then(() => {settled = true;}, () => {settled = true;});
+      return task;
+    };
+    try {
+      await assert.rejects(renderResearchPdfPage(page, 1, pdf.numPages, root, 1.5, false, undefined,
+        {signal: controller.signal, text: ''}), {name: 'AbortError'});
+      assert.equal(cancelled, 1);
+      assert.equal(settled, true);
+      assert.equal(canvas().width, 0);
+      assert.equal(canvas().height, 0);
+      assert.deepEqual(await readdir(root), []);
+    } finally {clearTimeout(fallback);}
+  });
+});
+
+test('cancellation while native PNG encoding settles writes no page artifact', async () => {
+  await fixture(async ({root, page, pdf, canvas}) => {
+    const controller = new AbortController(), render = page.render.bind(page);
+    page.render = options => {
+      const encode = options.canvas.encode.bind(options.canvas);
+      options.canvas.encode = async format => {const bytes = await encode(format); controller.abort(); return bytes;};
+      return render(options);
+    };
+    await assert.rejects(renderResearchPdfPage(page, 1, pdf.numPages, root, 1.5, false, undefined,
+      {signal: controller.signal, text: ''}), {name: 'AbortError'});
+    assert.equal(canvas().width, 0);
+    assert.deepEqual(await readdir(root), []);
+  });
+});
+
 test('a failed PDF initialization is followed by a usable document and operation failures still propagate', async () => {
   await assert.rejects(withResearchPdf(new Uint8Array([1, 2, 3]), async () => assert.fail('invalid PDF opened')));
   const expected = new Error('fixture_operation_failed');
