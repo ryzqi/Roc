@@ -11,6 +11,7 @@ import { researchParseOptionsSchema } from '../../../shared/schemas/research-pro
 import { researchFigureRenderJobSchema } from '../../../shared/schemas/research-figures';
 import {processingTraceContextSchema, ResearchProcessingTrace, processingTraceWirePrefix} from './processing-trace';
 import {ovisStageInputSchema, ovisFinishInputSchema} from './ovis-stage-request';
+import {createDocumentResultReceipt} from './document-result-receipt';
 
 const absolutePath = z.string().min(1).max(4096).refine(isAbsolute);
 const baseRequest = z.object({
@@ -81,8 +82,8 @@ async function execute(request: JobRequest, signal: AbortSignal): Promise<unknow
         ...(request.traceContext ? {trace: new ResearchProcessingTrace(request.traceContext, event => {
           process.stderr.write(`${processingTraceWirePrefix}${JSON.stringify(event)}\n`);
         })} : {})};
-      return request.operation === 'prepare_ovis_source'
-        ? prepareOvisStage({...request, ...stage}) : finishOvisStage({...request, ...stage});
+      if (request.operation === 'prepare_ovis_source') return prepareOvisStage({...request, ...stage});
+      return createDocumentResultReceipt(request.outputDir, await finishOvisStage({...request, ...stage}), signal);
     }
     case 'extract_template':
       return await extractResearchTemplate({ ...request, signal });
@@ -111,7 +112,7 @@ async function execute(request: JobRequest, signal: AbortSignal): Promise<unknow
         ...(request.traceContext ? {trace: new ResearchProcessingTrace(request.traceContext, event => {
           process.stderr.write(`${processingTraceWirePrefix}${JSON.stringify(event)}\n`);
         })} : {}) };
-      return await parseResearchDocument(parserInput);
+      return await createDocumentResultReceipt(request.outputDir, await parseResearchDocument(parserInput), signal);
     }
     case 'render_figure': {
       const { renderResearchFigure } = await import('./figure-renderer');

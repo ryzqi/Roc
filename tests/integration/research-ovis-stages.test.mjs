@@ -13,7 +13,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const identity = {engine: 'ovisocr3-mlx', revision: '702a71f233a208be050b12779ee29fdd1eb2dab3', quantization: '8bit',
   groupSize: 64, visionPrecision: 'bfloat16', device: 'metal', installationReceiptSha256: 'a'.repeat(64),
   inferenceSha256: 'b'.repeat(64), promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'};
-let directory, cli, run, parser;
+let directory, cli, run, parser, receipt;
 before(async () => {
   if (!supported) return;
   await mkdir('.runtime/tmp', {recursive: true});
@@ -23,6 +23,7 @@ before(async () => {
     format: 'esm', packages: 'external', outfile: cli, logLevel: 'silent'});
   ({runResearchProcess: run} = await importTypeScriptModule('src/main/plugins/research/process-runner.ts', {platform: 'node'}));
   parser = await importTypeScriptModule('src/main/plugins/research/ovis-isolated-parser.ts', {platform: 'node', tempDir: directory});
+  receipt = await importTypeScriptModule('src/main/plugins/research/document-result-receipt.ts', {platform: 'node', tempDir: directory});
 });
 after(async () => {if (directory) await rm(directory, {recursive: true, force: true});});
 
@@ -83,7 +84,9 @@ async function fixture(work) {
 
 test('source capture and raw reconstruction run as separately admitted sandboxed Electron processes', {skip: !supported}, async () => {
   await fixture(async ({input, stages, models, counters}) => {
-    const result = await parser.parseIsolatedOvisDocument(input, models, stages);
+    const wire = await parser.parseIsolatedOvisDocument(input, models, stages);
+    assert.ok(Buffer.byteLength(JSON.stringify(wire)) < 1024);
+    const result = await receipt.readDocumentParseResult(input.outputDir, wire, input.expectedSourceHash);
     assert.equal(result.content, 'Isolated evidence.'); assert.equal(result.engine, 'ovisocr3-mlx');
     assert.deepEqual(counters, {acquired: 1, released: 1, phases: ['prepare_ovis_source', 'finish_ovis_source']});
     const structured = JSON.parse(await readFile(join(input.outputDir, 'artifacts/structured.json'), 'utf8'));

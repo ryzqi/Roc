@@ -21,6 +21,7 @@ import { experimentFileLimit } from './experiment-files';
 import {processingTraceContextSchema, type ResearchProcessingTrace} from './processing-trace';
 import {documentImportMetadataResultSchema, type DocumentImportMetadata} from './document-import-contract';
 import {ovisPreparedSourceSchema} from './ovis-stage-contract';
+import {documentResultReceiptSchema, readDocumentParseResult, type DocumentResultReceipt} from './document-result-receipt';
 
 const utilityOutputLimits = { maxFileBytes: experimentFileLimit, maxTotalBytes: researchDocumentLimits.maxTotalAssetBytes,
   maxFiles: 10_000, maxEntries: 20_000 };
@@ -125,6 +126,10 @@ export class ResearchToolchain {
 
   /** Complete PDF/image parsing requires the verified Ovis installation; compact retains native text support. */
   async parseDocument(input: WorkerInput & { options: ResearchParseOptions; expectedSourceHash?: string }): Promise<z.infer<typeof researchParsedDocumentSchema>> {
+    return readDocumentParseResult(input.outputDir, await this.parseDocumentReceipt(input), input.expectedSourceHash, input.signal);
+  }
+
+  async parseDocumentReceipt(input: WorkerInput & {options: ResearchParseOptions; expectedSourceHash?: string}): Promise<DocumentResultReceipt> {
     const isHtml = ['.html', '.htm'].includes(extname(input.sourcePath).toLowerCase());
     if (!isHtml && input.options.tier === 'complete') {
       input.signal?.throwIfAborted();
@@ -144,7 +149,7 @@ export class ResearchToolchain {
           operation: 'finish_ovis_source', sourceKind: request.sourceKind, pages: request.pages,
           installation: request.installation, expectedSourceHash: request.expectedSourceHash, prepared, artifacts,
           ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {})
-        }, researchParsedDocumentSchema, [artifacts.output])
+        }, documentResultReceiptSchema, [artifacts.output])
       });
     }
     const models = isHtml ? null : await this.models.tryRequireCompact();
@@ -153,7 +158,7 @@ export class ResearchToolchain {
         operation: 'parse_document', options: {...input.options, tier: 'compact'}, expectedSourceHash: input.expectedSourceHash,
         ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {}),
         modelFiles: models?.files ?? null, modelManifest: models?.manifest ?? ''
-      }, researchParsedDocumentSchema);
+      }, documentResultReceiptSchema);
     } finally {
       if (models !== null) this.models.releaseCompact();
     }
