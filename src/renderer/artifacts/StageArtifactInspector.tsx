@@ -154,7 +154,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
     closeDisabled={guard.busy()} closeOnBackdrop={false}>
     <div className="artifact-workspace flex flex-col gap-3 text-[length:var(--font-body-size)]">
       <div className="flex flex-wrap items-center gap-2">
-        {!writable || snapshot?.projectStatus === 'archived' ? <span className="text-muted" data-testid="artifact-inspector-readonly">只读</span> : null}
+        {!writable || snapshot?.projectStatus === 'archived' ? <span className="text-ink-muted" data-testid="artifact-inspector-readonly">只读</span> : null}
         <button type="button" className={button} disabled={read.status === 'loading' || planLocked}
           data-testid="artifact-inspector-refresh" data-reading-key="refresh" onClick={()=>{if (guard.locked()) return; reading.save(); read.reload();}}>刷新工件</button>
         {result?.status !== 'stale' ? null : <button type="button" className={button} disabled={planLocked}
@@ -193,17 +193,17 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
       {reviewNonce > 0 && review.status === 'loading' ? <p role="status">正在读取整个阶段的审核上下文…</p> : null}
       {review.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{review.error}</p>}
       {relationSaved ? <p role="status">关系变更已保存，请核对刷新后的工件版本。</p> : null}
-      {review.data === null ? null : <section className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" data-testid="artifact-inspector-gate-context">
+      {review.data === null ? null : <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-inspector-gate-context">
         <h2 className="font-medium">本阶段全部待核对工件</h2>
         <ul className="flex flex-col gap-1">
           {review.data.artifactLinks.map(link => <li className="break-words" key={link.artifactId}>{link.title}</li>)}
         </ul>
         <ToolPopover label="审核版本详情" testId="artifact-review-versions">
           <dl className="grid gap-2 text-[length:var(--font-meta-size)]">{review.data.artifactLinks.map(link => <div key={link.artifactId}>
-            <dt>{link.title}</dt><dd className="break-all font-mono text-muted">{link.expectedVersion}</dd>
+            <dt>{link.title}</dt><dd className="break-all font-mono text-ink-muted">{link.expectedVersion}</dd>
           </div>)}</dl>
         </ToolPopover>
-        <p className="text-muted">重读时间 {review.data.readAt}。返回后核对全部内容，再提交人工决定。</p>
+        <p className="text-ink-muted">重读时间 {review.data.readAt}。返回后核对全部内容，再提交人工决定。</p>
         {matchesDisplayedSnapshot ? null : <p role="alert" className="text-[var(--st-warn)]">
           审核版本与当前显示的工件快照不同。请刷新工件，核对新内容后再返回助手。
         </p>}
@@ -240,7 +240,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         </div>
         <div key={activePanel} ref={contentRef} role="tabpanel" id={`${navigationId}-panel`}
           aria-labelledby={`${navigationId}-${activeTab}`} aria-busy={handoff.preparing || undefined}>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
           <dt>工件状态</dt><dd>{statuses[snapshot.artifact.status]}</dd>
           <dt>确认状态</dt><dd>{snapshot.stage.gateApproved ? '已确认通过' :
             snapshot.stage.status === 'waiting_approval' ? '待你确认' : '尚未确认'}</dd>
@@ -255,28 +255,28 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         {!selected || activePanel !== 'content' ? null : <LazyBoundary fallback={<p role="status">正在加载工件正文…</p>}>
           <StageContent snapshot={snapshot} />
         </LazyBoundary>}
-        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'collaboration'}>
+        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'collaboration'}>
           {activePanel !== 'collaboration' ? null : <LazyBoundary fallback={<p role="status">正在加载外部协作…</p>}>
             <Collaboration key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
               onChanged={() => {baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
-        {!['reading_notes', 'manuscript'].includes(snapshot.artifact.kind) ? null : <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'outline'}>
+        {!['reading_notes', 'manuscript'].includes(snapshot.artifact.kind) ? null : <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'outline'}>
           {activePanel !== 'outline' ? null : <LazyBoundary fallback={<p role="status">正在加载论证大纲…</p>}>
             <ArgumentOutline key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
               onSaved={() => {baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
-        <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'impact'}>
+        <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'impact'}>
           {activePanel !== 'impact' ? null : <LazyBoundary fallback={<p role="status">正在加载影响检查…</p>}>
             <Impact key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
               onRepaired={() => {baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>
-        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'coverage'}>
+        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'coverage'}>
           {activePanel !== 'coverage' ? null : <LazyBoundary fallback={<p role="status">正在加载引用检查…</p>}>
             <CitationCoverage key={`${snapshot.artifact.id}:${snapshot.version}`} client={client}
               projectId={request.projectId} artifactId={request.artifactId} artifactVersion={snapshot.version}
@@ -288,7 +288,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
               onSaved={() => {setCitationPending(false); setCitationDirty(false); baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
-        {!['manuscript', 'figure'].includes(snapshot.artifact.kind) ? null : <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'consistency'}>
+        {!['manuscript', 'figure'].includes(snapshot.artifact.kind) ? null : <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'consistency'}>
           {activePanel !== 'consistency' ? null : <LazyBoundary fallback={<p role="status">正在加载数值检查…</p>}>
             <Consistency key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot} locked={consistency.locked}
               writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived' &&
@@ -299,7 +299,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
               onSaved={() => {setConsistencyPending(false); setConsistencyDirty(false); baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
-        {snapshot.artifact.kind !== 'figure' ? null : <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'figure'}>
+        {snapshot.artifact.kind !== 'figure' ? null : <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'figure'}>
           {activePanel !== 'figure' ? null : <LazyBoundary fallback={<p role="status">正在加载绘制数据检查…</p>}>
             <FigureConsistency key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               locked={figure.locked}
@@ -311,7 +311,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
               onSaved={() => {setFigurePending(false); setFigureDirty(false); baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
-        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'response'}>
+        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'response'}>
           {activePanel !== 'response' ? null : <LazyBoundary fallback={<p role="status">正在加载审稿矩阵…</p>}>
             <ResponseMatrix key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               locked={response.locked}
@@ -320,7 +320,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
               onSaved={() => {setResponsePending(false); setResponseDirty(false); baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
-        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'journal'}>
+        {snapshot.artifact.kind !== 'manuscript' ? null : <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'journal'}>
           {activePanel !== 'journal' ? null : <LazyBoundary fallback={<p role="status">正在加载投稿检查…</p>}>
             <JournalCompliance key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               locked={journal.locked}
@@ -333,7 +333,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           </LazyBoundary>}
         </section>}
         {snapshot.artifact.kind !== 'manuscript' || snapshot.artifact.status !== 'approved' ? null :
-          <section className="border-t-[0.5px] border-line pt-2" hidden={activePanel !== 'export'}>
+          <section className="border-t-[0.5px] border-line-default pt-2" hidden={activePanel !== 'export'}>
             {activePanel !== 'export' ? null : <LazyBoundary fallback={<p role="status">正在加载公开导出审查…</p>}>
               <ExportReview key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
                 locked={exporting.locked}
@@ -361,9 +361,9 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
             artifactId:request.artifactId,expectedVersion:snapshot.version}}
             initialLocation={reading.location?.productionFile ?? null} onLocationChange={reading.setProductionFile}/>
         </LazyBoundary>}
-        {activePanel !== 'relations' ? null : <><section className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" aria-label="工件证据来源">
-          <h2 className="font-medium text-ink">证据来源</h2>
-          {snapshot.evidence.length === 0 ? <p className="text-muted">尚无保存的证据关联。</p> :
+        {activePanel !== 'relations' ? null : <><section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" aria-label="工件证据来源">
+          <h2 className="font-medium text-ink-primary">证据来源</h2>
+          {snapshot.evidence.length === 0 ? <p className="text-ink-muted">尚无保存的证据关联。</p> :
             snapshot.evidence.map(source => <ArtifactEvidenceSource key={`${snapshot.version}:${source.evidence.id}`}
               client={client} source={source} canDecide={writable && !legacyLocked && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
               onChanged={() => {reading.save(); read.reload();}}/>)}
@@ -373,7 +373,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
             onChanged={() => {reading.save(); setRelationSaved(true); read.reload();}}/>
         </LazyBoundary>
         </>}
-        <details data-reading-key="raw-snapshot" className="text-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-pointer">工件与来源快照原文</summary>
+        <details data-reading-key="raw-snapshot" className="text-ink-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-pointer">工件与来源快照原文</summary>
           {!selected ? null : <pre data-testid="artifact-inspector-raw-snapshot" className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(snapshot, null, 2)}</pre>}
         </details>
         </div>

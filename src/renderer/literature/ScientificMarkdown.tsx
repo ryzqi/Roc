@@ -15,7 +15,7 @@ const rehypePlugins: NonNullable<React.ComponentProps<typeof Markdown>['rehypePl
 const components = {
   a: MarkdownLink,
   // Reading a note must not fetch arbitrary remote tracking images.
-  img: ({alt}: {alt?: string}) => <span className="text-muted">{alt || '图片'}</span>
+  img: ({alt}: {alt?: string}) => <span className="text-ink-muted">{alt || '图片'}</span>
 };
 
 /** Safe, shared scientific prose. Raw HTML stays inert; math retains its source on error. */
@@ -45,8 +45,8 @@ export function FormulaPreview({text, displayMode = false}: {text: string; displ
     }
   }, [text, displayMode]);
   return <div className="reading-formula-preview" data-testid="notes-formula-preview" aria-label="公式实时预览">
-    {rendered === null ? <span className="text-muted">输入 LaTeX 后预览</span> : rendered.error ?
-      <span className="text-muted">公式尚未完整，继续输入即可更新预览。</span> :
+    {rendered === null ? <span className="text-ink-muted">输入 LaTeX 后预览</span> : rendered.error ?
+      <span className="text-ink-muted">公式尚未完整，继续输入即可更新预览。</span> :
       <div dangerouslySetInnerHTML={{__html: rendered.html!}}/>}
   </div>;
 }

@@ -225,19 +225,19 @@ export function RemoteModelPicker({
         {entries === null ? null : (
           <>
             <div className="form-action-row">
-              <label className="flex h-[var(--control-height)] min-w-0 flex-1 items-center gap-1.5 rounded-control border-[0.5px] border-line bg-bg px-2 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-focus-ring">
-                <Search size={11} aria-hidden="true" className="shrink-0 text-subtle" />
+              <label className="flex h-[var(--control-height)] min-w-0 flex-1 items-center gap-1.5 rounded-control border-[0.5px] border-line-default bg-surface-base px-2 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-focus-ring">
+                <Search size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
                 <input
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
                   placeholder="筛选模型标识"
                   aria-label="筛选模型标识"
                   data-testid={`${testId}-filter`}
-                  className="h-full min-w-0 flex-1 bg-transparent text-ink text-[length:var(--font-meta-size)] outline-none placeholder:text-subtle"
+                  className="h-full min-w-0 flex-1 bg-transparent text-ink-primary text-[length:var(--font-meta-size)] outline-none placeholder:text-ink-muted"
                 />
               </label>
               <span
-                className="flex h-[var(--control-height)] shrink-0 items-center tabular-nums text-subtle text-[length:var(--font-micro-size)]"
+                className="flex h-[var(--control-height)] shrink-0 items-center tabular-nums text-ink-muted text-[length:var(--font-micro-size)]"
                 data-testid={`${testId}-count`}
               >
                 {visible.length}/{entries.length} 个
@@ -245,18 +245,18 @@ export function RemoteModelPicker({
             </div>
 
             {entries.length === 0 ? (
-              <p className="text-subtle text-[length:var(--font-micro-size)]" data-testid={`${testId}-empty`}>
+              <p className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid={`${testId}-empty`}>
                 端点没有返回任何模型。确认地址包含版本前缀（如 /v1），或先在该服务里下载模型。
               </p>
             ) : visible.length === 0 ? (
-              <p className="text-subtle text-[length:var(--font-micro-size)]" data-testid={`${testId}-filter-empty`}>
+              <p className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid={`${testId}-filter-empty`}>
                 没有匹配的模型
               </p>
             ) : (
               <div
                 role={multiple ? 'group' : 'radiogroup'}
                 aria-label="可用模型"
-                className="flex max-h-[240px] flex-col gap-0.5 overflow-y-auto rounded-card border-[0.5px] border-line-soft p-1"
+                className="flex max-h-[240px] flex-col gap-0.5 overflow-y-auto rounded-card border-[0.5px] border-line-subtle p-1"
                 data-testid={`${testId}-list`}
               >
                 {/* 行用 div 而不是 ul/li：单选时外层是 radiogroup，中间夹一层 listitem
@@ -269,8 +269,8 @@ export function RemoteModelPicker({
                       <label
                         className={`flex items-center gap-2 rounded-control px-1.5 py-1 ${
                           added
-                            ? 'text-subtle'
-                            : 'text-ink hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
+                            ? 'text-ink-muted'
+                            : 'text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
                         }`}
                       >
                         <input
@@ -284,7 +284,7 @@ export function RemoteModelPicker({
                         />
                         <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{entry.id}</span>
                         {added ? (
-                          <span className="shrink-0 text-subtle text-[length:var(--font-micro-size)]">已添加</span>
+                          <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">已添加</span>
                         ) : null}
                       </label>
                     </div>

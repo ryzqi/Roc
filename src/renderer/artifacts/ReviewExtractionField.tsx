@@ -45,11 +45,11 @@ export function ReviewExtractionField({client, projectId, binding, label, value,
     locator.documentId === boundSource.documentId && locator.sourceHash === boundSource.sourceHash &&
     (boundSource.parse === null || (locator.parseId === boundSource.parse.id && locator.parseHash === boundSource.parse.hash));
   const undo = useDraftUndo(value, onChange, !writable);
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-extraction-field">
+  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-extraction-field">
     {undo.notice}
     <h4 className="font-medium">{label}</h4>
-    <p className="text-muted">单位 {unit ?? '未声明单位'}</p>
-    <label className="flex flex-col gap-1 text-muted">{label}值类型
+    <p className="text-ink-muted">单位 {unit ?? '未声明单位'}</p>
+    <label className="flex flex-col gap-1 text-ink-muted">{label}值类型
       <ChoiceField required aria-label={`${label}值类型`} className={input} value={value.kind}
         onChange={choiceValue => onChange({...value, kind: choiceValue as ExtractionFieldDraft['kind']})}>
         <option value="">选择人工记录类型</option><option value="text">文本</option>
@@ -57,19 +57,19 @@ export function ReviewExtractionField({client, projectId, binding, label, value,
         <option value="missing">原文未报告</option><option value="unjudgeable">无法判断</option>
       </ChoiceField>
     </label>
-    {value.kind !== 'text' ? null : <label className="flex flex-col gap-1 text-muted">{label}文本
+    {value.kind !== 'text' ? null : <label className="flex flex-col gap-1 text-ink-muted">{label}文本
       <textarea required aria-label={`${label}文本`} maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
         value={value.text} onChange={event => onChange({...value, text: event.target.value})} />
     </label>}
-    {value.kind !== 'number' ? null : <label className="flex flex-col gap-1 text-muted">{label}数值
+    {value.kind !== 'number' ? null : <label className="flex flex-col gap-1 text-ink-muted">{label}数值
       <input required aria-label={`${label}数值`} type="number" step="any" className={input} value={value.number}
         onChange={event => onChange({...value, number: event.target.value})} />
     </label>}
-    {value.kind !== 'missing' && value.kind !== 'unjudgeable' ? null : <label className="flex flex-col gap-1 text-muted">{label}原因
+    {value.kind !== 'missing' && value.kind !== 'unjudgeable' ? null : <label className="flex flex-col gap-1 text-ink-muted">{label}原因
       <textarea required aria-label={`${label}原因`} maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
         value={value.reason} onChange={event => onChange({...value, reason: event.target.value})} />
     </label>}
-    <label className="flex flex-col gap-1 text-muted">{label}原文证据
+    <label className="flex flex-col gap-1 text-ink-muted">{label}原文证据
       <ChoiceField aria-label={`${label}原文证据`} className={input} value={candidateId} onChange={choiceValue => setCandidateId(choiceValue)}>
         <option value="">选择已有 证据 核查来源</option>
         {evidence.map(item => <option key={item.id} value={item.id}>{item.title} {item.locator}</option>)}
@@ -79,8 +79,8 @@ export function ReviewExtractionField({client, projectId, binding, label, value,
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
     {source === null ? null : <>
       <blockquote tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words">{source.evidence.excerpt}</blockquote>
-      <p className="text-muted break-words">{source.evidence.locator} {matches ? '对应所选全文来源' : '来源失效或不对应所选全文'}</p>
-      <details><summary className="cursor-pointer text-muted">证据定位与准确摘要</summary>
+      <p className="text-ink-muted break-words">{source.evidence.locator} {matches ? '对应所选全文来源' : '来源失效或不对应所选全文'}</p>
+      <details><summary className="cursor-pointer text-ink-muted">证据定位与准确摘要</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(read.data, null, 2)}</pre>
       </details>
       {writable ? <button type="button" className={`${button} self-start`} disabled={!matches || value.evidence.length >= 10 || value.evidence.some(ref => ref.id === candidateId)}
@@ -93,7 +93,7 @@ export function ReviewExtractionField({client, projectId, binding, label, value,
       const referenced = evidence.find(item => item.id === ref.id);
       return <li key={ref.id} data-evidence-id={ref.id} className="flex min-w-0 flex-col gap-1">
       <p className="break-words">{referenced ? `${referenced.title} ${referenced.locator}` : `证据引用 ${index + 1}（来源信息暂不可用）`}</p>
-      <TechnicalDetails label="来源校验信息"><p className="text-muted break-all">证据 {ref.id} SHA-256 {ref.expectedHash}</p></TechnicalDetails>
+      <TechnicalDetails label="来源校验信息"><p className="text-ink-muted break-all">证据 {ref.id} SHA-256 {ref.expectedHash}</p></TechnicalDetails>
       {writable ? <button type="button" className={`${button} self-start`} onClick={() => undo.remove({...value, evidence: value.evidence.filter(item => item.id !== ref.id)}, "已移除字段证据引用")}>移除此字段证据引用</button> : null}
     </li>;})}</ul>
   </section>;

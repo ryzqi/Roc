@@ -208,19 +208,19 @@ export function ModelPicker({
         aria-label={`默认模型：${label}`}
         title="切换默认模型"
         data-testid="assistant-model-settings"
-        className="ui-press flex h-[var(--control-height-compact)] w-full min-w-0 items-center gap-1 rounded-control px-1 text-left text-text text-[length:var(--font-micro-size)] transition-colors ui-motion-fast hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+        className="ui-press flex h-[var(--control-height-compact)] w-full min-w-0 items-center gap-1 rounded-control px-1 text-left text-ink-secondary text-[length:var(--font-micro-size)] transition-colors ui-motion-fast hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
       >
         {pending ? (
           <span className="inline-flex size-3 shrink-0 items-center justify-center" aria-hidden="true">
             <StatusBadge tone="processing" label="正在切换模型" compact/>
           </span>
         ) : (
-          <Settings2 size={12} aria-hidden="true" className="shrink-0 text-muted" />
+          <Settings2 size={12} aria-hidden="true" className="shrink-0 text-ink-muted" />
         )}
         <span className="min-w-0 flex-1 truncate font-medium tracking-tight" title={label}>
           {label}
         </span>
-        <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-subtle" />
+        <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
       </button>
 
       {open ? (
@@ -260,8 +260,8 @@ export function ModelPicker({
           }}
           className="absolute bottom-[calc(100%+var(--space-2))] start-0 z-30 flex max-h-[min(320px,50dvh)] w-[320px] max-w-full flex-col overflow-hidden rounded-card border-[0.5px] border-line-default bg-surface-overlay shadow-[var(--shadow-popover)]"
         >
-          <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line px-2 py-1.5">
-            <span className="text-subtle text-[length:var(--font-micro-size)]">默认模型</span>
+          <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-2 py-1.5">
+            <span className="text-ink-muted text-[length:var(--font-micro-size)]">默认模型</span>
             <button
               ref={manageRef}
               type="button"
@@ -270,7 +270,7 @@ export function ModelPicker({
                 onOpenSettings();
               }}
               data-testid="assistant-model-picker-manage"
-              className="ui-press ml-auto flex min-h-6 items-center gap-1 rounded-control px-2 text-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+              className="ui-press ml-auto flex min-h-6 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
             >
               <Settings2 size={10} aria-hidden="true" />
               管理模型
@@ -278,14 +278,14 @@ export function ModelPicker({
           </div>
 
           {providerGroups.length === 0 ? (
-            <p className="px-2 py-3 text-subtle text-[length:var(--font-micro-size)]">
+            <p className="px-2 py-3 text-ink-muted text-[length:var(--font-micro-size)]">
               尚无可用模型。
             </p>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
               {providerGroups.map((group) => (
                 <div key={group.providerId} role="group" aria-label={group.providerLabel} className="flex flex-col">
-                  <span className="wrap-anywhere px-2 py-1 text-subtle text-[length:var(--font-micro-size)]">{group.providerLabel}</span>
+                  <span className="wrap-anywhere px-2 py-1 text-ink-muted text-[length:var(--font-micro-size)]">{group.providerLabel}</span>
                   {group.items.map((choice) => {
                     const selected = choice.key === currentKey;
                     return (
@@ -312,16 +312,16 @@ export function ModelPicker({
                         data-testid={`assistant-model-picker-option-${choice.key}`}
                         className={
                           ['ui-press', selected
-                            ? 'relative isolate flex items-center gap-2 px-2 py-1 text-start text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring'
-                            : 'relative isolate flex items-center gap-2 px-2 py-1 text-left text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring disabled:opacity-40'].join(' ')
+                            ? 'relative isolate flex items-center gap-2 px-2 py-1 text-start text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring'
+                            : 'relative isolate flex items-center gap-2 px-2 py-1 text-left text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring disabled:opacity-40'].join(' ')
                         }
                       >
                         {selected ? <SelectionIndicator layoutId={selectionId} testId="assistant-model-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                         <span className="min-w-0 flex-1 truncate text-[length:var(--font-meta-size)]">{choice.label}</span>
                         {choice.enabled ? null : (
-                          <span className="shrink-0 text-subtle text-[length:var(--font-micro-size)]">已停用</span>
+                          <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">已停用</span>
                         )}
-                        {selected ? <Check size={12} aria-hidden="true" className="shrink-0 text-muted" /> : null}
+                        {selected ? <Check size={12} aria-hidden="true" className="shrink-0 text-ink-muted" /> : null}
                       </button>
                     );
                   })}
@@ -334,7 +334,7 @@ export function ModelPicker({
             <p
               role="alert"
               data-testid="assistant-model-picker-error"
-              className="shrink-0 border-t-[0.5px] border-line px-2 py-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]"
+              className="shrink-0 border-t-[0.5px] border-line-default px-2 py-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]"
             >
               {error}
             </p>

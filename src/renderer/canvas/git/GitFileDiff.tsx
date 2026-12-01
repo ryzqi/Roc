@@ -74,7 +74,7 @@ export function GitFileDiff({
 
   if (resource.status === 'loading' && resource.data === null) {
     return (
-      <p className="flex items-center gap-2 p-3 text-muted" role="status" data-testid="git-diff-loading">
+      <p className="flex items-center gap-2 p-3 text-ink-muted" role="status" data-testid="git-diff-loading">
         <StatusBadge tone="processing" label="正在读取文件差异…"/>
       </p>
     );
@@ -97,13 +97,13 @@ export function GitFileDiff({
   if (large && !expandedLarge) {
     return (
       <div className="flex flex-col gap-2 p-3" data-testid="git-diff-large">
-        <p className="text-ink">该 diff 较大（{patch.length.toLocaleString('zh-CN')} 字符），已折叠。</p>
-        <p className="text-muted text-[length:var(--font-meta-size)]">展开后可能占用较多内存与渲染时间。</p>
+        <p className="text-ink-primary">该 diff 较大（{patch.length.toLocaleString('zh-CN')} 字符），已折叠。</p>
+        <p className="text-ink-muted text-[length:var(--font-meta-size)]">展开后可能占用较多内存与渲染时间。</p>
         <button
           type="button"
           onClick={() => setExpandedLarge(true)}
           data-testid="git-diff-expand"
-          className="h-[var(--control-height)] self-start rounded-control border-[0.5px] border-line bg-surface-strong px-3 text-ink hover:bg-[var(--surface-card-hover)] active:bg-[var(--overlay-active)]"
+          className="h-[var(--control-height)] self-start rounded-control border-[0.5px] border-line-default bg-surface-raised px-3 text-ink-primary hover:bg-[var(--surface-card-hover)] active:bg-[var(--overlay-active)]"
         >
           展开 diff
         </button>
@@ -123,16 +123,16 @@ export function GitFileDiff({
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="git-diff">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-1.5">
         <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]" title={buildGitDiffTitle(file)}>
           {buildGitDiffTitle(file)}
         </span>
-        <span className="text-subtle text-[length:var(--font-micro-size)]">{stateLabel}</span>
+        <span className="text-ink-muted text-[length:var(--font-micro-size)]">{stateLabel}</span>
         {large ? (
           <button
             type="button"
             onClick={() => setExpandedLarge(false)}
-            className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-muted hover:text-ink active:bg-[var(--overlay-active)]"
+            className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
             data-testid="git-diff-collapse"
           >
             <ChevronDown size={11} aria-hidden="true" />

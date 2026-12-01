@@ -25,10 +25,10 @@ export function ArtifactSourceMigrations({client, projectId, evidenceId, canDeci
           if (!guard.locked()) read.reload();
         }}>刷新候选</button>
     </div>
-    <p className="text-muted">位置捕获只保存新证据；主张与科学审核仍需另行重建。</p>
+    <p className="text-ink-muted">位置捕获只保存新证据；主张与科学审核仍需另行重建。</p>
     {read.status === 'loading' ? <p role="status">正在读取定位候选…</p> : null}
-    {read.error === null ? null : <p role="alert" className="text-st-bad">{read.error}</p>}
-    {read.status !== 'ready' || read.data === null ? null : read.data.length === 0 ? <p className="text-muted">没有保存的同文档定位候选。</p> :
+    {read.error === null ? null : <p role="alert" className="text-status-danger-ink">{read.error}</p>}
+    {read.status !== 'ready' || read.data === null ? null : read.data.length === 0 ? <p className="text-ink-muted">没有保存的同文档定位候选。</p> :
       read.data.map(inspection => <MigrationCandidate key={`${inspection.proposal.id}:${inspection.proposalHash}:${inspection.decision?.id ?? 'pending'}`}
         client={client} inspection={inspection} canDecide={canDecide} onChanged={read.reload}/>)}
   </section>;
@@ -69,15 +69,15 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
   };
   const canCapture = canDecide && !draft.locked && inspection.targetStatus === 'current' && decision === null && !action.pending;
   return <details data-testid={`artifact-source-migration-${proposal.id}`} data-reading-key={`source-migration:${proposal.id}`}
-    className="min-w-0 border-t-[0.5px] border-line py-2 [&::details-content]:overflow-clip!">
+    className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!">
     <summary data-reading-key={`source-migration-summary:${proposal.id}`} className="cursor-pointer break-words">
-      {matches[proposal.match]}<span className="ml-2 text-muted">{decision === null ? '待核查' : decision.request.action === 'capture' ? '已捕获新证据' : '已拒绝'}</span>
-      <span className="ml-2 text-muted">{inspection.targetStatus === 'current' ? '当前解析' : '旧目标已被新解析替换'}</span>
+      {matches[proposal.match]}<span className="ml-2 text-ink-muted">{decision === null ? '待核查' : decision.request.action === 'capture' ? '已捕获新证据' : '已拒绝'}</span>
+      <span className="ml-2 text-ink-muted">{inspection.targetStatus === 'current' ? '当前解析' : '旧目标已被新解析替换'}</span>
     </summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
-      <p className="break-words text-muted">解析时间 {proposal.createdAt}</p>
-      <p className="break-all text-muted">原解析 {proposal.source.sourceLocator!.parseId}，目标解析 {proposal.targetParseId}</p>
-      <details data-reading-key={`source-migration-hashes:${proposal.id}`} className="text-muted">
+      <p className="break-words text-ink-muted">解析时间 {proposal.createdAt}</p>
+      <p className="break-all text-ink-muted">原解析 {proposal.source.sourceLocator!.parseId}，目标解析 {proposal.targetParseId}</p>
+      <details data-reading-key={`source-migration-hashes:${proposal.id}`} className="text-ink-muted">
         <summary data-reading-key={`source-migration-hashes-summary:${proposal.id}`} className="cursor-pointer">固定来源与候选哈希</summary>
         <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 font-mono text-[length:var(--font-meta-size)]">
           <dt>候选</dt><dd className="break-all">{inspection.proposalHash}</dd>
@@ -87,9 +87,9 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
           <dt>目标块</dt><dd className="break-all">{proposal.targets.map(target => target.block.id).join('、')}</dd>
         </dl>
       </details>
-      {proposal.targets.length === 0 ? <p className="text-muted">正文已改变，不能自动迁移定位。</p> :
+      {proposal.targets.length === 0 ? <p className="text-ink-muted">正文已改变，不能自动迁移定位。</p> :
         <fieldset disabled={!canCapture} className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-1 text-muted">{decision === null ? '明确选择目标块' : '当时的候选目标'}</legend>
+          <legend className="mb-1 text-ink-muted">{decision === null ? '明确选择目标块' : '当时的候选目标'}</legend>
           {proposal.targets.map((target, index) => <label key={target.chunkId} className="flex min-w-0 items-start gap-2">
             <input type="radio" name={`source-migration-${proposal.id}`} value={target.chunkId}
               checked={chunkId === target.chunkId || decision?.request.action === 'capture' && decision.request.chunkId === target.chunkId}
@@ -98,15 +98,15 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
               className="mt-1 shrink-0 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-focus-ring"/>
             <span className="min-w-0 flex-1">
               <span className="block break-words">{target.block.locator}{target.textSpan ? `；原文字符 ${target.textSpan.start + 1}–${target.textSpan.end}` : ''}</span>
-              <span className="block text-muted">{target.block.locations.length === 0 ? '未提供页或区域' :
+              <span className="block text-ink-muted">{target.block.locations.length === 0 ? '未提供页或区域' :
                 `解析页 ${[...new Set(target.block.locations.map(location => location.page))].join('、')}`}</span>
               <span className="block whitespace-pre-wrap break-words">{target.textSpan ? target.block.text.slice(target.textSpan.start, target.textSpan.end) : target.block.text}</span>
             </span>
           </label>)}
         </fieldset>}
       {decision === null ? <>
-        {!canDecide ? <p className="text-muted">重新核对当前工件后再决定；归档项目只读。</p> : null}
-        <label className="flex min-w-0 flex-col gap-1 text-muted">决定说明
+        {!canDecide ? <p className="text-ink-muted">重新核对当前工件后再决定；归档项目只读。</p> : null}
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">决定说明
           <textarea rows={2} maxLength={10000} className={input} value={note} disabled={!canDecide || action.pending || draft.locked}
             onChange={event => setNote(event.target.value)} data-testid="artifact-source-migration-note"
             data-reading-key={`source-migration-note:${proposal.id}`}/>
@@ -121,7 +121,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
           setChunkId(null); setNote(''); draft.reset({chunkId: null, note: ''}); action.reset();
         }}/>
         {action.pending ? <p role="status">正在保存决定…</p> : null}
-        {action.error === null ? null : <p role="alert" className="text-st-bad">{action.error}</p>}
+        {action.error === null ? null : <p role="alert" className="text-status-danger-ink">{action.error}</p>}
       </> : <MigrationDecision decision={decision} currentStatus={inspection.capturedReferenceStatus}/>}
     </div>
   </details>;
@@ -131,13 +131,13 @@ function MigrationDecision({decision, currentStatus}: {
   decision: ResearchSourceMigrationDecision; currentStatus: ResearchSourceMigrationInspection['capturedReferenceStatus']
 }): React.JSX.Element {
   const source = decision.capturedSource;
-  return <div data-testid="artifact-source-migration-decision" className="flex min-w-0 flex-col gap-1 text-muted">
+  return <div data-testid="artifact-source-migration-decision" className="flex min-w-0 flex-col gap-1 text-ink-muted">
     <p className="break-words">用户 {decision.actor.id}，决定时间 {decision.recordedAt}</p>
     {decision.request.note === null ? null : <p className="whitespace-pre-wrap break-words">{decision.request.note}</p>}
     {source === null ? <p>已拒绝，未捕获新证据。</p> : <>
       <p className="break-all">新证据 {source.evidence.id}</p>
       <p className="break-words">捕获位置 {source.evidence.locator}。{currentStatus === 'recorded' ? '当前定位仍有效。' : '该新证据的位置也已失效。'}</p>
-      <blockquote className="whitespace-pre-wrap break-words text-ink">{source.evidence.excerpt}</blockquote>
+      <blockquote className="whitespace-pre-wrap break-words text-ink-primary">{source.evidence.excerpt}</blockquote>
     </>}
     <details data-reading-key={`source-migration-decision:${decision.id}`}>
       <summary data-reading-key={`source-migration-decision-summary:${decision.id}`} className="cursor-pointer">决定与请求原记录</summary>

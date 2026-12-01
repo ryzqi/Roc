@@ -86,7 +86,7 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
     if (result.ok) {finish(result.data); setSaved(true);}
   };
   return <div className="flex min-w-0 flex-col gap-4" aria-busy={pending}>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">正文工件
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">正文工件
       <ChoiceField className={formInputClass} value={artifactId ?? ''} disabled={pending || manuscripts.data === null}
         onChange={choiceValue => {const id = choiceValue; guard.request(() => {reset(); setSelection(id);}, '切换稿件将放弃当前选择。');}}>
         {artifactId === null ? <option value="">{manuscripts.error !== null ? '读取失败' :
@@ -99,7 +99,7 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
     </label>
     {manuscripts.error === null ? null : <button type="button" className={`${button} self-start`} onClick={manuscripts.reload}>重新读取正文工件</button>}
     {artifactId === null ? null : <div className="flex flex-wrap items-center gap-2">
-      <span className="text-muted">比较工作区中已保存的文件。</span>
+      <span className="text-ink-muted">比较工作区中已保存的文件。</span>
       <button type="button" className={button} disabled={pending || read.status === 'loading'}
         data-testid="writing-sync-refresh" onClick={() => guard.request(() => {reset(); read.reload();}, '重新比较将放弃当前选择。')}>
         重新比较
@@ -109,7 +109,7 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
       <p role="status">{pending ? '正在保存…' : statuses[inspection.status]}</p>
       {inspection.binding === null ? <fieldset disabled={!writable || pending} className="grid min-w-0 gap-3">
         {(['texPath', 'bibPath'] as const).map(name => (
-          <label key={name} className="flex min-w-0 flex-col gap-1 text-muted">{name === 'texPath' ? 'LaTeX 路径' : 'BibTeX 路径'}
+          <label key={name} className="flex min-w-0 flex-col gap-1 text-ink-muted">{name === 'texPath' ? 'LaTeX 路径' : 'BibTeX 路径'}
             <input className={formInputClass} value={paths[name]} onChange={event => setPaths({...paths, [name]: event.target.value})}/>
           </label>
         ))}
@@ -130,7 +130,7 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
         {inspection.issues.map(issue => <li key={issue} className="break-words">{issue}</li>)}
       </ul>}
       {changes.length === 0 ? null : <div className="flex min-w-0 flex-col gap-3">
-        {inspection.canApply ? null : <p className="text-muted">请在当前稿件的编辑或修订阶段采纳修改。</p>}
+        {inspection.canApply ? null : <p className="text-ink-muted">请在当前稿件的编辑或修订阶段采纳修改。</p>}
         <fieldset disabled={!writable || pending} className="min-w-0 space-y-3">
           {changes.map(change => <ChangeRow key={change.id} change={change} chosen={choices[change.id]}
             evidence={evidence.data ?? []} canChoose={inspection.canApply} onChoose={ids => setChoices(previous => {
@@ -139,7 +139,7 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
               return next;
             })}/>)}
         </fieldset>
-        {needsEvidence ? <p className="text-muted">为选中的正文修改添加证据。</p> : null}
+        {needsEvidence ? <p className="text-ink-muted">为选中的正文修改添加证据。</p> : null}
         {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`}
           disabled={!writable || pending || !inspection.canApply || selected.length === 0 || needsEvidence}
           data-testid="writing-sync-apply" onClick={() => void accept()}>采纳 {selected.length} 项修改</button> : null}
@@ -160,7 +160,7 @@ function ChangeRow({change, chosen, evidence, canChoose, onChoose}: {
   canChoose: boolean; onChoose: (ids: string[] | undefined) => void;
 }): React.JSX.Element {
   const undo = useDraftUndo(chosen, onChoose, !canChoose);
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-3">
+  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-3">
     {undo.notice}
     <label className="flex items-start gap-2 font-medium">
       <input type="checkbox" className="mt-1 shrink-0" checked={chosen !== undefined} disabled={!canChoose}
@@ -168,21 +168,21 @@ function ChangeRow({change, chosen, evidence, canChoose, onChoose}: {
       <span className="min-w-0 break-words">{change.label}</span>
     </label>
     <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
-      <dt className="text-muted">原文</dt><dd className="whitespace-pre-wrap break-words">{change.before || '无'}</dd>
-      <dt className="text-muted">工作稿</dt><dd className="whitespace-pre-wrap break-words">{change.after || '无'}</dd>
-      {change.citationKeys.length === 0 ? null : <><dt className="text-muted">引用键</dt><dd className="break-all">{change.citationKeys.join('、')}</dd></>}
+      <dt className="text-ink-muted">原文</dt><dd className="whitespace-pre-wrap break-words">{change.before || '无'}</dd>
+      <dt className="text-ink-muted">工作稿</dt><dd className="whitespace-pre-wrap break-words">{change.after || '无'}</dd>
+      {change.citationKeys.length === 0 ? null : <><dt className="text-ink-muted">引用键</dt><dd className="break-all">{change.citationKeys.join('、')}</dd></>}
     </dl>
     {chosen === undefined || change.kind !== 'claim' ? null : <>
       {chosen.map(id => {
         const source = evidence.find(item => item.id === id);
         return <div key={id} className="flex min-w-0 items-start justify-between gap-2">
           <details className="min-w-0"><summary className="cursor-pointer break-words">{source?.title ?? id}</summary>
-            <p className="text-muted">{source?.locator}</p><p className="whitespace-pre-wrap break-words">{source?.excerpt}</p>
+            <p className="text-ink-muted">{source?.locator}</p><p className="whitespace-pre-wrap break-words">{source?.excerpt}</p>
           </details>
           {canChoose ? <button type="button" className={button} onClick={() => undo.remove(chosen.filter(value => value !== id), "已移除证据")}>移除证据</button> : null}
         </div>;
       })}
-      <label className="flex min-w-0 flex-col gap-1 text-muted">添加项目证据
+      <label className="flex min-w-0 flex-col gap-1 text-ink-muted">添加项目证据
         <ChoiceField className={formInputClass} value="" disabled={chosen.length >= 100} onChange={choiceValue => {
           if (choiceValue) onChoose([...chosen, choiceValue]);
         }}>

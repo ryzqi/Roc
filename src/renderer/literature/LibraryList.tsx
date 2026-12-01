@@ -530,7 +530,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
               action={statusGroup !== 'all' ? {label: '清除状态筛选', onClick: () => setStatusGroup('all')}
                 : literature.query.trim().length > 0 ? {label: '清除搜索', onClick: () => literature.setQuery('')} : undefined}
               testId="literature-empty"/>
-              : virtualize ? <LazyBoundary fallback={<p role="status" className="p-3 text-muted">正在准备文献列表…</p>}>
+              : virtualize ? <LazyBoundary fallback={<p role="status" className="p-3 text-ink-muted">正在准备文献列表…</p>}>
                 <LazyLibraryVirtualizedRows ref={setVirtualizerRef} items={items} initialIndex={Math.max(0, selectedIndex)}
                   navigationScope={JSON.stringify([literature.projectId, literature.selectedId, literature.query, literature.includeArchived, sort, entryType, statusGroup])}
                   onRangeChanged={setVisibleRange} onNavigationInterrupted={onNavigationInterrupted} renderRow={renderRow}/>

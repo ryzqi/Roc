@@ -61,8 +61,8 @@ export function ScientificDocumentSource({client, projectId, reference, source, 
   const loaded = read.status === 'ready' ? read.data : null;
   const focus = locator?.locations[locationIndex] ?? null;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="wiki-scientific-source" aria-label="科研原始来源">
-    {locator === null ? <p className="text-xs text-muted">元数据来源，没有 PDF 区域。</p> : <>
-      <p className="break-words text-xs text-muted">{locator.rawLocator}</p>
+    {locator === null ? <p className="text-xs text-ink-muted">元数据来源，没有 PDF 区域。</p> : <>
+      <p className="break-words text-xs text-ink-muted">{locator.rawLocator}</p>
       {read.status === 'loading' ? <p role="status">核对原始来源…</p> : null}
       {read.error ? <ErrorBar error={{level: 'blocked', message: read.error, retry: read.reload}}/> : null}
       {loaded === null ? null : <>
@@ -72,16 +72,16 @@ export function ScientificDocumentSource({client, projectId, reference, source, 
             {locator.locations.map((location, index) => <option key={index} value={index}>第 {location.page} 页，位置 {index + 1}</option>)}
           </ChoiceField>
         </label> : null}
-        {focus === null || focus.bbox === null ? <p className="text-xs text-muted">未记录精确区域，仅定位原始页。</p> : null}
-        {loaded.document.mediaType !== 'application/pdf' ? <p className="text-xs text-muted">此来源没有 PDF 原文。</p> :
-          <div className="h-[480px] min-h-0 min-w-0 border-[0.5px] border-line">
+        {focus === null || focus.bbox === null ? <p className="text-xs text-ink-muted">未记录精确区域，仅定位原始页。</p> : null}
+        {loaded.document.mediaType !== 'application/pdf' ? <p className="text-xs text-ink-muted">此来源没有 PDF 原文。</p> :
+          <div className="h-[480px] min-h-0 min-w-0 border-[0.5px] border-line-default">
             <LazyBoundary fallback={<p role="status" className="p-2">加载原文阅读器…</p>}>
               <PaperPdfView client={client} projectId={projectId} document={loaded.document} parsed={loaded.parsed}
                 canAnnotate={false} selection={selection ?? {blockId: locator.blockId, locationIndex: 0}}
                 focusLocation={selection === null ? focus : null} onSelectBlock={setSelection}/>
             </LazyBoundary>
           </div>}
-        <blockquote className="whitespace-pre-wrap break-words text-ink" data-testid="wiki-scientific-source-quote">{loaded.quote}</blockquote>
+        <blockquote className="whitespace-pre-wrap break-words text-ink-primary" data-testid="wiki-scientific-source-quote">{loaded.quote}</blockquote>
         <details><summary className="cursor-pointer text-xs">原始块上下文</summary>
           <p className="whitespace-pre-wrap break-words text-xs">{loaded.block.text}</p>
         </details>

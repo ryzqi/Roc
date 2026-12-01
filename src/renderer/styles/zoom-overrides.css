@@ -1,0 +1,25 @@
+/* High native zoom keeps modal content and every action reachable. */
+
+/* Imported after base.css so high-zoom geometry wins within the utilities layer. */
+@layer utilities {
+/* Native zoom can leave too little height for fixed dialog chrome and its
+   shadow gutters. Both modal shells then scroll as one surface, keeping the
+   message and every action reachable at their normal type/target sizes. */
+@media (max-height: 400px) {
+  .ui-modal-layout {
+    --shadow-modal: none;
+    --shadow-modal-gutter-block: var(--space-2);
+    --shadow-modal-gutter-inline: var(--space-2);
+  }
+  .ui-modal-layout > [role='dialog'] {
+    max-height: calc(100dvh - 2 * var(--space-2));
+    max-width: calc(100vw - 2 * var(--space-2));
+    overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
+    scroll-padding-block: var(--space-2);
+  }
+  .ui-modal-layout > [role='dialog'] > .ui-scroll-region {
+    flex: none;
+    overflow: visible;
+  }
+}
+}

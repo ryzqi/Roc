@@ -13,12 +13,12 @@ export function ExportResourceEditor({candidate, value, onChange}: {
   candidate: ResearchExportInputs['resources'][number]; value: ExportResourceDraft; onChange: (value: ExportResourceDraft) => void
 }): React.JSX.Element {
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-export-resource-editor">
-    <p className="break-all text-muted">{candidate.source.kind} / {candidate.source.area} / {candidate.source.path}</p>
-    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">
+    <p className="break-all text-ink-muted">{candidate.source.kind} / {candidate.source.area} / {candidate.source.path}</p>
+    <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">
       SHA-256 {candidate.source.sha256}，{candidate.source.size} B
     </p></TechnicalDetails>
-    {candidate.reason === null ? null : <p className="break-words text-muted">{candidate.reason}</p>}
-    <label className="flex flex-col gap-1 text-muted">科研对象类型
+    {candidate.reason === null ? null : <p className="break-words text-ink-muted">{candidate.reason}</p>}
+    <label className="flex flex-col gap-1 text-ink-muted">科研对象类型
       <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={value.kind}
         onChange={choiceValue => onChange({...value, kind: choiceValue as ExportResourceDraft['kind']})}>
         <option value="">选择对象类型</option>
@@ -28,7 +28,7 @@ export function ExportResourceEditor({candidate, value, onChange}: {
       </ChoiceField>
     </label>
     <ExportMetadataFields value={value} onChange={metadata => onChange({...value, ...metadata})}/>
-    <label className="flex flex-col gap-1 text-muted">交付方式
+    <label className="flex flex-col gap-1 text-ink-muted">交付方式
       <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={value.delivery}
         onChange={choiceValue => onChange({...value, delivery: choiceValue as ExportResourceDraft['delivery']})}>
         <option value="">选择交付方式</option>

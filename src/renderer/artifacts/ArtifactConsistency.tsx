@@ -41,13 +41,13 @@ export function ArtifactConsistency({client, snapshot, writable, locked: externa
         <button type="button" className={button} disabled={locked || !matchesArtifact} data-testid="artifact-consistency-recapture"
           onClick={() => {setEditing(false); baseline.current = result.reportHash; read.reload();}}>按当前版本核对数值</button>
       </div>}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted tabular-nums">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted tabular-nums">
         {Object.entries({已映射: result.report.counts.mapped, 数值一致: result.report.counts.consistent,
           数值不一致: result.report.counts.inconsistent, 主张已变化: result.report.counts.changed,
           未映射数值: result.report.counts.unmappedValues}).map(([label, value]) => <div className="contents" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
       <TechnicalDetails label="版本详情" testId="artifact-consistency-hash-trigger"><p className="break-all font-mono" data-testid="artifact-consistency-hash">{result.reportHash}</p></TechnicalDetails>
-      <p className="text-muted">数值一致不代表科学批准。图稿说明的数值不代表实际绘制数据已核对。</p>
+      <p className="text-ink-muted">数值一致不代表科学批准。图稿说明的数值不代表实际绘制数据已核对。</p>
       <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-consistency-unmapped">
         {result.report.unmappedLocations.map(value => <li className="break-words" key={`${value.claimId}:${value.start}:${value.end}`}>
           未映射 {value.text}，字符 {value.start}–{value.end}：{snapshot.claims.find(item => item.id === value.claimId)!.content}
@@ -60,7 +60,7 @@ export function ArtifactConsistency({client, snapshot, writable, locked: externa
           差异 {calculation.difference}，允许 {calculation.allowedDifference}
         </li>)}
       </ul>
-      {result.report.review === null ? <p className="text-muted">尚无保存的数值审核。</p> : <ConsistencyReceipt receipt={result.report.review}/>}
+      {result.report.review === null ? <p className="text-ink-muted">尚无保存的数值审核。</p> : <ConsistencyReceipt receipt={result.report.review}/>}
       {writable || editing ? <button type="button" className={`${button} self-start`} disabled={locked || !matchesArtifact || result.status !== 'current'}
         data-testid="artifact-consistency-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起映射编辑' : '编辑数值映射'}</button> : null}
       {!editing ? null : <ConsistencyEditor key={result.reportHash} client={client} snapshot={snapshot} report={result.report}
@@ -73,7 +73,7 @@ export function ArtifactConsistency({client, snapshot, writable, locked: externa
     {history.status === 'loading' ? <p role="status">正在读取保存的数值审核历史…</p> : null}
     {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status !== 'ready' || history.data === null || offset === null ? null : <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-consistency-history">
-      <p className="text-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
+      <p className="text-ink-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
       {history.data.items.map(receipt => <ConsistencyReceipt key={receipt.snapshot.id} receipt={receipt}/>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={locked || offset === 0}

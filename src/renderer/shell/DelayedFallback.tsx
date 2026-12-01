@@ -40,7 +40,7 @@ export function DelayedFallback({
 
   return (
     <div
-      className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-muted"
+      className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-ink-muted"
       data-testid={testId}
       data-hold={delayMs}
       role="status"

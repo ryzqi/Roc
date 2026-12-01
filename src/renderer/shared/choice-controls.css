@@ -1,3 +1,4 @@
+@layer components {
 .ui-segmented {
   --segmented-height: var(--control-height);
   display: inline-flex;
@@ -92,3 +93,4 @@
   .ui-select-trigger > svg, .ui-disclosure-trigger > svg { transition: none; }
 }
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) :is(.ui-disclosure-body, .ui-select-trigger > svg, .ui-disclosure-trigger > svg) { transition: none; }
+}

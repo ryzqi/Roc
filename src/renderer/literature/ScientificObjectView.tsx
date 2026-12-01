@@ -37,17 +37,17 @@ export function ScientificObjectView({client, projectId, reference, card, object
     <h4 className="font-medium">{scientificEntityLabels[object.kind]}原始记录</h4>
     <PaperDeepKnowledge client={client} projectId={projectId} documentId={reference.documentId} objectId={objectId}/>
     {object.kind === 'Table' ? <>
-      <p className="text-xs text-muted">结构状态：{object.value.data.status === 'parsed' ? '已解析' : object.value.data.status === 'missing' ? '缺失' : '无效'}</p>
+      <p className="text-xs text-ink-muted">结构状态：{object.value.data.status === 'parsed' ? '已解析' : object.value.data.status === 'missing' ? '缺失' : '无效'}</p>
       {object.value.data.caption ? <p className="whitespace-pre-wrap break-words">{object.value.data.caption}</p> : null}
       <div className="ui-scroll-region max-h-96" tabIndex={0} aria-label="原始表格完整网格">
         <table className="w-full border-collapse text-left text-xs" data-testid="wiki-scientific-table">
-          <caption className="text-left text-muted">{object.value.data.tableNumber ?? '未记录表号'}</caption>
+          <caption className="text-left text-ink-muted">{object.value.data.tableNumber ?? '未记录表号'}</caption>
           <tbody>{object.value.data.rows.map(row => <tr key={row.index}>
             {row.cells.map(cell => cell.header ?
               <th key={cell.id} rowSpan={cell.rowSpan} colSpan={cell.colSpan}
-                className="whitespace-pre-wrap border-[0.5px] border-line p-2 font-medium">{cell.text}</th> :
+                className="whitespace-pre-wrap border-[0.5px] border-line-default p-2 font-medium">{cell.text}</th> :
               <td key={cell.id} rowSpan={cell.rowSpan} colSpan={cell.colSpan}
-                className="whitespace-pre-wrap border-[0.5px] border-line p-2 tabular-nums">{cell.text}</td>)}
+                className="whitespace-pre-wrap border-[0.5px] border-line-default p-2 tabular-nums">{cell.text}</td>)}
           </tr>)}</tbody>
         </table>
       </div>
@@ -56,12 +56,12 @@ export function ScientificObjectView({client, projectId, reference, card, object
         <dd>单位：{column.unit ?? '未记录'}</dd>
       </div>)}</dl>
       {object.value.data.footnotes.map((note, index) => <p key={index} className="whitespace-pre-wrap break-words text-xs">{note}</p>)}
-      {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-muted">{objectWarningLabel(warning)}</p>)}
+      {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-ink-muted">{objectWarningLabel(warning)}</p>)}
       <details><summary className="cursor-pointer text-xs">原始表格 HTML</summary>
         <pre className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words text-xs">{object.value.data.rawHtml ?? '未记录'}</pre>
       </details>
     </> : object.kind === 'Equation' ? <>
-      <p className="text-xs text-muted">公式 {object.value.data.equationNumber ?? '未编号'}，{object.value.data.status === 'parsed' ? '已解析' : object.value.data.status === 'missing' ? '缺失' : '无效'}</p>
+      <p className="text-xs text-ink-muted">公式 {object.value.data.equationNumber ?? '未编号'}，{object.value.data.status === 'parsed' ? '已解析' : object.value.data.status === 'missing' ? '缺失' : '无效'}</p>
       {object.value.data.rawLatex ? <div className="min-w-0 overflow-x-auto py-3" data-testid="wiki-scientific-formula">
         <LazyBoundary fallback={<p role="status">正在排版公式…</p>}><ReadingFormula text={object.value.data.rawLatex}/></LazyBoundary>
       </div> : null}
@@ -78,14 +78,14 @@ export function ScientificObjectView({client, projectId, reference, card, object
         text: value.evidence.text, locator: value.evidence.locator, status: value.status === 'linked' ? '已关联' : '候选关联'}))}/>
       <ObjectPassages title="变量定义" passages={object.value.data.variables.map(value => ({
         text: `${value.symbol}: ${value.definition}\n${value.evidence.text}`, locator: value.evidence.locator}))}/>
-      {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-muted">{objectWarningLabel(warning)}</p>)}
+      {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-ink-muted">{objectWarningLabel(warning)}</p>)}
     </> : object.kind === 'Figure' ? <>
-      <p className="text-xs text-muted">图 {object.value.data.objectNumber ?? '未编号'}</p>
+      <p className="text-xs text-ink-muted">图 {object.value.data.objectNumber ?? '未编号'}</p>
       <ObjectPassages title="图注" passages={object.value.data.captions.map(value => ({
         text: value.evidence.text, locator: value.evidence.locator, status: value.status === 'linked' ? '已关联' : '候选关联'}))}/>
       <ObjectPassages title="图像引用" passages={object.value.data.references.map(value => ({
         text: value.evidence.text, locator: value.evidence.locator, status: value.status === 'linked' ? '已关联' : '候选关联'}))}/>
-      {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-muted">{objectWarningLabel(warning)}</p>)}
+      {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-ink-muted">{objectWarningLabel(warning)}</p>)}
     </> : <>
       <p className="whitespace-pre-wrap break-words">{object.value.text}</p>
       <ObjectPassages title="算法步骤" passages={object.value.steps.map(value => ({text: value.text, locator: value.sourceLocator.rawLocator}))}/>
@@ -102,7 +102,7 @@ function ObjectPassages({title, passages}: {title: string; passages: {text: stri
   const [offset, setOffset] = useState(0);
   return <details><summary className="cursor-pointer text-xs">{title}（{passages.length} 条）</summary>
     <ul className="space-y-2 py-2 text-xs">{passages.slice(offset, offset + 10).map((passage, index) => <li key={offset + index}>
-      <p className="break-words text-muted">{passage.locator}{passage.status ? `，${passage.status}` : ''}</p>
+      <p className="break-words text-ink-muted">{passage.locator}{passage.status ? `，${passage.status}` : ''}</p>
       <p className="whitespace-pre-wrap break-words">{passage.text}</p>
     </li>)}</ul>
     {passages.length > 10 ? <nav className="flex flex-wrap gap-2" aria-label={`${title}分页`}>

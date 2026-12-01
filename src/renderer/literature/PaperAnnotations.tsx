@@ -79,7 +79,7 @@ export default function PaperAnnotations(props: Props): React.JSX.Element {
     };
   }, [projectId]);
   const annotations = read.status === 'ready' ? read.data : null;
-  return <section className="mb-2 min-w-0 border-b-[0.5px] border-line pb-2 text-[length:var(--font-meta-size)]"
+  return <section className="mb-2 min-w-0 border-b-[0.5px] border-line-default pb-2 text-[length:var(--font-meta-size)]"
     data-testid="reader-annotations" aria-label="研究批注">
     <div className="flex items-center gap-2">
       <span className="mr-auto font-medium">研究批注</span>
@@ -88,14 +88,14 @@ export default function PaperAnnotations(props: Props): React.JSX.Element {
       {canAnnotate ? <button type="button" disabled={busy()} onClick={() => request(onCreatePage)}
         className="rounded-control px-1 hover:bg-[var(--overlay-hover)]">本页批注</button> : null}
     </div>
-    {read.status === 'loading' ? <p role="status" className="text-muted">读取批注…</p> : null}
+    {read.status === 'loading' ? <p role="status" className="text-ink-muted">读取批注…</p> : null}
     {read.error === null ? null : <ErrorBar error={{level: 'blocked', message: read.error, retry: read.reload}}/>}
     {saved === null ? null : <p role="status" data-testid="reader-annotation-saved">批注已保存，第 {saved.annotation.request.target.page} 页。</p>}
     {draft === null ? null : <AnnotationForm key={draft.id} client={client} projectId={projectId} document={document}
       parsed={parsed} preview={preview} draft={draft} writable={canAnnotate} editorRef={editor} onCancel={() => request(onCloseDraft)}
       onActivityChanged={editorActivityChanged}
       onSaved={result => {setSaved(result); onCloseDraft(); read.reload();}}/>}
-    {annotations === null ? null : annotations.length === 0 ? <p className="text-muted">此解析版本暂无批注。</p> :
+    {annotations === null ? null : annotations.length === 0 ? <p className="text-ink-muted">此解析版本暂无批注。</p> :
       <ul className="mt-1 min-w-0">{annotations.map(inspection => <AnnotationItem key={inspection.annotation.id}
         client={client} inspection={inspection} canCapture={canAnnotate && document.currentParseId === parsed.run.id}
         onSelect={target => request(() => onSelect(target))} onChanged={read.reload} onPendingChange={capturePending}/>)}</ul>}
@@ -169,14 +169,14 @@ function AnnotationForm({client, projectId, document, parsed, preview, draft, wr
     onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd}
     onKeyDown={event => {if (ime.shouldIgnoreKeyDown(event) && event.key === 'Enter') event.preventDefault();}}
     onSubmit={event => {event.preventDefault(); void save();}}>
-    <p className="text-muted">第 {draft.page} 页，{draft.location.kind === 'page' ? '页定位' : '原文框选区域'}</p>
-    {basis !== null || draft.location.kind !== 'page' ? null : <p role="note" className="text-muted">此页未保存测量坐标，批注仅记录页。</p>}
+    <p className="text-ink-muted">第 {draft.page} 页，{draft.location.kind === 'page' ? '页定位' : '原文框选区域'}</p>
+    {basis !== null || draft.location.kind !== 'page' ? null : <p role="note" className="text-ink-muted">此页未保存测量坐标，批注仅记录页。</p>}
     <label className="flex flex-wrap items-center gap-1">解析块
       <ChoiceField aria-label="批注解析块" value={blockId} disabled={pending || !writable} onChange={choiceValue => {
         if (saving.current) return;
         edit(); fields.current.blockId = choiceValue; setBlockId(choiceValue);
       }}
-        className="min-w-0 max-w-full rounded-control border-[0.5px] border-line bg-surface px-1">
+        className="min-w-0 max-w-full rounded-control border-[0.5px] border-line-default bg-surface-raised px-1">
         <option value="">不关联解析块</option>
         {blocks.map(block => <option key={block.id} value={block.id}>{block.label}，{block.locator}</option>)}
       </ChoiceField>
@@ -185,19 +185,19 @@ function AnnotationForm({client, projectId, document, parsed, preview, draft, wr
       <ChoiceField aria-label="批注类型" value={issue} disabled={pending || !writable} onChange={choiceValue => {
         if (saving.current) return;
         edit(); fields.current.issue = choiceValue; setIssue(choiceValue as ResearchDocumentAnnotationCreateRequest['issue']);
-      }} className="rounded-control border-[0.5px] border-line bg-surface px-1">
+      }} className="rounded-control border-[0.5px] border-line-default bg-surface-raised px-1">
         {issues.map(issue => <option key={issue.value} value={issue.value}>{issue.label}</option>)}
       </ChoiceField>
     </label>
     <label className="flex flex-col gap-1">说明
       <textarea ref={noteRef} aria-label="批注说明" rows={3} maxLength={10000} value={note} disabled={pending || !writable}
         onChange={event => {if (saving.current) return; edit(); fields.current.note = event.target.value; setNote(event.target.value);}}
-        className="min-w-0 resize-y rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink"/>
+        className="min-w-0 resize-y rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary"/>
     </label>
     {error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{error}</p>}
     <div className="flex flex-wrap gap-2">
       {writable ? <button type="submit" disabled={!writable || pending || !note.trim()}
-        className="rounded-control bg-accent px-2 py-1 text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40">{pending ? '保存中…' : '保存批注'}</button> : null}
+        className="rounded-control bg-accent-primary px-2 py-1 text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40">{pending ? '保存中…' : '保存批注'}</button> : null}
       <button type="button" disabled={pending} onClick={onCancel}
         className="rounded-control px-2 py-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40">取消批注</button>
     </div>
@@ -234,20 +234,20 @@ function AnnotationItem({client, inspection, canCapture, onSelect, onChanged, on
       if (mounted.current) setPending(false);
     }
   };
-  return <li className="min-w-0 border-t-[0.5px] border-line py-2" data-testid="reader-annotation">
+  return <li className="min-w-0 border-t-[0.5px] border-line-default py-2" data-testid="reader-annotation">
     <p>{issues.find(value => value.value === issue)!.label}，第 {target.page} 页，{target.location.kind === 'page' ? '页定位' : '框选区域'}</p>
     <p className="whitespace-pre-wrap break-words">{note}</p>
-    <p className="break-words text-muted">{annotation.block === null ? '未关联解析块' : `${annotation.block.label}，${annotation.block.locator}`}</p>
+    <p className="break-words text-ink-muted">{annotation.block === null ? '未关联解析块' : `${annotation.block.label}，${annotation.block.locator}`}</p>
     <div className="mt-1 flex flex-wrap items-center gap-2">
       <button type="button" onClick={() => onSelect(target)} className="rounded-control px-1 hover:bg-[var(--overlay-hover)]">回到批注位置</button>
-      {capture !== null ? <span className="text-muted">{capturedReferenceStatus === 'superseded' ? '已捕获证据，来源引用已失效' : '已捕获证据，科学结论待审核'}</span> :
+      {capture !== null ? <span className="text-ink-muted">{capturedReferenceStatus === 'superseded' ? '已捕获证据，来源引用已失效' : '已捕获证据，科学结论待审核'}</span> :
         canCapture && annotation.block !== null && annotation.block.text.trim() ? <button type="button" disabled={pending}
           onClick={() => void captureBlock()} className="rounded-control px-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40">
           {pending ? '捕获中…' : '捕获所选块为证据'}
-        </button> : annotation.block !== null ? <span className="text-muted">历史或只读来源，不能捕获新证据</span> : null}
+        </button> : annotation.block !== null ? <span className="text-ink-muted">历史或只读来源，不能捕获新证据</span> : null}
     </div>
     {error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{error}</p>}
-    <details className="mt-1 min-w-0 text-muted">
+    <details className="mt-1 min-w-0 text-ink-muted">
       <summary className="cursor-pointer">来源版本</summary>
       <p className="break-all">原文 SHA-256 {target.sourceHash}</p>
       <p className="break-all">解析 {target.parseId}，SHA-256 {target.parseHash}</p>

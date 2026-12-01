@@ -482,7 +482,7 @@ export function AssistantComposer({
               }
               return (
                 <span key={id} style={{ viewTransitionName: id }}
-                  className="assistant-attachment flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-card border-[0.5px] border-line bg-bg-soft p-1 text-muted text-[length:var(--font-meta-size)]">
+                  className="assistant-attachment flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-card border-[0.5px] border-line-default bg-surface-rail p-1 text-ink-muted text-[length:var(--font-meta-size)]">
                   {attachment.previewUrl === null ? (
                     <ImageIcon size={12} aria-hidden="true" className="shrink-0" />
                   ) : (
@@ -499,7 +499,7 @@ export function AssistantComposer({
                         attachments: current.attachments.filter((item) => item !== attachment)
                       }), document.activeElement === event.currentTarget)
                     }
-                    className="ui-press flex size-7 shrink-0 items-center justify-center rounded-control text-subtle enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
+                    className="ui-press flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
                   >
                     <X size={12} aria-hidden="true" />
                   </button>
@@ -511,7 +511,7 @@ export function AssistantComposer({
       </div>
 
       {readingAttachments ? (
-        <ActionStatus state="pending" className="mb-1 text-muted text-[length:var(--font-micro-size)]">
+        <ActionStatus state="pending" className="mb-1 text-ink-muted text-[length:var(--font-micro-size)]">
           正在读取图片…
         </ActionStatus>
       ) : null}
@@ -539,7 +539,7 @@ export function AssistantComposer({
           id="assistant-composer-suggestions"
           role="listbox"
           aria-label="可用技能"
-          className="mb-2 flex max-h-[min(160px,20dvh)] flex-col overflow-y-auto overscroll-contain rounded-card border-[0.5px] border-line bg-surface py-1"
+          className="mb-2 flex max-h-[min(160px,20dvh)] flex-col overflow-y-auto overscroll-contain rounded-card border-[0.5px] border-line-default bg-surface-raised py-1"
           data-testid="assistant-composer-suggestions"
         >
           {suggestionItems.map((skill, index) => (
@@ -561,7 +561,7 @@ export function AssistantComposer({
               >
                 {index === selectedSuggestionIndex ? <SelectionIndicator layoutId={selectionId} testId="assistant-suggestion-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                 <span className="min-w-0 truncate font-mono text-[length:var(--font-meta-size)]" dir="ltr">/{skill.id}</span>
-                <span className="min-w-0 flex-1 truncate text-muted text-[length:var(--font-micro-size)]">{skill.name}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-muted text-[length:var(--font-micro-size)]">{skill.name}</span>
               </button>
             </li>
           ))}
@@ -573,7 +573,7 @@ export function AssistantComposer({
         className={[
           'flex min-w-0 flex-col gap-2 rounded-window border-[0.5px] bg-surface-raised p-2 transition-colors ui-motion-fast',
           'focus-within:border-[var(--composer-border-focus)] focus-within:ring-1 focus-within:ring-accent-soft',
-          draggingFiles ? 'border-accent outline outline-2 outline-accent-soft-strong outline-offset-1' : 'border-line-default'
+          draggingFiles ? 'border-accent-primary outline outline-2 outline-accent-soft-strong outline-offset-1' : 'border-line-default'
         ].join(' ')}
         data-dragging-files={draggingFiles ? 'true' : 'false'}
       >
@@ -651,7 +651,7 @@ export function AssistantComposer({
               event.preventDefault();
               void addFiles(files, 'clipboard');
             }}
-            className="assistant-composer-input w-full min-w-0 resize-none bg-transparent p-1 text-ink text-[length:var(--font-body-size)] leading-relaxed placeholder:text-subtle disabled:opacity-60 focus-visible:outline-offset-[-2px]"
+            className="assistant-composer-input w-full min-w-0 resize-none bg-transparent p-1 text-ink-primary text-[length:var(--font-body-size)] leading-relaxed placeholder:text-ink-muted disabled:opacity-60 focus-visible:outline-offset-[-2px]"
           />
           <div className="relative flex min-w-0 flex-wrap items-center justify-between gap-2" data-testid="assistant-composer-actions">
             <div
@@ -691,8 +691,8 @@ export function AssistantComposer({
                     data-testid={`assistant-composer-mode-${item.id}`}
                     className={
                       ['ui-press', selected
-                        ? 'flex h-[var(--control-height-compact)] items-center rounded-chip bg-[var(--overlay-active)] px-2 text-ink active:bg-[var(--accent-soft-strong)]'
-                        : 'flex h-[var(--control-height-compact)] items-center rounded-chip px-2 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)]'].join(' ')
+                        ? 'flex h-[var(--control-height-compact)] items-center rounded-chip bg-[var(--overlay-active)] px-2 text-ink-primary active:bg-[var(--accent-soft-strong)]'
+                        : 'flex h-[var(--control-height-compact)] items-center rounded-chip px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]'].join(' ')
                     }
                   >
                     <span className="text-[length:var(--font-micro-size)]">{item.label}</span>
@@ -703,7 +703,7 @@ export function AssistantComposer({
             <div className="ms-auto flex shrink-0 items-center gap-1">
               {suspended && !stopping ? (
                   <span
-                    className="flex h-[var(--control-height)] items-center rounded-control border-[0.5px] border-line px-3 text-muted text-[length:var(--font-meta-size)]"
+                    className="flex h-[var(--control-height)] items-center rounded-control border-[0.5px] border-line-default px-3 text-ink-muted text-[length:var(--font-meta-size)]"
                     data-testid="assistant-composer-suspended"
                   >
                     待审批
@@ -716,7 +716,7 @@ export function AssistantComposer({
                     aria-disabled={stopping}
                     aria-busy={stopping}
                     data-testid="assistant-composer-stop"
-                    className="ui-press flex h-[var(--control-height)] items-center gap-1 rounded-control border-[0.5px] border-line px-3 text-ink enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] aria-disabled:opacity-60"
+                    className="ui-press flex h-[var(--control-height)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] aria-disabled:opacity-60"
                   >
                     {stopping ? <span className="inline-flex size-[11px] shrink-0 items-center justify-center" aria-hidden="true">
                       <StatusBadge tone="processing" label="正在停止" compact/>
@@ -739,7 +739,7 @@ export function AssistantComposer({
               ) : null}
             </div>
           </div>
-          <div className="relative flex min-w-0 items-center gap-1 border-t-[0.5px] border-line-soft pt-1" data-testid="assistant-composer-options">
+          <div className="relative flex min-w-0 items-center gap-1 border-t-[0.5px] border-line-subtle pt-1" data-testid="assistant-composer-options">
             <button
               type="button"
               aria-label="添加图片"
@@ -754,7 +754,7 @@ export function AssistantComposer({
                 input.onchange = () => { void addFiles([...(input.files ?? [])], 'drop'); };
                 input.click();
               }}
-              className="ui-press flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
+              className="ui-press flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
             >
               <Paperclip size={13} aria-hidden="true" />
             </button>
@@ -763,7 +763,7 @@ export function AssistantComposer({
               pending={model.pending} error={model.error} onOpenSettings={model.onOpenSettings} onSelect={model.onSelect}
             />
             {slashCommand.kind !== 'ok' ? null : (
-              <span className="max-w-[40%] min-w-0 truncate text-subtle text-[length:var(--font-micro-size)]"
+              <span className="max-w-[40%] min-w-0 truncate text-ink-muted text-[length:var(--font-micro-size)]"
                 data-testid="assistant-composer-skills" title={slashCommand.explicitSkillIds.map((id) => skillById.get(id)?.name ?? id).join('、')}>
                 技能：{slashCommand.explicitSkillIds.map((id) => skillById.get(id)?.name ?? id).join('、')}
               </span>

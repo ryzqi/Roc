@@ -31,7 +31,7 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
   const hasConflicts = candidate.conflicts.length + candidate.identityConflicts.length > 0;
   const updates = candidate.origins.flatMap(origin => origin.review.updates);
   const Container = preview ? 'article' : 'li';
-  return <Container className={`min-w-0 border-b-[0.5px] border-line py-2${compact ? ' discovery-candidate-row' : ''}`}
+  return <Container className={`min-w-0 border-b-[0.5px] border-line-default py-2${compact ? ' discovery-candidate-row' : ''}`}
     data-active={active} data-testid={preview ? 'discovery-preview-review' : 'literature-candidate'}>
     <div className="flex items-start gap-2">
       {onSelectionChange === undefined ? null : <label className="flex min-h-6 min-w-6 shrink-0 items-center justify-center">
@@ -41,8 +41,8 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
       <div className="min-w-0 flex-1">
         {onPreview ? <button type="button" onClick={onPreview} aria-current={active ? 'true' : undefined}
           data-testid={`discovery-preview-${candidate.candidateId}`} className="discovery-candidate-title">{candidate.record.title}</button>
-          : <p className="break-words text-ink text-[length:var(--font-body-size)]">{candidate.record.title}</p>}
-        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-muted text-[length:var(--font-meta-size)]">
+          : <p className="break-words text-ink-primary text-[length:var(--font-body-size)]">{candidate.record.title}</p>}
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-ink-muted text-[length:var(--font-meta-size)]">
           <span>{[...new Set(candidate.origins.map(origin => origin.source))].join(' / ')}</span>
           <span>{formatYear(candidate.record.publishedYear)}</span>
           <span title={formatAuthorList(candidate.record.authors, Number.MAX_SAFE_INTEGER)}>{formatAuthorList(candidate.record.authors)}</span>
@@ -53,7 +53,7 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
         onClick={onAdd} loading={adding} loadingLabel="添加中"
         title={candidate.archived ? '文献已归档，请先在文献库恢复' : inLibrary ? '已在当前项目文献库' : '加入文献库并提交后台全文处理'}
         data-testid={`literature-import-hit-${candidate.record.id}`}
-        className="inline-flex min-h-[var(--control-height-compact)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line px-2 text-ink text-[length:var(--font-meta-size)] enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-40">
+        className="inline-flex min-h-[var(--control-height-compact)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-meta-size)] enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-40">
         {candidate.archived ? '已归档' : inLibrary ? '已在文献库' : candidate.matchedLibraryItemId === null ? '加入' : '关联到项目'}
       </ActionButton>}
     </div>
@@ -62,30 +62,30 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
       {retracted ? '来源标记已撤稿，请核对来源。' : hasConflicts ? '来源信息存在冲突，请核对后收录。' : '有更正/更新关系，请核对对象。'}
     </p> : null}
     {compact ? null : <details className="mt-2 text-[length:var(--font-meta-size)]">
-      <summary className="min-h-7 cursor-pointer py-1 text-muted hover:text-ink" data-testid="literature-candidate-review-toggle">核对来源与冲突</summary>
+      <summary className="min-h-7 cursor-pointer py-1 text-ink-muted hover:text-ink-primary" data-testid="literature-candidate-review-toggle">核对来源与冲突</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-4" data-testid="literature-candidate-review">
         <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[length:var(--font-meta-size)]">
-          <dt className="text-muted">类型</dt><dd className="break-words text-ink">{publicationTypes.join(' / ') || '未知'}</dd>
-          <dt className="text-muted">版本</dt><dd className="break-words text-ink">{versionValues.join(' / ') || '未知'}</dd>
-          <dt className="text-muted">许可</dt><dd className="break-all text-ink">{licenses.join(' / ') || '未知'}</dd>
-          <dt className="text-muted">撤稿</dt><dd className={retracted ? 'text-[var(--st-bad)]' : 'text-ink'}>
+          <dt className="text-ink-muted">类型</dt><dd className="break-words text-ink-primary">{publicationTypes.join(' / ') || '未知'}</dd>
+          <dt className="text-ink-muted">版本</dt><dd className="break-words text-ink-primary">{versionValues.join(' / ') || '未知'}</dd>
+          <dt className="text-ink-muted">许可</dt><dd className="break-all text-ink-primary">{licenses.join(' / ') || '未知'}</dd>
+          <dt className="text-ink-muted">撤稿</dt><dd className={retracted ? 'text-[var(--st-bad)]' : 'text-ink-primary'}>
             {retracted ? '来源标记已撤稿' : reported ? '来源未报告撤稿' : '未知'}
           </dd>
-          <dt className="text-muted">更正/更新</dt><dd className={updates.length > 0 ? 'break-words text-[var(--st-warn)]' : 'text-ink'}>
+          <dt className="text-ink-muted">更正/更新</dt><dd className={updates.length > 0 ? 'break-words text-[var(--st-warn)]' : 'text-ink-primary'}>
             {updates.length === 0 ? '未知' : [...new Set(updates.map(update => update.label || update.type))].join('；')}
           </dd>
         </dl>
 
-        <p className="break-all text-muted">身份 {candidate.identity}</p>
+        <p className="break-all text-ink-muted">身份 {candidate.identity}</p>
         {candidate.origins.map((origin, index) => <section key={index} className="min-w-0">
-          <h4 className="font-medium text-ink">{origin.source}，来源排名 {origin.rank}</h4>
-          <p className="break-all text-muted">{origin.externalId}</p>
-          <p className="text-muted">观察于 {origin.retrievedAt}</p>
-          <p className="break-words text-ink">{origin.record.title}</p>
-          <p className="break-words text-muted">{origin.record.authors.join('；') || '作者未知'}</p>
-          <p className="break-all text-muted">DOI {origin.record.doi ?? '未知'}</p>
-          <p className="text-muted">类型 {origin.review.publicationType ?? '未知'}；{retractionText(origin.review.retraction.status)}</p>
-          {origin.review.copies.map((copy, copyIndex) => <div key={copyIndex} className="mt-1 break-all text-muted">
+          <h4 className="font-medium text-ink-primary">{origin.source}，来源排名 {origin.rank}</h4>
+          <p className="break-all text-ink-muted">{origin.externalId}</p>
+          <p className="text-ink-muted">观察于 {origin.retrievedAt}</p>
+          <p className="break-words text-ink-primary">{origin.record.title}</p>
+          <p className="break-words text-ink-muted">{origin.record.authors.join('；') || '作者未知'}</p>
+          <p className="break-all text-ink-muted">DOI {origin.record.doi ?? '未知'}</p>
+          <p className="text-ink-muted">类型 {origin.review.publicationType ?? '未知'}；{retractionText(origin.review.retraction.status)}</p>
+          {origin.review.copies.map((copy, copyIndex) => <div key={copyIndex} className="mt-1 break-all text-ink-muted">
             <p>{copy.field}，版本 {copy.version ?? '未知'}，许可 {copy.license ?? '未知'}</p>
             {copy.locationUrl === null ? null : <p>适用副本 {copy.locationUrl}</p>}
           </div>)}
@@ -95,17 +95,17 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
         </section>)}
         {candidate.conflicts.map(conflict => <section key={conflict.field}>
           <h4 className="font-medium text-[var(--st-warn)]">{fields[conflict.field]}冲突</h4>
-          {conflict.values.map((value, index) => <p key={index} className="break-all text-muted">
+          {conflict.values.map((value, index) => <p key={index} className="break-all text-ink-muted">
             {value.source} ({value.externalId})：{valueText(value.value)}
           </p>)}
         </section>)}
         {candidate.identityConflicts.map((conflict, index) => <p key={index} className="break-all text-[var(--st-warn)]">
           身份冲突 {conflict.alias}：{conflict.doiIdentities.join('；')}
         </p>)}
-        {candidate.versionRelations.map((relation, index) => <p key={index} className="break-all text-muted">
+        {candidate.versionRelations.map((relation, index) => <p key={index} className="break-all text-ink-muted">
           实际观察的 arXiv 修订 {relation.arxivId}：v{relation.older.version} 至 v{relation.newer.version}
         </p>)}
-        <p className="text-muted">引用量不代表可信度。</p>
+        <p className="text-ink-muted">引用量不代表可信度。</p>
       </div>
     </details>}
   </Container>;

@@ -77,11 +77,11 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
           <button type="button" className={`${formSecondaryButtonClass} justify-self-start`}
             onClick={resource.reload}>重试读取 Python 环境</button>
         </div>
-      ) : data === null ? <p role="status" className="text-subtle">读取 Python 环境中…</p> : null}
+      ) : data === null ? <p role="status" className="text-ink-muted">读取 Python 环境中…</p> : null}
       {data === null ? null : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="status" aria-atomic="true" data-testid="mgmt-python-status" className="flex min-w-0 items-center gap-2 text-ink">
+            <p role="status" aria-atomic="true" data-testid="mgmt-python-status" className="flex min-w-0 items-center gap-2 text-ink-primary">
               <StatusBadge tone={active || pending ? 'processing' : ready ? 'ready' : failed ? 'danger' : 'neutral'}
                 label={cancel.pending ? '正在取消准备' : prepare.pending ? '正在提交准备任务' : operation !== null ? phaseLabels[operation.phase] : ready ? '环境已就绪' : '环境尚未准备'}/>
             </p>
@@ -97,20 +97,20 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
               </button>
             ) : null}
           </div>
-          {data.environment === null ? null : <p className="text-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-python-version">Python {data.environment.snapshot.version}</p>}
+          {data.environment === null ? null : <p className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-python-version">Python {data.environment.snapshot.version}</p>}
           {failed ? <p role="alert" className="text-[var(--st-bad)]">{preparationError(operation?.errorCode ?? null)}</p> : null}
           {prepare.error || cancel.error ? <p role="alert" className="break-words text-[var(--st-bad)]">{prepare.error ?? cancel.error}</p> : null}
-          {data.project.status === 'archived' ? <p className="text-subtle">项目已归档，环境记录只读。</p>
-            : data.project.workspacePath === null ? <p className="text-subtle">请先为项目设置工作目录。</p> : null}
-          {data.environments.length === 0 ? <p className="text-subtle">暂无环境记录</p> : (
+          {data.project.status === 'archived' ? <p className="text-ink-muted">项目已归档，环境记录只读。</p>
+            : data.project.workspacePath === null ? <p className="text-ink-muted">请先为项目设置工作目录。</p> : null}
+          {data.environments.length === 0 ? <p className="text-ink-muted">暂无环境记录</p> : (
             <details data-testid="mgmt-python-environment-history">
-              <summary className="cursor-pointer text-muted focus-visible:outline-2 focus-visible:outline-focus-ring">环境记录（{data.environments.length}）</summary>
-              <p className="mt-2 text-subtle">记录时已核验，运行前会再次检查。</p>
+              <summary className="cursor-pointer text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">环境记录（{data.environments.length}）</summary>
+              <p className="mt-2 text-ink-muted">记录时已核验，运行前会再次检查。</p>
               <ol className="mt-2 grid gap-3 text-[length:var(--font-meta-size)]">
                 {[...data.environments].reverse().map(({ snapshot }) => (
                   <li key={snapshot.id} className="grid min-w-0 gap-1">
-                    <p className="text-ink">Python {snapshot.version}<span className="ml-2 text-subtle">记录于 {date.format(new Date(snapshot.recordedAt))}</span></p>
-                    <p dir="ltr" className="break-all font-mono text-muted">{snapshot.selectedExecutable}</p>
+                    <p className="text-ink-primary">Python {snapshot.version}<span className="ml-2 text-ink-muted">记录于 {date.format(new Date(snapshot.recordedAt))}</span></p>
+                    <p dir="ltr" className="break-all font-mono text-ink-muted">{snapshot.selectedExecutable}</p>
                   </li>
                 ))}
               </ol>

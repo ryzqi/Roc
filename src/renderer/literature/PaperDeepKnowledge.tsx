@@ -75,9 +75,9 @@ function DeepReadingPanel({client, projectId, documentId, objectId}: Props): Rea
   const current = card?.state === 'current' && deep?.status === 'source_validated';
   const reference = card?.publishedJob ? {documentId, generationId: card.publishedJob.id} : null;
   const error = read.error ?? request.error ?? cancel.error ?? retry.error;
-  return <div className="min-w-0 space-y-3 border-t-[0.5px] border-line pt-3" data-testid="reading-deep-panel" aria-busy={busy}>
+  return <div className="min-w-0 space-y-3 border-t-[0.5px] border-line-default pt-3" data-testid="reading-deep-panel" aria-busy={busy}>
     <div className="flex flex-wrap items-center gap-3"><h3 className="font-medium">{objectId ? '对象深读' : '论文深读'}</h3>
-      <span className="text-xs text-muted">未经科学审核</span></div>
+      <span className="text-xs text-ink-muted">未经科学审核</span></div>
     <label className="block space-y-1 text-xs">阅读问题
       <input className={formInputClass} value={question} maxLength={4000} disabled={busy || running}
         onChange={event => setQuestion(event.target.value)}/></label>
@@ -95,14 +95,14 @@ function DeepReadingPanel({client, projectId, documentId, objectId}: Props): Rea
     </div>
     {error ? <ErrorBar error={{level: 'blocked', message: error, retry: read.reload}}/> : null}
     {card?.configurationError ? <p role="alert" className="text-xs">{card.configurationError}</p> : null}
-    {deepJob ? <p role={deepJob.status === 'failed' ? 'alert' : 'status'} className="text-xs text-muted">
-      {jobLabels[deepJob.status]}{deepJob.error ? `：${deepJob.error}` : ''}</p> : running ? <p role="status" className="text-xs text-muted">基础知识正在生成</p> : null}
-    {read.status === 'loading' && !card ? <p role="status" className="text-xs text-muted">读取深读状态…</p> : null}
-    {!matches && card ? <p className="text-xs text-muted">尚无此范围的深读结果。</p> : null}
+    {deepJob ? <p role={deepJob.status === 'failed' ? 'alert' : 'status'} className="text-xs text-ink-muted">
+      {jobLabels[deepJob.status]}{deepJob.error ? `：${deepJob.error}` : ''}</p> : running ? <p role="status" className="text-xs text-ink-muted">基础知识正在生成</p> : null}
+    {read.status === 'loading' && !card ? <p role="status" className="text-xs text-ink-muted">读取深读状态…</p> : null}
+    {!matches && card ? <p className="text-xs text-ink-muted">尚无此范围的深读结果。</p> : null}
     {matches && deep && reference ? <>
-      <p className="text-xs text-muted" data-testid="reading-deep-source-status">{current ? '原始来源已校验' : '来源或模型已变化，此结果已过期'}</p>
+      <p className="text-xs text-ink-muted" data-testid="reading-deep-source-status">{current ? '原始来源已校验' : '来源或模型已变化，此结果已过期'}</p>
       <p className="break-words text-xs">阅读问题：{deep.request.question}</p>
-      <p className="text-xs text-muted">深读范围：{deep.request.objectIds.length ? `${deep.request.objectIds.length} 个指定对象` :
+      <p className="text-xs text-ink-muted">深读范围：{deep.request.objectIds.length ? `${deep.request.objectIds.length} 个指定对象` :
         deep.request.sectionIds.length ? `${deep.request.sectionIds.length} 个指定章节` : '全篇'}</p>
       {deep.request.dimensions.map(dimension => <DeepDimension key={`${reference.generationId}:${dimension}`} dimension={dimension}
         claims={deep.claims.filter(claim => claim.dimension === dimension &&
@@ -127,7 +127,7 @@ function DeepDimension({dimension, claims, client, projectId, reference, current
   return <details open={claims.some(claim => claim.provenance !== 'unknown')} data-testid="reading-deep-dimension">
     <summary className="cursor-pointer text-xs font-medium">{dimensionLabels[dimension]}</summary>
     <ul className="space-y-3 py-2">{ordered.slice(offset, offset + 20).map(claim => <li key={claim.id} className="space-y-1">
-      <p className="flex flex-wrap gap-x-3 text-xs text-muted"><span>{aspectLabels[claim.aspect]}</span>
+      <p className="flex flex-wrap gap-x-3 text-xs text-ink-muted"><span>{aspectLabels[claim.aspect]}</span>
         <span>{provenanceLabels[claim.provenance]}</span></p>
       <p className="whitespace-pre-wrap break-words text-[length:var(--font-body-size)]">{claim.provenance === 'unknown' ? '未知：原文依据不足' : claim.text}</p>
       {claim.evidence.length ? <DeepSources sources={claim.evidence} client={client} projectId={projectId}

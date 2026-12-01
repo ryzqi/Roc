@@ -1,3 +1,4 @@
+@layer components {
 .status-badge {
   --status-badge-ink: var(--ink-muted);
   --status-badge-surface: var(--surface-raised);
@@ -111,4 +112,5 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
 }

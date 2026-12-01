@@ -24,7 +24,7 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
   const save = useAsyncAction((request: ResearchConsistencySave) => client.api.research.saveConsistencyReview(request), {label: '保存数值审核'});
   const change = (): void => {setDirty(true); onDirty(true); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();};
   const undo = useDraftUndo(bindings, next => {setBindings(next); change();}, !writable || save.pending);
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-consistency-editor">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-consistency-editor">
     {undo.notice}
     <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
       artifactVersion={report.artifactVersion} kind="consistency" disabled={!writable || dirty || save.pending}
@@ -43,7 +43,7 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
       {bindings.map((binding, index) => <li key={`${binding.claimId}:${binding.start}:${binding.end}`} className="min-w-0 break-words">
         <p>{consistencySurfaces[binding.surface]}，字符 {binding.start}–{binding.end}，指标 {binding.metricId}，单位 {binding.unit}</p>
         <TechnicalDetails label="来源校验信息"><p className="break-all">主张 {binding.claimId}，结果 {binding.resultId}，证据 {binding.evidenceId}</p></TechnicalDetails>
-        <details className="text-muted">
+        <details className="text-ink-muted">
           <summary className="cursor-pointer">映射规则与版本</summary>
           <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(binding, null, 2)}</pre>
         </details>
@@ -73,7 +73,7 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
       });
     }}>
       <fieldset disabled={!writable || save.pending} className="flex min-w-0 flex-col gap-3">
-        <label className="flex min-w-0 flex-col gap-1 text-muted">数值审核理由
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">数值审核理由
           <textarea required rows={4} maxLength={4000} aria-label="数值审核理由" className={`${formInputClass} resize-y border-[0.5px]`}
             value={rationale} onChange={event => {setRationale(event.target.value); change();}}/>
         </label>

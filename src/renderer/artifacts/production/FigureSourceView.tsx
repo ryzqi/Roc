@@ -5,7 +5,7 @@ export function FigureSourceView({source}: {source: Extract<ResearchProductionIn
   const figure=source.figure,options=figure.validation.options;
   return <section className="flex flex-col gap-2" data-testid="artifact-production-figure">
     <h2 className="font-medium">图稿发布来源</h2>
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
       <dt>源文件</dt><dd className="break-all">{figure.sourcePath}</dd>
       <dt>物理尺寸</dt><dd>{options.widthInches} × {options.heightInches} in <span className="ml-2">{options.dpi} DPI</span></dd>
       <dt>像素尺寸</dt><dd>{figure.validation.widthPixels} × {figure.validation.heightPixels} px</dd>

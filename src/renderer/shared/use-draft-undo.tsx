@@ -74,7 +74,7 @@ export function useUndoAction(disabled = false): {
           if (mounted.current && receipt === current) setError(cause instanceof Error ? cause.message : '撤销失败，请重试');
         }).finally(() => {locked.current = false; if (mounted.current) setPending(false);});
       }}>撤销</ActionButton>
-    {error === null ? null : <ActionStatus state="error" className="text-st-bad">{error}</ActionStatus>}
+    {error === null ? null : <ActionStatus state="error" className="text-status-danger-ink">{error}</ActionStatus>}
   </div>, document.body);
   return {offer, notice};
 }

@@ -46,13 +46,13 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
     if (selected === undefined) return;
     focus.current?.scrollIntoView({block: 'start', behavior: 'instant'}); focus.current?.focus();
   }, [hitId, selected?.hit.id]);
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-review-fulltext">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-fulltext">
     <h2 className="font-medium">全文获取与来源绑定</h2>
     <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked || read.status === 'loading'}
       data-testid="artifact-review-fulltext-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读全文获取与来源</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取实际全文状态…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
-    {phase === null || read.status === 'ready' ? null : <p className="text-muted">以下为上次成功读取的全文回执。</p>}
+    {phase === null || read.status === 'ready' ? null : <p className="text-ink-muted">以下为上次成功读取的全文回执。</p>}
     {phase === null ? null : <>
       <p className="tabular-nums" data-testid="artifact-review-fulltext-counts">需获取报告 {phase.counts.reportsToSeek} 待获取 {phase.counts.retrieval_pending}
         {' '}未获取 {phase.counts.not_retrieved} 来源变化 {phase.counts.source_changed} 待资格筛选 {phase.counts.pending}
@@ -62,7 +62,7 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
         <p className="tabular-nums">需获取报告 {phase.freeze.authority.counts.reportsToSeek} = 未获取 {phase.freeze.authority.counts.not_retrieved}
           {' + '}全文纳入 {phase.freeze.authority.counts.included}{' + '}全文排除 {phase.freeze.authority.counts.excluded}</p>
         <p className="break-words">{phase.freeze.request.reviewNote}</p>
-        <p className="text-muted">冻结时间 {phase.freeze.frozenAt}</p>
+        <p className="text-ink-muted">冻结时间 {phase.freeze.frozenAt}</p>
         <TechnicalDetails label="来源校验信息" testId="artifact-review-fulltext-freeze-details-toggle">
           <p className="break-all">审核来源标识 {phase.freeze.actor.id}</p>
         </TechnicalDetails>
@@ -95,7 +95,7 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={pending || selectionLocked || offset === 0}
           onClick={() => {if (!guard.locked()) setOffset(offset - 10);}}>上一页全文</button>
-        <span className="text-muted tabular-nums">第 {Math.floor(offset / 10) + 1} 页</span>
+        <span className="text-ink-muted tabular-nums">第 {Math.floor(offset / 10) + 1} 页</span>
         <button type="button" className={button} disabled={pending || selectionLocked || offset + 10 >= phase.items.length}
           onClick={() => {if (!guard.locked()) setOffset(offset + 10);}}>下一页全文</button>
       </div>
@@ -110,7 +110,7 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
           writable={editable && !bindingPending && !freeze.pending}
           onPending={value => {setEligibilityPending(value); onPending(value);}} onSaved={read.reload} />}
       </div>}
-      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2"
+      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
         data-testid="artifact-review-full-freeze-form" onSubmit={event => {
           event.preventDefault();
           if (busy.current || pending || !editable || !complete || draft.isLocked()) return;
@@ -123,7 +123,7 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
             busy.current = false; onPending(false); if (result.ok) {draft.saved(); read.reload();}
           });
         }}>
-        <label className="flex flex-col gap-1 text-muted">全文整轮审核说明
+        <label className="flex flex-col gap-1 text-ink-muted">全文整轮审核说明
           <textarea required aria-label="全文整轮审核说明" maxLength={10000} rows={3} disabled={!editable || pending || draft.locked}
             className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={reviewNote}
             onChange={event => {setReviewNote(event.target.value); freeze.reset();}} />

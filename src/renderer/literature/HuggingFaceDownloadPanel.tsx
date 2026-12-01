@@ -7,14 +7,14 @@ import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {scholarlyButton} from './ScholarlySnapshotView';
 import {useLiteratureEditor} from './literature-editor-guard';
 
-const field = 'w-full min-w-0 rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink';
+const field = 'w-full min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary';
 const states: Record<HfDownloadReceipt['state'], string> = {
   running: '下载进行中', completed: '下载完成', failed: '下载失败', cancelled: '下载已取消', interrupted: '下载已中断'
 };
 export function HuggingFaceDownloadReceiptView({receipt}: {receipt: HfDownloadReceipt}): React.JSX.Element {
   return <section aria-label="下载回执" className="space-y-2" data-testid="reader-hf-download-receipt">
     <p role="status">{states[receipt.state]}</p>
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted tabular-nums">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted tabular-nums">
       <dt>最后记录的传输量</dt><dd>{receipt.lastRecordedTransferredBytes.toLocaleString('zh-CN')} 字节</dd>
       <dt>已验证内容</dt><dd>{receipt.verifiedBytes.toLocaleString('zh-CN')} 字节（{receipt.files.length.toLocaleString('zh-CN')} / {receipt.selectedFiles.length.toLocaleString('zh-CN')} 个文件）</dd>
       <dt>授权上限</dt><dd>{receipt.request.maxBytes.toLocaleString('zh-CN')} 字节</dd>
@@ -23,13 +23,13 @@ export function HuggingFaceDownloadReceiptView({receipt}: {receipt: HfDownloadRe
       <dt>结束时间</dt><dd>{receipt.finishedAt ?? '尚未结束'}</dd>
       {receipt.errorCode === null ? null : <><dt>错误</dt><dd className="break-all text-[var(--st-bad)]">{receipt.errorCode}</dd></>}
     </dl>
-    {receipt.files.length === 0 ? <p className="text-muted">尚无已验证文件</p> : <ul className="space-y-1" data-testid="reader-hf-verified-files">
+    {receipt.files.length === 0 ? <p className="text-ink-muted">尚无已验证文件</p> : <ul className="space-y-1" data-testid="reader-hf-verified-files">
       {receipt.files.map(file => <li key={file.storageName} className="break-all">
-        <p className="tabular-nums">{file.source.path}（{file.source.size.toLocaleString('zh-CN')} 字节）</p><TechnicalDetails label="来源校验信息"><p className="font-mono text-muted">SHA-256 {file.sha256}</p></TechnicalDetails>
+        <p className="tabular-nums">{file.source.path}（{file.source.size.toLocaleString('zh-CN')} 字节）</p><TechnicalDetails label="来源校验信息"><p className="font-mono text-ink-muted">SHA-256 {file.sha256}</p></TechnicalDetails>
       </li>)}
     </ul>}
-    <details data-testid="reader-hf-download-authorization"><summary className="cursor-pointer text-muted">固定授权与请求回执</summary>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-muted">
+    <details data-testid="reader-hf-download-authorization"><summary className="cursor-pointer text-ink-muted">固定授权与请求回执</summary>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>下载 ID</dt><dd className="break-all">{receipt.id}</dd>
         <dt>主进程用户</dt><dd>{receipt.actor.id}</dd>
         <dt>许可审核</dt><dd className="break-words whitespace-pre-wrap">{receipt.request.licenseReview}</dd>
@@ -38,7 +38,7 @@ export function HuggingFaceDownloadReceiptView({receipt}: {receipt: HfDownloadRe
         <dt>回执版本</dt><dd>{receipt.revision}</dd>
         <dt>回执 SHA-256</dt><dd className="break-all font-mono">{receipt.contentHash}</dd>
       </dl>
-      <ul className="space-y-1 text-muted">{receipt.requests.map((request, index) => <li key={index} className="break-all">
+      <ul className="space-y-1 text-ink-muted">{receipt.requests.map((request, index) => <li key={index} className="break-all">
         {request.filePath} {request.host} {request.status === null ? '未取得 HTTP 状态' : `HTTP ${request.status}`} {request.errorCode}
       </li>)}</ul>
     </details>
@@ -148,7 +148,7 @@ export default function HuggingFaceDownloadPanel({client, observation, paths, se
     if (submitting.current || cancelling.current || requestRef.current !== null || isDirty()) return;
     run();
   };
-  return <section aria-label="审核下载" className="space-y-2 border-t-[0.5px] border-line pt-2" data-testid="reader-hf-download-panel">
+  return <section aria-label="审核下载" className="space-y-2 border-t-[0.5px] border-line-default pt-2" data-testid="reader-hf-download-panel">
     {allowed ? <>
       <p className="tabular-nums">已选 {paths.length.toLocaleString('zh-CN')} 个文件，{selectedBytes.toLocaleString('zh-CN')} 字节</p>
       <div className="grid grid-cols-2 gap-2">
@@ -167,7 +167,7 @@ export default function HuggingFaceDownloadPanel({client, observation, paths, se
         {dirty || request !== null ? <button type="button" className={scholarlyButton} disabled={busy}
           onClick={() => editor.request(clear, '所选文件、下载上限、超时、许可审核和原下载请求将被放弃。')}>放弃下载审核</button> : null}
       </div>
-    </> : <p className="text-muted">访问条件不允许匿名下载</p>}
+    </> : <p className="text-ink-muted">访问条件不允许匿名下载</p>}
     {validation === null ? null : <p role="alert">{validation}</p>}
     {start.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{start.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
@@ -182,13 +182,13 @@ export default function HuggingFaceDownloadPanel({client, observation, paths, se
       </div>
     </>}
     <details open={initial === null} data-testid="reader-hf-download-history">
-      <summary className="cursor-pointer text-muted tabular-nums">下载历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
+      <summary className="cursor-pointer text-ink-muted tabular-nums">下载历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
       {history.status === 'loading' ? <p role="status">读取下载历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         {history.data === null ? <button type="button" className={scholarlyButton} disabled={busy}
           onClick={history.reload}>重试下载历史</button> : null}</div>}
       {history.data === null ? null : <>
-        {history.data.records.length === 0 ? <p className="text-muted">尚无下载记录</p> : <ul className="space-y-1 py-1">
+        {history.data.records.length === 0 ? <p className="text-ink-muted">尚无下载记录</p> : <ul className="space-y-1 py-1">
           {history.data.records.map(record => <li key={record.id}><button type="button" className={`${scholarlyButton} max-w-full text-left`}
             disabled={locked || history.status === 'loading'} aria-pressed={initial?.id === record.id}
             onClick={() => changeReceipt(() => {setInitial(record); setNote(null); read.reload();})}>

@@ -40,7 +40,7 @@ async function execute(client: RocClient, command: Command): Promise<IpcLikeResu
     }
   }
 }
-const fieldStyle = 'w-full min-w-0 rounded-control border-[0.5px] border-line bg-surface px-2 py-1 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
+const fieldStyle = 'w-full min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1 text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
 const sources: Array<{id: Extract<MonitorQuery, {kind: 'search'}>['search']['sources'][number]; label: string}> = [
   {id: 'openalex', label: 'OpenAlex'}, {id: 'crossref', label: 'Crossref'}, {id: 'semantic_scholar', label: 'Semantic Scholar'},
   {id: 'arxiv', label: 'arXiv'}, {id: 'pubmed', label: 'PubMed'}, {id: 'europe_pmc', label: 'Europe PMC'},
@@ -171,7 +171,7 @@ export default function MonitorEditor({client, projectId, items, writable, activ
   const targetChanged = draft.target !== null && target.status === 'ready' && !targetCurrent;
   const editable = writable && !busy && command === null;
   return <div className="monitor-editor space-y-3" data-testid="literature-monitor-editor">
-    {monitor === null ? <p className="font-medium">新建文献监控</p> : <><dl className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
+    {monitor === null ? <p className="font-medium">新建文献监控</p> : <><dl className="flex flex-wrap gap-x-4 gap-y-1 text-ink-muted">
       <dt>状态</dt><dd>{monitor.status === 'active' ? '已启用' : '已暂停'}</dd>
       <dt>下次检查</dt><dd>{monitor.nextCheckAt}</dd>
     </dl>
@@ -207,7 +207,7 @@ export default function MonitorEditor({client, projectId, items, writable, activ
       </div></fieldset>
       {draft.sources.includes('acl') ? <label className="block">ACL 集合（必填，如 2025.acl）<input className={fieldStyle} value={draft.acl} disabled={!editable} onChange={event => change({acl: event.target.value})}/></label> : null}
       {draft.sources.includes('cvf') ? <label className="block">CVF 集合（必填，如 CVPR2025）<input className={fieldStyle} value={draft.cvf} disabled={!editable} onChange={event => change({cvf: event.target.value})}/></label> : null}
-      <details><summary className="cursor-pointer text-muted">检索范围</summary><div className="grid grid-cols-2 gap-2 py-2">
+      <details><summary className="cursor-pointer text-ink-muted">检索范围</summary><div className="grid grid-cols-2 gap-2 py-2">
         <label>每来源结果上限<input className={fieldStyle} type="number" min={1} max={30} value={draft.limit} disabled={!editable} onChange={event => change({limit: event.target.value})}/></label>
         <label>每来源页数<input className={fieldStyle} type="number" min={1} max={3} value={draft.maxPages} disabled={!editable} onChange={event => change({maxPages: event.target.value})}/></label>
         <label>起始年份<input className={fieldStyle} type="number" min={1000} max={9999} value={draft.yearFrom} disabled={!editable} onChange={event => change({yearFrom: event.target.value})}/></label>
@@ -217,9 +217,9 @@ export default function MonitorEditor({client, projectId, items, writable, activ
         <label className="col-span-2">结果排序<ChoiceField className={fieldStyle} aria-label="结果排序" value={draft.rerank} disabled={!editable} onChange={choiceValue => change({rerank: choiceValue})}>
           <option value="">默认融合排序</option><option value="none">融合排序</option><option value="lexical">词项相关性与多样性</option>
         </ChoiceField></label>
-        <p className="col-span-2 text-muted">日期与年份同时填写时取交集。arXiv 按提交日期筛选；其他来源按各自的发表日期筛选。</p>
+        <p className="col-span-2 text-ink-muted">日期与年份同时填写时取交集。arXiv 按提交日期筛选；其他来源按各自的发表日期筛选。</p>
       </div></details>
-      {monitor === null ? <p className="text-muted">首次成功检索建立基线；后续发现新论文时提醒。</p> : null}
+      {monitor === null ? <p className="text-ink-muted">首次成功检索建立基线；后续发现新论文时提醒。</p> : null}
     </> : <>
       <label className="block">目标文献<ChoiceField className={fieldStyle} value={draft.target === null ? '' : `${draft.target.itemId}:${draft.target.itemRevision}`} disabled={!editable}
         onChange={choiceValue => {
@@ -230,7 +230,7 @@ export default function MonitorEditor({client, projectId, items, writable, activ
           <option value={`${draft.target.itemId}:${draft.target.itemRevision}`}>已绑定目标 / {draft.target.doi}</option> : null}
         {eligible.map(item => <option key={item.id} value={`${item.id}:${item.revision}`}>{item.metadata.title} / {item.metadata.doi}</option>)}
       </ChoiceField></label>
-      {draft.target === null ? null : <details className="text-muted" data-testid="literature-monitor-target-details">
+      {draft.target === null ? null : <details className="text-ink-muted" data-testid="literature-monitor-target-details">
         <summary className="cursor-pointer">目标文献版本</summary>
         <p className="break-all py-1">{draft.target.doi} / 文献版本 {draft.target.itemRevision}</p>
       </details>}
@@ -262,7 +262,7 @@ export default function MonitorEditor({client, projectId, items, writable, activ
     {note === null ? null : <p role="status">{note}</p>}
     <MonitorReadState resource={live} label="当前检查"/>
     {running === undefined ? null : <p role="status">检查中</p>}
-    {pollCount.current >= 120 && running !== undefined ? <p className="text-muted">自动刷新已停止，请手动刷新检查状态。</p> : null}
+    {pollCount.current >= 120 && running !== undefined ? <p className="text-ink-muted">自动刷新已停止，请手动刷新检查状态。</p> : null}
     {monitor === null ? null : <MonitorHistory client={client} projectId={projectId} monitorId={monitor.id}
       queryVersion={monitor.queryVersion} refresh={refresh} locked={locked} writable={writable}
       onAcknowledge={value => void submit({kind: 'acknowledge', input: {projectId, monitorId: monitor.id, alertId: value.id, expectedRevision: 0}})}/>}

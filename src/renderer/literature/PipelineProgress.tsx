@@ -9,7 +9,7 @@ export function PipelineProgress({stages, selected, onSelect}: {
       <button type="button" data-testid={`pipeline-stage-${stage.id}`} aria-pressed={selected === stage.id}
         onClick={() => onSelect(stage.id)}
         className="flex min-h-7 flex-wrap items-center gap-x-2 rounded-control px-2 py-1 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-pressed:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
-        <span className="text-muted">{stage.label}</span><span>{stage.state}</span>
+        <span className="text-ink-muted">{stage.label}</span><span>{stage.state}</span>
       </button>
     </li>)}
   </ol>;

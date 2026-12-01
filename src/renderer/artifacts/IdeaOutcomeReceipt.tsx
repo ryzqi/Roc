@@ -22,13 +22,13 @@ export function IdeaOutcomeReceipt({receipt}: {receipt: Receipt}): React.JSX.Ele
     </dl>
     <TechnicalDetails label="来源校验信息">
       <p className="break-all">审核人标识 {snapshot.actor.id}</p>
-      <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">评估 SHA-256 {snapshotHash}</p>
-      <p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">冻结 SHA-256 {material.plan.freezeHash}</p>
+      <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">评估 SHA-256 {snapshotHash}</p>
+      <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">冻结 SHA-256 {material.plan.freezeHash}</p>
     </TechnicalDetails>
     <ul className="flex flex-col gap-2">{request.metrics.map(mapping => {
       const planned = material.plan.version.request.body.metrics.find(metric => metric.id === mapping.plannedMetricId)!;
       const differences = material.differences.find(item => item.plannedMetricId === mapping.plannedMetricId);
-      return <li key={mapping.plannedMetricId} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line pt-2">
+      return <li key={mapping.plannedMetricId} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
         <h3 className="font-medium break-words">{planned.label} {planned.id}</h3>
         <p className="break-words">预期结果：{planned.expectedOutcome}</p>
         {mapping.kind === 'missing' ? <p className="break-words">未测量：{mapping.reason}</p> :
@@ -41,7 +41,7 @@ export function IdeaOutcomeReceipt({receipt}: {receipt: Receipt}): React.JSX.Ele
     <details><summary className="cursor-pointer">保存的实际结果与统计方法</summary>
       <div className="mt-2"><ExperimentResultReceipt receipt={material.result}/></div>
     </details>
-    <details><summary className="cursor-pointer text-muted">完整冻结方法、证据与评估回执</summary>
+    <details><summary className="cursor-pointer text-ink-muted">完整冻结方法、证据与评估回执</summary>
       <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">
         {JSON.stringify(receipt, null, 2)}
       </pre>

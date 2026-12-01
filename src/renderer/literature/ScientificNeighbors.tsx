@@ -45,10 +45,10 @@ function NeighborPage({client, projectId, entity, type, onSelectEntity}: Props &
   return <div className="min-w-0 space-y-2" data-testid="wiki-scientific-neighbors">
     {read.status === 'loading' ? <p role="status" className="text-xs">核对关系来源…</p> : null}
     {read.error ? <ErrorBar error={{level: 'blocked', message: read.error, retry: restart}}/> : null}
-    {data?.hits.length === 0 ? <p className="text-xs text-muted">没有当前有效的科研关系。</p> : null}
+    {data?.hits.length === 0 ? <p className="text-xs text-ink-muted">没有当前有效的科研关系。</p> : null}
     <ul className="space-y-2">{data?.hits.map(hit => hit.kind !== 'relation' ? null :
-      <li key={scientificHitKey(hit)} className="space-y-1 border-b-[0.5px] border-line pb-2">
-        <p className="text-xs text-muted">{scientificRelationLabels[hit.value.type]}</p>
+      <li key={scientificHitKey(hit)} className="space-y-1 border-b-[0.5px] border-line-default pb-2">
+        <p className="text-xs text-ink-muted">{scientificRelationLabels[hit.value.type]}</p>
         <div className="flex flex-wrap items-center gap-2">{[hit.value.fromEntityId, hit.value.toEntityId].map((id, index) => {
           const endpoint = hit.entities.find(value => value.id === id);
           return <span key={index} className="contents">
@@ -56,11 +56,11 @@ function NeighborPage({client, projectId, entity, type, onSelectEntity}: Props &
             {endpoint ? <button type="button" className={formSecondaryButtonClass}
               disabled={onSelectEntity === undefined}
               onClick={() => onSelectEntity?.(endpoint, hit.source)}>{endpoint.canonicalName}</button> :
-              <span className="text-xs text-muted">端点缺失</span>}
+              <span className="text-xs text-ink-muted">端点缺失</span>}
           </span>;
         })}</div>
       </li>)}</ul>
-    {data?.unavailable.length ? <p role="status" className="text-xs text-muted">部分科研来源已失效或尚未生成。</p> : null}
+    {data?.unavailable.length ? <p role="status" className="text-xs text-ink-muted">部分科研来源已失效或尚未生成。</p> : null}
     <nav className="flex flex-wrap gap-2" aria-label="科研邻居分页">
       <button type="button" className={formSecondaryButtonClass} disabled={data === null || paging.offset === 0}
         onClick={() => setPaging({offset: Math.max(0, paging.offset - 10), basisDigest: data!.basisDigest})}>前 10 条关系</button>

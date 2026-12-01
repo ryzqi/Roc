@@ -32,7 +32,7 @@ export function ScientificPaperKnowledge({client, projectId, reference, record, 
   return <section className="min-w-0 space-y-3" data-testid="wiki-paper-knowledge" aria-label="结构化科研知识">
     {read.status === 'loading' ? <p role="status" className="text-xs">核对科研知识来源…</p> : null}
     {read.error ? <ErrorBar error={{level: 'blocked', message: read.error, retry: read.reload}}/> : null}
-    {card ? <p className="flex flex-wrap gap-x-3 text-xs text-muted" data-testid="wiki-scientific-source-status">
+    {card ? <p className="flex flex-wrap gap-x-3 text-xs text-ink-muted" data-testid="wiki-scientific-source-status">
       <span>{current ? '来源当前有效' : card.state === 'missing' ? '科研知识尚未生成' : '科研来源已失效'}</span>
       <span>生成草稿</span>
     </p> : null}
@@ -58,7 +58,7 @@ export function ScientificPaperKnowledge({client, projectId, reference, record, 
               reference={reference} card={current} objectId={hit.value.proposal.attributes.objectId}/> : null}
         </> : hit.kind === 'fact' && hit.value.table ? <ScientificObjectView client={client} projectId={projectId}
           reference={reference} card={current} objectId={hit.value.table.tableId}/> : null}
-      </> : <p className="text-xs text-muted">实体 {current.knowledge?.entities.length ?? 0} 条，事实 {current.knowledge?.facts.length ?? 0} 条，关系 {current.knowledge?.relations.length ?? 0} 条。</p>}
+      </> : <p className="text-xs text-ink-muted">实体 {current.knowledge?.entities.length ?? 0} 条，事实 {current.knowledge?.facts.length ?? 0} 条，关系 {current.knowledge?.relations.length ?? 0} 条。</p>}
   </section>;
 }
 
@@ -70,13 +70,13 @@ function ScientificRecord({hit, client, projectId, onSelectEntity}: {
   const entityName = (id: string | null): string => id === null ? '未记录' : entities.find(entity => entity.id === id)?.canonicalName ?? id;
   return <div className="min-w-0 space-y-3" data-testid="wiki-scientific-record">
     <h3 className="break-words font-medium">{scientificHitLabel(hit)}</h3>
-    <p className="text-xs text-muted">{scientificHitType(hit)}</p>
+    <p className="text-xs text-ink-muted">{scientificHitType(hit)}</p>
     {hit.kind === 'entity' ? <>
       <dl className="space-y-2 text-xs">
-        <div><dt className="text-muted">别名</dt><dd className="whitespace-pre-wrap break-words">{hit.value.aliases.join('\n') || '未记录'}</dd></div>
-        <div><dt className="text-muted">原始名称</dt><dd className="break-words">{hit.value.proposal.canonicalName}</dd></div>
-        <div><dt className="text-muted">原始别名</dt><dd className="whitespace-pre-wrap break-words">{hit.value.proposal.aliases.join('\n') || '未记录'}</dd></div>
-        <div><dt className="text-muted">身份状态</dt><dd>{{exact: '精确身份', source_scoped: '来源内身份', alias: '人工别名绑定', conflict: '身份冲突'}[hit.value.resolutionStatus]}</dd></div>
+        <div><dt className="text-ink-muted">别名</dt><dd className="whitespace-pre-wrap break-words">{hit.value.aliases.join('\n') || '未记录'}</dd></div>
+        <div><dt className="text-ink-muted">原始名称</dt><dd className="break-words">{hit.value.proposal.canonicalName}</dd></div>
+        <div><dt className="text-ink-muted">原始别名</dt><dd className="whitespace-pre-wrap break-words">{hit.value.proposal.aliases.join('\n') || '未记录'}</dd></div>
+        <div><dt className="text-ink-muted">身份状态</dt><dd>{{exact: '精确身份', source_scoped: '来源内身份', alias: '人工别名绑定', conflict: '身份冲突'}[hit.value.resolutionStatus]}</dd></div>
       </dl>
       <details><summary className="cursor-pointer text-xs">实体属性与身份依据</summary>
         <pre className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words text-xs">{JSON.stringify({
@@ -84,10 +84,10 @@ function ScientificRecord({hit, client, projectId, onSelectEntity}: {
       </details>
     </> : hit.kind === 'fact' ? <>
       {hit.value.value ? <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs tabular-nums" data-testid="wiki-scientific-value">
-        <dt className="text-muted">原始值</dt><dd className="whitespace-pre-wrap break-words">{hit.value.value.raw}</dd>
-        <dt className="text-muted">原始单位</dt><dd>{hit.value.value.rawUnit ?? '未记录'}</dd>
-        <dt className="text-muted">规范化值</dt><dd className="whitespace-pre-wrap break-words">{hit.value.value.normalized ?? '未归一化'}</dd>
-        <dt className="text-muted">规范化单位</dt><dd>{hit.value.value.unit ?? '未记录'}</dd>
+        <dt className="text-ink-muted">原始值</dt><dd className="whitespace-pre-wrap break-words">{hit.value.value.raw}</dd>
+        <dt className="text-ink-muted">原始单位</dt><dd>{hit.value.value.rawUnit ?? '未记录'}</dd>
+        <dt className="text-ink-muted">规范化值</dt><dd className="whitespace-pre-wrap break-words">{hit.value.value.normalized ?? '未归一化'}</dd>
+        <dt className="text-ink-muted">规范化单位</dt><dd>{hit.value.value.unit ?? '未记录'}</dd>
       </dl> : null}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs" data-testid="wiki-scientific-conditions">
         {([['方法 / 主体', entityName(hit.value.subjectEntityId)], ['对象', entityName(hit.value.objectEntityId)],
@@ -97,18 +97,18 @@ function ScientificRecord({hit, client, projectId, onSelectEntity}: {
           ...(['hardware', 'trainingBudget', 'inferenceBudget', 'randomSeeds', 'repeats', 'uncertainty'] as const)
             .map(key => [conditionLabels[key], hit.value.conditions[key] ?? 'unknown'] as [string, string]),
           ...Object.entries(hit.value.conditions.other)] as [string, string][]).map(([name, value]) => <div key={name} className="contents">
-          <dt className="text-muted">{name}</dt><dd className="whitespace-pre-wrap break-words">{value === 'unknown' ? '未知' : value}</dd>
+          <dt className="text-ink-muted">{name}</dt><dd className="whitespace-pre-wrap break-words">{value === 'unknown' ? '未知' : value}</dd>
         </div>)}
       </dl>
-      <p className="text-xs text-muted">跨论文比较待审核</p>
-      {hit.value.table ? <p className="text-xs text-muted">原始表格第 {hit.value.table.row + 1} 行</p> : null}
+      <p className="text-xs text-ink-muted">跨论文比较待审核</p>
+      {hit.value.table ? <p className="text-xs text-ink-muted">原始表格第 {hit.value.table.row + 1} 行</p> : null}
       {hit.value.conditionEvidence.map((condition, index) => <ScientificEvidenceList key={index} title={`条件依据：${conditionLabels[condition.field]}${condition.key ? ` / ${condition.key}` : ''}`}
         sources={condition.evidence} client={client} projectId={projectId} reference={hit.source}/>)}
       {hit.value.value?.unitEvidence.length ? <ScientificEvidenceList title="单位依据" sources={hit.value.value.unitEvidence}
         client={client} projectId={projectId} reference={hit.source}/> : null}
     </> : <>
-      <p className="text-xs text-muted">{scientificHitType(hit)}，{hit.value.type}</p>
-      <p className="text-xs text-muted">关联事实 {hit.value.factIds.length} 条</p>
+      <p className="text-xs text-ink-muted">{scientificHitType(hit)}，{hit.value.type}</p>
+      <p className="text-xs text-ink-muted">关联事实 {hit.value.factIds.length} 条</p>
     </>}
     {entities.length ? <div className="flex flex-wrap gap-2">{entities.map(entity => <button key={entity.id}
       type="button" className={formSecondaryButtonClass} disabled={onSelectEntity === undefined}
@@ -142,7 +142,7 @@ export function ScientificStatementReference({client, projectId, statement}: {
   client: RocClient; projectId: string; statement: WikiScientificStatement
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  if (statement.kind === 'unknown') return <p className="text-xs text-muted">此处知识未知。</p>;
+  if (statement.kind === 'unknown') return <p className="text-xs text-ink-muted">此处知识未知。</p>;
   const label = statement.kind === 'object' ? scientificEntityLabels[statement.objectType] :
     statement.kind === 'entity' ? '实体' : statement.kind === 'fact' ? '事实' : '关系';
   return <details onToggle={event => setOpen(event.currentTarget.open)}>

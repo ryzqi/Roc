@@ -38,8 +38,8 @@ const statusLabels: Record<RunTraceSpan['status'], string> = {
 function DiagnosticRow({ label, value }: { label: string; value: string }): React.JSX.Element {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
-      <dt className="text-subtle">{label}</dt>
-      <dd className="min-w-0 break-words text-right font-mono text-ink">{value}</dd>
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="min-w-0 break-words text-right font-mono text-ink-primary">{value}</dd>
     </div>
   );
 }
@@ -81,10 +81,10 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
         <DiagnosticRow label="准入等待 / 持锁总耗时" value={`${formatDuration(data.toolAdmission.wait.totalMs)} / ${formatDuration(data.toolAdmission.hold.totalMs)}`} />
         <DiagnosticRow label="准入冲突 / 取消" value={`${formatCount(data.toolAdmission.contendedCount)} / ${formatCount(data.toolAdmission.cancellationCount)}`} />
       </dl>
-      <section className="grid gap-1 border-t-[0.5px] border-line pt-2" aria-label="上下文保留检查">
+      <section className="grid gap-1 border-t-[0.5px] border-line-default pt-2" aria-label="上下文保留检查">
         <div className="flex flex-wrap justify-between gap-1">
-          <h3 className="font-medium text-ink">上下文保留检查</h3>
-          <span className={missingRequirements + invalidRequirements > 0 ? 'text-[var(--st-warn)]' : 'text-subtle'}>{contextQuality}</span>
+          <h3 className="font-medium text-ink-primary">上下文保留检查</h3>
+          <span className={missingRequirements + invalidRequirements > 0 ? 'text-[var(--st-warn)]' : 'text-ink-muted'}>{contextQuality}</span>
         </div>
         <dl className="grid gap-1">
           <DiagnosticRow label="约束 / 验收条件" value={`${formatCount(audit.constraintCount)} / ${formatCount(audit.acceptanceConditionCount)}`} />
@@ -94,25 +94,25 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
           <DiagnosticRow label="工作区版本" value={data.context.compactionCount === 0 ? '尚未检查' : audit.workspaceVersionPresent ? '已保留' : '未提供'} />
         </dl>
       </section>
-      <details className="border-t-[0.5px] border-line pt-2" data-testid="assistant-diagnostics-spans">
-        <summary className="cursor-pointer rounded-control text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
+      <details className="border-t-[0.5px] border-line-default pt-2" data-testid="assistant-diagnostics-spans">
+        <summary className="cursor-pointer rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
           本地 trace：{formatCount(data.trace.spans.length)} spans
           {data.trace.droppedSpanCount > 0 ? ` / 超限未保留 ${formatCount(data.trace.droppedSpanCount)}` : ''}
         </summary>
-        {data.trace.spans.length === 0 ? <p className="pt-2 text-subtle">该运行没有 trace 记录。</p> : (
+        {data.trace.spans.length === 0 ? <p className="pt-2 text-ink-muted">该运行没有 trace 记录。</p> : (
           <ol className="grid gap-2 pt-2">
             {data.trace.spans.map((span) => (
               <li key={span.spanId} className="grid gap-0.5">
-                <div className="flex flex-wrap justify-between gap-1 text-ink">
+                <div className="flex flex-wrap justify-between gap-1 text-ink-primary">
                   <span>{operationLabels[span.operation]}</span>
                   <span>{statusLabels[span.status]} / {formatDuration(span.durationMs)}</span>
                 </div>
-                <p className="break-words font-mono text-subtle">
+                <p className="break-words font-mono text-ink-muted">
                   {span.spanId} / {span.parentSpanId === null ? '根节点' : `父级 ${span.parentSpanId}`}
                   {span.checkpointId === null ? '' : ` / ${span.checkpointId}`}
                 </p>
                 {span.operation === 'agent_model' || span.operation === 'summary_model' ? (
-                  <p className="text-subtle">
+                  <p className="text-ink-muted">
                     输入估算 {formatCount(span.estimatedInputTokens)} / 实际 {formatCount(span.actualInputTokens)}
                     {span.estimatedInputTokens === null || span.actualInputTokens === null ? ' / 误差未知' :
                       ` / 误差 ${formatCount(span.estimatedInputTokens - span.actualInputTokens)}`}
@@ -143,10 +143,10 @@ function EffectRecovery({client, runId, threadId, onChanged}: {
   }, {label: '核对文件结果'});
   const resume = useAsyncAction(() => client.api.chat.resumeRun({kind: 'checkpoint', runId, threadId}), {label: '继续运行'});
   const pending = reconcile.pending || resume.pending;
-  const buttonClass = 'rounded-control border-[0.5px] border-line px-2 py-1 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
+  const buttonClass = 'rounded-control border-[0.5px] border-line-default px-2 py-1 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
   return (
     <div className="mb-3 space-y-2" data-testid="assistant-effect-recovery" aria-busy={pending}>
-      <p className="text-subtle">运行意外中断。先核对已写入的文件，再继续未完成步骤。</p>
+      <p className="text-ink-muted">运行意外中断。先核对已写入的文件，再继续未完成步骤。</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClass} disabled={pending || continued} data-testid="assistant-effects-reconcile"
           onClick={() => { void reconcile.run().then(outcome => { if (outcome.ok) { setResult(outcome.data); onChanged(); } }); }}>
@@ -203,7 +203,7 @@ export function RunDiagnostics({
           aria-controls={regionId}
           onClick={() => setOpen((value) => !value)}
           data-testid="assistant-diagnostics-toggle"
-          className="flex min-w-0 items-center gap-1 rounded-control px-1 py-1 text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+          className="flex min-w-0 items-center gap-1 rounded-control px-1 py-1 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
           {open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
           运行诊断
@@ -215,7 +215,7 @@ export function RunDiagnostics({
             disabled={resource.status === 'loading'}
             aria-label="刷新运行诊断"
             data-testid="assistant-diagnostics-refresh"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted hover:bg-[var(--overlay-hover)] hover:text-ink active:bg-[var(--overlay-active)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
           >
             <RefreshCw size={12} aria-hidden="true" />
           </button>
@@ -228,14 +228,14 @@ export function RunDiagnostics({
           aria-busy={resource.status === 'loading'}
           tabIndex={0}
           data-testid="assistant-diagnostics-region"
-          className="mt-1 max-h-[min(45vh,24rem)] overflow-y-auto rounded-control border-[0.5px] border-line p-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+          className="mt-1 max-h-[min(45vh,24rem)] overflow-y-auto rounded-control border-[0.5px] border-line-default p-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
-          <p className="mb-2 text-subtle">诊断数据在本地脱敏保存，运行结束后保留 30 天。未知用量不计为零。</p>
+          <p className="mb-2 text-ink-muted">诊断数据在本地脱敏保存，运行结束后保留 30 天。未知用量不计为零。</p>
           {runStatus === 'interrupted' || resource.data?.terminalStatus === 'interrupted'
             ? <EffectRecovery key={`${threadId}:${runId}`} client={client} runId={runId} threadId={threadId} onChanged={resource.reload} /> : null}
-          {resource.status === 'loading' ? <p role="status" className="text-subtle">读取诊断中…</p> :
+          {resource.status === 'loading' ? <p role="status" className="text-ink-muted">读取诊断中…</p> :
             resource.status === 'error' ? <p role="alert" className="break-words text-[var(--st-bad)]">{resource.error}</p> :
-              resource.data === null ? <p role="status" className="text-subtle">该运行没有诊断记录。</p> :
+              resource.data === null ? <p role="status" className="text-ink-muted">该运行没有诊断记录。</p> :
                 <DiagnosticsContent data={resource.data} />}
         </section>
       ) : null}

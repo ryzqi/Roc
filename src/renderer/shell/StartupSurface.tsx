@@ -16,7 +16,7 @@
 export function StartupLoading(): React.JSX.Element {
   return (
     <div
-      className="boot flex h-full w-full items-center justify-center bg-bg text-muted"
+      className="boot flex h-full w-full items-center justify-center bg-surface-base text-ink-muted"
       data-testid="roc-app-startup"
       role="status"
     >
@@ -34,13 +34,13 @@ export function StartupFailure({
 }): React.JSX.Element {
   return (
     <div
-      className="fatal flex h-full w-full items-center justify-center bg-bg px-8"
+      className="fatal flex h-full w-full items-center justify-center bg-surface-base px-8"
       data-testid="roc-app-startup-error"
       role="alert"
     >
-      <div className="max-w-md rounded-card border-[0.5px] border-line bg-surface px-5 py-4">
-        <p className="text-ink">{title}</p>
-        <p className="mt-1 break-words text-muted">{message}</p>
+      <div className="max-w-md rounded-card border-[0.5px] border-line-default bg-surface-raised px-5 py-4">
+        <p className="text-ink-primary">{title}</p>
+        <p className="mt-1 break-words text-ink-muted">{message}</p>
       </div>
     </div>
   );

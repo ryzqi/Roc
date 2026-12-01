@@ -36,7 +36,7 @@ export function ReviewScreeningOutcome({protocol, value, onChange, allowUncertai
 }): React.JSX.Element {
   const input = `${formInputClass} border-[0.5px]`;
   return <>
-    <label className="flex flex-col gap-1 text-muted">筛选决定
+    <label className="flex flex-col gap-1 text-ink-muted">筛选决定
       <ChoiceField required aria-label="筛选决定" className={input} value={value.decision}
         onChange={choiceValue => onChange({...value, decision: choiceValue as ScreeningOutcomeDraft['decision']})}>
         <option value="">选择人工决定</option>
@@ -45,22 +45,22 @@ export function ReviewScreeningOutcome({protocol, value, onChange, allowUncertai
       </ChoiceField>
     </label>
     {value.decision !== 'include' ? null : <fieldset className="flex flex-col gap-1">
-      <legend className="text-muted">符合的纳入准则</legend>
+      <legend className="text-ink-muted">符合的纳入准则</legend>
       {protocol.version.body.inclusionCriteria.map(criterion => <label key={criterion.id} className="flex items-start gap-2 break-words">
         <input type="checkbox" className="mt-1 accent-[var(--accent)]" checked={value.inclusionCriterionIds.includes(criterion.id)}
           onChange={event => onChange({...value, inclusionCriterionIds: event.target.checked ?
             [...value.inclusionCriterionIds, criterion.id] : value.inclusionCriterionIds.filter(id => id !== criterion.id)})} />
-        {criterion.text} <span className="text-muted">{criterion.id}</span>
+        {criterion.text} <span className="text-ink-muted">{criterion.id}</span>
       </label>)}
     </fieldset>}
-    {value.decision !== 'exclude' ? null : <label className="flex flex-col gap-1 text-muted">主要排除准则
+    {value.decision !== 'exclude' ? null : <label className="flex flex-col gap-1 text-ink-muted">主要排除准则
       <ChoiceField required aria-label="主要排除准则" className={input} value={value.exclusionCriterionId}
         onChange={choiceValue => onChange({...value, exclusionCriterionId: choiceValue})}>
         <option value="">选择一个主要原因</option>
         {protocol.version.body.exclusionCriteria.map(criterion => <option key={criterion.id} value={criterion.id}>{criterion.text} {criterion.id}</option>)}
       </ChoiceField>
     </label>}
-    <label className="flex flex-col gap-1 text-muted">筛选理由
+    <label className="flex flex-col gap-1 text-ink-muted">筛选理由
       <textarea required aria-label="筛选理由" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
         value={value.reason} onChange={event => onChange({...value, reason: event.target.value})} />
     </label>

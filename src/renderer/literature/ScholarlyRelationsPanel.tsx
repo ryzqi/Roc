@@ -70,7 +70,7 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
   };
   return <section aria-label="学术关系" className="space-y-3 px-3 py-2 text-[length:var(--font-body-size)]" data-testid="reader-scholarly-panel">
     <fieldset disabled={busy} className="flex flex-wrap items-center gap-3">
-      <legend className="mb-1 text-muted">查询来源</legend>
+      <legend className="mb-1 text-ink-muted">查询来源</legend>
       {(Object.keys(providerNames) as ScholarlyProvider[]).map(source => <label key={source} className="flex items-center gap-1">
         <input type="checkbox" checked={sources.includes(source)} onChange={event => {
           if (capturePending.current || cancelPending.current) return;
@@ -89,20 +89,20 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
         disabled={cancel.pending} onClick={() => void stop()}>取消查询</button> : null}
       {!busy && request !== null && capture.error !== null && canWrite ? <button type="button" className={scholarlyButton}
         disabled={item.metadata.doi === null} onClick={() => void submit(request)}>重试原请求</button> : null}
-      {blocked === null ? null : <span className="text-muted">{blocked}</span>}
+      {blocked === null ? null : <span className="text-ink-muted">{blocked}</span>}
     </div>
-    <p className="text-muted text-[length:var(--font-meta-size)]">来源观察不构成科研审批。未报告撤稿不等于没有撤稿。</p>
+    <p className="text-ink-muted text-[length:var(--font-meta-size)]">来源观察不构成科研审批。未报告撤稿不等于没有撤稿。</p>
     {capture.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{capture.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
-    {note === null ? null : <p role="status" className="text-muted">{note}</p>}
+    {note === null ? null : <p role="status" className="text-ink-muted">{note}</p>}
     <details open={selected === null} data-testid="reader-scholarly-history">
-      <summary className="cursor-pointer text-muted">保存历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
+      <summary className="cursor-pointer text-ink-muted">保存历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         {history.data === null ? <button type="button" className={scholarlyButton} disabled={busy}
           onClick={history.reload}>重试历史</button> : null}</div>}
       {history.data === null ? null : <>
-        {history.data.records.length === 0 ? <p className="py-1 text-muted">尚无保存记录</p> :
+        {history.data.records.length === 0 ? <p className="py-1 text-ink-muted">尚无保存记录</p> :
           <ul className="space-y-1 py-1">{history.data.records.map(record => <li key={record.id}>
             <button type="button" disabled={busy} aria-pressed={selected?.id === record.id} className={`${scholarlyButton} text-left`}
               onClick={() => {setSelected(record); setNote(null);}}>

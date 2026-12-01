@@ -1,3 +1,4 @@
+@layer components {
 .library-list { --library-row-surface: var(--surface-base); display: flex; flex-direction: column; position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; font-size: var(--font-ui-size); container-type: inline-size; }
 .library-list[data-compact=true] { --library-row-surface: var(--surface-rail); }
 .library-list-toolbar { display: flex; align-items: center; flex-shrink: 0; gap: var(--space-2); height: 48px; padding: var(--space-2); border-bottom: .5px solid var(--border-default); }
@@ -46,7 +47,7 @@
 .library-list-body[data-scrolling=true] .status-badge__segment { animation-play-state: paused; }
 .library-loading-rows { padding-inline: var(--space-1); }
 .library-loading-rows > div { display: flex; align-items: center; height: 64px; padding: var(--space-3); }
-.library-loading-rows > div > span { display: block; width: 70%; height: 12px; border-radius: var(--r-control); background: var(--surface-strong); }
+.library-loading-rows > div > span { display: block; width: 70%; height: 12px; border-radius: var(--r-control); background: var(--surface-raised); }
 .library-list-body:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .library-plain-list { height: 100%; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding-inline: var(--space-1); }
 .library-virtual-list { scrollbar-gutter: stable; }
@@ -107,4 +108,5 @@
   .library-bulk-pill { gap: var(--space-1); }
   .library-bulk-count { flex-basis: 100%; text-align: center; }
   .library-floating-actions { inset-inline: var(--space-2); }
+}
 }

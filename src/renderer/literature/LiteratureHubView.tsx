@@ -211,7 +211,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
 
   return (
     <div ref={hubRef} className="literature-hub-container flex h-full min-h-0 min-w-0 flex-col" data-testid="literature-hub" data-sub-view={subView} data-workspace={workspace} data-reader-mode={readerMode}>
-      <div className="literature-toolbar grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 border-b-[0.5px] border-line px-3 py-2">
+      <div className="literature-toolbar grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 border-b-[0.5px] border-line-default px-3 py-2">
         <div
           role="tablist"
           aria-label={workspace === 'discover' ? '发现工作区' : workspace === 'knowledge' ? '知识工作区' : '文献工作区'}
@@ -226,7 +226,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             selectSubView(id);
             event.currentTarget.querySelector<HTMLButtonElement>(`[data-testid="literature-subview-${id}"]`)?.focus();
           }}
-          className="literature-tabs no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto rounded-control border-[0.5px] border-line bg-surface p-1"
+          className="literature-tabs no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto rounded-control border-[0.5px] border-line-default bg-surface-raised p-1"
         >
           {subViews.map((entry) => {
             const selected = entry.id === selectedTab;
@@ -245,8 +245,8 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
                 data-testid={`literature-subview-${entry.id}`}
                 className={
                   selected
-                    ? `${SUB_TAB_BASE} relative isolate font-semibold text-ink`
-                    : `${SUB_TAB_BASE} relative isolate text-muted hover:text-ink active:bg-[var(--overlay-active)] disabled:opacity-50`
+                    ? `${SUB_TAB_BASE} relative isolate font-semibold text-ink-primary`
+                    : `${SUB_TAB_BASE} relative isolate text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-50`
                 }
               >
                 {selected ? <SelectionIndicator layoutId={selectionId} testId="literature-tab-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
@@ -276,21 +276,21 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             </button>
           </>}
           <button type="button" data-testid="literature-review-inspect" disabled={scope.projectId === null}
-            className="h-7 rounded-control px-2 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-50"
+            className="h-7 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-50"
             onClick={() => {
               if (scope.projectId === null) throw new Error('research_review_project_required');
               scope.openReviewInspector({mode: 'manage', projectId: scope.projectId, versionId: null});
             }}>综述核查</button>
           {subView === 'reader' && returnToSearch ? (
             <button type="button" data-testid="literature-return-search" onClick={() => selectSubView('rag', () => setReturnToSearch(false))}
-              className="h-7 rounded-control px-2 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">返回检索结果</button>
+              className="h-7 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">返回检索结果</button>
           ) : null}
           {workspace === 'library' && !navigationOpen && !scope.contextDrawerOpen ? <button
             type="button"
             disabled={!scope.writable}
             onClick={() => openImport('document')}
             data-testid="literature-hub-import"
-            className="flex h-7 items-center gap-2 rounded-control bg-accent px-3 font-medium text-on-accent text-[length:var(--font-meta-size)] transition-colors ui-motion-fast hover:bg-accent-deep active:opacity-90"
+            className="flex h-7 items-center gap-2 rounded-control bg-accent-primary px-3 font-medium text-on-accent text-[length:var(--font-meta-size)] transition-colors ui-motion-fast hover:bg-accent-hover active:opacity-90"
           >
             <Plus size={13} aria-hidden="true" />
             添加文献
@@ -298,11 +298,11 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
         </div>
       </div>
 
-      {subView === 'reader' && !browsing ? <div className="literature-paper-picker flex shrink-0 items-center gap-2 border-b-[0.5px] border-line px-3 py-1">
+      {subView === 'reader' && !browsing ? <div className="literature-paper-picker flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-3 py-1">
         {scope.contextDrawerOpen ? null : <button type="button" onClick={() => setNavigationOverride(!navigationOpen)}
           aria-label={navigationOpen ? '收起文献列表' : '展开文献列表'} aria-expanded={navigationOpen}
           aria-controls="literature-navigation" data-testid="literature-toggle-navigation"
-          className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-control px-2 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] focus-visible:outline-2 focus-visible:outline-focus-ring">
+          className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] focus-visible:outline-2 focus-visible:outline-focus-ring">
           <PanelLeft size={14} aria-hidden="true" />
           文献列表
         </button>}
@@ -370,9 +370,9 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           {(visited.has('wiki') || subView === 'wiki') ? (
             <ViewActivity active={subView === 'wiki'}><div style={{ display: subView === 'wiki' ? 'contents' : 'none' }}>
             <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 justify-end border-b-[0.5px] border-line px-3 py-1">
+            <div className="flex shrink-0 justify-end border-b-[0.5px] border-line-default px-3 py-1">
               <button type="button" data-testid="literature-open-graph" onClick={() => selectSubView('graph')}
-                className="flex h-7 items-center gap-1 rounded-control px-2 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
+                className="flex h-7 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
                 <Share2 size={13} aria-hidden="true" className="text-[var(--icon-graph)]"/>关系图
               </button>
             </div>
@@ -400,9 +400,9 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           {(visited.has('graph') || subView === 'graph') ? (
             <ViewActivity active={subView === 'graph'}><div style={{ display: subView === 'graph' ? 'contents' : 'none' }}>
             <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 border-b-[0.5px] border-line px-3 py-1">
+            <div className="flex shrink-0 border-b-[0.5px] border-line-default px-3 py-1">
               <button type="button" data-testid="literature-return-wiki" onClick={() => selectSubView('wiki')}
-                className="flex h-7 items-center gap-1 rounded-control px-2 text-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
+                className="flex h-7 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
                 <ArrowLeft size={13} aria-hidden="true"/>返回知识页
               </button>
             </div>
@@ -427,7 +427,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           ) : null}
           {(visited.has('notes') || subView === 'notes') ? <ViewActivity active={subView === 'notes'}><div style={{display:subView==='notes'?'contents':'none'}}>
             <LazyBoundary fallback={<p role="status" className="p-3">加载笔记…</p>}>
-              {scope.projectId===null?<p className="p-3 text-muted">选择项目后使用阅读笔记</p>:<ReadingNotesPanel key={scope.projectId}
+              {scope.projectId===null?<p className="p-3 text-ink-muted">选择项目后使用阅读笔记</p>:<ReadingNotesPanel key={scope.projectId}
                 client={scope.client} projectId={scope.projectId} items={store.items} writable={scope.writable}/>}
             </LazyBoundary></div></ViewActivity>:null}
           {(visited.has('search') || subView === 'search') ? <ViewActivity active={subView === 'search'}>
@@ -439,13 +439,13 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           </ViewActivity> : null}
           {(visited.has('radar') || subView === 'radar') ? <ViewActivity active={subView === 'radar'}><div style={{display:subView==='radar'?'contents':'none'}}>
             <LazyBoundary fallback={<p role="status" className="p-3">加载学术雷达…</p>}>
-              {scope.projectId===null?<p className="p-3 text-muted">选择项目后使用学术雷达</p>:<AcademicRadarPanel key={scope.projectId}
+              {scope.projectId===null?<p className="p-3 text-ink-muted">选择项目后使用学术雷达</p>:<AcademicRadarPanel key={scope.projectId}
                 client={scope.client} projectId={scope.projectId} writable={scope.writable} active={hubActive && subView==='radar'} onImported={store.reload}/>}
             </LazyBoundary></div></ViewActivity>:null}
           {(visited.has('monitors') || subView === 'monitors') ? (
             <ViewActivity active={subView === 'monitors'}><div style={{display: subView === 'monitors' ? 'contents' : 'none'}}>
-              <LazyBoundary fallback={<p role="status" className="p-3 text-muted">加载监控界面中</p>}>
-                {scope.projectId === null ? <p className="p-3 text-muted">选择项目后查看文献监控</p> :
+              <LazyBoundary fallback={<p role="status" className="p-3 text-ink-muted">加载监控界面中</p>}>
+                {scope.projectId === null ? <p className="p-3 text-ink-muted">选择项目后查看文献监控</p> :
                   <MonitorsPanel key={scope.projectId} client={scope.client} projectId={scope.projectId}
                     items={store.items} writable={scope.writable} active={hubActive && subView === 'monitors'} onLockChange={onMonitorLock}/>}
               </LazyBoundary>
@@ -471,14 +471,14 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
         <p
           role="alert"
           data-testid="literature-action-error"
-          className="literature-action-feedback flex items-center gap-2 border-[0.5px] border-line rounded-control bg-surface-overlay px-3 py-2 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
+          className="literature-action-feedback flex items-center gap-2 border-[0.5px] border-line-default rounded-control bg-surface-overlay px-3 py-2 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
         >
           <AlertCircle size={14} aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{store.action.error}</span>
           <button
             type="button"
             onClick={store.clearActionError}
-            className="rounded-control border-[0.5px] border-line px-1.5 text-muted hover:text-ink"
+            className="rounded-control border-[0.5px] border-line-default px-1.5 text-ink-muted hover:text-ink-primary"
           >
             知道了
           </button>

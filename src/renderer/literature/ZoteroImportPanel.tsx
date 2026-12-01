@@ -38,7 +38,7 @@ export function ZoteroImportPanel({client, job, attachments, draftGuard}: {
   const connection = probe.status === 'ready' ? probe.data : null;
   return <div className="flex flex-col gap-3 text-[length:var(--font-meta-size)]" data-testid="literature-import-panel-zotero">
     <div className="flex items-center justify-between gap-2">
-      <span className="text-muted">{connection?.status === 'connected' ? 'Zotero 已连接' : 'Zotero 本地文库'}</span>
+      <span className="text-ink-muted">{connection?.status === 'connected' ? 'Zotero 已连接' : 'Zotero 本地文库'}</span>
       <ActionButton variant="unstyled" className={buttonClass} disabled={sourceBusy || job.pending || job.cancelling}
         loading={probe.status === 'loading'} loadingLabel="连接中…"
         data-testid="literature-zotero-connect" onClick={() => changeSource(() => setAttempt(current => current + 1))}>
@@ -66,7 +66,7 @@ function ConnectedLibraries({client, serverId, job, attachments, draftGuard, sou
   const page = groups.status === 'ready' ? groups.data : null;
   return <>
     <fieldset className="flex flex-col gap-2" disabled={sourceBusy || job.pending || job.cancelling}>
-      <legend className="mb-1 text-muted">文库</legend>
+      <legend className="mb-1 text-ink-muted">文库</legend>
       <div className="flex max-h-28 flex-wrap gap-x-4 gap-y-2 overflow-y-auto p-1">
         <label className="flex items-center gap-1.5"><input type="radio" name="zotero-library"
           checked={library.kind === 'user'} onChange={() => changeSource(() => {setLibrary({kind: 'user', id: 0}); setLibraryName('我的文库');})}
@@ -78,7 +78,7 @@ function ConnectedLibraries({client, serverId, job, attachments, draftGuard, sou
           <span className="break-all">{group.data.name}</span>
         </label>)}
       </div>
-      {page === null ? null : <div className="flex flex-wrap items-center gap-2 text-subtle">
+      {page === null ? null : <div className="flex flex-wrap items-center gap-2 text-ink-muted">
         <span className="tabular-nums">群组 {(page.offset + (page.records.length > 0 ? 1 : 0)).toLocaleString('zh-CN')}–{(page.offset + page.records.length).toLocaleString('zh-CN')} / {page.total.toLocaleString('zh-CN')} 个</span>
         <button type="button" className={buttonClass} disabled={offset === 0} onClick={() => setOffset(offset - 20)}>上一页群组</button>
         <button type="button" className={buttonClass} disabled={page.nextOffset === null}
@@ -272,7 +272,7 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
   }
   return <div className="flex flex-col gap-2">
     <div className="flex flex-wrap items-end gap-3">
-      <label className="flex min-w-0 flex-1 flex-col gap-1 text-muted">集合
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-ink-muted">集合
         <ChoiceField className={inputClass} value={collection?.key ?? ''} disabled={busy || collectionPage === null}
           data-testid="literature-zotero-collection" onChange={choiceValue => {
             if (isLocked()) return;
@@ -290,7 +290,7 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
           </option>)}
         </ChoiceField>
       </label>
-      <label className="flex w-32 flex-col gap-1 text-muted">每次读取
+      <label className="flex w-32 flex-col gap-1 text-ink-muted">每次读取
         <ChoiceField className={inputClass} value={ongoing ? sync.limit : limit} disabled={busy || ongoing} data-testid="literature-zotero-limit"
           onChange={choiceValue => {
             const next = Number(choiceValue);
@@ -300,7 +300,7 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
         </ChoiceField>
       </label>
     </div>
-    {collectionPage === null ? null : <div className="flex flex-wrap items-center gap-2 text-subtle">
+    {collectionPage === null ? null : <div className="flex flex-wrap items-center gap-2 text-ink-muted">
       <span className="tabular-nums">集合 {(collectionPage.offset + (collectionPage.records.length > 0 ? 1 : 0)).toLocaleString('zh-CN')}–{(collectionPage.offset + collectionPage.records.length).toLocaleString('zh-CN')} / {collectionPage.total.toLocaleString('zh-CN')} 个</span>
       <button type="button" className={buttonClass} disabled={busy || query.offset === 0}
         onClick={() => {if (!isLocked()) setQuery({offset: query.offset - 20, expectedLibraryVersion: collectionPage.libraryVersion});}}>上一页集合</button>
@@ -308,7 +308,7 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
         onClick={() => {if (!isLocked()) setQuery({offset: collectionPage.nextOffset!, expectedLibraryVersion: collectionPage.libraryVersion});}}>下一页集合</button>
     </div>}
     {collections.error === null ? null : <Failure message={collections.error} />}
-    <section className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" aria-label="逐页核对" data-testid="literature-zotero-sync">
+    <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" aria-label="逐页核对" data-testid="literature-zotero-sync">
       <div className="flex flex-wrap items-center gap-2">
         <ActionButton variant="unstyled" className={buttonClass} disabled={busy || ongoing || lookup.status !== 'ready'}
           data-testid="literature-zotero-sync-start" onClick={() => draftGuard.request(() => void start('incremental'))}>增量逐页核对</ActionButton>
@@ -329,22 +329,22 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
           loading={readPending.pending} loadingLabel="正在恢复待核对页…"
           data-testid="literature-zotero-sync-open" onClick={() => draftGuard.request(() => void openPending())}>打开待核对页</ActionButton>}
       </div>
-      {begin.pending || control.pending ? <ActionStatus state="pending" className="text-muted" testId="literature-zotero-sync-pending">
+      {begin.pending || control.pending ? <ActionStatus state="pending" className="text-ink-muted" testId="literature-zotero-sync-pending">
         {begin.pending ? '正在建立逐页核对…' : '正在提交核对操作…'}
       </ActionStatus> : null}
-      {sync === null ? <p className="text-subtle">逐页收录或明确跳过后才推进检查点；中断后可继续。</p> : <ActionStatus
-        state={sync.status === 'completed' ? 'success' : 'idle'} className="tabular-nums text-muted" role="status">
+      {sync === null ? <p className="text-ink-muted">逐页收录或明确跳过后才推进检查点；中断后可继续。</p> : <ActionStatus
+        state={sync.status === 'completed' ? 'success' : 'idle'} className="tabular-nums text-ink-muted" role="status">
         {sync.status === 'active' ? '核对中' : sync.status === 'paused' ? '已暂停' : sync.status === 'completed' ? '本次核对完成' : '需要重新建立核对'}
         {'，'}已确认 {sync.nextOffset.toLocaleString('zh-CN')} 个对象，
         {sync.checkpointVersion === null ? '完整检查点尚未建立' : '完整检查点已建立'}
         {sync.errorCode === null ? null : `，${sync.errorCode}`}
       </ActionStatus>}
-      {sync === null ? null : <details className="text-subtle" data-testid="literature-zotero-sync-diagnostics">
+      {sync === null ? null : <details className="text-ink-muted" data-testid="literature-zotero-sync-diagnostics">
         <summary className="cursor-pointer">核对诊断</summary>
         <p className="tabular-nums py-1">核对修订 {sync.revision}，完整版本 {sync.checkpointVersion ?? '尚未建立'}
           {sync.targetVersion === null ? null : `，本次版本 ${sync.targetVersion}`}</p>
       </details>}
-      {sync?.mode === 'rebaseline' ? <p className="text-subtle">本次按当前来源版本重新建立检查点；旧核对历史与本地资料保留。</p> : null}
+      {sync?.mode === 'rebaseline' ? <p className="text-ink-muted">本次按当前来源版本重新建立检查点；旧核对历史与本地资料保留。</p> : null}
       {[lookup.error, begin.error, syncPage.error, readPending.error, readState.error, control.error, acknowledge.error]
         .filter((message): message is string => message !== null).map((message, index) => <Failure key={index} message={message} />)}
     </section>
@@ -354,12 +354,12 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
         data-testid="literature-zotero-preview" onClick={() => draftGuard.request(() => void preview(0))}>
         {ongoing ? sync.pendingPreviewId === null ? '读取下一页并预览' : '重新读取本页' : '读取并预览'}
       </ActionButton>
-      <span className="min-w-0 break-all text-muted">{libraryName}{collection === null ? '' : ` / ${collection.name}`}</span>
+      <span className="min-w-0 break-all text-ink-muted">{libraryName}{collection === null ? '' : ` / ${collection.name}`}</span>
     </div>
     {capture.error === null ? null : <Failure message={capture.error} />}
     {readMore.error === null ? null : <Failure message={readMore.error} />}
     {snapshot === null ? null : <>
-      <p role="status" className="tabular-nums text-muted" data-testid="literature-zotero-page-summary">
+      <p role="status" className="tabular-nums text-ink-muted" data-testid="literature-zotero-page-summary">
         来源 {(snapshot.page.sourcePage.offset + (snapshot.page.capturedTotal > 0 ? 1 : 0)).toLocaleString('zh-CN')}–{(snapshot.page.sourcePage.offset + snapshot.page.capturedTotal).toLocaleString('zh-CN')} / {snapshot.page.sourcePage.total.toLocaleString('zh-CN')} 个对象。
         已显示 {snapshot.records.length.toLocaleString('zh-CN')} / {snapshot.page.capturedTotal.toLocaleString('zh-CN')} 个。
       </p>
@@ -389,12 +389,12 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
           disabled={busy || ongoing || snapshot.page.sourcePage.nextOffset === null || selected.size > 0}
           data-testid="literature-zotero-next-source" onClick={() => void preview(snapshot.page.sourcePage.nextOffset!)}>下一页来源</ActionButton>
       </div>
-      {selected.size > 0 && reviewed === null && review.error === null ? <ActionStatus state="pending" className="text-muted">正在核对选中题录与本地字段…</ActionStatus> : null}
+      {selected.size > 0 && reviewed === null && review.error === null ? <ActionStatus state="pending" className="text-ink-muted">正在核对选中题录与本地字段…</ActionStatus> : null}
       {review.error === null ? null : <Failure message={review.error} />}
       {reviewed === null ? null : <SourceReview review={reviewed} client={client} projectId={job.projectId} collectionKey={collection?.key ?? null} attachments={attachments} />}
       {sync?.status !== 'active' || sync.pendingPreviewId !== snapshot.page.previewId ? null : <div className="flex flex-col gap-2">
-        <p className="tabular-nums text-muted">本页已收录 {snapshot.importedKeys.length.toLocaleString('zh-CN')} 个，确认时跳过 {(snapshot.page.capturedTotal - snapshot.importedKeys.length).toLocaleString('zh-CN')} 个。</p>
-        {snapshot.page.capturedTotal === snapshot.importedKeys.length ? null : <label className="flex flex-col gap-1 text-muted">
+        <p className="tabular-nums text-ink-muted">本页已收录 {snapshot.importedKeys.length.toLocaleString('zh-CN')} 个，确认时跳过 {(snapshot.page.capturedTotal - snapshot.importedKeys.length).toLocaleString('zh-CN')} 个。</p>
+        {snapshot.page.capturedTotal === snapshot.importedKeys.length ? null : <label className="flex flex-col gap-1 text-ink-muted">
           未收录对象的跳过理由
           <input className={inputClass} value={skipReason} maxLength={500} disabled={busy}
             data-testid="literature-zotero-sync-skip-reason" onChange={event => {if (!isLocked()) changeSkipReason(event.target.value);}} />
@@ -404,9 +404,9 @@ function LibraryPreview({client, scope, libraryName, job, attachments, draftGuar
             snapshot.records.length !== snapshot.page.capturedTotal ||
             (snapshot.page.capturedTotal !== snapshot.importedKeys.length && skipReason.trim() === '')}
           onClick={() => void confirmPage()}>确认本页核对</ActionButton>
-        {snapshot.records.length !== snapshot.page.capturedTotal ? <p className="text-subtle">先显示本次预览全部对象，再确认本页。</p> : null}
+        {snapshot.records.length !== snapshot.page.capturedTotal ? <p className="text-ink-muted">先显示本次预览全部对象，再确认本页。</p> : null}
       </div>}
-      <p className="text-subtle">每次最多收录 30 篇。翻页前先收录或取消本页选择；附件需另行授权。</p>
+      <p className="text-ink-muted">每次最多收录 30 篇。翻页前先收录或取消本页选择；附件需另行授权。</p>
     </>}
   </div>;
 }
@@ -420,22 +420,22 @@ function ObjectRow({item, checked, disabled, imported, onSelect, client, attachm
   const selectable = paper && title !== '' && typeof item.csljson === 'string' && item.csljson.trim() !== '';
   const reason = !paper ? item.data.itemType === 'attachment' ? '附件引用，尚未授权' : '笔记或批注，不作为论文收录' :
     !selectable ? '题录或 CSL 缺失，不能收录' : null;
-  return <li className="border-b-[0.5px] border-line py-2" data-testid="literature-zotero-object" data-item-key={item.key}>
+  return <li className="border-b-[0.5px] border-line-default py-2" data-testid="literature-zotero-object" data-item-key={item.key}>
     <label className="flex items-start gap-2">
       <input type="checkbox" checked={checked} disabled={disabled || !selectable}
         onChange={event => onSelect(event.target.checked)} className="mt-1 shrink-0"
         aria-label={`选择 ${title || item.key}`} />
-      <span className="min-w-0 break-words text-[length:var(--font-body-size)] text-ink">{title || '题名未提供'}</span>
+      <span className="min-w-0 break-words text-[length:var(--font-body-size)] text-ink-primary">{title || '题名未提供'}</span>
     </label>
-    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-5 text-subtle">
+    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-5 text-ink-muted">
       <span>{item.data.itemType}</span>
       {reason === null ? null : <span>{reason}</span>}
       {imported ? <span>本页已收录</span> : null}
     </div>
     <details className="mt-1 pl-5" data-testid="literature-zotero-object-details">
-      <summary className="cursor-pointer text-muted">题录、标签、集合与附件引用</summary>
-      <p className="mt-1 text-subtle">对象 {item.key}，版本 {item.version}</p>
-      <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)] text-muted">{JSON.stringify(item, null, 2)}</pre>
+      <summary className="cursor-pointer text-ink-muted">题录、标签、集合与附件引用</summary>
+      <p className="mt-1 text-ink-muted">对象 {item.key}，版本 {item.version}</p>
+      <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)] text-ink-muted">{JSON.stringify(item, null, 2)}</pre>
     </details>
     {imported ? <ImportedSource client={client} attachments={attachments} previewId={previewId} itemKey={item.key} collectionKey={collectionKey} /> : null}
   </li>;
@@ -450,7 +450,7 @@ function ImportedSource({client, attachments, previewId, itemKey, collectionKey}
     () => client.api.research.reviewZotero(input), {label: '查看已收录来源'});
   return <details className="mt-2 pl-5" data-testid="literature-zotero-imported-source"
     onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-ink">查看已收录来源与附件</summary>
+    <summary className="cursor-pointer text-ink-primary">查看已收录来源与附件</summary>
     {review.status === 'loading' ? <ActionStatus state="pending">正在读取已收录来源…</ActionStatus> : null}
     {review.error === null ? null : <Failure message={review.error} />}
     {review.status !== 'ready' || review.data === null ? null : <SourceReview review={review.data} client={client}
@@ -468,33 +468,33 @@ function SourceReview({review, client, projectId, collectionKey, attachments}: {
   };
   const fields = {title: '题名', authors: '作者', doi: 'DOI', abstract: '摘要', url: 'URL'};
   const value = (input: unknown): string => typeof input === 'string' ? input : JSON.stringify(input);
-  return <section className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2" aria-label="来源与本地字段" data-testid="literature-zotero-source-review">
-    <p className="text-muted">题名、已有作者与本地注释保留；缺失字段可补齐，原始来源另存。</p>
+  return <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" aria-label="来源与本地字段" data-testid="literature-zotero-source-review">
+    <p className="text-ink-muted">题名、已有作者与本地注释保留；缺失字段可补齐，原始来源另存。</p>
     <div className="max-h-60 overflow-y-auto px-1" tabIndex={0} aria-label="选中来源差异">
-      {review.items.map(item => <details key={item.source.item.key} className="border-b-[0.5px] border-line py-2"
+      {review.items.map(item => <details key={item.source.item.key} className="border-b-[0.5px] border-line-default py-2"
         data-testid="literature-zotero-reviewed-object" data-item-key={item.source.item.key}>
-        <summary className="cursor-pointer break-words text-ink">
+        <summary className="cursor-pointer break-words text-ink-primary">
           {item.source.metadata.title}{' '}
-          <span className="ml-2 text-muted">{states[item.objectState]}</span>{' '}
-          {item.local?.archived ? <><span className="ml-2 text-muted">已归档，不能收录</span>{' '}</> : null}
-          <span className="ml-2 text-subtle">{item.differences.length} 个字段不同</span>
+          <span className="ml-2 text-ink-muted">{states[item.objectState]}</span>{' '}
+          {item.local?.archived ? <><span className="ml-2 text-ink-muted">已归档，不能收录</span>{' '}</> : null}
+          <span className="ml-2 text-ink-muted">{item.differences.length} 个字段不同</span>
         </summary>
-        <p className="mt-1 flex flex-wrap gap-x-3 text-subtle">
+        <p className="mt-1 flex flex-wrap gap-x-3 text-ink-muted">
           {item.mappedVersion === null ? null : <span>已记录对象版本 {item.mappedVersion}</span>}
           {item.local === null ? null : <span>本地版本 {item.local.revision}</span>}
         </p>
         <CitationKeyMapping mapping={item.citationKeyMapping} preview />
-        {item.local?.archived ? <p className="mt-1 text-muted">本地文献已归档，恢复后才能收录。</p> : null}
+        {item.local?.archived ? <p className="mt-1 text-ink-muted">本地文献已归档，恢复后才能收录。</p> : null}
         {item.differences.length === 0 ? null : <table className="mt-2 w-full table-fixed text-left">
           <caption className="sr-only">Zotero 来源原值与 Roc 本地现值</caption>
-          <thead className="text-subtle"><tr><th className="w-14 font-normal">字段</th><th className="font-normal">Zotero</th><th className="font-normal">Roc</th></tr></thead>
-          <tbody>{item.differences.map(difference => <tr key={difference.field} className="border-t-[0.5px] border-line align-top">
-            <th className="py-1 font-normal text-muted">{fields[difference.field]}</th>
-            <td className="whitespace-pre-wrap break-all px-1 py-1 text-muted">{value(difference.source)}</td>
-            <td className="whitespace-pre-wrap break-all px-1 py-1 text-muted">{value(difference.local)}</td>
+          <thead className="text-ink-muted"><tr><th className="w-14 font-normal">字段</th><th className="font-normal">Zotero</th><th className="font-normal">Roc</th></tr></thead>
+          <tbody>{item.differences.map(difference => <tr key={difference.field} className="border-t-[0.5px] border-line-default align-top">
+            <th className="py-1 font-normal text-ink-muted">{fields[difference.field]}</th>
+            <td className="whitespace-pre-wrap break-all px-1 py-1 text-ink-muted">{value(difference.source)}</td>
+            <td className="whitespace-pre-wrap break-all px-1 py-1 text-ink-muted">{value(difference.local)}</td>
           </tr>)}</tbody>
         </table>}
-        {item.local === null ? null : <details className="mt-2 text-muted" data-testid="literature-zotero-local-fields">
+        {item.local === null ? null : <details className="mt-2 text-ink-muted" data-testid="literature-zotero-local-fields">
           <summary className="cursor-pointer">本地书目字段</summary>
           <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(item.local.bibliography.fields, null, 2)}</pre>
         </details>}
@@ -509,7 +509,7 @@ function CitationKeyMapping({mapping, preview = false}: {
 }): React.JSX.Element {
   const issues = {invalid_source_key: '来源键格式无效', source_disagreement: '多个来源键不一致',
     key_collision: '来源键已被其他文献占用', local_key_retained: '保留已使用的本地键'};
-  return <p className="mt-1 break-all text-muted" data-testid="literature-zotero-citation-key-mapping">
+  return <p className="mt-1 break-all text-ink-muted" data-testid="literature-zotero-citation-key-mapping">
     来源引文键：{mapping.candidates.map(candidate => `${candidate.origin}: ${candidate.value}`).join('；') || '未提供'}；
     {preview ? '预计本地键' : '本地键'}：{mapping.localKey ?? '收录时生成'}。
     {mapping.issues.map(issue => issues[issue]).join('；')}
@@ -528,22 +528,22 @@ function ImportReceipt({job}: {job: ZoteroImportJob}): React.JSX.Element | null 
         data-testid="literature-zotero-cancel-import" onClick={() => void job.requestCancel()}>
         {job.cancelRequested ? '已请求取消' : '取消收录'}
       </ActionButton>
-      <span className="text-subtle">关闭弹窗后作业继续；重新打开 Zotero 可查看结果。</span>
+      <span className="text-ink-muted">关闭弹窗后作业继续；重新打开 Zotero 可查看结果。</span>
     </div> : null}
     {job.error === null ? null : <Failure message={job.error} />}
     {job.cancelError === null ? null : <Failure message={job.cancelError} />}
-    {job.result === null ? null : <div className="flex flex-col gap-2 border-t-[0.5px] border-line pt-2"
+    {job.result === null ? null : <div className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
       data-testid="literature-zotero-import-result" role="status">
       <ActionStatus state={job.result.status === 'completed' ? 'success' : job.result.counts.failed > 0 ? 'error' : 'idle'}
-        announce={false} className="text-muted">已收录 {job.result.counts.created}，已关联 {job.result.counts.linked}，
+        announce={false} className="text-ink-muted">已收录 {job.result.counts.created}，已关联 {job.result.counts.linked}，
         已存在 {job.result.counts.alreadyPresent}，失败 {job.result.counts.failed}，取消 {job.result.counts.cancelled}，
         归档跳过 {job.result.counts.skippedArchived}。</ActionStatus>
       <ul className="max-h-36 overflow-y-auto px-1" aria-label="Zotero 收录结果" tabIndex={0}>
-        {job.result.items.map(item => <li key={item.entryKey} className="border-b-[0.5px] border-line py-1">
-          <span className="break-words text-ink">{job.selection[item.inputPositions[0]].title}</span>
-          <span className="ml-2 text-muted">{labels[item.disposition]}</span>
+        {job.result.items.map(item => <li key={item.entryKey} className="border-b-[0.5px] border-line-default py-1">
+          <span className="break-words text-ink-primary">{job.selection[item.inputPositions[0]].title}</span>
+          <span className="ml-2 text-ink-muted">{labels[item.disposition]}</span>
           {item.citationKeyMapping === undefined ? null : <CitationKeyMapping mapping={item.citationKeyMapping} />}
-          {item.errorCode === null ? null : <span className="ml-2 break-all font-mono text-muted">{item.errorCode}</span>}
+          {item.errorCode === null ? null : <span className="ml-2 break-all font-mono text-ink-muted">{item.errorCode}</span>}
         </li>)}
       </ul>
       {job.result.items.some(item => item.retryable) ? <ActionButton variant="unstyled" className={buttonClass} disabled={job.pending || job.cancelling}

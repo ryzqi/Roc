@@ -22,7 +22,7 @@ export function WikiWorkspace({client, projectId, writable, ...projection}: Wiki
         {tab === 'pages' ? <BookOpen size={14} aria-hidden="true"/> : tab === 'claims' ? <Layers size={14} aria-hidden="true"/> : <Network size={14} aria-hidden="true"/>}
         {tab === 'pages' ? '知识页面' : tab === 'claims' ? '主张与证据' : '结构化知识'}</button>)}
     </nav>
-    {view === 'claims' ? <WikiView {...projection} client={client} projectId={projectId}/> : projectId === null ? <p className="p-3 text-subtle">选择研究项目以维护持久 Wiki 页面。</p> :
+    {view === 'claims' ? <WikiView {...projection} client={client} projectId={projectId}/> : projectId === null ? <p className="p-3 text-ink-muted">选择研究项目以维护持久 Wiki 页面。</p> :
       view === 'scientific' ? <ScientificKnowledgePanel client={client} projectId={projectId}/> :
       <LiteratureEditorBoundary key={projectId} projectId={projectId} protectReadingChange={false}>
         <WikiPages client={client} projectId={projectId} snapshot={projection.snapshot} writable={writable}

@@ -21,7 +21,7 @@ export function ArtifactImpact({client, snapshot, writable, onRepaired}: Props):
     () => client.api.research.inspectResearchImpact({projectId, source}), {label: '检查变更影响'});
   const guard = useArtifactEditorGuard();
   return <section className="mt-3 flex min-w-0 flex-col gap-3" aria-label="变更影响" data-testid="artifact-impact">
-    <p className="text-muted">影响范围来自已记录的输入与引用关系。</p>
+    <p className="text-ink-muted">影响范围来自已记录的输入与引用关系。</p>
     <button type="button" className={`${button} self-start`} disabled={guard.locked() || read.status === 'loading'}
       data-testid="artifact-impact-refresh" onClick={read.reload}>重新检查影响</button>
     {read.status === 'loading' ? <p role="status">正在读取依赖关系…</p> : null}
@@ -74,7 +74,7 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
   }, {label: '开始定向修复'});
   return <>
     {report.stale ? <p role="alert" className="text-[var(--st-warn)]">来源版本已变化，请先刷新工件。</p> : null}
-    <details className="min-w-0 text-muted">
+    <details className="min-w-0 text-ink-muted">
       <summary className="cursor-pointer">本次检查版本</summary>
       <dl className="mt-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt>来源工件</dt><dd className="break-all">{snapshot.artifact.id}</dd>
@@ -85,7 +85,7 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
     <section className="flex min-w-0 flex-col gap-2" aria-label="受影响工件">
       <h3 className="font-medium tabular-nums">受影响工件（{report.affected.length.toLocaleString()}）</h3>
       <ul className="flex min-w-0 flex-col gap-3">{report.affected.map(artifact => <li key={artifact.artifactId}
-        className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line pt-2">
+        className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
         {editing ? <label className="flex min-w-0 items-start gap-2">
           <input type="checkbox" className="mt-1 shrink-0" disabled={locked || start.pending || artifacts.status !== 'ready' ||
             statusOf(artifact.artifactId) === 'superseded'} checked={targets.includes(artifact.artifactId)}
@@ -100,17 +100,17 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
             }}/>
           <span className="break-words">{artifact.title}（{STAGE_LABELS[artifact.stage]}）</span>
         </label> : <p className="break-words">{artifact.title}（{STAGE_LABELS[artifact.stage]}）</p>}
-        {!editing ? null : <span className="text-muted">{statusOf(artifact.artifactId) === 'superseded' ? '历史工件' :
+        {!editing ? null : <span className="text-ink-muted">{statusOf(artifact.artifactId) === 'superseded' ? '历史工件' :
           requiredIds.includes(artifact.artifactId) ? '直接依赖，需一并修复' : '仅记录为运行上下文，可选'}</span>}
         <TechnicalDetails><p className="break-all">{artifact.artifactId}</p>
           {artifact.reasons.map((reason,index) => <p key={index} className="break-all">{reason.subjectId}</p>)}
         </TechnicalDetails>
-        <ul className="flex min-w-0 flex-col gap-1 text-muted">{artifact.reasons.map((reason, index) => <li key={index}>
+        <ul className="flex min-w-0 flex-col gap-1 text-ink-muted">{artifact.reasons.map((reason, index) => <li key={index}>
           <p className="break-words">{reason.detail}</p>
         </li>)}</ul>
       </li>)}</ul>
     </section>
-    <details className="min-w-0 text-muted">
+    <details className="min-w-0 text-ink-muted">
       <summary className="cursor-pointer tabular-nums">保留工件（{report.preservedArtifactIds.length.toLocaleString()}）</summary>
       <ul className="mt-2 flex min-w-0 flex-col gap-1">{report.preservedArtifactIds.map(id => <li className="break-all" key={id}>{id}</li>)}</ul>
     </details>
@@ -132,18 +132,18 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
               <input type="checkbox" className="mt-1 shrink-0" checked={inputs[stage]?.includes(artifact.id) ?? false}
                 onChange={event => {const checked = event.target.checked; setInputs(previous => ({...previous,
                   [stage]: checked ? [...previous[stage] ?? [], artifact.id] : previous[stage]?.filter(id => id !== artifact.id) ?? []})); start.reset();}}/>
-              <span className="min-w-0 break-words">{artifact.title}<span className="block text-muted">{STAGE_LABELS[artifact.stage]}</span></span>
+              <span className="min-w-0 break-words">{artifact.title}<span className="block text-ink-muted">{STAGE_LABELS[artifact.stage]}</span></span>
             </label>
             <TechnicalDetails><p className="break-all">工件标识 {artifact.id}</p></TechnicalDetails>
           </div>)}
-          {candidates.length > 0 || artifacts.status !== 'ready' ? null : <p className="text-muted">没有可选的已批准输入。</p>}
-          <p className="text-muted">此前修复阶段的新产物会自动加入；其余输入需明确选择。</p>
+          {candidates.length > 0 || artifacts.status !== 'ready' ? null : <p className="text-ink-muted">没有可选的已批准输入。</p>}
+          <p className="text-ink-muted">此前修复阶段的新产物会自动加入；其余输入需明确选择。</p>
         </fieldset>)}
-        <label className="flex min-w-0 flex-col gap-1 text-muted">修复理由
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">修复理由
           <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} maxLength={4000} value={reason}
             disabled={locked || start.pending} onChange={event => {setReason(event.target.value); start.reset();}}/>
         </label>
-        <p className="text-muted">所选工件会进入重新生成与审核，保留原回执。输入版本将在提交时核对。</p>
+        <p className="text-ink-muted">所选工件会进入重新生成与审核，保留原回执。输入版本将在提交时核对。</p>
         <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={!ready || locked || start.pending}
           data-testid="artifact-impact-repair-start" onClick={() => {
             if (busy.current || isLocked() || !ready) return;

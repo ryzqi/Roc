@@ -92,6 +92,6 @@ export function ChoiceField({children, value = '', onChange, disabled = false, r
     <input ref={validity} className="sr-only" tabIndex={-1} aria-hidden="true" name={name} value={options.some(option => option.value === current) ? current : ''}
       disabled={disabled} required={required} onChange={() => undefined}
       onInvalid={event => {event.preventDefault(); setInvalid(true); root.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();}}/>
-    {invalid ? <span id={`${resolvedId}-error`} role="alert" className="text-st-bad">请选择{label}</span> : null}
+    {invalid ? <span id={`${resolvedId}-error`} role="alert" className="text-status-danger-ink">请选择{label}</span> : null}
   </span>;
 }

@@ -57,8 +57,8 @@ export function ArtifactExportReview({client, snapshot, writable, locked, onDirt
             }}/>
           <span className="break-words">{figure.title}</span>
         </label>)}
-        {figures.status !== 'ready' || approvedFigures.length !== 0 ? null : <p className="text-muted">没有已批准图稿。</p>}
-        <label className="flex flex-col gap-1 text-muted">导出模板
+        {figures.status !== 'ready' || approvedFigures.length !== 0 ? null : <p className="text-ink-muted">没有已批准图稿。</p>}
+        <label className="flex flex-col gap-1 text-ink-muted">导出模板
           <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={templateId} disabled={selection !== null || templates.status !== 'ready'}
             onChange={choiceValue => {setTemplateId(choiceValue); changeSelection();}}>
             <option value="">选择模板</option>

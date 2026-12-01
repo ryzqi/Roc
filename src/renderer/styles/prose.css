@@ -1,0 +1,206 @@
+/* Token-driven code, diff and Markdown presentation. */
+
+@layer components {
+.roc-diff {
+  --diff-background-color: var(--code-surface);
+  --diff-text-color: var(--code-text);
+  --diff-font-family: var(--font-mono);
+  --diff-selection-background-color: var(--accent-soft-strong);
+  --diff-selection-text-color: var(--code-text);
+  --diff-gutter-insert-background-color: color-mix(in srgb, var(--st-ok) 20%, transparent);
+  --diff-gutter-insert-text-color: var(--code-text);
+  --diff-gutter-delete-background-color: color-mix(in srgb, var(--st-bad) 20%, transparent);
+  --diff-gutter-delete-text-color: var(--code-text);
+  --diff-gutter-selected-background-color: var(--accent-soft);
+  --diff-gutter-selected-text-color: var(--code-text);
+  --diff-code-insert-background-color: color-mix(in srgb, var(--st-ok) 14%, transparent);
+  --diff-code-insert-text-color: var(--code-text);
+  --diff-code-insert-edit-background-color: color-mix(in srgb, var(--st-ok) 30%, transparent);
+  --diff-code-insert-edit-text-color: var(--code-text);
+  --diff-code-delete-background-color: color-mix(in srgb, var(--st-bad) 14%, transparent);
+  --diff-code-delete-text-color: var(--code-text);
+  --diff-code-delete-edit-background-color: color-mix(in srgb, var(--st-bad) 30%, transparent);
+  --diff-code-delete-edit-text-color: var(--code-text);
+  --diff-code-selected-background-color: var(--accent-soft);
+  --diff-code-selected-text-color: var(--code-text);
+  --diff-omit-gutter-line-color: var(--st-warn);
+  font-size: var(--font-code-size);
+}
+
+/*
+ * highlight.js token colours (P4). The `.hljs-*` classes are grouped the same way
+ * the legacy `styles/syntax-highlight.css` grouped them, but mapped onto the
+ * `--syntax-*` tokens that already existed in `tokens.css` — so this is a port of
+ * a theme, not a second theme. Scoped to `.roc-code` so it cannot leak onto
+ * anything else, and no colour is written here.
+ */
+.roc-code .hljs-keyword,
+.roc-code .hljs-selector-tag,
+.roc-code .hljs-literal,
+.roc-code .hljs-section,
+.roc-code .hljs-link {
+  color: var(--syntax-keyword);
+}
+
+.roc-code .hljs-string,
+.roc-code .hljs-title,
+.roc-code .hljs-name,
+.roc-code .hljs-type,
+.roc-code .hljs-attribute {
+  color: var(--syntax-string);
+}
+
+.roc-code .hljs-comment,
+.roc-code .hljs-quote,
+.roc-code .hljs-meta {
+  color: var(--syntax-comment);
+}
+
+.roc-code .hljs-number,
+.roc-code .hljs-symbol,
+.roc-code .hljs-bullet {
+  color: var(--syntax-number);
+}
+
+.roc-code .hljs-emphasis {
+  font-style: italic;
+}
+
+.roc-code .hljs-strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+/*
+ * Markdown body (P4). `react-markdown` and `streamdown` both emit plain HTML
+ * elements and rely on the host for styling, so one token-driven scope covers both —
+ * no prose plugin, no second stylesheet, and light/dark follow automatically.
+ */
+[data-testid="assistant-panel"] .roc-prose :is(h1, h2, h3, h4, h5, h6) {
+  font-size: var(--font-h2-size);
+  text-wrap: balance;
+}
+
+.roc-prose {
+  color: var(--ink-secondary);
+  font-size: var(--font-read-size);
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+
+.roc-prose > *:first-child {
+  margin-top: 0;
+}
+
+.roc-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.roc-prose p {
+  margin: 0.6em 0;
+}
+
+.roc-prose h1,
+.roc-prose h2,
+.roc-prose h3,
+.roc-prose h4 {
+  color: var(--ink-primary);
+  margin: 1.1em 0 0.5em;
+  line-height: 1.35;
+}
+
+.roc-prose h1 {
+  font-size: var(--font-h1-size);
+}
+
+.roc-prose h2 {
+  font-size: var(--font-h2-size);
+}
+
+.roc-prose h3,
+.roc-prose h4 {
+  font-size: var(--font-h3-size);
+}
+
+.roc-prose ul,
+.roc-prose ol {
+  margin: 0.5em 0;
+  padding-left: 1.4em;
+}
+
+.roc-prose ul {
+  list-style: disc;
+}
+
+.roc-prose ol {
+  list-style: decimal;
+}
+
+.roc-prose li {
+  margin: 0.2em 0;
+}
+
+.roc-prose li > ul,
+.roc-prose li > ol {
+  margin: 0.2em 0;
+}
+
+.roc-prose blockquote {
+  border-inline-start: 0.5px solid var(--border-strong);
+  color: var(--ink-muted);
+  margin: 0.6em 0;
+  padding-block: 0.1em;
+  padding-inline-start: var(--space-3);
+}
+
+.roc-prose code {
+  background: var(--code-surface-soft);
+  border-radius: var(--r-control);
+  font-family: var(--font-mono);
+  font-size: var(--font-code-size);
+  padding: 0.1em 0.35em;
+}
+
+/* The fenced block already has its own frame; an inline pill inside it would nest. */
+.roc-prose pre code,
+.roc-prose .roc-code code {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+.roc-prose table {
+  border-collapse: collapse;
+  display: block;
+  margin: 0.6em 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.roc-prose th,
+.roc-prose td {
+  border: 0.5px solid var(--border-default);
+  padding: 0.3em 0.6em;
+  text-align: left;
+}
+
+.roc-prose th {
+  background: var(--surface-rail);
+  color: var(--ink-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.roc-prose hr {
+  border: 0;
+  border-top: 0.5px solid var(--border-default);
+  margin: 1em 0;
+}
+
+.roc-prose strong {
+  color: var(--ink-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.roc-prose em {
+  font-style: italic;
+}
+}

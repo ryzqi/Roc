@@ -31,16 +31,16 @@ export function ErrorBar({ error, onDismiss }: ErrorBarProps): React.JSX.Element
       className="flex items-start gap-2 rounded-card border-[0.5px] px-3 py-2"
       style={{
         borderColor: blocked ? 'var(--st-warn-line)' : 'var(--st-bad-line)',
-        background: 'var(--surface)'
+        background: 'var(--surface-raised)'
       }}
     >
       <div className="min-w-0 flex-1">
-        <ActionStatus state="error" announce={false} className="text-ink"
+        <ActionStatus state="error" announce={false} className="text-ink-primary"
           icon={blocked ? <CircleSlash size={12} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--st-warn)]" /> : undefined}>
           {error.message}
         </ActionStatus>
         {error.code === undefined || error.code === null ? null : (
-          <p className="font-mono text-muted text-[length:var(--font-micro-size)]">{error.code}</p>
+          <p className="font-mono text-ink-muted text-[length:var(--font-micro-size)]">{error.code}</p>
         )}
         <div className="mt-1 flex items-center gap-2">
           {error.retry === undefined ? null : (
@@ -53,7 +53,7 @@ export function ErrorBar({ error, onDismiss }: ErrorBarProps): React.JSX.Element
             </ActionButton>
           )}
           {error.actionLabel === undefined ? null : (
-            <span className="text-muted text-[length:var(--font-meta-size)]">{error.actionLabel}</span>
+            <span className="text-ink-muted text-[length:var(--font-meta-size)]">{error.actionLabel}</span>
           )}
         </div>
       </div>
@@ -62,7 +62,7 @@ export function ErrorBar({ error, onDismiss }: ErrorBarProps): React.JSX.Element
           type="button"
           onClick={onDismiss}
           aria-label="关闭错误提示"
-          className="rounded-control p-1 text-muted hover:text-ink active:bg-[var(--overlay-active)]"
+          className="rounded-control p-1 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
           <X size={13} aria-hidden="true" />
         </button>

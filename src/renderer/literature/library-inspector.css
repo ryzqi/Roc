@@ -1,3 +1,4 @@
+@layer components {
 .library-inspector-content { min-inline-size: 0; }
 .library-inspector-content > section { padding: var(--space-4); border-block-end: .5px solid var(--border-default); }
 .library-inspector-meta { display: grid; gap: var(--space-3); }
@@ -15,3 +16,4 @@
 .library-inspector-handoff { position: relative; min-inline-size: 0; }
 .library-inspector-page { min-inline-size: 0; }
 .library-inspector-page[data-present=false] { position: absolute; inset: 0; pointer-events: none; }
+}

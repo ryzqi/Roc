@@ -8,13 +8,13 @@ export const emptyConsistencyRuleFields: ConsistencyRuleFieldsValue = {unit: '',
 export function ConsistencyRuleFields({fields, onChange}: {fields: ConsistencyRuleFieldsValue;
   onChange: (name: keyof ConsistencyRuleFieldsValue, value: string) => void}): React.JSX.Element {
   const text = (name: keyof ConsistencyRuleFieldsValue, label: string, numeric = false): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <input aria-label={label} type={numeric ? 'number' : 'text'} step={numeric ? 'any' : undefined}
         maxLength={numeric ? undefined : 4000} className={`${formInputClass} border-[0.5px]`}
         value={fields[name]} onChange={event => onChange(name, event.target.value)}/>
     </label>;
   const select = (name: keyof ConsistencyRuleFieldsValue, label: string, options: Record<string, string>): React.JSX.Element =>
-    <label className="flex min-w-0 flex-col gap-1 text-muted">{label}
+    <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
       <ChoiceField aria-label={label} className={`${formInputClass} border-[0.5px]`} value={fields[name]}
         onChange={choiceValue => onChange(name, choiceValue)}>
         <option value="">请选择</option>

@@ -66,7 +66,7 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
       <div className="mt-2 flex min-w-0 flex-col gap-3">{matrix.map(row => <MatrixClaim key={row.claim.id} client={client} row={row} onReload={onReload}/>)}</div>
     </details>
     {latest === null ? null : <>
-      <p className="text-muted tabular-nums">大纲版本 {latest.snapshot.version}，{inspection.latestCurrent ? '依据当前' : '依据已变化，需修订'}，{latest.snapshot.recordedAt}</p>
+      <p className="text-ink-muted tabular-nums">大纲版本 {latest.snapshot.version}，{inspection.latestCurrent ? '依据当前' : '依据已变化，需修订'}，{latest.snapshot.recordedAt}</p>
       <TechnicalDetails><p className="break-all">记录人标识 {latest.snapshot.actor.id}</p></TechnicalDetails>
     </>}
     <ResearchProposalPicker writable={writable} client={client} projectId={projectId} artifactId={artifactId} artifactVersion={inspection.artifactVersion}
@@ -86,7 +86,7 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
       void save.run(parsed.data).then(result => {busy.current = false; if (result.ok) {setDirty(false); onReload();}});
     }}>
       <fieldset disabled={!canEdit || save.pending} className="flex min-w-0 flex-col gap-3">
-        <label className="flex min-w-0 flex-col gap-1 text-muted">章节
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">章节
           <ChoiceField className={formInputClass} value={selectedId} onChange={choiceValue => setSelectedId(choiceValue)}>
             {sections.length === 0 ? <option value="">尚无章节</option> : null}
             {sections.map((section, index) => <option key={section.id} value={section.id}>{index + 1} {section.title || '未命名章节'}</option>)}
@@ -97,12 +97,12 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
           setSections([...sections, section]); setSelectedId(section.id); change();
         }}>添加章节</button> : null}
         {section === undefined ? null : <>
-          {(['title', 'question'] as const).map(field => <label key={field} className="flex min-w-0 flex-col gap-1 text-muted">
+          {(['title', 'question'] as const).map(field => <label key={field} className="flex min-w-0 flex-col gap-1 text-ink-muted">
             {field === 'title' ? '章节标题' : '本节问题'}
             <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={field === 'title' ? 1 : 2}
               maxLength={field === 'title' ? 300 : 12000} value={section[field]} onChange={event => update({[field]: event.target.value})}/>
           </label>)}
-          <fieldset className="flex min-w-0 flex-col gap-2"><legend className="mb-2 text-muted">安排主张</legend>
+          <fieldset className="flex min-w-0 flex-col gap-2"><legend className="mb-2 text-ink-muted">安排主张</legend>
             {matrix.map(row => {
               const assigned = sections.some(other => other.id !== section.id && other.claimIds.includes(row.claim.id));
               const available = row.claim.status === 'supported' && row.sources.every(source => source.referenceStatus === 'recorded');
@@ -114,12 +114,12 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
               </label>;
             })}
             {section.claimIds.filter(id => !matrix.some(row => row.claim.id === id)).map(id => <div key={id} className="flex min-w-0 flex-col items-start gap-2">
-              <p className="text-muted">主张已不在当前矩阵</p>
+              <p className="text-ink-muted">主张已不在当前矩阵</p>
               <TechnicalDetails><p className="break-all">主张标识 {id}</p></TechnicalDetails>
               {canEdit ? <button type="button" className={button} onClick={() => undo.remove(sections.map(value => value.id === section.id ? {...value, claimIds: section.claimIds.filter(value => value !== id)} : value), "已移除主张")}>移除此主张</button> : null}
             </div>)}
           </fieldset>
-          {(['conditions', 'gaps'] as const).map(field => <label key={field} className="flex min-w-0 flex-col gap-1 text-muted">
+          {(['conditions', 'gaps'] as const).map(field => <label key={field} className="flex min-w-0 flex-col gap-1 text-ink-muted">
             {field === 'conditions' ? '适用条件（每行一项）' : '论证缺口（每行一项）'}
             <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} value={section[field]}
               onChange={event => update({[field]: event.target.value})}/>
@@ -134,7 +134,7 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
               undo.remove(next, "已移除章节");}}>移除章节</button> : null}
           </div>
         </>}
-        <label className="flex min-w-0 flex-col gap-1 text-muted">大纲修订理由
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">大纲修订理由
           <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} maxLength={12000} value={rationale}
             onChange={event => {setRationale(event.target.value); change();}}/>
         </label>
@@ -159,7 +159,7 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
     {history.status !== 'ready' || history.data === null || offset === null ? null : <>
       <ul className="flex min-w-0 flex-col gap-2">{history.data.items.map(receipt => <li key={receipt.snapshot.id}>
         <details className="min-w-0"><summary className="cursor-pointer break-words">版本 {receipt.snapshot.version}，{receipt.snapshot.request.rationale}</summary>
-          <p className="break-all text-muted">{receipt.snapshot.id}，{receipt.snapshot.actor.id}，{receipt.snapshot.recordedAt}</p>
+          <p className="break-all text-ink-muted">{receipt.snapshot.id}，{receipt.snapshot.actor.id}，{receipt.snapshot.recordedAt}</p>
           {receipt.snapshot.request.sections.map(section => <p key={section.id} className="break-words">{section.title}：{section.question}</p>)}
         </details>
       </li>)}</ul>
@@ -172,22 +172,22 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
 }
 
 function MatrixClaim({client, row, onReload}: {client: RocClient; row: MatrixRow; onReload: () => void}): React.JSX.Element {
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
     <p className="whitespace-pre-wrap break-words">{row.claim.content}</p>
-    <p className="break-all text-muted">{row.claim.id}，版本 {row.claim.version}</p>
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-muted tabular-nums">
+    <p className="break-all text-ink-muted">{row.claim.id}，版本 {row.claim.version}</p>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ink-muted tabular-nums">
       {Object.entries(relations).map(([kind, label]) => <div key={kind} className="contents"><dt>{label}</dt><dd>
         确认 {row.relations.filter(relation => relation.current && relation.kind === kind && relation.status === 'confirmed').length}
         {' '}提议 {row.relations.filter(relation => relation.current && relation.kind === kind && relation.status === 'proposed').length}
       </dd></div>)}
     </dl>
-    {row.gaps.map(gap => <p key={gap} className="break-words text-muted">{gap}</p>)}
-    <details className="min-w-0"><summary className="cursor-pointer text-muted">原文与关系依据</summary>
+    {row.gaps.map(gap => <p key={gap} className="break-words text-ink-muted">{gap}</p>)}
+    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">原文与关系依据</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">{row.sources.map(source => <div key={source.evidence.id} className="min-w-0">
-        <p className="break-all text-muted">{source.evidence.id}</p>
+        <p className="break-all text-ink-muted">{source.evidence.id}</p>
         <ArtifactEvidenceSource client={client} source={source} canDecide={false} onChanged={onReload}/>
       </div>)}</div>
-      {row.relations.filter(relation => relation.condition !== null).map(relation => <p key={relation.id} className="break-words text-muted">
+      {row.relations.filter(relation => relation.condition !== null).map(relation => <p key={relation.id} className="break-words text-ink-muted">
         {relation.current ? '当前关系条件' : '历史关系条件'}：{relation.condition}
       </p>)}
     </details>
@@ -219,20 +219,20 @@ function OutlineMaterialize({client, snapshot, inspection, writable, onSaved}: P
     return client.api.research.materializeArgumentOutline(request.current.value);
   }, {label: '从大纲生成正文'});
   const canWrite = writable && ['writing', 'revision'].includes(snapshot.currentStage);
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2">
     {canWrite || open ? <button type="button" className={`${button} self-start`} disabled={status.locked || materialize.pending}
       onClick={() => guard.request(() => {setOpen(!open); setDirty(false);}, '收起将放弃正文目标选择。')}>从大纲生成正文</button> : null}
-    {!canWrite ? <p className="text-muted">请在写作或修订阶段生成正文。</p> : null}
+    {!canWrite ? <p className="text-ink-muted">请在写作或修订阶段生成正文。</p> : null}
     {!open ? null : <>
       <fieldset disabled={!canWrite || status.locked || materialize.pending} className="flex min-w-0 flex-col gap-3">
-        <label className="flex min-w-0 flex-col gap-1 text-muted">正文目标
+        <label className="flex min-w-0 flex-col gap-1 text-ink-muted">正文目标
           <ChoiceField className={formInputClass} value={targetId} onChange={choiceValue => {setTargetId(choiceValue); setDirty(true); setResult(null); materialize.reset();}}>
             <option value="">新建待审核正文</option>
             {targets.data?.filter(artifact => artifact.kind === 'manuscript' && artifact.stage === snapshot.currentStage && artifact.status === 'draft')
               .map(artifact => <option key={artifact.id} value={artifact.id}>替换结构：{artifact.title}</option>)}
           </ChoiceField>
         </label>
-        {targetId !== '' ? <p className="text-muted">将使用大纲章节替换所选草稿的正文结构。</p> : <label className="flex min-w-0 flex-col gap-1 text-muted">新正文标题
+        {targetId !== '' ? <p className="text-ink-muted">将使用大纲章节替换所选草稿的正文结构。</p> : <label className="flex min-w-0 flex-col gap-1 text-ink-muted">新正文标题
           <input className={formInputClass} maxLength={300} value={title} onChange={event => {setTitle(event.target.value); setDirty(true); setResult(null); materialize.reset();}}/>
         </label>}
         {canWrite ? <button type="button" className={`${formPrimaryButtonClass} self-start`} disabled={title.trim() === '' || result !== null}

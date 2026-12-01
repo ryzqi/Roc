@@ -40,7 +40,7 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
         <button type="button" className={button} disabled={locked} data-testid="artifact-figure-consistency-recapture"
           onClick={() => {setEditing(false); baseline.current = result.reportHash; read.reload();}}>按当前版本核对绘制数据</button>
       </div>}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted tabular-nums">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted tabular-nums">
         {Object.entries({场景数值位置: result.report.counts.numericLocations, 数值一致: result.report.counts.consistent,
           数值不一致: result.report.counts.inconsistent, 主张已变化: result.report.counts.changed, 未映射: result.report.counts.unmapped})
           .map(([label, value]) => <div className="contents" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -50,7 +50,7 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
         <dt>场景 SHA-256</dt><dd className="break-all font-mono">{result.report.trace.file.sha256}</dd>
         <dt>报告 SHA-256</dt><dd className="break-all font-mono" data-testid="artifact-figure-consistency-hash">{result.reportHash}</dd>
       </dl></TechnicalDetails>
-      <p className="text-muted">场景数据一致不代表科学批准，也不验证最终像素位置。</p>
+      <p className="text-ink-muted">场景数据一致不代表科学批准，也不验证最终像素位置。</p>
       <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-figure-consistency-locations">
         {result.report.locations.map(({binding, calculation, current}) => <li className="break-words"
           key={JSON.stringify([binding.markName, binding.channel, binding.scenePath])}>
@@ -59,7 +59,7 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
           差异 {calculation.difference}，允许 {calculation.allowedDifference}
         </li>)}
       </ul>
-      {result.report.review === null ? <p className="text-muted">尚无保存的图稿数据审核。</p> : <FigureConsistencyReceipt receipt={result.report.review}/>}
+      {result.report.review === null ? <p className="text-ink-muted">尚无保存的图稿数据审核。</p> : <FigureConsistencyReceipt receipt={result.report.review}/>}
       {writable || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
         data-testid="artifact-figure-consistency-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起图稿映射编辑' : '编辑图稿数据映射'}</button> : null}
       <FigureConsistencyEditor key={result.reportHash} client={client} snapshot={snapshot} report={result.report} editing={editing}
@@ -72,7 +72,7 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
     {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status !== 'ready' || history.data === null || offset === null ? null : <section className="flex min-w-0 flex-col gap-3"
       data-testid="artifact-figure-consistency-history">
-      <p className="text-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
+      <p className="text-ink-muted">保存回执，共 {history.data.total} 版。历史来源未按当前版本复核。</p>
       {history.data.items.map(receipt => <FigureConsistencyReceipt key={receipt.snapshot.id} receipt={receipt}/>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={locked || offset === 0}

@@ -24,17 +24,17 @@ export function ExternalExperimentResult({client, projectId, result, writable}: 
     client.api.research.prepareExternalExperimentFigure({...base, sourceHash: item.sourceHash}), {label: '准备外部指标绘图源'});
   const receipt = read.status === 'ready' ? read.data : null, material = derive.status === 'ready' ? derive.data : null;
   const pending = capture.pending || figure.pending;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line pt-2" data-testid="artifact-external-result">
+  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-external-result">
     <h3 className="font-medium">外部报告，未经独立验证</h3>
-    <TechnicalDetails label="来源校验信息"><p className="break-all text-muted">{result.resultId}，SHA-256 {result.expectedHash}</p></TechnicalDetails>
-    {receipt === null ? null : <p className="break-words text-muted">报告环境：{receipt.snapshot.report.environment.description}，报告人 {receipt.snapshot.report.environment.reportedBy}</p>}
+    <TechnicalDetails label="来源校验信息"><p className="break-all text-ink-muted">{result.resultId}，SHA-256 {result.expectedHash}</p></TechnicalDetails>
+    {receipt === null ? null : <p className="break-words text-ink-muted">报告环境：{receipt.snapshot.report.environment.description}，报告人 {receipt.snapshot.report.environment.reportedBy}</p>}
     {material === null ? null : <>
       <p className="whitespace-pre-wrap break-words">{material.methods}</p>
       <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2">{material.rows.map(row => <div className="contents" key={row.metric.id}>
         <dt className="break-words">{row.definition.label}</dt><dd className="tabular-nums">{row.metric.value} {row.metric.unit}，n={row.metric.sampleSize}</dd>
       </div>)}</dl>
       <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
-        <label className="flex flex-col gap-1 text-muted">外部证据指标
+        <label className="flex flex-col gap-1 text-ink-muted">外部证据指标
           <ChoiceField className={formInputClass} value={metricId} onChange={choiceValue => {setMetricId(choiceValue); setEvidenceId(null); capture.reset();}}>
             <option value="">选择冻结报告中的指标</option>{material.rows.map(row => <option key={row.metric.id} value={row.metric.id}>{row.definition.label}</option>)}
           </ChoiceField>
@@ -44,7 +44,7 @@ export function ExternalExperimentResult({client, projectId, result, writable}: 
           busy.current = true;
           void capture.run().then(result => {busy.current = false; if (result.ok) {setEvidenceId(result.data.id); derive.reload();}});
         }}>{capture.pending ? '正在保存…' : '保存为外部报告证据'}</button> : null}
-        {evidenceId === null ? null : <><p role="status" className="text-muted">外部报告证据已保存。</p>
+        {evidenceId === null ? null : <><p role="status" className="text-ink-muted">外部报告证据已保存。</p>
           <TechnicalDetails label="来源校验信息"><p className="break-all">证据 {evidenceId}</p></TechnicalDetails></>}
         {material.figures.map(item => <div className="flex min-w-0 flex-col gap-2" key={item.sourceHash}>
           {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} data-testid="artifact-external-figure" onClick={() => {
@@ -52,7 +52,7 @@ export function ExternalExperimentResult({client, projectId, result, writable}: 
             busy.current = true;
             void figure.run(item).then(result => {busy.current = false; if (result.ok) setSources(previous => ({...previous, [item.sourceHash]: result.data.sourcePath}));});
           }}>生成绘图源（{item.unit}）</button> : null}
-          {sources[item.sourceHash] === undefined ? null : <p className="break-all text-muted" data-testid="artifact-external-figure-path">{sources[item.sourceHash]}</p>}
+          {sources[item.sourceHash] === undefined ? null : <p className="break-all text-ink-muted" data-testid="artifact-external-figure-path">{sources[item.sourceHash]}</p>}
         </div>)}
       </fieldset>
     </>}

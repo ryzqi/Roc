@@ -29,18 +29,18 @@ const sourceHighlight = HighlightStyle.define([
 ]);
 
 const sourceTheme = EditorView.theme({
-  '&': { height: '100%', color: 'var(--ink)', backgroundColor: 'var(--bg)' },
+  '&': { height: '100%', color: 'var(--ink-primary)', backgroundColor: 'var(--surface-base)' },
   '&.cm-focused': { outline: '2px solid var(--focus-ring)', outlineOffset: '-2px' },
   '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)', fontSize: 'var(--font-code-size)', lineHeight: '1.65' },
-  '.cm-content': { padding: '12px 0', caretColor: 'var(--ink)' },
+  '.cm-content': { padding: '12px 0', caretColor: 'var(--ink-primary)' },
   '.cm-line': { padding: '0 12px' },
-  '.cm-gutters': { backgroundColor: 'var(--bg-soft)', color: 'var(--subtle)', borderRight: '0.5px solid var(--line)' },
+  '.cm-gutters': { backgroundColor: 'var(--surface-rail)', color: 'var(--ink-muted)', borderRight: '0.5px solid var(--border-default)' },
   '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--overlay-hover)' },
-  '.cm-cursor': { borderLeftColor: 'var(--ink)' },
+  '.cm-cursor': { borderLeftColor: 'var(--ink-primary)' },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--overlay-active)' },
-  '.cm-panels': { backgroundColor: 'var(--surface)', color: 'var(--ink)' },
+  '.cm-panels': { backgroundColor: 'var(--surface-raised)', color: 'var(--ink-primary)' },
   '.cm-panel.cm-search': { padding: '8px', fontFamily: 'var(--font-sans)', fontSize: 'var(--font-meta-size)' },
-  '.cm-textfield, .cm-button': { background: 'var(--surface)', color: 'var(--ink)', border: '0.5px solid var(--line)', borderRadius: 'var(--r-control)' }
+  '.cm-textfield, .cm-button': { background: 'var(--surface-raised)', color: 'var(--ink-primary)', border: '0.5px solid var(--border-default)', borderRadius: 'var(--r-control)' }
 });
 
 /** CodeMirror owns selection, undo, IME and search; React owns saved/draft text. */

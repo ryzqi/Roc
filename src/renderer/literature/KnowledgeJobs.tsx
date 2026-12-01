@@ -31,18 +31,18 @@ export function KnowledgeJobs({client, projectId, literature}: {
   };
   useEffect(()=>{setOffset(0);},[projectId]);
   useVisiblePolling(jobs.reload, 3000, jobs.data?.some(job => job.status === 'queued' || job.status === 'running') ?? false);
-  return <section className="border-b-[0.5px] border-line p-4" data-testid="rag-source-jobs">
+  return <section className="border-b-[0.5px] border-line-default p-4" data-testid="rag-source-jobs">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[length:var(--font-body-size)] font-medium">
       {literature === undefined ? '文献与实验索引任务' : '当前文献索引任务'}</h3>
       <ActionButton variant="unstyled" loading={jobs.status === 'loading'} type="button" className={formSecondaryButtonClass} disabled={jobs.status === 'loading'} onClick={jobs.reload}>
         刷新任务
       </ActionButton></div>
     {jobs.error && <p role="alert">{jobs.error}</p>}{retry.error && <p role="alert">{retry.error}</p>}
-    {jobs.data === null && !jobs.error && <p role="status" className="text-xs text-subtle">正在读取任务…</p>}
-    {jobs.data?.length===0 && <p className="text-xs text-subtle">当前没有任务。</p>}
+    {jobs.data === null && !jobs.error && <p role="status" className="text-xs text-ink-muted">正在读取任务…</p>}
+    {jobs.data?.length===0 && <p className="text-xs text-ink-muted">当前没有任务。</p>}
     <ul>{jobs.data?.map(job=><li key={job.documentId} className="flex items-start justify-between gap-2 py-2 text-xs">
-      <div className="min-w-0"><p className="flex flex-wrap gap-x-2 break-words"><span>{job.title}</span><span className="text-subtle">{labels[job.status]}</span></p>
-        {job.error && <p className="break-words text-subtle">{job.error}</p>}</div>
+      <div className="min-w-0"><p className="flex flex-wrap gap-x-2 break-words"><span>{job.title}</span><span className="text-ink-muted">{labels[job.status]}</span></p>
+        {job.error && <p className="break-words text-ink-muted">{job.error}</p>}</div>
       {(job.status==='failed'||job.status==='blocked') && <ActionButton variant="unstyled" loading={retry.pending} type="button" className={formSecondaryButtonClass}
         disabled={retry.pending} onClick={()=>{void runRetry({documentId:job.documentId,generation:job.generation});}}>
           重试</ActionButton>}

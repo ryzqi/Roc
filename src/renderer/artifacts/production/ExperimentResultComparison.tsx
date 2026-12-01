@@ -28,9 +28,9 @@ export function ExperimentResultComparison({client,left,onUse}: {client: RocClie
   function selectHistory(offset:number):void {
     setSelection({runId:runId.trim(),offset,nonce:(selection?.nonce??0)+1});setRight(null);setComparisonRequest(null);
   }
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2" data-testid="artifact-experiment-comparison">
+  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-experiment-comparison">
     <h3 className="font-medium">比较实验结果</h3>
-    <label className="flex flex-col gap-1 text-muted">对照运行 ID
+    <label className="flex flex-col gap-1 text-ink-muted">对照运行 ID
       <input className={`${formInputClass} border-[0.5px]`} value={runId} maxLength={128} onChange={event=>{
         setRunId(event.target.value);setSelection(null);setRight(null);setComparisonRequest(null);
       }}/>
@@ -40,7 +40,7 @@ export function ExperimentResultComparison({client,left,onUse}: {client: RocClie
     {history.status==='loading'?<p role="status">正在读取对照回执…</p>:null}
     {history.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status!=='ready'||history.data===null||selection===null?null:<>
-      <p className="text-muted">历史回执 {history.data.total} 份，比较时复核双方实际来源。</p>
+      <p className="text-ink-muted">历史回执 {history.data.total} 份，比较时复核双方实际来源。</p>
       <ChoiceField aria-label="对照结果回执" className={`${formInputClass} border-[0.5px]`} value={right?.resultId??''} onChange={choiceValue =>{
         const value=history.data!.items.find(value=>value.snapshot.id===choiceValue);
         setRight(value===undefined?null:{resultId:value.snapshot.id,expectedHash:value.snapshotHash});setComparisonRequest(null);
@@ -66,7 +66,7 @@ export function ExperimentResultComparison({client,left,onUse}: {client: RocClie
     {comparison.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{comparison.error}</p>}
     {comparison.status!=='ready'||comparison.data===null?null:<section className="flex min-w-0 flex-col gap-3" data-testid="artifact-experiment-comparison-result">
       <p role="status" className="font-medium">{comparison.data.comparable?'冻结合同可比':'冻结合同不可比'}</p>
-      <p className="text-muted">此核对不表示科学支持性或统计显著性。</p>
+      <p className="text-ink-muted">此核对不表示科学支持性或统计显著性。</p>
       <ul className="flex flex-col gap-1">{comparison.data.differences.map(value=><li key={value}>{labels[value]}</li>)}</ul>
       <button type="button" className={`${button} self-start`} onClick={() => {
         if (comparison.data === null) return;

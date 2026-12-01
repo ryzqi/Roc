@@ -306,7 +306,7 @@ export function ChatTranscriptPanel({
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute bottom-2 left-1/2 flex h-7 w-7 -translate-x-1/2 items-center justify-center rounded-full border-[0.5px] border-line bg-surface text-muted shadow-[var(--shadow-popover)] hover:text-ink active:bg-[var(--overlay-active)]"
+            className="absolute bottom-2 left-1/2 flex h-7 w-7 -translate-x-1/2 items-center justify-center rounded-full border-[0.5px] border-line-default bg-surface-raised text-ink-muted shadow-[var(--shadow-popover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
           >
             <ChevronDown size={14} aria-hidden="true" />
           </motion.button>

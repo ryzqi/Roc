@@ -55,6 +55,6 @@ export default function PdfTextLayer({pdf,page,viewport,ratio,disabled,query,hig
     <div ref={element} className="roc-pdf-text-layer" data-testid="reader-pdf-text" style={{pointerEvents:disabled?'none':'auto'}} onPointerUp={capture} onKeyUp={capture}/>
     {highlights.filter(highlight=>!highlight.archived&&highlight.page===page).flatMap(highlight=>highlight.rects.map(([x,y,w,h],index)=><div key={`${highlight.id}:${index}`} aria-label={highlight.note||highlight.text}
       className={`pdf-saved-highlight pdf-highlight-${highlight.color}`} style={{left:`${x*100}%`,top:`${y*100}%`,width:`${w*100}%`,height:`${h*100}%`}}/>))}
-    {error?<p role="alert" className="absolute inset-x-0 top-0 bg-surface p-2 text-[var(--st-warn)]">文字层：{error}</p>:null}
+    {error?<p role="alert" className="absolute inset-x-0 top-0 bg-surface-raised p-2 text-[var(--st-warn)]">文字层：{error}</p>:null}
   </>;
 }

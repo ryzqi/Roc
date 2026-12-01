@@ -83,20 +83,20 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
       testId="settings-section-pilot-body"
     >
       <div className="flex flex-wrap items-center gap-2 text-[length:var(--font-meta-size)]" data-testid="settings-pilot-state">
-        <span className="text-subtle text-[length:var(--font-micro-size)]">当前状态</span>
-        <span className="text-ink">{settings.enabled ? `已开启，${settings.profile}` : '已关闭'}</span>
+        <span className="text-ink-muted text-[length:var(--font-micro-size)]">当前状态</span>
+        <span className="text-ink-primary">{settings.enabled ? `已开启，${settings.profile}` : '已关闭'}</span>
         {settings.circuitOpen ? (
           <span className="text-[var(--st-warn)]">
             熔断中{settings.breakerReason === null ? '' : `，${settings.breakerReason}`}
           </span>
         ) : null}
-        <span className="text-subtle tabular-nums">
+        <span className="text-ink-muted tabular-nums">
           连续失败 {settings.failureStreak.toLocaleString('zh-CN')}/{settings.maxFailureStreak.toLocaleString('zh-CN')} 次
         </span>
       </div>
 
       <label className="flex max-w-[520px] flex-col gap-0.5">
-        <span className="text-subtle text-[length:var(--font-micro-size)]">配置文件</span>
+        <span className="text-ink-muted text-[length:var(--font-micro-size)]">配置文件</span>
         <ChoiceField
           value={profile}
           onChange={choiceValue => setProfile(choiceValue as PilotProfile)}
@@ -153,15 +153,15 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
       )}
       {data.lastRun === null ? null : (
         <div
-          className="flex flex-col gap-0.5 text-[length:var(--font-meta-size)] text-muted"
+          className="flex flex-col gap-0.5 text-[length:var(--font-meta-size)] text-ink-muted"
           data-testid="settings-pilot-last-run"
         >
-          <span className="text-subtle text-[length:var(--font-micro-size)]">最近一次试点运行</span>
+          <span className="text-ink-muted text-[length:var(--font-micro-size)]">最近一次试点运行</span>
           <TechnicalDetails label="运行详情"><p>
             <span className="font-mono">{data.lastRun.runId}</span>，{data.lastRun.profile ?? '无配置'}，分桶{' '}
             <span className="tabular-nums">{data.lastRun.bucket.toLocaleString('zh-CN')}</span>，{data.lastRun.state}
           </p></TechnicalDetails>
-          <span className="text-subtle">当次披露：{data.lastRun.disclosure}</span>
+          <span className="text-ink-muted">当次披露：{data.lastRun.disclosure}</span>
         </div>
       )}
 

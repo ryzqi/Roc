@@ -39,7 +39,7 @@ export function McpEditor({
         })();
       }}
     >
-      <h3 className="text-[length:var(--font-h3-size)] font-semibold text-ink">
+      <h3 className="text-[length:var(--font-h3-size)] font-semibold text-ink-primary">
         {mcp.editingId === null ? '添加自定义服务' : '编辑配置'}
       </h3>
       <fieldset
@@ -53,7 +53,7 @@ export function McpEditor({
           issue={issueFor(mcp.issues, 'name')}
           testId="mgmt-mcp-draft-name"
         />
-        <label className="flex flex-col gap-1 text-muted">
+        <label className="flex flex-col gap-1 text-ink-muted">
           连接方式
           <ChoiceField
             value={draft.transport}
@@ -89,7 +89,7 @@ export function McpEditor({
             placeholder="https://mcp.example.com/mcp"
           />
         )}
-        <label className="flex min-h-6 items-center gap-2 text-muted">
+        <label className="flex min-h-6 items-center gap-2 text-ink-muted">
           <input
             type="checkbox"
             checked={draft.enabled}
@@ -100,10 +100,10 @@ export function McpEditor({
           启用该服务
         </label>
         <details
-          className="border-t-[0.5px] border-line pt-3"
+          className="border-t-[0.5px] border-line-default pt-3"
           open={advancedIssue || undefined}
         >
-          <summary className="cursor-pointer rounded-control text-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
+          <summary className="cursor-pointer rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
             高级设置
           </summary>
           <div className="mt-3 flex flex-col gap-4">
@@ -115,7 +115,7 @@ export function McpEditor({
               issue={issueFor(mcp.issues, 'id')}
               testId="mgmt-mcp-draft-id"
             />
-            <label className="flex flex-col gap-1 text-muted">
+            <label className="flex flex-col gap-1 text-ink-muted">
               风险等级
               <ChoiceField
                 value={draft.riskLevel}
@@ -132,7 +132,7 @@ export function McpEditor({
                 <option value="high">高</option>
               </ChoiceField>
             </label>
-            <label className="flex flex-col gap-1 text-muted">
+            <label className="flex flex-col gap-1 text-ink-muted">
               允许的工具
               <span className="text-[length:var(--font-meta-size)]">
                 每行一个工具名，留空表示不预先限制。
@@ -155,7 +155,7 @@ export function McpEditor({
           </div>
         </details>
       </fieldset>
-      <div className="flex flex-wrap items-center gap-2 border-t-[0.5px] border-line py-3">
+      <div className="flex flex-wrap items-center gap-2 border-t-[0.5px] border-line-default py-3">
         <button
           type="submit"
           disabled={mcp.busy || mcp.issues.length > 0}

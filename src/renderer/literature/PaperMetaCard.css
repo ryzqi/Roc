@@ -1,3 +1,4 @@
+@layer components {
 .paper-meta-card {
   display: grid;
   gap: var(--space-1);
@@ -89,4 +90,5 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
 }

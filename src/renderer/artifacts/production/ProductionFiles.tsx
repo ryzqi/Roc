@@ -29,25 +29,25 @@ export function ProductionFiles({client,input,request,initialLocation,onLocation
       {areaOrder.filter(value=>input.files.some(file=>file.area===value)).map(value=>
         <button type="button" key={value} aria-pressed={area===value} data-testid={`artifact-production-area-${value}`}
           data-reading-key={`production-area:${value}`}
-          className={`${formSecondaryButtonClass} ${area===value?'bg-[var(--overlay-active)] text-ink':''}`}
+          className={`${formSecondaryButtonClass} ${area===value?'bg-[var(--overlay-active)] text-ink-primary':''}`}
           onClick={()=>{setArea(value);setSelected(null);}}>{areas[value]}</button>)}
     </div>
-    {!viewSelected ? null : files.length===0?<p className="text-muted">该区域没有保存的文件。</p>:<ul className="flex flex-col">
+    {!viewSelected ? null : files.length===0?<p className="text-ink-muted">该区域没有保存的文件。</p>:<ul className="flex flex-col">
       {files.map(file=>{
         const type=extension(file.path),unsupported=['pdf','zip'].includes(type);
-        return <li key={`${file.area}:${file.path}`} className="flex flex-col gap-1 border-b-[0.5px] border-line py-2">
+        return <li key={`${file.area}:${file.path}`} className="flex flex-col gap-1 border-b-[0.5px] border-line-default py-2">
           <div className="flex items-start justify-between gap-2">
             <button type="button" disabled={file.size>previewLimit||unsupported} data-testid="artifact-production-file"
               data-path={file.path} data-area={file.area} aria-pressed={selected?.path===file.path&&selected.area===file.area}
               data-reading-key={`production-file:${file.area}:${file.path}`}
               className={`${formSecondaryButtonClass} min-w-0 break-all text-left disabled:cursor-not-allowed disabled:opacity-50`}
               onClick={()=>setSelected(file)}>{file.path}</button>
-            <span className="shrink-0 tabular-nums text-muted text-[length:var(--font-meta-size)]">{file.size.toLocaleString('zh-CN')} B</span>
+            <span className="shrink-0 tabular-nums text-ink-muted text-[length:var(--font-meta-size)]">{file.size.toLocaleString('zh-CN')} B</span>
           </div>
-          <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">SHA-256 {file.sha256}</p></TechnicalDetails>
-          {file.size>previewLimit?<p className="text-muted">超过 4 MiB 预览上限。</p>:
-            type==='pdf'?<p className="text-muted">PDF 定位预览入口尚未接入。</p>:
-            type==='zip'?<p className="text-muted">交付压缩包只展示保存的校验信息。</p>:null}
+          <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">SHA-256 {file.sha256}</p></TechnicalDetails>
+          {file.size>previewLimit?<p className="text-ink-muted">超过 4 MiB 预览上限。</p>:
+            type==='pdf'?<p className="text-ink-muted">PDF 定位预览入口尚未接入。</p>:
+            type==='zip'?<p className="text-ink-muted">交付压缩包只展示保存的校验信息。</p>:null}
         </li>;
       })}
     </ul>}
@@ -75,11 +75,11 @@ function ProductionFileContent({client, request, file, title}: {
     </div>}
     {content===null?null:<section className="flex flex-col gap-2" data-testid="artifact-production-content">
       <h3 className="break-all font-medium">{content.file.path}</h3>
-      <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-muted text-[length:var(--font-meta-size)]">已校验 SHA-256 {content.file.sha256}</p></TechnicalDetails>
+      <TechnicalDetails label="来源校验信息"><p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">已校验 SHA-256 {content.file.sha256}</p></TechnicalDetails>
       {content.encoding==='utf8'?<pre tabIndex={0} aria-label="保存的生成产物正文" data-testid="artifact-production-text"
         data-reading-key="production-text"
         className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words font-mono text-[length:var(--font-meta-size)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring">{content.content}</pre>:
-        rasterTypes.get(extension(content.file.path))===undefined?<p className="text-muted">文件是二进制内容，当前没有对应预览类型。</p>:
+        rasterTypes.get(extension(content.file.path))===undefined?<p className="text-ink-muted">文件是二进制内容，当前没有对应预览类型。</p>:
           <img data-testid="artifact-production-image" className="max-h-[480px] max-w-full self-start object-contain"
             alt={`${title} ${content.file.path}`} src={`data:${rasterTypes.get(extension(content.file.path))};base64,${content.content}`}/>}
     </section>}

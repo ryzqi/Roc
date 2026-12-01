@@ -166,15 +166,15 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
           <ul className="flex flex-col gap-0.5" data-testid="settings-models-list">
             {status.packs.map((pack) => (
               <li key={pack.pack} className="flex flex-wrap items-center gap-2 text-[length:var(--font-micro-size)]">
-                <span className="text-muted">{PACK_LABELS[pack.pack].label}</span>
-                <span className="text-subtle">
+                <span className="text-ink-muted">{PACK_LABELS[pack.pack].label}</span>
+                <span className="text-ink-muted">
                   下载 {formatBytes(pack.bytes)}{pack.installedBytes > 0 ? ` · 已安装 ${formatBytes(pack.installedBytes)}` : ''}
                 </span>
-                <span className="text-subtle">{STATE_LABELS[pack.state]}</span>
+                <span className="text-ink-muted">{STATE_LABELS[pack.state]}</span>
                 {pack.state === 'ready' || pack.error === null ? null : (
-                  <span className="text-subtle">{modelErrorMessage(pack.error)}</span>
+                  <span className="text-ink-muted">{modelErrorMessage(pack.error)}</span>
                 )}
-                <span className="text-subtle">{PACK_LABELS[pack.pack].note}</span>
+                <span className="text-ink-muted">{PACK_LABELS[pack.pack].note}</span>
               </li>
             ))}
           </ul>
@@ -351,7 +351,7 @@ export function SandboxSection({ store }: { store: SettingsStore }): React.JSX.E
         </FormNote>
       ) : null}
 
-      <div className="border-t-[0.5px] border-line pt-2">
+      <div className="border-t-[0.5px] border-line-default pt-2">
         {rtk.error === null ? null : (
           <FormNote tone="warn" testId="settings-rtk-error">
             {rtk.error}

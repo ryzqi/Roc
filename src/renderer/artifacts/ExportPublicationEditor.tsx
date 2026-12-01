@@ -75,7 +75,7 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
       <ExportTextField label="发布日期" type="date" value={publication.datePublished}
         onChange={datePublished => {setPublication({...publication, datePublished}); change();}}/>
       <section className="flex flex-col gap-2" aria-label="出版作者">
-        {authors.map((author, index) => <div className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2" key={index}>
+        {authors.map((author, index) => <div className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" key={index}>
           <ExportTextField label={`作者 ${index + 1} 姓名`} value={author.name} onChange={name => {
             setAuthors(authors.map((value, at) => at === index ? {...value, name} : value)); change();
           }}/>
@@ -92,9 +92,9 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
         <h3 className="font-medium">出版许可</h3>
         <ExportLicenseFields value={publication.license} onChange={license => {setPublication({...publication, license}); change();}}/>
       </section>
-      {candidate === undefined || resource === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+      {candidate === undefined || resource === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
         <h3 className="font-medium">原始资源，共 {inputs.resources.length} 项</h3>
-        <label className="flex flex-col gap-1 text-muted">选择待审查资源
+        <label className="flex flex-col gap-1 text-ink-muted">选择待审查资源
           <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={selected}
             onChange={choiceValue => setSelected(Number(choiceValue))}>
             {inputs.resources.map((value, index) => <option key={index} value={index}>
@@ -106,15 +106,15 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
           setResources(resources.map((item, index) => index === selected ? value : item)); change();
         }}/>
       </section>}
-      {reference === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2">
+      {reference === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
         <h3 className="font-medium">参考文献，共 {references.length} 项</h3>
-        <label className="flex flex-col gap-1 text-muted">选择待审查文献
+        <label className="flex flex-col gap-1 text-ink-muted">选择待审查文献
           <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={referenceIndex}
             onChange={choiceValue => setReferenceIndex(Number(choiceValue))}>
             {inputs.references.map((value, index) => <option key={value.id} value={index}>{value.id}</option>)}
           </ChoiceField>
         </label>
-        <p className="text-muted">参考文献仅交付元数据。</p>
+        <p className="text-ink-muted">参考文献仅交付元数据。</p>
         <ExportMetadataFields value={reference} onChange={metadata => {
           setReferences(references.map((value, index) => index === referenceIndex ? {...value, ...metadata} : value)); change();
         }}/>
@@ -136,9 +136,9 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
           setConversionFormats(current => event.target.checked ? [...current, format] : current.filter(value => value !== format)); setPreview(null);
         }}/>{format.toUpperCase()}
       </label>)}
-      <p className="text-muted">由已批准正文生成；不转换 TeX 模板布局，正文中的公式和表格语法保留为文本。请检查转换稿。</p>
+      <p className="text-ink-muted">由已批准正文生成；不转换 TeX 模板布局，正文中的公式和表格语法保留为文本。请检查转换稿。</p>
     </fieldset>
-    {preview === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line pt-2" data-testid="artifact-export-preview">
+    {preview === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-export-preview">
       <p>转换稿：{preview.conversionFormats?.join("、") || "不生成"}；引用样式：{preview.reportCitationStyle || "按语言默认"}</p>
       <ExportPublicationReceipt review={preview.publicationReview}/>
     </section>}
