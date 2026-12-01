@@ -315,7 +315,7 @@ export function createResearchRoleTools(input: {
       schema: z.object({ path: z.string().min(1), content: z.string().max(1024 * 1024), expectedHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable() }).strict() }),
     prepare_python_environment: () => tool(async ({requestId}) => {
       return after(await effects().preparePythonEnvironment(input.run.id, input.run.projectId, requestId, input.signal));
-    }, {name: 'prepare_python_environment', description: '准备当前项目 Python 3.14 与 uv 环境，可能下载运行时和依赖。返回操作状态；同一 requestId 不重复执行。随后读取 get_python_environment_status，只有 ready 的 environmentRef 可用于实验。项目和运行身份由服务绑定。',
+    }, {name: 'prepare_python_environment', description: '使用 uv 准备当前项目统一的 Python 3.14.10 环境，可能下载运行时和依赖。依赖须在 pyproject.toml 与 uv.lock 中声明；禁止 pip、全局安装或绕过准备直接修改 .venv。返回操作状态；同一 requestId 不重复执行。随后读取 get_python_environment_status，只有 ready 的 environmentRef 可用于实验。项目和运行身份由服务绑定。',
       schema: z.strictObject({requestId: z.string().trim().min(1).max(300)})}),
     get_python_environment_status: () => tool(async () => {
       assertActive();

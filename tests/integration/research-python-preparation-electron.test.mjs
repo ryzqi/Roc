@@ -6,6 +6,7 @@ import {join, resolve} from 'node:path';
 import {_electron as electron, expect} from '@playwright/test';
 import {waitForAppReady} from '../smoke/lib/assertions.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
+import pin from '../../resources/research-runtime/python-tools.lock.json' with {type: 'json'};
 
 const {ResearchPythonRuntimeStore} = await importTypeScriptModule('src/main/plugins/research/python-runtime-store.ts', {platform: 'node'});
 
@@ -48,7 +49,7 @@ test('production creation prepares managed Python; UI rechecks it, rejects path 
     }
     try {
       const runtime = await new ResearchPythonRuntimeStore(join(dataRoot, 'research-python'), undefined, download)
-        .prepare('3.14.10', 'electron-prewarm', new AbortController().signal);
+        .prepare(pin.python.version, 'electron-prewarm', new AbortController().signal);
       const page = await launch();
       const project = await page.evaluate(async workspacePath => {
         const workspace = await window.roc.workspace.select({path: workspacePath});
@@ -61,7 +62,7 @@ test('production creation prepares managed Python; UI rechecks it, rejects path 
       assert.equal(initial.environment.snapshot.executable, runtime.executable);
       assert.equal(initial.environment.snapshot.prefix, join(workspace, '.venv'));
       assert.deepEqual(initial.environment.snapshot.lockFiles.map(file => file.path), ['pyproject.toml', 'uv.lock', '.python-version']);
-      assert.equal((await readFile(join(workspace, '.python-version'), 'utf8')).trim(), '3.14.10');
+      assert.equal((await readFile(join(workspace, '.python-version'), 'utf8')).trim(), pin.python.version);
       const projectUrl = new URL(page.url()); projectUrl.searchParams.set('project', project.id); await page.goto(projectUrl.href);
       await page.getByTestId('workspace-layout').waitFor();
       await page.getByTestId('activity-nav-runs').click(); await page.getByTestId('canvas-task-category-python').click();

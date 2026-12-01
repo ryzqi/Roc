@@ -1,10 +1,10 @@
+import {runRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
 import {mkdtemp, mkdir, realpath, writeFile, readFile, symlink, rm, chmod} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import electronPath from 'electron';
@@ -37,9 +37,9 @@ before(async () => {
   root = await realpath(await mkdtemp('/private/tmp/roc-outcome-ui-'));
   const workspace = join(root, 'workspace'), venv = join(root, 'venv'), directory = join(root, 'ui');
   for (const path of [workspace, join(venv, 'bin'), join(venv, 'lib/python3.14/site-packages'), directory, artifacts]) await mkdir(path, {recursive: true});
-  const python = JSON.parse(execFileSync('python3', ['-I', '-S', '-c',
+  const python = JSON.parse(runRepositoryPythonSync(['-I', '-S', '-c',
     'import sys,os,json;print(json.dumps({"executable":os.path.realpath(sys.executable),"version":sys.version.split()[0]}))'], {encoding: 'utf8'}));
-  assert.match(python.version, /^3\.14\.\d+$/u);
+  assert.equal(python.version, runtimePin.defaultPythonVersion);
   const executable = join(venv, 'bin/python3');
   await symlink(python.executable, executable);
   await writeFile(join(venv, 'pyvenv.cfg'), `home = ${dirname(python.executable)}\ninclude-system-site-packages = false\nversion_info = ${python.version}\nimplementation = CPython\nuv = ${runtimePin.uv.version}\n`);

@@ -1,7 +1,8 @@
-import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { EVAL_ROOT, contained, directory, fail, hash, readJson, sha256, writeJson } from './common.mjs';
 import { command } from './process.mjs';
+import { defaultPythonVersion, repositoryPythonEnvironment, requireRepositoryUv } from '../../scripts/lib/python-toolchain.mjs';
 
 function environmentInventory(root) {
   const files = [];
@@ -19,26 +20,35 @@ function environmentInventory(root) {
   visit(root); return files;
 }
 const runtimeProbe = 'import json,sys,sysconfig; print(json.dumps(dict(version=sys.version,basePrefix=sys.base_prefix,stdlib=sysconfig.get_path("stdlib"),executable=sys.executable)))';
-export async function preparePython(name, python = 'python3', requirements, { outputRoot = join(EVAL_ROOT, 'environments') } = {}) {
+export async function preparePython(name, requirements, { outputRoot = join(EVAL_ROOT, 'environments') } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) fail('policy', 'environment_name_invalid');
+  const uv = requireRepositoryUv(), env = repositoryPythonEnvironment();
   const root = directory(outputRoot, name);
-  const probe = await command(python, ['-I', '-B', '-c', 'import os,sys; print(os.path.realpath(sys.executable))']);
-  if (probe.exitCode !== 0) fail('environment', 'python_interpreter_unavailable');
-  let result = await command(probe.stdout.trim(), ['-m', 'venv', '--copies', root], { timeoutMs: 120000 });
-  if (result.exitCode !== 0) fail('environment', 'python_venv_creation_failed');
-  const executable = join(root, 'bin/python');
-  if (requirements) {
-    result = await command(executable, ['-I', '-m', 'pip', 'install', '--require-hashes', '-r', resolve(requirements)], { timeoutMs: 600000 });
-    writeJson(join(root, 'install.json'), result);
-    if (result.exitCode !== 0) fail('environment', 'python_requirements_install_failed');
+  const owned = lstatSync(root);
+  try {
+    let result = await command(uv, ['venv', '--no-project', '--no-config', '--managed-python',
+      '--python', defaultPythonVersion, root], { timeoutMs: 120000, env });
+    if (result.exitCode !== 0) fail('environment', 'python_venv_creation_failed');
+    const executable = join(root, 'bin/python');
+    if (requirements) {
+      result = await command(uv, ['pip', 'sync', '--no-config', '--no-python-downloads', '--python', executable,
+        '--require-hashes', '--link-mode', 'copy', resolve(requirements)], { timeoutMs: 600000, env });
+      writeJson(join(root, 'install.json'), result);
+      if (result.exitCode !== 0) fail('environment', 'python_requirements_install_failed');
+    }
+    result = await command(executable, ['-I', '-B', '-c', runtimeProbe]);
+    if (result.exitCode !== 0) fail('environment', 'python_probe_failed');
+    const runtime = JSON.parse(result.stdout);
+    if (runtime.version.split(/\s/u)[0] !== defaultPythonVersion) fail('environment', 'python_version_mismatch');
+    const identity = { runtime, executableSha256: sha256(readFileSync(realpathSync(executable))), inventory: environmentInventory(root),
+      requirementsSha256: requirements ? sha256(readFileSync(requirements)) : null, platform: process.platform, arch: process.arch };
+    writeJson(join(root, 'environment.json'), { ...identity, identity: hash(identity) });
+    return join(root, 'environment.json');
+  } catch (error) {
+    const current = lstatSync(root, { throwIfNoEntry: false });
+    if (current?.isDirectory() && current.dev === owned.dev && current.ino === owned.ino) rmSync(root, { recursive: true });
+    throw error;
   }
-  result = await command(executable, ['-I', '-B', '-c', runtimeProbe]);
-  if (result.exitCode !== 0) fail('environment', 'python_probe_failed');
-  const runtime = JSON.parse(result.stdout);
-  const identity = { runtime, executableSha256: sha256(readFileSync(realpathSync(executable))), inventory: environmentInventory(root),
-    requirementsSha256: requirements ? sha256(readFileSync(requirements)) : null, platform: process.platform, arch: process.arch };
-  writeJson(join(root, 'environment.json'), { ...identity, identity: hash(identity) });
-  return join(root, 'environment.json');
 }
 export function loadPython(lockPath) {
   // An evaluation environment can never be an application environment or a global venv.
@@ -46,6 +56,7 @@ export function loadPython(lockPath) {
   const root = dirname(path), lock = readJson(path), { identity, ...content } = lock;
   if (hash(content) !== identity || hash(environmentInventory(root)) !== hash(lock.inventory)
     || sha256(readFileSync(realpathSync(join(root, 'bin/python')))) !== lock.executableSha256) fail('environment', 'python_environment_changed');
+  if (lock.runtime.version.split(/\s/u)[0] !== defaultPythonVersion) fail('environment', 'python_version_mismatch');
   return { root, python: join(root, 'bin/python'), lock };
 }
 

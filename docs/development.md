@@ -6,6 +6,8 @@ Electron 45 将二进制下载推迟到首次使用；项目的 `postinstall` �
 
 TypeScript 使用锁定的稳定版原生编译器，由 `pnpm typecheck` 调用本地 `tsc`。更新前用 `pnpm view typescript dist-tags --json` 核对稳定版，再用 `pnpm exec tsc --version` 核对实际编译器；`beta`、`next` 不作为稳定版升级目标。当前构建和测试使用 Vite、esbuild 与 tsx 转译，无需旧版 JavaScript 编译器 API。
 
+Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查用 `pnpm python --version`。入口只接受本地 `.py` 脚本或 Python 参数（如 `-c`、`-m`），通过 uv 运行；统一 Python 与 uv 版本读取 [运行时清单](../resources/research-runtime/python-tools.lock.json)，不接受其他版本或解释器路径覆盖，需先安装清单指定的 uv。解释器、脚本依赖缓存与工具目录均放在仓库 `.runtime/python/`，不写用户全局 uv 目录；PEP 723 脚本依赖由 uv 解析，不兼容统一版本的脚本会明确失败。`pnpm audit:design` 和 Python 测试使用同一入口。需要普通项目依赖时使用 `uv add` / `uv lock` / `uv sync --locked`，已冻结 requirements 的评测环境由 `pnpm evaluate environment` 调用 `uv pip sync --require-hashes`；不要再用全局 `pip install`。应用内项目环境的准备限制与用法见 [Python 环境](research-python-environment.md)。
+
 [tsconfig.json](../tsconfig.json) 覆盖应用、评测、构建脚本、Electron 构建配置和随包 TypeScript 实验运行器。`verbatimModuleSyntax` 要求纯类型依赖明确使用 `import type` / `export type`；整条导入只用于类型时使用 `import type { T }`，避免 `import { type T }` 留下运行时空导入。仅用于类型的类、`typeof` 引用和 schema 也应标记为类型导入。TypeScript 7 的 `DOM` 已包含可迭代声明，无需单列 `DOM.Iterable`；`target` 继续固定为现有运行时支持的 `ES2022`，实际产物由各构建入口控制。
 
 ## 按变更选择检查
@@ -74,6 +76,8 @@ Electron smoke 用隔离 `ROC_DATA_ROOT` 启动，夹具入口是 [tests/smoke/l
 | `dist/`、`release/` | 编译和打包输出；无需保留该构建时可删除。分别用 `pnpm build`、`pnpm package:mac` 重建，依赖产物的检查须先构建。 |
 | `.artifacts/` | 测试截图、日志与专项输出；可删除已结束且不再用于验收、对照或独立重评分的批次，测试会重建各自输出。科研审核材料的 `sourcePins` 若引用某批次，按评测输入保留，见[评测保留规则](../evaluation/README.md#保留与验证)。 |
 | `.runtime/pnpm-cache/`、`.runtime/pnpm-store/` | 包元数据缓存与依赖内容存储；缓存可重新获取，store 优先用 `pnpm store prune` 回收。清理后再次安装可能需要网络；`node_modules/` 是当前开发依赖。 |
+| `.runtime/python/` | uv 管理的开发解释器、缓存与脚本依赖。退出占用进程并确认评测环境不再引用其中解释器后可清理；删除整个 checkout 时一并移除。再次运行 `pnpm python` 会按清单重建。 |
+| `.runtime/ovis-evaluator/`、`.runtime/dependency-upgrade/evaluator/` | 已移除的历史 Ovis 评分器专用安装，不再作为运行或回放输入保留。历史 JSON 契约与已有语料、结果、回执单独保留，见[历史评测记录](../evaluation/ovis-evaluator/README.md)；当前 OCR 安装不属于这些目录。 |
 | `.runtime/research-toolchain/`、`.runtime/research-models/` | 构建、解析与原生 smoke 的实际输入，不能当临时文件整目录清空；准备方法见[科研运行时](../resources/research-runtime/README.md)。 |
 | `.runtime/` 下其他子目录 | 按所属命令判断；已结束的临时工作区、废弃工具副本和空目录可清理。数据库迁移目录若含快照或备份，按[数据库维护合同](database-storage.md)保留。 |
 | `evaluation/` | 定义与源码保留；下载来源、语料、审核材料、有效运行证据分别按[评测保留规则](../evaluation/README.md#保留与验证)处理，不能整目录删除。 |

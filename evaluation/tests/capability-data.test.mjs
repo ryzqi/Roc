@@ -164,7 +164,7 @@ test('fixed Python engineering fixtures run when an explicit real local lock is 
   const root = temporary(t);
   const environmentOwner = directory(join(EVAL_ROOT, 'environments'), 'capability-data-test');
   t.after(() => rmSync(environmentOwner, { recursive: true, force: true }));
-  const pythonEnvironment = await preparePython('engineering', 'python3', undefined, { outputRoot: environmentOwner });
+  const pythonEnvironment = await preparePython('engineering', undefined, { outputRoot: environmentOwner });
   const input = capabilityEngineeringDataset('roc-e2e-research', { pythonEnvironment });
   const path = await prepare(input, root, 'roc-e2e-research');
   const readiness = capabilityReadiness(loadDataset(path));

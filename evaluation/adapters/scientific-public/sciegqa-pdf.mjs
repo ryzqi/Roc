@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process';
+import {runRepositoryPythonSync} from '../../../scripts/lib/python-toolchain.mjs';
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {hash, readJson, ROOT, sha256} from '../../lib/common.mjs';
@@ -11,7 +11,7 @@ export const sciegqaCohortPath = join(ROOT, 'evaluation/corpora/scientific-rag/s
 /** Reconstruct original bytes/labels and preselection before production use.
  * No correspondence status or published answer reaches the parser. */
 export function loadSciegqaPdfCohort() {
-  execFileSync('python3', [join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
+  runRepositoryPythonSync([join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
     '--output-root', sciegqaCorpusRoot, '--verify'], {cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit']});
   const manifest = readJson(publicPdfArtifactPath(sciegqaCorpusRoot, 'manifest.json'));
   const labels = readJson(publicPdfArtifactPath(sciegqaCorpusRoot, 'labels.json'));

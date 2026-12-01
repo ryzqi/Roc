@@ -346,7 +346,7 @@ display 过渡只保留退出视觉，opacity/transform 表达边缘归属。遮
 先做与改动直接相关的检查，不为静态样式增加镜像实现的单测。路由迁移、阶段事实、草稿保护和任务动作需要行为回归；正常路径通过后，只有新增风险或失败才扩大测试范围。
 
 - 静态与构建：`pnpm typecheck`、相关 renderer 测试、`pnpm check:renderer-chunks`，确认重模块仍懒加载。
-- 设计规则：运行 `pnpm audit:design` 扫描 renderer；单独目录用 `python3 scripts/ui-audit/audit-design-rules.py <目录>`，并人工复核误报及未覆盖规则。审计脚本、来源摘要与 MIT 许可固定在 `scripts/ui-audit/`，干净检出不依赖本机 Skill 安装。
+- 设计规则：运行 `pnpm audit:design` 扫描 renderer；单独目录用 `pnpm python scripts/ui-audit/audit-design-rules.py <目录>`，并人工复核误报及未覆盖规则。审计脚本、来源摘要与 MIT 许可固定在 `scripts/ui-audit/`，干净检出不依赖本机 Skill 安装。
 - 动效规则：运行 `pnpm audit:motion`；单个文件或目录用 `node scripts/ui-audit/audit-motion-rules.mjs <路径>`。静态类检查与状态/中断运行回归分别记录，不以类计数推导体验或帧稳定性。
 - 实窗：1184/1280/1440px、浅/深主题、键盘、真实滚轮、IME、长标题、缩放；检查主内容无横向溢出，焦点可见且能返回。
 - 裁切：在透明 Electron 窗口执行仓库内 `scripts/ui-audit/clip-audit.js`，传 `{ viewport: true }`；默认、hover、展开及动效最终落点均要求 `cut === 0`，`hidden` 人工复核。脚本只覆盖阴影，不替代焦点边界与实际截图检查。

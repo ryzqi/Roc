@@ -190,7 +190,7 @@ def audit(root, reference_path):
 
 
 if __name__ == '__main__':
-    assert len(sys.argv) == 4, 'usage: python3 scripts/check-scientific-quote-selection.py RUN REFERENCES OUTPUT'
+    assert len(sys.argv) == 4, 'usage: pnpm python scripts/check-scientific-quote-selection.py RUN REFERENCES OUTPUT'
     result = audit(sys.argv[1], sys.argv[2])
     with Path(sys.argv[3]).open('x') as output:
         json.dump(result, output, ensure_ascii=False, indent=2)

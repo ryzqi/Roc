@@ -19,7 +19,7 @@ const help = `Roc evaluation (four tracks; deterministic PR CI, manual model run
   pnpm evaluate audit [--sources-root PATH] [--output-root PATH]
   pnpm evaluation:ci [--output-root FRESH_DIRECTORY]
   pnpm evaluate doctor [--roc-root PATH] [--provider-id ID --model-id ID] [--app-name roc]
-  pnpm evaluate environment NAME [--python python3] [--requirements hashed-requirements.txt]
+  pnpm evaluate environment NAME [--requirements hashed-requirements.txt]
   pnpm evaluate prepare qasper [--archive local.tgz]
   pnpm evaluate prepare rag-retrieval|rag-paper-qa --corpus reviewed-corpus.json
   pnpm evaluate prepare rag-retrieval|rag-paper-qa --fixture
@@ -81,7 +81,7 @@ try {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     suite: { type: 'string' }, profile: { type: 'string' },
     dataset: { type: 'string' }, 'provider-options': { type: 'string' }, 'roc-root': { type: 'string' }, 'provider-id': { type: 'string' }, 'model-id': { type: 'string' }, 'app-name': { type: 'string' },
-    python: { type: 'string' }, requirements: { type: 'string' }, fixture: { type: 'boolean', default: false },
+    requirements: { type: 'string' }, fixture: { type: 'boolean', default: false },
     'python-environment': { type: 'string' }, 'scientific-snapshot': { type: 'string' },
     archive: { type: 'string' }, metadata: { type: 'string' }, recipe: { type: 'string' }, bundle: { type: 'string' }, help: { type: 'boolean' },
     experiment: { type: 'string' }, spec: { type: 'string' }, analysis: { type: 'string' }, review: { type: 'string' }, task: { type: 'string' }, repeat: { type: 'string' },
@@ -176,7 +176,7 @@ try {
   else if (action === 'doctor' && !args.length) {
     const model = await openRocModel(values);
     try { console.log(JSON.stringify({ status: 'ready', inferenceRequests: 0, ...model.identity }, null, 2)); } finally { await model.close(); }
-  } else if (action === 'environment' && args.length === 1) console.log(await preparePython(args[0], values.python, values.requirements));
+  } else if (action === 'environment' && args.length === 1) console.log(await preparePython(args[0], values.requirements));
   else if (action === 'prepare' && args.length === 1) {
     if (args[0] === 'qasper') console.log(await prepareQasper(values.archive));
     else if (['rag-retrieval', 'rag-paper-qa'].includes(args[0])) {

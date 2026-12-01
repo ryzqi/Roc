@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const auditScript = resolve('scripts/ui-audit/audit-design-rules.py');
+const pythonRunner = resolve('scripts/run-python.mjs');
 
 async function withRendererFixture(run) {
   const root = await mkdtemp(join(tmpdir(), 'roc-design-audit-'));
@@ -19,7 +20,7 @@ async function withRendererFixture(run) {
 }
 
 function audit(renderer) {
-  return spawnSync('python3', [auditScript, renderer], { encoding: 'utf8' });
+  return spawnSync(process.execPath, [pythonRunner, auditScript, renderer], { encoding: 'utf8' });
 }
 
 test('ROC-001/002/003 are blocking while ROC-004/005 remain warnings', async () => {

@@ -1,12 +1,12 @@
 # Python 环境自动准备、预检与执行
 
-Python 支持项目绑定的 CPython 3.14 环境、真实隔离探针、文件实验与冻结 Notebook 执行。主进程使用固定 uv 与 CPython 准备项目环境；项目管理显示进度、取消、重试和历史回执，不要求用户选择解释器或手写初始锁文件。统一实验生命周期见[科研实验运行](research-experiments.md)。
+Python 统一使用 CPython 3.14.10 和 uv 0.13.10，支持项目绑定的环境、真实隔离探针、文件实验与冻结 Notebook 执行。版本跟随项目依赖共同支持的稳定版本；当前 OCR 的 cp314 wheel 和运行时合同要求 3.14.10，因此不另装 3.15。应用和开发脚本均以[运行时清单](../resources/research-runtime/python-tools.lock.json)为准。项目管理显示进度、取消、重试和历史回执，不要求用户选择解释器或手写初始锁文件。统一实验生命周期见[科研实验运行](research-experiments.md)。
 
 ## 准备、状态与项目绑定
 
 新建具有工作目录的项目及将想法提升为项目时，主进程启动后台准备；失败保留项目并记录环境操作状态。管理抽屉提供准备、取消和重试。`preparePythonEnvironment({projectId, requestId})` 返回持久化操作；同一请求 ID 幂等，已有活动操作不会重复启动。`getPythonEnvironmentStatus({projectId})`、`listPythonEnvironments({projectId})` 和 `getPythonEnvironment({projectId, environmentId, expectedHash})` 均为纯读取，不联网、不探测、不写项目文件。
 
-准备使用 Roc 私有 `research-python` 根目录的固定 uv 与 CPython 下载缓存。发布清单记录版本、来源、字节大小和 SHA-256，并核验 arm64 可执行文件。项目未指定版本时固定为 Python 3.14.10；已有 `.python-version` 必须与受支持的精确运行时及 `requires-python` 相符，不会被默认版本覆盖。主进程不扫描 PATH、Homebrew 或用户全局 Python。
+准备使用 Roc 私有 `research-python` 根目录的固定 uv 与 CPython 下载缓存。发布清单记录版本、来源、字节大小和 SHA-256，并核验 arm64 可执行文件。项目未指定版本时固定为 Python 3.14.10；已有 `.python-version` 也必须指定这一精确版本，并与 `requires-python` 相符，不匹配时明确失败，不改写声明或下载其他版本。主进程不扫描 PATH、Homebrew 或用户全局 Python。
 
 每次首次运行时安装使用 `attempts/<UUID>` 独立目录，并记录 owner。CPython 安装后的绝对路径保持不变；完整代码清单、固定二进制及真实隔离探针均通过后，原子发布指向该目录回执的符号链接。不同进程竞争发布时只接受一个已验证运行时，失败者只清理自己创建的目录。没有旧固定目录或旧回执的兼容读取。
 
@@ -37,6 +37,14 @@ Python 支持项目绑定的 CPython 3.14 环境、真实隔离探针、文件�
 探针通过 `importlib.metadata.distributions(path=[明确的 site-packages])` 读取完整包集合，不导入第三方源码。拒绝 `direct_url.json`、`.pth`、`.egg-link`、`.egg` 和 `.egg-info`。uv 自身的解释器查询会加载 site，因此准备器在调用它前额外检查已有 venv 的启动钩子、链接及代码身份。
 
 失败仅回收本次排他创建且身份未变化的临时文件与目录；已有用户环境保留。下载暂存和 job 目录在进程退出后清理，已验证的共享 runtime/cache 是长期缓存。
+
+依赖变更写入 `pyproject.toml`，使用 uv 更新 `uv.lock` 后重新准备环境；准备使用 `uv sync --locked`，不静默更新已有锁。应用内不使用裸 `pip`、全局安装或直接修改 `.venv` 来绕过回执检查。已准备环境的代码漂移会使旧回执失效，应先处理该环境再重新准备；不能把旧回执当作修改后的环境证明。仓库开发命令统一使用 `pnpm python`，评测的带哈希 requirements 使用 `uv pip sync --require-hashes`，见[开发指南](development.md)。
+
+## 删除项目与环境清理
+
+删除项目先禁止新准备、检查和实验，取消并等待当前准备、计算和环境检查退出，再取得各历史工作目录的写租约。清理只针对回执绑定且未被其他项目使用的 `.venv`：核验项目与回执哈希、共享运行时身份、解释器控制文件和完整代码哈希后，移除环境并删除项目记录。过程不执行待删除的 Python。进程退出无法确认、环境被替换、代码漂移或环境根目录出现额外文件时，删除失败，保留项目记录供处理和重试。
+
+工作区源码、`pyproject.toml`、`uv.lock`、`.python-version` 以及共享 CPython、uv、下载缓存均保留；这些不属于单个项目的可回收环境。没有有效回执的用户环境不删除。多个项目共享工作目录时保留环境，最后一个持有有效回执的项目删除时再清理；如果剩余项目从未准备环境，无法继承已删除项目的所有权证明，环境会保留。归档与切换工作目录只取消准备，不删除环境。
 
 ## 实际启动与身份
 

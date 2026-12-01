@@ -9,8 +9,11 @@ selection, removal and crash recovery follow the
 The production route preserves original output and source identity throughout
 capture, collection, Paper IR, indexing and cited context. Generated content and
 geometry remain unverified. Production availability does not establish model
-quality; quality conclusions require the [evaluation protocol](../evaluation/ovis-evaluator/README.md)
-and the applicable [scientific evaluation inputs](scientific-rag/evaluation.md).
+quality. The [historical evaluation records](../evaluation/ovis-evaluator/README.md)
+describe prior protocols and limitations; their official scorer has been removed
+and cannot establish new quality results in this checkout. Current quality claims
+still require the applicable [scientific evaluation inputs](scientific-rag/evaluation.md)
+and independent evidence.
 
 ## Completion and source binding
 
@@ -229,6 +232,12 @@ Additional harnesses require their actual inputs and a new `--output` path:
 | [Paper content](../scripts/research/verify-ovis-paper-content.mjs), [document storage](../scripts/research/verify-ovis-document-storage.mjs) | `--capture`: verified actual capture for reconstruction and, for storage, SQLite/Paper IR publication and readback. |
 | [Library flow](../scripts/research/verify-ovis-library-flow.mjs) | `--installation`, `--source-relative`; optional `--project-index`. Uses real inference and downstream storage/retrieval, with fixture embeddings and excerpt-based card generation. |
 | [Structural replay](../scripts/research/verify-ovis-structural-replay.mjs) | `--inference`: completed saved output. Synthetic capture envelopes test structural preservation; they do not qualify inference equivalence, original source binding or gold quality. |
+
+These harnesses retain their static input contracts, including the original bytes
+of [`paired-inference.json`](../evaluation/ovis-evaluator/paired-inference.json).
+Structural replay validates candidate output through a separate contract module
+and does not require the retired official scorer. Historical scorer hashes in
+retained JSON identify prior evidence; they are not live scoring entry points.
 
 Qualification installations use the read-only `OvisModelStore`; they do not own
 application model mutation. This store requires a receipt hash from the trusted

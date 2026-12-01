@@ -62,7 +62,7 @@ before(async () => {
       }
       return runPythonInstallerProcess(request);
     };
-    const value=await new ResearchPythonRuntimeStore(root,run,download).prepare('3.14.10','runtime-recovery',new AbortController().signal);
+    const value=await new ResearchPythonRuntimeStore(root,run,download).prepare(${JSON.stringify(pin.python.version)},'runtime-recovery',new AbortController().signal);
     await writeFile(output,JSON.stringify(value));
   `, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', outfile: hostModule, logLevel: 'silent' });
 });

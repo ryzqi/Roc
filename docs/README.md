@@ -11,7 +11,7 @@
 | [科研工作台](research-workbench.md) | 壳层、路由、助手输入与停止确认、文稿编辑和异步表单 |
 | [终端会话](terminal-sessions.md) | PTY 所有权、显示分离、输出回放与窗口清理 |
 | [阶段 Skill](research-skills.md) | 随包资源、依赖和执行准备 |
-| [科研工件检查器](research-artifact-inspector.md) | 工件快照、生产文件与人工审核版本 |
+| [科研工件检查器](research-artifact-inspector.md) | 工件快照、影响报告、定向修复、生产文件与人工审核版本 |
 | [Idea Canvas、方法计划与结果评估](research-ideas.md) | 构思晋升、方案批准与结果裁决 |
 | [科研实验运行](research-experiments.md) | TypeScript、Python 实验执行 |
 | [Python 环境自动准备、预检与执行](research-python-environment.md) | CPython 自动发现、冻结检查与执行边界 |
@@ -47,7 +47,6 @@
 | [科研写作检查](research-writing-checks.md) | 文献字段、正文一致性、数值映射、引文审核与 Vale |
 | [工作稿同步](research-manuscript-sync.md) | `.tex` / `.bib`、逐段采纳和导出核对 |
 | [证据矩阵与论证大纲](research-argument-outline.md) | 论证结构、正文生成和小样本提取检查 |
-| [变更影响与定向修复](research-impact.md) | 记录依赖、修复输入与新运行 |
 | [科研图稿](research-figures.md) | Vega 定量图稿、Mermaid 方法图与人工数据映射 |
 | [Review Response Matrix](research-response-matrix.md) | 审稿意见与回复矩阵 |
 | [外部反馈与实验回流](research-collaboration.md) | Word/PDF 意见、持久等待和外部报告证据 |

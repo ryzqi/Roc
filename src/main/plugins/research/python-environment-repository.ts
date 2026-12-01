@@ -39,6 +39,12 @@ export class ResearchPythonEnvironmentRepository {
     return {operation: row === undefined ? null : this.operation(input.projectId, row.id), environment: this.list(input).at(-1) ?? null};
   }
 
+  listOperations(projectId: string): ResearchPythonEnvironmentOperation[] {
+    this.repository.getProject(projectId);
+    return (this.db.prepare('SELECT id FROM research_python_environment_operations WHERE project_id=? ORDER BY rowid')
+      .all(projectId) as Array<{id: string}>).map(row => this.operation(projectId, row.id));
+  }
+
   saveOperation(input: ResearchPythonEnvironmentOperation): ResearchPythonEnvironmentOperation {
     const value = researchPythonEnvironmentOperationSchema.parse(input);
     this.repository.getProject(value.request.projectId);

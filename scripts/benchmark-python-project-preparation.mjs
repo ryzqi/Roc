@@ -95,7 +95,7 @@ async function main(args) {
     } : undefined;
     const store = new ResearchPythonRuntimeStore(join(directory, 'managed'), undefined, download);
     const started = performance.now();
-    runtime = await store.prepare('3.14.10', 'preparation-benchmark', new AbortController().signal);
+    runtime = await store.prepare(runtimePin.python.version, 'preparation-benchmark', new AbortController().signal);
     runtimePrepareMs = performance.now() - started;
     for (let index = 0; index < samples; index++) {
       const row = await sample(api, store, directory, index); rows.push(row);

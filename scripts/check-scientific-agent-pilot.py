@@ -361,7 +361,7 @@ def audit(root, reference_path):
 
 if __name__ == '__main__':
     assert len(sys.argv) in (4, 5) and (len(sys.argv) == 4 or sys.argv[4] == '--controls'), \
-        'usage: python3 scripts/check-scientific-agent-pilot.py RUN REFERENCES OUTPUT [--controls]'
+        'usage: pnpm python scripts/check-scientific-agent-pilot.py RUN REFERENCES OUTPUT [--controls]'
     result = audit(sys.argv[1], sys.argv[2])
     result['verifierSha256'] = sha(__file__)
     if len(sys.argv) == 5:

@@ -23,7 +23,7 @@ print(json.dumps(dict(success=ok,evidence='independent numeric comparison')))
     const path = join(source, 'calibration', kind); mkdirSync(path); writeFileSync(join(path, 'pred.csv'), text);
   }
   const environments = testArtifacts('test-stdlib', join(EVAL_ROOT, 'environments'));
-  const environment = await preparePython('stdlib', undefined, undefined, { outputRoot: environments });
+  const environment = await preparePython('stdlib', undefined, { outputRoot: environments });
   const metadataPath = join(source, 'verified.json');
   writeJson(metadataPath, [{ instance_id: 1, task_inst: 'Compute twice the value in input.csv. Save pred.csv.', output_fname: 'pred.csv', github_name: 'synthetic-fixture' }]);
   const bundle = join(source, 'benchmark_verified.zip'); writeFileSync(bundle, 'synthetic test only; not official benchmark data');

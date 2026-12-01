@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { mkdtemp, realpath, mkdir, writeFile, readFile, rm, chmod } from 'node:fs/promises';
+import { mkdtemp, realpath, mkdir, writeFile, readFile, rm, chmod, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadResearchTestApi, createResearchFixture } from './fixtures/research-test-kit.mjs';
 import guard from '../../resources/research-runtime/process-guard.lock.json' with { type: 'json' };
@@ -13,7 +13,7 @@ const measured = { mode: 'monitored', sampleIntervalMs: 100, samples: 3, observe
 const admission = { waitMs: 11, holdMs: 30 };
 const hash = 'a'.repeat(64);
 
-async function fixture(processRun, inspectionError = null) {
+async function fixture(processRun, inspectionError = null, inspectionWork = async () => {}) {
   const temporary = await mkdtemp('/private/tmp/roc-experiment-resources-'), root = await realpath(temporary);
   const workspace = join(root, 'workspace');
   await mkdir(workspace); await writeFile(join(workspace, 'analysis.mts'), 'export function run() {}');
@@ -26,7 +26,7 @@ async function fixture(processRun, inspectionError = null) {
     readablePaths: [], environment: { PATH: '/usr/bin:/bin' }, python: null,
     typescriptRuntime: { executable: '/usr/bin/true', runnerPath: '/fixture-runner.mts', packageRoots: [], packageEntries: {} }
   };
-  const inspect = async () => { if (inspectionError !== null) throw inspectionError; return prepared; };
+  const inspect = async (...args) => { await inspectionWork(...args); if (inspectionError !== null) throw inspectionError; return prepared; };
   const environments = { inspect, async acquire() { return {prepared: await inspect(), verify: inspect, release() {}}; } };
   const service = new api.ResearchExperimentService(f.repository, environments, root,
     { error: (...args) => persistenceErrors.push(args) }, processRun);
@@ -138,4 +138,83 @@ test('preparation failure records no compute dispatch or observations and preser
     assert.equal(diagnostics.resources.outcome, 'not_dispatched');
     assert.equal(diagnostics.resources.usage, null);
   } finally { await f.dispose(); }
+});
+
+test('project release waits for cancelled execution finalization and fences new starts', async () => {
+  let started, stopped;
+  const running = new Promise(resolve => {started = resolve;}), finish = new Promise(resolve => {stopped = resolve;});
+  const f = await fixture(async request => {
+    started();
+    await new Promise(resolve => request.signal.addEventListener('abort', resolve, {once: true}));
+    await finish;
+    throw new api.ResearchProcessError('research_process_aborted');
+  });
+  try {
+    const run = await f.service.start(f.request); await running;
+    let deleted = false;
+    const deletion = f.service.withProjectReleased(f.project.id, async () => {
+      assert.equal(f.repository.experiments.get(f.project.id, run.id).status, 'cancelled');
+      deleted = true; return f.repository.deleteProject(f.project.id);
+    });
+    await new Promise(resolve => setTimeout(resolve, 10)); assert.equal(deleted, false);
+    await assert.rejects(f.service.start({...f.request, requestId: 'late'}), /research_experiment_project_releasing/);
+    stopped(); assert.deepEqual(await deletion, {id: f.project.id, deleted: true});
+    assert.deepEqual(f.persistenceErrors, []);
+  } finally {stopped(); await f.dispose();}
+});
+
+test('an unproven process exit blocks project deletion and preserves execution scratch', async () => {
+  let started, stopped;
+  const running = new Promise(resolve => {started = resolve;}), finish = new Promise(resolve => {stopped = resolve;});
+  const f = await fixture(async request => {
+    started();
+    await new Promise(resolve => request.signal.addEventListener('abort', resolve, {once: true}));
+    await finish;
+    throw new api.ResearchProcessError('research_process_kill_failed');
+  });
+  try {
+    const run = await f.service.start(f.request); await running;
+    const deletion = f.service.withProjectReleased(f.project.id, async () => f.repository.deleteProject(f.project.id));
+    const rejected = assert.rejects(deletion, /research_python_cleanup_process_unresolved/);
+    stopped(); await rejected;
+    assert.equal(f.repository.experiments.get(f.project.id, run.id).error, 'research_process_kill_failed');
+    assert.equal(f.repository.getProject(f.project.id).id, f.project.id);
+    assert.ok((await stat(join(f.repository.experiments.root(f.project.id, run.id), 'scratch'))).isDirectory());
+  } finally {stopped(); await f.dispose();}
+});
+
+test('project release cancels and waits for standalone environment inspection', async () => {
+  let started, stopped;
+  const running = new Promise(resolve => {started = resolve;}), finish = new Promise(resolve => {stopped = resolve;});
+  const f = await fixture(async () => {throw new Error('must_not_dispatch');}, null, async (_runtime, _job, signal) => {
+    started();
+    await new Promise(resolve => signal.addEventListener('abort', resolve, {once: true}));
+    await finish;
+  });
+  try {
+    const inspection = f.service.inspect(f.project.id, {kind: 'bundled-node'});
+    const cancelled = assert.rejects(inspection, {name: 'AbortError'});
+    await running;
+    let deleted = false;
+    const deletion = f.service.withProjectReleased(f.project.id, async () => {deleted = true; return f.repository.deleteProject(f.project.id);});
+    await new Promise(resolve => setTimeout(resolve, 10)); assert.equal(deleted, false);
+    stopped(); await cancelled;
+    assert.deepEqual(await deletion, {id: f.project.id, deleted: true});
+  } finally {stopped(); await f.dispose();}
+});
+
+test('shutdown waits for an admitted project deletion action before releasing the service', async () => {
+  let started, stopped;
+  const entered = new Promise(resolve => {started = resolve;}), finish = new Promise(resolve => {stopped = resolve;});
+  const f = await fixture(async () => {throw new Error('must_not_dispatch');});
+  try {
+    const deletion = f.service.withProjectReleased(f.project.id, async () => {
+      started(); await finish; return f.repository.deleteProject(f.project.id);
+    });
+    await entered;
+    let closed = false;
+    const shutdown = f.service.shutdown().then(() => {closed = true;});
+    await new Promise(resolve => setTimeout(resolve, 10)); assert.equal(closed, false);
+    stopped(); await deletion; await shutdown;
+  } finally {stopped(); await f.dispose();}
 });

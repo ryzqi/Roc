@@ -25,7 +25,7 @@ test('an ordinary download failure removes only its own attempt and retries with
       downloads.push(target); throw failure;
     });
     for (let retry = 0; retry < 2; retry++) {
-      await assert.rejects(store.prepare('3.14.10', 'retry', signal()), error => error === failure);
+      await assert.rejects(store.prepare(pin.python.version, 'retry', signal()), error => error === failure);
       assert.deepEqual((await readdir(join(root, 'attempts'))).sort(), ['unknown-user-directory', liveId].sort());
     }
     assert.equal(downloads.length, 2); assert.notEqual(downloads[0], downloads[1]);
@@ -41,18 +41,18 @@ test('current publication rejects unsupported receipts and escaping, noncanonica
     const store = new ResearchPythonRuntimeStore(root, () => { assert.fail('unexpected process'); }, () => { assert.fail('unexpected download'); });
     const pointer = join(root, publishedReceiptName);
     await writeFile(pointer, '{"schemaVersion":1}');
-    await assert.rejects(store.prepare('3.14.10', 'legacy', signal()), /research_python_runtime_receipt_invalid/);
+    await assert.rejects(store.prepare(pin.python.version, 'legacy', signal()), /research_python_runtime_receipt_invalid/);
     await rm(pointer);
-    for (const target of ['../../user.json', '/tmp/user.json', 'attempts/not-a-uuid/python-3.14.10.json']) {
+    for (const target of ['../../user.json', '/tmp/user.json', `attempts/not-a-uuid/python-${pin.python.version}.json`]) {
       await symlink(target, pointer);
-      await assert.rejects(store.prepare('3.14.10', 'escape', signal()), /research_python_runtime_receipt_invalid/);
+      await assert.rejects(store.prepare(pin.python.version, 'escape', signal()), /research_python_runtime_receipt_invalid/);
       await rm(pointer);
     }
     const id = randomUUID(), outside = join(root, 'user');
     await mkdir(outside); await writeFile(join(outside, 'user.txt'), 'preserve');
     await mkdir(join(root, 'attempts')); await symlink(outside, join(root, 'attempts', id));
-    await symlink(`attempts/${id}/python-3.14.10.json`, pointer);
-    await assert.rejects(store.prepare('3.14.10', 'linked', signal()), /research_python_runtime_directory_invalid/);
+    await symlink(`attempts/${id}/python-${pin.python.version}.json`, pointer);
+    await assert.rejects(store.prepare(pin.python.version, 'linked', signal()), /research_python_runtime_directory_invalid/);
     assert.equal(await readFile(join(outside, 'user.txt'), 'utf8'), 'preserve');
   } finally { await rm(root, { recursive: true, force: true }); }
 });

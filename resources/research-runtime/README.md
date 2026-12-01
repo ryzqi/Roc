@@ -8,9 +8,11 @@
 
 ## 实验与科研工具
 
-`python-tools.lock.json` 固定 uv 和 CPython 下载来源、版本及字节身份；主进程按需下载到私有 runtime/cache，为项目创建独立 `.venv`。实验支持离线 TypeScript 和已准备的 Python 3.14 项目环境；新建和重跑均须符合当前协议，旧 `bundled-python` / `uv` 快照没有兼容执行路径。环境、冻结输入与发布合同见[实验运行](../../docs/research-experiments.md)和[Python 环境](../../docs/research-python-environment.md)。
+`python-tools.lock.json` 固定 uv 0.13.10 和 CPython 3.14.10 的下载来源及字节身份；应用项目、OCR 与开发脚本统一使用这一 Python 版本，跟随依赖兼容要求，不单独安装更新的次版本。主进程按需下载到私有 runtime/cache，为项目创建独立 `.venv`，包安装通过 uv 完成。实验支持离线 TypeScript 和已准备的 Python 项目环境；新建和重跑均须符合当前协议，旧 `bundled-python` / `uv` 快照没有兼容执行路径。环境、冻结输入与发布合同见[实验运行](../../docs/research-experiments.md)和[Python 环境](../../docs/research-python-environment.md)。
 
 Runtime 发布指针包含完整 pin 的 `specHash`，因此 uv 或 CPython 构建更新会安装到独立目录，保留现有 `.venv` 与冻结实验的绝对解释器路径。`python-tools.legacy-20261110.json` 仅用于校验已发布的上一版 runtime：必须匹配发布指针、收据版本、完整文件清单与精确二进制哈希，才可继续准备已有项目；不能下载该历史 pin 或创建旧版环境。新项目和 OCR 始终使用当前 pin。收据仍为 schemaVersion 2，项目与数据库中的历史记录不改写。
+
+项目删除会在等待任务退出和验证回执后清理其独占 `.venv`；共享 runtime/cache 和源码声明保留。开发工具使用 `pnpm python`，其 uv 下载、缓存和安装目录位于仓库 `.runtime/python/`，随整个仓库目录移除，无全局 Python 安装副作用。
 
 TypeScript 使用 Electron 内置 Node 执行版本化 `.mts` 源码，不额外安装转译器；Python 使用已准备并复核的项目环境。图稿使用本地 Vega-Lite v6 spec 与快照数据隔离渲染；请求显式声明 engine/sourceVersion、输入、尺寸、DPI 和 seed，运行保存实际环境及 pipeline 身份。可选 `expectedEnvironmentHash` 固定已检查环境；合同见[图稿](../../docs/research-figures.md)。
 

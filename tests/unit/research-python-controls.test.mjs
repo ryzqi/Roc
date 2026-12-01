@@ -1,3 +1,4 @@
+import {runRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -9,10 +10,10 @@ import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 const { discoverPythonEnvironmentControls } = await importTypeScriptModule(
   'src/main/plugins/research/experiment-python-controls.ts', { platform: 'node' });
-const python = JSON.parse(execFileSync('python3', ['-I', '-S', '-c',
+const python = JSON.parse(runRepositoryPythonSync(['-I', '-S', '-c',
   'import sys,os,json;print(json.dumps({"executable":os.path.realpath(sys.executable),"prefix":sys.base_prefix,"version":sys.version.split()[0]}))'],
 { encoding: 'utf8' }));
-assert.match(python.version, /^3\.14\.\d+$/u, 'This runtime contract requires an actual installed CPython 3.14.');
+assert.equal(python.version, runtimePin.defaultPythonVersion);
 const signal = () => new AbortController().signal;
 
 async function fixture() {

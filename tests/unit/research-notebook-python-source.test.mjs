@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { defaultPythonVersion, runRepositoryPythonSync, spawnRepositoryPythonSync } from '../../scripts/lib/python-toolchain.mjs';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'esbuild';
@@ -14,7 +14,7 @@ before(async () => {
   await build({ stdin: { contents: 'export { notebookPythonSource } from "./src/main/plugins/research/notebook-python-source";',
     resolveDir: process.cwd(), loader: 'ts' }, outfile: output, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
   api = await import(output);
-  assert.match(execFileSync('python3', ['-I', '-S', '-c', 'import sys;print(sys.version.split()[0])'], { encoding: 'utf8' }), /^3\.14\.\d+\n$/u);
+  assert.equal(runRepositoryPythonSync(['-I', '-S', '-c', 'import sys;print(sys.version.split()[0])'], { encoding: 'utf8' }).trim(), defaultPythonVersion);
 });
 after(async () => { await rm(root, { recursive: true, force: true }); });
 function recipe(sources, overrides = {}) {
@@ -32,7 +32,7 @@ async function run(sources) {
   const original = recipe(sources), generated = api.notebookPythonSource(original.bytes, original.receipt);
   const path = join(root, `source-${generated.sourceHash}.py`);
   await writeFile(path, generated.source);
-  return { original, generated, result: spawnSync('python3', ['-I', '-S', '-B', '-X', 'utf8', path], { cwd: root, encoding: 'utf8' }) };
+  return { original, generated, result: spawnRepositoryPythonSync(['-I', '-S', '-B', '-X', 'utf8', path], { cwd: root, encoding: 'utf8' }) };
 }
 
 test('original full cell source, order, hashes and receipt produce a deterministic Python recipe', async () => {

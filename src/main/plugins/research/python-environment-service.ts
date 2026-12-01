@@ -12,6 +12,7 @@ import { requireResearchHuman } from '../../services/research-human-context';
 import { inspectPythonExperimentEnvironment, type InspectedPythonEnvironment } from './experiment-python-probe';
 import { prepareProjectPythonEnvironment } from './python-project-environment';
 import { pythonEnvironmentLeases } from './python-environment-leases';
+import { withProjectPythonEnvironmentsRemoved } from './python-environment-cleanup';
 import { researchContentHash } from './research-files';
 import { runResearchProcess } from './process-runner';
 import type { ResearchRepository } from './repository';
@@ -32,6 +33,7 @@ export type PythonRuntimeLease = {
 
 export class ResearchPythonEnvironmentService {
   private readonly jobs = new Map<string, Job>();
+  private readonly deleting = new Map<string, {controller: AbortController; done: Promise<unknown>}>();
   private closed = false;
   private readonly prepareProject: typeof prepareProjectPythonEnvironment;
   private readonly inspectEnvironment: typeof inspectPythonExperimentEnvironment;
@@ -189,12 +191,27 @@ export class ResearchPythonEnvironmentService {
     for (const job of jobs) job.controller.abort(new Error('research_python_preparation_cancelled'));
     await Promise.all(jobs.map(job => job.done));
   }
+  /** Fence new preparation/read leases until owned files and the project record are removed. */
+  async withProjectDeleted<T>(projectId: string, action: () => T): Promise<T> {
+    if (this.closed) throw new Error('research_python_environment_service_closed');
+    if (this.deleting.has(projectId)) throw new Error('research_python_environment_project_deleting');
+    this.repository.getProject(projectId);
+    const controller = new AbortController();
+    const done = Promise.resolve().then(async () => {
+      await this.releaseProject(projectId);
+      return await withProjectPythonEnvironmentsRemoved(this.repository, this.rootPath, projectId, action, controller.signal);
+    });
+    this.deleting.set(projectId, {controller, done});
+    try { return await done; } finally { this.deleting.delete(projectId); }
+  }
   async shutdown(): Promise<void> {
     this.closed = true;
     for (const job of this.jobs.values()) job.controller.abort(new Error('research_python_preparation_cancelled'));
-    await Promise.all([...this.jobs.values()].map(job => job.done));
+    for (const job of this.deleting.values()) job.controller.abort(new Error('research_python_environment_service_closed'));
+    await Promise.allSettled([...this.jobs.values(), ...this.deleting.values()].map(job => job.done));
   }
   private requireWritable(projectId: string, ownerRunId: string | null): void {
+    if (this.deleting.has(projectId)) throw new Error('research_python_environment_project_deleting');
     if (this.repository.getProject(projectId).status === 'archived') throw new Error('research_project_archived');
     if (ownerRunId !== null && this.repository.runs.requireActive(ownerRunId, projectId).status !== 'running')
       throw new Error('research_run_not_current');

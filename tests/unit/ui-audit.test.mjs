@@ -9,6 +9,7 @@ import { auditMotionSource } from '../../scripts/ui-audit/audit-motion-rules.mjs
 
 const auditDirectory = resolve('scripts/ui-audit');
 const auditScript = join(auditDirectory, 'audit-design-rules.py');
+const pythonRunner = resolve('scripts/run-python.mjs');
 const motionAuditScript = join(auditDirectory, 'audit-motion-rules.mjs');
 
 test('vendored UI audit snapshots retain their source hashes and licenses', async () => {
@@ -28,7 +29,7 @@ test('vendored UI audit snapshots retain their source hashes and licenses', asyn
 
 test('design audit passes valid source and rejects violations and incomplete input', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'roc-design-audit-'));
-  const run = target => spawnSync('python3', ['-B', auditScript, target], {
+  const run = target => spawnSync(process.execPath, [pythonRunner, auditScript, target], {
     cwd: directory, encoding: 'utf8'
   });
   try {

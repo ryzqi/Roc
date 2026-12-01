@@ -1,10 +1,17 @@
-# OvisOCR quality acceptance v2
+# Historical OvisOCR quality acceptance v2
+
+This is the retained acceptance protocol for historical OvisOCR experiments.
+The official scorer and comparison entry points have been removed; this checkout
+cannot compute these quality decisions. The frozen JSON remains unchanged for
+interpreting prior records and does not constitute a current automated gate.
+See the [historical evaluation index](README.md) for retained contracts and
+evidence availability.
 
 The user explicitly approved replacing the agent's stricter literal-content
 gate with the original plan's quality margins and source-localization checks.
 This decision was made after observing v1's one-of-three exact-parity failure.
 The v1 contract, failed result and pixel diagnostic are preserved unchanged.
-Passing v2 will not be reported as passing v1. The new contract is
+Passing v2 must not be reported as passing v1. The retained contract is
 [`acceptance-v2.json`](acceptance-v2.json), committed before computing its scores.
 
 There are two complementary comparisons. The three originally frozen pages
@@ -39,5 +46,7 @@ All three comparisons must pass before quality qualification. Worker lifecycle,
 PDF/source mapping and P4 provenance are additional requirements. V2 does not
 authorize automatic model adoption or claim isolated performance. The skipped
 scan/cross-page/manual-review coverage and known PDF/image content mismatch
-remain explicit limitations. Existing frozen inference outputs can be scored;
-neither the model installation nor the running paired inference is modified.
+remain explicit limitations. The historical protocol operated on frozen inference
+outputs without modifying them. Removing its scorer does not change the current
+OCR model installation or inference lifecycle, and does not requalify any prior
+result.

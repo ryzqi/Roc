@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-/** Execution fixtures have real Python and immutable project inputs; installation has its own integration suite. */
+/** Callers obtain the pinned interpreter through the repository uv helper; these fixtures exercise its real execution paths. */
 export async function writePythonProjectFiles(workspace, version, distributions = []) {
   const dependencies = distributions.map(({name, version}) => `${name}==${version}`);
   await writeFile(join(workspace, '.python-version'), `${version}\n`);

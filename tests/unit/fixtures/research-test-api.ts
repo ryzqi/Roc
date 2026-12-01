@@ -63,6 +63,7 @@ export {
   pythonEnvironmentControlsSchema
 } from '../../../src/main/plugins/research/experiment-python-code-schema';
 export { ResearchPythonEnvironmentService } from '../../../src/main/plugins/research/python-environment-service';
+export { withProjectPythonEnvironmentsRemoved } from '../../../src/main/plugins/research/python-environment-cleanup';
 export { registerResearchPythonEnvironmentCapabilities } from '../../../src/main/plugins/research/python-environment-capabilities';
 export { registerResearchNotebookCapabilities } from '../../../src/main/plugins/research/notebook-capabilities';
 export { runEnvironmentProbe } from '../../../src/main/plugins/research/experiment-probe-resources';

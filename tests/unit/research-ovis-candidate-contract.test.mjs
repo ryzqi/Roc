@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawnRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 
-test('candidate scorer rejects setting drift, changed cohorts and false completion without discarding invalid pages', () => {
-  const run = spawnSync('python3', ['-B', '-c', `
+test('candidate replay contract rejects setting drift, changed cohorts and false completion without discarding invalid pages', () => {
+  const run = spawnRepositoryPythonSync(['-B', '-c', `
 import copy,importlib.util
-spec=importlib.util.spec_from_file_location('candidate','scripts/research/score-ovis-candidate.py')
+spec=importlib.util.spec_from_file_location('candidate','scripts/research/ovis-candidate-contract.py')
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 settings={k:0 for k in ['temperature','maxTokens','enableThinking','minPixels','maxPixels','seed']}
 settings.update(repetitionPenalty=1.05,repetitionContextSize=20,promptSha256='prompt',formattedPromptSha256='formatted',eosTokenIds=[248046],network='denied-by-seatbelt')

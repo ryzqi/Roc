@@ -8,6 +8,7 @@ import {closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFi
 import {cpus, release, totalmem} from 'node:os';
 import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {runRepositoryPythonSync} from './lib/python-toolchain.mjs';
 
 const root = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -189,8 +190,9 @@ function main(args) {
       script: {path: 'scripts/research-toolchain-inventory.mjs', ...fileDigest(fileURLToPath(import.meta.url))}},
     versions: {application: pkg.version, node: process.version, packageManager: pkg.packageManager,
       pnpm: command('pnpm', ['--version']), uv: command('uv', ['--version']),
-      python: JSON.parse(command('python3', ['-I', '-S', '-c',
-        'import json,platform,sys;print(json.dumps({"version":platform.python_version(),"implementation":sys.implementation.name,"architecture":platform.machine()}))'])),
+      python: JSON.parse(runRepositoryPythonSync(['-I', '-S', '-c',
+        'import json,platform,sys;print(json.dumps({"version":platform.python_version(),"implementation":sys.implementation.name,"architecture":platform.machine()}))'],
+      {cwd: root, encoding: 'utf8'})),
       dependencies: pkg.dependencies,
       optionalDependencies: pkg.optionalDependencies, devDependencies: pkg.devDependencies},
     host: {platform: process.platform, arch: process.arch, osRelease: release(),

@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process';
+import {runRepositoryPythonSync} from './lib/python-toolchain.mjs';
 import {lstatSync, mkdirSync, readFileSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -25,7 +25,7 @@ try {
     if (resolve(current, '..') === current) break;
   }
   // Rebuild export from exact locked originals before observing its assets.
-  execFileSync('python3', [join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
+  runRepositoryPythonSync([join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
     '--output-root', root, '--verify'], {cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit']});
   const original = readJson(publicPdfArtifactPath(root, 'manifest.json'));
   const labelsBytes = readFileSync(publicPdfArtifactPath(root, original.labelsPath));

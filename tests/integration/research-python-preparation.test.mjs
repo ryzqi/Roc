@@ -1,17 +1,17 @@
+import {runRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture, waitPythonPreparation} from '../unit/fixtures/python-environment.mjs';
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, realpath, writeFile, readFile, symlink, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { loadResearchTestApi, createResearchFixture } from '../unit/fixtures/research-test-kit.mjs';
 
-const python = JSON.parse(execFileSync('python3', ['-I', '-S', '-c',
+const python = JSON.parse(runRepositoryPythonSync(['-I', '-S', '-c',
   'import sys,os,json;print(json.dumps({"executable":os.path.realpath(sys.executable),"version":sys.version.split()[0]}))'], { encoding: 'utf8' }));
-assert.match(python.version, /^3\.14\.\d+$/u);
+assert.equal(python.version, runtimePin.defaultPythonVersion);
 let api, root;
 const receipts = [];
 before(async () => { api = await loadResearchTestApi(); root = await realpath(await mkdtemp('/private/tmp/roc-python-preparation-')); });

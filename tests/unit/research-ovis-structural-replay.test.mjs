@@ -74,5 +74,43 @@ test('structural replay retains invalid pages and original errors while auditing
     assert.equal(changedIdentity.status, 1);
     assert.match(changedIdentity.stderr, /diagnostic\.json/u);
     await assert.rejects(stat(candidateOutput), {code: 'ENOENT'});
+    // Reach the independent contract validator from a different working directory,
+    // without the retired official scorer or any of its dependencies installed.
+    const probe = '# synthetic inference implementation\n';
+    const manifest = JSON.stringify(pages.map(({id, image, sha256}) => ({id, image, sha256})));
+    await writeFile(join(root, 'infer-probe.py'), probe);
+    await writeFile(join(root, 'pages.json'), manifest);
+    const settings = {temperature: 0, maxTokens: 2, enableThinking: false, minPixels: 10000,
+      maxPixels: 10000, seed: 0, repetitionPenalty: 1.05, repetitionContextSize: 20,
+      promptSha256: config.settings.promptSha256, formattedPromptSha256: hash('formatted prompt'),
+      eosTokenIds: [248046], network: 'denied-by-seatbelt'};
+    const candidate = {identities: {
+      generatedInference: {path: 'infer-probe.py', sha256: hash(probe)},
+      launcher: {path: 'candidate-reference.txt', sha256: hash(reference)}
+    }, modelRevision: config.modelRevision, installationReceiptSha256: config.installationReceiptSha256,
+    settings, pages: pages.map(({id, sha256}) => ({id, sha256}))};
+    const candidateBytes = JSON.stringify(candidate);
+    await writeFile(join(root, 'candidate.json'), candidateBytes);
+    const candidateReport = JSON.stringify({...report, scope: 'diagnostic-repetition-probe',
+      evaluatorSha256: hash(probe), settings, formattedPromptSha256: settings.formattedPromptSha256,
+      eosTokenIds: settings.eosTokenIds, network: settings.network});
+    await writeFile(join(input, 'report.json'), candidateReport);
+    await writeFile(join(root, 'diagnostic.json'), JSON.stringify({status: 'finished', exitCode: 2,
+      inferenceStatus: 'invalid-output', validPages: 1, probeSha256: hash(probe),
+      launcherSha256: hash(reference), inferenceReportSha256: hash(candidateReport),
+      pagesManifestSha256: hash(manifest)}));
+    git(['add', 'candidate.json', 'infer-probe.py']);
+    git(['-c', 'user.name=Roc Test Fixture', '-c', 'user.email=fixture@roc.invalid',
+      'commit', '--quiet', '-m', 'Save complete candidate fixture']);
+    const candidateRun = spawnSync(process.execPath, [verifier,
+      '--inference', input, '--output', candidateOutput,
+      '--candidate', 'candidate.json'], {cwd: root, encoding: 'utf8', timeout: 60000});
+    assert.equal(candidateRun.status, 1, candidateRun.stderr);
+    const candidateAudit = JSON.parse(await readFile(join(candidateOutput, 'report.json')));
+    assert.equal(candidateAudit.candidateSha256, hash(candidateBytes));
+    assert.deepEqual(candidateAudit.pages.map(p => p.status), ['failed', 'passed'], JSON.stringify(candidateAudit.pages));
+    assert.equal(candidateAudit.temporaryRemoved, true);
+    assert.equal(candidateAudit.qualityQualification, false);
+    assert.equal(await readFile(join(input, 'report.json'), 'utf8'), candidateReport);
   } finally {await rm(root, {recursive: true, force: true});}
 });

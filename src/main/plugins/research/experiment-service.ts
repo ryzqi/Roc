@@ -14,6 +14,7 @@ import { collectExperimentFiles, experimentCsvRowLimit, experimentFileLimit, exp
 import { indexText } from './index-files';
 import { ResearchProcessError, runResearchProcess, type ResearchProcessRequest, type ResearchProcessResult } from './process-runner';
 import { researchProcessGuardHash } from './process-guard';
+import { hasUnprovenResearchProcessExit } from './process-exit-state';
 import { writeFrozenManifest } from './research-frozen-manifest';
 import { ResearchBackgroundJobs, ResearchJobSession } from './research-job-session';
 import { createResearchDirectory, readResearchFile, researchContentHash, researchRelativePath, researchWorkspace } from './research-files';
@@ -53,6 +54,9 @@ function computationPolicy(request: ResearchExperimentStart): ResearchExperiment
 
 export class ResearchExperimentService {
   private readonly session = new ResearchJobSession('research_experiment_closed');
+  private readonly releasing = new Set<string>();
+  private readonly unresolvedProcesses = new Set<string>();
+  private readonly inspections = new Map<AbortController, {projectId: string; promise: Promise<unknown>}>();
   private readonly executions = new ResearchBackgroundJobs<{ projectId: string }>(this.session, (runId, error) => {
     this.logger.error('Research experiment could not persist its final state.', { runId, error: errorCode(error) });
   });
@@ -64,13 +68,27 @@ export class ResearchExperimentService {
   recover(): void { this.repository.experiments.recover(); }
 
   async inspect(projectId: string, runtime: ResearchExperimentRuntime): Promise<PreparedExperimentEnvironment['snapshot']> {
-    return await this.session.run(async (signal) => {
+    const controller = new AbortController();
+    const promise = this.session.run(async (sessionSignal) => {
+      const signal = AbortSignal.any([sessionSignal, controller.signal]);
+      this.requireProjectAvailable(projectId);
       await researchWorkspace(this.repository.getProject(projectId).workspacePath);
       const storage = await experimentStorage(this.rootPath);
       const job = await mkdtemp(join(storage, '.environment-'));
-      try { return (await this.environments.inspect(runtime, job, signal, { projectId, priority: 'user' }, () => {})).snapshot; }
-      finally { await rm(job, { recursive: true, force: true }); }
+      let safeToClean = true;
+      try {
+        signal.throwIfAborted(); this.requireProjectAvailable(projectId);
+        const prepared = await this.environments.inspect(runtime, job, signal, { projectId, priority: 'user' }, () => {});
+        signal.throwIfAborted(); this.requireProjectAvailable(projectId);
+        return prepared.snapshot;
+      } catch (error) {
+        if (hasUnprovenResearchProcessExit(error)) { safeToClean = false; this.unresolvedProcesses.add(projectId); }
+        throw error;
+      }
+      finally { if (safeToClean) await rm(job, { recursive: true, force: true }); }
     });
+    this.inspections.set(controller, {projectId, promise});
+    try { return await promise; } finally { this.inspections.delete(controller); }
   }
 
   async verifyRun(run: ResearchExperimentExecution, signal: AbortSignal): Promise<string> {
@@ -80,17 +98,20 @@ export class ResearchExperimentService {
   async start(input: ResearchExperimentStart): Promise<ResearchExperimentExecution> {
     const request = researchExperimentStartSchema.parse(input);
     return await this.session.run(async (signal) => {
+      this.requireProjectAvailable(request.projectId);
       const project = this.repository.getProject(request.projectId);
       if (project.status === 'archived') throw new Error('research_project_archived');
       const workspace = await researchWorkspace(project.workspacePath);
       const storage = await experimentStorage(this.rootPath);
       signal.throwIfAborted();
+      this.requireProjectAvailable(request.projectId);
       if (project.workspacePath === null) throw new Error('research_project_workspace_required');
       const run = this.repository.experiments.create(request, project.workspacePath, workspace, storage);
       if (request.engine === 'python' && run.status !== 'preparing') {
         await this.verifyWorkspaceInputs(workspace, run, signal);
         if (run.inputHash !== null) await this.verifyNotebookInputs(run);
       }
+      this.requireProjectAvailable(request.projectId);
       try {
         this.repository.tasks.linkOwned({ kind: 'experiment', executionId: run.id, projectId: run.projectId,
           ownerRunId: run.ownerRunId, goal: request.label, snapshot: run.request });
@@ -124,6 +145,38 @@ export class ResearchExperimentService {
 
   releaseProject(projectId: string): void {
     this.executions.abortMatching((_id, task) => task.projectId === projectId);
+  }
+
+  async withProjectReleased<T>(projectId: string, action: () => Promise<T>): Promise<T> {
+    this.requireProjectAvailable(projectId);
+    this.releasing.add(projectId);
+    try {
+      return await this.session.run(async signal => {
+        const pending: Promise<unknown>[] = [];
+        this.executions.abortMatching((_id, task) => {
+          if (task.projectId !== projectId) return false;
+          pending.push(task.promise); return true;
+        });
+        for (const [controller, task] of this.inspections) if (task.projectId === projectId) {
+          controller.abort(); pending.push(task.promise.catch(error => {
+            if (hasUnprovenResearchProcessExit(error)) throw error;
+          }));
+        }
+        await Promise.all(pending);
+        signal.throwIfAborted();
+        if (this.unresolvedProcesses.has(projectId) || this.repository.experiments.list(projectId, Number.MAX_SAFE_INTEGER).some(run =>
+          run.error !== null && hasUnprovenResearchProcessExit(new ResearchProcessError(run.error)))) {
+          throw new Error('research_python_cleanup_process_unresolved');
+        }
+        return await action();
+      });
+    } finally { this.releasing.delete(projectId); }
+  }
+
+  private requireProjectAvailable(projectId: string): void {
+    this.session.requireOpen();
+    if (this.releasing.has(projectId)) throw new Error('research_experiment_project_releasing');
+    this.repository.getProject(projectId);
   }
 
   projectChanged(projectId: string): void {
@@ -234,6 +287,7 @@ export class ResearchExperimentService {
     let files: ResearchExperimentFile[] = [];
     let output: Pick<ResearchProcessResult, 'exitCode' | 'stdout' | 'stderr'> = { exitCode: 1, stdout: '', stderr: '' };
     let failure: unknown;
+    let safeToClean = true;
     let prepared: PreparedExperimentEnvironment | null = null;
     let environmentLease: Awaited<ReturnType<ResearchExperimentEnvironmentService['acquire']>> | undefined;
     let resources: ResearchExperimentResourceReport | null = null;
@@ -299,6 +353,7 @@ export class ResearchExperimentService {
       if (current.snapshot.hash !== prepared.snapshot.hash) throw new Error('research_experiment_environment_changed');
     } catch (error) {
       failure = error;
+      if (hasUnprovenResearchProcessExit(error)) { safeToClean = false; this.unresolvedProcesses.add(initial.projectId); }
       if (error instanceof ResearchProcessError) output = { exitCode: 1, stdout: output.stdout + error.stdout, stderr: output.stderr + error.stderr };
       if (error instanceof ResearchProcessError && error.code === 'research_process_write_limit') {
         try {
@@ -309,7 +364,7 @@ export class ResearchExperimentService {
         }
       }
     }
-    if (files.some((file) => file.area === 'input')) {
+    if (safeToClean && files.some((file) => file.area === 'input')) {
       try {
         await this.verifyInputSnapshot(root, files);
       } catch {
@@ -337,7 +392,10 @@ export class ResearchExperimentService {
       if (prepared !== null) files.push(...await collectExperimentFiles(join(root, 'output'), 'output'));
       let status: ResearchExperimentExecution['status'];
       let error: string | null;
-      if (signal.aborted) {
+      if (hasUnprovenResearchProcessExit(failure)) {
+        status = 'failed';
+        error = errorCode(failure);
+      } else if (signal.aborted) {
         status = cancelledExecutionStatus(this.session.isClosed);
         error = cancelledExecutionError(this.session.isClosed);
       } else if (failure === undefined) {
@@ -351,11 +409,11 @@ export class ResearchExperimentService {
       if (status === 'completed') await this.verifyProject(initial, signal);
       this.repository.experiments.finish(initial.projectId, initial.id, { status, files, exitCode: prepared === null ? null : output.exitCode, error }, documents);
     } catch (error) {
-      this.repository.experiments.finish(initial.projectId, initial.id, { status: signal.aborted ? cancelledExecutionStatus(this.session.isClosed) : 'failed',
-        files, exitCode: output.exitCode, error: signal.aborted ? cancelledExecutionError(this.session.isClosed) : errorCode(error) });
+      this.repository.experiments.finish(initial.projectId, initial.id, { status: !safeToClean ? 'failed' : signal.aborted ? cancelledExecutionStatus(this.session.isClosed) : 'failed',
+        files, exitCode: output.exitCode, error: !safeToClean ? errorCode(failure) : signal.aborted ? cancelledExecutionError(this.session.isClosed) : errorCode(error) });
     } finally {
       environmentLease?.release();
-      await rm(join(root, 'scratch'), { recursive: true, force: true });
+      if (safeToClean) await rm(join(root, 'scratch'), { recursive: true, force: true });
     }
   }
 

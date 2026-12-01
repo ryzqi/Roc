@@ -59,7 +59,7 @@ pnpm evaluate prepare roc-capability --fixture
 pnpm evaluate prepare roc-e2e-research --fixture
 pnpm evaluate prepare roc-security --fixture
 # 本地 Python 工程任务需显式准备环境并使用输出的绝对 lock 路径：
-pnpm evaluate environment capability --python python3
+pnpm evaluate environment capability
 pnpm evaluate prepare roc-capability --fixture --python-environment /absolute/environment.json
 pnpm evaluate prepare roc-e2e-research --fixture --python-environment /absolute/environment.json
 pnpm evaluate check --suite roc-capability --dataset /absolute/prepared-dataset
@@ -202,13 +202,17 @@ SciEGQA `--pdf-root` 必须是已完成的生产 PDF parser run，含 `run.json`
 此入口导入已准备的 [ScienceAgentBench](https://github.com/OSU-NLP-Group/ScienceAgentBench) 元数据、原始 ZIP 和本地 recipe，不自动适配所有上游环境。记录 revision、SHA-256 与逐题许可；ZIP 密码为 `scienceagentbench`，不分发解压数据。
 
 ```sh
-pnpm evaluate environment science --python python3 --requirements evaluation/local/requirements.lock.txt
-pnpm evaluate environment verifier --python python3 --requirements evaluation/local/verifier-requirements.lock.txt
+pnpm evaluate environment science --requirements evaluation/local/requirements.lock.txt
+pnpm evaluate environment verifier --requirements evaluation/local/verifier-requirements.lock.txt
 pnpm evaluate prepare scienceagentbench --metadata evaluation/local/verified.json --recipe evaluation/local/recipe.json --bundle evaluation/local/benchmark_verified.zip
 pnpm evaluate run --suite scienceagentbench --dataset /absolute/path/from-prepare --profile smoke
 ```
 
-依赖需固定版本与 pip require-hashes；标准库任务可省略 requirements。安装只在显式 environment 命令中发生。[recipe 示例](science-recipe.example.json) 分开 public、hidden、verifier、allowlist outputFiles 和五类 calibration；每次执行前实际重跑 oracle/alternative 通过、incorrect/corrupt/shortcut 拒绝。relative paths 以 recipe 目录为准。
+环境由 uv 创建，依赖通过 `uv pip sync --require-hashes --link-mode copy` 安装；requirements 需包含固定版本、哈希及完整传递依赖，标准库任务可省略 requirements。新环境统一使用 [应用运行时清单](../resources/research-runtime/python-tools.lock.json) 的 Python 版本，不再接受 `--python` 覆盖，由 uv 下载到仓库 `.runtime/python/installations/`，缓存位于 `.runtime/python/cache/`。uv 版本同样按清单核验。安装只在显式 environment 命令中发生，运行器直接启动已冻结的解释器；不会运行时补装依赖。
+
+已冻结的评测回执继续记录原版本和字节身份；加载时拒绝与统一版本不同的环境，不改写历史文件。环境存于 `evaluation/environments/`，清理须先确认没有保留的 run/recipe 引用；共享解释器也须等相关环境不再使用后回收。[recipe 示例](science-recipe.example.json) 分开 public、hidden、verifier、allowlist outputFiles 和五类 calibration；每次执行前实际重跑 oracle/alternative 通过、incorrect/corrupt/shortcut 拒绝。relative paths 以 recipe 目录为准。
+
+历史 Ovis 官方离线评分器、专用依赖及评分/校准/重审入口已移除。其 Python 3.11.18、NumPy 1.24.4、SciPy 1.10.1 环境与统一 3.14.10 不兼容，不再保留独立旧版评分环境。静态 JSON 契约保留原字节，已有语料、结果与回执不在此次清理范围内；当前 checkout 不提供历史评分重跑能力。可查阅[历史评测记录](ovis-evaluator/README.md)，其中引用的本地历史产物并不保证仍存在。OCR 推理与结构回放仍使用保留的输入契约，不依赖已移除的评分器。
 
 agent 经生产 ExecutionGrant 运行 `python solution.py`，独立 grader 只读 allowlist 数据产物与隐藏真值，不能执行 agent 代码。科学错误记 0，grader/证据失败判 invalid。网络、子进程、总内存/磁盘硬配额等环境限制见 Task Spec。
 

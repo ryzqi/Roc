@@ -1,7 +1,7 @@
 /** Stress the application contract with saved 8-bit output. Synthetic capture envelopes are NOT new inference evidence. */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {execFileSync} from 'node:child_process';
+import {runRepositoryPythonSync} from '../lib/python-toolchain.mjs';
 import {copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {extname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -23,7 +23,7 @@ if (values.candidate) {
   // Candidate decoders retain their own identity. Never relabel their output as
   // the original inference implementation to satisfy structural replay.
   const candidatePath = resolve(values.candidate);
-  execFileSync('python3', ['-B', '-c', `
+  runRepositoryPythonSync(['-B', '-c', `
 import hashlib,importlib.util,json,subprocess,sys
 from pathlib import Path
 root=Path.cwd().resolve(); path=Path(sys.argv[1]).resolve(); inference=Path(sys.argv[2]).resolve()
@@ -33,14 +33,14 @@ for item in candidate['identities'].values():
  assert hashlib.sha256((root/item['path']).read_bytes()).hexdigest()==item['sha256']
 diagnostic=json.loads((inference.parent/'diagnostic.json').read_text())
 report=json.loads((inference/'report.json').read_text())
-spec=importlib.util.spec_from_file_location('candidate','scripts/research/score-ovis-candidate.py')
+spec=importlib.util.spec_from_file_location('candidate',sys.argv[3])
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 module.validate_candidate(candidate,diagnostic,report)
 for path,expected in [(inference/'report.json',diagnostic['inferenceReportSha256']),
  (inference.parent/'infer-probe.py',diagnostic['probeSha256']),
  (inference.parent/'pages.json',diagnostic['pagesManifestSha256'])]:
  assert hashlib.sha256(path.read_bytes()).hexdigest()==expected
-`, candidatePath, inference], {stdio: 'pipe'});
+`, candidatePath, inference, resolve(import.meta.dirname, 'ovis-candidate-contract.py')], {stdio: 'pipe'});
   candidateSha256 = hash(await readFile(candidatePath));
 } else assert.equal(report.evaluatorSha256, config.inferenceScriptSha256);
 const model = {engine: 'ovisocr3-mlx', revision: report.revision, quantization: '8bit', groupSize: 64,

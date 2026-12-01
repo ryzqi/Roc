@@ -89,6 +89,12 @@ async function assertInstallerWriteLimits(paths: readonly string[], managedPytho
           let info;
           try { info = await lstat(path); }
           catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
+          if (info.isFile() && info.nlink === 0) {
+            // macOS may report a just-unlinked file while uv replaces wheels.
+            // Confirm its disappearance or audit the replacement's current type.
+            try { info = await lstat(path); }
+            catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
+          }
           if (info.isSymbolicLink()) {
             const target = await realpath(path);
             if (!targets.some(allowed => inside(allowed, target))) throw new Error('research_python_installer_write_symlink_escape');

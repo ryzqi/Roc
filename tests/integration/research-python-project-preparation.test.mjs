@@ -3,7 +3,11 @@ import { before, after, test } from 'node:test';
 import { mkdtemp, realpath, mkdir, copyFile, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import pin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
+
+const [pythonMajor, pythonMinor] = pin.python.version.split('.').map(Number);
+const pythonRange = `>=${pythonMajor}.${pythonMinor},<${pythonMajor}.${pythonMinor + 1}`;
 
 // Export the runner from the same bundle so injected errors retain class identity.
 const { build } = await import('esbuild');
@@ -37,13 +41,15 @@ after(async () => {
 async function project(name, dependencies) {
   const workspace = join(root, name); await mkdir(workspace);
   if (dependencies) await writeFile(join(workspace, 'pyproject.toml'),
-    `[project]\nname = "${name}"\nversion = "0.1.0"\nrequires-python = ">=3.14,<3.15"\ndependencies = ${JSON.stringify(dependencies)}\n`);
+    `[project]\nname = "${name}"\nversion = "0.1.0"\nrequires-python = "${pythonRange}"\ndependencies = ${JSON.stringify(dependencies)}\n`);
   return { workspace, projectId: name, rootPath: join(root, 'managed'), signal: signal(), onPhase: () => {} };
 }
 test('new project gets exact .venv and three declarations; reuse is offline and byte-identical', async () => {
   const input = await project('empty'); const phases = [];
   const first = await prepare({ ...input, onPhase: phase => phases.push(phase) }, { store });
-  assert.equal(first.inspected.report.version, '3.14.10');
+  assert.equal(first.inspected.report.version, pin.python.version);
+  assert.equal((await readFile(join(input.workspace, '.python-version'), 'utf8')).trim(), pin.python.version);
+  assert.ok((await readFile(join(input.workspace, 'pyproject.toml'), 'utf8')).includes(`requires-python = "${pythonRange}"`));
   assert.deepEqual(first.inspected.report.distributions, []);
   assert.deepEqual(first.inspected.lockFiles.map(file => file.path), ['pyproject.toml', 'uv.lock', '.python-version']);
   assert.equal(await realpath(join(input.workspace, '.venv/bin/python')), first.runtime.executable);
@@ -56,6 +62,7 @@ test('scientific wheels run actual NumPy, Pandas, SciPy and scikit-learn calcula
   const input = await project('science', ['numpy', 'pandas', 'scipy', 'scikit-learn']);
   const original = await readFile(join(input.workspace, 'pyproject.toml'));
   const first = await prepare(input, { store });
+  assert.equal(first.inspected.report.version, pin.python.version);
   assert.deepEqual(await readFile(join(input.workspace, 'pyproject.toml')), original);
   const scratch = join(root, 'science-output'); await mkdir(scratch);
   const controls = first.inspected.controls;
@@ -77,9 +84,9 @@ test('direct sources and startup hooks refuse without modifying existing project
   await assert.rejects(prepare(direct, { store }), /direct_dependency_unsupported/);
   assert.deepEqual(await readFile(join(direct.workspace, 'pyproject.toml')), original);
   assert.deepEqual(await readdir(direct.workspace), ['pyproject.toml']);
-  const clean = await project('hook'); await prepare(clean, { store });
+  const clean = await project('hook'); const prepared = await prepare(clean, { store });
   const marker = join(clean.workspace, 'HOOK_EXECUTED');
-  await writeFile(join(clean.workspace, '.venv/lib/python3.14/site-packages/startup.pth'), `import pathlib; pathlib.Path(${JSON.stringify(marker)}).touch()\n`);
+  await writeFile(join(prepared.inspected.controls.packagePath, 'startup.pth'), `import pathlib; pathlib.Path(${JSON.stringify(marker)}).touch()\n`);
   await assert.rejects(prepare(clean, { store }), /startup_hook_unsupported/);
   assert.equal((await readdir(clean.workspace)).includes('HOOK_EXECUTED'), false);
 });
@@ -129,7 +136,7 @@ test('changed prepared code cannot be signed again; an unreceipted venv restores
   const workspace = join(root, 'cached');
   const input = {workspace, projectId: 'cached', rootPath: join(root, 'managed'), signal: signal(), onPhase: () => {}};
   const baseline = await prepare(input, {store});
-  const path = join(workspace, '.venv/lib/python3.14/site-packages/numpy/__init__.py');
+  const path = join(baseline.inspected.controls.packagePath, 'numpy/__init__.py');
   const original = await readFile(path);
   await writeFile(path, Buffer.concat([original, Buffer.from('\n# unapproved local code change\n')]));
   let dispatches = 0;
@@ -151,7 +158,7 @@ test('changed prepared code cannot be signed again; an unreceipted venv restores
 test('code changed after either offline check cannot acquire a fresh trusted receipt', async () => {
   const input = await project('late-change');
   const baseline = await prepare(input, {store});
-  const mutation = join(input.workspace, '.venv/lib/python3.14/site-packages/late_mutation.py');
+  const mutation = join(baseline.inspected.controls.packagePath, 'late_mutation.py');
   for (const when of [1, 2]) {
     let checks = 0;
     try {
@@ -172,7 +179,7 @@ test('code changed after either offline check cannot acquire a fresh trusted rec
 test('unproven process cleanup preserves owned files until the process tree can be inspected', async () => {
   for (const code of ['research_process_kill_failed', 'research_process_supervision_failed', 'research_process_completion_failed']) {
     const input = await project(code.replaceAll('_', '-'));
-    const runtime = await store.prepare('3.14.10', input.projectId, signal());
+    const runtime = await store.prepare(pin.python.version, input.projectId, signal());
     const before = new Set(await readdir(runtime.jobs));
     await assert.rejects(prepare(input, {store, run: async request => {
       if (request.args[0] === 'sync') throw new ResearchProcessError(code);

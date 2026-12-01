@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { createSmokePaths, seedSmokeSkillSource, seedSmokeWorkspace } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
 import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './lib/gate-harness.mjs';
+import { defaultPythonVersion } from './lib/python-toolchain.mjs';
 
 /**
  * P3 验收闸门的自动化实测（真应用 / 真 IPC / 真 pty / 真 git）。
@@ -26,6 +27,8 @@ import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './
  */
 
 const artifactDir = prepareArtifactDir(resolve('.artifacts/p3-gates'));
+const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+const pythonCommand = [process.execPath, resolve('scripts/run-python.mjs')].map(shellQuote).join(' ');
 
 const { results, record, fail, assertCheck } = createGateRecorder();
 
@@ -132,8 +135,9 @@ async function typeInTerminal(page, command) {
 async function measurePtyGeometry(page, stage) {
   const marker = `ROC_P3_PTY_${stage}`;
   const pattern = new RegExp(`${marker}:(\\d+)x(\\d+)`, 'u');
+  // This probes the host PTY's geometry; it does not require a host Python installation.
   await typeInTerminal(page,
-    `python3 -c 'import os; size = os.get_terminal_size(); print("${marker}:%dx%d" % (size.columns, size.lines))'`);
+    `stty size | awk '{print "${marker}:" $2 "x" $1}'`);
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     const match = pattern.exec(await terminalText(page));
@@ -389,9 +393,10 @@ try {
   const lsOutput = await waitForTerminalText(page, '00-overview.txt');
   assertCheck('5 终端', 'ls 列出真实文件', lsOutput.includes('00-overview.txt'), '');
 
-  await typeInTerminal(page, 'python3 --version');
+  await typeInTerminal(page, `${pythonCommand} --version`);
   const pythonOutput = await waitForTerminalText(page, 'Python 3');
-  assertCheck('5 终端', 'python3 --version 有输出', /Python 3\.\d/u.test(pythonOutput), (pythonOutput.match(/Python 3\.\d+\.\d+/u) ?? [''])[0]);
+  assertCheck('5 终端', 'uv 管理的 Python 版本正确', pythonOutput.includes(`Python ${defaultPythonVersion}`),
+    (pythonOutput.match(/Python 3\.\d+\.\d+/u) ?? [''])[0]);
 
   const geometryBefore = await measurePtyGeometry(page, 'before');
   const browserWindow = await app.browserWindow(page);

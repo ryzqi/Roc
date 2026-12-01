@@ -155,6 +155,59 @@ test('project aliases share a realpath write lock and a cancelled waiter never m
   } finally {finishFirst.resolve(); await f.dispose();}
 });
 
+test('project deletion cancels preparation, waits for exit and rejects late preparation admissions', async () => {
+  const started = deferred(), stopped = deferred();
+  const f = await fixture({prepare: async input => {
+    started.resolve();
+    await new Promise(resolve => input.signal.addEventListener('abort', resolve, {once: true}));
+    await stopped.promise;
+    return prepared(input.workspace);
+  }});
+  try {
+    await f.prepare('active'); await started.promise;
+    let deleted = false;
+    const deletion = f.service.withProjectDeleted(f.project.id, () => {
+      deleted = true; return f.repository.deleteProject(f.project.id);
+    });
+    await pause(); assert.equal(deleted, false);
+    await assert.rejects(f.prepare('late'), /research_python_environment_project_deleting/u);
+    assert.equal(f.repository.getProject(f.project.id).id, f.project.id);
+    stopped.resolve();
+    assert.deepEqual(await deletion, {id: f.project.id, deleted: true});
+  } finally {stopped.resolve(); await f.dispose();}
+});
+
+test('project deletion waits for active runtime readers and prevents a new read lease', async () => {
+  const f = await fixture();
+  let lease;
+  try {
+    await f.prepare('initial'); const status = await f.settled();
+    const acquire = () => f.service.acquireRuntime(status.operation.environmentRef, f.workspace, new AbortController().signal,
+      {projectId: f.project.id, priority: 'user'}, () => undefined);
+    lease = await acquire();
+    let deleted = false;
+    const deletion = f.service.withProjectDeleted(f.project.id, () => {deleted = true; return f.repository.deleteProject(f.project.id);});
+    await pause(); assert.equal(deleted, false);
+    await assert.rejects(acquire(), /research_python_environment_project_deleting/u);
+    lease.release(); lease = undefined;
+    assert.deepEqual(await deletion, {id: f.project.id, deleted: true});
+  } finally {lease?.release(); await f.dispose();}
+});
+
+test('shutdown cancels deletion waiting for a runtime lease and retains the project', async () => {
+  const f = await fixture();
+  let lease;
+  try {
+    await f.prepare('initial'); const status = await f.settled();
+    lease = await f.service.acquireRuntime(status.operation.environmentRef, f.workspace, new AbortController().signal,
+      {projectId: f.project.id, priority: 'user'}, () => undefined);
+    const deletion = f.service.withProjectDeleted(f.project.id, () => f.repository.deleteProject(f.project.id));
+    const rejected = assert.rejects(deletion, /research_python_environment_service_closed/u);
+    await pause(); await f.service.shutdown(); await rejected;
+    assert.equal(f.repository.getProject(f.project.id).id, f.project.id);
+  } finally {lease?.release(); await f.dispose();}
+});
+
 test('recovery marks durable unfinished operations interrupted without starting preparation', async () => {
   const f = await fixture();
   try {

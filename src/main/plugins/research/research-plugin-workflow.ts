@@ -167,18 +167,17 @@ export async function registerResearchWorkflow(
   });
   context.capabilities.register(pluginId, workbenchCapabilities.deleteProject, async (input) => {
     const request = researchProjectIdRequestSchema.parse(input);
-    return researchIndexer.withProjectReleased(request.id, () => visual.withProjectReleased(request.id, () => figureUnderstanding.withProjectReleased(request.id, async () => {
+    return researchIndexer.withProjectReleased(request.id, () => visual.withProjectReleased(request.id, () => figureUnderstanding.withProjectReleased(request.id, () => researchExperiments.withProjectReleased(request.id, async () => {
       await reviewSearches.releaseProject(request.id);
       await researchPythonEnvironments.releaseProject(request.id);
       await literature.releaseDownloads(request.id);
-      const result = researchRepository.deleteProject(request.id);
-      researchExperiments.releaseProject(request.id);
+      const result = await researchPythonEnvironments.withProjectDeleted(request.id, () => researchRepository.deleteProject(request.id));
       researchFigures.releaseProject(request.id);
       researchExports.releaseProject(request.id);
       zenodoPublication.releaseProject(request.id);
       runtime.releaseProject(request.id);
       return result;
-    })));
+    }))));
   });
   context.capabilities.register(pluginId, workbenchCapabilities.getWorkflow, async (input) => researchRepository.getWorkflow((input as { id: string }).id));
   context.capabilities.register(pluginId, workbenchCapabilities.verifyStageArtifacts, async (input) => {

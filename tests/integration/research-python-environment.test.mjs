@@ -1,3 +1,4 @@
+import {runRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
@@ -7,10 +8,10 @@ import { dirname, join } from 'node:path';
 import { loadResearchTestApi } from '../unit/fixtures/research-test-kit.mjs';
 import { writePythonProjectFiles } from '../unit/fixtures/python-environment.mjs';
 
-const python = JSON.parse(execFileSync('python3', ['-I', '-S', '-c',
+const python = JSON.parse(runRepositoryPythonSync(['-I', '-S', '-c',
   'import sys,os,json;print(json.dumps({"executable":os.path.realpath(sys.executable),"version":".".join(map(str,sys.version_info[:3]))}))'],
 { encoding: 'utf8' }));
-assert.match(python.version, /^3\.14\.\d+$/u);
+assert.equal(python.version, runtimePin.defaultPythonVersion);
 let api, root;
 const receipts = [];
 before(async () => {

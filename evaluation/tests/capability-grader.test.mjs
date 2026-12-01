@@ -376,7 +376,7 @@ const pythonRoot = testArtifacts('capability-grader-python', join(EVAL_ROOT, 'en
 let pythonTaskPromise, pythonTrialPromise;
 async function fixedPythonTask() {
   pythonTaskPromise ??= (async () => {
-    const lockPath = await preparePython('fixed-python', 'python3', undefined, { outputRoot: pythonRoot });
+    const lockPath = await preparePython('fixed-python', undefined, { outputRoot: pythonRoot });
     const environment = loadPython(lockPath);
     return {
       schemaVersion: 2, id: 'capability-python', family: 'experiment-code-execution',

@@ -1,8 +1,8 @@
+import {runRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {writePythonProjectFiles} from '../unit/fixtures/python-environment.mjs';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
 import {mkdir,mkdtemp,realpath,writeFile,symlink,rm,access} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -16,9 +16,9 @@ before(async()=>{
   [api,runtime,files] = await Promise.all([loadResearchTestApi(),
     ...['visual-python-adapter','visual-model-files'].map(name=>importTypeScriptModule(`src/main/plugins/research/${name}.ts`,
       {platform:'node',tempDir:'.runtime/tmp',external:['@napi-rs/canvas']}))]);
-  const python = JSON.parse(execFileSync('python3',['-I','-S','-c',
+  const python = JSON.parse(runRepositoryPythonSync(['-I','-S','-c',
     'import sys,os,json;print(json.dumps({"executable":os.path.realpath(sys.executable),"version":sys.version.split()[0]}))'],{encoding:'utf8'}));
-  assert.match(python.version,/^3\.14\.\d+$/);
+  assert.equal(python.version, runtimePin.defaultPythonVersion);
   root = await realpath(await mkdtemp(join(tmpdir(),'roc-visual-process-')));
   const venv=join(root,'venv'), packages=join(venv,'lib/python3.14/site-packages'), workspace=join(root,'workspace'), jobs=join(root,'jobs');
   for(const path of [packages,workspace,jobs,join(venv,'bin'),join(root,'model')]) await mkdir(path,{recursive:true});

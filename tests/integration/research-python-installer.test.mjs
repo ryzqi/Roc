@@ -14,6 +14,8 @@ const { runResearchProcess } = await importTypeScriptModule('src/main/plugins/re
 const { downloadVerified } = await importTypeScriptModule('scripts/research/download-asset.ts', { platform: 'node' });
 const { extractToolArchive } = await importTypeScriptModule('scripts/research/archive-utils.ts', { platform: 'node' });
 const pin = JSON.parse(await readFile('resources/research-runtime/python-tools.lock.json', 'utf8'));
+const [pythonMajor, pythonMinor] = pin.python.version.split('.').map(Number);
+const pythonRange = `>=${pythonMajor}.${pythonMinor},<${pythonMajor}.${pythonMinor + 1}`;
 const receipts = [];
 let root, managed, cache, job, scratch, uv, python, environment, hostModule, archive;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -109,9 +111,9 @@ test('actual uv venv uses exact managed key, executes a same-group Python probe 
   const cfg = await readFile(join(path, '.venv', 'pyvenv.cfg'), 'utf8');
   await assert.rejects(run(venvRequest(path)), /venv_not_empty/);
   assert.equal(await readFile(join(path, '.venv', 'pyvenv.cfg'), 'utf8'), cfg);
-  assert.match(cfg, /version_info = 3\.14\.10/); assert.ok(cfg.includes(join(managed, pin.python.key, 'bin')));
+  assert.ok(cfg.includes(`version_info = ${pin.python.version}\n`)); assert.ok(cfg.includes(join(managed, pin.python.key, 'bin')));
   const staging = join(job, 'project'); await mkdir(staging);
-  await writeFile(join(staging, 'pyproject.toml'), '[project]\nname = "installer-boundary"\nversion = "0.0.0"\nrequires-python = ">=3.14,<3.15"\ndependencies = ["packaging==25.0"]\n');
+  await writeFile(join(staging, 'pyproject.toml'), `[project]\nname = "installer-boundary"\nversion = "0.0.0"\nrequires-python = "${pythonRange}"\ndependencies = ["packaging==25.0"]\n`);
   await writeFile(join(staging, '.python-version'), `${pin.python.version}\n`);
   const lock = await run({ ...base(), cwd: staging, args: ['lock', ...common(), '--project', staging], pythonExecutable: python,
     readablePaths: [managed, staging], writablePaths: [staging, cache, scratch], network: 'registry', timeoutMs: 120_000 });
@@ -124,7 +126,7 @@ test('actual uv venv uses exact managed key, executes a same-group Python probe 
   const offline = await run({ ...syncRequest, network: 'none', args: [...syncRequest.args, '--offline', '--check'] });
   assert.equal(offline.exitCode, 0, offline.stderr); assert.equal(await readFile(join(path, 'uv.lock'), 'utf8'), unchanged);
   const output = await run({ ...base(), command: python, pythonExecutable: python, args: ['-I', '-S', '-B', '-X', 'utf8', '-c',
-    'import sys;sys.path.insert(0,sys.argv[1]);import packaging;print(packaging.__version__)', join(path, '.venv/lib/python3.14/site-packages')], readablePaths: [managed, path, job], writablePaths: [scratch] });
+    'import sys;sys.path.insert(0,sys.argv[1]);import packaging;print(packaging.__version__)', join(path, `.venv/lib/python${pythonMajor}.${pythonMinor}/site-packages`)], readablePaths: [managed, path, job], writablePaths: [scratch] });
   assert.equal(output.exitCode, 0, output.stderr); assert.equal(output.stdout.trim(), '25.0');
   receipts.push({ scenario: 'venv-registry-wheel-offline-reuse', subprocess, venv, lock, sync, offline, output });
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, writeFile, readFile, symlink, link, rm, realpath } from 'node:fs/promises';
+import { lstat, mkdtemp, mkdir, writeFile, readFile, symlink, link, rm, realpath } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { build } from 'esbuild';
 const entry = 'src/main/plugins/research/python-installer-process.ts';
@@ -17,6 +17,57 @@ async function fixture(run) {
     await run({ root, managed, writable });
   } finally { await rm(root, { recursive: true, force: true }); }
 }
+
+// Reproduce the macOS lstat/unlink race without depending on uv's thread timing.
+// Only this bundle substitutes lstat; replacement paths are real filesystem entries.
+const racingSource = (await readFile(entry, 'utf8')).replace('import { lstat, ', 'import { lstat as filesystemLstat, ');
+const racingModule = await build({ stdin: { contents: `${racingSource}
+  let injectedLstat = filesystemLstat;
+  const lstat = (...args) => injectedLstat(...args);
+  export function setLstat(value) { injectedLstat = value ?? filesystemLstat; }
+  export { assertInstallerWriteLimits };
+`, resolveDir: dirname(join(process.cwd(), entry)), loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent' });
+const racingApi = await import(`data:text/javascript;base64,${Buffer.from(racingModule.outputFiles[0].text).toString('base64')}`);
+async function unlinkRace(replace, verify) {
+  await fixture(async ({ root, managed, writable }) => {
+    const target = join(writable, 'removed');
+    await writeFile(target, 'old');
+    let raced = false;
+    racingApi.setLstat(async path => {
+      const info = await lstat(path);
+      if (path === target && !raced) {
+        raced = true;
+        await rm(target);
+        await replace({ root, managed, writable, target });
+        info.nlink = 0;
+      }
+      return info;
+    });
+    try {
+      await verify(() => racingApi.assertInstallerWriteLimits([writable], managed, budget));
+      assert.equal(raced, true);
+    } finally { racingApi.setLstat(); }
+  });
+}
+
+test('installer audit rechecks zero-link files and accepts only disappearance or a valid replacement', async () => {
+  await unlinkRace(async () => {}, async audit => { await audit(); });
+  await unlinkRace(async ({ target }) => { await writeFile(target, 'replacement'); }, async audit => { await audit(); });
+});
+test('installer audit applies all entry and size checks to zero-link replacements', async () => {
+  await unlinkRace(async ({ target }) => { await writeFile(target, Buffer.alloc(65)); },
+    async audit => { await assert.rejects(audit(), /write_limit/); });
+  await unlinkRace(async ({ root, target }) => {
+    const shared = join(root, 'shared'); await writeFile(shared, 'shared'); await link(shared, target);
+  }, async audit => { await assert.rejects(audit(), /write_limit/); });
+  await unlinkRace(async ({ root, target }) => {
+    const outside = join(root, 'outside'); await writeFile(outside, 'outside'); await symlink(outside, target);
+  }, async audit => { await assert.rejects(audit(), /symlink_escape/); });
+  await unlinkRace(async ({ target }) => { await symlink('missing', target); },
+    async audit => { await assert.rejects(audit(), { code: 'ENOENT' }); });
+  await unlinkRace(async ({ target }) => { await mkdir(target); await writeFile(join(target, 'large'), Buffer.alloc(65)); },
+    async audit => { await assert.rejects(audit(), /write_limit/); });
+});
 test('installer audit accepts only links resolving inside managed Python or explicit writable roots', () => fixture(async ({ managed, writable }) => {
   await writeFile(join(managed, 'python'), 'python');
   await writeFile(join(writable, 'local'), 'local');

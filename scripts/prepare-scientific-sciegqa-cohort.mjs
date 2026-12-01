@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process';
+import {runRepositoryPythonSync} from './lib/python-toolchain.mjs';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 import {selectSciegqaCohort, verifySciegqaCohort} from '../evaluation/adapters/scientific-public/sciegqa-cohort.mjs';
@@ -8,7 +8,7 @@ import {hash, readJson, ROOT, writeJson} from '../evaluation/lib/common.mjs';
 const {values} = parseArgs({options: {verify: {type: 'boolean'}}, strict: true, allowPositionals: false});
 try {
   const root = join(ROOT, 'evaluation/local/corpora/sciegqa-bench-v1');
-  execFileSync('python3', [join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
+  runRepositoryPythonSync([join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
     '--output-root', root, '--verify'], {cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit']});
   const manifest = readJson(publicPdfArtifactPath(root, 'manifest.json'));
   const labels = readJson(publicPdfArtifactPath(root, 'labels.json'));

@@ -121,7 +121,7 @@ test('upgraded installer publishes separately and preserves an existing runtime,
 
     // Corrupted/unknown current receipts must fail closed, never trigger a
     // replacement installation that hides the damaged published contract.
-    const currentReceiptPath = join(current.root, receiptName), currentReceipt = await readFile(currentReceiptPath);
+    const currentReceiptPath = join(current.root, `python-${pin.python.version}.json`), currentReceipt = await readFile(currentReceiptPath);
     for (const patch of [{schemaVersion: 999}, {specHash: '0'.repeat(64)}]) {
       await writeFile(currentReceiptPath, JSON.stringify({...JSON.parse(currentReceipt), ...patch}));
       await assert.rejects(store.prepare(pin.python.version, 'damaged', signal()));

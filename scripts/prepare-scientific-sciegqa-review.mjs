@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process';
+import {runRepositoryPythonSync} from './lib/python-toolchain.mjs';
 import {lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -29,7 +29,7 @@ try {
   const sourceRoot = join(ROOT, 'evaluation/local/corpora/sciegqa-bench-v1');
   const correspondenceRoot = join(ROOT, '.artifacts/scientific-rag/sciegqa-evidence-01');
   // Python independently rebuilds every exported label/asset from locked releases.
-  execFileSync('python3', [join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
+  runRepositoryPythonSync([join(ROOT, 'scripts/prepare-scientific-sciegqa.py'),
     '--output-root', sourceRoot, '--verify'], {cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit']});
   const manifest = readJson(publicPdfArtifactPath(sourceRoot, 'manifest.json'));
   const labelsPath = publicPdfArtifactPath(sourceRoot, 'labels.json');
