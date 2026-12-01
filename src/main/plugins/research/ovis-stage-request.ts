@@ -19,4 +19,3 @@ export const ovisFinishInputSchema = ovisStageInputSchema.extend({
     admission: z.object({waitMs: z.number().int().nonnegative(), holdMs: z.number().int().nonnegative()}).strict()
   }).strict()}).strict()
 }).strict();
-

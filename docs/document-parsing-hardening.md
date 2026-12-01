@@ -2,6 +2,16 @@
 
 2026-12-01。此记录覆盖解析工程审查后的 P1/P2 修复，与 [PDF 管线性能记录](pdf-pipeline-performance.md) 中更早的优化区分。数据库 schema、已发布 structured/middle 工件、持久回执和 parser fingerprint 规则未改变。
 
+## 实现位置
+
+| 修复部分 | 主要修改文件 |
+| --- | --- |
+| P1 解析和元数据隔离 | [ovis-isolated-parser.ts](../src/main/plugins/research/ovis-isolated-parser.ts)、[document-import-worker.ts](../src/main/plugins/research/document-import-worker.ts)、[toolchain.ts](../src/main/plugins/research/toolchain.ts) |
+| P1 有界结果回执 | [document-result-receipt.ts](../src/main/plugins/research/document-result-receipt.ts)、[research-job-cli.ts](../src/main/plugins/research/research-job-cli.ts) |
+| P2 原生文本性能与预算 | [pdf-layout-merge.ts](../src/main/plugins/research/pdf-layout-merge.ts)、[pdf-native-stream.ts](../src/main/plugins/research/pdf-native-stream.ts)、[pdf-work-budget.ts](../src/main/plugins/research/pdf-work-budget.ts) |
+| P2 发布校验隔离 | [document-publication-worker.ts](../src/main/plugins/research/document-publication-worker.ts)、[document-publication-transfer.ts](../src/main/plugins/research/document-publication-transfer.ts)、[document-service.ts](../src/main/plugins/research/document-service.ts)、[document-files.ts](../src/main/plugins/research/document-files.ts) |
+| P2 权限与栅格预算 | [toolchain.ts](../src/main/plugins/research/toolchain.ts)、[research-raster-headers.ts](../src/main/plugins/research/research-raster-headers.ts)、[research-raster-budget.ts](../src/main/plugins/research/research-raster-budget.ts)、[research-raster.ts](../src/main/plugins/research/research-raster.ts)、[pdf-render.ts](../src/main/plugins/research/pdf-render.ts) |
+
 ## 执行边界
 
 导入 PDF 元数据在独立受监督进程中提取，绑定暂存源文件哈希。complete 使用分别准入的三个阶段：Node capture → Python Ovis inference → Node finish。模型租约覆盖整条链，各阶段不嵌套占用同一计算槽位。未能证明进程退出时保留输入、输出和租约；普通失败与取消在确认退出后清理。
@@ -71,6 +81,7 @@ pnpm build
 node --test --test-concurrency=1 tests/integration/research-document-sandbox.test.mjs tests/integration/research-document-publication.test.mjs tests/integration/research-document-metadata-worker.test.mjs tests/integration/research-ovis-stages.test.mjs
 pnpm verify:paths
 git diff --check
+git diff a1db932..HEAD --check
 ```
 
 未运行完整测试套件；更早基线已有 `research-index-text.test.mjs` 对 cl100k 分块版本的过期断言，未改该无关测试。没有更改持久合同，也未进行默认用户资料根的 packaged 启动验收。
