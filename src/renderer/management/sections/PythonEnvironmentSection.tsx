@@ -16,7 +16,7 @@ const phaseLabels: Record<ResearchPythonEnvironmentOperation['phase'], string> =
 
 function preparationError(code: string | null): string {
   if (code?.includes('lock')) return '项目依赖锁与配置不一致，请更新依赖锁后重试。';
-  if (code?.includes('version')) return '项目指定的 Python 版本暂不支持，请检查项目版本配置。';
+  if (code === 'research_python_project_pin_invalid' || code?.includes('version')) return '项目指定的 Python 版本暂不支持，请检查项目版本配置。';
   if (code?.includes('download') || code?.includes('network')) return '下载未完成，请检查网络连接后重试。';
   if (code?.includes('venv') || code?.includes('directory')) return '已有项目环境无法使用，请检查工作目录中的环境。';
   if (code?.includes('dependency') || code?.includes('source')) return '项目包含暂不支持的依赖，请检查依赖配置。';

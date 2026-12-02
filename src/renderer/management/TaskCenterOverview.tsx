@@ -12,7 +12,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
 }): React.JSX.Element {
   return <section className="task-center" data-testid={`${testIdPrefix}-task-center`} aria-label="任务总览">
     <header className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-medium text-ink-primary">任务总览</h3>
+      <h3 className="task-center-heading">任务总览</h3>
       <ActionButton variant="compact" className="inline-flex items-center gap-1"
         loading={center.loading} loadingLabel="正在刷新任务…"
         data-testid={`${testIdPrefix}-task-center-refresh`} onClick={center.reload}>
@@ -35,17 +35,22 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
         </>}
       </div>)}
     </div>
+    {center.rows.length === 0 ? (
+      <p role="status" className="task-center-empty">
+        {center.loading ? '正在读取任务…' : center.partial ? '已加载范围内暂无任务' : '暂无任务'}
+      </p>
+    ) : null}
     {TASK_CENTER_GROUPS.map(group => {
       const rows = center.rows.filter(row => row.group === group.id);
+      if (rows.length === 0) return null;
       return <section key={group.id} className="task-center-group" aria-label={group.label} data-testid={`${testIdPrefix}-task-group-${group.id}`}>
         <h4 className="flex items-center gap-2 text-ink-primary"><span>{group.label}</span><span className="text-ink-muted tabular-nums">{center.partial ? '已加载 ' : ''}<AnimatedCount value={rows.length}/> 项</span></h4>
-        {rows.length === 0 ? <p className="task-center-empty">{center.loading ? '正在读取任务…' : center.partial ? '已加载范围内暂无任务' : '暂无任务'}</p> :
-          <ul className="task-center-list">{rows.map(row => <li key={row.key}>
+        <ul className="task-center-list">{rows.map(row => <li key={row.key}>
             <button type="button" className="task-center-row" data-testid={`${testIdPrefix}-task-open-${row.key}`} disabled={disabled} onClick={() => onOpen(row)}>
-              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><DesktopIcon glyph={ArrowUpRight} className="shrink-0 text-ink-muted"/></span>
+              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><DesktopIcon glyph={ArrowUpRight} className="management-row-action shrink-0 text-ink-muted"/></span>
               <span className="task-center-row-meta"><span>{TASK_CENTER_SOURCE_LABELS[row.source]}</span><span>{row.status}</span><time dateTime={row.updatedAt} className="tabular-nums">{formatBeijingDateTime(row.updatedAt)}</time></span>
             </button>
-          </li>)}</ul>}
+          </li>)}</ul>
       </section>;
     })}
   </section>;

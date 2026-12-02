@@ -88,7 +88,7 @@ export function MemorySection({ scope, store: files }: { scope: ManagementScope;
         </nav>
         <section className="memory-document" aria-labelledby={`${instanceId}-title`} data-testid="mgmt-memory-document">
           <header className="memory-document-heading">
-            <div><h3 id={`${instanceId}-title`}>{files.selected.label}</h3><span className="memory-scope">{files.selected.scope === 'workspace' ? `仅适用于 ${memory.workspaceLabel ?? '当前项目'}` : '适用于所有项目'}</span></div>
+            <h3 id={`${instanceId}-title`} title={files.selected.scope === 'workspace' ? memory.workspaceLabel ?? '当前项目' : '所有项目'}>{files.selected.label}</h3>
             {writable ? <button ref={editButtonRef} type="button" data-testid="mgmt-memory-edit" hidden={editing} disabled={files.contentLoading || files.contentError !== null || files.save.pending} onClick={() => setEditingKey(selectedKey)} className={formSecondaryButtonClass}>
               <DesktopIcon glyph={Edit} />{dirty ? '继续编辑' : (files.content ?? '').trim().length === 0 ? '添加内容' : '编辑'}
             </button> : null}
@@ -103,23 +103,22 @@ export function MemorySection({ scope, store: files }: { scope: ManagementScope;
           {files.contentLoading ? <FormNote>正在读取内容…</FormNote> : files.contentError !== null ? null : editing ? (
             <div className="memory-editor" data-testid="mgmt-memory-editor" onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onKeyDown={(event) => {
               if (ime.shouldIgnoreKeyDown(event)) return;
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && writable && dirty && !files.save.pending) { event.preventDefault(); save(); }
+              if (event.metaKey && event.key === 'Enter' && writable && dirty && !files.save.pending) { event.preventDefault(); save(); }
               if (event.key === 'Escape' && !dirty && !files.save.pending) { event.stopPropagation(); finishEditing(); }
             }}>
               <label className="sr-only" htmlFor={`${instanceId}-editor`}>编辑{files.selected.label}</label>
               <textarea id={`${instanceId}-editor`} ref={textareaRef} autoFocus value={files.draft} rows={16} spellCheck={false} disabled={files.save.pending} readOnly={!writable} onChange={(event) => {if (writable) files.setDraft(event.target.value);}} data-testid="mgmt-memory-textarea" className={formTextAreaClass} />
               <div className="memory-editor-actions">
-                {writable ? <button type="button" data-testid="mgmt-memory-save" disabled={!dirty || files.save.pending} onClick={save} className={formSecondaryButtonClass}>{files.save.pending ? '保存中…' : '保存'}</button> : null}
+                {writable ? <button type="button" data-testid="mgmt-memory-save" aria-keyshortcuts="Meta+Enter" title="保存（⌘ Enter）" disabled={!dirty || files.save.pending} onClick={save} className={formSecondaryButtonClass}>{files.save.pending ? '保存中…' : '保存'}</button> : null}
                 <button type="button" data-testid="mgmt-memory-discard" disabled={files.save.pending} onClick={() => { files.discard(); finishEditing(); }} className={formSecondaryButtonClass}>取消</button>
                 <span data-testid="mgmt-memory-length">{codePointCount(files.draft).toLocaleString('en-US')} / {selectedMeta?.charLimit.toLocaleString('en-US') ?? '—'} 字符</span>
                 <button type="button" data-testid="mgmt-memory-assist" disabled={files.save.pending} onClick={() => scope.onAskAssistant(buildMemoryAssistPrompt(files.selected, files.draft))} className={formSecondaryButtonClass}><DesktopIcon glyph={MessageProgramming} />请助手整理</button>
               </div>
-              {writable ? <p className="memory-editor-hint">支持 Markdown，⌘ Enter 保存</p> : null}
             </div>
           ) : (
             <>
               {dirty ? <div className="memory-unsaved-note" role="status"><DesktopIcon glyph={AlertTriangle} />此分类有未保存的修改，正在展示已保存的内容。</div> : null}
-              {(files.content ?? '').trim().length === 0 ? <div className="memory-empty" data-testid="mgmt-memory-empty"><DesktopIcon glyph={FileText} /><h4>还没有{files.selected.label}</h4></div> :
+              {(files.content ?? '').trim().length === 0 ? <div className="memory-empty" data-testid="mgmt-memory-empty"><DesktopIcon glyph={FileText} /><h4>尚无{files.selected.label}</h4></div> :
                 <div className="memory-reading" data-testid="mgmt-memory-reading"><LazyBoundary fallback={<FormNote>正在排版记忆…</FormNote>}><MarkdownView text={files.content ?? ''} /></LazyBoundary></div>}
               {selectedMeta?.updatedAt == null ? null : <p className="memory-updated">最近更新于 {formatBeijingDateTime(selectedMeta.updatedAt)}</p>}
             </>
@@ -161,7 +160,7 @@ function MemoryToolPanel({ tool, scope, files, previewRevision }: { tool: Memory
 
 function MemoryPreview({ scope, files, revision }: { scope: ManagementScope; files: MemoryFilesStore; revision: number }): React.JSX.Element {
   const preview = useMemorySnapshot(scope.client, revision);
-  return <section data-testid="mgmt-memory-preview"><h3>生效内容预览</h3><p className="memory-tool-description">仅预览固定记忆；环境相关记忆在对话启动后确定。</p>
+  return <section data-testid="mgmt-memory-preview"><h3>固定记忆预览</h3>
     {preview.error !== null ? <FormNote tone="warn" testId="mgmt-memory-preview-error">{preview.error}</FormNote> : preview.status === 'loading' ? <FormNote>正在读取预览…</FormNote> : <>
       <p className="memory-tool-description" data-testid="mgmt-memory-preview-count">{preview.charCount} 字符，{snapshotIncludesSlot(preview.text ?? '', files.selected) ? '包含当前分类' : '未包含当前分类（内容为空或未生效）'}</p>
       <pre data-testid="mgmt-memory-preview-text">{preview.text || '当前没有可带入的记忆。'}</pre>
@@ -171,7 +170,7 @@ function MemoryPreview({ scope, files, revision }: { scope: ManagementScope; fil
 
 function MemorySessionSearch({ scope, files }: { scope: ManagementScope; files: MemoryFilesStore }): React.JSX.Element {
   const search = useSessionSearch(scope.client, files.memory?.workspaceHash ?? null);
-  return <section data-testid="mgmt-memory-search"><h3>从会话中查找</h3><p className="memory-tool-description">结果不代表已保存为记忆。</p>
+  return <section data-testid="mgmt-memory-search"><h3>从会话中查找</h3>
     <form className="memory-search-form" onSubmit={(event) => { event.preventDefault(); search.run(); }}>
       <label><span className="sr-only">查找会话内容</span><input value={search.query} onChange={(event) => search.setQuery(event.target.value)} placeholder="输入要查找的内容" data-testid="mgmt-memory-search-input" className={formInputClass} /></label>
       <label><span className="sr-only">查找范围</span><ChoiceField value={search.workspaceScope} onChange={choiceValue => search.setWorkspaceScope(choiceValue === 'current' ? 'current' : 'all')} data-testid="mgmt-memory-search-scope" className={formInputClass}><option value="all">全部项目</option><option value="current" disabled={files.memory?.workspaceHash == null}>当前项目{files.memory?.workspaceHash == null ? '（不可用）' : ''}</option></ChoiceField></label>

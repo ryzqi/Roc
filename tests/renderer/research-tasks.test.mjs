@@ -1,3 +1,4 @@
+import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 import {chooseOption, choiceOptions, choiceValue} from './fixtures/choose-option.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -239,7 +240,7 @@ before(async () => {
     .map(name => readFileSync(join(cssDirectory, name), 'utf8')).join('\n') + '\n' +
     readFileSync(join(process.cwd(), 'src/renderer/management/management-layout.css'), 'utf8');
   writeFileSync(join(directory, 'tasks.css'), css);
-  writeFileSync(join(directory, 'index.html'), `<html data-theme="light"><link rel="stylesheet" href="tasks.css">
+  writeFileSync(join(directory, 'index.html'), `<html data-theme="light">${rendererStyleLayers()}<link rel="stylesheet" href="tasks.css">
     <style>body {margin:0;padding:16px;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,sans-serif}
     #root {max-width:680px}</style><div id="root"></div><script src="tasks.js"></script></html>`);
   writeFileSync(join(directory, 'main.cjs'), `

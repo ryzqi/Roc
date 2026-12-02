@@ -124,11 +124,8 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
               return (
                 <li
                   key={skill.id}
-                  className={
-                    selected
-                      ? 'flex flex-col gap-1 rounded-card bg-[var(--overlay-active)] px-2 py-1.5'
-                      : 'flex flex-col gap-1 rounded-card px-2 py-1.5 hover:bg-[var(--overlay-hover)]'
-                  }
+                  className="management-skill-row"
+                  data-selected={selected}
                   data-testid={`mgmt-skill-${skill.id}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
@@ -176,7 +173,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                           void skills.toggleEnabled.run(skill, event.target.checked);
                         }}
                         data-testid={`mgmt-skill-enabled-${skill.id}`}
-                        className="h-3.5 w-3.5 rounded-[3px] border-[0.5px] border-line-default accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+                        className="h-4 w-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                       />
                       启用
                     </label>
@@ -187,7 +184,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                       onClick={() => {
                         if (!skills.isBusy()) setDeleteTarget(skill.id);
                       }}
-                      className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
+                      className={`management-row-action ${formSecondaryButtonClass} inline-flex items-center gap-1`}
                     >
                       <DesktopIcon glyph={Trash2} />
                       删除
@@ -207,7 +204,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
       </FormSection>
 
       <FormSection title="导入技能" testId="mgmt-skills-import">
-        <label className="flex flex-col gap-0.5">
+        <label className="flex flex-col gap-1">
           <span className="text-ink-muted text-[length:var(--font-micro-size)]">技能目录的绝对路径</span>
           <input
             value={importPath}
@@ -283,7 +280,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                 void builtin.autoUpdate.run(event.target.checked);
               }}
               data-testid="mgmt-skills-builtin-auto-update"
-              className="h-3.5 w-3.5 rounded-[3px] border-[0.5px] border-line-default accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+              className="h-4 w-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
             />
             每天自动检查
           </label>
@@ -317,7 +314,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
             {builtinSnapshot.sources.map((source) => (
               <li
                 key={source.id}
-                className="flex flex-col gap-1 rounded-card px-2 py-1.5 hover:bg-[var(--overlay-hover)]"
+                className="flex flex-col gap-2 py-3"
                 data-testid={`mgmt-skills-builtin-${source.id}`}
               >
                 <div className="flex flex-wrap items-center gap-2">

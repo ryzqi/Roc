@@ -2,12 +2,12 @@ import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import '../management-layout.css';
 import { useMemo, useState } from 'react';
+import {Archive} from 'reicon-react/icons/Archive';
 import {CalendarDate} from 'reicon-react/icons/CalendarDate';
 import {Play} from 'reicon-react/icons/Play';
 import {Plus} from 'reicon-react/icons/Plus';
 import {Refresh} from 'reicon-react/icons/Refresh';
 import {Search} from 'reicon-react/icons/Search';
-import {Trash2} from 'reicon-react/icons/Trash2';
 import {StatusBadge} from '../../shared/StatusBadge';
 import type { TaskStatus } from '../../../shared/types';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
@@ -139,7 +139,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
 
         <details className="management-disclosure" data-testid="mgmt-tasks-scheduler-details">
           <summary>调度器 {schedulerStatusWord(tasks.scheduler)}{tasks.scheduler?.lastError ? <span className="ms-2">需处理</span> : null}</summary>
-        <dl className="flex flex-col gap-0.5">
+        <dl className="flex flex-col gap-1">
           <KeyValueRow label="已注册" value={`${tasks.scheduler?.registeredTaskCount ?? '—'} 个任务`} testId="mgmt-tasks-registered" />
           <KeyValueRow
             label="下次触发"
@@ -266,8 +266,8 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         onClick={() => setDeleteTarget(task.id)}
                         className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
                       >
-                        <DesktopIcon glyph={Trash2} />
-                        删除
+                        <DesktopIcon glyph={Archive} />
+                        归档
                       </button>
                     ) : null}
                     {tasks.action.pending ? <span role="status" className="management-background-pending">
@@ -286,7 +286,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           title={`详情：${tasks.selected.goal}`}
           testId="mgmt-task-detail"
         >
-          <dl className="flex flex-col gap-0.5">
+          <dl className="flex flex-col gap-1">
             <KeyValueRow label="状态" value={taskStatusLabels[tasks.selected.status]} testId="mgmt-task-detail-status" />
             <KeyValueRow label="触发" value={`${triggerTypeLabels[tasks.selected.triggerType]}，${tasks.selected.triggerDescription}`} testId="mgmt-task-detail-trigger" />
             <KeyValueRow
@@ -337,9 +337,9 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
               {tasks.runsStatus === 'loading' ? '读取调度记录中…' : '暂无调度记录，手动运行不计入。'}
             </FormNote>
           ) : (
-            <ul className="flex flex-col gap-0.5" data-testid="mgmt-task-runs">
+            <ul className="flex flex-col gap-1" data-testid="mgmt-task-runs">
               {tasks.runs.map((run) => (
-                <li key={run.id} className="flex flex-col gap-0.5 text-[length:var(--font-micro-size)]">
+                <li key={run.id} className="flex flex-col gap-1 text-[length:var(--font-micro-size)]">
                   <span className="text-ink-muted">{scheduledRunLine(run)}</span>
                   <span className="text-ink-muted">
                     scheduled {run.scheduledAt}
@@ -358,7 +358,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           testId="mgmt-task-editor"
         >
           <fieldset disabled={tasks.busy} className="flex min-w-0 flex-col gap-3 disabled:opacity-50">
-          <label className="flex flex-col gap-0.5">
+          <label className="flex flex-col gap-1">
             <span className="text-ink-muted text-[length:var(--font-micro-size)]">任务目标</span>
             <textarea
               value={draft.goal}
@@ -369,7 +369,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             />
           </label>
           <div className="form-grid">
-            <label className="flex flex-col gap-0.5">
+            <label className="flex flex-col gap-1">
               <span className="text-ink-muted text-[length:var(--font-micro-size)]">触发方式</span>
               <ChoiceField
                 value={draft.triggerType}
@@ -384,7 +384,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                 <option value="cron">周期（cron）</option>
               </ChoiceField>
             </label>
-            <label className="flex flex-col gap-0.5">
+            <label className="flex flex-col gap-1">
               <span className="text-ink-muted text-[length:var(--font-micro-size)]">触发描述</span>
               <input
                 value={draft.triggerDescription}
@@ -394,7 +394,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
               />
             </label>
             {draft.triggerType === 'manual' ? null : (
-              <label className="flex flex-col gap-0.5">
+              <label className="flex flex-col gap-1">
                 <span className="text-ink-muted text-[length:var(--font-micro-size)]">
                   首次运行时间（本地时间）
                 </span>
@@ -408,7 +408,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
               </label>
             )}
             {draft.triggerType === 'cron' ? (
-              <label className="flex flex-col gap-0.5">
+              <label className="flex flex-col gap-1">
                 <span className="text-ink-muted text-[length:var(--font-micro-size)]">cron（五段，例如 0 9 * * *）</span>
                 <input
                   value={draft.cronExpression}
@@ -420,7 +420,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             ) : null}
           </div>
           <div className="form-grid">
-            <label className="flex flex-col gap-0.5">
+            <label className="flex flex-col gap-1">
               <span className="text-ink-muted text-[length:var(--font-micro-size)]">允许的动作（每行一个；空表示未限制）</span>
               <textarea
                 value={draft.allowedActionsText}
@@ -430,7 +430,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                 className={formTextAreaClass}
               />
             </label>
-            <label className="flex flex-col gap-0.5">
+            <label className="flex flex-col gap-1">
               <span className="text-ink-muted text-[length:var(--font-micro-size)]">禁止的动作（每行一个）</span>
               <textarea
                 value={draft.forbiddenActionsText}
@@ -442,7 +442,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             </label>
           </div>
           {tasks.mode === 'edit' ? (
-            <label className="flex flex-col gap-0.5">
+            <label className="flex flex-col gap-1">
               <span className="text-ink-muted text-[length:var(--font-micro-size)]">修改原因（必填）</span>
               <input
                 value={draft.reason}
@@ -518,7 +518,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             </FormNote>
           )}
           {tasks.preview === null ? null : (
-            <dl className="flex flex-col gap-0.5 rounded-card border-[0.5px] border-line-default px-2 py-1.5" data-testid="mgmt-task-preview-result">
+            <dl className="flex flex-col gap-2 py-2" data-testid="mgmt-task-preview-result">
               <KeyValueRow label="会调度" value={tasks.preview.scheduled ? '是' : '否（手动）'} testId="mgmt-task-preview-scheduled" />
               <KeyValueRow label="cron" value={tasks.preview.cronExpression ?? '—'} testId="mgmt-task-preview-cron" />
               <KeyValueRow
@@ -568,10 +568,9 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
       />
       <ConfirmDialog
         open={deleteTarget !== null}
-        title="删除这个后台任务？"
-        message={`将删除任务「${deleteGoal ?? deleteTarget ?? ''}」。`}
-        detail="删除的是任务记录；已经跑过的运行记录与产物不受影响。"
-        confirmLabel="删除任务"
+        title={`归档「${deleteGoal ?? deleteTarget ?? ''}」？`}
+        message="归档后仍可查看任务的运行记录。"
+        confirmLabel="归档任务"
         tone="destructive"
         testId="mgmt-task-delete-confirm"
         confirmDisabled={tasks.busy}

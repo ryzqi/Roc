@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
 import { ModalShell } from '../shell/ModalShell';
 import { useManagement } from './management-scope';
-import { MANAGEMENT_LOADING_SUMMARIES, MANAGEMENT_TABS, ManagementSectionBody, ManagementTabStrip, managementSummary } from './management-shell-parts';
+import { MANAGEMENT_LOADING_SUMMARIES, MANAGEMENT_TABS, ManagementSectionBody, ManagementTabStrip } from './management-shell-parts';
 import type { ManagementTabId } from './use-management-stores';
 import { useManagementStores } from './management-stores-provider';
 import { discardManagementDrafts, managementDraftState } from './management-draft-state';
@@ -74,10 +74,6 @@ export function ManagementPanel({
           idPrefix="mgmt-drawer"
           testIdPrefix="mgmt"
         />
-
-        {tab === 'skills' || tab === 'mcp' ? <p className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="mgmt-summary">
-          {managementSummary(tab, visibleSummaries)}
-        </p> : null}
 
         <ManagementSectionBody tab={tab} scope={scope} idPrefix="mgmt-drawer" testIdPrefix="mgmt" />
       </div>

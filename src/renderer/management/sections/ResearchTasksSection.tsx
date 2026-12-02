@@ -50,7 +50,7 @@ function ExecutionTree({ executions, client, onOpenArtifact }: { executions: Res
     children.set(parent, siblings);
   }
   const render = (parent: string | null): React.JSX.Element => (
-    <ol className={parent === null ? 'grid gap-2' : 'ml-2 grid gap-2 border-l-[0.5px] border-line-default pl-3 pt-2'}>
+    <ol className={parent === null ? 'grid gap-2' : 'grid gap-2 pl-4 pt-2'}>
       {(children.get(parent) ?? []).map(execution => {
         const association = execution.association;
         const key = `${association.kind}:${association.executionId}`;
@@ -264,7 +264,7 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
       <FormSection title="科研任务" testId="mgmt-research-tasks">
         <div className="research-task-layout">
           <aside className="research-task-master" aria-label="科研任务列表" data-testid="canvas-task-list">
-            <p className="research-task-count">已加载 {number.format(tasks.length)} 项{resource.data?.hasMore ? ' / 还有更多' : ''}</p>
+            {tasks.length > 0 ? <p className="research-task-count">已加载 {number.format(tasks.length)} 项{resource.data?.hasMore ? ' / 还有更多' : ''}</p> : null}
             <ul className="research-task-list">
               {tasks.map(task => <li key={task.id}>
                 <button type="button" className="research-task-row" data-testid={`canvas-task-row-${task.id}`}
@@ -284,7 +284,7 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
             {moreTasks}
           </aside>
           <section id={detailId} className="research-task-detail" aria-label="科研任务详情" data-testid="canvas-task-detail">
-            {detail ?? <p className="text-ink-muted">从任务列表选择一项，查看进度、成果与执行记录。</p>}
+            {detail}
           </section>
         </div>
       </FormSection>

@@ -61,8 +61,8 @@ export function SkillFilesModal({
       bodyPadding="none"
     >
       {selected === null ? null : (
-        <div className="skill-files-container flex h-full min-h-0 min-w-0 flex-col gap-2 p-3" data-testid="mgmt-skills-files">
-          <dl className="ui-scroll-region max-h-28 shrink-0 flex flex-col gap-0.5">
+        <div className="skill-files-container flex h-full min-h-0 min-w-0 flex-col gap-4 p-5" data-testid="mgmt-skills-files">
+          <dl className="ui-scroll-region max-h-28 shrink-0 flex flex-col gap-1">
             <KeyValueRow label="根目录" value={skills.rootPath ?? selected.path} testId="mgmt-skill-root" />
             <KeyValueRow label="描述" value={selected.description} testId="mgmt-skill-description" />
           </dl>
@@ -108,7 +108,7 @@ export function SkillFilesModal({
                   {skills.treeStatus === 'loading' ? '读取目录中…' : '这个目录是空的。'}
                 </FormNote>
               ) : (
-                <ul className="flex flex-col gap-0.5" data-testid="mgmt-skill-entries">
+                <ul className="flex flex-col gap-1" data-testid="mgmt-skill-entries">
                   {skills.dirPath === '' ? null : (
                     <li>
                       <button
@@ -116,7 +116,7 @@ export function SkillFilesModal({
                         onClick={() => skills.setDirPath(parentRelativePath(skills.dirPath))}
                         data-testid="mgmt-skill-up"
                         aria-label="返回上级目录"
-                        className="flex min-h-6 w-full items-center gap-1 rounded-control px-1 text-start text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+                        className="flex min-h-8 w-full items-center gap-1 rounded-control px-1 text-start text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                       >
                         <DesktopIcon glyph={Folder} />
                         ..
@@ -138,7 +138,7 @@ export function SkillFilesModal({
                             }
                             skills.openFile(path);
                           }}
-                          className="flex min-h-6 w-full items-center gap-1 rounded-control px-1 text-start hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-[current=true]:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+                          className="flex min-h-8 w-full items-center gap-1 rounded-control px-1 text-start hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-[current=true]:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                         >
                           {entry.type === 'directory' ? (
                             <DesktopIcon glyph={Folder} className="shrink-0 text-ink-muted" />
@@ -201,8 +201,9 @@ export function SkillFilesModal({
                         <img
                           src={skills.preview.content}
                           alt={skills.preview.relativePath}
+                          draggable={false}
                           data-testid="mgmt-skill-preview-image"
-                          className="max-h-[240px] max-w-full rounded-card border-[0.5px] border-line-default"
+                          className="max-h-[240px] max-w-full object-contain"
                         />
                       ) : filePreviewKind(skills.preview) === 'binary' ? (
                         <FormNote testId="mgmt-skill-preview-binary">
@@ -211,7 +212,7 @@ export function SkillFilesModal({
                       ) : filePreviewKind(skills.preview) === 'markdown' ? (
                         <LazyBoundary fallback={<DelayedFallback label="正在加载 Markdown 渲染…" />}>
                           <div
-                            className="rounded-card border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5"
+                            className="select-text"
                             data-testid="mgmt-skill-preview-markdown"
                           >
                             <MarkdownView text={skills.preview.content} />
@@ -219,7 +220,7 @@ export function SkillFilesModal({
                         </LazyBoundary>
                       ) : (
                         <pre
-                          className="whitespace-pre-wrap break-words rounded-card border-[0.5px] border-line-default bg-surface-rail px-2 py-1.5 font-mono text-[length:var(--font-code-size)] text-ink-muted"
+                          className="whitespace-pre-wrap break-words select-text font-mono text-[length:var(--font-code-size)] text-ink-muted"
                           data-testid="mgmt-skill-preview-text"
                         >
                           {skills.preview.content}

@@ -1,5 +1,4 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
-import {startTransition} from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type {AppViewId} from '../app/routes';
@@ -22,31 +21,15 @@ import {TaskCenterOverview} from './TaskCenterOverview';
 import type {TaskCenterRow} from './use-task-center';
 import './management-layout.css';
 
-/**
- * The parts both management shells share (P9/T9.5).
- *
- * The drawer and the canvas views must not drift: the tab set, the order, the per-tab summary and
- * the body switch live here, and each shell only decides **how it is framed** (a 720px drawer vs a
- * full-width canvas view). That is the "两种入口共用同一组件" the phase asked for, without either
- * shell owning a second copy of the section wiring.
- *
- * The tab strip is a recessed track holding four flat chips,
- * with a **hue per section** (记忆/技能 紫、MCP 天蓝、任务 匣黄)
- * carried by the icon only while the tab is selected. The tab set is
- * `'memory' | 'skills' | 'mcp' | 'tasks'`, in that order.
- */
-
 export const MANAGEMENT_TABS: ReadonlyArray<{
   id: ManagementTabId;
   label: string;
   icon: IconComponent;
-  /** Applied only to the selected chip. */
-  iconClass: string;
 }> = [
-  { id: 'memory', label: '记忆', icon: Microchip, iconClass: 'text-ink-muted' },
-  { id: 'skills', label: '技能', icon: Sparkles, iconClass: 'text-ink-muted' },
-  { id: 'mcp', label: 'MCP', icon: Cpu, iconClass: 'text-ink-muted' },
-  { id: 'tasks', label: '任务', icon: Clock, iconClass: 'text-ink-muted' }
+  { id: 'memory', label: '记忆', icon: Microchip },
+  { id: 'skills', label: '技能', icon: Sparkles },
+  { id: 'mcp', label: 'MCP', icon: Cpu },
+  { id: 'tasks', label: '任务', icon: Clock }
 ];
 
 export const MANAGEMENT_LOADING_SUMMARIES: Record<ManagementTabId, string> = {
@@ -112,7 +95,7 @@ export function ManagementTabStrip({
       aria-label="管理分组"
       onKeyDown={onKeyDown}
       data-testid="mgmt-tabs"
-      className="flex shrink-0 flex-wrap items-center gap-1 rounded-card bg-[var(--overlay-hover)] p-1"
+      className="management-tabs"
     >
       {MANAGEMENT_TABS.map((tab) => {
         const selected = tab.id === activeTab;
@@ -129,24 +112,15 @@ export function ManagementTabStrip({
             title={summaries[tab.id]}
             onClick={() => selectTab(tab.id)}
             data-testid={`${testIdPrefix}-tab-${tab.id}`}
-            className={
-              selected
-                ? 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 font-[var(--font-weight-medium)] text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
-                : 'relative isolate flex h-[var(--control-height-compact)] flex-1 items-center justify-center gap-1 rounded-[calc(var(--r-card)-var(--space-1))] px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring'
-            }
           >
             {selected ? <SelectionIndicator layoutId={selectionId} testId="mgmt-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
-            <DesktopIcon glyph={Icon} className={selected ? tab.iconClass : 'text-ink-muted'} />
-            <span className="text-[length:var(--font-meta-size)]">{tab.label}</span>
+            <DesktopIcon glyph={Icon} />
+            <span>{tab.label}</span>
           </button>
         );
       })}
     </div>
   );
-}
-
-export function managementSummary(tab: ManagementTabId, summaries: Record<ManagementTabId, string>): string {
-  return summaries[tab];
 }
 
 export function ManagementSectionBody({
@@ -219,7 +193,7 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
   const [category, setCategory] = useState<TaskCategory>(() => scope.researchTaskId ? 'research' : 'overview');
   const available: { id: TaskCategory; label: string }[] = scope.projectId === null
     ? [{id: 'overview', label: '总览'}, { id: 'background', label: '后台配置' }]
-    : [{id: 'overview', label: '总览'}, { id: 'background', label: '后台配置' }, { id: 'research', label: '科研详情' }, { id: 'python', label: '高级' }];
+    : [{id: 'overview', label: '总览'}, { id: 'background', label: '后台配置' }, { id: 'research', label: '科研任务' }, { id: 'python', label: 'Python 环境' }];
   const active = scope.projectId === null && (category === 'research' || category === 'python') ? 'overview' : category;
   useEffect(() => {
     setCategory(scope.researchTaskId !== null ? 'research' : 'overview');
@@ -227,8 +201,8 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
   const selectCategory = (next: TaskCategory, tablist?: HTMLDivElement): void => {
     if (store?.isBusy()) return;
     requestManagementEditorChange(() => {
-      startTransition(() => setCategory(next));
-      tablist?.querySelector<HTMLButtonElement>(`[data-category="${next}"]`)?.focus();
+      setCategory(next);
+      tablist?.querySelector<HTMLButtonElement>(`[data-category="${next}"]`)?.focus({preventScroll: true});
     });
   };
   const openTask = (row: TaskCenterRow): void => {
@@ -248,7 +222,8 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
       <div className="management-task-categories" role="tablist" aria-label="任务分类" onKeyDown={(event) => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const index = available.findIndex(entry => entry.id === active);
+        const focused = event.target instanceof HTMLButtonElement ? event.target.dataset.category : active;
+        const index = available.findIndex(entry => entry.id === focused);
         const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
           : (index + (event.key === 'ArrowLeft' ? -1 : 1) + available.length) % available.length;
         const next = available[nextIndex];
@@ -256,7 +231,6 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
       }}>
         {available.map(entry => <button key={entry.id} type="button" role="tab" id={`${id}-${entry.id}-tab`}
           aria-selected={active === entry.id} aria-controls={`${id}-${entry.id}-panel`} tabIndex={active === entry.id ? 0 : -1}
-          title={entry.id === 'python' ? 'Python 环境' : undefined}
           data-category={entry.id} data-testid={`${testIdPrefix}-task-category-${entry.id}`} disabled={store?.busy}
           className="relative isolate" onClick={() => selectCategory(entry.id)}>{active === entry.id ? <SelectionIndicator layoutId={`${id}-category`} testId="mgmt-category-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}{entry.label}</button>)}
       </div>

@@ -34,7 +34,7 @@ import {
 import type { McpStore } from '../use-mcp';
 import { McpEditor } from './McpEditor';
 
-const actionClass = `${formSecondaryButtonClass} inline-flex shrink-0 items-center justify-center gap-1.5`;
+const actionClass = `${formSecondaryButtonClass} inline-flex shrink-0 items-center justify-center gap-2`;
 const menuActionClass = formSecondaryButtonClass;
 type Filter = 'all' | 'enabled' | 'disabled' | 'issues';
 
@@ -150,7 +150,7 @@ export function McpSection({
       {mcp.serverEnabled(server) ? '已启用' : '已停用'}
       <span
         aria-hidden="true"
-        className={`flex h-5 w-8 items-center rounded-full border-[0.5px] p-0.5 ${mcp.serverEnabled(server) ? 'justify-end border-accent-primary bg-accent-primary' : 'justify-start border-line-strong bg-[var(--surface-card-hover)]'}`}
+        className={`flex h-5 w-8 items-center rounded-full border-[0.5px] p-1 ${mcp.serverEnabled(server) ? 'justify-end border-accent-primary bg-accent-primary' : 'justify-start border-line-strong bg-[var(--surface-card-hover)]'}`}
       >
         <span className="h-3 w-3 rounded-full bg-[var(--control-thumb)]" />
       </span>
@@ -158,7 +158,7 @@ export function McpSection({
   );
   const more = (server: McpServerConfig): React.JSX.Element => (
     <details
-      className="min-w-0 shrink-0 open:basis-full"
+      className="management-row-action min-w-0 shrink-0 open:basis-full"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null))
           event.currentTarget.open = false;
@@ -178,7 +178,7 @@ export function McpSection({
         <DesktopIcon glyph={MoreH} />
       </summary>
       <div
-        className="mt-2 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-line-default pt-2"
+        className="mt-2 flex flex-wrap justify-end gap-2 pt-2"
         onClick={(event) => {
           const details = event.currentTarget.closest('details');
           if (details) details.open = false;
@@ -259,7 +259,7 @@ export function McpSection({
             </div>
             <button
               type="button"
-              className={`${formPrimaryButtonClass} inline-flex items-center gap-1.5`}
+              className={`${formPrimaryButtonClass} inline-flex items-center gap-2`}
               data-testid="mgmt-mcp-create"
               disabled={mcp.busy}
               onClick={() => {
@@ -272,17 +272,17 @@ export function McpSection({
             </button>
           </header>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-32 flex-1">
+            <label className="management-search min-w-32 flex-1">
               <span className="sr-only">搜索服务</span>
               <DesktopIcon glyph={Search}
-                className="pointer-events-none absolute left-2.5 top-2 text-ink-muted"
+                className="text-ink-muted"
               />
               <input
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="搜索服务…"
-                className={`${formInputClass} pl-8`}
+                className={formInputClass}
                 data-testid="mgmt-mcp-search"
               />
             </label>
@@ -319,7 +319,7 @@ export function McpSection({
           {issueCount === 0 ? null : (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 self-start rounded-control text-[var(--st-warn)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+              className="inline-flex items-center gap-2 self-start rounded-control text-[var(--st-warn)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
               onClick={() => {
                 setQuery('');
                 setFilter('issues');
@@ -331,7 +331,7 @@ export function McpSection({
           )}
           <div data-testid="mgmt-mcp-servers">
             <ul
-              className="divide-y divide-line border-y-[0.5px] border-line-default"
+              className="space-y-2"
               data-testid="mgmt-mcp-rows"
             >
               {visibleRows.map(({ server }) => {
@@ -340,7 +340,7 @@ export function McpSection({
                 return (
                   <li
                     key={server.id}
-                    className="flex flex-wrap items-center gap-1 py-1"
+                    className="management-service-row"
                     data-testid={`mgmt-mcp-server-${server.id}`}
                   >
                     <button
@@ -371,11 +371,11 @@ export function McpSection({
                         >
                           {issue ? (
                             <DesktopIcon glyph={AlertTriangle}
-                              className="mt-0.5 shrink-0"
+                              className="mt-1 shrink-0"
                             />
                           ) : checked ? (
                             <DesktopIcon glyph={Check}
-                              className="mt-0.5 shrink-0"
+                              className="mt-1 shrink-0"
                             />
                           ) : null}
                           <span className="line-clamp-2 break-words">
@@ -513,11 +513,10 @@ export function McpSection({
                 {selected.server.name}
               </h3>
               <p className="mt-1 text-[length:var(--font-meta-size)] text-ink-muted">
-                {mcp.serverEnabled(selected.server) ? '已启用' : '已停用'}，{' '}
                 {mcpTransportLabels[selected.server.transport]}
               </p>
             </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="management-service-actions flex min-w-0 flex-wrap items-center gap-2">
               {toggle(selected.server)}
               <button
                 type="button"
@@ -557,7 +556,7 @@ export function McpSection({
             </div>
             {!mcp.serverEnabled(selected.server) ||
             mcp.previewStatus !== 'ready' ? null : (
-              <ul className="divide-y divide-line">
+              <ul className="space-y-2">
                 {manifestToolsForServer(mcp.preview, selected.server.id).map(
                   (tool) => (
                     <li
@@ -654,7 +653,7 @@ export function McpSection({
         </FormNote>
       )}
       {page === 'editor' || page === 'add' ? null : (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-line-default pt-3 text-[length:var(--font-meta-size)] text-ink-muted">
+        <footer className="flex flex-wrap items-center justify-between gap-2 pt-3 text-[length:var(--font-meta-size)] text-ink-muted">
           <span data-testid="mgmt-mcp-approval-mode">
             {mcpApprovalModeLabels[mcp.config.approvalMode]}
           </span>

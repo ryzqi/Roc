@@ -100,7 +100,7 @@ export function McpEditor({
           启用该服务
         </label>
         <details
-          className="border-t-[0.5px] border-line-default pt-3"
+          className="pt-3"
           open={advancedIssue || undefined}
         >
           <summary className="cursor-default rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
@@ -155,7 +155,7 @@ export function McpEditor({
           </div>
         </details>
       </fieldset>
-      <div className="flex flex-wrap items-center gap-2 border-t-[0.5px] border-line-default py-3">
+      <div className="flex flex-wrap items-center gap-2 py-3">
         <button
           type="submit"
           disabled={mcp.busy || mcp.issues.length > 0}
