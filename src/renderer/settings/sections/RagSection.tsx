@@ -126,7 +126,7 @@ function PatternsArea({
     setText(patternsToLines(patterns));
   }, [patterns]);
   return (
-    <label className="flex flex-col gap-0.5">
+    <label className="flex flex-col gap-1">
       <span className="text-ink-muted text-[length:var(--font-micro-size)]">{label}</span>
       <textarea
         value={text}
@@ -212,7 +212,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
       title="向量与 RAG"
       testId="settings-section-rag-body"
     >
-      <section className="flex flex-col gap-2 rounded-card border-[0.5px] border-line-default bg-surface-rail px-3 py-2">
+      <section className="flex flex-col gap-2 py-2">
         <header className="flex flex-wrap items-center gap-2">
           <h4 className="text-ink-primary text-[length:var(--font-meta-size)]">索引（当前项目）</h4>
           {indexStatus === null ? null : (
@@ -292,7 +292,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
                 onChange={(paused) => updateIndex((target) => void (target.paused = paused))}
                 testId="settings-index-paused"
               />
-              <label className="flex w-[260px] flex-col gap-0.5">
+              <label className="flex w-full max-w-[260px] flex-col gap-1">
                 <span className="text-ink-muted text-[length:var(--font-micro-size)]">嵌入配置</span>
                 <ChoiceField
                   value={index.embeddingConfigId ?? ''}
@@ -317,7 +317,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
         )}
       </section>
 
-      <fieldset disabled={saveEmbedding.pending} className="flex min-w-0 flex-col gap-2 rounded-card border-[0.5px] border-line-default bg-surface-rail px-3 py-2">
+      <fieldset disabled={saveEmbedding.pending} className="flex min-w-0 flex-col gap-2 py-2">
         <header className="flex flex-wrap items-center gap-2">
           <h4 className="text-ink-primary text-[length:var(--font-meta-size)]">嵌入配置（{configs.length}）</h4>
           <button
@@ -379,8 +379,8 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
                 }}
                 className={
                   config.id === selectedConfigId
-                    ? 'rounded-control bg-accent-soft px-2 py-0.5 text-left text-ink-primary'
-                    : 'rounded-control px-2 py-0.5 text-left text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary'
+                    ? 'rounded-control bg-accent-soft px-2 py-1 text-left text-ink-primary'
+                    : 'rounded-control px-2 py-1 text-left text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary'
                 }
               >
                 {config.name || config.id}
@@ -396,7 +396,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
       
 
         {form === null ? null : (
-          <div className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="settings-embedding-editor">
+          <div className="flex flex-col gap-2 pt-2" data-testid="settings-embedding-editor">
             <div className="form-grid">
               <TextField
                 label="标识"

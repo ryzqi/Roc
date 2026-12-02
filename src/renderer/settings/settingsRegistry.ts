@@ -10,7 +10,7 @@ export type SettingsDomain = {
 };
 
 export const SETTINGS_DOMAINS: readonly SettingsDomain[] = [
-  { id: 'general', label: '通用与外观', description: '主题、密度和应用行为', sectionIds: ['app'], keywords: ['应用', '外观', '主题', '快捷键', 'density', 'paper'] },
+  { id: 'general', label: '通用与外观', description: '主题、密度和应用行为', sectionIds: ['app'], keywords: ['应用', '外观', '主题', '快捷键', 'density'] },
   { id: 'models', label: '模型与路由', description: '供应商和默认模型', sectionIds: ['models', 'default-model'], keywords: ['模型', '供应商', '路由', 'provider', 'default'] },
   { id: 'research', label: '科研与知识库', description: '文献、检索、记忆和任务', sectionIds: ['literature', 'rag', 'memory', 'tasks'], keywords: ['科研', '文献', 'RAG', '记忆', '任务', '知识'] },
   { id: 'security', label: '安全与沙箱', description: '授权、智能体和运行隔离', sectionIds: ['guardrail', 'sandbox', 'authorization'], keywords: ['安全', '权限', '授权', '沙箱', 'guardrail'] },

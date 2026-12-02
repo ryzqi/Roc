@@ -120,7 +120,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
       title="Hooks"
       testId="settings-section-hooks-body"
     >
-      <dl className="flex flex-col gap-0.5">
+      <dl className="flex flex-col gap-1">
         <KeyValueRow label="配置文件" value={snapshot.configPath} testId="settings-hooks-path" />
         <KeyValueRow label="存在" value={snapshot.exists ? '是' : '否'} testId="settings-hooks-exists" />
       </dl>
@@ -135,7 +135,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
         {handlers.map((handler) => (
           <li
             key={handler.id}
-            className="flex flex-col gap-1 rounded-card border-[0.5px] border-line-default bg-surface-raised px-3 py-2"
+            className="flex flex-col gap-1 py-3"
             data-testid={`settings-hook-${handler.id}`}
             data-trust={handler.trustState}
           >
@@ -149,7 +149,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
                 {handler.failureMode === 'block' ? '阻塞失败' : '继续失败'}
               </span>
               <span
-                className="ml-auto flex items-center gap-1 rounded-control border-[0.5px] border-line-default px-1.5 text-[length:var(--font-micro-size)]"
+                className="ml-auto flex items-center gap-1 text-ink-muted"
                 data-testid={`settings-hook-trust-${handler.id}`}
               >
                 {handler.trustState === 'trusted' ? (
@@ -215,7 +215,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
         </FormNote>
       )}
 
-      <div className="flex flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
+      <div className="flex flex-col gap-1 pt-2">
         <label className="flex flex-col gap-1">
           <span className="text-ink-muted text-[length:var(--font-micro-size)]">配置 JSON</span>
           <textarea

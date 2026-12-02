@@ -14,7 +14,7 @@ export function AuthorizationSection({ store }: { store: SettingsStore }): React
       {mcp.error === null ? null : (
         <FormNote tone="warn" testId="settings-mcp-config-error">{mcp.error}</FormNote>
       )}
-      <label className="flex max-w-[420px] flex-col gap-0.5">
+      <label className="flex max-w-[420px] flex-col gap-1">
         <span className="text-ink-muted text-[length:var(--font-micro-size)]">MCP 审批模式</span>
         <ChoiceField
           value={mcp.config?.approvalMode ?? 'default'}
@@ -37,7 +37,7 @@ export function AuthorizationSection({ store }: { store: SettingsStore }): React
       )}
       <ul className="flex flex-col gap-2" data-testid="settings-mcp-list">
         {mcp.rows.map(({ server, snapshot, enabled, issue }) => (
-          <li key={server.id} className="flex flex-col gap-1 rounded-card border-[0.5px] border-line-default bg-surface-raised px-3 py-2" data-testid={`settings-mcp-${server.id}`}>
+          <li key={server.id} className="flex flex-col gap-1 py-3" data-testid={`settings-mcp-${server.id}`}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-ink-primary text-[length:var(--font-meta-size)]">{server.name}</span>
               <span className="font-mono text-ink-muted text-[length:var(--font-micro-size)]">{server.id}</span>
@@ -46,7 +46,7 @@ export function AuthorizationSection({ store }: { store: SettingsStore }): React
                 {snapshot === null ? '运行状态不可用' : snapshot.status === 'ready' ? '已连接' : snapshot.status === 'error' ? '连接错误' : '未连接'}
               </span>
               {server.riskLevel === undefined ? null : <span className="text-ink-muted text-[length:var(--font-micro-size)]">风险：{server.riskLevel}</span>}
-              {server.preset !== true ? null : <span className="rounded-control border-[0.5px] border-line-default px-1.5 text-ink-muted text-[length:var(--font-micro-size)]">预置</span>}
+              {server.preset !== true ? null : <span className="text-ink-muted">预置</span>}
             </div>
             {issue === null ? null : <FormNote tone="warn" testId={`settings-mcp-error-${server.id}`}>{issue}</FormNote>}
             {server.allowedTools.length === 0 ? null : (

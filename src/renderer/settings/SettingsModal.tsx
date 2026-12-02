@@ -1,5 +1,5 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
-import { Fragment, useId, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
 import {ArchiveUp} from 'reicon-react/icons/ArchiveUp';
 import {BookOpen} from 'reicon-react/icons/BookOpen';
@@ -11,6 +11,7 @@ import {DocumentCode} from 'reicon-react/icons/DocumentCode';
 import {Flask} from 'reicon-react/icons/Flask';
 import {Key} from 'reicon-react/icons/Key';
 import {Layers} from 'reicon-react/icons/Layers';
+import {Search} from 'reicon-react/icons/Search';
 import {Shield} from 'reicon-react/icons/Shield';
 import {Sliders} from 'reicon-react/icons/Sliders';
 import {ProgrammingArrows} from 'reicon-react/icons/ProgrammingArrows';
@@ -44,7 +45,7 @@ import './settings-layout.css';
 /**
  * Section glyphs.
  *
- * The settings rail carries an icon on every row (`Layers` / `Database` /
+ * The settings rail carries an icon on every section row (`Layers` / `Database` /
  * `BookOpen` / `DocumentCode` / `Shield` / `Sliders`), and that is most of what makes the rail
  * scannable at a glance. They live here rather than in `settings-rules.ts` on purpose: that
  * module holds pure data and is imported by `tests/unit/renderer-settings.test.mjs`, so
@@ -308,25 +309,22 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   };
 
   const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    if (visibleSections.length === 0) return;
-    if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      const target = event.key === 'Home' ? visibleSections[0] : visibleSections[visibleSections.length - 1];
-      if (target !== undefined) {
-        selectSection(target.id);
-      }
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-      return;
+    const count = navigationSections.length;
+    if (count === 0) return;
+    const index = navigationSections.findIndex(section => section.id === activeSection);
+    const previous = compactNavigation ? 'ArrowLeft' : 'ArrowUp';
+    const next = compactNavigation ? 'ArrowRight' : 'ArrowDown';
+    let targetIndex: number;
+    switch (event.key) {
+      case 'Home': targetIndex = 0; break;
+      case 'End': targetIndex = count - 1; break;
+      case previous: targetIndex = (index + count - 1) % count; break;
+      case next: targetIndex = (index + 1) % count; break;
+      default: return;
     }
     event.preventDefault();
-    const index = visibleSections.findIndex((section) => section.id === activeSection);
-    const delta = event.key === 'ArrowDown' ? 1 : -1;
-    const next = visibleSections[(index + delta + visibleSections.length) % visibleSections.length];
-    if (next !== undefined) {
-      selectSection(next.id);
-    }
+    const target = navigationSections[targetIndex];
+    if (target !== undefined) selectSection(target.id);
   };
 
   const persist = (): void => {
@@ -374,120 +372,75 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
         beforeClose={requestClose}
         closeDisabled={busy}
         closeOnBackdrop={false}
-        widthClassName="settings-dialog w-[min(1100px,92vw)] h-[min(86vh,760px)]"
+        widthClassName="settings-dialog"
         testId="settings-modal"
         initialFocusRef={activeNavigationRef}
         returnFocusSelector='[data-testid="activity-settings"]'
-        // The left rail brings its own columns; see `bodyPadding` in `ModalShell`.
+        // Settings owns its navigation rail and content scroll area.
         bodyPadding="none"
       >
-        <div className="settings-layout flex h-full flex-col min-[720px]:flex-row">
-          {compactNavigation ? (
-            <div ref={listRef} className="settings-compact-navigation shrink-0 border-b-[0.5px] border-line-default bg-surface-rail px-4 py-2">
-              <label className="settings-search mb-2 flex min-h-8 items-center rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
-                <span className="sr-only">搜索设置</span>
-                <input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="搜索设置" aria-label="搜索设置" data-testid="settings-search"
-                  className="min-w-0 flex-1 bg-transparent py-1.5 text-ink-primary placeholder:text-ink-muted" />
-              </label>
-              <div className="settings-navigation-pills" role="tablist" aria-label="设置分区" data-testid="settings-section-pills">
-                {matchingSections.map((section, index) => <button key={section.id} type="button" role="tab"
-                  ref={element => {if (section.id === activeSection) activeNavigationRef.current = element;}}
-                  data-section={section.id} id={`settings-tab-${section.id}`} aria-controls={`settings-panel-${section.id}`}
-                  aria-selected={activeSection === section.id} disabled={busy}
-                  tabIndex={navigationTabStop === section.id ? 0 : -1} className="ui-press relative isolate"
-                  data-testid={`settings-section-${section.id}`} onClick={() => selectSection(section.id)}
-                  onKeyDown={event => {
-                    const next = event.key === 'ArrowRight' ? (index + 1) % matchingSections.length : event.key === 'ArrowLeft' ? (index + matchingSections.length - 1) % matchingSections.length : event.key === 'Home' ? 0 : event.key === 'End' ? matchingSections.length - 1 : null;
-                    if (next === null) return;
-                    event.preventDefault(); selectSection(matchingSections[next].id);
-                    event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-                  }}>
-                  {activeSection === section.id ? <SelectionIndicator layoutId={`${selectionId}-compact`} testId="settings-selection-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}
-                  {section.label}{store.dirtySections.has(section.id) ? <span className="sr-only">（未保存）</span> : null}
-                </button>)}
-              </div>
-              {matchingSections.length === 0 ? <p role="status" className="pt-2 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="settings-search-empty">没有匹配的设置</p> : null}
-            </div>
-          ) : (
-            <div
-              ref={listRef}
-              aria-label="设置分区"
-              className="settings-navigation flex shrink-0 flex-col gap-1 overflow-y-auto border-e-[0.5px] border-line-default bg-surface-rail p-3"
-              data-testid="settings-sections"
-            >
-              <label className="settings-search flex shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
-                <span className="sr-only">搜索设置</span>
-                <input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="搜索设置" aria-label="搜索设置" data-testid="settings-search"
-                  className="min-w-0 flex-1 bg-transparent py-1.5 text-ink-primary placeholder:text-ink-muted" />
-              </label>
-              <nav aria-label="设置领域" className="settings-domains mt-2 grid gap-1">
-                {SETTINGS_DOMAINS.map(domain => <button key={domain.id} type="button" disabled={busy} data-testid={`settings-domain-${domain.id}`} aria-pressed={activeDomain === domain.id}
-                  onClick={() => { setSearchQuery(''); const first = domain.sectionIds[0]; if (first !== undefined) selectSection(first); }}
-                  className="ui-press settings-domain-item flex min-h-8 items-center justify-between rounded-control px-2 text-start text-ink-muted enabled:hover:bg-[var(--overlay-hover)] aria-[pressed=true]:bg-[var(--overlay-active)] aria-[pressed=true]:text-ink-primary focus-visible:outline-2 focus-visible:outline-focus-ring">
-                  <span>{domain.label}</span><span className="text-[length:var(--font-micro-size)] tabular-nums">{domain.sectionIds.length}</span>
-                </button>)}
+        <div className="settings-layout">
+          <div ref={listRef} className={compactNavigation ? 'settings-compact-navigation' : 'settings-navigation'}
+            aria-label="设置分区" data-testid={compactNavigation ? undefined : 'settings-sections'}>
+            <label className="settings-search">
+              <DesktopIcon glyph={Search} />
+              <input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
+                placeholder="搜索设置" aria-label="搜索设置" data-testid="settings-search" />
+            </label>
+            {compactNavigation ? null : (
+              <nav aria-label="设置领域" className="settings-domains">
+                {SETTINGS_DOMAINS.map(domain => (
+                  <button key={domain.id} type="button" disabled={busy} data-testid={`settings-domain-${domain.id}`}
+                    aria-pressed={activeDomain === domain.id} onClick={() => {
+                      setSearchQuery('');
+                      const first = domain.sectionIds[0];
+                      if (first !== undefined) selectSection(first);
+                    }}>
+                    {domain.label}
+                  </button>
+                ))}
               </nav>
-              <div className="settings-subsections mt-2 grid gap-1 border-t-[0.5px] border-line-default pt-2"
-                role="tablist" aria-label="设置分区" aria-orientation="vertical" onKeyDown={onListKeyDown}>
-              {visibleSections.length === 0 ? <p role="status" className="px-2 py-3 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="settings-search-empty">没有匹配的设置</p> : null}
-              {visibleSections.map((section) => {
+            )}
+            <div className={compactNavigation ? 'settings-navigation-pills' : 'settings-subsections'}
+              role="tablist" aria-label="设置分区" aria-orientation={compactNavigation ? 'horizontal' : 'vertical'}
+              data-testid={compactNavigation ? 'settings-section-pills' : undefined} onKeyDown={onListKeyDown}>
+              {navigationSections.map(section => {
                 const selected = section.id === activeSection;
-                const sectionDirty = store.dirtySections.has(section.id);
+                const changed = store.dirtySections.has(section.id);
                 const Icon = SECTION_ICONS[section.id];
                 return (
-                  <Fragment key={section.id}>
-                    <button
-                      type="button"
-                      ref={selected ? (element) => { activeNavigationRef.current = element; } : undefined}
-                      role="tab"
-                      disabled={busy}
-                      id={`settings-tab-${section.id}`}
-                      data-section={section.id}
-                      data-dirty={sectionDirty ? 'true' : 'false'}
-                      aria-selected={selected}
-                      aria-controls={`settings-panel-${section.id}`}
-                      tabIndex={navigationTabStop === section.id ? 0 : -1}
-                      onClick={() => selectSection(section.id)}
-                      title={sectionDirty ? `${section.label}：有未保存的修改` : section.label}
-                      data-testid={`settings-section-${section.id}`}
-                      className={
-                        ['ui-press', selected
-                          ? 'relative isolate flex shrink-0 items-center gap-2 rounded-control px-3 text-start font-[var(--font-weight-medium)] text-ink-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50'
-                          : 'relative isolate flex shrink-0 items-center gap-2 rounded-control px-3 text-start text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50'].join(' ')
-                      }
-                    >
-                      {selected ? <SelectionIndicator layoutId={`${selectionId}-wide`} testId="settings-selection-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}
-                      <DesktopIcon glyph={Icon}
-                        className={selected ? 'shrink-0 text-ink-primary' : 'shrink-0 text-ink-muted'}
-                      />
-                      <span className="text-[length:var(--font-meta-size)]">{section.label}</span>
-                      {sectionDirty ? (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--st-warn)] ring-1 ring-[var(--st-warn-line)]"
-                            data-testid={`settings-dirty-dot-${section.id}`}
-                          />
-                          <span className="sr-only">（有未保存的修改）</span>
-                        </>
-                      ) : null}
-                    </button>
-                  </Fragment>
+                  <button type="button" role="tab" key={section.id} id={`settings-tab-${section.id}`}
+                    ref={selected ? activeNavigationRef : undefined}
+                    aria-selected={selected} aria-controls={`settings-panel-${section.id}`}
+                    data-section={section.id} data-dirty={changed} data-testid={`settings-section-${section.id}`}
+                    title={changed ? '有未保存的修改' : undefined}
+                    tabIndex={navigationTabStop === section.id ? 0 : -1} disabled={busy}
+                    onClick={() => selectSection(section.id)}>
+                    {selected ? <SelectionIndicator layoutId={selectionId} testId="settings-selection-indicator"
+                      className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]" /> : null}
+                    {compactNavigation ? null : <DesktopIcon glyph={Icon} />}
+                    {section.label}
+                    {changed ? <>
+                      <span aria-hidden="true" className="settings-dirty-dot" data-testid={`settings-dirty-dot-${section.id}`} />
+                      <span className="sr-only">（有未保存的修改）</span>
+                    </> : null}
+                  </button>
                 );
               })}
-              </div>
             </div>
-          )}
+            {navigationSections.length === 0 ? <p role="status" className="text-ink-muted"
+              data-testid="settings-search-empty">没有匹配的设置</p> : null}
+          </div>
 
-          <div className="settings-content flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="settings-content">
             {store.save.error === null ? null : (
               <p
                 role="alert"
                 data-testid="settings-save-error"
-                className="mt-2 flex items-start gap-1.5 rounded-card border-[0.5px] border-[var(--st-bad-line)] px-2 py-1.5 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
+                className="mt-2 flex items-start gap-2 px-2 py-2 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
               >
                 <ErrorMotion inline errorId={store.save.error}>
-                  <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
+                  <DesktopIcon glyph={AlertTriangle} className="mt-1 shrink-0" />
                   <span className="min-w-0">{store.save.error}</span>
                 </ErrorMotion>
               </p>
@@ -498,14 +451,14 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
               <ul
                 role="alert"
                 data-testid="settings-field-issues"
-                className="mt-2 flex flex-col gap-0.5 rounded-card border-[0.5px] border-[var(--st-warn-line)] px-2 py-1.5"
+                className="mt-2 flex flex-col gap-1 px-2 py-2"
               >
                 {issueEntries.map(({ issue, section }) => (
                   <li
                     key={`${issue.path}:${issue.message}`}
-                    className="flex items-start gap-1.5 text-[var(--st-warn)] text-[length:var(--font-meta-size)]"
+                    className="flex items-start gap-2 text-[var(--st-warn)] text-[length:var(--font-meta-size)]"
                   >
-                    <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
+                    <DesktopIcon glyph={AlertTriangle} className="mt-1 shrink-0" />
                     <span className="min-w-0">
                       {section === null ? (
                         <span className="mr-1 font-mono text-[length:var(--font-micro-size)]">{issue.path}</span>
@@ -537,7 +490,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
               aria-labelledby={`settings-tab-${activeSection}`}
               aria-label={compactNavigation ? SETTINGS_SECTIONS.find((section) => section.id === activeSection)?.label : undefined}
               tabIndex={-1}
-              className="settings-form-scroll ui-scroll-region -mx-1 flex-1 px-1 pt-2 pb-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+              className="settings-form-scroll ui-scroll-region"
               data-testid="settings-panel"
             >
               <div className="settings-form-content">{renderPanel(activeSection, store, props)}</div>

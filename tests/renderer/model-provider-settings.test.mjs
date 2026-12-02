@@ -1,3 +1,4 @@
+import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 import {chooseOption, choiceValue, choiceOptions} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -78,7 +79,7 @@ before(async () => {
   const assets = join(process.cwd(), 'dist/renderer/assets');
   writeFileSync(join(directory, 'app.css'), readdirSync(assets).filter(file => file.endsWith('.css'))
     .map(file => readFileSync(join(assets, file), 'utf8')).join('\n'));
-  writeFileSync(join(directory, 'index.html'), `<html data-theme="light"><link rel="stylesheet" href="app.css">
+  writeFileSync(join(directory, 'index.html'), `<html data-theme="light">${rendererStyleLayers()}<link rel="stylesheet" href="app.css">
     <style>body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,sans-serif}</style>
     <div id="root"></div><script src="app.js"></script></html>`);
   writeFileSync(join(directory, 'main.cjs'), `

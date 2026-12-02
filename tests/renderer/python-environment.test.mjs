@@ -1,3 +1,4 @@
+import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -56,7 +57,7 @@ before(async () => {
   const cssRoot = resolve('dist/renderer/assets');
   const css = readdirSync(cssRoot).filter(name => name.endsWith('.css')).map(name => readFileSync(join(cssRoot, name), 'utf8')).join('\n');
   writeFileSync(join(directory, 'ui.css'), css);
-  writeFileSync(join(directory, 'index.html'), `<html data-theme="light"><link rel="stylesheet" href="ui.css">
+  writeFileSync(join(directory, 'index.html'), `<html data-theme="light">${rendererStyleLayers()}<link rel="stylesheet" href="ui.css">
     <style>body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,sans-serif}
     #root{max-width:680px}</style><div id="root"></div><script src="ui.js"></script></html>`);
   writeFileSync(join(directory, 'main.cjs'), `
@@ -179,7 +180,7 @@ test('status and long history fit light/dark compact desktop layouts with keyboa
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const audit = await page.evaluate(`(${clipAudit})({root:'#root',viewport:true})`); assert.equal(audit.cut, 0);
-    const artifacts = resolve('.artifacts/research-toolchain-p2/ui-python');
+    const artifacts = resolve(process.env.ROC_GATE_ARTIFACT_ROOT ?? '.artifacts/research-toolchain-p2', 'ui-python');
     await mkdir(artifacts, {recursive: true});
     await page.screenshot({path: join(artifacts, `${theme}.png`)});
   }

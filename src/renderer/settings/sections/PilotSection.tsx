@@ -97,7 +97,7 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
         </span>
       </div>
 
-      <label className="flex max-w-[520px] flex-col gap-0.5">
+      <label className="flex max-w-[520px] flex-col gap-1">
         <span className="text-ink-muted text-[length:var(--font-micro-size)]">配置文件</span>
         <ChoiceField
           value={profile}
@@ -155,7 +155,7 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
       )}
       {data.lastRun === null ? null : (
         <div
-          className="flex flex-col gap-0.5 text-[length:var(--font-meta-size)] text-ink-muted"
+          className="flex flex-col gap-1 text-[length:var(--font-meta-size)] text-ink-muted"
           data-testid="settings-pilot-last-run"
         >
           <span className="text-ink-muted text-[length:var(--font-micro-size)]">最近一次试点运行</span>

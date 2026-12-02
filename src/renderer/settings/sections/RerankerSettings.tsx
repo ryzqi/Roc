@@ -28,13 +28,12 @@ function RerankerEditor({client, initial}: {client: RocClient; initial: Config})
   }, {label: '保存精排配置'});
   useTransientSettingsEditor({label: '精排配置', dirty: apiKey.length > 0 || JSON.stringify(form) !== JSON.stringify(base),
     busy: save.pending, pendingRef, discard: () => {setForm(base); setApiKey('');}});
-  return <fieldset disabled={save.pending} className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-    <legend className="text-ink-primary">语义精排（可选）</legend>
-    <FormNote>需支持 Cohere Rerank 协议。超时范围 100–120000 毫秒；超时或不可用时使用融合排序。</FormNote>
+  return <fieldset disabled={save.pending} className="flex flex-col gap-2 pt-2">
+    <legend className="text-ink-primary">语义精排</legend>
     <div className="form-grid">
-      <TextField testId="settings-reranker-endpoint" label="精排接口完整地址" value={form.endpoint} onChange={endpoint => setForm({...form, endpoint})} />
+      <TextField testId="settings-reranker-endpoint" label="Cohere Rerank 接口地址" value={form.endpoint} onChange={endpoint => setForm({...form, endpoint})} />
       <TextField testId="settings-reranker-model" label="精排模型" value={form.model} onChange={model => setForm({...form, model})} />
-      <NumberField testId="settings-reranker-timeout" label="超时（毫秒）" value={form.timeoutMs} min={rerankerTimeoutMs.min} max={rerankerTimeoutMs.max}
+      <NumberField testId="settings-reranker-timeout" label={`超时（${rerankerTimeoutMs.min}–${rerankerTimeoutMs.max} 毫秒）`} value={form.timeoutMs} min={rerankerTimeoutMs.min} max={rerankerTimeoutMs.max}
         onChange={timeoutMs => setForm({...form, timeoutMs: Number(timeoutMs)})} />
       <TextField testId="settings-reranker-key" label="精排 API Key（每次保存需要填写）" type="password" value={apiKey} onChange={setApiKey} />
     </div>

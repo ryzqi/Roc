@@ -54,7 +54,7 @@ export function ModelsSection({ store }: { store: SettingsStore }): React.JSX.El
       {provider === null ? <p className="text-ink-muted" data-testid="settings-models-empty">尚未添加供应商</p> : null}
       <div className="form-action-row">
         {provider === null ? null : (
-          <label className="flex min-w-0 flex-col gap-1.5">
+          <label className="flex min-w-0 flex-col gap-2">
             <span className="text-ink-muted text-[length:var(--font-meta-size)]">供应商</span>
             <ChoiceField value={provider.id} disabled={busy} onChange={choiceValue => {
               const id = choiceValue;
@@ -203,7 +203,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
       <CheckboxField label="启用供应商" checked={provider.enabled}
         onChange={(enabled) => patchProvider((entry) => void (entry.enabled = enabled))} testId="settings-provider-enabled" />
 
-      <div className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-4">
+      <div className="flex flex-col gap-2 pt-4">
         <div className="form-action-row">
           <TextField label="API Key" type="password" value={secretInput} onChange={secret => {
             setSecretInput(secret);
@@ -246,7 +246,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
         {clearSecret.error === null ? null : <FormNote tone="warn" testId="settings-provider-secret-clear-error">{clearSecret.error}</FormNote>}
       </div>
 
-      <section className="flex flex-col gap-3 border-t-[0.5px] border-line-default pt-4" aria-label="模型">
+      <section className="flex flex-col gap-3 pt-4" aria-label="模型">
         <header className="flex flex-wrap items-center gap-2">
           <h4 className="mr-auto font-medium text-ink-primary">模型</h4>
           <button type="button" data-testid="settings-model-pull" onClick={() => setPullModelsOpen(true)} className={formSecondaryButtonClass}>
@@ -258,9 +258,9 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
           </button>
         </header>
         {provider.models.length === 0 ? <p className="text-ink-muted" data-testid="settings-models-list-empty">尚未添加模型</p> : null}
-        <ul className="flex flex-col divide-y-[0.5px] divide-line">
+        <ul className="flex flex-col gap-6">
           {provider.models.map((model, modelIndex) => (
-            <li key={`${provider.id}:${modelIndex}`} className="flex flex-col gap-3 py-4 first:pt-0" data-testid={`settings-model-${modelIndex}`}>
+            <li key={`${provider.id}:${modelIndex}`} className="settings-model-row flex flex-col gap-3 py-4 first:pt-0" data-testid={`settings-model-${modelIndex}`}>
               <div className="form-grid">
                 <TextField label="模型标识" value={model.id}
                   issue={issueFor(`models.${modelIndex}.id`)}
@@ -273,7 +273,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
                 <CheckboxField label="启用模型" checked={model.enabled}
                   onChange={(enabled) => patchModel(modelIndex, (target) => void (target.enabled = enabled))} testId={`settings-model-enabled-${modelIndex}`} />
                 <button type="button" data-testid={`settings-model-remove-${modelIndex}`} onClick={() => setRemoveModelIndex(modelIndex)}
-                  className={formSecondaryButtonClass} aria-label={`移除模型 ${model.displayName || model.id}`}>
+                  className={`settings-row-action ${formSecondaryButtonClass}`} aria-label={`移除模型 ${model.displayName || model.id}`}>
                   <DesktopIcon glyph={Trash2} />移除模型
                 </button>
               </div>
@@ -313,9 +313,9 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
         </ul>
       </section>
 
-      <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-4" aria-label="连接测试">
+      <section className="flex flex-col gap-2 pt-4" aria-label="连接测试">
         <div className="form-action-row">
-          <label className="flex min-w-0 flex-col gap-1.5">
+          <label className="flex min-w-0 flex-col gap-2">
             <span className="text-ink-muted text-[length:var(--font-meta-size)]">测试模型</span>
             <ChoiceField value={testModelId ?? ''} data-testid="settings-test-model" className={formInputClass}
               onChange={choiceValue => { setSelectedTestModel(choiceValue); setTestResult(null); test.reset(); }}>
@@ -343,7 +343,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
           </FormNote>
         )}
       </section>
-      <div className="border-t-[0.5px] border-line-default pt-4">
+      <div className="pt-4">
         <button type="button" data-testid="settings-provider-remove" onClick={() => setRemoveProviderOpen(true)}
           disabled={setSecret.pending || clearSecret.pending} className={formSecondaryButtonClass}>
           <DesktopIcon glyph={Trash2} />移除供应商

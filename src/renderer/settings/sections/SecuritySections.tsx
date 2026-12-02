@@ -29,7 +29,7 @@ export function GuardrailSection({ store }: { store: SettingsStore }): React.JSX
       title="智能体安全"
       testId="settings-section-guardrail-body"
     >
-      <label className="flex max-w-[420px] flex-col gap-0.5">
+      <label className="flex max-w-[420px] flex-col gap-1">
         <span className="text-ink-muted text-[length:var(--font-micro-size)]">工具审批模式</span>
         <ChoiceField
           value={draft.permissions.mode}

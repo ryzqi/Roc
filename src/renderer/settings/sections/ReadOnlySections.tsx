@@ -132,7 +132,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
         </FormNote>
       )}
 
-      <dl className="flex flex-col gap-0.5">
+      <dl className="flex flex-col gap-1">
         <KeyValueRow
           label="就绪"
           value={status === null ? '读取中…' : status.ready ? '是' : '否'}
@@ -167,7 +167,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
             }}
             testId="settings-models-pack"
           />
-          <ul className="flex flex-col gap-0.5" data-testid="settings-models-list">
+          <ul className="flex flex-col gap-1" data-testid="settings-models-list">
             {status.packs.map((pack) => (
               <li key={pack.pack} className="flex flex-wrap items-center gap-2 text-[length:var(--font-micro-size)]">
                 <span className="text-ink-muted">{PACK_LABELS[pack.pack].label}</span>
@@ -183,7 +183,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
             ))}
           </ul>
 
-          <dl className="flex flex-col gap-0.5">
+          <dl className="flex flex-col gap-1">
             <KeyValueRow
               label="组件"
               value={status.models.map((model) => `${model.name} ${model.ready ? '✓' : '✗'}`).join('  ') || '无'}
@@ -334,7 +334,7 @@ export function SandboxSection({ store }: { store: SettingsStore }): React.JSX.E
           {toolchain.error}
         </FormNote>
       )}
-      <dl className="flex flex-col gap-0.5">
+      <dl className="flex flex-col gap-1">
         <KeyValueRow
           label="工具链"
           value={toolchainStatus === null ? '读取中…' : toolchainStatus.available ? '可用' : '不可用'}
@@ -355,13 +355,13 @@ export function SandboxSection({ store }: { store: SettingsStore }): React.JSX.E
         </FormNote>
       ) : null}
 
-      <div className="border-t-[0.5px] border-line-default pt-2">
+      <div className="pt-2">
         {rtk.error === null ? null : (
           <FormNote tone="warn" testId="settings-rtk-error">
             {rtk.error}
           </FormNote>
         )}
-        <dl className="flex flex-col gap-0.5">
+        <dl className="flex flex-col gap-1">
           <KeyValueRow
             label="rtk"
             value={

@@ -148,7 +148,7 @@ export function RemoteModelPicker({
       title="从端点拉取模型"
       onClose={onClose}
       beforeClose={canClose}
-      widthClassName="w-[min(560px,92vw)]"
+      widthClassName="settings-model-catalog w-[min(560px,92vw)]"
       testId={testId}
       footer={
         <>
@@ -172,7 +172,7 @@ export function RemoteModelPicker({
         </>
       }
     >
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="form-action-row">
           <div className="min-w-0 flex-1">
             <TextField
@@ -228,7 +228,7 @@ export function RemoteModelPicker({
         {entries === null ? null : (
           <>
             <div className="form-action-row">
-              <label className="flex h-[var(--control-height)] min-w-0 flex-1 items-center gap-1.5 rounded-control border-[0.5px] border-line-default bg-surface-base px-2 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-focus-ring">
+              <label className="flex h-[var(--control-height)] min-w-0 flex-1 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-base px-2 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-focus-ring">
                 <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                 <input
                   value={filter}
@@ -249,7 +249,7 @@ export function RemoteModelPicker({
 
             {entries.length === 0 ? (
               <p className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid={`${testId}-empty`}>
-                端点没有返回任何模型。确认地址包含版本前缀（如 /v1），或先在该服务里下载模型。
+                端点尚未提供模型。
               </p>
             ) : visible.length === 0 ? (
               <p className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid={`${testId}-filter-empty`}>
@@ -259,7 +259,7 @@ export function RemoteModelPicker({
               <div
                 role={multiple ? 'group' : 'radiogroup'}
                 aria-label="可用模型"
-                className="flex max-h-[240px] flex-col gap-0.5 overflow-y-auto rounded-card border-[0.5px] border-line-subtle p-1"
+                className="flex max-h-[240px] flex-col gap-1 overflow-y-auto p-1"
                 data-testid={`${testId}-list`}
               >
                 {/* 行用 div 而不是 ul/li：单选时外层是 radiogroup，中间夹一层 listitem
@@ -270,7 +270,7 @@ export function RemoteModelPicker({
                   return (
                     <div key={entry.id}>
                       <label
-                        className={`flex items-center gap-2 rounded-control px-1.5 py-1 ${
+                        className={`flex min-h-9 items-center gap-2 rounded-control px-2 py-2 ${
                           added
                             ? 'text-ink-muted'
                             : 'text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
@@ -283,7 +283,7 @@ export function RemoteModelPicker({
                           disabled={added}
                           onChange={() => toggle(entry.id)}
                           data-testid={`${testId}-option-${entry.id}`}
-                          className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                          className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                         />
                         <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{entry.id}</span>
                         {added ? (

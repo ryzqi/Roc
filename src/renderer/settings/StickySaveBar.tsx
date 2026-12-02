@@ -15,7 +15,7 @@ export function StickySaveBar({dirtyCount, savedAt, highImpactCount, busy, savin
   onSave: () => void;
 }): React.JSX.Element {
   const dirty = dirtyCount > 0 || transientDirty;
-  return <footer className="sticky-save-bar flex shrink-0 flex-wrap items-center gap-2 border-t-[0.5px] border-line-default pt-3" data-testid="settings-sticky-save-bar">
+  return <footer className="sticky-save-bar flex shrink-0 flex-wrap items-center gap-2 pt-3" data-testid="settings-sticky-save-bar">
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-ink-muted text-[length:var(--font-meta-size)] tabular-nums" role="status" data-testid="settings-dirty-bar" aria-busy={saving}>
       {saving ? <ActionStatus state="pending" announce={false}>正在保存设置…</ActionStatus>
         : dirty ? <ActionStatus state="idle" announce={false}>

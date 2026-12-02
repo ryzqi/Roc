@@ -19,10 +19,10 @@ export function ZoteroSection({client}: {client: RocClient}): React.JSX.Element 
   const status = resource.status === 'ready' ? resource.data : null;
   const connection = status?.connection;
   return (
-    <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-3" aria-label="Zotero" data-testid="settings-zotero">
+    <section className="flex flex-col gap-2 pt-3" aria-label="Zotero" data-testid="settings-zotero">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[length:var(--font-body-size)] font-medium text-ink-primary">Zotero</h3>
-        <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`} disabled={resource.status === 'loading'}
+        <h3>Zotero</h3>
+        <button type="button" className={formSecondaryButtonClass} disabled={resource.status === 'loading'}
           data-testid="settings-zotero-check" onClick={() => setAttempt(current => current + 1)}>
           {resource.status === 'loading' ? '检测中…' : '检测连接'}
         </button>
