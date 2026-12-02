@@ -41,8 +41,7 @@ export default function PaperPdfView(props: PaperPdfViewProps): React.JSX.Elemen
           event.key === 'Home' ? 1 : event.key === 'End' ? current.pdf.numPages : null;
         if (page !== null) {event.preventDefault(); navigate(page);}
       }}>
-      <div className="reading-pdf-navigation flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-2 text-[length:var(--font-meta-size)]">
-        <span className="mr-auto text-ink-muted">原 PDF</span>
+      <div role="group" aria-label="PDF 工具" className="reading-pdf-navigation flex shrink-0 flex-wrap items-center gap-1 px-2 py-1 text-[length:var(--font-meta-size)]">
         <button type="button" aria-label="上一页" disabled={current === null || pageNumber <= 1} onClick={() => navigate(pageNumber - 1)}
           className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><DesktopIcon glyph={ChevronLeft}/></button>
         <form className="flex items-center gap-1" onSubmit={event => {

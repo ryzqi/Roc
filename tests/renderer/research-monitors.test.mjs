@@ -11,7 +11,7 @@ import {createResearchFixture, loadResearchTestApi} from '../unit/fixtures/resea
 
 let api, directory, app, page, active;
 const scenes = [], calls = [], errors = [], holds = [];
-const artifacts = join(process.cwd(), '.artifacts/research-optimization/monitor-a6b');
+const artifacts = process.env.ROC_MONITOR_UI_ARTIFACT_DIR ?? join(process.cwd(), '.artifacts/research-optimization/monitor-a6b');
 const timestamp = '2026-11-06T00:00:00.000Z';
 const channels = {saveMonitor: 'roc:research:monitor-save', controlMonitor: 'roc:research:monitor-control',
   checkMonitor: 'roc:research:monitor-check', cancelMonitorCheck: 'roc:research:monitor-cancel',
@@ -301,6 +301,7 @@ test('existing hub loads monitor reads only on first visit and creates real sear
   await page.getByText('尚无文献监控', {exact: true}).waitFor();
   await expect(page.getByTestId('literature-subview-monitors')).toBeFocused();
   await create(); await expect(page.getByRole('button', {name: '立即检查', exact: true})).toBeEnabled(); await check();
+  await page.getByRole('radio',{name:'提醒历史',exact:true}).click();
   await page.getByText('暂无提醒', {exact: true}).waitFor();
   f.ids.push('newpaper'); f.tick(); await check();
   await page.getByRole('radio',{name:'提醒历史',exact:true}).click();
@@ -362,6 +363,7 @@ test('lost save/control/check/ack replies retry exact commands without duplicate
   await check(); f.ids.push('newpaper'); f.tick();
   f.dropReply = 'checkMonitor'; await page.getByRole('button', {name: '立即检查', exact: true}).click(); await retrySame(f, 'checkMonitor');
   assert.equal(f.network.length, 2);
+  await page.getByRole('radio',{name:'提醒历史',exact:true}).click();
   await page.getByTestId('literature-monitor-alert').waitFor();
   f.dropReply = 'acknowledgeMonitorAlert'; await page.getByRole('button', {name: '标为已读', exact: true}).click(); await retrySame(f, 'acknowledgeMonitorAlert');
   assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_monitor_alerts WHERE ack_json IS NOT NULL').pluck().get(), 1);
@@ -419,8 +421,10 @@ test('independent20-item list/version/check/alert pages use authoritative counts
   assert.equal(await page.getByTestId('literature-monitor-versions').locator('li').count(), 20);
   await page.getByRole('button', {name: '查询版本下一页', exact: true}).click();
   await expect(page.getByTestId('literature-monitor-versions').locator('li')).toHaveCount(1);
+  await page.getByRole('radio',{name:'检查历史',exact:true}).click();
   await page.getByRole('button', {name: '检查历史下一页', exact: true}).click();
   await expect(page.getByTestId('literature-monitor-checks').getByTestId('literature-monitor-check')).toHaveCount(2);
+  await page.getByRole('radio',{name:'提醒历史',exact:true}).click();
   await page.getByRole('button', {name: '提醒历史下一页', exact: true}).click();
   await expect(page.getByTestId('literature-monitor-alert')).toHaveCount(1);
   const paged = calls.filter(call => call.projectId === f.project.id && /getMonitor/.test(call.method));
@@ -510,8 +514,15 @@ test('wide and narrow light/dark monitor layouts preserve drafts, keyboard and d
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     for (const phase of ['default', 'hover', 'disclosure', 'settled']) {
       if (phase === 'hover') await page.getByRole('button', {name: '立即检查', exact: true}).hover();
-      if (phase === 'disclosure') await page.getByTestId('literature-monitor-check').first().locator(':scope > button').click();
-      if (phase === 'settled') await page.getByRole('button', {name: '刷新检查与提醒', exact: true}).click();
+      if (phase === 'disclosure') {
+        await page.getByTestId('literature-monitor-check').first().click();
+        await expect(page.getByTestId('literature-monitor-inspector')).toBeVisible();
+      }
+      if (phase === 'settled') {
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('literature-monitor-inspector')).toBeHidden();
+        await page.getByRole('button', {name: '刷新检查与提醒', exact: true}).click();
+      }
       await page.locator('.monitor-detail').evaluate(element => element.scrollTop = 0);
       const receipt = await page.evaluate(source => (0, eval)(`(${source})`)({root: '[data-testid="literature-hub"]', viewport: true}), audit);
       assert.equal(receipt.cut, 0, JSON.stringify(receipt)); receipts.push({theme, phase, receipt});

@@ -310,8 +310,13 @@ test('empty results give a next step without exposing technical diagnostics by d
   await page.evaluate(()=>{window.emptyResults=true;});
   await page.getByTestId('rag-query').fill('no matching result');
   await page.getByTestId('rag-search').click();
-  await expect(page.getByTestId('rag-no-hits')).toContainText('管理索引');
+  const empty = page.getByTestId('rag-no-hits');
+  await expect(empty).toContainText('没有找到相关内容');
   await expect(page.getByTestId('rag-search-meta')).toBeHidden();
+  await empty.getByRole('button',{name:'修改查询'}).click();
+  await expect(page.getByTestId('rag-query')).toBeFocused();
+  await page.getByTestId('rag-index-toggle').click();
+  await expect(page.getByTestId('rag-index-panel')).toBeVisible();
   assert.deepEqual(errors,[]);
 });
 

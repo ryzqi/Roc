@@ -15,7 +15,7 @@ export function PaperReaderToolbar(view: PaperReaderView): React.JSX.Element {
         <h2 className="text-ink-primary" data-testid="reader-title" title={paperTitle}>
           {paperTitle}
         </h2>
-        <p className="flex flex-wrap gap-x-2 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="reader-authors">
+        <p className="flex gap-x-2 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="reader-authors">
           <span className="reading-paper-authors" title={paperAuthors}>{paperAuthors}</span>
           {selected.metadata.publishedYear === null ? null : <span>{selected.metadata.publishedYear}</span>}
           {selected.metadata.citationCount === null ? null : <span>被引 {selected.metadata.citationCount}</span>}

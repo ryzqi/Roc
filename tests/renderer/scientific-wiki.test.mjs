@@ -5,7 +5,7 @@ import {mkdtemp, readFile, rm, writeFile, mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron, expect} from '@playwright/test';
 import {build} from 'esbuild';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -408,11 +408,17 @@ test('persisted explanations distinguish provenance, model advice and human revi
     call.input.generationId === references[0].source.generationId));
   await pane.locator('summary').filter({hasText: '未解决问题'}).click();
   await pane.getByText('Can the protocol generalize to other datasets?', {exact: true}).waitFor();
-  const fullRecord = section.locator('details').filter({has: page.locator('summary').filter({hasText: '完整章节记录与原始条件'})});
-  assert.equal(await fullRecord.evaluate(node => node.open), false);
-  await fullRecord.locator('summary').focus(); await page.keyboard.press('Enter');
+  const recordTrigger = section.getByRole('button', {name: '完整章节记录与原始条件', exact: true});
+  await expect(recordTrigger).toHaveAttribute('aria-expanded', 'false');
+  await recordTrigger.focus(); await page.keyboard.press('Enter');
+  const recordId = await recordTrigger.getAttribute('aria-controls');
+  assert.ok(recordId);
+  const fullRecord = page.locator(`[id=${JSON.stringify(recordId)}]`);
   await fullRecord.getByTestId('wiki-section-body').waitFor({state: 'visible'});
   assert.match(await fullRecord.innerText(), /trainingBudget|randomSeeds|uncertainty/);
+  await page.keyboard.press('Escape');
+  await expect(fullRecord).toBeHidden();
+  await expect(recordTrigger).toBeFocused();
   await section.getByRole('button', {name: '用新论文更新此节', exact: true}).focus(); await page.keyboard.press('Enter');
   const prompt = await page.evaluate(() => window.promptForAssistant);
   assert.match(prompt, /research_wiki_update_sources/); assert.match(prompt, /research_wiki_resynthesize/);
@@ -420,7 +426,6 @@ test('persisted explanations distinguish provenance, model advice and human revi
     sectionIds: ['scientific:comparison'], expectedRevision: value.page.revision, expectedBasisDigest: value.basisDigest,
     existingPaperKnowledgeSources: value.current.sections.find(item => item.id === 'scientific:comparison').paperKnowledgeSources})));
   assert.equal((await f.wiki.readCurrent(f.project.id, value.page.id)).page.revision, value.page.revision, 'Assistant handoff must not itself mutate sources');
-  await fullRecord.locator('summary').click();
   await first.getByText('科研事实与原始来源', {exact: true}).click();
   const auditSource = await readFile('scripts/ui-audit/clip-audit.js', 'utf8');
   for (const theme of ['light', 'dark']) {
@@ -429,7 +434,11 @@ test('persisted explanations distinguish provenance, model advice and human revi
     await page.mouse.move(0, 0);
     await page.waitForFunction(() => {
       const controls = [...document.querySelectorAll('.ui-select-trigger[aria-label^="筛选"],.ui-segmented[aria-label^="筛选"]')];
-      const background = getComputedStyle(document.body).backgroundColor;
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--surface-base)';
+      document.body.append(probe);
+      const background = getComputedStyle(probe).backgroundColor;
+      probe.remove();
       return controls.length === 2 && controls.every(node => {
         const style = getComputedStyle(node);
         return style.color !== background && (node.matches('.ui-segmented')

@@ -474,7 +474,7 @@ function SourceReview({review, client, projectId, collectionKey, attachments}: {
     <div className="max-h-60 overflow-y-auto px-1" tabIndex={0} aria-label="选中来源差异">
       {review.items.map(item => <section key={item.source.item.key} className="border-b-[0.5px] border-line-default py-2"
         data-testid="literature-zotero-reviewed-object" data-item-key={item.source.item.key}>
-        <button type="button" className="break-words text-start text-ink-primary" aria-expanded={activeKey === item.source.item.key}
+        <button type="button" data-testid="literature-zotero-review-toggle" className="break-words text-start text-ink-primary" aria-expanded={activeKey === item.source.item.key}
           onClick={() => setActiveKey(key => key === item.source.item.key ? null : item.source.item.key)}>
           {item.source.metadata.title}{' '}
           <span className="ml-2 text-ink-muted">{states[item.objectState]}</span>{' '}

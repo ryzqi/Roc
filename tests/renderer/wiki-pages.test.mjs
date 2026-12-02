@@ -46,7 +46,7 @@ before(async()=>{
       tool:null,openFile:null,assistantOpen:false,newProject:false},()=>{window.navigations++;
         flushSync(()=>root.render(null));});
     window.hideWiki=hidden=>document.getElementById('root').hidden=hidden;
-  `,style:'body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,sans-serif}#root{height:100vh;display:flex;flex-direction:column}'});
+  `,style:'body{margin:0;background:var(--surface-base);color:var(--ink-primary)}#root{height:100vh;display:flex;flex-direction:column}'});
   writeFileSync(join(directory,'main.cjs'),`const {app,BrowserWindow}=require('electron');
     app.setPath('userData',${JSON.stringify(join(directory,'data'))});app.whenReady().then(()=>new BrowserWindow({show:false,width:1100,height:800}).loadFile(${JSON.stringify(join(directory,'index.html'))}));`);
   app=await _electron.launch({executablePath:electronPath,args:[join(directory,'main.cjs')]});page=await app.firstWindow();page.setDefaultTimeout(7000);
@@ -88,9 +88,12 @@ test('real Electron/IPC: capture → create theme → edit human section → inv
   await page.getByTestId('wiki-create').getByRole('checkbox').first().check();await page.getByRole('button',{name:'创建草稿',exact:true}).click();
   const detail=page.getByTestId('wiki-page-detail');await detail.getByText('跨文献比较草稿',{exact:true}).waitFor();
   await detail.getByRole('button',{name:'刷新页面',exact:true}).click();await detail.getByTestId('wiki-section-body').waitFor();
-  await detail.getByText(/原始证据：Synthetic original source/).click();
-  await detail.locator('blockquote').waitFor({state:'visible'});
-  assert.match(await detail.locator('blockquote').innerText(),/Original exact synthetic evidence/);
+  await expect(detail.getByText(/原始证据：Synthetic original source/)).toBeVisible();
+  await detail.getByRole('button',{name:'原文摘录与校验'}).click();
+  const excerpt = page.getByRole('dialog',{name:'原文摘录与校验'}).locator('blockquote');
+  await expect(excerpt).toBeVisible();
+  assert.match(await excerpt.innerText(),/Original exact synthetic evidence/);
+  await page.keyboard.press('Escape');
   await detail.getByRole('button',{name:'编辑章节',exact:true}).click();
   await page.getByLabel('章节正文',{exact:true}).fill('人工维护的比较，仍需科学审核。');
   assert.equal(await page.getByRole('button',{name:'主张与证据',exact:true}).isDisabled(),true);
@@ -228,15 +231,28 @@ test('layer and template filters query real persisted pages and template creatio
     await page.setViewportSize({width:380,height:800});
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     await page.mouse.move(0, 0);
-    await page.waitForFunction(() => {
-      const controls = [...document.querySelectorAll('.ui-select-trigger[aria-label^="筛选"],.ui-segmented[aria-label^="筛选"]')];
-      const background = getComputedStyle(document.body).backgroundColor;
-      return controls.length === 2 && controls.every(node => {
-        const style = getComputedStyle(node);
-        return style.color !== background && (node.matches('.ui-segmented')
-          ? style.backgroundColor === 'rgba(0, 0, 0, 0)' : style.backgroundColor === background);
-      });
-    });
+    for (const control of [page.getByRole('radiogroup',{name:'筛选知识层级'}).getByRole('radio',{checked:true}),
+      page.getByLabel('筛选页面模板',{exact:true})]) {
+      await expect(control).toBeVisible();
+      await expect.poll(() => control.evaluate(node=>{
+        const context=document.createElement('canvas').getContext('2d');
+        const luminance=()=>{
+          const [r,g,b]=Array.from(context.getImageData(0,0,1,1).data).slice(0,3).map(value=>{
+            const srgb=value/255;return srgb<=0.04045?srgb/12.92:((srgb+0.055)/1.055)**2.4;
+          });return .2126*r+.7152*g+.0722*b;
+        };
+        const stack=[];
+        for(let element=node;element;element=element.parentElement)stack.unshift(element);
+        for(const element of stack){
+          context.fillStyle=getComputedStyle(element).backgroundColor;context.fillRect(0,0,1,1);
+        }
+        const backdrop=luminance();
+        context.fillStyle=getComputedStyle(node).color;context.fillRect(0,0,1,1);
+        const ink=luminance();
+        return (Math.max(ink,backdrop)+.05)/(Math.min(ink,backdrop)+.05);
+      }), {message: `${theme} filter text contrast on ${await control.getAttribute('aria-label') || await control.textContent()}`}).toBeGreaterThanOrEqual(4.5);
+      await expect(control).toHaveCSS('background-image','none');
+    }
     const audit=await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
     assert.equal(audit.cut,0);assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
     await page.keyboard.press('Tab');
@@ -421,7 +437,8 @@ for(const kind of ['compile','history']){
     const method=kind==='compile'?'compileWiki':'rollbackWiki';
     f.holdMethod=method;f.hold=deferred();
     const state=await page.evaluate(({kind,method})=>{
-      const control=[...document.querySelectorAll('[data-testid="wiki-page-detail"] button')].find(button=>
+      const owner=kind==='compile'?'wiki-page-detail':'wiki-revision-inspector';
+      const control=[...document.querySelectorAll(`[data-testid="${owner}"] button`)].find(button=>
         kind==='compile'?button.textContent==='重新编译':button.textContent==='恢复 r1 为新修订');
       control.click();control.click();
       const unload=new Event('beforeunload',{cancelable:true});window.dispatchEvent(unload);
@@ -443,7 +460,7 @@ test('narrow knowledge pages devote the canvas to reading and preview LaTeX befo
   await scene();
   const directory=page.getByRole('complementary',{name:'持久页面列表'});
   await page.getByTestId('wiki-page-row').click();
-  assert.equal(await directory.isVisible(),false);
+  await expect(directory).toBeHidden();
   const body=page.locator('.knowledge-detail-scroll');
   const bounds=await body.boundingBox();
   assert.ok(bounds.width>=400 && bounds.height>=560,JSON.stringify(bounds));

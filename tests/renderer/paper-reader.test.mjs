@@ -1313,7 +1313,7 @@ test('short native hide retains the selected PDF without reloading on reopen', a
   await mount(f); await textEquals('Synthetic group A mean is 2');
   await page.getByTestId('reader-compare-pdf').click(); await waitForOriginal();
   const created = await page.evaluate(() => window.createdWorkers);
-  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].close());
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].hide());
   await page.waitForFunction(() => window.nativeHidden === true, null, {polling: 20});
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   assert.equal(await page.evaluate(() => window.liveWorkers), 1, 'short_hidden_reader_must_remain_warm');
@@ -1334,7 +1334,7 @@ test('prolonged native hide releases the selected PDF and restores its annotatio
   const note = page.getByRole('textbox', {name: '批注说明', exact: true});
   await note.fill('Preserved long hidden annotation');
   const changes = await f.changes(), created = await page.evaluate(() => window.createdWorkers);
-  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].close());
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].hide());
   await page.waitForFunction(() => window.nativeHidden === true, null, {polling: 20});
   assert.equal(await page.evaluate(() => window.liveWorkers), 1);
   await page.waitForFunction(() => window.liveWorkers === 0 &&
@@ -1368,7 +1368,7 @@ for (const trigger of ['inactive', 'native-hidden']) test(`${trigger} Reader fen
   await ready;
   if (trigger === 'inactive') await page.evaluate(() => window.setReaderActive(false));
   else {
-    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].close());
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].hide());
     await page.waitForFunction(() => window.nativeHidden === true, null, {polling: 20});
   }
   f.finish();
@@ -1385,7 +1385,7 @@ for (const trigger of ['inactive', 'native-hidden']) test(`${trigger} Reader fen
   assert.equal(await page.evaluate(() => window.liveWorkers), 1);
 });
 
-test('hidden Reader resource benchmark uses native macOS close and reopen', {timeout: 90_000}, async () => {
+test('hidden Reader resource benchmark uses native macOS hide and reopen', {timeout: 90_000}, async () => {
   if (!process.env.ROC_PERF_BACKGROUND_REPORT) return;
   const f = await realPdfScene({sourceBytes: createPerformancePdf(), pageRange: ''}), samples = [];
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].show());
@@ -1401,7 +1401,7 @@ test('hidden Reader resource benchmark uses native macOS close and reopen', {tim
     });
     assert.equal(await app.evaluate(({BrowserWindow}) => {
       const window = BrowserWindow.getAllWindows()[0];
-      window.close();
+      window.hide();
       return window.isVisible();
     }), false);
     await page.waitForFunction(() => window.nativeHidden === true, null, {polling: 50});
@@ -1430,7 +1430,7 @@ test('hidden Reader resource benchmark uses native macOS close and reopen', {tim
   report.host.electronRuntime = await app.evaluate(() => process.versions);
   report.scenarios.push({id: 'hidden-reader', samples, summary: summarizeRows(samples)});
   report.limitations.push('Logical canvas allocation and live Worker counts are exact ownership observations; app.getAppMetrics working sets include shared pages.',
-    'Playwright disables Chromium window occlusion/backgrounding; native close-to-hide and second-instance reopen use production MacOSHostService forwarding and useWindowState to drive retained Reader activity.',
+    'Playwright disables Chromium window occlusion/backgrounding; native hide and second-instance reopen use production MacOSHostService forwarding and useWindowState to drive retained Reader activity.',
     'Reopen raster includes driver scheduling and a fresh verified source/Worker on the optimized path; it is not input-ready latency.',
     'Synthetic 400-page source; source/annotation integrity uses the real parser, Registry, protocol and PDF.js implementation.');
   saveReport(process.env.ROC_PERF_BACKGROUND_REPORT, report);

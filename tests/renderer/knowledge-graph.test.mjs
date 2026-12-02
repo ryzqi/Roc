@@ -11,7 +11,7 @@ let directory, app, page;
 const errors = [];
 let artifacts;
 before(async () => {
-  directory = mkdtempSync(join(tmpdir(), 'roc-graph-ui-')); artifacts = join(directory, 'captures'); mkdirSync(artifacts, { recursive: true });
+  directory = mkdtempSync(join(tmpdir(), 'roc-graph-ui-')); artifacts = join(process.env.ROC_UI_CAPTURE_DIR ?? directory, 'graph'); mkdirSync(artifacts, { recursive: true });
   await buildViteRenderer({ directory, script: `
     import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
     import {KnowledgeGraphView} from './src/renderer/literature/KnowledgeGraphView';
@@ -132,6 +132,6 @@ test('a new concept focus opens its graph detail after browsing a different neig
   await expect(page.getByTestId('graph-detail-label')).toBeVisible();
   await expect(page.getByTestId('graph-node-list')).toBeHidden();
   await page.setViewportSize({width:420,height:600});
-  assert.ok((await page.getByTestId('graph-neighbours').boundingBox()).height>=112);
+  await expect.poll(async()=> (await page.getByTestId('graph-neighbours').boundingBox()).height).toBeGreaterThanOrEqual(112);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });

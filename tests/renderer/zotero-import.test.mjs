@@ -356,12 +356,15 @@ async function preview(limit = '30') {
   await page.getByTestId('literature-zotero-object').first().waitFor();
 }
 async function inspect(label) {
+  await page.waitForFunction(()=>[...document.querySelectorAll('.anchored-popover-position:not([aria-hidden="true"])')]
+    .every(element=>element.dataset.state==='open' && getComputedStyle(element.firstElementChild).opacity==='1'
+      && getComputedStyle(element.firstElementChild).transform==='none'));
   const source=readFileSync(join(process.cwd(),'scripts/ui-audit/clip-audit.js'),'utf8');
   const audit=await page.evaluate(`(${source})({root:'body',viewport:true})`);
   writeFileSync(join(artifacts,`${label}-audit.json`),JSON.stringify(audit,null,2));
+  await page.screenshot({path:join(artifacts,`${label}.png`)});
   assert.equal(audit.cut,0);
   assert.equal(audit.hidden,0);
-  await page.screenshot({path:join(artifacts,`${label}.png`)});
 }
 test('Zotero preview serializes same-event requests and freezes the source while reading',async()=>{
   await open({heldMethods:['preview']});await connect();
@@ -683,8 +686,9 @@ test('local/source differences retain both sides and stale or failed comparison 
   await row('ITEM0000').locator('input').check();
   await page.getByTestId('literature-zotero-source-review').waitFor();
   const reviewed=page.getByTestId('literature-zotero-reviewed-object');
-  assert.doesNotMatch(await reviewed.locator(':scope > button').innerText(),/本地版本 \d+|已记录对象版本 \d+/u);
-  await reviewed.locator(':scope > button').click();
+  const toggle=reviewed.getByTestId('literature-zotero-review-toggle');
+  assert.doesNotMatch(await toggle.innerText(),/本地版本 \d+|已记录对象版本 \d+/u);
+  await toggle.click();
   await reviewed.getByRole('table').waitFor({state:'visible'});
   const text=await reviewed.innerText();
   assert.match(text,/Synthetic object 0/u);
@@ -715,7 +719,7 @@ test('local/source differences retain both sides and stale or failed comparison 
   await page.mouse.wheel(0,300);
   await page.waitForFunction(()=>document.querySelector('.literature-import-content').scrollTop>0);
   assert.equal(await page.getByRole('dialog').evaluate(panel=>panel.scrollTop),0);
-  await reviewed.locator(':scope > button').focus();
+  await toggle.focus();
   await page.getByTestId('literature-import-dialog-close').isVisible().then(visible=>assert.equal(visible,true));
   await inspect('source-local-differences');
   assert.equal(await page.getByTestId('literature-zotero-import').isDisabled(),false);

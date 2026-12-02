@@ -44,7 +44,16 @@ export function useLibraryBatchSelection(scope: ListScope, key: string, listed: 
   return {
     checkedIds,
     selecting: selection.scope === scope && selection.selecting,
-    checkedItems: useMemo(() => checkedIds.size === 0 ? [] : visible.filter(item => checkedIds.has(item.id)), [visible, checkedIds]),
+    checkedItems: useMemo(() => {
+      if (checkedIds.size === 0) return [];
+      // List painting may be deferred. Commands must use the current records so
+      // changed citation identities invalidate pending exports immediately.
+      const currentItems = new Map(listed.map(item => [item.id, item]));
+      return visible.flatMap(item => {
+        const current = currentItems.get(item.id);
+        return checkedIds.has(item.id) && current !== undefined ? [current] : [];
+      });
+    }, [visible, checkedIds, listed]),
     toggleSelection: () => dispatch({type: 'toggle', scope, key}),
     setChecked: (id: string, checked: boolean) => dispatch({type: 'check', scope, key, id, checked}),
     selectAll: (ids: string[]) => dispatch({type: 'replace', scope, key, ids: new Set(ids)}),
