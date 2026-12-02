@@ -1,8 +1,9 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {DisclosurePanel} from '../shared/DisclosurePanel';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {AlertTriangle} from 'lucide-react';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
 import type {ZoteroItem, ZoteroPageRequest, ZoteroPreviewPage, ZoteroScope, ZoteroReview} from '../../shared/schemas/research-zotero';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
@@ -557,7 +558,7 @@ function ImportReceipt({job}: {job: ZoteroImportJob}): React.JSX.Element | null 
 
 function Failure({message}: {message: string}): React.JSX.Element {
   return <ActionStatus state="error" className="text-[length:var(--font-meta-size)] text-[var(--st-warn)]"
-    icon={<AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0" />}>
+    icon={<DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />}>
     {message}
   </ActionStatus>;
 }

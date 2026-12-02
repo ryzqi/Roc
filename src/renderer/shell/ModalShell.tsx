@@ -1,10 +1,11 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useCallback, useId, useRef, type ReactNode, type RefObject } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {captureDialogOpener, focusDialogInitialElement, restoreDialogFocus} from './focus-trap';
 import {DialogPopoverRoot} from './dialog-popover-root';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import * as motion from 'motion/react-m';
-import { X } from 'lucide-react';
+import {X} from 'reicon-react/icons/X';
 import { OverlayMotionSurface } from './OverlayMotionSurface';
 import { useOverlayBehavior, OverlayFocusRestore } from './use-overlay-behavior';
 import { OVERLAY_Z_INDEX, type OverlayLayer } from './overlay-stack';
@@ -153,7 +154,7 @@ export function ModalShell({
 
   const content = <>
     {hideHeader ? titleElement('sr-only') : (
-    <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-4 py-2">
+    <div className="flex shrink-0 items-center gap-2 px-4 py-2">
       {titleElement('min-w-0 flex-1 wrap-anywhere text-balance text-ink-primary text-[length:var(--font-h3-size)]')}
       <button
         type="button"
@@ -163,7 +164,7 @@ export function ModalShell({
         data-testid={testId === undefined ? undefined : `${testId}-close`}
         className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
       >
-        <X size={14} aria-hidden="true" />
+        <DesktopIcon glyph={X} />
       </button>
     </div>
     )}
@@ -174,14 +175,14 @@ export function ModalShell({
       className={
         bodyPadding === 'none'
           ? 'min-h-0 min-w-0 flex-1 overflow-hidden'
-          : 'ui-scroll-region flex-1 px-4 py-3'
+          : 'ui-scroll-region flex-1 px-6 py-4'
       }
     >
       {children}
     </div>
 
     {footer === undefined ? null : (
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-line-default px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-6 py-4">
         {footer}
       </div>
     )}
@@ -201,11 +202,9 @@ export function ModalShell({
   }
 
   return <Dialog.Root open={open} onOpenChange={next => {if (!next) close();}}>
-    <Dialog.Portal forceMount>
-    <div className="contents">
-    {/* Keep the portal mounted while the scrim and panel finish their exit. */}
     <AnimatePresence>
       {open ? (
+        <Dialog.Portal forceMount key="surface">
         <OverlayPresence kind={kind} layer={layer} testId={testId}
           panelRef={panelRef} returnFocusSelector={returnFocusSelector}>
           <Dialog.Overlay asChild forceMount>
@@ -248,16 +247,15 @@ export function ModalShell({
             className={
               kind === 'drawer'
                 ? `relative z-10 ml-auto flex h-full max-w-[calc(100vw-var(--shadow-modal-gutter-inline))] flex-col border-l-[0.5px] border-line-default bg-surface-overlay shadow-[var(--shadow-modal)] ${widthClassName ?? 'w-[520px]'}`
-                : `relative z-10 row-start-2 mx-auto flex max-h-[min(86vh,calc(100dvh-2*var(--shadow-modal-gutter-block)))] max-w-[min(92vw,calc(100vw-2*var(--shadow-modal-gutter-inline)))] flex-col overflow-clip rounded-window border-[0.5px] border-line-default bg-surface-overlay shadow-[var(--shadow-modal)] ${widthClassName ?? 'w-[680px]'}`
+                : `relative z-10 row-start-2 mx-auto flex max-h-[min(86vh,calc(100dvh-2*var(--shadow-modal-gutter-block)))] max-w-[min(92vw,calc(100vw-2*var(--shadow-modal-gutter-inline)))] flex-col overflow-clip rounded-window border border-line-default bg-surface-overlay shadow-[var(--shadow-modal)] ${widthClassName ?? 'w-[680px]'}`
             }
           >
             <DialogPopoverRoot value={panelRef}>{content}</DialogPopoverRoot>
           </OverlayMotionSurface>
           </Dialog.Content>
         </OverlayPresence>
+        </Dialog.Portal>
       ) : null}
     </AnimatePresence>
-    </div>
-    </Dialog.Portal>
   </Dialog.Root>;
 }

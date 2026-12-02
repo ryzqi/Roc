@@ -12,7 +12,7 @@
 .reading-toolbar label { display: inline-flex; align-items: center; min-width: 0; gap: 4px; }
 .reading-toolbar label:has(input[type=checkbox]) { min-height: 28px; }
 .reading-disclosure { min-width: 0; flex-shrink: 0; font-size: var(--font-meta-size); }
-.reading-disclosure > summary { cursor: pointer; padding: 8px 12px; color: var(--ink-muted); }
+.reading-disclosure > summary { cursor: default; padding: 8px 12px; color: var(--ink-muted); }
 .reading-disclosure > summary:hover { color: var(--ink-primary); background: var(--overlay-hover); }
 .reading-disclosure > summary > span { margin-inline-start: 8px; }
 .reading-disclosure-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-top: .5px solid var(--border-default); }
@@ -116,8 +116,8 @@
 .reading-editor .tiptap table { border-collapse: collapse; width: 100%; }
 .reading-editor .tiptap th, .reading-editor .tiptap td { border: .5px solid var(--border-default); padding: 8px; min-width: 48px; }
 .reading-editor .tiptap .is-editor-empty:first-child::before { color: var(--ink-muted); content: attr(data-placeholder); float: left; height: 0; pointer-events: none; }
-.reading-wiki-link { color: var(--accent-ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.reading-editor .tiptap .tiptap-mathematics-render { cursor: pointer; }
+.reading-wiki-link { color: var(--accent-ink); cursor: default; text-decoration: underline; text-underline-offset: 3px; }
+.reading-editor .tiptap .tiptap-mathematics-render { cursor: default; }
 .reading-editor .tiptap .block-math { overflow-x: auto; }
 .reading-formula-composer { max-height: 200px; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; flex-shrink: 0; border-bottom: .5px solid var(--border-default); }
 .reading-formula-composer .reading-toolbar { border-bottom: 0; }

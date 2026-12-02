@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
-import { PlugZap } from 'lucide-react';
+import {Plug} from 'reicon-react/icons/Plug';
 import type { SettingsStore } from '../settings-scope';
 import { useMcp } from '../../management/use-mcp';
 import { CheckboxField, FormNote, FormSection, formInputClass, formSecondaryButtonClass } from '../../shared/form-ui';
@@ -59,7 +60,7 @@ export function AuthorizationSection({ store }: { store: SettingsStore }): React
               <button type="button" data-testid={`settings-mcp-test-${server.id}`} disabled={mcp.test.pending}
                 onClick={() => { void mcp.test.run(server.id); }}
                 className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}>
-                <PlugZap size={11} aria-hidden="true" />校验配置
+                <DesktopIcon glyph={Plug} />校验配置
               </button>
               {mcp.test.results[server.id] === undefined ? null : (
                 <span className="text-[length:var(--font-micro-size)] text-ink-muted" data-testid={`settings-mcp-test-result-${server.id}`}>

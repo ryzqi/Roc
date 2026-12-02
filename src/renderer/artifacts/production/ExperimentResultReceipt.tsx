@@ -48,7 +48,7 @@ export function ExperimentResultReceipt({receipt}: {receipt: ResearchExperimentR
         <dt>分析限制</dt><dd className="break-words">{request.method.limitations}</dd>
       </dl>
     </section>
-    <details><summary className="cursor-pointer text-ink-muted">完整输入、参数和审核回执</summary>
+    <details><summary className="cursor-default text-ink-muted">完整输入、参数和审核回执</summary>
       <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(receipt,null,2)}</pre>
     </details>
   </section>;

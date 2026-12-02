@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useId, useRef, type ReactNode} from 'react';
-import {X} from 'lucide-react';
+import {X} from 'reicon-react/icons/X';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {useContentHandoff} from '../shared/use-content-handoff';
 import {useEffectiveReducedMotion} from '../shared/motion-preference';
@@ -41,7 +42,7 @@ export function ReaderInspector({open, activeTab, tabs, locked, scopeKey, prepar
     aria-label="文献检视器" data-testid="reader-inspector">
     <OverlayFocusRestore present={visible} panelRef={panelRef} restoreWhen={() => selected} returnFocusSelector="[data-testid=reader-inspector-toggle]"/>
     <div className="reading-inspector-heading"><span>文献检视器</span><button type="button" className="ui-press"
-      disabled={locked} aria-label="关闭检视器" data-testid="reader-inspector-close" onClick={onClose}><X size={14} aria-hidden="true"/></button></div>
+      disabled={locked} aria-label="关闭检视器" data-testid="reader-inspector-close" onClick={onClose}><DesktopIcon glyph={X}/></button></div>
     <div className="reading-toolbar reading-inspector-tabs" role="tablist" aria-label="文献检视内容">
       {tabs.map((tab, index) => <button key={tab.id} type="button" role="tab" id={`reader-inspector-tab-${tab.id}`}
         aria-controls={`reader-inspector-panel-${tab.id}`} aria-selected={activeTab === tab.id}

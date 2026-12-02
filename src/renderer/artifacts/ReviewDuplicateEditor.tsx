@@ -124,7 +124,7 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
     {history.status !== 'ready' ? null : <details data-testid="artifact-review-duplicate-history">
-      <summary className="cursor-pointer text-ink-muted">决定修订历史 {history.data!.length} 版</summary>
+      <summary className="cursor-default text-ink-muted">决定修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="break-words text-ink-muted">
         版本 {item.snapshot.version} {item.snapshot.request.decision === 'duplicate' ? '同一报告' : '不同报告'} {item.snapshot.request.reason}
         <p>{item.snapshot.request.revisionReason}</p><p>记录人 {item.snapshot.actor.id} {item.snapshot.recordedAt}</p>

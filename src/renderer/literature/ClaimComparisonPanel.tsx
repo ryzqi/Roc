@@ -20,7 +20,7 @@ export function ClaimComparisonPanel({client, projectId}: {client: RocClient; pr
       expectedLeftVersion: left.version, expectedRightVersion: right.version});
   }, {label: '比较实验条件'});
   return <details onToggle={event => {if (event.currentTarget.open) setOpened(true);}} data-testid="wiki-claim-comparison">
-    <summary className="cursor-pointer">跨论文主张比较</summary>
+    <summary className="cursor-default">跨论文主张比较</summary>
     <div className="flex flex-wrap gap-2">
       {(['left', 'right'] as const).map(side => <label key={side} className="flex min-w-0 flex-1 flex-col gap-1">
         {side === 'left' ? '主张 A' : '主张 B'}

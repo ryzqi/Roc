@@ -73,7 +73,7 @@ test('eager-only packages are not reported', () => {
   const source = [
     '//#region node_modules/.pnpm/react@19.3.0/node_modules/react/index.js',
     '//#region node_modules/.pnpm/react-dom@19.3.0_react@19.3.0/node_modules/react-dom/index.js',
-    '//#region node_modules/.pnpm/lucide-react@1.56.0_react@19.3.0/node_modules/lucide-react/dist/esm/lucide-react.js'
+    '//#region node_modules/.pnpm/reicon-react@1.2.6_react@19.3.0/node_modules/reicon-react/icons/Search.js'
   ].join('\n');
   assert.deepEqual(findForbiddenPackages(source), []);
   assert.deepEqual(findForbiddenPackages(''), []);

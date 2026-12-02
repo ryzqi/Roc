@@ -259,6 +259,7 @@ import {
   windowBoundsSnapshotSchema,
   windowHiddenSnapshotSchema,
   windowResourcePressureSchema,
+  windowContextMenuSchema,
   windowStateSnapshotSchema
 } from './schemas/ipc-core';
 import {
@@ -553,6 +554,7 @@ export const ipcRegistry = {
     request({ key: 'appGetStatus', channel: 'roc:app:get-status', domain: 'app', method: 'getStatus', kind: 'plugin', capabilityName: 'app.status.get', inputTransform: none, contract: methodContract(noArgs, appStatusSchema) }),
     request({ key: 'appOpenSettings', channel: 'roc:app:open-settings', domain: 'app', method: 'openSettings', kind: 'direct', contract: methodContract(noArgs, openedResultSchema) }),
     request({ key: 'appOpenMainPage', channel: 'roc:app:open-main-page', domain: 'app', method: 'openMainPage', kind: 'direct', contract: methodContract(menuPageArg, openedPageResultSchema) }),
+    request({ key: 'windowShowContextMenu', channel: 'roc:window:show-context-menu', domain: 'window', method: 'showContextMenu', kind: 'direct', contract: methodContract(oneArg(windowContextMenuSchema), z.string().nullable()) }),
     request({ key: 'windowGetState', channel: 'roc:window:get-state', domain: 'window', method: 'getState', kind: 'direct', contract: methodContract(noArgs, windowStateSnapshotSchema) }),
     request({ key: 'windowGetBounds', channel: 'roc:window:get-bounds', domain: 'window', method: 'getBounds', kind: 'direct', contract: methodContract(noArgs, windowBoundsSnapshotSchema) }),
     request({ key: 'windowMinimize', channel: 'roc:window:minimize', domain: 'window', method: 'minimize', kind: 'direct', contract: methodContract(noArgs, windowStateSnapshotSchema) }),

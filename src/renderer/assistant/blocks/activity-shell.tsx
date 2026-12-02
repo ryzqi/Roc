@@ -1,7 +1,9 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {DisclosureBody} from '../../shared/DisclosurePanel';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, type LucideIcon } from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import type {IconComponent} from 'reicon-react/createIcon';
 
 /**
  * Shared shell for the collapsed "activity" blocks (T4.4): tool calls, hooks,
@@ -49,7 +51,7 @@ const TONE_ICON: Record<ActivityTone, string> = {
 
 export type ActivityBlockShellProps = {
   testId: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   /** Status word shown in the pill; omit for blocks with no state. */
   statusLabel?: string;
@@ -115,7 +117,7 @@ export function ActivityBlockShell({
         <span data-testid={`${testId}-icon`} aria-hidden="true"
           className="inline-flex size-[13px] shrink-0 items-center justify-center">
           {busy ? <StatusBadge tone="processing" label={statusLabel ?? '正在执行'} compact/> :
-            <Icon size={13} aria-hidden="true" strokeWidth={1.75} className={TONE_ICON[tone]} />}
+            <DesktopIcon glyph={Icon} className={TONE_ICON[tone]} />}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]" title={title}>
           {title}
@@ -130,9 +132,7 @@ export function ActivityBlockShell({
           </span>
         )}
         {expandable ? (
-          <ChevronDown
-            size={13}
-            aria-hidden="true"
+          <DesktopIcon glyph={ChevronDown}
             className={
               open
                 ? 'shrink-0 rotate-180 text-ink-muted'

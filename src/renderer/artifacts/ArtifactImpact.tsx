@@ -75,7 +75,7 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
   return <>
     {report.stale ? <p role="alert" className="text-[var(--st-warn)]">来源版本已变化，请先刷新工件。</p> : null}
     <details className="min-w-0 text-ink-muted">
-      <summary className="cursor-pointer">本次检查版本</summary>
+      <summary className="cursor-default">本次检查版本</summary>
       <dl className="mt-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt>来源工件</dt><dd className="break-all">{snapshot.artifact.id}</dd>
         <dt>来源版本</dt><dd className="break-all font-mono">{snapshot.version}</dd>
@@ -111,7 +111,7 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
       </li>)}</ul>
     </section>
     <details className="min-w-0 text-ink-muted">
-      <summary className="cursor-pointer tabular-nums">保留工件（{report.preservedArtifactIds.length.toLocaleString()}）</summary>
+      <summary className="cursor-default tabular-nums">保留工件（{report.preservedArtifactIds.length.toLocaleString()}）</summary>
       <ul className="mt-2 flex min-w-0 flex-col gap-1">{report.preservedArtifactIds.map(id => <li className="break-all" key={id}>{id}</li>)}</ul>
     </details>
     {!writable || report.stale || report.affected.length === 0 ? null : <>

@@ -23,7 +23,7 @@ export function WikiScientificExplanation({client, projectId, explanation, curre
         key={`${statementReferenceKey(reference)}:${ordinal}`} client={client} projectId={projectId} statement={reference}/>)}
     </div>)}
     {explanation.unresolvedQuestions.length > 0 && <details>
-      <summary className="cursor-pointer text-xs">未解决问题（{explanation.unresolvedQuestions.length}）</summary>
+      <summary className="cursor-default text-xs">未解决问题（{explanation.unresolvedQuestions.length}）</summary>
       <ul className="list-disc space-y-2 py-2 pl-5 text-xs">{explanation.unresolvedQuestions.map((question, index) =>
         <li key={index} className="break-words">{question}</li>)}</ul>
     </details>}

@@ -1,8 +1,11 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {StatusBadge} from '../shared/StatusBadge';
 import {useCallback, useEffect, useId, useRef, useState} from 'react';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
-import { Check, ChevronDown, Settings2 } from 'lucide-react';
+import {Check} from 'reicon-react/icons/Check';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {Settings2} from 'reicon-react/icons/Settings2';
 
 export type ModelChoice = {
   /** `provider:model`，与 `settings.defaultModelId` 同一格式。 */
@@ -115,12 +118,12 @@ export function ModelPicker({
             <StatusBadge tone="processing" label="正在切换模型" compact/>
           </span>
         ) : (
-          <Settings2 size={12} aria-hidden="true" className="shrink-0 text-ink-muted" />
+          <DesktopIcon glyph={Settings2} className="shrink-0 text-ink-muted" />
         )}
         <span className="min-w-0 flex-1 truncate font-medium tracking-tight" title={label}>
           {label}
         </span>
-        <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+        <DesktopIcon glyph={ChevronDown} className="shrink-0 text-ink-muted" />
       </button>}>
           <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-2 py-1.5">
             <span className="text-ink-muted text-[length:var(--font-micro-size)]">默认模型</span>
@@ -134,7 +137,7 @@ export function ModelPicker({
               data-testid="assistant-model-picker-manage"
               className="ui-press ml-auto flex min-h-6 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
             >
-              <Settings2 size={10} aria-hidden="true" />
+              <DesktopIcon glyph={Settings2} />
               管理模型
             </button>
           </div>
@@ -184,7 +187,7 @@ export function ModelPicker({
                         {choice.enabled ? null : (
                           <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">已停用</span>
                         )}
-                        {selected ? <Check size={12} aria-hidden="true" className="shrink-0 text-ink-muted" /> : null}
+                        {selected ? <DesktopIcon glyph={Check} className="shrink-0 text-ink-muted" /> : null}
                       </button>
                     );
                   })}

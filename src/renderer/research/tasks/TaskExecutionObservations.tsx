@@ -72,7 +72,7 @@ function Observations({client, execution}: {client: RocClient; execution: Resear
 export function TaskExecutionObservations(props: {client: RocClient; execution: ResearchTaskExecutionDiagnostics}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-ink-muted">调用与观测</summary>
+    <summary className="cursor-default text-ink-muted">调用与观测</summary>
     {open ? <Observations {...props} /> : null}
   </details>;
 }

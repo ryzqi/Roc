@@ -1,5 +1,7 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ComposerController} from './use-composer-controller';
-import {Image as ImageIcon, X} from 'lucide-react';
+import {Image as ImageIcon} from 'reicon-react/icons/Image';
+import {X} from 'reicon-react/icons/X';
 
 type Props = Pick<ComposerController, 'attachmentIds' | 'attachments' | 'attachmentsRef' | 'inputLocked' | 'readingAttachments' | 'sendPending' | 'updateAttachments'>;
 
@@ -20,7 +22,7 @@ export function ComposerAttachments({
                 <span key={id} style={{ viewTransitionName: id }}
                   className="assistant-attachment flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-card border-[0.5px] border-line-default bg-surface-rail p-1 text-ink-muted text-[length:var(--font-meta-size)]">
                   {attachment.previewUrl === null ? (
-                    <ImageIcon size={12} aria-hidden="true" className="shrink-0" />
+                    <DesktopIcon glyph={ImageIcon} className="shrink-0" />
                   ) : (
                     <img src={attachment.previewUrl} alt="" className="h-4 w-4 shrink-0 rounded-control object-cover" />
                   )}
@@ -37,7 +39,7 @@ export function ComposerAttachments({
                     }
                     className="ui-press flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
                   >
-                    <X size={12} aria-hidden="true" />
+                    <DesktopIcon glyph={X} />
                   </button>
                 </span>
               );

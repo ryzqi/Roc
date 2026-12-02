@@ -134,7 +134,7 @@ export function AppSection({
         <ContentPreferences />
       </section>
       <details className="border-t-[0.5px] border-line-default pt-4" data-testid="settings-session-diagnostics">
-        <summary className="min-h-7 cursor-pointer py-1 text-ink-muted">本次会话诊断</summary>
+        <summary className="min-h-7 cursor-default py-1 text-ink-muted">本次会话诊断</summary>
         <div className="grid justify-items-start gap-2 pt-2">
           <p className="text-ink-muted text-[length:var(--font-meta-size)]">最多 500 条页面访问与操作记录，仅保留事件类型、界面和相对时间。</p>
           <ActionButton variant="compact" loading={copyMetrics.pending} loadingLabel="正在复制"

@@ -82,7 +82,7 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
     {start.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{start.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{cancel.error}</p>}
     {searches.length === 0 ? null : <details>
-      <summary className="cursor-pointer text-ink-muted">最近执行记录 {searches.length} 次</summary>
+      <summary className="cursor-default text-ink-muted">最近执行记录 {searches.length} 次</summary>
       <ul className="mt-2 flex flex-col gap-2">{searches.map(search => <li key={search.snapshot.id} className="flex flex-col gap-1">
         <p className="text-ink-muted break-words">{search.snapshot.startedAt} {reviewSearchStatuses[search.status]}
           {search.receipt === null ? '' : ` 原始记录 ${search.rawRecordCount} 条`}</p>

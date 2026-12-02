@@ -1,5 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
-import {Pencil, Save, X} from 'lucide-react';
+import {Edit} from 'reicon-react/icons/Edit';
+import {Save} from 'reicon-react/icons/Save';
+import {X} from 'reicon-react/icons/X';
 
 import {deriveCitationKey} from './format';
 
@@ -38,7 +41,7 @@ export function PaperReaderInspector(view: PaperReaderView): React.JSX.Element |
             data-testid="reader-copy-bibtex"
             className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
-            <CopyFeedbackIcon copied={copy.copied} size={14}/>
+            <CopyFeedbackIcon copied={copy.copied}/>
             {copy.copied ? '已复制' : '复制 BibTeX'}
           </button>
           {scope.writable ? <button
@@ -49,7 +52,7 @@ export function PaperReaderInspector(view: PaperReaderView): React.JSX.Element |
             title="导出到项目工作目录"
             className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
-            <Save size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Save} />
             导出 .bib 到工作区
           </button> : null}
           {scope.writable ? <button
@@ -59,7 +62,7 @@ export function PaperReaderInspector(view: PaperReaderView): React.JSX.Element |
             data-testid="reader-edit-key"
             className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
-            <Pencil size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Edit} />
             修改引用键
           </button> : null}
         {keyDraft === null ? null : (
@@ -100,7 +103,7 @@ export function PaperReaderInspector(view: PaperReaderView): React.JSX.Element |
               data-testid="reader-key-cancel"
               className="flex h-[var(--control-height-compact)] items-center gap-0.5 rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary"
             >
-              <X size={10} aria-hidden="true" />
+              <DesktopIcon glyph={X} />
               取消
             </button>
           </div>

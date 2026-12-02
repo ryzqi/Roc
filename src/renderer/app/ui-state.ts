@@ -34,7 +34,7 @@ export const uiStateKeys = {
 
 export type UiStateKey = (typeof uiStateKeys)[keyof typeof uiStateKeys];
 
-export type ThemeOverride = 'system' | 'light' | 'dark' | 'paper';
+export type ThemeOverride = 'system' | 'light' | 'dark';
 
 /*
  * Deliberately NOT stored here:
@@ -225,7 +225,7 @@ export function writeStarredProjectIds(ids: readonly string[]): void {
 
 export function readThemeOverride(): ThemeOverride {
   const raw = readRaw(uiStateKeys.themeOverride);
-  if (raw === 'light' || raw === 'dark' || raw === 'paper') {
+  if (raw === 'light' || raw === 'dark') {
     return raw;
   }
   return 'system';
@@ -333,12 +333,12 @@ export function recordProjectVisit(id: string): void {
 
 export type ContentPreferences = {
   density: 'compact' | 'comfortable';
-  readSize: 14 | 15 | 16;
+  readSize: 14 | 16;
   codeSize: 12 | 13 | 14;
 };
 export const CONTENT_PREFERENCES_CHANGED = 'roc:content-preferences-changed';
 export function readContentPreferences(): ContentPreferences {
-  const fallback: ContentPreferences = { density: 'compact', readSize: 15, codeSize: 12 };
+  const fallback: ContentPreferences = { density: 'comfortable', readSize: 16, codeSize: 12 };
   const raw = readRaw(uiStateKeys.contentPreferences);
   if (raw === null) return fallback;
   try {
@@ -346,8 +346,8 @@ export function readContentPreferences(): ContentPreferences {
     if (parsed === null || typeof parsed !== 'object') return fallback;
     const input = parsed as Record<string, unknown>;
     return {
-      density: input.density === 'comfortable' ? 'comfortable' : 'compact',
-      readSize: input.readSize === 14 || input.readSize === 16 ? input.readSize : 15,
+      density: input.density === 'compact' ? 'compact' : 'comfortable',
+      readSize: input.readSize === 14 ? 14 : 16,
       codeSize: input.codeSize === 13 || input.codeSize === 14 ? input.codeSize : 12
     };
   } catch {

@@ -23,7 +23,10 @@ before(async () => {
       import React,{useState,useRef} from 'react';
       import {createRoot} from 'react-dom/client';
       import {flushSync} from 'react-dom';
-      import {FileText,Copy,Clock,Unlink} from 'lucide-react';
+      import {FileText} from 'reicon-react/icons/FileText';
+import {Copy} from 'reicon-react/icons/Copy';
+import {Clock} from 'reicon-react/icons/Clock';
+import {LinkBroken} from 'reicon-react/icons/LinkBroken';
       import {ContextMenu} from './src/renderer/shell/ContextMenu';
       import './src/renderer/styles/index.css';
       function Harness() {
@@ -35,7 +38,7 @@ before(async () => {
           {id:'open',label:'打开 PDF',icon:<FileText/>,shortcut:'⌘↵',onSelect:()=>window.menuEvents.push(name+':selected:open')},
           {id:'disabled',label:'稍后处理',icon:<Clock/>,disabled:true,onSelect:()=>window.menuEvents.push(name+':selected:disabled')},
           {id:'copy',label:'复制引用',icon:<Copy/>,shortcut:'⌘C',onSelect:()=>window.menuEvents.push(name+':selected:copy')},
-          {id:'remove',label:'从当前项目移除',icon:<Unlink/>,danger:true,onSelect:()=>window.menuEvents.push(name+':selected:remove')}
+          {id:'remove',label:'从当前项目移除',icon:<LinkBroken/>,danger:true,onSelect:()=>window.menuEvents.push(name+':selected:remove')}
         ];
         window.openContextAt=(x,y)=>{setPoint({x,y});setCoordinate(true);};
         return <main style={{width:280,padding:24}}>

@@ -96,7 +96,7 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
     {note === null ? null : <p role="status" className="text-ink-muted">{note}</p>}
     <details open={selected === null} data-testid="reader-scholarly-history">
-      <summary className="cursor-pointer text-ink-muted">保存历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
+      <summary className="cursor-default text-ink-muted">保存历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         {history.data === null ? <button type="button" className={scholarlyButton} disabled={busy}

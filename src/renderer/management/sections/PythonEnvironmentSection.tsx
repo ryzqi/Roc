@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useEffect, useState } from 'react';
-import { Square } from 'lucide-react';
+import {Stop} from 'reicon-react/icons/Stop';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { pythonEnvironmentActivePhases, type ResearchPythonEnvironmentOperation } from '../../../shared/schemas/research-python-environments';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
@@ -88,7 +89,7 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
             {writable ? active ? (
               <button type="button" data-testid="mgmt-python-cancel" disabled={pending}
                 className={formSecondaryButtonClass} onClick={() => { if (!pending && operation !== null) { prepare.reset(); void cancel.run(operation.id).then(result => { if (result.ok) completeAction(result.data); }); } }}>
-                <Square size={12} aria-hidden="true" />{cancel.pending ? '正在取消…' : '取消准备'}
+                <DesktopIcon glyph={Stop} />{cancel.pending ? '正在取消…' : '取消准备'}
               </button>
             ) : (
               <button type="button" data-testid="mgmt-python-prepare" disabled={pending || resource.status !== 'ready'}
@@ -104,7 +105,7 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
             : data.project.workspacePath === null ? <p className="text-ink-muted">请先为项目设置工作目录。</p> : null}
           {data.environments.length === 0 ? <p className="text-ink-muted">暂无环境记录</p> : (
             <details data-testid="mgmt-python-environment-history">
-              <summary className="cursor-pointer text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">环境记录（{data.environments.length}）</summary>
+              <summary className="cursor-default text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">环境记录（{data.environments.length}）</summary>
               <p className="mt-2 text-ink-muted">记录时已核验，运行前会再次检查。</p>
               <ol className="mt-2 grid gap-3 text-[length:var(--font-meta-size)]">
                 {[...data.environments].reverse().map(({ snapshot }) => (

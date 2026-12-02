@@ -22,7 +22,7 @@
 .rag-search-button:disabled { opacity: .45; }
 .rag-search-options { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: var(--font-meta-size); }
 .rag-options { min-width: 0; }
-.rag-options summary { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 4px; color: var(--ink-muted); cursor: pointer; }
+.rag-options summary { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 4px; color: var(--ink-muted); cursor: default; }
 .rag-options summary::-webkit-details-marker { display: none; }
 .rag-options[open] summary { color: var(--ink-primary); }
 .rag-options[open] summary > svg:last-child { transform: rotate(180deg); }
@@ -53,7 +53,7 @@
 .rag-results-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .rag-results-heading strong { font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
 .rag-result-details { font-size: var(--font-meta-size); }
-.rag-result-details summary, .rag-hit-ranking summary { min-height: 28px; padding-block: 4px; color: var(--ink-muted); cursor: pointer; }
+.rag-result-details summary, .rag-hit-ranking summary { min-height: 28px; padding-block: 4px; color: var(--ink-muted); cursor: default; }
 .rag-result-details > div { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 0; }
 .rag-hit-list { margin: 0; padding: 0; list-style: none; }
 .rag-hit { padding: 20px 0; border-bottom: .5px solid var(--border-default); }

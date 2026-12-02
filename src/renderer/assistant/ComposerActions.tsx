@@ -1,7 +1,9 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ChatRunMode} from '../../shared/types';
 import type {RunInputKind} from './session-store';
 import type {ComposerController} from './use-composer-controller';
-import {ArrowUp, Square} from 'lucide-react';
+import {ArrowUp} from 'reicon-react/icons/ArrowUp';
+import {Stop} from 'reicon-react/icons/Stop';
 import {StatusBadge} from '../shared/StatusBadge';
 
 import {ActionButton} from '../shared/form-ui';
@@ -88,7 +90,7 @@ export function ComposerActions({
                   >
                     {stopping ? <span className="inline-flex size-[11px] shrink-0 items-center justify-center" aria-hidden="true">
                       <StatusBadge tone="processing" label="正在停止" compact/>
-                    </span> : <Square size={11} aria-hidden="true" />}
+                    </span> : <DesktopIcon glyph={Stop} />}
                     {stopping ? '正在停止…' : '停止'}
                   </button>
                 ) : null}
@@ -101,7 +103,7 @@ export function ComposerActions({
                   loadingLabel={pendingSendLabel}
                   data-testid="assistant-composer-send"
                 >
-                  <ArrowUp size={11} aria-hidden="true" />
+                  <DesktopIcon glyph={ArrowUp} />
                   {replyMode ? '回复' : running ? '提交' : '发送'}
                 </ActionButton>
               ) : null}

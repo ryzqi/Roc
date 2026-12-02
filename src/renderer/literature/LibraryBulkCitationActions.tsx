@@ -1,6 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useEffect, useRef, useState} from 'react';
 import {useIsPresent} from 'motion/react';
-import {Unlink, X} from 'lucide-react';
+import {LinkBroken} from 'reicon-react/icons/LinkBroken';
+import {X} from 'reicon-react/icons/X';
 import type {ResearchLibraryItem} from '../../shared/types';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {ActionButton} from '../shared/form-ui';
@@ -47,9 +49,9 @@ export function BulkCitationActions({items, literature, isCurrent, canRemove, pe
         });
       }}><CopyFeedbackIcon copied={bibliographyCopied}/>复制 BibTeX</ActionButton>
     {canRemove ? <button type="button" className="library-bulk-remove" disabled={pendingRemoval}
-      data-testid="literature-bulk-remove" onClick={onRemove}><Unlink size={14} aria-hidden="true"/><span>移除</span></button> : null}
+      data-testid="literature-bulk-remove" onClick={onRemove}><DesktopIcon glyph={LinkBroken}/><span>移除</span></button> : null}
     <button type="button" className="library-icon-button" onClick={onClear} aria-label="清除选择" data-testid="literature-bulk-clear">
-      <X size={14} aria-hidden="true"/>
+      <DesktopIcon glyph={X}/>
     </button>
     {citationCopy.error === null && bibliographyCopy.error === null && exportAction.error === null ? null :
       <p role="alert" className="library-bulk-error">{citationCopy.error ?? bibliographyCopy.error ?? exportAction.error}</p>}

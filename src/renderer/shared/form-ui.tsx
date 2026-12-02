@@ -1,5 +1,8 @@
+import {DesktopIcon} from './DesktopIcon';
 import { useEffect, useId, useState, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode } from 'react';
-import { AlertTriangle, Info, LoaderCircle } from 'lucide-react';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
+import {InfoCircle} from 'reicon-react/icons/InfoCircle';
+import {Loader} from 'reicon-react/icons/Loader';
 import { useImeGuard } from './hooks/use-ime-guard';
 import { ChoiceField } from './ChoiceField';
 import {ErrorMotion} from './ErrorMotion';
@@ -80,7 +83,7 @@ export function ActionButton({
       aria-busy={loading || ariaBusy}
       className={`${actionButtonClasses[variant]}${className ? ` ${className}` : ''}`}
     >
-      {loading ? <LoaderCircle size={12} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" /> : null}
+      {loading ? <DesktopIcon glyph={Loader} className="shrink-0 motion-safe:animate-spin" /> : null}
       {loading ? loadingLabel ?? children : children}
     </button>
   );
@@ -134,7 +137,7 @@ export function Field({
       {issue === undefined || issue === null ? null : (
         <span className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
           <ErrorMotion inline errorId={issue} contentClassName="flex min-w-0 items-start gap-1">
-            <AlertTriangle size={11} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
             {issue}
           </ErrorMotion>
         </span>
@@ -161,7 +164,7 @@ function FieldFeedback({id, description, issue}: {id: string; description?: stri
     {issue === undefined || issue === null ? null : (
       <span id={`${id}-issue`} className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
         <ErrorMotion inline errorId={issue} contentClassName="flex min-w-0 items-start gap-1">
-          <AlertTriangle size={11} aria-hidden="true" className="mt-0.5 shrink-0" />{issue}
+          <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />{issue}
         </ErrorMotion>
       </span>
     )}
@@ -421,9 +424,9 @@ export function FormNote({
       role={tone === 'warn' ? 'note' : undefined}
     >
       {tone === 'warn' ? (
-        <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+        <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
       ) : (
-        <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+        <DesktopIcon glyph={InfoCircle} className="mt-0.5 shrink-0" />
       )}
       <span className="min-w-0">{children}</span>
     </p>

@@ -126,10 +126,10 @@ function SubmissionReceipt({client, receipt, writable, onDirty, onPending}: Call
         {kindLabels[check.kind]}：{checkLabels[check.status]}。{check.detail}
       </li>)}</ul>
     </>}
-    {record.journalChecks.length === 0 ? null : <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">期刊规则预检</summary>
+    {record.journalChecks.length === 0 ? null : <details className="min-w-0"><summary className="cursor-default text-ink-muted">期刊规则预检</summary>
       <ul className="mt-2 space-y-1">{record.journalChecks.map(check => <li className="break-all" key={check.ruleId}>{check.ruleId}：{checkLabels[check.status]}</li>)}</ul>
     </details>}
-    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">文件与版本</summary>
+    <details className="min-w-0"><summary className="cursor-default text-ink-muted">文件与版本</summary>
       <p className="my-2 break-all font-mono text-ink-muted">{record.id}，{recordHash}</p>
       <ul className="space-y-1">{record.files.map(file => <li className="break-all" key={file.path}>{file.path}，{file.size.toLocaleString()} B</li>)}</ul>
     </details>

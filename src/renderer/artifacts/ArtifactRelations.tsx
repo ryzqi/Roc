@@ -78,7 +78,7 @@ export function ArtifactRelations({client, snapshot, current, onChanged}: {
       {visible.map(({claim, relations}) => <details key={claim.id} id={`relation-claim-${claim.id}`}
         tabIndex={-1} data-reading-key={`relation-claim:${claim.id}`}
         className="border-t-[0.5px] border-line-default py-2 focus-visible:outline-2 focus-visible:outline-focus-ring">
-        <summary data-reading-key={`relation-claim-summary:${claim.id}`} className="cursor-pointer break-words">{claim.content}</summary>
+        <summary data-reading-key={`relation-claim-summary:${claim.id}`} className="cursor-default break-words">{claim.content}</summary>
         <div className="mt-2 flex flex-col gap-3">
           <p className="text-ink-muted">{claimStatuses[claim.status]}，版本 {claim.version}</p>
           <ClaimExperimentEditor key={claim.version} client={client} claim={claim}
@@ -99,7 +99,7 @@ function FigureCaptionClaim({client, snapshot, writable, onChanged}: {
   const [revealed, setRevealed] = useState(false);
   if (!writable && !revealed) return <></>;
   return <details onToggle={event => {if (event.currentTarget.open) setRevealed(true);}}>
-    <summary className="cursor-pointer">补充图注声明</summary>
+    <summary className="cursor-default">补充图注声明</summary>
     {revealed ? <FigureCaptionForm client={client} snapshot={snapshot} writable={writable} onChanged={onChanged}/> : null}
   </details>;
 }
@@ -190,7 +190,7 @@ function RelationRecord({client, relation, canReview, onChanged}: {
     {relation.decisionNote === null ? null : <p className="whitespace-pre-wrap break-words text-ink-muted">审核说明：{relation.decisionNote}</p>}
     {relation.invalidatedReason === null ? null : <p className="text-[var(--st-warn)]">{reasons[relation.invalidatedReason]}</p>}
     <details data-reading-key={`relation-source:${relation.id}`} className="text-ink-muted">
-      <summary data-reading-key={`relation-source-summary:${relation.id}`} className="cursor-pointer">固定来源与版本</summary>
+      <summary data-reading-key={`relation-source-summary:${relation.id}`} className="cursor-default">固定来源与版本</summary>
       <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-[length:var(--font-meta-size)]">
         {relation.proposer === null ? null : <><dt>提议人标识</dt><dd className="break-all">{relation.proposer.id}</dd></>}
         {relation.reviewer === null ? null : <><dt>审核人标识</dt><dd className="break-all">{relation.reviewer.id}</dd></>}
@@ -269,7 +269,7 @@ function RelationProposal({client, snapshot, claim, writable, onChanged}: {
     (kind !== 'supersedes' || previousId !== '');
   if (!writable && !draft.dirty && !proposal.pending) return <></>;
   return <details data-reading-key={`relation-proposal:${claim.id}`}>
-    <summary data-reading-key={`relation-proposal-summary:${claim.id}`} className="cursor-pointer">新增关系提议</summary>
+    <summary data-reading-key={`relation-proposal-summary:${claim.id}`} className="cursor-default">新增关系提议</summary>
     <div className="mt-2 flex flex-col gap-2">
       <SelectMenu label="证据来源" value={evidenceId} disabled={!writable || proposal.pending || draft.locked}
         testId={`artifact-relation-source-${claim.id}`} onChange={setEvidenceId}

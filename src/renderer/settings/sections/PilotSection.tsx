@@ -1,7 +1,9 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {TechnicalDetails} from '../../shared/TechnicalDetails';
 import {ChoiceField} from '../../shared/ChoiceField';
 import { useEffect, useRef, useState } from 'react';
-import { FlaskConical, RotateCcw } from 'lucide-react';
+import {Flask} from 'reicon-react/icons/Flask';
+import {RotateLeft} from 'reicon-react/icons/RotateLeft';
 import type { PilotProfile } from '../../../shared/schemas/harness-pilot';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
 import {
@@ -131,7 +133,7 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
           onClick={() => runAction('enable')}
           className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
         >
-          <FlaskConical size={11} aria-hidden="true" />
+          <DesktopIcon glyph={Flask} />
           {enable.pending ? '开启中…' : '开启试点'}
         </button>
         <button
@@ -141,7 +143,7 @@ export function PilotSection({ client }: { client: RocClient }): React.JSX.Eleme
           onClick={() => runAction('rollback')}
           className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
         >
-          <RotateCcw size={11} aria-hidden="true" />
+          <DesktopIcon glyph={RotateLeft} />
           {rollback.pending ? '回退中…' : '关闭并回退'}
         </button>
       </div>

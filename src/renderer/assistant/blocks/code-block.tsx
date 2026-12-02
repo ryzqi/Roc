@@ -120,7 +120,7 @@ export function CodeBlock({ children, className }: CodeBlockProps): React.JSX.El
           data-testid="assistant-code-copy"
           className="flex h-6 items-center gap-1 rounded-control px-1.5 text-[var(--code-header-text)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
-          <CopyFeedbackIcon copied={copy.copied} size={12} />
+          <CopyFeedbackIcon copied={copy.copied} />
           <span className="text-[length:var(--font-micro-size)]">{copy.copied ? '已复制' : '复制'}</span>
         </button>
       </div>

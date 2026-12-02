@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useId, useRef } from 'react';
-import { Loader2 } from 'lucide-react';
+import {Loader} from 'reicon-react/icons/Loader';
 import { ModalShell } from './ModalShell';
 
 /**
@@ -95,7 +96,7 @@ export function ConfirmDialog({
                 : 'border-transparent bg-[var(--fill-strong)] text-[var(--fill-strong-text)] enabled:hover:bg-[var(--fill-strong-hover)] enabled:active:opacity-90'
             }`}
           >
-            {pending ? <Loader2 size={14} aria-hidden="true" className="shrink-0 animate-spin motion-reduce:animate-none" /> : null}
+            {pending ? <DesktopIcon glyph={Loader} className="shrink-0 animate-spin motion-reduce:animate-none" /> : null}
             {confirmLabel}
           </button>
         </>

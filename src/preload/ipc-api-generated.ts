@@ -22,6 +22,7 @@ export const rocApi: RocPreloadApi = {
     }
   },
   window: {
+    showContextMenu: (...args) => ipcRenderer.invoke(ipcChannels.windowShowContextMenu, ...args),
     getState: (...args) => ipcRenderer.invoke(ipcChannels.windowGetState, ...args),
     getBounds: (...args) => ipcRenderer.invoke(ipcChannels.windowGetBounds, ...args),
     minimize: (...args) => ipcRenderer.invoke(ipcChannels.windowMinimize, ...args),

@@ -250,7 +250,7 @@ function AnnotationItem({client, inspection, canCapture, onSelect, onChanged, on
     </div>
     {error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{error}</p>}
     <details className="mt-1 min-w-0 text-ink-muted">
-      <summary className="cursor-pointer">来源版本</summary>
+      <summary className="cursor-default">来源版本</summary>
       <p className="break-all">原文 SHA-256 {target.sourceHash}</p>
       <p className="break-all">解析 {target.parseId}，SHA-256 {target.parseHash}</p>
       {target.location.kind === 'page' ? null : <p className="break-words">PDF 区域 {target.location.bbox.join(', ')}</p>}

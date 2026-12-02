@@ -105,7 +105,7 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
             setRationale(event.target.value); setSaved(null);
           }}/>
         </label>
-        {target === null ? null : <details><summary className="cursor-pointer text-ink-muted">将绑定的版本身份</summary>
+        {target === null ? null : <details><summary className="cursor-default text-ink-muted">将绑定的版本身份</summary>
           <pre className="whitespace-pre-wrap break-all text-ink-muted text-[length:var(--font-meta-size)]">{JSON.stringify(target.target, null, 2)}</pre></details>}
       </fieldset>
       <div className="flex flex-wrap gap-2">
@@ -122,7 +122,7 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
     {save.error === null ? null : <p role="alert" className="text-[var(--st-bad)]">{save.error}</p>}
     {saved === null ? null : <p role="status">关联已保存：{states[saved.currentState]}</p>}
     <details open data-testid="reader-resource-association-history">
-      <summary className="cursor-pointer text-ink-muted">关联历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
+      <summary className="cursor-default text-ink-muted">关联历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取关联历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         {history.data === null ? <button type="button" className={scholarlyButton} disabled={save.pending}
@@ -134,7 +134,7 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
             <p className="text-ink-muted">{states[record.currentState]}</p>
             <p className="whitespace-pre-wrap break-words">{record.association.request.rationale}</p>
             <p className="break-words text-ink-muted">{record.association.actor.id} {record.association.createdAt}</p>
-            <details><summary className="cursor-pointer text-ink-muted">保存的关联身份</summary>
+            <details><summary className="cursor-default text-ink-muted">保存的关联身份</summary>
               <pre className="whitespace-pre-wrap break-all text-ink-muted text-[length:var(--font-meta-size)]">{JSON.stringify(record.association, null, 2)}</pre>
             </details>
           </li>)}</ul>}

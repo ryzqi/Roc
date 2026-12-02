@@ -1,21 +1,20 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { Fragment, useId, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  ArchiveRestore,
-  BookOpen,
-  Brain,
-  CalendarClock,
-  Cpu,
-  Database,
-  FileCode,
-  FlaskConical,
-  KeyRound,
-  Layers,
-  Shield,
-  Sliders,
-  Webhook,
-  type LucideIcon
-} from 'lucide-react';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
+import {ArchiveUp} from 'reicon-react/icons/ArchiveUp';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {Microchip} from 'reicon-react/icons/Microchip';
+import {CalendarDate} from 'reicon-react/icons/CalendarDate';
+import {Cpu} from 'reicon-react/icons/Cpu';
+import {Database} from 'reicon-react/icons/Database';
+import {DocumentCode} from 'reicon-react/icons/DocumentCode';
+import {Flask} from 'reicon-react/icons/Flask';
+import {Key} from 'reicon-react/icons/Key';
+import {Layers} from 'reicon-react/icons/Layers';
+import {Shield} from 'reicon-react/icons/Shield';
+import {Sliders} from 'reicon-react/icons/Sliders';
+import {ProgrammingArrows} from 'reicon-react/icons/ProgrammingArrows';
+import type {IconComponent} from 'reicon-react/createIcon';
 import {ModalShell} from '../shell/ModalShell';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
@@ -46,7 +45,7 @@ import './settings-layout.css';
  * Section glyphs.
  *
  * The settings rail carries an icon on every row (`Layers` / `Database` /
- * `BookOpen` / `FileCode` / `Shield` / `Sliders`), and that is most of what makes the rail
+ * `BookOpen` / `DocumentCode` / `Shield` / `Sliders`), and that is most of what makes the rail
  * scannable at a glance. They live here rather than in `settings-rules.ts` on purpose: that
  * module holds pure data and is imported by `tests/unit/renderer-settings.test.mjs`, so
  * pulling a React component library into it would make the rules layer depend on the view
@@ -55,20 +54,20 @@ import './settings-layout.css';
  * Monochrome by design — only the selected state tints its icon, and the hue
  * a selected row needs is already carried by the row's own surface.
  */
-const SECTION_ICONS: Readonly<Record<SettingsSectionId, LucideIcon>> = {
+const SECTION_ICONS: Readonly<Record<SettingsSectionId, IconComponent>> = {
   models: Layers,
   'default-model': Cpu,
   rag: Database,
   literature: BookOpen,
-  sandbox: FileCode,
+  sandbox: DocumentCode,
   guardrail: Shield,
   app: Sliders,
-  tasks: CalendarClock,
-  authorization: KeyRound,
-  hooks: Webhook,
-  memory: Brain,
-  pilot: FlaskConical,
-  backup: ArchiveRestore
+  tasks: CalendarDate,
+  authorization: Key,
+  hooks: ProgrammingArrows,
+  memory: Microchip,
+  pilot: Flask,
+  backup: ArchiveUp
 };
 
 /**
@@ -458,9 +457,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                       }
                     >
                       {selected ? <SelectionIndicator layoutId={`${selectionId}-wide`} testId="settings-selection-indicator" className="inset-0 -z-10 rounded-control bg-[var(--overlay-active)]"/> : null}
-                      <Icon
-                        size={13}
-                        aria-hidden="true"
+                      <DesktopIcon glyph={Icon}
                         className={selected ? 'shrink-0 text-ink-primary' : 'shrink-0 text-ink-muted'}
                       />
                       <span className="text-[length:var(--font-meta-size)]">{section.label}</span>
@@ -490,7 +487,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                 className="mt-2 flex items-start gap-1.5 rounded-card border-[0.5px] border-[var(--st-bad-line)] px-2 py-1.5 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
               >
                 <ErrorMotion inline errorId={store.save.error}>
-                  <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+                  <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
                   <span className="min-w-0">{store.save.error}</span>
                 </ErrorMotion>
               </p>
@@ -508,7 +505,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                     key={`${issue.path}:${issue.message}`}
                     className="flex items-start gap-1.5 text-[var(--st-warn)] text-[length:var(--font-meta-size)]"
                   >
-                    <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+                    <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
                     <span className="min-w-0">
                       {section === null ? (
                         <span className="mr-1 font-mono text-[length:var(--font-micro-size)]">{issue.path}</span>

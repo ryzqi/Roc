@@ -1,8 +1,13 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useUndoAction} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {useEffect, useId,useRef,useState} from 'react';
-import {Radar,Rss,RefreshCw,Pin,Check} from 'lucide-react';
+import {Radar} from 'reicon-react/icons/Radar';
+import {SignalStream} from 'reicon-react/icons/SignalStream';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Pin} from 'reicon-react/icons/Pin';
+import {Check} from 'reicon-react/icons/Check';
 import type {RadarArticle,RadarFeed} from '../../shared/schemas/research-reading';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncResource} from '../app/use-async-resource';
@@ -157,7 +162,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
     containerRef={readingRoot} scrollSelectors={['.radar-articles','.radar-detail']}>
     {removal.notice}
     <section ref={readingRoot} className="radar-workspace flex h-full min-h-0 flex-col" data-detail={article!==null} data-testid="radar-panel" aria-label="学术雷达">
-    <div className="reading-toolbar" role="tablist" aria-label="发现来源"><Radar size={15} aria-hidden="true"/>{tabs.map((tab,index)=><button type="button" role="tab" aria-selected={source===tab.id} tabIndex={source===tab.id?0:-1} key={tab.id}
+    <div className="reading-toolbar" role="tablist" aria-label="发现来源"><DesktopIcon glyph={Radar}/>{tabs.map((tab,index)=><button type="button" role="tab" aria-selected={source===tab.id} tabIndex={source===tab.id?0:-1} key={tab.id}
       disabled={busy} className="relative isolate" onClick={()=>selectSource(tab.id)}
       onKeyDown={event=>{
         if(pending.current||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
@@ -173,21 +178,21 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
         <form className="reading-toolbar" onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd}
           onKeyDown={event=>{if(event.key==='Enter'&&ime.shouldIgnoreKeyDown(event))event.preventDefault();}}
           onSubmit={event=>{event.preventDefault();void run(()=>addFeed(draft.current.title,draft.current.url,true));}}>
-          <Rss size={14} aria-hidden="true"/><input aria-label="订阅名称" placeholder="订阅名称" required disabled={busy||!writable} value={title} onChange={event=>{if(!pending.current){draft.current.title=event.target.value;setTitle(event.target.value);}}}/>
+          <DesktopIcon glyph={SignalStream}/><input aria-label="订阅名称" placeholder="订阅名称" required disabled={busy||!writable} value={title} onChange={event=>{if(!pending.current){draft.current.title=event.target.value;setTitle(event.target.value);}}}/>
           <input aria-label="RSS 地址" placeholder="https://… RSS / Atom" required type="url" disabled={busy||!writable} value={url} onChange={event=>{if(!pending.current){draft.current.url=event.target.value;setUrl(event.target.value);}}}/>
           {writable ? <button type="submit" disabled={busy}>添加订阅</button> : null}
           {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>addFeed('arXiv cs.AI','https://rss.arxiv.org/rss/cs.AI',false))}>订阅 cs.AI</button> : null}
         </form></details>
         <div className="reading-toolbar"><ChoiceField aria-label="订阅来源" disabled={busy} value={feedId??''} onChange={choiceValue =>{if(pending.current)return;setFeedId(choiceValue||null);setSelected(new Set());}}>
           <option value="">全部订阅</option>{(feeds.data??[]).filter(feed=>!feed.archived).map(feed=><option key={feed.id} value={feed.id}>{feed.pinned?'[置顶] ':''}{feed.title}</option>)}</ChoiceField>
-          {writable ? <button type="button" disabled={busy} onClick={()=>void run(refresh)}><RefreshCw size={13}/>刷新{feedId?'订阅':'全部'}</button> : null}
-          <details><summary className="cursor-pointer">管理订阅</summary><div className="space-y-2 py-2">{(feeds.data??[]).map(feed=><div key={feed.id} className="flex flex-wrap items-center gap-2">
+          {writable ? <button type="button" disabled={busy} onClick={()=>void run(refresh)}><DesktopIcon glyph={Refresh}/>刷新{feedId?'订阅':'全部'}</button> : null}
+          <details><summary className="cursor-default">管理订阅</summary><div className="space-y-2 py-2">{(feeds.data??[]).map(feed=><div key={feed.id} className="flex flex-wrap items-center gap-2">
             <input aria-label={`重命名 ${feed.title}`} value={names.get(feed.id)?.value??feed.title} onChange={event=>updateName(feed,event.target.value)} disabled={busy||!writable}/>
             {writable ? <button type="button" disabled={busy||!names.get(feed.id)?.value.trim()||names.get(feed.id)?.value===names.get(feed.id)?.original.title}
               onClick={()=>void run(()=>rename(feed))}>保存名称</button> : null}
             {names.get(feed.id)&&names.get(feed.id)?.value!==names.get(feed.id)?.original.title?<button type="button" disabled={busy}
               onClick={()=>guard.request(()=>{const next=new Map(draft.current.names);next.delete(feed.id);draft.current.names=next;setNames(next);},`将放弃“${feed.title}”尚未保存的名称。`)}>放弃修改</button>:null}
-            {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>saveFeed(feed,{pinned:!feed.pinned}))}><Pin size={12}/>{feed.pinned?'取消置顶':'置顶'}</button> : null}
+            {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>saveFeed(feed,{pinned:!feed.pinned}))}><DesktopIcon glyph={Pin}/>{feed.pinned?'取消置顶':'置顶'}</button> : null}
             {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>archiveFeed(feed))}>{feed.archived?'恢复':'移除'}</button> : null}
             {feed.error?<span className="text-[var(--st-warn)]">{feed.error}</span>:<span className="text-ink-muted">{feed.refreshedAt??'未刷新'}</span>}
           </div>)}</div></details>
@@ -212,7 +217,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
               <button type="button" data-radar-article={row.id} disabled={busy} className={`text-left ${row.read?'text-ink-muted':'font-medium text-ink-primary'}`} onClick={event=>{if(pending.current)return;articleOpener.current=event.currentTarget;setArticle(row);if(writable)void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:row.id,read:true});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();});}}>{row.title}</button></div>
             <p className="mt-1 line-clamp-2 text-ink-muted">{row.summary}</p><div className="mt-2 flex flex-wrap items-center gap-3 text-[length:var(--font-meta-size)] text-ink-muted"><span>{row.publishedAt?.slice(0,10)??'日期未知'}</span>
               {row.score!==null?<span className="tabular-nums">相关度 {row.score.toFixed(3)}</span>:null}<span>{row.read?'已读':'未读'}</span>
-              {row.importedItemId?<span className="inline-flex items-center gap-1"><Check size={12}/>已入库</span>:(writable ? <button className="text-accent-ink" type="button" disabled={busy} onClick={()=>void run(()=>importSelected([row.id]))}>加入文献库</button> : null)}
+              {row.importedItemId?<span className="inline-flex items-center gap-1"><DesktopIcon glyph={Check}/>已入库</span>:(writable ? <button className="text-accent-ink" type="button" disabled={busy} onClick={()=>void run(()=>importSelected([row.id]))}>加入文献库</button> : null)}
             </div>
           </article>)}
         </div>

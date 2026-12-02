@@ -1,4 +1,5 @@
-import { MessageCircleQuestion } from 'lucide-react';
+import {DesktopIcon} from '../../shared/DesktopIcon';
+import {MessageQuestion} from 'reicon-react/icons/MessageQuestion';
 import type { ChatPendingQuestion } from '../../../shared/types';
 
 /**
@@ -19,7 +20,7 @@ export function QuestionInterruptCard({ question }: { question: ChatPendingQuest
       data-testid="assistant-question-card"
     >
       <header className="mb-1 flex items-center gap-1.5 text-[var(--st-info)] text-[length:var(--font-micro-size)]">
-        <MessageCircleQuestion size={12} aria-hidden="true" />
+        <DesktopIcon glyph={MessageQuestion} />
         等待回复
       </header>
       <p className="whitespace-pre-wrap text-ink-primary text-[length:var(--font-read-size)]">{question.question}</p>

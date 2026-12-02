@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useId, useState} from 'react';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import type {ResearchKnowledgeSearchHit} from '../../shared/types';
 import {useViewSelected} from '../shared/view-activity';
 
@@ -15,7 +16,7 @@ export function RagEvidenceSidebar({hits, selectedId, onSelect}: {
   return <aside className="rag-evidence-sidebar" aria-label="检索证据" data-testid="rag-evidence-sidebar" data-open={open}>
     <h3 className="rag-evidence-heading">证据目录 <span>{hits.length} 条</span></h3>
     <button type="button" className="rag-evidence-toggle rag-button" aria-expanded={open} aria-controls={id}
-      onClick={() => setOpen(value => !value)}>证据目录（{hits.length} 条）<ChevronDown size={14} aria-hidden="true"/></button>
+      onClick={() => setOpen(value => !value)}>证据目录（{hits.length} 条）<DesktopIcon glyph={ChevronDown}/></button>
     <div id={id} className="rag-evidence-list">
       <p className="rag-evidence-status">检索命中，支持关系待核验</p>
       <ol>{selected ? hits.map((hit, index) => <li key={hit.chunkId}>

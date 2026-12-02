@@ -44,7 +44,7 @@ export function FigureConsistencyEditor({client, snapshot, report, editing, writ
         {bindings.map((binding, index) => <li className="min-w-0 break-words" key={JSON.stringify([binding.markName, binding.channel, binding.scenePath])}>
           <p>{binding.markName}，路径 {binding.scenePath.join('/')}，{binding.channel} → {binding.field}，指标 {binding.metricId}，单位 {binding.unit}</p>
           <TechnicalDetails label="来源校验信息"><p className="break-all">主张 {binding.claimId}，结果 {binding.resultId}，证据 {binding.evidenceId}</p></TechnicalDetails>
-          <details className="text-ink-muted"><summary className="cursor-pointer">待保存场景映射规则</summary>
+          <details className="text-ink-muted"><summary className="cursor-default">待保存场景映射规则</summary>
             <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(binding, null, 2)}</pre>
           </details>
           {writable ? <button type="button" className={formSecondaryButtonClass} disabled={!writable || externalLocked || save.pending}

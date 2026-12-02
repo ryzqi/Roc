@@ -1,5 +1,9 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useCallback, useEffect, useRef, useState, type HTMLAttributes} from 'react';
-import {BookOpen, Sparkles, Trash2, Unlink} from 'lucide-react';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {Sparkles} from 'reicon-react/icons/Sparkles';
+import {Trash2} from 'reicon-react/icons/Trash2';
+import {LinkBroken} from 'reicon-react/icons/LinkBroken';
 import type {ResearchLibraryItem} from '../../shared/types';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
@@ -89,19 +93,19 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
   const canRemove = writable && literature.projectId !== null && typeof literature.linkItem === 'function';
   const currentMenu = menu?.scope === scope ? menu : null;
   const menuActions: ContextMenuAction[] = currentMenu === null ? [] : [
-    {id: 'read', label: '阅读文献', icon: <BookOpen size={14}/>, shortcut: 'Enter',
+    {id: 'read', label: '阅读文献', icon: <DesktopIcon glyph={BookOpen}/>, shortcut: 'Enter',
       disabled: onReadItem === undefined, onSelect: () => {if (isCurrent()) onReadItem?.(currentMenu.item.id);}},
     {id: 'copy', label: '复制引用键', icon: <CopyFeedbackIcon
       key={JSON.stringify([currentMenu.item.id, currentMenu.item.bibliography.citationKey])}
       copied={Boolean(currentCopy && copy.copied && copyReceipt?.id === currentMenu.item.id
         && copyReceipt.key === currentMenu.item.bibliography.citationKey)}/>, shortcut: 'C',
       onSelect: () => copyItem(currentMenu.item)},
-    {id: 'ask', label: '问 AI', icon: <Sparkles size={14}/>, shortcut: 'A', disabled: !canAsk,
+    {id: 'ask', label: '问 AI', icon: <DesktopIcon glyph={Sparkles}/>, shortcut: 'A', disabled: !canAsk,
       onSelect: () => {if (isCurrent()) void literature.askAssistantAboutItem(currentMenu.item);}},
-    ...(canRemove ? [{id: 'remove', label: '从当前项目移除', icon: <Unlink size={14}/>, danger: true,
+    ...(canRemove ? [{id: 'remove', label: '从当前项目移除', icon: <DesktopIcon glyph={LinkBroken}/>, danger: true,
       disabled: removal.pending || !currentMenu.item.projectIds.includes(literature.projectId!),
       onSelect: () => {if (isCurrent()) removal.remove([currentMenu.item]);}}] : []),
-    ...(writable ? [{id: 'delete', label: '永久删除文献', icon: <Trash2 size={14}/>, danger: true,
+    ...(writable ? [{id: 'delete', label: '永久删除文献', icon: <DesktopIcon glyph={Trash2}/>, danger: true,
       disabled: deletion.pending || removal.pending,
       onSelect: () => {
         if (!isCurrent() || deletionBusy.current || deletionOpenFrame.current !== undefined) return;

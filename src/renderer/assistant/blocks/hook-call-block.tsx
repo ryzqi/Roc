@@ -1,4 +1,8 @@
-import { Ban, CheckCircle2, CircleOff, LoaderCircle, SkipForward } from 'lucide-react';
+import {Ban} from 'reicon-react/icons/Ban';
+import {CheckCircle} from 'reicon-react/icons/CheckCircle';
+import {Forbidden2} from 'reicon-react/icons/Forbidden2';
+import {Loader} from 'reicon-react/icons/Loader';
+import {SkipNext} from 'reicon-react/icons/SkipNext';
 import type { ChatTranscriptActivityBlock } from '../transcript';
 import { ActivityBlockBody, ActivityBlockShell, type ActivityTone } from './activity-shell';
 import { useActivityBlockState } from './use-activity-block-state';
@@ -20,11 +24,11 @@ const HOOK_STATE: Record<
   HookCallBlockModel['status'],
   { label: string; tone: ActivityTone; Icon: typeof Ban }
 > = {
-  running: { label: '执行中', tone: 'progress', Icon: LoaderCircle },
-  completed: { label: '完成', tone: 'end', Icon: CheckCircle2 },
-  failed: { label: '失败', tone: 'error', Icon: CircleOff },
+  running: { label: '执行中', tone: 'progress', Icon: Loader },
+  completed: { label: '完成', tone: 'end', Icon: CheckCircle },
+  failed: { label: '失败', tone: 'error', Icon: Forbidden2 },
   blocked: { label: '阻止', tone: 'error', Icon: Ban },
-  skipped: { label: '跳过', tone: 'start', Icon: SkipForward }
+  skipped: { label: '跳过', tone: 'start', Icon: SkipNext }
 };
 
 function formatDuration(durationMs: number | null): string {

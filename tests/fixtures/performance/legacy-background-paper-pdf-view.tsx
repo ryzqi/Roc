@@ -1,5 +1,10 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {ChevronLeft, ChevronRight, Loader2, ScanLine, ZoomIn, ZoomOut} from 'lucide-react';
+import {ChevronLeft} from 'reicon-react/icons/ChevronLeft';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {Loader} from 'reicon-react/icons/Loader';
+import {Scanner} from 'reicon-react/icons/Scanner';
+import {SearchZoomIn} from 'reicon-react/icons/SearchZoomIn';
+import {SearchZoomOut} from 'reicon-react/icons/SearchZoomOut';
 import {getDocument, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type RenderTask} from 'pdfjs-dist';
 import PdfWorkerPort from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
 import type {ResearchDocument, ResearchDocumentParse} from '../../shared/types';
@@ -291,12 +296,12 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
         <button type="button" aria-label="下一页" disabled={current === null || pageNumber >= current.pdf.numPages} onClick={() => navigate(pageNumber + 1)}
           className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ChevronRight size={14}/></button>
         <button type="button" aria-label="缩小 PDF" disabled={current === null || zoom <= 0.5} onClick={() => setZoomSelection({key, value: Math.max(0.5, zoom - 0.25)})}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ZoomOut size={14}/></button>
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><SearchZoomOut size={14}/></button>
         <button type="button" aria-label="PDF 适宽" disabled={current === null} onClick={() => {setFitPage(false);setZoomSelection({key, value: 1});}}
           className="rounded-control px-1 text-muted hover:bg-[var(--overlay-hover)] disabled:opacity-40">{zoom === 1 ? (fitPage?'适页':'适宽') : `${Math.round(zoom*100)}%`}</button>
         <button type="button" disabled={current===null} aria-pressed={fitPage} onClick={()=>{setFitPage(true);setZoomSelection({key,value:1});}} className="rounded-control px-1 hover:bg-[var(--overlay-hover)]">适页</button>
         <button type="button" aria-label="放大 PDF" disabled={current === null || zoom >= 3} onClick={() => setZoomSelection({key, value: Math.min(3, zoom + 0.25)})}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ZoomIn size={14}/></button>
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><SearchZoomIn size={14}/></button>
         <button type="button" disabled={currentPaint === null || failure !== null}
           aria-expanded={candidates !== null} data-testid="reader-pdf-page-blocks"
           onClick={() => setCandidateRequest(candidates === null ? {key: candidateKey, locations: currentPaint!.locations,
@@ -308,7 +313,7 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
         {canAnnotate ? <button type="button" aria-label="框选 PDF 批注区域" aria-pressed={selecting}
           disabled={currentPaint === null || frame?.kind !== 'pdf' || failure !== null}
           onClick={() => {resetDrag(); setRegionError(null); setRegionMode(selecting ? null : overlayKey);}}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ScanLine size={14}/></button> : null}
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><Scanner size={14}/></button> : null}
       </div>
       {current && onNote && onTranslate?<PdfReadingTools key={key} client={client} projectId={projectId} documentId={document.id} sourceHash={document.sourceHash}
         pdf={current.pdf} page={pageNumber} navigate={navigate} selection={textSelection} writable={canAnnotate} highlights={highlights}
@@ -346,7 +351,7 @@ export default function PaperPdfView({client, projectId, document, parsed, selec
             </li>)}</ul>}
         </div>}
         <div ref={areaRef} className="relative w-full">
-          {failure !== null || currentPaint !== null ? null : <p role="status" className="flex items-center gap-1 text-muted"><Loader2 size={14} className="animate-spin"/>读取原文…</p>}
+          {failure !== null || currentPaint !== null ? null : <p role="status" className="flex items-center gap-1 text-muted"><Loader size={14} className="animate-spin"/>读取原文…</p>}
           <div className="relative w-fit" style={{visibility: failure === null && currentPaint !== null ? 'visible' : 'hidden'}} data-testid="reader-pdf-page"
               onClick={event => {
                 if (skipClick.current) {skipClick.current = false; return;}

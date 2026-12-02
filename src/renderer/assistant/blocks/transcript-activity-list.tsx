@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ListChecks } from 'lucide-react';
+import {ListCheck} from 'reicon-react/icons/ListCheck';
 import { reviewLinksPayload } from '../../../shared/schemas/research-review-links';
 import type { ChatTranscriptActivityBlock } from '../transcript';
 import { ActivityBlockShell } from './activity-shell';
@@ -62,7 +62,7 @@ function CompletedToolGroup({blocks, renderBlock}: {
   const {open, setOpen} = useActivityBlockState({
     defaultOpen: false, disclosureKey: blocks[0]!.id, disclosureKind: 'completed-tools'
   });
-  return <ActivityBlockShell testId="assistant-completed-tools" icon={ListChecks}
+  return <ActivityBlockShell testId="assistant-completed-tools" icon={ListCheck}
     title="工具执行记录" meta={`${blocks.length} 项已完成`} visualDensity="quiet"
     open={open} onToggle={setOpen}>
     <div className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-subtle p-1">

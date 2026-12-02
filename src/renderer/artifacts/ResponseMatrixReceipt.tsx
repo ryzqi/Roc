@@ -4,7 +4,7 @@ export const responseStatusLabels = {open: '未处理', addressed: '已处理', 
 export function ResponseMatrixReceipt({receipt}: {receipt: ResearchResponseMatrixReceipt}): React.JSX.Element {
   const {snapshot, snapshotHash} = receipt;
   return <details className="min-w-0 text-ink-muted" data-testid="artifact-response-receipt">
-    <summary className="cursor-pointer">保存回执，第 {snapshot.version} 版，{snapshot.recordedAt}</summary>
+    <summary className="cursor-default">保存回执，第 {snapshot.version} 版，{snapshot.recordedAt}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       <p className="break-words">{snapshot.actor.id}：{snapshot.request.rationale}</p>
       <p className="break-all font-mono text-[length:var(--font-meta-size)]">SHA-256 {snapshotHash}</p>
@@ -19,7 +19,7 @@ export function ResponseMatrixReceipt({receipt}: {receipt: ResearchResponseMatri
           <p className="break-all">证据：{row.evidenceIds.length === 0 ? '未关联' : row.evidenceIds.join('，')}</p>
         </li>)}
       </ul>
-      <details><summary className="cursor-pointer">完整矩阵回执原文</summary>
+      <details><summary className="cursor-default">完整矩阵回执原文</summary>
         <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(receipt, null, 2)}</pre>
       </details>
     </div>

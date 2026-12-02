@@ -1,6 +1,11 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GitBranch, History, RefreshCw, Upload, X } from 'lucide-react';
+import {BranchUp} from 'reicon-react/icons/BranchUp';
+import {History} from 'reicon-react/icons/History';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Upload} from 'reicon-react/icons/Upload';
+import {X} from 'reicon-react/icons/X';
 import { BACKEND_ERROR_CODES } from '../../app/loaded-state';
 import type { RocClient } from '../../shared/roc-client';
 import { ErrorBar } from '../../shell/ErrorBar';
@@ -149,7 +154,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         title={writable ? '切换或创建分支' : '查看分支'}
         className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
       >
-        <GitBranch size={13} aria-hidden="true" className="shrink-0" />
+        <DesktopIcon glyph={BranchUp} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate font-mono text-left text-[length:var(--font-meta-size)]">
           {currentBranch.length === 0 ? '无分支信息' : currentBranch}
         </span>
@@ -163,9 +168,9 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
           aria-busy={git.cancellingPush || undefined}
           data-testid="git-cancel-push"
           title={git.cancellingPush ? '正在请求取消当前推送' : '停止当前推送'}
-          className="flex min-h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-ink-muted hover:text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline focus-visible:outline-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="flex min-h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-ink-muted hover:text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline focus-visible:outline-2 aria-disabled:cursor-default aria-disabled:opacity-50"
         >
-          {git.cancellingPush ? <StatusBadge tone="processing" label="请求取消中…"/> : <><X size={12} aria-hidden="true" />
+          {git.cancellingPush ? <StatusBadge tone="processing" label="请求取消中…"/> : <><DesktopIcon glyph={X} />
             <span className="text-[length:var(--font-micro-size)]">取消</span></>}
         </button>
       ) : writable ? (
@@ -177,7 +182,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
           title={writable ? '推送当前分支' : '项目已归档，无法推送'}
           className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control px-2 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
-          <Upload size={12} aria-hidden="true" />
+          <DesktopIcon glyph={Upload} />
           <span className="text-[length:var(--font-micro-size)]">推送</span>
         </button>
       ) : null}
@@ -191,7 +196,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         data-testid="git-refresh"
         className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] items-center justify-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
       >
-        <RefreshCw size={12} aria-hidden="true" />
+        <DesktopIcon glyph={Refresh} />
       </ActionButton>
     </div>
   );
@@ -238,7 +243,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
   const historySection = (
     <section className="mt-3 border-t-[0.5px] border-line-subtle pt-2" data-testid="git-history">
       <h3 className="flex items-center gap-1.5 px-1 py-0.5 text-ink-muted text-[length:var(--font-micro-size)]">
-        <History size={11} aria-hidden="true" />
+        <DesktopIcon glyph={History} />
         提交历史
       </h3>
       {git.lastCommit === null ? null : (
@@ -292,7 +297,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
     return (
       <div className="flex h-full min-h-0 flex-col gap-2 p-2" data-testid="git-panel" data-state="unavailable">
         <EmptyState
-          icon={GitBranch}
+          icon={BranchUp}
           title={
             workspacePath === null
               ? '未绑定工作目录'

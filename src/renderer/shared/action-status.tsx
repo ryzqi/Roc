@@ -1,5 +1,8 @@
+import {DesktopIcon} from './DesktopIcon';
 import { Children, isValidElement, useEffect, useState, type ComponentPropsWithRef, type ReactNode } from 'react';
-import { CircleCheck, LoaderCircle, TriangleAlert } from 'lucide-react';
+import {TickCircle} from 'reicon-react/icons/TickCircle';
+import {Loader} from 'reicon-react/icons/Loader';
+import {TriangleWarning} from 'reicon-react/icons/TriangleWarning';
 import {AnimatePresence, m, useIsPresent} from 'motion/react';
 import {ErrorMotion} from './ErrorMotion';
 import {IconTransition} from './IconTransition';
@@ -40,15 +43,15 @@ export function ActionStatus({
   if (hidden) return null;
 
   const statusIcon = state === 'pending'
-    ? <LoaderCircle size={12} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />
+    ? <DesktopIcon glyph={Loader} className="shrink-0 motion-safe:animate-spin" />
     : state === 'success'
-      ? <CircleCheck size={12} aria-hidden="true" className="shrink-0 text-[var(--st-good)]" />
+      ? <DesktopIcon glyph={TickCircle} className="shrink-0 text-[var(--st-good)]" />
       : state === 'error'
-        ? <TriangleAlert size={12} aria-hidden="true" className="shrink-0 text-[var(--st-bad)]" />
+        ? <DesktopIcon glyph={TriangleWarning} className="shrink-0 text-[var(--st-bad)]" />
         : null;
   const statusRole = state === 'error' ? 'alert' : state === 'idle' ? undefined : 'status';
   const content = <>
-    {icon === undefined && statusIcon !== null ? <IconTransition identity={state} size={12} className="mt-0.5" enter={state === 'success'}>{statusIcon}</IconTransition> : icon}
+    {icon === undefined && statusIcon !== null ? <IconTransition identity={state} className="mt-0.5" enter={state === 'success'}>{statusIcon}</IconTransition> : icon}
     <span className="min-w-0 break-words">{children}</span>
   </>;
 

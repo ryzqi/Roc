@@ -1,4 +1,5 @@
-import {Paperclip} from 'lucide-react';
+import {DesktopIcon} from '../shared/DesktopIcon';
+import {Paperclip} from 'reicon-react/icons/Paperclip';
 
 import {ModelPicker} from './model-picker';
 
@@ -182,7 +183,7 @@ export function AssistantComposer(props: AssistantComposerProps): React.JSX.Elem
               }}
               className="ui-press flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"
             >
-              <Paperclip size={13} aria-hidden="true" />
+              <DesktopIcon glyph={Paperclip} />
             </button>
             <ModelPicker
               choices={model.choices} currentKey={model.currentKey} label={model.label}

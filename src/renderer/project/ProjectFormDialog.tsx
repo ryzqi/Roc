@@ -1,6 +1,7 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {ActionButton} from '../shared/form-ui';
 import { useEffect, useId, useRef, useState } from 'react';
-import { FolderOpen, } from 'lucide-react';
+import {FolderOpen} from 'reicon-react/icons/FolderOpen';
 import type { ResearchProject } from '../../shared/types';
 import { truncateMiddle } from '../shared/format';
 import { ModalShell } from '../shell/ModalShell';
@@ -343,7 +344,7 @@ export function ProjectFormDialog({
               className="flex min-h-[var(--control-height)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
             >
               {pickingWorkspace ? null :
-                <FolderOpen size={14} aria-hidden="true" />}
+                <DesktopIcon glyph={FolderOpen} />}
               选择目录
             </ActionButton>
           </div>

@@ -37,7 +37,7 @@ export function ReviewFullTextArbitration({client, protocol, phase, item, bindin
     <ul className="flex flex-col gap-2">{item.decisions.map(decision => <li key={decision.snapshot.id} className="break-words">
       <p>{decision.snapshot.reviewer.name} {screeningDecisions[decision.snapshot.request.outcome.decision]} 版本 {decision.snapshot.version}</p>
       <p className="text-ink-muted">{decision.snapshot.request.outcome.reason}</p>
-      <details><summary className="cursor-pointer text-ink-muted">准则与审核引用</summary>
+      <details><summary className="cursor-default text-ink-muted">准则与审核引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify({request: decision.snapshot.request, id: decision.snapshot.id, snapshotHash: decision.snapshotHash}, null, 2)}
         </pre>
@@ -102,7 +102,7 @@ export function ReviewFullTextArbitration({client, protocol, phase, item, bindin
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
     {history.status !== 'ready' ? null : <details data-testid="artifact-review-full-arbitration-history">
-      <summary className="cursor-pointer text-ink-muted">仲裁修订历史 {history.data!.length} 版</summary>
+      <summary className="cursor-default text-ink-muted">仲裁修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(arbitration => <li key={arbitration.snapshot.id} className="break-words text-ink-muted">
         版本 {arbitration.snapshot.version} {screeningDecisions[arbitration.snapshot.request.outcome.decision]} {arbitration.snapshot.request.outcome.reason}
         <p>{arbitration.currentDecisionSet ? '对应当前审核集合' : '历史审核集合'}</p>

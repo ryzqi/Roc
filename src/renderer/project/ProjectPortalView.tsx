@@ -1,7 +1,11 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {StatusBadge} from '../shared/StatusBadge';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './project-workspace.css';
-import { LayoutGrid, List, Plus, Search } from 'lucide-react';
+import {Grid2} from 'reicon-react/icons/Grid2';
+import {List} from 'reicon-react/icons/List';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Search} from 'reicon-react/icons/Search';
 import type { ResearchProject } from '../../shared/types';
 import { readProjectView, writeProjectView, readRecentProjectIds, type ProjectView } from '../app/ui-state';
 import { projectStageLabel } from './project-store';
@@ -287,12 +291,12 @@ export function ProjectPortalView({
         <div className="project-portal-heading">
           <PageHeader title="研究项目" action={<button type="button" data-testid="portal-new-project" aria-label="新建研究项目" onClick={() => setCreateOpen(true)}
               className={formPrimaryButtonClass}>
-              <Plus size={14} aria-hidden="true" />{all.length === 0 && projects.list.status === 'ready' ? '新建第一个研究项目' : '新建项目'}
+              <DesktopIcon glyph={Plus} />{all.length === 0 && projects.list.status === 'ready' ? '新建第一个研究项目' : '新建项目'}
             </button>}/>
           {all.length > 0 ? (
             <div className="project-portal-filters">
               <div className="flex min-h-[var(--control-height)] min-w-[min(160px,100%)] flex-1 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
-                <Search size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                 <input
                   value={query}
                   onChange={(event) => {
@@ -345,11 +349,11 @@ export function ProjectPortalView({
                 })}
               </div>
               <div role="group" aria-label="项目显示方式" className="flex items-center gap-0.5">
-                {([['cards', '卡片视图', LayoutGrid], ['list', '紧凑列表', List]] as const).map(([id, label, Icon]) => (
+                {([['cards', '卡片视图', Grid2], ['list', '紧凑列表', List]] as const).map(([id, label, Icon]) => (
                   <button key={id} type="button" aria-label={label} title={label} aria-pressed={projectView === id}
                     data-testid={`portal-view-${id}`} onClick={() => { cancelPinMotion(); setProjectView(id); writeProjectView(id); }}
                     className="flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink-primary">
-                    <Icon size={14} aria-hidden="true" />
+                    <DesktopIcon glyph={Icon} />
                   </button>
                 ))}
               </div>

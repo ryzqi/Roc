@@ -82,7 +82,7 @@ export function ScientificDocumentSource({client, projectId, reference, source, 
             </LazyBoundary>
           </div>}
         <blockquote className="whitespace-pre-wrap break-words text-ink-primary" data-testid="wiki-scientific-source-quote">{loaded.quote}</blockquote>
-        <details><summary className="cursor-pointer text-xs">原始块上下文</summary>
+        <details><summary className="cursor-default text-xs">原始块上下文</summary>
           <p className="whitespace-pre-wrap break-words text-xs">{loaded.block.text}</p>
         </details>
         {loaded.block.imageAssetId === null ? null : <>

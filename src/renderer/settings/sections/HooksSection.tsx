@@ -1,5 +1,7 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useMemo, useState } from 'react';
-import { ShieldCheck, ShieldQuestion } from 'lucide-react';
+import {ShieldCheck} from 'reicon-react/icons/ShieldCheck';
+import {ShieldSearch} from 'reicon-react/icons/ShieldSearch';
 import { rocHookConfigSchema } from '../../../shared/schemas/ipc-memory-settings';
 import type { RocHookCommandHandler, RocHookConfigSnapshot } from '../../../shared/types';
 import { useAsyncAction } from '../../app/use-async-resource';
@@ -151,9 +153,9 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
                 data-testid={`settings-hook-trust-${handler.id}`}
               >
                 {handler.trustState === 'trusted' ? (
-                  <ShieldCheck size={11} aria-hidden="true" className="text-[var(--st-ok)]" />
+                  <DesktopIcon glyph={ShieldCheck} className="text-[var(--st-ok)]" />
                 ) : (
-                  <ShieldQuestion size={11} aria-hidden="true" className="text-[var(--st-warn)]" />
+                  <DesktopIcon glyph={ShieldSearch} className="text-[var(--st-warn)]" />
                 )}
                 {handler.trustState === 'trusted'
                   ? '已信任'

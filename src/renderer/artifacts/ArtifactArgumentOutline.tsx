@@ -62,7 +62,7 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
     {undo.notice}
     {!current ? <p role="alert" className="text-[var(--st-warn)]">来源工件已变化，请刷新工件。</p> : null}
     <details className="min-w-0" data-testid="artifact-outline-matrix">
-      <summary className="cursor-pointer font-medium">证据矩阵（{matrix.length.toLocaleString()} 项主张）</summary>
+      <summary className="cursor-default font-medium">证据矩阵（{matrix.length.toLocaleString()} 项主张）</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-3">{matrix.map(row => <MatrixClaim key={row.claim.id} client={client} row={row} onReload={onReload}/>)}</div>
     </details>
     {latest === null ? null : <>
@@ -158,7 +158,7 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{history.error}</p>}
     {history.status !== 'ready' || history.data === null || offset === null ? null : <>
       <ul className="flex min-w-0 flex-col gap-2">{history.data.items.map(receipt => <li key={receipt.snapshot.id}>
-        <details className="min-w-0"><summary className="cursor-pointer break-words">版本 {receipt.snapshot.version}，{receipt.snapshot.request.rationale}</summary>
+        <details className="min-w-0"><summary className="cursor-default break-words">版本 {receipt.snapshot.version}，{receipt.snapshot.request.rationale}</summary>
           <p className="break-all text-ink-muted">{receipt.snapshot.id}，{receipt.snapshot.actor.id}，{receipt.snapshot.recordedAt}</p>
           {receipt.snapshot.request.sections.map(section => <p key={section.id} className="break-words">{section.title}：{section.question}</p>)}
         </details>
@@ -182,7 +182,7 @@ function MatrixClaim({client, row, onReload}: {client: RocClient; row: MatrixRow
       </dd></div>)}
     </dl>
     {row.gaps.map(gap => <p key={gap} className="break-words text-ink-muted">{gap}</p>)}
-    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">原文与关系依据</summary>
+    <details className="min-w-0"><summary className="cursor-default text-ink-muted">原文与关系依据</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">{row.sources.map(source => <div key={source.evidence.id} className="min-w-0">
         <p className="break-all text-ink-muted">{source.evidence.id}</p>
         <ArtifactEvidenceSource client={client} source={source} canDecide={false} onChanged={onReload}/>

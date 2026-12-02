@@ -11,7 +11,7 @@
 
 .context-menu-item {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
@@ -22,7 +22,7 @@
   color: var(--ink-primary);
   font-size: var(--font-ui-size);
   text-align: start;
-  cursor: pointer;
+  cursor: default;
   transition: color var(--duration-micro) var(--ease-standard),
     background-color var(--duration-micro) var(--ease-standard);
 }
@@ -37,18 +37,13 @@
 
 .context-menu-item:disabled {
   opacity: .5;
-  cursor: not-allowed;
+  cursor: default;
 }
 
 .context-menu-item-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.context-menu-item-icon svg {
-  inline-size: 16px;
-  block-size: 16px;
 }
 
 .context-menu-item-label {

@@ -65,7 +65,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
             <span>{inactive ? '已拒绝' : stale ? '来源已变化' : '待人工核对'}</span>
             <time className="tabular-nums" dateTime={item.snapshot.recordedAt}>{new Date(item.snapshot.recordedAt).toLocaleString()}</time>
           </div>
-          <details className="min-w-0 text-ink-muted"><summary className="cursor-pointer">来源与依据</summary>
+          <details className="min-w-0 text-ink-muted"><summary className="cursor-default">来源与依据</summary>
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
               <dt>提案</dt><dd className="break-all">{item.snapshot.id}</dd>
               <dt>助手运行</dt><dd className="break-all">{item.snapshot.origin.runId}</dd>

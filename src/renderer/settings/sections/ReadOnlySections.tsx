@@ -1,5 +1,9 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useEffect, useRef, useState } from 'react';
-import { Download, FolderInput, Square, Trash2 } from 'lucide-react';
+import {Download} from 'reicon-react/icons/Download';
+import {FolderMove} from 'reicon-react/icons/FolderMove';
+import {Stop} from 'reicon-react/icons/Stop';
+import {Trash2} from 'reicon-react/icons/Trash2';
 import type { ResearchModelsStatus } from '../../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
 import type { SettingsStore } from '../settings-scope';
@@ -207,7 +211,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
           }}
           className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
         >
-          <Download size={11} aria-hidden="true" />
+          <DesktopIcon glyph={Download} />
           {downloading ? '下载中…' : '下载/校验选中配置'}
         </button>
         <button
@@ -219,7 +223,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
           }}
           className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
         >
-          <Square size={11} aria-hidden="true" />
+          <DesktopIcon glyph={Stop} />
           取消下载
         </button>
         <button
@@ -232,7 +236,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
           }}
           className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
         >
-          <Trash2 size={11} aria-hidden="true" />
+          <DesktopIcon glyph={Trash2} />
           卸载选中配置
         </button>
       </div>
@@ -263,7 +267,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
           }}
           className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
         >
-          <FolderInput size={11} aria-hidden="true" />
+          <DesktopIcon glyph={FolderMove} />
           校验并导入
         </button>
       </div> : <FormNote>完整解析直接下载 OvisOCR3 8-bit 模型及运行依赖。</FormNote>}

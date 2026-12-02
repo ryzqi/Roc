@@ -40,7 +40,7 @@ export function ProductionFiles({client,input,request,initialLocation,onLocation
             <button type="button" disabled={file.size>previewLimit||unsupported} data-testid="artifact-production-file"
               data-path={file.path} data-area={file.area} aria-pressed={selected?.path===file.path&&selected.area===file.area}
               data-reading-key={`production-file:${file.area}:${file.path}`}
-              className={`${formSecondaryButtonClass} min-w-0 break-all text-left disabled:cursor-not-allowed disabled:opacity-50`}
+              className={`${formSecondaryButtonClass} min-w-0 break-all text-left disabled:cursor-default disabled:opacity-50`}
               onClick={()=>setSelected(file)}>{file.path}</button>
             <span className="shrink-0 tabular-nums text-ink-muted text-[length:var(--font-meta-size)]">{file.size.toLocaleString('zh-CN')} B</span>
           </div>

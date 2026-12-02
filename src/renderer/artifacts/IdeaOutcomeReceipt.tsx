@@ -38,10 +38,10 @@ export function IdeaOutcomeReceipt({receipt}: {receipt: Receipt}): React.JSX.Ele
         </p>}
       </li>;
     })}</ul>
-    <details><summary className="cursor-pointer">保存的实际结果与统计方法</summary>
+    <details><summary className="cursor-default">保存的实际结果与统计方法</summary>
       <div className="mt-2"><ExperimentResultReceipt receipt={material.result}/></div>
     </details>
-    <details><summary className="cursor-pointer text-ink-muted">完整冻结方法、证据与评估回执</summary>
+    <details><summary className="cursor-default text-ink-muted">完整冻结方法、证据与评估回执</summary>
       <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">
         {JSON.stringify(receipt, null, 2)}
       </pre>

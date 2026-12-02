@@ -1,4 +1,5 @@
-import {TriangleAlert} from 'lucide-react';
+import {DesktopIcon} from '../shared/DesktopIcon';
+import {TriangleWarning} from 'reicon-react/icons/TriangleWarning';
 import type {LiteratureCandidate} from '../../shared/schemas/literature-import';
 import {ActionButton} from '../shared/form-ui';
 import {formatAuthorList, formatYear} from './format';
@@ -58,11 +59,11 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
       </ActionButton>}
     </div>
     {hasConflicts || retracted || updates.length > 0 ? <p className="mt-2 flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-meta-size)]">
-      <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <DesktopIcon glyph={TriangleWarning} className="mt-0.5 shrink-0" />
       {retracted ? '来源标记已撤稿，请核对来源。' : hasConflicts ? '来源信息存在冲突，请核对后收录。' : '有更正/更新关系，请核对对象。'}
     </p> : null}
     {compact ? null : <details className="mt-2 text-[length:var(--font-meta-size)]">
-      <summary className="min-h-7 cursor-pointer py-1 text-ink-muted hover:text-ink-primary" data-testid="literature-candidate-review-toggle">核对来源与冲突</summary>
+      <summary className="min-h-7 cursor-default py-1 text-ink-muted hover:text-ink-primary" data-testid="literature-candidate-review-toggle">核对来源与冲突</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-4" data-testid="literature-candidate-review">
         <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[length:var(--font-meta-size)]">
           <dt className="text-ink-muted">类型</dt><dd className="break-words text-ink-primary">{publicationTypes.join(' / ') || '未知'}</dd>

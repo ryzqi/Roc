@@ -25,7 +25,7 @@ before(async () => {
       <h1 id="title">研究项目标题</h1>
       <p id="message">这段消息支持选中复制。</p>
       <div id="error" role="alert">连接失败，请检查服务地址。</div>
-      <div id="path">/workspace/研究项目/results.csv</div>
+      <div id="path" data-selectable="true">/workspace/研究项目/results.csv</div>
       <table><tbody><tr><td id="cell">实验结果 42</td></tr></tbody></table>
       <pre><code id="code">  const value = 42;  </code></pre>
       <button id="button"><span>运行任务</span></button>
@@ -100,7 +100,7 @@ async function dragSelect(selector) {
 test('read-only text supports mouse selection in both themes', async () => {
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
-    for (const id of ['title', 'message', 'error', 'path', 'cell', 'code', 'opt-in']) {
+    for (const id of ['message', 'error', 'path', 'cell', 'code', 'opt-in']) {
       const text = await page.locator(`#${id}`).textContent();
       assert.equal(await dragSelect(`#${id}`), text, `${theme}: ${id} must support mouse selection`);
     }
@@ -108,7 +108,7 @@ test('read-only text supports mouse selection in both themes', async () => {
 });
 
 test('controls and drag handles stay non-selectable while editors allow selection', async () => {
-  for (const id of ['button', 'role-button', 'select', 'summary', 'drag', 'divider']) {
+  for (const id of ['title', 'button', 'role-button', 'select', 'summary', 'drag', 'divider']) {
     assert.equal(await page.locator(`#${id}`).evaluate(element => getComputedStyle(element).userSelect), 'none', id);
   }
   for (const id of ['input', 'editable', 'opt-in']) {

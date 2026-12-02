@@ -28,7 +28,7 @@ export function HuggingFaceDownloadReceiptView({receipt}: {receipt: HfDownloadRe
         <p className="tabular-nums">{file.source.path}（{file.source.size.toLocaleString('zh-CN')} 字节）</p><TechnicalDetails label="来源校验信息"><p className="font-mono text-ink-muted">SHA-256 {file.sha256}</p></TechnicalDetails>
       </li>)}
     </ul>}
-    <details data-testid="reader-hf-download-authorization"><summary className="cursor-pointer text-ink-muted">固定授权与请求回执</summary>
+    <details data-testid="reader-hf-download-authorization"><summary className="cursor-default text-ink-muted">固定授权与请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>下载 ID</dt><dd className="break-all">{receipt.id}</dd>
         <dt>主进程用户</dt><dd>{receipt.actor.id}</dd>
@@ -182,7 +182,7 @@ export default function HuggingFaceDownloadPanel({client, observation, paths, se
       </div>
     </>}
     <details open={initial === null} data-testid="reader-hf-download-history">
-      <summary className="cursor-pointer text-ink-muted tabular-nums">下载历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
+      <summary className="cursor-default text-ink-muted tabular-nums">下载历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
       {history.status === 'loading' ? <p role="status">读取下载历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         {history.data === null ? <button type="button" className={scholarlyButton} disabled={busy}

@@ -1,4 +1,4 @@
-import { Brain } from 'lucide-react';
+import {Microchip} from 'reicon-react/icons/Microchip';
 import { ActivityBlockBody, ActivityBlockShell } from './activity-shell';
 import { useActivityBlockState } from './use-activity-block-state';
 
@@ -32,7 +32,7 @@ export function ReasoningBlock({ id, content, isStreaming }: ReasoningBlockProps
   return (
     <ActivityBlockShell
       testId="assistant-activity-reasoning"
-      icon={Brain}
+      icon={Microchip}
       title="思考过程"
       statusLabel={isStreaming ? '思考中' : '已思考'}
       tone={isStreaming ? 'progress' : 'neutral'}

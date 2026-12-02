@@ -1,5 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useId, useState } from 'react';
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {Refresh} from 'reicon-react/icons/Refresh';
 import type {
   RunDiagnostics as RunDiagnosticsData,
   RunTraceSpan
@@ -95,7 +98,7 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
         </dl>
       </section>
       <details className="border-t-[0.5px] border-line-default pt-2" data-testid="assistant-diagnostics-spans">
-        <summary className="cursor-pointer rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
+        <summary className="cursor-default rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
           本地 trace：{formatCount(data.trace.spans.length)} spans
           {data.trace.droppedSpanCount > 0 ? ` / 超限未保留 ${formatCount(data.trace.droppedSpanCount)}` : ''}
         </summary>
@@ -205,7 +208,7 @@ export function RunDiagnostics({
           data-testid="assistant-diagnostics-toggle"
           className="flex min-w-0 items-center gap-1 rounded-control px-1 py-1 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
-          {open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+          {open ? <DesktopIcon glyph={ChevronDown} /> : <DesktopIcon glyph={ChevronRight} />}
           运行诊断
         </button>
         {open ? (
@@ -217,7 +220,7 @@ export function RunDiagnostics({
             data-testid="assistant-diagnostics-refresh"
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
           >
-            <RefreshCw size={12} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
           </button>
         ) : null}
       </div>

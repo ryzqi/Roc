@@ -32,7 +32,7 @@ export function ScientificReviewView({report}: {report: ScientificReviewInspecti
       {report.reasons.map(reason => <li key={reason}>{reasons[reason] ?? reason}</li>)}
     </ul>}
     {report.output.kind === 'verifier' ? report.output.suggestions.map(suggestion => <details key={suggestion.claimId} className="min-w-0 border-b-[0.5px] border-line-default pb-2">
-      <summary className="cursor-pointer break-words focus-visible:outline-auto">{verdicts[suggestion.verdict]}：{report.input.claims.find(claim => claim.id === suggestion.claimId)?.content}</summary>
+      <summary className="cursor-default break-words focus-visible:outline-auto">{verdicts[suggestion.verdict]}：{report.input.claims.find(claim => claim.id === suggestion.claimId)?.content}</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">
         <p className="whitespace-pre-wrap break-words">{suggestion.rationale}</p>
         <h3 className="font-medium">支持原文</h3><References items={suggestion.supporting} report={report}/>
@@ -51,7 +51,7 @@ export function ScientificReviewView({report}: {report: ScientificReviewInspecti
       </div>
     </details>) : <>
       {report.output.findings.map(finding => <details key={finding.id} className="min-w-0 border-b-[0.5px] border-line-default pb-2">
-        <summary className="cursor-pointer break-words focus-visible:outline-auto">{severities[finding.severity]}：{finding.observation}</summary>
+        <summary className="cursor-default break-words focus-visible:outline-auto">{severities[finding.severity]}：{finding.observation}</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           <p className="break-words">修改建议：{finding.action}</p>
           <p className="break-words">验收条件：{finding.acceptance}</p>
@@ -60,7 +60,7 @@ export function ScientificReviewView({report}: {report: ScientificReviewInspecti
       </details>)}
       {report.output.noFindingsRationale === null ? null : <p className="break-words">{report.output.noFindingsRationale}</p>}
     </>}
-    <details className="min-w-0 text-ink-muted"><summary className="cursor-pointer focus-visible:outline-auto">审查记录</summary>
+    <details className="min-w-0 text-ink-muted"><summary className="cursor-default focus-visible:outline-auto">审查记录</summary>
       <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt>审稿人</dt><dd>{report.producer.role}</dd>
         <dt>模型</dt><dd className="break-all">{report.producer.providerId} / {report.producer.modelId}</dd>

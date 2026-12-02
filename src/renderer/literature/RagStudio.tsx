@@ -1,3 +1,4 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import type {ScientificQueryResult} from '../../shared/schemas/research-scientific-query';
 import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
@@ -6,7 +7,18 @@ import { useViewSelected, useVisiblePolling } from '../shared/view-activity';
 import {KnowledgeJobs} from './KnowledgeJobs';
 import {ReadingViewBoundary} from './ReadingViewBoundary';
 import { startTransition, useDeferredValue, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Bookmark, DatabaseZap, ExternalLink, FlaskConical, Loader2, Play, RefreshCw, Search, Settings2, Square } from 'lucide-react';
+import {AlertCircle} from 'reicon-react/icons/AlertCircle';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
+import {Bookmark} from 'reicon-react/icons/Bookmark';
+import {Database} from 'reicon-react/icons/Database';
+import {Export} from 'reicon-react/icons/Export';
+import {Flask} from 'reicon-react/icons/Flask';
+import {Loader} from 'reicon-react/icons/Loader';
+import {Play} from 'reicon-react/icons/Play';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Search} from 'reicon-react/icons/Search';
+import {Settings2} from 'reicon-react/icons/Settings2';
+import {Stop} from 'reicon-react/icons/Stop';
 import type { ResearchIndexedFile, ResearchIndexJob, ResearchIndexStatus, ResearchKnowledgeSearchHit } from '../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
 import { useWorkspaceScope } from '../app/workspace-scope';
@@ -375,7 +387,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   if (projectId === null) {
     return (
       <EmptyState
-        icon={DatabaseZap}
+        icon={Database}
         title="选择项目后检索知识"
         testId="rag-no-project"
       />
@@ -394,13 +406,13 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
       <header className="rag-heading">
         <div className="rag-heading-title">
           {indexOpen ? <button ref={backRef} type="button" className="rag-button" aria-label="返回检索" onClick={() => showProjectIndex(false)}>
-            <ArrowLeft size={16} aria-hidden="true" />
-          </button> : <Search size={18} aria-hidden="true" className="text-ink-muted" />}
+            <DesktopIcon glyph={ArrowLeft} />
+          </button> : <DesktopIcon glyph={Search} className="text-ink-muted" />}
           <h2>{literatureIndex ? '文献索引' : projectIndexOpen ? '管理索引' : '问我的资料'}</h2>
           {!scope.writable ? <span className="text-ink-muted" data-testid="rag-readonly">只读</span> : null}
         </div>
         {indexOpen ? null : <button type="button" className="rag-button" onClick={() => showProjectIndex(true)} data-testid="rag-index-toggle">
-          <DatabaseZap size={14} aria-hidden="true" />
+          <DesktopIcon glyph={Database} />
           管理索引
           {counts && counts.failed > 0 ? <span className="text-[var(--st-warn)] tabular-nums">{counts.failed.toLocaleString()} 项失败</span> : null}
         </button>}
@@ -433,7 +445,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
             data-testid="rag-scan"
             className="rag-button rag-open-source"
           >
-            <RefreshCw size={12} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
             增量扫描
           </ActionButton> : null}
           {scope.writable ? <ActionButton
@@ -446,7 +458,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
             data-testid="rag-rebuild"
             className="rag-button rag-open-source"
           >
-            <Play size={12} aria-hidden="true" />
+            <DesktopIcon glyph={Play} />
             重建
           </ActionButton> : null}
           {scope.writable ? <ActionButton
@@ -459,7 +471,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
             data-testid="rag-toggle-pause"
             className="rag-button rag-open-source"
           >
-            <Square size={12} aria-hidden="true" />
+            <DesktopIcon glyph={Stop} />
             {status?.phase === 'paused' ? '继续' : '暂停'}
           </ActionButton> : null}
         </div>
@@ -565,7 +577,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
               data-testid="rag-open-settings"
               className="rag-button rag-open-source ml-auto"
             >
-              <Settings2 size={10} aria-hidden="true" />
+              <DesktopIcon glyph={Settings2} />
               打开设置中心
             </button>
           </h3>
@@ -610,7 +622,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           <section className="rag-search-header" aria-label="检索条件">
             <form className="rag-query-form" onSubmit={event => {event.preventDefault(); void runAsk();}}>
               <label className="rag-query-field">
-                <Search size={16} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                 <span className="sr-only">向项目资料提问</span>
                 <input ref={queryRef} type="search" value={query} onChange={event => {
                   search.invalidate();
@@ -632,7 +644,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
             </form>
             <div className="rag-search-options">
               <ActionButton variant="unstyled" aria-label="检索证据" disabled={!query.trim() || composing || searching || asking} loading={searching && !asking} loadingLabel="检索中"
-                onClick={() => {void runSearch();}} data-testid="rag-search" className="rag-button"><Search size={14} aria-hidden="true" />检索证据</ActionButton>
+                onClick={() => {void runSearch();}} data-testid="rag-search" className="rag-button"><DesktopIcon glyph={Search} />检索证据</ActionButton>
               <ActionStatus state={asking || literature.assistant.pending ? 'pending' : 'idle'} icon={null}
                 className="text-ink-muted" testId="rag-ask-status">
                 {asking || literature.assistant.pending ? searching ? '正在检索证据…' : '正在移交助手…' : '答案在助手中生成'}
@@ -651,7 +663,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                     : `工作区文件可检索 ${status.counts.ready.toLocaleString()} 个${busy ? '，索引处理中' : status.counts.failed > 0 ? `，${status.counts.failed.toLocaleString()} 个失败` : ''}`}
             </ActionStatus>
             {literature.assistant.error ? <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-ask-error">{literature.assistant.error}</ActionStatus> : null}
-            {result?.degradation.length ? <ActionStatus state="idle" role="status" className="rag-feedback" testId="rag-degraded" icon={<AlertCircle size={14} aria-hidden="true" />}>
+            {result?.degradation.length ? <ActionStatus state="idle" role="status" className="rag-feedback" testId="rag-degraded" icon={<DesktopIcon glyph={AlertCircle} />}>
               部分检索能力未完成，请结合来源核验结果。<details><summary>查看原因</summary>{result.degradation.join('、')}</details>
             </ActionStatus> : null}
             {searchError === null ? null : <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-search-error">{searchError}</ActionStatus>}
@@ -665,7 +677,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           <div className="rag-results-layout" data-has-evidence={Boolean(result?.displayHits.length)}>
           <section className="rag-body rag-results" aria-label="检索结果" aria-busy={searching} data-testid="rag-results">
             {!viewSelected ? null : result === null ? (
-              <EmptyState tone={searching ? 'loading' : 'empty'} icon={searching ? Loader2 : Search}
+              <EmptyState tone={searching ? 'loading' : 'empty'} icon={searching ? Loader : Search}
                 title={searching ? '正在查找相关内容…' : '输入问题，查找项目资料'} testId="rag-search-empty" />
             ) : <>
               <div className="rag-results-heading">
@@ -699,17 +711,17 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                       })}>{expanded ? '收起原文' : '展开原文'}</button> : null}
                       <footer className="rag-hit-actions">
                         {(hit.sourceType === 'scientific' && hit.locator !== null) || ['document:', 'library:', 'project-index:'].some(prefix => hit.documentId.startsWith(prefix)) ? <button type="button" onClick={() => openHit(hit)} data-testid={`rag-hit-open-${hit.chunkId}`} className="rag-button rag-open-source">
-                          <ExternalLink size={13} aria-hidden="true" />{hit.documentId.startsWith('project-index:') ? '打开来源文件' : hit.documentId.startsWith('library:') ? '查看文献信息' : '在阅读器里定位'}
+                          <DesktopIcon glyph={Export} />{hit.documentId.startsWith('project-index:') ? '打开来源文件' : hit.documentId.startsWith('library:') ? '查看文献信息' : '在阅读器里定位'}
                         </button> : <span className="rag-source-unavailable">此来源暂无可定位原文</span>}
                         <ActionButton variant="unstyled" onClick={() => {hitCopy.copy(hit.content); setCopiedChunkId(hit.chunkId);}}
                           data-testid={`rag-hit-copy-${hit.chunkId}`} className="rag-button">
-                          <CopyFeedbackIcon copied={hitCopy.copied && copiedChunkId === hit.chunkId} size={13}/>
+                          <CopyFeedbackIcon copied={hitCopy.copied && copiedChunkId === hit.chunkId}/>
                           {hitCopy.copied && copiedChunkId === hit.chunkId ? '已复制' : '复制'}
                         </ActionButton>
                         {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending || hit.sourceType === 'scientific'} title={hit.sourceType === 'scientific' ? '请从阅读器核验原文后存为证据' : undefined} onClick={() => captureHit(hit)}
-                          data-testid={`rag-hit-capture-${hit.chunkId}`} className="rag-button"><FlaskConical size={13} aria-hidden="true" />存为证据</ActionButton> : null}
+                          data-testid={`rag-hit-capture-${hit.chunkId}`} className="rag-button"><DesktopIcon glyph={Flask} />存为证据</ActionButton> : null}
                         {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending} onClick={() => saveHitAsNote(hit)}
-                          data-testid={`rag-hit-save-${hit.chunkId}`} className="rag-button"><Bookmark size={13} aria-hidden="true" />写入知识库</ActionButton> : null}
+                          data-testid={`rag-hit-save-${hit.chunkId}`} className="rag-button"><DesktopIcon glyph={Bookmark} />写入知识库</ActionButton> : null}
                       </footer>
                       <details className="rag-hit-ranking" data-reading-detail={`ranking:${hit.chunkId}`}><summary>匹配依据</summary>
                         <span>融合分数 {hit.rrfScore.toFixed(4)}</span>

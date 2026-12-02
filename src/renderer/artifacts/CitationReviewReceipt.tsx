@@ -14,7 +14,7 @@ export function CitationReviewReceipt({receipt}: {receipt: ResearchCitationRevie
     </dl>
     <TechnicalDetails label="版本详情"><p className="break-all">审核人标识 {snapshot.actor.id}</p><p className="break-all font-mono">审核 SHA-256 {snapshotHash}</p></TechnicalDetails>
     <details className="min-w-0 text-ink-muted">
-      <summary className="cursor-pointer">完整审核回执与保存的主张、来源</summary>
+      <summary className="cursor-default">完整审核回执与保存的主张、来源</summary>
       <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(receipt, null, 2)}</pre>
     </details>
   </section>;

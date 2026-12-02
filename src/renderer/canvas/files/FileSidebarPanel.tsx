@@ -1,7 +1,10 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ActionButton} from '../../shared/form-ui';
 import '../tools-workspace.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FilePlus2, Search, X } from 'lucide-react';
+import {FilePlus} from 'reicon-react/icons/FilePlus';
+import {Search} from 'reicon-react/icons/Search';
+import {X} from 'reicon-react/icons/X';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
@@ -344,7 +347,7 @@ export function FileSidebarPanel({
           data-testid="file-create-cancel"
           className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
-          <X size={12} aria-hidden="true" />
+          <DesktopIcon glyph={X} />
         </button>
       </div>
       <p className="text-ink-muted text-[length:var(--font-micro-size)]">
@@ -362,7 +365,7 @@ export function FileSidebarPanel({
     <div className="tools-file-sidebar flex h-full min-h-0 flex-col" data-testid="file-sidebar-panel">
       <div className="flex shrink-0 items-center gap-1 px-2 py-2">
         <div className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
-          <Search size={12} aria-hidden="true" className="shrink-0 text-ink-muted" />
+          <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -379,7 +382,7 @@ export function FileSidebarPanel({
               data-testid="file-search-clear"
               className="grid size-6 shrink-0 place-items-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
             >
-              <X size={11} aria-hidden="true" />
+              <DesktopIcon glyph={X} />
             </button>
           ) : null}
         </div>
@@ -392,7 +395,7 @@ export function FileSidebarPanel({
             data-testid="file-create-open"
             className="flex h-[var(--control-height-compact)] w-[var(--control-height-compact)] shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
           >
-            <FilePlus2 size={13} aria-hidden="true" />
+            <DesktopIcon glyph={FilePlus} />
           </button>
         ) : null}
       </div>

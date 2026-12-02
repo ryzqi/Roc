@@ -1,5 +1,7 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {AnimatedCount} from '../shared/AnimatedCount';
-import {ArrowUpRight, RefreshCw} from 'lucide-react';
+import {ArrowUpRight} from 'reicon-react/icons/ArrowUpRight';
+import {Refresh} from 'reicon-react/icons/Refresh';
 import {ActionButton} from '../shared/form-ui';
 import {ActionStatus} from '../shared/action-status';
 import {formatBeijingDateTime} from '../shared/format';
@@ -14,7 +16,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
       <ActionButton variant="compact" className="inline-flex items-center gap-1"
         loading={center.loading} loadingLabel="正在刷新任务…"
         data-testid={`${testIdPrefix}-task-center-refresh`} onClick={center.reload}>
-        <RefreshCw size={13} aria-hidden="true"/>刷新
+        <DesktopIcon glyph={Refresh}/>刷新
       </ActionButton>
     </header>
     <div className="task-center-sources" aria-label="任务来源">
@@ -40,7 +42,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
         {rows.length === 0 ? <p className="task-center-empty">{center.loading ? '正在读取任务…' : center.partial ? '已加载范围内暂无任务' : '暂无任务'}</p> :
           <ul className="task-center-list">{rows.map(row => <li key={row.key}>
             <button type="button" className="task-center-row" data-testid={`${testIdPrefix}-task-open-${row.key}`} disabled={disabled} onClick={() => onOpen(row)}>
-              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><ArrowUpRight size={13} className="shrink-0 text-ink-muted" aria-hidden="true"/></span>
+              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><DesktopIcon glyph={ArrowUpRight} className="shrink-0 text-ink-muted"/></span>
               <span className="task-center-row-meta"><span>{TASK_CENTER_SOURCE_LABELS[row.source]}</span><span>{row.status}</span><time dateTime={row.updatedAt} className="tabular-nums">{formatBeijingDateTime(row.updatedAt)}</time></span>
             </button>
           </li>)}</ul>}

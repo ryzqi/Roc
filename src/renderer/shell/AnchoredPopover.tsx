@@ -1,7 +1,7 @@
 import {useContext, useId, useLayoutEffect, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject} from 'react';
 import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift, size,
-  useClick, useClientPoint, useDismiss, useFloating, useInteractions, useRole,
+  safePolygon, useHover, useClick, useClientPoint, useDismiss, useFloating, useInteractions, useRole,
   type Placement
 } from '@floating-ui/react';
 import {DialogPopoverRoot} from './dialog-popover-root';
@@ -120,10 +120,16 @@ export function AnchoredPopover({
   }, [renderTrigger, returnFocusRef, setReference, open]);
 
   const click = useClick(context, {enabled: renderTrigger !== undefined});
+  const hover = useHover(context, {
+    enabled: role === 'menu' && renderTrigger !== undefined && anchor === undefined,
+    mouseOnly: true,
+    delay: {open: 180, close: 240},
+    handleClose: safePolygon({buffer: 4, requireIntent: false})
+  });
   const clientPoint = useClientPoint(context, {enabled: anchor !== undefined, x: anchor?.x, y: anchor?.y});
   const dismiss = useDismiss(context, {outsidePressEvent: 'pointerdown', escapeKey: false});
   const accessibleRole = useRole(context, {role: role === 'toolbar' ? 'dialog' : role});
-  const {getReferenceProps, getFloatingProps} = useInteractions([click, clientPoint, dismiss, accessibleRole]);
+  const {getReferenceProps, getFloatingProps} = useInteractions([hover, click, clientPoint, dismiss, accessibleRole]);
   const {isMounted, state, visible, reduced} = useFloatingSurfacePresence(context, isPositioned, 'popover');
 
   return <>

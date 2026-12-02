@@ -10,7 +10,7 @@
 .literature-import-method:disabled { opacity: .5; }
 .literature-import-method:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .literature-import-other { font-size: var(--font-meta-size); color: var(--ink-muted); }
-.literature-import-other > summary { width: fit-content; min-height: var(--control-height-compact); padding: 4px; cursor: pointer; }
+.literature-import-other > summary { width: fit-content; min-height: var(--control-height-compact); padding: 4px; cursor: default; }
 .literature-import-other > button { margin-block-start: 4px; }
 .literature-import-content { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 20px; overflow: auto; padding: 24px; scrollbar-gutter: stable; overscroll-behavior: contain; line-height: 1.65; overflow-wrap: anywhere; }
 .literature-import-content :where(input, textarea, select) { max-width: 100%; }
@@ -20,11 +20,11 @@
 .literature-import-content [role="alert"] { flex-shrink: 0; }
 .literature-import-document-metadata::details-content { overflow: visible; transition: none; }
 .literature-import-document-fields:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-3); margin-block-start: var(--space-3); }
-.literature-import-document-disclosure { list-style: none; cursor: pointer; }
+.literature-import-document-disclosure { list-style: none; cursor: default; }
 .literature-import-document-disclosure::-webkit-details-marker { display: none; }
 .literature-import-document-disclosure:not([aria-disabled="true"]):hover { background: var(--overlay-hover); color: var(--ink-primary); }
 .literature-import-document-disclosure:not([aria-disabled="true"]):active { background: var(--overlay-active); }
-.literature-import-document-disclosure[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.literature-import-document-disclosure[aria-disabled="true"] { opacity: .5; cursor: default; }
 .literature-import-document-disclosure > svg { flex-shrink: 0; }
 .literature-import-document-disclosure[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .literature-import-readonly-fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }

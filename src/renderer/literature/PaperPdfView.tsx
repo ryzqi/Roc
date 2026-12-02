@@ -1,4 +1,9 @@
-import {ChevronLeft, ChevronRight, ScanLine, ZoomIn, ZoomOut} from 'lucide-react';
+import {DesktopIcon} from '../shared/DesktopIcon';
+import {ChevronLeft} from 'reicon-react/icons/ChevronLeft';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {Scanner} from 'reicon-react/icons/Scanner';
+import {SearchZoomIn} from 'reicon-react/icons/SearchZoomIn';
+import {SearchZoomOut} from 'reicon-react/icons/SearchZoomOut';
 
 import {ErrorBar} from '../shell/ErrorBar';
 
@@ -39,7 +44,7 @@ export default function PaperPdfView(props: PaperPdfViewProps): React.JSX.Elemen
       <div className="reading-pdf-navigation flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-1.5 text-[length:var(--font-meta-size)]">
         <span className="mr-auto text-ink-muted">原 PDF</span>
         <button type="button" aria-label="上一页" disabled={current === null || pageNumber <= 1} onClick={() => navigate(pageNumber - 1)}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ChevronLeft size={14}/></button>
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><DesktopIcon glyph={ChevronLeft}/></button>
         <form className="flex items-center gap-1" onSubmit={event => {
           event.preventDefault();
           const requested = Number(pageDraft);
@@ -54,14 +59,14 @@ export default function PaperPdfView(props: PaperPdfViewProps): React.JSX.Elemen
           <button type="submit" disabled={current === null} className="rounded-control px-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40">前往</button>
         </form>
         <button type="button" aria-label="下一页" disabled={current === null || pageNumber >= current.pdf.numPages} onClick={() => navigate(pageNumber + 1)}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ChevronRight size={14}/></button>
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><DesktopIcon glyph={ChevronRight}/></button>
         <button type="button" aria-label="缩小 PDF" disabled={current === null || zoom <= 0.5} onClick={() => setZoomSelection({key, value: Math.max(0.5, zoom - 0.25)})}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ZoomOut size={14}/></button>
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><DesktopIcon glyph={SearchZoomOut}/></button>
         <button type="button" aria-label="PDF 适宽" disabled={current === null} onClick={() => {setFitPage(false);setZoomSelection({key, value: 1});}}
           className="rounded-control px-1 text-ink-muted hover:bg-[var(--overlay-hover)] disabled:opacity-40">{zoom === 1 ? (fitPage?'适页':'适宽') : `${Math.round(zoom*100)}%`}</button>
         <button type="button" disabled={current===null} aria-pressed={fitPage} onClick={()=>{setFitPage(true);setZoomSelection({key,value:1});}} className="rounded-control px-1 hover:bg-[var(--overlay-hover)]">适页</button>
         <button type="button" aria-label="放大 PDF" disabled={current === null || zoom >= 3} onClick={() => setZoomSelection({key, value: Math.min(3, zoom + 0.25)})}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ZoomIn size={14}/></button>
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><DesktopIcon glyph={SearchZoomIn}/></button>
         <button type="button" disabled={currentPaint === null || failure !== null}
           aria-expanded={candidates !== null} data-testid="reader-pdf-page-blocks"
           onClick={() => setCandidateRequest(candidates === null ? {key: candidateKey, locations: currentPaint!.locations,
@@ -73,7 +78,7 @@ export default function PaperPdfView(props: PaperPdfViewProps): React.JSX.Elemen
         {canAnnotate ? <button type="button" aria-label="框选 PDF 批注区域" aria-pressed={selecting}
           disabled={currentPaint === null || frame?.kind !== 'pdf' || failure !== null}
           onClick={() => {resetDrag(); setRegionError(null); setRegionMode(selecting ? null : overlayKey);}}
-          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><ScanLine size={14}/></button> : null}
+          className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><DesktopIcon glyph={Scanner}/></button> : null}
       {current && onNote && onTranslate?<PdfReadingTools key={key} client={client} projectId={projectId} documentId={document.id} sourceHash={document.sourceHash}
         pdf={current.pdf} page={pageNumber} navigate={navigate} selection={textSelection} writable={canAnnotate} highlights={highlights}
         onHighlights={setHighlights} onQuery={setQuery} onNote={onNote} onTranslate={onTranslate}/>:null}

@@ -1,7 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useScrollPause} from '../shared/hooks/use-scroll-pause';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import {Search} from 'reicon-react/icons/Search';
 import { ModalShell } from './ModalShell';
 import './search-palette.css';
 
@@ -153,7 +154,7 @@ export function SearchPaletteModal({
     >
       <div className="search-palette-content flex flex-col gap-3">
         <div className="flex min-h-[var(--control-height)] items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
-          <Search size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
+          <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
           <input
             ref={inputRef}
             value={query}

@@ -1,8 +1,10 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import {ToolPopover} from '../../shared/ToolPopover';
 import {RerankerSettings} from './RerankerSettings';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Refresh} from 'reicon-react/icons/Refresh';
 import type { ResearchEmbeddingConfig } from '../../../shared/types/research';
 import type { RemoteModelEntry } from '../../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
@@ -330,7 +332,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
             })}
             className={`${formButtonClass} inline-flex items-center gap-1`}
           >
-            <Plus size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Plus} />
             新增嵌入配置
           </button>
           <button
@@ -340,7 +342,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
             onClick={() => setPullModelsOpen(true)}
             className={`${formButtonClass} inline-flex items-center gap-1`}
           >
-            <RefreshCw size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
             拉取模型
           </button>
           <button
@@ -349,7 +351,7 @@ export function RagSection({ store }: { store: SettingsStore }): React.JSX.Eleme
             onClick={() => embeddings.reload()}
             className={`${formButtonClass} inline-flex items-center gap-1`}
           >
-            <RefreshCw size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
             重新读取
           </button>
         </header>

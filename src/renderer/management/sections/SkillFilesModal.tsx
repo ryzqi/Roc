@@ -1,5 +1,8 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
-import { ChevronRight, File as FileIcon, Folder } from 'lucide-react';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {File as FileIcon} from 'reicon-react/icons/File';
+import {Folder} from 'reicon-react/icons/Folder';
 import { ModalShell } from '../../shell/ModalShell';
 import { DelayedFallback } from '../../shell/DelayedFallback';
 import { formatBytes } from '../../shared/format';
@@ -77,7 +80,7 @@ export function SkillFilesModal({
               const path = segments.slice(0, index + 1).join('/');
               return (
                 <span key={path} className="flex shrink-0 items-center gap-1">
-                  <ChevronRight size={10} aria-hidden="true" className="text-ink-muted" />
+                  <DesktopIcon glyph={ChevronRight} className="text-ink-muted" />
                   <button
                     type="button"
                     onClick={() => skills.setDirPath(path)}
@@ -115,7 +118,7 @@ export function SkillFilesModal({
                         aria-label="返回上级目录"
                         className="flex min-h-6 w-full items-center gap-1 rounded-control px-1 text-start text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                       >
-                        <Folder size={11} aria-hidden="true" />
+                        <DesktopIcon glyph={Folder} />
                         ..
                       </button>
                     </li>
@@ -138,9 +141,9 @@ export function SkillFilesModal({
                           className="flex min-h-6 w-full items-center gap-1 rounded-control px-1 text-start hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] aria-[current=true]:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                         >
                           {entry.type === 'directory' ? (
-                            <Folder size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                            <DesktopIcon glyph={Folder} className="shrink-0 text-ink-muted" />
                           ) : (
-                            <FileIcon size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                            <DesktopIcon glyph={FileIcon} className="shrink-0 text-ink-muted" />
                           )}
                           <span className="min-w-0 flex-1 truncate text-ink-muted text-[length:var(--font-micro-size)]">{entry.name}</span>
                           <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">

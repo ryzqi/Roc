@@ -1,5 +1,13 @@
 /* Renderer foundations: reset, layout containers and shared utilities. */
 
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+}
+
 @layer base {
   *,
   *::before,
@@ -14,11 +22,12 @@
     padding: 0;
     width: 100%;
     height: 100%;
+    overscroll-behavior: none;
   }
 
   html {
     background-color: var(--surface-base);
-    color-scheme: var(--color-scheme);
+
   }
 
   body {
@@ -30,27 +39,31 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow: hidden;
-    user-select: text;
-  }
-
-  /* Read-only content supports native selection and copy by default. Keep
-     action controls non-selectable so clicks do not start text selections. */
-  button,
-  select,
-  summary,
-  [role='button'],
-  [role='tab'],
-  [role='menuitem'] {
     user-select: none;
+    font-variant-numeric: tabular-nums;
+    cursor: default;
   }
 
-  input,
-  textarea,
-  [contenteditable='true'],
-  [data-selectable='true'] {
+  img, svg { -webkit-user-drag: none; }
+
+  p, article, blockquote, pre, code, td, dd, [role='alert'],
+  input, textarea, [contenteditable='true'], [data-selectable='true'] {
     user-select: text;
   }
 
+  h1, h2, h3, h4, label, nav, button, select, summary, kbd,
+  [role='button'], [role='tab'], [role^='menuitem'], [role='option'] {
+    user-select: none;
+    cursor: default;
+  }
+
+  a[href^='https://'], a[href^='http://'], a[href^='mailto:'] { cursor: pointer; }
+  input:not([type]), input:is([type='text'], [type='search'], [type='url'], [type='email'], [type='password'], [type='number']),
+  textarea, [contenteditable='true'] { cursor: text; }
+
+  .drag-region :is(button, input, textarea, select, a, summary, label, [role='button'], [role='tab'], [role^='menuitem'], [popover], [tabindex]) {
+    -webkit-app-region: no-drag;
+  }
   input, textarea, select {
     min-inline-size: 0;
     max-inline-size: 100%;
@@ -77,24 +90,6 @@
   ::selection {
     background: var(--accent-soft-strong);
     color: var(--ink-primary);
-  }
-
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 9999px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
   }
 
   /* One visible focus ring for every focusable thing. Never removed. */
@@ -291,4 +286,16 @@
 
 /* Utility scroll containers reserve the same gutter as named panel regions. */
 :where(.overflow-auto, .overflow-y-auto, .overflow-scroll, .overflow-y-scroll) { scrollbar-gutter: stable; overscroll-behavior: contain; min-inline-size: 0; min-block-size: 0; }
+}
+
+/* The artwork occupies 18px inside a transparent 24px alignment and hit-target slot. */
+svg.reicon {
+  display: inline-block;
+  box-sizing: border-box;
+  inline-size: 24px;
+  block-size: 24px;
+  flex: none;
+  padding: 3px;
+  vertical-align: middle;
+  pointer-events: none;
 }

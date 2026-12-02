@@ -1,4 +1,5 @@
-import {ArrowRight, BookOpen} from 'lucide-react';
+import {ArrowRight} from 'reicon-react/icons/ArrowRight';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
 import {useRef, useState} from 'react';
 import {ActionButton} from '../../../src/renderer/shared/form-ui';
 import {ActionStatus, TransientStatus} from '../../../src/renderer/shared/action-status';

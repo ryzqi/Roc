@@ -1,6 +1,6 @@
 import {AnimatePresence} from 'motion/react';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
-import {FileSearch} from 'lucide-react';
+import {ReceiptSearch} from 'reicon-react/icons/ReceiptSearch';
 
 import {EmptyState} from '../shell/EmptyState';
 
@@ -29,7 +29,7 @@ export function PaperReader(props: PaperReaderProps): React.JSX.Element {
   if (selected === null) {
     return (
       <EmptyState
-        icon={FileSearch}
+        icon={ReceiptSearch}
         title="尚未选择文献"
         testId="reader-no-selection"
       />
@@ -63,7 +63,7 @@ export function PaperReader(props: PaperReaderProps): React.JSX.Element {
           <div className="reading-translation-region" hidden/>
           <div className="reading-workspace"><div className="reading-primary">
           <EmptyState
-            icon={FileSearch}
+            icon={ReceiptSearch}
             title={projectPdfPath === null ? '这条文献还没有文档' : 'PDF 已保存到项目'}
             action={projectPdfPath === null ? undefined : {label: '打开 PDF', onClick: () => scope.openFileInCanvas(projectPdfPath)}}
             testId={projectPdfPath === null ? 'reader-no-document' : 'reader-project-pdf'}

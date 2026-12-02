@@ -1,8 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import './assistant-workspace.css';
 import type {OpenResearchArtifact, OpenReviewInspector, ReadResearchGateContext} from '../artifacts/artifact-interactions';
 import {ReviewLinkActionsProvider} from './blocks/review-link-actions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Settings2 } from 'lucide-react';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
+import {Settings2} from 'reicon-react/icons/Settings2';
 import type { ChatPendingApproval, ChatRunMode, SettingsSnapshot, TaskAcceptance } from '../../shared/types';
 import { buildProviderModelKey } from '../../shared/provider-model-key';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
@@ -434,7 +436,7 @@ export function AssistantPanel({
       {pendingApprovals.length > 0 ? <HitlApprovalDock pendingItems={pendingApprovals} pending={session.sending || session.cancelling} onDecide={onApprovalDecision}
         onOpenArtifact={onOpenArtifact} onReadGateContext={onReadGateContext} /> : waitingUser ? (
         <p className="shrink-0 border-t-[0.5px] border-line-default px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="assistant-waiting-note">
-          <AlertTriangle size={10} aria-hidden="true" className="mr-1 inline" />
+          <DesktopIcon glyph={AlertTriangle} className="mr-1 inline" />
           等待你的回答。
         </p>
       ) : null}
@@ -443,7 +445,7 @@ export function AssistantPanel({
         <div className="shrink-0 border-t-[0.5px] border-line-default px-3 py-2 text-[length:var(--font-micro-size)]" data-testid="assistant-run-inputs">
           {session.runInputs.length === 0 ? null : (
             <details>
-              <summary className="cursor-pointer text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
+              <summary className="cursor-default text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
                 补充指令 {session.runInputs.length} 条
                 {session.runInputs.some(item => item.status === 'queued') ? '，有指令尚未送入上下文' : '，已送入上下文'}
               </summary>
@@ -527,7 +529,7 @@ export function AssistantPanel({
           className="shrink-0 px-3 pb-2 text-left text-accent-ink text-[length:var(--font-micro-size)]"
           data-testid="assistant-open-settings-hint"
         >
-          <Settings2 size={10} aria-hidden="true" className="mr-1 inline" />
+          <DesktopIcon glyph={Settings2} className="mr-1 inline" />
           打开设置检查 provider 与模型
         </button>
       ) : null}

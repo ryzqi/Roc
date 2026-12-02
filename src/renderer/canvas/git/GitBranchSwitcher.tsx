@@ -1,6 +1,10 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ActionButton} from '../../shared/form-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, GitBranch, Plus, X } from 'lucide-react';
+import {Check} from 'reicon-react/icons/Check';
+import {BranchUp} from 'reicon-react/icons/BranchUp';
+import {Plus} from 'reicon-react/icons/Plus';
+import {X} from 'reicon-react/icons/X';
 import type { GitBranchListResult } from '../../../shared/types';
 import type { RocClient } from '../../shared/roc-client';
 import { filterGitBranches } from '../../workspace/git-store';
@@ -117,7 +121,7 @@ function BranchControls({
       className="flex flex-col gap-2 rounded-card border-[0.5px] border-line-default bg-surface-raised p-2"
     >
       <header className="flex items-center gap-2">
-        <GitBranch size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
+        <DesktopIcon glyph={BranchUp} className="shrink-0 text-ink-muted" />
         <span className="min-w-0 flex-1 truncate text-ink-primary text-[length:var(--font-meta-size)]">
           当前分支，{currentBranch.length === 0 ? '（未命名）' : currentBranch}
         </span>
@@ -129,7 +133,7 @@ function BranchControls({
           data-testid="git-branch-close"
           className="flex h-6 w-6 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
-          <X size={12} aria-hidden="true" />
+          <DesktopIcon glyph={X} />
         </button>
       </header>
 
@@ -166,7 +170,7 @@ function BranchControls({
                 className="flex h-[var(--control-height-compact)] w-full items-center gap-2 rounded-control px-2 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-60"
               >
                 {branch.current ? (
-                  <Check size={12} aria-hidden="true" className="text-[var(--st-ok)]" />
+                  <DesktopIcon glyph={Check} className="text-[var(--st-ok)]" />
                 ) : (
                   <span className="w-3 shrink-0" aria-hidden="true" />
                 )}
@@ -215,7 +219,7 @@ function BranchControls({
           data-testid="git-branch-create"
           className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
-          <Plus size={11} aria-hidden="true" />
+          <DesktopIcon glyph={Plus} />
           创建
         </button></> : null}
       </div> : null}

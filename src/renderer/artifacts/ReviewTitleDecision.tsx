@@ -45,7 +45,7 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
       <TechnicalDetails label="来源校验信息" testId="artifact-review-title-details-toggle">
         <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
       </TechnicalDetails>
-      <details><summary className="cursor-pointer text-ink-muted">决定准则与准确引用</summary>
+      <details><summary className="cursor-default text-ink-muted">决定准则与准确引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify(parent.snapshot.request, null, 2)}
         </pre>
@@ -64,7 +64,7 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
           className="flex flex-col gap-1" data-testid="artifact-review-title-suggestion">
           <p>建议 {screeningDecisions[item.snapshot.request.outcome.decision]}</p>
           <p className="break-words">{item.snapshot.request.outcome.reason}</p>
-          <details><summary className="cursor-pointer text-ink-muted">建议准则与工具来源</summary>
+          <details><summary className="cursor-default text-ink-muted">建议准则与工具来源</summary>
             <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
               {JSON.stringify({outcome: item.snapshot.request.outcome, origin: item.snapshot.origin, recordedAt: item.snapshot.recordedAt}, null, 2)}
             </pre>
@@ -127,7 +127,7 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
     {history.status !== 'ready' ? null : <details data-testid="artifact-review-title-history">
-      <summary className="cursor-pointer text-ink-muted">人工决定修订历史 {history.data!.length} 版</summary>
+      <summary className="cursor-default text-ink-muted">人工决定修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="break-words text-ink-muted">
         版本 {item.snapshot.version} {screeningDecisions[item.snapshot.request.outcome.decision]} {item.snapshot.request.outcome.reason}
         <p>{item.snapshot.request.revisionReason}</p><p>记录人 {item.snapshot.actor.id} {item.snapshot.recordedAt}</p>

@@ -29,7 +29,7 @@ export default function ScholarlySnapshotView({client, snapshot, currentRevision
     {snapshot.itemRevision === currentRevision ? null : <p role="status" className="text-[var(--st-warn)]">文献版本已改变，此处展示历史来源观察</p>}
     {snapshot.sources.map(observation => <details key={observation.source} className="border-b-[0.5px] border-line-default pb-1"
       data-testid={`reader-scholarly-source-${observation.source}`}>
-      <summary className="cursor-pointer">
+      <summary className="cursor-default">
         {providerNames[observation.source]}：{observation.status === 'ok' ? `本次请求成功，${observation.relationCount} 条关系` : '请求失败'}
       </summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted text-[length:var(--font-meta-size)]">

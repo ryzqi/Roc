@@ -1,5 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {startTransition, useId} from 'react';
-import {FilePlus2, ListChecks, RefreshCw, Search, SlidersHorizontal} from 'lucide-react';
+import {FilePlus} from 'reicon-react/icons/FilePlus';
+import {ListCheck} from 'reicon-react/icons/ListCheck';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Search} from 'reicon-react/icons/Search';
+import {Tuning} from 'reicon-react/icons/Tuning';
 import {SegmentedControl} from '../shared/SegmentedControl';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
@@ -41,7 +46,7 @@ export function LibraryToolbar({empty, search, onSearch, statusGroup, statusCoun
         </div>
         <div className="library-search-row">
           <label className="library-search">
-            <Search size={14} aria-hidden="true"/>
+            <DesktopIcon glyph={Search}/>
             <input type="search" value={search} aria-label="搜索文献" placeholder="搜索文献"
               data-testid="literature-search"
               onChange={event => onSearch(event.target.value)}/>
@@ -50,7 +55,7 @@ export function LibraryToolbar({empty, search, onSearch, statusGroup, statusCoun
             testId="literature-filter-popover" renderTrigger={props => <button {...props} type="button"
               className="library-icon-button" aria-label="文献筛选" title="文献筛选"
               aria-pressed={literature.includeArchived || statusGroup !== 'all'} data-testid="literature-filter-toggle">
-              <SlidersHorizontal size={14} aria-hidden="true"/>
+              <DesktopIcon glyph={Tuning}/>
             </button>}>
             <div className="library-filter-options">
               <div className="library-state-filter">
@@ -71,7 +76,7 @@ export function LibraryToolbar({empty, search, onSearch, statusGroup, statusCoun
               <button type="button" className="library-filter-command" aria-pressed={selecting}
                 data-testid="literature-multiselect" onClick={() => {
                   onToggleSelection();
-                }}><ListChecks size={14} aria-hidden="true"/>{selecting ? '结束多选' : '多选文献'}</button>
+                }}><DesktopIcon glyph={ListCheck}/>{selecting ? '结束多选' : '多选文献'}</button>
               {selecting ? <label className="library-filter-option">
                 <input type="checkbox" checked={allSelected} disabled={!canSelectAll}
                   onChange={event => onSelectAll(event.target.checked)}/>
@@ -80,7 +85,7 @@ export function LibraryToolbar({empty, search, onSearch, statusGroup, statusCoun
               <button type="button" onClick={() => {literature.reload(); literature.reloadDocumentStatuses?.();}} className="library-filter-command"
                 aria-label="重新读取文献库" data-testid="literature-refresh"
                 disabled={literature.status === 'loading' || literature.refreshing} aria-busy={literature.status === 'loading' || literature.refreshing}>
-                <RefreshCw size={14} aria-hidden="true"/>重新读取文献库
+                <DesktopIcon glyph={Refresh}/>重新读取文献库
               </button>
             </div>
           </AnchoredPopover>
@@ -88,7 +93,7 @@ export function LibraryToolbar({empty, search, onSearch, statusGroup, statusCoun
       </>}
       {writable ? <button type="button" onClick={onRequestImport} className="library-import-button"
         aria-label="导入文献" title="导入文献" data-testid="literature-import-open">
-        <FilePlus2 size={14} aria-hidden="true"/><span>导入</span>
+        <DesktopIcon glyph={FilePlus}/><span>导入</span>
       </button> : null}
     </div>;
 }

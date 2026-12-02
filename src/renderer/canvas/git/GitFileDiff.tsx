@@ -1,7 +1,8 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { useMemo, useRef, useState } from 'react';
 import { Diff, Hunk, parseDiff, type FileData as GitDiffFileData } from 'react-diff-view';
-import { ChevronDown } from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import 'react-diff-view/style/index.css';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncResource } from '../../app/use-async-resource';
@@ -135,7 +136,7 @@ export function GitFileDiff({
             className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
             data-testid="git-diff-collapse"
           >
-            <ChevronDown size={11} aria-hidden="true" />
+            <DesktopIcon glyph={ChevronDown} />
             <span className="text-[length:var(--font-micro-size)]">折叠</span>
           </button>
         ) : null}

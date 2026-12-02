@@ -112,7 +112,7 @@ function ResourcesContent({client, projectId, writable, onLockChange}: Props): R
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
     {note === null ? null : <p role="status">{note}</p>}
     <details open={selected === null} data-testid="reader-resource-history">
-      <summary className="cursor-pointer text-ink-muted">资源观察历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
+      <summary className="cursor-default text-ink-muted">资源观察历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取资源历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         <button type="button" className={scholarlyButton} onClick={history.reload}>重试资源历史</button></div>}

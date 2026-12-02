@@ -1,5 +1,10 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useState } from 'react';
-import { DownloadCloud, Package, RefreshCw, Search, Trash2 } from 'lucide-react';
+import {CloudDownload} from 'reicon-react/icons/CloudDownload';
+import {Package} from 'reicon-react/icons/Package';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Search} from 'reicon-react/icons/Search';
+import {Trash2} from 'reicon-react/icons/Trash2';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import { ActionButton, FormNote, FormSection, formInputClass, formSecondaryButtonClass } from '../../shared/form-ui';
 import { ActionStatus } from '../../shared/action-status';
@@ -84,7 +89,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
             onClick={() => skills.reload()}
             className="inline-flex items-center gap-1"
           >
-            <RefreshCw size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
             重新读取
           </ActionButton>
           {skills.error === null ? null : (
@@ -107,7 +112,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
           className="text-ink-muted text-[length:var(--font-meta-size)]">正在更新技能启用状态…</ActionStatus> : null}
 
         <label className="management-search">
-          <Search size={14} aria-hidden="true" />
+          <DesktopIcon glyph={Search} />
           <span className="sr-only">搜索已安装技能</span>
           <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索技能名称或用途…" className={formInputClass} data-testid="mgmt-skills-search" />
         </label>
@@ -138,7 +143,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                       className="min-w-0 flex-1 rounded-control text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                     >
                       <span className="flex flex-wrap items-center gap-2">
-                        <Package size={12} aria-hidden="true" className="text-ink-muted" />
+                        <DesktopIcon glyph={Package} className="text-ink-muted" />
                         <span className="text-ink-primary text-[length:var(--font-meta-size)]">{skill.name}</span>
 
                         <span
@@ -184,7 +189,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                       }}
                       className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
                     >
-                      <Trash2 size={11} aria-hidden="true" />
+                      <DesktopIcon glyph={Trash2} />
                       删除
                     </button>
                   </div>
@@ -266,7 +271,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
             }}
             className="inline-flex items-center gap-1"
           >
-            <RefreshCw size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
             {builtinSnapshot?.updating === true ? '正在同步…' : '立即检查更新'}
           </ActionButton>
           <label className="flex min-h-6 items-center gap-1 text-[length:var(--font-micro-size)] text-ink-muted">
@@ -317,7 +322,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                    <DownloadCloud size={12} aria-hidden="true" className="text-ink-muted" />
+                    <DesktopIcon glyph={CloudDownload} className="text-ink-muted" />
                     <span className="text-ink-primary text-[length:var(--font-meta-size)]">{source.displayName}</span>
                     <span className="font-mono text-ink-muted text-[length:var(--font-micro-size)]">{source.repo}</span>
                     <span className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid={`mgmt-skills-builtin-license-${source.id}`}>

@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useEffect, useRef, useState } from 'react';
-import { GripVertical } from 'lucide-react';
+import {Menu2} from 'reicon-react/icons/Menu2';
 
 /** An 8px pointer target around a hairline. Escape restores the drag's exact baseline. */
 export type ResizableDividerProps = {
@@ -137,7 +138,7 @@ export function ResizableDivider({
             : 'pointer-events-none absolute top-1/2 flex h-6 w-3.5 -translate-y-1/2 scale-100 items-center justify-center rounded-control border-[0.5px] border-line-default bg-surface-raised opacity-0 transition-[opacity,transform] ui-motion-fast group-hover:opacity-100'
         }
       >
-        <GripVertical size={10} aria-hidden="true" className="text-ink-muted" />
+        <DesktopIcon glyph={Menu2} className="text-ink-muted" />
       </div>
       {atLimit === null ? null : (
         <span className="sr-only" aria-live="polite">

@@ -1,4 +1,7 @@
-import { AlertTriangle, Loader2, type LucideIcon } from 'lucide-react';
+import {DesktopIcon} from '../shared/DesktopIcon';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
+import {Loader} from 'reicon-react/icons/Loader';
+import type {IconComponent} from 'reicon-react/createIcon';
 
 /**
  * The one empty/loading/error surface.
@@ -16,7 +19,7 @@ export type EmptyStateTone = 'empty' | 'loading' | 'error';
 
 export type EmptyStateProps = {
   tone?: EmptyStateTone;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   title: string;
   description?: string;
   action?: { label: string; onClick: () => void; disabled?: boolean };
@@ -37,7 +40,7 @@ export function EmptyState({
   compact = false,
   testId
 }: EmptyStateProps): React.JSX.Element {
-  const fallbackIcon = tone === 'loading' ? Loader2 : tone === 'error' ? AlertTriangle : undefined;
+  const fallbackIcon = tone === 'loading' ? Loader : tone === 'error' ? AlertTriangle : undefined;
   const ResolvedIcon = Icon ?? fallbackIcon;
 
   return (
@@ -54,9 +57,7 @@ export function EmptyState({
       role={tone === 'error' ? 'alert' : tone === 'loading' ? 'status' : undefined}
     >
       {ResolvedIcon === undefined ? null : (
-        <ResolvedIcon
-          size={compact ? 14 : 20}
-          aria-hidden="true"
+        <DesktopIcon glyph={ResolvedIcon}
           className={
             tone === 'error'
               ? 'text-[var(--st-bad)]'

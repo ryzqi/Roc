@@ -27,7 +27,7 @@ export function ConsistencyReceipt({receipt}: {receipt: ResearchConsistencyRecei
       })}
     </ul>
     <details className="min-w-0 text-ink-muted">
-      <summary className="cursor-pointer">完整数值审核回执与规则、来源</summary>
+      <summary className="cursor-default">完整数值审核回执与规则、来源</summary>
       <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(receipt, null, 2)}</pre>
     </details>
   </section>;

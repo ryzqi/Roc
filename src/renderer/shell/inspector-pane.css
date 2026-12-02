@@ -56,17 +56,6 @@
   background: var(--surface-overlay);
 }
 
-/* The depth fade lives inside the canvas; no outer shadow can hit a native window edge. */
-.inspector-pane-overlay > .inspector-pane-panel::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 100%;
-  inline-size: var(--space-4);
-  pointer-events: none;
-  background: linear-gradient(to right, transparent, var(--overlay-backdrop));
-}
-
 .inspector-pane-overlay[aria-hidden='true'] { pointer-events: none; }
 .inspector-pane-overlay > .inspector-pane-panel,
 .inspector-pane-backdrop {

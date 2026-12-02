@@ -30,7 +30,7 @@ export default function ResourceObservationView({client, resource}: {
       {resource.errorCode === null ? null : <><dt>错误</dt><dd className="text-[var(--st-bad)]">{resource.errorCode}</dd></>}
     </dl>
     {metadata === null ? null : <details data-testid="reader-resource-rights">
-      <summary className="cursor-pointer text-ink-muted">来源许可字段</summary>
+      <summary className="cursor-default text-ink-muted">来源许可字段</summary>
       {metadata.rights === null ? <p>来源未报告许可</p> : metadata.rights.length === 0 ? <p>来源报告的许可集合为空</p> :
         <ul className="space-y-2 py-1">{metadata.rights.map((right, index) => <li key={index}>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
@@ -41,7 +41,7 @@ export default function ResourceObservationView({client, resource}: {
         </li>)}</ul>}
     </details>}
     <details data-testid="reader-resource-receipts">
-      <summary className="cursor-pointer text-ink-muted">观察与请求回执</summary>
+      <summary className="cursor-default text-ink-muted">观察与请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>观察 SHA-256</dt><dd className="break-all font-mono">{resource.contentHash}</dd>
         <dt>响应 SHA-256</dt><dd className="break-all font-mono">{reported(resource.responseHash)}</dd>
@@ -55,7 +55,7 @@ export default function ResourceObservationView({client, resource}: {
       </li>)}</ul>
     </details>
     <details data-testid="reader-resource-relations-disclosure">
-    <summary className="cursor-pointer text-ink-muted">来源关系</summary>
+    <summary className="cursor-default text-ink-muted">来源关系</summary>
     {read.status === 'loading' ? <p role="status">读取关系中</p> : null}
     {read.error === null ? null : <div role="alert"><p>{read.error}</p>
       <button type="button" className={scholarlyButton} onClick={read.reload}>重试资源读取</button></div>}

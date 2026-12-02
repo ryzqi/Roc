@@ -1,17 +1,16 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import { useLayoutEffect, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  Check,
-  ChevronRight,
-  MoreHorizontal,
-  Plus,
-  RefreshCw,
-  Search,
-  Server,
-  Sparkles
-} from 'lucide-react';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
+import {Check} from 'reicon-react/icons/Check';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {MoreH} from 'reicon-react/icons/MoreH';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Search} from 'reicon-react/icons/Search';
+import {Server} from 'reicon-react/icons/Server';
+import {Sparkles} from 'reicon-react/icons/Sparkles';
 import type { McpServerConfig } from '../../../shared/types';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import {
@@ -174,9 +173,9 @@ export function McpSection({
     >
       <summary
         aria-label={`${server.name} 的更多操作`}
-        className={`${actionClass} ml-auto flex w-fit list-none cursor-pointer [&::-webkit-details-marker]:hidden`}
+        className={`${actionClass} ml-auto flex w-fit list-none cursor-default [&::-webkit-details-marker]:hidden`}
       >
-        <MoreHorizontal size={16} aria-hidden="true" />
+        <DesktopIcon glyph={MoreH} />
       </summary>
       <div
         className="mt-2 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-line-default pt-2"
@@ -268,16 +267,14 @@ export function McpSection({
                 setAdding(true);
               }}
             >
-              <Plus size={14} aria-hidden="true" />
+              <DesktopIcon glyph={Plus} />
               添加服务
             </button>
           </header>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-32 flex-1">
               <span className="sr-only">搜索服务</span>
-              <Search
-                size={14}
-                aria-hidden="true"
+              <DesktopIcon glyph={Search}
                 className="pointer-events-none absolute left-2.5 top-2 text-ink-muted"
               />
               <input
@@ -315,7 +312,7 @@ export function McpSection({
                 mcp.reloadPreview();
               }}
             >
-              <RefreshCw size={13} aria-hidden="true" />
+              <DesktopIcon glyph={Refresh} />
               刷新
             </button>
           </div>
@@ -328,7 +325,7 @@ export function McpSection({
                 setFilter('issues');
               }}
             >
-              <AlertTriangle size={13} aria-hidden="true" />
+              <DesktopIcon glyph={AlertTriangle} />
               {issueCount} 个服务需处理
             </button>
           )}
@@ -356,10 +353,8 @@ export function McpSection({
                       }}
                       className="group flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-3 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring"
                     >
-                      <Server
-                        size={18}
-                        aria-hidden="true"
-                        className="shrink-0 text-[var(--icon-mcp)]"
+                      <DesktopIcon glyph={Server}
+                        className="shrink-0 text-ink-muted"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold text-ink-primary">
@@ -375,15 +370,11 @@ export function McpSection({
                           data-testid={`mgmt-mcp-status-${server.id}`}
                         >
                           {issue ? (
-                            <AlertTriangle
-                              size={12}
-                              aria-hidden="true"
+                            <DesktopIcon glyph={AlertTriangle}
                               className="mt-0.5 shrink-0"
                             />
                           ) : checked ? (
-                            <Check
-                              size={12}
-                              aria-hidden="true"
+                            <DesktopIcon glyph={Check}
                               className="mt-0.5 shrink-0"
                             />
                           ) : null}
@@ -392,9 +383,7 @@ export function McpSection({
                           </span>
                         </p>
                       </div>
-                      <ChevronRight
-                        size={14}
-                        aria-hidden="true"
+                      <DesktopIcon glyph={ChevronRight}
                         className="shrink-0 text-ink-muted"
                       />
                     </button>
@@ -409,10 +398,8 @@ export function McpSection({
                 className="flex flex-col items-center gap-2 py-10 text-center text-ink-muted"
                 data-testid="mgmt-mcp-empty"
               >
-                <Server
-                  size={24}
-                  aria-hidden="true"
-                  className="text-[var(--icon-mcp)]"
+                <DesktopIcon glyph={Server}
+                  className="text-ink-muted"
                 />
                 <p>
                   {mcp.rows.length === 0
@@ -443,7 +430,7 @@ export function McpSection({
           data-testid="mgmt-mcp-back"
           onClick={back}
         >
-          <ArrowLeft size={13} aria-hidden="true" />
+          <DesktopIcon glyph={ArrowLeft} />
           服务列表
         </button>
       )}
@@ -482,7 +469,7 @@ export function McpSection({
               void mcp.preset.run();
             }}
           >
-            <Sparkles size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Sparkles} />
             {mcp.preset.pending ? '正在添加…' : '使用 Exa 预置'}
           </button>
           <button
@@ -492,7 +479,7 @@ export function McpSection({
             disabled={mcp.busy}
             onClick={() => mcp.startCreate()}
           >
-            <Plus size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Plus} />
             添加自定义服务
           </button>
         </section>
@@ -564,7 +551,7 @@ export function McpSection({
                 onClick={mcp.reloadPreview}
                 data-testid="mgmt-mcp-preview-reload"
               >
-                <RefreshCw size={13} aria-hidden="true" />
+                <DesktopIcon glyph={Refresh} />
                 刷新预览
               </button>
             </div>
@@ -686,7 +673,7 @@ export function McpSection({
           className="text-[length:var(--font-meta-size)] text-ink-muted"
           data-testid="mgmt-mcp-preview"
         >
-          <summary className="cursor-pointer rounded-control py-1 focus-visible:outline-2 focus-visible:outline-focus-ring">
+          <summary className="cursor-default rounded-control py-1 focus-visible:outline-2 focus-visible:outline-focus-ring">
             查看助手全部能力
           </summary>
           <div className="mt-3 flex flex-col gap-3">

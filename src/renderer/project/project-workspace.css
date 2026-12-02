@@ -18,7 +18,7 @@
 .project-row-actions { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 4px; padding: 4px 8px; }
 .project-row[data-variant=cards] .project-row-actions { border-top: .5px solid var(--border-subtle); }
 .project-row-more { min-width: 0; }
-.project-row-more summary { padding: 4px 8px; min-height: 28px; border-radius: var(--radius-control); color: var(--ink-muted); font-size: var(--font-meta-size); cursor: pointer; }
+.project-row-more summary { padding: 4px 8px; min-height: 28px; border-radius: var(--radius-control); color: var(--ink-muted); font-size: var(--font-meta-size); cursor: default; }
 .project-row-more summary:hover { background: var(--overlay-hover); }
 .project-row-more summary:active { background: var(--overlay-active); }
 .project-row-action-list { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 4px; }

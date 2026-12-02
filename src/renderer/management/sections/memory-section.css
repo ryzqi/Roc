@@ -10,7 +10,7 @@
 .memory-page-heading, .memory-document-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .memory-page-heading { padding-bottom: var(--space-4); }
 .memory-page-heading h2 { font-size: var(--font-h2-size); font-weight: var(--font-weight-semibold); }
-.memory-page button { cursor: pointer; }
+.memory-page button { cursor: default; }
 .memory-page button:disabled { cursor: default; opacity: .45; }
 .memory-page button:focus-visible, .memory-page summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .memory-page button:not(:disabled):active { background: var(--overlay-active); }
@@ -64,7 +64,7 @@
 .memory-audit-list p, .memory-search-results p { line-height: 1.7; overflow-wrap: anywhere; }
 .memory-audit-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); color: var(--ink-muted); font-size: var(--font-meta-size); margin: var(--space-1) 0; }
 .memory-audit-list details { font-size: var(--font-meta-size); color: var(--ink-muted); }
-.memory-audit-list summary { cursor: pointer; width: fit-content; min-block-size: var(--control-height-compact); padding-block: var(--space-1); }
+.memory-audit-list summary { cursor: default; width: fit-content; min-block-size: var(--control-height-compact); padding-block: var(--space-1); }
 .memory-audit-list details p, .memory-audit-list code { margin-top: var(--space-2); overflow-wrap: anywhere; }
 .memory-search-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .memory-search-form label:first-child { flex: 1 1 160px; }

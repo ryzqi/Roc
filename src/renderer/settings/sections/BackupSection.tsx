@@ -1,6 +1,8 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ActionButton} from '../../shared/form-ui';
 import { useRef, useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import {Download} from 'reicon-react/icons/Download';
+import {Upload} from 'reicon-react/icons/Upload';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { useTransientSettingsEditor } from '../settings-editor-guard';
 import {ConfirmDialog} from '../../shell/ConfirmDialog';
@@ -90,7 +92,7 @@ export function BackupSection({
             }}
             className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
           >
-            <Download size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Download} />
             生成快照
           </button>
           <ActionButton variant="unstyled" loading={writeSnapshot.pending}
@@ -177,7 +179,7 @@ export function BackupSection({
             }}
             className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
           >
-            <Upload size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Upload} />
             导入到草稿
           </button>
           {imported ? (

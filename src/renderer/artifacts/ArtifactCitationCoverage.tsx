@@ -113,7 +113,7 @@ function CoverageParagraph({paragraph, locked, onSelect}: {
 }): React.JSX.Element {
   return <details className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!"
     data-testid={`artifact-citation-paragraph-${paragraph.sectionIndex}-${paragraph.paragraphIndex}`}>
-    <summary className="cursor-pointer break-words">{paragraph.sectionTitle}，第 {paragraph.paragraphIndex + 1} 段：{paragraph.claim.content}</summary>
+    <summary className="cursor-default break-words">{paragraph.sectionTitle}，第 {paragraph.paragraphIndex + 1} 段：{paragraph.claim.content}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       <p className="break-all text-ink-muted">主张 {paragraph.claim.id}，版本 {paragraph.claim.version}</p>
       {paragraph.issues.map((issue, index) => <p key={`${issue.kind}:${issue.subjectId}:${index}`} className="break-words text-[var(--st-warn)]">

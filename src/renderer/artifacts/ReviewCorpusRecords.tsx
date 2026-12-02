@@ -42,7 +42,7 @@ export function ReviewCorpusRecords({client, corpus, disabled, onSelect}: {
           <button type="button" className={button} disabled={disabled} data-testid="artifact-review-record-right"
             onClick={() => onSelect('right', item.reference.id)}>选为记录 B</button>
         </div>}
-        <details data-reading-key={`review-corpus-record:${item.reference.id}`}><summary className="cursor-pointer text-ink-muted">核对完整原始元数据</summary>
+        <details data-reading-key={`review-corpus-record:${item.reference.id}`}><summary className="cursor-default text-ink-muted">核对完整原始元数据</summary>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono" tabIndex={0}>
             {JSON.stringify(item.record, null, 2)}
           </pre>

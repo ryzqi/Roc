@@ -23,7 +23,7 @@ export function TaskGraph({graph}: {graph: ResearchTaskGraph}): React.JSX.Elemen
           {graph.edges.filter(edge => edge.dependent === node.id).map(edge =>
             <p key={edge.prerequisite} className="break-words text-ink-muted">前置：{nodes.get(edge.prerequisite)?.role ?? edge.prerequisite}</p>)}
           <details className="text-ink-muted">
-            <summary className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]">执行记录</summary>
+            <summary className="cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]">执行记录</summary>
             <div className="grid gap-1 break-all pt-2 font-mono text-[length:var(--font-meta-size)]">
               <p>节点 {node.id}</p><p>执行 {node.executionId}</p>
               <p>输入 {node.inputHash}</p>

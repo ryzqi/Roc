@@ -1,5 +1,5 @@
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
-import { ShieldAlert } from 'lucide-react';
+import {ShieldAlert} from 'reicon-react/icons/ShieldAlert';
 import type { ChatTranscriptActivityBlock } from '../transcript';
 import { ActivityBlockShell } from './activity-shell';
 import { useActivityBlockState } from './use-activity-block-state';

@@ -1,8 +1,12 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
 import {ChoiceField} from '../shared/ChoiceField';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Code2, FileText, PanelLeft, Save } from 'lucide-react';
+import {Code2} from 'reicon-react/icons/Code2';
+import {FileText} from 'reicon-react/icons/FileText';
+import {SidebarLeft} from 'reicon-react/icons/SidebarLeft';
+import {Save} from 'reicon-react/icons/Save';
 import type { FilePreviewResult } from '../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
 import { useWorkspaceScope } from '../app/workspace-scope';
@@ -362,7 +366,7 @@ export function LatexPanel(): React.JSX.Element {
     </ModalShell>
     <div className="authoring-panel" data-testid="production-latex" data-files-open={filesOpen}>
       <header className="authoring-toolbar">
-        <button type="button" className="authoring-toggle-files" aria-label={filesOpen?'收起文稿列表':'展开文稿列表'} aria-pressed={filesOpen} onClick={()=>setFilesOpen(value=>!value)}><PanelLeft size={15} aria-hidden="true"/></button>
+        <button type="button" className="authoring-toggle-files" aria-label={filesOpen?'收起文稿列表':'展开文稿列表'} aria-pressed={filesOpen} onClick={()=>setFilesOpen(value=>!value)}><DesktopIcon glyph={SidebarLeft}/></button>
         <h1>文稿</h1><span className="text-ink-muted">{entries.length} 个文件</span>
         <button type="button" className="authoring-refresh" onClick={files.reload} disabled={files.status==='loading'}>重新扫描</button>
       </header>
@@ -458,7 +462,7 @@ export function LatexPanel(): React.JSX.Element {
               {canEdit ? <ActionButton variant="unstyled" loading={save.pending} type="button" data-testid="production-latex-save" disabled={!canEdit || save.pending || compiling || !dirty}
                 onClick={() => void saveDraft()} className="authoring-secondary" title="保存 (⌘S)">
                 {save.pending ? null :
-                  <Save size={14} aria-hidden="true" className="mr-1 inline" />}{save.pending ? '保存中…' : '保存'}
+                  <DesktopIcon glyph={Save} className="mr-1 inline" />}{save.pending ? '保存中…' : '保存'}
               </ActionButton> : null}
             </header>
             {preview.status === 'loading' ? <InlineHint text="正在读取文件…" /> : null}

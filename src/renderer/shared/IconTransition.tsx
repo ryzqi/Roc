@@ -4,11 +4,11 @@ import {getMotionTransition, getMotionVariants} from './motion';
 import {useEffectiveReducedMotion} from './motion-preference';
 
 /** Retain one fixed glyph slot; a changed semantic icon is the only replay trigger. */
-export function IconTransition({identity, children, size, className, glyphClassName, enter = false}: {
-  identity: string; children: ReactNode; size: number; className?: string; glyphClassName?: string; enter?: boolean;
+export function IconTransition({identity, children, className, glyphClassName, enter = false}: {
+  identity: string; children: ReactNode; className?: string; glyphClassName?: string; enter?: boolean;
 }): React.JSX.Element {
   return <span aria-hidden="true" className={className}
-    style={{display: 'inline-grid', flexShrink: 0, width: size, height: size}}>
+    style={{display: 'inline-grid', flexShrink: 0, width: 24, height: 24}}>
     <AnimatePresence initial={enter}>
       <IconGlyph key={identity} className={glyphClassName}>{children}</IconGlyph>
     </AnimatePresence>

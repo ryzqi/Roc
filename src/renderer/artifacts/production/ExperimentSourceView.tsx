@@ -25,7 +25,7 @@ export function ExperimentSourceView({source,client,request,writable}: {
       <p className="break-all">执行标识 {run.id}</p>
       <p className="break-all font-mono">输入 SHA-256 {run.inputHash??'未记录'}</p>
     </TechnicalDetails>
-    <details data-reading-key="experiment-request" className="text-ink-muted"><summary data-reading-key="experiment-request-summary" className="cursor-pointer">保存的运行参数</summary>
+    <details data-reading-key="experiment-request" className="text-ink-muted"><summary data-reading-key="experiment-request-summary" className="cursor-default">保存的运行参数</summary>
       {!selected ? null : <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(run.request,null,2)}</pre>}
     </details>
     <ExperimentResults client={client} run={run} request={request} writable={writable}/>

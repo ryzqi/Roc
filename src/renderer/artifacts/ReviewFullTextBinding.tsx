@@ -58,7 +58,7 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
       <p className="font-medium break-words">{raw.data!.record.record.title}</p>
       <p className="text-ink-muted break-words">{raw.data!.record.record.doi ?? 'DOI 未提供'}</p>
       <p className="break-words">{raw.data!.record.record.abstract ?? '摘要未提供'}</p>
-      <details><summary className="cursor-pointer text-ink-muted">固定原始命中与完整元数据</summary>
+      <details><summary className="cursor-default text-ink-muted">固定原始命中与完整元数据</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(raw.data, null, 2)}</pre>
       </details>
     </>}
@@ -75,7 +75,7 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
           {parent.snapshot.source?.parse == null ? null : <><dt>解析标识</dt><dd className="break-all">{parent.snapshot.source.parse.id}</dd></>}
         </dl>
       </TechnicalDetails>
-      <details><summary className="cursor-pointer text-ink-muted">保存的来源与版本</summary>
+      <details><summary className="cursor-default text-ink-muted">保存的来源与版本</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
       </details>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`}
@@ -163,7 +163,7 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
     {history.status !== 'ready' ? null : <details data-testid="artifact-review-fulltext-binding-history">
-      <summary className="cursor-pointer text-ink-muted">全文获取与来源历史 {history.data!.length} 版</summary>
+      <summary className="cursor-default text-ink-muted">全文获取与来源历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="text-ink-muted break-words">
         版本 {item.snapshot.version} {item.snapshot.request.outcome.kind === 'retrieved' ? '已获取' : '未获取'}
         <p>{item.snapshot.request.outcome.kind === 'retrieved' ? item.snapshot.request.outcome.relationNote : item.snapshot.request.outcome.reason}</p>

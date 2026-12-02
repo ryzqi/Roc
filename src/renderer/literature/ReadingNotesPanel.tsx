@@ -1,8 +1,12 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {FilePlus2,Link2,NotebookPen,Trash2} from 'lucide-react';
+import {FilePlus} from 'reicon-react/icons/FilePlus';
+import {Link2} from 'reicon-react/icons/Link2';
+import {NoteText} from 'reicon-react/icons/NoteText';
+import {Trash2} from 'reicon-react/icons/Trash2';
 import type {ReadingNote} from '../../shared/schemas/research-reading';
 import type {ResearchLibraryItem} from '../../shared/types';
 import type {RocClient} from '../shared/roc-client';
@@ -117,9 +121,9 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
     <section ref={readingRoot} className="reading-notes" data-testid="notes-panel" aria-label="阅读笔记"
     onKeyDown={event=>{if((event.metaKey||event.ctrlKey)&&event.key==='s'&&!event.nativeEvent.isComposing){event.preventDefault();void save();}}}>
     <header className="reading-toolbar reading-notes-header">
-      <NotebookPen size={15} aria-hidden="true"/><h2>阅读笔记</h2>
+      <DesktopIcon glyph={NoteText}/><h2>阅读笔记</h2>
       <span className="tabular-nums text-ink-muted">{visibleNotes.length.toLocaleString('zh-CN')} 篇</span>
-      {writable ? <button type="button" disabled={!writable || dirty || pending} onClick={()=>create()} data-testid="notes-create"><FilePlus2 size={13} aria-hidden="true"/>新建</button> : null}
+      {writable ? <button type="button" disabled={!writable || dirty || pending} onClick={()=>create()} data-testid="notes-create"><DesktopIcon glyph={FilePlus}/>新建</button> : null}
     </header>
     {list.error?<p role="alert" className="p-2">{list.error}<button type="button" onClick={list.reload}>重试</button></p>:null}
     <div className="reading-notes-workspace">
@@ -147,7 +151,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
             {busy?null:null}{busy?'保存中…':'保存 ⌘S'}</ActionButton> : null):null}
         </div>
         {error||exportNote.error||reread.error?<p role="alert" className="p-2 text-[var(--st-warn)]">{error??exportNote.error??reread.error}</p>:null}
-        {!draft?<div className="reading-notes-empty"><NotebookPen size={28} aria-hidden="true"/><h3>记录阅读中的发现</h3><p>选择一篇笔记，或新建笔记。</p></div>:<>
+        {!draft?<div className="reading-notes-empty"><DesktopIcon glyph={NoteText}/><h3>记录阅读中的发现</h3><p>选择一篇笔记，或新建笔记。</p></div>:<>
           <input className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable} disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable)setDraft({...draft,title:event.target.value});}}/>
           <details className="reading-disclosure reading-note-options">
             <summary data-testid="notes-options">笔记信息</summary>
@@ -157,7 +161,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
               </ChoiceField></label>
               <button type="button" disabled={dirty||pending||!baseline} onClick={()=>void exportStoredNote()}>导出 .md</button>
               {writable ? <button type="button" disabled={!writable||pending} onClick={()=>setDraft({...draft,archived:!draft.archived})}>{draft.archived?'恢复笔记':'归档笔记'}</button> : null}
-              {writable ? <button type="button" disabled={!writable||pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><Trash2 size={13} aria-hidden="true"/>删除笔记</button> : null}
+              {writable ? <button type="button" disabled={!writable||pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><DesktopIcon glyph={Trash2}/>删除笔记</button> : null}
             </div>
           </details>
           {!writable&&dirty?<p className="p-2 text-ink-muted">当前为只读，未保存草稿已保留。可复制内容，或放弃草稿并重读。</p>:null}
@@ -168,7 +172,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
           <ReadingNoteEditor key={`${draft.id}:${session}:${draft.archived}`} markdown={draft.markdown} editable={writable&&!draft.archived&&operation!=='reload'&&operation!=='delete'}
             titles={(list.data??[]).filter(note=>!note.archived&&note.id!==draft.id).map(note=>note.title)}
             onChange={markdown=>{if(writable)setDraft(current=>current?{...current,markdown}:current);}} onLink={link}/>
-          {backlinks.length?<details className="reading-disclosure reading-note-backlinks"><summary><Link2 size={13} aria-hidden="true"/>反向链接 {backlinks.length}</summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></details>:null}
+          {backlinks.length?<details className="reading-disclosure reading-note-backlinks"><summary><DesktopIcon glyph={Link2}/>反向链接 {backlinks.length}</summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></details>:null}
         </>}
       </div>
     </div>

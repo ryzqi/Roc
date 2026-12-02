@@ -208,7 +208,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           审核版本与当前显示的工件快照不同。请刷新工件，核对新内容后再返回助手。
         </p>}
         <button type="button" disabled={!matchesDisplayedSnapshot || read.status !== 'ready' || review.status !== 'ready' || planLocked}
-          className={`${button} self-start disabled:cursor-not-allowed disabled:opacity-50`} data-testid="artifact-inspector-return-review" onClick={() => {
+          className={`${button} self-start disabled:cursor-default disabled:opacity-50`} data-testid="artifact-inspector-return-review" onClick={() => {
           onReviewContext(review.data!);
           close();
         }}>返回助手重新确认</button>
@@ -248,7 +248,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         <ToolPopover label="版本详情" triggerTestId="artifact-version-details" testId="artifact-version-popover">
           <p className="break-all font-mono text-[length:var(--font-meta-size)]">{snapshot.version}</p>
           <button type="button" className={button} onClick={() => versionCopy.copy(snapshot.version)}>
-            <CopyFeedbackIcon copied={versionCopy.copied} size={13}/>复制版本
+            <CopyFeedbackIcon copied={versionCopy.copied}/>复制版本
           </button>
           {versionCopy.error ? <p role="alert">{versionCopy.error}</p> : null}
         </ToolPopover>
@@ -373,7 +373,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
             onChanged={() => {reading.save(); setRelationSaved(true); read.reload();}}/>
         </LazyBoundary>
         </>}
-        <details data-reading-key="raw-snapshot" className="text-ink-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-pointer">工件与来源快照原文</summary>
+        <details data-reading-key="raw-snapshot" className="text-ink-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-default">工件与来源快照原文</summary>
           {!selected ? null : <pre data-testid="artifact-inspector-raw-snapshot" className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(snapshot, null, 2)}</pre>}
         </details>
         </div>

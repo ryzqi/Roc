@@ -176,7 +176,7 @@ function ChangeRow({change, chosen, evidence, canChoose, onChoose}: {
       {chosen.map(id => {
         const source = evidence.find(item => item.id === id);
         return <div key={id} className="flex min-w-0 items-start justify-between gap-2">
-          <details className="min-w-0"><summary className="cursor-pointer break-words">{source?.title ?? id}</summary>
+          <details className="min-w-0"><summary className="cursor-default break-words">{source?.title ?? id}</summary>
             <p className="text-ink-muted">{source?.locator}</p><p className="whitespace-pre-wrap break-words">{source?.excerpt}</p>
           </details>
           {canChoose ? <button type="button" className={button} onClick={() => undo.remove(chosen.filter(value => value !== id), "已移除证据")}>移除证据</button> : null}

@@ -1,10 +1,12 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../../app/canvas-retention-scope';
 import '../tools-workspace.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { RefreshCw, TerminalSquare } from 'lucide-react';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {TerminalSquare} from 'reicon-react/icons/TerminalSquare';
 import type { TerminalSessionSnapshot, TerminalSessionOutputEvent, TerminalSessionExitEvent, TerminalSessionAttachment } from '../../../shared/types';
 import { useWorkspaceScope } from '../../app/workspace-scope';
 import type { RocClient } from '../../shared/roc-client';
@@ -298,7 +300,7 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
   return (
     <div dir="ltr" className="flex h-full min-h-0 flex-col bg-[var(--terminal-bg)]" data-testid="terminal-view" data-phase={phase}>
       <header className="tools-terminal-header">
-        <TerminalSquare size={14} aria-hidden="true"/><h1>终端</h1>
+        <DesktopIcon glyph={TerminalSquare}/><h1>终端</h1>
         <span role="status">{phase==='ready'?'已连接':phase==='exited'?'已退出':phase==='error'?'连接失败':'连接中'}</span>
         <button type="button" disabled={phase!=='ready'} title="清除当前终端显示，不中断运行中的命令" data-testid="terminal-clear" onClick={()=>{terminalRef.current?.clear();terminalRef.current?.focus();}}>清屏</button>
         <button type="button" disabled={phase !== 'ready' || closing} data-testid="terminal-end" onClick={() => setCloseOpen(true)}>结束会话</button>
@@ -344,7 +346,7 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
             data-testid="terminal-restart"
             className="flex min-h-[var(--control-height-compact)] items-center gap-2 rounded-control px-2 text-[var(--terminal-text)] hover:bg-[var(--terminal-selection)] active:bg-[var(--overlay-active)]"
           >
-            <RefreshCw size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
             重新连接
           </button>
         ) : null}

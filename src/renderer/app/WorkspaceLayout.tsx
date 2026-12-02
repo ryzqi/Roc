@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useId, useRef, type CSSProperties, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import {X} from 'reicon-react/icons/X';
 import { OVERLAY_Z_INDEX } from '../shell/overlay-stack';
 import { ResizableDivider } from '../shell/ResizableDivider';
 import { OverlayFocusRestore, useOverlayBehavior } from '../shell/use-overlay-behavior';
@@ -44,7 +45,7 @@ function WorkspacePane({ open, floating, inactive = false, side, title, testId, 
         <span className="font-medium">{title}</span>
         <button type="button" aria-label={`关闭${title}`} title={`关闭${title} (Esc)`} data-testid={`${testId}-drawer-close`}
           onClick={onClose} className="ui-press grid size-7 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]">
-          <X size={16} aria-hidden="true" />
+          <DesktopIcon glyph={X} />
         </button>
       </header>}
     </> : null}

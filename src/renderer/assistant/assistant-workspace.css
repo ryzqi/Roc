@@ -2,7 +2,7 @@
 /* Virtuoso must keep measuring the actual height of each transcript row. */
 .chat-message-row[data-streaming="false"] { contain: layout style; }
 
-.task-usage-disclosure summary { padding-block: 4px; color: var(--ink-muted); cursor: pointer; }
+.task-usage-disclosure summary { padding-block: 4px; color: var(--ink-muted); cursor: default; }
 .task-usage-disclosure > dl { padding-block: 4px 8px; }
 .task-usage-disclosure summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .session-search { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-2); min-width: 0; margin: 0 var(--space-2) var(--space-2); padding: var(--space-1) var(--space-2); border: .5px solid var(--border-default); border-radius: var(--radius-control); color: var(--ink-muted); }

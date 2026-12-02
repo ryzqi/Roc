@@ -11,5 +11,5 @@
 .pdf-highlight-yellow { background:var(--st-warn); }
 .pdf-highlight-green { background:var(--st-good); }
 .pdf-highlight-blue { background:var(--accent); }
-.pdf-highlight-pink { background:var(--icon-literature); }
+.pdf-highlight-pink { background:var(--ink-muted); }
 }

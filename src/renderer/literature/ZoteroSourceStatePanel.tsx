@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useEffect, useRef, useState} from 'react';
-import {AlertTriangle} from 'lucide-react';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
 import type {ZoteroReview} from '../../shared/schemas/research-zotero';
 import type {ZoteroSourceState} from '../../shared/schemas/research-zotero-source-state';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
@@ -50,13 +51,13 @@ export function ZoteroSourceStatePanel({client, projectId, collectionKey, origin
       <p>检查时间 <time dateTime={state.remote.checkedAt}>{state.remote.checkedAt}</time></p>
       {state.remote.status === 'not_found' ? <p>本次未找到来源，不能据此确认永久删除。</p> : null}
       {state.remote.status === 'present' && state.membership !== 'not_listed' ? null : <p>Roc 已收录的题录、证据与附件保留。</p>}
-      <details data-testid="literature-zotero-source-diagnostics"><summary className="cursor-pointer">来源状态观察原文</summary>
+      <details data-testid="literature-zotero-source-diagnostics"><summary className="cursor-default">来源状态观察原文</summary>
         <p className="py-1">原收录对象版本 {state.importedObjectVersion}，当前对象版本 {state.remote.objectVersion ?? '未知'}</p>
         <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(state, null, 2)}</pre>
       </details>
     </div>}
     {[stored.error, observe.error].map((error, index) => error === null ? null : <p key={index} role="alert"
-      className="flex items-start gap-1 text-[var(--st-warn)]"><AlertTriangle size={14} aria-hidden="true" className="shrink-0" />
+      className="flex items-start gap-1 text-[var(--st-warn)]"><DesktopIcon glyph={AlertTriangle} className="shrink-0" />
       <span className="min-w-0 break-words">{error}</span></p>)}
   </section>;
 }
@@ -65,7 +66,7 @@ export function ZoteroOriginalSource({client, projectId, collectionKey, original
   const [open, setOpen] = useState(false);
   return <details className="mt-2 text-ink-muted" data-testid="literature-zotero-previous-source"
     onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer">已收录的原始来源</summary>
+    <summary className="cursor-default">已收录的原始来源</summary>
     {original === null ? <p>当前范围没有已收录的原始来源。</p> : <>
       <p>来源版本 {original.version}，收录时间 {original.importedAt}</p>
       {open ? <ZoteroSourceStatePanel key={JSON.stringify([projectId, collectionKey, original.scope, original.operationId, original.itemKey, original.version])}

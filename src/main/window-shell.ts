@@ -34,7 +34,7 @@ export function buildMainWindowOptions(
     minHeight: minMainWindowSize.height,
     show: false,
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 19 },
+    trafficLightPosition: { x: 12, y: 12 },
     backgroundColor: mainWindowStaticBackground,
     transparent: true,
     vibrancy: 'under-window',

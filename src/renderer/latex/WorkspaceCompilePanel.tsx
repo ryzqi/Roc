@@ -1,6 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {ChoiceField} from '../shared/ChoiceField';
 import { useRef, useState, type ReactNode } from 'react';
-import { Download, FileText, Play, Square } from 'lucide-react';
+import {Download} from 'reicon-react/icons/Download';
+import {FileText} from 'reicon-react/icons/FileText';
+import {Play} from 'reicon-react/icons/Play';
+import {Stop} from 'reicon-react/icons/Stop';
 import type { WorkspaceLatexCompileResult } from '../../shared/schemas/research-production';
 import type { RocClient } from '../shared/roc-client';
 import { useAsyncAction } from '../app/use-async-resource';
@@ -82,20 +86,20 @@ export function WorkspaceCompilePanel({ client, projectId, writable, files, befo
       {writable ? <ActionButton variant="unstyled" className={primaryButtonClass} disabled={busy || !writable || !entryPath}
         loading={busy} loadingLabel={requestId === null ? '正在保存…' : '正在编译…'}
         data-testid="writing-compile" onClick={() => void run()}>
-        <Play size={14} aria-hidden="true" />编译
+        <DesktopIcon glyph={Play} />编译
       </ActionButton> : null}
       {requestId !== null ? <ActionButton variant="unstyled" className="authoring-secondary"
         loading={cancel.pending || cancelRequested} loadingLabel="正在取消…"
         disabled={cancel.pending || cancelRequested}
         onClick={() => void cancelRun()} data-testid="writing-compile-cancel">
-        <Square size={14} aria-hidden="true" />取消编译
+        <DesktopIcon glyph={Stop} />取消编译
       </ActionButton> : null}
       {output?.outputPath && output.pdfHash ? <>
-        <button type="button" className="authoring-secondary" disabled={busy} onClick={() => onPreview(output.outputPath!)}><FileText size={14} aria-hidden="true" />预览 PDF</button>
+        <button type="button" className="authoring-secondary" disabled={busy} onClick={() => onPreview(output.outputPath!)}><DesktopIcon glyph={FileText} />预览 PDF</button>
         <ActionButton variant="unstyled" className="authoring-secondary" disabled={busy || exportPdf.pending}
           loading={exportPdf.pending} loadingLabel="正在导出…" data-testid="writing-export"
           onClick={() => { setExported(null); void exportPdf.run(output.outputPath!, output.pdfHash!).then(response => { if (response.ok && response.data.path !== null) setExported({id: crypto.randomUUID(), path: response.data.path}); }); }}>
-          <Download size={14} aria-hidden="true" />导出 PDF
+          <DesktopIcon glyph={Download} />导出 PDF
         </ActionButton>
       </> : null}
     </div>

@@ -1,6 +1,7 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useEffect, useRef} from 'react';
-import {ArrowLeft} from 'lucide-react';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
 import type {LiteratureCandidate} from '../../shared/schemas/literature-import';
 import {ActionButton, formButtonClass} from '../shared/form-ui';
 import {ActionStatus} from '../shared/action-status';
@@ -19,7 +20,7 @@ export function DiscoveryCandidatePreview({candidate, onBack, revealed, onAdd, p
     onKeyDown={event => {if (event.key === 'Escape') {event.preventDefault(); onBack();}}}>
     <div className="discovery-preview-heading">
       <button type="button" className={`${formButtonClass} discovery-preview-back`} onClick={onBack}>
-        <ArrowLeft size={14} aria-hidden="true"/>返回搜索结果
+        <DesktopIcon glyph={ArrowLeft}/>返回搜索结果
       </button>
       <h3 ref={heading} tabIndex={-1}>文献预览</h3>
     </div>

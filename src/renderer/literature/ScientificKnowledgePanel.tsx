@@ -1,6 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
-import {ArrowLeft, Network} from 'lucide-react';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
+import {Nodes} from 'reicon-react/icons/Nodes';
 import {EmptyState} from '../shell/EmptyState';
 import './knowledge-workspace.css';
 import type {RocClient} from '../shared/roc-client';
@@ -60,7 +62,7 @@ function KnowledgeScope({client, projectId, documentIds = noDocuments, graph = f
           <option value="">全部类型</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </ChoiceField>
       </label>
-      {kind === 'fact' ? <details className="w-full"><summary className="cursor-pointer text-xs">实验条件筛选</summary>
+      {kind === 'fact' ? <details className="w-full"><summary className="cursor-default text-xs">实验条件筛选</summary>
         <div className="flex flex-wrap gap-2 pt-2">
           {filter ? <p className="flex flex-wrap items-center gap-2 text-xs">{scientificEntityLabels[filter.entityType]}：{filter.canonicalName}
             <button type="button" className={formSecondaryButtonClass} onClick={() => setFilter(null)}>清除实体筛选</button></p> : null}
@@ -126,13 +128,13 @@ function KnowledgePage({client, request, graph, onFactFilter}: {
         </div>
         <div className="knowledge-detail">
           {selected ? <>
-            <button type="button" className={`knowledge-back ${formSecondaryButtonClass}`} onClick={() => setSelected(null)}><ArrowLeft size={14} aria-hidden="true"/>返回知识目录</button>
+            <button type="button" className={`knowledge-back ${formSecondaryButtonClass}`} onClick={() => setSelected(null)}><DesktopIcon glyph={ArrowLeft}/>返回知识目录</button>
             <div className="knowledge-detail-scroll"><div className="knowledge-reading-column">
               <ScientificPaperKnowledge key={scientificHitKey(selected)} client={client} projectId={request.projectId}
                 reference={selected.source} record={{kind: selected.kind, id: selected.value.id, candidateId: selected.value.candidateId}}
                 onSelectEntity={selectEntity} onFactFilter={onFactFilter} graph={graph}/>
             </div></div>
-          </> : <EmptyState icon={Network} title="选择一个知识条目"/>}
+          </> : <EmptyState icon={Nodes} title="选择一个知识条目"/>}
         </div>
       </div>
     </> : null}

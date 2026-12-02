@@ -1,6 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ParsedBlockKind} from './parse-blocks';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
-import {CircleAlert, Loader2, ScanLine, Timer} from 'lucide-react';
+import {AlertCircle} from 'reicon-react/icons/AlertCircle';
+import {Loader} from 'reicon-react/icons/Loader';
+import {Scanner} from 'reicon-react/icons/Scanner';
+import {Timer} from 'reicon-react/icons/Timer';
 
 import {EmptyState} from '../shell/EmptyState';
 import {ErrorBar} from '../shell/ErrorBar';
@@ -35,7 +39,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
               </p>
             ) : null}
             {loadingContent ? (
-              <EmptyState tone="loading" icon={Loader2} title="正在读取解析内容…" testId="reader-content-loading" />
+              <EmptyState tone="loading" icon={Loader} title="正在读取解析内容…" testId="reader-content-loading" />
             ) : contentError !== null ? (
               <ErrorBar
                 error={{ level: 'blocked', message: contentError, retry: reader.retry, actionLabel: '核对文档版本与项目关联后重试。' }}
@@ -49,7 +53,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
                 />
               ) : null
             ) : blocks.length === 0 ? (
-              <EmptyState icon={CircleAlert} title="解析结果里没有内容块" testId="reader-content-empty-blocks" />
+              <EmptyState icon={AlertCircle} title="解析结果里没有内容块" testId="reader-content-empty-blocks" />
             ) : (
               <article
                 className={
@@ -113,7 +117,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
                     <div className="reading-toolbar reading-block-actions">
                       {scope.writable ? <button type="button" disabled={block.isBlank} onClick={()=>addNote(`## ${block.label}\n\n${block.text}\n\n${block.locator}`)}>摘录到笔记</button> : null}
                       <button type="button" disabled={block.isBlank} onClick={()=>translate([{label:block.label,text:block.text}],'内容块翻译')}>翻译</button>
-                      <button type="button" disabled={block.isBlank} onClick={()=>void copy.copy(block.text)}><CopyFeedbackIcon copied={copy.copied} size={13}/>复制{block.kind==='formula'?' LaTeX':''}</button>
+                      <button type="button" disabled={block.isBlank} onClick={()=>void copy.copy(block.text)}><CopyFeedbackIcon copied={copy.copied}/>复制{block.kind==='formula'?' LaTeX':''}</button>
                     </div>
                     {activeDocument?.mediaType === 'application/pdf' ? (
                       <button type="button" disabled={content.blocks[index].locations.length === 0}
@@ -123,7 +127,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
                           setReadingMode('compare');
                           setPdfSelection({parseId: reader.parsed!.run.id, blockId: block.id, locationIndex: 0});
                         })}>
-                        <ScanLine size={13}/>{selectedPdfBlock === block.id ? '所选位置' : '原文位置'}
+                        <DesktopIcon glyph={Scanner}/>{selectedPdfBlock === block.id ? '所选位置' : '原文位置'}
                       </button>
                     ) : null}
                   </section>

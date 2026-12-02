@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ImportDialogController} from './use-import-dialog-controller';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {ActionButton, formSecondaryButtonClass} from '../shared/form-ui';
 import {ActionStatus} from '../shared/action-status';
 import {fieldClass, labelClass} from './import-dialog-fields';
@@ -72,7 +73,7 @@ export function ImportPdfTab({
               setDocumentMetadataMode(documentMetadataMode === 'automatic' ? 'provided' : 'automatic');
             }}
             data-testid="literature-import-document-metadata-toggle">
-            <ChevronDown size={14} aria-hidden="true"/>
+            <DesktopIcon glyph={ChevronDown}/>
             手动填写题名和引用键
           </summary>
           <div id="literature-import-document-fields" className="literature-import-document-fields"

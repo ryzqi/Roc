@@ -1,5 +1,6 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ImportDialogController} from './use-import-dialog-controller';
-import {Search} from 'lucide-react';
+import {Search} from 'reicon-react/icons/Search';
 import {ActionButton} from '../shared/form-ui';
 import {ActionStatus} from '../shared/action-status';
 import {fieldClass, labelClass} from './import-dialog-fields';
@@ -59,7 +60,7 @@ export function ImportSearchTab({
           }}
           data-testid="literature-import-search-submit"
         >
-          <Search size={12} aria-hidden="true" />检索
+          <DesktopIcon glyph={Search} />检索
         </ActionButton>
       </div>
       {arxivId === null ? null : (

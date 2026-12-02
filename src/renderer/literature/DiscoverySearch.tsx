@@ -1,5 +1,7 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import {Loader} from 'reicon-react/icons/Loader';
+import {Search} from 'reicon-react/icons/Search';
 import type { LiteratureImportResult, LiteratureSearchResult, LiteratureSearchProgress } from '../../shared/schemas/literature-import';
 import { ActionButton, formButtonClass, formInputClass } from '../shared/form-ui';
 import { ActionStatus } from '../shared/action-status';
@@ -155,7 +157,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
         <ActionButton type="submit" variant={selected.size > 0 ? 'secondary' : 'primary'}
           disabled={pending !== null || query.trim() === '' || sources.length === 0}
           data-testid="discovery-submit" loading={pending === 'search'} loadingLabel="搜索中">
-          <Search size={14} aria-hidden="true" />搜索
+          <DesktopIcon glyph={Search} />搜索
         </ActionButton>
       </div>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="发表时间">
@@ -165,7 +167,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
         </button>)}
       </div>
       <details>
-        <summary className="min-h-7 cursor-pointer py-1 text-ink-muted">检索来源（{sources.length} 个）</summary>
+        <summary className="min-h-7 cursor-default py-1 text-ink-muted">检索来源（{sources.length} 个）</summary>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
           {SOURCES.map(source => <label key={source.id} className="flex min-h-6 items-center gap-2 text-ink-muted">
             <input type="checkbox" checked={sources.includes(source.id)} disabled={pending !== null}
@@ -196,7 +198,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
         </>}
       </section>}
       {result === null ? <EmptyState compact tone={pending === 'search' ? 'loading' : 'empty'}
-        icon={pending === 'search' ? Loader2 : Search} title={pending === 'search' ? '正在检索论文…' : '搜索论文后选择加入项目'} /> : <>
+        icon={pending === 'search' ? Loader : Search} title={pending === 'search' ? '正在检索论文…' : '搜索论文后选择加入项目'} /> : <>
         <div role="status" className="flex flex-col gap-2" data-testid="discovery-source-report">
           <h3 className="break-words font-medium text-ink-primary">{resultQuery}</h3>
           <ActionStatus state={result.status === 'failed' ? 'error' : result.status === 'partial' ? 'idle' : 'success'}

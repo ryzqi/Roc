@@ -52,7 +52,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
       {observation.errorCode === null ? null : <><dt>错误</dt><dd className="break-all text-[var(--st-bad)]">{observation.errorCode}</dd></>}
     </dl>
     {metadata === null ? null : <details data-testid="reader-hf-access">
-      <summary className="cursor-pointer text-ink-muted">来源许可与访问条件</summary>
+      <summary className="cursor-default text-ink-muted">来源许可与访问条件</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>私有仓库</dt><dd>{reported(metadata.private)}</dd>
         <dt>Gated 条件</dt><dd>{reported(metadata.gated)}</dd>
@@ -64,7 +64,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
       </dl>
     </details>}
     <details data-testid="reader-hf-observation-receipts">
-      <summary className="cursor-pointer text-ink-muted">元数据请求回执</summary>
+      <summary className="cursor-default text-ink-muted">元数据请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>观察 SHA-256</dt><dd className="break-all font-mono">{observation.contentHash}</dd>
         <dt>响应 SHA-256</dt><dd className="break-all font-mono">{reported(observation.responseHash)}</dd>
@@ -75,7 +75,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
       </dl>
     </details>
     <details open data-testid="reader-hf-files-disclosure">
-      <summary className="cursor-pointer text-ink-muted">固定版本文件</summary>
+      <summary className="cursor-default text-ink-muted">固定版本文件</summary>
       {read.status === 'loading' ? <p role="status">读取文件中</p> : null}
       {read.error === null ? null : <div role="alert"><p>{read.error}</p>
         <button type="button" className={scholarlyButton} onClick={read.reload}>重试 Hub 文件读取</button></div>}
@@ -89,7 +89,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
                   !selection.has(file.path) && selection.size >= 20}/>
               <span className="min-w-0 break-all">{file.path}<span className="ml-2 text-ink-muted tabular-nums">{file.size.toLocaleString('zh-CN')} 字节</span></span>
             </label>
-            <details className="text-ink-muted"><summary className="cursor-pointer">{file.lfs === null ? 'Git 文件标识' : 'LFS 内容标识'}</summary>
+            <details className="text-ink-muted"><summary className="cursor-default">{file.lfs === null ? 'Git 文件标识' : 'LFS 内容标识'}</summary>
               <p className="break-all font-mono">Git blob SHA-1 {file.blobId}</p>
               {file.lfs === null ? null : <p className="break-all font-mono">LFS SHA-256 {file.lfs.sha256}</p>}
             </details>

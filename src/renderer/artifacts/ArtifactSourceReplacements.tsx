@@ -151,7 +151,7 @@ function SelectedSource({label, source, digest}: {
 }): React.JSX.Element {
   return <details open className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!"
     data-reading-key={`replacement-source:${label}:${source.evidence.id}`}>
-    <summary className="cursor-pointer break-words">{label}，{source.evidence.title}</summary>
+    <summary className="cursor-default break-words">{label}，{source.evidence.title}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-1">
       <p className="text-ink-muted">{source.referenceStatus === 'recorded' ? '引用有效' : '引用已失效'}</p>
       <p className="break-words">{source.evidence.locator}</p>
@@ -169,7 +169,7 @@ function SelectedSource({label, source, digest}: {
 
 function RunFacts({previous, current}: {previous: ResearchExperimentExecution; current: ResearchExperimentExecution}): React.JSX.Element {
   return <details data-testid="artifact-source-replacement-runs" className="min-w-0 [&::details-content]:overflow-clip!">
-    <summary className="cursor-pointer">实验前后输入、环境与输出</summary>
+    <summary className="cursor-default">实验前后输入、环境与输出</summary>
     <p className="mt-2 text-ink-muted">输出变化与科学等价需另行判断。</p>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       {[{label: '前序', execution: previous}, {label: '重跑', execution: current}].map(({label, execution}) => {
@@ -192,7 +192,7 @@ function ReplacementHistory({inspection, evidenceId}: {
   const {replacement, targetReferenceStatus} = inspection;
   return <details className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!"
     data-testid={`artifact-source-replacement-history-${replacement.id}`} data-reading-key={`source-replacement-history:${replacement.id}`}>
-    <summary className="cursor-pointer">{replacement.request.kind === 'document_replacement' ? '已记录文档替代' : '已记录实验重跑'}
+    <summary className="cursor-default">{replacement.request.kind === 'document_replacement' ? '已记录文档替代' : '已记录实验重跑'}
       <span className="ml-2 text-ink-muted">{replacement.source.evidence.id === evidenceId ? '此证据为前序来源' : '此证据为新来源'}</span>
     </summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
@@ -204,7 +204,7 @@ function ReplacementHistory({inspection, evidenceId}: {
       {replacement.experimentLineage === null ? null :
         <RunFacts previous={replacement.experimentLineage.previous} current={replacement.experimentLineage.current}/>}
       <details>
-        <summary className="cursor-pointer">固定替代记录与哈希</summary>
+        <summary className="cursor-default">固定替代记录与哈希</summary>
         <p className="mt-1 break-all font-mono text-[length:var(--font-meta-size)]">{inspection.replacementHash}</p>
         <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(replacement, null, 2)}</pre>
       </details>

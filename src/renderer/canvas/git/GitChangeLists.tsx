@@ -1,4 +1,8 @@
-import { CheckSquare, Square, Undo2, Upload } from 'lucide-react';
+import {DesktopIcon} from '../../shared/DesktopIcon';
+import {CheckSquare} from 'reicon-react/icons/CheckSquare';
+import {Stop} from 'reicon-react/icons/Stop';
+import {Undo} from 'reicon-react/icons/Undo';
+import {Upload} from 'reicon-react/icons/Upload';
 import type { GitStatusChange } from '../../../shared/types';
 import { buildGitChangeStateLabel, canUnstageGitChange, type GitChangeGroups } from '../../workspace/git-store';
 
@@ -90,9 +94,9 @@ function ChangeRow({
           className="flex h-6 w-6 shrink-0 items-center justify-center text-ink-muted disabled:opacity-40"
         >
           {checked ? (
-            <CheckSquare size={12} aria-hidden="true" className="text-accent-ink" />
+            <DesktopIcon glyph={CheckSquare} className="text-accent-ink" />
           ) : (
-            <Square size={12} aria-hidden="true" />
+            <DesktopIcon glyph={Stop} />
           )}
         </button>
       ) : (
@@ -120,7 +124,7 @@ function ChangeRow({
             data-testid={`git-unstage-${change.relativePath}`}
             className="flex h-6 items-center gap-1 rounded-control px-1.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
           >
-            <Undo2 size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Undo} />
             取消暂存
           </button>
         ) : (
@@ -131,7 +135,7 @@ function ChangeRow({
             data-testid={`git-stage-${change.relativePath}`}
             className="flex h-6 items-center gap-1 rounded-control px-1.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
           >
-            <Upload size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Upload} />
             暂存
           </button>
         )}

@@ -186,6 +186,13 @@ export const appStatusSchema = z
   })
   .strict();
 
+export const windowContextMenuSchema = z.object({
+  items: z.array(z.object({
+    id: z.string().min(1).max(80), label: z.string().min(1).max(160), enabled: z.boolean().optional()
+  }).strict()).min(1).max(32),
+  x: z.number().finite().optional(), y: z.number().finite().optional()
+}).strict().refine(input => (input.x === undefined) === (input.y === undefined));
+
 export const windowStateSnapshotSchema = z
   .object({ maximized: z.boolean(), minimized: z.boolean(), fullscreen: z.boolean() })
   .strict();

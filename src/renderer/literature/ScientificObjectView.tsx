@@ -57,7 +57,7 @@ export function ScientificObjectView({client, projectId, reference, card, object
       </div>)}</dl>
       {object.value.data.footnotes.map((note, index) => <p key={index} className="whitespace-pre-wrap break-words text-xs">{note}</p>)}
       {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-ink-muted">{objectWarningLabel(warning)}</p>)}
-      <details><summary className="cursor-pointer text-xs">原始表格 HTML</summary>
+      <details><summary className="cursor-default text-xs">原始表格 HTML</summary>
         <pre className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words text-xs">{object.value.data.rawHtml ?? '未记录'}</pre>
       </details>
     </> : object.kind === 'Equation' ? <>
@@ -68,7 +68,7 @@ export function ScientificObjectView({client, projectId, reference, card, object
       <label className="block space-y-1 text-xs"><span>原始 LaTeX</span>
         <pre className="ui-scroll-region max-h-72 whitespace-pre-wrap break-words" data-testid="wiki-scientific-latex">{object.value.data.rawLatex ?? '未记录'}</pre>
       </label>
-      <details><summary className="cursor-pointer text-xs">规范化 LaTeX</summary>
+      <details><summary className="cursor-default text-xs">规范化 LaTeX</summary>
         <pre className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words text-xs">{object.value.data.normalizedLatex ?? '未记录'}</pre>
       </details>
       {object.value.data.numberEvidence ? <p className="whitespace-pre-wrap break-words text-xs">编号依据：{
@@ -100,7 +100,7 @@ export function ScientificObjectView({client, projectId, reference, card, object
 /** Complete passages are paginated rather than truncated; candidate associations remain explicit. */
 function ObjectPassages({title, passages}: {title: string; passages: {text: string; locator: string; status?: string}[]}): React.JSX.Element {
   const [offset, setOffset] = useState(0);
-  return <details><summary className="cursor-pointer text-xs">{title}（{passages.length} 条）</summary>
+  return <details><summary className="cursor-default text-xs">{title}（{passages.length} 条）</summary>
     <ul className="space-y-2 py-2 text-xs">{passages.slice(offset, offset + 10).map((passage, index) => <li key={offset + index}>
       <p className="break-words text-ink-muted">{passage.locator}{passage.status ? `，${passage.status}` : ''}</p>
       <p className="whitespace-pre-wrap break-words">{passage.text}</p>

@@ -1,8 +1,12 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import {AnchoredPopover} from '../../shell/AnchoredPopover';
 import {inferProviderType} from '../provider-inference';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Trash2} from 'reicon-react/icons/Trash2';
 import type { ProviderConfig, ProviderTestResult, RemoteModelEntry } from '../../../shared/types';
 import { buildProviderModelKey, parseProviderModelKey } from '../../../shared/provider-model-key';
 import { useAsyncAction } from '../../app/use-async-resource';
@@ -72,7 +76,7 @@ export function ModelsSection({ store }: { store: SettingsStore }): React.JSX.El
             store.update((next) => { next.providers.push(created); });
             setSelectedId(created.id);
           })}>
-          <Plus size={14} aria-hidden="true" />新增供应商
+          <DesktopIcon glyph={Plus} />新增供应商
         </button>
       </div>
       {/* Provider identity owns sensitive inputs and async feedback. Switching providers
@@ -94,8 +98,8 @@ function ModelAdvancedOptions({ hasIssue, testId, children }: {
   }, [hasIssue]);
   return (
     <details ref={disclosure} className="group" data-testid={testId}>
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-control py-1 text-ink-muted hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
-        <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" />参数与能力
+      <summary className="flex w-fit cursor-default list-none items-center gap-1 rounded-control py-1 text-ink-muted hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
+        <DesktopIcon glyph={ChevronRight} className="group-open:rotate-90" />参数与能力
       </summary>
       {children}
     </details>
@@ -246,11 +250,11 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
         <header className="flex flex-wrap items-center gap-2">
           <h4 className="mr-auto font-medium text-ink-primary">模型</h4>
           <button type="button" data-testid="settings-model-pull" onClick={() => setPullModelsOpen(true)} className={formSecondaryButtonClass}>
-            <RefreshCw size={14} aria-hidden="true" />拉取模型
+            <DesktopIcon glyph={Refresh} />拉取模型
           </button>
           <button type="button" data-testid="settings-model-add" className={formSecondaryButtonClass}
             onClick={() => patchProvider((entry) => void entry.models.push(createModelDraft()))}>
-            <Plus size={14} aria-hidden="true" />手动添加
+            <DesktopIcon glyph={Plus} />手动添加
           </button>
         </header>
         {provider.models.length === 0 ? <p className="text-ink-muted" data-testid="settings-models-list-empty">尚未添加模型</p> : null}
@@ -270,7 +274,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
                   onChange={(enabled) => patchModel(modelIndex, (target) => void (target.enabled = enabled))} testId={`settings-model-enabled-${modelIndex}`} />
                 <button type="button" data-testid={`settings-model-remove-${modelIndex}`} onClick={() => setRemoveModelIndex(modelIndex)}
                   className={formSecondaryButtonClass} aria-label={`移除模型 ${model.displayName || model.id}`}>
-                  <Trash2 size={14} aria-hidden="true" />移除模型
+                  <DesktopIcon glyph={Trash2} />移除模型
                 </button>
               </div>
               <ModelAdvancedOptions testId={`settings-model-advanced-${modelIndex}`}
@@ -342,7 +346,7 @@ function ProviderEditor({ provider, store }: { provider: ProviderConfig; store: 
       <div className="border-t-[0.5px] border-line-default pt-4">
         <button type="button" data-testid="settings-provider-remove" onClick={() => setRemoveProviderOpen(true)}
           disabled={setSecret.pending || clearSecret.pending} className={formSecondaryButtonClass}>
-          <Trash2 size={14} aria-hidden="true" />移除供应商
+          <DesktopIcon glyph={Trash2} />移除供应商
         </button>
       </div>
 

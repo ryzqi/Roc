@@ -1,7 +1,13 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import '../management-layout.css';
 import { useMemo, useState } from 'react';
-import { CalendarClock, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import {CalendarDate} from 'reicon-react/icons/CalendarDate';
+import {Play} from 'reicon-react/icons/Play';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Search} from 'reicon-react/icons/Search';
+import {Trash2} from 'reicon-react/icons/Trash2';
 import {StatusBadge} from '../../shared/StatusBadge';
 import type { TaskStatus } from '../../../shared/types';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
@@ -97,7 +103,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             onClick={() => tasks.reload()}
             className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
           >
-            <RefreshCw size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Refresh} />
             刷新
           </button>
           <button
@@ -107,14 +113,14 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             onClick={() => changeEditor(tasks.startCreate)}
             className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
           >
-            <Plus size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Plus} />
             新建任务
           </button>
         </div>
 
         {tasks.tasks.length === 0 && !filtered ? null : <div className="management-background-filters">
           <label className="management-search">
-            <Search size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Search} />
             <span className="sr-only">搜索后台任务</span>
             <input type="search" value={query} onChange={event => setQuery(event.target.value)}
               placeholder="搜索任务目标或触发描述" className={formInputClass} data-testid="mgmt-tasks-search" />
@@ -200,7 +206,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         }}
                         className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
                       >
-                        <Play size={11} aria-hidden="true" />
+                        <DesktopIcon glyph={Play} />
                         立即运行
                       </button>
                     ) : null}
@@ -260,7 +266,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         onClick={() => setDeleteTarget(task.id)}
                         className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
                       >
-                        <Trash2 size={11} aria-hidden="true" />
+                        <DesktopIcon glyph={Trash2} />
                         删除
                       </button>
                     ) : null}
@@ -480,7 +486,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                   }}
                   className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
                 >
-                  <CalendarClock size={11} aria-hidden="true" />
+                  <DesktopIcon glyph={CalendarDate} />
                   {tasks.previewPending ? '预览中…' : '预览'}
                 </button>
                 <button

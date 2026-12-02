@@ -1,5 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ResearchDocument, ResearchParseTier} from '../../shared/types';
-import {Download, FileSearch, Sparkles, Square, Type} from 'lucide-react';
+import {Download} from 'reicon-react/icons/Download';
+import {ReceiptSearch} from 'reicon-react/icons/ReceiptSearch';
+import {Sparkles} from 'reicon-react/icons/Sparkles';
+import {Stop} from 'reicon-react/icons/Stop';
+import {TextTool} from 'reicon-react/icons/TextTool';
 
 import {requestReadingChange} from './reading-interactions';
 
@@ -120,7 +125,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
                     data-testid="reader-cancel-parse"
                     className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-[var(--st-warn)] text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                   >
-                    <Square size={11} aria-hidden="true" />
+                    <DesktopIcon glyph={Stop} />
                     取消解析
                   </button> : null}
                 </>
@@ -136,7 +141,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
                     data-testid="reader-start-parse"
                     className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                   >
-                  <Download size={11} aria-hidden="true" />
+                  <DesktopIcon glyph={Download} />
                   {activeDocument.status === 'ready' ? '重新解析' : '解析'}
                   </ActionButton> : null}
                 </>
@@ -153,7 +158,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
                 title="在工作区找同名文件"
                 className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary"
               >
-                <FileSearch size={11} aria-hidden="true" />
+                <DesktopIcon glyph={ReceiptSearch} />
                 在工作区找同名文件
               </button>
             </div>
@@ -187,7 +192,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
                 title="首次使用需下载解析模型，文件较大。"
                 className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
               >
-                <Download size={10} aria-hidden="true" />下载解析模型
+                <DesktopIcon glyph={Download} />下载解析模型
               </ActionButton>
             ) : null}
             {modelsState.modelCount === 0 ? null : (
@@ -229,7 +234,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
                 })}>{block.text}</button>)}
             </ToolPopover>
             <button type="button" disabled={!blocks.length} onClick={()=>translate(blocks.filter(block=>block.text.trim()).map(block=>({label:`${block.label}，${block.locator}`,text:block.text})),'解析全文翻译')}>翻译解析全文</button>
-            <button type="button" disabled={!blocks.length} onClick={()=>void copy.copy(blocks.map(block=>block.kind==='heading'?`## ${block.text}`:block.kind==='formula'?`$$\n${block.text}\n$$`:block.text).join('\n\n'))}><CopyFeedbackIcon copied={copy.copied} size={13}/>复制 Markdown</button>
+            <button type="button" disabled={!blocks.length} onClick={()=>void copy.copy(blocks.map(block=>block.kind==='heading'?`## ${block.text}`:block.kind==='formula'?`$$\n${block.text}\n$$`:block.text).join('\n\n'))}><CopyFeedbackIcon copied={copy.copied}/>复制 Markdown</button>
           <ActionButton variant="unstyled" loading={literature.assistant.pending} loadingLabel="问助手"
             type="button"
             disabled={actionBusy || literature.assistant.pending}
@@ -238,7 +243,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
             title="就这条文献向助手提问"
             className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
           >
-            <Sparkles size={11} aria-hidden="true" />
+            <DesktopIcon glyph={Sparkles} />
             问助手
           </ActionButton>
           <button
@@ -249,7 +254,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
             data-testid="reader-text-size"
             className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
           >
-            <Type size={11} aria-hidden="true" />
+            <DesktopIcon glyph={TextTool} />
             {largeText ? '标准' : '大号'}
           </button>
 

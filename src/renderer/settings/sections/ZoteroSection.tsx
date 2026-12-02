@@ -1,8 +1,9 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {useState} from 'react';
 import type {RocClient} from '../../shared/roc-client';
 import {useAsyncResource} from '../../app/use-async-resource';
 import {formSecondaryButtonClass} from '../../shared/form-ui';
-import {AlertTriangle} from 'lucide-react';
+import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
 import type {ZoteroStatus} from '../../../shared/schemas/research-zotero';
 
 const CONNECTION_LABELS: Record<ZoteroStatus['connection']['status'], string> = {
@@ -48,7 +49,7 @@ export function ZoteroSection({client}: {client: RocClient}): React.JSX.Element 
       </p> : connection?.status === 'invalid_response' ? <p className="text-[length:var(--font-meta-size)] text-ink-muted" data-testid="settings-zotero-help">
         Zotero 返回的数据无效，请检查客户端。
       </p> : null}
-      {resource.error === null ? null : <p role="alert" className="flex items-start gap-1 text-[length:var(--font-meta-size)] text-[var(--st-warn)]" data-testid="settings-zotero-error"><AlertTriangle size={14} aria-hidden="true" />{resource.error}</p>}
+      {resource.error === null ? null : <p role="alert" className="flex items-start gap-1 text-[length:var(--font-meta-size)] text-[var(--st-warn)]" data-testid="settings-zotero-error"><DesktopIcon glyph={AlertTriangle} />{resource.error}</p>}
     </section>
   );
 }

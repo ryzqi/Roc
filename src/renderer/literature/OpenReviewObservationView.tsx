@@ -26,7 +26,7 @@ export default function OpenReviewObservationView({client, observation, writable
       {observation.errorCode === null ? null : <><dt>错误</dt><dd className="break-all text-[var(--st-bad)]">{observation.errorCode}</dd></>}
     </dl>
     <details data-testid="reader-openreview-receipts">
-      <summary className="cursor-pointer text-ink-muted">OpenReview 请求回执</summary>
+      <summary className="cursor-default text-ink-muted">OpenReview 请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>观察 SHA-256</dt><dd className="break-all font-mono">{observation.contentHash}</dd>
         <dt>响应 SHA-256</dt><dd className="break-all font-mono">{observation.responseHash ?? '未报告'}</dd>

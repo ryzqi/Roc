@@ -5,7 +5,7 @@ export const journalStatusLabels = {pass: '通过', fail: '不通过', manual: '
 export function JournalReceipt({receipt}: {receipt: ResearchJournalReceipt}): React.JSX.Element {
   const {snapshot, snapshotHash} = receipt, {profile, manualReviews} = snapshot.request.selection;
   return <details className="min-w-0 text-ink-muted" data-testid="artifact-journal-receipt">
-    <summary className="cursor-pointer">投稿检查第 {snapshot.version} 版，{profile.journal}</summary>
+    <summary className="cursor-default">投稿检查第 {snapshot.version} 版，{profile.journal}</summary>
     <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       <dt>文章类型</dt><dd className="break-words">{profile.articleType}</dd>
       <dt>投稿阶段</dt><dd className="break-words">{profile.submissionStage}</dd>
@@ -29,7 +29,7 @@ export function JournalReceipt({receipt}: {receipt: ResearchJournalReceipt}): Re
         </div>)}
         {manualReviews.filter(review => review.ruleId === rule.id).map(review =>
           <p className="whitespace-pre-wrap break-words" key={review.ruleId}>人工判断：{journalStatusLabels[review.decision]}，{review.rationale}</p>)}
-        <details><summary className="cursor-pointer">检查条件</summary>
+        <details><summary className="cursor-default">检查条件</summary>
           <pre className="whitespace-pre-wrap break-all font-mono">{JSON.stringify(rule, null, 2)}</pre>
         </details>
       </li>)}

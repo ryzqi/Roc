@@ -70,7 +70,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
   const canCapture = canDecide && !draft.locked && inspection.targetStatus === 'current' && decision === null && !action.pending;
   return <details data-testid={`artifact-source-migration-${proposal.id}`} data-reading-key={`source-migration:${proposal.id}`}
     className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!">
-    <summary data-reading-key={`source-migration-summary:${proposal.id}`} className="cursor-pointer break-words">
+    <summary data-reading-key={`source-migration-summary:${proposal.id}`} className="cursor-default break-words">
       {matches[proposal.match]}<span className="ml-2 text-ink-muted">{decision === null ? '待核查' : decision.request.action === 'capture' ? '已捕获新证据' : '已拒绝'}</span>
       <span className="ml-2 text-ink-muted">{inspection.targetStatus === 'current' ? '当前解析' : '旧目标已被新解析替换'}</span>
     </summary>
@@ -78,7 +78,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
       <p className="break-words text-ink-muted">解析时间 {proposal.createdAt}</p>
       <p className="break-all text-ink-muted">原解析 {proposal.source.sourceLocator!.parseId}，目标解析 {proposal.targetParseId}</p>
       <details data-reading-key={`source-migration-hashes:${proposal.id}`} className="text-ink-muted">
-        <summary data-reading-key={`source-migration-hashes-summary:${proposal.id}`} className="cursor-pointer">固定来源与候选哈希</summary>
+        <summary data-reading-key={`source-migration-hashes-summary:${proposal.id}`} className="cursor-default">固定来源与候选哈希</summary>
         <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 font-mono text-[length:var(--font-meta-size)]">
           <dt>候选</dt><dd className="break-all">{inspection.proposalHash}</dd>
           <dt>原来源</dt><dd className="break-all">{proposal.sourceDigest}</dd>
@@ -140,7 +140,7 @@ function MigrationDecision({decision, currentStatus}: {
       <blockquote className="whitespace-pre-wrap break-words text-ink-primary">{source.evidence.excerpt}</blockquote>
     </>}
     <details data-reading-key={`source-migration-decision:${decision.id}`}>
-      <summary data-reading-key={`source-migration-decision-summary:${decision.id}`} className="cursor-pointer">决定与请求原记录</summary>
+      <summary data-reading-key={`source-migration-decision-summary:${decision.id}`} className="cursor-default">决定与请求原记录</summary>
       <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(decision, null, 2)}</pre>
     </details>
     <p>原证据与科学审核记录保持不变。</p>

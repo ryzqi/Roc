@@ -124,7 +124,7 @@ function OpenReviewContent({client, projectId, writable, onLockChange}: Props): 
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
     {note === null ? null : <p role="status">{note}</p>}
     <details open={selected === null} data-testid="reader-openreview-history">
-      <summary className="cursor-pointer text-ink-muted tabular-nums">OpenReview 观察历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
+      <summary className="cursor-default text-ink-muted tabular-nums">OpenReview 观察历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
       {history.status === 'loading' ? <p role="status">读取 OpenReview 历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
         <button type="button" className={scholarlyButton} onClick={history.reload}>重试 OpenReview 历史</button></div>}

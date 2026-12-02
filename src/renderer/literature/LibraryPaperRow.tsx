@@ -1,5 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {memo, useCallback} from 'react';
-import {BookOpen, MoreHorizontal, Sparkles} from 'lucide-react';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {MoreH} from 'reicon-react/icons/MoreH';
+import {Sparkles} from 'reicon-react/icons/Sparkles';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import type {ResearchDocument, ResearchLibraryItem} from '../../shared/types';
 import {StatusBadge} from '../shared/StatusBadge';
@@ -81,17 +84,17 @@ export const LibraryPaperRow = memo(function LibraryPaperRow({
     <div className="library-row-actions">
       {hasReader ? <button type="button" className="library-icon-button" tabIndex={tabIndex}
         aria-label={`阅读文献 ${title}`} title="阅读文献 (Enter)" data-testid={`literature-read-${item.id}`}
-        onClick={() => actions.read(item.id)}><BookOpen size={14} aria-hidden="true"/></button> : null}
+        onClick={() => actions.read(item.id)}><DesktopIcon glyph={BookOpen}/></button> : null}
       <CitationKeyCopy key={item.bibliography.citationKey} itemId={item.id}
         citationKey={item.bibliography.citationKey} tabIndex={tabIndex}/>
       <button type="button" className="library-icon-button library-row-ask" tabIndex={tabIndex}
         disabled={!canAsk} aria-label={`问 AI ${title}`} title="问 AI (A)"
         data-testid={`literature-ask-${item.id}`} onClick={() => actions.ask(item)}>
-        <Sparkles size={14} aria-hidden="true"/>
+        <DesktopIcon glyph={Sparkles}/>
       </button>
       <button type="button" className="library-icon-button" tabIndex={tabIndex}
         aria-label={`文献操作 ${title}`} title="文献操作 (Shift+F10)" data-testid={`literature-more-${item.id}`}
-        onClick={event => actions.menu(item, event.currentTarget)}><MoreHorizontal size={14} aria-hidden="true"/></button>
+        onClick={event => actions.menu(item, event.currentTarget)}><DesktopIcon glyph={MoreH}/></button>
     </div>
   </div>;
 });

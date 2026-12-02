@@ -15,7 +15,7 @@
   overflow: auto;
   scrollbar-gutter: stable; overscroll-behavior: contain;
   padding: var(--space-3);
-  border: .5px solid var(--border-default);
+  border: 1px solid var(--border-default);
   border-radius: var(--r-card);
   background: var(--surface-overlay);
   color: var(--ink-primary);

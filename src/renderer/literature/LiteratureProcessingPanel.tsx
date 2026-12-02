@@ -1,5 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useEffect, useRef, useState} from 'react';
-import {ChevronDown, ChevronRight, RefreshCw} from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {Refresh} from 'reicon-react/icons/Refresh';
 import {PipelineProgress} from './PipelineProgress';
 import type {OpenLiteratureKnowledge} from './ResourceStatus';
 import {acquisitionPipelineStage, literaturePipeline, type PipelineStage} from './pipeline-state';
@@ -99,14 +102,14 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
     <div className="flex flex-wrap items-center gap-2 px-3 py-1">
       {presentation === 'inspector' ? null : <button type="button" className={`${buttonClass} flex items-center gap-1`} aria-expanded={expanded} aria-controls="literature-processing-details"
         onClick={() => setExpanded(value => !value)}>
-        {expanded ? <ChevronDown size={14} aria-hidden="true"/> : <ChevronRight size={14} aria-hidden="true"/>}文献处理
+        {expanded ? <DesktopIcon glyph={ChevronDown}/> : <DesktopIcon glyph={ChevronRight}/>}文献处理
       </button>}
       <span role="status" aria-atomic="true" className="min-w-0 flex-1 text-ink-muted tabular-nums">
         {page.data === null ? page.status === 'loading' ? '正在读取后台进度…' : '进度暂不可用' :
           page.data.total === 0 ? '暂无任务' : `共 ${page.data.total} 篇任务`}
       </span>
       <button type="button" className={buttonClass} onClick={reload} disabled={page.status === 'loading'} aria-label="刷新文献处理进度" hidden={!expanded}>
-        <RefreshCw size={14} aria-hidden="true"/>
+        <DesktopIcon glyph={Refresh}/>
       </button>
       <button type="button" className={buttonClass} aria-expanded={preferences} onClick={() => setPreferences(value => !value)} hidden={!expanded && !preferences}>获取偏好</button>
     </div>
@@ -151,7 +154,7 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
             </div>
             {job.receipt ? <div className="break-words px-2 text-ink-muted">
               <p>全文来源：{job.receipt.provider}，版本：{{published: '正式发表版', accepted: '接受稿', preprint: '预印本', unknown: '未标注'}[job.receipt.version]}，许可证：{job.receipt.license ?? '未标注'}</p>
-              <details><summary className="cursor-pointer">下载凭证</summary>
+              <details><summary className="cursor-default">下载凭证</summary>
                 <p className="break-all">SHA-256：{job.receipt.sha256}</p>
                 <p className="break-all">地址：{job.receipt.sourceUrl ?? '本地副本'}</p>
                 <p className="break-all">文件：{job.receipt.relativePath ?? '未发布'}，{job.receipt.bytes} 字节</p>

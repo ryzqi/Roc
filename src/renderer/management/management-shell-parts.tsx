@@ -1,8 +1,13 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {startTransition} from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type {AppViewId} from '../app/routes';
-import { Brain, Clock, Cpu, Sparkles, type LucideIcon } from 'lucide-react';
+import {Microchip} from 'reicon-react/icons/Microchip';
+import {Clock} from 'reicon-react/icons/Clock';
+import {Cpu} from 'reicon-react/icons/Cpu';
+import {Sparkles} from 'reicon-react/icons/Sparkles';
+import type {IconComponent} from 'reicon-react/createIcon';
 import type { ManagementScope } from './management-scope';
 import { BackgroundTasksSection } from './sections/BackgroundTasksSection';
 import { ResearchTasksSection } from './sections/ResearchTasksSection';
@@ -34,14 +39,14 @@ import './management-layout.css';
 export const MANAGEMENT_TABS: ReadonlyArray<{
   id: ManagementTabId;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   /** Applied only to the selected chip. */
   iconClass: string;
 }> = [
-  { id: 'memory', label: '记忆', icon: Brain, iconClass: 'text-[var(--icon-memory)]' },
-  { id: 'skills', label: '技能', icon: Sparkles, iconClass: 'text-[var(--icon-skill)]' },
-  { id: 'mcp', label: 'MCP', icon: Cpu, iconClass: 'text-[var(--icon-mcp)]' },
-  { id: 'tasks', label: '任务', icon: Clock, iconClass: 'text-[var(--icon-task)]' }
+  { id: 'memory', label: '记忆', icon: Microchip, iconClass: 'text-ink-muted' },
+  { id: 'skills', label: '技能', icon: Sparkles, iconClass: 'text-ink-muted' },
+  { id: 'mcp', label: 'MCP', icon: Cpu, iconClass: 'text-ink-muted' },
+  { id: 'tasks', label: '任务', icon: Clock, iconClass: 'text-ink-muted' }
 ];
 
 export const MANAGEMENT_LOADING_SUMMARIES: Record<ManagementTabId, string> = {
@@ -131,7 +136,7 @@ export function ManagementTabStrip({
             }
           >
             {selected ? <SelectionIndicator layoutId={selectionId} testId="mgmt-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
-            <Icon size={12} aria-hidden="true" className={selected ? tab.iconClass : 'text-ink-muted'} />
+            <DesktopIcon glyph={Icon} className={selected ? tab.iconClass : 'text-ink-muted'} />
             <span className="text-[length:var(--font-meta-size)]">{tab.label}</span>
           </button>
         );

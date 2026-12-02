@@ -1,5 +1,8 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useEffect, useRef, useState } from 'react';
-import { Archive, RefreshCw, X } from 'lucide-react';
+import {Archive} from 'reicon-react/icons/Archive';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {X} from 'reicon-react/icons/X';
 import type { ResearchNotebookPreview, ResearchNotebookReceipt } from '../../../shared/schemas/research-notebooks';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
@@ -83,7 +86,7 @@ function NotebookPreviewContent({ client, projectId, workspacePath, relativePath
         {readOnly ? <span className="text-xs text-ink-muted" data-testid="file-notebook-readonly">只读</span> : null}
         <button type="button" className={buttonClass} disabled={importNotebook.pending} aria-label="重新读取 Notebook"
           onClick={() => { if (!importing.current) {current.reload(); history.reload(); frozen.reload();} }}>
-          <RefreshCw size={13} aria-hidden="true" />
+          <DesktopIcon glyph={Refresh} />
         </button>
         {readOnly ? null : <button type="button" className={buttonClass} data-testid="file-notebook-import" disabled={!canImport}
           onClick={async () => {
@@ -96,10 +99,10 @@ function NotebookPreviewContent({ client, projectId, workspacePath, relativePath
               importing.current = false;
             }
           }}>
-          <Archive size={13} aria-hidden="true" />{importNotebook.pending ? '导入中…' : '保存导入快照'}
+          <DesktopIcon glyph={Archive} />{importNotebook.pending ? '导入中…' : '保存导入快照'}
         </button>}
         {onClose === undefined ? null : <button type="button" className={buttonClass} onClick={onClose} aria-label="关闭文件预览">
-          <X size={13} aria-hidden="true" />
+          <DesktopIcon glyph={X} />
         </button>}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3" data-testid="file-notebook-scroll">
@@ -109,7 +112,7 @@ function NotebookPreviewContent({ client, projectId, workspacePath, relativePath
           <button type="button" className={buttonClass} aria-pressed={selected === null} disabled={importNotebook.pending}
             onClick={() => {if (!importing.current) setSelected(null);}}>当前文件</button>
           <details className="min-w-0 max-w-full" data-testid="file-notebook-history">
-            <summary className="cursor-pointer text-xs text-ink-muted">项目导入记录{history.data === null ? '' : `（${history.data.total}）`}</summary>
+            <summary className="cursor-default text-xs text-ink-muted">项目导入记录{history.data === null ? '' : `（${history.data.total}）`}</summary>
             <div className="mt-2 space-y-1">
               {history.status === 'loading' ? <p role="status" className="text-ink-muted text-xs">读取导入记录中…</p> : null}
               {history.data?.items.map(receipt => <button type="button" key={receipt.snapshot.id} className={`${buttonClass} flex w-full text-left`}
@@ -153,12 +156,12 @@ function NotebookCells({ preview }: { preview: ResearchNotebookPreview }): React
         <span>语言 {preview.language ?? '未声明'}</span><span>内核 {preview.kernel ?? '未声明'}</span>
       </div>
       <details className="mb-3 text-xs text-ink-muted">
-        <summary className="cursor-pointer">文件来源哈希</summary>
+        <summary className="cursor-default">文件来源哈希</summary>
         <p className="mt-1 break-all font-mono" data-testid="file-notebook-hash">{preview.sha256}</p>
       </details>
       {preview.cells.map(cell => <details key={cell.id} open={cell.index === 0} className="border-t-[0.5px] border-line-default py-2"
         data-testid="file-notebook-cell" data-cell-id={cell.id}>
-        <summary className="cursor-pointer text-xs">
+        <summary className="cursor-default text-xs">
           <span className="mr-2 tabular-nums">{cell.index + 1}</span>
           <span className="mr-2">{cell.cellType === 'code' ? '代码' : cell.cellType === 'markdown' ? 'Markdown' : '原始文本'}</span>
           {cell.cellType === 'code' ? <span className="ml-3 text-ink-muted">原执行计数 {cell.executionCount ?? '未执行'}</span> : null}
@@ -179,7 +182,7 @@ function NotebookCells({ preview }: { preview: ResearchNotebookPreview }): React
           {cell.attachments.map(attachment => <li key={attachment.name} className="break-all">附件 {attachment.name}，{attachment.mimeTypes.join(', ')}，未呈现。</li>)}
         </ul>}
         <details className="mt-2 text-xs text-ink-muted" data-testid="file-notebook-cell-origin">
-          <summary className="cursor-pointer">单元格来源</summary>
+          <summary className="cursor-default">单元格来源</summary>
           <div className="space-y-1 break-all font-mono" dir="ltr">
             <p>ID {cell.id}</p>
             <p>cell {cell.cellHash}</p><p>source {cell.sourceHash}</p>

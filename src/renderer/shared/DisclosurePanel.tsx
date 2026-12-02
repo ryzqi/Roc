@@ -1,5 +1,6 @@
+import {DesktopIcon} from './DesktopIcon';
 import {useId, useLayoutEffect, useRef, type ReactNode} from 'react';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {useEffectiveReducedMotion} from './motion-preference';
 import './choice-controls.css';
 
@@ -38,7 +39,7 @@ export function DisclosurePanel({open, onOpenChange, summary, children, testId, 
   return <section className={`ui-disclosure ${className}`} data-testid={testId}>
     <button ref={trigger} type="button" className="ui-disclosure-trigger ui-press" disabled={disabled}
       aria-expanded={open} aria-controls={id} onClick={() => onOpenChange(!open)}>
-      <ChevronDown size={14} aria-hidden="true" /><span>{summary}</span>
+      <DesktopIcon glyph={ChevronDown} /><span>{summary}</span>
     </button>
     <div ref={root}><DisclosureBody id={id} open={open} immediate={immediate}
       testId={testId ? `${testId}-body` : undefined}>{children}</DisclosureBody></div>

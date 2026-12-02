@@ -1,8 +1,11 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useCallback, useRef, useState} from 'react';
 import type {RocClient} from '../shared/roc-client';
 import {WikiView, type WikiViewProps} from './WikiView';
 import {WikiPages} from './WikiPages';
-import {BookOpen, Layers, Network} from 'lucide-react';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {Layers} from 'reicon-react/icons/Layers';
+import {Nodes} from 'reicon-react/icons/Nodes';
 import './knowledge-workspace.css';
 import {LiteratureEditorBoundary} from './literature-editor-guard';
 import {ScientificKnowledgePanel} from './ScientificKnowledgePanel';
@@ -19,7 +22,7 @@ export function WikiWorkspace({client, projectId, writable, ...projection}: Wiki
       {(['pages', 'claims', 'scientific'] as const).map(tab => <button key={tab} type="button" disabled={locked} aria-pressed={view === tab}
         className="knowledge-view-button"
         onClick={() => {if (!lockedRef.current) setView(tab);}}>
-        {tab === 'pages' ? <BookOpen size={14} aria-hidden="true"/> : tab === 'claims' ? <Layers size={14} aria-hidden="true"/> : <Network size={14} aria-hidden="true"/>}
+        {tab === 'pages' ? <DesktopIcon glyph={BookOpen}/> : tab === 'claims' ? <DesktopIcon glyph={Layers}/> : <DesktopIcon glyph={Nodes}/>}
         {tab === 'pages' ? '知识页面' : tab === 'claims' ? '主张与证据' : '结构化知识'}</button>)}
     </nav>
     {view === 'claims' ? <WikiView {...projection} client={client} projectId={projectId}/> : projectId === null ? <p className="p-3 text-ink-muted">选择研究项目以维护持久 Wiki 页面。</p> :

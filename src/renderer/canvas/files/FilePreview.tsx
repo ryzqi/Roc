@@ -1,7 +1,10 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import { CopyFeedbackIcon } from '../../shared/CopyFeedbackIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
-import { FileWarning, Save, X } from 'lucide-react';
+import {FileError} from 'reicon-react/icons/FileError';
+import {Save} from 'reicon-react/icons/Save';
+import {X} from 'reicon-react/icons/X';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncAction, useAsyncResource } from '../../app/use-async-resource';
 import { ErrorBar } from '../../shell/ErrorBar';
@@ -211,7 +214,7 @@ function OrdinaryFilePreview({
         return (
           <EmptyState
             tone="error"
-            icon={FileWarning}
+            icon={FileError}
             title="无法显示图片"
             action={{ label: '重新读取图片', onClick: () => { setImageFailed(false); textResource.reload(); } }}
             testId="file-preview-image-failed"
@@ -239,7 +242,7 @@ function OrdinaryFilePreview({
     if (loaded.kind === 'binary') {
       return (
         <EmptyState
-          icon={FileWarning}
+          icon={FileError}
           title="二进制文件"
           testId="file-preview-binary"
         />
@@ -311,7 +314,7 @@ function OrdinaryFilePreview({
             data-testid="file-preview-close"
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
           >
-            <X size={13} aria-hidden="true" />
+            <DesktopIcon glyph={X} />
           </button>
         )}
 
@@ -326,7 +329,7 @@ function OrdinaryFilePreview({
           data-testid="file-preview-copy"
           className={formSecondaryButtonClass}
         >
-          <CopyFeedbackIcon copied={copy.copied} size={12} />
+          <CopyFeedbackIcon copied={copy.copied} />
           <span className="text-[length:var(--font-micro-size)]">{copy.copied ? '已复制' : '复制'}</span>
         </button>
 
@@ -363,7 +366,7 @@ function OrdinaryFilePreview({
               data-testid="file-preview-save"
               className={formPrimaryButtonClass}
             >
-              <Save size={12} aria-hidden="true" />
+              <DesktopIcon glyph={Save} />
               <span className="text-[length:var(--font-micro-size)]">保存</span>
             </ActionButton>
           </>

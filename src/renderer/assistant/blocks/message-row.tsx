@@ -250,7 +250,7 @@ function CopyAnswerButton({ content }: { content: string }): React.JSX.Element {
       onClick={() => copy.copy(content)}
       className="flex h-6 w-6 items-center justify-center self-start rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
     >
-      <CopyFeedbackIcon copied={copy.copied} size={12} />
+      <CopyFeedbackIcon copied={copy.copied} />
     </button>
     {copy.error ? <p role="alert" className="text-[var(--st-bad)] text-[length:var(--font-meta-size)]">{copy.error}</p> : null}
     </>

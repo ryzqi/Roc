@@ -1,7 +1,12 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {jobs} from './wiki-page-presentation';
 import {useVisiblePolling} from '../shared/view-activity';
 import {startTransition, useCallback, useEffect, useRef, useState} from 'react';
-import {ArrowLeft, BookOpen, Plus, RefreshCw, Search} from 'lucide-react';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Refresh} from 'reicon-react/icons/Refresh';
+import {Search} from 'reicon-react/icons/Search';
 import {SegmentedControl} from '../shared/SegmentedControl';
 import {SelectMenu} from '../shared/SelectMenu';
 
@@ -37,7 +42,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
   useVisiblePolling(pages.reload, 3000);
   return <div className="knowledge-pages flex min-h-0 min-w-0 flex-1 flex-col" data-testid="wiki-pages" data-browsing={browsing && !creating}>
     <header className="knowledge-toolbar">
-      <label className="knowledge-search"><Search size={15} aria-hidden="true"/>
+      <label className="knowledge-search"><DesktopIcon glyph={Search}/>
         <input type="search" aria-label="搜索持久页面" value={query} disabled={locked}
           onChange={event => {setQuery(event.target.value); setOffset(0); setBrowsing(true);}} placeholder="搜索知识页面"/>
       </label>
@@ -48,10 +53,10 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
         onChange={next => startTransition(() => {setTemplate(next); setOffset(0); setBrowsing(true);})}
         options={[{value: '', label: '全部模板'}, ...templateEntries.map(([value, label]) => ({value, label}))]}/>
       {writable ? <button type="button" className={formPrimaryButtonClass} disabled={locked}
-        onClick={() => {if (!writable) return; onLock(true); setCreating(true); setBrowsing(false);}}><Plus size={14} aria-hidden="true"/>新建主题页</button> :
+        onClick={() => {if (!writable) return; onLock(true); setCreating(true); setBrowsing(false);}}><DesktopIcon glyph={Plus}/>新建主题页</button> :
         <span className="text-ink-muted" data-testid="wiki-readonly">只读</span>}
       <ActionButton variant="compact" loading={pages.status === 'loading'} loadingLabel={<span className="sr-only">正在刷新列表…</span>}
-        onClick={pages.reload} aria-label="刷新列表" title="刷新列表"><RefreshCw size={14} aria-hidden="true"/></ActionButton>
+        onClick={pages.reload} aria-label="刷新列表" title="刷新列表"><DesktopIcon glyph={Refresh}/></ActionButton>
     </header>
     {pages.error && <ActionStatus state="error" className="p-3">{pages.error}</ActionStatus>}
     {searchQuery && pages.data?.degradation === 'embedding_failed' && <ActionStatus state="idle" role="status" className="px-3 pb-2 text-xs text-ink-muted" testId="wiki-search-status">
@@ -82,7 +87,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
       </aside>
       <div ref={inspectionAnchor} className="knowledge-detail">
         <button type="button" className={`knowledge-back ${button}`} disabled={locked}
-          onClick={() => setBrowsing(true)}><ArrowLeft size={14} aria-hidden="true"/>返回页面目录</button>
+          onClick={() => setBrowsing(true)}><DesktopIcon glyph={ArrowLeft}/>返回页面目录</button>
         <div className="knowledge-detail-scroll"><div className="knowledge-reading-column">
         {creating ? <WikiCreatePage client={client} projectId={projectId} snapshot={snapshot} writable={writable}
           defaultTemplate={template && template !== 'paper_source' ? template : layer === 'L2' ? 'concept' : 'research_synthesis'} onClose={() => {setCreating(false); setBrowsing(selected === null);}} onCreated={id => {

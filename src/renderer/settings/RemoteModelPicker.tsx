@@ -1,6 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {ActionButton} from '../shared/form-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Search } from 'lucide-react';
+import {Download} from 'reicon-react/icons/Download';
+import {Search} from 'reicon-react/icons/Search';
 import type { RemoteModelEntry } from '../../shared/types';
 import { useAsyncResource } from '../app/use-async-resource';
 import { FormNote, TextField, formButtonClass, formPrimaryButtonClass } from '../shared/form-ui';
@@ -204,7 +206,7 @@ export function RemoteModelPicker({
             }}
             className={`${formButtonClass} inline-flex items-center gap-1`}
           >
-            {pending ? null : <Download size={12} aria-hidden="true" />}
+            {pending ? null : <DesktopIcon glyph={Download} />}
             {pending ? '拉取中…' : '拉取'}
           </ActionButton>
         </div>
@@ -227,7 +229,7 @@ export function RemoteModelPicker({
           <>
             <div className="form-action-row">
               <label className="flex h-[var(--control-height)] min-w-0 flex-1 items-center gap-1.5 rounded-control border-[0.5px] border-line-default bg-surface-base px-2 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-focus-ring">
-                <Search size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                 <input
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}

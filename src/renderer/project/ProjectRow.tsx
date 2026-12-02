@@ -1,4 +1,10 @@
-import { Archive, ArchiveRestore, Folder, Pencil, Pin, Trash2 } from 'lucide-react';
+import {DesktopIcon} from '../shared/DesktopIcon';
+import {Archive} from 'reicon-react/icons/Archive';
+import {ArchiveUp} from 'reicon-react/icons/ArchiveUp';
+import {Folder} from 'reicon-react/icons/Folder';
+import {Edit} from 'reicon-react/icons/Edit';
+import {Pin} from 'reicon-react/icons/Pin';
+import {Trash2} from 'reicon-react/icons/Trash2';
 import { formatBeijingDateTime } from '../shared/format';
 import type { ResearchProject } from '../../shared/types';
 import { projectStageLabel, projectStatusLabel } from './project-store';
@@ -63,7 +69,7 @@ export function ProjectRow({
         <span className="project-row-content">
           <span className="project-row-heading flex min-w-0 items-center gap-2">
             {pinned ? (
-              <Pin size={12} aria-hidden="true" className="shrink-0 fill-current text-ink-primary" data-testid="portal-card-pinned" />
+              <DesktopIcon glyph={Pin} className="shrink-0 fill-current text-ink-primary" data-testid="portal-card-pinned" />
             ) : null}
             <span className={`project-row-title ${variant === 'cards' ? 'text-[length:var(--font-read-large-size)]' : 'text-[length:var(--font-ui-size)]'} font-medium text-ink-primary`} title={project.title}>
               {project.title}
@@ -83,7 +89,7 @@ export function ProjectRow({
               className={`inline-flex min-w-0 items-center gap-1 ${workspaceName === null ? 'text-[var(--st-warn)]' : 'text-ink-muted'}`}
               title={project.workspacePath ?? '未绑定工作目录'}
             >
-              <Folder size={12} aria-hidden="true" className="shrink-0 text-[var(--icon-file)]" />
+              <DesktopIcon glyph={Folder} className="shrink-0 text-ink-muted" />
               <span className="truncate" data-testid="portal-card-workspace">
                 {workspaceName ?? '未绑定目录'}
               </span>
@@ -104,7 +110,7 @@ export function ProjectRow({
           data-testid={`portal-card-pin-${project.id}`}
           className={pinned ? `${ROW_ACTION} bg-[var(--overlay-active)] text-ink-primary` : ROW_ACTION}
         >
-          <Pin size={14} aria-hidden="true" />
+          <DesktopIcon glyph={Pin} />
         </button>
         <details className="project-row-more">
           <summary data-testid={`portal-card-actions-${project.id}`} aria-label={`项目操作 ${project.title}`}>项目操作</summary>
@@ -118,7 +124,7 @@ export function ProjectRow({
           data-testid={`portal-card-edit-${project.id}`}
           className={ROW_ACTION}
         >
-          <Pencil size={14} aria-hidden="true" />编辑
+          <DesktopIcon glyph={Edit} />编辑
         </button>
         <button
           type="button"
@@ -129,7 +135,7 @@ export function ProjectRow({
           data-testid={`portal-card-archive-${project.id}`}
           className={ROW_ACTION}
         >
-          {archived ? <ArchiveRestore size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />}{archived ? '恢复' : '归档'}
+          {archived ? <DesktopIcon glyph={ArchiveUp} /> : <DesktopIcon glyph={Archive} />}{archived ? '恢复' : '归档'}
         </button>
         <button
           type="button"
@@ -140,7 +146,7 @@ export function ProjectRow({
           data-testid={`portal-card-delete-${project.id}`}
           className="flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50"
         >
-          <Trash2 size={14} aria-hidden="true" />删除
+          <DesktopIcon glyph={Trash2} />删除
         </button>
           </div>
         </details>

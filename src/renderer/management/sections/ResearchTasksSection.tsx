@@ -146,7 +146,7 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
         )}
       <TaskFactsPanel client={client} projectId={projectId} taskId={taskId} />
       <details className="task-usage-disclosure" data-testid="mgmt-task-diagnostics">
-        <summary className="min-h-7 cursor-pointer py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">执行过程与诊断</summary>
+        <summary className="min-h-7 cursor-default py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">执行过程与诊断</summary>
         <div className="grid min-w-0 gap-4 py-2">
           {resource.data === null ? null : <>
             <p className="break-all font-mono text-ink-muted">任务 {resource.data.task.id}</p>

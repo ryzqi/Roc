@@ -1,9 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from 'react';
 import {
   autoUpdate, FloatingFocusManager, FloatingPortal, size,
   useDismiss, useFloating, useInteractions, useRole
 } from '@floating-ui/react';
-import {X} from 'lucide-react';
+import {X} from 'reicon-react/icons/X';
 import {OVERLAY_Z_INDEX} from './overlay-stack';
 import {useOverlayBehavior} from './use-overlay-behavior';
 import {useFloatingSurfacePresence} from './use-floating-surface-presence';
@@ -98,7 +99,7 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
     <header className="inspector-pane-header">
       <h2 id={titleId}>{title}</h2>
       <button type="button" onClick={onClose} aria-label={`关闭${title}`} data-testid={`${testId}-close`}>
-        <X size={14} aria-hidden="true"/>
+        <DesktopIcon glyph={X}/>
       </button>
     </header>
     <div className="inspector-pane-scroll">{children}</div>

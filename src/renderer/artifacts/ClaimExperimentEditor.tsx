@@ -19,7 +19,7 @@ export function ClaimExperimentEditor({client, claim, writable, onChanged}: {
     experiment: {...fields, value: fields.value.trim() === 'unknown' ? 'unknown' : Number(fields.value)}
   }), {label: '保存实验条件'});
   return <details>
-    <summary className="cursor-pointer">实验条件与比较对象</summary>
+    <summary className="cursor-default">实验条件与比较对象</summary>
     <p className="mt-2 text-xs text-ink-muted">缺失信息填 unknown。修改条件会使当前关系失效，需要重新审核。</p>
     <div className="mt-2 grid grid-cols-2 gap-2">
       {(Object.keys(experimentLabels) as Array<keyof typeof experimentLabels>).map(key => <label key={key} className="flex flex-col gap-1">

@@ -1,7 +1,20 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { AnimatedCount } from '../shared/AnimatedCount';
 import { useId, useRef, useState } from 'react';
 import {IconTransition} from '../shared/IconTransition';
-import { Bot, Check, ChevronDown, Columns2, FolderOpen, GitBranch, PanelLeft, PanelLeftClose, PencilLine, Search, Sliders, Telescope, X } from 'lucide-react';
+import {MessageProgramming} from 'reicon-react/icons/MessageProgramming';
+import {Check} from 'reicon-react/icons/Check';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {RowVertical} from 'reicon-react/icons/RowVertical';
+import {FolderOpen} from 'reicon-react/icons/FolderOpen';
+import {BranchUp} from 'reicon-react/icons/BranchUp';
+import {SidebarLeft} from 'reicon-react/icons/SidebarLeft';
+import {SidebarLeft2} from 'reicon-react/icons/SidebarLeft2';
+import {Edit2} from 'reicon-react/icons/Edit2';
+import {Search} from 'reicon-react/icons/Search';
+import {Sliders} from 'reicon-react/icons/Sliders';
+import {Telescope} from 'reicon-react/icons/Telescope';
+import {X} from 'reicon-react/icons/X';
 import type { LayoutPreset } from '../app/routes';
 import './chrome.css';
 
@@ -29,8 +42,8 @@ export type WindowChromeProps = {
 
 const presets = [
   { id: 'research', label: '探索布局', icon: Telescope },
-  { id: 'writing', label: '专注布局', icon: PencilLine },
-  { id: 'review', label: '运行布局', icon: Columns2 }
+  { id: 'writing', label: '专注布局', icon: Edit2 },
+  { id: 'review', label: '运行布局', icon: RowVertical }
 ] as const;
 
 function updatePopoverInteraction(event: React.ToggleEvent<HTMLDivElement>): void {
@@ -57,24 +70,23 @@ export function WindowChrome({
   const gitLabel = gitChangeCount === null ? branch : `${branch}，${gitChangeCount.toLocaleString('zh-CN')} 项变更`;
 
   return (
-    <header className="titlebar drag-region grid h-[38px] shrink-0 items-center border-b-[0.5px] border-line-default bg-surface-rail px-3 text-[length:var(--font-meta-size)]"
+    <header className="titlebar drag-region grid h-10 shrink-0 items-center bg-surface-rail pe-3 text-[length:var(--font-meta-size)]"
       data-testid="titlebar">
-      {/* Native hiddenInset traffic lights reserve 74px plus the toolbar's 12px padding. */}
-      <div className="flex min-w-0 items-center gap-1 ps-[74px]">
+      <div className="flex min-w-0 items-center gap-1 ps-[76px]">
         <button type="button" onClick={onToggleSidebar} disabled={!inProject}
           aria-label={sidebarCollapsed ? '展开上下文抽屉' : '收起上下文抽屉'} aria-pressed={!sidebarCollapsed && inProject}
           aria-keyshortcuts="Meta+B" title={sidebarCollapsed ? '展开上下文抽屉（⌘B）' : '收起上下文抽屉（⌘B）'}
           data-testid="titlebar-toggle-sidebar" className={`no-drag chrome-control shrink-0 ${inProject ? '' : 'hidden'}`}>
-          <IconTransition identity={sidebarCollapsed ? 'closed' : 'open'} size={16}>
-            {sidebarCollapsed ? <PanelLeft size={16}/> : <PanelLeftClose size={16}/>}
+          <IconTransition identity={sidebarCollapsed ? 'closed' : 'open'}>
+            {sidebarCollapsed ? <DesktopIcon glyph={SidebarLeft}/> : <DesktopIcon glyph={SidebarLeft2}/>}
           </IconTransition>
         </button>
         {inProject ? <>
           <button type="button" popoverTarget={menuId} aria-label="切换项目" title={projectName ?? '切换项目'}
-            className="no-drag chrome-control min-w-7 border-[0.5px] border-line-default" data-testid="titlebar-projects">
-            <FolderOpen size={14} aria-hidden="true" className="shrink-0" />
+            className="no-drag chrome-control min-w-7" data-testid="titlebar-projects">
+            <DesktopIcon glyph={FolderOpen} className="shrink-0" />
             <span className="min-w-0 truncate font-medium text-ink-primary" data-testid="titlebar-project-name">{projectName ?? '研究项目'}</span>
-            <ChevronDown size={12} aria-hidden="true" className="shrink-0" />
+            <DesktopIcon glyph={ChevronDown} className="project-disclosure shrink-0" />
           </button>
           <div popover="auto" ref={projectMenu} id={menuId} className="no-drag titlebar-project-menu" role="group" aria-label="研究项目"
             onBeforeToggle={updatePopoverInteraction}
@@ -86,18 +98,18 @@ export function WindowChrome({
               projectMenu.current?.hidePopover();
               onBackToPortal();
             }} data-testid="titlebar-project-portal">
-              <FolderOpen size={14} aria-hidden="true" />所有项目
+              <DesktopIcon glyph={FolderOpen} />所有项目
             </button>
             <div className="mt-1 border-t-[0.5px] border-line-default pt-1">
               {searchableProjects ? (
                 <label className="mb-1 flex min-h-8 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
-                  <Search size={14} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                  <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                   <input ref={projectSearch} type="search" aria-label="搜索项目" placeholder="搜索项目" value={projectQuery}
                     onChange={event => setProjectQuery(event.target.value)} data-testid="titlebar-project-search"
                     className="min-w-0 flex-1 bg-transparent py-1 text-ink-primary" />
                   {projectQuery.length > 0 ? <button type="button" aria-label="清空项目搜索" className="chrome-control shrink-0"
                     onClick={() => { setProjectQuery(''); projectSearch.current?.focus(); }}>
-                    <X size={14} aria-hidden="true" />
+                    <DesktopIcon glyph={X} />
                   </button> : null}
                 </label>
               ) : null}
@@ -110,7 +122,7 @@ export function WindowChrome({
                     if (project.id !== projectId) onOpenProject(project.id);
                   }}>
                   <span className="min-w-0 truncate">{project.title}</span>
-                  {project.id === projectId ? <Check size={14} aria-hidden="true" className="shrink-0" /> : null}
+                  {project.id === projectId ? <DesktopIcon glyph={Check} className="shrink-0" /> : null}
                 </button>
               ))}
             </div>
@@ -119,9 +131,9 @@ export function WindowChrome({
       </div>
 
       <button type="button" onClick={onOpenSearch} aria-label="搜索文献、文件或命令" title="搜索（⌘K）" aria-keyshortcuts="Meta+K" data-testid="titlebar-search"
-        className="titlebar-search no-drag chrome-control min-w-0 justify-between border-[0.5px] border-line-default bg-surface-raised">
+        className="titlebar-search no-drag chrome-control min-w-0 justify-between bg-[var(--overlay-hover)]">
         <span className="flex min-w-0 items-center gap-2">
-          <Search size={14} aria-hidden="true" className="shrink-0" />
+          <DesktopIcon glyph={Search} className="shrink-0" />
           <span className="truncate">搜索文献、文件或命令…</span>
         </span>
         <kbd dir="ltr" aria-hidden="true" className="shrink-0 font-mono">⌘K</kbd>
@@ -131,15 +143,15 @@ export function WindowChrome({
         <div className="titlebar-actions flex min-w-0 items-center justify-end">
           <button type="button" onClick={onOpenGit} title={gitLabel} aria-label={`打开 Git 面板，${gitLabel}`}
             className="no-drag chrome-control min-w-8" data-testid="titlebar-git">
-            <GitBranch size={14} aria-hidden="true" className="shrink-0 text-[var(--icon-git)]" />
+            <DesktopIcon glyph={BranchUp} className="shrink-0 text-ink-muted" />
             <span dir="ltr" className="hidden truncate font-mono min-[920px]:block" data-testid="titlebar-branch">{branch}</span>
             {gitChangeCount !== null && gitChangeCount > 0 ? <span dir="ltr" aria-hidden="true" className="titlebar-git-count min-w-0 truncate tabular-nums"><AnimatedCount value={gitChangeCount}/></span> : null}
           </button>
           <button type="button" popoverTarget={layoutMenuId} aria-label="工作布局" title="工作布局"
             className="no-drag chrome-control shrink-0" data-testid="titlebar-layout">
-            <Columns2 size={14} aria-hidden="true" />
+            <DesktopIcon glyph={RowVertical} />
             <span className="titlebar-action-label">布局</span>
-            <ChevronDown size={12} aria-hidden="true" />
+            <DesktopIcon glyph={ChevronDown} />
           </button>
           <div popover="auto" ref={layoutMenu} id={layoutMenuId} role="group" aria-label="工作布局"
             className="no-drag titlebar-layout-menu" onBeforeToggle={updatePopoverInteraction}>
@@ -150,7 +162,7 @@ export function WindowChrome({
               }} className="chrome-control w-full justify-start"
                 aria-label={label} aria-pressed={layoutPreset === id} aria-keyshortcuts={`Meta+${index + 1}`}
                 title={`${label}（⌘${index + 1}）`} data-testid={`layout-preset-${id}`}>
-                <Icon size={14} aria-hidden="true" />
+                <DesktopIcon glyph={Icon} />
                 <span>{label}</span>
                 <kbd dir="ltr" aria-hidden="true" className="ms-auto font-mono">⌘{index + 1}</kbd>
               </button>
@@ -158,14 +170,14 @@ export function WindowChrome({
           </div>
           <button type="button" onClick={onOpenManagement} aria-label="管理" title="管理"
             className="no-drag chrome-control shrink-0" data-testid="titlebar-management">
-            <Sliders size={14} aria-hidden="true" />
+            <DesktopIcon glyph={Sliders} />
             <span className="titlebar-action-label">管理</span>
           </button>
           <button type="button" onClick={onToggleAssistant} aria-pressed={assistantOpen} aria-keyshortcuts="Meta+L"
             aria-label={`${assistantOpen ? '收起助手' : '打开助手'}${assistantRunning ? '，正在运行' : ''}`}
             title={assistantOpen ? '收起助手（⌘L）' : '打开助手（⌘L）'} data-testid="titlebar-toggle-assistant"
             className="no-drag chrome-control relative shrink-0">
-            <Bot size={16} aria-hidden="true" className="text-[var(--icon-agent)]" />
+            <DesktopIcon glyph={MessageProgramming} className="text-ink-muted" />
             {assistantRunning ? <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-full bg-accent-primary motion-safe:animate-pulse" /> : null}
           </button>
         </div>

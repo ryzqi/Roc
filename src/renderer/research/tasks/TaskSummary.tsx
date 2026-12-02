@@ -91,7 +91,7 @@ export function TaskSummary({ data, onOpenArtifact, surface = 'tasks' }: {
         <div className="break-words text-[var(--st-warn)]" data-testid="task-reason">
           <p>{researchTaskReasonLabel(data.task.statusReason) ?? '查看任务详情中的停止回执。'}</p>
           {/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/u.test(data.task.statusReason) ? <details className="mt-1 text-ink-muted">
-            <summary className="cursor-pointer rounded-control focus-visible:outline-2 focus-visible:outline-focus-ring">错误标识</summary>
+            <summary className="cursor-default rounded-control focus-visible:outline-2 focus-visible:outline-focus-ring">错误标识</summary>
             <code className="break-all" data-testid="task-reason-code">{data.task.statusReason}</code>
           </details> : null}
         </div>

@@ -1,3 +1,4 @@
+import {DesktopIcon} from './DesktopIcon';
 import './StatusBadge.css';
 
 export type StatusBadgeTone = 'neutral' | 'processing' | 'ready' | 'warning' | 'danger';
@@ -38,11 +39,11 @@ export function StatusBadge({
         })}
       </svg>}
       </span>
-      <Check size={12} className="status-badge__confirmation"/>
+      <DesktopIcon glyph={Check} className="status-badge__confirmation"/>
     </span>
     <span className={`status-badge__label${compact ? ' status-badge__hidden' : ''}`}>{label}</span>
     {progress === undefined ? null : <span className="status-badge__hidden">，阶段进度 {progress}/3</span>}
   </span>;
 }
-import {Check} from 'lucide-react';
+import {Check} from 'reicon-react/icons/Check';
 import {useEffectiveReducedMotion} from './motion-preference';

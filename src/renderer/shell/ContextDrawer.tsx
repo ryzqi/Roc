@@ -1,6 +1,14 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {StatusBadge} from '../shared/StatusBadge';
 import { useMemo, useState } from 'react';
-import { ChevronDown, CircleHelp, FileText, FolderOpen, FolderTree, ListChecks, RotateCcw, type LucideIcon } from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {HelpCircle} from 'reicon-react/icons/HelpCircle';
+import {FileText} from 'reicon-react/icons/FileText';
+import {FolderOpen} from 'reicon-react/icons/FolderOpen';
+import {FolderConnection} from 'reicon-react/icons/FolderConnection';
+import {ListCheck} from 'reicon-react/icons/ListCheck';
+import {RotateLeft} from 'reicon-react/icons/RotateLeft';
+import type {IconComponent} from 'reicon-react/createIcon';
 import type { AppViewId } from '../app/routes';
 import { useAsyncResource } from '../app/use-async-resource';
 import { readRecentProjectIds } from '../app/ui-state';
@@ -67,7 +75,7 @@ function WritingFiles({
       <>
         <EmptyState
           compact
-          icon={FolderTree}
+          icon={FolderConnection}
           title="未选择工作区"
           action={{ label: '选择目录', onClick: onSelectWorkspace, disabled: workspacePending }}
           testId="sidebar-files-no-workspace"
@@ -98,7 +106,7 @@ function WritingFiles({
       <>
         <EmptyState
           compact
-          icon={FolderTree}
+          icon={FolderConnection}
           title="工作目录无法绑定"
           action={{ label: '重试', onClick: binding.rebind }}
           testId="sidebar-files-bind-error"
@@ -112,7 +120,7 @@ function WritingFiles({
             className="h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
           >
             <span className="flex items-center gap-1 text-[length:var(--font-meta-size)]">
-              <RotateCcw size={11} aria-hidden="true" />
+              <DesktopIcon glyph={RotateLeft} />
               选择其它目录
             </span>
           </button>
@@ -149,7 +157,7 @@ function WritingFiles({
 }
 
 function ContextAction({ icon: Icon, label, onClick, testId, detail }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   label: string;
   onClick: () => void;
   testId?: string;
@@ -157,7 +165,7 @@ function ContextAction({ icon: Icon, label, onClick, testId, detail }: {
 }): React.JSX.Element {
   return <button type="button" className="chrome-control w-full min-w-0 justify-start text-start"
     onClick={onClick} title={detail ?? label} data-testid={testId}>
-    <Icon size={14} aria-hidden="true" className="shrink-0" />
+    <DesktopIcon glyph={Icon} className="shrink-0" />
     <span className="min-w-0 truncate">{label}</span>
   </button>;
 }
@@ -185,7 +193,7 @@ function OverviewResources({ client, projectId, binding, projects, onOpenProject
       {manuscripts.status === 'loading' ? <p className="px-2 text-ink-muted" role="status">正在读取文稿…</p> :
         manuscripts.error !== null ? <>
           <p className="px-2 text-status-danger-ink" role="alert">{manuscripts.error}</p>
-          <ContextAction icon={RotateCcw} label="重试" onClick={manuscripts.reload} />
+          <ContextAction icon={RotateLeft} label="重试" onClick={manuscripts.reload} />
         </> : (manuscripts.data?.length ?? 0) === 0 ? <ContextAction icon={FileText} label="打开项目文件" onClick={onOpenWriting} /> :
           manuscripts.data?.map(({ relativePath, name }) => <ContextAction key={relativePath} icon={FileText} label={name}
             detail={relativePath} onClick={() => onOpenFile(relativePath)} />)}
@@ -217,7 +225,7 @@ function LiteratureResources({ onOpenLiterature, writable }: Pick<ContextDrawerP
       <details className="group">
         <summary className="chrome-control flex w-full list-none justify-between">
           {selectedCategory === null ? '文献分类' : entryTypeLabels[selectedCategory] ?? selectedCategory}
-          <ChevronDown size={12} aria-hidden="true" className="group-open:rotate-180" />
+          <DesktopIcon glyph={ChevronDown} className="group-open:rotate-180" />
         </summary>
         <div className="max-h-32 overflow-y-auto ps-2">
           <button type="button" className="chrome-control w-full justify-start" aria-pressed={selectedCategory === null}
@@ -258,7 +266,7 @@ export function ContextDrawer(props: ContextDrawerProps): React.JSX.Element {
           <div className="min-h-0 flex-1 overflow-y-auto"><WritingFiles {...props} /></div>
         </> : <>
           <div className="shrink-0 border-b-[0.5px] border-line-default p-2">
-            <ContextAction icon={ListChecks} label={taskLabel ?? '研究任务'} detail={taskSummary}
+            <ContextAction icon={ListCheck} label={taskLabel ?? '研究任务'} detail={taskSummary}
               onClick={onOpenTasks} testId="context-go-to-tasks" />
           </div>
           <div className="min-h-0 flex-1">
@@ -266,7 +274,7 @@ export function ContextDrawer(props: ContextDrawerProps): React.JSX.Element {
           </div>
         </>}
       <div className="shrink-0 border-t-[0.5px] border-line-default p-2">
-        <ContextAction icon={CircleHelp} label="开始引导" onClick={onOpenHelp} testId="context-help" />
+        <ContextAction icon={HelpCircle} label="开始引导" onClick={onOpenHelp} testId="context-help" />
       </div>
     </aside>
   );

@@ -1,5 +1,8 @@
+import {DesktopIcon} from './DesktopIcon';
 import {Fragment, useId, useLayoutEffect, useRef, useState, type AriaAttributes, type KeyboardEvent, type Ref} from 'react';
-import {Check, ChevronDown, Search} from 'lucide-react';
+import {Check} from 'reicon-react/icons/Check';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {Search} from 'reicon-react/icons/Search';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
 import {useImeGuard} from './hooks/use-ime-guard';
 import './choice-controls.css';
@@ -114,11 +117,11 @@ export function SelectMenu<T extends string>({
             changeOpen(true);
           } else props.onKeyDown?.(event);
         }}>
-        <span>{selected?.label ?? placeholder}</span><ChevronDown size={14} aria-hidden="true" />
+        <span>{selected?.label ?? placeholder}</span><DesktopIcon glyph={ChevronDown} />
       </button>}>
       <div onKeyDown={navigate} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd}>
         {searchable ? <label className="ui-select-search">
-          <Search size={14} aria-hidden="true" />
+          <DesktopIcon glyph={Search} />
           <input ref={element => { if (searchable) initialFocus.current = element; }} aria-label={`搜索${label}`}
             aria-controls={listId} value={query} onChange={event => setQuery(event.target.value)}
             onFocus={revealSelection}
@@ -136,7 +139,7 @@ export function SelectMenu<T extends string>({
               }} className="ui-select-option ui-press" onClick={() => choose(option)}
               onFocus={event => event.currentTarget.scrollIntoView({block: 'nearest'})}>
               <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
-              {option.value === value ? <Check size={14} aria-hidden="true" /> : null}
+              {option.value === value ? <DesktopIcon glyph={Check} /> : null}
             </button>
           </Fragment>)}
           {filtered.length === 0 ? <p className="ui-select-empty" role="status">无匹配选项</p> : null}

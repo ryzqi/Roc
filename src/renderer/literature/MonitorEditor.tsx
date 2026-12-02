@@ -207,7 +207,7 @@ export default function MonitorEditor({client, projectId, items, writable, activ
       </div></fieldset>
       {draft.sources.includes('acl') ? <label className="block">ACL 集合（必填，如 2025.acl）<input className={fieldStyle} value={draft.acl} disabled={!editable} onChange={event => change({acl: event.target.value})}/></label> : null}
       {draft.sources.includes('cvf') ? <label className="block">CVF 集合（必填，如 CVPR2025）<input className={fieldStyle} value={draft.cvf} disabled={!editable} onChange={event => change({cvf: event.target.value})}/></label> : null}
-      <details><summary className="cursor-pointer text-ink-muted">检索范围</summary><div className="grid grid-cols-2 gap-2 py-2">
+      <details><summary className="cursor-default text-ink-muted">检索范围</summary><div className="grid grid-cols-2 gap-2 py-2">
         <label>每来源结果上限<input className={fieldStyle} type="number" min={1} max={30} value={draft.limit} disabled={!editable} onChange={event => change({limit: event.target.value})}/></label>
         <label>每来源页数<input className={fieldStyle} type="number" min={1} max={3} value={draft.maxPages} disabled={!editable} onChange={event => change({maxPages: event.target.value})}/></label>
         <label>起始年份<input className={fieldStyle} type="number" min={1000} max={9999} value={draft.yearFrom} disabled={!editable} onChange={event => change({yearFrom: event.target.value})}/></label>
@@ -231,7 +231,7 @@ export default function MonitorEditor({client, projectId, items, writable, activ
         {eligible.map(item => <option key={item.id} value={`${item.id}:${item.revision}`}>{item.metadata.title} / {item.metadata.doi}</option>)}
       </ChoiceField></label>
       {draft.target === null ? null : <details className="text-ink-muted" data-testid="literature-monitor-target-details">
-        <summary className="cursor-pointer">目标文献版本</summary>
+        <summary className="cursor-default">目标文献版本</summary>
         <p className="break-all py-1">{draft.target.doi} / 文献版本 {draft.target.itemRevision}</p>
       </details>}
       <MonitorReadState resource={target} label="目标文献"/>

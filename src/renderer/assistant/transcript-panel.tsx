@@ -1,8 +1,9 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import type {OpenResearchArtifact, ReadResearchGateContext} from '../artifacts/artifact-interactions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import * as motion from 'motion/react-m';
-import { ChevronDown } from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import type { ChatResumeDecision } from '../../shared/types';
 import { getMotionVariants } from '../shared/motion';
@@ -308,7 +309,7 @@ export function ChatTranscriptPanel({
             exit="exit"
             className="absolute bottom-2 left-1/2 flex h-7 w-7 -translate-x-1/2 items-center justify-center rounded-full border-[0.5px] border-line-default bg-surface-raised text-ink-muted shadow-[var(--shadow-popover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
           >
-            <ChevronDown size={14} aria-hidden="true" />
+            <DesktopIcon glyph={ChevronDown} />
           </motion.button>
         )}
       </AnimatePresence>

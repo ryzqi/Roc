@@ -1,4 +1,7 @@
-import { CheckCircle2, CirclePlay, LoaderCircle, XCircle } from 'lucide-react';
+import {CheckCircle} from 'reicon-react/icons/CheckCircle';
+import {PlayCircle} from 'reicon-react/icons/PlayCircle';
+import {Loader} from 'reicon-react/icons/Loader';
+import {XCircle} from 'reicon-react/icons/XCircle';
 import { useMemo } from 'react';
 import type { ChatTranscriptActivityBlock } from '../transcript';
 import { ActivityBlockBody, ActivityBlockShell, type ActivityTone } from './activity-shell';
@@ -13,11 +16,11 @@ type ToolCallBlockModel = Extract<ChatTranscriptActivityBlock, { kind: 'tool_cal
 
 const TOOL_STATE: Record<
   ToolCallBlockModel['status'],
-  { label: string; tone: ActivityTone; Icon: typeof CirclePlay }
+  { label: string; tone: ActivityTone; Icon: typeof PlayCircle }
 > = {
-  start: { label: '开始', tone: 'start', Icon: CirclePlay },
-  progress: { label: '执行中', tone: 'progress', Icon: LoaderCircle },
-  end: { label: '成功', tone: 'end', Icon: CheckCircle2 },
+  start: { label: '开始', tone: 'start', Icon: PlayCircle },
+  progress: { label: '执行中', tone: 'progress', Icon: Loader },
+  end: { label: '成功', tone: 'end', Icon: CheckCircle },
   error: { label: '错误', tone: 'error', Icon: XCircle }
 };
 

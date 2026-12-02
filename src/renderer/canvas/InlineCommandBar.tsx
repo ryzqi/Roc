@@ -1,6 +1,12 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useEffect, useRef, useState } from 'react';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
-import { FileText, MessageSquareText, PenLine, Search, X, type LucideIcon } from 'lucide-react';
+import {FileText} from 'reicon-react/icons/FileText';
+import {MessageText} from 'reicon-react/icons/MessageText';
+import {PenLine} from 'reicon-react/icons/PenLine';
+import {Search} from 'reicon-react/icons/Search';
+import {X} from 'reicon-react/icons/X';
+import type {IconComponent} from 'reicon-react/createIcon';
 
 export type InlineSelectionSource = 'workspace-file' | 'pdf';
 
@@ -36,11 +42,11 @@ export type InlineCommandBarProps = {
   polishDisabled?: boolean;
 };
 
-const actions: ReadonlyArray<{ id: InlineCommandAction; label: string; icon: LucideIcon }> = [
+const actions: ReadonlyArray<{ id: InlineCommandAction; label: string; icon: IconComponent }> = [
   { id: 'explain', label: '解释段落', icon: Search },
   { id: 'polish', label: '学术润色', icon: PenLine },
   { id: 'extract-citation', label: '提取引用', icon: FileText },
-  { id: 'send-to-assistant', label: '发送到助手', icon: MessageSquareText }
+  { id: 'send-to-assistant', label: '发送到助手', icon: MessageText }
 ];
 
 /**
@@ -105,16 +111,16 @@ export function InlineCommandBar({
               onClick={() => onAction(id, selection)}
               data-testid={`inline-command-${id}`}
             >
-              <Icon size={13} aria-hidden="true" />
+              <DesktopIcon glyph={Icon} />
               {id === 'polish' && busy ? '润色处理中…' : label}
             </button>
           ))}
           {onApplyReplacement === undefined ? null : <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-control px-2 text-[length:var(--font-meta-size)] text-ink-secondary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring"
             onClick={() => { setReplacement(selection.selectionText); setEditing(true); }} data-testid="inline-command-edit-selection">
-            <PenLine size={13} aria-hidden="true" />替换选区
+            <DesktopIcon glyph={PenLine} />替换选区
           </button>}
           <button type="button" aria-label="关闭文本选区命令" title="关闭" className="ms-auto grid size-7 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring" onClick={onDismiss}>
-            <X size={14} aria-hidden="true" />
+            <DesktopIcon glyph={X} />
           </button>
         </div>
       ) : proposal !== null ? (
@@ -122,7 +128,7 @@ export function InlineCommandBar({
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium text-[length:var(--font-meta-size)]">修改预览</span>
             <button type="button" aria-label="关闭修改预览" className="grid size-7 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring" onClick={onRejectProposal}>
-              <X size={14} aria-hidden="true" />
+              <DesktopIcon glyph={X} />
             </button>
           </div>
           <div className="mt-1 max-h-44 overflow-auto rounded-control border-[0.5px] border-line-default bg-surface-base p-2 font-mono text-[length:var(--font-meta-size)] leading-6" dir="ltr">
@@ -139,7 +145,7 @@ export function InlineCommandBar({
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium text-[length:var(--font-meta-size)]">替换选区</span>
             <button type="button" aria-label="关闭选区替换" className="grid size-7 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring" onClick={() => setEditing(false)}>
-              <X size={14} aria-hidden="true" />
+              <DesktopIcon glyph={X} />
             </button>
           </div>
           <div className="mt-1 grid min-w-0 gap-2 text-[length:var(--font-meta-size)]">

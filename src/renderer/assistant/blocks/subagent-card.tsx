@@ -1,5 +1,8 @@
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
-import { CheckCircle2, CirclePlay, LoaderCircle, XCircle } from 'lucide-react';
+import {CheckCircle} from 'reicon-react/icons/CheckCircle';
+import {PlayCircle} from 'reicon-react/icons/PlayCircle';
+import {Loader} from 'reicon-react/icons/Loader';
+import {XCircle} from 'reicon-react/icons/XCircle';
 import type { ChatTranscriptActivityBlock, ChatTranscriptSubagentBlock } from '../transcript';
 import { ActivityBlockShell, type ActivityTone } from './activity-shell';
 import { useActivityBlockState } from './use-activity-block-state';
@@ -34,11 +37,11 @@ type SubagentBlockModel = Extract<ChatTranscriptActivityBlock, { kind: 'subagent
 
 const SUBAGENT_STATE: Record<
   SubagentBlockModel['status'],
-  { label: string; tone: ActivityTone; Icon: typeof CirclePlay }
+  { label: string; tone: ActivityTone; Icon: typeof PlayCircle }
 > = {
-  started: { label: '开始', tone: 'start', Icon: CirclePlay },
-  running: { label: '运行中', tone: 'progress', Icon: LoaderCircle },
-  completed: { label: '完成', tone: 'end', Icon: CheckCircle2 },
+  started: { label: '开始', tone: 'start', Icon: PlayCircle },
+  running: { label: '运行中', tone: 'progress', Icon: Loader },
+  completed: { label: '完成', tone: 'end', Icon: CheckCircle },
   failed: { label: '失败', tone: 'error', Icon: XCircle },
   cancelled: { label: '已取消', tone: 'neutral', Icon: XCircle }
 };

@@ -1,5 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Bot, Compass, Search, X } from 'lucide-react';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
+import {MessageProgramming} from 'reicon-react/icons/MessageProgramming';
+import {Compass} from 'reicon-react/icons/Compass';
+import {Search} from 'reicon-react/icons/Search';
+import {X} from 'reicon-react/icons/X';
 import type { ResearchClaim, ResearchEvidence } from '../../shared/types';
 import type { ResearchLibraryItem } from '../../shared/types';
 import { EmptyState } from '../shell/EmptyState';
@@ -126,7 +131,7 @@ function RecordedKnowledgeGraph({
           {graph.nodes.length} 节点 / {graph.links.length} 引用与来源关系
         </span>
         <div className="knowledge-search">
-          <Search size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+          <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
           <input
             value={filterText}
             onChange={(event) => changeText(event.target.value)}
@@ -143,7 +148,7 @@ function RecordedKnowledgeGraph({
               data-testid="graph-filter-clear"
               className="shrink-0 rounded-control text-ink-muted hover:text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring"
             >
-              <X size={11} aria-hidden="true" />
+              <DesktopIcon glyph={X} />
             </button>
           )}
         </div>
@@ -222,12 +227,12 @@ function RecordedKnowledgeGraph({
         <aside className="knowledge-detail knowledge-graph-detail" aria-label="节点详情">
           {selectedNode === undefined ? (
             <div className="knowledge-graph-prompt" data-testid="graph-no-selection">
-              <Compass size={32} strokeWidth={1.5} aria-hidden="true"/>
+              <DesktopIcon glyph={Compass}/>
               <h3 className="text-ink-primary">选择一个节点</h3>
             </div>
           ) : (
             <>
-              <button type="button" className="knowledge-back knowledge-view-button" onClick={() => setBrowsing({open: true, focusKey})}><ArrowLeft size={14} aria-hidden="true"/>返回关系目录</button>
+              <button type="button" className="knowledge-back knowledge-view-button" onClick={() => setBrowsing({open: true, focusKey})}><DesktopIcon glyph={ArrowLeft}/>返回关系目录</button>
               <header className="knowledge-graph-detail-header">
                 <div className="min-w-0">
                   <h3 className="break-words text-ink-primary" data-testid="graph-detail-label">{selectedNode.label}</h3>
@@ -236,7 +241,7 @@ function RecordedKnowledgeGraph({
                 {onAskAssistantAboutNode === undefined ? null : (
                   <button type="button" onClick={() => onAskAssistantAboutNode(selectedNode)} data-testid="graph-ask-assistant"
                     className="knowledge-view-button shrink-0 border-[0.5px] border-line-default">
-                    <Bot size={14} aria-hidden="true" className="text-[var(--icon-agent)]"/>问助手
+                    <DesktopIcon glyph={MessageProgramming} className="text-ink-muted"/>问助手
                   </button>
                 )}
               </header>

@@ -1,5 +1,8 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {AnimatePresence} from 'motion/react';
-import {BookOpen, FilePlus2, Sparkles} from 'lucide-react';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {FilePlus} from 'reicon-react/icons/FilePlus';
+import {Sparkles} from 'reicon-react/icons/Sparkles';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {LibraryPresence} from './LibraryPresence';
 import {useWorkspaceScope} from '../app/workspace-scope';
@@ -72,14 +75,14 @@ function LibraryInspectorContent({literature, onRead, onOpenKnowledge}: LibraryI
       </dl>
       <div className="library-inspector-actions">
         <ActionButton variant="compact" onClick={() => onRead(item.id)} data-testid="literature-inspector-read">
-          <BookOpen size={14} aria-hidden="true"/>阅读
+          <DesktopIcon glyph={BookOpen}/>阅读
         </ActionButton>
         <ActionButton variant="compact" onClick={() => copy.copy(item.bibliography.citationKey)}>
           <CopyFeedbackIcon copied={copy.copied}/>{copy.copied ? '已复制' : '复制引用键'}
         </ActionButton>
         {scope.writable ? <ActionButton variant="compact" disabled={literature.projectId === null || !scope.writable} loading={literature.assistant.pending}
           onClick={() => void literature.askAssistantAboutSelected()}>
-          <Sparkles size={14} aria-hidden="true"/>问 AI
+          <DesktopIcon glyph={Sparkles}/>问 AI
         </ActionButton> : null}
       </div>
       {copy.error === null ? null : <p role="alert">{copy.error}</p>}
@@ -96,7 +99,7 @@ function LibraryInspectorContent({literature, onRead, onOpenKnowledge}: LibraryI
         aria-label={`打开项目 PDF：${projectPdfPath}`} title={projectPdfPath}
         onClick={() => scope.openFileInCanvas(projectPdfPath)}>{projectPdfPath}</button> : null}
       {documents.length === 0 && projectPdfPath === null && scope.writable ? <ActionButton variant="compact"
-        onClick={() => literature.requestImport('document')}><FilePlus2 size={14} aria-hidden="true"/>添加 PDF</ActionButton> : null}
+        onClick={() => literature.requestImport('document')}><DesktopIcon glyph={FilePlus}/>添加 PDF</ActionButton> : null}
     </section>
     <ResourceStatus key={JSON.stringify([literature.projectId, item.id])} itemId={item.id} document={document}
       acquisition={acquisition} presentation="inspector" onMetadata={() => {}}

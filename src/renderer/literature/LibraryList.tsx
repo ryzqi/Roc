@@ -1,6 +1,11 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useMemo, useRef} from 'react';
 import {AnimatePresence} from 'motion/react';
-import {AlertCircle, BookOpen, FilePlus2, Loader2, X} from 'lucide-react';
+import {AlertCircle} from 'reicon-react/icons/AlertCircle';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {FilePlus} from 'reicon-react/icons/FilePlus';
+import {Loader} from 'reicon-react/icons/Loader';
+import {X} from 'reicon-react/icons/X';
 import type {ResearchLibraryItem} from '../../shared/types';
 import {EmptyState} from '../shell/EmptyState';
 import {ErrorBar} from '../shell/ErrorBar';
@@ -118,7 +123,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
           ? <LibraryLoading/>
           : unfilteredEmpty ? <div className="library-empty" data-testid="literature-empty">
             <div className="library-drop-zone" data-testid="literature-drop-zone">
-              <FilePlus2 size={24} aria-hidden="true"/><p>{writable ? '拖入 PDF 或粘贴 DOI' : '当前文献库为空'}</p>
+              <DesktopIcon glyph={FilePlus}/><p>{writable ? '拖入 PDF 或粘贴 DOI' : '当前文献库为空'}</p>
             </div>
           </div>
             : items.length === 0 && literature.status === 'ready' ? <EmptyState compact icon={BookOpen}
@@ -156,11 +161,11 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
         {writable ? <button type="button" onClick={event => undoRemoval(event.currentTarget)} disabled={removal.pending} data-testid="literature-undo">
           {removal.pending ? '正在恢复…' : '撤销'}
         </button> : null}
-        <button type="button" onClick={removal.dismiss} aria-label="关闭撤销提示" className="library-icon-button"><X size={14} aria-hidden="true"/></button>
+        <button type="button" onClick={removal.dismiss} aria-label="关闭撤销提示" className="library-icon-button"><DesktopIcon glyph={X}/></button>
       </div></LibraryPresence> : null}
       </AnimatePresence>
       {feedbackError === null || feedbackError === undefined ? null : <LibraryPresence key={feedbackError} event="error"><p role="alert" className="library-feedback-error">
-        <AlertCircle size={14} aria-hidden="true"/><span>{feedbackError}</span>
+        <DesktopIcon glyph={AlertCircle}/><span>{feedbackError}</span>
       </p></LibraryPresence>}
       {literature.loadMoreError ? <p role="alert" className="library-feedback-error">{literature.loadMoreError}</p> : null}
       {literature.error && (literature.status === 'ready' || items.length > 0)
@@ -170,10 +175,10 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
           retry: literature.reloadDocumentStatuses}}/></div> : null}
       {currentCopy && copy.copied ? <p className="library-ingestion-status" role="status">已复制引用键</p> : null}
       {deleteNotice?.scope === scope ? <p className="library-ingestion-status" role="status">{deleteNotice.message}</p> : null}
-      {currentIngestion?.pending ? <p className="library-ingestion-status" role="status"><Loader2 size={14} aria-hidden="true"/>正在导入 PDF / DOI…</p> : null}
+      {currentIngestion?.pending ? <p className="library-ingestion-status" role="status"><DesktopIcon glyph={Loader}/>正在导入 PDF / DOI…</p> : null}
     </div>
     {dropActive ? <div className="library-drop-overlay" data-testid="literature-drop-overlay" aria-hidden="true">
-      <FilePlus2 size={24}/><span>松开以导入 PDF</span>
+      <DesktopIcon glyph={FilePlus}/><span>松开以导入 PDF</span>
     </div> : null}
     <ContextMenu open={currentMenu !== null} onOpenChange={open => {if (!open) setMenu(null);}}
       label="文献操作" anchor={currentMenu?.anchor} returnFocusRef={menuFocusRef}

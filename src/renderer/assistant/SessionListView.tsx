@@ -1,6 +1,10 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {useScrollPause} from '../shared/hooks/use-scroll-pause';
 import { useState } from 'react';
-import { MessagesSquare, Plus, Search, Trash2 } from 'lucide-react';
+import {Messages} from 'reicon-react/icons/Messages';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Search} from 'reicon-react/icons/Search';
+import {Trash2} from 'reicon-react/icons/Trash2';
 import type { RocClient } from '../shared/roc-client';
 import { formatRelativeBeijing } from '../shared/format';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
@@ -51,7 +55,7 @@ export function SessionListView({
           data-testid="session-new"
           className="ui-press flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
         >
-          <Plus size={11} aria-hidden="true" />
+          <DesktopIcon glyph={Plus} />
           <span className="text-[length:var(--font-meta-size)]">新建会话</span>
         </button>
         {threads.status === 'ready' || threads.threads.length > 0 ? <span className="min-w-0 flex-1 truncate text-ink-muted text-[length:var(--font-micro-size)]">
@@ -77,11 +81,11 @@ export function SessionListView({
         </div>
       ) : <>
       <label className="session-search">
-        <Search size={14} aria-hidden="true"/>
+        <DesktopIcon glyph={Search}/>
         <input aria-label="搜索会话" placeholder="搜索会话" value={query} onChange={event => setQuery(event.target.value)}/>
         {query ? <button className="ui-press" type="button" onClick={() => setQuery('')}>清空</button> : null}
       </label>
-      {threads.threads.length === 0 ? <EmptyState compact icon={MessagesSquare} title="暂无会话" testId="sidebar-empty-sessions"/> : null}
+      {threads.threads.length === 0 ? <EmptyState compact icon={Messages} title="暂无会话" testId="sidebar-empty-sessions"/> : null}
       {threads.threads.length > 0 && shown.length === 0 ? <p role="status" className="px-3 py-4 text-ink-muted">没有匹配的会话</p> : null}
       <ul ref={scrollPause} className="session-results min-h-0 flex-1 overflow-y-auto py-1">
         {shown.map((thread) => {
@@ -113,7 +117,7 @@ export function SessionListView({
                 data-testid={`session-delete-${thread.id}`}
                 className="ui-press mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] disabled:opacity-40"
               >
-                <Trash2 size={11} aria-hidden="true" />
+                <DesktopIcon glyph={Trash2} />
               </button>
             </li>
           );

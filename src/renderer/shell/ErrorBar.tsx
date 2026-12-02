@@ -1,4 +1,7 @@
-import { CircleSlash, RotateCcw, X } from 'lucide-react';
+import {DesktopIcon} from '../shared/DesktopIcon';
+import {Forbidden} from 'reicon-react/icons/Forbidden';
+import {RotateLeft} from 'reicon-react/icons/RotateLeft';
+import {X} from 'reicon-react/icons/X';
 import type { AppError } from '../app/errors';
 import { ActionStatus } from '../shared/action-status';
 import { ActionButton } from '../shared/form-ui';
@@ -36,7 +39,7 @@ export function ErrorBar({ error, onDismiss }: ErrorBarProps): React.JSX.Element
     >
       <div className="min-w-0 flex-1">
         <ActionStatus state="error" announce={false} className="text-ink-primary"
-          icon={blocked ? <CircleSlash size={12} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--st-warn)]" /> : undefined}>
+          icon={blocked ? <DesktopIcon glyph={Forbidden} className="mt-0.5 shrink-0 text-[var(--st-warn)]" /> : undefined}>
           {error.message}
         </ActionStatus>
         {error.code === undefined || error.code === null ? null : (
@@ -48,7 +51,7 @@ export function ErrorBar({ error, onDismiss }: ErrorBarProps): React.JSX.Element
               variant="compact"
               onClick={error.retry}
             >
-              <RotateCcw size={12} aria-hidden="true" />
+              <DesktopIcon glyph={RotateLeft} />
               重试
             </ActionButton>
           )}
@@ -64,7 +67,7 @@ export function ErrorBar({ error, onDismiss }: ErrorBarProps): React.JSX.Element
           aria-label="关闭错误提示"
           className="rounded-control p-1 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
-          <X size={13} aria-hidden="true" />
+          <DesktopIcon glyph={X} />
         </button>
       )}
     </div>

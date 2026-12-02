@@ -122,7 +122,7 @@ function ProtocolBody({protocol}: {protocol: ResearchReviewProtocolInspection}):
       </li>)}</ul>
     </section>
     <details data-reading-key="review-protocol-receipt">
-      <summary className="cursor-pointer text-ink-muted">完整协议与冻结回执</summary>
+      <summary className="cursor-default text-ink-muted">完整协议与冻结回执</summary>
       <pre tabIndex={0} className="max-h-96 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
         {JSON.stringify(protocol, null, 2)}
       </pre>

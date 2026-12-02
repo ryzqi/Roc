@@ -23,7 +23,7 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
   const guard = useArtifactEditorGuard();
   const evidence = source.evidence;
   return <details data-reading-key={`evidence:${evidence.id}`} className="border-b-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!">
-    <summary data-reading-key={`evidence-summary:${evidence.id}`} className="cursor-pointer break-words text-ink-primary">{evidence.title}
+    <summary data-reading-key={`evidence-summary:${evidence.id}`} className="cursor-default break-words text-ink-primary">{evidence.title}
       <span className="ml-2 text-ink-muted">{source.referenceStatus === 'superseded' ? '来源引用已失效' : '已保存的来源片段'}</span>
     </summary>
     {!selected ? null : <><p className="mt-2 break-words text-ink-muted">{evidence.locator}</p>

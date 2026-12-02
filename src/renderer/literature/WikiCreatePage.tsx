@@ -82,7 +82,7 @@ export function WikiCreatePage({client, projectId, snapshot, writable, defaultTe
     </div>
     <div className="flex flex-wrap items-center gap-2 text-xs"><span className="tabular-nums">已选 {evidenceIds.length} 条</span><button type="button" className={button} disabled={create.pending || offset === 0} onClick={() => setOffset(v => Math.max(0, v - 20))}>前 20 条</button>
       <button type="button" className={button} disabled={create.pending || offset + 20 >= choices.length} onClick={() => setOffset(v => v + 20)}>后 20 条</button></div>
-    <details><summary className="cursor-pointer text-xs">关联主张（可选）</summary>
+    <details><summary className="cursor-default text-xs">关联主张（可选）</summary>
       {(snapshot?.claims ?? []).filter(claim => claim.evidenceIds.some(id => evidenceIds.includes(id))).slice(0, 50).map(claim =>
         <label key={claim.id} className="flex items-start gap-2 py-1 text-xs"><input type="checkbox" checked={claimIds.includes(claim.id)} disabled={disabled}
           onChange={event => change({claimIds: event.target.checked ? [...current.current.claimIds, claim.id] :

@@ -136,7 +136,7 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
       {history.error === null ? null : <p role="alert">{history.error}</p>}
       {history.status === 'loading' ? <p role="status">读取历史中…</p> : null}
       {history.data?.snapshots.map(snapshot => <details key={snapshot.revision}>
-        <summary className="cursor-pointer text-ink-muted">版本 {snapshot.revision} / {snapshot.createdAt}</summary>
+        <summary className="cursor-default text-ink-muted">版本 {snapshot.revision} / {snapshot.createdAt}</summary>
         <p className="break-all text-ink-muted">记录来源标识 {snapshot.savedBy.id}</p>
         <ul className="grid gap-1 pt-2">{snapshot.entries.map(entry => <li key={entry.id} className="whitespace-pre-wrap break-words">
           {kinds[entry.kind]} / {states[entry.state]}：{entry.content}

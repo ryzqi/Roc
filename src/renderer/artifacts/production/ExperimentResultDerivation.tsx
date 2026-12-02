@@ -50,7 +50,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
     data-testid="artifact-experiment-derivation">
     {previous === undefined ? null : <p className="break-all text-ink-muted">对照回执 {previous.resultId}</p>}
     {snapshot.result.metrics.length < 2 ? null : <details open={metricIds.length === 0 ? true : undefined}>
-      <summary className="cursor-pointer">选取指标</summary>
+      <summary className="cursor-default">选取指标</summary>
       <fieldset disabled={guard.busy()} className="mt-2 flex flex-col gap-2">
         {snapshot.request.definitions.map(definition => <label key={definition.id} className="flex items-start gap-2">
           <input type="checkbox" checked={metricIds.includes(definition.id)} onChange={event => {
@@ -108,7 +108,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
           {issueLabels[issue.reason]}：{issue.metricId}
         </p>)}
         {preview.manuscript.paragraphs.map(paragraph => <details key={paragraph.claimId} className="min-w-0">
-          <summary className="cursor-pointer break-all">段落建议 {paragraph.claimId}</summary>
+          <summary className="cursor-default break-all">段落建议 {paragraph.claimId}</summary>
           <p className="my-2 whitespace-pre-wrap break-words">{paragraph.after}</p>
           {paragraph.replacement === null ? null : <CopyMaterial label="复制 LaTeX 段落" value={paragraph.replacement.latex}/>}
         </details>)}

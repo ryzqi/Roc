@@ -1,5 +1,6 @@
+import {DesktopIcon} from './DesktopIcon';
 import {useEffect, useState, type ReactNode} from 'react';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
 import {formSecondaryButtonClass} from './form-ui';
 import {useViewSelected} from './view-activity';
@@ -23,7 +24,7 @@ export function ToolPopover({label, children, testId, triggerTestId, open: contr
     testId={testId} className={`tool-popover ${className ?? ''}`}
     renderTrigger={props => <button {...props} disabled={disabled} className={`${formSecondaryButtonClass} ui-press`}
       data-testid={triggerTestId}>
-      {label}<ChevronDown size={12} aria-hidden="true" className="tool-popover-chevron" data-open={open}/>
+      {label}<DesktopIcon glyph={ChevronDown} className="tool-popover-chevron" data-open={open}/>
     </button>}>
     {children}
   </AnchoredPopover>;

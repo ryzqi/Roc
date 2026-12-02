@@ -1,9 +1,10 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {researchArtifactLinksSchema} from '../../../shared/schemas/research-artifact-inspector';
 import {researchGateReviewRequestSchema, type ResearchGateReviewContext} from '../../../shared/schemas/research-gate-review';
 import type {OpenResearchArtifact, ReadResearchGateContext} from '../../artifacts/artifact-interactions';
 import {useAsyncResource} from '../../app/use-async-resource';
-import { ShieldCheck } from 'lucide-react';
+import {ShieldCheck} from 'reicon-react/icons/ShieldCheck';
 import { ActionStatus } from '../../shared/action-status';
 import type { ChatPendingApproval, ChatResumeDecision } from '../../../shared/types';
 import { researchSearchPlanSchema } from '../../../shared/schemas/research-search-plan';
@@ -49,7 +50,7 @@ export function isTaskApproval(approval: ChatPendingApproval): boolean {
 
 // Approval choices carry equal emphasis; the labels describe the decision.
 function approvalButtonClass(_kind: 'approve' | 'neutral' | 'reject' | 'edit'): string {
-  return 'min-h-[var(--control-height)] rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:aria-[disabled=false]:hover:border-line-strong enabled:aria-[disabled=false]:hover:bg-[var(--overlay-hover)] enabled:aria-[disabled=false]:active:bg-[var(--overlay-active)] disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring';
+  return 'min-h-[var(--control-height)] rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:aria-[disabled=false]:hover:border-line-strong enabled:aria-[disabled=false]:hover:bg-[var(--overlay-hover)] enabled:aria-[disabled=false]:active:bg-[var(--overlay-active)] disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring';
 }
 
 function allowsDecision(approval: ChatPendingApproval, decision: 'approve' | 'reject' | 'edit'): boolean {
@@ -78,7 +79,7 @@ function ApprovalShell({
     >
       <header className="mb-2 flex flex-col gap-1">
         <span className="flex flex-wrap items-center gap-2 text-ink-muted text-[length:var(--font-meta-size)]">
-          <ShieldCheck size={12} aria-hidden="true" />
+          <DesktopIcon glyph={ShieldCheck} />
           {eyebrow}
         </span>
         <strong className="text-ink-primary text-[length:var(--font-body-size)]" style={{textWrap: 'balance', fontWeight: 'var(--font-weight-semibold)'}}>{title}</strong>
@@ -107,7 +108,7 @@ function ApprovalImpact({args}: {args: Record<string, unknown>}): React.JSX.Elem
 
 function ApprovalParameters({args}: {args: Record<string, unknown> | null}): React.JSX.Element {
   return <details className="mt-2 text-[length:var(--font-meta-size)]">
-    <summary className="min-h-7 cursor-pointer py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">完整参数</summary>
+    <summary className="min-h-7 cursor-default py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">完整参数</summary>
     <pre className="mt-1 max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[var(--code-text)] text-[length:var(--font-code-size)]">{JSON.stringify(args, null, 2)}</pre>
   </details>;
 }
@@ -359,7 +360,7 @@ export function ResearchGateApprovalCard({
         <button type="button" ref={refreshButton} data-testid="assistant-gate-refresh"
           disabled={!gateRequest.success || refreshed.status === 'loading'}
           aria-disabled={approvalPending || !gateRequest.success || refreshed.status === 'loading'}
-          className={`${approvalButtonClass('neutral')} disabled:cursor-not-allowed disabled:opacity-50`}
+          className={`${approvalButtonClass('neutral')} disabled:cursor-default disabled:opacity-50`}
           onClick={() => { if (!approvalPending) setRefreshNonce(value => value + 1); }}>重新读取本阶段审核上下文</button>
         {refreshNonce > 0 && refreshed.status === 'loading' ? <ActionStatus state="pending" className="text-ink-muted">正在读取全部阶段工件…</ActionStatus> : null}
         {context === null ? null : <span className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="assistant-gate-reviewed-at">
@@ -375,7 +376,7 @@ export function ResearchGateApprovalCard({
             data-testid="assistant-gate-approve"
             disabled={!canApprovePlan}
             aria-disabled={approvalPending || !canApprovePlan}
-            className={`${approvalButtonClass('approve')} disabled:cursor-not-allowed disabled:opacity-50`}
+            className={`${approvalButtonClass('approve')} disabled:cursor-default disabled:opacity-50`}
             onClick={() => decide('approve')}
           >
             {approveLabel}
@@ -387,7 +388,7 @@ export function ResearchGateApprovalCard({
             data-testid="assistant-gate-revise"
             disabled={!canDecide}
             aria-disabled={approvalPending || !canDecide}
-            className={`${approvalButtonClass('neutral')} disabled:cursor-not-allowed disabled:opacity-50`}
+            className={`${approvalButtonClass('neutral')} disabled:cursor-default disabled:opacity-50`}
             onClick={() => decide('revise')}
           >
             要求修订
@@ -399,7 +400,7 @@ export function ResearchGateApprovalCard({
             data-testid="assistant-gate-reject"
             disabled={!canDecide}
             aria-disabled={approvalPending || !canDecide}
-            className={`${approvalButtonClass('reject')} disabled:cursor-not-allowed disabled:opacity-50`}
+            className={`${approvalButtonClass('reject')} disabled:cursor-default disabled:opacity-50`}
             onClick={() => decide('reject')}
           >
             {rejectLabel}

@@ -1,8 +1,22 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {SelectMenu} from '../shared/SelectMenu';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
-import { AlertCircle, ArrowLeft, NotebookPen, Radar, Bell, BookOpen, Database, Layers, Loader2, PanelLeft, PanelRight, Plus, Search, Share2 } from 'lucide-react';
+import {AlertCircle} from 'reicon-react/icons/AlertCircle';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
+import {NoteText} from 'reicon-react/icons/NoteText';
+import {Radar} from 'reicon-react/icons/Radar';
+import {Bell} from 'reicon-react/icons/Bell';
+import {BookOpen} from 'reicon-react/icons/BookOpen';
+import {Database} from 'reicon-react/icons/Database';
+import {Layers} from 'reicon-react/icons/Layers';
+import {Loader} from 'reicon-react/icons/Loader';
+import {SidebarLeft} from 'reicon-react/icons/SidebarLeft';
+import {SidebarRight} from 'reicon-react/icons/SidebarRight';
+import {Plus} from 'reicon-react/icons/Plus';
+import {Search} from 'reicon-react/icons/Search';
+import {Share} from 'reicon-react/icons/Share';
 import { ViewActivity, useViewActive } from '../shared/view-activity';
 import { useWorkspaceScope } from '../app/workspace-scope';
 import { EmptyState } from '../shell/EmptyState';
@@ -37,13 +51,13 @@ const WikiWorkspace = retryableLazy(async () => ({default: (await import('./Wiki
 const KnowledgeGraphView = retryableLazy(async () => ({default: (await import('./KnowledgeGraphView')).KnowledgeGraphView}));
 
 const SUB_VIEWS: Array<{ id: SubViewId; label: string; icon: typeof BookOpen; iconClass: string }> = [
-  { id: 'search', label: '学术搜索', icon: Search, iconClass: 'text-[var(--icon-literature)]' },
-  { id: 'reader', label: '文献库', icon: BookOpen, iconClass: 'text-[var(--icon-literature)]' },
-  { id: 'notes', label: '笔记', icon: NotebookPen, iconClass: 'text-[var(--icon-literature)]' },
-  { id: 'radar', label: '推荐与趋势', icon: Radar, iconClass: 'text-[var(--icon-literature)]' },
-  { id: 'rag', label: '问答', icon: Database, iconClass: 'text-[var(--icon-rag)]' },
-  { id: 'wiki', label: '知识页', icon: Layers, iconClass: 'text-[var(--icon-wiki)]' },
-  { id: 'monitors', label: '已保存追踪', icon: Bell, iconClass: 'text-[var(--icon-literature)]' }
+  { id: 'search', label: '学术搜索', icon: Search, iconClass: 'text-ink-muted' },
+  { id: 'reader', label: '文献库', icon: BookOpen, iconClass: 'text-ink-muted' },
+  { id: 'notes', label: '笔记', icon: NoteText, iconClass: 'text-ink-muted' },
+  { id: 'radar', label: '推荐与趋势', icon: Radar, iconClass: 'text-ink-muted' },
+  { id: 'rag', label: '问答', icon: Database, iconClass: 'text-ink-muted' },
+  { id: 'wiki', label: '知识页', icon: Layers, iconClass: 'text-ink-muted' },
+  { id: 'monitors', label: '已保存追踪', icon: Bell, iconClass: 'text-ink-muted' }
 ];
 
 const SUB_TAB_BASE =
@@ -206,7 +220,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
     store.derivedStatus === 'error' ? (
       <ErrorBar error={{ level: 'page', message: store.derivedError ?? '读取主张与证据失败', retry: store.reloadDerived }} />
     ) : (
-      <EmptyState tone="loading" icon={Loader2} title="正在读取主张与证据…" testId="literature-derived-loading" />
+      <EmptyState tone="loading" icon={Loader} title="正在读取主张与证据…" testId="literature-derived-loading" />
     );
 
   return (
@@ -250,7 +264,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
                 }
               >
                 {selected ? <SelectionIndicator layoutId={selectionId} testId="literature-tab-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
-                <Icon size={13} aria-hidden="true" className={entry.iconClass} />
+                <DesktopIcon glyph={Icon} className={entry.iconClass} />
                 <span>{entry.label}</span>
               </button>
             );
@@ -261,18 +275,18 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           {workspace !== 'library' ? null : <>
             {!browsing && subView === 'reader' ? <button type="button" data-testid="literature-back-to-list"
               onClick={() => {setReaderMode('browse'); setInspectorOpen(false);}}
-              className="library-hub-action"><ArrowLeft size={14} aria-hidden="true"/><span>文献库</span></button> : null}
+              className="library-hub-action"><DesktopIcon glyph={ArrowLeft}/><span>文献库</span></button> : null}
             <button type="button" ref={inspectorTriggerRef} data-inspector-trigger
               data-testid="literature-toggle-inspector" className="library-hub-action"
               aria-label="文献详情" aria-expanded={inspectorOpen && inspectorSection === 'paper'}
               onClick={() => {setInspectorSection('paper'); setInspectorOpen(current => inspectorSection === 'paper' ? !current : true);}}>
-              <PanelRight size={14} aria-hidden="true"/><span>详情</span>
+              <DesktopIcon glyph={SidebarRight}/><span>详情</span>
             </button>
             <button type="button" data-inspector-trigger data-testid="literature-processing-toggle"
               disabled={store.projectId === null} className="library-hub-action"
               aria-label="后台处理" aria-expanded={inspectorOpen && inspectorSection === 'processing'}
               onClick={() => {setInspectorSection('processing'); setInspectorOpen(current => inspectorSection === 'processing' ? !current : true);}}>
-              <Layers size={14} aria-hidden="true"/><span>后台处理</span>
+              <DesktopIcon glyph={Layers}/><span>后台处理</span>
             </button>
           </>}
           <button type="button" data-testid="literature-review-inspect" disabled={scope.projectId === null}
@@ -292,7 +306,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             data-testid="literature-hub-import"
             className="flex h-7 items-center gap-2 rounded-control bg-accent-primary px-3 font-medium text-on-accent text-[length:var(--font-meta-size)] transition-colors ui-motion-fast hover:bg-accent-hover active:opacity-90"
           >
-            <Plus size={13} aria-hidden="true" />
+            <DesktopIcon glyph={Plus} />
             添加文献
           </button> : null}
         </div>
@@ -303,7 +317,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           aria-label={navigationOpen ? '收起文献列表' : '展开文献列表'} aria-expanded={navigationOpen}
           aria-controls="literature-navigation" data-testid="literature-toggle-navigation"
           className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] focus-visible:outline-2 focus-visible:outline-focus-ring">
-          <PanelLeft size={14} aria-hidden="true" />
+          <DesktopIcon glyph={SidebarLeft} />
           文献列表
         </button>}
             <SelectMenu triggerRef={paperPickerRef} label="选择当前文献" value={store.selectedId ?? ''}
@@ -373,7 +387,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             <div className="flex shrink-0 justify-end border-b-[0.5px] border-line-default px-3 py-1">
               <button type="button" data-testid="literature-open-graph" onClick={() => selectSubView('graph')}
                 className="flex h-7 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
-                <Share2 size={13} aria-hidden="true" className="text-[var(--icon-graph)]"/>关系图
+                <DesktopIcon glyph={Share} className="text-ink-muted"/>关系图
               </button>
             </div>
             {derivedReady ? (
@@ -403,7 +417,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             <div className="flex shrink-0 border-b-[0.5px] border-line-default px-3 py-1">
               <button type="button" data-testid="literature-return-wiki" onClick={() => selectSubView('wiki')}
                 className="flex h-7 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
-                <ArrowLeft size={13} aria-hidden="true"/>返回知识页
+                <DesktopIcon glyph={ArrowLeft}/>返回知识页
               </button>
             </div>
             {derivedReady ? (
@@ -473,7 +487,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           data-testid="literature-action-error"
           className="literature-action-feedback flex items-center gap-2 border-[0.5px] border-line-default rounded-control bg-surface-overlay px-3 py-2 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
         >
-          <AlertCircle size={14} aria-hidden="true" />
+          <DesktopIcon glyph={AlertCircle} />
           <span className="min-w-0 flex-1 truncate">{store.action.error}</span>
           <button
             type="button"

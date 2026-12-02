@@ -1,10 +1,16 @@
+import {DesktopIcon} from '../../shared/DesktopIcon';
 import {useScrollPause} from '../../shared/hooks/use-scroll-pause';
 import {SelectionIndicator} from '../../shared/SelectionIndicator';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
 import { useContentPreferences } from '../../app/use-content-preferences';
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, RefreshCw } from 'lucide-react';
+import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {ChevronRight} from 'reicon-react/icons/ChevronRight';
+import {FileText} from 'reicon-react/icons/FileText';
+import {Folder} from 'reicon-react/icons/Folder';
+import {FolderOpen} from 'reicon-react/icons/FolderOpen';
+import {Refresh} from 'reicon-react/icons/Refresh';
 import type { VirtuosoHandle } from 'react-virtuoso';
 import type { FileEntry } from '../../../shared/types';
 import type { RocClient } from '../../shared/roc-client';
@@ -118,17 +124,17 @@ const CODE_EXTENSIONS = [
  */
 function iconClassFor(row: FileTreeRow): string {
   if (row.entry.type === 'directory') {
-    return 'text-[var(--icon-file)]';
+    return 'text-ink-muted';
   }
   const name = row.entry.name.toLowerCase();
   if (name.endsWith('.tex') || name.endsWith('.cls') || name.endsWith('.sty') || name.endsWith('.ltx')) {
-    return 'text-[var(--icon-latex)]';
+    return 'text-ink-muted';
   }
   if (name.endsWith('.bib')) {
-    return 'text-[var(--icon-literature)]';
+    return 'text-ink-muted';
   }
   if (CODE_EXTENSIONS.some((extension) => name.endsWith(extension))) {
-    return 'text-[var(--icon-code)]';
+    return 'text-ink-muted';
   }
   return 'text-ink-muted';
 }
@@ -141,13 +147,13 @@ function RowIcon({ row, busy }: { row: FileTreeRow; busy: boolean }): React.JSX.
   }
   if (row.entry.type === 'directory') {
     return row.expanded ? (
-      <FolderOpen size={12} aria-hidden="true" className={`shrink-0 ${iconClassFor(row)}`} />
+      <DesktopIcon glyph={FolderOpen} className={`shrink-0 ${iconClassFor(row)}`} />
     ) : (
-      <Folder size={12} aria-hidden="true" className={`shrink-0 ${iconClassFor(row)}`} />
+      <DesktopIcon glyph={Folder} className={`shrink-0 ${iconClassFor(row)}`} />
     );
   }
   const Icon = KIND_ICON.file;
-  return <Icon size={12} aria-hidden="true" className={`shrink-0 ${iconClassFor(row)}`} />;
+  return <DesktopIcon glyph={Icon} className={`shrink-0 ${iconClassFor(row)}`} />;
 }
 
 export function FileTreeView({
@@ -484,7 +490,7 @@ export function FileTreeView({
           data-testid="file-tree-refresh"
           className="ui-press grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
         >
-          <RefreshCw size={14} aria-hidden="true" />
+          <DesktopIcon glyph={Refresh} />
         </button>
       </div>
 
@@ -610,9 +616,9 @@ function TreeRow({
         {selected ? <SelectionIndicator layoutId={selectionId} testId="file-tree-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
         {directory ? (
           row.expanded ? (
-            <ChevronDown size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+            <DesktopIcon glyph={ChevronDown} className="shrink-0 text-ink-muted" />
           ) : (
-            <ChevronRight size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+            <DesktopIcon glyph={ChevronRight} className="shrink-0 text-ink-muted" />
           )
         ) : (
           <span className="w-[11px] shrink-0" aria-hidden="true" />

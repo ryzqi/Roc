@@ -1,8 +1,16 @@
+import {DesktopIcon} from '../shared/DesktopIcon';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import type {ResearchWikiSnapshot} from '../../shared/schemas/research-wiki';
 import { useMemo, useState } from 'react';
-import { ArrowLeft, BookMarked, Bot, CalendarClock, Layers, Link2, Search, X } from 'lucide-react';
+import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
+import {BookBookmark} from 'reicon-react/icons/BookBookmark';
+import {MessageProgramming} from 'reicon-react/icons/MessageProgramming';
+import {CalendarDate} from 'reicon-react/icons/CalendarDate';
+import {Layers} from 'reicon-react/icons/Layers';
+import {Link2} from 'reicon-react/icons/Link2';
+import {Search} from 'reicon-react/icons/Search';
+import {X} from 'reicon-react/icons/X';
 import type { ResearchClaim, ResearchEvidence, ResearchLibraryItem } from '../../shared/types';
 import { useCopyFeedback } from '../shared/hooks/use-copy-feedback';
 import { EmptyState } from '../shell/EmptyState';
@@ -122,7 +130,7 @@ export function WikiView({
   if (projection.pages.length === 0 && projection.orphanEvidence.length === 0) {
     return (
       <EmptyState
-        icon={BookMarked}
+        icon={BookBookmark}
         title="尚无概念页"
         testId="wiki-empty"
       />
@@ -165,7 +173,7 @@ export function WikiView({
         </span>
         {onRefresh ? <button type="button" onClick={onRefresh} className="rounded-control border-[0.5px] border-line-default px-2 py-1" data-testid="wiki-refresh">刷新审核状态</button> : null}
         <div className="ml-auto flex h-[var(--control-height-compact)] min-w-[150px] items-center gap-1.5 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 sm:max-w-[240px]">
-          <Search size={11} aria-hidden="true" className="shrink-0 text-ink-muted" />
+          <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
           <input
             value={query}
             onChange={(event) => { setQuery(event.target.value); setBrowsing(true); setOffsets(current => ({...current, concepts: 0, neighbors: 0})); }}
@@ -182,7 +190,7 @@ export function WikiView({
               data-testid="wiki-search-clear"
               className="shrink-0 rounded-control text-ink-muted hover:text-ink-primary"
             >
-              <X size={11} aria-hidden="true" />
+              <DesktopIcon glyph={X} />
             </button>
           )}
         </div>
@@ -232,7 +240,7 @@ export function WikiView({
           {neighbors.total === 0 ? null : (
             <details className="knowledge-auxiliary">
               <summary>
-                <Link2 size={11} aria-hidden="true" />
+                <DesktopIcon glyph={Link2} />
                 共享证据的概念（{neighbors.total}）
               </summary>
               <ul className="flex flex-col gap-1" data-testid="wiki-backlinks">
@@ -264,7 +272,7 @@ export function WikiView({
           {projection.timeline.length === 0 ? null : (
             <details className="knowledge-auxiliary">
               <summary>
-                <CalendarClock size={11} aria-hidden="true" />
+                <DesktopIcon glyph={CalendarDate} />
                 引用文献年份
               </summary>
               <ol className="flex flex-wrap items-center gap-1.5" data-testid="wiki-timeline">
@@ -312,7 +320,7 @@ export function WikiView({
         </aside>
 
         <div className="knowledge-detail" data-testid="wiki-body">
-          <button type="button" className="knowledge-back knowledge-view-button" onClick={() => setBrowsing(true)}><ArrowLeft size={14} aria-hidden="true"/>返回概念目录</button>
+          <button type="button" className="knowledge-back knowledge-view-button" onClick={() => setBrowsing(true)}><DesktopIcon glyph={ArrowLeft}/>返回概念目录</button>
           <div className="knowledge-detail-scroll"><div className="knowledge-reading-column">
           {selected === null ? (
             <EmptyState
@@ -340,7 +348,7 @@ export function WikiView({
                   data-testid="wiki-copy-markdown"
                   className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)]"
                 >
-                  <CopyFeedbackIcon copied={copy.copied} size={12}/>
+                  <CopyFeedbackIcon copied={copy.copied}/>
                   {copy.copied ? '已复制' : '复制'}
                 </button>
               </header>
@@ -421,7 +429,7 @@ export function WikiView({
                       data-testid="wiki-ask-assistant"
                       className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
                     >
-                      <Bot size={11} aria-hidden="true" className="text-[var(--icon-agent)]" />
+                      <DesktopIcon glyph={MessageProgramming} className="text-ink-muted" />
                       问助手
                     </button>
                   )}
@@ -431,7 +439,7 @@ export function WikiView({
                     data-testid={`wiki-page-graph-${selected.claimId}`}
                     className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]"
                   >
-                    <Link2 size={10} aria-hidden="true" />
+                    <DesktopIcon glyph={Link2} />
                     在图谱里看关系
                   </button>
                 </span>
@@ -455,7 +463,7 @@ function WikiEvidenceSource({card, client, projectId}: {
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-[length:var(--font-meta-size)]">完整摘录与原始来源</summary>
+    <summary className="cursor-default text-[length:var(--font-meta-size)]">完整摘录与原始来源</summary>
     <blockquote className="whitespace-pre-wrap break-words py-2 text-[length:var(--font-meta-size)]">{card.excerpt}</blockquote>
     {open && client && projectId === card.record.projectId && card.sourceLocator ?
       <LazyBoundary fallback={<p role="status">加载证据原文…</p>}>

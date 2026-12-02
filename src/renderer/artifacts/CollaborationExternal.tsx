@@ -87,7 +87,7 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
         {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length === 1} onClick={() => {undo.remove({definitions: definitions.filter((_, position) => position !== index), expectedFiles}, "已移除指标");}}>移除此指标</button> : null}
       </fieldset>)}
       {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length >= 100} onClick={() => {setDefinitions([...definitions, metricDraft()]); change();}}>添加预期指标</button> : null}
-      <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">约定回传文件</summary>
+      <details className="min-w-0"><summary className="cursor-default text-ink-muted">约定回传文件</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {expectedFiles.map(file => <div key={file.path} className="flex min-w-0 items-start gap-2"><span className="min-w-0 break-all">{file.role}：{file.path}</span>
             {writable ? <button type="button" className={button} onClick={() => {undo.remove({definitions, expectedFiles: expectedFiles.filter(value => value.path !== file.path)}, "已移除文件");}}>移除文件</button> : null}</div>)}
@@ -138,7 +138,7 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-external-contract">
     <h3 className="font-medium break-words">{original.title}，{statuses[record.status]}</h3>
     {!record.sourceCurrent ? <p className="text-ink-muted">合同来源已变化；历史合同与回传报告仍保留原版本。</p> : null}
-    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">冻结的交接要求</summary>
+    <details className="min-w-0"><summary className="cursor-default text-ink-muted">冻结的交接要求</summary>
       <p className="mt-2 whitespace-pre-wrap break-words">{original.instructions}</p>
       <p className="break-all font-mono text-ink-muted">{contractId}，{record.contract.snapshotHash}</p>
       <ul className="mt-2 space-y-1">{original.definitions.map(metric => <li key={metric.id} className="break-words">{metric.label}：{metric.definition}（{metric.unit}）</li>)}</ul>

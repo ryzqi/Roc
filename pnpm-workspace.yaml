@@ -63,5 +63,4 @@ storeDir: .runtime/pnpm-store
 cacheDir: .runtime/pnpm-cache
 virtualStoreDir: node_modules/.pnpm
 minimumReleaseAgeExclude:
-  - lucide-react@1.85.0
   - minimatch@11.0.10

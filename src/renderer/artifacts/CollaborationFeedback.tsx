@@ -61,7 +61,7 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
         {item.quote === '' ? null : <blockquote className="mt-2 whitespace-pre-wrap break-words text-ink-muted">原文：{item.quote}</blockquote>}
         {item.mapping.location === null ? null : <p className="break-all text-ink-muted">主张 {item.mapping.location.claimId}，字符 {item.mapping.location.start}–{item.mapping.location.end}</p>}
         {item.page === null ? null : <p className="text-ink-muted tabular-nums">原 PDF 第 {item.page} 页</p>}
-        <details className="mt-1 min-w-0 text-ink-muted"><summary className="cursor-pointer">原记录身份</summary>
+        <details className="mt-1 min-w-0 text-ink-muted"><summary className="cursor-default">原记录身份</summary>
           <p className="break-all">{item.originalId}</p><p className="break-all font-mono">文件 SHA-256 {current.snapshot.source.sha256}</p>
         </details>
       </li>)}</ul>
@@ -77,7 +77,7 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
     {[history.error, get.error, importFile.error, merge.error, validation].filter(error => error !== null).map((error, index) =>
       <p role="alert" key={index} className="break-words text-[var(--st-warn)]">{error}</p>)}
     {pending ? <p role="status">正在保存协作回执…</p> : null}
-    <details className="min-w-0"><summary className="cursor-pointer text-ink-muted">已导入意见</summary>
+    <details className="min-w-0"><summary className="cursor-default text-ink-muted">已导入意见</summary>
       <ul className="mt-2 flex min-w-0 flex-col gap-2">{history.data?.items.map(item => <li key={item.snapshot.id}>
         <button type="button" className={`${button} max-w-full break-words text-left`} disabled={dirty || pending} onClick={() => {setSelectedId(item.snapshot.id); setReceipt(null);}}>
           {item.snapshot.source.path}，{item.snapshot.recordedAt}

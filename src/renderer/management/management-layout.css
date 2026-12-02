@@ -18,7 +18,7 @@
 .management-task-categories button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-control); }
 .management-tasks [hidden] { display: none; }
 .management-disclosure { border-top: .5px solid var(--border-default); padding-top: var(--space-3); }
-.management-disclosure > summary { width: fit-content; min-block-size: var(--control-height-compact); padding-block: var(--space-1); cursor: pointer; color: var(--ink-muted); font-size: var(--font-meta-size); border-radius: var(--r-control); }
+.management-disclosure > summary { width: fit-content; min-block-size: var(--control-height-compact); padding-block: var(--space-1); cursor: default; color: var(--ink-muted); font-size: var(--font-meta-size); border-radius: var(--r-control); }
 .management-disclosure > summary:hover { color: var(--ink-primary); }
 .management-disclosure > summary:active { background: var(--overlay-active); }
 .management-disclosure > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
