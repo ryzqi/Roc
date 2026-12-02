@@ -1,21 +1,21 @@
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile} from 'node:fs/promises';
+import {chmod, link, lstat, mkdir, mkdtemp, open, readFile, readdir, readlink, rename, rm, symlink, writeFile} from 'node:fs/promises';
 import {join, relative} from 'node:path';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 let api;
 before(async () => {api = await importTypeScriptModule('src/main/plugins/research/ovis-model-store.ts', {platform: 'node'});});
 const hash = value => createHash('sha256').update(value).digest('hex');
 
-async function fixture() {
+async function fixture({weights = 'weights'} = {}) {
   const parent = await mkdtemp('/private/tmp/roc-ovis-store-test-'), root = join(parent, 'installed'), pythonBase = join(parent, 'python');
   await mkdir(root); await mkdir(pythonBase);
   for (const area of ['model-8bit', 'runtime', 'spec', 'tools']) await mkdir(join(root, area));
   const executable = join(pythonBase, 'python'), sharedLibrary = join(pythonBase, 'libpython.dylib'), inferenceScript = join(parent, 'infer.py');
   await writeFile(executable, 'python'); await writeFile(sharedLibrary, 'library'); await writeFile(inferenceScript, '# inference');
   await symlink(executable, join(root, 'runtime/python'));
-  await writeFile(join(root, 'model-8bit/weights'), 'weights');
+  await writeFile(join(root, 'model-8bit/weights'), weights);
   const revision = '702a71f233a208be050b12779ee29fdd1eb2dab3';
   await writeFile(join(root, 'spec/prequantized.lock.json'), JSON.stringify({model: {revision}}));
   const files = {};
@@ -94,14 +94,16 @@ test('Finder metadata already pinned by a receipt remains integrity checked', as
   } finally {await f.cleanup();}
 });
 
-test('changed, omitted, extra and symlinked installed bytes are rejected without repair', async () => {
-  for (const mode of ['weights', 'extra', 'missing', 'link', 'receipt', 'python', 'library', 'inference']) {
+test('integrity inspection rejects changed bytes, missing or extra entries, changed links and permission changes', async () => {
+  for (const mode of ['weights', 'extra', 'missing', 'link', 'hardlink', 'mode', 'receipt', 'python', 'library', 'inference']) {
     const f = await fixture();
     try {
       if (mode === 'weights') await writeFile(join(f.root, 'model-8bit/weights'), 'changed');
       if (mode === 'extra') await writeFile(join(f.root, 'runtime/extra.py'), 'pass');
       if (mode === 'missing') await rm(join(f.root, 'model-8bit/weights'));
       if (mode === 'link') {await rm(join(f.root, 'runtime/python')); await symlink(f.input.inferenceScript, join(f.root, 'runtime/python'));}
+      if (mode === 'hardlink') await link(join(f.root, 'model-8bit/weights'), join(f.parent, 'outside'));
+      if (mode === 'mode') await chmod(join(f.root, 'model-8bit/weights'), f.receipt.files['model-8bit/weights'].mode ^ 0o100);
       if (mode === 'receipt') await writeFile(join(f.root, 'receipt.json'), '{}');
       if (mode === 'python') await writeFile(f.receipt.python.executable, 'changed');
       if (mode === 'library') await writeFile(f.receipt.python.sharedLibrary, 'changed');
@@ -110,6 +112,53 @@ test('changed, omitted, extra and symlinked installed bytes are rejected without
     } finally {await f.cleanup();}
   }
 });
+
+test('empty and multi-chunk files verify every byte including a final partial chunk', async () => {
+  for (const weights of [Buffer.alloc(0), Buffer.alloc(2 * 1024 ** 2 + 1, 0xc5)]) {
+    const f = await fixture({weights});
+    try {
+      const signal = new AbortController().signal;
+      const result = await api.inspectOvisInstallation(f.input, signal);
+      assert.equal(result.bytes, Object.values(f.receipt.files).reduce((n, e) => n + (e.size ?? 0), 0));
+      if (weights.length) {
+        weights[weights.length - 1] ^= 0xff;
+        await writeFile(join(f.root, 'model-8bit/weights'), weights);
+        await assert.rejects(api.inspectOvisInstallation(f.input, signal), /research_ovis_installation_changed/u);
+      }
+    } finally {await f.cleanup();}
+  }
+});
+
+for (const action of ['file replacement', 'cancellation']) {
+  test(`${action} during a payload read rejects the inspection, closes the descriptor and releases its lease`, async t => {
+    const weights = Buffer.alloc(2 * 1024 ** 2, 0xc5);
+    const f = await fixture({weights});
+    try {
+      const path = join(f.root, 'model-8bit/weights'), handle = await open(path, 'r');
+      const prototype = Object.getPrototypeOf(handle), read = prototype.read, target = await handle.stat();
+      await handle.close();
+      const controller = new AbortController(), reason = new Error('cancelled during payload read');
+      const replacement = join(f.parent, 'replacement');
+      await writeFile(replacement, weights);
+      let activeHandle;
+      t.mock.method(prototype, 'read', async function (...args) {
+        const result = await read.apply(this, args);
+        const info = await this.stat();
+        if (!activeHandle && target.ino === info.ino && target.dev === info.dev) {
+          activeHandle = this;
+          if (action === 'file replacement') await rename(replacement, path);
+          else controller.abort(reason);
+        }
+        return result;
+      });
+      const store = new api.OvisModelStore(f.input);
+      await assert.rejects(store.acquire(controller.signal), action === 'file replacement'
+        ? /research_ovis_installation_changed/u : error => error === reason);
+      assert.equal(activeHandle?.fd, -1);
+      assert.equal(store.busy, false);
+    } finally {await f.cleanup();}
+  });
+}
 
 test('status reads only the pinned receipt and directories; loading still rejects changed model bytes', async () => {
   const f = await fixture();

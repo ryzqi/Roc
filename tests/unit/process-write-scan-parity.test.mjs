@@ -19,6 +19,7 @@ async function load(path, simulated = false) {
         builder.onLoad({ filter: /.*/, namespace: 'scanner-fixture' }, () => ({
           contents: `export * from 'node:fs/promises';
             export const lstat = path => globalThis.__rocScannerFixture.lstat(path);
+            export const readlink = path => globalThis.__rocScannerFixture.readlink(path);
             export const opendir = path => globalThis.__rocScannerFixture.opendir(path);
             export const realpath = async path => path;`, loader: 'js'
         }));
@@ -121,6 +122,76 @@ test('parallel observations are bounded and the serial diagnostic path retains e
     else process.env.ROC_PERF_PROCESS_SCAN_BATCH = previous;
     delete globalThis.__rocScannerFixture;
   }
+});
+
+test('a released private Metal module lock can disappear between lstat and readlink', async () => {
+  const dir = '/root/com.apple.metalfe', lock = dir + '/module.pcm.lock';
+  globalThis.__rocScannerFixture = fixture([{path: dir, info: info('directory')}, {path: lock, info: info('symlink')}]);
+  globalThis.__rocScannerFixture.readlink = async path => {assert.equal(path, lock); throw missing();};
+  try {
+    await current([limits()], '/root');
+    await assert.rejects(current([limits()]), /research_process_write_symlink/);
+    globalThis.__rocScannerFixture.readlink = async () => '/other/module.pcm.lock-deadbeef';
+    await assert.rejects(current([limits()], '/root'), /research_process_write_symlink/);
+  } finally {delete globalThis.__rocScannerFixture;}
+});
+
+test('an emptied native scratch directory may be removed after lstat and before opendir', async () => {
+  const child = '/root/native';
+  const state = fixture([{path: child, info: info('directory')}]);
+  const gone = () => Object.assign(missing(), {path: child, syscall: 'opendir'});
+  const open = state.opendir.bind(state), stat = state.lstat.bind(state);
+  let removed = false, replacement = null, rootChanged = false;
+  state.opendir = async path => {
+    if (path !== child) return open(path);
+    removed = true;
+    throw gone();
+  };
+  state.lstat = async path => {
+    if (path === '/root') return {...info('directory'), dev: 1, ino: rootChanged && removed ? 22 : 11};
+    if (path === child && removed) {
+      if (replacement) return replacement;
+      throw missing();
+    }
+    return stat(path);
+  };
+  globalThis.__rocScannerFixture = state;
+  try {
+    await current([limits()]);
+    removed = false; replacement = info('file');
+    await assert.rejects(current([limits()]));
+    removed = false; replacement = null; rootChanged = true;
+    await assert.rejects(current([limits()]));
+  } finally {delete globalThis.__rocScannerFixture;}
+});
+
+test('a private Metal index lock must have its local compiler target, fit the quota and disappear', async () => {
+  const compiler = '/root/com.apple.metalfe', dir = compiler + '/S654FF6600G1', lock = dir + '/modules.idx.lock';
+  const records = [{path: compiler, info: info('directory')}, {path: dir, info: info('directory')},
+    {path: lock, info: info('symlink', 4)}];
+  async function examine({target = lock + '-3ea19eea', replacement = null, config = limits(), cache = '/root'} = {}) {
+    const state = fixture(records), observe = state.lstat.bind(state);
+    let sampledTarget = false;
+    state.readlink = async () => {sampledTarget = true; return target;};
+    state.lstat = async path => {
+      if (path === lock && sampledTarget) {
+        if (replacement) return replacement;
+        throw missing();
+      }
+      return observe(path);
+    };
+    globalThis.__rocScannerFixture = state;
+    return current([config], cache);
+  }
+  try {
+    await examine();
+    await assert.rejects(examine({replacement: info('symlink')}), /research_process_write_symlink/);
+    await assert.rejects(examine({replacement: info('file')}), /research_process_write_symlink/);
+    await assert.rejects(examine({target: '/root/modules.idx.lock-3ea19eea'}), /research_process_write_symlink/);
+    await assert.rejects(examine({target: lock + '-bad-name'}), /research_process_write_symlink/);
+    await assert.rejects(examine({config: limits({maxFileBytes: 1})}), /research_process_write_limit/);
+    await assert.rejects(examine({cache: '/other'}), /research_process_write_symlink/);
+  } finally {delete globalThis.__rocScannerFixture;}
 });
 
 test('real deep trees, source replacements and links are freshly rejected on every scan', async () => {

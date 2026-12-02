@@ -88,3 +88,113 @@ symlinks. A separate MLX custom-kernel probe also passed alongside filesystem,
 network, executable and process-group denial checks. Evidence is retained in
 `metal-compiler-tests-final.log`, `metal-cache-supervisor-regressions.log`,
 `build-metal-cache.log` and `metal-cache-lock-scoped.json` under the P3 artifacts.
+
+## Single-model decode comparison
+
+Run from the repository root on an Apple Silicon Mac with the prepared Ovis 8-bit
+installation. Each command creates a new output directory. The installation uses
+its pinned Python, MLX and model files. The worker verifies the installation and
+fixture hashes, denies network access and writes the Metal compiler cache under a
+private Darwin cache suffix.
+
+```sh
+python3 -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-pair --batch-size 2
+python3 -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-pair-equal-size --batch-size 2 --same-shape
+python3 -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-single --batch-size 1
+python3 -I -B -m unittest discover -s evaluation/ovis-worker -p 'test_compare_decode.py'
+```
+
+Set `OVIS_INSTALLATION` to the prepared directory containing `receipt.json` and
+`runtime/`. The probe loads the model once. It compares the production
+`stream_generate` call with the pinned low-level `BatchGenerator` using greedy
+decoding and `compute_logprobs=False`. Both use the same formatted prompt, 16,384
+token budget, EOS set, pixel limits and repetition penalty. Each candidate row
+gets the image's own vision embeddings, attention mask, positional inputs,
+penalty state and detokenizer. A row UID identifies its original page through
+completion. With two rows, `--prefill-size 1` tests serial prefills followed by
+concurrent decoding. `--same-shape` pads the short page with white margins for
+an equal-resolution comparison.
+
+The two fixed synthetic PNGs contain short prose and a small table. Each pair of
+measured runs follows a warmup for each mode. Alternate rounds reverse the
+order of the pages and the modes. The report records first token and completion
+times from the start of the pair, MLX peak bytes, sampled worker RSS, fixture and
+runtime identities, and warm pair throughput. The output directories retain
+each row's UTF-8 and full token IDs including EOS. Exit status 2 records a
+baseline validity, repeatability or candidate equivalence failure. The
+`comparison.json` file and per-page outputs remain available for inspection.
+
+On 2026-12-02, an M1 Pro with 32 GiB, macOS build 26B131, MLX 0.32.5 and
+mlx-vlm 0.8.1 produced the following results for the original mixed-size pages.
+The first stream pair included cold Metal execution and took 13.26 seconds.
+All three stream runs agreed on every token and raw byte.
+
+| Decode mode | Page-pair seconds | First title box on the table page |
+| --- | --- | --- |
+| Production stream, warm | 8.21, 8.29 | `[41, 48, 543, 86]` |
+| Two-row prefill and decode, forward and reverse page order | 8.47, 7.89 | `[40, 48, 546, 87]` |
+| Single-row prefill, two-row decode | 7.88 | `[40, 48, 546, 87]` |
+
+The short page matched on all 187 tokens. On the 426-token table page, both
+two-row modes changed token 15 from ID 16 to ID 15. Both retained the official
+EOS 248046 and produced valid JSON. Several block coordinates changed. With two-row
+prefill the table page's raw SHA-256 was
+`87575ab98351018119197a9c5831a8f396f0432a39af124729c2046e32e964c9` in
+both orders. The stream produced
+`86a436b01fb63c8aebb420bf9ce488b49bbdd168332319ab40b2ee62b46d1c4e`.
+This rules out transparently selecting this candidate for mixed-size pages on
+the tested installation. The timings describe this pair under the observed host
+load. The same backend's single-row candidate preserved the outputs on both
+pages and measured 90.6–91.8 output tokens per second during decoding, compared
+with 104.5–105.9 for the production stream.
+
+In the equal-resolution rerun, each 880 × 1100 image produced 1,264 prompt
+tokens. All three stream runs agreed. All three two-row runs reproduced the
+same title-box change on the table page, starting at token 15, including after
+reversing the row order. The candidate raw hash for this page was
+`2185dd2f162f3e6175be6cf84e30829113cf0b895dd0d557c53bdd3a949c1309`.
+Across two warm pairs per mode, median pair time fell from 6.494 to 6.094
+seconds, a 6.57% increase in throughput. With the short page submitted first
+its completion time rose from 2.398 to 3.804 seconds. Peak MLX allocations rose
+from 2.12 to 2.24 GiB. Equal input dimensions and prompt lengths still changed
+the recovered layout on this model and machine.
+
+## Full installation verification
+
+From the repository root, run the following read-only comparison against the selected local installation. Set `ROC_OVIS_VERIFY_MODELS` if the model root differs from `~/.roc/research-models`. It compiles the previous verifier and the working tree in memory. The first two inspections warm both versions. The remaining eight run in ABBA and BAAB order, with the OS file cache warm.
+
+```sh
+ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {dirname, join, resolve} from 'node:path';
+import {build} from 'esbuild';
+const source = 'src/main/plugins/research/ovis-model-store.ts';
+const previous = execFileSync('git', ['show', '46822f654ebc5b2b945e7dc381c52d4e60338ce4:' + source], {encoding: 'utf8'});
+async function verifier(contents) {
+  const result = await build({stdin: {contents, loader: 'ts', resolveDir: dirname(resolve(source))},
+    bundle: true, platform: 'node', format: 'esm', target: 'node22', write: false});
+  const module = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'));
+  return module.inspectOvisInstallation;
+}
+const inspect = {A: await verifier(previous), B: await verifier(await readFile(source, 'utf8'))};
+const models = process.env.ROC_OVIS_VERIFY_MODELS ?? join(homedir(), '.roc', 'research-models');
+const store = resolve(models, 'ovisocr3'), selector = join(store, 'active.json');
+const selection = await readFile(selector, 'utf8'), {generation, pythonBase, identity} = JSON.parse(selection);
+const root = join(store, generation), input = {root, pythonBase, identity, inferenceScript: join(root, 'spec', 'parse.py')};
+let reference;
+for (const mode of 'ABABBABAAB') {
+  const signal = new AbortController().signal, cpuStart = process.cpuUsage(), start = performance.now();
+  const result = await inspect[mode](input, signal);
+  const wallMs = performance.now() - start, cpu = process.cpuUsage(cpuStart);
+  reference ??= result;
+  assert.deepEqual(result, reference);
+  assert.equal(await readFile(selector, 'utf8'), selection);
+  console.log({mode, wallMs, cpuMs: (cpu.user + cpu.system) / 1000, entries: result.entries, bytes: result.bytes});
+}
+JS
+```
+
+On an M1 Pro with 32 GiB, macOS 27.2.1 (26B131), Electron 45.5.0 and Node 24.22.3, the installation contained 16,591 entries and 1,737,793,431 recorded file bytes. Of its 14,556 regular files, 13,768 were at most 64 KiB. The four measured inspections per version had median wall times of 3.057 s and 2.106 s, and process CPU times of 5.093 s and 2.171 s. Each inspection returned the same model identity, paths, inventory count and byte count. The timed call ends before model loading and PDF inference.

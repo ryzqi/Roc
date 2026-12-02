@@ -1,6 +1,6 @@
-import {createReadStream} from 'node:fs';
+import {constants, type Stats} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {lstat, readFile, readdir, readlink, realpath} from 'node:fs/promises';
+import {lstat, open, readFile, readdir, readlink, realpath} from 'node:fs/promises';
 import {isAbsolute, join, relative, sep} from 'node:path';
 import {z} from 'zod';
 import {ovisModelIdentitySchema} from '../../../shared/schemas/research-ovis';
@@ -24,27 +24,44 @@ const receiptSchema = z.object({schemaVersion: z.literal(2), status: z.literal('
     visionDtype: z.literal('bfloat16')}),
   files: z.record(z.string(), entrySchema)
 });
-const sameFile = (before: Awaited<ReturnType<typeof lstat>>, after: Awaited<ReturnType<typeof lstat>>): boolean =>
+const hashBufferSize = 1024 * 1024;
+const sameFile = (before: Stats, after: Stats): boolean =>
   before.dev === after.dev && before.ino === after.ino && before.size === after.size &&
-  before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs && before.mode === after.mode;
+  before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs && before.mode === after.mode &&
+  before.nlink === after.nlink;
 
-async function verifyFile(path: string, sha256: string, signal: AbortSignal, size?: number): Promise<number> {
+async function verifyFile(path: string, sha256: string, signal: AbortSignal, buffer: Buffer,
+  observed?: Stats, capture?: Buffer): Promise<number> {
   signal.throwIfAborted();
-  const before = await lstat(path);
-  if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1 || (size !== undefined && before.size !== size)) {
+  const before = observed ?? await lstat(path);
+  if (!before.isFile() || before.nlink !== 1) {
     throw new Error('research_ovis_installation_file_invalid');
   }
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path, {signal, highWaterMark: 1024 * 1024})) hash.update(chunk);
-  if (hash.digest('hex') !== sha256 || !sameFile(before, await lstat(path))) throw new Error('research_ovis_installation_changed');
-  return before.size;
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!sameFile(before, await file.stat())) throw new Error('research_ovis_installation_changed');
+    const hash = createHash('sha256');
+    let offset = 0;
+    while (offset < before.size) {
+      signal.throwIfAborted();
+      const {bytesRead} = await file.read(buffer, 0, Math.min(buffer.length, before.size - offset), offset);
+      if (bytesRead === 0) throw new Error('research_ovis_installation_changed');
+      const chunk = buffer.subarray(0, bytesRead);
+      hash.update(chunk);
+      if (capture) chunk.copy(capture, offset);
+      offset += bytesRead;
+    }
+    if (hash.digest('hex') !== sha256 || !sameFile(before, await lstat(path))) throw new Error('research_ovis_installation_changed');
+    signal.throwIfAborted();
+    return before.size;
+  } finally {await file.close();}
 }
 
 export type OvisInstallationInspection = {installation: OvisWorkerInstallation; entries: number; bytes: number;
   /** Integrity is separate from the full-cohort quality/release gate. */
   qualityQualified: false};
 
-async function readReceipt(input: OvisWorkerInstallation, signal: AbortSignal) {
+async function readReceipt(input: OvisWorkerInstallation, signal: AbortSignal, buffer: Buffer) {
   const identity = ovisModelIdentitySchema.parse(input.identity);
   signal.throwIfAborted();
   if (!isAbsolute(input.root) || !isAbsolute(input.pythonBase) || !isAbsolute(input.inferenceScript)) {
@@ -53,13 +70,10 @@ async function readReceipt(input: OvisWorkerInstallation, signal: AbortSignal) {
   const rootInfo = await lstat(input.root), root = await realpath(input.root), pythonBase = await realpath(input.pythonBase);
   if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error('research_ovis_installation_directory_invalid');
   const receiptPath = join(root, 'receipt.json');
-  const receiptSize = (await lstat(receiptPath)).size;
+  const receiptInfo = await lstat(receiptPath), receiptSize = receiptInfo.size;
   if (receiptSize > 16 * 1024 ** 2) throw new Error('research_ovis_installation_receipt_limit');
-  await verifyFile(receiptPath, identity.installationReceiptSha256, signal, receiptSize);
-  const bytes = await readFile(receiptPath);
-  if (createHash('sha256').update(bytes).digest('hex') !== identity.installationReceiptSha256) {
-    throw new Error('research_ovis_installation_changed');
-  }
+  const bytes = Buffer.allocUnsafe(receiptSize);
+  await verifyFile(receiptPath, identity.installationReceiptSha256, signal, buffer, receiptInfo, bytes);
   const receipt = receiptSchema.parse(JSON.parse(bytes.toString('utf8')));
   const names = Object.keys(receipt.files), roots = new Set(names.map(name => name.split('/')[0]));
   if (names.length === 0 || names.length > 100_000 || ['model-8bit', 'runtime', 'spec', 'tools'].some(name => !roots.has(name)) ||
@@ -70,14 +84,14 @@ async function readReceipt(input: OvisWorkerInstallation, signal: AbortSignal) {
   if (receipt.model.revision !== identity.revision) throw new Error('research_ovis_installation_model_invalid');
   if (await realpath(receipt.python.basePrefix) !== pythonBase || receipt.dependencies.mlx !== '0.32.5' ||
       receipt.dependencies['mlx-vlm'] !== '0.8.1') throw new Error('research_ovis_installation_runtime_invalid');
-  return {identity, root, pythonBase, receiptPath, receiptSize, receipt, names};
+  return {identity, root, pythonBase, receiptPath, receiptInfo, receipt, names};
 }
 
 export type OvisInstallationStatus = {identity: OvisWorkerInstallation['identity']; entries: number; bytes: number};
 
 /** Metadata only: readiness to load is established by inspectOvisInstallation, never this result. */
 export async function readOvisInstallationStatus(input: OvisWorkerInstallation, signal: AbortSignal): Promise<OvisInstallationStatus> {
-  const {identity, root, receipt, names} = await readReceipt(input, signal);
+  const {identity, root, receipt, names} = await readReceipt(input, signal, Buffer.allocUnsafe(hashBufferSize));
   for (const name of ['model-8bit', 'runtime', 'spec', 'tools']) {
     signal.throwIfAborted();
     const info = await lstat(join(root, name));
@@ -96,14 +110,15 @@ export async function readOvisInstallationStatus(input: OvisWorkerInstallation, 
 
 /** The expected receipt hash must come from a trusted preparation transaction, never from the inspected directory itself. */
 export async function inspectOvisInstallation(input: OvisWorkerInstallation, signal: AbortSignal): Promise<OvisInstallationInspection> {
-  const {identity, root, pythonBase, receiptPath, receiptSize, receipt, names} = await readReceipt(input, signal);
+  const buffer = Buffer.allocUnsafe(hashBufferSize);
+  const {identity, root, pythonBase, receiptPath, receiptInfo, receipt, names} = await readReceipt(input, signal, buffer);
   const python = await realpath(receipt.python.executable);
   const inBase = (path: string): boolean => {const name = relative(pythonBase, path);
     return name !== '' && !isAbsolute(name) && name !== '..' && !name.startsWith(`..${sep}`);};
   if (!inBase(python) || !inBase(await realpath(receipt.python.sharedLibrary))) throw new Error('research_ovis_installation_runtime_invalid');
-  await verifyFile(python, receipt.python.executableSha256, signal);
-  await verifyFile(receipt.python.sharedLibrary, receipt.python.sharedLibrarySha256, signal);
-  await verifyFile(input.inferenceScript, identity.inferenceSha256, signal);
+  await verifyFile(python, receipt.python.executableSha256, signal, buffer);
+  await verifyFile(receipt.python.sharedLibrary, receipt.python.sharedLibrarySha256, signal, buffer);
+  await verifyFile(input.inferenceScript, identity.inferenceSha256, signal, buffer);
   let installedBytes = 0;
   const seen = new Set<string>();
   const visit = async (directory: string): Promise<void> => {
@@ -130,16 +145,19 @@ export async function inspectOvisInstallation(input: OvisWorkerInstallation, sig
         if (expected.size > 2 * 1024 ** 3 || installedBytes + expected.size > 6 * 1024 ** 3) {
           throw new Error('research_ovis_installation_size_limit');
         }
-        installedBytes += await verifyFile(path, expected.sha256, signal, expected.size);
+        if (info.size !== expected.size) throw new Error('research_ovis_installation_file_invalid');
+        installedBytes += await verifyFile(path, expected.sha256, signal, buffer, info);
       }
     }
   };
   await visit(root);
   if (seen.size !== names.length) throw new Error('research_ovis_installation_inventory_changed');
-  await verifyFile(receiptPath, identity.installationReceiptSha256, signal, receiptSize);
+  await verifyFile(receiptPath, identity.installationReceiptSha256, signal, buffer, receiptInfo);
   const manifest = JSON.parse((await readFile(join(root, 'spec/prequantized.lock.json'))).toString('utf8'));
   if (manifest.model?.revision !== identity.revision || receipt.model.revision !== identity.revision) throw new Error('research_ovis_installation_model_invalid');
-  return {installation: {root, pythonBase, inferenceScript: await realpath(input.inferenceScript), identity},
+  const inferenceScript = await realpath(input.inferenceScript);
+  signal.throwIfAborted();
+  return {installation: {root, pythonBase, inferenceScript, identity},
     entries: seen.size, bytes: installedBytes, qualityQualified: false};
 }
 

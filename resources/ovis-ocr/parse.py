@@ -17,8 +17,13 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING, TextIO
+
+if TYPE_CHECKING:
+    from mlx_vlm.generate.common import GenerationResult
 
 REVISION = "702a71f233a208be050b12779ee29fdd1eb2dab3"
 PROMPT_SHA256 = "1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1"
@@ -213,6 +218,7 @@ def current_rss() -> int:
 class RssSampler:
     def __init__(self) -> None:
         self.start = current_rss()
+        self.start_usage = resource.getrusage(resource.RUSAGE_SELF)
         self.peak = self.start
         self.error = None
         self.stop = threading.Event()
@@ -237,9 +243,39 @@ class RssSampler:
         if self.error:
             raise self.error
         end = current_rss()
+        usage = resource.getrusage(resource.RUSAGE_SELF)
         return {"rssStartBytes": self.start, "rssEndBytes": end,
                 "rssSampledPeakBytes": max(self.peak, end), "rssSamplingIntervalMs": 50,
-                "processLifetimePeakRssBytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+                "processLifetimePeakRssStartBytes": self.start_usage.ru_maxrss,
+                "processLifetimePeakRssBytes": usage.ru_maxrss, "processPid": os.getpid(),
+                "cpuUserMicros": round((usage.ru_utime - self.start_usage.ru_utime) * 1_000_000),
+                "cpuSystemMicros": round((usage.ru_stime - self.start_usage.ru_stime) * 1_000_000)}
+
+
+def write_page_stream(results: Iterable[GenerationResult], output: TextIO,
+                      started: float) -> tuple[GenerationResult, dict[str, float | None]]:
+    first_token_at = last_token_at = None
+    last = None
+    for result in results:
+        # On length exhaustion mlx-vlm yields a final text segment with the same token count.
+        if result.generation_tokens > (last.generation_tokens if last is not None else 0):
+            last_token_at = time.perf_counter()
+            if first_token_at is None:
+                first_token_at = last_token_at
+        if result.text:
+            output.write(result.text)
+            output.flush()
+        last = result
+    if last is None:
+        raise ValueError("Generator returned no token evidence")
+    # The backend timer starts after image preprocessing and includes the first generate_step token.
+    backend_prompt = last.prompt_tokens / last.prompt_tps if last.prompt_tps > 0 else None
+    decode = last_token_at - first_token_at if first_token_at is not None else None
+    rate = None
+    if decode is not None:
+        rate = (last.generation_tokens - 1) / decode if decode > 0 else 0.0
+    return last, {"firstTokenSeconds": first_token_at - started if first_token_at is not None else None,
+                  "backendPromptSeconds": backend_prompt, "decodeSeconds": decode, "decodeTokensPerSecond": rate}
 
 
 def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, str, dict] | None = None,
@@ -300,29 +336,26 @@ def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, 
                 mx.reset_peak_memory()
                 mx.random.seed(0)
                 raw_path = args.output / f"{page['id']}.raw.txt"
-                last = None
+                started_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
                 start = time.perf_counter()
                 with RssSampler() as rss, raw_path.open("x", encoding="utf-8") as output:
-                    for result in stream_generate(model, processor, formatted, image=[page["image"]],
-                                                  temperature=0.0, max_tokens=MAX_TOKENS,
-                                                  enable_thinking=False, min_pixels=MIN_PIXELS,
-                                                  max_pixels=MAX_PIXELS, skip_special_tokens=False,
-                                                  repetition_penalty=1.03, repetition_context_size=20):
-                        output.write(result.text)
-                        output.flush()
-                        last = result
+                    results = stream_generate(model, processor, formatted, image=[page["image"]],
+                                              temperature=0.0, max_tokens=MAX_TOKENS,
+                                              enable_thinking=False, min_pixels=MIN_PIXELS,
+                                              max_pixels=MAX_PIXELS, skip_special_tokens=False,
+                                              repetition_penalty=1.03, repetition_context_size=20)
+                    last, timing = write_page_stream(results, output, start)
                     mx.synchronize()
                 elapsed = time.perf_counter() - start
+                resources = rss.report()
                 if not report["pages"]:
                     report["firstInferenceSeconds"] = elapsed
-                if last is None:
-                    raise ValueError("Generator returned no token evidence")
                 tokens = last.token_ids
                 stop = termination(last.finish_reason, tokens, last.generation_tokens, eos_ids)
                 blocks, errors = validate_document(raw_path.read_text(encoding="utf-8"))
                 errors.extend(stop["errors"])
-                page_report = {**page, "width": width, "height": height, "seconds": elapsed,
-                               "peakMlxMemoryBytes": mx.get_peak_memory(), **rss.report(),
+                page_report = {**page, "width": width, "height": height, "seconds": elapsed, **timing,
+                               "inferenceStartedAt": started_at, "peakMlxMemoryBytes": mx.get_peak_memory(), **resources,
                                "promptTokens": last.prompt_tokens, "generationTokens": last.generation_tokens,
                                "termination": stop, "valid": not errors, "errors": errors,
                                "rawSha256": digest(raw_path), "blockCount": len(blocks) if blocks is not None else None}

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { RunCapabilityManifestToolV1, RunExecutionSnapshot } from '../../../shared/types';
+import { AbortableSemaphore } from '../abortable-semaphore';
+import type { ResearchProcessResourcePolicy } from '../resource-budget';
 
 export const TOOL_ADMISSION_RESOURCE_KINDS = [
   'app_run',
@@ -43,7 +45,11 @@ export type ResearchProcessAdmissionRequest = Readonly<{
   priority: 'user' | 'background';
   resourceClass: 'parse' | 'native-parse' | 'compute' | 'utility';
   gpu: boolean;
+  /** Issued in main for the lifetime of one isolated source transaction. */
+  ovisDocument?: symbol;
 }>;
+
+type OvisAdmission = Omit<ResearchProcessAdmissionRequest, 'gpu'>;
 
 type ResearchProcessAdmissionResourceKind = 'research' | 'research_cpu' | 'research_gpu' | 'research_parse';
 type ResearchProcessAdmissionObservation = Readonly<{
@@ -130,15 +136,57 @@ export class ToolResourceCoordinator {
   private readonly waiting: WaitingRequest[] = [];
   private readonly processActive = new Set<ProcessWaiter>();
   private readonly processWaiting: ProcessWaiter[] = [];
+  private readonly documentSlots = new AbortableSemaphore(1, 'research_process_cancelled');
+  private readonly documents = new Map<symbol, { scope: OvisAdmission; signal: AbortSignal }>();
+  private readonly documentShutdown = new AbortController();
+  private ovisOverlap = false;
   private processCleanupUnresolved = false;
   private processLimit = 2;
 
   /** Keep existing leases and fairness; reduce only new admission while hidden or over budget. */
-  setResearchResourcePolicy(policy: { background: boolean; pressure: boolean }): void {
+  setResearchResourcePolicy(policy: ResearchProcessResourcePolicy): void {
     const limit = policy.background || policy.pressure ? 1 : 2;
-    if (limit === this.processLimit) return;
+    const overlap = limit > 1 && policy.allowOvisOverlap === true;
+    if (limit === this.processLimit && overlap === this.ovisOverlap) return;
     this.processLimit = limit;
+    this.ovisOverlap = overlap;
+    this.documentSlots.setLimit(overlap ? 2 : 1);
     this.drainResearchProcesses();
+  }
+
+  /** Bounds whole transactions, including prepared rasters waiting for GPU admission. */
+  async withOvisDocumentAdmission<T>(
+    scope: OvisAdmission,
+    signal: AbortSignal,
+    run: (admitted: OvisAdmission) => Promise<T>
+  ): Promise<T> {
+    if (this.processCleanupUnresolved) throw new Error('research_process_cleanup_unresolved');
+    signal.throwIfAborted();
+    if (this.documentSlots.queued >= 256) throw new Error('research_process_admission_queue_limit');
+    if (!['parse', 'native-parse'].includes(scope.resourceClass) || scope.ovisDocument !== undefined ||
+        !['user', 'background'].includes(scope.priority) ||
+        (scope.projectId !== null && (typeof scope.projectId !== 'string' || !scope.projectId.trim()))) {
+      throw new Error('research_process_admission_invalid');
+    }
+    // Source-stage callers can enter as native-parse. Inference always requests the heavy parser slot.
+    const admission: OvisAdmission = { ...scope, resourceClass: 'parse' };
+    const finished = new AbortController();
+    const pending = AbortSignal.any([signal, this.documentShutdown.signal, finished.signal]);
+    let release: (() => void) | undefined;
+    const ticket = Symbol('ovis-document');
+    try {
+      release = await this.documentSlots.acquire(pending, admission.priority);
+      pending.throwIfAborted();
+      this.documents.set(ticket, { scope: admission, signal: pending });
+      return await run({ ...admission, ovisDocument: ticket });
+    } catch (error) {
+      if (!release && this.documentShutdown.signal.aborted) throw this.documentShutdown.signal.reason;
+      throw error;
+    } finally {
+      this.documents.delete(ticket);
+      finished.abort();
+      release?.();
+    }
   }
 
   get researchProcesses(): Readonly<{ active: number; queued: number; cleanupUnresolved: boolean }> {
@@ -151,6 +199,14 @@ export class ToolResourceCoordinator {
       return Promise.reject(new Error('research_process_admission_invalid'));
     }
     if (this.processCleanupUnresolved) return Promise.reject(new Error('research_process_cleanup_unresolved'));
+    if (request.ovisDocument !== undefined) {
+      const document = this.documents.get(request.ovisDocument);
+      const validStage = request.resourceClass === 'parse' ? request.gpu : request.resourceClass === 'native-parse' && !request.gpu;
+      if (!document || document.scope.projectId !== request.projectId || document.scope.priority !== request.priority || !validStage) {
+        return Promise.reject(new Error('research_process_admission_invalid'));
+      }
+      signal = signal ? AbortSignal.any([signal, document.signal]) : document.signal;
+    }
     if (signal?.aborted === true) return Promise.reject(new Error('research_process_cancelled'));
     if (this.processWaiting.length >= 256) return Promise.reject(new Error('research_process_admission_queue_limit'));
     return new Promise((resolvePromise, rejectPromise) => {
@@ -183,14 +239,21 @@ export class ToolResourceCoordinator {
         resourceKinds: processResourceKinds(waiter.request), conflictKinds: sortedKinds(waiter.conflictKinds) });
       waiter.reject(new Error('research_process_cleanup_unresolved'));
     }
+    this.documentShutdown.abort(new Error('research_process_cleanup_unresolved'));
   }
 
   private processConflicts(request: ResearchProcessAdmissionRequest): Set<ResearchProcessAdmissionResourceKind> {
     const conflicts = new Set<ResearchProcessAdmissionResourceKind>();
     if (this.processActive.size >= this.processLimit) conflicts.add('research_cpu');
     for (const active of this.processActive) {
-      const independentNativeParses = request.resourceClass === 'native-parse' && active.request.resourceClass === 'native-parse';
-      if (active.request.projectId === request.projectId && !independentNativeParses) conflicts.add('research');
+      const first = request.ovisDocument, other = active.request.ovisDocument;
+      const ovisStage = first !== undefined || other !== undefined;
+      if (ovisStage && !this.ovisOverlap) conflicts.add('research_cpu');
+      if (active.request.projectId === request.projectId) {
+        const independentDocuments = first !== undefined && other !== undefined && first !== other;
+        const independentNativeParses = !ovisStage && request.resourceClass === 'native-parse' && active.request.resourceClass === 'native-parse';
+        if (!independentDocuments && !independentNativeParses) conflicts.add('research');
+      }
       if (request.resourceClass === 'parse' && active.request.resourceClass === 'parse') conflicts.add('research_parse');
       if (request.gpu && active.request.gpu) conflicts.add('research_gpu');
     }

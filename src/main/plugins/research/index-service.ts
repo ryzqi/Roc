@@ -397,7 +397,7 @@ export class ResearchIndexService {
         const directory = await mkdtemp(join(jobs, `${job.id}-`));
         work = directory;
         const parsed = await trace.run('document_parse', async () => await this.tools.parseDocument({ projectRoot: storage, sourcePath: source.path, outputDir: join(directory, 'output'), jobDir: directory, signal, trace,
-          expectedSourceHash: source.sourceHash,
+          expectedSourceHash: source.sourceHash, force: job.input.force,
           admission: { projectId: job.projectId, priority: 'background' },
           options: {...this.tools.defaultParseOptions(job.input.kind === 'html' ? 'text/html' : 'application/pdf'),
             tier: pinnedParseTier(job)} }), {unit: 'blocks'}, result => result.blocks.length);

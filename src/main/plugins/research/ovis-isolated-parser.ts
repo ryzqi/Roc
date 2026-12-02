@@ -6,6 +6,7 @@ import type {OvisSourceArtifactInput} from './ovis-source-artifact';
 import {assertOvisPreparedOutputIdentity, validateOvisPreparedSource, type OvisPreparedSource} from './ovis-stage-contract';
 import {runOvisDocumentPages, type OvisWorkerArtifacts} from './ovis-worker';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
+import {withOvisDocumentAdmission} from './process-runner';
 import {inspectResearchFile} from './research-files';
 
 type Stages<T> = {
@@ -22,7 +23,22 @@ export async function parseIsolatedOvisDocument<T>(input: Omit<OvisSourceArtifac
     throw new Error('research_ovis_request_invalid');
   }
   input = {...input, signal: AbortSignal.any([input.signal, AbortSignal.timeout(input.timeoutMs)])};
-  const lease = await models.acquire(input.signal);
+  const wait = input.trace?.start('ovis_document_admission_wait');
+  try {
+    return await withOvisDocumentAdmission(input.admission, input.signal, async admission => {
+      wait?.finish();
+      const acquire = () => models.acquire(input.signal);
+      const lease = input.trace ? await input.trace.run('ovis_model_verify', acquire) : await acquire();
+      return runStages({...input, admission}, lease, stages);
+    });
+  } catch (error) {
+    wait?.fail(error);
+    throw error;
+  }
+}
+
+async function runStages<T>(input: Omit<OvisSourceArtifactInput, 'installation'>,
+  lease: Awaited<ReturnType<OvisInstallationManager['acquire']>>, stages: Stages<T>): Promise<T> {
   const request = {...input, installation: lease.installation};
   let release = true, prepared: OvisPreparedSource | undefined;
   try {

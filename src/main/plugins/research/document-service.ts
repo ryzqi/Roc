@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
+import {waitForSharedParse} from './ovis-shared-parse';
 import type { z } from 'zod';
 import type {
   researchDocumentAssetRequestSchema, researchDocumentImportRequestSchema, researchDocumentParseSchema, researchDocumentSourceRequestSchema
@@ -547,7 +548,7 @@ export class ResearchDocumentService {
       const admission = {projectId: null, priority: background?.origin === 'batch' ? 'background' as const : 'user' as const};
       const {data, coordinates} = await trace.run('document_parse', async () => {
         const parseReceipt = await this.tools.parseDocumentReceipt({projectRoot: root, sourcePath, outputDir: output, jobDir: job,
-          signal, trace, expectedSourceHash: document.sourceHash, admission, options});
+          signal, trace, expectedSourceHash: document.sourceHash, force: !background && document.currentParseId != null, admission, options});
         if (parseReceipt.sourceHash !== document.sourceHash) throw new Error('research_document_source_changed');
         trace.bind({parser_fingerprint: parseReceipt.parserFingerprint});
         this.requireActive(signal);
@@ -630,26 +631,6 @@ export class ResearchDocumentService {
 
   private requireOpen(): void { if (this.closed) throw new Error('research_documents_closed'); }
   private requireActive(signal: AbortSignal): void { if (signal.aborted || this.closed) throw new Error('research_document_parse_cancelled'); }
-}
-
-/** A caller may stop waiting for shared work without cancelling its owner's parse. */
-function waitForSharedParse<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-  return new Promise<T>((resolve, reject) => {
-    const cleanup = () => signal.removeEventListener('abort', abort);
-    const abort = () => {
-      cleanup();
-      reject(signal.reason ?? new Error('research_document_parse_cancelled'));
-    };
-    signal.addEventListener('abort', abort, {once: true});
-    promise.then(value => {
-      cleanup();
-      resolve(value);
-    }, error => {
-      cleanup();
-      reject(error);
-    });
-  });
 }
 
 function failureCode(error: unknown): string {

@@ -2,11 +2,17 @@ import type { ResourceActivity } from './resource-activity';
 
 export type ResourceState = 'foreground_active' | 'background_busy' | 'background_idle' | 'memory_pressure';
 export type ResourceBudgetSnapshot = Readonly<{ state: ResourceState; hidden: boolean; pressure: boolean }>;
+export type ResearchProcessResourcePolicy = Readonly<{
+  background: boolean;
+  pressure: boolean;
+  allowOvisOverlap?: boolean;
+}>;
 type Options = {
   activity: ResourceActivity;
   mainRssBudgetBytes: number;
   sampleMainRss: () => number;
-  setProcessPolicy: (policy: { background: boolean; pressure: boolean }) => void;
+  sampleOvisOverlap?: (signal: AbortSignal) => Promise<boolean>;
+  setProcessPolicy: (policy: ResearchProcessResourcePolicy) => void;
   reclaimIdleDatabaseMemory: () => void;
   onState: (snapshot: ResourceBudgetSnapshot) => void;
   onError: (error: unknown) => void;
@@ -15,7 +21,7 @@ type Options = {
   reclaimCooldownMs?: number;
 };
 
-/** This is a process budget signal, not an estimate of macOS system pressure or exclusive footprint. */
+/** Renderer pressure reflects main RSS. Ovis admission also samples the host while work is pending. */
 export class MainResourceBudget {
   private hidden = false;
   private pressure = false;
@@ -25,7 +31,10 @@ export class MainResourceBudget {
   private sampleTimer: ReturnType<typeof setInterval> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribe: (() => void) | null = null;
+  private unsubscribeOvis: (() => void) | null = null;
   private lastReclaimAt = -Infinity;
+  private allowOvisOverlap = false;
+  private hostProbe: AbortController | null = null;
 
   constructor(private readonly options: Options) {
     if (!Number.isFinite(options.mainRssBudgetBytes) || options.mainRssBudgetBytes <= 0) {
@@ -41,17 +50,26 @@ export class MainResourceBudget {
     if (this.started) throw new Error('resource_budget_already_started');
     this.started = true;
     this.unsubscribe = this.options.activity.subscribe(() => this.update());
+    this.unsubscribeOvis = this.options.activity.subscribe(() => this.refreshHostCapacity(), 'ovis_document');
     this.sample();
     this.startSampling();
   }
 
   setHidden(hidden: boolean): void {
+    if (this.hidden === hidden) return;
     this.hidden = hidden;
-    if (this.started) this.update();
+    this.refreshHostCapacity();
+  }
+
+  refreshHostCapacity(): void {
+    this.clearHostCapacity();
+    this.sample();
   }
 
   suspend(): void {
     this.suspended = true;
+    this.clearHostCapacity();
+    if (this.started) this.publishPolicy();
     this.clearTimers();
   }
 
@@ -64,9 +82,12 @@ export class MainResourceBudget {
 
   stop(): void {
     this.started = false;
+    this.clearHostCapacity();
     this.clearTimers();
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.unsubscribeOvis?.();
+    this.unsubscribeOvis = null;
     this.options.setProcessPolicy({ background: false, pressure: false });
   }
 
@@ -78,10 +99,48 @@ export class MainResourceBudget {
       // A 25% recovery margin prevents alternating admission policy around the budget.
       this.pressure = rss >= this.options.mainRssBudgetBytes ||
         (this.pressure && rss > this.options.mainRssBudgetBytes * 0.75);
-      this.update();
     } catch (error) {
+      this.clearHostCapacity();
+      this.update();
       this.options.onError(error);
+      return;
     }
+    const checkHost = !this.hidden && !this.pressure && this.options.activity.isActive('ovis_document');
+    if (!checkHost) this.clearHostCapacity();
+    this.update();
+    if (checkHost) void this.sampleHostCapacity();
+  }
+
+  private async sampleHostCapacity(): Promise<void> {
+    if (!this.options.sampleOvisOverlap || this.hostProbe) return;
+    const probe = new AbortController();
+    this.hostProbe = probe;
+    try {
+      const allowed = await this.options.sampleOvisOverlap(probe.signal);
+      if (!probe.signal.aborted) this.allowOvisOverlap = allowed === true;
+    } catch (error) {
+      if (!probe.signal.aborted) {
+        this.allowOvisOverlap = false;
+        this.options.onError(error);
+      }
+    } finally {
+      if (this.hostProbe === probe) {
+        this.hostProbe = null;
+        this.publishPolicy();
+      }
+    }
+  }
+
+  private clearHostCapacity(): void {
+    this.hostProbe?.abort();
+    this.hostProbe = null;
+    this.allowOvisOverlap = false;
+  }
+
+  private publishPolicy(): void {
+    this.options.setProcessPolicy({
+      background: this.hidden, pressure: this.pressure, allowOvisOverlap: this.allowOvisOverlap
+    });
   }
 
   private update(): void {
@@ -91,7 +150,7 @@ export class MainResourceBudget {
     const changed = state !== this.state;
     this.state = state;
     // Admission only constrains future leases; it never aborts an admitted task.
-    this.options.setProcessPolicy({ background: this.hidden, pressure: this.pressure });
+    this.publishPolicy();
     if (changed) this.options.onState(this.snapshot());
     if (this.options.activity.busy || (!this.hidden && !this.pressure)) {
       if (this.idleTimer !== null) clearTimeout(this.idleTimer);

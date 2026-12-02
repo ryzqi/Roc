@@ -14,7 +14,7 @@ import {
 } from 'electron';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { totalmem } from 'node:os';
+import { availableParallelism, loadavg, totalmem } from 'node:os';
 import { ipcChannels } from '../shared/ipc';
 import type { LiteratureLibraryChanged } from '../shared/schemas/literature-import';
 import type { ResearchTaskUpdated } from '../shared/schemas/research-tasks';
@@ -61,6 +61,7 @@ import { registerPdfPreviewProtocol, registerPdfPreviewScheme } from './pdf-prev
 import { applyChromiumRuntimeFlags } from './chromium-runtime-flags';
 import { mainResourceActivity } from './services/resource-activity';
 import { MainResourceBudget } from './services/resource-budget';
+import { sampleOvisHostCapacity } from './services/ovis-host-capacity';
 import { setResearchProcessResourcePolicy } from './plugins/research/process-runner';
 
 const mainModuleDir = dirname(fileURLToPath(import.meta.url));
@@ -397,6 +398,11 @@ async function createWindow(): Promise<void> {
     activity: mainResourceActivity,
     mainRssBudgetBytes: Math.min(2 * 1024 ** 3, totalmem() / 8),
     sampleMainRss: () => process.memoryUsage.rss(),
+    sampleOvisOverlap: signal => sampleOvisHostCapacity({
+      platform: process.platform, arch: process.arch, totalMemoryBytes: totalmem(),
+      logicalCpus: availableParallelism(), oneMinuteLoad: loadavg()[0],
+      onBattery: powerMonitor.isOnBatteryPower(), thermalState: powerMonitor.getCurrentThermalState()
+    }, signal),
     setProcessPolicy: setResearchProcessResourcePolicy,
     reclaimIdleDatabaseMemory: () => {
       const result = kernel.runtime.reclaimTransientMemory();
@@ -470,6 +476,9 @@ async function createWindow(): Promise<void> {
   if (!powerResumeBound) {
     powerResumeBound = true;
     powerMonitor.on('suspend', () => resourceBudget?.suspend());
+    powerMonitor.on('thermal-state-change', () => resourceBudget?.refreshHostCapacity());
+    powerMonitor.on('on-ac', () => resourceBudget?.refreshHostCapacity());
+    powerMonitor.on('on-battery', () => resourceBudget?.refreshHostCapacity());
     powerMonitor.on('resume', () => {
       resourceBudget?.resume();
       const currentKernel = activeKernel;

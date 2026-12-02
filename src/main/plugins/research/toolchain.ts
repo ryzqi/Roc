@@ -10,6 +10,7 @@ import { researchDocumentLimits, researchParseOptionsSchema, type researchParsed
 import { researchBibliographyEntrySchema, type researchBibliographyFormatSchema } from '../../../shared/schemas/research-library';
 import type { ResearchModelPack } from '../../../shared/schemas/research-production';
 import { researchFigureRenderJobResultSchema, researchFigureRenderJobSchema, type ResearchFigureRenderJob } from '../../../shared/schemas/research-figures';
+import {ovisModelIdentitySchema, type OvisModelIdentity} from '../../../shared/schemas/research-ovis';
 import { assertResearchDescendant, createResearchDirectory, readResearchFile, researchContentHash, researchPath, researchRelativePath } from './research-files';
 import { lockedToolVersions, toolVersionsMatch } from './toolchain-versions';
 import { runResearchProcess, ResearchProcessError, type ResearchProcessResult } from './process-runner';
@@ -21,6 +22,7 @@ import type { ResearchProcessAdmissionRequest } from '../../services/deep-agent/
 import { experimentFileLimit } from './experiment-files';
 import {processingTraceContextSchema, type ResearchProcessingTrace} from './processing-trace';
 import {documentImportMetadataResultSchema, type DocumentImportMetadata} from './document-import-contract';
+import {SharedOvisParses} from './ovis-shared-parse';
 import {ovisPreparedSourceSchema} from './ovis-stage-contract';
 import {documentResultReceiptSchema, readDocumentParseResult, type DocumentResultReceipt} from './document-result-receipt';
 import {documentPublicationInputSchema, documentPublicationLimits, documentPublicationReceiptSchema,
@@ -48,6 +50,7 @@ const manifestSchema = z.object({
 type Manifest = z.infer<typeof manifestSchema>;
 export type ResearchProcessScope = Pick<ResearchProcessAdmissionRequest, 'projectId' | 'priority'>;
 type WorkerInput = { projectRoot: string; sourcePath: string; outputDir: string; jobDir: string; signal?: AbortSignal; admission: ResearchProcessScope; trace?: ResearchProcessingTrace };
+type DocumentWorkerInput = WorkerInput & {options: ResearchParseOptions; expectedSourceHash?: string; force?: boolean};
 type FigureWorkerInput = WorkerInput & Pick<ResearchFigureRenderJob, 'inputPaths' | 'label' | 'timeoutMs' | 'figure'>;
 export type ResearchTypeScriptRuntime = {
   root: string; executable: string; runnerPath: string; runnerHash: string; nodeVersion: string; platform: string; architecture: string;
@@ -60,6 +63,7 @@ type ResolvedToolchain = { root: string; manifest: Manifest };
 export class ResearchToolchain {
   private verification: Promise<ResolvedToolchain> | null = null;
   private readonly models: ResearchProductionModels;
+  private readonly sharedOvis = new SharedOvisParses();
 
   constructor(private readonly rootPath: string | null, modelsRoot: string | null = null,
     ovis: OvisProductionConfig | null = null) {
@@ -127,32 +131,20 @@ export class ResearchToolchain {
   }
 
   /** Complete PDF/image parsing requires the verified Ovis installation; compact retains native text support. */
-  async parseDocument(input: WorkerInput & { options: ResearchParseOptions; expectedSourceHash?: string }): Promise<z.infer<typeof researchParsedDocumentSchema>> {
+  async parseDocument(input: DocumentWorkerInput): Promise<z.infer<typeof researchParsedDocumentSchema>> {
     return readDocumentParseResult(input.outputDir, await this.parseDocumentReceipt(input), input.expectedSourceHash, input.signal);
   }
 
-  async parseDocumentReceipt(input: WorkerInput & {options: ResearchParseOptions; expectedSourceHash?: string}): Promise<DocumentResultReceipt> {
+  async parseDocumentReceipt(input: DocumentWorkerInput): Promise<DocumentResultReceipt> {
     const isHtml = ['.html', '.htm'].includes(extname(input.sourcePath).toLowerCase());
     if (!isHtml && input.options.tier === 'complete') {
-      input.signal?.throwIfAborted();
-      const {parseIsolatedOvisDocument} = await import('./ovis-isolated-parser');
-      input.signal?.throwIfAborted();
-      return parseIsolatedOvisDocument({projectRoot: input.projectRoot, sourcePath: input.sourcePath, outputDir: input.outputDir,
-        sourceKind: extname(input.sourcePath).toLowerCase() === '.pdf' ? 'pdf' : 'image',
-        pages: selectedPageNumbers(input.options.pageRange), admission: {...input.admission, resourceClass: 'parse'},
-        expectedSourceHash: input.expectedSourceHash, trace: input.trace,
-        timeoutMs: 3_600_000, signal: input.signal ?? new AbortController().signal}, await this.models.ovis(), {
-        prepare: request => this.job({...input, signal: request.signal}, {
-          operation: 'prepare_ovis_source', sourceKind: request.sourceKind, pages: request.pages,
-          installation: request.installation, expectedSourceHash: request.expectedSourceHash,
-          ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {})
-        }, ovisPreparedSourceSchema),
-        finish: (request, prepared, artifacts) => this.job({...input, signal: request.signal}, {
-          operation: 'finish_ovis_source', sourceKind: request.sourceKind, pages: request.pages,
-          installation: request.installation, expectedSourceHash: request.expectedSourceHash, prepared, artifacts,
-          ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {})
-        }, documentResultReceiptSchema, [artifacts.output])
-      });
+      const signal = input.signal ?? new AbortController().signal;
+      signal.throwIfAborted();
+      if (input.force || !input.expectedSourceHash) return this.parseCompleteDocument(input, signal);
+      const pages = selectedPageNumbers(input.options.pageRange);
+      const model = (await (await this.models.ovis()).status(signal)).identity;
+      return this.sharedOvis.parse({...input, signal, expectedSourceHash: input.expectedSourceHash, pages, model},
+        (paths, sharedSignal) => this.parseCompleteDocument({...input, ...paths}, sharedSignal, model));
     }
     const models = isHtml ? null : await this.models.tryRequireCompact();
     let retainModels = false;
@@ -168,6 +160,32 @@ export class ResearchToolchain {
     } finally {
       if (models !== null && !retainModels) this.models.releaseCompact();
     }
+  }
+
+  private async parseCompleteDocument(input: DocumentWorkerInput, signal: AbortSignal, expectedModel?: OvisModelIdentity): Promise<DocumentResultReceipt> {
+    const {parseIsolatedOvisDocument} = await import('./ovis-isolated-parser');
+    signal.throwIfAborted();
+    return parseIsolatedOvisDocument({projectRoot: input.projectRoot, sourcePath: input.sourcePath, outputDir: input.outputDir,
+      sourceKind: extname(input.sourcePath).toLowerCase() === '.pdf' ? 'pdf' : 'image',
+      pages: selectedPageNumbers(input.options.pageRange), admission: {...input.admission, resourceClass: 'parse'},
+      expectedSourceHash: input.expectedSourceHash, trace: input.trace, timeoutMs: 3_600_000, signal}, await this.models.ovis(), {
+      prepare: request => {
+        if (expectedModel && JSON.stringify(ovisModelIdentitySchema.parse(request.installation.identity)) !==
+            JSON.stringify(ovisModelIdentitySchema.parse(expectedModel))) {
+          throw new Error('research_ovis_installation_changed');
+        }
+        return this.job({...input, signal: request.signal, admission: request.admission}, {
+          operation: 'prepare_ovis_source', sourceKind: request.sourceKind, pages: request.pages,
+          installation: request.installation, expectedSourceHash: request.expectedSourceHash,
+          ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {})
+        }, ovisPreparedSourceSchema);
+      },
+      finish: (request, prepared, artifacts) => this.job({...input, signal: request.signal, admission: request.admission}, {
+        operation: 'finish_ovis_source', sourceKind: request.sourceKind, pages: request.pages,
+        installation: request.installation, expectedSourceHash: request.expectedSourceHash, prepared, artifacts,
+        ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {})
+      }, documentResultReceiptSchema, [artifacts.output])
+    });
   }
 
   async inspectDocumentMetadata(input: WorkerInput & {expectedSourceHash: string}): Promise<DocumentImportMetadata> {

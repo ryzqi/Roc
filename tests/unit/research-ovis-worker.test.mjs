@@ -76,6 +76,44 @@ test('one supervised request binds multiple pages, retains timings and cleans on
   } finally {await rm(f.root, {recursive: true, force: true});}
 });
 
+test('the finalizer traces measured Python spans for validated source pages and accepts older reports', async () => {
+  const {ResearchProcessingObserver, processingStageEventSchema, processingTraceWirePrefix} =
+    await importTypeScriptModule('src/main/plugins/research/processing-trace.ts', {platform: 'node'});
+  const f = await fixture(), events = [], forwarded = [];
+  const trace = new ResearchProcessingObserver({info: (_, event) => events.push(event)}).trace({trace_id: 'ocr-timing'});
+  const receiver = new ResearchProcessingObserver({info: (_, event) => forwarded.push(event)}).trace({trace_id: 'ocr-timing'});
+  const startedAt = '2026-01-02T00:00:00.100Z';
+  const timing = {firstTokenSeconds: 0.8, backendPromptSeconds: 0.75, decodeSeconds: 0.2, decodeTokensPerSecond: 5,
+    promptTokens: 1300, generationTokens: 2, peakMlxMemoryBytes: 1500, rssSampledPeakBytes: 1800};
+  try {
+    await api.runOvisDocumentPages({...f.input, onArtifacts: async artifacts => {
+      const result = await api.readOvisWorkerOutput({...f.input, trace}, artifacts);
+      assert.equal(result.process.ovisTiming, undefined);
+    }}, async value => {
+      const {report, wire, result} = await respond(value);
+      Object.assign(report.pages[1], timing, {inferenceStartedAt: startedAt, seconds: 1.05, processPid: 222,
+        rssStartBytes: 900, rssEndBytes: 1000, processLifetimePeakRssStartBytes: 1400, processLifetimePeakRssBytes: 2000,
+        cpuUserMicros: 55, cpuSystemMicros: 7});
+      await writeFile(join(wire.output, 'report.json'), JSON.stringify(report));
+      return result;
+    });
+    assert.deepEqual(events.map(e => [e.page, e.state]), [[7, 'started'], [7, 'ready']]);
+    const [started, ready] = events;
+    assert.equal(ready.stage, 'ocr_inference');
+    assert.equal(ready.spanId, started.spanId);
+    assert.equal(ready.startedAt, startedAt);
+    assert.equal(ready.finishedAt, '2026-01-02T00:00:01.150Z');
+    assert.equal(ready.durationMs, 1050);
+    assert.deepEqual(ready.ovisTiming, timing);
+    assert.deepEqual([started.resources.pid, started.resources.residentBytes, started.resources.cpuUserMicros], [222, 900, 0]);
+    assert.deepEqual([ready.resources.pid, ready.resources.residentBytes, ready.resources.cpuUserMicros], [222, 1000, 55]);
+    assert.equal(processingStageEventSchema.safeParse({...ready, stage: 'native_text_extract'}).success, false);
+    receiver.forwardWorker(events.map(event => processingTraceWirePrefix + JSON.stringify(event)).join('\n'));
+    assert.deepEqual(forwarded, events);
+    assert.ok(!JSON.stringify(events).includes(f.root));
+  } finally {await rm(f.root, {recursive: true, force: true});}
+});
+
 test('wrong or partial page results never return a successful document', async () => {
   for (const mode of ['decoder', 'missing-page', 'reordered', 'manifest', 'model', 'raw', 'source', 'symlink', 'exit']) {
     const f = await fixture(); let request;

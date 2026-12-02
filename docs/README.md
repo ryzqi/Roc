@@ -35,6 +35,7 @@
 | [证据来源与关系审核](research-evidence-relations.md) | 固定来源、主张关系、人工审核与来源替代 |
 | [解析模型](../resources/research-models/README.md) | 轻量与完整档位、模型安装与系统要求 |
 | [Ovis 安装与输出](research-ovis-lifecycle.md) | 安装生命周期和恢复，另见[原始输出与定位合同](research-ovis-source-contract.md) |
+| [完整解析性能实测](research-ovis-performance-plan.md) | 模型加载、双入口共享、设备自适应并发与逐页结果对照 |
 | [科研 RAG 与持久 Wiki](research-rag-wiki.md) | 正文筛选、科研分块、图表、精排、卡片与 Wiki 修订 |
 | [学术关系来源快照](research-scholarly-relations.md) | 引文网络、来源关系与数据边界 |
 | [系统性综述](research-systematic-review.md) | 协议、筛选、提取、质量评价与综述报告 |

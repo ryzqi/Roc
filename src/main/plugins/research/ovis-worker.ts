@@ -9,13 +9,14 @@ import {z} from 'zod';
 import {adaptOvisPage, type OvisAdaptedPage, type OvisSourceBinding} from './ovis-document-adapter';
 import {runResearchProcess, type ResearchProcessRequest, type ResearchProcessResult} from './process-runner';
 import {hashResearchFile} from './research-job';
-import type {ResearchProcessingTrace} from './processing-trace';
+import {ovisPageMeasurementSchema, type ResearchProcessingTrace} from './processing-trace';
 
 const exec = promisify(execFile);
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
 const timingSchema = z.object({installationVerificationSeconds: z.number().nonnegative().optional(),
   loadSeconds: z.number().nonnegative().optional(), firstInferenceSeconds: z.number().nonnegative().optional()});
 const metricSchema = z.object({
+  ...ovisPageMeasurementSchema.partial().shape,
   id: z.string(), sha256: hash, width: z.number().int().positive(), height: z.number().int().positive(),
   rawSha256: hash, valid: z.literal(true), errors: z.array(z.string()).length(0),
   generationTokens: z.number().int().positive(), termination: z.object({finishReason: z.literal('stop'),
@@ -176,7 +177,7 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
 }
 
 /** Same strict report/token/raw checks in both direct tests and the isolated finalizer. */
-export async function readOvisWorkerOutput(input: Pick<OvisWorkerInput, 'installation' | 'pages' | 'signal' | 'onPage'>,
+export async function readOvisWorkerOutput(input: Pick<OvisWorkerInput, 'installation' | 'pages' | 'signal' | 'onPage' | 'trace'>,
   artifacts: OvisWorkerArtifacts): Promise<OvisWorkerResult> {
   input.signal.throwIfAborted();
   if (artifacts.process.exitCode !== 0) throw new Error('research_ovis_worker_failed');
@@ -205,6 +206,9 @@ export async function readOvisWorkerOutput(input: Pick<OvisWorkerInput, 'install
       inputImageSha256: expected.sha256, page: binding.frame.page, width: page.width, height: page.height,
       model, rawSha256: page.rawSha256, generation: {finishReason: page.termination.finishReason,
         generationTokens: page.generationTokens, tokenIds: tokens}}, binding);
+    if (page.inferenceStartedAt !== undefined && input.trace) {
+      input.trace.recordOvisPage(binding.frame.page, ovisPageMeasurementSchema.parse(page));
+    }
     if (input.onPage) await input.onPage(adaptedPage, index);
     else adapted.push(adaptedPage);
   }

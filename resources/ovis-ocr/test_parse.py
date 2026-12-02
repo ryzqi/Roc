@@ -1,4 +1,4 @@
-"""Verify parser integrity handoff without importing MLX or loading a model."""
+"""Verify parser integrity and streaming evidence without loading a model."""
 
 import argparse
 import importlib.util
@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("ovis_parse", Path(__file__).with_name("parse.py"))
@@ -16,6 +17,64 @@ spec.loader.exec_module(parser)
 
 class BeforeModelLoad(Exception):
     pass
+
+
+class PageStreamTests(unittest.TestCase):
+    def event(self, text, count, **extra):
+        return SimpleNamespace(text=text, generation_tokens=count, prompt_tokens=100, prompt_tps=50, **extra)
+
+    def test_text_is_visible_immediately_and_duplicate_final_count_does_not_extend_decode(self):
+        end = self.event("]", 4, token_ids=[1, 2, 3, 4], finish_reason="length")
+        events = [self.event("", 1), self.event("[", 2), self.event("中", 3), self.event("文", 4), end]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "page.raw.txt"
+            with path.open("x", encoding="utf-8") as output:
+                def stream():
+                    yield events[0]
+                    yield events[1]
+                    self.assertEqual(path.read_text(encoding="utf-8"), "[")
+                    yield events[2]
+                    self.assertEqual(path.read_text(encoding="utf-8"), "[中")
+                    yield events[3]
+                    self.assertEqual(path.read_text(encoding="utf-8"), "[中文")
+                    yield end
+
+                with patch.object(parser.time, "perf_counter", side_effect=[1, 1.02, 1.04, 1.2]):
+                    last, timing = parser.write_page_stream(stream(), output, 0.25)
+            self.assertEqual(path.read_text(encoding="utf-8"), "[中文]")
+        self.assertIs(last, end)
+        self.assertEqual(timing["firstTokenSeconds"], 0.75)
+        self.assertEqual(timing["backendPromptSeconds"], 2)
+        self.assertAlmostEqual(timing["decodeSeconds"], 0.2)
+        self.assertAlmostEqual(timing["decodeTokensPerSecond"], 15)
+
+    def test_first_token_can_be_eos_or_no_token_can_be_generated(self):
+        with patch.object(parser.time, "perf_counter", return_value=2):
+            end = self.event("", 1, token_ids=[248046], finish_reason="stop")
+            last, timing = parser.write_page_stream(iter([end]), Mock(), 1.5)
+            self.assertIs(last, end)
+            self.assertEqual((timing["firstTokenSeconds"], timing["decodeSeconds"], timing["decodeTokensPerSecond"]),
+                             (0.5, 0, 0))
+            empty = self.event("", 0, token_ids=[], finish_reason="length")
+            empty.prompt_tps = 0
+            last, timing = parser.write_page_stream(iter([empty]), Mock(), 1.5)
+            self.assertIs(last, empty)
+            self.assertTrue(all(value is None for value in timing.values()))
+            with self.assertRaisesRegex(ValueError, "no token evidence"):
+                parser.write_page_stream(iter(()), Mock(), 1.5)
+
+    def test_cancellation_preserves_every_delivered_segment(self):
+        def cancelled():
+            yield self.event("[", 1)
+            yield self.event("剩余", 2)
+            raise KeyboardInterrupt()
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "partial.raw.txt"
+            with path.open("x", encoding="utf-8") as output, \
+                    patch.object(parser.time, "perf_counter", side_effect=[1, 1.01]), self.assertRaises(KeyboardInterrupt):
+                parser.write_page_stream(cancelled(), output, 0.0)
+            self.assertEqual(path.read_text(encoding="utf-8"), "[剩余")
 
 
 class InstallationInventoryTests(unittest.TestCase):

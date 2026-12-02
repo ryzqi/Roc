@@ -3,24 +3,25 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { z } from 'zod';
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 const { ResourceActivity, MainResourceBudget, CapabilityRegistry, AgentActiveRunLifecycle,
-  ResearchJobSession, ResearchBackgroundJobs, ToolResourceCoordinator, DatabasePool } =
+  ResearchJobSession, ResearchBackgroundJobs, ToolResourceCoordinator, DatabasePool, sampleOvisHostCapacity } =
   await importTypeScriptModule('tests/unit/fixtures/resource-budget-test-kit.ts', {
     platform: 'node', external: ['better-sqlite3'], tempDir: '.runtime/performance'
   });
 const deferred = () => Promise.withResolvers();
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function fixture() {
+function fixture(options = {}) {
   const activity = new ResourceActivity(), states = [], policies = [], errors = [];
   let rss = 100, reclaimed = 0;
   const budget = new MainResourceBudget({ activity, mainRssBudgetBytes: 1000,
     sampleMainRss: () => rss, setProcessPolicy: value => policies.push(value),
     reclaimIdleDatabaseMemory: () => reclaimed++, onState: value => states.push(value), onError: error => errors.push(error),
-    sampleIntervalMs: 60_000, idleDelayMs: 5, reclaimCooldownMs: 40 });
+    sampleIntervalMs: 60_000, idleDelayMs: 5, reclaimCooldownMs: 40, ...options });
   budget.start();
   return { activity, budget, states, policies, errors, rss: value => { rss = value; budget.sample(); },
     reclaimed: () => reclaimed };
@@ -210,4 +211,85 @@ test('SQLite reclamation preserves native transaction, statements, WAL and persi
     assert.deepEqual(read.all().map(row => row.value), ['before', 'inside']);
     assert.equal(core.open, true);
   } finally { pool.closeAll(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('Ovis host eligibility requires available CPU and unified memory, normal macOS pressure, power and thermal headroom', async () => {
+  const host = {
+    platform: 'darwin', arch: 'arm64', totalMemoryBytes: 16 * 1024 ** 3, logicalCpus: 4,
+    oneMinuteLoad: 2.9, onBattery: false, thermalState: 'nominal'
+  };
+  const signal = new AbortController().signal;
+  for (const change of [
+    { platform: 'linux' }, { arch: 'x64' }, { totalMemoryBytes: 8 * 1024 ** 3 }, { totalMemoryBytes: NaN },
+    { logicalCpus: 2 }, { logicalCpus: Infinity }, { oneMinuteLoad: 3 }, { oneMinuteLoad: NaN },
+    { onBattery: true }, { thermalState: 'fair' }, { thermalState: 'unknown' }
+  ]) {
+    const allowed = await sampleOvisHostCapacity({ ...host, ...change }, signal, () => assert.fail('unnecessary system probe'));
+    assert.equal(allowed, false);
+  }
+  for (const level of ['1', '2', '4', '0', '', 'unknown']) {
+    assert.equal(await sampleOvisHostCapacity(host, signal, async passed => {
+      assert.strictEqual(passed, signal);
+      return level;
+    }), level === '1');
+  }
+});
+
+test('only active Ovis work probes the host, and stale or failed probes never restore concurrency', async () => {
+  const probes = [];
+  const f = fixture({ sampleOvisOverlap: signal => {
+    const probe = { ...deferred(), signal };
+    probes.push(probe);
+    return probe.promise;
+  } });
+  const other = f.activity.begin('research');
+  assert.equal(probes.length, 0);
+  const first = f.activity.begin('ovis_document'), second = f.activity.begin('ovis_document');
+  try {
+    f.budget.sample();
+    assert.equal(probes.length, 1);
+    assert.equal(f.policies.at(-1).allowOvisOverlap, false);
+    probes[0].resolve(true);
+    await nextTurn();
+    assert.equal(f.policies.at(-1).allowOvisOverlap, true);
+    f.budget.sample();
+    assert.equal(probes.length, 2);
+    f.budget.setHidden(true);
+    assert.equal(probes[1].signal.aborted, true);
+    assert.equal(f.policies.at(-1).allowOvisOverlap, false);
+    f.budget.setHidden(false);
+    probes[1].resolve(true);
+    await nextTurn();
+    assert.equal(f.policies.at(-1).allowOvisOverlap, false);
+    probes[2].resolve(true);
+    await nextTurn();
+    assert.equal(f.policies.at(-1).allowOvisOverlap, true);
+    f.rss(1001);
+    assert.equal(probes.length, 3);
+    assert.equal(f.policies.at(-1).allowOvisOverlap, false);
+    f.rss(700);
+    probes[3].reject(new Error('pressure_sensor_failed'));
+    await nextTurn();
+    assert.equal(f.errors.at(-1).message, 'pressure_sensor_failed');
+    assert.equal(f.policies.at(-1).allowOvisOverlap, false);
+    f.budget.sample();
+    probes[4].resolve(true);
+    await nextTurn();
+    f.budget.refreshHostCapacity();
+    assert.equal(f.policies.at(-1).allowOvisOverlap, false, 'power and thermal events require fresh measurements');
+    f.budget.suspend();
+    assert.equal(probes[5].signal.aborted, true);
+    f.budget.resume();
+    probes[5].resolve(true);
+    probes[6].resolve(true);
+    await nextTurn();
+    assert.equal(f.policies.at(-1).allowOvisOverlap, true);
+    first(); second();
+    assert.equal(f.policies.at(-1).allowOvisOverlap, false);
+    f.budget.sample();
+    assert.equal(probes.length, 7, 'ordinary research can remain busy without any Ovis polling');
+  } finally {
+    first(); second(); other();
+    f.budget.stop();
+  }
 });

@@ -1,11 +1,13 @@
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
 import { lstat, opendir, readlink, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { ToolResourceCoordinator, type ResearchProcessAdmissionRequest } from '../../services/deep-agent/tool-resource-coordinator';
 import { assertResearchProcessResourceLimits,
   type ResearchProcessResourceLimits, type ResearchProcessResourceUsage } from './process-resources';
 import { ResearchProcessError, runSupervisedResearchProcess, type ResearchProcessAdmission } from './process-supervision';
 import { mainResourceActivity } from '../../services/resource-activity';
+import type { ResearchProcessResourcePolicy } from '../../services/resource-budget';
 export { ResearchProcessError, type ResearchProcessAdmission } from './process-supervision';
 
 export type ResearchProcessRequest = {
@@ -54,6 +56,7 @@ async function assertProcessWriteLimits(limits: readonly ResearchProcessWriteLim
     let entriesSeen = 0;
     let filesSeen = 0;
     let bytesSeen = 0;
+    let indexLockReleaseDeadline: number | undefined;
     let pending: Promise<Observation>[] = [];
     const consume = async (): Promise<void> => {
       const observations = await Promise.all(pending);
@@ -67,19 +70,28 @@ async function assertProcessWriteLimits(limits: readonly ResearchProcessWriteLim
           throw observation.error;
         }
         const { info, path } = observation;
+        let needsIndexLockRelease = false;
         if (info.isSymbolicLink()) {
-          // Apple's compiler uses a transient .pcm.lock symlink to a lock name in
-          // the same directory. Never follow it, and never permit this in output.
+          // The compiler locks a module or its short-lived index via a symlink
+          // to a local lock name. Never open the target.
           const local = relative(root, path);
-          if (limit.path !== metalCompilerCachePath || !local.startsWith(`com.apple.metalfe${sep}`) || !path.endsWith('.pcm.lock')) {
+          const indexLock = /^com\.apple\.metalfe\/[A-Za-z0-9]+\/modules\.idx\.lock$/u.test(local);
+          if (limit.path !== metalCompilerCachePath || !local.startsWith(`com.apple.metalfe${sep}`) ||
+              (!path.endsWith('.pcm.lock') && !indexLock)) {
             throw new Error('research_process_write_symlink');
           }
-          const target = await readlink(path);
-          if (!isAbsolute(target) || basename(target).slice(0, basename(path).length + 1) !== `${basename(path)}-` ||
+          let target: string | null = null;
+          try { target = await readlink(path); }
+          catch (error) {
+            // The compiler may release this exact lock after the directory scan observed it.
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+          }
+          if (target !== null && (!isAbsolute(target) || basename(target).slice(0, basename(path).length + 1) !== `${basename(path)}-` ||
               !/^[a-f0-9]+$/u.test(basename(target).slice(basename(path).length + 1)) ||
-              await realpath(dirname(target)) !== await realpath(dirname(path))) {
+              await realpath(dirname(target)) !== await realpath(dirname(path)))) {
             throw new Error('research_process_write_symlink');
           }
+          needsIndexLockRelease = indexLock && target !== null;
         }
         if (info.isDirectory()) stack.push(path);
         else if (info.isFile() || info.isSymbolicLink()) {
@@ -87,6 +99,18 @@ async function assertProcessWriteLimits(limits: readonly ResearchProcessWriteLim
           bytesSeen += info.size;
           if (info.nlink !== 1 || !Number.isSafeInteger(bytesSeen) || filesSeen > limit.maxFiles || info.size > limit.maxFileBytes || bytesSeen > limit.maxTotalBytes) {
             throw new Error('research_process_write_limit');
+          }
+          if (needsIndexLockRelease) {
+            // All index locks share one 25 ms budget per cache scan. Reject an
+            // extant lock or replacement. The next scan starts with fresh stats.
+            indexLockReleaseDeadline ??= performance.now() + 25;
+            const remainingMs = indexLockReleaseDeadline - performance.now();
+            if (remainingMs > 0) await delay(remainingMs);
+            const stillPresent = await lstat(path).then(() => true, (error: NodeJS.ErrnoException) => {
+              if (error.code === 'ENOENT') return false;
+              throw error;
+            });
+            if (stillPresent) throw new Error('research_process_write_symlink');
           }
         } else throw new Error('research_process_write_entry_invalid');
       }
@@ -117,7 +141,19 @@ async function assertProcessWriteLimits(limits: readonly ResearchProcessWriteLim
       }
       // Partial batches precede iterator/close errors just as in the serial scan.
       if (pending.length > 0) await consume();
-      if (readFailed) throw readError;
+      if (!readFailed) continue;
+      const failure = readError as NodeJS.ErrnoException;
+      if (directory === root || failure?.code !== 'ENOENT' || failure.path !== directory ||
+          (failure.syscall !== 'opendir' && failure.syscall !== 'readdir')) throw readError;
+      // Finalizers remove their empty native scratch directory. Only accept the
+      // vanished child if the same writable root still owns this traversal.
+      const remaining = await lstat(directory).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      const owner = await lstat(limit.path);
+      if (remaining !== null || !owner.isDirectory() || owner.isSymbolicLink() ||
+          owner.dev !== rootInfo.dev || owner.ino !== rootInfo.ino || await realpath(limit.path) !== root) throw readError;
     }
   }
 }
@@ -161,8 +197,28 @@ export async function researchSandboxProfile(request: Pick<ResearchProcessReques
 
 const processCoordinator = new ToolResourceCoordinator();
 
-export function setResearchProcessResourcePolicy(policy: { background: boolean; pressure: boolean }): void {
+export function setResearchProcessResourcePolicy(policy: ResearchProcessResourcePolicy): void {
   processCoordinator.setResearchResourcePolicy(policy);
+}
+
+export async function withOvisDocumentAdmission<T>(
+  admission: ResearchProcessRequest['admission'],
+  signal: AbortSignal,
+  run: (admitted: ResearchProcessRequest['admission']) => Promise<T>
+): Promise<T> {
+  const releaseActivity = mainResourceActivity.begin('ovis_document');
+  try {
+    return await processCoordinator.withOvisDocumentAdmission(admission, signal, async admitted => {
+      try {
+        return await run(admitted);
+      } catch (error) {
+        if (hasUnprovenResearchProcessExit(error)) processCoordinator.quarantineResearchProcesses();
+        throw error;
+      }
+    });
+  } finally {
+    releaseActivity();
+  }
 }
 
 /** Browser-based research utilities share the same global process admission budget. */

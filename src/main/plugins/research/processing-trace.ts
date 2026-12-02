@@ -16,13 +16,26 @@ export const processingTraceContextSchema = z.object({
 }).strict();
 export type ProcessingTraceContext = z.infer<typeof processingTraceContextSchema>;
 const stages = ['index_job', 'document_processing', 'source_read', 'document_parse', 'native_text_extract', 'visual_inspection',
-  'parse_admission_wait', 'pdf_page_render', 'pdf_page_routes', 'ocr_model_init', 'ocr_session_create',
+  'parse_admission_wait', 'ovis_document_admission_wait', 'ovis_model_verify', 'ovis_shared_wait',
+  'pdf_page_render', 'pdf_page_routes', 'ocr_model_init', 'ocr_session_create',
   'layout_inference', 'ocr_inference', 'table_reconstruction', 'formula_recognition',
   'paper_ir_build', 'semantic_classification', 'scholarly_parse', 'chunk_generation', 'embedding', 'index_publish',
   'embedding_wait', 'embedding_request', 'paper_card_generation', 'scientific_extraction', 'entity_extraction', 'fact_extraction',
   'relation_extraction', 'extraction_publish', 'wiki_compile'] as const;
 export type ProcessingStage = typeof stages[number];
 const count = z.number().int().nonnegative().nullable();
+const seconds = z.number().nonnegative();
+const bytes = z.number().int().nonnegative();
+const ovisPageTiming = z.object({
+  firstTokenSeconds: seconds, backendPromptSeconds: seconds.nullable(), decodeSeconds: seconds,
+  decodeTokensPerSecond: z.number().nonnegative(), promptTokens: z.number().int().positive(),
+  generationTokens: z.number().int().positive(), peakMlxMemoryBytes: bytes, rssSampledPeakBytes: bytes
+});
+export const ovisPageMeasurementSchema = ovisPageTiming.extend({
+  inferenceStartedAt: z.string().datetime(), seconds, processPid: z.number().int().positive(),
+  rssStartBytes: bytes, rssEndBytes: bytes, processLifetimePeakRssStartBytes: bytes, processLifetimePeakRssBytes: bytes,
+  cpuUserMicros: z.number().int().nonnegative(), cpuSystemMicros: z.number().int().nonnegative()
+});
 export const processingStageEventSchema = z.object({
   schemaVersion: z.literal(1), context: processingTraceContextSchema,
   stage: z.enum(stages), spanId: z.string().uuid(), state: z.enum(['started', 'ready', 'failed']),
@@ -31,6 +44,7 @@ export const processingStageEventSchema = z.object({
   durationMs: z.number().nonnegative().nullable(), activeDurationMs: z.number().nonnegative().nullable(),
   inputCount: count, outputCount: count, unit: z.enum(['bytes', 'pages', 'blocks', 'chunks', 'vectors', 'sections', 'model_calls']).nullable(),
   failureCode: z.string().regex(/^(?:research_|wiki_|embedding_)[a-z0-9_]{1,180}$/u).nullable(),
+  ovisTiming: ovisPageTiming.strict().optional(),
   resources: z.object({scope: z.literal('process'), pid: z.number().int().positive(),
     residentBytes: z.number().int().nonnegative(), lifetimePeakResidentBytes: z.number().int().nonnegative(),
     cpuUserMicros: z.number().int().nonnegative(), cpuSystemMicros: z.number().int().nonnegative()
@@ -38,6 +52,9 @@ export const processingStageEventSchema = z.object({
 }).strict().superRefine((event, ctx) => {
   if (event.state === 'started' ? event.finishedAt !== null || event.durationMs !== null || event.failureCode !== null
     : event.finishedAt === null || event.durationMs === null || (event.state === 'failed') !== (event.failureCode !== null)) {
+    ctx.addIssue({code: 'custom', message: 'research_processing_event_state_invalid'});
+  }
+  if (event.ovisTiming && (event.stage !== 'ocr_inference' || event.state !== 'ready' || event.page === null)) {
     ctx.addIssue({code: 'custom', message: 'research_processing_event_state_invalid'});
   }
 });
@@ -110,6 +127,20 @@ export class ResearchProcessingTrace {
     const span = this.start(stage, counts);
     try {const result = operation(); span.finish(undefined, outputCount ? {outputCount: outputCount(result)} : {}); return result;}
     catch (error) {span.fail(error); throw error;}
+  }
+  /** Replay the Python worker's clocks and resource samples after validating its page evidence. */
+  recordOvisPage(page: number, measured: z.infer<typeof ovisPageMeasurementSchema>): void {
+    const span = {schemaVersion: 1, context: {...this.context}, stage: 'ocr_inference', spanId: randomUUID(), page,
+      startedAt: measured.inferenceStartedAt, activeDurationMs: null, inputCount: 1, unit: 'pages', failureCode: null} as const;
+    const worker = {scope: 'process', pid: measured.processPid} as const;
+    const durationMs = measured.seconds * 1000;
+    this.sink({...span, state: 'started', finishedAt: null, durationMs: null, outputCount: null,
+      resources: {...worker, residentBytes: measured.rssStartBytes, lifetimePeakResidentBytes: measured.processLifetimePeakRssStartBytes,
+        cpuUserMicros: 0, cpuSystemMicros: 0}});
+    this.sink({...span, state: 'ready', finishedAt: new Date(Date.parse(span.startedAt) + durationMs).toISOString(),
+      durationMs, outputCount: 1, ovisTiming: ovisPageTiming.parse(measured), resources: {...worker,
+        residentBytes: measured.rssEndBytes, lifetimePeakResidentBytes: measured.processLifetimePeakRssBytes,
+        cpuUserMicros: measured.cpuUserMicros, cpuSystemMicros: measured.cpuSystemMicros}});
   }
   /** Aggregate autoregressive model calls per page, keeping the worker wire bounded. */
   async modelRun<T>(stage: ProcessingStage, operation: () => Promise<T>): Promise<T> {
