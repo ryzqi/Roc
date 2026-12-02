@@ -18,10 +18,11 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {ViewActivity,WindowActivity,useViewSelected,useVisiblePolling} from './src/renderer/shared/view-activity';
     import {useWindowState} from './src/renderer/shell/use-window-state';
+    import {useThemeSync} from './src/renderer/app/hooks/useThemeSync';
     import {KnowledgeJobs} from './src/renderer/literature/KnowledgeJobs';
     const root=createRoot(document.getElementById('root'));
     window.calls=[];window.ticks=[];window.jobStatus='queued';
-    const client={api:{window:window.nativeWindow,research:{
+    const client={api:{window:window.nativeWindow,app:{onAppearanceUpdated:()=>()=>{}},research:{
       knowledgeJobs:async ({projectId})=>{window.calls.push(projectId);return {ok:true,data:[{
         documentId:'document-'+projectId,title:'Indexing fixture',generation:'generation-1',status:window.jobStatus,error:null
       }]};}
@@ -33,6 +34,7 @@ before(async () => {
     }
     function Harness() {
       const native=useWindowState(client);
+      useThemeSync(client,null);
       window.nativeHidden=native.hidden;
       const [state,setState]=useState({outer:true,inner:true,enabled:true,project:'a'});
       window.change=update=>flushSync(()=>setState(value=>({...value,...update})));
@@ -76,7 +78,7 @@ before(async () => {
       });
       host.initializeProcessIdentity();
       host.bindMainWindow(window);
-      ipcMain.handle('native-hide',()=>window.close());
+      ipcMain.handle('native-hide',()=>window.hide());
       ipcMain.handle('native-show',()=>app.emit('second-instance',{},['roc']));
       bindWindowHiddenBroadcast(window,publishHidden);
       window.loadFile(${JSON.stringify(join(directory, 'index.html'))});
@@ -122,6 +124,7 @@ test('retained panels stop polling at either inactive ancestor, resume once, and
 test('native macOS window hide releases polling and show refreshes; disabled jobs and unmount remain quiet', async () => {
   await page.evaluate(() => window.nativeWindow.hide());
   await expect.poll(() => page.evaluate(() => window.nativeHidden)).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-window-focused', 'false');
   assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible()), false);
   assert.equal(await page.evaluate(() => window.viewSelected), true, 'window hiding must not change view selection');
   const hidden = await counts();
@@ -129,6 +132,7 @@ test('native macOS window hide releases polling and show refreshes; disabled job
   assert.deepEqual(await counts(), hidden);
   await page.evaluate(() => window.nativeWindow.show());
   await expect.poll(() => page.evaluate(() => window.nativeHidden)).toBe(false);
+  await expect(page.locator('html')).toHaveAttribute('data-window-focused', 'true');
   assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible()), true);
   assert.deepEqual(await counts(), {jobs:hidden.jobs+1,ticks:hidden.ticks+1});
   await change({enabled:false});

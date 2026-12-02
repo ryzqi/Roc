@@ -39,6 +39,10 @@ export function registerIpc(
   controls: AppWindowControls,
   rendererUrl: string
 ): void {
+  const windowChannels: string[] = [];
+  mainWindow.once('closed', () => {
+    for (const channel of windowChannels) ipcMain.removeHandler(channel);
+  });
   const isTrustedSender = createIpcSenderValidator(mainWindow, rendererUrl);
   function timedIpc<T>(channel: string, argsLength: number, operation: IpcHandler<T>): Promise<IpcResult<T>> {
     const startedAtMs = performance.now();
@@ -103,6 +107,7 @@ export function registerIpc(
   }
 
   function timedHandle(channel: string, handler: IpcMainHandler): void {
+    windowChannels.push(channel);
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       // Check synchronously, before parsing input or running any handler.
       if (!isTrustedSender(event)) {

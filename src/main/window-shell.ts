@@ -76,17 +76,19 @@ export function getWindowState(window: Pick<BrowserWindow, 'isMaximized' | 'isMi
 }
 
 export function getWindowHiddenState(
-  window: Pick<BrowserWindow, 'isVisible' | 'isMinimized'>
+  window: Pick<BrowserWindow, 'isVisible' | 'isMinimized' | 'isFocused'>
 ): WindowHiddenSnapshot {
   return {
-    hidden: window.isMinimized() || !window.isVisible()
+    hidden: window.isMinimized() || !window.isVisible(),
+    focused: window.isFocused()
   };
 }
 
 export type HiddenBroadcastWindow = {
-  on: (event: 'hide' | 'show' | 'minimize' | 'restore', listener: () => void) => unknown;
+  on: (event: 'hide' | 'show' | 'minimize' | 'restore' | 'focus' | 'blur', listener: () => void) => unknown;
   isVisible: () => boolean;
   isMinimized: () => boolean;
+  isFocused: () => boolean;
 };
 
 export function bindWindowHiddenBroadcast(
@@ -100,6 +102,8 @@ export function bindWindowHiddenBroadcast(
   window.on('show', emit);
   window.on('minimize', emit);
   window.on('restore', emit);
+  window.on('focus', emit);
+  window.on('blur', emit);
   emit();
 }
 

@@ -185,6 +185,7 @@ const hostService = new MacOSHostService({
     };
   },
   openMainPage: showMainPage,
+  reopenWindow: () => { if (activeKernel !== null) void reopenMainWindow(activeKernel).catch(console.error); },
   broadcastTaskUpdated: () => {
     broadcastToWindows([mainWindow], ipcChannels.tasksUpdated, null);
   },
@@ -229,12 +230,17 @@ app.on('will-quit', (event) => {
     });
 });
 
-async function loadMainRenderer(window: BrowserWindow): Promise<void> {
-  await window.loadURL(mainRendererUrl);
+let lastWindowSearch = '';
+let openingWindow: Promise<void> | null = null;
+
+function reopenMainWindow(kernel: MainKernelBootstrap): Promise<void> {
+  openingWindow ??= attachMainWindow(kernel, Promise.resolve()).finally(() => { openingWindow = null; });
+  return openingWindow;
 }
 
 function showMainPage(page: MenuPage): void {
-  if (mainWindow === null || mainWindow.isDestroyed()) {
+  if (openingWindow !== null || mainWindow === null || mainWindow.isDestroyed()) {
+    if (activeKernel !== null) void reopenMainWindow(activeKernel).then(() => showMainPage(page)).catch(console.error);
     return;
   }
   if (mainWindow.isMinimized()) {
@@ -260,10 +266,7 @@ function requireActiveKernel(): MainKernelBootstrap {
   return activeKernel;
 }
 
-async function createWindow(): Promise<void> {
-  if (!ownsSingleInstanceLock) {
-    return;
-  }
+async function startApplication(): Promise<void> {
   await initializeMacOSPath();
   const performanceObserverService = new PerformanceObserverService();
   const safeStorageBackend = createElectronSafeStorageBackend();
@@ -293,37 +296,17 @@ async function createWindow(): Promise<void> {
     runtimeMetricsProvider,
     version: app.getVersion()
   });
-  const windowStateFilePath = join(kernel.paths.configDir, 'window-state.json');
-  const restoredPlacement = readWindowPlacementSnapshot(windowStateFilePath);
-  const restoredBounds = resolveMainWindowBounds(
-    restoredPlacement === null ? null : restoredPlacement.bounds,
-    getDisplayWorkAreas()
-  );
+  Menu.setApplicationMenu(Menu.buildFromTemplate(buildApplicationMenuTemplate(showMainPage)));
 
-  mainWindow = kernel.performanceObserverService.measure('window_created', 'mainWindow', () =>
-    new BrowserWindow(buildMainWindowOptions(preloadPath, restoredBounds))
-  );
-  if (restoredPlacement !== null && restoredPlacement.maximized) {
-    mainWindow.maximize();
+  // Install the preview handler before the first renderer navigation. The
+  // renderer eagerly fetches the original PDF while mounting the reader; a
+  // later registration leaves that first request at Chromium's
+  // ERR_UNKNOWN_URL_SCHEME and only a reload can recover it.
+  if (!pdfPreviewProtocolRegistered) {
+    registerPdfPreviewProtocol(() => pdfPreviewKernel,
+      isDevelopment && process.env.ELECTRON_RENDERER_URL !== undefined ? new URL(process.env.ELECTRON_RENDERER_URL).origin : null);
+    pdfPreviewProtocolRegistered = true;
   }
-  bindWindowPlacementPersistence(mainWindow, windowStateFilePath);
-  bindWindowHiddenBroadcast(mainWindow as HiddenBroadcastWindow, (snapshot) => {
-    resourceBudget?.setHidden(snapshot.hidden);
-    sendToWindow(mainWindow, ipcChannels.windowHidden, snapshot);
-  });
-  bindDisplayBoundsCorrection();
-  bindSystemAppearanceBroadcast();
-  hostService.bindMainWindow(mainWindow);
-  const terminalOwnerId = mainWindow.webContents.id;
-  mainWindow.webContents.once('destroyed', () => {
-    void kernel.runtime.publishEvent({type: 'terminal.owner.closed', source: '@roc/main',
-      payload: terminalOwnerId, createdAt: new Date().toISOString()}).catch(() => {
-      // During application shutdown the workspace plugin already releases every PTY.
-    });
-  });
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
   const kernelStarted = kernel.start().then(() => {
     activeKernel = kernel;
     pdfPreviewKernel = kernel;
@@ -338,62 +321,12 @@ async function createWindow(): Promise<void> {
         processToMainReadyMs: performance.now() - processStartedAtMs
       }
     });
+    startProcessServices(kernel);
   });
-  Menu.setApplicationMenu(Menu.buildFromTemplate(buildApplicationMenuTemplate(showMainPage)));
+  await attachMainWindow(kernel, kernelStarted);
+}
 
-  const externalNavigationInput = {
-    shell,
-    logService: kernel.logService
-  };
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    return handleExternalNavigation(url, externalNavigationInput);
-  });
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    event.preventDefault();
-    handleExternalNavigation(url, externalNavigationInput);
-  });
-  bindNativeContextMenu(mainWindow.webContents);
-
-  let mainWindowShown = false;
-  function showMainWindowOnce(label: string): void {
-    if (mainWindowShown) {
-      return;
-    }
-    mainWindowShown = true;
-    if (activeKernel !== null) {
-      kernel.startDatabaseMaintenance();
-    }
-    kernel.performanceObserverService.record({
-      phase: 'ready_to_show',
-      label,
-      startedAtMs: mainReadyStartedAtMs,
-      durationMs: performance.now() - mainReadyStartedAtMs,
-      metadata: {
-        window: 'main',
-        processToReadyToShowMs: performance.now() - processStartedAtMs
-      }
-    });
-    mainWindow?.show();
-    broadcastMainWindowHidden();
-  }
-
-  mainWindow.once('ready-to-show', () => {
-    showMainWindowOnce('mainWindow.ready-to-show');
-  });
-  mainWindow.webContents.once('did-finish-load', () => {
-    showMainWindowOnce('mainWindow.did-finish-load');
-  });
-
-  // Install the preview handler before the first renderer navigation. The
-  // renderer eagerly fetches the original PDF while mounting the reader; a
-  // later registration leaves that first request at Chromium's
-  // ERR_UNKNOWN_URL_SCHEME and only a reload can recover it.
-  if (!pdfPreviewProtocolRegistered) {
-    registerPdfPreviewProtocol(() => pdfPreviewKernel,
-      isDevelopment && process.env.ELECTRON_RENDERER_URL !== undefined ? new URL(process.env.ELECTRON_RENDERER_URL).origin : null);
-    pdfPreviewProtocolRegistered = true;
-  }
-  await kernelStarted;
+function startProcessServices(kernel: MainKernelBootstrap): void {
   resourceBudget = new MainResourceBudget({
     activity: mainResourceActivity,
     mainRssBudgetBytes: Math.min(2 * 1024 ** 3, totalmem() / 8),
@@ -417,21 +350,6 @@ async function createWindow(): Promise<void> {
   resourceBudget.setHidden(mainWindow === null || getWindowHiddenState(mainWindow).hidden);
   resourceBudget.start();
   hostService.syncSettings(kernel.configService.getSettings());
-  registerIpc(kernel, mainWindow, {
-    openMainPage: showMainPage,
-    closeMainWindow: () => {
-      mainWindow?.close();
-    },
-    syncHostSettings: (settings) => {
-      hostService.syncSettings(settings);
-    },
-    getHostIntegrationStatus: () => hostService.getIntegrationStatus(),
-    broadcastTaskUpdated: (event) => {
-      hostService.refreshTray();
-      broadcastToWindows([mainWindow], ipcChannels.tasksUpdated, event ?? null);
-    }
-  }, mainRendererUrl);
-
   const terminalOutputBatcher = createTerminalOutputBatcher({
     intervalMs: 16,
     send: (event) => {
@@ -501,12 +419,111 @@ async function createWindow(): Promise<void> {
         });
     });
   }
-  // The first renderer script invokes IPC while the document is still loading.
-  // Make the kernel, handlers and event forwarding ready before navigation.
-  await kernel.performanceObserverService.measureAsync('renderer_loaded', 'mainWindow.loadRenderer', () => loadMainRenderer(mainWindow!));
-  sendToWindow(mainWindow, ipcChannels.windowResourcePressure, { pressure: resourceBudget.snapshot().pressure });
-  if (mainWindowShown) {
-    kernel.startDatabaseMaintenance();
+}
+
+async function attachMainWindow(kernel: MainKernelBootstrap, ready: Promise<void>): Promise<void> {
+  const windowStateFilePath = join(kernel.paths.configDir, 'window-state.json');
+  const restoredPlacement = readWindowPlacementSnapshot(windowStateFilePath);
+  const restoredBounds = resolveMainWindowBounds(
+    restoredPlacement === null ? null : restoredPlacement.bounds,
+    getDisplayWorkAreas()
+  );
+
+  const window = kernel.performanceObserverService.measure('window_created', 'mainWindow', () =>
+    new BrowserWindow(buildMainWindowOptions(preloadPath, restoredBounds))
+  );
+  mainWindow = window;
+  if (restoredPlacement !== null && restoredPlacement.maximized) {
+    window.maximize();
+  }
+  bindWindowPlacementPersistence(window, windowStateFilePath);
+  bindWindowHiddenBroadcast(window as HiddenBroadcastWindow, (snapshot) => {
+    resourceBudget?.setHidden(snapshot.hidden);
+    sendToWindow(window, ipcChannels.windowHidden, snapshot);
+  });
+  bindDisplayBoundsCorrection();
+  bindSystemAppearanceBroadcast();
+  hostService.bindMainWindow(window);
+  const terminalOwnerId = window.webContents.id;
+  window.webContents.once('destroyed', () => {
+    void kernel.runtime.publishEvent({type: 'terminal.owner.closed', source: '@roc/main',
+      payload: terminalOwnerId, createdAt: new Date().toISOString()}).catch(() => {
+      // During application shutdown the workspace plugin already releases every PTY.
+    });
+  });
+  window.on('close', () => {
+    const url = window.webContents.getURL();
+    if (url) lastWindowSearch = new URL(url).search;
+  });
+  window.on('closed', () => {
+    if (mainWindow === window) mainWindow = null;
+    resourceBudget?.setHidden(true);
+  });
+  const externalNavigationInput = {
+    shell,
+    logService: kernel.logService
+  };
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    return handleExternalNavigation(url, externalNavigationInput);
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault();
+    handleExternalNavigation(url, externalNavigationInput);
+  });
+  bindNativeContextMenu(window.webContents);
+
+  let mainWindowShown = false;
+  function showMainWindowOnce(label: string): void {
+    if (mainWindowShown) {
+      return;
+    }
+    mainWindowShown = true;
+    if (activeKernel !== null) {
+      kernel.startDatabaseMaintenance();
+    }
+    kernel.performanceObserverService.record({
+      phase: 'ready_to_show',
+      label,
+      startedAtMs: mainReadyStartedAtMs,
+      durationMs: performance.now() - mainReadyStartedAtMs,
+      metadata: {
+        window: 'main',
+        processToReadyToShowMs: performance.now() - processStartedAtMs
+      }
+    });
+    window.show();
+    broadcastMainWindowHidden();
+  }
+
+  window.once('ready-to-show', () => {
+    showMainWindowOnce('mainWindow.ready-to-show');
+  });
+  window.webContents.once('did-finish-load', () => {
+    showMainWindowOnce('mainWindow.did-finish-load');
+  });
+
+  await ready;
+  if (window.isDestroyed()) return;
+  registerIpc(kernel, window, {
+    openMainPage: showMainPage,
+    closeMainWindow: () => {
+      window.close();
+    },
+    syncHostSettings: (settings) => {
+      hostService.syncSettings(settings);
+    },
+    getHostIntegrationStatus: () => hostService.getIntegrationStatus(),
+    broadcastTaskUpdated: (event) => {
+      hostService.refreshTray();
+      broadcastToWindows([mainWindow], ipcChannels.tasksUpdated, event ?? null);
+    }
+  }, mainRendererUrl);
+
+  const url = new URL(mainRendererUrl);
+  url.search = lastWindowSearch;
+  await kernel.performanceObserverService.measureAsync('renderer_loaded', 'mainWindow.loadRenderer', () => window.loadURL(url.href));
+  if (!window.isDestroyed() && resourceBudget !== null) {
+    sendToWindow(window, ipcChannels.windowResourcePressure, {pressure: resourceBudget.snapshot().pressure});
   }
 }
 
@@ -580,13 +597,19 @@ function getDisplayWorkAreas(): Array<{ workArea: { x: number; y: number; width:
 if (!ownsSingleInstanceLock) {
   app.exit(0);
 } else {
-  app.whenReady().then(createWindow).catch((error: unknown) => {
+  app.whenReady().then(startApplication).catch((error: unknown) => {
     console.error(error);
     app.exit(1);
   });
 }
 
+// Keep background work resident when the last document window closes on macOS.
+app.on('window-all-closed', () => {});
 app.on('activate', () => {
+  if (mainWindow === null && activeKernel !== null) {
+    void reopenMainWindow(activeKernel).catch(console.error);
+    return;
+  }
   if (mainWindow !== null && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) {
       mainWindow.restore();

@@ -198,7 +198,7 @@ export const windowStateSnapshotSchema = z
   .strict();
 
 export const windowHiddenSnapshotSchema = z
-  .object({ hidden: z.boolean() })
+  .object({ hidden: z.boolean(), focused: z.boolean() })
   .strict();
 
 export const windowResourcePressureSchema = z.object({ pressure: z.boolean() }).strict();

@@ -156,14 +156,24 @@ test('a native quit veto preserves the live kernel, tray and renderer draft', {t
   await expect.poll(() => app.evaluate(() => globalThis.auditCapabilityReads)).toBe(state.reads + 1);
 });
 
-test('a cancelled explicit quit restores macOS close-to-hide while retaining the draft', {timeout: 15_000}, async () => {
+test('a draft vetoes window close, then an accepted close releases its owner and Dock activation recreates the window', {timeout: 15_000}, async () => {
   await cancelQuit();
+  const owner = await app.evaluate(({BrowserWindow}) => {
+    const current = BrowserWindow.getAllWindows()[0];
+    current.close();
+    return current.webContents.id;
+  });
+  await expect(page.getByLabel('Draft')).toHaveValue('unsaved draft');
+  await page.evaluate(() => { window.veto = false; });
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].close());
-  await expect.poll(() => app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(false);
-  assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().length), 1);
-  assert.deepEqual(await app.evaluate(() => globalThis.auditPublishedEvents), []);
-  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].show());
-  assert.equal(await page.getByLabel('Draft').inputValue(), 'unsaved draft');
+  await expect.poll(() => app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().length)).toBe(0);
+  assert.equal(await app.evaluate(() => globalThis.auditShutdownCount), 0);
+  assert.deepEqual(await app.evaluate(() => globalThis.auditPublishedEvents.map(event => event.payload)), [owner]);
+  const reopened = app.waitForEvent('window');
+  await app.evaluate(({app}) => app.emit('activate'));
+  page = await reopened;
+  await expect(page.getByLabel('Draft')).toBeVisible();
+  assert.notEqual(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].webContents.id), owner);
 });
 
 test('an accepted native quit closes windows before shutdown and awaits exactly one kernel shutdown', {timeout: 15_000}, async () => {

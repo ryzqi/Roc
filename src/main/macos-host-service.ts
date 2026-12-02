@@ -4,15 +4,11 @@ import { toLogError } from './services/errors';
 import type { LogService } from './services/log-service';
 
 type MainWindowLike = {
-  on: (event: 'close', handler: (event: { preventDefault: () => void }) => void) => void;
-  webContents: {
-    on: (event: 'will-prevent-unload', listener: () => void) => void;
-  };
+  once: (event: 'closed', handler: () => void) => void;
   isMinimized: () => boolean;
   restore: () => void;
   show: () => void;
   focus: () => void;
-  hide: () => void;
 };
 
 type AppLike = {
@@ -72,7 +68,6 @@ export class MacOSHostService {
   private readonly hostIntegration = createDefaultHostIntegrationStatus();
   private mainWindow: MainWindowLike | null = null;
   private tray: TrayLike | null = null;
-  private explicitQuit = false;
   private currentHotkey: string | null = null;
   private shutdownApplied = false;
   private trayRevision = 0;
@@ -94,6 +89,7 @@ export class MacOSHostService {
       trayIconPath: string;
       createTray: (iconPath: string) => TrayLike;
       openMainPage: (page: MenuPage) => void;
+      reopenWindow: () => void;
       broadcastTaskUpdated: () => void;
       broadcastWindowHidden: () => void;
     }
@@ -104,9 +100,6 @@ export class MacOSHostService {
     if (!acquiredLock) {
       return false;
     }
-    this.input.app.on('before-quit', () => {
-      this.explicitQuit = true;
-    });
     this.input.app.on('will-quit', () => this.shutdown());
     this.input.app.on('second-instance', (_event, commandLine) => {
       this.focusMainWindow();
@@ -126,17 +119,8 @@ export class MacOSHostService {
 
   bindMainWindow(window: MainWindowLike): void {
     this.mainWindow = window;
-    window.on('close', (event) => {
-      if (this.explicitQuit) {
-        return;
-      }
-      event.preventDefault();
-      window.hide();
-      this.input.broadcastWindowHidden();
-    });
-    window.webContents.on('will-prevent-unload', () => {
-      // A retained draft vetoes app.quit(); subsequent window closes hide again.
-      this.explicitQuit = false;
+    window.once('closed', () => {
+      if (this.mainWindow === window) this.mainWindow = null;
     });
   }
 
@@ -344,6 +328,7 @@ export class MacOSHostService {
 
   private focusMainWindow(): void {
     if (this.mainWindow === null) {
+      this.input.reopenWindow();
       return;
     }
     if (this.mainWindow.isMinimized()) {

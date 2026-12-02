@@ -33,13 +33,10 @@ export function useThemeSync(client: RocClient, initial: SystemAppearanceSnapsho
   useEffect(() => {
     const syncFocus = (): void => { document.documentElement.dataset.windowFocused = String(document.hasFocus()); };
     syncFocus();
-    window.addEventListener('focus', syncFocus);
-    window.addEventListener('blur', syncFocus);
-    return () => {
-      window.removeEventListener('focus', syncFocus);
-      window.removeEventListener('blur', syncFocus);
-    };
-  }, []);
+    return client.api.window.onHidden(snapshot => {
+      document.documentElement.dataset.windowFocused = String(snapshot.focused);
+    });
+  }, [client]);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
