@@ -148,7 +148,7 @@ export function ArtifactDraftDiscard({dirty, onDiscard, testId}: {
 }): React.JSX.Element | null {
   const guard = useArtifactEditorGuard();
   if (!dirty) return null;
-  return <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`}
+  return <button type="button" className={`${formSecondaryButtonClass} self-start`}
     disabled={guard.busy()} data-testid={testId}
     onClick={() => guard.request(onDiscard, '此编辑器中尚未保存的修改将被放弃。')}>
     放弃未保存修改

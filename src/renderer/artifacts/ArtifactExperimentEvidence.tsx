@@ -25,13 +25,13 @@ export function ArtifactExperimentEvidence({client,evidence}:{client:RocClient;e
     {trace.status==='loading'?<p role="status">正在复核指标证据及实际来源…</p>:null}
     {trace.error===null?null:<>
       <p role="alert" className="break-words text-[var(--st-warn)]">{trace.error}</p>
-      <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} onClick={trace.reload}>重新复核指标证据</button>
+      <button type="button" className={`${formSecondaryButtonClass} self-start`} onClick={trace.reload}>重新复核指标证据</button>
     </>}
     {trace.status==='ready'&&trace.data===null?<p className="text-ink-muted">此证据引用原始实验输出，未关联指标审核回执。</p>:null}
     {receipt==null?null:<>
       <p role="status">已复核指标 {trace.data!.metricId} 的固定结果来源。</p>
       {!selected ? null : <ExperimentResultReceipt receipt={receipt}/>}
-      <button type="button" aria-expanded={showOutput} className={`${formSecondaryButtonClass} border-[0.5px] self-start`}
+      <button type="button" aria-expanded={showOutput} className={`${formSecondaryButtonClass} self-start`}
         onClick={()=>setShowOutput(value=>!value)} data-testid="artifact-experiment-evidence-output-toggle">{showOutput?'收起实际指标输出':'查看实际指标输出'}</button>
       {read.status==='loading'?<p role="status">正在读取实际指标输出…</p>:null}
       {read.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}

@@ -12,7 +12,7 @@ import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '
 import {ReviewExtractionField, extractionFieldDraft, extractionValue, type ExtractionFieldDraft} from './ReviewExtractionField';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const ReviewQualityPlan = retryableLazy(async () => ({default: (await import('./ReviewQualityPlan')).ReviewQualityPlan}));
 export function ReviewExtractionEditor({client, protocol, phase, binding, parent, writable, onPending, onSaved}: {
   client: RocClient; protocol: ResearchReviewProtocolInspection; phase: ResearchReviewFullTextFrozenPhase;
@@ -50,7 +50,7 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
   const pending = save.pending || qualityPending, qualityExtraction = qualitySelection ?? parent;
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-extraction-editor">
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-extraction-current">
-      <h3 className="font-medium">已保存人工提取 版本 {parent.snapshot.version}</h3>
+      <h3 className="font-semibold">已保存人工提取 版本 {parent.snapshot.version}</h3>
       <p className="text-ink-muted">{parent.referenceStatus === 'current' ? '当前来源提取' : '提取来源引用已变化'}</p>
       <p className="break-words">{parent.snapshot.request.reviewNote}</p>
       <p className="text-ink-muted break-words">审核人 {parent.snapshot.reviewer.name} {parent.snapshot.reviewer.id}</p>
@@ -92,7 +92,7 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
     }}>
       <fieldset disabled={!canEdit || pending || draft.locked || evidence.status !== 'ready'} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-ink-muted">提取审核人
-          <ChoiceField required aria-label="提取审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+          <ChoiceField required aria-label="提取审核人" className={formInputClass} value={reviewerId}
             onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
@@ -112,14 +112,14 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
             }} />}
         </section>)}
         <label className="flex flex-col gap-1 text-ink-muted">提取审核说明
-          <textarea required aria-label="提取审核说明" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
+          <textarea required aria-label="提取审核说明" maxLength={10000} rows={3} className={`${formInputClass} h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); save.reset();}} />
         </label>
         {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">提取修订原因
-          <textarea required aria-label="提取修订原因" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
+          <textarea required aria-label="提取修订原因" maxLength={10000} rows={3} className={`${formInputClass} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} self-start`} disabled={!complete}
           data-testid="artifact-review-extraction-save">保存人工证据提取</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-extraction-discard" onDiscard={() => {

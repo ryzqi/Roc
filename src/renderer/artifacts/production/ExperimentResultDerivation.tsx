@@ -46,7 +46,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
   const guard = useArtifactEditorGuard();
   const preview = read.status === 'ready' ? read.data : null;
 
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="实验写作材料"
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" aria-label="实验写作材料"
     data-testid="artifact-experiment-derivation">
     {previous === undefined ? null : <p className="break-all text-ink-muted">对照回执 {previous.resultId}</p>}
     {snapshot.result.metrics.length < 2 ? null : <details open={metricIds.length === 0 ? true : undefined}>
@@ -85,7 +85,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
       <p key={index} role="alert" className="break-words text-[var(--st-warn)]">{error}</p>)}
     {read.error === null ? null : <button type="button" className={`${button} self-start`} onClick={read.reload}>重新核对来源</button>}
     {preview === null ? null : <>
-      <h3 className="font-medium">方法草稿</h3>
+      <h3 className="font-semibold">方法草稿</h3>
       <p className="whitespace-pre-wrap break-words" data-testid="artifact-experiment-methods">{preview.methods}</p>
       <div className="flex flex-wrap gap-2">
         <CopyMaterial label="复制方法" value={preview.methods}/>
@@ -94,8 +94,8 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
       <div className="flex min-w-0 flex-col gap-2">
         {preview.figures.map(figure => <FigureSource key={figure.sourceHash} client={client} base={base} figure={figure} writable={writable}/>)}
       </div>
-      {preview.manuscript === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium">正文修改建议</h3>
+      {preview.manuscript === null ? null : <section className="flex min-w-0 flex-col gap-2 pt-4">
+        <h3 className="font-semibold">正文修改建议</h3>
         {preview.manuscript.changes.length === 0 ? <p className="text-ink-muted">{preview.previous === null ?
           '从实验比较中指定对照回执，以定位正文中的旧指标。' : '未找到可更新的数值位置。'}</p> :
           <ul className="flex min-w-0 flex-col gap-2">{preview.manuscript.changes.map(change => <li
@@ -114,8 +114,8 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
         </details>)}
         {preview.manuscript.bibliography === '' ? null : <CopyMaterial label="复制新增 BibTeX" value={preview.manuscript.bibliography}/>}
       </section>}
-      {preview.responseDraft === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium">回复草稿</h3>
+      {preview.responseDraft === null ? null : <section className="flex min-w-0 flex-col gap-2 pt-4">
+        <h3 className="font-semibold">回复草稿</h3>
         <blockquote className="whitespace-pre-wrap break-words text-ink-muted">{preview.responseDraft.row.comment}</blockquote>
         <p className="whitespace-pre-wrap break-words">{preview.responseDraft.row.response}</p>
         <CopyMaterial label="复制回复" value={preview.responseDraft.row.response}/>
@@ -130,7 +130,7 @@ function FigureSource({client, base, figure, writable}: {client: RocClient; base
   const prepare = useAsyncAction(() => client.api.research.prepareResultFigureSource({...base, metricIds: figure.metricIds,
     sourceHash: figure.sourceHash}), {label: '生成绘图源'});
   const {locked, isLocked} = useArtifactEditorStatus({label: '绘图源', dirty: false, pending: () => busy.current});
-  return <div className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+  return <div className="flex min-w-0 flex-col gap-2 pt-4">
     <div className="flex flex-wrap items-center gap-2">
       <span className="min-w-0 break-words">绘图源（{figure.unit}）</span>
       {writable ? <ActionButton variant="compact" disabled={locked || prepare.pending} loading={prepare.pending} loadingLabel="正在生成…"

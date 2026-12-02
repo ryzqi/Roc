@@ -26,7 +26,7 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
   const navigationLocked = locked || candidateDirty || page.status === 'loading';
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-figure-consistency-scene">
     <label className="flex min-w-0 flex-col gap-1 text-ink-muted">场景标记
-      <ChoiceField aria-label="场景标记" className={`${formInputClass} border-[0.5px]`} value={markName} disabled={navigationLocked}
+      <ChoiceField aria-label="场景标记" className={formInputClass} value={markName} disabled={navigationLocked}
         onChange={choiceValue => {setMarkName(choiceValue); setOffset(0);}}>
         <option value="">请选择</option>
         {report.marks.map(value => <option key={value.name} value={value.name}>{value.name}，{value.markType}，{value.itemCount} 项</option>)}

@@ -17,9 +17,9 @@ export function ExportTextField({label, value, onChange, multiline = false, type
   label: string; value: string; onChange: (value: string) => void; multiline?: boolean; type?: 'text' | 'date'
 }): React.JSX.Element {
   return <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
-    {multiline ? <textarea className={`${formTextAreaClass} border-[0.5px] font-sans`} value={value}
+    {multiline ? <textarea className={`${formTextAreaClass} font-sans`} value={value}
       onChange={event => onChange(event.target.value)}/> :
-      <input className={`${formInputClass} border-[0.5px]`} type={type} value={value}
+      <input className={formInputClass} type={type} value={value}
         onChange={event => onChange(event.target.value)}/>}
   </label>;
 }

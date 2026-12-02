@@ -7,7 +7,7 @@ import {useAsyncResource} from '../../app/use-async-resource';
 import {formInputClass,formSecondaryButtonClass} from '../../shared/form-ui';
 import {ExperimentResultReceipt} from './ExperimentResultReceipt';
 
-const button=`${formSecondaryButtonClass} border-[0.5px]`,pageSize=20;
+const button=formSecondaryButtonClass,pageSize=20;
 export function ExperimentResultComparison({client,left,onUse}: {client: RocClient;left: ResearchExperimentResultReceipt;
   onUse: (previous: Omit<ResearchExperimentResultGet, 'projectId'>) => void}): React.JSX.Element {
   const projectId=left.snapshot.request.projectId;
@@ -28,10 +28,10 @@ export function ExperimentResultComparison({client,left,onUse}: {client: RocClie
   function selectHistory(offset:number):void {
     setSelection({runId:runId.trim(),offset,nonce:(selection?.nonce??0)+1});setRight(null);setComparisonRequest(null);
   }
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-experiment-comparison">
-    <h3 className="font-medium">比较实验结果</h3>
+  return <section className="flex min-w-0 flex-col gap-2 pt-4" data-testid="artifact-experiment-comparison">
+    <h3 className="font-semibold">比较实验结果</h3>
     <label className="flex flex-col gap-1 text-ink-muted">对照运行 ID
-      <input className={`${formInputClass} border-[0.5px]`} value={runId} maxLength={128} onChange={event=>{
+      <input className={formInputClass} value={runId} maxLength={128} onChange={event=>{
         setRunId(event.target.value);setSelection(null);setRight(null);setComparisonRequest(null);
       }}/>
     </label>
@@ -41,7 +41,7 @@ export function ExperimentResultComparison({client,left,onUse}: {client: RocClie
     {history.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status!=='ready'||history.data===null||selection===null?null:<>
       <p className="text-ink-muted">历史回执 {history.data.total} 份，比较时复核双方实际来源。</p>
-      <ChoiceField aria-label="对照结果回执" className={`${formInputClass} border-[0.5px]`} value={right?.resultId??''} onChange={choiceValue =>{
+      <ChoiceField aria-label="对照结果回执" className={formInputClass} value={right?.resultId??''} onChange={choiceValue =>{
         const value=history.data!.items.find(value=>value.snapshot.id===choiceValue);
         setRight(value===undefined?null:{resultId:value.snapshot.id,expectedHash:value.snapshotHash});setComparisonRequest(null);
       }}>

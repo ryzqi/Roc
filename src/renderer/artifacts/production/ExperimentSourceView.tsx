@@ -13,7 +13,7 @@ export function ExperimentSourceView({source,client,request,writable}: {
   const selected = useViewSelected();
   const run=source.execution;
   return <section className="flex flex-col gap-2" data-testid="artifact-production-experiment">
-    <h2 className="font-medium">实验执行来源</h2>
+    <h2 className="font-semibold">实验执行来源</h2>
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
       <dt>源文件</dt><dd className="break-all">{run.request.engine==='python'&&run.request.source.kind==='notebook'?`Notebook ${run.request.source.notebookId}`:researchExperimentSourcePath(run.request)}</dd>
       <dt>运行环境</dt><dd>{run.environment===null?'未记录':<>{run.environment.runtime.kind}<span className="ml-2">{run.environment.version}</span></>}</dd>

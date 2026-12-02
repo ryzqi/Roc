@@ -10,7 +10,7 @@ import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '
 import {ReviewStudyGroup, blankStudyGroup, type StudyGroupDraft} from './ReviewStudyGroup';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 type Props = {client: RocClient; phase: ResearchReviewFullTextFrozenPhase; writable: boolean; onPending: (pending: boolean) => void};
 export function ReviewStudies({client, phase, writable, onPending}: Props): React.JSX.Element {
   const {projectId, corpusId} = phase.plan.snapshot.request;
@@ -22,8 +22,8 @@ export function ReviewStudies({client, phase, writable, onPending}: Props): Reac
   const guard = useArtifactEditorGuard();
   const selectionLocked = guard.locked();
   const editable = writable && phase.sourcesCurrent && phase.plan.currentProtocol && read.status === 'ready';
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-studies">
-    <h2 className="font-medium">纳入报告与人工声明研究</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-studies">
+    <h2 className="font-semibold">纳入报告与人工声明研究</h2>
     <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked || read.status === 'loading'}
       data-testid="artifact-review-studies-refresh" onClick={() => {if (!guard.locked()) {read.reload(); history.reload();}}}>重读研究归组</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确研究归组…</p>}
@@ -67,7 +67,7 @@ function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSave
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-studies-editor">
     {undo.notice}
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-studies-current">
-      <h3 className="font-medium">已保存人工研究归组 版本 {parent.snapshot.version}</h3>
+      <h3 className="font-semibold">已保存人工研究归组 版本 {parent.snapshot.version}</h3>
       <p className="tabular-nums">纳入报告 {parent.includedReports} 人工声明研究 {parent.includedStudies}</p>
       <p className="text-ink-muted">{parent.currentProtocol && parent.sourcesCurrent ? '对应当前冻结协议与来源' : '归组的协议或来源引用已变化'}</p>
       <p className="break-words">{parent.snapshot.request.reviewNote}</p>
@@ -106,7 +106,7 @@ function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSave
         {writable ? <button type="button" className={`${button} self-start`} disabled={included.length === 0 || groups.length >= 1620}
           onClick={() => {setGroups([...groups, blankStudyGroup()]); save.reset();}}>添加声明研究</button> : null}
         <label className="flex flex-col gap-1 text-ink-muted">归组审核人
-          <ChoiceField required aria-label="归组审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+          <ChoiceField required aria-label="归组审核人" className={formInputClass} value={reviewerId}
             onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
@@ -114,14 +114,14 @@ function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSave
           </ChoiceField>
         </label>
         <label className="flex flex-col gap-1 text-ink-muted">归组审核说明
-          <textarea required maxLength={10000} rows={3} aria-label="归组审核说明" className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
+          <textarea required maxLength={10000} rows={3} aria-label="归组审核说明" className={`${formInputClass} h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); save.reset();}} />
         </label>
         {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">归组修订原因
-          <textarea required maxLength={10000} rows={3} aria-label="归组修订原因" className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
+          <textarea required maxLength={10000} rows={3} aria-label="归组修订原因" className={`${formInputClass} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+        {writable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`} disabled={!complete}
           data-testid="artifact-review-studies-save">保存人工研究归组</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-studies-discard" onDiscard={() => {

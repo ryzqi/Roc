@@ -4,8 +4,8 @@ import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 
 type Definition = ResearchReviewQualityPlanCreate['definition'];
 export type QualityDomainDraft = Definition['domains'][number] & {key: string};
-const input = `${formInputClass} border-[0.5px]`;
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const input = formInputClass;
+const button = formSecondaryButtonClass;
 export function blankQualityDomain(): QualityDomainDraft {
   return {key: crypto.randomUUID(), id: '', label: '', question: '', judgements: ['', '']};
 }
@@ -42,8 +42,8 @@ export function ReviewQualityDefinition({domains, overall, documentationNote, wr
     {domains.map((domain, index) => {
       const label = `评价域 ${index + 1}`;
       const update = (next: QualityDomainDraft): void => onDomains(domains.map(item => item.key === domain.key ? next : item));
-      return <section key={domain.key} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium">{label}</h3>
+      return <section key={domain.key} className="flex min-w-0 flex-col gap-2 pt-4">
+        <h3 className="font-semibold">{label}</h3>
         {([['ID', 'id'], ['名称', 'label']] as const).map(([suffix, field]) => <label key={field} className="flex flex-col gap-1 text-ink-muted">
           {label}{suffix}<input required maxLength={300} aria-label={`${label}${suffix}`} className={input} value={domain[field]}
             onChange={event => update({...domain, [field]: event.target.value})} />

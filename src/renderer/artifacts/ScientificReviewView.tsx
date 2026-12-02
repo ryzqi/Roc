@@ -25,22 +25,22 @@ function References({items, report}: {items: ScientificEvidenceReference[]; repo
 }
 
 export function ScientificReviewView({report}: {report: ScientificReviewInspection}): React.JSX.Element {
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="结构化科学审查" data-testid="artifact-scientific-review">
-    <h2 className="font-medium">{report.output.kind === 'verifier' ? '主张核验建议' : '独立审稿意见'}</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" aria-label="结构化科学审查" data-testid="artifact-scientific-review">
+    <h2 className="font-semibold">{report.output.kind === 'verifier' ? '主张核验建议' : '独立审稿意见'}</h2>
     <p className="text-ink-muted">{report.status === 'current' ? '绑定当前材料，待人工判断' : '历史意见，材料已变化'}</p>
     {report.status !== 'stale' ? null : <ul role="status" className="text-[var(--st-warn)]">
       {report.reasons.map(reason => <li key={reason}>{reasons[reason] ?? reason}</li>)}
     </ul>}
-    {report.output.kind === 'verifier' ? report.output.suggestions.map(suggestion => <details key={suggestion.claimId} className="min-w-0 border-b-[0.5px] border-line-default pb-2">
+    {report.output.kind === 'verifier' ? report.output.suggestions.map(suggestion => <details key={suggestion.claimId} className="min-w-0 pb-4">
       <summary className="cursor-default break-words focus-visible:outline-auto">{verdicts[suggestion.verdict]}：{report.input.claims.find(claim => claim.id === suggestion.claimId)?.content}</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">
         <p className="whitespace-pre-wrap break-words">{suggestion.rationale}</p>
-        <h3 className="font-medium">支持原文</h3><References items={suggestion.supporting} report={report}/>
-        <h3 className="font-medium">反证与负结果</h3><References items={[...suggestion.counterevidence, ...suggestion.negativeResults]} report={report}/>
+        <h3 className="font-semibold">支持原文</h3><References items={suggestion.supporting} report={report}/>
+        <h3 className="font-semibold">反证与负结果</h3><References items={[...suggestion.counterevidence, ...suggestion.negativeResults]} report={report}/>
         {suggestion.alternativeExplanations.map((item, index) => <div key={index} className="min-w-0">
           <p className="break-words">替代解释：{item.explanation}</p><References items={item.references} report={report}/>
         </div>)}
-        <h3 className="font-medium">适用条件</h3>
+        <h3 className="font-semibold">适用条件</h3>
         {suggestion.conditions.map(item => <div key={item.criterion} className="min-w-0">
           <p className="break-words">{item.status === 'met' ? '具备' : item.status === 'missing' ? '缺少' : '不确定'}：{item.rationale}</p>
           <References items={item.references} report={report}/>
@@ -50,7 +50,7 @@ export function ScientificReviewView({report}: {report: ScientificReviewInspecti
         {suggestion.coverage.unexaminedReason === null ? null : <p className="break-words text-ink-muted">未检查原因：{suggestion.coverage.unexaminedReason}</p>}
       </div>
     </details>) : <>
-      {report.output.findings.map(finding => <details key={finding.id} className="min-w-0 border-b-[0.5px] border-line-default pb-2">
+      {report.output.findings.map(finding => <details key={finding.id} className="min-w-0 pb-4">
         <summary className="cursor-default break-words focus-visible:outline-auto">{severities[finding.severity]}：{finding.observation}</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           <p className="break-words">修改建议：{finding.action}</p>

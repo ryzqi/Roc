@@ -44,7 +44,7 @@ export function journalRuleInput(draft: JournalRuleDraft): unknown {
     default: return common;
   }
 }
-const input = `${formInputClass} border-[0.5px]`, textarea = `${formTextAreaClass} border-[0.5px] font-sans`;
+const input = formInputClass, textarea = `${formTextAreaClass} font-sans`;
 export const journalKindLabels: Record<string, string> = {sections: '小节标题', reference_count: '引用数量',
   reference_fields: '引用字段', figure_files: '图稿文件', supplements: '补充材料', manual: '人工核对'};
 export function JournalRuleEditor({draft, onChange}: {draft: JournalRuleDraft; onChange: (value: JournalRuleDraft) => void}): React.JSX.Element {

@@ -3,8 +3,8 @@ import {ChoiceField} from '../shared/ChoiceField';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 import type {ReviewProtocolBody} from './review-protocol-draft';
 
-const input = `${formInputClass} border-[0.5px]`;
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const input = formInputClass;
+const button = formSecondaryButtonClass;
 const sources: {value: ReviewProtocolBody['databases'][number]['source']; label: string}[] = [
   {value: 'openalex', label: 'OpenAlex'}, {value: 'crossref', label: 'Crossref'},
   {value: 'semantic_scholar', label: 'Semantic Scholar'}, {value: 'arxiv', label: 'arXiv'},
@@ -44,8 +44,8 @@ export function ReviewProtocolFields({body, onChange, writable, disabled}: {
         <Text key={key} label={label} value={body.pico![key]} onChange={value => set('pico', {...body.pico!, [key]: value})} />)}
     </div>}
     {([['inclusionCriteria', '纳入标准'], ['exclusionCriteria', '排除标准']] as const).map(([key, label]) =>
-      <section key={key} className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" aria-label={label}>
-        <h3 className="font-medium">{label}</h3>
+      <section key={key} className="flex flex-col gap-2 pt-4" aria-label={label}>
+        <h3 className="font-semibold">{label}</h3>
         {body[key].map((criterion, index) => <div key={criterion.id} className="flex items-end gap-2">
           <div className="min-w-0 flex-1"><Text label={`${label} ${index + 1}`} value={criterion.text}
             onChange={value => set(key, body[key].map((item, at) => at === index ? {...item, text: value} : item))} /></div>
@@ -61,8 +61,8 @@ export function ReviewProtocolFields({body, onChange, writable, disabled}: {
           onChange={event => set('publicationYears', {...body.publicationYears, [key]: event.target.value === '' ? null : Number(event.target.value)})} />
       </label>)}
     </div>
-    <section className="flex flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="数据库检索式">
-      <h3 className="font-medium">数据库检索式</h3>
+    <section className="flex flex-col gap-3 pt-4" aria-label="数据库检索式">
+      <h3 className="font-semibold">数据库检索式</h3>
       {body.databases.map((database, index) => {
         const update = (value: ReviewProtocolBody['databases'][number]): void =>
           set('databases', body.databases.map((item, at) => at === index ? value : item));
@@ -105,8 +105,8 @@ export function ReviewProtocolFields({body, onChange, writable, disabled}: {
         set('databases', [...body.databases, {source: source.value, queries: [''], pageSize: 10, maxPages: 1}]);
       }}>添加数据库</button> : null}
     </section>
-    <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" aria-label="人工筛选策略">
-      <h3 className="font-medium">人工筛选策略</h3>
+    <section className="flex flex-col gap-2 pt-4" aria-label="人工筛选策略">
+      <h3 className="font-semibold">人工筛选策略</h3>
       <div className="form-grid">
         {([['titleAbstractReviewers', '标题摘要审核人数'], ['fullTextReviewers', '全文审核人数']] as const).map(([key, label]) =>
           <label key={key} className="flex flex-col gap-1 text-ink-muted">{label}
@@ -118,8 +118,8 @@ export function ReviewProtocolFields({body, onChange, writable, disabled}: {
       </div>
       <p className="text-ink-muted">冲突处理：人工仲裁</p>
     </section>
-    <section className="flex flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="质量评价框架">
-      <h3 className="font-medium">质量评价框架</h3>
+    <section className="flex flex-col gap-3 pt-4" aria-label="质量评价框架">
+      <h3 className="font-semibold">质量评价框架</h3>
       {body.qualityAssessment.map((definition, index) => <div key={index} className="flex flex-col gap-2">
         <Text label={`研究设计 ${index + 1}`} value={definition.studyDesign} onChange={value => set('qualityAssessment',
           body.qualityAssessment.map((item, at) => at === index ? {...item, studyDesign: value} : item))} />
@@ -133,8 +133,8 @@ export function ReviewProtocolFields({body, onChange, writable, disabled}: {
       {writable ? <button type="button" className={`${button} self-start`} disabled={body.qualityAssessment.length >= 20}
         onClick={() => set('qualityAssessment', [...body.qualityAssessment, {studyDesign: '', framework: '', version: ''}])}>添加框架</button> : null}
     </section>
-    <section className="flex flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="提取字段">
-      <h3 className="font-medium">提取字段</h3>
+    <section className="flex flex-col gap-3 pt-4" aria-label="提取字段">
+      <h3 className="font-semibold">提取字段</h3>
       {body.extractionFields.map((field, index) => <div key={field.id} className="flex flex-col gap-2">
         <div className="form-grid">
           <Text label={`字段名称 ${index + 1}`} value={field.label} maxLength={300} onChange={value => set('extractionFields',

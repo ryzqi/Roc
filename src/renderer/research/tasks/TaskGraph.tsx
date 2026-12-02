@@ -15,16 +15,16 @@ export function TaskGraph({graph}: {graph: ResearchTaskGraph}): React.JSX.Elemen
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   return <FormSection title="任务依赖" testId="mgmt-task-graph">
     {graph.nodes.length === 0 ? <p className="text-ink-muted">此任务没有阶段节点。</p> :
-      <ol className="grid gap-3">
-        {graph.nodes.map(node => <li key={node.id} className="grid gap-1" data-testid="mgmt-task-node">
-          <div className="flex flex-wrap justify-between gap-2"><span>{node.role}</span><span>{labels[node.status]}</span></div>
+      <ol className="grid gap-5">
+        {graph.nodes.map(node => <li key={node.id} className="grid gap-2" data-testid="mgmt-task-node">
+          <div className="flex flex-wrap justify-between gap-2"><span className="font-medium">{node.role}</span><span>{labels[node.status]}</span></div>
           <p className="text-ink-muted tabular-nums">尝试 {node.attempt} / 输入版本 {node.revision} / 结果版本 {node.outputRevision}</p>
           {node.reason === null ? null : <p className="break-words text-ink-muted">{reasons[node.reason] ?? node.reason}</p>}
           {graph.edges.filter(edge => edge.dependent === node.id).map(edge =>
             <p key={edge.prerequisite} className="break-words text-ink-muted">前置：{nodes.get(edge.prerequisite)?.role ?? edge.prerequisite}</p>)}
           <details className="text-ink-muted">
             <summary className="cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]">执行记录</summary>
-            <div className="grid gap-1 break-all pt-2 font-mono text-[length:var(--font-meta-size)]">
+            <div className="grid select-text gap-1 break-all pt-2 font-mono text-[length:var(--font-meta-size)]">
               <p>节点 {node.id}</p><p>执行 {node.executionId}</p>
               <p>输入 {node.inputHash}</p>
               {node.lease === null ? <p>当前无执行租约</p> : <p>租约 {node.generation} / 到期 {formatBeijingDateTime(node.lease.expiresAt)}</p>}

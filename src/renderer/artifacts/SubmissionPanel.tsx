@@ -39,7 +39,7 @@ export function SubmissionPanel({client, record, writable, onDirty, onPending}: 
   const requirements = profile.status === 'ready' ? profile.data?.snapshot.request.requirements : null;
   const matchesMode = requirements !== null && requirements?.anonymous === (mode === 'anonymous');
   const active = prepare.pending;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="期刊投稿包" data-testid="artifact-submission">
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" aria-label="期刊投稿包" data-testid="artifact-submission">
     <fieldset disabled={!writable || active} className="flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1 text-ink-muted">投稿配置
         <ChoiceField className={formInputClass} value={profileId} onChange={choiceValue => {setProfileId(choiceValue); change();}}>
@@ -117,8 +117,8 @@ function SubmissionReceipt({client, receipt, writable, onDirty, onPending}: Call
   const deliver = useAsyncAction(() => client.api.research.deliverSubmission({projectId: record.projectId, submissionId: record.id,
     expectedHash: recordHash, manualReviewNote: note.trim() === '' ? null : note.trim()}), {label: '另存投稿包'});
   const failed = record.preflight?.status === 'fail' || record.journalChecks.some(check => check.status === 'fail');
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-submission-receipt">
-    <h3 className="font-medium">{record.mode === 'anonymous' ? '匿名投稿包' : '署名投稿包'}，{statusLabels[record.status]}</h3>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-submission-receipt">
+    <h3 className="font-semibold">{record.mode === 'anonymous' ? '匿名投稿包' : '署名投稿包'}，{statusLabels[record.status]}</h3>
     {record.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{record.error}</p>}
     {record.preflight === null ? null : <>
       <p className="text-ink-muted tabular-nums">实际编译 PDF：{record.preflight.pdf.pages} 页</p>

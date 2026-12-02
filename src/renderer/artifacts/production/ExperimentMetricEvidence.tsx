@@ -28,13 +28,13 @@ export function ExperimentMetricEvidence({client,receipt,writable}:{
   }}>
     <fieldset disabled={!writable||save.pending||status.locked} className="flex min-w-0 flex-col gap-2">
       <label className="flex flex-col gap-1 text-ink-muted">证据指标
-        <ChoiceField aria-label="证据指标" className={`${formInputClass} border-[0.5px]`} value={metricId}
+        <ChoiceField aria-label="证据指标" className={formInputClass} value={metricId}
           onChange={choiceValue =>{if(busy.current||status.isLocked())return;setMetricId(choiceValue);setEvidence(null);save.reset();}}>
           <option value="">选择固定回执中的指标</option>
           {receipt.snapshot.request.definitions.map(metric=><option key={metric.id} value={metric.id}>{metric.label} ({metric.id})</option>)}
         </ChoiceField>
       </label>
-      {writable ? <button type="submit" className={`${formSecondaryButtonClass} border-[0.5px] self-start`}
+      {writable ? <button type="submit" className={`${formSecondaryButtonClass} self-start`}
         disabled={metricId===''} data-testid="artifact-experiment-metric-evidence-save">{save.pending?'正在保存指标证据…':'保存指标为证据'}</button> : null}
     </fieldset>
     {save.error===null?null:<p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}

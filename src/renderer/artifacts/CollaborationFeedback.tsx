@@ -50,7 +50,7 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
       </p> : null}
       <p className="text-ink-muted">所选原始记录将加入待回复意见，正文修订仍需另行确认。</p>
       {current.snapshot.issues.map(issue => <p key={issue} className="break-words text-ink-muted">{issue}</p>)}
-      <ul className="flex min-w-0 flex-col gap-3">{current.snapshot.items.map(item => <li key={item.id} className="min-w-0 border-t-[0.5px] border-line-default pt-2">
+      <ul className="flex min-w-0 flex-col gap-3">{current.snapshot.items.map(item => <li key={item.id} className="min-w-0 pt-4">
         <label className="flex min-w-0 items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" checked={itemIds.includes(item.id)}
           disabled={!writable || status.locked || pending || !current.currentArtifact || !current.sourceCurrent}
           onChange={event => {setItemIds(event.target.checked ? [...itemIds, item.id] : itemIds.filter(id => id !== item.id));

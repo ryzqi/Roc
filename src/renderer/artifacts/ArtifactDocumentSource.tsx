@@ -90,7 +90,7 @@ export function ArtifactDocumentSource({client, evidence, locator}: {
         {block.imageAssetId !== null ?
           <button type="button" aria-expanded={comparingAsset} data-testid="artifact-document-source-asset-toggle"
             onClick={() => setAssetSelection(comparingAsset ? null : assetKey)}
-            className="mt-1 rounded-control px-1 py-0.5 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)]">
+            className="mt-1 rounded-control px-1 py-1 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)]">
             {comparingAsset ? '收起固定解析图像' : '核对固定解析图像'}
           </button> : null}
       </div>

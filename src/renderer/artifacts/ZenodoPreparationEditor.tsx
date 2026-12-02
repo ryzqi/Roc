@@ -8,7 +8,7 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction} from '../app/use-async-resource';
 import {formPrimaryButtonClass,formSecondaryButtonClass,formSelectClass} from '../shared/form-ui';
 import {ExportTextField} from './ExportMetadataFields';
-const button=`${formSecondaryButtonClass} border-[0.5px]`;
+const button=formSecondaryButtonClass;
 export function ZenodoPreparationEditor({client,record,writable,onDirty,onPending,onPrepared,onDiscard}: {client:RocClient;record:ResearchExportExecution;writable:boolean;onDirty:(v:boolean)=>void;onPending:(v:boolean)=>void;onPrepared:(v:ZenodoPrepared)=>void;onDiscard:()=>void}):React.JSX.Element {
   const available=[...(record.archive===null?[]:[{area:'archive' as const,...record.archive}]),...record.files.map(file=>({area:'bundle' as const,...file}))];
   const [files,setFiles]=useState<{area:'archive'|'bundle';path:string;name:string}[]>([]);
@@ -31,12 +31,12 @@ export function ZenodoPreparationEditor({client,record,writable,onDirty,onPendin
     {undo.notice}
     <fieldset disabled={locked} className="flex min-w-0 flex-col gap-2">
       <legend>选择拟公开文件</legend>
-      {available.map(file=>{const chosen=files.find(value=>value.area===file.area&&value.path===file.path);return <div key={`${file.area}:${file.path}`} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
+      {available.map(file=>{const chosen=files.find(value=>value.area===file.area&&value.path===file.path);return <div key={`${file.area}:${file.path}`} className="flex min-w-0 flex-col gap-1 pt-4">
         <label className="flex min-w-0 items-start gap-2"><input type="checkbox" checked={chosen!==undefined} onChange={event=>{setFiles(event.target.checked?[...files,{area:file.area,path:file.path,name:''}]:files.filter(value=>value!==chosen));change();}}/><span className="break-all">{file.area} / {file.path}，{file.size} B</span></label>
         {chosen===undefined?null:<ExportTextField label={`上传名 ${file.path}`} value={chosen.name} onChange={name=>{setFiles(files.map(value=>value===chosen?{...value,name}:value));change();}}/>}
       </div>;})}
-      <label className="flex flex-col gap-1">Zenodo 环境<ChoiceField aria-label="Zenodo 环境" className={`${formSelectClass} border-[0.5px]`} value={environment} onChange={choiceValue =>{setEnvironment(choiceValue);change();}}><option value="">选择环境</option><option value="sandbox">测试环境</option><option value="production">正式环境</option></ChoiceField></label>
-      <label className="flex flex-col gap-1">出版类型<ChoiceField aria-label="出版类型" className={`${formSelectClass} border-[0.5px]`} value={kind} onChange={choiceValue =>{setKind(choiceValue);change();}}><option value="">选择类型</option><option value="article">文章</option><option value="preprint">预印本</option><option value="report">报告</option></ChoiceField></label>
+      <label className="flex flex-col gap-1">Zenodo 环境<ChoiceField aria-label="Zenodo 环境" className={formSelectClass} value={environment} onChange={choiceValue =>{setEnvironment(choiceValue);change();}}><option value="">选择环境</option><option value="sandbox">测试环境</option><option value="production">正式环境</option></ChoiceField></label>
+      <label className="flex flex-col gap-1">出版类型<ChoiceField aria-label="出版类型" className={formSelectClass} value={kind} onChange={choiceValue =>{setKind(choiceValue);change();}}><option value="">选择类型</option><option value="article">文章</option><option value="preprint">预印本</option><option value="report">报告</option></ChoiceField></label>
       {(['title','description','publication_date','license','version'] as const).map(key=><ExportTextField key={key} label={{title:'Zenodo 标题',description:'Zenodo 说明',publication_date:'Zenodo 发布日期',license:'Zenodo 许可 ID',version:'Zenodo 版本'}[key]} type={key==='publication_date'?'date':'text'} multiline={key==='description'} value={fields[key]} onChange={value=>{setFields({...fields,[key]:value});change();}}/>)}
       {creators.map((creator,index)=><section key={index} className="flex min-w-0 flex-col gap-2" aria-label={`Zenodo 作者 ${index+1}`}>
         {(['name','affiliation','orcid'] as const).map(key=><ExportTextField key={key} label={`作者 ${index+1} ${{name:'姓名',affiliation:'单位（可留空）',orcid:'ORCID（可留空）'}[key]}`} value={creator[key]} onChange={value=>{setCreators(creators.map((item,at)=>at===index?{...item,[key]:value}:item));change();}}/>)}
@@ -59,7 +59,7 @@ export function ZenodoPreparationEditor({client,record,writable,onDirty,onPendin
         if(!parsed.success){setError(parsed.error.issues.map(issue=>`${issue.path.join('.')}：${issue.message}`).join('；'));return;}
         busy.current=true;onPending(true);setPreview(null);void read.run(selected.data).then(result=>{if(!finish()||!result.ok)return;setError(null);setPreview({request:{...parsed.data,expectedInputsHash:result.data.contentHash},inputs:result.data});});
       }}>预览并核对拟上传文件</button>
-      {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px]`} disabled={locked||preview===null}>确认清单并保存本地准备</button> : null}
+      {writable ? <button type="submit" className={formPrimaryButtonClass} disabled={locked||preview===null}>确认清单并保存本地准备</button> : null}
       {retry===null?null:(writable ? <button type="button" className={button} disabled={pending||!writable} onClick={()=>submit(retry)}>重试同一准备请求</button> : null)}
       <button type="button" className={button} disabled={pending||retry!==null} onClick={()=>{onDirty(false);onDiscard();}}>放弃 Zenodo 编辑</button>
     </div>

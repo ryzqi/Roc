@@ -7,7 +7,7 @@ import {formPrimaryButtonClass,formSecondaryButtonClass} from '../shared/form-ui
 import {ZenodoReceipt} from './ZenodoReceipt';
 type Api=RocClient['api']['research'];
 type Command={kind:'start';input:Parameters<Api['startZenodoOperation']>[0]}|{kind:'resume';input:Parameters<Api['resumeZenodoOperation']>[0]}|{kind:'approve';input:Parameters<Api['approveZenodoPublication']>[0]}|{kind:'publish';input:Parameters<Api['publishZenodo']>[0]}|{kind:'refresh';input:Parameters<Api['refreshZenodoOperation']>[0]};
-const button=`${formSecondaryButtonClass} border-[0.5px]`;
+const button=formSecondaryButtonClass;
 export function ZenodoOperationPanel({client,preparation,initial,writable,onDirty,onPending,onSaved}:{client:RocClient;preparation:ZenodoPrepared;initial:ZenodoOperation|null;writable:boolean;onDirty:(v:boolean)=>void;onPending:(v:boolean)=>void;onSaved:()=>void}):React.JSX.Element {
   const [operation,setOperation]=useState(initial),[command,setCommand]=useState<Command|null>(null),[confirmed,setConfirmed]=useState(false),[reviewed,setReviewed]=useState<string|null>(null);
   const busy=useRef(false),cancelBusy=useRef(false),mounted=useRef(true),startId=useRef(crypto.randomUUID());
@@ -79,7 +79,7 @@ export function ZenodoOperationPanel({client,preparation,initial,writable,onDirt
           (writable ? <button type="button" className={button} disabled={locked||!writable} onClick={()=>run({kind:'resume',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision}})}>核对草稿并补传缺失文件</button> : null)}
         {operation.status!=='ready'?null:<>
           {writable ? <button type="button" className={button} disabled={locked||!writable||!confirmed||!reviewValid} onClick={()=>run({kind:'approve',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision,requestId:crypto.randomUUID(),expectedRemoteHash:operation.remote!.contentHash,expectedPreparationHash:preparation.contentHash,confirmPublic:true}})}>保存独立公开批准</button> : null}
-          {writable ? <button type="button" className={`${formPrimaryButtonClass} border-[0.5px]`} disabled={locked||!writable||!approved} onClick={()=>run({kind:'publish',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision,approvalId:operation.approval!.id}})}>使用该批准公开发布</button> : null}
+          {writable ? <button type="button" className={formPrimaryButtonClass} disabled={locked||!writable||!approved} onClick={()=>run({kind:'publish',input:{projectId:preparation.projectId,operationId:operation.id,expectedRevision:operation.revision,approvalId:operation.approval!.id}})}>使用该批准公开发布</button> : null}
         </>}
       </div>
     </>}

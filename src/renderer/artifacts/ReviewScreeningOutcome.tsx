@@ -34,7 +34,7 @@ export function ReviewScreeningOutcome({protocol, value, onChange, allowUncertai
   protocol: ResearchReviewProtocolInspection; value: ScreeningOutcomeDraft; onChange: (value: ScreeningOutcomeDraft) => void;
   allowUncertain: boolean
 }): React.JSX.Element {
-  const input = `${formInputClass} border-[0.5px]`;
+  const input = formInputClass;
   return <>
     <label className="flex flex-col gap-1 text-ink-muted">筛选决定
       <ChoiceField required aria-label="筛选决定" className={input} value={value.decision}

@@ -1,3 +1,4 @@
+import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {Annotation, Command, END, MemorySaver, START, StateGraph} from '@langchain/langgraph';
@@ -232,7 +233,8 @@ async function audit(label) {
   // The shared full-height drawer touches these physical window edges. Only
   // its left shadow is meant to be visible; no other hidden shadow is allowed.
   assert.deepEqual(result.issues.filter(issue=>issue.level==='hidden').map(issue=>issue.side).sort(),['bottom','right','top']);
-  assert.ok(result.issues.every(issue=>issue.el==='div.fixed.inset-0.flex > div.relative.z-10.ml-auto' && issue.gap===0));
+  const panelPath = await artifactPanelAuditPath(page);
+  assert.ok(result.issues.every(issue=>issue.el===panelPath && issue.gap===0));
   await page.screenshot({path:join(artifacts,label+'.png')});
 }
 

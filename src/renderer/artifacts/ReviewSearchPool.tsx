@@ -4,7 +4,7 @@ import {useAsyncResource} from '../app/use-async-resource';
 import {formSecondaryButtonClass} from '../shared/form-ui';
 import {useViewSelected} from '../shared/view-activity';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export function ReviewSearchPool({client, projectId, searchId}: {
   client: RocClient; projectId: string; searchId: string
 }): React.JSX.Element | null {
@@ -14,8 +14,8 @@ export function ReviewSearchPool({client, projectId, searchId}: {
     () => client.api.research.getReviewSearchPool({projectId, reviewSearchId: searchId, offset, limit: 10}), {label: '读取原始检索记录'});
   const result = read.status === 'ready' ? read.data : null;
   if (!selected) return null;
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-pool">
-    <h3 className="font-medium">原始检索记录</h3>
+  return <section className="flex min-w-0 flex-col gap-2 pt-4" data-testid="artifact-review-pool">
+    <h3 className="font-semibold">原始检索记录</h3>
     <button type="button" className={`${button} self-start`} disabled={read.status === 'loading'} onClick={read.reload}>重读原始记录</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取原始记录…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}

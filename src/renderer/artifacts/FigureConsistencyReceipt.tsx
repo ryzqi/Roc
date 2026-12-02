@@ -4,7 +4,7 @@ import type {ResearchFigureConsistencyReceipt} from '../../shared/schemas/resear
 export function FigureConsistencyReceipt({receipt}: {receipt: ResearchFigureConsistencyReceipt}): React.JSX.Element {
   const {snapshot, snapshotHash} = receipt;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-figure-consistency-receipt">
-    <h3 className="font-medium">图稿数据审核，第 {snapshot.version} 版</h3>
+    <h3 className="font-semibold">图稿数据审核，第 {snapshot.version} 版</h3>
     <p className="whitespace-pre-wrap break-words">{snapshot.request.rationale}</p>
     <p className="break-all text-ink-muted">人工审核，{snapshot.recordedAt}</p>
     <TechnicalDetails label="来源校验信息"><p className="break-all">审核人标识 {snapshot.actor.id}</p><p className="break-all text-ink-muted">SHA-256 {snapshotHash}</p></TechnicalDetails>

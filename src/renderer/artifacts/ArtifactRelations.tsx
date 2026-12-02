@@ -14,8 +14,8 @@ import {SelectMenu} from '../shared/SelectMenu';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
 type Snapshot = z.infer<typeof researchArtifactInspectionSchema>;
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
-const inputClass = `${formInputClass} min-w-0 border-[0.5px]`;
+const button = formSecondaryButtonClass;
+const inputClass = `${formInputClass} min-w-0`;
 const DocumentSource = retryableLazy(async () => ({default: (await import('./ArtifactDocumentSource')).ArtifactDocumentSource}));
 const kinds = {supports: '支持', contradicts: '反对', qualifies: '限定', depends_on: '依赖', supersedes: '替代', historical: '历史关联'};
 const statuses = {proposed: '待审核', confirmed: '已确认', rejected: '已拒绝', invalidated: '已失效', historical: '未经语义审核'};
@@ -44,8 +44,8 @@ export function ArtifactRelations({client, snapshot, current, onChanged}: {
   }), [snapshot]);
   const visible = rows.filter(row => filter === 'all' || (filter === 'weak' && row.weak) ||
     (filter === 'conflict' && row.conflict) || (filter === 'pending' && row.pending));
-  return <section aria-label="主张与证据关系" data-testid="artifact-relations" className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-    <h2 className="font-medium">主张与证据关系</h2>
+  return <section aria-label="主张与证据关系" data-testid="artifact-relations" className="flex flex-col gap-2 pt-4">
+    <h2 className="font-semibold">主张与证据关系</h2>
     {snapshot.artifact.stage === 'figure' && !snapshot.claims.some(claim => claim.subjectType === 'figure') ?
       <FigureCaptionClaim client={client} snapshot={snapshot} writable={canReview} onChanged={onChanged}/> : null}
     <SegmentedControl ariaLabel="查看主张" value={filter} disabled={guard.locked()} size="compact"
@@ -77,7 +77,7 @@ export function ArtifactRelations({client, snapshot, current, onChanged}: {
       </table>
       {visible.map(({claim, relations}) => <details key={claim.id} id={`relation-claim-${claim.id}`}
         tabIndex={-1} data-reading-key={`relation-claim:${claim.id}`}
-        className="border-t-[0.5px] border-line-default py-2 focus-visible:outline-2 focus-visible:outline-focus-ring">
+        className="py-4 focus-visible:outline-2 focus-visible:outline-focus-ring">
         <summary data-reading-key={`relation-claim-summary:${claim.id}`} className="cursor-default break-words">{claim.content}</summary>
         <div className="mt-2 flex flex-col gap-3">
           <p className="text-ink-muted">{claimStatuses[claim.status]}，版本 {claim.version}</p>
@@ -180,7 +180,7 @@ function RelationRecord({client, relation, canReview, onChanged}: {
     () => client.api.research.evidenceRelationHistory({projectId: relation.projectId, relationId: relation.id}),
     {label: '读取关系修订历史'});
   const source = relation.source;
-  return <article data-testid={`artifact-relation-${relation.id}`} className="flex flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
+  return <article data-testid={`artifact-relation-${relation.id}`} className="flex flex-col gap-1 pt-4">
     <p className="flex flex-wrap gap-x-3 font-medium"><span>{kinds[relation.kind]}</span><span>{statuses[relation.status]}</span></p>
     <p className="break-words text-ink-muted">{source.evidence.title}，{source.evidence.locator}</p>
     <blockquote className="whitespace-pre-wrap break-words">{source.evidence.excerpt}</blockquote>

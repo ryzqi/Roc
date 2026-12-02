@@ -71,7 +71,7 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
     <fieldset disabled={!writable || status.locked || save.pending} className="flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1 text-ink-muted">外部实验标题<input className={formInputClass} maxLength={300} value={title} onChange={event => {setTitle(event.target.value); change();}}/></label>
       <label className="flex flex-col gap-1 text-ink-muted">交接要求<textarea rows={3} maxLength={12000} className={`${formInputClass} h-auto resize-y py-2`} value={instructions} onChange={event => {setInstructions(event.target.value); change();}}/></label>
-      {definitions.map((metric, index) => <fieldset key={index} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+      {definitions.map((metric, index) => <fieldset key={index} className="flex min-w-0 flex-col gap-2 pt-4">
         <legend className="text-ink-muted">预期指标 {index + 1}</legend>
         {(['id', 'label', 'definition', 'unit'] as const).map(field => <label key={field} className="flex flex-col gap-1 text-ink-muted">
           {`指标 ${index + 1} ${{id: 'ID', label: '名称', definition: '定义', unit: '单位'}[field]}`}
@@ -136,7 +136,7 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
     `结果格式：${original.resultFormat}`, original.instructions, ...original.definitions.map(metric => `${metric.id}：${metric.definition}（${metric.unit}）`),
     ...original.expectedFiles.map(file => `${file.role}：${file.path}`)].join('\n');
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-external-contract">
-    <h3 className="font-medium break-words">{original.title}，{statuses[record.status]}</h3>
+    <h3 className="font-semibold break-words">{original.title}，{statuses[record.status]}</h3>
     {!record.sourceCurrent ? <p className="text-ink-muted">合同来源已变化；历史合同与回传报告仍保留原版本。</p> : null}
     <details className="min-w-0"><summary className="cursor-default text-ink-muted">冻结的交接要求</summary>
       <p className="mt-2 whitespace-pre-wrap break-words">{original.instructions}</p>

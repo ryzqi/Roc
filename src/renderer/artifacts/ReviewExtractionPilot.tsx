@@ -6,7 +6,7 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction} from '../app/use-async-resource';
 import {formSecondaryButtonClass} from '../shared/form-ui';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const states: Record<ResearchReviewPilotCell['status'], string> = {
   recorded: '已记录', missing: '未找到', unjudgeable: '无法判断', unextracted: '未试填', stale: '来源待重核'
 };
@@ -24,7 +24,7 @@ export function ReviewExtractionPilot({client, protocol, phase, locked}: {
     hitIds: selected, expectedReportHash: null}), {label: '核对少量报告的提取字段'});
   const included = phase.freeze?.authority.items.filter(item => item.status === 'included') ?? [];
   return <section className="flex min-w-0 flex-col gap-2" aria-label="提取字段试跑" data-testid="artifact-review-pilot">
-    <h3 className="font-medium">提取字段试跑</h3>
+    <h3 className="font-semibold">提取字段试跑</h3>
     <p className="text-ink-muted">选择 1–5 份纳入报告，核对现有提取中的缺项、单位和判读问题。填写仍使用下方原有表单。</p>
     <fieldset className="flex min-w-0 flex-col gap-2" disabled={locked || read.pending}>
       <legend className="sr-only">少量纳入报告</legend>
@@ -43,7 +43,7 @@ export function ReviewExtractionPilot({client, protocol, phase, locked}: {
     {report === null ? null : <div className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-pilot-report">
       <p className="text-ink-muted" role="status">{report.status === 'stale' ? '版本已变化，请重新核对协议。' :
         report.attentionRequired ? '试跑仍有待处理项。' : '所选报告的已保存字段已完成当前来源核对。'}人工科学判断仍需逐项审阅。</p>
-      {report.samples.map(sample => <section key={sample.hitId} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+      {report.samples.map(sample => <section key={sample.hitId} className="flex min-w-0 flex-col gap-2 pt-4">
         <h4 className="break-words font-medium">{sample.title}</h4>
         <p className="text-ink-muted">{sample.sourceStatus === 'byte_checked' ? '当前文件已核对' : '当前来源尚未核实'}，
           {sample.extraction === null ? '尚无提取记录' : '读取已保存提取'}</p>

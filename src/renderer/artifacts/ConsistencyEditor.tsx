@@ -24,7 +24,7 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
   const save = useAsyncAction((request: ResearchConsistencySave) => client.api.research.saveConsistencyReview(request), {label: '保存数值审核'});
   const change = (): void => {setDirty(true); onDirty(true); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();};
   const undo = useDraftUndo(bindings, next => {setBindings(next); change();}, !writable || save.pending);
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-consistency-editor">
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-consistency-editor">
     {undo.notice}
     <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
       artifactVersion={report.artifactVersion} kind="consistency" disabled={!writable || dirty || save.pending}
@@ -38,7 +38,7 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
           item.start !== binding.start || item.end !== binding.end), binding]);
         setCandidateDirty(false); change();
       }}/>
-    <h3 className="font-medium">待保存映射，共 {bindings.length} 项</h3>
+    <h3 className="font-semibold">待保存映射，共 {bindings.length} 项</h3>
     <ul className="flex min-w-0 flex-col gap-2">
       {bindings.map((binding, index) => <li key={`${binding.claimId}:${binding.start}:${binding.end}`} className="min-w-0 break-words">
         <p>{consistencySurfaces[binding.surface]}，字符 {binding.start}–{binding.end}，指标 {binding.metricId}，单位 {binding.unit}</p>
@@ -74,7 +74,7 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
     }}>
       <fieldset disabled={!writable || save.pending} className="flex min-w-0 flex-col gap-3">
         <label className="flex min-w-0 flex-col gap-1 text-ink-muted">数值审核理由
-          <textarea required rows={4} maxLength={4000} aria-label="数值审核理由" className={`${formInputClass} resize-y border-[0.5px]`}
+          <textarea required rows={4} maxLength={4000} aria-label="数值审核理由" className={`${formInputClass} resize-y`}
             value={rationale} onChange={event => {setRationale(event.target.value); change();}}/>
         </label>
         <div className="flex flex-wrap gap-2">

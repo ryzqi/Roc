@@ -3,8 +3,8 @@ import {ChoiceField} from '../shared/ChoiceField';
 import type {ResearchIdeaPlanBody} from '../../shared/schemas/research-idea-plans';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 
-const input = `${formInputClass} border-[0.5px]`;
-const button = `${formSecondaryButtonClass} border-[0.5px] self-start`;
+const input = formInputClass;
+const button = `${formSecondaryButtonClass} self-start`;
 const ids = (value: string): string[] => value.split(',').map(id => id.trim()).filter(id => id.length > 0);
 
 export function PlanText({label, value, onChange, required = true, rows = 2}: {
@@ -30,8 +30,8 @@ export function IdeaPlanFields({body, parameters, onParameters, onChange, writab
     </div>
     <PlanText label="可证伪条件" value={body.falsifiableIf} onChange={falsifiableIf => update({falsifiableIf})}/>
     <section className="flex min-w-0 flex-col gap-2" aria-label="计划指标">
-      <h3 className="font-medium">指标与预期结果</h3>
-      {body.metrics.map((metric, index) => <div key={index} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+      <h3 className="font-semibold">指标与预期结果</h3>
+      {body.metrics.map((metric, index) => <div key={index} className="flex min-w-0 flex-col gap-2 pt-4">
         {(['id', 'label', 'definition', 'unit', 'expectedOutcome'] as const).map((key, at) =>
           <PlanText key={key} label={`指标 ${index + 1} ${['ID', '名称', '定义', '单位', '预期结果'][at]}`}
             value={metric[key]} rows={key === 'definition' || key === 'expectedOutcome' ? 2 : 1}
@@ -67,11 +67,11 @@ export function IdeaPlanFields({body, parameters, onParameters, onChange, writab
     <p className="text-ink-muted">时序由人工声明，不构成独立预注册证明。</p>
     {body.observation.kind === 'before_data' ? null : <PlanText label="已观察证据 ID（逗号分隔）"
       value={body.observation.evidenceIds.join(', ')} onChange={value => update({observation: {kind: 'after_data', evidenceIds: ids(value)}})}/>}
-    <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" aria-label="待核查新颖性">
-      <h3 className="font-medium">新颖性与研究空白：待核查推断</h3>
+    <section className="flex min-w-0 flex-col gap-2 pt-4" aria-label="待核查新颖性">
+      <h3 className="font-semibold">新颖性与研究空白：待核查推断</h3>
       <PlanText label="新颖性检索范围" value={body.novelty.searchScope}
         onChange={searchScope => update({novelty: {...body.novelty, searchScope}})}/>
-      {body.novelty.comparisons.map((comparison, index) => <div key={index} className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+      {body.novelty.comparisons.map((comparison, index) => <div key={index} className="flex flex-col gap-2 pt-4">
         {(['evidenceId', 'similarities', 'differences'] as const).map((key, at) =>
           <PlanText key={key} label={`对比 ${index + 1} ${['证据 ID', '相似之处', '差异'][at]}`} value={comparison[key]}
             onChange={value => update({novelty: {...body.novelty,

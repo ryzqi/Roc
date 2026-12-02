@@ -6,10 +6,10 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const input = `${formInputClass} min-w-0 border-[0.5px]`;
+const input = `${formInputClass} min-w-0`;
 const matches = {exact_text: '完整原文匹配', normalized_text: '仅规范空白后匹配', ambiguous: '多个匹配，需选择', no_match: '没有匹配目标'};
 
 export function ArtifactSourceMigrations({client, projectId, evidenceId, canDecide}: {
@@ -19,7 +19,7 @@ export function ArtifactSourceMigrations({client, projectId, evidenceId, canDeci
     () => client.api.research.listSourceMigrations({projectId, evidenceId}), {label: '读取定位候选'});
   const guard = useArtifactEditorGuard();
   return <section aria-label="来源定位候选" data-testid="artifact-source-migrations" className="mt-3 flex min-w-0 flex-col gap-2">
-    <div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">定位候选</h3>
+    <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">定位候选</h3>
       <button type="button" className={button} data-testid="artifact-source-migrations-refresh" disabled={read.status === 'loading' || guard.locked()}
         data-reading-key={`source-migrations-refresh:${evidenceId}`} onClick={() => {
           if (!guard.locked()) read.reload();
@@ -69,7 +69,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
   };
   const canCapture = canDecide && !draft.locked && inspection.targetStatus === 'current' && decision === null && !action.pending;
   return <details data-testid={`artifact-source-migration-${proposal.id}`} data-reading-key={`source-migration:${proposal.id}`}
-    className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!">
+    className="min-w-0 py-4 [&::details-content]:overflow-clip!">
     <summary data-reading-key={`source-migration-summary:${proposal.id}`} className="cursor-default break-words">
       {matches[proposal.match]}<span className="ml-2 text-ink-muted">{decision === null ? '待核查' : decision.request.action === 'capture' ? '已捕获新证据' : '已拒绝'}</span>
       <span className="ml-2 text-ink-muted">{inspection.targetStatus === 'current' ? '当前解析' : '旧目标已被新解析替换'}</span>

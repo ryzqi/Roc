@@ -20,13 +20,13 @@ export function ReviewQualityJudgement({label, question, choices, sources, value
   label: string; question: string; choices: string[]; sources: ResearchReviewExtractionInspection['snapshot']['sources'];
   value: QualityJudgementDraft; writable: boolean; onChange: (draft: QualityJudgementDraft) => void
 }): React.JSX.Element {
-  const input = `${formInputClass} border-[0.5px]`, button = `${formSecondaryButtonClass} border-[0.5px]`;
+  const input = formInputClass, button = formSecondaryButtonClass;
   const [candidateId, setCandidateId] = useState('');
   const source = sources.find(item => item.evidence.id === candidateId);
   const undo = useDraftUndo(value, onChange, !writable);
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-quality-judgement">
+  return <section className="flex min-w-0 flex-col gap-2 pt-4" data-testid="artifact-review-quality-judgement">
     {undo.notice}
-    <h3 className="font-medium">{label}</h3><p className="break-words">{question}</p>
+    <h3 className="font-semibold">{label}</h3><p className="break-words">{question}</p>
     <label className="flex flex-col gap-1 text-ink-muted">{label}判断类型
       <ChoiceField required aria-label={`${label}判断类型`} className={input} value={value.kind}
         onChange={choiceValue => onChange({...value, kind: choiceValue as QualityJudgementDraft['kind']})}>

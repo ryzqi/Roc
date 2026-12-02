@@ -10,7 +10,7 @@ import {formInputClass, formSecondaryButtonClass, formTextAreaClass} from '../sh
 import {responseStatusLabels} from './ResponseMatrixReceipt';
 
 type Row = ResearchResponseMatrixSave['rows'][number];
-const input = `${formInputClass} border-[0.5px]`, textarea = `${formTextAreaClass} border-[0.5px] font-sans`;
+const input = formInputClass, textarea = `${formTextAreaClass} font-sans`;
 export function ResponseMatrixRow({row, original, snapshot, report, writable, disabled, onChange, onCandidate}: {
   row: Row; original: boolean; snapshot: ResearchArtifactInspectResult['snapshot']; report: ResearchResponseMatrixInspection['report'];
   writable: boolean; disabled: boolean; onChange: (value: Row) => void; onCandidate: (dirty: boolean) => void
@@ -72,7 +72,7 @@ export function ResponseMatrixRow({row, original, snapshot, report, writable, di
       <textarea required={row.status !== 'open'} maxLength={12000} rows={5} aria-label="审稿回复或未采纳理由"
         className={textarea} value={row.response} onChange={event => onChange({...row, response: event.target.value})}/>
     </label>
-    <h3 className="font-medium">修改稿位置</h3>
+    <h3 className="font-semibold">修改稿位置</h3>
     <ul className="flex min-w-0 flex-col gap-2" data-testid="artifact-response-locations">
       {row.locations.map((location, index) => <li className="min-w-0 break-words" key={`${location.claimId}:${location.start}:${location.end}`}>
         <p className="break-all">{location.claimId}，字符 {location.start}–{location.end}</p>
@@ -122,7 +122,7 @@ export function ResponseMatrixRow({row, original, snapshot, report, writable, di
       {writable ? <button type="button" className={formSecondaryButtonClass} data-testid="artifact-response-location-clear" onClick={() => undo.remove({row, claimId: '', start: '', end: ''}, "已清空待关联位置")}>清空待关联位置</button> : null}
     </div>
     {validation === null ? null : <p role="alert" className="text-[var(--st-warn)]">{validation}</p>}
-    <h3 className="font-medium">关联证据</h3>
+    <h3 className="font-semibold">关联证据</h3>
     {sources.length === 0 ? <p className="text-ink-muted">当前工件没有可选证据。</p> : <div className="flex min-w-0 flex-col gap-2">
       {sources.map(source => <div key={source.evidence.id} className="flex min-w-0 flex-col gap-1">
         <label className="flex min-w-0 items-start gap-2 text-ink-muted">

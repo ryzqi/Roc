@@ -24,8 +24,8 @@ export function ExternalExperimentResult({client, projectId, result, writable}: 
     client.api.research.prepareExternalExperimentFigure({...base, sourceHash: item.sourceHash}), {label: '准备外部指标绘图源'});
   const receipt = read.status === 'ready' ? read.data : null, material = derive.status === 'ready' ? derive.data : null;
   const pending = capture.pending || figure.pending;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-external-result">
-    <h3 className="font-medium">外部报告，未经独立验证</h3>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-external-result">
+    <h3 className="font-semibold">外部报告，未经独立验证</h3>
     <TechnicalDetails label="来源校验信息"><p className="break-all text-ink-muted">{result.resultId}，SHA-256 {result.expectedHash}</p></TechnicalDetails>
     {receipt === null ? null : <p className="break-words text-ink-muted">报告环境：{receipt.snapshot.report.environment.description}，报告人 {receipt.snapshot.report.environment.reportedBy}</p>}
     {material === null ? null : <>

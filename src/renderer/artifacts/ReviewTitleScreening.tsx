@@ -12,7 +12,7 @@ import {ReviewTitleArbitration} from './ReviewTitleArbitration';
 import {screeningStatuses} from './ReviewScreeningOutcome';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const ReviewFullTextBindings = retryableLazy(async () => ({default: (await import('./ReviewFullTextBindings')).ReviewFullTextBindings}));
 export function ReviewTitleScreening({client, protocol, plan, writable, onPending}: {
   client: RocClient; protocol: ResearchReviewProtocolInspection; plan: ResearchReviewScreeningPlanInspection;
@@ -41,8 +41,8 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
   }, [hitId, selected?.hit.id]);
   const editable = writable && phaseRead.status === 'ready' && phase?.plan.currentProtocol === true &&
     phase.freeze === null && plan.currentProtocol;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-title">
-    <h2 className="font-medium">标题摘要筛选</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-title">
+    <h2 className="font-semibold">标题摘要筛选</h2>
     <button type="button" className={`${button} self-start`} disabled={pending || locked || phaseRead.status === 'loading'}
       data-testid="artifact-review-title-refresh" onClick={() => {if (!guard.locked()) phaseRead.reload();}}>重读标题摘要筛选</button>
     {phaseRead.status !== 'loading' ? null : <p role="status">正在读取实际人工筛选状态…</p>}
@@ -53,7 +53,7 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
         {' + '}无法判断 {phase.counts.uncertain}{' + '}冲突 {phase.counts.conflict}
         {' + '}纳入 {phase.counts.included}{' + '}排除 {phase.counts.excluded}</p>
       {phase.freeze === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-title-frozen">
-        <h3 className="font-medium">标题摘要筛选已冻结</h3>
+        <h3 className="font-semibold">标题摘要筛选已冻结</h3>
         <p className="break-words">{phase.freeze.request.reviewNote}</p>
         <p className="text-ink-muted">冻结时间 {phase.freeze.frozenAt}</p>
         <TechnicalDetails label="来源校验信息" testId="artifact-review-title-freeze-details-toggle">
@@ -89,7 +89,7 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
           client={client} protocol={protocol} phase={phase} item={selected} writable={editable && !freeze.pending}
           onPending={value => {setRecordPending(value); onPending(value);}} onSaved={phaseRead.reload} />
       </div>}
-      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
+      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 pt-4"
         data-testid="artifact-review-title-freeze-form" onSubmit={event => {
           event.preventDefault();
           if (busy.current || draft.isLocked() || !editable || pending || phase.counts.pending !== 0 || phase.counts.uncertain !== 0 || phase.counts.conflict !== 0) return;
@@ -104,10 +104,10 @@ export function ReviewTitleScreening({client, protocol, plan, writable, onPendin
         }}>
         <label className="flex flex-col gap-1 text-ink-muted">标题摘要整轮审核说明
           <textarea required aria-label="标题摘要整轮审核说明" disabled={!editable || pending || draft.locked} maxLength={10000} rows={3}
-            className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={reviewNote}
+            className={`${formInputClass} h-auto resize-y py-1`} value={reviewNote}
             onChange={event => {setReviewNote(event.target.value); freeze.reset();}} />
         </label>
-        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`}
           disabled={pending || draft.locked || reviewNote.trim() === '' || phase.counts.pending !== 0 || phase.counts.uncertain !== 0 || phase.counts.conflict !== 0}
           data-testid="artifact-review-title-freeze">确认并冻结整轮标题摘要筛选</button> : null) : null}
         <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-title-discard" onDiscard={() => {
@@ -133,8 +133,8 @@ function ReviewTitleRecord({client, protocol, phase, item, writable, onPending, 
   const guard = useArtifactEditorGuard();
   const locked = guard.locked();
   const parent = item.decisions.find(decision => decision.snapshot.request.reviewerId === reviewerId) ?? null;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-title-record">
-    <h3 className="font-medium">原始标题摘要 {screeningStatuses[item.status]}</h3>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-title-record">
+    <h3 className="font-semibold">原始标题摘要 {screeningStatuses[item.status]}</h3>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确原始命中…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
     {read.status !== 'ready' ? null : <>
@@ -148,7 +148,7 @@ function ReviewTitleRecord({client, protocol, phase, item, writable, onPending, 
         </pre>
       </details>
       <label className="flex flex-col gap-1 text-ink-muted">标题摘要审核人
-        <ChoiceField aria-label="标题摘要审核人" className={`${formInputClass} border-[0.5px]`} disabled={pending || locked} value={reviewerId}
+        <ChoiceField aria-label="标题摘要审核人" className={formInputClass} disabled={pending || locked} value={reviewerId}
           onChange={choiceValue => {if (!guard.locked()) setReviewerId(choiceValue);}}>
           <option value="">选择已声明审核人</option>
           {plan.snapshot.request.titleAbstractReviewers.map(reviewer => <option key={reviewer.id} value={reviewer.id}>

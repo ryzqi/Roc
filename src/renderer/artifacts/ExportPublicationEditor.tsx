@@ -60,7 +60,7 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
   }}>
     {undo.notice}
     <fieldset disabled={pending || !writable} className="flex min-w-0 flex-col gap-3">
-      <h3 className="font-medium">公开出版信息</h3>
+      <h3 className="font-semibold">公开出版信息</h3>
       <label className="flex flex-col gap-1">报告与转换稿引用格式
         <ChoiceField className={formSelectClass} value={reportCitationStyle} onChange={choiceValue => {
           setReportCitationStyle(choiceValue === '' ? '' : researchCitationStyleSchema.parse(choiceValue)); change();
@@ -75,27 +75,27 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
       <ExportTextField label="发布日期" type="date" value={publication.datePublished}
         onChange={datePublished => {setPublication({...publication, datePublished}); change();}}/>
       <section className="flex flex-col gap-2" aria-label="出版作者">
-        {authors.map((author, index) => <div className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" key={index}>
+        {authors.map((author, index) => <div className="flex min-w-0 flex-col gap-2 pt-4" key={index}>
           <ExportTextField label={`作者 ${index + 1} 姓名`} value={author.name} onChange={name => {
             setAuthors(authors.map((value, at) => at === index ? {...value, name} : value)); change();
           }}/>
           <ExportTextField label={`作者 ${index + 1} ORCID URL（可留空）`} value={author.orcid} onChange={orcid => {
             setAuthors(authors.map((value, at) => at === index ? {...value, orcid} : value)); change();
           }}/>
-          {writable ? <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} disabled={authors.length === 1}
+          {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={authors.length === 1}
             onClick={() => {undo.remove(authors.filter((_, at) => at !== index), `已移除作者 ${index + 1}`);}}>移除作者 {index + 1}</button> : null}
         </div>)}
-        {writable ? <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} disabled={authors.length >= 100}
+        {writable ? <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={authors.length >= 100}
           onClick={() => {setAuthors([...authors, {name: '', orcid: ''}]); change();}}>添加作者</button> : null}
       </section>
       <section className="flex min-w-0 flex-col gap-2" aria-label="出版许可">
-        <h3 className="font-medium">出版许可</h3>
+        <h3 className="font-semibold">出版许可</h3>
         <ExportLicenseFields value={publication.license} onChange={license => {setPublication({...publication, license}); change();}}/>
       </section>
-      {candidate === undefined || resource === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium">原始资源，共 {inputs.resources.length} 项</h3>
+      {candidate === undefined || resource === undefined ? null : <section className="flex min-w-0 flex-col gap-2 pt-4">
+        <h3 className="font-semibold">原始资源，共 {inputs.resources.length} 项</h3>
         <label className="flex flex-col gap-1 text-ink-muted">选择待审查资源
-          <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={selected}
+          <ChoiceField className={formSelectClass} value={selected}
             onChange={choiceValue => setSelected(Number(choiceValue))}>
             {inputs.resources.map((value, index) => <option key={index} value={index}>
               {index + 1}. {value.source.kind} / {value.source.path}
@@ -106,10 +106,10 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
           setResources(resources.map((item, index) => index === selected ? value : item)); change();
         }}/>
       </section>}
-      {reference === undefined ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium">参考文献，共 {references.length} 项</h3>
+      {reference === undefined ? null : <section className="flex min-w-0 flex-col gap-2 pt-4">
+        <h3 className="font-semibold">参考文献，共 {references.length} 项</h3>
         <label className="flex flex-col gap-1 text-ink-muted">选择待审查文献
-          <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={referenceIndex}
+          <ChoiceField className={formSelectClass} value={referenceIndex}
             onChange={choiceValue => setReferenceIndex(Number(choiceValue))}>
             {inputs.references.map((value, index) => <option key={value.id} value={index}>{value.id}</option>)}
           </ChoiceField>
@@ -138,12 +138,12 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
       </label>)}
       <p className="text-ink-muted">由已批准正文生成；不转换 TeX 模板布局，正文中的公式和表格语法保留为文本。请检查转换稿。</p>
     </fieldset>
-    {preview === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-export-preview">
+    {preview === null ? null : <section className="flex min-w-0 flex-col gap-2 pt-4" data-testid="artifact-export-preview">
       <p>转换稿：{preview.conversionFormats?.join("、") || "不生成"}；引用样式：{preview.reportCitationStyle || "按语言默认"}</p>
       <ExportPublicationReceipt review={preview.publicationReview}/>
     </section>}
     <div className="flex flex-wrap gap-2">
-      <ActionButton variant="compact" className="border-[0.5px]" disabled={pending || !writable}
+      <ActionButton variant="compact" disabled={pending || !writable}
         loading={recapture.pending} loadingLabel="正在核对当前来源…"
         data-testid="artifact-export-preview-button" onClick={() => {
           if (!writable || busy.current) return;
@@ -182,10 +182,10 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
             setPreview(parsed.data);
           });
         }}>预览并核对当前来源</ActionButton>
-      {writable ? <ActionButton type="submit" variant="primary" className="border-[0.5px]" disabled={pending || !writable || preview === null}
+      {writable ? <ActionButton type="submit" variant="primary" disabled={pending || !writable || preview === null}
         loading={prepare.pending} loadingLabel="正在提交生成请求…"
         data-testid="artifact-export-prepare">确认清单并生成 ZIP</ActionButton> : null}
-      <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`} disabled={pending}
+      <button type="button" className={formSecondaryButtonClass} disabled={pending}
         data-testid="artifact-export-discard" onClick={() => {onDirty(false); onDiscard();}}>放弃本次编辑</button>
     </div>
   </form>;

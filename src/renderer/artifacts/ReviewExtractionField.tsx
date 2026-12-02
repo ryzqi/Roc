@@ -29,7 +29,7 @@ export function ReviewExtractionField({client, projectId, binding, label, value,
   value: ExtractionFieldDraft; unit: string | null; allowNumber: boolean; evidence: ResearchEvidence[]; writable: boolean;
   onChange: (draft: ExtractionFieldDraft) => void
 }): React.JSX.Element {
-  const input = `${formInputClass} border-[0.5px]`, button = `${formSecondaryButtonClass} border-[0.5px]`;
+  const input = formInputClass, button = formSecondaryButtonClass;
   const [candidateId, setCandidateId] = useState('');
   const read = useAsyncResource(candidateId === '' ? null : `review:extraction-evidence:${projectId}:${binding.snapshotHash}:${candidateId}`,
     async () => {
@@ -45,7 +45,7 @@ export function ReviewExtractionField({client, projectId, binding, label, value,
     locator.documentId === boundSource.documentId && locator.sourceHash === boundSource.sourceHash &&
     (boundSource.parse === null || (locator.parseId === boundSource.parse.id && locator.parseHash === boundSource.parse.hash));
   const undo = useDraftUndo(value, onChange, !writable);
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-extraction-field">
+  return <section className="flex min-w-0 flex-col gap-2 pt-4" data-testid="artifact-review-extraction-field">
     {undo.notice}
     <h4 className="font-medium">{label}</h4>
     <p className="text-ink-muted">单位 {unit ?? '未声明单位'}</p>

@@ -6,7 +6,7 @@ import {useAsyncAction} from '../app/use-async-resource';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {ArtifactDraftDiscard, useArtifactDraft} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export const reviewSearchStatuses: Record<ResearchReviewSearchInspection['status'], string> = {
   running: '检索中', cancelling: '正在取消', complete: '检索完成', partial: '结果不完整',
   failed: '检索失败', cancelled: '已取消', interrupted: '重启中断'
@@ -39,8 +39,8 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
   };
   const begin = (): void => {busy.current = true; onPending(true);};
   const finish = (ok: boolean): void => {busy.current = false; onPending(false); if (ok) {draft.saved(); onChanged();}};
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-query">
-    <h3 className="font-medium">{database.source} 检索式 {queryIndex + 1}</h3>
+  return <section className="flex min-w-0 flex-col gap-2 pt-4" data-testid="artifact-review-query">
+    <h3 className="font-semibold">{database.source} 检索式 {queryIndex + 1}</h3>
     <p className="whitespace-pre-wrap break-words">{database.queries[queryIndex]}</p>
     <p className="text-ink-muted">每页 {database.pageSize} 条，最多 {database.maxPages} 页</p>
     {latest === undefined ? <p className="text-ink-muted">{historyComplete ? '尚未执行' : '最近100次记录未包含此查询，执行状态尚未核查。'}</p> :
@@ -70,7 +70,7 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
       begin(); void cancel.run(request).then(result => finish(result.ok));
     }}>
       <label className="flex flex-col gap-1 text-ink-muted">取消原因
-        <input required maxLength={10000} className={`${formInputClass} border-[0.5px]`} disabled={pending || draft.locked}
+        <input required maxLength={10000} className={formInputClass} disabled={pending || draft.locked}
           value={cancelNote} onChange={event => {setCancelNote(event.target.value); cancel.reset();}} />
       </label>
       <button type="submit" className={`${button} self-start`} disabled={pending || draft.locked || cancelNote.trim() === ''}

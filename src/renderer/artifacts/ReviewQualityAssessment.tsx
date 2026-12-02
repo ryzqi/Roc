@@ -10,7 +10,7 @@ import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '
 import {ReviewQualityJudgement, qualityJudgementDraft, qualityJudgementValue} from './ReviewQualityJudgement';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 type Props = {
   client: RocClient; phase: ResearchReviewFullTextFrozenPhase; extraction: ResearchReviewExtractionInspection;
   plan: ResearchReviewQualityPlanInspection; writable: boolean; onPending: (pending: boolean) => void
@@ -27,8 +27,8 @@ export function ReviewQualityAssessment({client, phase, extraction, plan, writab
   const selectionLocked = guard.locked();
   const editable = writable && plan.currentExtraction && plan.currentProtocol && plan.referenceStatus === 'current' &&
     extraction.isLatest && extraction.currentProtocol && extraction.referenceStatus === 'current' && phase.sourcesCurrent && read.status === 'ready';
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-quality-assessment">
-    <h2 className="font-medium">逐域人工质量评价</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-quality-assessment">
+    <h2 className="font-semibold">逐域人工质量评价</h2>
     <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked || read.status === 'loading'}
       data-testid="artifact-review-quality-assessment-refresh" onClick={() => {if (!guard.locked()) {read.reload(); history.reload();}}}>重读质量评价</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确人工质量评价…</p>}
@@ -73,7 +73,7 @@ function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent,
     (parent === null || revisionReason.trim() !== '');
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-quality-assessment-editor">
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-quality-assessment-current">
-      <h3 className="font-medium">已保存人工质量评价 版本 {parent.snapshot.version}</h3>
+      <h3 className="font-semibold">已保存人工质量评价 版本 {parent.snapshot.version}</h3>
       <p>{parent.snapshot.request.overall.value.kind === 'judged' ? parent.snapshot.request.overall.value.judgement : '总体无法判断'}</p>
       <p className="text-ink-muted">{parent.currentExtraction && parent.currentProtocol && parent.referenceStatus === 'current' ?
         '对应当前框架、提取与来源' : '评价引用的提取或来源已变化'}</p>
@@ -113,7 +113,7 @@ function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent,
         <ReviewQualityJudgement writable={writable} label="总体评价" question="按冻结框架明确记录总体判断" choices={definition.overallJudgements}
           sources={extraction.snapshot.sources} value={overall} onChange={value => {setOverall(value); save.reset();}} />
         <label className="flex flex-col gap-1 text-ink-muted">质量评价审核人
-          <ChoiceField required aria-label="质量评价审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+          <ChoiceField required aria-label="质量评价审核人" className={formInputClass} value={reviewerId}
             onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
@@ -121,14 +121,14 @@ function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent,
           </ChoiceField>
         </label>
         <label className="flex flex-col gap-1 text-ink-muted">质量评价审核说明
-          <textarea required aria-label="质量评价审核说明" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
+          <textarea required aria-label="质量评价审核说明" maxLength={10000} rows={3} className={`${formInputClass} h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); save.reset();}} />
         </label>
         {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">质量评价修订原因
-          <textarea required aria-label="质量评价修订原因" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
+          <textarea required aria-label="质量评价修订原因" maxLength={10000} rows={3} className={`${formInputClass} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+        {writable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`} disabled={!complete}
           data-testid="artifact-review-quality-assessment-save">保存人工质量评价</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-quality-assessment-discard" onDiscard={() => {

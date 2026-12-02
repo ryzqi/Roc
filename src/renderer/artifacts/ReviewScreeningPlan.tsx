@@ -10,8 +10,8 @@ import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const input = `${formInputClass} border-[0.5px]`;
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const input = formInputClass;
+const button = formSecondaryButtonClass;
 const ReviewTitleScreening = retryableLazy(async () => ({default: (await import('./ReviewTitleScreening')).ReviewTitleScreening}));
 type Reviewer = ResearchReviewScreeningPlanCreate['adjudicator'];
 const blankReviewer = (): Reviewer => ({id: '', name: ''});
@@ -40,8 +40,8 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
   const editable = writable && corpus.currentProtocol && dedup.currentProtocol && dedup.freezeHash !== null &&
     protocol.isLatest && protocol.version.id === corpus.snapshot.request.versionId;
   const plan = read.status === 'ready' ? read.data : null;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-screening-plan">
-    <h2 className="font-medium">审核人声明</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-screening-plan">
+    <h2 className="font-semibold">审核人声明</h2>
     <button type="button" className={`${button} self-start`} disabled={save.pending || titlePending || locked || read.status === 'loading'}
       data-testid="artifact-review-screening-plan-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读审核人声明</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确审核人声明…</p>}
@@ -65,19 +65,19 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
           ['标题摘要', titleReviewers, setTitleReviewers],
           ['全文', fullReviewers, setFullReviewers]
         ] as const).map(([phase, reviewers, setReviewers]) => <section key={phase} className="flex flex-col gap-2">
-          <h3 className="font-medium">{phase}审核人</h3>
+          <h3 className="font-semibold">{phase}审核人</h3>
           {reviewers.map((reviewer, index) => <ReviewerFields key={index} reviewer={reviewer} label={`${phase}审核人 ${index + 1}`}
             onChange={next => {setReviewers(reviewers.map((item, position) => position === index ? next : item)); save.reset();}} />)}
         </section>)}
         <section className="flex flex-col gap-2">
-          <h3 className="font-medium">仲裁人</h3>
+          <h3 className="font-semibold">仲裁人</h3>
           <ReviewerFields reviewer={adjudicator} label="仲裁人" onChange={next => {setAdjudicator(next); save.reset();}} />
         </section>
         <label className="flex flex-col gap-1 text-ink-muted">审核人声明说明
           <textarea required aria-label="审核人声明说明" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); save.reset();}} />
         </label>
-        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`}
           data-testid="artifact-review-screening-plan-create">确认并冻结审核人声明</button> : null) : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-screening-plan-discard" onDiscard={() => {
@@ -90,7 +90,7 @@ export function ReviewScreeningPlan({client, protocol, corpus, dedup, writable, 
     </form>}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {plan === null ? null : <section className="flex flex-col gap-2" data-testid="artifact-review-screening-plan-frozen">
-      <h3 className="font-medium">审核人名单已冻结</h3>
+      <h3 className="font-semibold">审核人名单已冻结</h3>
       <p className="text-ink-muted">{plan.currentProtocol ? '当前协议' : '历史协议'}</p>
       {([
         ['标题摘要', plan.snapshot.request.titleAbstractReviewers],

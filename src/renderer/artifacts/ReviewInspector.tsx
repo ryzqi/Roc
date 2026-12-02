@@ -15,7 +15,7 @@ import {ArtifactReadingBoundary} from './ArtifactReadingBoundary';
 import {useArtifactReadingLocation} from './use-artifact-reading-location';
 import type {ArtifactReadingLocations} from './artifact-reading-location';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 type Selection = {kind: 'new'} | {kind: 'version'; versionId: string} | null;
 
 export function ReviewInspector({client, request, writable, drafts, readingLocations, onClose, embedded = false}: {
@@ -54,7 +54,7 @@ export function ReviewInspector({client, request, writable, drafts, readingLocat
   return <ArtifactReadingBoundary selected={viewSelected} onSuspend={reading.save}>
     <ModalShell open kind="drawer" embedded={embedded} title="综述核查" onClose={onClose} beforeClose={() => !guard.busy()} bodyRef={reading.bodyRef}
     widthClassName="artifact-inspector-window" testId="artifact-inspector" closeDisabled={guard.busy()} closeOnBackdrop={false}>
-    <div className="artifact-workspace flex min-w-0 flex-col gap-3 text-[length:var(--font-body-size)]" data-testid="artifact-review">
+    <div className="artifact-workspace flex min-w-0 flex-col text-[length:var(--font-body-size)]" data-testid="artifact-review">
       {request.mode === 'readonly' ? <ReviewReadonlyContent client={client} link={request} /> : <>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={pending || locked || protocols.status === 'loading' || protocol.status === 'loading'}
@@ -79,8 +79,8 @@ export function ReviewInspector({client, request, writable, drafts, readingLocat
       </section>}
       {protocol.status === 'loading' ? <p role="status">正在读取协议版本…</p> : null}
       {protocol.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{protocol.error}</p>}
-      {current === null ? null : <section className="flex flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
-        <h2 className="font-medium">修订历史</h2>
+      {current === null ? null : <section className="flex flex-col gap-1 pt-4">
+        <h2 className="font-semibold">修订历史</h2>
         {history.status === 'loading' ? <p role="status">正在读取修订历史…</p> : null}
         {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
         {history.status !== 'ready' ? null : <ul className="flex flex-col gap-1">

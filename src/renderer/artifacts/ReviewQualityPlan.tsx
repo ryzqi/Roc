@@ -12,7 +12,7 @@ import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '
 import {blankQualityDomain, ReviewQualityDefinition} from './ReviewQualityDefinition';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const ReviewQualityAssessment = retryableLazy(async () => ({default: (await import('./ReviewQualityAssessment')).ReviewQualityAssessment}));
 export function ReviewQualityPlan({client, protocol, phase, extraction, writable, onPending}: {
   client: RocClient; protocol: ResearchReviewProtocolInspection; phase: ResearchReviewFullTextFrozenPhase;
@@ -42,8 +42,8 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
     domain.question.trim() !== '' && validChoices(domain.judgements)) && validChoices(overall) &&
     new Set(domains.map(domain => domain.id.trim())).size === domains.length && documentationNote.trim() !== '' &&
     reviewerId !== '' && reviewNote.trim() !== '';
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-quality-plan">
-    <h2 className="font-medium">研究设计与质量框架</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-quality-plan">
+    <h2 className="font-semibold">研究设计与质量框架</h2>
     <p className="text-ink-muted break-words">提取版本 {extraction.snapshot.version} 研究设计 {design.kind === 'text' ? design.text : design.kind === 'missing' ? '原文未报告' : '无法判断'}</p>
     <button type="button" className={`${button} self-start`} disabled={create.pending || assessmentPending || selectionLocked || read.status === 'loading'}
       data-testid="artifact-review-quality-plan-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读质量框架</button>
@@ -54,7 +54,7 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
     {design.kind === 'text' ? frameworks.length > 0 ? null : <p className="text-[var(--st-warn)]">协议未声明此研究设计的框架。</p> :
       <p className="text-[var(--st-warn)]">研究设计尚不能确定，无法选择质量框架。</p>}
     {read.data === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-quality-plan-frozen">
-      <h3 className="font-medium">{read.data.snapshot.request.framework.framework} {read.data.snapshot.request.framework.version}</h3>
+      <h3 className="font-semibold">{read.data.snapshot.request.framework.framework} {read.data.snapshot.request.framework.version}</h3>
       <p>用户声明的评价框架已冻结</p>
       <p className="text-ink-muted">{read.data.currentExtraction && read.data.currentProtocol && read.data.referenceStatus === 'current' ?
         '对应当前提取与来源' : '框架引用的提取或来源已变化'}</p>
@@ -92,7 +92,7 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
     }}>
       <fieldset disabled={!editable || create.pending || draft.locked} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-ink-muted">协议声明的质量框架
-          <ChoiceField required aria-label="协议声明的质量框架" className={`${formInputClass} border-[0.5px]`} value={frameworkIndex}
+          <ChoiceField required aria-label="协议声明的质量框架" className={formInputClass} value={frameworkIndex}
             onChange={choiceValue => {setFrameworkIndex(choiceValue); create.reset();}}>
             <option value="">明确选择已声明框架</option>
             {frameworks.map((framework, index) => <option key={index} value={index}>{framework.framework} {framework.version}</option>)}
@@ -102,7 +102,7 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
           onDomains={value => {setDomains(value); create.reset();}} onOverall={value => {setOverall(value); create.reset();}}
           onDocumentation={value => {setDocumentationNote(value); create.reset();}} />
         <label className="flex flex-col gap-1 text-ink-muted">框架审核人
-          <ChoiceField required aria-label="框架审核人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+          <ChoiceField required aria-label="框架审核人" className={formInputClass} value={reviewerId}
             onChange={choiceValue => {setReviewerId(choiceValue); create.reset();}}>
             <option value="">选择已声明审核人</option>
             {[...new Map([...phase.plan.snapshot.request.fullTextReviewers, phase.plan.snapshot.request.adjudicator]
@@ -110,10 +110,10 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
           </ChoiceField>
         </label>
         <label className="flex flex-col gap-1 text-ink-muted">框架审核说明
-          <textarea required aria-label="框架审核说明" maxLength={10000} rows={3} className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`}
+          <textarea required aria-label="框架审核说明" maxLength={10000} rows={3} className={`${formInputClass} h-auto resize-y py-1`}
             value={reviewNote} onChange={event => {setReviewNote(event.target.value); create.reset();}} />
         </label>
-        {editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`} disabled={!complete}
+        {editable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`} disabled={!complete}
           data-testid="artifact-review-quality-plan-create">确认并冻结质量框架</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-quality-plan-discard" onDiscard={() => {

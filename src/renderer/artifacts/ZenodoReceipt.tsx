@@ -5,7 +5,7 @@ export const zenodoStatusLabels = {creating:'正在创建草稿',create_unknown:
 export function ZenodoReceipt({preparation, operation}: {preparation: ZenodoPrepared; operation?: ZenodoOperation}): React.JSX.Element {
   const {metadata,environment}=preparation.request;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-zenodo-receipt" aria-label="Zenodo 公开清单">
-    <h3 className="font-medium">{environment==='sandbox'?'Zenodo 测试环境':'Zenodo 正式环境'}</h3>
+    <h3 className="font-semibold">{environment==='sandbox'?'Zenodo 测试环境':'Zenodo 正式环境'}</h3>
     <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 break-words">
       <dt>标题</dt><dd>{metadata.title}</dd><dt>说明</dt><dd className="whitespace-pre-wrap">{metadata.description}</dd>
       <dt>类型</dt><dd>{metadata.publication_type}</dd><dt>日期</dt><dd>{metadata.publication_date}</dd>
@@ -14,7 +14,7 @@ export function ZenodoReceipt({preparation, operation}: {preparation: ZenodoPrep
       <dt>准备时间</dt><dd>{preparation.createdAt}</dd><dt>审核方式</dt><dd>人工审核</dd>
     </dl>
     <ul className="flex min-w-0 flex-col gap-2" aria-label="拟上传文件">
-      {preparation.inputs.files.map(file=><li key={file.name} className="break-all border-t-[0.5px] border-line-default pt-2">
+      {preparation.inputs.files.map(file=><li key={file.name} className="break-all pt-4">
         <p>{file.name}，<span className="tabular-nums">{file.size.toLocaleString('zh-CN')} B</span></p><p className="text-ink-muted">{file.area} / {file.path}</p>
         <TechnicalDetails label="来源校验信息">
           <p className="font-mono text-ink-muted">SHA-256 {file.sha256}</p><p className="font-mono text-ink-muted">MD5 {file.md5}</p>
@@ -35,11 +35,11 @@ export function ZenodoReceipt({preparation, operation}: {preparation: ZenodoPrep
         {operation.approval === null ? null : <p className="break-all">公开批准标识 {operation.approval.id}，审核人标识 {operation.approval.actor.id}</p>}
       </TechnicalDetails>
       {operation.remote===null?null:<section className="flex min-w-0 flex-col gap-2" data-testid="artifact-zenodo-remote">
-        <h3 className="font-medium">完整远端快照</h3>
+        <h3 className="font-semibold">完整远端快照</h3>
         <p>草稿 {operation.remote.id}，所有者 {operation.remote.owner}，{operation.remote.state}，{operation.remote.submitted?'已提交':'未提交'}</p>
         <p>远端修改时间 {operation.remote.modified}</p>
         <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-code-size)]" aria-label="远端完整元数据">{JSON.stringify(operation.remote.metadata,null,2)}</pre>
-        <ul aria-label="远端文件">{operation.remote.files.map(file=><li className="break-all border-t-[0.5px] border-line-default py-1" key={file.id}>
+        <ul aria-label="远端文件">{operation.remote.files.map(file=><li className="break-all py-1" key={file.id}>
           {file.name}，<span className="tabular-nums">{file.size.toLocaleString('zh-CN')} B</span>
           <TechnicalDetails label="来源校验信息"><p className="break-all">MD5 {file.md5}，文件 ID {file.id}</p></TechnicalDetails>
         </li>)}</ul>

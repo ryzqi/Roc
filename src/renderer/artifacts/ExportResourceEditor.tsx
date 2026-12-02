@@ -19,7 +19,7 @@ export function ExportResourceEditor({candidate, value, onChange}: {
     </p></TechnicalDetails>
     {candidate.reason === null ? null : <p className="break-words text-ink-muted">{candidate.reason}</p>}
     <label className="flex flex-col gap-1 text-ink-muted">科研对象类型
-      <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={value.kind}
+      <ChoiceField className={formSelectClass} value={value.kind}
         onChange={choiceValue => onChange({...value, kind: choiceValue as ExportResourceDraft['kind']})}>
         <option value="">选择对象类型</option>
         {Object.entries(kinds).filter(([kind]) => candidate.role === 'program' ? kind === 'software' :
@@ -29,7 +29,7 @@ export function ExportResourceEditor({candidate, value, onChange}: {
     </label>
     <ExportMetadataFields value={value} onChange={metadata => onChange({...value, ...metadata})}/>
     <label className="flex flex-col gap-1 text-ink-muted">交付方式
-      <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={value.delivery}
+      <ChoiceField className={formSelectClass} value={value.delivery}
         onChange={choiceValue => onChange({...value, delivery: choiceValue as ExportResourceDraft['delivery']})}>
         <option value="">选择交付方式</option>
         <option value="bundled">已确认再分发权限，随包交付原件</option>

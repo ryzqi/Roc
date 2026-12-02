@@ -7,7 +7,7 @@ import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {ArtifactDraftDiscard, useArtifactDraft} from './artifact-editor-guard';
 
-const input = `${formInputClass} border-[0.5px]`, button = `${formSecondaryButtonClass} border-[0.5px]`;
+const input = formInputClass, button = formSecondaryButtonClass;
 type Selection = Extract<ResearchReviewFullTextBindingSave['outcome'], {kind: 'retrieved'}>['selection'];
 export function ReviewFullTextBinding({client, projectId, corpusId, hitId, titleFreezeHash, parent, writable, onPending, onSaved}: {
   client: RocClient; projectId: string; corpusId: string; hitId: string; titleFreezeHash: string;
@@ -50,8 +50,8 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
       parseId: preview.data!.parseId, parseHash: preview.data!.parseHash} : null;
   const busy = useRef(false), requests = useRef(new Map<string, string>());
   const draft = useArtifactDraft('全文获取与来源绑定', {kind, reason, relationNote, revisionReason, libraryId, documentId, parseMode}, busy);
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-fulltext-binding">
-    <h3 className="font-medium">全文获取与原始命中关联</h3>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-fulltext-binding">
+    <h3 className="font-semibold">全文获取与原始命中关联</h3>
     {raw.status !== 'loading' ? null : <p role="status">正在读取准确原始命中…</p>}
     {raw.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{raw.error}</p>}
     {raw.status !== 'ready' ? null : <>
@@ -148,7 +148,7 @@ export function ReviewFullTextBinding({client, projectId, corpusId, hitId, title
           <textarea required aria-label="全文绑定修订原因" maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        {writable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {writable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`}
           disabled={kind === '' || (kind === 'retrieved' && selection === null)}
           data-testid="artifact-review-fulltext-binding-save">保存人工全文获取与来源绑定</button> : null}
       </fieldset>

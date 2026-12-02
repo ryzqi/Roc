@@ -9,7 +9,7 @@ import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '
 import {CitationReviewReceipt, directnessLabels} from './CitationReviewReceipt';
 import {ResearchProposalPicker} from './ResearchProposalPicker';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const pageSize = 10;
 
 export function CitationReviewEditor({client, report, reportHash, claimId, evidenceId, writable, onDirty, onPending, onSaved}: {
@@ -37,9 +37,9 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
     requestId.current = crypto.randomUUID(); setDirty(true); onDirty(true); setValidation([]); save.reset();
   };
   const locked = dirty || save.pending;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2"
+  return <section className="flex min-w-0 flex-col gap-3 pt-4"
     aria-label="人工引用直接性审核" data-testid="artifact-citation-review-editor">
-    <h3 className="font-medium">人工引用直接性审核</h3>
+    <h3 className="font-semibold">人工引用直接性审核</h3>
     <ResearchProposalPicker writable={writable} client={client} projectId={report.projectId} artifactId={report.artifactId}
       artifactVersion={report.artifactVersion} kind="citation_review" targetKey={`${claimId}:${evidenceId}`}
       disabled={!writable || locked}
@@ -75,7 +75,7 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
     }}>
       <fieldset disabled={!writable || save.pending} className="flex min-w-0 flex-col gap-3">
         <label className="flex min-w-0 flex-col gap-1 text-ink-muted">引用直接性
-          <ChoiceField required aria-label="引用直接性" className={`${formInputClass} border-[0.5px]`} value={directness}
+          <ChoiceField required aria-label="引用直接性" className={formInputClass} value={directness}
             onChange={choiceValue => {setDirectness(choiceValue as typeof directness); change();}}>
             <option value="">请选择人工判断</option>
             {Object.entries(directnessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -83,7 +83,7 @@ export function CitationReviewEditor({client, report, reportHash, claimId, evide
         </label>
         <label className="flex min-w-0 flex-col gap-1 text-ink-muted">审核理由
           <textarea required maxLength={12000} aria-label="引用直接性审核理由" rows={4}
-            className={`${formInputClass} resize-y border-[0.5px]`} value={rationale}
+            className={`${formInputClass} resize-y`} value={rationale}
             onChange={event => {setRationale(event.target.value); change();}}/>
         </label>
         {writable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-citation-review-save">

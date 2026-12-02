@@ -9,7 +9,7 @@ import {formSecondaryButtonClass,formSelectClass} from '../shared/form-ui';
 import {ZenodoPreparationEditor} from './ZenodoPreparationEditor';
 import {ZenodoOperationPanel} from './ZenodoOperationPanel';
 import {zenodoStatusLabels} from './ZenodoReceipt';
-const button=`${formSecondaryButtonClass} border-[0.5px]`;
+const button=formSecondaryButtonClass;
 export function ZenodoPanel({client,record,writable,onDirty,onPending}:{client:RocClient;record:ResearchExportExecution;writable:boolean;onDirty:(v:boolean)=>void;onPending:(v:boolean)=>void}):React.JSX.Element {
   const [editing,setEditing]=useState(false),[dirty,setDirty]=useState(false),[pending,setPending]=useState(false);
   const [prepared,setPrepared]=useState<ZenodoPrepared|null>(null),[selected,setSelected]=useState<ZenodoOperation|null>(null);
@@ -37,14 +37,14 @@ export function ZenodoPanel({client,record,writable,onDirty,onPending}:{client:R
     const result=secret.run(kind);setPlaintext('');changeCredential(false);
     void result.then(value=>{busy.current=false;if(!mounted.current)return;reportPending(false);if(value.ok)refresh();});
   };
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-3" data-testid="artifact-zenodo-panel" aria-label="审核式 Zenodo 发布">
-    <h2 className="font-medium">审核式 Zenodo 发布</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-zenodo-panel" aria-label="审核式 Zenodo 发布">
+    <h2 className="font-semibold">审核式 Zenodo 发布</h2>
     <fieldset className="flex min-w-0 flex-col gap-2" disabled={pending||dirty||secret.pending||!writable}>
       <legend>环境凭据</legend>
-      <label className="flex flex-col gap-1">凭据环境<ChoiceField aria-label="凭据环境" className={`${formSelectClass} border-[0.5px]`} value={environment} disabled={credentialDirty} onChange={choiceValue =>setEnvironment(choiceValue)}><option value="">选择环境</option><option value="sandbox">测试环境</option><option value="production">正式环境</option></ChoiceField></label>
+      <label className="flex flex-col gap-1">凭据环境<ChoiceField aria-label="凭据环境" className={formSelectClass} value={environment} disabled={credentialDirty} onChange={choiceValue =>setEnvironment(choiceValue)}><option value="">选择环境</option><option value="sandbox">测试环境</option><option value="production">正式环境</option></ChoiceField></label>
       {environment===''?null:<>
         <p>{credential.status==='ready'?(credential.data!.stored?'凭据已加密保存':'该环境没有保存凭据'):'正在读取凭据状态…'}</p>
-        <label className="flex flex-col gap-1">Zenodo 访问令牌<input type="password" autoComplete="off" className={`${formSelectClass} border-[0.5px]`} value={plaintext} onChange={event=>{setPlaintext(event.target.value);changeCredential(event.target.value!=='');}}/></label>
+        <label className="flex flex-col gap-1">Zenodo 访问令牌<input type="password" autoComplete="off" className={formSelectClass} value={plaintext} onChange={event=>{setPlaintext(event.target.value);changeCredential(event.target.value!=='');}}/></label>
         <div className="flex flex-wrap gap-2">{writable ? <button type="button" className={button} disabled={plaintext===''} onClick={()=>credentialAction('save')}>加密保存凭据</button> : null}
           {writable ? <button type="button" className={button} disabled={credentialDirty||credential.status!=='ready'||!credential.data!.stored} onClick={()=>credentialAction('clear')}>清除该环境凭据</button> : null}
 

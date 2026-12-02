@@ -13,7 +13,7 @@ import {ExperimentMetricEvidence} from './ExperimentMetricEvidence';
 import {LazyBoundary, retryableLazy} from '../../shell/LazyBoundary';
 import {useArtifactEditorGuard} from '../artifact-editor-guard';
 
-const button=`${formSecondaryButtonClass} border-[0.5px]`,pageSize=20;
+const button=formSecondaryButtonClass,pageSize=20;
 const ResultDerivation = retryableLazy(async () => ({default: (await import('./ExperimentResultDerivation')).ExperimentResultDerivation}));
 export function ExperimentResults({client,run,request,writable}: {
   client: RocClient;run: ResearchExperimentExecution;request: ResearchArtifactInspectRequest;writable: boolean
@@ -37,8 +37,8 @@ export function ExperimentResults({client,run,request,writable}: {
     if(guard.busy())return;
     setHistoryChoice({offset,nonce:(historyChoice?.nonce??0)+1});
   }
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-experiment-results">
-    <h2 className="font-medium">指标审核与比较</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-experiment-results">
+    <h2 className="font-semibold">指标审核与比较</h2>
     <div className="flex flex-wrap gap-2">
       {writable ? <button type="button" className={button} disabled={!canReview||guard.busy()||(!reviewOpen&&guard.locked())} aria-expanded={reviewOpen}
         data-testid="artifact-experiment-result-review-open" onClick={()=>{

@@ -65,9 +65,8 @@ export function ReviewReadonlyContent({client, link}: {client: RocClient; link: 
     }
   }, {label: '读取链接对应的准确综述回执'});
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-readonly">
-    <h2 className="font-medium">{link.title}</h2>
-    <p className="text-ink-muted">仅阅读链接对应的记录</p>
-    <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`}
+    <h2 className="font-semibold">{link.title}</h2>
+    <button type="button" className={`${formSecondaryButtonClass} self-start`}
       data-testid="artifact-review-readonly-refresh" disabled={read.status === 'loading'} onClick={read.reload}>重读准确回执</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确综述回执…</p>}
     {read.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}
@@ -86,7 +85,7 @@ function ProtocolBody({protocol}: {protocol: ResearchReviewProtocolInspection}):
   if (!selected) return null;
   const {body} = protocol.version;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-review-readonly-protocol">
-    <h3 className="font-medium whitespace-pre-wrap break-words">{body.question}</h3>
+    <h3 className="select-text font-semibold whitespace-pre-wrap break-words">{body.question}</h3>
     <p className="text-ink-muted">版本 {protocol.version.version} {protocol.isLatest ? '当前版本' : '历史版本'}
       {' '}{protocol.freeze === null ? '草稿' : '已冻结'}</p>
     <TechnicalDetails label="来源校验信息"><p className="break-all text-ink-muted text-[length:var(--font-meta-size)]">版本 SHA-256 {protocol.versionHash}</p></TechnicalDetails>
@@ -157,7 +156,7 @@ function QueryBody({client, search, protocol}: {
   const selected = useViewSelected();
   const {snapshot} = search, parameters = snapshot.parameters;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-review-readonly-query">
-    <h3 className="font-medium">{parameters.sources.join(' / ')} 查询回执</h3>
+    <h3 className="font-semibold">{parameters.sources.join(' / ')} 查询回执</h3>
     <p className="whitespace-pre-wrap break-words">{parameters.query}</p>
     <p role="status" data-testid="artifact-review-readonly-query-status">{reviewSearchStatuses[search.status]}</p>
     <p className="text-ink-muted">{search.receipt === null ? '记录数与覆盖等待终态回执' :

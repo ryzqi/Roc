@@ -13,7 +13,7 @@ import {ReviewFullTextDecision} from './ReviewFullTextDecision';
 import {ReviewFullTextArbitration} from './ReviewFullTextArbitration';
 import {useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const PaperPdfView = retryableLazy(() => import('../literature/PaperPdfView'));
 type LoadedSource = {document: ResearchDocument; parsed: ResearchDocumentParse | null};
 export function ReviewFullTextEligibility({client, protocol, phase, item, writable, onPending, onSaved}: {
@@ -53,8 +53,8 @@ export function ReviewFullTextEligibility({client, protocol, phase, item, writab
   const [pdfOpen, setPdfOpen] = useState(false), [offset, setOffset] = useState(0);
   const [selection, setSelection] = useState<{blockId: string; locationIndex: number} | null>(null);
   const parent = item.decisions.find(decision => decision.snapshot.request.reviewerId === reviewerId) ?? null;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-full-eligibility">
-    <h3 className="font-medium">全文资格筛选</h3>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-full-eligibility">
+    <h3 className="font-semibold">全文资格筛选</h3>
     {source === null ? <p className="text-ink-muted">尚未取得并绑定原始全文。</p> : <>
       <p className="break-words">{source.filename}</p>
       {read.status !== 'loading' ? null : <p role="status">正在读取保存版本的全文…</p>}
@@ -85,7 +85,7 @@ export function ReviewFullTextEligibility({client, protocol, phase, item, writab
           </div>}
         </>}
         <label className="flex flex-col gap-1 text-ink-muted">全文资格审核人
-          <ChoiceField aria-label="全文资格审核人" className={`${formInputClass} border-[0.5px]`} disabled={pending || selectionLocked} value={reviewerId}
+          <ChoiceField aria-label="全文资格审核人" className={formInputClass} disabled={pending || selectionLocked} value={reviewerId}
             onChange={choiceValue => {if (!guard.locked()) setReviewerId(choiceValue);}}>
             <option value="">选择已声明全文审核人</option>
             {phase.plan.snapshot.request.fullTextReviewers.map(reviewer => <option key={reviewer.id} value={reviewer.id}>

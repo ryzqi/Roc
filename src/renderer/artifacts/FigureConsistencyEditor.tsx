@@ -39,7 +39,7 @@ export function FigureConsistencyEditor({client, snapshot, report, editing, writ
         artifactVersion={report.artifactVersion} kind="figure_consistency" disabled={!writable || externalLocked || dirty || save.pending}
         onPick={proposal => {if (proposal.kind !== 'figure_consistency') return;
           setBindings(structuredClone(proposal.payload.bindings)); setRationale(proposal.payload.rationale); change();}}/>
-      <h3 className="font-medium" data-testid="artifact-figure-consistency-draft-count">待保存图稿映射，共 {bindings.length} 项</h3>
+      <h3 className="font-semibold" data-testid="artifact-figure-consistency-draft-count">待保存图稿映射，共 {bindings.length} 项</h3>
       <ul className="flex min-w-0 flex-col gap-2">
         {bindings.map((binding, index) => <li className="min-w-0 break-words" key={JSON.stringify([binding.markName, binding.channel, binding.scenePath])}>
           <p>{binding.markName}，路径 {binding.scenePath.join('/')}，{binding.channel} → {binding.field}，指标 {binding.metricId}，单位 {binding.unit}</p>
@@ -73,7 +73,7 @@ export function FigureConsistencyEditor({client, snapshot, report, editing, writ
       }}>
         <fieldset disabled={!writable || externalLocked || save.pending} className="flex min-w-0 flex-col gap-3">
           <label className="flex min-w-0 flex-col gap-1 text-ink-muted">图稿数据审核理由
-            <textarea required rows={4} maxLength={4000} aria-label="图稿数据审核理由" className={`${formInputClass} resize-y border-[0.5px]`}
+            <textarea required rows={4} maxLength={4000} aria-label="图稿数据审核理由" className={`${formInputClass} resize-y`}
               value={rationale} onChange={event => {setRationale(event.target.value); change();}}/>
           </label>
           <div className="flex flex-wrap gap-2">

@@ -80,10 +80,10 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
     {action.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{action.error}</p>}
     {resource.status === 'ready' && entries.length === 0 ? <p className="text-ink-muted">尚无任务事实。</p> : null}
     <ol className="grid gap-3">
-      {entries.map(entry => <li key={entry.id} className="grid gap-1 border-b-[0.5px] border-line-default pb-2" data-testid="mgmt-task-fact">
+      {entries.map(entry => <li key={entry.id} className="grid gap-2 py-2" data-testid="mgmt-task-fact">
         <div className="flex flex-wrap justify-between gap-2"><span>{kinds[entry.kind]}</span><span className="text-ink-muted">{states[entry.state]}</span></div>
-        <p className="whitespace-pre-wrap break-words">{entry.content}</p>
-        <ul className="grid gap-1 text-ink-muted text-[length:var(--font-meta-size)]" aria-label="事实出处">
+        <p className="select-text whitespace-pre-wrap break-words">{entry.content}</p>
+        <ul className="grid select-text gap-2 text-ink-muted text-[length:var(--font-meta-size)]" aria-label="事实出处">
           {entry.sources.map((source, index) => {
             const freshness = resource.data?.freshness.find(row => row.entryId === entry.id && row.sourceIndex === index);
             const locator = source.kind === 'user' ? source.locator : source.kind === 'artifact' ? `${source.artifactId} / ${source.version}`
@@ -104,7 +104,7 @@ export function TaskFactsPanel({client, projectId, taskId}: {client: RocClient; 
         </div>}
       </li>)}
     </ol>
-    <form className="grid gap-2" aria-busy={action.pending} onSubmit={event => {
+    <form className="grid gap-3" aria-busy={action.pending} onSubmit={event => {
       event.preventDefault();
       const draft = fields.current;
       if (locked || saving.current || draft.content.trim().length === 0 || entries.length >= 100) return;

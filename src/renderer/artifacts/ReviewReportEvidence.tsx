@@ -18,7 +18,7 @@ export function ReviewReportEvidence({row, status}: {row: Row; status: Status}):
       <dl className="flex flex-col gap-2">{extraction.request.fields.map(field => {
         const label = extraction.fieldDefinitions.find(definition => definition.id === field.fieldId)!.label;
         const value = field.value;
-        return <div key={field.fieldId} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
+        return <div key={field.fieldId} className="flex min-w-0 flex-col gap-1 pt-4">
           <dt className="font-medium">{label} 单位 {field.unit ?? '未声明'}</dt>
           <dd className="whitespace-pre-wrap break-words">{value.kind === 'number' ? value.number : value.kind === 'text' ? value.text :
             value.kind === 'missing' ? `原文未报告：${value.reason}` : `无法判断：${value.reason}`}</dd>

@@ -8,14 +8,14 @@ import {formSecondaryButtonClass} from '../shared/form-ui';
 import {ReviewReportEvidence} from './ReviewReportEvidence';
 import {useViewSelected} from '../shared/view-activity';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export function ReviewReport({client, projectId, corpusId, disabled}: {
   client: RocClient; projectId: string; corpusId: string; disabled: boolean
 }): React.JSX.Element {
   const read = useAsyncResource(`review:report:${projectId}:${corpusId}`,
     () => client.api.research.getReviewReport({projectId, corpusId}), {label: '读取准确综述报告'});
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-report">
-    <h2 className="font-medium">综述计数与证据报告</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-report">
+    <h2 className="font-semibold">综述计数与证据报告</h2>
     <button type="button" className={`${button} self-start`} disabled={disabled || read.status === 'loading'}
       data-testid="artifact-review-report-refresh" onClick={read.reload}>重读综述报告</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确综述报告…</p>}
@@ -45,7 +45,7 @@ export function ReviewReportBody({report}: {report: ResearchReviewReportInspecti
     <p className={body.searchCoverageComplete ? 'text-ink-muted' : 'text-[var(--st-warn)]'}>{body.searchCoverageComplete ?
       '已声明查询的分页覆盖完整' : '已声明查询仍有检索覆盖缺口'}</p>
     <section className="review-report-section flex flex-col gap-2" data-testid="artifact-review-report-counts">
-      <h3 className="font-medium">筛选流程计数</h3>
+      <h3 className="font-semibold">筛选流程计数</h3>
       <ol className="flex flex-col gap-2">
         <li>识别记录 {c.identifiedRecords} = 移除重复 {c.removedDuplicates} + 筛选记录 {c.recordsScreened}</li>
         <li>筛选记录 {c.recordsScreened} = 标题摘要排除 {c.recordsExcluded} + 寻求全文报告 {c.reportsSought}</li>

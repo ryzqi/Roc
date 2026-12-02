@@ -10,7 +10,7 @@ import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '
 import {ReviewScreeningOutcome, screeningFinalOutcome, screeningOutcomeDraft, screeningDecisions} from './ReviewScreeningOutcome';
 import {ArtifactDraftDiscard, useArtifactDraft} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export function ReviewFullTextArbitration({client, protocol, phase, item, binding, writable, onPending, onSaved}: {
   client: RocClient; protocol: ResearchReviewProtocolInspection; phase: ResearchReviewFullTextFrozenPhase;
   item: ResearchReviewFullTextFrozenPhase['items'][number]; binding: ResearchReviewFullTextBindingInspection; writable: boolean;
@@ -32,8 +32,8 @@ export function ReviewFullTextArbitration({client, protocol, phase, item, bindin
   const editor = useArtifactDraft('全文资格人工仲裁', {draft, reviewerId, revisionReason}, busy);
   const eligible = item.status === 'conflict' || item.status === 'uncertain' || parent?.currentDecisionSet === true;
   const canEdit = writable && binding.referenceStatus === 'current' && item.decisions.every(decision => decision.sourceCurrent) && eligible && editing;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-full-arbitration">
-    <h3 className="font-medium">人工仲裁</h3>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-full-arbitration">
+    <h3 className="font-semibold">人工仲裁</h3>
     <ul className="flex flex-col gap-2">{item.decisions.map(decision => <li key={decision.snapshot.id} className="break-words">
       <p>{decision.snapshot.reviewer.name} {screeningDecisions[decision.snapshot.request.outcome.decision]} 版本 {decision.snapshot.version}</p>
       <p className="text-ink-muted">{decision.snapshot.request.outcome.reason}</p>
@@ -76,7 +76,7 @@ export function ReviewFullTextArbitration({client, protocol, phase, item, bindin
     }}>
       <fieldset disabled={!canEdit || save.pending || editor.locked} className="flex flex-col gap-2">
         <label className="flex flex-col gap-1 text-ink-muted">全文资格仲裁人
-          <ChoiceField required aria-label="全文资格仲裁人" className={`${formInputClass} border-[0.5px]`} value={reviewerId}
+          <ChoiceField required aria-label="全文资格仲裁人" className={formInputClass} value={reviewerId}
             onChange={choiceValue => {setReviewerId(choiceValue); save.reset();}}>
             <option value="">选择已声明仲裁人</option>
             <option value={adjudicator.id}>{adjudicator.name} {adjudicator.id}</option>
@@ -86,10 +86,10 @@ export function ReviewFullTextArbitration({client, protocol, phase, item, bindin
           onChange={value => {setDraft(value); save.reset();}} />
         {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">仲裁修订原因
           <textarea required aria-label="仲裁修订原因" maxLength={10000} rows={3}
-            className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={revisionReason}
+            className={`${formInputClass} h-auto resize-y py-1`} value={revisionReason}
             onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} self-start`}
           disabled={reviewerId === '' || draft.decision === '' || (draft.decision === 'include' && draft.inclusionCriterionIds.length === 0)}
           data-testid="artifact-review-full-arbitration-save">保存当前审核集合仲裁</button> : null}
       </fieldset>

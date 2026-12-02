@@ -37,7 +37,7 @@ export function FigureConsistencyBindingFields({client, snapshot, report, markNa
   };
   const select = (name: keyof typeof empty, label: string, options: Record<string, string>): React.JSX.Element =>
     <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{label}
-      <ChoiceField aria-label={label} className={`${formInputClass} border-[0.5px]`} value={fields[name]}
+      <ChoiceField aria-label={label} className={formInputClass} value={fields[name]}
         onChange={choiceValue => change(name, choiceValue)}>
         <option value="">请选择</option>
         {Object.entries(options).map(([value, text]) => <option value={value} key={value}>{text}</option>)}

@@ -5,7 +5,7 @@ import {useAsyncResource} from '../app/use-async-resource';
 import {formSecondaryButtonClass} from '../shared/form-ui';
 import {useViewSelected} from '../shared/view-activity';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export function ReviewCorpusRecords({client, corpus, disabled, onSelect}: {
   client: RocClient; corpus: ResearchReviewCorpusInspection; disabled: boolean;
   onSelect: ((side: 'left' | 'right', hitId: string) => void) | null
@@ -26,12 +26,12 @@ export function ReviewCorpusRecords({client, corpus, disabled, onSelect}: {
   }, {label: '读取固定原始记录'});
   if (!selected) return null;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-review-corpus-records">
-    <h3 className="font-medium">固定原始记录</h3>
+    <h3 className="font-semibold">固定原始记录</h3>
     {read.status !== 'loading' ? null : <p role="status">正在读取准确原始记录…</p>}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{read.error}</p>}
     {read.status !== 'ready' ? null : read.data!.length === 0 ? <p className="text-ink-muted">该语料没有原始记录。</p> :
       <ol start={offset + 1} className="flex flex-col gap-3">{read.data!.map((item, index) => <li key={item.reference.id}
-        className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-corpus-record">
+        className="flex min-w-0 flex-col gap-1 pt-4" data-testid="artifact-review-corpus-record">
         <p className="font-medium break-words">{offset + index + 1}. {item.record.record.title}</p>
         <p className="text-ink-muted">数据库 {item.source.databaseIndex + 1} 检索式 {item.source.queryIndex + 1} 原始记录 {item.reference.recordIndex + 1}</p>
         <p className="break-words">{item.record.record.doi ?? 'DOI 未提供'}</p>

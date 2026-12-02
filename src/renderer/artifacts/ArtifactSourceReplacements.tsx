@@ -8,10 +8,10 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const input = `${formInputClass} min-w-0 border-[0.5px]`;
+const input = `${formInputClass} min-w-0`;
 
 export function ArtifactSourceReplacements({client, source, canDecide, onChanged}: {
   client: RocClient; source: ResearchInspectedEvidence; canDecide: boolean; onChanged: () => void
@@ -26,7 +26,7 @@ export function ArtifactSourceReplacements({client, source, canDecide, onChanged
   const guard = useArtifactEditorGuard();
   return <section aria-label="来源替代" data-testid="artifact-source-replacements" className="mt-3 flex min-w-0 flex-col gap-2">
     <div className="flex flex-wrap items-center gap-2">
-      <h3 className="font-medium">来源替代</h3>
+      <h3 className="font-semibold">来源替代</h3>
       <button type="button" className={button} disabled={history.status === 'loading' || pending || guard.locked()}
         data-testid="artifact-source-replacements-refresh" onClick={() => {
           if (!guard.locked()) history.reload();
@@ -149,7 +149,7 @@ function ReplacementSelection({client, projectId, evidenceId, targetId, canDecid
 function SelectedSource({label, source, digest}: {
   label: string; source: ResearchInspectedEvidence; digest: string
 }): React.JSX.Element {
-  return <details open className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!"
+  return <details open className="min-w-0 py-4 [&::details-content]:overflow-clip!"
     data-reading-key={`replacement-source:${label}:${source.evidence.id}`}>
     <summary className="cursor-default break-words">{label}，{source.evidence.title}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-1">
@@ -173,7 +173,7 @@ function RunFacts({previous, current}: {previous: ResearchExperimentExecution; c
     <p className="mt-2 text-ink-muted">输出变化与科学等价需另行判断。</p>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       {[{label: '前序', execution: previous}, {label: '重跑', execution: current}].map(({label, execution}) => {
-        return <div key={execution.id} className="min-w-0 border-t-[0.5px] border-line-default pt-2">
+        return <div key={execution.id} className="min-w-0 pt-4">
           <p className="break-all">{label} {execution.id}，状态 {execution.status}</p>
           <p className="break-all text-ink-muted">输入 SHA-256 {execution.inputHash}</p>
           <p className="break-all text-ink-muted">环境 SHA-256 {execution.environment?.hash}</p>
@@ -190,7 +190,7 @@ function ReplacementHistory({inspection, evidenceId}: {
   inspection: ResearchSourceReplacementInspection; evidenceId: string
 }): React.JSX.Element {
   const {replacement, targetReferenceStatus} = inspection;
-  return <details className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!"
+  return <details className="min-w-0 py-4 [&::details-content]:overflow-clip!"
     data-testid={`artifact-source-replacement-history-${replacement.id}`} data-reading-key={`source-replacement-history:${replacement.id}`}>
     <summary className="cursor-default">{replacement.request.kind === 'document_replacement' ? '已记录文档替代' : '已记录实验重跑'}
       <span className="ml-2 text-ink-muted">{replacement.source.evidence.id === evidenceId ? '此证据为前序来源' : '此证据为新来源'}</span>

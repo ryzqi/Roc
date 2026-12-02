@@ -13,7 +13,7 @@ import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {consistencySurfaces} from './ConsistencyReceipt';
 import {ConsistencyRuleFields, emptyConsistencyRuleFields, type ConsistencyRuleFieldsValue} from './ConsistencyRuleFields';
 
-const inputClass = `${formInputClass} border-[0.5px]`;
+const inputClass = formInputClass;
 type Fields = ConsistencyRuleFieldsValue & {location: string; evidence: string; surface: string};
 const empty: Fields = {...emptyConsistencyRuleFields, location: '', evidence: '', surface: ''};
 
@@ -54,7 +54,7 @@ export function ConsistencyBindingFields({client, snapshot, report, writable, di
     </label>;
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-consistency-fields">
     {undo.notice}
-    <h3 className="font-medium">添加或替换数值映射</h3>
+    <h3 className="font-semibold">添加或替换数值映射</h3>
     <fieldset disabled={!writable || disabled} className="flex min-w-0 flex-col gap-3">
       {select('location', '数值位置', Object.fromEntries(locations.map((value, index) =>
         [String(index), `${value.text}，字符 ${value.start}–${value.end}，${snapshot.claims.find(item => item.id === value.claimId)!.content}`])))}

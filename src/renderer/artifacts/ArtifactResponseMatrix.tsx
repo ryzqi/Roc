@@ -7,7 +7,7 @@ import {formSecondaryButtonClass} from '../shared/form-ui';
 import {ResponseMatrixReceipt, responseStatusLabels} from './ResponseMatrixReceipt';
 import {ResponseMatrixEditor} from './ResponseMatrixEditor';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`, pageSize = 10;
+const button = formSecondaryButtonClass, pageSize = 10;
 export function ArtifactResponseMatrix({client, snapshot, writable, locked: externalLocked, onDirty, onPending, onSaved}: {
   client: RocClient; snapshot: ResearchArtifactInspectResult['snapshot']; writable: boolean; locked: boolean;
   onDirty: (value: boolean) => void; onPending: (value: boolean) => void; onSaved: () => void
@@ -26,7 +26,7 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
   const matchesArtifact = result !== null && result.report.artifactVersion === snapshot.version;
   return <section className="mt-2 flex min-w-0 flex-col gap-3" data-testid="artifact-response-matrix" aria-label="审稿意见与回复">
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="font-medium">审稿意见与回复</h2>
+      <h2 className="font-semibold">审稿意见与回复</h2>
       <button type="button" className={button} disabled={locked || read.status === 'loading'} data-testid="artifact-response-refresh"
         onClick={() => {setEditing(false); read.reload();}}>重新检查回复</button>
     </div>

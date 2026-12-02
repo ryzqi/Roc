@@ -35,7 +35,7 @@ export function ProductionFiles({client,input,request,initialLocation,onLocation
     {!viewSelected ? null : files.length===0?<p className="text-ink-muted">该区域没有保存的文件。</p>:<ul className="flex flex-col">
       {files.map(file=>{
         const type=extension(file.path),unsupported=['pdf','zip'].includes(type);
-        return <li key={`${file.area}:${file.path}`} className="flex flex-col gap-1 border-b-[0.5px] border-line-default py-2">
+        return <li key={`${file.area}:${file.path}`} className="flex flex-col gap-1 py-3">
           <div className="flex items-start justify-between gap-2">
             <button type="button" disabled={file.size>previewLimit||unsupported} data-testid="artifact-production-file"
               data-path={file.path} data-area={file.area} aria-pressed={selected?.path===file.path&&selected.area===file.area}

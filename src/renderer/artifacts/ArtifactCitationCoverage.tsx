@@ -9,7 +9,7 @@ import {ArtifactEvidenceSource} from './ArtifactEvidenceSource';
 import {CitationReviewEditor} from './CitationReviewEditor';
 import {directnessLabels} from './CitationReviewReceipt';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const supportLabels = {unreviewed: '尚未确认支持', confirmed: '人工确认支持', qualified: '人工确认条件支持'};
 const locationLabels = {locator: '来源定位', page: '页码定位', region: '原文区域定位'};
 const issueLabels = {
@@ -44,7 +44,7 @@ export function ArtifactCitationCoverage({client, projectId, artifactId, artifac
     (filter === 'directness' && paragraph.citations.some(citation => !citation.directnessReview?.current)));
   return <section aria-label="正文引用覆盖" data-testid="artifact-citation-coverage" className="mt-2 flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="font-medium">正文引用覆盖</h2>
+      <h2 className="font-semibold">正文引用覆盖</h2>
       <button type="button" className={button} disabled={locked || read.status === 'loading'} data-testid="artifact-citation-coverage-refresh"
         onClick={read.reload}>重新检查引用</button>
     </div>
@@ -75,7 +75,7 @@ export function ArtifactCitationCoverage({client, projectId, artifactId, artifac
       <TechnicalDetails label="版本详情" testId="artifact-citation-coverage-hash-trigger"><p className="break-all font-mono" data-testid="artifact-citation-coverage-hash">{result.reportHash}</p></TechnicalDetails>
       <label className="flex items-center gap-2 text-ink-muted">
         <span className="shrink-0 whitespace-nowrap">查看段落</span>
-        <ChoiceField className={`${formInputClass} min-w-0 flex-1 border-[0.5px]`} value={filter} disabled={locked} aria-label="引用覆盖段落筛选"
+        <ChoiceField className={`${formInputClass} min-w-0 flex-1`} value={filter} disabled={locked} aria-label="引用覆盖段落筛选"
           onChange={choiceValue => setFilter(choiceValue)} data-testid="artifact-citation-coverage-filter">
           <option value="all">全部段落</option><option value="issues">存在问题</option><option value="unreviewed">尚未确认支持</option>
           <option value="directness">直接性待审核</option>
@@ -89,8 +89,8 @@ export function ArtifactCitationCoverage({client, projectId, artifactId, artifac
         writable={writable && matchesArtifact && result.status === 'current'}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}}
         onSaved={onSaved}/>}
-      <section aria-label="引用原文与书目版本" className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium">引用原文与书目版本</h3>
+      <section aria-label="引用原文与书目版本" className="flex min-w-0 flex-col gap-2 pt-4">
+        <h3 className="font-semibold">引用原文与书目版本</h3>
         {report.sources.map(source => <div key={source.source.evidence.id} className="min-w-0">
           <p className="break-words text-ink-muted">{locationLabels[source.locationLevel]}</p>
           <p className="break-all text-ink-muted">正文引用键 {source.manuscriptCitationKey}</p>
@@ -111,7 +111,7 @@ export function ArtifactCitationCoverage({client, projectId, artifactId, artifac
 function CoverageParagraph({paragraph, locked, onSelect}: {
   paragraph: ResearchCitationCoverageBody['paragraphs'][number]; locked: boolean; onSelect: (evidenceId: string) => void
 }): React.JSX.Element {
-  return <details className="min-w-0 border-t-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!"
+  return <details className="min-w-0 py-4 [&::details-content]:overflow-clip!"
     data-testid={`artifact-citation-paragraph-${paragraph.sectionIndex}-${paragraph.paragraphIndex}`}>
     <summary className="cursor-default break-words">{paragraph.sectionTitle}，第 {paragraph.paragraphIndex + 1} 段：{paragraph.claim.content}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">

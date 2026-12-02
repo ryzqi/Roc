@@ -9,7 +9,7 @@ import {formSelectClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {ExportPublicationEditor} from './ExportPublicationEditor';
 import {ExportExecutionReceipt, exportStatusLabels} from './ExportExecutionReceipt';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export function ArtifactExportReview({client, snapshot, writable, locked, onDirty, onPending}: {
   client: RocClient; snapshot: ResearchArtifactInspectResult['snapshot']; writable: boolean; locked: boolean;
   onDirty: (value: boolean) => void; onPending: (value: boolean) => void
@@ -40,7 +40,7 @@ export function ArtifactExportReview({client, snapshot, writable, locked, onDirt
   const changeSelection = (): void => {setSelection(null); setChosen(null); setSelectionError(null); reportDirty(true);};
   const discard = (): void => {setSelection(null); setChosen(null); setFigureIds([]); setTemplateId(''); setSelectionError(null); reportDirty(false);};
   return <section className="mt-2 flex min-w-0 flex-col gap-3" data-testid="artifact-export-review" aria-label="公开科研导出">
-    <h2 className="font-medium">公开科研导出</h2>
+    <h2 className="font-semibold">公开科研导出</h2>
     <ConfirmDialog open={resetConfirm} title="重置导出选择" message="将清空本次选择的图稿和模板，尚未生成的导出配置需要重新选择。"
       confirmLabel="重置选择" confirmDisabled={controlsLocked || !writable} onCancel={() => setResetConfirm(false)}
       testId="artifact-export-reset-confirm" onConfirm={() => {if (controlsLocked || !writable) return; setResetConfirm(false); discard();}}/>
@@ -59,7 +59,7 @@ export function ArtifactExportReview({client, snapshot, writable, locked, onDirt
         </label>)}
         {figures.status !== 'ready' || approvedFigures.length !== 0 ? null : <p className="text-ink-muted">没有已批准图稿。</p>}
         <label className="flex flex-col gap-1 text-ink-muted">导出模板
-          <ChoiceField className={`${formSelectClass} border-[0.5px]`} value={templateId} disabled={selection !== null || templates.status !== 'ready'}
+          <ChoiceField className={formSelectClass} value={templateId} disabled={selection !== null || templates.status !== 'ready'}
             onChange={choiceValue => {setTemplateId(choiceValue); changeSelection();}}>
             <option value="">选择模板</option>
             <option value="default:zh">内置中文模板</option>

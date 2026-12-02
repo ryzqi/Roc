@@ -10,7 +10,7 @@ import {ReviewFullTextBinding} from './ReviewFullTextBinding';
 import {ReviewFullTextEligibility} from './ReviewFullTextEligibility';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const ReviewExtractions = retryableLazy(async () => ({default: (await import('./ReviewExtractions')).ReviewExtractions}));
 const ReviewStudies = retryableLazy(async () => ({default: (await import('./ReviewStudies')).ReviewStudies}));
 const ReviewReport = retryableLazy(async () => ({default: (await import('./ReviewReport')).ReviewReport}));
@@ -46,8 +46,8 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
     if (selected === undefined) return;
     focus.current?.scrollIntoView({block: 'start', behavior: 'instant'}); focus.current?.focus();
   }, [hitId, selected?.hit.id]);
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-fulltext">
-    <h2 className="font-medium">全文获取与来源绑定</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-fulltext">
+    <h2 className="font-semibold">全文获取与来源绑定</h2>
     <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked || read.status === 'loading'}
       data-testid="artifact-review-fulltext-refresh" onClick={() => {if (!guard.locked()) read.reload();}}>重读全文获取与来源</button>
     {read.status !== 'loading' ? null : <p role="status">正在读取实际全文状态…</p>}
@@ -58,7 +58,7 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
         {' '}未获取 {phase.counts.not_retrieved} 来源变化 {phase.counts.source_changed} 待资格筛选 {phase.counts.pending}
         {' '}无法判断 {phase.counts.uncertain} 冲突 {phase.counts.conflict} 全文纳入 {phase.counts.included} 全文排除 {phase.counts.excluded}</p>
       {phase.freeze === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-fulltext-frozen">
-        <h3 className="font-medium">全文资格筛选已冻结</h3>
+        <h3 className="font-semibold">全文资格筛选已冻结</h3>
         <p className="tabular-nums">需获取报告 {phase.freeze.authority.counts.reportsToSeek} = 未获取 {phase.freeze.authority.counts.not_retrieved}
           {' + '}全文纳入 {phase.freeze.authority.counts.included}{' + '}全文排除 {phase.freeze.authority.counts.excluded}</p>
         <p className="break-words">{phase.freeze.request.reviewNote}</p>
@@ -110,7 +110,7 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
           writable={editable && !bindingPending && !freeze.pending}
           onPending={value => {setEligibilityPending(value); onPending(value);}} onSaved={read.reload} />}
       </div>}
-      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
+      {(!editable) && !draft.dirty ? null : <form className="flex flex-col gap-2 pt-4"
         data-testid="artifact-review-full-freeze-form" onSubmit={event => {
           event.preventDefault();
           if (busy.current || pending || !editable || !complete || draft.isLocked()) return;
@@ -125,10 +125,10 @@ export function ReviewFullTextBindings({client, protocol, projectId, corpusId, w
         }}>
         <label className="flex flex-col gap-1 text-ink-muted">全文整轮审核说明
           <textarea required aria-label="全文整轮审核说明" maxLength={10000} rows={3} disabled={!editable || pending || draft.locked}
-            className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={reviewNote}
+            className={`${formInputClass} h-auto resize-y py-1`} value={reviewNote}
             onChange={event => {setReviewNote(event.target.value); freeze.reset();}} />
         </label>
-        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {writable ? (editable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`}
           disabled={pending || draft.locked || !complete || reviewNote.trim() === ''} data-testid="artifact-review-full-freeze">确认并冻结整轮全文审查</button> : null) : null}
         <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-full-freeze-discard" onDiscard={() => {
           setReviewNote(''); freeze.reset(); draft.reset('');

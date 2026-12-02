@@ -16,7 +16,7 @@ export function ReviewStudyGroup({group, index, included, writable, disabled, on
   group: StudyGroupDraft; index: number; included: NonNullable<ResearchReviewFullTextFrozenPhase['freeze']>['authority']['items'];
   writable: boolean; disabled: boolean; onChange: (group: StudyGroupDraft) => void; onRemove: () => void
 }): React.JSX.Element {
-  const input = `${formInputClass} border-[0.5px]`, button = `${formSecondaryButtonClass} border-[0.5px]`;
+  const input = formInputClass, button = formSecondaryButtonClass;
   const label = `研究 ${index + 1}`;
   const {hitId, sourceNote} = group.pendingReport;
   const guard = useArtifactEditorGuard();
@@ -24,9 +24,9 @@ export function ReviewStudyGroup({group, index, included, writable, disabled, on
   const selected = included.find(item => item.hit.id === hitId);
   const duplicate = group.reports.some(report => report.hitId === hitId);
   const undo = useDraftUndo(group, onChange, !writable || disabled);
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-study-group">
+  return <section className="flex min-w-0 flex-col gap-2 pt-4" data-testid="artifact-review-study-group">
     {undo.notice}
-    <h3 className="font-medium">{label}</h3>
+    <h3 className="font-semibold">{label}</h3>
     {([['ID', 'studyId'], ['名称', 'label']] as const).map(([suffix, field]) => <label key={field} className="flex flex-col gap-1 text-ink-muted">
       {label}{suffix}<input required maxLength={300} aria-label={`${label}${suffix}`} className={input} value={group[field]}
         onChange={event => onChange({...group, [field]: event.target.value})} />

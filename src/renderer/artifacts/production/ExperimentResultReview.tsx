@@ -9,7 +9,7 @@ import {formInputClass,formPrimaryButtonClass,formSecondaryButtonClass} from '..
 import {ArtifactDraftDiscard,useArtifactDraft,useArtifactEditorGuard} from '../artifact-editor-guard';
 import {ResearchProposalPicker} from '../ResearchProposalPicker';
 
-const input=`${formInputClass} border-[0.5px]`;
+const input=formInputClass;
 export function ExperimentResultReview({client,run,request,writable,onSaved}: {
   client: RocClient;run: ResearchExperimentExecution;request: ResearchArtifactInspectRequest;
   writable: boolean;onSaved: (receipt: ResearchExperimentResultReceipt)=>void
@@ -37,7 +37,7 @@ export function ExperimentResultReview({client,run,request,writable,onSaved}: {
     {preview.status==='loading'?<p role="status">正在核对实际指标输出…</p>:null}
     {preview.error===null?null:<>
       <p role="alert" className="break-words text-[var(--st-warn)]">{preview.error}</p>
-      <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`} disabled={guard.locked()}
+      <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={guard.locked()}
         onClick={()=>{if(!guard.locked())preview.reload();}}>重读指标输出</button>
     </>}
     {preview.status!=='ready'||preview.data===null||file===undefined?null:<ExperimentResultReviewForm
@@ -90,8 +90,8 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
         setMethod({...proposal.payload.method});save.reset();}}/>
     <p className="text-ink-muted">确认全部指标定义和统计方法后，保存不可修改的审核回执。</p>
     <fieldset disabled={!writable||save.pending||draft.locked} className="flex min-w-0 flex-col gap-3">
-      {metrics.map((metric,index)=><section key={metric.id} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium break-words">{metric.id} <span className="tabular-nums">{metric.value} {metric.unit}</span></h3>
+      {metrics.map((metric,index)=><section key={metric.id} className="flex min-w-0 flex-col gap-2 pt-4">
+        <h3 className="font-semibold break-words">{metric.id} <span className="tabular-nums">{metric.value} {metric.unit}</span></h3>
         <p className="text-ink-muted tabular-nums">样本量 {metric.sampleSize}</p>
         <details><summary className="cursor-default text-ink-muted">输出记录的误差、区间与效应量</summary>
           <pre tabIndex={0} className="max-h-60 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(metric,null,2)}</pre>
@@ -121,7 +121,7 @@ function ExperimentResultReviewForm({client,run,request,file,metrics,writable,on
             setMethod({...method,[field]:event.target.value});save.reset();
           }}/>
       </label>)}
-      {writable ? <button type="submit" disabled={!complete} className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+      {writable ? <button type="submit" disabled={!complete} className={`${formPrimaryButtonClass} self-start`}
         data-testid="artifact-experiment-result-save">{save.pending?'正在保存审核…':'保存人工指标审核'}</button> : null}
     </fieldset>
     <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-experiment-result-discard" onDiscard={()=>{

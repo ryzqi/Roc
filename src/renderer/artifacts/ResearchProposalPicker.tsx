@@ -11,7 +11,7 @@ type Props = {
   kind: Proposal['kind']; targetKey?: string; writable: boolean; disabled: boolean;
   matches?: (proposal: Proposal) => boolean; onPick: (proposal: Proposal) => void;
 };
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const pageSize = 10;
 
 /** A proposal populates the existing human form; it never calls a domain save operation. */
@@ -58,7 +58,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
         const request = item.snapshot.request;
         const stale = item.freshness !== 'current' || request.expectedArtifactVersion !== artifactVersion;
         const inactive = item.status !== 'pending';
-        return <li key={item.snapshot.id} className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
+        return <li key={item.snapshot.id} className="flex min-w-0 flex-col gap-2 pt-4"
           data-testid="artifact-proposal-item">
           <p className="whitespace-pre-wrap break-words">{request.rationale}</p>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-ink-muted">
@@ -102,7 +102,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
           </div>
           {rejecting !== item.snapshot.id ? null : <div className="flex min-w-0 flex-col gap-2">
             <label className="flex min-w-0 flex-col gap-1 text-ink-muted">拒绝提案理由
-              <textarea rows={2} maxLength={4000} className={`${formInputClass} h-auto resize-y border-[0.5px]`}
+              <textarea rows={2} maxLength={4000} className={`${formInputClass} h-auto resize-y`}
                 disabled={!writable || disabled || pending} value={reason} onChange={event => setReason(event.target.value)}/>
             </label>
             <div className="flex flex-wrap gap-2">

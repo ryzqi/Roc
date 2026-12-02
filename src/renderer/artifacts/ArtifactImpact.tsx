@@ -83,9 +83,9 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
       </dl>
     </details>
     <section className="flex min-w-0 flex-col gap-2" aria-label="受影响工件">
-      <h3 className="font-medium tabular-nums">受影响工件（{report.affected.length.toLocaleString()}）</h3>
+      <h3 className="font-semibold tabular-nums">受影响工件（{report.affected.length.toLocaleString()}）</h3>
       <ul className="flex min-w-0 flex-col gap-3">{report.affected.map(artifact => <li key={artifact.artifactId}
-        className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
+        className="flex min-w-0 flex-col gap-1 pt-4">
         {editing ? <label className="flex min-w-0 items-start gap-2">
           <input type="checkbox" className="mt-1 shrink-0" disabled={locked || start.pending || artifacts.status !== 'ready' ||
             statusOf(artifact.artifactId) === 'superseded'} checked={targets.includes(artifact.artifactId)}

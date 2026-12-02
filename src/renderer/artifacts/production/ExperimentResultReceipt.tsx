@@ -21,8 +21,8 @@ export function ExperimentResultReceipt({receipt}: {receipt: ResearchExperimentR
     </dl>
     <ul className="flex flex-col gap-2">{result.metrics.map(metric=>{
       const definition=request.definitions.find(value=>value.id===metric.id)!;
-      return <li key={metric.id} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-experiment-metric">
-        <h3 className="font-medium break-words">{definition.label} <span className="text-ink-muted">{metric.id}</span></h3>
+      return <li key={metric.id} className="flex min-w-0 flex-col gap-1 pt-4" data-testid="artifact-experiment-metric">
+        <h3 className="font-semibold break-words">{definition.label} <span className="text-ink-muted">{metric.id}</span></h3>
         <p className="break-words">{definition.definition}</p>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
           <dt>指标值</dt><dd>{metric.value} {metric.unit}</dd>
@@ -39,8 +39,8 @@ export function ExperimentResultReceipt({receipt}: {receipt: ResearchExperimentR
         </dl>
       </li>;
     })}</ul>
-    <section className="flex flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
-      <h3 className="font-medium">人工确认的统计方法</h3>
+    <section className="flex flex-col gap-1 pt-4">
+      <h3 className="font-semibold">人工确认的统计方法</h3>
       <p className="break-words">{request.method.name}</p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt>选择理由</dt><dd className="break-words">{request.method.rationale}</dd>

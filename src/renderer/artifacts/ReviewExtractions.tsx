@@ -8,7 +8,7 @@ import {ReviewExtractionEditor} from './ReviewExtractionEditor';
 import {ReviewExtractionPilot} from './ReviewExtractionPilot';
 import {useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export function ReviewExtractions({client, protocol, phase, writable, onPending}: {
   client: RocClient; protocol: ResearchReviewProtocolInspection; phase: ResearchReviewFullTextFrozenPhase;
   writable: boolean; onPending: (pending: boolean) => void
@@ -22,8 +22,8 @@ export function ReviewExtractions({client, protocol, phase, writable, onPending}
   const included = phase.freeze?.authority.items.filter(item => item.status === 'included') ?? [];
   const item = phase.items.find(item => item.hit.id === hitId);
   const parent = read.data?.find(extraction => extraction.snapshot.request.hitId === hitId) ?? null;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-extractions">
-    <h2 className="font-medium">证据提取</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-extractions">
+    <h2 className="font-semibold">证据提取</h2>
     <ReviewExtractionPilot key={`pilot:${protocol.versionHash}:${phase.freezeHash}:${JSON.stringify(read.data?.map(item => item.snapshotHash) ?? [])}`}
       client={client} protocol={protocol} phase={phase} locked={pending || selectionLocked}/>
     <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked || read.status === 'loading'}

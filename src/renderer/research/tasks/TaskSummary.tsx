@@ -18,15 +18,15 @@ export function TaskUsage({ usage }: { usage: RunUsageStatus }): React.JSX.Eleme
     <dl className="grid gap-1 tabular-nums text-ink-muted text-[length:var(--font-meta-size)]" data-testid="task-usage">
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         <dt>Tokens</dt>
-        <dd>已知 {number.format(usage.tokens.settled)} tokens</dd>
-        <dd>未知 {number.format(usage.tokens.unknown)} tokens</dd>
-        <dd>预留 {number.format(usage.tokens.reserved)} tokens</dd>
+        <dd className="select-text">已知 {number.format(usage.tokens.settled)} tokens</dd>
+        <dd className="select-text">未知 {number.format(usage.tokens.unknown)} tokens</dd>
+        <dd className="select-text">预留 {number.format(usage.tokens.reserved)} tokens</dd>
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         <dt>调用</dt>
-        <dd>模型 {number.format(usage.calls.models.total)} 次</dd>
-        <dd>工具 {number.format(usage.calls.tools.total)} 次</dd>
-        <dd>子任务 {number.format(usage.calls.children.total)} 次</dd>
+        <dd className="select-text">模型 {number.format(usage.calls.models.total)} 次</dd>
+        <dd className="select-text">工具 {number.format(usage.calls.tools.total)} 次</dd>
+        <dd className="select-text">子任务 {number.format(usage.calls.children.total)} 次</dd>
       </div>
     </dl>
   );
@@ -59,9 +59,9 @@ export function TaskSummary({ data, onOpenArtifact, surface = 'tasks' }: {
     previous.current = {id: data.task.id, status: data.task.status, cleanupReason};
   }, [data.task.id, data.task.status, cleanupReason, surface]);
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-1">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="min-w-0 flex-1 break-words font-medium text-ink-primary" style={{textWrap: 'balance'}}>{data.task.goal}</p>
+        <p className="min-w-0 flex-1 select-text break-words text-[length:var(--font-h2-size)] font-semibold text-ink-primary" style={{textWrap: 'balance'}}>{data.task.goal}</p>
         <ActionStatus key={`${data.task.id}:${data.task.status}:${cleanupReason ?? ''}`}
           state={presentation.group === 'current' ? 'pending' : presentation.group === 'completed' ? 'success' :
             presentation.group === 'failed' ? 'error' : 'idle'}
@@ -92,7 +92,7 @@ export function TaskSummary({ data, onOpenArtifact, surface = 'tasks' }: {
           <p>{researchTaskReasonLabel(data.task.statusReason) ?? '查看任务详情中的停止回执。'}</p>
           {/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/u.test(data.task.statusReason) ? <details className="mt-1 text-ink-muted">
             <summary className="cursor-default rounded-control focus-visible:outline-2 focus-visible:outline-focus-ring">错误标识</summary>
-            <code className="break-all" data-testid="task-reason-code">{data.task.statusReason}</code>
+            <code className="select-text break-all" data-testid="task-reason-code">{data.task.statusReason}</code>
           </details> : null}
         </div>
       )}

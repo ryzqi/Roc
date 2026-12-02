@@ -22,7 +22,7 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
   const [showExperiment,setShowExperiment]=useState(false);
   const guard = useArtifactEditorGuard();
   const evidence = source.evidence;
-  return <details data-reading-key={`evidence:${evidence.id}`} className="border-b-[0.5px] border-line-default py-2 [&::details-content]:overflow-clip!">
+  return <details data-reading-key={`evidence:${evidence.id}`} className="py-3 [&::details-content]:overflow-clip!">
     <summary data-reading-key={`evidence-summary:${evidence.id}`} className="cursor-default break-words text-ink-primary">{evidence.title}
       <span className="ml-2 text-ink-muted">{source.referenceStatus === 'superseded' ? '来源引用已失效' : '已保存的来源片段'}</span>
     </summary>
@@ -34,7 +34,7 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
       <p className="break-all font-mono text-[length:var(--font-meta-size)] text-ink-muted">SHA-256 {evidence.contentHash}</p>
     </TechnicalDetails></>}
     {evidence.sourceType!=='experiment'?null:<>
-      <button type="button" className={`${formSecondaryButtonClass} mt-2 border-[0.5px]`} aria-expanded={showExperiment}
+      <button type="button" className={`${formSecondaryButtonClass} mt-2`} aria-expanded={showExperiment}
         data-testid={`artifact-experiment-evidence-toggle-${evidence.id}`} onClick={()=>setShowExperiment(value=>!value)}>
         {showExperiment?'收起实验结果来源':'查看实验结果来源'}
       </button>
@@ -43,7 +43,7 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
       </LazyBoundary>}
     </>}
     {source.sourceLocator === null ? null : <>
-      <button type="button" className={`${formSecondaryButtonClass} mt-2 border-[0.5px]`}
+      <button type="button" className={`${formSecondaryButtonClass} mt-2`}
         aria-expanded={showDocument} data-testid={`artifact-document-source-toggle-${evidence.id}`}
         data-reading-key={`document-source-toggle:${evidence.id}`} onClick={() => setShowDocument(open => !open)}>
         {showDocument ? '收起原文固定版本' : '查看原文固定版本'}
@@ -53,7 +53,7 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
       </LazyBoundary>}
     </>}
     {source.referenceStatus !== 'superseded' || source.sourceLocator === null ? null : <>
-      <button type="button" className={`${formSecondaryButtonClass} mt-2 border-[0.5px]`}
+      <button type="button" className={`${formSecondaryButtonClass} mt-2`}
         aria-expanded={showMigrations} disabled={guard.locked()} data-testid={`artifact-source-migrations-toggle-${evidence.id}`}
         data-reading-key={`source-migrations-toggle:${evidence.id}`} onClick={() => {
           if (!guard.locked()) setShowMigrations(open => !open);
@@ -64,7 +64,7 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
         <SourceMigrations client={client} projectId={evidence.projectId} evidenceId={evidence.id} canDecide={canDecide}/>
       </LazyBoundary>}
     </>}
-    <button type="button" className={`${formSecondaryButtonClass} mt-2 border-[0.5px]`}
+    <button type="button" className={`${formSecondaryButtonClass} mt-2`}
       aria-expanded={showReplacements} disabled={guard.locked()} data-testid={`artifact-source-replacements-toggle-${evidence.id}`}
       data-reading-key={`source-replacements-toggle:${evidence.id}`} onClick={() => {
         if (!guard.locked()) setShowReplacements(open => !open);

@@ -28,8 +28,8 @@ export function IdeaOutcomeReceipt({receipt}: {receipt: Receipt}): React.JSX.Ele
     <ul className="flex flex-col gap-2">{request.metrics.map(mapping => {
       const planned = material.plan.version.request.body.metrics.find(metric => metric.id === mapping.plannedMetricId)!;
       const differences = material.differences.find(item => item.plannedMetricId === mapping.plannedMetricId);
-      return <li key={mapping.plannedMetricId} className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-default pt-2">
-        <h3 className="font-medium break-words">{planned.label} {planned.id}</h3>
+      return <li key={mapping.plannedMetricId} className="flex min-w-0 flex-col gap-1 pt-4">
+        <h3 className="font-semibold break-words">{planned.label} {planned.id}</h3>
         <p className="break-words">预期结果：{planned.expectedOutcome}</p>
         {mapping.kind === 'missing' ? <p className="break-words">未测量：{mapping.reason}</p> :
           <TechnicalDetails label="来源校验信息"><p className="break-all">指标证据：{mapping.evidenceId}</p></TechnicalDetails>}

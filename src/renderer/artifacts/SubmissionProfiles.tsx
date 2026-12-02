@@ -36,7 +36,7 @@ export function SubmissionProfiles({client, projectId, artifactId, artifactVersi
     });
   };
   const change = (next: typeof draft): void => {setDraft(next); setDirty(true); onDirty(true); requestId.current = crypto.randomUUID(); setValidation(null); save.reset();};
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" aria-label="可复用投稿配置" data-testid="artifact-submission-profiles">
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" aria-label="可复用投稿配置" data-testid="artifact-submission-profiles">
     {list.status === 'loading' ? <p role="status">正在读取投稿配置…</p> : null}
     <ul className="flex min-w-0 flex-col gap-2">{list.data?.items.map(receipt => <li key={receipt.snapshot.id}>
       <button type="button" className={`${formSecondaryButtonClass} max-w-full break-words text-left`} disabled={!writable || pending}

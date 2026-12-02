@@ -12,7 +12,7 @@ import {IdeaPlanReceipt} from './IdeaPlans';
 import {IdeaOutcomeReceipt, outcomeVerdicts} from './IdeaOutcomeReceipt';
 import {IdeaOutcomeForm} from './IdeaOutcomeForm';
 
-const button = `${formSecondaryButtonClass} border-[0.5px] self-start`, pageSize = 10;
+const button = `${formSecondaryButtonClass} self-start`, pageSize = 10;
 type Props = {client: RocClient; canvas: ResearchIdeaCanvas; heads: ResearchIdeaOutcomeHead[]; writable: boolean;
   locked: boolean; onDirty: (value: boolean) => void; onPending: (value: boolean) => void; onSaved: () => void};
 
@@ -27,8 +27,8 @@ export function IdeaOutcomes(props: Props): React.JSX.Element {
     {label: '读取可评估方法计划'});
   const selected = useAsyncResource(selection === null ? null : `idea:outcome:plan:${JSON.stringify(selection)}`,
     () => client.api.research.getIdeaPlan(selection!), {label: '复核所选冻结方法'});
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-idea-outcomes">
-    <h2 className="font-medium">实验结果与假设评估</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-idea-outcomes">
+    <h2 className="font-semibold">实验结果与假设评估</h2>
     {heads.length === 0 ? <p className="text-ink-muted">尚无保存的人工结果评估。</p> : <ul className="flex flex-col gap-2">
       {heads.map(head => <li key={head.outcomeId} className="break-words">
         {outcomeVerdicts[head.verdict]} 评估版本 {head.version} {head.recordedAt}
@@ -95,7 +95,7 @@ function FrozenOutcome({client, canvas, heads, plan, writable, locked, selection
     {history.status === 'loading' ? <p role="status">正在读取评估历史…</p> : null}
     {history.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{history.error}</p>}
     {history.status !== 'ready' || history.data === null ? null : <>
-      <h3 className="font-medium">保存的评估历史 {history.data.total} 份</h3>
+      <h3 className="font-semibold">保存的评估历史 {history.data.total} 份</h3>
       <ul className="flex min-w-0 flex-col gap-2">{history.data.items.map(receipt => <li key={receipt.snapshot.id}>
         <button type="button" className={`${button} max-w-full text-left`} disabled={selectionLocked}
           data-testid="artifact-idea-outcome-history-select" onClick={() => {setStoredSelection(receipt.snapshot.id); setVerification(null);}}>
@@ -133,7 +133,7 @@ function FrozenOutcome({client, canvas, heads, plan, writable, locked, selection
       <p key={index} role="alert" className="break-words text-[var(--st-warn)]">{error}</p>)}
     {runs.status !== 'ready' || runs.data === null ? null : <label className="flex min-w-0 flex-col gap-1 text-ink-muted">
       实际实验运行（最近 200 次）
-      <ChoiceField aria-label="实际实验运行" className={`${formInputClass} border-[0.5px]`} value={runId} disabled={selectionLocked}
+      <ChoiceField aria-label="实际实验运行" className={formInputClass} value={runId} disabled={selectionLocked}
         onChange={choiceValue => {setRunId(choiceValue); setResultOffset(0); setResultSelection(null);}}>
         <option value="">请选择实际运行</option>
         {runs.data.map(run => <option key={run.id} value={run.id} disabled={run.status !== 'completed'}>

@@ -12,7 +12,7 @@ import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '
 import {ReviewScreeningOutcome, screeningOutcome, screeningOutcomeDraft, screeningDecisions} from './ReviewScreeningOutcome';
 import {ArtifactDraftDiscard, useArtifactDraft} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash, binding, hitId, reviewerId, parent, writable, onPending, onSaved}: {
   client: RocClient; protocol: ResearchReviewProtocolInspection; plan: ResearchReviewScreeningPlanInspection; hitId: string;
   reviewerId: string; titleFreezeHash: string; binding: ResearchReviewFullTextBindingInspection; parent: ResearchReviewFullTextDecisionInspection | null; writable: boolean;
@@ -57,7 +57,7 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
         disabled={editor.locked} data-testid="artifact-review-full-revise"
         onClick={() => {if (!editor.isLocked()) setEditing(true);}}>修订此审核人决定</button>}
     </section>}
-    <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-full-suggestions">
+    <section className="flex flex-col gap-2 pt-4" data-testid="artifact-review-full-suggestions">
       <h4 className="font-medium">独立模型建议</h4>
       <button type="button" className={`${button} self-start`} disabled={save.pending || editor.locked || suggestions.status === 'loading'}
         onClick={() => {if (!editor.isLocked()) suggestions.reload();}}>重读模型建议</button>
@@ -116,10 +116,10 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
         <ReviewScreeningOutcome protocol={protocol} value={draft} allowUncertain onChange={value => {setDraft(value); save.reset();}} />
         {parent === null ? null : <label className="flex flex-col gap-1 text-ink-muted">筛选修订原因
           <textarea required aria-label="筛选修订原因" maxLength={10000} rows={3}
-            className={`${formInputClass} border-[0.5px] h-auto resize-y py-1`} value={revisionReason}
+            className={`${formInputClass} h-auto resize-y py-1`} value={revisionReason}
             onChange={event => {setRevisionReason(event.target.value); save.reset();}} />
         </label>}
-        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} self-start`}
           disabled={draft.decision === '' || (draft.decision === 'include' && draft.inclusionCriterionIds.length === 0)}
           data-testid="artifact-review-full-save">保存全文资格人工决定</button> : null}
       </fieldset>

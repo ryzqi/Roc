@@ -9,8 +9,8 @@ import {formPrimaryButtonClass, formSecondaryButtonClass} from '../shared/form-u
 import {IdeaPlanFields, PlanText} from './IdeaPlanFields';
 import {ResearchProposalPicker} from './ResearchProposalPicker';
 
-const button = `${formSecondaryButtonClass} border-[0.5px] self-start`;
-const primary = `${formPrimaryButtonClass} border-[0.5px] self-start`;
+const button = `${formSecondaryButtonClass} self-start`;
+const primary = `${formPrimaryButtonClass} self-start`;
 
 function newBody(canvas: ResearchIdeaCanvas): ResearchIdeaPlanBody {
   return {hypothesis: canvas.hypothesis, falsifiableIf: '',
@@ -86,8 +86,8 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
     onPending(false);
     if (result.ok) {setDirty(false); onDirty(false); onSaved();}
   };
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-idea-plans">
-    <h2 className="font-medium">假设与方法计划</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-idea-plans">
+    <h2 className="font-semibold">假设与方法计划</h2>
     <ResearchProposalPicker writable={writable} client={client} projectId={canvas.projectId} artifactId={canvas.artifactId}
       artifactVersion={artifactVersion} kind="idea_plan" disabled={!canEdit || locked || dirty || pending || reviewNote.length > 0}
       onPick={proposal => {if (proposal.kind !== 'idea_plan') return;
@@ -146,7 +146,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
       {validation.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
     {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
     {current === null || !canEdit || editing || current.freeze !== null || !current.canvasCurrent ? null :
-      <form className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2" onSubmit={event => {
+      <form className="flex flex-col gap-2 pt-4" onSubmit={event => {
         event.preventDefault(); if (busy.current || locked) return;
         busy.current = true; onPending(true);
         void freeze.run({projectId: canvas.projectId, artifactId: canvas.artifactId, versionId: current.version.id,
@@ -183,7 +183,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
       </div>
     </div>}
     {selected.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{selected.error}</p>}
-    {selected.data === null ? null : <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
-      data-testid="artifact-idea-plan-history-receipt"><h3 className="font-medium">所选历史计划</h3><IdeaPlanReceipt plan={selected.data}/></section>}
+    {selected.data === null ? null : <section className="flex min-w-0 flex-col gap-2 pt-4"
+      data-testid="artifact-idea-plan-history-receipt"><h3 className="font-semibold">所选历史计划</h3><IdeaPlanReceipt plan={selected.data}/></section>}
   </section>;
 }

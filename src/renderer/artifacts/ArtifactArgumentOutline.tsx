@@ -172,7 +172,7 @@ function OutlineBody({client, snapshot, writable, onSaved, inspection, onReload}
 }
 
 function MatrixClaim({client, row, onReload}: {client: RocClient; row: MatrixRow; onReload: () => void}): React.JSX.Element {
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
+  return <section className="flex min-w-0 flex-col gap-2 pt-4">
     <p className="whitespace-pre-wrap break-words">{row.claim.content}</p>
     <p className="break-all text-ink-muted">{row.claim.id}，版本 {row.claim.version}</p>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ink-muted tabular-nums">
@@ -219,7 +219,7 @@ function OutlineMaterialize({client, snapshot, inspection, writable, onSaved}: P
     return client.api.research.materializeArgumentOutline(request.current.value);
   }, {label: '从大纲生成正文'});
   const canWrite = writable && ['writing', 'revision'].includes(snapshot.currentStage);
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2">
+  return <section className="flex min-w-0 flex-col gap-3 pt-4">
     {canWrite || open ? <button type="button" className={`${button} self-start`} disabled={status.locked || materialize.pending}
       onClick={() => guard.request(() => {setOpen(!open); setDirty(false);}, '收起将放弃正文目标选择。')}>从大纲生成正文</button> : null}
     {!canWrite ? <p className="text-ink-muted">请在写作或修订阶段生成正文。</p> : null}

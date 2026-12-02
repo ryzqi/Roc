@@ -11,7 +11,7 @@ import {ReviewSearchQuery, reviewSearchStatuses} from './ReviewSearchQuery';
 import {ReviewSearchPool} from './ReviewSearchPool';
 import {ArtifactDraftDiscard, useArtifactDraft, useArtifactEditorGuard} from './artifact-editor-guard';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const button = formSecondaryButtonClass;
 const ReviewDedupInspector = retryableLazy(async () => ({default: (await import('./ReviewDedupInspector')).ReviewDedupInspector}));
 export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
   client: RocClient; protocol: ResearchReviewProtocolInspection; writable: boolean; onPending: (pending: boolean) => void
@@ -45,8 +45,8 @@ export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
     `${search.snapshot.request.databaseIndex}:${search.snapshot.request.queryIndex}` === queries[index]!.key);
   const editable = writable && protocol.isLatest && protocol.freezeHash !== null && searches.status === 'ready';
   const pending = queryPending || create.pending || dedupPending;
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-search">
-    <h2 className="font-medium">冻结协议检索与语料</h2>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-search">
+    <h2 className="font-semibold">冻结协议检索与语料</h2>
     <p className="text-ink-muted">显示最近100次执行记录</p>
     <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={pending || selectionLocked || searches.status === 'loading'}
       data-testid="artifact-review-search-refresh" onClick={() => {if (!guard.locked()) {searches.reload(); corpora.reload();}}}>刷新检索与语料</button></div>
@@ -60,11 +60,11 @@ export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
       writable={writable && !pending} onPending={value => {setQueryPending(value); onPending(value);}}
       onChanged={searches.reload} onInspect={setPoolId} />)}
     {poolId === null ? null : <ReviewSearchPool key={poolId} client={client} projectId={projectId} searchId={poolId} />}
-    <section className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2">
-      <h3 className="font-medium">选择语料来源</h3>
+    <section className="flex flex-col gap-2 pt-4">
+      <h3 className="font-semibold">选择语料来源</h3>
       {searches.data === null ? null : queries.map(query => <label key={query.key} className="flex flex-col gap-1 text-ink-muted">
         {query.database.source} 检索式 {query.queryIndex + 1}
-        <ChoiceField aria-label={`语料来源 ${query.databaseIndex + 1}-${query.queryIndex + 1}`} className={`${formInputClass} border-[0.5px]`}
+        <ChoiceField aria-label={`语料来源 ${query.databaseIndex + 1}-${query.queryIndex + 1}`} className={formInputClass}
           disabled={!editable || pending || draft.locked} value={selected[query.key] ?? ''} onChange={choiceValue => {
             if (busy.current || draft.isLocked()) return;
             setSelected({...selected, [query.key]: choiceValue}); create.reset();
@@ -78,7 +78,7 @@ export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
       </label>)}
       {!completeSelection ? <p className="text-ink-muted">每条协议查询需明确选择一个终态检索。</p> :
         picked.some(search => !search!.coverageComplete) ? <p role="note" className="text-[var(--st-warn)]">所选检索覆盖不完整，将如实记录失败、取消或分页边界。</p> : null}
-      {!editable ? null : (writable ? <button type="button" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+      {!editable ? null : (writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`}
         disabled={pending || draft.locked || !completeSelection} data-testid="artifact-review-corpus-create" onClick={() => {
           if (busy.current || draft.isLocked() || protocol.freezeHash === null || !completeSelection) return;
           const refs = picked.map(search => ({reviewSearchId: search!.snapshot.id, expectedSnapshotHash: search!.snapshotHash,

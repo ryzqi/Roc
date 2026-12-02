@@ -7,7 +7,7 @@ import {formSecondaryButtonClass} from '../shared/form-ui';
 import {FigureConsistencyReceipt} from './FigureConsistencyReceipt';
 import {FigureConsistencyEditor} from './FigureConsistencyEditor';
 
-const button = `${formSecondaryButtonClass} border-[0.5px]`, pageSize = 10;
+const button = formSecondaryButtonClass, pageSize = 10;
 export function ArtifactFigureConsistency({client, snapshot, writable, locked: externalLocked, onDirty, onPending, onSaved}: {
   client: RocClient; snapshot: ResearchArtifactInspectResult['snapshot']; writable: boolean; locked: boolean;
   onDirty: (value: boolean) => void; onPending: (value: boolean) => void; onSaved: () => void
@@ -27,7 +27,7 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
   const matchesArtifact = result !== null && result.report.artifactVersion === snapshot.version;
   return <section className="mt-2 flex min-w-0 flex-col gap-3" data-testid="artifact-figure-consistency" aria-label="图稿绘制数据一致性">
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="font-medium">图稿绘制数据一致性</h2>
+      <h2 className="font-semibold">图稿绘制数据一致性</h2>
       <button type="button" className={button} disabled={locked || read.status === 'loading'} data-testid="artifact-figure-consistency-refresh"
         onClick={() => {setEditing(false); read.reload();}}>重新检查绘制数据</button>
     </div>

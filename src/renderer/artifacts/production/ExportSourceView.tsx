@@ -4,7 +4,7 @@ import {TechnicalDetails} from '../../shared/TechnicalDetails';
 export function ExportSourceView({source}: {source: Extract<ResearchProductionInput['source'],{kind:'export'}>}): React.JSX.Element {
   const run=source.execution;
   return <section className="flex flex-col gap-2" data-testid="artifact-production-export">
-    <h2 className="font-medium">导出交付来源</h2>
+    <h2 className="font-semibold">导出交付来源</h2>
     <TechnicalDetails label="导出来源校验信息"><dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
       <dt>导出标识</dt><dd className="break-all">{run.id}</dd>
       <dt>正文工件</dt><dd className="break-all">{run.request.manuscriptArtifactId}</dd>

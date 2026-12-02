@@ -9,8 +9,8 @@ import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {ArtifactDraftDiscard, useArtifactDraft} from './artifact-editor-guard';
 
-const input = `${formInputClass} border-[0.5px]`;
-const button = `${formSecondaryButtonClass} border-[0.5px]`;
+const input = formInputClass;
+const button = formSecondaryButtonClass;
 export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, parent, writable, onPending, onSaved}: {
   client: RocClient; corpus: ResearchReviewCorpusInspection; leftHitId: string; rightHitId: string;
   parent: ResearchReviewDuplicateInspection | null; writable: boolean; onPending: (pending: boolean) => void; onSaved: () => void
@@ -51,8 +51,8 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
         if (result.ok) {draft.saved(); onSaved();}
       });
   };
-  return <section className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-review-duplicate-editor">
-    <h3 className="font-medium">成对核查</h3>
+  return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-review-duplicate-editor">
+    <h3 className="font-semibold">成对核查</h3>
     <ConfirmDialog open={confirmDuplicate} title="合并重复报告" message="记录 A 将从后续筛选中移除，记录 B 保留。该决定会影响语料计数；保存后须通过修订决定更正。"
       confirmLabel="移除 A，保留 B" testId="artifact-review-duplicate-confirm" confirmDisabled={!canEdit || !ready || save.pending || draft.locked}
       onCancel={() => setConfirmDuplicate(false)} onConfirm={() => {setConfirmDuplicate(false); submitDecision();}}/>
@@ -109,7 +109,7 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
           <textarea aria-label="决定修订原因" required maxLength={10000} rows={3} className={`${input} h-auto resize-y py-1`}
             value={revisionReason} onChange={event => setRevisionReason(event.target.value)} />
         </label>}
-        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} border-[0.5px] self-start`}
+        {canEdit ? <button type="submit" className={`${formPrimaryButtonClass} self-start`}
           disabled={leftHitId === rightHitId || decision === ''} data-testid="artifact-review-duplicate-save">保存人工决定</button> : null}
       </fieldset>
       <ArtifactDraftDiscard dirty={draft.dirty} testId="artifact-review-duplicate-discard" onDiscard={() => {

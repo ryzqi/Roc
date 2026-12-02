@@ -26,7 +26,7 @@ export function ExportExecutionReceipt({client, record, writable, onPending, onD
   const cancel = useAsyncAction(() => client.api.research.cancelExport({projectId: record.projectId, exportId: record.id}), {label: '取消导出'});
   const current = read.status === 'ready' ? read.data : null;
   return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-export-execution">
-    <h3 className="font-medium break-words">{record.request.title}</h3>
+    <h3 className="font-semibold break-words">{record.request.title}</h3>
     <TechnicalDetails><p className="break-all text-ink-muted">导出 ID {record.id}</p></TechnicalDetails>
     {read.status === 'loading' ? <p role="status">正在读取生成状态…</p> : null}
     {read.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{read.error}</p>}
@@ -38,9 +38,9 @@ export function ExportExecutionReceipt({client, record, writable, onPending, onD
       <p className="text-ink-muted">创建时间 {current.createdAt}{current.endedAt === null ? '' : `，结束时间 ${current.endedAt}`}</p>
     </>}
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`} disabled={read.status === 'loading' || cancel.pending || zenodoLocked}
+      <button type="button" className={formSecondaryButtonClass} disabled={read.status === 'loading' || cancel.pending || zenodoLocked}
         data-testid="artifact-export-status-refresh" onClick={read.reload}>刷新生成状态</button>
-      {!writable || current?.status !== 'preparing' ? null : <button type="button" className={`${formSecondaryButtonClass} border-[0.5px]`}
+      {!writable || current?.status !== 'preparing' ? null : <button type="button" className={formSecondaryButtonClass}
         disabled={cancel.pending} data-testid="artifact-export-cancel" onClick={() => {
           if (!writable || busy.current) return;
           busy.current = true;
@@ -64,7 +64,7 @@ export function ExportExecutionReceipt({client, record, writable, onPending, onD
           onDirty={value => {setSubmissionDirty(value); onDirty(value);}}
           onPending={value => {setSubmissionPending(value); onPending(value);}}/>
       </LazyBoundary>}
-      <button type="button" className={`${formSecondaryButtonClass} border-[0.5px] self-start`}
+      <button type="button" className={`${formSecondaryButtonClass} self-start`}
         aria-expanded={zenodoOpen} disabled={zenodoLocked} data-testid="artifact-zenodo-toggle"
         onClick={() => setZenodoOpen(value => !value)}>{zenodoOpen ? '收起 Zenodo 发布' : '审查 Zenodo 发布'}</button>
       {!zenodoOpen ? null : <LazyBoundary fallback={<p role="status">正在加载 Zenodo 发布审查…</p>}>

@@ -15,7 +15,7 @@ import {useArtifactEditorGuard} from './artifact-editor-guard';
 
 const SubmissionProfiles = retryableLazy(async () => ({default: (await import('./SubmissionProfiles')).SubmissionProfiles}));
 
-const input = `${formInputClass} border-[0.5px]`, textarea = `${formTextAreaClass} border-[0.5px] font-sans`;
+const input = formInputClass, textarea = `${formTextAreaClass} font-sans`;
 export function JournalEditor({client, report, writable, onDirty, onPending, onSaved}: {
   client: RocClient; report: ResearchJournalInspection['report']; writable: boolean;
   onDirty: (value: boolean) => void; onPending: (value: boolean) => void; onSaved: () => void
@@ -55,7 +55,7 @@ export function JournalEditor({client, report, writable, onDirty, onPending, onS
         onChange={event => {setProfile(previous => ({...previous, [field]: event.target.value})); change();}}/>
     </label>;
   const undo = useDraftUndo(rules, next => {setRules(next); setSelected(current => next.some(value => value.id === current) ? current : next[0]?.id ?? ''); change();}, !writable || pending || profilesDirty);
-  return <form className="flex min-w-0 flex-col gap-3 border-t-[0.5px] border-line-default pt-2" data-testid="artifact-journal-editor"
+  return <form className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-journal-editor"
     onSubmit={event => {
       event.preventDefault();
       if (!writable || busy.current || profilesDirty || profilesPending) return;
