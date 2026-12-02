@@ -53,8 +53,8 @@ before(async () => {
       resolveDocumentParse:async({projectId,parseId})=>projectId==='fixture' && parseId==='parse'
         ? {ok:true,data:fixtureDocument} : {ok:false,error:{message:'Unknown fixture parse'}},
       getModelsStatus:async()=>({ok:true,data:{ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}}),
-      getReadingTranslationSettings:async()=>({ok:true,data:{provider:'google',target:'zh-CN',keyConfigured:false,baseUrl:'',model:'',region:''}}),
-      translateReading:async()=>({ok:true,data:{text:'Explicit synthetic translation. '.repeat(500)}}),
+      getReadingTranslationSettings:async()=>({ok:true,data:{provider:'google',target:'zh-CN'}}),
+      translateReading:async({provider,target})=>({ok:true,data:{provider,target,text:'Explicit synthetic translation. '.repeat(500)}}),
       listReadingNotes:async()=>({ok:true,data:notes}),
       saveReadingNote:async raw=>{const {expectedRevision,...input}=readingNoteSaveSchema.parse(raw);const note={...input,revision:expectedRevision+1,links:[],createdAt:'2026-11-10',updatedAt:'2026-11-10'};const index=notes.findIndex(n=>n.id===note.id);if(index<0)notes.push(note);else notes[index]=note;window.savedNote=note;return {ok:true,data:note};}
     }}};

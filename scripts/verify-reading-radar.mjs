@@ -4,6 +4,7 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createSmokePaths,seedSmokeWorkspace} from '../tests/smoke/lib/fixtures.mjs';
 import {resolveSmokeTarget} from '../tests/smoke/lib/smoke-target.mjs';
+import {choiceByLabel,chooseOption} from '../tests/renderer/fixtures/choose-option.mjs';
 import {navigate} from './lib/gate-harness.mjs';
 import {buildPerformancePdf} from './lib/research-pdf-performance-fixture.mjs';
 const paths=await createSmokePaths();seedSmokeWorkspace(paths.workspaceRoot,paths.remoteRoot);
@@ -111,10 +112,11 @@ try{
  // Page navigation intentionally clears the selection. Select it again for translation.
  await page.getByTestId('reader-pdf-text').evaluate(element=>{const text=[...element.querySelectorAll('span')].find(span=>span.textContent.includes('Introduction'));const range=document.createRange();range.selectNodeContents(text);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);element.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));});
  await page.getByRole('button',{name:'翻译选区',exact:true}).click();await page.getByRole('button',{name:'翻译设置',exact:true}).click();
- await page.getByLabel('翻译渠道',{exact:true}).selectOption('deepl');await page.getByRole('button',{name:'保存翻译设置',exact:true}).click();
- await page.getByRole('button',{name:'开始翻译',exact:true}).click();await expect(page.getByTestId('reader-translation').getByRole('alert')).toContainText('API Key');
+ await chooseOption(choiceByLabel(page.getByTestId('reader-translation'),'翻译渠道'),'model');
+ await page.getByRole('button',{name:'保存翻译设置',exact:true}).click();
+ await page.getByRole('button',{name:'开始翻译',exact:true}).click();await expect(page.getByTestId('reader-translation').getByRole('alert')).toContainText('未配置默认模型');
  await page.getByTestId('reader-translation').getByRole('button',{name:'关闭',exact:true}).click();
- check('translation missing-key error through renderer and main IPC');
+ check('missing default translation model reported through renderer and main IPC');
  await page.getByRole('button',{name:'摘录到笔记',exact:true}).click();await expect(page.getByLabel('论文关联笔记')).toBeVisible();
  await expect.poll(async()=>{const result=await page.evaluate(async projectId=>window.roc.research.listReadingNotes({projectId}),project.id);return result.ok&&result.data.some(note=>note.itemId===doc.libraryItemId&&note.markdown.includes('Introduction'));}).toBe(true);
  check('PDF selection creates associated note');await page.screenshot({path:resolve(dir,'pdf-notes.png')});

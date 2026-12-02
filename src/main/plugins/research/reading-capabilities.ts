@@ -7,7 +7,7 @@ import type {ReadingRepository} from './reading-repository';
 import type {ReadingDiscoveryService} from './reading-discovery';
 import type {RadarService} from './radar-service';
 import type {ReadingTranslationService} from './reading-translation';
-import {readingDiscoveryRequestSchema,readingDiscoveryResultSchema,radarCapturePageSchema,radarArticleMarkSchema,radarArticleSchema,radarArticlesRequestSchema,radarArticlesSchema,radarFeedSaveSchema,radarFeedSchema,radarFeedsSchema,radarImportResultSchema,radarImportSchema,radarRecommendSchema,radarRecommendationsSchema,radarRefreshSchema,readingEmptySchema,readingExportResultSchema,readingHighlightListSchema,readingHighlightSaveSchema,readingHighlightSchema,readingHighlightsSchema,readingNoteExportSchema,readingNoteDeleteSchema,readingNoteSaveSchema,readingNoteSchema,readingNotesSchema,readingScopeSchema,readingTranslateSchema,readingTranslationSchema,translationSettingsSaveSchema,translationSettingsSchema} from '../../../shared/schemas/research-reading';
+import {readingDiscoveryRequestSchema,readingDiscoveryResultSchema,radarCapturePageSchema,radarArticleMarkSchema,radarArticleSchema,radarArticlesRequestSchema,radarArticlesSchema,radarFeedSaveSchema,radarFeedSchema,radarFeedsSchema,radarImportResultSchema,radarImportSchema,radarRecommendSchema,radarRecommendationsSchema,radarRefreshSchema,readingEmptySchema,readingExportResultSchema,readingHighlightListSchema,readingHighlightSaveSchema,readingHighlightSchema,readingHighlightsSchema,readingNoteExportSchema,readingNoteDeleteSchema,readingNoteSaveSchema,readingNoteSchema,readingNotesSchema,readingScopeSchema,readingTranslateSchema,readingTranslationSchema,translationSettingsSchema} from '../../../shared/schemas/research-reading';
 const descriptor = <I,O>(name:string,inputSchema:z.ZodType<I>,outputSchema:z.ZodType<O>): CapabilityDescriptor<I,O> => ({name,version:'1.0.0',inputSchema,outputSchema});
 const capabilities = {
   discoverReadingRelations:descriptor('research.reading.discoverReadingRelations',readingDiscoveryRequestSchema,readingDiscoveryResultSchema),
@@ -26,7 +26,7 @@ const capabilities = {
   importRadarArticle:descriptor('research.reading.importRadarArticle',radarImportSchema,radarImportResultSchema),
   recommendRadar:descriptor('research.reading.recommendRadar',radarRecommendSchema,radarRecommendationsSchema),
   getReadingTranslationSettings:descriptor('research.reading.getReadingTranslationSettings',readingEmptySchema,translationSettingsSchema),
-  saveReadingTranslationSettings:descriptor('research.reading.saveReadingTranslationSettings',translationSettingsSaveSchema,translationSettingsSchema),
+  saveReadingTranslationSettings:descriptor('research.reading.saveReadingTranslationSettings',translationSettingsSchema,translationSettingsSchema),
   translateReading:descriptor('research.reading.translateReading',readingTranslateSchema,readingTranslationSchema)
 };
 export const researchReadingCapabilities = Object.values(capabilities);

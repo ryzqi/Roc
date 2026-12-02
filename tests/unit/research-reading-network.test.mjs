@@ -41,7 +41,7 @@ async function network(t,handler){
  const track=socket=>{sockets.add(socket);socket.on('error',()=>{});socket.once('close',()=>sockets.delete(socket));};
  const origin=https.createServer({key,cert},async(req,res)=>{
    let body='';for await(const chunk of req)body+=chunk;
-   requests.push({url:req.url,method:req.method,host:req.headers.host,servername:req.socket.servername,body});
+   requests.push({url:req.url,method:req.method,host:req.headers.host,servername:req.socket.servername,contentType:req.headers['content-type'],body});
    handler(req,res);
  });
  const proxy=http.createServer();
@@ -100,7 +100,7 @@ test('reading HTTPS uses the configured proxy after public DNS validation and re
  assert.equal(await api.fetchReadingText('https://reading.example/feed?limit=1'),'fixture response');
  assert.deepEqual(f.connects,['reading.example:443'],'let the configured proxy resolve the original hostname');
  assert.equal(f.direct.length,0,'do not bypass the environment proxy');
- assert.deepEqual(f.requests,[{url:'/feed?limit=1',method:'GET',host:'reading.example',servername:'reading.example',body:''}]);
+ assert.deepEqual(f.requests,[{url:'/feed?limit=1',method:'GET',host:'reading.example',servername:'reading.example',contentType:undefined,body:''}]);
 });
 
 test('reading network rejects private or mixed DNS and revalidates redirect destinations',async t=>{
@@ -125,7 +125,7 @@ test('proxied reading requests verify the original hostname against the server c
  assert.equal(f.requests.length,0);
 });
 
-test('reading redirects validate each destination and enforce redirect, credential and response limits',async t=>{
+test('reading follows public GET redirects, limits responses, and never forwards a translation form',async t=>{
  const f=await network(t,(req,res)=>{
    if(req.url==='/final'){res.end('redirected');return;}
    if(req.url==='/large'){res.end(Buffer.alloc(8_000_001));return;}
@@ -136,13 +136,12 @@ test('reading redirects validate each destination and enforce redirect, credenti
  assert.deepEqual(f.connects,['reading.example:443','next.example:443']);
  await assert.rejects(()=>api.fetchReadingText('https://reading.example/loop'),/重定向次数/);
  await assert.rejects(()=>api.fetchReadingText('https://reading.example/missing'),/缺少目标地址/);
+ const beforeForm=f.requests.length;
  await assert.rejects(()=>api.fetchReadingText('https://reading.example/redirect',{
-   method:'POST',body:'fixture body',headers:{Authorization:'Bearer fixture-provider-key'}
- }),/翻译端点发生重定向/);
- assert.equal(f.requests.at(-1).body,'fixture body');
- await assert.rejects(()=>api.fetchReadingText('https://reading.example/redirect',{
-   headers:{'Ocp-Apim-Subscription-Key':'fixture-provider-key'}
- }),/翻译端点发生重定向/);
+   form:new URLSearchParams({q:'A & B'})
+ }),/翻译请求发生重定向/);
+ assert.deepEqual(f.requests.slice(beforeForm),[{url:'/redirect',method:'POST',host:'reading.example',servername:'reading.example',
+   contentType:'application/x-www-form-urlencoded;charset=UTF-8',body:'q=A+%26+B'}]);
  await assert.rejects(()=>api.fetchReadingText('https://reading.example/large'),/8 MB/);
 });
 

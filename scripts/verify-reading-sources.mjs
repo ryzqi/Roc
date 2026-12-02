@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {createResearchFixture,loadResearchTestApi} from '../tests/unit/fixtures/research-test-kit.mjs';
+import {verifyReadingTranslation} from './verify-reading-translation.mjs';
 
 const api=await loadResearchTestApi(),fixture=createResearchFixture(api,'reading');
 const reading=new api.ReadingRepository(fixture.db,fixture.repository);
@@ -9,17 +10,14 @@ let rssXml='';
 const acquisition=new api.LiteratureAcquisitionService(new api.LiteratureAcquisitionRepository(fixture.db));
 const radar=new api.RadarService(reading,{},{},acquisition,async(url,options)=>{const text=await api.fetchReadingText(url,options);rssXml=text;return text;});
 const discovery=new api.ReadingDiscoveryService(reading,radar);
-const results=[],values=new Map(),secrets=new Map();
-const translation=new api.ReadingTranslationService({
- config:{get:key=>values.get(key),set:(key,value)=>values.set(key,value)},
- secrets:{get:async key=>secrets.get(key)??null,set:async(key,value)=>secrets.set(key,value),clear:key=>secrets.delete(key)},
-});
+const results=[];
 const check=async(name,work)=>{
  const started=Date.now();
  try{const detail=await work();results.push({name,ok:true,elapsedMs:Date.now()-started,detail});console.log(`PASS ${name}`,JSON.stringify(detail));}
  catch(error){results.push({name,ok:false,elapsedMs:Date.now()-started,error:String(error)});console.log(`FAIL ${name}`,String(error));process.exitCode=1;}
 };
 try{
+ mkdirSync('.artifacts/reading-radar',{recursive:true});
  await Promise.allSettled([
   check('arXiv RSS through persistent radar service',async()=>{
    const feed=radar.saveFeed({id:'live-arxiv',projectId:fixture.project.id,title:'arXiv cs.AI',url:'https://rss.arxiv.org/rss/cs.AI',pinned:false,archived:false,expectedRevision:0});
@@ -42,13 +40,8 @@ try{
    assert.ok(result.articles.length>0);return {source:result.source,count:result.articles.length,warnings:result.warnings};
   }),
  ]);
- for(const provider of ['google','tencent'])await check(`${provider} live translation`,async()=>{
-  await translation.save({provider,baseUrl:provider==='google'?'https://translate.googleapis.com':'https://transmart.qq.com',model:'',region:'',target:'zh-CN',apiKey:null});
-  const result=await translation.translate({projectId:fixture.project.id,text:'This synthetic sentence tests academic paper translation.',target:'zh-CN'});
-  assert.match(result.text,/[\u3400-\u9fff]/u);return result;
- });
+ await check('PDF reader live translation with Google and the default model',verifyReadingTranslation);
 }finally{
- await Promise.allSettled([translation.shutdown(),discovery.shutdown(),radar.shutdown()]);fixture.close();api.dispose();
- mkdirSync('.artifacts/reading-radar',{recursive:true});
+ await Promise.allSettled([discovery.shutdown(),radar.shutdown()]);await fixture.close();api.dispose();
  writeFileSync('.artifacts/reading-radar/live-sources.json',JSON.stringify({checkedAt:new Date().toISOString(),results},null,2));
 }

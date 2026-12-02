@@ -42,12 +42,12 @@ export const radarRecommendSchema = z.strictObject({...project,
   categories: z.array(z.string().regex(/^[a-z-]+(?:\.[A-Z]{2})?$/u)).min(1).max(8), force: z.boolean()});
 export const radarRecommendationsSchema = z.strictObject({date: z.string(), cached: z.boolean(), corpusSize: z.number().int(),
   articles: radarArticlesSchema, configId: id});
-export const translationSettingsSchema = z.strictObject({provider: z.enum(['google', 'openai', 'deepl', 'azure', 'googleCloud', 'tencent']), baseUrl: z.string().url(),
-  model: z.string().max(200), region:z.string().max(100).default(''), target: z.string().min(2).max(40), keyConfigured: z.boolean()});
-export const translationSettingsSaveSchema = translationSettingsSchema.omit({keyConfigured: true})
-  .extend({apiKey: z.string().max(10000).nullable()});
-export const readingTranslateSchema = z.strictObject({...project, text: z.string().trim().min(1).max(250000), target: z.string().min(2).max(40)});
-export const readingTranslationSchema = z.strictObject({text: z.string(), provider: z.string(), target: z.string()});
+export const translationSettingsSchema = z.strictObject({
+  provider: z.enum(['google', 'model']),
+  target: z.string().max(40).regex(/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/iu)
+});
+export const readingTranslateSchema = translationSettingsSchema.extend({...project, text: z.string().trim().min(1).max(250000)});
+export const readingTranslationSchema = translationSettingsSchema.extend({text: z.string().min(1)});
 export const readingEmptySchema = z.strictObject({});
 export type ReadingNote = z.infer<typeof readingNoteSchema>;
 export type ReadingHighlight = z.infer<typeof readingHighlightSchema>;

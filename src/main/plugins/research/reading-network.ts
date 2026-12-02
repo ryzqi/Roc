@@ -4,11 +4,11 @@ import https, {Agent, request} from 'node:https';
 import {isIP} from 'node:net';
 import type {Duplex} from 'node:stream';
 
-export type ReadingFetch = (url: string, options?: {signal?: AbortSignal; method?: string; body?: string; headers?: Record<string,string>}) => Promise<string>;
+export type ReadingFetch = (url: string, options?: {signal?: AbortSignal; form?: URLSearchParams}) => Promise<string>;
 export function publicReadingUrl(raw: string): URL {
   const url = new URL(raw);
   if (url.protocol !== 'https:' || url.username || url.password || url.port && url.port !== '443')
-    throw new Error('订阅与翻译端点必须是无凭据的 HTTPS 地址。');
+    throw new Error('阅读来源需使用无凭据的 HTTPS 地址。');
   return url;
 }
 function publicAddress(address: string): boolean {
@@ -50,6 +50,7 @@ function readingAgent(): {agent: Agent; dispose: () => void} {
 /** Validate every target, pin direct DNS, and preserve the configured proxy's DNS and TLS identity. */
 export const fetchReadingText: ReadingFetch = async (raw, options = {}) => {
   const signal = options.signal === undefined ? AbortSignal.timeout(45000) : AbortSignal.any([options.signal, AbortSignal.timeout(45000)]);
+  const body = options.form?.toString();
   try {
     let url = publicReadingUrl(raw);
     for (let redirects = 0; redirects <= 4; redirects++) {
@@ -66,14 +67,14 @@ export const fetchReadingText: ReadingFetch = async (raw, options = {}) => {
           abortRequest = () => reject(signal.reason);
           signal.addEventListener('abort',abortRequest,{once:true});
           signal.throwIfAborted();
-          const headers = Object.fromEntries(Object.entries(options.headers ?? {}).filter(([name]) => name.toLowerCase() !== 'host'));
-          const req = request(url, {method: options.method ?? 'GET',
+          const req = request(url, {method: body === undefined ? 'GET' : 'POST',
             servername:isIP(hostname) ? '' : hostname,agent:transport.agent,signal,
             lookup: (_hostname,lookupOptions,done) => {
               if (typeof lookupOptions === 'object' && lookupOptions.all) done(null,[address]);
               else done(null,address.address,address.family);
             },
-            headers: {'User-Agent': 'Roc/1.0 academic-reader', Accept: 'application/atom+xml, application/rss+xml, application/json, text/html, */*', ...headers, Host:url.host}}, res => {
+            headers: {'User-Agent': 'Roc/1.0 academic-reader', Accept: 'application/atom+xml, application/rss+xml, application/json, text/html, */*',
+              ...(body === undefined ? {} : {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}), Host:url.host}}, res => {
             if ([301,302,303,307,308].includes(res.statusCode ?? 0)) {
               res.resume(); if (!res.headers.location) reject(new Error('来源重定向缺少目标地址。'));
               else resolve({text: '', location: res.headers.location}); return;
@@ -84,17 +85,14 @@ export const fetchReadingText: ReadingFetch = async (raw, options = {}) => {
               if (size > 8_000_000) res.destroy(new Error('来源响应超过 8 MB 限制。')); else chunks.push(chunk);});
             res.on('error', reject); res.on('end', () => resolve({text: Buffer.concat(chunks).toString('utf8'), location: null}));
           });
-          req.on('error', reject); req.end(options.body);
+          req.on('error', reject); req.end(body);
         });
       } finally {
         if (abortRequest) signal.removeEventListener('abort',abortRequest);
         transport.dispose();
       }
       if (result.location === null) return result.text;
-      // Never forward provider credentials/body to a redirect destination.
-      if (options.body !== undefined || options.method && options.method !== 'GET' ||
-        Object.keys(options.headers ?? {}).some(key => /authorization|api.?key|subscription.?key/iu.test(key)))
-        throw new Error('翻译端点发生重定向，请使用最终地址。');
+      if (body !== undefined) throw new Error('翻译请求发生重定向，已停止发送原文。');
       url = publicReadingUrl(new URL(result.location, url).href);
     }
     throw new Error('来源重定向次数过多。');

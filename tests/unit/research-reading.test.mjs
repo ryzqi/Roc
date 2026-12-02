@@ -152,15 +152,116 @@ test('Cool venue capture retains PDF metadata and rejects unsupported hosts',asy
  const f=scene(),{radar}=radarFixture(f),discovery=new api.ReadingDiscoveryService(f.reading,radar,async()=>'<meta name="citation_title" content="Venue paper"><meta name="citation_authors" content="A; B"><meta name="citation_pdf_url" content="https://example.org/paper.pdf">');
  try{const value=await discovery.capturePage(f.project.id,'https://papers.cool/venue/123');assert.equal(value.pdfUrl,'https://example.org/paper.pdf');assert.deepEqual(value.authors,['A','B']);await assert.rejects(()=>discovery.capturePage(f.project.id,'https://evil.test/venue/123'),/详情页/);}finally{await discovery.shutdown();await radar.shutdown();f.close();}
 });
-test('translation stores secrets outside config, validates providers, and surfaces empty results',async()=>{
- const values=new Map(),secrets=new Map(),requests=[];let response='[[["译文","text"]]]';
- const service=new api.ReadingTranslationService({config:{get:key=>values.get(key),set:(key,value)=>values.set(key,value)},secrets:{get:async key=>secrets.get(key)??null,set:async(key,value)=>secrets.set(key,value),clear:key=>secrets.delete(key)}},async(url,options)=>{requests.push({url,options});return response;});
- try{assert.equal((await service.translate({projectId:'p',text:'text',target:'zh-CN'})).text,'译文');
- await service.save({provider:'openai',baseUrl:'https://example.org/v1',model:'model',region:'',target:'zh-CN',apiKey:'secret-fixture'});assert.equal(JSON.stringify([...values.values()]).includes('secret-fixture'),false);
- response=JSON.stringify({choices:[{message:{content:'Translated'}}]});assert.equal((await service.translate({projectId:'p',text:'text',target:'en'})).text,'Translated');assert.equal(requests.at(-1).options.headers.Authorization,'Bearer secret-fixture');
- await service.save({provider:'deepl',baseUrl:'https://api-free.deepl.com',model:'',region:'',target:'zh-CN',apiKey:null});await assert.rejects(()=>service.translate({projectId:'p',text:'text',target:'zh-CN'}),/API Key/);
- await service.save({provider:'google',baseUrl:'https://translate.googleapis.com',model:'',region:'',target:'zh-CN',apiKey:null});response='[[]]';await assert.rejects(()=>service.translate({projectId:'p',text:'text',target:'zh-CN'}),/空内容/);
- }finally{await service.shutdown();}
+function translationFixture(t, {modelFactory, fetchText} = {}) {
+  const values = new Map();
+  const config = {
+    get(key) {
+      assert.equal(key, 'reading.translation.preferences');
+      return values.get(key) ?? null;
+    },
+    set: (key, value) => values.set(key, value)
+  };
+  const service = new api.ReadingTranslationService({config},
+    modelFactory ?? {createDefaultChatModel: () => assert.fail('Unexpected model call')},
+    fetchText ?? (() => assert.fail('Unexpected Google call')));
+  t.after(() => service.shutdown());
+  return {service, values};
+}
+
+test('translation reads one preference and requires an explicit supported channel and target on every request', async t => {
+  const {service, values} = translationFixture(t);
+  assert.deepEqual(service.settings(), {provider: 'google', target: 'zh-CN'});
+  const saved = {provider: 'model', target: 'ja'};
+  assert.deepEqual(service.save(saved), saved);
+  assert.deepEqual(service.settings(), saved);
+  for (const invalid of [{target: 'fr'}, {provider: 'google'}, {provider: 'other', target: 'fr'},
+    {...saved, baseUrl: 'https://example.invalid'}, {...saved, apiKey: null}]) {
+    assert.throws(() => service.save(invalid), {name: 'ZodError'});
+    await assert.rejects(service.translate({projectId: 'p', text: 'Sample', ...invalid}), {name: 'ZodError'});
+  }
+  assert.deepEqual(service.settings(), saved);
+  values.set('reading.translation.preferences', {provider: 'other', target: 'fr'});
+  assert.throws(() => service.settings(), {name: 'ZodError'});
+});
+
+test('free Google posts the exact source and returns only the translated text for the requested target', async t => {
+  const requests = [];
+  const {service} = translationFixture(t, {fetchText: async (url, options) => {
+    requests.push({url: new URL(url), options});
+    return JSON.stringify([['土星には環があります。', 'zh-CN']]);
+  }});
+  service.save({provider: 'model', target: 'en'});
+  const text = '土星有环。 & x < 3 + 1';
+  const result = await service.translate({projectId: 'p', text, provider: 'google', target: 'ja'});
+  assert.deepEqual(result, {provider: 'google', target: 'ja', text: '土星には環があります。'});
+  const [{url, options}] = requests;
+  assert.equal(url.origin + url.pathname, 'https://clients5.google.com/translate_a/t');
+  assert.deepEqual(Object.fromEntries(url.searchParams), {client: 'gtx', sl: 'auto', tl: 'ja'});
+  assert.deepEqual(Object.fromEntries(options.form), {q: text});
+  assert.ok(options.signal instanceof AbortSignal);
+});
+
+test('Google errors, invalid responses and empty translations fail on the selected channel', async t => {
+  let response;
+  const {service} = translationFixture(t, {fetchText: async () => {
+    if (response instanceof Error) throw response;
+    return response;
+  }});
+  const request = {projectId: 'p', provider: 'google', text: 'sample', target: 'zh-CN'};
+  for (const [value, error] of [[new Error('HTTP 429'), /429/u], ['<html>limited</html>', /格式无效/u],
+    ['[]', /格式无效/u], ['[[" ", "en"]]', /空内容/u]]) {
+    response = value;
+    await assert.rejects(service.translate(request), error);
+  }
+});
+
+test('model translation uses the default chat model with separate instructions and source for every chunk', async t => {
+  const handles = [], calls = [];
+  const {service} = translationFixture(t, {modelFactory: {
+    async createDefaultChatModel(options) {
+      handles.push(options);
+      return {model: {async invoke(messages, {signal}) {
+        calls.push({messages, signal});
+        return {text: '訳文' + calls.length, response_metadata: {finish_reason: 'stop'}, additional_kwargs: {}};
+      }}};
+    }
+  }});
+  const text = 'First paragraph. '.repeat(190).trimEnd();
+  const result = await service.translate({projectId: 'p', text, provider: 'model', target: 'ja'});
+  assert.deepEqual(handles, [{streaming: false}]);
+  assert.equal(calls.length, 2);
+  assert.equal(calls.map(call => call.messages[1].content).join(''), text);
+  for (const {messages, signal} of calls) {
+    assert.deepEqual(messages.map(m => m.role), ['system', 'user']);
+    assert.match(messages[0].content, /into ja/u);
+    assert.ok(!messages[0].content.includes('First paragraph'));
+    assert.ok(signal instanceof AbortSignal && !signal.aborted);
+  }
+  assert.deepEqual(result, {provider: 'model', target: 'ja', text: '訳文1\n訳文2'});
+});
+
+test('model translation reports configuration, request and output errors without exposing provider diagnostics', async t => {
+  let reply = null;
+  const {service} = translationFixture(t, {modelFactory: {async createDefaultChatModel() {
+    if (!reply) throw new Error('请选择默认模型');
+    return {model: {async invoke() {
+      if (reply instanceof Error) throw reply;
+      return reply;
+    }}};
+  }}});
+  const request = {projectId: 'p', provider: 'model', text: 'Paper', target: 'en'};
+  await assert.rejects(service.translate(request), /默认模型/u);
+  reply = Object.assign(new Error('private upstream diagnostic'), {status: 401});
+  await assert.rejects(service.translate(request), error => {
+    assert.match(error.message, /HTTP 401/u);
+    assert.doesNotMatch(error.message, /private upstream diagnostic/u);
+    assert.equal(error.retryable, false);
+    return true;
+  });
+  reply = {text: 'Partial translation', response_metadata: {finish_reason: 'length'}, additional_kwargs: {}};
+  await assert.rejects(service.translate(request), /输出长度/u);
+  reply = {text: '', response_metadata: {}, additional_kwargs: {reasoning_content: 'Thinking'}};
+  await assert.rejects(service.translate(request), /空内容/u);
 });
 test('network rejects nonpublic addresses and unsafe URLs before a request',async()=>{
  for(const url of ['http://example.org','https://user:pass@example.org','https://example.org:8443'])assert.throws(()=>api.publicReadingUrl(url));

@@ -102,7 +102,7 @@ export async function registerResearchLiterature(
   lifecycle.provide(context, 'reading', researchReadingCapabilities, child => {
     const reading = new ReadingRepository(db, researchRepository);
     radar = new RadarService(reading, researchEmbeddings, researchLibrary, acquisition);
-    readingTranslation = new ReadingTranslationService(context);
+    readingTranslation = new ReadingTranslationService(context, options.modelFactory);
     readingDiscovery = new ReadingDiscoveryService(reading, radar);
     registerResearchReadingCapabilities(child, reading, radar, readingTranslation, readingDiscovery);
   }, async () => {
