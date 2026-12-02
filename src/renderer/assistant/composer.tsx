@@ -26,7 +26,7 @@ export function AssistantComposer(props: AssistantComposerProps): React.JSX.Elem
   } = controller;
   return (
     <div
-      className="assistant-composer min-w-0 shrink-0 border-t-[0.5px] border-line-default"
+      className="assistant-composer min-w-0 shrink-0"
       data-testid="assistant-composer"
       onDragEnter={(event) => {
         if (!Array.from(event.dataTransfer.types).includes('Files')) return;
@@ -82,8 +82,8 @@ export function AssistantComposer(props: AssistantComposerProps): React.JSX.Elem
       <span id="assistant-composer-hint" className="sr-only">Enter 或 Command+Enter 发送，Shift+Enter 换行</span>
       <div
         className={[
-          'flex min-w-0 flex-col gap-2 rounded-window border-[0.5px] bg-surface-raised p-2 transition-colors ui-motion-fast',
-          'focus-within:border-[var(--composer-border-focus)] focus-within:ring-1 focus-within:ring-accent-soft',
+          'flex min-w-0 flex-col gap-2 rounded-window border bg-surface-raised p-3 transition-colors ui-motion-fast',
+          'focus-within:border-focus-ring',
           draggingFiles ? 'border-accent-primary outline outline-2 outline-accent-soft-strong outline-offset-1' : 'border-line-default'
         ].join(' ')}
         data-dragging-files={draggingFiles ? 'true' : 'false'}
@@ -164,9 +164,9 @@ export function AssistantComposer(props: AssistantComposerProps): React.JSX.Elem
             }}
             className="assistant-composer-input w-full min-w-0 resize-none bg-transparent p-1 text-ink-primary text-[length:var(--font-body-size)] leading-relaxed placeholder:text-ink-muted disabled:opacity-60 focus-visible:outline-offset-[-2px]"
           />
-      <ComposerActions {...controller}/>
+          <ComposerActions {...controller}/>
 
-          <div className="relative flex min-w-0 items-center gap-1 border-t-[0.5px] border-line-subtle pt-1" data-testid="assistant-composer-options">
+          <div className="relative flex min-w-0 items-center gap-2 pt-1" data-testid="assistant-composer-options">
             <button
               type="button"
               aria-label="添加图片"

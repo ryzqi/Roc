@@ -65,7 +65,7 @@ function CompletedToolGroup({blocks, renderBlock}: {
   return <ActivityBlockShell testId="assistant-completed-tools" icon={ListCheck}
     title="工具执行记录" meta={`${blocks.length} 项已完成`} visualDensity="quiet"
     open={open} onToggle={setOpen}>
-    <div className="flex min-w-0 flex-col gap-1 border-t-[0.5px] border-line-subtle p-1">
+    <div className="flex min-w-0 flex-col gap-1 py-2">
       {blocks.map(renderBlock)}
     </div>
   </ActivityBlockShell>;

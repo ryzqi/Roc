@@ -25,13 +25,13 @@ export function StatusPillHeader({projectName, conversationTitle, stageLabel, ru
   const failed = runStatus === 'failed';
   const summary = statusLabel ?? '执行记录';
   const context = [projectName, stageLabel].filter(Boolean).join('，');
-  return <header className="assistant-status-header relative flex h-10 shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-3" data-testid="assistant-status-header">
+  return <header className="assistant-status-header relative flex h-10 shrink-0 items-center gap-2 px-4" data-testid="assistant-status-header">
     <DesktopIcon glyph={MessageProgramming} className="shrink-0 text-ink-muted" />
-    <span className="assistant-context min-w-0 flex-1 truncate font-medium text-ink-primary" data-testid="assistant-context" title={conversationTitle ?? (context || '研究助手')}>{conversationTitle ?? '研究助手'}</span>
+    <h2 className="assistant-context min-w-0 flex-1 truncate text-[length:var(--font-h2-size)] font-semibold text-ink-primary" data-testid="assistant-context" title={conversationTitle ?? (context || '研究助手')}>{conversationTitle ?? '研究助手'}</h2>
     {onNewThread === undefined ? null : <button type="button" onClick={onNewThread} aria-label="新建会话" title="新建会话" data-testid="assistant-new-thread" className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"><DesktopIcon glyph={Plus} /></button>}
-    {onResetWidth === undefined ? null : <button type="button" onClick={onResetWidth} aria-label="重置助手宽度" title="重置助手宽度" data-testid="assistant-reset-width" className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"><DesktopIcon glyph={Minimize} /></button>}
+    {onResetWidth === undefined ? null : <button type="button" onClick={onResetWidth} aria-label="重置助手宽度" title="重置助手宽度" data-testid="assistant-reset-width" className="assistant-reset-width flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"><DesktopIcon glyph={Minimize} /></button>}
     <button type="button" onClick={onToggleTimeline} aria-label={`${summary}，${messageCount} 条消息`} aria-expanded={timelineOpen} aria-controls="assistant-execution-timeline" data-testid="assistant-status-pill" className={`assistant-status-pill flex min-w-0 max-w-[48%] items-center gap-1 rounded-control px-2 py-1 text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] ${failed ? 'text-[var(--st-bad)]' : 'text-ink-muted'}`} title={`${summary}，${messageCount} 条消息`}>
-      {running ? <span className="inline-flex size-[11px] shrink-0 items-center justify-center" aria-hidden="true">
+      {running ? <span className="inline-flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
         <StatusBadge tone="processing" label={summary} compact/>
       </span> : null}
       {statusLabel === null ? <span className="min-w-0 truncate">{summary}</span> : <span className="min-w-0 truncate" data-testid="assistant-run-status" data-status={runStatus}>{summary}</span>}

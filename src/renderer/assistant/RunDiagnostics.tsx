@@ -84,7 +84,7 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
         <DiagnosticRow label="准入等待 / 持锁总耗时" value={`${formatDuration(data.toolAdmission.wait.totalMs)} / ${formatDuration(data.toolAdmission.hold.totalMs)}`} />
         <DiagnosticRow label="准入冲突 / 取消" value={`${formatCount(data.toolAdmission.contendedCount)} / ${formatCount(data.toolAdmission.cancellationCount)}`} />
       </dl>
-      <section className="grid gap-1 border-t-[0.5px] border-line-default pt-2" aria-label="上下文保留检查">
+      <section className="grid gap-1 pt-3" aria-label="上下文保留检查">
         <div className="flex flex-wrap justify-between gap-1">
           <h3 className="font-medium text-ink-primary">上下文保留检查</h3>
           <span className={missingRequirements + invalidRequirements > 0 ? 'text-[var(--st-warn)]' : 'text-ink-muted'}>{contextQuality}</span>
@@ -97,15 +97,15 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
           <DiagnosticRow label="工作区版本" value={data.context.compactionCount === 0 ? '尚未检查' : audit.workspaceVersionPresent ? '已保留' : '未提供'} />
         </dl>
       </section>
-      <details className="border-t-[0.5px] border-line-default pt-2" data-testid="assistant-diagnostics-spans">
-        <summary className="cursor-default rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
+      <details className="pt-3" data-testid="assistant-diagnostics-spans">
+        <summary className="rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
           本地 trace：{formatCount(data.trace.spans.length)} spans
           {data.trace.droppedSpanCount > 0 ? ` / 超限未保留 ${formatCount(data.trace.droppedSpanCount)}` : ''}
         </summary>
         {data.trace.spans.length === 0 ? <p className="pt-2 text-ink-muted">该运行没有 trace 记录。</p> : (
           <ol className="grid gap-2 pt-2">
             {data.trace.spans.map((span) => (
-              <li key={span.spanId} className="grid gap-0.5">
+              <li key={span.spanId} className="grid gap-1">
                 <div className="flex flex-wrap justify-between gap-1 text-ink-primary">
                   <span>{operationLabels[span.operation]}</span>
                   <span>{statusLabels[span.status]} / {formatDuration(span.durationMs)}</span>

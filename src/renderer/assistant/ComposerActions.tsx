@@ -73,7 +73,7 @@ export function ComposerActions({
             <div className="ms-auto flex shrink-0 items-center gap-1">
               {suspended && !stopping ? (
                   <span
-                    className="flex h-[var(--control-height)] items-center rounded-control border-[0.5px] border-line-default px-3 text-ink-muted text-[length:var(--font-meta-size)]"
+                    className="flex h-[var(--control-height)] items-center px-2 text-ink-muted text-[length:var(--font-meta-size)]"
                     data-testid="assistant-composer-suspended"
                   >
                     待审批

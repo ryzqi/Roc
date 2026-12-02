@@ -125,7 +125,7 @@ export function ModelPicker({
         </span>
         <DesktopIcon glyph={ChevronDown} className="shrink-0 text-ink-muted" />
       </button>}>
-          <div className="flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-2 py-1.5">
+          <div className="flex shrink-0 items-center gap-2 px-2 py-2">
             <span className="text-ink-muted text-[length:var(--font-micro-size)]">默认模型</span>
             <button
               ref={firstChoice === undefined ? initialFocusRef : undefined}
@@ -200,7 +200,7 @@ export function ModelPicker({
             <p
               role="alert"
               data-testid="assistant-model-picker-error"
-              className="shrink-0 border-t-[0.5px] border-line-default px-2 py-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]"
+              className="shrink-0 px-2 py-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]"
             >
               {error}
             </p>

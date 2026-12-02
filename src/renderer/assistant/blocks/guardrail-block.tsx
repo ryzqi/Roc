@@ -40,7 +40,7 @@ export function GuardrailBlock({ block }: { block: GuardrailBlockModel }): React
       open={open}
       onToggle={setOpen}
     >
-      <div className="border-t-[0.5px] border-line-subtle px-2 py-1.5" data-testid="assistant-guardrail-body">
+      <div className="border-t-[0.5px] border-line-subtle px-2 py-2" data-testid="assistant-guardrail-body">
         <LazyBoundary fallback={null}>
           <StreamingMarkdownView text={block.content} isStreaming={false} />
         </LazyBoundary>

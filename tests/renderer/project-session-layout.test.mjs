@@ -181,8 +181,8 @@ test('project actions disclose locally and editing retains the current project a
 test('zero and one project keep creation and keyboard opening available',async()=>{
   await page.evaluate(()=>{window.savedProjects=structuredClone(window.projectData);window.projectData.length=0;mount('portal');});
   try {
-    await expect(page.getByTestId('portal-empty')).toContainText('按研究目标整理文献');
-    await expect(page.getByTestId('portal-new-project')).toHaveText('新建第一个研究项目');
+    await expect(page.getByTestId('portal-empty')).toHaveText('还没有研究项目');
+    await expect(page.getByTestId('portal-new-project')).toHaveText('新建项目');
     await page.getByTestId('portal-new-project').focus();await page.keyboard.press('Enter');
     await expect(page.getByTestId('portal-create-dialog')).toBeVisible();
     await page.getByTestId('project-form-cancel').click();

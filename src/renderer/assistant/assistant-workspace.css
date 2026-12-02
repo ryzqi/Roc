@@ -2,16 +2,16 @@
 /* Virtuoso must keep measuring the actual height of each transcript row. */
 .chat-message-row[data-streaming="false"] { contain: layout style; }
 
-.task-usage-disclosure summary { padding-block: 4px; color: var(--ink-muted); cursor: default; }
+.task-usage-disclosure summary { padding-block: 4px; color: var(--ink-muted); }
 .task-usage-disclosure > dl { padding-block: 4px 8px; }
 .task-usage-disclosure summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.session-search { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-2); min-width: 0; margin: 0 var(--space-2) var(--space-2); padding: var(--space-1) var(--space-2); border: .5px solid var(--border-default); border-radius: var(--radius-control); color: var(--ink-muted); }
+.session-search { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-2); min-width: 0; margin: 0 var(--space-3) var(--space-3); padding: var(--space-1) var(--space-3); background: var(--overlay-hover); border-radius: var(--radius-control); color: var(--ink-muted); }
 .session-search input { width: 100%; min-width: 0; min-height: 24px; flex: 1; background: transparent; color: var(--ink-primary); font-size: var(--font-meta-size); }
 .session-search button { flex-shrink: 0; font-size: var(--font-meta-size); }
 .session-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .session-results { padding-inline: var(--space-1); scrollbar-gutter: stable; }
 .session-row { gap: var(--space-1); margin-block-end: var(--space-1); }
-.session-row > button:first-child { min-block-size: var(--list-row-height); padding: var(--space-1) var(--space-2); }
+.session-row > button:first-child { min-block-size: var(--list-row-height); padding: var(--space-2) var(--space-3); }
 .assistant-composer { padding: var(--panel-padding); }
 .assistant-composer-input {
   field-sizing: content;
@@ -27,12 +27,27 @@
 .assistant-status-pill { min-block-size: 28px; }
 .assistant-execution-timeline { scrollbar-gutter: stable; }
 .hitl-approval-dock { min-block-size: 52px; }
-.hitl-approval-action { display: inline-flex; min-block-size: 28px; align-items: center; gap: 4px; border: .5px solid var(--border-default); border-radius: var(--r-control); padding-inline: 10px; color: var(--ink-secondary); background: transparent; }
+.hitl-approval-action { display: inline-flex; min-block-size: 28px; align-items: center; gap: 4px; border: 0; border-radius: var(--r-control); padding-inline: var(--space-3); color: var(--ink-secondary); background: transparent; }
 .hitl-approval-action:hover { border-color: var(--border-strong); background: var(--overlay-hover); color: var(--ink-primary); }
 .hitl-approval-action:active { background: var(--overlay-active); transform: translateY(1px); }
 .hitl-approval-action:disabled { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .hitl-approval-action:active { transform: none; } }
 :where([data-motion-reduced='true']) .hitl-approval-action:active { transform: none; }
+
+.assistant-activity { min-width: 0; border-radius: var(--r-control); }
+.assistant-activity summary { border-radius: inherit; }
+.assistant-activity summary:hover { background: var(--overlay-hover); }
+.assistant-activity[open] > summary { color: var(--ink-primary); background: var(--overlay-hover); }
+.assistant-activity summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.chat-message-row :where(p, pre, code, dd, td, li), .assistant-execution-timeline :where(dd, pre, li), .hitl-approval-dock :where(p, dd, pre) { user-select: text; }
+.chat-message-row :is(button, summary) { user-select: none; }
+@media (hover: hover) {
+  .session-delete, .assistant-copy-answer, .assistant-reset-width, .roc-code [data-testid=assistant-code-copy] { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
+  .session-row:is(:hover, :focus-within) .session-delete,
+  .chat-message-row:is(:hover, :focus-within) .assistant-copy-answer,
+  .assistant-status-header:is(:hover, :focus-within) .assistant-reset-width,
+  .roc-code:is(:hover, :focus-within) [data-testid=assistant-code-copy] { opacity: 1; }
+}
 
 .assistant-attachment-strip::view-transition-group(*) {
   animation-duration: var(--duration-fast);

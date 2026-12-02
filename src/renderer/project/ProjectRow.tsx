@@ -26,7 +26,7 @@ export type ProjectRowProps = {
 };
 
 const ROW_ACTION =
-  'flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50';
+  'flex min-h-8 min-w-8 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:pointer-events-none disabled:opacity-50';
 
 export function ProjectRow({
   project,
@@ -47,15 +47,13 @@ export function ProjectRow({
     project.workspacePath === null
       ? null
       : project.workspacePath.split('/').filter(Boolean).pop() ?? project.workspacePath;
-
-
   return (
     <div
       data-testid={`portal-card-${project.id}`}
       data-archived={archived}
       data-variant={variant}
       onFocusCapture={onFocus}
-      className={`project-row ${variant === 'cards' ? 'flex h-full min-w-0 flex-col items-stretch gap-1 rounded-card border-[0.5px] border-line-default bg-surface-raised p-1 transition-colors hover:border-line-strong' : 'flex min-w-0 items-center gap-2 border-b-[0.5px] border-line-subtle px-1 py-[var(--control-pad-y)] min-h-[var(--list-row-height)]'} ${archived ? 'opacity-70' : ''}`}
+      className="project-row"
     >
       <button
         type="button"
@@ -64,14 +62,14 @@ export function ProjectRow({
         onClick={onOpen}
         aria-label={`打开项目 ${project.title}`}
         data-testid={`portal-card-open-${project.id}`}
-        className="flex min-w-0 flex-1 items-start rounded-control px-3 py-3 text-left hover:bg-[var(--surface-card-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+        className="project-row-open"
       >
         <span className="project-row-content">
           <span className="project-row-heading flex min-w-0 items-center gap-2">
             {pinned ? (
               <DesktopIcon glyph={Pin} className="shrink-0 fill-current text-ink-primary" data-testid="portal-card-pinned" />
             ) : null}
-            <span className={`project-row-title ${variant === 'cards' ? 'text-[length:var(--font-read-large-size)]' : 'text-[length:var(--font-ui-size)]'} font-medium text-ink-primary`} title={project.title}>
+            <span className="project-row-title font-semibold text-ink-primary" title={project.title}>
               {project.title}
             </span>
           </span>
@@ -80,7 +78,7 @@ export function ProjectRow({
               {projectStageLabel(project.currentStage)}
             </span>
             {showStatus ? (
-              <span className={`rounded-chip px-1.5 py-0.5 bg-[var(--overlay-hover)] text-ink-muted`} data-testid="portal-card-status">
+              <span className="text-ink-muted" data-testid="portal-card-status">
                 {projectStatusLabel(project.status)}
               </span>
             ) : null}
@@ -144,7 +142,7 @@ export function ProjectRow({
           aria-label={`删除 ${project.title}`}
           title="删除"
           data-testid={`portal-card-delete-${project.id}`}
-          className="flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50"
+          className={ROW_ACTION}
         >
           <DesktopIcon glyph={Trash2} />删除
         </button>

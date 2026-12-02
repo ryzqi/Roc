@@ -226,14 +226,14 @@ export function ProjectFormDialog({
     >
       <form
         id={formId}
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-5"
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-2">
           <span className="text-ink-muted text-[length:var(--font-meta-size)]">标题</span>
           <input
             ref={titleRef}
@@ -257,7 +257,7 @@ export function ProjectFormDialog({
           )}
         </label>
 
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-2">
           <span className="text-ink-muted text-[length:var(--font-meta-size)]">研究目标</span>
           <textarea
             value={values.description}
@@ -281,7 +281,7 @@ export function ProjectFormDialog({
           )}
         </label>
 
-        <fieldset className="flex flex-col gap-1" title={languageLocked ? '创建后不可更改' : undefined}>
+        <fieldset className="flex flex-col gap-2" title={languageLocked ? '创建后不可更改' : undefined}>
           <legend className="text-ink-muted text-[length:var(--font-meta-size)]">文稿语言</legend>
           <div
             role="radiogroup"
@@ -321,11 +321,11 @@ export function ProjectFormDialog({
           </div>
         </fieldset>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-2">
           <span className="text-ink-muted text-[length:var(--font-meta-size)]">工作目录</span>
           <div className="flex items-center gap-2">
             <span
-              className="min-w-0 flex-1 truncate rounded-control border-[0.5px] border-line-default bg-surface-rail px-2 py-1 font-mono text-[length:var(--font-meta-size)]"
+              className="min-w-0 flex-1 select-text truncate py-1 font-mono text-[length:var(--font-meta-size)]"
               title={values.workspacePath}
               data-testid="project-form-workspace"
             >

@@ -75,7 +75,7 @@ export function HookCallBlock({ block, active }: HookCallBlockProps): React.JSX.
       onToggle={setOpen}
     >
       <ActivityBlockBody testId="assistant-hook-body">
-        <dl className="flex flex-col gap-0.5">
+        <dl className="flex flex-col gap-1">
           {rows.map((row) => (
             <div key={row.label} className="flex gap-2">
               <dt className="w-[68px] shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">{row.label}</dt>

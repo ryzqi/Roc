@@ -73,7 +73,7 @@ function ApprovalShell({
 }): React.JSX.Element {
   return (
     <section
-      className="my-2 rounded-card border-[0.5px] border-line-default bg-surface-raised p-3"
+      className="my-3 min-w-0 py-3"
       data-testid={testId}
       aria-busy={pending || undefined}
     >
@@ -108,7 +108,7 @@ function ApprovalImpact({args}: {args: Record<string, unknown>}): React.JSX.Elem
 
 function ApprovalParameters({args}: {args: Record<string, unknown> | null}): React.JSX.Element {
   return <details className="mt-2 text-[length:var(--font-meta-size)]">
-    <summary className="min-h-7 cursor-default py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">完整参数</summary>
+    <summary className="min-h-7 py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">完整参数</summary>
     <pre className="mt-1 max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[var(--code-text)] text-[length:var(--font-code-size)]">{JSON.stringify(args, null, 2)}</pre>
   </details>;
 }
@@ -149,7 +149,7 @@ export function ChatApprovalCard({
         {approval.actionRequests.map((request, index) => {
           const reviewConfig = approval.reviewConfigs.find((config) => config.actionName === request.name);
           return (
-            <li key={`${request.name}-${index}`} className="border-t-[0.5px] border-line-default py-2">
+            <li key={`${request.name}-${index}`} className="py-2">
               <span className="font-mono text-ink-primary text-[length:var(--font-meta-size)]" data-testid="assistant-approval-tool-name">
                 {request.name}
               </span>
@@ -346,7 +346,7 @@ export function ResearchGateApprovalCard({
           </ul>
           <ol className="mt-2 flex flex-col gap-2">
             {plan.data.queries.map((query, index) => (
-              <li key={query.id} className="border-t-[0.5px] border-line-default pt-2">
+              <li key={query.id} className="pt-3">
                 <p className="font-medium">查询 {index + 1}（{query.id}）：{query.query}</p>
                 <p className="text-ink-muted">{query.sources.join('、')}，年份 {query.yearFrom ?? '不限'} 至 {query.yearTo ?? '不限'}，每来源最多 {query.maxPages} 页，每页 {query.limit} 条，最终最多 {query.limit} 篇</p>
                 <p className="text-ink-muted">日期 {query.dateFrom ?? '不限'} 至 {query.dateTo ?? '不限'}（与年份取交集）；排序：{query.rerank === 'lexical' ? '词项相关性与多样性' : '融合排序'}</p>
@@ -360,7 +360,7 @@ export function ResearchGateApprovalCard({
         <button type="button" ref={refreshButton} data-testid="assistant-gate-refresh"
           disabled={!gateRequest.success || refreshed.status === 'loading'}
           aria-disabled={approvalPending || !gateRequest.success || refreshed.status === 'loading'}
-          className={`${approvalButtonClass('neutral')} disabled:cursor-default disabled:opacity-50`}
+          className={`${approvalButtonClass('neutral')} disabled:opacity-50`}
           onClick={() => { if (!approvalPending) setRefreshNonce(value => value + 1); }}>重新读取本阶段审核上下文</button>
         {refreshNonce > 0 && refreshed.status === 'loading' ? <ActionStatus state="pending" className="text-ink-muted">正在读取全部阶段工件…</ActionStatus> : null}
         {context === null ? null : <span className="text-ink-muted text-[length:var(--font-meta-size)]" data-testid="assistant-gate-reviewed-at">
@@ -376,7 +376,7 @@ export function ResearchGateApprovalCard({
             data-testid="assistant-gate-approve"
             disabled={!canApprovePlan}
             aria-disabled={approvalPending || !canApprovePlan}
-            className={`${approvalButtonClass('approve')} disabled:cursor-default disabled:opacity-50`}
+            className={`${approvalButtonClass('approve')} disabled:opacity-50`}
             onClick={() => decide('approve')}
           >
             {approveLabel}
@@ -388,7 +388,7 @@ export function ResearchGateApprovalCard({
             data-testid="assistant-gate-revise"
             disabled={!canDecide}
             aria-disabled={approvalPending || !canDecide}
-            className={`${approvalButtonClass('neutral')} disabled:cursor-default disabled:opacity-50`}
+            className={`${approvalButtonClass('neutral')} disabled:opacity-50`}
             onClick={() => decide('revise')}
           >
             要求修订
@@ -400,7 +400,7 @@ export function ResearchGateApprovalCard({
             data-testid="assistant-gate-reject"
             disabled={!canDecide}
             aria-disabled={approvalPending || !canDecide}
-            className={`${approvalButtonClass('reject')} disabled:cursor-default disabled:opacity-50`}
+            className={`${approvalButtonClass('reject')} disabled:opacity-50`}
             onClick={() => decide('reject')}
           >
             {rejectLabel}
@@ -440,7 +440,7 @@ export function TaskApprovalCard({
       pending={approvalPending && onApprovalDecision !== undefined}
     >
       <ApprovalImpact args={args ?? {}} />
-      {patch !== null && typeof patch === 'object' && !Array.isArray(patch) ? <div className="mt-2 border-t-[0.5px] border-line-default pt-2">
+      {patch !== null && typeof patch === 'object' && !Array.isArray(patch) ? <div className="mt-2 pt-3">
         <p className="text-ink-muted">拟修改内容</p><ApprovalImpact args={patch} />
       </div> : null}
       <ApprovalParameters args={args} />

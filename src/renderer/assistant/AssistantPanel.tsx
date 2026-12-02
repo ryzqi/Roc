@@ -360,9 +360,6 @@ export function AssistantPanel({
         : null;
 
   return (
-    // `bg-surface-base`, not `--bg-soft`: all three columns share one colour and are separated by
-    // hairlines only. Tinting the transcript wrapper the same colour keeps it deliberately
-    // invisible.
     <div className="flex h-full min-h-0 flex-col bg-surface-rail text-ink-primary" data-testid="assistant-panel"
       onKeyDown={event => {
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== 'Escape' || !timelineOpen || hasOpenDialog()) return;
@@ -375,7 +372,7 @@ export function AssistantPanel({
 
       {!session.runState.historyComplete ? (
         <div
-          className="shrink-0 border-b-[0.5px] border-line-default bg-[var(--tool-st-progress-bg)] px-3 py-2 text-[var(--tool-st-progress-text)] text-[length:var(--font-micro-size)]"
+          className="shrink-0 bg-[var(--tool-st-progress-bg)] px-3 py-2 text-[var(--tool-st-progress-text)] text-[length:var(--font-micro-size)]"
           data-testid="assistant-history-gap"
           role="status"
         >
@@ -445,7 +442,7 @@ export function AssistantPanel({
         <div className="shrink-0 border-t-[0.5px] border-line-default px-3 py-2 text-[length:var(--font-micro-size)]" data-testid="assistant-run-inputs">
           {session.runInputs.length === 0 ? null : (
             <details>
-              <summary className="cursor-default text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
+              <summary className="text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
                 补充指令 {session.runInputs.length} 条
                 {session.runInputs.some(item => item.status === 'queued') ? '，有指令尚未送入上下文' : '，已送入上下文'}
               </summary>

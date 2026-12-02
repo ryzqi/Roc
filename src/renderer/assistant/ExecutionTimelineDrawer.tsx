@@ -28,7 +28,7 @@ export function ExecutionTimelineDrawer({open, onClose, children}: {
     // Percentage height resolves against the 40px header. Bound the disclosure
     // to the viewport instead, and reserve the token's full shadow clearance.
     style={{insetInline: 'var(--shadow-popover-gutter)', maxHeight: 'min(45dvh, 24rem)'}}
-    className="assistant-execution-timeline absolute top-10 z-20 overflow-y-auto rounded-card border-[0.5px] border-line-default bg-surface-overlay p-2 shadow-[var(--shadow-popover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+    className="assistant-execution-timeline absolute top-10 z-20 overflow-y-auto rounded-card border border-line-default bg-surface-overlay p-4 shadow-[var(--shadow-popover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
     data-testid="assistant-execution-timeline" role="region" aria-label="执行时间线" tabIndex={0}>
     {children}
   </div>;

@@ -48,7 +48,7 @@ export function SessionListView({
 
   return (
     <div className="session-browser flex h-full min-h-0 flex-col" data-testid="session-list">
-      <div className="flex shrink-0 items-center gap-1 px-2 py-1.5">
+      <div className="flex shrink-0 items-center gap-2 px-3 py-2">
         <button
           type="button"
           onClick={onStartNewThread}
@@ -100,11 +100,11 @@ export function SessionListView({
                 aria-current={active ? 'true' : undefined}
                 className={
                   ['ui-press', active
-                    ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-control bg-accent-soft px-2 py-1 text-left active:bg-[var(--accent-soft-strong)]'
-                    : 'flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-control px-2 py-1 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'].join(' ')
+                    ? 'flex min-w-0 flex-1 flex-col items-start gap-1 rounded-control bg-accent-soft px-2 py-1 text-left active:bg-[var(--accent-soft-strong)]'
+                    : 'flex min-w-0 flex-1 flex-col items-start gap-1 rounded-control px-2 py-1 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'].join(' ')
                 }
               >
-                <span className="session-title text-[length:var(--font-meta-size)]">{thread.title}</span>
+                <span className="session-title text-[length:var(--font-ui-size)]">{thread.title}</span>
                 <span className="text-ink-muted text-[length:var(--font-micro-size)]">
                   {formatRelativeBeijing(thread.updatedAt)}
                 </span>
@@ -115,7 +115,7 @@ export function SessionListView({
                 onClick={() => setPendingDelete({ id: thread.id, title: thread.title })}
                 aria-label={`删除会话 ${thread.title}`}
                 data-testid={`session-delete-${thread.id}`}
-                className="ui-press mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] disabled:opacity-40"
+                className="session-delete ui-press mr-1 flex size-8 shrink-0 items-center justify-center rounded-control text-ink-muted hover:text-[var(--st-bad)] active:bg-[var(--overlay-active)] disabled:opacity-40"
               >
                 <DesktopIcon glyph={Trash2} />
               </button>

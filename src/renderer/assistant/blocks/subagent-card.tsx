@@ -106,7 +106,7 @@ export function SubagentActivityCard({ block, active, depth = 0 }: SubagentActiv
   const state = SUBAGENT_STATE[block.status];
 
   return (
-    <div className={depth > 0 ? 'ml-2 border-l-[0.5px] border-line-subtle pl-1.5' : ''}>
+    <div className={depth > 0 ? 'ml-2 border-l-[0.5px] border-line-subtle pl-2' : ''}>
       <ActivityBlockShell
         testId="assistant-activity-subagent"
         icon={state.Icon}
@@ -121,13 +121,13 @@ export function SubagentActivityCard({ block, active, depth = 0 }: SubagentActiv
       >
         {hasBody ? (
           <NestedDisclosureProvider id={block.id}>
-            <div className="border-t-[0.5px] border-line-subtle px-2 py-1.5" data-testid="assistant-subagent-body">
+            <div className="border-t-[0.5px] border-line-subtle px-2 py-2" data-testid="assistant-subagent-body">
             {metaChips.length === 0 ? null : (
-              <div className="mb-1.5 flex flex-wrap gap-1" aria-label="子代理元信息">
+              <div className="mb-2 flex flex-wrap gap-1" aria-label="子代理元信息">
                 {metaChips.map((chip) => (
                   <span
                     key={chip}
-                    className="rounded-control bg-[var(--overlay-hover)] px-1.5 py-0.5 text-ink-muted text-[length:var(--font-micro-size)]"
+                    className="rounded-control bg-[var(--overlay-hover)] px-2 py-1 text-ink-muted text-[length:var(--font-micro-size)]"
                   >
                     {chip}
                   </span>
@@ -135,7 +135,7 @@ export function SubagentActivityCard({ block, active, depth = 0 }: SubagentActiv
               </div>
             )}
             {block.error === null ? null : (
-              <pre className="mb-1.5 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-control bg-[var(--tool-st-error-bg)] px-2 py-1 font-mono text-[var(--tool-st-error-text)] text-[length:var(--font-code-size)]">
+              <pre className="mb-2 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-control bg-[var(--tool-st-error-bg)] px-2 py-1 font-mono text-[var(--tool-st-error-text)] text-[length:var(--font-code-size)]">
                 {block.error}
               </pre>
             )}

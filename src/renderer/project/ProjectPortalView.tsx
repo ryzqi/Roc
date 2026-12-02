@@ -291,11 +291,11 @@ export function ProjectPortalView({
         <div className="project-portal-heading">
           <PageHeader title="研究项目" action={<button type="button" data-testid="portal-new-project" aria-label="新建研究项目" onClick={() => setCreateOpen(true)}
               className={formPrimaryButtonClass}>
-              <DesktopIcon glyph={Plus} />{all.length === 0 && projects.list.status === 'ready' ? '新建第一个研究项目' : '新建项目'}
+              <DesktopIcon glyph={Plus} />新建项目
             </button>}/>
           {all.length > 0 ? (
             <div className="project-portal-filters">
-              <div className="flex min-h-[var(--control-height)] min-w-[min(160px,100%)] flex-1 items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
+              <div className="project-search">
                 <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                 <input
                   value={query}
@@ -323,7 +323,7 @@ export function ProjectPortalView({
                   </button>
                 )}
               </div>
-              <div role="group" aria-label="项目状态筛选" className="flex items-center gap-0.5 rounded-control bg-[var(--overlay-hover)] p-0.5">
+              <div role="group" aria-label="项目状态筛选" className="project-filter-segments">
                 {STATUS_FILTERS.map((entry) => {
                   const selected = entry.id === filter;
                   return (
@@ -337,18 +337,13 @@ export function ProjectPortalView({
                         resetListFocus();
                       }}
                       data-testid={`portal-filter-${entry.id}`}
-                      className={
-                        selected
-                          ? 'h-[var(--control-height-compact)] rounded-chip bg-surface-raised px-2.5 font-medium text-ink-primary active:bg-[var(--accent-soft-strong)]'
-                          : 'h-[var(--control-height-compact)] rounded-chip px-2.5 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]'
-                      }
                     >
                       <span className="text-[length:var(--font-meta-size)]">{entry.label}</span>
                     </button>
                   );
                 })}
               </div>
-              <div role="group" aria-label="项目显示方式" className="flex items-center gap-0.5">
+              <div role="group" aria-label="项目显示方式" className="flex items-center gap-1">
                 {([['cards', '卡片视图', Grid2], ['list', '紧凑列表', List]] as const).map(([id, label, Icon]) => (
                   <button key={id} type="button" aria-label={label} title={label} aria-pressed={projectView === id}
                     data-testid={`portal-view-${id}`} onClick={() => { cancelPinMotion(); setProjectView(id); writeProjectView(id); }}
@@ -365,7 +360,7 @@ export function ProjectPortalView({
         <div className="project-portal-content">
           {recent.length === 0 || query.trim() !== '' || filter === 'archived' ? null : (
             <section aria-labelledby="portal-recent-heading" data-testid="portal-recent">
-              <h2 id="portal-recent-heading" className="mb-2 text-[length:var(--font-ui-size)] font-medium">最近使用</h2>
+              <h2 id="portal-recent-heading" className="mb-3 text-[length:var(--font-h2-size)] font-semibold">最近使用</h2>
               <div className="project-recent-list">
                 {recent.map(project => (
                   <button key={project.id} type="button" onClick={() => onOpenProject(project.id)}
@@ -379,7 +374,7 @@ export function ProjectPortalView({
           )}
           <section aria-labelledby={all.length > 0 ? 'portal-all-heading' : undefined} className="flex flex-col gap-3">
           {all.length > 0 ?
-          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-ui-size)] font-medium">{filter === 'archived' ? '已归档项目' : filter === 'active' ? '进行中的项目' : '全部项目'} <span className="font-normal text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">{shown.length.toLocaleString('zh-CN')} 个</span></h2> : null}
+          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-h2-size)] font-semibold">{filter === 'archived' ? '已归档项目' : filter === 'active' ? '进行中的项目' : '全部项目'} <span className="font-normal text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">{shown.length.toLocaleString('zh-CN')} 个</span></h2> : null}
 
           {projects.list.status === 'error' ? (
             <ErrorBar
@@ -393,7 +388,7 @@ export function ProjectPortalView({
           ) : null}
 
           {writeError === null ? null : (
-            <p role="alert" className="rounded-card border-[0.5px] border-[var(--st-bad-line)] px-3 py-2 text-[var(--st-bad)]" data-testid="portal-write-error">
+            <p role="alert" className="select-text py-2 text-[var(--st-bad)]" data-testid="portal-write-error">
               {writeError}
             </p>
           )}
@@ -406,7 +401,6 @@ export function ProjectPortalView({
           ) : all.length === 0 ? (
             <EmptyState
               title="还没有研究项目"
-              description="按研究目标整理文献、任务和写作成果。从上方新建第一个项目。"
               testId="portal-empty"
             />
           ) : shown.length === 0 ? (

@@ -41,7 +41,7 @@ export function ToolCallBlock({ block, active }: ToolCallBlockProps): React.JSX.
   const state = TOOL_STATE[block.status];
   const busy = active && (block.status === 'start' || block.status === 'progress');
 
-  return <div className="flex min-w-0 flex-col gap-1.5">
+  return <div className="flex min-w-0 flex-col gap-2">
     <ActivityBlockShell
       testId="assistant-activity-tool"
       icon={state.Icon}
@@ -78,7 +78,7 @@ export function ToolDataSection({
   const text = useMemo(() => typeof data === 'string' ? data : JSON.stringify(data, null, 2), [data]);
 
   return (
-    <div className="mb-1.5 last:mb-0" data-testid={`assistant-tool-data-${label}`}>
+    <div className="mb-2 last:mb-0" data-testid={`assistant-tool-data-${label}`}>
       <div className="mb-1 text-ink-muted text-[length:var(--font-meta-size)]">{label}</div>
       <pre
         className={

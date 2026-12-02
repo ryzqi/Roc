@@ -20,11 +20,6 @@ import type {IconComponent} from 'reicon-react/createIcon';
  *   - the state is **never signalled by colour alone**: the pill always carries a
  *     label ("执行中" / "成功" / "错误"…) and the icon differs per state (AGENTS.md).
  *
- * Geometry comes from the two block types (thought bar `px-3 py-2`,
- * tool row `px-3 py-2`, body `px-3 py-2.5`, 13px icon, 13px chevron,
- * `rounded-xl` frame). The block has **no vertical margin of its own**: the
- * transcript's `gap-3` owns the spacing between blocks — carrying both would double it.
- *
  * A native `<details>` keeps the disclosure keyboard- and screen-reader-correct; the
  * rotation is driven by the controlled `open` prop (the blocks already own that
  * state through `useActivityBlockState`) rather than by a CSS `[open]` selector, so
@@ -32,14 +27,6 @@ import type {IconComponent} from 'reicon-react/createIcon';
  */
 
 export type ActivityTone = 'neutral' | 'start' | 'progress' | 'end' | 'error';
-
-const TONE_PILL: Record<ActivityTone, string> = {
-  neutral: 'bg-[var(--overlay-hover)] text-ink-muted',
-  start: 'bg-[var(--tool-st-start-bg)] text-[var(--tool-st-start-text)]',
-  progress: 'bg-[var(--tool-st-progress-bg)] text-[var(--tool-st-progress-text)]',
-  end: 'bg-[var(--tool-st-end-bg)] text-[var(--tool-st-end-text)]',
-  error: 'bg-[var(--tool-st-error-bg)] text-[var(--tool-st-error-text)]'
-};
 
 const TONE_ICON: Record<ActivityTone, string> = {
   neutral: 'text-ink-muted',
@@ -89,11 +76,8 @@ export function ActivityBlockShell({
 
   return (
     <details
-      className={
-        visualDensity === 'quiet'
-          ? 'rounded-control border-[0.5px] border-transparent bg-transparent hover:bg-[var(--overlay-hover)]'
-          : 'rounded-card border-[0.5px] border-line-default bg-surface-raised'
-      }
+      className="assistant-activity"
+      data-density={visualDensity}
       data-testid={testId}
       data-tone={tone}
       aria-busy={busy || undefined}
@@ -103,7 +87,7 @@ export function ActivityBlockShell({
       <summary
         className={[
           'flex cursor-default list-none items-center gap-2 [&::-webkit-details-marker]:hidden',
-          visualDensity === 'quiet' ? 'px-2 py-1.5' : 'px-3 py-2'
+          visualDensity === 'quiet' ? 'px-2 py-1' : 'px-2 py-2'
         ].join(' ')}
         data-testid={`${testId}-summary`}
         aria-disabled={!expandable || undefined}
@@ -115,11 +99,11 @@ export function ActivityBlockShell({
         }}
       >
         <span data-testid={`${testId}-icon`} aria-hidden="true"
-          className="inline-flex size-[13px] shrink-0 items-center justify-center">
+          className="inline-flex size-6 shrink-0 items-center justify-center">
           {busy ? <StatusBadge tone="processing" label={statusLabel ?? '正在执行'} compact/> :
             <DesktopIcon glyph={Icon} className={TONE_ICON[tone]} />}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]" title={title}>
+        <span className="min-w-0 flex-1 truncate font-medium text-[length:var(--font-meta-size)]" title={title}>
           {title}
         </span>
         {meta === undefined ? null : (
@@ -127,7 +111,7 @@ export function ActivityBlockShell({
         )}
         {statusLabel === undefined ? null : (
           <span role={busy ? 'status' : undefined}
-            className={`shrink-0 rounded-chip px-1.5 py-0.5 text-[length:var(--font-micro-size)] ${TONE_PILL[tone]}`}>
+            className={`shrink-0 text-[length:var(--font-micro-size)] ${TONE_ICON[tone]}`}>
             {statusLabel}
           </span>
         )}
@@ -159,7 +143,7 @@ export function ActivityBlockBody({
 }): React.JSX.Element {
   return (
     <div
-      className="min-w-0 border-t-[0.5px] border-line-subtle px-3 py-2.5 text-[length:var(--font-meta-size)]"
+      className="min-w-0 px-3 py-3 text-[length:var(--font-meta-size)]"
       data-testid={testId}
     >
       {children}

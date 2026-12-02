@@ -16,10 +16,10 @@ import type { ChatPendingQuestion } from '../../../shared/types';
 export function QuestionInterruptCard({ question }: { question: ChatPendingQuestion }): React.JSX.Element {
   return (
     <section
-      className="my-2 rounded-card border-[0.5px] border-[var(--st-info-line)] bg-surface-raised px-3 py-2"
+      className="my-3 min-w-0 py-3"
       data-testid="assistant-question-card"
     >
-      <header className="mb-1 flex items-center gap-1.5 text-[var(--st-info)] text-[length:var(--font-micro-size)]">
+      <header className="mb-1 flex items-center gap-2 text-[var(--st-info)] text-[length:var(--font-micro-size)]">
         <DesktopIcon glyph={MessageQuestion} />
         等待回复
       </header>
@@ -30,7 +30,7 @@ export function QuestionInterruptCard({ question }: { question: ChatPendingQuest
       {question.suggestedResponses === undefined || question.suggestedResponses.length === 0 ? null : (
         <>
           <p className="mt-2 text-ink-muted text-[length:var(--font-micro-size)]">可参考的回答：</p>
-          <ul className="mt-0.5 flex flex-col gap-0.5">
+          <ul className="mt-1 flex flex-col gap-1">
             {question.suggestedResponses.map((response) => (
               <li key={response} className="text-ink-muted text-[length:var(--font-meta-size)]">
                 {response}

@@ -529,7 +529,9 @@ test('first steps can be skipped, persist only dismissal and reopen after naviga
   await page.evaluate(()=>{resetUiState();mount('overview');});
   await page.getByTestId('titlebar-toggle-assistant').click();
   await expect(page.getByTestId('overview-first-steps')).toBeVisible();
-  await expect(page.getByTestId('overview-first-steps').locator('ol > li')).toHaveCount(3);
+  for (const name of ['跳过引导','检索论文','导入 PDF','打开文献库','打开写作']) {
+    await expect(page.getByTestId('overview-first-steps').getByRole('button',{name,exact:true})).toBeVisible();
+  }
   await page.getByTestId('overview-first-steps-skip').click();
   await expect(page.getByTestId('overview-first-steps')).toHaveCount(0);
   assert.equal(await page.evaluate(()=>window.onboardingDismissed()),true);
