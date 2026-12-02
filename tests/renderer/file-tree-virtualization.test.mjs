@@ -99,8 +99,32 @@ before(async () => {
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => rendererErrors.push(error.message));
   await page.waitForFunction(() => typeof window.mountFileTree === 'function');
-  await page.evaluate(() => window.mountFileTree());
-  await page.getByTestId('file-tree-row-file-000.txt').waitFor();
+  await page.evaluate(() => {
+    // Request the final row while the heavy virtualizer is still mounting.
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-testid="file-tree-virtualizer-loading"]')) return;
+      observer.disconnect();
+      const tree = document.querySelector('[data-testid="file-tree-scroll"]');
+      tree.focus();
+      tree.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
+      window.endDuringMount = true;
+    });
+    observer.observe(document.getElementById('root'), {childList: true, subtree: true});
+    window.mountFileTree();
+  });
+});
+
+test('End requested during lazy virtualizer mount reveals the active final row', async () => {
+  await page.waitForFunction(() => window.endDuringMount === true);
+  await page.waitForFunction(() => {
+    const tree = document.querySelector('[data-testid="file-tree-scroll"]');
+    const row = document.querySelector('[data-testid="file-tree-row-file-299.txt"]');
+    if (!tree || !row) return false;
+    const bounds = tree.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    return row.dataset.active === 'true' && item.top >= bounds.top && item.bottom <= bounds.bottom;
+  });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'file-tree-scroll');
 });
 
 test('virtualized rows request deletion for the clicked or keyboard-active file without opening it', async () => {

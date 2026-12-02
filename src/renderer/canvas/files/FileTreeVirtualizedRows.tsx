@@ -13,6 +13,7 @@ type VirtualizedFileTreeRowsProps = {
   scrollParent: HTMLElement;
   rowHeight: number;
   overscan: number;
+  onReady: () => void;
   renderRow: (index: number, row: FileTreeRow) => ReactNode;
 };
 
@@ -68,7 +69,7 @@ const treeComponents: Components<FileTreeRow> = {
 };
 
 export const FileTreeVirtualizedRows = forwardRef<VirtuosoHandle, VirtualizedFileTreeRowsProps>(
-  function FileTreeVirtualizedRows({ rows, scrollParent, rowHeight, overscan, renderRow }, ref) {
+  function FileTreeVirtualizedRows({ rows, scrollParent, rowHeight, overscan, onReady, renderRow }, ref) {
     return (
       <Virtuoso
         ref={ref}
@@ -79,6 +80,7 @@ export const FileTreeVirtualizedRows = forwardRef<VirtuosoHandle, VirtualizedFil
         defaultItemHeight={rowHeight}
         increaseViewportBy={rowHeight * overscan}
         components={treeComponents}
+        rangeChanged={onReady}
         itemContent={(index, row) => renderRow(index, row)}
       />
     );

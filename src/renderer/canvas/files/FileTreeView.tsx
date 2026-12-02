@@ -109,6 +109,7 @@ export function FileTreeView({
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const [virtualizerReady, setVirtualizerReady] = useState(false);
+  const [virtualizerMeasured, setVirtualizerMeasured] = useState(false);
   const [treeFocused, setTreeFocused] = useState(false);
   /** Logical active item; the tree root remains the DOM focus target. */
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
@@ -152,6 +153,15 @@ export function FileTreeView({
     setVirtualizerReady(handle !== null);
   }, []);
 
+  // The imperative ref precedes the first measured range. Scrolling before that
+  // range exists loses keyboard requests made while the lazy module is loading.
+  const onVirtualizerReady = useCallback((): void => setVirtualizerMeasured(true), []);
+  useEffect(() => {
+    if (!virtualise) {
+      setVirtualizerMeasured(false);
+    }
+  }, [virtualise]);
+
   const focusTree = useCallback((): void => {
     treeRef.current?.focus({ preventScroll: true });
   }, []);
@@ -182,7 +192,7 @@ export function FileTreeView({
     }
     if (virtualise) {
       const virtuoso = virtuosoRef.current;
-      if (!virtualizerReady || scrollParent === null || virtuoso === null) {
+      if (!virtualizerReady || !virtualizerMeasured || scrollParent === null || virtuoso === null) {
         return;
       }
       virtuoso.scrollToIndex({ index, align: 'center', behavior: 'auto' });
@@ -191,7 +201,7 @@ export function FileTreeView({
     }
     focusTree();
     setPendingFocusPath(null);
-  }, [focusTree, pendingFocusPath, scrollParent, tree.loading, tree.rows, virtualise, virtualizerReady]);
+  }, [focusTree, pendingFocusPath, scrollParent, tree.loading, tree.rows, virtualise, virtualizerMeasured, virtualizerReady]);
 
   const moveFocusTo = useCallback((index: number): void => {
     const row = tree.rows[index];
@@ -501,6 +511,7 @@ export function FileTreeView({
                 scrollParent={scrollParent}
                 rowHeight={rowHeight}
                 overscan={OVERSCAN}
+                onReady={onVirtualizerReady}
                 renderRow={renderRow}
               />
             </LazyBoundary>
