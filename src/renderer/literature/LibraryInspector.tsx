@@ -12,6 +12,7 @@ import {PaperMetaCard} from './PaperMetaCard';
 import {StatusBadge} from '../shared/StatusBadge';
 import {libraryAvailability} from './library-availability';
 import {useLibraryDocumentStatus} from './use-library-document-statuses';
+import {usePaperAcquisition} from './use-paper-acquisition';
 import type {LiteratureStore} from './use-literature-store';
 import type {ResearchDocument} from '../../shared/types';
 import './library-inspector.css';
@@ -41,12 +42,14 @@ function LibraryInspectorContent({literature, onRead, onOpenKnowledge}: LibraryI
   const copy = useCopyFeedback();
   const item = literature.selected;
   const receipt = useLibraryDocumentStatus(literature.documentStatusSource, item?.id ?? '');
+  const documents = literature.documents.filter(document => document.libraryItemId === item?.id);
+  const document = documents.find(entry => entry.currentParseId !== null) ?? documents[0] ?? null;
+  const acquisition = usePaperAcquisition(item?.id ?? null, document, literature.reloadDocuments);
+  const {projectPdfPath} = acquisition;
   if (literature.selectedStatus === 'error') return <ErrorBar error={{
     level: 'page', message: literature.selectedError ?? '读取文献失败', retry: literature.reloadSelected
   }}/>;
   if (item === null) return <EmptyState compact icon={BookOpen} title="选择一篇文献" testId="literature-inspector-empty"/>;
-  const documents = literature.documents.filter(document => document.libraryItemId === item.id);
-  const document = documents.find(entry => entry.currentParseId !== null) ?? documents[0] ?? null;
   const openDocument = (entry: ResearchDocument): void => {
     // Managed documents are opened by receipt identity through the reader, not
     // as workspace-relative files. The reader owns the preview protocol.
@@ -89,11 +92,14 @@ function LibraryInspectorContent({literature, onRead, onOpenKnowledge}: LibraryI
       }}/>}
       {documents.map(entry => <button type="button" key={entry.id} className="library-inspector-file"
         onClick={() => openDocument(entry)}>{entry.filename}</button>)}
-      {documents.length > 0 ? null : (scope.writable ? <ActionButton variant="compact" disabled={!scope.writable}
-        onClick={() => literature.requestImport('document')}><FilePlus2 size={14} aria-hidden="true"/>添加 PDF</ActionButton> : null)}
+      {projectPdfPath !== null ? <button type="button" className="library-inspector-file"
+        aria-label={`打开项目 PDF：${projectPdfPath}`} title={projectPdfPath}
+        onClick={() => scope.openFileInCanvas(projectPdfPath)}>{projectPdfPath}</button> : null}
+      {documents.length === 0 && projectPdfPath === null && scope.writable ? <ActionButton variant="compact"
+        onClick={() => literature.requestImport('document')}><FilePlus2 size={14} aria-hidden="true"/>添加 PDF</ActionButton> : null}
     </section>
     <ResourceStatus key={JSON.stringify([literature.projectId, item.id])} itemId={item.id} document={document}
-      presentation="inspector" onMetadata={() => {}}
+      acquisition={acquisition} presentation="inspector" onMetadata={() => {}}
       onPdf={() => document === null ? literature.requestImport('document') : openDocument(document)}
       onParse={() => document === null ? literature.requestImport('document') : onRead(item.id)}
       onKnowledge={onOpenKnowledge}/>

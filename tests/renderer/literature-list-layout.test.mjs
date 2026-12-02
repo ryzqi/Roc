@@ -142,6 +142,16 @@ test('empty and failed literature lists keep one import and one reload action',a
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('the project sidebar opens its paper from the reading menu',async()=>{
+  await page.evaluate(()=>mount(2,null,true));
+  const row=page.getByTestId('literature-row-paper-1');
+  await row.click({button:'right'});
+  const read=page.getByRole('menuitem',{name:/阅读文献/});
+  await expect(read).toBeEnabled();
+  await read.click();
+  assert.deepEqual(await page.evaluate(()=>window.opened),['paper-1']);
+});
+
 test('readonly literature hides importing and removal while keeping filters, reading and copying',async()=>{
   await page.evaluate(()=>mount());
   await page.evaluate(()=>window.setLibraryWritable(false));
@@ -192,7 +202,10 @@ test('literature row hover uses one continuous highlight for selected and unsele
   for(const theme of ['light','dark']) {
     await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);
     await page.getByTestId('adjacent-control').hover();
-    const selectedBackground=await selected.locator('..').evaluate(element=>getComputedStyle(element).backgroundColor);
+    const selectedBackground=await selected.locator('..').evaluate(async element=>{
+      await Promise.all(element.getAnimations().map(animation=>animation.finished));
+      return getComputedStyle(element).backgroundColor;
+    });
     await selected.hover();
     await expect(selected.locator('..')).toHaveCSS('background-color',selectedBackground);
     await expect(selected).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
@@ -208,16 +221,16 @@ test('literature more-action hover has no raised rectangular backdrop',async()=>
     await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);
     for(const id of ['paper-0','paper-1']) {
       const more=page.getByTestId(`literature-more-${id}`);
+      await page.getByTestId(`literature-row-${id}`).hover();
       await more.hover();
+      await expect(more).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
       const style=await more.evaluate(button=>{
         const actions=getComputedStyle(button.parentElement);
-        return {background:actions.backgroundColor,gradient:actions.backgroundImage,
-          shadow:actions.boxShadow,buttonBackground:getComputedStyle(button).backgroundColor};
+        return {background:actions.backgroundColor,gradient:actions.backgroundImage,shadow:actions.boxShadow};
       });
       assert.equal(style.background,'rgba(0, 0, 0, 0)',JSON.stringify({theme,id,style}));
       assert.match(style.gradient,/linear-gradient\(/,JSON.stringify({theme,id,style}));
       assert.equal(style.shadow,'none',JSON.stringify({theme,id,style}));
-      assert.notEqual(style.buttonBackground,'rgba(0, 0, 0, 0)',JSON.stringify({theme,id,style}));
       await more.click();
       await expect(page.getByTestId('literature-row-menu')).toBeVisible();
       await page.keyboard.press('Escape');

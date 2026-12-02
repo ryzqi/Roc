@@ -299,9 +299,9 @@ before(async () => {
         },chat:{startRun:input=>invoke('startRun',input,()=>({threadId:'thread-'+current.calls.length,runId:'run-'+current.calls.length}))}}};
         current.dropBridge={importPdf:(file,options)=>invoke('dropImport',{file:{name:file.name,type:file.type,size:file.size},options},
           plan=>importSource({target:'new-item',...options},plan,file.name))};
-        current.emitChanged=(projectId='project-a')=>{
+        current.emitChanged=(projectId='project-a',affectedItemIds=[...current.records.keys()])=>{
           for(const listener of current.listeners)listener({
-            affectedProjectIds:[projectId],libraryItemIds:[...current.records.keys()],reason:'documents'
+            affectedProjectIds:[projectId],affectedItemIds,changeKind:'import'
           });
         };
         current.snapshot=()=>{
@@ -373,7 +373,8 @@ before(async () => {
         return <WorkspaceScopeProvider value={{client:current.client,projectId:scope.projectId,
           projectTitle:'Scientific evidence',workspacePath:'/synthetic',writable:scope.writable,
           workspaceStatus:'ready',workspaceError:null,rebindWorkspace(){},openFile:null,
-          openFileInCanvas(){},openSettings(){},firstStepsVisible:false,firstStepsRequestId:0,
+          openFileInCanvas:path=>current.calls.push({method:'openFileInCanvas',input:path}),
+          openSettings(){},firstStepsVisible:false,firstStepsRequestId:0,
           openFirstSteps(){},dismissFirstSteps(){},contextDrawerOpen:false,
           openReviewInspector(){},openView:(next,onNavigated)=>{setView(next);onNavigated?.();},
           openLiterature,literatureRequest,
@@ -409,7 +410,7 @@ before(async () => {
           world.indexStatuses.set(id,status);world.indexErrors.set(id,error);
         },
         setJobs:jobs=>{world.jobs=jobs;},
-        emitChanged:projectId=>world.emitChanged(projectId)
+        emitChanged:(projectId,affectedItemIds)=>world.emitChanged(projectId,affectedItemIds)
       };
     `
   });
@@ -1056,6 +1057,47 @@ test('bibliography exports remain available in a readonly project', async () => 
     [{ids: ['paper-0'], format: 'bibtex'}]);
 });
 
+test('a background PDF import appears in the selected paper and opens without reselecting it', async () => {
+  await mount({documents: {'paper-1': 'ready'}});
+  await page.getByTestId('literature-row-paper-0').click();
+  const files = page.getByRole('region', {name: '文献文件'});
+  await expect(files.getByRole('button', {name: '添加 PDF'})).toBeVisible();
+  await page.waitForFunction(() => window.fixture.snapshot().documentsStatus === 'ready');
+  const reads = calls(await snapshot(), 'listDocuments').length;
+  await page.evaluate(() => {
+    const template = window.fixture.snapshot().savedDocuments[0];
+    window.fixture.setDocument('document-paper-0', {...template, id: 'document-paper-0',
+      libraryItemId: 'paper-0', currentParseId: 'parse-paper-0', filename: 'cool-paper.pdf'});
+    window.fixture.emitChanged('project-b', ['paper-0']);
+    window.fixture.emitChanged('project-a', ['paper-1']);
+  });
+  await settleRendering();
+  assert.equal(calls(await snapshot(), 'listDocuments').length, reads);
+  await page.evaluate(() => window.fixture.emitChanged('project-a', ['paper-0']));
+  await files.getByRole('button', {name: 'cool-paper.pdf'}).click();
+  await expect(page.getByTestId('paper-reader')).toHaveAttribute('data-library-item', 'paper-0');
+  await expect(page.getByTestId('reader-no-document')).toHaveCount(0);
+});
+
+test('the inspector and reader open the published project file before attachment registration', async () => {
+  await mount({documents: {}});
+  await page.getByTestId('literature-row-paper-0').click();
+  const path = 'papers/2026/cool-paper.pdf';
+  await page.evaluate(relativePath => {
+    window.fixture.setJobs([{id:'job-0', projectId:'project-a', libraryItemId:'paper-0', generation:'generation-0',
+      stage:'import', status:'queued', documentId:null, receipt:{relativePath}}]);
+    window.fixture.emitChanged('project-a', ['paper-0']);
+  }, path);
+  const files = page.getByRole('region', {name:'文献文件'});
+  const projectFile = files.getByRole('button', {name:`打开项目 PDF：${path}`});
+  await expect(projectFile).toHaveText(path);
+  await expect(files.getByRole('button', {name:'添加 PDF'})).toHaveCount(0);
+  await projectFile.click();
+  await page.getByTestId('literature-inspector-read').click();
+  await page.getByTestId('reader-project-pdf').getByRole('button', {name:'打开 PDF'}).click();
+  assert.deepEqual(calls(await snapshot(), 'openFileInCanvas').map(call => call.input), [path, path]);
+});
+
 test('parsed documents remain unready until an index receipt is confirmed, and index failures stay visible', async () => {
   await mount({count: 80});
   const badge = page.getByTestId('literature-row-paper-0').locator('..').locator('.library-row-status .status-badge');
@@ -1071,6 +1113,7 @@ test('parsed documents remain unready until an index receipt is confirmed, and i
     }, {indexStatus});
     await expect(badge).toHaveAttribute('data-tone', tone);
     if (indexStatus === 'failed') {
+      await expect(badge).toHaveText('索引失败');
       await expect(badge.locator('.status-badge__segment')).toHaveCount(0);
     } else {
       await expect(badge).toHaveAttribute('data-progress', indexStatus === 'ready' ? '3' : '1');

@@ -360,7 +360,9 @@ export function useLiteratureStore(client: RocClient, projectId: string | null, 
 
   useEffect(() => {
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = () => {
+    const refresh = (affectedItemIds?: readonly string[]) => {
+      const id = selectedIdRef.current;
+      if (id !== null && (affectedItemIds === undefined || affectedItemIds.includes(id))) reloadDocuments();
       documentStatuses.reload();
       if (refreshTimer !== undefined) return;
       refreshTimer = setTimeout(() => { refreshTimer = undefined; reloadList(); }, 100);
@@ -371,18 +373,19 @@ export function useLiteratureStore(client: RocClient, projectId: string | null, 
           (selectedIdRef.current !== null && event.affectedItemIds.includes(selectedIdRef.current))) {
           forgetDeletedItems(event.affectedItemIds);
         }
-      } else if (projectId === null || event.affectedProjectIds.includes(projectId)) refresh();
+      } else if (projectId === null || event.affectedProjectIds.includes(projectId)) refresh(event.affectedItemIds);
     });
+    const onFocus = () => refresh();
     const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
-    window.addEventListener('focus', refresh);
+    window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       unsubscribe();
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [client, projectId, reloadList, documentStatuses.reload, forgetDeletedItems]);
+  }, [client, projectId, reloadList, reloadDocuments, documentStatuses.reload, forgetDeletedItems]);
 
   /**
    * Polls while a parse is in flight.

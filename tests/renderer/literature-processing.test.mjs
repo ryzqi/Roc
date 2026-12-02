@@ -19,6 +19,7 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LiteratureProcessingPanel} from './src/renderer/literature/LiteratureProcessingPanel';
     import {ResourceStatus} from './src/renderer/literature/ResourceStatus';
+    import {usePaperAcquisition} from './src/renderer/literature/use-paper-acquisition';
     import {WorkspaceScopeProvider} from './src/renderer/app/workspace-scope';
     import {useLiteratureStore} from './src/renderer/literature/use-literature-store';
     import {ViewActivity} from './src/renderer/shared/view-activity';
@@ -69,12 +70,17 @@ before(async () => {
       if(options.readonly) window.writable=false;
       renderPanel();
     };
+    const reloadDocuments=()=>calls.push({method:'reloadDocuments'});
+    function ResourceProbe() {
+      const acquisition=usePaperAcquisition(resourceItemId,resourceDocument,reloadDocuments);
+      return <ResourceStatus key={JSON.stringify([projectId,resourceItemId])}
+        itemId={resourceItemId} document={resourceDocument} presentation={resourcePresentation} acquisition={acquisition}
+        onMetadata={()=>calls.push({method:'metadata'})} onPdf={()=>calls.push({method:'pdf'})}
+        onParse={()=>calls.push({method:'parse'})} onKnowledge={target=>calls.push({method:'openKnowledge',input:target})}/>;
+    }
     window.renderResource = () => flushSync(()=>root.render(<ViewActivity active={active}>
-      <WorkspaceScopeProvider value={{client,projectId,writable}}>
-        <ResourceStatus key={JSON.stringify([projectId,resourceItemId])}
-          itemId={resourceItemId} document={resourceDocument} presentation={resourcePresentation}
-          onMetadata={()=>calls.push({method:'metadata'})} onPdf={()=>calls.push({method:'pdf'})}
-          onParse={()=>calls.push({method:'parse'})} onKnowledge={target=>calls.push({method:'openKnowledge',input:target})}/>
+      <WorkspaceScopeProvider value={{client,projectId,writable,openFileInCanvas:path=>calls.push({method:'openFile',input:path})}}>
+        <ResourceProbe/>
       </WorkspaceScopeProvider>
     </ViewActivity>));
     window.mountResource = (options={}) => {
@@ -92,7 +98,9 @@ before(async () => {
       if(index<0)throw new Error('No pending '+method);
       pending.splice(index,1)[0].resolve(result);
     };
-    window.libraryChanged = project => {for(const listener of listeners) listener({affectedProjectIds:[project]});};
+    window.libraryChanged = project => {for(const listener of listeners) listener({
+      affectedProjectIds:[project], affectedItemIds:['item-a','item-b'], changeKind:'import'
+    });};
     window.listenerCount = () => listeners.size;
   `, style: 'html,body,#root{margin:0;min-height:100%}body{background:var(--bg);color:var(--ink)}'});
   await writeFile(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');
@@ -227,6 +235,56 @@ test('reader metadata-only stages never claim full text and keep import and know
   await resource.getByRole('button',{name:'查看知识页',exact:true}).click();
   assert.deepEqual(await page.evaluate(() => calls.find(call => call.method === 'openKnowledge').input), 'wiki');
   assert.equal(await count('retryAcquisition'), 0);
+});
+
+test('a published project PDF opens from its receipt while the library attachment is pending', async () => {
+  await mountResource({metadataOnly:true, readonly:true});
+  const path = 'papers/2026/cool-paper.pdf';
+  await page.evaluate(relativePath => {
+    response=()=>({jobs:[job('a',{stage:'import',receipt:{...pdf,relativePath}})],total:1,nextOffset:null});
+    libraryChanged('project-a');
+  }, path);
+  const stage = page.getByTestId('pipeline-stage-pdf');
+  await expect(stage).toContainText('已保存');
+  await stage.focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => calls.filter(call=>call.method==='openFile')), [{method:'openFile',input:path}]);
+  assert.equal(await count('pdf'), 0);
+});
+
+test('a project file from a different project or the global library cannot open in the current workspace', async () => {
+  await mountResource({metadataOnly:true});
+  const stage = page.getByTestId('pipeline-stage-pdf');
+  for (const receiptProject of ['project-b', null]) {
+    await page.evaluate(receiptProject => {
+      response=()=>({jobs:[job('a',{projectId:receiptProject,stage:'import',receipt:pdf})],total:1,nextOffset:null});
+      libraryChanged('project-a');
+    }, receiptProject);
+    await settle();
+    await expect(stage).toContainText('未获取');
+    await stage.click();
+    assert.equal(await count('openFile'), 0);
+  }
+  await page.evaluate(() => {projectId=null;renderResource();});
+  await page.getByTestId('reader-pipeline-toggle').click();
+  await expect(stage).toContainText('已保存');
+  await stage.click();
+  assert.equal(await count('openFile'), 0);
+});
+
+test('a reader follows the acquisition from attachment registration through the first completed parse', async () => {
+  await mountResource({metadataOnly:true});
+  await page.evaluate(() => {
+    resourceDocument={id:'document-a',status:'imported',currentParseId:null,error:null};
+    response=()=>({jobs:[job('a',{stage:'import',status:'running',receipt:pdf})],total:1,nextOffset:null});
+    renderResource();libraryChanged('project-a');
+  });
+  await settle();
+  await page.evaluate(() => {
+    response=()=>({jobs:[job('a',{stage:'index',documentId:'document-a',receipt:pdf})],total:1,nextOffset:null});
+  });
+  await expect.poll(() => count('reloadDocuments'), {timeout:8000}).toBe(1);
+  await expect(page.getByTestId('pipeline-stage-parse')).toContainText('已完成');
 });
 
 test('reader failures disclose once without moving focus and re-disclose after recovery or a new generation', async () => {

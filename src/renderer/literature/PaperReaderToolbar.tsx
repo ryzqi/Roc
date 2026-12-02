@@ -50,7 +50,7 @@ export function PaperReaderToolbar(view: PaperReaderView): React.JSX.Element {
           </div>
         </ToolPopover>
         <ResourceStatus key={JSON.stringify([literature.projectId, selected.id])} itemId={selected.id} document={activeDocument} presentation="popover"
-          onMetadata={() => revealDisclosure('reader-tools-disclosure')}
+          acquisition={view.acquisition} onMetadata={() => revealDisclosure('reader-tools-disclosure')}
           onPdf={() => {
             if (activeDocument?.mediaType === 'application/pdf') changeReadingMode('original');
             else if (activeDocument !== null) revealDisclosure('reader-parse-disclosure');

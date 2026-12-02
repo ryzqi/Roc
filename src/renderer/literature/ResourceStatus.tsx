@@ -2,13 +2,12 @@ import {useEffect, useRef, useState} from 'react';
 import type {ResearchDocument} from '../../shared/types';
 import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
 import {useWorkspaceScope} from '../app/workspace-scope';
-import {useAsyncResource} from '../app/use-async-resource';
 import {runIpcAction} from '../app/loaded-state';
-import {useVisiblePolling} from '../shared/view-activity';
 import {ToolPopover} from '../shared/ToolPopover';
 import {PipelineProgress} from './PipelineProgress';
 import {acquisitionPipelineStage, literaturePipeline, type PipelineStage} from './pipeline-state';
 import {canRetryAcquisition, changeLiteratureProcessing} from './literature-processing';
+import type {usePaperAcquisition} from './use-paper-acquisition';
 
 const buttonClass = 'min-h-7 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:opacity-50';
 type RetryContext = {key: string; locked: boolean};
@@ -16,13 +15,15 @@ type RetryState = {context: RetryContext; pending: boolean; error: string | null
 
 export type OpenLiteratureKnowledge = (target: 'index' | 'wiki', literature: KnowledgeJobsLiteratureScope) => void;
 
-export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, onKnowledge, presentation = 'disclosure'}: {
+export function ResourceStatus({itemId, document, acquisition, onMetadata, onPdf, onParse, onKnowledge, presentation = 'disclosure'}: {
   itemId: string; document: ResearchDocument | null;
+  acquisition: ReturnType<typeof usePaperAcquisition>;
   onMetadata: () => void; onPdf: () => void; onParse: () => void;
   onKnowledge: OpenLiteratureKnowledge;
   presentation?: 'disclosure' | 'inspector' | 'popover';
 }): React.JSX.Element {
   const scope = useWorkspaceScope();
+  const {receipt, job, projectPdfPath} = acquisition;
   const [selected, setSelected] = useState<PipelineStage['id'] | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
   // Document hydration must preserve the disclosure and keyboard focus. Only mutation
@@ -36,14 +37,6 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
   const mounted = useRef(false), writable = useRef(scope.writable);
   writable.current = scope.writable;
   useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
-  const receipt = useAsyncResource(JSON.stringify(['library-pipeline', scope.projectId, itemId]),
-    () => scope.client.api.research.listAcquisition({projectId: scope.projectId,
-      destination: scope.projectId === null ? 'library_only' : 'current_project', libraryItemId: itemId, limit: 1, offset: 0}),
-    {label: '读取文献处理回执'});
-  const latestJob = receipt.data?.jobs[0] ?? null;
-  const job = document !== null && latestJob?.documentId !== document.id ? null : latestJob;
-  useVisiblePolling(receipt.reload, 4000, job?.status === 'queued' || job?.status === 'running');
-  useEffect(() => scope.client.api.research.onLibraryChanged(() => receipt.reload()), [scope.client, receipt.reload]);
   const retry = async (): Promise<void> => {
     const context = retryContext.current;
     if (context.locked || !mounted.current || !writable.current || scope.projectId === null || job === null || !canRetryAcquisition(job)) return;
@@ -102,15 +95,17 @@ export function ResourceStatus({itemId, document, onMetadata, onPdf, onParse, on
       {receipt.error === null ? '正在核验处理阶段…' : '处理阶段暂不可核验'}
     </p> : <PipelineProgress stages={stages} selected={selected} onSelect={stage => {
       setSelected(stage);
-      if (stage === 'metadata' || ((stage === 'pdf' || stage === 'parse') && document !== null)) setPopoverOpen(false);
-      if (stage === 'metadata') onMetadata();
-      if (stage === 'pdf' && document !== null) onPdf();
-      if (stage === 'parse' && document !== null) onParse();
+      if (stage === 'metadata') {setPopoverOpen(false); onMetadata();}
+      if (stage === 'pdf') {
+        if (document !== null) {setPopoverOpen(false); onPdf();}
+        else if (projectPdfPath !== null) {setPopoverOpen(false); scope.openFileInCanvas(projectPdfPath);}
+      }
+      if (stage === 'parse' && document !== null) {setPopoverOpen(false); onParse();}
     }}/>}
     <div className={presentation !== 'disclosure' ? 'reading-pipeline-stage-slot' : undefined}>
     {current === undefined ? null : <div data-testid="reader-pipeline-details" className="flex flex-wrap items-center gap-2 text-[length:var(--font-meta-size)]" aria-label={`${current.label}详情`}>
       <span className="text-ink-muted">{current.label}：{current.state}</span>
-      {selected !== 'pdf' || document !== null ? null : (scope.writable ? <button type="button" className={buttonClass} disabled={!scope.writable || pending}
+      {selected !== 'pdf' || document !== null || projectPdfPath !== null ? null : (scope.writable ? <button type="button" className={buttonClass} disabled={!scope.writable || pending}
         onClick={onPdf}>添加 PDF</button> : null)}
       {selected !== 'parse' || document?.error == null ? null : <span className="break-words text-[var(--st-bad)]">{document.error}</span>}
       {selected !== 'index' && selected !== 'wiki' ? null : <button type="button" className={buttonClass} disabled={scope.projectId === null}

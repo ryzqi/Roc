@@ -21,6 +21,7 @@ import {requestReadingChange} from './reading-interactions';
 import type {ReaderInspectorTab} from './ReaderInspector';
 
 import type {PaperReaderProps} from './paper-reader-types';
+import {usePaperAcquisition} from './use-paper-acquisition';
 export function usePaperReaderController({
   literature,
   onClearFocus,
@@ -38,6 +39,7 @@ export function usePaperReaderController({
   const preserveSourceAnchor = useReadingScrollAnchor(readerRoot);
   const reader = useReaderDocument(literature, focusParseId);
   const activeDocument = reader.document;
+  const acquisition = usePaperAcquisition(selected?.id ?? null, activeDocument, literature.reloadDocuments);
   const activeDocumentId = activeDocument?.id ?? null;
   const content = reader.parsed?.content ?? null;
   const contentError = reader.error;
@@ -201,7 +203,7 @@ export function usePaperReaderController({
 
   const inspectorLocked = resourcesLocked || huggingFaceLocked || openReviewLocked;
   return {
-    actionBusy, actionNote, activeDocument, activeDocumentId, addNote, blockFilter,
+    acquisition, actionBusy, actionNote, activeDocument, activeDocumentId, addNote, blockFilter,
     changeTranslation, comparePdf, content, contentError, copy, counts,
     documents, downloadError, downloadPending, evidenceTab, focusLocator, huggingFaceLockRef,
     huggingFaceLocked, inspectorLocked, inspectorTab, keyDraft, largeText, literature,

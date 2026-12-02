@@ -36,7 +36,8 @@ export function libraryAvailability(item: ResearchLibraryItem, receipt?: Library
   if (indexed.some(document => document.indexStatus === 'running')) return INDEXING;
   if (indexed.some(document => document.indexStatus === 'queued')) return QUEUED;
   const failed = documents.find(document => document.status === 'failed' || ('indexStatus' in document && document.indexStatus === 'failed'));
-  if (failed !== undefined) return {group: 'attention', tone: 'danger', label: '处理失败', detail: failed.error ?? undefined};
+  if (failed !== undefined) return {group: 'attention', tone: 'danger',
+    label: failed.status === 'failed' ? '解析失败' : '索引失败', detail: failed.error ?? undefined};
   const cancelled = documents.find(document => document.status === 'cancelled');
   if (cancelled !== undefined) return {group: 'attention', tone: 'warning', label: '已取消', detail: cancelled.error ?? undefined};
   if (documents.some(document => document.currentParseId !== null)) return PARSED;

@@ -91,6 +91,31 @@ test('automatic real PDF import and parse publish durable artifacts before both 
   } finally {await f.close();}
 });
 
+test('automatic attachment to an already linked paper notifies readers once after the document commits', async () => {
+  const f = await fixture();
+  try {
+    const changes = [];
+    f.repository.library.onChanged = (items, kind) => {
+      changes.push({kind, inTransaction: f.db.inTransaction, items: items.map(item => ({
+        id: item.id, projectIds: item.projectIds, documentIds: f.repository.documents.list(item.id).map(document => document.id)
+      }))});
+    };
+    const download = await f.acquire();
+    assert.equal(download.stage, 'import');
+    assert.deepEqual(changes, []);
+    const {documentId} = await f.run();
+    assert.ok(documentId);
+    assert.deepEqual(changes, [{kind: 'import', inTransaction: false,
+      items: [{id: f.item.id, projectIds: [f.project.id], documentIds: [documentId]}]}]);
+
+    const duplicate = await f.documents.importPrepared({target: 'library-item', libraryItemId: f.item.id,
+      projectId: f.project.id, sourcePath: join(f.workspace, download.receipt.relativePath)}, f.bytes,
+      () => {}, new AbortController().signal);
+    assert.equal(duplicate.id, documentId);
+    assert.equal(changes.length, 1);
+  } finally {await f.close();}
+});
+
 test('missing embedding blocks only indexing and configuration recovery does not repeat parsing', async () => {
   const f = await fixture({embedding: false});
   try {

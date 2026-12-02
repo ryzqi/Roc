@@ -119,9 +119,10 @@ export class ResearchDocumentRepository {
       record(result.document, result.created);
       return result;
     })();
-    if (previous === null || (input.projectId !== null && !previous.projectIds.includes(input.projectId))) {
+    const projectLinked = previous !== null && input.projectId !== null && !previous.projectIds.includes(input.projectId);
+    if (result.created || previous === null || projectLinked) {
       // The document and its receipt already committed; an observer error cannot roll them back.
-      try {this.research.library.onChanged?.([this.research.library.get(result.document.libraryItemId)], previous === null ? 'import' : 'link');}
+      try {this.research.library.onChanged?.([this.research.library.get(result.document.libraryItemId)], projectLinked ? 'link' : 'import');}
       catch {logWarn('research_document_library_change_notify_failed', {metadata: {documentId: result.document.id}});}
     }
     this.wakePublishedKnowledge();

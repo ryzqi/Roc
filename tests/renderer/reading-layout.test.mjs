@@ -41,10 +41,17 @@ before(async () => {
     const notes=[];
     const acquisitionListeners=new Set();
     let acquisition={ok:true,data:{jobs:[],total:0,nextOffset:null}};
-    window.updateAcquisition=value=>{acquisition=value;for(const listener of acquisitionListeners)listener();};
+    window.updateAcquisition=value=>{
+      acquisition=value.ok ? {ok:true,data:{...value.data,jobs:value.data.jobs.map(job=>({
+        projectId:'fixture',libraryItemId:'paper',...job
+      }))}} : value;
+      for(const listener of acquisitionListeners) listener({affectedProjectIds:['fixture'],affectedItemIds:['paper'],changeKind:'import'});
+    };
     const client={api:{research:{
       listAcquisition:async()=>acquisition,
       onLibraryChanged:listener=>{acquisitionListeners.add(listener);return()=>acquisitionListeners.delete(listener);},
+      resolveDocumentParse:async({projectId,parseId})=>projectId==='fixture' && parseId==='parse'
+        ? {ok:true,data:fixtureDocument} : {ok:false,error:{message:'Unknown fixture parse'}},
       getModelsStatus:async()=>({ok:true,data:{ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}}),
       getReadingTranslationSettings:async()=>({ok:true,data:{provider:'google',target:'zh-CN',keyConfigured:false,baseUrl:'',model:'',region:''}}),
       translateReading:async()=>({ok:true,data:{text:'Explicit synthetic translation. '.repeat(500)}}),
@@ -57,7 +64,7 @@ before(async () => {
     const fixtureDocument={id:'document',libraryItemId:'paper',filename:'synthetic.pdf',mediaType:'application/pdf',status:'ready',sourceHash:'source',currentParseId:'parse',activeParseId:null};
     const content={sourceHash:'source',pageCount:1,parseMode:'native-text',warnings:[],assets:[],blocks:[{id:'block',kind:'paragraph',label:'Synthetic page',text:'Explicit synthetic source. '.repeat(400),locator:'page:1',locations:[],imageAssetId:null}]};
     const loadDocumentContent=async()=>({ok:true,data:{run:{id:'parse',documentId:'document'},content}});
-    const store={client,projectId:'fixture',selected,items:[selected],documents:[fixtureDocument],loadDocumentContent,
+    const store={client,projectId:'fixture',selected,items:[selected],documents:[fixtureDocument],loadDocumentContent,reloadDocuments(){},
       derivedStatus:'ready',derivedError:null,reloadDerived(){},wikiSnapshot:{papers:[],sources:[{
         evidence:{id:'captured-evidence',sourceId:'paper',title:'Captured source',locator:'page:1',excerpt:'Explicit synthetic source.'},
         referenceStatus:'superseded',sourceLocator:{parseId:'historical-parse',rawLocator:'page:1'}
@@ -361,7 +368,7 @@ test('incoming search focus reveals reading content without discarding the mount
   await page.getByTestId('notes-create').click();
   await page.getByLabel('笔记标题',{exact:true}).fill('Unfinished search note');
   await page.evaluate(()=>window.focusReader());
-  await expect(page.getByTestId('reader-content-area')).toBeVisible();
+  await expect(page.getByTestId('reader-block-paragraph')).toBeVisible();
   await expect(page.getByTestId('notes-panel')).toBeHidden();
   await page.getByTestId('reader-inspector-toggle').click();
   await expect(page.getByLabel('笔记标题',{exact:true})).toHaveValue('Unfinished search note');
@@ -407,9 +414,9 @@ test('opening and closing wide translation preserves the visible source text aft
   await page.evaluate(()=>window.mountTranslation(1440,740));
   const area=page.getByTestId('reader-content-area');
   await page.getByTestId('reader-block-paragraph').waitFor();
-  await area.evaluate(scroller=>{scroller.scrollTop=700;});
   await page.getByTestId('reader-reading-tools').click();
   const before=await area.evaluate(scroller=>{
+    scroller.scrollTop=700;
     const top=scroller.getBoundingClientRect().top+16;
     const walker=document.createTreeWalker(scroller,NodeFilter.SHOW_TEXT);
     for(let node=walker.nextNode();node;node=walker.nextNode()){

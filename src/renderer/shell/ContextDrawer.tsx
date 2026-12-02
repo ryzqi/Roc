@@ -237,7 +237,8 @@ function LiteratureResources({ onOpenLiterature, writable }: Pick<ContextDrawerP
       </button>
     </div>
     <div className="min-h-0 flex-1">
-      <LibraryList compact writable={writable} entryType={selectedCategory} onOpenItem={onOpenLiterature} onRequestImport={() => {
+      <LibraryList compact writable={writable} entryType={selectedCategory}
+        onOpenItem={onOpenLiterature} onReadItem={onOpenLiterature} onRequestImport={() => {
         literature.requestImport();
         onOpenLiterature(null);
       }} />

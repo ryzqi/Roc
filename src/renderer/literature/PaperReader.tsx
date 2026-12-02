@@ -43,6 +43,7 @@ export function PaperReader(props: PaperReaderProps): React.JSX.Element {
     selectedPdfLocation, setBlockFilter, setPdfSelection, setTranslation, showOriginal, showParsed,
     translate, translation, translationGuardRef,
   } = view;
+  const {projectPdfPath} = view.acquisition;
   return (
     <div ref={readerRoot} className="reading-paper flex h-full min-h-0 min-w-0 flex-col" data-testid="paper-reader" data-library-item={selected.id} data-notes-open={notesOpen} data-reading-mode={readingMode}>
           <PaperReaderToolbar {...view}/>
@@ -63,8 +64,9 @@ export function PaperReader(props: PaperReaderProps): React.JSX.Element {
           <div className="reading-workspace"><div className="reading-primary">
           <EmptyState
             icon={FileSearch}
-            title="这条文献还没有文档"
-            testId="reader-no-document"
+            title={projectPdfPath === null ? '这条文献还没有文档' : 'PDF 已保存到项目'}
+            action={projectPdfPath === null ? undefined : {label: '打开 PDF', onClick: () => scope.openFileInCanvas(projectPdfPath)}}
+            testId={projectPdfPath === null ? 'reader-no-document' : 'reader-project-pdf'}
           />
           </div><PaperReaderInspector {...view}/></div>
         </div>
