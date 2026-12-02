@@ -61,8 +61,11 @@ model lease remains held until it settles.
    evidence. Main validates the returned paths, hashes, page bindings and output
    directory identity using the [stage contract](../src/main/plugins/research/ovis-stage-contract.ts).
 2. [`ovis-worker.ts`](../src/main/plugins/research/ovis-worker.ts) runs one private
-   Python Worker for the document's pages. It loads the model once, without a
-   listening port or persistent model service.
+   Python Worker for the document's pages. It loads the model once, decodes pages
+   sequentially and streams raw text to its private output as it is generated;
+   batched decoding remains a qualification candidate, not a production path
+   ([comparison](../evaluation/ovis-worker/README.md#single-model-decode-comparison)).
+   The Worker has no listening port or persistent model service.
 3. After inference exits and releases its compute admission, `finish_ovis_source`
    obtains its own admission. It validates the entire requested page sequence and
    report identity, then consumes raw output and native evidence one page at a

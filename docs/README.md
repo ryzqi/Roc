@@ -28,14 +28,13 @@
 | 文档 | 内容 |
 | --- | --- |
 | [学术检索融合](research-literature-fusion.md) | 多源检索、融合、原始池与执行回执 |
-| [文献自动入库](research-literature-acquisition.md) | 全文获取、可恢复文件批次、解析档位、处理进度与删除 |
+| [文献自动入库](research-literature-acquisition.md) | 全文获取、可恢复文件批次、共享解析、处理进度与删除 |
 | [Zotero 本地只读接入](research-zotero.md) | Zotero 本地只读同步、检查点与附件导入 |
 | [原 PDF 与解析定位](research-pdf-navigation.md) | 原文/解析导航、坐标、批注与证据定位 |
 | [结构化阅读、笔记与学术雷达](research-reading-radar.md) | 结构化阅读、笔记、翻译与学术雷达 |
 | [证据来源与关系审核](research-evidence-relations.md) | 固定来源、主张关系、人工审核与来源替代 |
 | [解析模型](../resources/research-models/README.md) | 轻量与完整档位、模型安装与系统要求 |
 | [Ovis 安装与输出](research-ovis-lifecycle.md) | 安装生命周期和恢复，另见[原始输出与定位合同](research-ovis-source-contract.md) |
-| [完整解析性能实测](research-ovis-performance-plan.md) | 模型加载、双入口共享、设备自适应并发与逐页结果对照 |
 | [科研 RAG 与持久 Wiki](research-rag-wiki.md) | 正文筛选、科研分块、图表、精排、卡片与 Wiki 修订 |
 | [学术关系来源快照](research-scholarly-relations.md) | 引文网络、来源关系与数据边界 |
 | [系统性综述](research-systematic-review.md) | 协议、筛选、提取、质量评价与综述报告 |
@@ -87,7 +86,6 @@ ADR 记录决定、理由与代价，功能操作由上面的专题维护。阶�
 
 | ADR | 决定 |
 | --- | --- |
-| [0001](adr/0001-research-workbench-architecture.md) | Research workbench architecture |
 | [0002](adr/0002-project-list-entry.md) | 项目列表作为入口，科研服务只在项目内 |
 | [0020](adr/0020-conversation-drives-stages.md) | 对话驱动阶段 |
 | [0021](adr/0021-three-column-workbench-ia.md) | 三栏工作台 IA |
