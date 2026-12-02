@@ -283,7 +283,7 @@ try {
   report.limitations.push('Native canvas positive-width assignments count raster allocation, not direct PDFPageProxy.render calls.',
     'Repeated opens use one application and the fixed 625447-byte, 400-page native fixture; 300–500 MiB transport is a separate PR-06 workload.',
     'Hidden parsing is a real production worker concurrent with status IPC. Process metrics do not include detached research workers.',
-    'Native close-to-hide and second-instance reopen assert production Renderer hidden notifications. Playwright disables Chromium occlusion/backgrounding.',
+    'Native hide and second-instance reopen assert production Renderer hidden notifications. Playwright disables Chromium occlusion/backgrounding.',
     'Native reopen shell-input-ready tests the actual assistant composer before PDF readiness; input-ready is the actual page-number edit. Selected PDFs remain warm during the 30-second hidden grace; longer hiding measures verified source loading and fresh PDF Worker creation.',
     'Working-set sums include shared pages. No exclusive macOS footprint or IOSurface estimate.');
   if (pageTurns > 0) report.limitations.push('Continuous PDF turns use the real Next page control from page 1 and require the requested page, a fresh canvas allocation and completed visible raster for every step. Tracing/RAF observers add overhead; RAF cadence is not compositor FPS.');
@@ -319,7 +319,7 @@ try {
 }
 
 async function closeWindow() {
-  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().forEach(window => window.close()));
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().forEach(window => window.hide()));
   assert.ok(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().every(window => !window.isVisible())),
     'native_window_not_hidden');
   await page.waitForFunction(() => window.__rocBenchmarkHidden === true, null, {polling: 20});

@@ -1,18 +1,21 @@
 import { _electron as electron, expect } from '@playwright/test';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createSmokePaths, seedSmokeSkillSource, seedSmokeWorkspace } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
-import { navigate } from './lib/gate-harness.mjs';
+import { navigate, prepareArtifactDir } from './lib/gate-harness.mjs';
+import { captureGateWindow } from './lib/capture-gate-window.mjs';
 
-const artifact = resolve('.artifacts/ui-ux', process.env.ROC_UI_PHASE ?? 'unsaved');
+const artifact = join(prepareArtifactDir(resolve('.artifacts/ui-ux')), process.env.ROC_UI_PHASE ?? 'unsaved');
 mkdirSync(artifact, { recursive: true });
 const paths = await createSmokePaths();
+const fixtureDirectories = Object.values(paths);
 seedSmokeWorkspace(paths.workspaceRoot, paths.remoteRoot);
 seedSmokeSkillSource(paths.skillSourceRoot);
 if (process.env.ROC_UI_PHASE === 'preferences') {
   for (let i = 0; i < 240; i++) writeFileSync(join(paths.workspaceRoot, 'docs', `density-${String(i).padStart(3, '0')}.dat`), 'density fixture');
+  writeFileSync(join(paths.workspaceRoot, '.zz-end-of-tree.txt'), 'End key target');
 }
 const main = join(paths.workspaceRoot, 'main.tex');
 writeFileSync(main, '\\documentclass{article}\n\\begin{document}\nOriginal\n\\end{document}\n');
@@ -33,6 +36,9 @@ try {
   const project = await page.evaluate(async workspacePath => window.roc.research.createProject({ title: 'UI acceptance', description: 'UI UX acceptance project', workspacePath }), paths.workspaceRoot);
   console.log('fixture', paths.dataRoot);
   if (!project.ok) throw new Error(project.error.message);
+  // The fixture creates its project through IPC after the portal has loaded its immutable project list.
+  await page.reload();
+  await page.getByTestId(`portal-card-open-${project.data.id}`).waitFor();
   await navigate(page, `page=research&project=${project.data.id}&view=writing`);
   async function audit(state) {
     if (!process.env.ROC_CLIP_AUDIT) return;
@@ -41,30 +47,43 @@ try {
     audits.push({ state, result }); expect(result.cut).toBe(0);
   }
   const editor = page.getByTestId('production-latex-content');
+  const editorHost = page.getByTestId('latex-source-editor');
   const modal = page.getByTestId('latex-unsaved');
-  const file = name => page.getByTestId(`production-latex-file-${name}`);
-  await file('main.tex').click();
+  async function chooseFile(name) {
+    const row = page.getByTestId(`production-latex-file-${name}`);
+    await row.waitFor({state: 'attached'});
+    if (await row.isVisible()) {
+      await row.click();
+      return row;
+    }
+    const picker = page.getByRole('button', {name: '选择文稿文件', exact: true});
+    await picker.click();
+    await page.getByRole('option', {name, exact: true}).click();
+    return picker;
+  }
+  await chooseFile('main.tex');
   await expect(editor).toHaveText(/Original/);
   await check('Cancel file switch keeps draft and focus', async () => {
-    await editor.fill('unsaved draft'); await file('refs.bib').click();
+    await editor.fill('unsaved draft');
+    const opener = await chooseFile('refs.bib');
     await expect(modal).toBeVisible(); await modal.getByRole('button', { name: '取消', exact: true }).click();
     await expect(modal).toHaveCount(0); await expect(editor).toHaveText('unsaved draft');
-    await expect(file('refs.bib')).toBeFocused();
+    await expect(opener).toBeFocused();
   });
   await check('Save and continue writes exact content before switching', async () => {
-    await file('refs.bib').click(); await modal.getByRole('button', { name: '保存并继续' }).click();
+    await chooseFile('refs.bib'); await modal.getByRole('button', { name: '保存并继续' }).click();
     await expect(editor).toHaveText(/@article/);
     expect(readFileSync(main, 'utf8')).toBe('unsaved draft');
   });
   await check('Discard switches without writing', async () => {
-    await editor.fill('discard me'); await file('main.tex').click();
+    await editor.fill('discard me'); await chooseFile('main.tex');
     await modal.getByRole('button', { name: '放弃修改', exact: true }).click();
     await expect(editor).toHaveText('unsaved draft');
     expect(readFileSync(join(paths.workspaceRoot, 'refs.bib'), 'utf8')).toContain('@article');
   });
   await check('Command-S saves and clears dirty state', async () => {
     await editor.fill('keyboard save'); await editor.press('Meta+s');
-    await expect(page.getByTestId('production-latex-state')).toContainText('与磁盘一致');
+    await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('已保存');
     expect(readFileSync(main, 'utf8')).toBe('keyboard save');
   });
   if (process.env.ROC_UI_PHASE === 'editor') {
@@ -84,11 +103,11 @@ try {
       await page.locator('.cm-search button[name=replaceAll]').click();
       await expect(editor).toContainText('Replaced text');
       await page.keyboard.press('Escape'); await audit('final');
-      await page.screenshot({ path: join(artifact, 'editor.png') });
+      await captureGateWindow(app, page, artifact, 'editor', editor);
     });
   }
   if (process.env.ROC_UI_PHASE === 'layout') {
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1400, 860));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1480, 860));
     await expect(page.getByTestId('workspace-layout')).toHaveAttribute('data-layout-mode', 'wide');
     await check('Writing expands the canvas without losing its draft', async () => {
       await page.getByTestId('titlebar-layout').click();
@@ -102,31 +121,41 @@ try {
       await expect(page.getByTestId('assistant-column')).toBeHidden();
       const writing = await page.getByTestId('canvas-column').boundingBox();
       expect(writing.width).toBeGreaterThan(canvas.width);
-      expect(writing.x).toBe(canvas.x);
+      await expect(page.getByTestId('sidebar-column')).toBeHidden();
+      expect(writing.x).toBeLessThan(canvas.x);
       await expect(editor).toHaveText('layout draft');
       await page.getByTestId('titlebar-layout').click();
       await page.getByTestId('layout-preset-research').click();
       expect((await page.getByTestId('sidebar-column').boundingBox()).width).toBe(sidebar.width);
       expect((await page.getByTestId('canvas-column').boundingBox()).width).toBe(canvas.width);
     });
-    await check('Review collapses context and widens the assistant', async () => {
+    await check('Review collapses context and restores the run assistant', async () => {
       await page.getByTestId('titlebar-layout').click();
       await page.getByTestId('layout-preset-review').click();
       await expect(page.getByTestId('sidebar-column')).toBeHidden();
       await expect(page.getByTestId('assistant-column')).toBeVisible();
-      expect((await page.getByTestId('assistant-column').boundingBox()).width).toBe(420);
+      expect((await page.getByTestId('assistant-column').boundingBox()).width).toBe(344);
     });
     await check('Preset shortcuts switch layout without changing the document', async () => {
       await editor.click(); await page.keyboard.press('Meta+2');
-      await expect(page.getByTestId('layout-preset-writing')).toHaveAttribute('aria-pressed', 'true');
+      await page.getByTestId('titlebar-layout').click();
+      await expect(page.getByTestId('layout-preset-writing')).toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('Escape');
+      await editor.focus();
       await page.keyboard.press('Meta+1');
-      await expect(page.getByTestId('layout-preset-research')).toHaveAttribute('aria-pressed', 'true');
+      await page.getByTestId('titlebar-layout').click();
+      await expect(page.getByTestId('layout-preset-research')).toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('Escape');
       await expect(editor).toHaveText('layout draft');
     });
   }
   if (process.env.ROC_UI_PHASE === 'transitions') {
-    await check('Writing tools and destination switches preserve editor and terminal instances', async () => {
-      await editor.evaluate(el => { el.dataset.instance = 'original-editor'; });
+    await check('Writing tools and destination switches preserve editor state and the live terminal', async () => {
+      await editorHost.evaluate(el => { el.dataset.instance = 'original-editor'; });
+      await editor.press('End');
+      await editor.press('ArrowLeft');
+      const caret = await editor.evaluate(() => window.getSelection().focusOffset);
+      expect(caret).toBe('keyboard save'.length - 1);
       await page.getByTestId('writing-terminal').click();
       const terminal = page.getByTestId('terminal-xterm');
       await terminal.waitFor();
@@ -134,7 +163,9 @@ try {
       await terminal.click(); await page.keyboard.type('echo ROC_KEEP_SESSION'); await page.keyboard.press('Enter');
       await expect(page.locator('.xterm-rows')).toContainText('ROC_KEEP_SESSION');
       await page.getByTestId('activity-nav-writing').click();
-      await expect(editor).toBeVisible(); await expect(editor).toHaveAttribute('data-instance', 'original-editor');
+      await expect(editor).toBeVisible(); await expect(editorHost).toHaveAttribute('data-instance', 'original-editor');
+      await editor.focus();
+      expect(await editor.evaluate(() => window.getSelection().focusOffset)).toBe(caret);
       await expect(editor).toHaveText('keyboard save');
       await page.getByTestId('writing-terminal').click();
       await expect(terminal).toHaveAttribute('data-instance', 'original-terminal');
@@ -144,7 +175,7 @@ try {
       await page.getByTestId('activity-nav-library').click();
       await expect(page.getByTestId('literature-hub')).toHaveAttribute('data-workspace', 'library');
       await page.getByTestId('activity-nav-writing').click();
-      await expect(editor).toHaveAttribute('data-instance', 'original-editor');
+      await expect(editorHost).toHaveAttribute('data-instance', 'original-editor');
     });
     await check('Warm switches have no blank exit phase, including reduced motion', async () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -165,27 +196,28 @@ try {
       await page.getByTestId('activity-nav-writing').click();
       await expect(editor).toBeVisible();
       expect(await page.evaluate(() => { window.__canvasObserver.disconnect(); return window.__canvasGaps; })).toEqual([]);
-      await expect(editor).toHaveAttribute('data-instance', 'original-editor');
+      await expect(editorHost).toHaveAttribute('data-instance', 'original-editor');
     });
   }
   if (process.env.ROC_UI_PHASE === 'transitions') {
     await check('Direct project switch discards cached workspace instances', async () => {
       const otherPath = mkdtempSync(join(tmpdir(), 'roc-ui-other-'));
+      fixtureDirectories.push(otherPath);
       writeFileSync(join(otherPath, 'main.tex'), 'other project content');
       const other = await page.evaluate(workspacePath => window.roc.research.createProject({ title: 'Other', description: 'Other project', workspacePath }), otherPath);
       expect(other.ok).toBe(true);
       await navigate(page, `page=research&project=${other.data.id}&view=writing`);
-      await page.getByTestId('production-latex-no-file').waitFor(); await file('main.tex').click();
       await expect(editor).toHaveText('other project content');
+      await expect(editorHost).not.toHaveAttribute('data-instance', 'original-editor');
       await navigate(page, `page=research&project=${project.data.id}&view=writing`);
-      await page.getByTestId('production-latex-no-file').waitFor(); await file('main.tex').click();
       await expect(editor).toHaveText('keyboard save');
+      await expect(editorHost).not.toHaveAttribute('data-instance', 'original-editor');
     });
   }
   await check('Failed save retains draft and blocks navigation', async () => {
     await editor.fill('must survive failed write');
     renameSync(main, `${main}.bak`); mkdirSync(main);
-    await file('refs.bib').click(); await modal.getByRole('button', { name: '保存并继续' }).click();
+    await chooseFile('refs.bib'); await modal.getByRole('button', { name: '保存并继续' }).click();
     await expect(modal.getByRole('alert')).toBeVisible(); await expect(editor).toHaveText('must survive failed write');
     await page.screenshot({ path: join(artifact, 'save-error.png') });
     await modal.getByRole('button', { name: '取消', exact: true }).click();
@@ -208,10 +240,13 @@ try {
   });
   if (process.env.ROC_UI_PHASE === 'portal') {
     await check('Portal shows heading, genuine recents and card/list controls', async () => {
-      await expect(page.getByRole('heading', { name: '研究工作台' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: '研究项目' })).toBeVisible();
+      await page.getByTestId(`portal-card-open-${project.data.id}`).press('Enter');
+      await expect(page.getByTestId('canvas')).toBeVisible();
+      await navigate(page, 'page=research');
       await expect(page.getByTestId('portal-recent')).toContainText('UI acceptance');
       await expect(page.getByTestId('portal-grid')).toHaveAttribute('data-project-view', 'cards');
-      await page.screenshot({ path: join(artifact, 'cards.png') });
+      await captureGateWindow(app, page, artifact, 'cards', page.getByTestId('portal-grid'));
       await page.getByTestId('portal-view-list').click();
       await expect(page.getByTestId('portal-grid')).toHaveAttribute('data-project-view', 'list');
       await page.reload(); await page.getByTestId('portal-grid').waitFor();
@@ -251,11 +286,17 @@ try {
     });
   }
   if (process.env.ROC_UI_PHASE === 'literature') {
+    const imported = await page.evaluate(({projectId, sourcePath}) => window.roc.research.importDocument({
+      target: 'new-item', sourcePath, projectId, title: 'Keyboard navigation paper', citationKey: 'KeyboardNavigation'
+    }), {projectId: project.data.id, sourcePath: join(paths.workspaceRoot, 'docs', 'smoke-preview.pdf')});
+    expect(imported.ok).toBe(true);
+    const paperId = imported.data.libraryItemId;
+    expect(paperId).toBeTruthy();
     await navigate(page, `page=research&project=${project.data.id}&view=library`);
     await check('Each research destination exposes keyboard-operable local tabs', async () => {
       for (const {view, tabs} of [
         {view: 'library', tabs: ['reader', 'notes']},
-        {view: 'discover', tabs: ['radar', 'monitors']},
+        {view: 'discover', tabs: ['search', 'radar', 'monitors']},
         {view: 'knowledge', tabs: ['rag', 'wiki']}
       ]) {
         await page.getByTestId(`activity-nav-${view === 'discover' ? 'overview' : 'library'}`).click();
@@ -278,6 +319,9 @@ try {
       await page.getByTestId('rag-query').fill('persistent research query');
       await page.getByTestId('canvas-view-library').click();
       await page.getByTestId('literature-subview-reader').click();
+      if (await page.getByTestId('context-drawer').isVisible()) await page.getByTestId('titlebar-toggle-sidebar').click();
+      await page.getByTestId('literature-hub').getByTestId(`literature-row-${paperId}`).press('Enter');
+      await expect(page.getByTestId('reader-title')).toContainText('Keyboard navigation paper');
       const toggle = page.getByTestId('literature-toggle-navigation');
       if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
       await expect(page.locator('#literature-navigation')).toBeHidden();
@@ -289,7 +333,7 @@ try {
   }
   if (process.env.ROC_UI_PHASE === 'preferences') {
     await navigate(page, `page=research&project=${project.data.id}&view=writing`);
-    await file('refs.bib').click();
+    await chooseFile('refs.bib');
     await page.getByTestId('activity-settings').click();
     await page.getByTestId('settings-domain-general').click();
     await page.getByTestId('settings-section-app').click();
@@ -301,8 +345,10 @@ try {
         const style = getComputedStyle(document.documentElement);
         return ['--font-ui-size', '--font-read-size', '--font-code-size', '--control-height'].map(key => style.getPropertyValue(key).trim());
       });
-      expect(values).toEqual(['13px', '16px', '14px', '36px']);
-      await expect(page.getByTestId('settings-content-preferences').getByRole('status')).toContainText('显示偏好已更新');
+      expect(values).toEqual(['14px', '16px', '14px', '36px']);
+      for (const control of ['settings-density-comfortable', 'settings-read-size-16', 'settings-code-size-14']) {
+        await expect(page.getByTestId(control)).toHaveAttribute('aria-pressed', 'true');
+      }
       await page.screenshot({ path: join(artifact, 'preferences.png') });
       await page.getByTestId('settings-theme-light').click();
       await page.keyboard.press('Escape');
@@ -312,30 +358,41 @@ try {
     await check('Display preferences persist through reload', async () => {
       await page.reload(); await page.getByTestId('roc-app').waitFor();
       await expect(page.locator('html')).toHaveAttribute('data-density', 'comfortable');
-      await file('refs.bib').click();
+      await chooseFile('refs.bib');
       await expect(page.locator('.cm-scroller')).toHaveCSS('font-size', '14px');
       if (!await page.getByTestId('context-drawer').isVisible()) await page.getByTestId('titlebar-toggle-sidebar').click();
       const first = page.getByTestId('file-tree-row-00-overview.txt');
-      await expect(first).toHaveCSS('height', '28px');
+      await expect(first).toHaveCSS('height', '32px');
       const docs = page.getByTestId('file-tree-row-docs');
       if (await docs.getAttribute('aria-expanded') !== 'true') await docs.click();
       await expect(page.getByTestId('file-tree')).toContainText(/2\d{2} 项/);
       expect(await page.getByRole('treeitem').count()).toBeLessThan(100);
-      await docs.focus(); await page.keyboard.press('End');
-      await expect(page.getByTestId('file-tree-row-refs.bib')).toBeFocused();
-      await expect(page.getByTestId('file-tree-row-refs.bib')).toBeInViewport();
+      const tree = page.getByRole('tree', {name: '文件树'});
+      await tree.press('End');
+      await expect(tree).toBeFocused();
+      const last = page.getByTestId('file-tree-row-.zz-end-of-tree.txt');
+      await expect(last).toHaveAttribute('data-active', 'true');
+      await expect(last).toBeInViewport();
+      const activeId = await tree.getAttribute('aria-activedescendant');
+      await expect(page.locator(`[id="${activeId}"]`)).toHaveText('.zz-end-of-tree.txt');
       await page.screenshot({ path: join(artifact, 'light-editor.png') });
     });
   }
   if (process.env.ROC_UI_PHASE === 'preferences') {
     await check('Reset local preferences updates mounted content immediately', async () => {
-      await page.getByTestId('activity-settings').click();
+      // CDP keyboard events bypass macOS menu accelerators. Exercise the menu
+      // callback here; native key delivery is verified in a real-window probe.
+      await app.evaluate(({Menu}) => {
+        const settings = Menu.getApplicationMenu()?.getMenuItemById('settings');
+        if (!settings?.enabled || settings.accelerator !== 'Command+,') throw new Error('Settings menu is unavailable');
+        settings.click();
+      });
       await page.getByTestId('settings-domain-advanced').click();
-    await page.getByTestId('settings-section-backup').click();
+      await page.getByTestId('settings-section-backup').click();
       await page.getByTestId('settings-reset-ui').click();
       await page.getByTestId('settings-reset-confirm-confirm').click();
       await expect(page.getByTestId('settings-reset-confirm')).toHaveCount(0);
-      await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+      await expect(page.locator('html')).toHaveAttribute('data-density', 'comfortable');
       await page.keyboard.press('Escape');
       await expect(page.locator('.cm-scroller')).toHaveCSS('font-size', '12px');
     });
@@ -346,5 +403,12 @@ try {
   writeFileSync(join(artifact, 'report.json'), JSON.stringify({ passed: false, results, errors, error: String(error) }, null, 2));
   throw error;
 } finally {
-  if (app) await app.close();
+  try {
+    if (app) {
+      await app.evaluate(({ BrowserWindow }) => { for (const window of BrowserWindow.getAllWindows()) window.destroy(); });
+      await app.close();
+    }
+  } finally {
+    for (const directory of fixtureDirectories) rmSync(directory, {recursive: true, force: true});
+  }
 }

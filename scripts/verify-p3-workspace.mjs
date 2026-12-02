@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createSmokePaths, seedSmokeSkillSource, seedSmokeWorkspace } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
+import { writePythonProjectFiles } from '../tests/unit/fixtures/python-environment.mjs';
 import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './lib/gate-harness.mjs';
+import { captureGateWindow } from './lib/capture-gate-window.mjs';
 import { defaultPythonVersion } from './lib/python-toolchain.mjs';
 
 /**
@@ -38,6 +40,9 @@ seedSmokeSkillSource(skillSourceRoot);
 
 // 第二个工作目录：闸门 6 需要「切项目后不串数据」，所以两边的文件名必须互斥。
 const secondWorkspace = mkdtempSync(join(tmpdir(), 'roc-p3-second-workspace-'));
+// Project preparation uses the checked-in Python declarations and creates a local environment.
+await writePythonProjectFiles(secondWorkspace, defaultPythonVersion);
+writeFileSync(join(secondWorkspace, '.gitignore'), '.venv/\n', 'utf8');
 writeFileSync(join(secondWorkspace, 'second-only.txt'), 'second workspace only\n', 'utf8');
 writeFileSync(join(secondWorkspace, '00-overview.txt'), 'SHOULD NOT BE VISIBLE FROM PROJECT 1\n', 'utf8');
 const git = (cwd, args) => {
@@ -90,7 +95,6 @@ async function waitForTerminalText(page, needle, timeoutMs = 15_000) {
 async function measureRefreshLatency(page, relativePath, writeFile) {
   await page.evaluate(({ name }) => {
     window.__p3RefreshLatency = new Promise((resolve) => {
-      const startedAt = Date.now();
       // Fail fast with -1 instead of leaving a promise that never settles: a hung
       // `page.evaluate` has no timeout and would consume the whole run.
       const giveUp = setTimeout(() => {
@@ -101,14 +105,16 @@ async function measureRefreshLatency(page, relativePath, writeFile) {
         if (document.querySelector(`[data-testid="file-tree-row-${name}"]`) !== null) {
           clearTimeout(giveUp);
           observer.disconnect();
-          resolve(Date.now() - startedAt);
+          resolve(Date.now());
         }
       });
       observer.observe(document.body, { childList: true, subtree: true });
     });
   }, { name: relativePath });
+  const startedAt = Date.now();
   writeFile();
-  return await page.evaluate(() => window.__p3RefreshLatency);
+  const finishedAt = await page.evaluate(() => window.__p3RefreshLatency);
+  return finishedAt < 0 ? -1 : finishedAt - startedAt;
 }
 
 /**
@@ -173,6 +179,12 @@ try {
   await page.waitForSelector('[data-testid="roc-app"]', { timeout: 30_000 });
   assertCheck('0 启动', '新壳在 smoke 模式下启动', (await page.getAttribute('[data-testid="roc-app"]', 'data-mode')) === 'smoke');
   assertCheck('0 启动', '门户可见（无项目时不进入工作台）', (await page.locator('[data-testid="portal-column"]').count()) === 1);
+  const capture = (name, testId) => captureGateWindow(app, page, artifactDir, name, page.getByTestId(testId));
+  await capture('00-portal', 'portal-column');
+  await page.getByTestId('portal-new-project').click();
+  await capture('00-project-form', 'portal-create-dialog');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('portal-create-dialog').waitFor({state: 'hidden'});
 
   // ---- 准备：两个项目，各自绑定一个真实工作目录 --------------------------------
   const first = await page.evaluate(
@@ -200,6 +212,8 @@ try {
     fail('0 准备', '创建项目 2', second.error.message);
   }
   record('0 准备', '两个项目各自绑定一个真实工作目录', true, `${first.data.id} / ${second.data.id}`);
+  await navigate(page, `page=research&project=${first.data.id}&view=overview`);
+  await capture('00-overview', 'overview');
 
   // ---- 闸门 6（前半）：项目 1 的文件树 = 项目 1 的工作目录 ----------------------
   await navigate(page, `page=research&project=${first.data.id}&tool=files`);
@@ -257,7 +271,7 @@ try {
     ''
   );
 
-  await page.screenshot({ path: join(artifactDir, '01-files-tree.png') });
+  await capture('01-files-tree', 'file-tree');
 
   // ---- 闸门 2：预览分发（文本 / 代码 / 图片 / PDF）+ R10 ------------------------
   //
@@ -280,11 +294,13 @@ try {
   await page.waitForSelector('[data-testid="file-preview-text"]', { timeout: 15_000 });
   const textPreview = (await page.locator('[data-testid="file-preview-text"]').textContent()) ?? '';
   assertCheck('2 预览', '文本预览读取真实内容', textPreview.includes('workspace overview smoke file'), textPreview.trim().slice(0, 40));
+  await capture('02-preview-text', 'file-preview-text');
   await closePreview();
 
   await openPreview('[data-testid="file-tree-row-gate-sample.ts"]');
   await page.waitForSelector('[data-testid="file-preview"][data-kind="code"]', { timeout: 15_000 });
   assertCheck('2 预览', '代码文件按 code 分支渲染', true, 'data-kind=code');
+  await capture('02-preview-code', 'file-preview');
   await closePreview();
   // 预览必须关得掉（FilePreviewModal 用 Escape/遮罩关；面板本身没有共享 ModalShell 的
   // 头部关闭按钮）。这一条是在文本/代码分支上断言的 —— PDF 分支是 `<iframe src=roc-preview://…>`，
@@ -296,6 +312,12 @@ try {
   await page.waitForSelector('[data-testid="file-preview-image"]', { timeout: 15_000 });
   const imageSrc = await page.getAttribute('[data-testid="file-preview-image"]', 'src');
   assertCheck('2 预览', '图片按 data URL 渲染', imageSrc !== null && imageSrc.startsWith('data:image/'), (imageSrc ?? '').slice(0, 24));
+  const imageSize = await page.getByTestId('file-preview-image').evaluate(async image => {
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  assertCheck('2 预览', '真实图片完整解码', imageSize[0] === 768 && imageSize[1] === 960, imageSize.join(' × '));
+  await capture('02-preview-image', 'file-preview-image');
   await closePreview();
 
   await ensureExpanded(page, 'docs', 'docs/smoke-preview.pdf');
@@ -304,6 +326,12 @@ try {
   const pdfSrc = await page.getAttribute('[data-testid="file-preview-pdf"]', 'src');
   assertCheck('2 预览', 'PDF 走主进程自定义协议（roc-preview://）', (pdfSrc ?? '').startsWith('roc-preview://'), (pdfSrc ?? '').slice(0, 40));
   assertCheck('2 预览', 'PDF 不使用 Blob URL', !(pdfSrc ?? '').startsWith('blob:'), '');
+  const isPdfViewer = frame => frame.url().startsWith('chrome-extension://') && frame.url().endsWith('/index.html');
+  const pdfViewer = page.frames().find(isPdfViewer) ?? await page.waitForEvent('framenavigated', {predicate: isPdfViewer});
+  await pdfViewer.waitForFunction(() => document.querySelector('pdf-viewer')?.documentDimensions?.pageDimensions?.length > 0);
+  const pageCount = await pdfViewer.locator('pdf-viewer').evaluate(viewer => viewer.documentDimensions.pageDimensions.length);
+  assertCheck('2 预览', '内置 PDF 阅读器载入文档页面', pageCount === 1, `${pageCount} 页`);
+  await capture('02-preview-pdf', 'file-preview-pdf');
   await closePreview();
 
   // R10：越界路径必须在渲染前被拒绝，并给出专属文案。
@@ -311,7 +339,7 @@ try {
   // 这一步以前走画布 `view=files`（它的 `data-state=rejected` 就是这条闸门的判据）。画布文件视图
   // 已删（文件在左栏树 + 预览浮层），越界拒绝的真身移到左栏树自己：
   // 同一段 `checkRelativePath` + `pathRejectionMessage`，所以文案没变，只是显示在树里。
-  await navigate(page, `page=research&project=${first.data.id}&view=library&file=${encodeURIComponent('../../etc/passwd')}`);
+  await navigate(page, `page=research&project=${first.data.id}&view=writing&tool=files&file=${encodeURIComponent('../../etc/passwd')}`);
   await page.waitForSelector('[data-testid="file-tree-rejected"]', { timeout: 10_000 });
   const rejectionText = (await page.locator('[data-testid="file-tree-rejected"]').textContent()) ?? '';
   assertCheck('3 路径越界（R10）', '深链越界路径在渲染前被拒绝', rejectionText.includes('不能越出工作目录'), rejectionText.trim().slice(0, 80));
@@ -373,7 +401,7 @@ try {
   await page.click('[data-testid="git-discard-confirm-confirm"]');
   await page.waitForSelector('[data-testid="git-change-phase-three-notes.txt"]', { state: 'detached', timeout: 15_000 });
   assertCheck('4 Git', '确认后改动被丢弃', true, '');
-  await page.screenshot({ path: join(artifactDir, '04-git-panel.png') });
+  await capture('04-git-panel', 'git-drawer-panel');
 
   // 关掉 Git 抽屉再走：它的遮罩盖着画布，后面点终端会被拦住（同样的事在 gate 6/只读闸门里靠
   // 「换 view 自动收抽屉」解决，这里是同一个 view 内换步骤，所以要显式关）。
@@ -439,7 +467,7 @@ try {
   assertCheck('7 RTK', 'Git 面板显示 rtk.status 一行', rtkLabel.includes('RTK'), rtkLabel);
   await navigate(page, `page=research&project=${first.data.id}&view=writing&tool=terminal`);
   await page.waitForSelector('[data-testid="terminal-view"][data-phase="ready"]', { timeout: 30_000 });
-  await page.screenshot({ path: join(artifactDir, '05-terminal.png') });
+  await capture('05-terminal', 'terminal-view');
 
   // 终端现在是画布 tab（不再有 `tool=terminal` 这个粘性标记），离开它不会自动清掉别的工具；
   // 这里没有别的工具开着，所以直接切项目。
@@ -456,10 +484,13 @@ try {
 
   await navigate(page, `page=research&project=${second.data.id}&tool=git`);
   await page.waitForSelector('[data-testid="git-panel"][data-state="ready"]', { timeout: 20_000 });
+  const onDiskChanges = spawnSync('git', ['status', '--porcelain'], {cwd: secondWorkspace, encoding: 'utf8'}).stdout.trim();
+  const shownChanges = await page.getByTestId('git-drawer-panel').locator('[data-testid^="git-change-"][data-staged]').evaluateAll(rows => rows.map(row => row.dataset.testid));
   assertCheck(
     '6 项目隔离',
     '项目 2 的 Git 状态是它自己的（工作区干净）',
-    (await page.locator('[data-testid="git-changes-clean"]').count()) === 1
+    (await page.getByTestId('git-drawer-panel').getByTestId('git-changes-clean').count()) === 1 && onDiskChanges === '',
+    JSON.stringify({onDiskChanges, shownChanges})
   );
 
   await navigate(page, `page=research&project=${second.data.id}&view=writing&tool=terminal`);
@@ -483,21 +514,20 @@ try {
   assertCheck('只读闸门', '归档项目不提供交互式终端', true, 'terminal-readonly');
   await navigate(page, `page=research&project=${first.data.id}&tool=git`);
   await page.waitForSelector('[data-testid="git-panel"][data-state="ready"]', { timeout: 20_000 });
+  await page.getByTestId('git-current-branch').click();
+  const branchList = page.getByTestId('git-branch-list');
+  await branchList.getByText('master', {exact: true}).waitFor();
+  assertCheck('只读闸门', '归档项目可查看分支，没有切换或创建操作',
+    await branchList.getByRole('button').count() === 0 && await page.getByTestId('git-branch-create').count() === 0);
+  await page.getByTestId('git-current-branch').click();
   assertCheck(
     '只读闸门',
-    '归档项目不能切换/创建分支',
-    await page.locator('[data-testid="git-current-branch"]').isDisabled(),
+    '归档项目没有新建提交信息的输入框',
+    await page.getByTestId('git-commit-message').count() === 0,
     ''
   );
-  // 只读时提交信息框本身就是 disabled 的（写不进去），所以这里断言「不可编辑」而不是
-  // 试着填一个值再断言按钮禁用 —— 后者会被 Playwright 的 actionable 等待挡住。
-  assertCheck(
-    '只读闸门',
-    '归档项目的提交信息不可编辑',
-    await page.locator('[data-testid="git-commit-message"]').isDisabled(),
-    ''
-  );
-  assertCheck('只读闸门', '归档项目的提交按钮被禁用', await page.locator('[data-testid="git-commit"]').isDisabled(), '');
+  assertCheck('只读闸门', '归档项目没有提交或推送操作',
+    await page.getByTestId('git-commit').count() === 0 && await page.getByTestId('git-push').count() === 0);
   const readonlyNote = (await page.locator('[data-testid="git-readonly-note"]').textContent()) ?? '';
   assertCheck('只读闸门', '归档项目在面板内明示只读', readonlyNote.includes('已归档'), readonlyNote.trim());
   await navigate(page, `page=research&project=${first.data.id}&tool=files`);

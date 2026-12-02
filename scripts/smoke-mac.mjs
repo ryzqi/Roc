@@ -304,7 +304,7 @@ try {
       ortNativeFiles,
       ortBackends: require('onnxruntime-node').listSupportedBackends().filter(backend => backend.bundled).map(backend => backend.name),
       redundantPackages: ['react-dom', 'highlight.js', 'reicon-react', '@fontsource-variable/geist', '@xterm/xterm', 'motion', 'tsx',
-        '@radix-ui/react-dialog', '@tiptap/react', '@tiptap/pm', 'katex', 'mermaid', 'swr', 'zustand']
+        '@tiptap/react', '@tiptap/pm', 'katex', 'mermaid', 'swr', 'zustand']
         .filter((name) => fs.existsSync(join(appRoot, 'node_modules', name)))
     };
   });

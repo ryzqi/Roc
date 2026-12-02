@@ -1,6 +1,6 @@
 import {unknownExperiment} from '../../unit/fixtures/research-test-kit.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -36,17 +36,8 @@ export function seedSmokeWorkspace(workspaceRoot, remoteRoot) {
   writeFileSync(join(workspaceRoot, '00-overview.txt'), 'workspace overview smoke file\n', 'utf8');
   writeFileSync(join(workspaceRoot, 'phase-three-notes.txt'), 'phase three smoke workspace\n', 'utf8');
   writeFileSync(join(workspaceRoot, 'batch-stage.txt'), 'batch stage smoke workspace\n', 'utf8');
-  writeFileSync(
-    join(workspaceRoot, 'docs', 'smoke-preview.pdf'),
-    Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF', 'utf8')
-  );
-  writeFileSync(
-    join(workspaceRoot, 'assets', 'smoke-image.png'),
-    Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=',
-      'base64'
-    )
-  );
+  copyFileSync(new URL('./assets/p5-paper.pdf', import.meta.url), join(workspaceRoot, 'docs', 'smoke-preview.pdf'));
+  copyFileSync(new URL('../../../evaluation/ovis-worker/fixtures/short.png', import.meta.url), join(workspaceRoot, 'assets', 'smoke-image.png'));
   runWorkspaceGit(workspaceRoot, ['init']);
   runWorkspaceGit(workspaceRoot, ['config', 'user.email', 'roc-smoke@example.test']);
   runWorkspaceGit(workspaceRoot, ['config', 'user.name', 'Roc Smoke']);
@@ -919,6 +910,14 @@ export async function startSmokeProvider(input = {}) {
             return;
           }
           writeP6StageOutput(response, parsedBody);
+          return;
+        }
+        if (parsedBody.messages?.some(message => message.role === 'user' && readMessageText(message).includes('ROC-P9-RESEARCH')) &&
+          readToolNames(parsedBody.tools).includes('research_run_stage') &&
+          readToolResultText(parsedBody.messages, 'call_p9_research') === null) {
+          writeStreamingToolCallOnlyResponse(response,
+            {id: 'call_p9_research', name: 'research_run_stage', args: {instruction: '核对论文筛选依据'}},
+            {prompt_tokens: 48, completion_tokens: 16, total_tokens: 64});
           return;
         }
         if (

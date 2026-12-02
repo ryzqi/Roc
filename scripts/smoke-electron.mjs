@@ -188,15 +188,15 @@ try {
   await page.getByTestId('activity-nav-runs').click();
   await page.getByTestId('canvas-task-center').waitFor();
   assertCheck('2 门户', '活动栏任务入口打开统一任务总览', await page.getByTestId('canvas-task-center').isVisible());
-  await navigate(page, `page=research&project=${preflight.projectId}&view=discover`);
+  await navigate(page, `page=research&project=${preflight.projectId}&view=overview&subview=discover`);
   await page.getByTestId('literature-panel-search').waitFor();
   const hub = page.getByTestId('literature-hub');
   await hub.evaluate(node => { node.dataset.smokeRetained = '1'; });
-  assertCheck('2 门户', '旧发现链接迁移到总览的发现子视图',
+  assertCheck('2 门户', '发现链接打开总览的发现子视图',
     new URL(page.url()).searchParams.get('view') === 'overview' && new URL(page.url()).searchParams.get('subview') === 'discover');
-  await navigate(page, `page=research&project=${preflight.projectId}&view=knowledge`);
+  await navigate(page, `page=research&project=${preflight.projectId}&view=library&subview=knowledge`);
   await page.getByTestId('literature-panel-rag').waitFor();
-  assertCheck('2 门户', '旧知识链接迁移到文献的知识子视图',
+  assertCheck('2 门户', '知识链接打开文献的知识子视图',
     new URL(page.url()).searchParams.get('view') === 'library' && new URL(page.url()).searchParams.get('subview') === 'knowledge' &&
     await hub.getAttribute('data-smoke-retained') === '1');
   await page.screenshot({ path: join(artifactDir, 'canvas.png') });
@@ -347,22 +347,22 @@ try {
   await page.screenshot({ path: join(artifactDir, 'assistant.png') });
 
   const themeControl = page.getByTestId('activity-theme');
-  for (const theme of ['dark', 'light', 'paper']) {
+  for (const theme of ['dark', 'light', 'system']) {
     await themeControl.click();
-    await page.waitForFunction(next => document.documentElement.dataset.theme === next, theme);
+    await page.waitForFunction(next => document.documentElement.dataset.themeOverride === next, theme);
   }
   await page.reload();
-  await waitForAppReady(page, 'smoke-paper-theme', artifactDir);
+  await waitForAppReady(page, 'smoke-system-theme', artifactDir);
   await page.getByTestId('assistant-composer-input').waitFor();
   await themeControl.focus();
   await page.keyboard.press('Tab');
   const appearance = await page.evaluate(() => {
     const focus = getComputedStyle(document.activeElement);
-    return { theme: document.documentElement.dataset.theme, scheme: getComputedStyle(document.documentElement).colorScheme,
+    return { mode: document.documentElement.dataset.themeOverride, theme: document.documentElement.dataset.theme, scheme: getComputedStyle(document.documentElement).colorScheme,
       focusWidth: focus.outlineWidth, focusStyle: focus.outlineStyle };
   });
-  assertCheck('外观', '深色、浅色、暖纸可切换，暖纸刷新后保留并显示键盘焦点',
-    appearance.theme === 'paper' && appearance.scheme === 'light' && appearance.focusWidth === '2px' && appearance.focusStyle === 'solid',
+  assertCheck('外观', '深色、浅色和跟随系统可切换，刷新后保留系统外观与键盘焦点',
+    appearance.mode === 'system' && appearance.theme === appearance.scheme && appearance.focusWidth === '2px' && appearance.focusStyle === 'solid',
     JSON.stringify(appearance));
 
   // ---- 5 设置打开 → 改一个真字段 → 保存 ------------------------------------------

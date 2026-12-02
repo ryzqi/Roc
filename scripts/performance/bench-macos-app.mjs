@@ -131,7 +131,7 @@ try {
         if (!checkpoints.includes(options.idleMinutes)) checkpoints.push(options.idleMinutes);
         for (const visibility of idleVisibility === 'both' ? ['visible', 'hidden'] : [idleVisibility]) {
           if (visibility === 'hidden') {
-            await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().forEach(window => window.close()));
+            await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().forEach(window => window.hide()));
             await page.waitForFunction(() => window.__rocBenchmarkHidden === true, null, {polling: 50});
           }
           const idleStarted = performance.now();
@@ -209,7 +209,7 @@ try {
   if (profilingBuild) report.limitations.push('This is a dedicated React production profiling build with explicit component boundaries and preload IPC counters. Instrumentation adds overhead; its wall-clock, CPU, heap and startup observations cannot be substituted for the ordinary production benchmark.');
   report.limitations.push('Fresh isolated profiles/launches; OS filesystem cache remains warm.',
     'Renderer DOM and JS heap are CDP point-in-time samples after history readiness; neither peak heap nor a leak verdict. Fixture events are user messages, not streaming model output.',
-    'When hidden idle is selected, native close-to-hide and second-instance reopen exercise production host forwarding; hidden checkpoints confirm the Renderer received hidden=true.',
+    'When hidden idle is selected, native hide and second-instance reopen exercise production host forwarding; hidden checkpoints confirm the Renderer received hidden=true.',
     'Summed working sets include shared pages; not application exclusive footprint.',
     'CPU interval averages share app.getAppMetrics sampling intervals with diagnostics.',
     'Idle visibility is asserted in both BrowserWindow and Renderer forwarding. visible+hidden observes two separate intervals in that order; checkpoints alone cannot prove zero activity between samples.',

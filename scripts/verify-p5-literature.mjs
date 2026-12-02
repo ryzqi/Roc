@@ -1,10 +1,11 @@
 import { _electron as electron } from '@playwright/test';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { createSmokePaths, seedSmokeWorkspace, startSmokeProvider } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
 import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './lib/gate-harness.mjs';
+import {captureGateWindow} from './lib/capture-gate-window.mjs';
 
 /**
  * P5 验收闸门的自动化实测（真应用 / 真 IPC / PaddleOCR.js 文档解析 / 真索引 / 真检索）。
@@ -25,8 +26,7 @@ import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './
  *      导入这一步用 `research.document.import`；对话框本身按它能做的事断言
  *      （6 个 tab、题名/citationKey 必填、选择器回填、手工录入真写库）。
  *   3. **索引不重复解析 PDF。** 索引复用闸门 1 的原生 `parse_document` 结果；再跑一遍
- *      只会重复模型推理而没有新覆盖。索引闸门改用真实可索引的 markdown 文件（快、确定），并把它
- *      真实报告两个坏文件（种子里那对占位 PDF/PNG）当作失败可见性的证据。
+ *      索引闸门另外使用一份可检索的 Markdown 和一份含无效 UTF-8 的 Markdown，验证成功和失败状态。
  *
  * 运行（必须 `ROC_SMOKE_TARGET=dist`，且先删产物再 build）：
  *   rm -rf dist/renderer && pnpm build
@@ -44,6 +44,7 @@ const { results, record, fail, assertCheck } = createGateRecorder();
 const fixturePdf = resolve('tests/smoke/lib/assets/p5-paper.pdf');
 /** 索引闸门的 markdown 夹具（P5 自己写进工作区，不动 seedSmokeWorkspace）。 */
 const indexNoteRelativePath = 'p5-notes.md';
+const invalidIndexNotePath = 'p5-invalid-utf8.md';
 const indexNoteMarker = 'ROC-P5-FILE-HIT';
 /** 文案标记：让检索/搜索断言只可能命中本项目自己造的数据。 */
 const paperTitleMarker = 'ROC-P5-GATE-PAPER';
@@ -91,10 +92,10 @@ if (!existsSync(jobCliPath) && existsSync(jobCliDisabledPath)) {
 }
 let jobCliDisabledByRun = false;
 
-async function openLiteratureHub(page, projectId) {
-  await navigate(page, `page=research&project=${projectId}&view=library`);
-  await page.waitForSelector('[data-testid="literature-hub"]', { timeout: 30_000 });
-  await page.waitForSelector('[data-testid="literature-list"]', { timeout: 30_000 });
+async function openLiteratureHub(page, projectId, workspace = 'library') {
+  const target = {library: 'view=library', discover: 'view=overview&subview=discover', knowledge: 'view=library&subview=knowledge'}[workspace];
+  await navigate(page, `page=research&project=${projectId}&${target}`);
+  await page.locator(`[data-testid="literature-hub"][data-workspace="${workspace}"]`).waitFor({timeout: 30_000});
 }
 
 /**
@@ -115,7 +116,8 @@ async function selectLibraryItemViaSidebar(page, itemId) {
   await openLibraryContext(page);
   const selector = `[data-testid="context-drawer"] [data-testid="literature-row-${itemId}"]`;
   await page.waitForSelector(selector, { timeout: 30_000 });
-  await page.click(selector);
+  await page.locator(selector).press('Enter');
+  if (await page.getByTestId('sidebar-drawer').isVisible()) await page.getByTestId('sidebar-drawer-close').click();
 }
 
 /** 等待某个 testid 出现并返回它是否出现过（用于可观察状态的断言，而不是静默等待）。 */
@@ -196,6 +198,7 @@ try {
     }
   });
   const page = await app.firstWindow();
+  const capture = (name, testId) => captureGateWindow(app, page, artifactDir, name, page.getByTestId(testId));
   page.on('console', (message) => {
     if (message.type() === 'error') {
       rendererErrors.push(message.text());
@@ -398,7 +401,7 @@ try {
   const projectId = projectResult.data.id;
 
   // 索引闸门的真实内容：一份可索引的 markdown（`.txt` 不在默认 kinds 里）。
-  mkdirSync(join(workspaceRoot, 'notes'), { recursive: true });
+  writeFileSync(join(workspaceRoot, invalidIndexNotePath), Buffer.from([0xc3, 0x28]));
   writeFileSync(
     join(workspaceRoot, indexNoteRelativePath),
     `# P5 索引夹具\n\n${indexNoteMarker} 这一行用来验证真实索引、真实命中与跳回来源文件。\n\n第二段：图检索与向量检索都由后端完成。\n`,
@@ -501,23 +504,33 @@ try {
     );
   }
 
+  await openLiteratureHub(page, projectId, 'discover');
+  for (const [tab, surface] of [['search', 'discovery-search'], ['radar', 'radar-panel'], ['monitors', 'literature-monitors']]) {
+    await page.getByTestId(`literature-subview-${tab}`).click();
+    await capture(`discovery-${tab}`, surface);
+  }
+
   // ---- 闸门 1：导入对话框（真实 UI 断言） ------------------------------------
   await openLiteratureHub(page, projectId);
+  await page.getByTestId('literature-subview-notes').click();
+  await capture('reading-notes', 'notes-panel');
+  await page.getByTestId('literature-subview-reader').click();
   await page.locator('[data-testid="literature-hub-import"], [data-testid="literature-import-open"]').filter({visible: true}).click();
   await page.waitForSelector('[data-testid="literature-import-dialog"]', { timeout: 20_000 });
-  const tabs = await page.locator('[data-testid^="literature-import-tab-"]').allTextContents();
-  assertCheck(
-    '1 导入 UI',
-    '导入弹窗提供 6 条真实路径（文档 / DOI / 参考文献文件 / 手工录入 / 检索 / Zotero）',
-    JSON.stringify(tabs.map((tab) => tab.trim())) === JSON.stringify(['文档', 'DOI', '参考文献文件', '手工录入', '检索', 'Zotero']),
-    `tabs=${JSON.stringify(tabs)}`
-  );
-  assertCheck(
-    '1 导入 UI',
-    '新条目导入要求先给题名 + citationKey（契约如此）',
-    await page.locator('[data-testid="literature-import-document-submit"]').isDisabled(),
-    ''
-  );
+  const dialog = page.getByTestId('literature-import-dialog');
+  for (const method of ['document', 'doi', 'search', 'zotero', 'bibliography', 'manual']) {
+    if (method === 'manual') await dialog.getByTestId('literature-import-other').click();
+    await dialog.getByTestId(`literature-import-tab-${method}`).click();
+    const panel = dialog.getByTestId(`literature-import-panel-${method}`);
+    await panel.waitFor({state: 'visible'});
+    assertCheck('1 导入 UI', `打开导入方式 ${method}`, await panel.isVisible());
+    await capture(`01-import-${method}`, `literature-import-panel-${method}`);
+  }
+  await dialog.getByTestId('literature-import-tab-document').click();
+  assertCheck('1 导入 UI', '新条目的自动提取须先选择文件',
+    await dialog.getByTestId('literature-import-document-submit').isDisabled() &&
+    await dialog.getByTestId('literature-import-document-metadata-toggle').getAttribute('aria-expanded') === 'false');
+  await dialog.getByTestId('literature-import-document-metadata-toggle').click();
   await page.fill('[data-testid="literature-import-document-title"]', `${paperTitleMarker} 手工派生的题名`);
   const derivedKey = await waitForInputValue(page, '[data-testid="literature-import-document-key"]', (value) => value.length > 0, 10_000);
   assertCheck('1 导入 UI', '题名推导出符合 schema 的 citationKey', derivedKey.length > 0, derivedKey);
@@ -541,8 +554,10 @@ try {
     pickedPath.trim()
   );
   // 手工录入：真写库，且必须出现在**共享 store** 的两个界面里（侧栏 tab + 画布列表）。
-  await page.click('[data-testid="literature-import-other"]');
-  await page.click('[data-testid="literature-import-tab-manual"]');
+  if (!await dialog.getByTestId('literature-import-tab-manual').isVisible()) {
+    await dialog.getByTestId('literature-import-other').click();
+  }
+  await dialog.getByTestId('literature-import-tab-manual').click();
   await page.fill('[data-testid="literature-import-manual-title"]', 'ROC-P5-MANUAL-RECORD 手工录入');
   await page.fill('[data-testid="literature-import-manual-year"]', '2024');
   await page.fill('[data-testid="literature-import-manual-key"]', 'rocP5ManualRecord');
@@ -551,7 +566,7 @@ try {
     .waitForSelector('[data-testid="literature-import-message"]', { timeout: 30_000 })
     .then(async (node) => (await node.textContent()) ?? '')
     .catch(() => '');
-  assertCheck('1 导入 UI', '手工录入真的写入文献库（importRecord）', importMessage.includes('已导入'), importMessage.trim());
+  assertCheck('1 导入 UI', '手工录入真的写入文献库（importRecord）', importMessage.includes('已收录 1 条论文信息'), importMessage.trim());
   await page.click('[data-testid="literature-import-dialog-close"]');
   await page.waitForSelector('[data-testid="literature-import-discard"]', {timeout: 10_000});
   assertCheck('1 导入 UI', '成功录入不会丢弃其他导入路径的未提交草稿',
@@ -615,13 +630,19 @@ try {
   await page.waitForSelector('[data-testid="literature-hub"]', { timeout: 30_000 });
   // 这次导入是 harness 直接调的 IPC（不是列表的导入按钮），所以 store 里的列表还是旧的：
   // 点一次真实的「重新读取文献库」，而不是假设它会自己刷新。
-  await page.click('[data-testid="literature-refresh"]');
+  await openLibraryContext(page);
+  await page.getByTestId('context-drawer').getByTestId('literature-filter-toggle').click();
+  await page.getByTestId('literature-filter-popover').getByTestId('literature-refresh').click();
+  await page.keyboard.press('Escape');
   await selectLibraryItemViaSidebar(page, libraryItemId);
   await page.waitForSelector('[data-testid="paper-reader"]', { timeout: 20_000 });
   const readerTitle = (await page.textContent('[data-testid="reader-title"]')) ?? '';
   assertCheck('1 真解析', '阅读器显示真实题名', readerTitle.includes(paperTitleMarker), readerTitle.trim());
+  await page.getByTestId('reader-tools-disclosure').click();
   const readerKey = (await page.textContent('[data-testid="reader-citation-key"]')) ?? '';
   assertCheck('1 真解析', '阅读器显示真实 citationKey', readerKey.trim() === paperCitationKey, readerKey.trim());
+  await page.keyboard.press('Escape');
+  await page.getByTestId('reader-parse-disclosure').click();
   await waitForAttribute(page, '[data-testid="reader-document-status"]', 'data-status', 'imported', 20_000, '1 真解析', '解析前状态可读');
   if (modelsReady) {
     await page.click('[data-testid="reader-start-parse"]');
@@ -726,7 +747,7 @@ try {
     fail('4 空数据', '创建第二个（空）项目', emptyProject.error.message);
   }
   const emptyProjectId = emptyProject.data.id;
-  await openLiteratureHub(page, emptyProjectId);
+  await openLiteratureHub(page, emptyProjectId, 'knowledge');
   await page.click('[data-testid="literature-subview-wiki"]');
   await page.waitForSelector('[data-testid="wiki-pages"]', { timeout: 30_000 });
   const persistedList = page.getByRole('complementary', { name: '持久页面列表' });
@@ -735,6 +756,7 @@ try {
   const persistedPageCount = await page.locator('[data-testid="wiki-page-row"]').count();
   assertCheck('4 空数据', '空项目的持久 Wiki 显示真实空列表和捕获证据说明', persistedEmpty && persistedPageCount === 0,
     `empty=${persistedEmpty} pages=${persistedPageCount}`);
+  await capture('04-wiki-pages', 'wiki-pages');
   const createPage = page.getByRole('button', { name: '新建主题页', exact: true });
   assertCheck('4 空数据', '持久 Wiki 空态保留可用的创建入口', await createPage.isEnabled(), '');
   await createPage.click();
@@ -757,7 +779,7 @@ try {
   await page.click('[data-testid="rag-index-toggle"]');
   const ragEmptyFiles = await appears(page, '[data-testid="rag-no-files"]', 30_000);
   const ragCounts = (await page.textContent('[data-testid="rag-counts"]')) ?? '';
-  assertCheck('4 空数据', '空项目的 RAG 显示真实的 0 文件，而不是假分块', ragEmptyFiles && /0 个文件/u.test(ragCounts), ragCounts.trim());
+  assertCheck('4 空数据', '空项目的 RAG 显示真实的 0 文件，而不是假分块', ragEmptyFiles && /0 个工作区文件/u.test(ragCounts), ragCounts.trim());
   await page.screenshot({ path: join(artifactDir, '04-empty-state.png') });
 
   // ---- 回到闸门 1：等真解析完成 -------------------------------------------------
@@ -768,6 +790,7 @@ try {
   await selectLibraryItemViaSidebar(page, libraryItemId);
   await page.waitForSelector('[data-testid="paper-reader"]', { timeout: 20_000 });
 
+  await page.getByTestId('reader-parse-disclosure').click();
   const documentStatus = await waitForAttribute(
     page,
     '[data-testid="reader-document-status"]',
@@ -781,9 +804,13 @@ try {
   record('1 真解析', `解析结束状态 = ${documentStatus}（用时 ${parseSeconds}s）`, true, '');
 
   if (modelsReady) {
+    await page.keyboard.press('Escape');
+    await page.getByTestId('reader-parsed-text').click();
     await page.waitForSelector('[data-testid="reader-blocks"]', { timeout: 60_000 });
+    await page.getByTestId('reader-tools-disclosure').click();
     const countsText = (await page.textContent('[data-testid="reader-block-counts"]')) ?? '';
     assertCheck('1 真解析', '阅读器显示解析块统计（真实计数）', /\u5757/u.test(countsText) && /\u516c\u5f0f/u.test(countsText), countsText.trim());
+    await page.keyboard.press('Escape');
     const headings = await page.locator('[data-testid="reader-block-heading"]').allTextContents();
     assertCheck(
       '1 真解析',
@@ -814,7 +841,13 @@ try {
       locators.length >= 5 && locators.every((value) => typeof value === 'string' && value.length > 0),
       `blocks=${locators.length} first=${locators[0]}`
     );
-    await page.screenshot({ path: join(artifactDir, '01-reader-blocks.png') });
+    await capture('01-reader-blocks', 'reader-blocks');
+    for (const [control, name] of [['reader-original-pdf', '01-original'], ['reader-compare-pdf', '01-comparison']]) {
+      await page.getByTestId(control).click();
+      await page.getByTestId('reader-pdf-canvas').waitFor({state: 'visible', timeout: 30_000});
+      await capture(name, 'reader-pdf-canvas');
+    }
+    await page.getByTestId('reader-parsed-text').click();
   } else {
     const modelsState = (await page.textContent('[data-testid="reader-models-state"]')) ?? '';
     const modelsReadyAttr = await page.getAttribute('[data-testid="reader-models-state"]', 'data-ready');
@@ -827,6 +860,7 @@ try {
   }
 
   // ---- 闸门 2：真索引 → 真实文件数与命中 → 跳回原文位置 ------------------------
+  await openLiteratureHub(page, projectId, 'knowledge');
   await page.click('[data-testid="literature-subview-rag"]');
   await page.waitForSelector('[data-testid="rag-studio"]', { timeout: 20_000 });
   await page.click('[data-testid="rag-index-toggle"]');
@@ -836,30 +870,35 @@ try {
     .then(() => true)
     .catch(() => false);
   assertCheck('2 真索引', '增量扫描后后端报告真实索引文件', indexedReady, '');
-  const countsAfterScan = await waitForText(page, '[data-testid="rag-counts"]', (text) => /[1-9]\d* 个文件/u.test(text), 60_000);
-  const totalMatch = /(\d+) 个文件/u.exec(countsAfterScan);
+  const countsAfterScan = await waitForText(page, '[data-testid="rag-counts"]', (text) => /[1-9]\d* 个工作区文件/u.test(text), 60_000);
+  const totalMatch = /(\d+) 个工作区文件/u.exec(countsAfterScan);
   const totalFiles = totalMatch === null ? 0 : Number.parseInt(totalMatch[1], 10);
   assertCheck('2 真索引', 'RAG 显示真实文件数（不是假分块数 — B14）', totalFiles > 0, countsAfterScan.trim());
   const noteRow = page.locator('[data-testid="rag-files"] tr', { hasText: indexNoteRelativePath });
   assertCheck('2 真索引', `索引文件表里出现 ${indexNoteRelativePath}`, (await noteRow.count()) > 0, '');
-  const noteStatus = (await noteRow.first().locator('td').nth(2).textContent()) ?? '';
+  const noteStatus = await noteRow.locator('[data-file-status="ready"]').innerText({timeout: 60_000});
   assertCheck('2 真索引', `markdown 夹具真的被索引（状态=${noteStatus.trim()}）`, noteStatus.includes('\u5df2\u7d22\u5f15'), noteStatus.trim());
-  // 坏文件不是被忽略，而是被报出来：种子里那对占位 PDF/PNG 解析必然失败。
-  const failedRows = await page.locator('[data-testid="rag-files"] [data-file-status="failed"]').count();
-  assertCheck('2 真索引', '不可解析的文件被真实报为失败（不是静默跳过）', failedRows > 0, `failed=${failedRows}`);
+  const invalidRow = page.getByTestId('rag-files').getByRole('row').filter({hasText: invalidIndexNotePath});
+  const failedText = await invalidRow.locator('[data-file-status="failed"]').innerText({timeout: 60_000});
+  assertCheck('2 真索引', '含无效 UTF-8 的文档被标为失败并显示原因', /失败.*（.+）/su.test(failedText), failedText);
 
+  await capture('02-index-files', 'rag-files');
   await page.getByRole('button', {name: '返回检索', exact: true}).click();
   await page.fill('[data-testid="rag-query"]', indexNoteMarker);
   await page.click('[data-testid="rag-search"]');
   await page.waitForSelector('[data-testid="rag-hits"]', { timeout: 60_000 });
-  await page.getByTestId('rag-result-details').locator('summary').click();
+  await page.getByTestId('rag-result-details').click();
   const searchMeta = (await page.textContent('[data-testid="rag-search-meta"]')) ?? '';
-  assertCheck('2 真索引', '检索由后端返回真实关键词/向量计数', /关键词命中 [1-9]/u.test(searchMeta), searchMeta.trim());
+  assertCheck('2 真索引', '检索详情报告实际轮次、原文与资料命中数', /科研检索 \d+ 轮，原文命中 \d+ 条，其他资料 [1-9]\d* 条/u.test(searchMeta), searchMeta.trim());
+  await page.keyboard.press('Escape');
   const hitRows = page.locator('[data-testid="rag-hits"] > li');
   const hitCount = await hitRows.count();
   assertCheck('2 真索引', '命中列表非空', hitCount > 0, `hits=${hitCount}`);
-  const firstHitText = (await hitRows.first().textContent()) ?? '';
-  assertCheck('2 真索引', '命中内容包含夹具标记（说明命中的是真内容）', firstHitText.includes(indexNoteMarker), '');
+  const fileHits = hitRows.filter({hasText: indexNoteMarker}).filter({
+    has: page.getByRole('button', {name: '打开来源文件', exact: true})
+  });
+  assertCheck('2 真索引', '含夹具原文的命中可打开来源文件', await fileHits.count() > 0, indexNoteMarker);
+  await capture('02-retrieval', 'rag-hits');
   /**
    * 按**testid** 定位打开按钮，不用 `button.first()`。
    *
@@ -867,7 +906,7 @@ try {
    * 就会让闸门点到另一个按钮，失败信息还只说「没预览」。逐命中的 `rag-hit-open-<chunkId>`
    * 是本文件下面（闸门 2）已经在用的写法，这里统一。
    */
-  const hitOpenButton = hitRows.first().locator('[data-testid^="rag-hit-open-"]');
+  const hitOpenButton = fileHits.first().locator('[data-testid^="rag-hit-open-"]');
   const hitOpenId = await hitOpenButton.getAttribute('data-testid');
   await hitOpenButton.click();
   // 工作区文件来源的命中不再跳到画布 `view=files`（那个视图已删）：它选中左栏树里的那一行，并弹出
@@ -908,40 +947,31 @@ try {
 
   if (modelsReady) {
     // 文献来源的命中：documentId 前缀说清了它是解析文档，reader 用 locator 对齐块。
-    await openLiteratureHub(page, projectId);
+    await openLiteratureHub(page, projectId, 'knowledge');
     await page.click('[data-testid="literature-subview-rag"]');
     await page.waitForSelector('[data-testid="rag-studio"]', { timeout: 20_000 });
     await page.fill('[data-testid="rag-query"]', 'stochastic gradient descent');
     await page.click('[data-testid="rag-search"]');
     await page.waitForSelector('[data-testid="rag-hits"]', { timeout: 60_000 });
-    /**
-     * 用 IPC 把**这一条**命中的 `chunkId`/`locator` 取出来，再点它对应的按钮。
-     *
-     * 不能靠 `hasText: '在阅读器里定位'` 选中：`library:`（记录级）命中也是那个按钮文案，
-     * 于是「解析文档的命中带 documentId」这条断言就只是说「有某种文献命中」（评审 P2）。
-     * `rag-hit-open-<chunkId>` 这个 testid 是逐命中的，可以精确点到。
-     */
+    // 由同一科研检索入口确定索引身份和原文位置，并点击真实结果里的对应对象。
     const parsedHit = await page.evaluate(
-      async ({ projectId: project, query }) => {
-        const status = await window.roc.research.getIndexStatus({ projectId: project });
-        const embeddingConfigId = status.ok ? status.data.settings.embeddingConfigId : null;
-        const result = await window.roc.research.searchKnowledge({ query, projectId: project, limit: 20, embeddingConfigId });
-        if (!result.ok) {
-          return { error: result.error.message };
-        }
-        const hit = result.data.hits.find((entry) => entry.documentId.startsWith('document:'));
-        return hit === undefined
-          ? { error: `no document: hit among ${result.data.hits.length}` }
-          : { chunkId: hit.chunkId, locator: hit.locator ?? '', documentId: hit.documentId };
+      async ({projectId, query, documentId}) => {
+        const status = await window.roc.research.getIndexStatus({projectId});
+        if (!status.ok) return {error: status.error.message};
+        const result = await window.roc.research.queryScientificKnowledge({
+          query, projectId, limit: 20, candidateLimit: 100, documentIds: [],
+          rerank: 'none', embeddingConfigId: status.data.settings.embeddingConfigId
+        });
+        if (!result.ok) return {error: result.error.message};
+        const hit = result.data.hits.find(entry => entry.sourceLocator?.documentId === documentId &&
+          entry.sourceLocator.knowledgeDocumentId.startsWith('document:') && entry.sourceLocator.rawLocator);
+        return hit ? {chunkId: hit.id, locator: hit.sourceLocator.rawLocator, documentId: hit.sourceLocator.documentId}
+          : {error: `no located hit for ${documentId} among ${result.data.hits.length} scientific results`};
       },
-      { projectId, query: 'stochastic gradient descent' }
+      {projectId, query: 'stochastic gradient descent', documentId}
     );
-    assertCheck(
-      '2 真索引',
-      '解析文档的命中带 documentId=document:<parseId>（可以定位到块）',
-      parsedHit.error === undefined && parsedHit.documentId.startsWith('document:'),
-      parsedHit.error === undefined ? `${parsedHit.documentId} → ${parsedHit.locator}` : parsedHit.error
-    );
+    assertCheck('2 真索引', '科研检索命中指向已导入 PDF 和解析位置',
+      parsedHit.documentId === documentId && Boolean(parsedHit.locator), parsedHit.error ?? parsedHit.locator);
     if (parsedHit.error === undefined) {
       const expectedLocator = parsedHit.locator;
       await page.click(`[data-testid="rag-hit-open-${parsedHit.chunkId}"]`);
@@ -1035,9 +1065,8 @@ try {
   await page.fill('[data-testid="search-palette-input"]', 'ROC-P5-GATE-PROJECT');
   const projectItem = await appears(page, '[data-testid="search-group-projects"] [data-testid^="search-item-project:"]', 30_000);
   assertCheck('6 ⌘K', '⌘K 的项目分组可用（research.projects.list）', projectItem, '');
+  await capture('06-search-palette', 'search-palette-input');
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: join(artifactDir, '06-search-palette.png') });
 
   // ---- 闸门 7：typecheck -------------------------------------------------------
   const typecheck = spawnSync('pnpm', ['typecheck'], { cwd: resolve('.'), encoding: 'utf8' });

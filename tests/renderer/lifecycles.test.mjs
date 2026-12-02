@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
 import { _electron, expect } from '@playwright/test';
+import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 
 // Actual React hooks in an isolated Electron renderer; only the typed preload seam is replaced.
 let dir, app, page;
@@ -149,11 +150,13 @@ before(async () => {
   writeFileSync(join(dir, 'app.css'), readdirSync(assets).filter(file => file.endsWith('.css'))
     .map(file => readFileSync(join(assets, file), 'utf8')).join('\n'));
   writeFileSync(join(dir, 'index.html'), `
+    <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+    ${rendererStyleLayers()}
     <link rel="stylesheet" href="app.css">
     <style>
       #transcript-fixture > [data-testid="assistant-transcript-host"] { height: 100%; flex: 1 1 0; min-height: 0; }
     </style>
-    <div id="root"></div><script src="hooks.js"></script>
+    </head><body><div id="root"></div><script src="hooks.js"></script></body></html>
   `);
   writeFileSync(join(dir, 'main.cjs'), `
     const { app, BrowserWindow } = require('electron');
@@ -1772,21 +1775,20 @@ async function updateDisclosureMessage(message) {
 }
 
 async function unmountDisclosure() {
-  await page.getByTestId('assistant-transcript').evaluate(node => {node.scrollTop = node.scrollHeight;});
+  await page.getByTestId('assistant-transcript').press('End');
   await expect(page.getByTestId('assistant-message-assistant')).toHaveCount(0);
+  await settledDisclosureScroll();
 }
 
 async function returnToDisclosure() {
   await page.waitForFunction(() => document.querySelector('[data-testid="virtuoso-item-list"]')
     ?.checkVisibility({visibilityProperty: true}));
-  // These cases inspect disclosure state after virtual unmount/remount. Wait for
-  // the list's measured viewport before programmatic navigation; native input
-  // interrupting an in-flight alignment has its own regression below.
   await settledDisclosureScroll();
-  await page.getByTestId('assistant-transcript').evaluate(node => {node.scrollTop = 0;});
+  await page.getByTestId('assistant-transcript').press('Home');
   await page.getByTestId('assistant-message-assistant').waitFor({state: 'visible'}).catch(async error => {
     throw new Error(`Disclosure return position: ${JSON.stringify(await transcriptMetrics())}`, {cause: error});
   });
+  await settledDisclosureScroll();
 }
 
 async function settledDisclosureScroll() {
@@ -1897,7 +1899,10 @@ for (const input of ['wheel', 'Home']) {
     await unmountDisclosure();
     await updateDisclosureMessage({...retryMessage(true),content:'同一次失败的补充回执'});
     await scroller.evaluate(node => node.focus({preventScroll:true}));
-    if (input === 'wheel') await page.mouse.wheel(0,-40_000);
+    if (input === 'wheel') {
+      await scroller.hover({position:{x:20,y:100}});
+      await page.mouse.wheel(0,-40_000);
+    }
     else await page.keyboard.press('Home');
     const samples = await scroller.evaluate(node => new Promise(resolve => {
       const started = performance.now(), rows = [];
@@ -1929,7 +1934,10 @@ for (const input of ['wheel', 'Home']) {
         node.textContent.includes('回到底部后的实时回执');
     });
     await scroller.evaluate(node => node.focus({preventScroll:true}));
-    if (input === 'wheel') await page.mouse.wheel(0,-40_000);
+    if (input === 'wheel') {
+      await scroller.hover({position:{x:20,y:100}});
+      await page.mouse.wheel(0,-40_000);
+    }
     else await page.keyboard.press('Home');
     await expect(receipt).toBeVisible();
     await settledDisclosureScroll();

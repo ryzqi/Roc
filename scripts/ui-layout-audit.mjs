@@ -9,7 +9,7 @@
  * 旧壳已在切换提交里删除。这里改成新壳的三个真实状态（门户 / 项目画布 + 助手 / 设置），
  * 覆盖深浅主题、列/抽屉断点、窄窗口、任务抽屉与键盘焦点。
  */
-import { _electron as electron } from '@playwright/test';
+import { _electron as electron, expect } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -48,7 +48,7 @@ const VIEWPORTS = [
   { id: 'desktop', width: 1280, height: 820 },
   { id: 'balanced-edge', width: 1100, height: 820 },
   { id: 'drawers-edge', width: 1099, height: 820 },
-  { id: 'native-minimum', width: 1184, height: 820 },
+  { id: 'native-minimum', width: 880, height: 640 },
   { id: 'narrow', width: 720, height: 760 },
   { id: 'small', width: 380, height: 760 },
   { id: 'short', width: 1200, height: 540 }
@@ -77,7 +77,10 @@ async function capture(page, id, nativeWindow = null) {
       Math.abs(audit.viewport.height - native.size[1] / native.factor) <= 1, 'captured CSS viewport matches native zoom');
     // CDP screenshots can crop an Electron page at native zoom. Capture the
     // complete visible native surface for visual inspection instead.
-    const png = await nativeWindow.evaluate(async window => (await window.webContents.capturePage()).toPNG().toString('base64'));
+    const png = await nativeWindow.evaluate(async window => {
+      const bitmap = await window.capturePage(undefined, {stayHidden: true, stayAwake: true});
+      return bitmap.toPNG({scaleFactor: Math.max(...bitmap.getScaleFactors())}).toString('base64');
+    });
     writeFileSync(resolve(artifactDir, `${currentTheme}-${id}.png`), Buffer.from(png, 'base64'));
   }
   audit.clip = await page.evaluate(`(${clipSource})({viewport: true})`);
@@ -168,7 +171,9 @@ async function assertControlVisible(control) {
     return cuts;
   });
   assert.deepEqual(clipped, [], `${await control.getAttribute('data-testid')}: control and focus ring stay visible`);
-  const covered = await control.evaluate(element => {
+  // Focus scrolling briefly paints macOS overlay scrollbars over the control's
+  // bottom edge. Keep all five hit points, allowing that transient UI to fade.
+  await expect.poll(() => control.evaluate(element => {
     const rect = element.getBoundingClientRect();
     const insetX = Math.min(4, rect.width / 4);
     const insetY = Math.min(4, rect.height / 4);
@@ -181,8 +186,7 @@ async function assertControlVisible(control) {
         point: [left, top], covering: hit?.getAttribute('data-testid') ?? hit?.className ?? null
       }];
     });
-  });
-  assert.deepEqual(covered, [], `${await control.getAttribute('data-testid')}: control is not covered by another surface`);
+  }), {timeout: 2000, message: `${await control.getAttribute('data-testid')}: control is not covered by another surface`}).toEqual([]);
   controlsChecked += 1;
 }
 
@@ -382,7 +386,7 @@ try {
     await page.getByTestId('canvas-task-category-research').click();
     await page.getByTestId('mgmt-research-tasks').getByText('当前项目还没有科研任务。', {exact: true}).waitFor();
     await page.getByTestId('canvas-task-list').waitFor({state: 'visible'});
-    await page.getByTestId('canvas-task-detail').getByText('从任务列表选择一项，查看进度、成果与执行记录。', {exact: true}).waitFor();
+    assert.equal(await page.getByTestId('canvas-task-detail').innerText(), '', 'clearing a selection releases its task detail');
     await assertControlVisible(page.getByTestId('canvas-task-category-research'));
     await capture(page, `research-tasks-${viewport.id}`);
 

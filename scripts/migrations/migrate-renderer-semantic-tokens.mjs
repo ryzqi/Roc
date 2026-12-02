@@ -152,15 +152,25 @@ async function main() {
   if (!entries) throw new Error('src/renderer not found.');
   const files = await walk(root);
   const tokens = cleanTokenDefinitions(await readFile(path.join(root, 'styles', 'tokens.css'), 'utf8'));
-  const requiredTokens = [
+  const semanticTokens = await readFile(path.join(root, 'styles', 'semantic-tokens.css'), 'utf8');
+  const requiredFoundationTokens = [
     '--r-chip:', '--r-control:', '--r-card:', '--r-window:',
-    '--space-1:', '--icon-file:', '--terminal-bg:',
-    ":root[data-theme='light']", ":root[data-theme='paper']",
-    ":root[data-forced-colors='true']", ":root[data-reduced-transparency='true']",
+    '--space-1:', '--font-sans:', '--terminal-bg:',
   ];
-  const missingTokens = requiredTokens.filter(token => !tokens.includes(token));
-  if (missingTokens.length) {
-    throw new Error('Required renderer foundation tokens are missing: ' + missingTokens.join(', '));
+  const missingFoundationTokens = requiredFoundationTokens.filter(token => !tokens.includes(token));
+  if (missingFoundationTokens.length) {
+    throw new Error('Required renderer foundation tokens are missing: ' + missingFoundationTokens.join(', '));
+  }
+
+  const requiredAppearanceRules = [
+    ":root[data-theme='light']", ":root[data-theme='dark']",
+    '@media (prefers-color-scheme: dark)', ":root[data-forced-colors='true']",
+    ":root[data-reduced-transparency='true']",
+  ];
+  const missingAppearanceRules = requiredAppearanceRules.filter(rule => !semanticTokens.includes(rule)
+    && !tokens.includes(rule));
+  if (missingAppearanceRules.length) {
+    throw new Error('Required renderer appearance rules are missing: ' + missingAppearanceRules.join(', '));
   }
   if (tokens.includes('@deprecated:') || /^\s*--(?:ink|text|muted|subtle|bg|bg-soft|surface|surface-strong|surface-card|line-soft|line|line-strong|mac-hairline|r-xs|r-sm|r-md|r-lg|ease-soft)\s*:/m.test(tokens)) {
     throw new Error('Deprecated semantic token declarations remain in tokens.css.');
@@ -170,9 +180,9 @@ async function main() {
   const normalizedIndex = cleanThemeAliases(indexSource);
   const inlineTheme = normalizedIndex.match(/@theme inline\s*\{([\s\S]*?)\}/);
   const fontTheme = normalizedIndex.match(/@theme\s*\{([\s\S]*?)\}/);
-  if (!inlineTheme || !fontTheme || !fontTheme[1].includes('--font-sans') || !fontTheme[1].includes('--font-mono')
+  if (!inlineTheme || !fontTheme || !fontTheme[1].includes('--font-mono')
     || inlineTheme[1].includes('--font-sans') || inlineTheme[1].includes('--font-mono')) {
-    throw new Error('Font declarations must remain in a standalone @theme block, outside @theme inline.');
+    throw new Error('The font-mono declaration must remain in a standalone @theme block, outside @theme inline.');
   }
   let changed = 0;
   for (const filename of files) {

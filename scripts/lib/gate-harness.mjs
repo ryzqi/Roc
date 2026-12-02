@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 /**
  * 闸门脚手架的共用部分。
@@ -97,8 +97,9 @@ export async function navigate(page, search) {
 
 /** 建报告目录。每个脚本在开始时就建，好让失败路径也写得进去。 */
 export function prepareArtifactDir(artifactDir) {
-  mkdirSync(artifactDir, { recursive: true });
-  return artifactDir;
+  const target = process.env.ROC_GATE_ARTIFACT_ROOT ? resolve(process.env.ROC_GATE_ARTIFACT_ROOT, basename(artifactDir)) : artifactDir;
+  mkdirSync(target, { recursive: true });
+  return target;
 }
 
 /**

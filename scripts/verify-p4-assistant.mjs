@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createSmokePaths, seedSmokeSkillSource, seedSmokeWorkspace, startSmokeProvider } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
 import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './lib/gate-harness.mjs';
+import { captureGateWindow } from './lib/capture-gate-window.mjs';
 import {withBenchmarkTimeout} from './performance/electron-lifecycle.mjs';
 
 /**
@@ -327,7 +328,7 @@ async function verifyCrashCheckpointResume(threadId, projectId) {
     event.block.callId === restartCallId && event.block.phase === 'start').length;
   assertCheck('5 恢复', '恢复事件只续跑一次且不重复执行 ls', continuationCount === 1 && toolStarts === 1,
     `continued=${continuationCount} ls-starts=${toolStarts}${restartEvents.ok ? '' : ` error=${restartEvents.error.message}`}`);
-  await page.screenshot({ path: join(artifactDir, '05-crash-checkpoint-resume.png') });
+  await captureGateWindow(app, page, artifactDir, '05-crash-checkpoint-resume', page.getByTestId('assistant-panel'));
 }
 
 /**
@@ -375,7 +376,7 @@ try {
   assertCheck('0 启动', '新壳在 smoke 模式下启动', (await page.getAttribute('[data-testid="roc-app"]', 'data-mode')) === 'smoke');
   const lightTheme = await page.evaluate(() => ({
     theme: document.documentElement.dataset.theme,
-    background: getComputedStyle(document.documentElement).getPropertyValue('--surface-rail').trim()
+    background: getComputedStyle(document.querySelector('[data-testid="roc-app"]')).backgroundColor
   }));
   assertCheck('0 启动', '助手壳可使用浅色主题', lightTheme.theme === 'light' && lightTheme.background !== '', JSON.stringify(lightTheme));
   await page.evaluate(() => window.localStorage.setItem('roc.ui.theme.override', 'dark'));
@@ -383,10 +384,13 @@ try {
   await page.waitForSelector('[data-testid="roc-app"]', { timeout: 30_000 });
   const darkTheme = await page.evaluate(() => ({
     theme: document.documentElement.dataset.theme,
-    background: getComputedStyle(document.documentElement).getPropertyValue('--surface-rail').trim()
+    background: getComputedStyle(document.querySelector('[data-testid="roc-app"]')).backgroundColor
   }));
   assertCheck('0 启动', '助手壳可使用深色主题并切换调色板', darkTheme.theme === 'dark' && darkTheme.background !== lightTheme.background,
     `light=${lightTheme.background} dark=${darkTheme.background}`);
+  await page.evaluate(() => window.localStorage.removeItem('roc.ui.theme.override'));
+  await page.reload({waitUntil: 'domcontentloaded'});
+  await page.getByTestId('roc-app').waitFor();
 
   // ---- 准备：provider + 默认模型 + 审批模式 ------------------------------------
   // 闸门 2 需要 `approvalPolicy.kind === 'required'` 的工具。默认权限是 fully_automatic，
@@ -515,7 +519,7 @@ try {
   const reasoningBody = (await page.locator('[data-testid="assistant-reasoning-body"]').textContent()) ?? '';
   assertCheck('1 真跑一轮', '推理块展开后含推理原文', reasoningBody.includes('先列出工作目录'), '');
   assertCheck('1 真跑一轮', '完成后提供复制回答入口', (await page.locator('[data-testid="assistant-copy-answer"]').count()) > 0, '');
-  await page.screenshot({ path: join(artifactDir, '01-run-tool.png') });
+  await captureGateWindow(app, page, artifactDir, '01-run-tool', page.getByTestId('assistant-tool-body'));
 
   const threadsAfterFirstRun = await page.evaluate(async () => await window.roc.tasks.getSnapshot());
   const chatThreads = threadsAfterFirstRun.ok ? threadsAfterFirstRun.data.threads.filter((thread) => thread.kind === 'chat') : [];
@@ -573,7 +577,7 @@ try {
       (await page.locator('[data-testid="assistant-composer-suspended"]').count()) === 1,
     ''
   );
-  await page.screenshot({ path: join(artifactDir, '02-approval-card.png') });
+  await captureGateWindow(app, page, artifactDir, '02-approval-card', page.getByTestId('assistant-approval-card'));
 
   await page.locator('[data-testid="assistant-approval-approve"]').focus();
   const keyboardFocusedApprove = await page.evaluate(() =>
@@ -636,7 +640,7 @@ try {
   const sendLabel = (await page.locator('[data-testid="assistant-composer-send"]').textContent()) ?? '';
   assertCheck('3 提问', '提交按钮变为「回复」', sendLabel.includes('回复'), sendLabel.trim());
   assertCheck('3 提问', '提问期间不显示停止按钮', (await page.locator('[data-testid="assistant-composer-stop"]').count()) === 0, '');
-  await page.screenshot({ path: join(artifactDir, '03-question-card.png') });
+  await captureGateWindow(app, page, artifactDir, '03-question-card', page.getByTestId('assistant-question-card'));
 
   await sendPrompt(page, '按最小范围继续');
   await waitForStatus(page, 'completed', 90_000);
@@ -793,7 +797,7 @@ try {
   await waitForStatus(page, 'completed', 120_000);
   const afterComplete = await transcriptText(page);
   assertCheck('5 恢复', '慢流跑完后转录保留完整内容', afterComplete.includes('G5S-0400'), '');
-  await page.screenshot({ path: join(artifactDir, '05-restored-run.png') });
+  await captureGateWindow(app, page, artifactDir, '05-restored-run', page.getByTestId('assistant-panel'));
 
   // ---- 闸门 5：真实进程崩溃后从工具检查点续跑 -------------------------------
   await verifyCrashCheckpointResume(threadId, projectId);
@@ -877,25 +881,37 @@ try {
       ''
     );
   }
-  await page.screenshot({ path: join(artifactDir, '06-virtualized.png') });
+  await captureGateWindow(app, page, artifactDir, '06-virtualized', page.getByTestId('assistant-transcript'));
 
   // ---- 闸门 7：无假流式代码残留 ------------------------------------------------
+  const allowedTimerFiles = ['blocks/use-activity-block-state.ts', 'use-chat-session.ts'];
+  // This callback resumes native scrolling when the user releases the viewport.
+  // Match its complete body so a timer that generates transcript state still fails.
+  const scrollRecovery = `manualScrollTimer.current = window.setTimeout(() => {
+    if (manualScrollPending.current && scrollerRef.current === scroller
+      && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) {
+      setFollowOutput(true);
+    }
+    manualScrollPending.current = false;
+    manualScrollTimer.current = null;
+  }, 200);`.replace(/\s+/gu, '');
   const assistantTimerHits = [];
+  const unexpectedTimerHits = [];
   for (const file of listSourceFiles('src/renderer/assistant')) {
     const lines = readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, index) => {
-      if (/setInterval|setTimeout/u.test(line)) {
-        assistantTimerHits.push(`${file}:${index + 1}`);
-      }
+      if (!/setInterval|setTimeout/u.test(line)) return;
+      const hit = `${file}:${index + 1}`;
+      assistantTimerHits.push(hit);
+      if (allowedTimerFiles.some(allowed => file.endsWith('/' + allowed))) return;
+      if (file.endsWith('/assistant/transcript-panel.tsx')
+        && lines.slice(index).join('\n').replace(/\s+/gu, '').startsWith(scrollRecovery)) return;
+      unexpectedTimerHits.push(hit);
     });
   }
-  const allowedTimerFiles = ['blocks/use-activity-block-state.ts', 'use-chat-session.ts'];
-  const unexpectedTimerHits = assistantTimerHits.filter(
-    (hit) => !allowedTimerFiles.some((allowed) => hit.includes(allowed))
-  );
   assertCheck(
     '7 无假流式',
-    'assistant/ 定时器仅用于 activity 收起和实际排队输入回执轮询',
+    'assistant/ 定时器仅用于 activity 收起、手动滚动恢复和实际排队输入回执轮询',
     unexpectedTimerHits.length === 0,
     unexpectedTimerHits.length === 0 ? assistantTimerHits.join(', ') : unexpectedTimerHits.join(', ')
   );

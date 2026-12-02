@@ -1,4 +1,6 @@
-import { _electron as electron } from '@playwright/test';
+import {chooseOption, choiceOptions} from '../tests/renderer/fixtures/choose-option.mjs';
+import {captureGateWindow} from './lib/capture-gate-window.mjs';
+import { _electron as electron, expect } from '@playwright/test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -159,6 +161,10 @@ async function closeManagement() {
 
 async function text(testId) {
   return ((await page.locator(`[data-testid="${testId}"]`).textContent()) ?? '').replace(/\s+/gu, ' ').trim();
+}
+
+async function capture(name, testId) {
+  await captureGateWindow(app, page, artifactDir, name, page.getByTestId(testId).filter({visible: true}));
 }
 
 async function readInput(testId) {
@@ -353,6 +359,12 @@ try {
 
   // ---- 闸门 1：记忆（五份 markdown 内容：读 / 改 / 存 / 快照 / 拒写） -------------
   await openManagement('memory');
+  await capture('memory', 'mgmt-memory-files');
+  for (const tool of ['preview', 'audit', 'search']) {
+    await page.getByTestId('mgmt-memory-' + tool + '-toggle').click();
+    await capture('memory-' + tool, 'mgmt-memory-' + tool);
+    await page.getByTestId('mgmt-memory-' + tool + '-toggle').click();
+  }
   const slots = ['global-user', 'global-agents', 'global-memory', 'workspace-agents', 'workspace-memory'];
   for (const slot of slots) {
     assertCheck('1 记忆', `槽位 ${slot} 出现在列表里`, (await page.locator(`[data-testid="mgmt-memory-slot-${slot}"]`).count()) === 1);
@@ -420,6 +432,7 @@ try {
   assertCheck('1 记忆', '默认阅读模式不显示编辑框', await page.locator('[data-testid="mgmt-memory-textarea"]').count() === 0);
   assertCheck('1 记忆', '首次进入优先选择项目记忆', await page.locator('[data-testid="mgmt-memory-slot-workspace-memory"]').getAttribute('aria-current') === 'page');
   await page.click('[data-testid="mgmt-memory-details-toggle"]');
+  await capture('memory-details', 'mgmt-memory-details');
   const sessionRowText = await text('mgmt-memory-sessions');
   assertCheck(
     '1 记忆',
@@ -437,8 +450,10 @@ try {
     { timeout: 20_000 }
   );
   await page.fill('[data-testid="mgmt-memory-textarea"]', memoryBody);
+  await capture('memory-editor', 'mgmt-memory-editor');
   await page.click('[data-testid="mgmt-memory-save"]');
   await waitForTextContains('mgmt-memory-outcome', '已保存');
+  await capture('memory-reading', 'mgmt-memory-reading');
   const outcomeText = await text('mgmt-memory-outcome');
   assertCheck('1 记忆', '保存后回到阅读模式并确认已保存', outcomeText === '已保存' && await page.locator('[data-testid="mgmt-memory-textarea"]').count() === 0, outcomeText);
   await waitForTextContains('mgmt-memory-reading', 'ROC-P9-MEMORY');
@@ -589,11 +604,8 @@ try {
 
   await page.click('[data-testid="mgmt-memory-search-toggle"]');
   // 会话检索（记忆域没有条目检索的 IPC，B25）
-  const currentScopeDisabled = await page.evaluate(() => {
-    const select = document.querySelector('[data-testid="mgmt-memory-search-scope"]');
-    const option = select === null ? null : [...select.options].find((entry) => entry.value === 'current');
-    return option === undefined || option === null ? null : option.disabled;
-  });
+  const choices = await choiceOptions(page.getByTestId('mgmt-memory-search-scope'));
+  const currentScopeDisabled = choices.find(choice => choice.value === 'current')?.disabled;
   assertCheck(
     '1 记忆',
     '有 workspaceHash 时「当前工作目录」检索范围可选',
@@ -623,22 +635,16 @@ try {
   assertCheck('1 记忆', '自动沉淀审计区渲染（记录或真实空态）', auditNote);
 
   // ---- 闸门 2：技能（真目录导入 / 启停 / 助手 composer 候选） ---------------------
-  const skillImport = await page.evaluate(
-    async (sourcePath) => {
-      const result = await window.roc.skills.importSkill({ sourcePath });
-      if (!result.ok) {
-        return { error: result.error.message };
-      }
-      const listed = await window.roc.skills.list();
-      return {
-        id: result.data.id,
-        name: result.data.name,
-        enabled: result.data.enabled,
-        ids: listed.ok ? listed.data.map((skill) => skill.id) : []
-      };
-    },
-    skillSourceRoot
-  );
+  await openTab('skills');
+  await page.getByTestId('mgmt-skills-import-path').fill(skillSourceRoot);
+  await page.getByTestId('mgmt-skills-import-run').click();
+  await waitForTextContains('mgmt-skills-import-result', 'smoke-skill');
+  const skillImport = await page.evaluate(async () => {
+    const listed = await window.roc.skills.list();
+    if (!listed.ok) return {error: listed.error.message};
+    const imported = listed.data.find(skill => skill.id === 'smoke-skill');
+    return {id: imported?.id, ids: listed.data.map(skill => skill.id)};
+  });
   assertCheck(
     '2 技能',
     'skills.import 把含 SKILL.md 的目录复制成技能',
@@ -647,9 +653,12 @@ try {
   );
   const skillId = skillImport.id;
 
-  await openTab('skills');
-  await page.click('[data-testid="mgmt-skills-reload"]').catch(() => {});
+  await page.getByTestId('mgmt-skills-reload').click();
   await page.waitForSelector(`[data-testid="mgmt-skill-${skillId}"]`, { timeout: 20_000 });
+  await capture('skills', 'mgmt-skills-list-section');
+  await page.getByTestId('mgmt-skills-sources-toggle').click();
+  await capture('skill-sources', 'mgmt-skills-builtin');
+  await page.getByTestId('mgmt-skills-sources-toggle').click();
   const skillsSummary = await text('mgmt-skills-summary');
   // 摘要里的总数要和后端 `skills.list` 的清单对得上，不能写死成“1 个技能”——内置技能
   // 会随数据根一起装进来（今天 24 个），写死的数字只是在断言“内置技能没被装上”。
@@ -676,14 +685,21 @@ try {
   // 文件树与预览（SKILL.md 走 markdown 渲染）
   // 先选中刚导入的那个技能：数据根里还有随包安装的内置技能，列表默认选中的不一定是它，
   // 不选就直接点 SKILL.md 预览到的是别人的文件。
-  await page.click(`[data-testid="mgmt-skill-${skillId}"]`);
+  await page.click(`[data-testid="mgmt-skill-select-${skillId}"]`);
   await page.waitForSelector('[data-testid="mgmt-skill-entries"]', { timeout: 20_000 });
+  await capture('skill-files', 'mgmt-skill-entries');
   await page.click('[data-testid="mgmt-skill-entry-SKILL.md"]');
   await page.waitForSelector('[data-testid="mgmt-skill-preview-markdown"]', { timeout: 30_000 });
+  await capture('skill-markdown', 'mgmt-skill-preview-markdown');
   const previewBody = await text('mgmt-skill-preview-markdown');
   assertCheck('2 技能', '技能文件按 markdown 只读预览', previewBody.includes('Smoke Skill'), previewBody.slice(0, 80));
   await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-testid="mgmt-skill-files"]', { state: 'detached' });
+  await page.getByTestId('mgmt-skill-files').waitFor({state: 'detached'});
+  await page.getByTestId('mgmt-skill-delete-' + skillId).click();
+  await capture('skill-delete', 'mgmt-skills-delete-confirm-panel');
+  await page.getByTestId('mgmt-skills-delete-confirm-cancel').click();
+  await page.getByTestId('mgmt-skills-delete-confirm-panel').waitFor({state: 'detached'});
+  await closeManagement();
 
   // 启停 → 影响助手 composer 的候选
   await navigate(page, `page=research&project=${projectId}&view=writing&assistant=1`);
@@ -731,6 +747,7 @@ try {
 
   // ---- 闸门 3：MCP（配置校验 / 装配工具 / 真 stdio 子进程 / UI 增删） -------------
   await openManagement('mcp');
+  await capture('mcp-list', 'mgmt-mcp-rows');
   assertCheck(
     '3 MCP',
     'mcp.testServer 对配置完整的 stdio 服务返回 ready（只校验配置）',
@@ -795,6 +812,7 @@ try {
   await page.click('[data-testid="mgmt-mcp-reload"]');
   await page.click('[data-testid="mgmt-mcp-detail-p9-stdio"]');
   await waitForTextContains('mgmt-mcp-tools-p9-stdio', fixtureToolName, 20_000).catch(() => {});
+  await capture('mcp-detail', 'mgmt-mcp-service-detail');
   const toolLine = await text('mgmt-mcp-tools-p9-stdio');
   const previewError = await page.locator('[data-testid="mgmt-mcp-preview-error"]').allTextContents();
   assertCheck('3 MCP', '面板显示逐服务的工具名与审批要求', toolLine.includes(fixtureToolName), [toolLine, ...previewError].join(' | '));
@@ -837,18 +855,24 @@ try {
   await openTab('mcp');
   await page.click('[data-testid="mgmt-mcp-back"]');
   await page.click('[data-testid="mgmt-mcp-create"]');
+  await capture('mcp-add', 'mgmt-mcp-add');
   await page.click('[data-testid="mgmt-mcp-custom"]');
   await page.waitForSelector('[data-testid="mgmt-mcp-editor"]', { timeout: 15_000 });
   await page.fill('[data-testid="mgmt-mcp-draft-id"]', 'p9-ui-http');
   await page.fill('[data-testid="mgmt-mcp-draft-name"]', 'P9 UI HTTP');
-  await page.selectOption('[data-testid="mgmt-mcp-draft-transport"]', 'http');
+  await chooseOption(page.getByTestId('mgmt-mcp-draft-transport'), 'http');
   await page.waitForSelector('[data-testid="mgmt-mcp-draft-url"]', { timeout: 10_000 });
+  await capture('mcp-editor', 'mgmt-mcp-editor');
   await page.fill('[data-testid="mgmt-mcp-draft-url"]', 'not a url');
   const urlIssueField = page.locator('[data-testid="mgmt-mcp-draft-url-field"] [role="alert"]');
   await urlIssueField.waitFor({ timeout: 10_000 });
   const urlIssue = await urlIssueField.textContent() ?? '';
   assertCheck('3 MCP', 'UI 对非绝对 URL 给出字段级错误并禁用保存', urlIssue.includes('绝对地址'), urlIssue.slice(0, 80));
   await page.fill('[data-testid="mgmt-mcp-draft-url"]', 'https://mcp.example.test/mcp');
+  await page.getByTestId('mgmt-mcp-cancel').click();
+  await capture('mcp-discard', 'mgmt-mcp-discard-panel');
+  await page.getByTestId('mgmt-mcp-discard-cancel').click();
+  await page.getByTestId('mgmt-mcp-discard-panel').waitFor({state: 'detached'});
   await page.click('[data-testid="mgmt-mcp-save"]');
   await page.waitForSelector('[data-testid="mgmt-mcp-service-detail"]', { timeout: 20_000 });
   await page.click('[data-testid="mgmt-mcp-back"]');
@@ -857,6 +881,7 @@ try {
   await page.locator('[data-testid="mgmt-mcp-server-p9-ui-http"] summary').click();
   await page.click('[data-testid="mgmt-mcp-delete-p9-ui-http"]');
   await page.waitForSelector('[data-testid="mgmt-mcp-delete-confirm-confirm"]', { timeout: 10_000 });
+  await capture('mcp-delete', 'mgmt-mcp-delete-confirm-panel');
   await page.click('[data-testid="mgmt-mcp-delete-confirm-confirm"]');
   await page.waitForSelector('[data-testid="mgmt-mcp-server-p9-ui-http"]', { state: 'detached', timeout: 20_000 });
   assertCheck('3 MCP', '删除（二次确认）真的从配置里移除', true);
@@ -907,11 +932,26 @@ try {
   await closeManagement();
   await navigate(page, `page=research&project=${projectId}&view=runs&assistant=0`);
   await waitForProjectRoute();
+  const taskSections = [
+    ['overview', 'task-center'], ['background', 'mgmt-tasks'],
+    ['research', 'mgmt-research-tasks'], ['python', 'mgmt-python-status']
+  ];
+  for (const [category, section] of taskSections) {
+    await page.getByTestId('canvas-task-category-' + category).click();
+    await capture('runs-' + category, category === 'overview' ? 'canvas-' + section : section);
+  }
+  await openManagement('tasks');
+  for (const [category, section] of taskSections) {
+    await page.getByTestId('mgmt-task-category-' + category).click();
+    await captureGateWindow(app, page, artifactDir, 'tasks-drawer-' + category,
+      page.getByTestId('mgmt-panel-tasks').getByTestId(category === 'overview' ? 'mgmt-' + section : section));
+  }
+  await closeManagement();
   await page.getByTestId('canvas-task-category-background').click();
   await page.click('[data-testid="mgmt-tasks-create"]');
   await page.waitForSelector('[data-testid="mgmt-task-editor"]', { timeout: 15_000 });
   await page.fill('[data-testid="mgmt-task-draft-goal"]', 'ROC-P9-TASK 每天检查构建');
-  await page.selectOption('[data-testid="mgmt-task-draft-trigger"]', 'cron');
+  await chooseOption(page.getByTestId('mgmt-task-draft-trigger'), 'cron');
   await page.waitForSelector('[data-testid="mgmt-task-draft-cron"]', { timeout: 10_000 });
   await page.fill('[data-testid="mgmt-task-draft-description"]', 'ROC-P9-TASK 每天 09:00');
   const firstRunAt = new Date(Date.now() + 6 * 60 * 60 * 1000);
@@ -925,6 +965,7 @@ try {
   await page.fill('[data-testid="mgmt-task-draft-cron"]', '0 9 * * *');
   await page.click('[data-testid="mgmt-task-preview"]');
   await page.waitForSelector('[data-testid="mgmt-task-preview-result"]', { timeout: 20_000 });
+  await capture('background-task-preview', 'mgmt-task-preview-result');
   const previewFacts = {
     scheduled: await text('mgmt-task-preview-scheduled'),
     cron: await text('mgmt-task-preview-cron'),
@@ -972,6 +1013,7 @@ try {
   await page.waitForSelector(`[data-testid="mgmt-task-${taskId}"]`, { timeout: 20_000 });
   await page.click(`[data-testid="mgmt-task-select-${taskId}"]`);
   await page.waitForSelector('[data-testid="mgmt-task-detail"]', { timeout: 20_000 });
+  await capture('background-task-detail', 'mgmt-task-detail-cron');
   const detailLine = await text('mgmt-task-detail-cron');
   assertCheck('4 任务', '详情页显示后端给的 cron 与下次运行时间', detailLine.includes('0 9 * * *'), detailLine);
 
@@ -979,6 +1021,11 @@ try {
   await page.click(`[data-testid="mgmt-task-edit-${taskId}"]`);
   await page.waitForSelector('[data-testid="mgmt-task-editor"]', { timeout: 15_000 });
   await page.fill('[data-testid="mgmt-task-draft-description"]', 'ROC-P9-TASK 改成每天 10:00');
+  await capture('background-task-edit', 'mgmt-task-editor');
+  await page.getByTestId('mgmt-task-editor-cancel').click();
+  await capture('background-task-discard', 'mgmt-task-discard-panel');
+  await page.getByTestId('mgmt-task-discard-cancel').click();
+  await page.getByTestId('mgmt-task-discard-panel').waitFor({state: 'detached'});
   await page.click('[data-testid="mgmt-task-update"]');
   await waitForTextContains('mgmt-task-update-error', '原因', 15_000);
   const reasonError = await text('mgmt-task-update-error');
@@ -1021,23 +1068,107 @@ try {
   await page.click(`[data-testid="mgmt-tasks-reload"]`);
   await page.click(`[data-testid="mgmt-task-select-${taskId}"]`);
   await waitForNonEmptyText('mgmt-task-runs', 20_000).catch(() => {});
+  await capture('background-task-history', 'mgmt-task-runs');
   const runsText = await text('mgmt-task-runs');
   assertCheck('4 任务', '界面把调度记录渲染成真实行（不是前端生成的列表）', runsText.length > 0, runsText.slice(0, 120));
 
-  // 删除（二次确认）
-  const availability = await page.evaluate(async (id) => {
-    const list = await window.roc.tasks.listBackgroundTasks();
-    return list.ok ? (list.data.find((entry) => entry.id === id)?.status ?? null) : null;
+  // 后端将终态任务归档，全部状态列表与历史记录均可查。
+  const deleteTask = page.getByTestId('mgmt-task-delete-' + taskId);
+  if (!await deleteTask.isVisible()) await page.getByTestId('mgmt-task-cancel-' + taskId).click();
+  await deleteTask.click();
+  await capture('background-task-archive', 'mgmt-task-delete-confirm-panel');
+  await page.getByTestId('mgmt-task-delete-confirm-confirm').click();
+  await page.getByTestId('mgmt-task-delete-confirm-panel').waitFor({state: 'detached', timeout: 20_000});
+  await waitForTextContains('mgmt-task-' + taskId, '已归档', 20_000);
+  await page.getByTestId('mgmt-task-select-' + taskId).click();
+  await waitForNonEmptyText('mgmt-task-runs', 20_000);
+  const archive = await page.evaluate(async (id) => {
+    const [tasks, history] = await Promise.all([
+      window.roc.tasks.listBackgroundTasks(),
+      window.roc.tasks.listScheduledRuns({taskId: id, limit: 20})
+    ]);
+    return {
+      status: tasks.ok ? tasks.data.find(task => task.id === id)?.status : null,
+      runs: history.ok ? history.data.map(run => run.id) : []
+    };
   }, taskId);
-  if (availability === 'completed' || availability === 'failed' || availability === 'cancelled') {
-    await page.click(`[data-testid="mgmt-task-delete-${taskId}"]`);
-    await page.waitForSelector('[data-testid="mgmt-task-delete-confirm-confirm"]', { timeout: 10_000 });
-    await page.click('[data-testid="mgmt-task-delete-confirm-confirm"]');
-    await page.waitForSelector(`[data-testid="mgmt-task-${taskId}"]`, { state: 'detached', timeout: 20_000 });
-    assertCheck('4 任务', '删除（二次确认）从任务列表移除', true);
-  } else {
-    record('4 任务', `任务状态为 ${String(availability)}：取消后删除需要状态先进入终态`, true, '后端只允许 failed/cancelled/completed 删除', 'info');
-  }
+  assertCheck('4 任务', '二次确认后任务已归档，仍可查看原运行记录',
+    archive.status === 'archived' && runs.every(run => archive.runs.includes(run.id)), JSON.stringify(archive));
+
+  // Exercise the project task browser with a persisted run, including the nested diagnostics.
+  const startResearch = await page.evaluate(id => window.roc.chat.startRun({
+    input: 'ROC-P9-RESEARCH 核对论文筛选依据', mode: 'chat', researchProjectId: id,
+    enabledCapabilities: {mcpServers: [], skills: []}
+  }), projectId);
+  assertCheck('4 科研任务', '项目助手接受阶段运行', startResearch.ok, startResearch.error?.message);
+  let researchTaskId = null;
+  await expect.poll(async () => {
+    researchTaskId = await page.evaluate(async id => {
+      const result = await window.roc.research.listTasks({projectId: id, limit: 25, afterTaskId: null});
+      return result.ok ? result.data.tasks.find(entry => entry.goal === '核对论文筛选依据')?.id ?? null : null;
+    }, projectId);
+    return researchTaskId;
+  }, {timeout: 40_000}).not.toBeNull();
+  assertCheck('4 科研任务', '阶段运行进入当前项目的科研任务列表', Boolean(researchTaskId));
+  await page.getByTestId('canvas-task-category-research').click();
+  await page.getByTestId('canvas-task-row-' + researchTaskId).click();
+  const researchDetail = page.getByTestId('canvas-task-detail');
+  await capture('research-task-detail', 'task-progress');
+  const factBody = '采用同行评审的原始研究。';
+  await researchDetail.getByTestId('mgmt-task-fact-content').fill(factBody);
+  await researchDetail.getByTestId('mgmt-task-fact-save').click();
+  const fact = researchDetail.getByTestId('mgmt-task-fact').filter({hasText: factBody});
+  await fact.waitFor();
+  await fact.scrollIntoViewIfNeeded();
+  await captureGateWindow(app, page, artifactDir, 'research-task-fact', fact);
+  const facts = researchDetail.getByTestId('mgmt-task-facts');
+  await facts.getByRole('button', {name: '修订历史'}).click();
+  const history = facts.getByTestId('mgmt-task-facts-history');
+  await history.locator('summary').first().click();
+  await captureGateWindow(app, page, artifactDir, 'research-task-facts-history', history.getByText(factBody, {exact: false}).first());
+  const diagnostics = researchDetail.getByTestId('mgmt-task-diagnostics');
+  await diagnostics.locator(':scope > summary').click();
+  const node = diagnostics.getByTestId('mgmt-task-node').first();
+  await node.locator('summary').click();
+  await node.scrollIntoViewIfNeeded();
+  await captureGateWindow(app, page, artifactDir, 'research-task-graph', node);
+  const execution = diagnostics.getByTestId('mgmt-task-execution').first();
+  await execution.getByText('调用与观测', {exact: true}).first().click();
+  const observations = execution.getByTestId('mgmt-task-observations').first();
+  await observations.getByText('刷新观测', {exact: true}).scrollIntoViewIfNeeded();
+  await captureGateWindow(app, page, artifactDir, 'research-task-execution', observations);
+  const event = diagnostics.getByTestId('mgmt-task-event').first();
+  await event.scrollIntoViewIfNeeded();
+  await captureGateWindow(app, page, artifactDir, 'research-task-events', event);
+  const savedFacts = await page.evaluate(async ({projectId, taskId}) => {
+    const result = await window.roc.research.getTaskFacts({projectId, taskId});
+    return result.ok ? result.data.snapshot?.entries.map(entry => entry.content) ?? [] : [];
+  }, {projectId, taskId: researchTaskId});
+  assertCheck('4 科研任务', '可在任务详情写入事实并阅读修订、依赖、执行记录和事件', savedFacts.includes(factBody));
+  await openManagement('tasks');
+  await page.getByTestId('mgmt-task-category-research').click();
+  const taskDrawer = page.getByTestId('mgmt-panel-tasks');
+  await chooseOption(taskDrawer.getByTestId('mgmt-task-select'), researchTaskId);
+  const drawerProgress = taskDrawer.getByTestId('task-progress');
+  await drawerProgress.scrollIntoViewIfNeeded();
+  await captureGateWindow(app, page, artifactDir, 'research-task-drawer-detail', drawerProgress);
+  await closeManagement();
+
+  // This isolated project deliberately declares an unsupported patch line. Validation
+  // completes locally before runtime download and exposes the real failure and retry state.
+  writeFileSync(join(workspaceA, '.python-version'), '3.13.0\n');
+  await page.getByTestId('canvas-task-category-python').click();
+  const python = page.getByTestId('mgmt-python-environment').filter({visible: true});
+  await python.getByTestId('mgmt-python-prepare').click();
+  await python.getByRole('button', {name: '重试准备'}).waitFor({timeout: 20_000});
+  await captureGateWindow(app, page, artifactDir, 'python-unsupported-version', python.getByRole('alert'));
+  const pythonStatus = await page.evaluate(async id => {
+    const result = await window.roc.research.getPythonEnvironmentStatus({projectId: id});
+    return result.ok ? result.data.operation?.errorCode : null;
+  }, projectId);
+  assertCheck('4 Python 环境', '项目版本不受支持时解释原因并提供重试',
+    pythonStatus === 'research_python_project_pin_invalid' && (await python.getByRole('alert').innerText()).includes('版本'),
+    String(pythonStatus));
 
   // 带未保存的记忆草稿关抽屉：必须确认，且放弃后重新打开不残留草稿。
   await openManagement('memory');
@@ -1051,6 +1182,7 @@ try {
   await page.fill('[data-testid="mgmt-memory-textarea"]', '# P9 记忆（未保存草稿）\n');
   await page.click('[data-testid="management-panel-close"]');
   await page.waitForSelector('[data-testid="mgmt-discard-panel"]', { timeout: 10_000 });
+  await capture('management-discard', 'mgmt-discard-panel');
   assertCheck(
     '6 两入口',
     '带未保存记忆草稿关抽屉会先确认',
@@ -1079,7 +1211,6 @@ try {
     afterDiscard.includes('ROC-P9-MEMORY') && !afterDiscard.includes('未保存草稿'),
     afterDiscard.slice(0, 40)
   );
-  await closeManagement();
 
   // ---- 闸门 5：无假数据 + typecheck ---------------------------------------------
   const randomHits = searchSourceTree(resolve('src/renderer/management'), 'Math.random(');
@@ -1183,6 +1314,8 @@ try {
       '2 技能',
       '3 MCP',
       '4 任务',
+      '4 科研任务',
+      '4 Python 环境',
       '5 无假数据',
       '6 两入口',
       '6 重启保持',

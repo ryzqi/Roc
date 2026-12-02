@@ -1,3 +1,5 @@
+import {chooseOption, choiceValue} from '../tests/renderer/fixtures/choose-option.mjs';
+import {captureGateWindow} from './lib/capture-gate-window.mjs';
 import { _electron as electron } from '@playwright/test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -33,7 +35,7 @@ import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './
 
 const artifactDir = prepareArtifactDir(resolve('.artifacts/p8-gates'));
 
-const { results, record, fail, assertCheck, info } = createGateRecorder();
+const { results, record, fail, assertCheck } = createGateRecorder();
 
 const smokeModelId = 'p8-smoke-model';
 const smokeProviderId = 'p8-smoke-provider';
@@ -180,6 +182,7 @@ async function saveThroughUi() {
   }
   const confirm = page.locator('[data-testid="settings-impact-confirm-confirm"]');
   if ((await confirm.count()) > 0) {
+    await captureGateWindow(app, page, artifactDir, 'settings-impact', page.getByTestId('settings-impact-confirm-panel'));
     const impactText = ((await page.locator('[data-testid="settings-impact-confirm-message"]').textContent()) ?? '') + ((await page.locator('[data-testid="settings-impact-confirm-panel"]').textContent()) ?? '');
     lastSaveSawImpactConfirm = impactText.includes('高影响') || impactText.includes('全局热键') || impactText.includes('开机启动');
     await confirm.click({ timeout: 10_000 });
@@ -327,13 +330,21 @@ try {
     'settings-modal-panel 可见'
   );
 
+  for (const section of Object.keys(settingsDomainBySection)) {
+    await openSection(section);
+    await captureGateWindow(app, page, artifactDir, 'settings-' + section, page.getByTestId('settings-section-' + section + '-body'));
+  }
+
   // 模型与服务：用户配置的供应商名与模型显示名均可编辑。
   await openSection('models');
-  await page.selectOption('[data-testid="settings-provider-select"]', smokeProviderId);
+  await chooseOption(page.getByTestId('settings-provider-select'), smokeProviderId);
+  await page.getByRole('button', {name: '高级选项', exact: true}).click();
+  await captureGateWindow(app, page, artifactDir, 'settings-provider-advanced', page.getByTestId('settings-provider-type'));
   assertCheck('1 分区读回', '供应商名称、类型与接入地址均可编辑',
     await page.locator('[data-testid="settings-provider-name"]').isEnabled()
       && await page.locator('[data-testid="settings-provider-type"]').isEnabled()
       && await page.locator('[data-testid="settings-provider-endpoint"]').isEnabled());
+  await page.keyboard.press('Escape');
   await page.fill('[data-testid="settings-provider-name"]', providerNameTag);
   await page.fill('[data-testid="settings-model-name-0"]', modelNameTag);
   assertCheck('1 分区读回', '模型与服务改动进入脏状态', (await dirtyCount()) >= 2, `dirty=${await dirtyCount()}`);
@@ -378,7 +389,7 @@ try {
 
   // 授权与安全：MCP 审批模式（立即写，不进草稿）
   await openSection('authorization');
-  await page.selectOption('[data-testid="settings-mcp-approval-mode"]', 'fully_automatic');
+  await chooseOption(page.getByTestId('settings-mcp-approval-mode'), 'fully_automatic');
   await page.waitForFunction(
     async () => {
       const config = await window.roc.mcp.getConfig();
@@ -392,7 +403,7 @@ try {
     return config.ok ? config.data.approvalMode : `error:${config.error.message}`;
   });
   assertCheck('1 分区读回', 'MCP 审批模式立即写入后端', mcpAfterSwitch === 'fully_automatic', String(mcpAfterSwitch));
-  await page.selectOption('[data-testid="settings-mcp-approval-mode"]', 'default');
+  await chooseOption(page.getByTestId('settings-mcp-approval-mode'), 'default');
   await page.waitForFunction(
     async () => {
       const config = await window.roc.mcp.getConfig();
@@ -526,7 +537,7 @@ try {
   // 界面读回（重新打开分区，值来自重新读取的后端快照）。切换分区会卸载上一个分区的组件，
   // 所以「当前选中的供应商」这类组件内状态会回到第一个，测试要像用户那样再选一次。
   await openSection('models');
-  await page.selectOption('[data-testid="settings-provider-select"]', smokeProviderId);
+  await chooseOption(page.getByTestId('settings-provider-select'), smokeProviderId);
   assertCheck('1 分区读回', '界面读回供应商名与模型显示名', (await readInput('settings-provider-name')) === providerNameTag && (await readInput('settings-model-name-0')) === modelNameTag);
   await openSection('app');
   assertCheck('1 分区读回', '界面读回开机启动与全局热键', (await isChecked('settings-open-at-login')) === true && (await readInput('settings-global-hotkey')) === hotkeyTag);
@@ -608,9 +619,20 @@ try {
 
   // ---- 闸门 2：密钥只显示「已配置」，localStorage / 导出快照 / 磁盘快照无明文 ----
   await openSection('models');
-  await page.selectOption('[data-testid="settings-provider-select"]', smokeProviderId);
+  await chooseOption(page.getByTestId('settings-provider-select'), smokeProviderId);
   const secretStatusText = await text('settings-provider-secret-status');
   assertCheck('2 密钥', 'UI 只显示「已配置」，不显示密钥内容', secretStatusText.includes('已配置') && !secretStatusText.includes(smokeSecret), secretStatusText);
+  for (const [trigger, dialog] of [
+    ['settings-provider-secret-clear', 'settings-secret-clear-confirm'],
+    ['settings-model-remove-0', 'settings-model-remove-confirm'],
+    ['settings-provider-remove', 'settings-provider-remove-confirm']
+  ]) {
+    await page.getByTestId(trigger).click();
+    const panel = page.getByTestId(dialog + '-panel');
+    await captureGateWindow(app, page, artifactDir, dialog, panel);
+    await panel.getByTestId(dialog + '-cancel').click();
+    await panel.waitFor({state: 'detached'});
+  }
   const secretRef = JSON.parse(exportText).providers.find((provider) => provider.id === smokeProviderId)?.credentialRef;
   assertCheck('2 密钥', '凭据引用形如 secret:<providerId>', secretRef === `secret:${smokeProviderId}`, secretRef);
 
@@ -658,7 +680,7 @@ try {
 
   // ---- 闸门 3：settings.testProvider 真测（连得上给延迟 / 连不上给后端原文） --------
   await openSection('models');
-  await page.selectOption('[data-testid="settings-provider-select"]', smokeProviderId);
+  await chooseOption(page.getByTestId('settings-provider-select'), smokeProviderId);
   await page.click('[data-testid="settings-test-provider"]');
   await page.waitForSelector('[data-testid="settings-test-result"]', { timeout: 30_000 });
   const okResult = await text('settings-test-result');
@@ -714,7 +736,7 @@ try {
   await navigate(page, `page=research&project=${projectId}&view=writing`);
   await openSettingsViaShortcut();
   await openSection('models');
-  await page.selectOption('[data-testid="settings-provider-select"]', 'p8-broken-provider');
+  await chooseOption(page.getByTestId('settings-provider-select'), 'p8-broken-provider');
   await page.click('[data-testid="settings-test-provider"]');
   const brokenShown = page.locator('[data-testid="settings-test-result"]');
   await brokenShown.waitFor({ timeout: 60_000 });
@@ -769,6 +791,7 @@ try {
 
   await page.click('[data-testid="settings-modal-close"]');
   await page.waitForSelector('[data-testid="settings-discard-panel"]', { timeout: 10_000 });
+  await captureGateWindow(app, page, artifactDir, 'settings-discard-confirm', page.getByTestId('settings-discard-panel'));
   assertCheck('4 关闭确认', '未保存关闭弹出确认且模态仍在', (await page.locator('[data-testid="settings-modal-panel"]').count()) === 1);
   await page.click('[data-testid="settings-discard-cancel"]');
   await page.waitForSelector('[data-testid="settings-discard-panel"]', { state: 'detached', timeout: 10_000 });
@@ -776,8 +799,6 @@ try {
 
   await page.click('[data-testid="settings-discard-draft"]');
   await page.click('[data-testid="settings-discard-confirm"]');
-  // Radix keeps the exiting confirmation modal until Motion removes it.
-  // Wait for that user-visible boundary before filling the background settings.
   await page.waitForSelector('[data-testid="settings-discard-panel"]', { state: 'detached', timeout: 10_000 });
   await page.waitForFunction(() => {
     return document.querySelector('[data-testid="settings-save"]')?.disabled === true
@@ -809,7 +830,7 @@ try {
 
   await openSettingsViaShortcut();
   await openSection('models');
-  await page.selectOption('[data-testid="settings-provider-select"]', smokeProviderId);
+  await chooseOption(page.getByTestId('settings-provider-select'), smokeProviderId);
   await page.fill('[data-testid="settings-model-name-0"]', `${modelNameTag} v2`);
   await saveThroughUi();
   await closeSettings();
@@ -822,15 +843,25 @@ try {
   const assistantAfter = await text('assistant-model-settings');
   assertCheck('5 立即生效', '助手模型标签无需重启即刷新', assistantBefore !== assistantAfter && assistantAfter.includes('v2'), `${assistantBefore} → ${assistantAfter}`);
 
-  // RAG Studio：索引配置改完 revision 与 include 立即变化
-  // The literature sub-view is component state, not a URL parameter (P5 deviation), so the
-  // gate drives it the way a user does: hub → RAG 子视图.
-  await navigate(page, `page=research&project=${projectId}&view=library`);
-  await page.waitForSelector('[data-testid="literature-hub"]', { timeout: 20_000 });
-  await page.click('[data-testid="literature-subview-rag"]');
-  await page.waitForSelector('[data-testid="rag-settings"]', { timeout: 20_000 });
-  const ragBefore = await text('rag-settings');
-  const ragRevisionBefore = /revision\s*(\d+)/u.exec(ragBefore)?.[1] ?? null;
+  // The project index exposes its active revision in the diagnostic popover.
+  async function openProjectIndex() {
+    await navigate(page, `page=research&project=${projectId}&view=library&subview=knowledge`);
+    await page.getByTestId('literature-subview-rag').click();
+    await page.getByTestId('rag-studio').waitFor();
+    const indexToggle = page.getByTestId('rag-index-toggle');
+    if (await indexToggle.isVisible()) await indexToggle.click();
+    await page.getByTestId('rag-settings').waitFor();
+  }
+  async function readIndexRevision() {
+    await page.getByTestId('rag-index-diagnostics').click();
+    const diagnostics = page.getByTestId('rag-index-diagnostics-popover');
+    const revision = await diagnostics.getByText('设置修订', {exact: true}).locator('xpath=following-sibling::dd[1]').innerText();
+    await page.keyboard.press('Escape');
+    await diagnostics.waitFor({state: 'hidden'});
+    return Number(revision);
+  }
+  await openProjectIndex();
+  const ragRevisionBefore = await readIndexRevision();
 
   await openSettingsViaShortcut();
   await openSection('rag');
@@ -838,48 +869,17 @@ try {
   await page.locator('[data-testid="settings-index-include"]').blur();
   await saveThroughUi();
   await closeSettings();
-  await page.waitForFunction(
-    (previous) => {
-      const node = document.querySelector('[data-testid="rag-settings"]');
-      if (node === null) {
-        return false;
-      }
-      const match = /revision\s*(\d+)/u.exec(node.textContent ?? '');
-      return match !== null && match[1] !== previous;
-    },
-    ragRevisionBefore,
-    { timeout: 25_000 }
-  );
-  const ragAfter = await text('rag-settings');
-  assertCheck('5 立即生效', 'RAG Studio 读回新 revision 与 include', ragAfter.includes('**/*.tex'), ragAfter.slice(0, 160));
+  await page.getByTestId('rag-settings').getByText('**/*.tex', {exact: false}).waitFor();
+  const ragRevisionAfter = await readIndexRevision();
+  assertCheck('5 立即生效', 'RAG Studio 读回新 revision 与 include',
+    Number.isInteger(ragRevisionBefore) && ragRevisionAfter > ragRevisionBefore,
+    `${ragRevisionBefore} → ${ragRevisionAfter} · ${await text('rag-settings')}`);
 
-  // 阶段策略面板（△ 阶段面已整体删除）：该面板已不存在，所以「模型下拉跟随设置
-  // 刷新」被另一块真的会刷新模型的界面接替。
-  //
-  // 文稿视图内联的编译工具链状态（`production-latex-toolchain`）已在 76d9ad0f 移除，
-  // 工具链可用性现在只由设置中心的只读分区读 `research.toolchain.status`（闸门 1 已断言
-  // `settings-toolchain-*`）。这里改为断言文稿视图自己读的是后端文件列表，
-  // 而不是本地的配置判断。
   await navigate(page, `page=research&project=${projectId}&view=writing`);
-  await page.waitForSelector('[data-testid="production-latex"]', { timeout: 20_000 });
-  // 断言的是后端真读回来的那个文件行（种子文件见闸门 0），不是面板表头里的「文稿文件（N）」：
-  // 表头无论后端返回什么都有文字。
-  await page.waitForSelector('[data-testid="production-latex-file-main.tex"]', { timeout: 20_000 });
-  const latexFilesText = (await page.textContent('[data-testid="production-latex-files"]')) ?? '';
-  assertCheck(
-    '5 立即生效',
-    '文稿视图的文件列表由后端读出（工作区里的 .tex 出现在列表里）',
-    latexFilesText.includes('main.tex'),
-    latexFilesText.replace(/\s+/gu, ' ').slice(0, 160)
-  );
-
-  record(
-    '5 立即生效',
-    'LaTeX / 模板编译侧没有可配置的引擎值（编译固定 tectonic），其可用性来自 research.toolchain.status，模板面板已按同一条 revision 机制重读',
-    true,
-    '见 F22：latexEngine/sandboxRuntime 无后端字段',
-    'info'
-  );
+  const manuscript = page.getByTestId('production-latex-content');
+  await manuscript.getByText('p8 smoke manuscript', {exact: true}).waitFor();
+  assertCheck('5 立即生效', '文稿编辑器实际打开工作目录中的 main.tex',
+    (await manuscript.innerText()).includes('p8 smoke manuscript'), 'main.tex');
 
   // ---- 闸门 5b：从端点拉取模型 / 嵌入维度自动探测（P10） --------------------------
   //
@@ -891,12 +891,13 @@ try {
   await waitForProjectRoute();
   await ensureSettingsOpen();
   await openSection('models');
-  await page.selectOption('[data-testid="settings-provider-select"]', smokeProviderId);
+  await chooseOption(page.getByTestId('settings-provider-select'), smokeProviderId);
   await page.click('[data-testid="settings-model-pull"]');
   await page.waitForSelector('[data-testid="settings-provider-models-pull-panel"]', { timeout: 15_000 });
   await page.fill('[data-testid="settings-provider-models-pull-endpoint"]', smokeProvider.endpoint);
   await page.click('[data-testid="settings-provider-models-pull-fetch"]');
   await page.waitForSelector('[data-testid="settings-provider-models-pull-option-p8-pulled-model-a"]', { timeout: 25_000 });
+  await captureGateWindow(app, page, artifactDir, 'settings-provider-catalog', page.getByTestId('settings-provider-models-pull-panel'));
   const pulledOptionCount = await text('settings-provider-models-pull-count');
   assertCheck(
     '5b 拉取模型',
@@ -910,7 +911,7 @@ try {
     '5b 拉取模型',
     '列表请求带上了已存的 provider 凭据（Authorization: Bearer）',
     pullAuth?.authorization === `Bearer ${smokeSecret}`,
-    String(pullAuth?.authorization ?? null)
+    pullAuth?.authorization ? '请求附带凭据' : '缺少凭据'
   );
   await page.click('[data-testid="settings-provider-models-pull-option-p8-pulled-model-a"]');
   await page.click('[data-testid="settings-provider-models-pull-confirm"]');
@@ -939,6 +940,7 @@ try {
   await page.waitForSelector('[data-testid="settings-embedding-pull-models-panel"]', { timeout: 15_000 });
   await page.click('[data-testid="settings-embedding-pull-models-fetch"]');
   await page.waitForSelector('[data-testid="settings-embedding-pull-models-option-p8-pulled-model-b"]', { timeout: 25_000 });
+  await captureGateWindow(app, page, artifactDir, 'settings-embedding-catalog', page.getByTestId('settings-embedding-pull-models-panel'));
   await page.click('[data-testid="settings-embedding-pull-models-option-p8-pulled-model-b"]');
   await page.click('[data-testid="settings-embedding-pull-models-confirm"]');
   await page.waitForSelector('[data-testid="settings-embedding-pull-models-panel"]', { state: 'detached', timeout: 15_000 });
@@ -993,13 +995,14 @@ try {
   // 再随手写一个同层 z-index 把问题带回来。
   await navigate(page, `page=research&project=${projectId}&view=writing`);
   await waitForProjectRoute();
-  const layout = page.getByTestId('workspace-layout');
-  const narrowLayout = await layout.getAttribute('data-layout-mode');
+  const nativeWindow = await app.browserWindow(page);
+  const initialSize = await nativeWindow.evaluate(win => win.getContentSize());
+  await nativeWindow.evaluate((win, height) => win.setContentSize(960, height), initialSize[1]);
+  await page.locator('[data-testid="workspace-layout"][data-layout-mode="drawers"]').waitFor();
   const contextDrawer = page.getByTestId('sidebar-drawer');
-  if (narrowLayout !== 'wide' && !await contextDrawer.isVisible()) {
-    await page.getByTestId('titlebar-toggle-sidebar').click();
-  }
-  await ensureSettingsOpen();
+  if (!await contextDrawer.isVisible()) await page.getByTestId('titlebar-toggle-sidebar').click();
+  await contextDrawer.waitFor();
+  await openSettingsViaShortcut();
   await openSection('guardrail');
   await page.waitForSelector('[data-testid="settings-approval-mode"]', { timeout: 15_000 });
   const probeApprovalSelect = () =>
@@ -1033,19 +1036,16 @@ try {
     approvalProbe !== null && approvalProbe.leftEdge === 'select' && approvalProbe.middle === 'select',
     JSON.stringify(approvalProbe)
   );
-  if (narrowLayout !== 'wide') {
-    assertCheck(
-      '5c 浮层层级',
-      '窄窗下左侧抽屉属于环境层，永远画在设置对话框之下',
-      approvalProbe?.drawerLayer != null && approvalProbe.settingsLayer != null && approvalProbe.drawerLayer < approvalProbe.settingsLayer,
-      JSON.stringify(approvalProbe)
-    );
-  } else {
-    // 宽窗里没有抽屉，但仍要把那条分层规则记一笔（说明性记录，不参与通过率）。
-    info('5c 浮层层级', `当前窗口是 ${String(narrowLayout)}，未生成左栏抽屉；分层断言由 tests/unit/renderer-overlay-stack.test.mjs 覆盖`);
-  }
-  await page.selectOption('[data-testid="settings-approval-mode"]', 'fully_automatic');
-  await page.waitForTimeout(300);
+  assertCheck(
+    '5c 浮层层级',
+    '窄窗下左侧抽屉位于设置对话框之下',
+    approvalProbe?.drawerLayer != null && approvalProbe.settingsLayer != null && approvalProbe.drawerLayer < approvalProbe.settingsLayer,
+    JSON.stringify(approvalProbe)
+  );
+  const approvalMode = page.getByTestId('settings-approval-mode');
+  const originalMode = await choiceValue(approvalMode);
+  await chooseOption(approvalMode, 'fully_automatic');
+  await page.getByTestId('settings-approval-mode-warning').waitFor();
   const approvalProbeAfter = await probeApprovalSelect();
   assertCheck(
     '5c 浮层层级',
@@ -1053,8 +1053,10 @@ try {
     approvalProbeAfter !== null && approvalProbeAfter.leftEdge === 'select' && approvalProbeAfter.middle === 'select',
     JSON.stringify(approvalProbeAfter)
   );
-  await page.selectOption('[data-testid="settings-approval-mode"]', 'default');
-  await page.waitForTimeout(200);
+  await chooseOption(approvalMode, originalMode);
+  await closeSettings();
+  await nativeWindow.evaluate((win, size) => win.setContentSize(...size), initialSize);
+  await nativeWindow.dispose();
 
   // ---- 闸门 6：业务页无内联配置残留 ---------------------------------------------
   const rendererRoot = resolve('src/renderer');
@@ -1069,20 +1071,14 @@ try {
     const hits = searchSourceTree(rendererRoot, needle).filter((hit) => !hit.includes('settings-rules') && !hit.includes('/settings/'));
     assertCheck('6 无内联配置', `业务页没有 ${label}`, hits.length === 0, hits.slice(0, 3).join(', '));
   }
-  // 这一条要在 RAG Studio 真的挂载时读（上一条闸门把画布留在了文稿视图）。
-  await navigate(page, `page=research&project=${projectId}&view=library`);
-  await page.waitForSelector('[data-testid="literature-hub"]', { timeout: 20_000 });
-  await page.click('[data-testid="literature-subview-rag"]');
-  await page.waitForSelector('[data-testid="rag-open-settings"]', { timeout: 20_000 });
+  await openProjectIndex();
   const ragOpenSettings = await page.evaluate(() => {
     const button = document.querySelector('[data-testid="rag-open-settings"]');
     return button === null ? null : button.textContent?.trim() ?? '';
   });
   assertCheck('6 无内联配置', 'RAG Studio 以「打开设置中心」代替内联配置', ragOpenSettings !== null, String(ragOpenSettings));
-  // 文献导入弹窗不放解析档位和模型下载操作；它们属于现有文献阅读器工具栏。
-  //
-  // 这里断言的是**控件**而不是文案：2da070b5 删掉了原先那句「…在设置中心，不在这里」的
-  // 提示，若继续等那句话，这条闸门会在功能完全正确的时候报红（它就是这么红的——不是回归）。
+  await navigate(page, `page=research&project=${projectId}&view=library`);
+  await page.getByTestId('literature-hub').waitFor();
   await page.locator('[data-testid="literature-hub-import"], [data-testid="literature-import-open"]').filter({visible: true}).click();
   await page.waitForSelector('[data-testid="literature-import-dialog-panel"]', { timeout: 20_000 });
   const importDialogText = ((await page.locator('[data-testid="literature-import-dialog-panel"]').textContent()) ?? '').replace(/\s+/gu, ' ');
@@ -1103,29 +1099,16 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-testid="literature-import-dialog-panel"]', { state: 'detached', timeout: 15_000 });
 
-  // 文稿（LaTeX）视图：没有引擎选择，也没有本地编译入口。
-  //（它以前是阶段工作区的一个 tab；阶段面删除后它就是画布的一级 tab，同一份面板。）
-  //
-  // 76d9ad0f 移除了面板里「不做本地编译」的说明与引擎行，所以这里断言的是结构：
-  // 面板里没有引擎控件、也没有编译按钮；真正的编译只发生在模板/导出链路。
   await navigate(page, `page=research&project=${projectId}&view=writing`);
-  await page.waitForSelector('[data-testid="production-latex"]', { timeout: 20_000 });
-  const latexText = ((await page.locator('[data-testid="production-latex"]').textContent()) ?? '').replace(/\s+/gu, ' ');
-  const latexEngineControls = await page
-    .locator(
-      // 只找「控件」且排掉文件行：文件行的 testid 带路径（`production-latex-file-<path>`），
-      // 一个叫 engine-notes.bib / compile.sh 的种子文件不该把这条断言弄红。
-      '[data-testid="production-latex"] :is(input,select,textarea,button)[name*="engine" i],' +
-        '[data-testid="production-latex"] [data-testid*="engine"]:not([data-testid^="production-latex-file-"]),' +
-        '[data-testid="production-latex"] [data-testid*="compile"]:not([data-testid^="production-latex-file-"])'
-    )
-    .count();
-  assertCheck(
-    '6 无内联配置',
-    '文稿视图没有引擎选择与本地编译入口（编译只发生在模板链路）',
-    latexEngineControls === 0 && !latexText.includes('latexEngine'),
-    `engineControls=${latexEngineControls} · ${latexText.slice(0, 120)}`
-  );
+  const compilePanel = page.getByTestId('writing-compile-panel');
+  await compilePanel.getByTestId('writing-compile').waitFor();
+  const entryChoice = compilePanel.getByLabel('编译主文件');
+  const engineFields = compilePanel.getByRole('button', {name: /引擎|engine/i})
+    .or(compilePanel.getByRole('combobox', {name: /引擎|engine/i}))
+    .or(compilePanel.getByRole('textbox', {name: /引擎|engine/i}));
+  assertCheck('6 无内联配置', '文稿页按选定主文件编译，工具链由设置管理',
+    await choiceValue(entryChoice) === 'main.tex' && await compilePanel.getByTestId('writing-compile').isEnabled()
+      && await engineFields.count() === 0, 'main.tex');
 
   const randomHits = searchSourceTree(resolve('src/renderer/settings'), 'Math.random(');
   assertCheck('6 无内联配置', '设置中心没有 Math.random() 假延迟', randomHits.length === 0, randomHits.slice(0, 3).join(', '));
@@ -1170,7 +1153,7 @@ try {
   await page.getByTestId('settings-reset-ui').click();
   await page.getByTestId('settings-reset-confirm-panel').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="settings-reset-confirm-panel"]')).opacity === '1');
-  await page.screenshot({ path: join(artifactDir, '08-reset-confirm-dark.png') });
+  await captureGateWindow(app, page, artifactDir, 'settings-reset-confirm', page.getByTestId('settings-reset-confirm-panel'), ['dark']);
   await page.keyboard.press('Escape');
   await page.getByTestId('settings-reset-confirm-panel').waitFor({ state: 'detached' });
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'settings-reset-ui');
@@ -1193,7 +1176,7 @@ try {
   await page.getByTestId('settings-reset-ui').click();
   await page.getByTestId('settings-reset-confirm-panel').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="settings-reset-confirm-panel"]')).opacity === '1');
-  await page.screenshot({ path: join(artifactDir, '08-reset-confirm-light.png') });
+  await captureGateWindow(app, page, artifactDir, 'settings-reset-confirm', page.getByTestId('settings-reset-confirm-panel'), ['light']);
   await page.getByTestId('settings-reset-confirm-cancel').click();
   await page.getByTestId('settings-reset-confirm-panel').waitFor({ state: 'detached' });
   await closeSettings();

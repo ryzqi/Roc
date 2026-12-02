@@ -68,17 +68,13 @@ test('project menu searches one hundred titles, clears empty results and retains
     await trigger.focus();await page.keyboard.press('Enter');
     const search=page.getByTestId('titlebar-project-search');
     await expect(search).toBeFocused();
-    const interruption=await page.evaluate(()=>{
-      const menu=document.querySelector('.titlebar-project-menu');
-      const trigger=document.querySelector('[data-testid="titlebar-projects"]');
-      menu.hidePopover();
-      const closed={open:menu.matches(':popover-open'),inert:menu.inert,hidden:menu.getAttribute('aria-hidden'),focus:document.activeElement===trigger};
-      trigger.click();
-      const reopened={open:menu.matches(':popover-open'),inert:menu.inert,hidden:menu.getAttribute('aria-hidden')};
-      return {closed,reopened};
-    });
-    assert.deepEqual(interruption.closed,{open:false,inert:true,hidden:'true',focus:true});
-    assert.deepEqual(interruption.reopened,{open:true,inert:false,hidden:'false'});
+    const menu = page.getByTestId('titlebar-project-picker');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveAttribute('aria-hidden', 'true');
+    await expect(menu).toHaveJSProperty('inert', true);
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu).toHaveJSProperty('inert', false);
     await expect(search).toBeFocused();
     await expect(page.getByTestId('titlebar-project-menu-0')).toHaveAttribute('aria-current','page');
     await search.fill('不存在');
