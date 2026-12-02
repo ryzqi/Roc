@@ -49,6 +49,7 @@ id_ed25519
 .claude/
 .codegraph/
 AGENTS.md
+!/AGENTS.md
 CLAUDE.md
 .planning/
 .codex/
