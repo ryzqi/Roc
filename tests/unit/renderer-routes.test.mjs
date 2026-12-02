@@ -46,17 +46,29 @@ test('normalization is idempotent', () => {
   for (const route of allRoutes()) assert.deepEqual(routes.normalizeAppRoute(route), route);
 });
 
-test('workspace tools select their owning canvas and retain compatible subviews', () => {
-  for (const view of ALL_VIEWS) {
+test('workspace tools select canonical canvas routes', () => {
+  for (const view of routes.APP_VIEWS) {
     for (const tool of ALL_TOOLS.filter(Boolean)) {
       const route = parse(`page=research&project=p1&view=${view}&tool=${tool}`);
       const destination = tool === 'tasks' ? {view: 'runs', subview: null} :
-        tool === 'terminal' || tool === 'files' ? {view: 'writing', subview: null} : routes.routeForView(view);
+        tool === 'terminal' || tool === 'files' ? {view: 'writing', subview: null} : {view, subview: null};
       assert.equal(route.view, destination.view);
       assert.equal(route.subview, destination.subview);
       assert.equal(route.tool, tool === 'tasks' ? null : tool);
       assert.deepEqual(parse(toSearch(route)), route);
     }
+  }
+});
+
+test('discovery and knowledge use their canonical subview query', () => {
+  for (const [target, expected] of [
+    ['discover', {view: 'overview', subview: 'discover'}],
+    ['knowledge', {view: 'library', subview: 'knowledge'}]
+  ]) {
+    const route = routes.normalizeAppRoute({page: 'research', projectId: 'p1', ...routes.routeForView(target),
+      tool: null, openFile: null, assistantOpen: false, layoutPreset: null, newProject: false});
+    assert.deepEqual({view: route.view, subview: route.subview}, expected);
+    assert.deepEqual(parse(toSearch(route)), route);
   }
 });
 
@@ -67,42 +79,15 @@ test('normalization opens the terminal in its writing host', () => {
   assert.deepEqual(parse(toSearch(terminal)), terminal);
 });
 
-test('previous-release bookmarks migrate once and preserve project, file and assistant', () => {
-  const migrations = [
-    ['latex', 'writing', null, null],
-    ['literature', 'library', null, null],
-    ['discover', 'overview', 'discover', null],
-    ['knowledge', 'library', 'knowledge', null],
-    ['terminal', 'writing', null, 'terminal'],
-    ['memory', 'overview', null, 'memory'],
-    ['skills', 'overview', null, 'skills'],
-    ['mcp', 'overview', null, 'mcp']
-  ];
-  for (const [previous, view, subview, tool] of migrations) {
-    const route = parse(`page=research&project=p1&view=${previous}&file=目录%2Fa%20b.tex&assistant=1`);
-    assert.deepEqual(route, {
-      page: 'research', projectId: 'p1', view, subview, tool,
-      openFile: '目录/a b.tex', assistantOpen: true, layoutPreset: null, newProject: false
-    });
-    assert.equal(toSearch(route).get('view'), view);
-    assert.equal(toSearch(route).get('subview'), subview);
+test('unknown view names resolve to overview and never infer project tools', () => {
+  for (const value of ['latex', 'literature', 'terminal', 'skills', 'discover', 'knowledge', 'other']) {
+    const route = parse(`page=settings&project=p1&view=${value}&file=main.tex&assistant=1`);
+    assert.equal(route.view, 'overview');
+    assert.equal(route.subview, null);
+    assert.equal(route.tool, null);
+    assert.equal(route.openFile, 'main.tex');
     assert.deepEqual(parse(toSearch(route)), route);
   }
-});
-
-test('an explicit tool in a legacy bookmark takes precedence over an inferred tool', () => {
-  const route = parse('page=research&project=p1&view=terminal&tool=git');
-  assert.equal(route.view, 'writing');
-  assert.equal(route.tool, 'git');
-  assert.equal(parse('page=research&project=p1&view=mcp&tool=invalid').tool, 'mcp');
-});
-
-test('settings preserves a migrated project route under the overlay', () => {
-  const route = parse('page=settings&project=p1&view=latex&file=main.tex&assistant=1');
-  assert.equal(route.page, 'settings');
-  assert.equal(route.view, 'writing');
-  assert.equal(route.openFile, 'main.tex');
-  assert.deepEqual(parse(toSearch(route)), route);
 });
 
 test('menu intents produce round-tripping routes and opening the assistant preserves the canvas', () => {
@@ -122,7 +107,7 @@ test('menu intents produce round-tripping routes and opening the assistant prese
   assert.equal(assistant.assistantOpen, true);
 });
 
-test('the portal drops project-only state, including migrated tools', () => {
+test('the portal drops project-only state, including tool selections', () => {
   const route = parse('page=research&view=memory&tool=terminal&file=main.tex&assistant=1');
   assert.deepEqual(route, {
     page: 'research', projectId: null, view: 'overview', subview: null, tool: null,

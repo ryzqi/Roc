@@ -7,8 +7,6 @@
  * carries a workspace-relative file selection. `assistant=1` and
  * `layoutPreset` describe the workspace layout without changing its destination.
  *
- * Legacy view IDs migrate only at this input boundary. Writers always emit
- * canonical IDs; parsing a written normalized route preserves every field.
  */
 import { drawerSectionIds, type DrawerSectionId, type MenuIntent } from '../../shared/surfaces';
 
@@ -59,22 +57,6 @@ export function isLayoutPreset(value: unknown): value is LayoutPreset {
   return value === 'research' || value === 'writing' || value === 'review';
 }
 
-/** Previous-release bookmarks are consumed here, never registered as parallel views. */
-function migrateView(value: string | null, tool: WorkbenchTool | null): Pick<AppRoute, 'view' | 'subview' | 'tool'> {
-  if (value !== null && (APP_VIEW_IDS.has(value) || value === 'discover' || value === 'knowledge')) {
-    return { ...routeForView(value as AppViewTarget), tool };
-  }
-  switch (value) {
-    case 'latex': return { ...routeForView('writing'), tool };
-    case 'literature': return { ...routeForView('library'), tool };
-    case 'terminal': return { ...routeForView('writing'), tool: tool ?? 'terminal' };
-    case 'memory':
-    case 'skills':
-    case 'mcp': return { ...routeForView(DEFAULT_VIEW), tool: tool ?? value };
-    default: return { ...routeForView(DEFAULT_VIEW), tool };
-  }
-}
-
 /** The portal cannot carry a canvas, project tool, file selection or assistant. */
 export function normalizeAppRoute(route: AppRoute): AppRoute {
   const portal = route.projectId === null;
@@ -99,14 +81,15 @@ export function normalizeAppRoute(route: AppRoute): AppRoute {
 
 export function parseAppRoute(search: URLSearchParams): AppRoute {
   const page = search.get('page');
-  const destination = migrateView(search.get('view'), parseTool(search.get('tool')));
+  const view = search.get('view');
   const subview = search.get('subview');
   const layoutPreset = search.get('layoutPreset');
   return normalizeAppRoute({
     page: page === 'settings' ? 'settings' : 'research',
     projectId: emptyToNull(search.get('project')),
-    ...destination,
-    subview: destination.subview ?? (subview === 'discover' || subview === 'knowledge' ? subview : null),
+    view: view !== null && APP_VIEW_IDS.has(view) ? view as AppViewId : DEFAULT_VIEW,
+    tool: parseTool(search.get('tool')),
+    subview: subview === 'discover' || subview === 'knowledge' ? subview : null,
     openFile: emptyToNull(search.get('file')),
     assistantOpen: search.get('assistant') === '1',
     layoutPreset: isLayoutPreset(layoutPreset) ? layoutPreset : null,
