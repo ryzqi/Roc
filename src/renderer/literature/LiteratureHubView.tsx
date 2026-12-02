@@ -50,18 +50,18 @@ const MonitorsPanel = retryableLazy(() => import('./MonitorsPanel'));
 const WikiWorkspace = retryableLazy(async () => ({default: (await import('./WikiWorkspace')).WikiWorkspace}));
 const KnowledgeGraphView = retryableLazy(async () => ({default: (await import('./KnowledgeGraphView')).KnowledgeGraphView}));
 
-const SUB_VIEWS: Array<{ id: SubViewId; label: string; icon: typeof BookOpen; iconClass: string }> = [
-  { id: 'search', label: '学术搜索', icon: Search, iconClass: 'text-ink-muted' },
-  { id: 'reader', label: '文献库', icon: BookOpen, iconClass: 'text-ink-muted' },
-  { id: 'notes', label: '笔记', icon: NoteText, iconClass: 'text-ink-muted' },
-  { id: 'radar', label: '推荐与趋势', icon: Radar, iconClass: 'text-ink-muted' },
-  { id: 'rag', label: '问答', icon: Database, iconClass: 'text-ink-muted' },
-  { id: 'wiki', label: '知识页', icon: Layers, iconClass: 'text-ink-muted' },
-  { id: 'monitors', label: '已保存追踪', icon: Bell, iconClass: 'text-ink-muted' }
+const SUB_VIEWS: Array<{ id: SubViewId; label: string; icon: typeof BookOpen }> = [
+  { id: 'search', label: '学术搜索', icon: Search },
+  { id: 'reader', label: '文献库', icon: BookOpen },
+  { id: 'notes', label: '笔记', icon: NoteText },
+  { id: 'radar', label: '推荐与趋势', icon: Radar },
+  { id: 'rag', label: '问答', icon: Database },
+  { id: 'wiki', label: '知识页', icon: Layers },
+  { id: 'monitors', label: '已保存追踪', icon: Bell }
 ];
 
 const SUB_TAB_BASE =
-  'flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-chip px-3 text-[length:var(--font-meta-size)] transition-colors ui-motion-fast';
+  'literature-tab relative isolate transition-colors ui-motion-fast';
 
 export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
   const store = useLiterature();
@@ -138,8 +138,8 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
     setNavigationOverride(null);
   }, [store.projectId]);
   useEffect(() => {
-    hubRef.current?.querySelector(`#literature-tab-${subView}`)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
-  }, [subView]);
+    hubRef.current?.querySelector(`#literature-tab-${selectedTab}`)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }, [selectedTab]);
   const [importOpen, setImportOpen] = useState(false);
   const [importTab, setImportTab] = useState<ImportTabRequest>('document');
   const [focus, setFocus] = useState<{ parseId: string | null; locator: string | null; text?: string | null }>({
@@ -225,7 +225,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
 
   return (
     <div ref={hubRef} className="literature-hub-container flex h-full min-h-0 min-w-0 flex-col" data-testid="literature-hub" data-sub-view={subView} data-workspace={workspace} data-reader-mode={readerMode}>
-      <div className="literature-toolbar grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 border-b-[0.5px] border-line-default px-3 py-2">
+      <div className="literature-toolbar">
         <div
           role="tablist"
           aria-label={workspace === 'discover' ? '发现工作区' : workspace === 'knowledge' ? '知识工作区' : '文献工作区'}
@@ -240,7 +240,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
             selectSubView(id);
             event.currentTarget.querySelector<HTMLButtonElement>(`[data-testid="literature-subview-${id}"]`)?.focus();
           }}
-          className="literature-tabs no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto rounded-control border-[0.5px] border-line-default bg-surface-raised p-1"
+          className="literature-tabs no-scrollbar"
         >
           {subViews.map((entry) => {
             const selected = entry.id === selectedTab;
@@ -259,60 +259,70 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
                 data-testid={`literature-subview-${entry.id}`}
                 className={
                   selected
-                    ? `${SUB_TAB_BASE} relative isolate font-semibold text-ink-primary`
-                    : `${SUB_TAB_BASE} relative isolate text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-50`
+                    ? `${SUB_TAB_BASE} font-semibold text-ink-primary`
+                    : `${SUB_TAB_BASE} text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-50`
                 }
               >
                 {selected ? <SelectionIndicator layoutId={selectionId} testId="literature-tab-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
-                <DesktopIcon glyph={Icon} className={entry.iconClass} />
+                <DesktopIcon glyph={Icon} />
                 <span>{entry.label}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="literature-actions ml-auto flex min-w-0 items-center justify-end gap-2">
+        <div className="literature-actions">
+          {subView === 'wiki' ? <button type="button" data-testid="literature-open-graph"
+            aria-label="关系图" title="关系图" className="library-hub-action" onClick={() => selectSubView('graph')}>
+            <DesktopIcon glyph={Share}/><span>关系图</span>
+          </button> : null}
+          {subView === 'graph' ? <button type="button" data-testid="literature-return-wiki"
+            aria-label="返回知识页" title="返回知识页" className="library-hub-action" onClick={() => selectSubView('wiki')}>
+            <DesktopIcon glyph={ArrowLeft}/><span>返回知识页</span>
+          </button> : null}
           {workspace !== 'library' ? null : <>
-            {!browsing && subView === 'reader' ? <button type="button" data-testid="literature-back-to-list"
+            {!browsing && subView === 'reader' ? <button type="button" data-testid="literature-back-to-list" aria-label="返回文献库" title="返回文献库"
               onClick={() => {setReaderMode('browse'); setInspectorOpen(false);}}
               className="library-hub-action"><DesktopIcon glyph={ArrowLeft}/><span>文献库</span></button> : null}
             <button type="button" ref={inspectorTriggerRef} data-inspector-trigger
               data-testid="literature-toggle-inspector" className="library-hub-action"
-              aria-label="文献详情" aria-expanded={inspectorOpen && inspectorSection === 'paper'}
+              aria-label="文献详情" title="文献详情" aria-expanded={inspectorOpen && inspectorSection === 'paper'}
               onClick={() => {setInspectorSection('paper'); setInspectorOpen(current => inspectorSection === 'paper' ? !current : true);}}>
               <DesktopIcon glyph={SidebarRight}/><span>详情</span>
             </button>
             <button type="button" data-inspector-trigger data-testid="literature-processing-toggle"
               disabled={store.projectId === null} className="library-hub-action"
-              aria-label="后台处理" aria-expanded={inspectorOpen && inspectorSection === 'processing'}
+              aria-label="后台处理" title="后台处理" aria-expanded={inspectorOpen && inspectorSection === 'processing'}
               onClick={() => {setInspectorSection('processing'); setInspectorOpen(current => inspectorSection === 'processing' ? !current : true);}}>
               <DesktopIcon glyph={Layers}/><span>后台处理</span>
             </button>
           </>}
           <button type="button" data-testid="literature-review-inspect" disabled={scope.projectId === null}
-            className="h-7 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-50"
+            className="library-hub-action" aria-label="综述核查" title="综述核查"
             onClick={() => {
               if (scope.projectId === null) throw new Error('research_review_project_required');
               scope.openReviewInspector({mode: 'manage', projectId: scope.projectId, versionId: null});
-            }}>综述核查</button>
+            }}><DesktopIcon glyph={BookOpen}/><span>综述核查</span></button>
           {subView === 'reader' && returnToSearch ? (
             <button type="button" data-testid="literature-return-search" onClick={() => selectSubView('rag', () => setReturnToSearch(false))}
-              className="h-7 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">返回检索结果</button>
+              aria-label="返回检索结果" title="返回检索结果" className="library-hub-action">
+              <DesktopIcon glyph={Search}/><span>返回检索结果</span>
+            </button>
           ) : null}
           {workspace === 'library' && !navigationOpen && !scope.contextDrawerOpen ? <button
             type="button"
             disabled={!scope.writable}
             onClick={() => openImport('document')}
-            data-testid="literature-hub-import"
-            className="flex h-7 items-center gap-2 rounded-control bg-accent-primary px-3 font-medium text-on-accent text-[length:var(--font-meta-size)] transition-colors ui-motion-fast hover:bg-accent-hover active:opacity-90"
+            aria-label="添加文献" title="添加文献" data-testid="literature-hub-import"
+            className="library-import-button"
           >
             <DesktopIcon glyph={Plus} />
-            添加文献
+            <span>添加文献</span>
           </button> : null}
         </div>
       </div>
 
-      {subView === 'reader' && !browsing ? <div className="literature-paper-picker flex shrink-0 items-center gap-2 border-b-[0.5px] border-line-default px-3 py-1">
+      {subView === 'reader' && !browsing ? <div className="literature-paper-picker flex shrink-0 items-center gap-2 px-4 py-1">
         {scope.contextDrawerOpen ? null : <button type="button" onClick={() => setNavigationOverride(!navigationOpen)}
           aria-label={navigationOpen ? '收起文献列表' : '展开文献列表'} aria-expanded={navigationOpen}
           aria-controls="literature-navigation" data-testid="literature-toggle-navigation"
@@ -384,12 +394,6 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           {(visited.has('wiki') || subView === 'wiki') ? (
             <ViewActivity active={subView === 'wiki'}><div style={{ display: subView === 'wiki' ? 'contents' : 'none' }}>
             <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 justify-end border-b-[0.5px] border-line-default px-3 py-1">
-              <button type="button" data-testid="literature-open-graph" onClick={() => selectSubView('graph')}
-                className="flex h-7 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
-                <DesktopIcon glyph={Share} className="text-ink-muted"/>关系图
-              </button>
-            </div>
             {derivedReady ? (
               <LazyBoundary active={hubActive && subView === 'wiki'} fallback={<p role="status" className="p-3">加载知识页…</p>}><WikiWorkspace
                 client={store.client}
@@ -414,12 +418,6 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           {(visited.has('graph') || subView === 'graph') ? (
             <ViewActivity active={subView === 'graph'}><div style={{ display: subView === 'graph' ? 'contents' : 'none' }}>
             <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 border-b-[0.5px] border-line-default px-3 py-1">
-              <button type="button" data-testid="literature-return-wiki" onClick={() => selectSubView('wiki')}
-                className="flex h-7 items-center gap-1 rounded-control px-2 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]">
-                <DesktopIcon glyph={ArrowLeft}/>返回知识页
-              </button>
-            </div>
             {derivedReady ? (
               <LazyBoundary active={hubActive && subView === 'graph'} fallback={<p role="status" className="p-3">加载关系图…</p>}><KnowledgeGraphView
                 client={store.client}
@@ -492,7 +490,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           <button
             type="button"
             onClick={store.clearActionError}
-            className="rounded-control border-[0.5px] border-line-default px-1.5 text-ink-muted hover:text-ink-primary"
+            className="rounded-control border-[0.5px] border-line-default px-2 text-ink-muted hover:text-ink-primary"
           >
             知道了
           </button>

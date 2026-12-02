@@ -90,7 +90,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
   };
   const error=resource.error??saveAction.error??translateAction.error;
   const {target,provider}=draft;
-  return <section className="max-h-[55%] min-h-0 overflow-auto border-b-[0.5px] border-line-default" data-testid="reader-translation" aria-label="阅读翻译">
+  return <section className="reading-translation min-h-0" data-testid="reader-translation" aria-label="阅读翻译">
     <div className="reading-toolbar"><strong>{label}</strong><ChoiceField aria-label="翻译目标语言" value={target} disabled={!ready||busy} onChange={choiceValue =>updateDraft({target:choiceValue})}>
       <option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="de">Deutsch</option><option value="fr">Français</option></ChoiceField>
       {writable ? <ActionButton variant="unstyled" aria-label="开始翻译" disabled={!ready||busy||dirty()} loading={operation==='translating'}
@@ -121,7 +121,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       translateAction.error!==null?`翻译未完成，已保留 ${output.length} / ${segments.length} 段`:
       dirty()?'请先保存翻译设置':output.length?`已翻译 ${output.length} / ${segments.length} 段`:
       `${providers[baseline.current?.provider??provider]}，${segments.length} 段`}</ActionStatus>
-    {output.map((part,index)=><div key={index} className="grid grid-cols-2 gap-3 border-b-[0.5px] border-line-default p-3"><div><b>{part.label}，原文</b><p className="mt-1 whitespace-pre-wrap">{part.source}</p></div><div><b>译文</b><p className="mt-1 whitespace-pre-wrap">{part.text}</p></div></div>)}
+    {output.map((part,index)=><div key={index} className="reading-translation-output"><div><b>{part.label}，原文</b><p className="mt-1 whitespace-pre-wrap">{part.source}</p></div><div><b>译文</b><p className="mt-1 whitespace-pre-wrap">{part.text}</p></div></div>)}
     {output.length?<div className="reading-toolbar">{writable ? <ActionButton variant="unstyled" disabled={!writable}
       onClick={()=>onNote(output.map(part=>`## ${part.label}\n\n${part.text}`).join('\n\n'))}>译文存为笔记</ActionButton> : null}</div>:null}
     <ConfirmDialog open={confirmation!==null} title="放弃翻译设置草稿？" message={confirmation?.message??''}

@@ -146,12 +146,12 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
       </aside>
       <div className="reading-note-detail">
         <div className="reading-toolbar reading-note-savebar">
-          <span role="status" className="text-ink-muted">{operation==='delete'?(deleting?'删除中…':'等待确认删除'):operation==='export'?'导出中…':operation==='reload'?'重读中…':busy?'保存中…':conflict?'保存未完成':dirty?'未保存':draft?'已保存':deleted?'笔记已删除':list.status==='loading'?'读取笔记…':'未选择笔记'}</span>
+          <span role="status" className="text-ink-muted">{operation==='delete'?(deleting?'删除中…':'等待确认删除'):operation==='export'?'导出中…':operation==='reload'?'重读中…':busy?'保存中…':conflict?'保存未完成':dirty?'未保存':draft?'已保存':deleted?'笔记已删除':list.status==='loading'?'读取笔记…':null}</span>
           {draft?(writable ? <ActionButton variant="unstyled" loading={busy} type="button" disabled={!writable||pending||!draft.title.trim()} aria-busy={busy} onClick={()=>void save()} data-testid="notes-save">
-            {busy?null:null}{busy?'保存中…':'保存 ⌘S'}</ActionButton> : null):null}
+            {busy?'保存中…':'保存 ⌘S'}</ActionButton> : null):null}
         </div>
         {error||exportNote.error||reread.error?<p role="alert" className="p-2 text-[var(--st-warn)]">{error??exportNote.error??reread.error}</p>:null}
-        {!draft?<div className="reading-notes-empty"><DesktopIcon glyph={NoteText}/><h3>记录阅读中的发现</h3><p>选择一篇笔记，或新建笔记。</p></div>:<>
+        {!draft?<div className="reading-notes-empty"><DesktopIcon glyph={NoteText}/><h3>{visibleNotes.length ? '未选择笔记' : '暂无笔记'}</h3></div>:<>
           <input className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable} disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable)setDraft({...draft,title:event.target.value});}}/>
           <details className="reading-disclosure reading-note-options">
             <summary data-testid="notes-options">笔记信息</summary>

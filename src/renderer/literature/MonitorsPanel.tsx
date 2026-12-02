@@ -80,7 +80,7 @@ function MonitorsContent({client, projectId, items, writable, active, onLockChan
       <MonitorReadState resource={list} label="监控列表"/>
       {list.data === null ? null : <>
         {list.data.records.length === 0 ? <p className="py-2 text-ink-muted">尚无文献监控</p> :
-          <ul className="divide-y divide-line">
+          <ul>
             {list.data.records.map(value => <li key={value.id}><button type="button" className="monitor-index-item"
               disabled={locked} aria-pressed={selected === value.id} onClick={() => select(value.id)}>
               <span className="break-words">{value.title}</span><span>{value.status === 'active' ? '已启用' : '已暂停'}</span>
@@ -96,7 +96,7 @@ function MonitorsContent({client, projectId, items, writable, active, onLockChan
           if(lockRef.current)return;setSelected(null);setCreating(false);
           requestAnimationFrame(() => listHeading.current?.focus({preventScroll:true}));
         }}>返回监控列表</button>
-        <h3 ref={detailHeading} tabIndex={-1}>{creating ? '设置监控' : monitor.data?.title ?? '监控详情'}</h3>
+        <h3 ref={detailHeading} tabIndex={-1}>{creating ? '新建文献监控' : monitor.data?.title ?? '监控详情'}</h3>
       </div> : <div className="monitor-empty"><h3>选择一项监控</h3></div>}
     {creating && defaults.status === 'loading' ? <p role="status">正在读取项目与最近使用的来源…</p> : null}
     {creating && defaults.error !== null ? <p role="alert" className="text-status-danger-ink">未能读取默认信息：{defaults.error}。请手动填写。</p> : null}

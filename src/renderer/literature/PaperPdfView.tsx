@@ -41,7 +41,7 @@ export default function PaperPdfView(props: PaperPdfViewProps): React.JSX.Elemen
           event.key === 'Home' ? 1 : event.key === 'End' ? current.pdf.numPages : null;
         if (page !== null) {event.preventDefault(); navigate(page);}
       }}>
-      <div className="reading-pdf-navigation flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-1.5 text-[length:var(--font-meta-size)]">
+      <div className="reading-pdf-navigation flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-2 text-[length:var(--font-meta-size)]">
         <span className="mr-auto text-ink-muted">原 PDF</span>
         <button type="button" aria-label="上一页" disabled={current === null || pageNumber <= 1} onClick={() => navigate(pageNumber - 1)}
           className="rounded-control p-1 hover:bg-[var(--overlay-hover)] disabled:opacity-40"><DesktopIcon glyph={ChevronLeft}/></button>
@@ -109,7 +109,7 @@ export default function PaperPdfView(props: PaperPdfViewProps): React.JSX.Elemen
               <button type="button" data-testid="reader-pdf-block-candidate"
                 disabled={currentPaint === null}
                 aria-label={`定位到${location.label} ${location.locator} 位置${location.locationIndex + 1}`}
-                className="my-0.5 w-full rounded-control px-1 py-0.5 text-left hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+                className="my-1 w-full rounded-control px-1 py-1 text-left hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                 onClick={() => {setCandidateRequest(null); onSelectBlock({blockId: location.blockId, locationIndex: location.locationIndex});}}>
                 <span className="block break-words">{location.label}，{location.locator}，位置 {location.locationIndex + 1}</span>
               </button>

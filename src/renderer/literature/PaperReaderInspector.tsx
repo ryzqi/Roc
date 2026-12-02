@@ -66,7 +66,7 @@ export function PaperReaderInspector(view: PaperReaderView): React.JSX.Element |
             修改引用键
           </button> : null}
         {keyDraft === null ? null : (
-          <div className="flex flex-wrap items-center gap-1.5" data-testid="reader-key-editor">
+          <div className="flex flex-wrap items-center gap-2" data-testid="reader-key-editor">
             <input
               value={keyDraft}
               onChange={(event) => setKeyDraft(event.target.value)}
@@ -101,7 +101,7 @@ export function PaperReaderInspector(view: PaperReaderView): React.JSX.Element |
               type="button"
               onClick={() => setKeyDraft(null)}
               data-testid="reader-key-cancel"
-              className="flex h-[var(--control-height-compact)] items-center gap-0.5 rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary"
+              className="flex h-[var(--control-height-compact)] items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-muted text-[length:var(--font-micro-size)] hover:bg-[var(--overlay-hover)] hover:text-ink-primary"
             >
               <DesktopIcon glyph={X} />
               取消

@@ -1,5 +1,5 @@
 @layer components {
-/* Text transforms follow pdfjs-dist's TextLayer contract. All annotation hues use Roc's tokens. */
+/* Text transforms follow pdfjs-dist's TextLayer contract. Highlight colors represent the ink selected for the original document. */
 .roc-pdf-text-layer { position:absolute; inset:0; overflow:clip; line-height:1; letter-spacing:normal; word-spacing:normal; text-align:initial; text-size-adjust:none; forced-color-adjust:none; transform-origin:0 0; --scale-round-x:1px; --scale-round-y:1px; --min-font-size:1; --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv:calc(1 / var(--min-font-size)); }
 .roc-pdf-text-layer :is(span,br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0 0; user-select:text; }
 .roc-pdf-text-layer > :not(.markedContent), .roc-pdf-text-layer .markedContent span:not(.markedContent) { z-index:1; --font-height:0; font-size:calc(var(--text-scale-factor) * var(--font-height)); --scale-x:1; --rotate:0deg; transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
@@ -8,8 +8,8 @@
 .roc-pdf-text-layer ::selection { background:var(--accent-soft); color:transparent; }
 .roc-pdf-text-layer .pdf-find-hit { background:color-mix(in srgb,var(--st-warn) 40%,transparent); outline:1px solid var(--st-warn); }
 .pdf-saved-highlight { position:absolute; pointer-events:none; opacity:.3; mix-blend-mode:multiply; }
-.pdf-highlight-yellow { background:var(--st-warn); }
-.pdf-highlight-green { background:var(--st-good); }
-.pdf-highlight-blue { background:var(--accent); }
-.pdf-highlight-pink { background:var(--ink-muted); }
+.pdf-highlight-yellow { background:#bd9824; }
+.pdf-highlight-green { background:#63936b; }
+.pdf-highlight-blue { background:#5288b5; }
+.pdf-highlight-pink { background:#ba718d; }
 }

@@ -40,7 +40,7 @@ export function LibraryToolbar({empty, search, onSearch, statusGroup, statusCoun
   filtersOpen, setFiltersOpen, literature, selecting, onToggleSelection, canSelectAll, allSelected, onSelectAll,
   writable, onRequestImport}: Props): React.JSX.Element {
   return <div className="library-list-toolbar" data-testid="literature-list-toolbar" data-empty={empty}>
-      {empty ? <span className="library-empty-heading">文献库</span> : <>
+      {empty ? null : <>
         <div className="library-state-track">
           <LibraryStatusSegments value={statusGroup} counts={statusCounts} onChange={next => startTransition(() => setStatusGroup(next))}/>
         </div>

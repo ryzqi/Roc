@@ -44,7 +44,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
   } = view;
   return (<div className="reading-document-controls" data-testid="reader-controls">
           {documents.length > 1 ? (
-          <div role="tablist" aria-label="文档" className="reading-document-tabs flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-1.5">
+          <div role="tablist" aria-label="文档" className="reading-document-tabs flex shrink-0 flex-wrap items-center gap-1 border-b-[0.5px] border-line-default px-2 py-2">
             {documents.map((document) => (
               <button
                 key={document.id}
@@ -172,7 +172,7 @@ export function PaperReaderDocumentControls(view: PaperReaderView): React.JSX.El
             is reflected here too.
           */}
           <div
-            className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-1.5 text-[length:var(--font-micro-size)]"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-2 text-[length:var(--font-micro-size)]"
             data-testid="reader-models"
           >
             <span

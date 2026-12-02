@@ -65,7 +65,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     ? literature.documents.filter(document => document.libraryItemId === literature.selectedId) : undefined,
   [literature.documents, literature.documentsStatus, literature.selectedId]);
 
-  const {canAsk, canRemove, copy, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu,
+  const {canAsk, canRemove, copy, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu, menuError,
     currentDelete, setDeleteTarget, deletion, confirmDelete, deleteNotice, currentIngestion, dropActive, dropHandlers, openMenu} =
     useLibraryListActions({literature, scope, isCurrent, onReadItem, items, removal, closeFilters: setFiltersOpen});
   const navigation = useLibraryKeyboardNav({literature, scope, focusKey, items, entryType, sort, statusGroup, removal, mountedRef});
@@ -93,7 +93,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
   }), [navigation.actions]);
   const unfilteredEmpty = literature.status === 'ready' && literature.items.length === 0 &&
     literature.query.trim().length === 0 && entryType === null && !literature.includeArchived;
-  const feedbackError = currentIngestion?.error ?? removal.error ?? (currentCopy ? copy.error : null) ?? (showActionError ? literature.action.error : null);
+  const feedbackError = menuError ?? currentIngestion?.error ?? removal.error ?? (currentCopy ? copy.error : null) ?? (showActionError ? literature.action.error : null);
   const renderRow = (_index: number, item: ResearchLibraryItem): React.JSX.Element => <LibraryPaperRow item={item}
     selected={item.id === literature.selectedId} selecting={selecting} checked={checkedIds.has(item.id)}
     tabIndex={item.id === tabStopId ? 0 : -1} hasReader={onReadItem !== undefined} canAsk={canAsk && !literature.assistant?.pending}
@@ -181,7 +181,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
       <DesktopIcon glyph={FilePlus}/><span>松开以导入 PDF</span>
     </div> : null}
     <ContextMenu open={currentMenu !== null} onOpenChange={open => {if (!open) setMenu(null);}}
-      label="文献操作" anchor={currentMenu?.anchor} returnFocusRef={menuFocusRef}
+      label="文献操作" returnFocusRef={menuFocusRef}
       actions={menuActions} testId="literature-row-menu"/>
     <ConfirmDialog open={currentDelete !== null} title={currentDelete?.cleanupPending ? '文献文件仍待清理' : '永久删除文献'}
       message={currentDelete?.cleanupPending ? '文献已从文献库移除。剩余文件将自动重试清理，也可以立即重试。'

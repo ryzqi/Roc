@@ -7,6 +7,7 @@ import {LinkBroken} from 'reicon-react/icons/LinkBroken';
 import type {ResearchLibraryItem} from '../../shared/types';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
+import {runIpcAction} from '../app/loaded-state';
 import {useAsyncAction} from '../app/use-async-resource';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import type {ContextMenuAction} from '../shell/ContextMenu';
@@ -14,7 +15,7 @@ import type {ListScope} from './use-library-keyboard-nav';
 import type {LiteratureStore} from './use-literature-store';
 import type {useLibraryRemoval} from './use-library-removal';
 
-type RowMenu = {scope: ListScope; item: ResearchLibraryItem; anchor: {x: number; y: number} | undefined};
+type RowMenu = {scope: ListScope; item: ResearchLibraryItem};
 type IngestionState = {scope: ListScope; pending: boolean; error: string | null};
 type DeleteTarget = {scope: ListScope; item: ResearchLibraryItem; cleanupPending: boolean};
 
@@ -92,19 +93,19 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
   const canAsk = writable && literature.projectId !== null && typeof literature.askAssistantAboutItem === 'function';
   const canRemove = writable && literature.projectId !== null && typeof literature.linkItem === 'function';
   const currentMenu = menu?.scope === scope ? menu : null;
-  const menuActions: ContextMenuAction[] = currentMenu === null ? [] : [
+  const actionsFor = (item: ResearchLibraryItem): ContextMenuAction[] => [
     {id: 'read', label: '阅读文献', icon: <DesktopIcon glyph={BookOpen}/>, shortcut: 'Enter',
-      disabled: onReadItem === undefined, onSelect: () => {if (isCurrent()) onReadItem?.(currentMenu.item.id);}},
+      disabled: onReadItem === undefined, onSelect: () => {if (isCurrent()) onReadItem?.(item.id);}},
     {id: 'copy', label: '复制引用键', icon: <CopyFeedbackIcon
-      key={JSON.stringify([currentMenu.item.id, currentMenu.item.bibliography.citationKey])}
-      copied={Boolean(currentCopy && copy.copied && copyReceipt?.id === currentMenu.item.id
-        && copyReceipt.key === currentMenu.item.bibliography.citationKey)}/>, shortcut: 'C',
-      onSelect: () => copyItem(currentMenu.item)},
-    {id: 'ask', label: '问 AI', icon: <DesktopIcon glyph={Sparkles}/>, shortcut: 'A', disabled: !canAsk,
-      onSelect: () => {if (isCurrent()) void literature.askAssistantAboutItem(currentMenu.item);}},
+      key={JSON.stringify([item.id, item.bibliography.citationKey])}
+      copied={Boolean(currentCopy && copy.copied && copyReceipt?.id === item.id
+        && copyReceipt.key === item.bibliography.citationKey)}/>, shortcut: 'C',
+      onSelect: () => copyItem(item)},
+    {id: 'ask', label: '问 AI', icon: <DesktopIcon glyph={Sparkles}/>, shortcut: 'A', disabled: !canAsk || literature.assistant?.pending,
+      onSelect: () => {if (isCurrent()) void literature.askAssistantAboutItem(item);}},
     ...(canRemove ? [{id: 'remove', label: '从当前项目移除', icon: <DesktopIcon glyph={LinkBroken}/>, danger: true,
-      disabled: removal.pending || !currentMenu.item.projectIds.includes(literature.projectId!),
-      onSelect: () => {if (isCurrent()) removal.remove([currentMenu.item]);}}] : []),
+      disabled: removal.pending || !item.projectIds.includes(literature.projectId!),
+      onSelect: () => {if (isCurrent()) removal.remove([item]);}}] : []),
     ...(writable ? [{id: 'delete', label: '永久删除文献', icon: <DesktopIcon glyph={Trash2}/>, danger: true,
       disabled: deletion.pending || removal.pending,
       onSelect: () => {
@@ -114,10 +115,16 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
         // that handoff so cancel owns focus and its opener is the stable row.
         deletionOpenFrame.current = requestAnimationFrame(() => {
           deletionOpenFrame.current = undefined;
-          if (isCurrent()) setDeleteTarget({scope, item: currentMenu.item, cleanupPending: false});
+          if (isCurrent() && currentRow(item)) setDeleteTarget({scope, item, cleanupPending: false});
         });
       }}] : [])
   ];
+  const latest = useRef({items, actionsFor});
+  latest.current = {items, actionsFor};
+  const currentRow = (item: ResearchLibraryItem) => latest.current.items.find(row => row.id === item.id && row.revision === item.revision);
+  const menuActions = currentMenu ? actionsFor(currentMenu.item) : [];
+  const menuRequest = useRef(0);
+  const [menuError, setMenuError] = useState<{scope: ListScope; message: string} | null>(null);
   const ingestFiles = async (files: File[]): Promise<void> => {
     if (!isCurrent() || !writable || literature.projectId === null || ingestionBusy.current === scope) return;
     const pdfs = files.filter(file => /\.pdf$/iu.test(file.name));
@@ -140,9 +147,28 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
   usePreventCanvasEviction(deletion.pending || removal.pending || currentIngestion?.pending === true);
 
   const openMenu = (item: ResearchLibraryItem, target: HTMLElement, point?: {x: number; y: number}): void => {
-    menuFocusRef.current = target;
+    const request = ++menuRequest.current;
+    setMenuError(null);
     setFiltersOpen(false);
-    setMenu({scope, item, anchor: point});
+    if (!point) {
+      menuFocusRef.current = target;
+      setMenu({scope, item});
+      return;
+    }
+    setMenu(null);
+    target.focus({preventScroll: true});
+    const menuItems = actionsFor(item).map(({id, label, disabled}) => ({id, label, enabled: !disabled}));
+    void runIpcAction(() => scope.client.api.window.showContextMenu({items: menuItems, ...point})).then(result => {
+      if (!isCurrent() || request !== menuRequest.current) return;
+      const row = currentRow(item);
+      if (!row) return;
+      if (!result.ok) {
+        setMenuError({scope, message: result.error});
+        return;
+      }
+      const action = latest.current.actionsFor(row).find(candidate => candidate.id === result.data);
+      if (action && !action.disabled) action.onSelect();
+    });
   };
 
   const dropHandlers: HTMLAttributes<HTMLDivElement> = {
@@ -183,6 +209,6 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
       }).finally(() => {if (ingestionBusy.current === scope) ingestionBusy.current = null;});
     },
   };
-  return {canAsk, canRemove, copy, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu,
+  return {canAsk, canRemove, copy, currentCopy, copyItem, menu, setMenu, menuActions, menuFocusRef, currentMenu, menuError: menuError?.scope === scope ? menuError.message : null,
     currentDelete, setDeleteTarget, deletion, confirmDelete, deleteNotice, currentIngestion, dropActive, dropHandlers, openMenu};
 }

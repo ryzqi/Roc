@@ -34,7 +34,10 @@ before(async()=>{
         const [projectId,setProjectId]=useState('project-layout'),[shown,setShown]=useState(true);
         const [writable,setWritable]=useState(true);window.setLibraryWritable=value=>flushSync(()=>setWritable(value));
         const items=useMemo(()=>all.filter(item=>item.metadata.title.includes(query)),[all,query]);
-        const client=useMemo(()=>({api:{research:{exportBibliography:async()=>({ok:true,data:{content:'bibtex'}})}}}),[]);
+        const client=useMemo(()=>({api:{window:{showContextMenu:async menu=>{
+          window.lastNativeMenu=menu;
+          return new Promise(resolve=>{window.chooseNativeItem=id=>resolve({ok:true,data:id});});
+        }},research:{exportBibliography:async()=>({ok:true,data:{content:'bibtex'}})}}}),[]);
         window.setCategory=setCategory;window.selectExternally=setSelected;
         window.setLibraryStatus=setStatus;
         window.showNavigation=setShown;window.setLibraryQuery=setQuery;window.setLibraryProject=setProjectId;
@@ -61,7 +64,7 @@ before(async()=>{
         </LiteratureScopeProvider>;
       }
       const root=createRoot(document.getElementById('root'));let key=0;
-      window.mount=(count=1,initialSelection='paper-layout',context=false)=>{window.opened=[];window.inspections=[];window.asked=[];window.reloads=0;window.importRequested=false;window.categoryReads=0;
+      window.mount=(count=1,initialSelection='paper-layout',context=false)=>{window.lastNativeMenu=null;window.opened=[];window.inspections=[];window.asked=[];window.reloads=0;window.importRequested=false;window.categoryReads=0;
         flushSync(()=>root.render(<MotionPreferenceProvider><LazyMotion features={domMax} strict><Harness key={++key} count={count} initialSelection={initialSelection} context={context}/></LazyMotion></MotionPreferenceProvider>));};
     `});
   await writeFile(join(directory,'main.cjs'),`const {app,BrowserWindow}=require('electron');
@@ -146,10 +149,38 @@ test('the project sidebar opens its paper from the reading menu',async()=>{
   await page.evaluate(()=>mount(2,null,true));
   const row=page.getByTestId('literature-row-paper-1');
   await row.click({button:'right'});
-  const read=page.getByRole('menuitem',{name:/阅读文献/});
-  await expect(read).toBeEnabled();
-  await read.click();
+  await page.waitForFunction(()=>window.lastNativeMenu);
+  const menu=await page.evaluate(()=>window.lastNativeMenu);
+  assert.equal(menu.items.find(item=>item.id==='read')?.enabled,true);
+  const bounds=await row.boundingBox();
+  assert.ok(menu.x>=bounds.x&&menu.x<=bounds.x+bounds.width);
+  assert.ok(menu.y>=bounds.y&&menu.y<=bounds.y+bounds.height);
+  await expect(page.getByTestId('literature-row-menu')).toHaveCount(0);
+  await page.evaluate(()=>window.chooseNativeItem('read'));
   assert.deepEqual(await page.evaluate(()=>window.opened),['paper-1']);
+});
+
+test('native menu selections expire when the project or source row changes',async()=>{
+  for(const change of ['project','row']) {
+    await page.evaluate(()=>mount(2,null));
+    const row=page.getByTestId('literature-row-paper-1');
+    await row.focus();
+    await page.keyboard.press('Shift+F10');
+    await page.waitForFunction(()=>window.lastNativeMenu);
+    const menu=await page.evaluate(()=>window.lastNativeMenu);
+    const bounds=await row.boundingBox();
+    assert.equal(menu.x,bounds.x);
+    assert.equal(menu.y,bounds.y+bounds.height);
+    if(change==='project') {
+      await page.evaluate(()=>window.setLibraryProject('another-project'));
+    } else {
+      await page.evaluate(()=>window.replaceLibraryResults('paper-1'));
+      await expect(row).toHaveCount(0);
+    }
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    await page.evaluate(()=>window.chooseNativeItem('read'));
+    assert.deepEqual(await page.evaluate(()=>window.opened),[]);
+  }
 });
 
 test('readonly literature hides importing and removal while keeping filters, reading and copying',async()=>{
@@ -158,6 +189,12 @@ test('readonly literature hides importing and removal while keeping filters, rea
   await expect(page.getByTestId('literature-import-open')).toHaveCount(0);
   const row=page.getByTestId('literature-row-paper-layout');
   await row.click({button:'right'});
+  await page.waitForFunction(()=>window.lastNativeMenu);
+  const native=await page.evaluate(()=>window.lastNativeMenu);
+  assert.deepEqual(native.items.map(item=>item.id),['read','copy','ask']);
+  assert.equal(native.items.find(item=>item.id==='ask')?.enabled,false);
+  await page.evaluate(()=>window.chooseNativeItem(null));
+  await page.getByTestId('literature-more-paper-layout').click();
   const menu=page.getByTestId('literature-row-menu');
   await expect(menu).toBeVisible();
   for(const name of ['从当前项目移除','永久删除文献'])
@@ -229,7 +266,7 @@ test('literature more-action hover has no raised rectangular backdrop',async()=>
         return {background:actions.backgroundColor,gradient:actions.backgroundImage,shadow:actions.boxShadow};
       });
       assert.equal(style.background,'rgba(0, 0, 0, 0)',JSON.stringify({theme,id,style}));
-      assert.match(style.gradient,/linear-gradient\(/,JSON.stringify({theme,id,style}));
+      assert.equal(style.gradient,'none',JSON.stringify({theme,id,style}));
       assert.equal(style.shadow,'none',JSON.stringify({theme,id,style}));
       await more.click();
       await expect(page.getByTestId('literature-row-menu')).toBeVisible();

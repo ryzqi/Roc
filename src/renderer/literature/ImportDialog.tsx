@@ -95,7 +95,6 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
           <button type="button" className={formSecondaryButtonClass} aria-pressed={tab === 'bibliography'}
             onClick={() => selectTab('bibliography')} data-testid="literature-import-tab-bibliography">引用文件</button>
         </div> : null}
-        {tab === 'manual' ? <h3 className="font-medium text-[length:var(--font-ui-size)]">手工录入</h3> : null}
         {tab === 'document' ? <ImportPdfTab {...controller}/> : null}
 
         {tab === 'doi' ? <ImportDoiTab {...controller}/> : null}

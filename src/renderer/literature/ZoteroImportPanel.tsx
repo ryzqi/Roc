@@ -71,10 +71,10 @@ function ConnectedLibraries({client, serverId, job, attachments, draftGuard, sou
     <fieldset className="flex flex-col gap-2" disabled={sourceBusy || job.pending || job.cancelling}>
       <legend className="mb-1 text-ink-muted">文库</legend>
       <div className="flex max-h-28 flex-wrap gap-x-4 gap-y-2 overflow-y-auto p-1">
-        <label className="flex items-center gap-1.5"><input type="radio" name="zotero-library"
+        <label className="flex items-center gap-2"><input type="radio" name="zotero-library"
           checked={library.kind === 'user'} onChange={() => changeSource(() => {setLibrary({kind: 'user', id: 0}); setLibraryName('我的文库');})}
           data-testid="literature-zotero-library-personal" />我的文库</label>
-        {page?.records.map(group => <label key={group.id} className="flex min-w-0 items-center gap-1.5">
+        {page?.records.map(group => <label key={group.id} className="flex min-w-0 items-center gap-2">
           <input type="radio" name="zotero-library" checked={library.kind === 'group' && library.id === group.id}
             onChange={() => changeSource(() => {setLibrary({kind: 'group', id: group.id}); setLibraryName(group.data.name);})}
             data-testid={`literature-zotero-library-group-${group.id}`} />
@@ -558,7 +558,7 @@ function ImportReceipt({job}: {job: ZoteroImportJob}): React.JSX.Element | null 
 
 function Failure({message}: {message: string}): React.JSX.Element {
   return <ActionStatus state="error" className="text-[length:var(--font-meta-size)] text-[var(--st-warn)]"
-    icon={<DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />}>
+    icon={<DesktopIcon glyph={AlertTriangle} className="mt-1 shrink-0" />}>
     {message}
   </ActionStatus>;
 }

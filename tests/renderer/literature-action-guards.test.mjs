@@ -49,7 +49,7 @@ before(async () => {
       if (held.has(method)) return new Promise(resolve => pending.push({method,input,resolve}));
       return Promise.resolve(ok(data));
     }
-    const client = {api:{research:{
+    const client = {api:{window:{showContextMenu:input=>call('showContextMenu',input,'delete')},research:{
       discoverReadingRelations:input => call('discoverReadingRelations',input,discovery),
       importRadarArticle:input => call('importRadarArticle',input,{itemId:'saved-'+input.articleId}),
       addLiterature:input => call('addLiterature',input,{counts:{created:1,linked:0,alreadyPresent:0,skippedArchived:0},items:[]}),
@@ -471,7 +471,6 @@ test('library citation copy exposes clipboard rejection and clears it after a su
 async function openLibraryDelete() {
   await page.getByTestId('literature-row-paper-copy').focus();
   await page.keyboard.press('Shift+F10');
-  await page.getByRole('menuitem',{name:'永久删除文献',exact:true}).click();
   await expect(page.getByTestId('literature-delete-confirm-cancel')).toBeFocused();
 }
 
@@ -547,16 +546,14 @@ test('library deletion ignores a previous scope receipt and respects both read-o
   await expect(page.getByTestId('literature-row-paper-copy')).toHaveCount(1);
   for(const options of [{renderWritable:false,writable:true},{renderWritable:true,writable:false}]) {
     await page.evaluate(options=>updateLibraryOptions(options),options);
-    await page.getByTestId('literature-row-paper-copy').focus();
-    await page.keyboard.press('Shift+F10');
+    await page.getByTestId('literature-more-paper-copy').click();
     await expect(page.getByRole('menu',{name:'文献操作',exact:true})).toBeVisible();
     await expect(page.getByRole('menuitem',{name:'永久删除文献',exact:true})).toHaveCount(0);
     await page.keyboard.press('Escape');
   }
   assert.equal(await count('deleteLibraryItem'),1);
   await page.evaluate(()=>updateLibraryOptions({writable:true,projectId:'project-a'}));
-  await page.getByTestId('literature-row-paper-copy').focus();
-  await page.keyboard.press('Shift+F10');
+  await page.getByTestId('literature-more-paper-copy').click();
   await page.getByRole('menuitem',{name:'永久删除文献',exact:true}).evaluate(button=>{
     button.click();button.click();
     updateLibraryOptions({projectId:'project-b'});

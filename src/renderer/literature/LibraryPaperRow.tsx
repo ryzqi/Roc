@@ -52,6 +52,7 @@ export const LibraryPaperRow = memo(function LibraryPaperRow({
     onFocusCapture={() => actions.focus(item.id)}
     onContextMenu={event => {
       event.preventDefault();
+      event.stopPropagation();
       const rowButton = event.currentTarget.querySelector<HTMLButtonElement>('.library-row-open');
       if (rowButton !== null) actions.menu(item, rowButton, {x: event.clientX, y: event.clientY});
     }}>
@@ -67,7 +68,10 @@ export const LibraryPaperRow = memo(function LibraryPaperRow({
         if (event.nativeEvent.isComposing || event.defaultPrevented) return;
         if (actions.navigate(item.id, event.key)) {event.preventDefault(); return;}
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-          event.preventDefault(); actions.menu(item, event.currentTarget); return;
+          event.preventDefault();
+          const bounds = event.currentTarget.getBoundingClientRect();
+          actions.menu(item, event.currentTarget, {x: bounds.left, y: bounds.bottom});
+          return;
         }
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (event.key === 'Enter' && hasReader) {event.preventDefault(); actions.read(item.id);}

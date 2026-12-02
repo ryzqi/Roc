@@ -57,7 +57,7 @@ export function WikiCreatePage({client, projectId, snapshot, writable, defaultTe
     `${source.evidence.title}\n${source.evidence.excerpt}`.toLowerCase().includes(filter.toLowerCase()));
   return <form className="space-y-3" data-testid="wiki-create" aria-busy={create.pending} onSubmit={event => {event.preventDefault(); void submit();}}>
     <h3 className="text-[length:var(--font-h3-size)] font-medium">新建主题页</h3>
-    <label className="flex flex-col gap-1.5 text-xs">标题<input aria-label="页面标题" className={field} value={title} maxLength={300} required readOnly={!writable} disabled={create.pending} onChange={event => change({title: event.target.value})}/></label>
+    <label className="flex flex-col gap-2 text-xs">标题<input aria-label="页面标题" className={field} value={title} maxLength={300} required readOnly={!writable} disabled={create.pending} onChange={event => change({title: event.target.value})}/></label>
     {writable ? <ToolPopover label="更改模板" disabled={disabled}>
       <div className="flex flex-col gap-3">
         <SegmentedControl ariaLabel="页面类型" value={kind} disabled={disabled} onChange={next => change({kind: next})}
@@ -66,7 +66,7 @@ export function WikiCreatePage({client, projectId, snapshot, writable, defaultTe
           options={templateEntries.filter((entry): entry is [Exclude<WikiTemplate, 'paper_source'>, string] => entry[0] !== 'paper_source').map(([value, label]) => ({value, label}))}/>
       </div>
     </ToolPopover> : null}
-    <label className="flex flex-col gap-1.5 text-xs">选择原始证据（最多 50 条）<input aria-label="筛选原始证据" className={field} value={filter} disabled={create.pending}
+    <label className="flex flex-col gap-2 text-xs">选择原始证据（最多 50 条）<input aria-label="筛选原始证据" className={field} value={filter} disabled={create.pending}
       onChange={event => {setFilter(event.target.value); setOffset(0);}}/></label>
     <div className="ui-scroll-region max-h-52 rounded-control border-[0.5px] border-line-default p-2">
       {choices.slice(offset, offset + 20).map(source => <label key={source.evidence.id} className="flex items-start gap-2 py-1 text-xs">

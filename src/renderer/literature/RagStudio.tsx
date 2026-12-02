@@ -407,7 +407,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
         <div className="rag-heading-title">
           {indexOpen ? <button ref={backRef} type="button" className="rag-button" aria-label="返回检索" onClick={() => showProjectIndex(false)}>
             <DesktopIcon glyph={ArrowLeft} />
-          </button> : <DesktopIcon glyph={Search} className="text-ink-muted" />}
+          </button> : null}
           <h2>{literatureIndex ? '文献索引' : projectIndexOpen ? '管理索引' : '问我的资料'}</h2>
           {!scope.writable ? <span className="text-ink-muted" data-testid="rag-readonly">只读</span> : null}
         </div>
@@ -647,7 +647,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                 onClick={() => {void runSearch();}} data-testid="rag-search" className="rag-button"><DesktopIcon glyph={Search} />检索证据</ActionButton>
               <ActionStatus state={asking || literature.assistant.pending ? 'pending' : 'idle'} icon={null}
                 className="text-ink-muted" testId="rag-ask-status">
-                {asking || literature.assistant.pending ? searching ? '正在检索证据…' : '正在移交助手…' : '答案在助手中生成'}
+                {asking || literature.assistant.pending ? searching ? '正在检索证据…' : '正在移交助手…' : null}
               </ActionStatus>
               <ToolPopover label="检索选项" triggerTestId="rag-search-options" testId="rag-search-options-popover">
                 <SegmentedControl ariaLabel="排序方式" value={rerank} disabled={searching || asking} onChange={setRerank}
@@ -677,8 +677,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           <div className="rag-results-layout" data-has-evidence={Boolean(result?.displayHits.length)}>
           <section className="rag-body rag-results" aria-label="检索结果" aria-busy={searching} data-testid="rag-results">
             {!viewSelected ? null : result === null ? (
-              <EmptyState tone={searching ? 'loading' : 'empty'} icon={searching ? Loader : Search}
-                title={searching ? '正在查找相关内容…' : '输入问题，查找项目资料'} testId="rag-search-empty" />
+              searching ? <EmptyState tone="loading" icon={Loader} title="正在查找相关内容…" testId="rag-search-empty" /> : null
             ) : <>
               <div className="rag-results-heading">
                 <ActionStatus state="success" className="min-w-0 break-words"><strong><AnimatedCount value={result.displayHits.length}/> 条结果</strong><span className="ml-2 text-ink-muted">“{result.query}”</span></ActionStatus>
@@ -690,7 +689,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                   </div>
                 </ToolPopover>
               </div>
-              {result.displayHits.length === 0 ? <EmptyState compact icon={Search} title="没有找到相关内容" description="修改关键词，或在管理索引中检查资料。"
+              {result.displayHits.length === 0 ? <EmptyState compact icon={Search} title="没有找到相关内容"
                 action={{label: '修改查询', onClick: () => queryRef.current?.focus()}} testId="rag-no-hits" /> : (
                 <ol className="rag-hit-list" data-testid="rag-hits">
                   {result.displayHits.map((hit, index) => {

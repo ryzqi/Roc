@@ -38,7 +38,7 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
   const checks = [...new Map(data.lint.filter(issue => issue.code !== 'uncited' && issue.code !== 'isolated')
     .map(issue => [`${issue.code}:${issue.message}`, issue])).values()];
   return <article className="knowledge-article space-y-3" data-testid="wiki-page-detail" aria-busy={pending}>
-    <h2 className="break-words text-[length:var(--font-h2-size)] font-medium">{data.page.title}</h2>
+    <h2 className="break-words text-[length:var(--font-h2-size)] font-semibold">{data.page.title}</h2>
     <div className="flex flex-wrap gap-x-2 text-xs text-ink-muted" data-testid="wiki-page-status">
       <span>{kinds[data.page.kind]}</span><span>草稿</span>
       <ActionStatus key={data.page.job ? `${data.page.job.generation}:${data.page.job.status}` : 'uncompiled'}
@@ -86,7 +86,7 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
     {edit !== null ? <WikiSectionEditor client={client} projectId={projectId} data={edit.page} section={edit.section} writable={writable}
       onClose={() => setEdit(null)} onSaved={() => {setEdit(null); page.reload(); onChanged();}}/> :
       <div>{data.current?.sections.slice(sectionOffset, sectionOffset + 10).map(section => <section key={section.id} className="knowledge-section">
-        <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words text-[length:var(--font-h3-size)] font-medium">{section.title}</h3>
+        <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words text-[length:var(--font-h3-size)] font-semibold">{section.title}</h3>
           {writable && <button className={`${button} shrink-0`} disabled={pending} onClick={() => {
             if (!writable || editor.busy()) return;
             onEditing(true); setEdit({section, page: data});

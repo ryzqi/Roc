@@ -50,7 +50,7 @@ export function WikiSectionEditor({client, projectId, data, section, writable, o
     }
   };
   return <form className="space-y-3" data-testid="wiki-section-editor" aria-busy={save.pending} onSubmit={event => {event.preventDefault(); void submit();}}>
-    <label className="flex flex-col gap-1.5 text-xs">章节标题<input aria-label="章节标题" className={field} value={title} maxLength={300} required readOnly={!writable} disabled={save.pending} onChange={event => change({title: event.target.value})}/></label>
+    <label className="flex flex-col gap-2 text-xs">章节标题<input aria-label="章节标题" className={field} value={title} maxLength={300} required readOnly={!writable} disabled={save.pending} onChange={event => change({title: event.target.value})}/></label>
     <div className="knowledge-editor-preview">
       <label className="flex min-w-0 flex-col gap-2 text-xs">章节正文<textarea aria-label="章节正文" className={`${field} min-h-64 resize-y py-2`} value={body} maxLength={6000} required readOnly={!writable} disabled={save.pending} onChange={event => change({body: event.target.value})}/></label>
       <section className="knowledge-live-preview" aria-label="章节实时预览" data-testid="wiki-section-preview">

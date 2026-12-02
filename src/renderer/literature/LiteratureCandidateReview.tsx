@@ -32,7 +32,7 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
   const hasConflicts = candidate.conflicts.length + candidate.identityConflicts.length > 0;
   const updates = candidate.origins.flatMap(origin => origin.review.updates);
   const Container = preview ? 'article' : 'li';
-  return <Container className={`min-w-0 border-b-[0.5px] border-line-default py-2${compact ? ' discovery-candidate-row' : ''}`}
+  return <Container className={`min-w-0 py-3${compact ? ' discovery-candidate-row' : ''}`}
     data-active={active} data-testid={preview ? 'discovery-preview-review' : 'literature-candidate'}>
     <div className="flex items-start gap-2">
       {onSelectionChange === undefined ? null : <label className="flex min-h-6 min-w-6 shrink-0 items-center justify-center">
@@ -54,12 +54,12 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
         onClick={onAdd} loading={adding} loadingLabel="添加中"
         title={candidate.archived ? '文献已归档，请先在文献库恢复' : inLibrary ? '已在当前项目文献库' : '加入文献库并提交后台全文处理'}
         data-testid={`literature-import-hit-${candidate.record.id}`}
-        className="inline-flex min-h-[var(--control-height-compact)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary text-[length:var(--font-meta-size)] enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-40">
+        className="inline-flex min-h-[var(--control-height-compact)] shrink-0 items-center gap-2 rounded-control px-2 text-ink-primary text-[length:var(--font-meta-size)] enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-40">
         {candidate.archived ? '已归档' : inLibrary ? '已在文献库' : candidate.matchedLibraryItemId === null ? '加入' : '关联到项目'}
       </ActionButton>}
     </div>
     {hasConflicts || retracted || updates.length > 0 ? <p className="mt-2 flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-meta-size)]">
-      <DesktopIcon glyph={TriangleWarning} className="mt-0.5 shrink-0" />
+      <DesktopIcon glyph={TriangleWarning} className="mt-1 shrink-0" />
       {retracted ? '来源标记已撤稿，请核对来源。' : hasConflicts ? '来源信息存在冲突，请核对后收录。' : '有更正/更新关系，请核对对象。'}
     </p> : null}
     {compact ? null : <details className="mt-2 text-[length:var(--font-meta-size)]">

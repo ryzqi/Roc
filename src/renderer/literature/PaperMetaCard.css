@@ -18,6 +18,8 @@
   text-wrap: balance;
 }
 
+.paper-meta-card:not([data-dense='true']) { user-select: text; }
+
 .paper-meta-card__metadata,
 .paper-meta-card__identifiers {
   display: flex;

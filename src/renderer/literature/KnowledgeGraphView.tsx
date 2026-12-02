@@ -158,11 +158,7 @@ function RecordedKnowledgeGraph({
             onClick={() => changeKind('all')}
             aria-pressed={kindFilter === 'all'}
             data-testid="graph-filter-all"
-            className={
-              kindFilter === 'all'
-                ? 'h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring bg-accent-soft px-2 text-ink-primary text-[length:var(--font-meta-size)]'
-                : 'h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]'
-            }
+            className="knowledge-view-button"
           >
             全部
           </button>
@@ -173,11 +169,7 @@ function RecordedKnowledgeGraph({
               onClick={() => changeKind(kind)}
               aria-pressed={kindFilter === kind}
               data-testid={`graph-filter-${kind}`}
-              className={
-                kindFilter === kind
-                  ? 'h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring bg-accent-soft px-2 text-ink-primary text-[length:var(--font-meta-size)]'
-                  : 'h-[var(--control-height-compact)] rounded-control border-[0.5px] border-line-default px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)]'
-              }
+              className="knowledge-view-button"
             >
               {KIND_LABELS[kind]} {kindCounts[kind]}
             </button>
@@ -204,12 +196,12 @@ function RecordedKnowledgeGraph({
                   onClick={() => selectNode(node.id)}
                   aria-current={active ? 'true' : undefined}
                   data-testid={`graph-node-${node.id}`}
-                  className={`flex w-full flex-col gap-0.5 rounded-control px-2 py-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring ${
+                  className={`flex w-full flex-col gap-1 rounded-control px-2 py-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring ${
                     active ? 'bg-accent-soft active:bg-[var(--accent-soft-strong)]' : 'hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)]'
                   }`}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="shrink-0 rounded-control border-[0.5px] border-line-default px-1 text-ink-muted text-[length:var(--font-meta-size)]">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]">
                       {KIND_LABELS[node.kind]}
                     </span>
                     <span className="knowledge-row-title min-w-0 text-ink-primary">{node.label}</span>
@@ -240,7 +232,7 @@ function RecordedKnowledgeGraph({
                 </div>
                 {onAskAssistantAboutNode === undefined ? null : (
                   <button type="button" onClick={() => onAskAssistantAboutNode(selectedNode)} data-testid="graph-ask-assistant"
-                    className="knowledge-view-button shrink-0 border-[0.5px] border-line-default">
+                    className="knowledge-view-button shrink-0">
                     <DesktopIcon glyph={MessageProgramming} className="text-ink-muted"/>问助手
                   </button>
                 )}
@@ -250,7 +242,7 @@ function RecordedKnowledgeGraph({
               {neighbourIds.length === 0 ? (
                 <p className="text-ink-muted" data-testid="graph-no-neighbours">这个节点没有任何已记录的关系。</p>
               ) : (
-                <ul className="knowledge-neighbor-list flex-1 overflow-y-auto" aria-label="节点邻域" data-testid="graph-neighbours">
+                <ul className="knowledge-neighbor-list" aria-label="节点邻域" data-testid="graph-neighbours">
                   {neighbours.map(node => <li key={node.id}>
                     <button type="button" onClick={() => selectNode(node.id)} data-testid={`graph-neighbour-${node.id}`} className="knowledge-neighbor-button">
                       <span className="knowledge-relation-label">{graphRelationLabel(selectedNode, node)}</span>

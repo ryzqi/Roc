@@ -115,7 +115,7 @@ export default function MonitorHistory({client, projectId, monitorId, queryVersi
     <section hidden={tab !== 'alerts'} data-testid="literature-monitor-alerts">
       <MonitorReadState resource={alerts} label="提醒历史"/>
       {alerts.data === null ? null : <>{alerts.data.records.length === 0 ? <p className="py-2 text-ink-muted">暂无提醒</p> :
-        <ul className="divide-y divide-line">{alerts.data.records.map(value => <li key={value.id} className="space-y-1 py-2" data-testid="literature-monitor-alert">
+        <ul className="space-y-3">{alerts.data.records.map(value => <li key={value.id} className="space-y-1 py-2" data-testid="literature-monitor-alert">
           <p className="break-words">{eventLabels[value.kind]} / {value.title}</p>
           <p className="break-all text-ink-muted">{value.source} / {value.observedAt}</p>
           <TechnicalDetails label="提醒来源"><dl className="break-all">

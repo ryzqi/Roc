@@ -5,13 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
 import { _electron, expect } from '@playwright/test';
+import tailwindcss from '@tailwindcss/vite';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
 
 let directory, app, page;
 const errors = [];
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'roc-discovery-'));
-  await buildViteRenderer({ directory, script: `
+  await buildViteRenderer({ directory, plugins: [tailwindcss()], script: `
+    import './src/renderer/styles/index.css';
     import React,{useState} from 'react'; import {createRoot} from 'react-dom/client';
     import DiscoverySearch from './src/renderer/literature/DiscoverySearch';
     import {useLiteratureImportActions} from './src/renderer/literature/use-literature-import-actions';
@@ -48,7 +50,7 @@ before(async () => {
       const store={client,projectId,items:[{id:'existing'}],reload(){}};const actions=useLiteratureImportActions({store});
       return <ViewActivity active={active}><DiscoverySearch store={store} actions={actions} writable onOpenLibrary={()=>window.openedLibrary=true}/></ViewActivity>;}
     createRoot(document.getElementById('root')).render(<Harness/>);
-  `, style: 'html,body,#root{height:100%;margin:0}body{font-family:-apple-system,sans-serif}' });
+  `, style: 'html,body,#root{height:100%;margin:0}' });
   await writeFile(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');app.setPath('userData',${JSON.stringify(join(directory, 'data'))});
     app.whenReady().then(()=>new BrowserWindow({show:false,width:900,height:900}).loadFile(${JSON.stringify(join(directory, 'index.html'))}));`);
   app = await _electron.launch({ executablePath: electronPath, args: [join(directory, 'main.cjs')] });
@@ -76,6 +78,11 @@ test('wide search has a separate candidate preview and narrow return keeps query
 
   const audit = await readFile('scripts/ui-audit/clip-audit.js', 'utf8');
   for (const theme of ['light', 'dark']) {
+    if (process.env.ROC_LITERATURE_CAPTURE) {
+      await page.setViewportSize({width: 1200, height: 900});
+      await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
+      await page.screenshot({path: join(process.env.ROC_LITERATURE_CAPTURE, `discovery-results-${theme}-1200.png`)});
+    }
     await page.setViewportSize({width: 420, height: 900});
     await page.evaluate(theme => {document.documentElement.dataset.theme = theme;}, theme);
     await page.getByRole('button', {name: '返回搜索结果'}).click();
@@ -86,6 +93,7 @@ test('wide search has a separate candidate preview and narrow return keeps query
     await expect(page.getByTestId('discovery-preview')).toContainText('Abstract for extra-30');
     const clipping = await page.evaluate(source => (0,eval)(source)({root:'#root', viewport:true}), audit);
     assert.equal(clipping.cut, 0, JSON.stringify(clipping.issues));
+    if (process.env.ROC_LITERATURE_CAPTURE) await page.screenshot({path: join(process.env.ROC_LITERATURE_CAPTURE, `discovery-preview-${theme}-420.png`)});
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('discovery-preview-extra-30')).toBeFocused();
     assert.equal(await page.locator('.discovery-result-list').evaluate(element => element.scrollTop), scroll);

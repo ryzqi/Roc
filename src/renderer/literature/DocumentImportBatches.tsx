@@ -82,7 +82,7 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
           setBatch(null);
         }}>
           {history.map(entry => <option key={entry.id} value={entry.id}>
-            {new Date(entry.createdAt).toLocaleString()} · {entry.total} 份
+            {new Date(entry.createdAt).toLocaleString()}（{entry.total} 份）
           </option>)}
         </ChoiceField>
       </label>}
@@ -92,12 +92,15 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
       </div>}
       {error !== null && <ActionStatus state="error">{error}</ActionStatus>}
       {batch !== null && <>
-        <p role="status">共 {entries.length} 份 · 解析完成 {parsed} · 重复 {duplicate} · 处理中 {pending} · 失败 {failed}</p>
+        <p role="status" className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+          <span>共 {entries.length} 份</span><span>解析完成 {parsed}</span><span>重复 {duplicate}</span>
+          <span>处理中 {pending}</span><span>失败 {failed}</span>
+        </p>
         <details open={failed > 0 || undefined}>
           <summary>逐文件状态</summary>
           <ul className="max-h-52 overflow-auto">
-            {entries.map(entry => <li key={entry.id} className="break-words py-1">
-              {entry.filename} · {labels[entry.status]}
+            {entries.map(entry => <li key={entry.id} className="flex flex-wrap gap-x-2 gap-y-1 break-words py-2">
+              <span>{entry.filename}</span><span className="text-ink-muted">{labels[entry.status]}</span>
               {entry.error && <span className="ml-2 text-ink-muted">{explanations[entry.error] ?? entry.error}</span>}
             </li>)}
           </ul>

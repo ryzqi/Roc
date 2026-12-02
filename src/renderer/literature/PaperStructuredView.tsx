@@ -56,11 +56,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
               <EmptyState icon={AlertCircle} title="解析结果里没有内容块" testId="reader-content-empty-blocks" />
             ) : (
               <article
-                className={
-                  largeText
-                    ? 'reading-article text-[length:var(--font-read-large-size)] leading-[1.8]'
-                    : 'reading-article text-[length:var(--font-read-size)] leading-[1.8]'
-                }
+                className="reading-article"
                 data-testid="reader-blocks"
                 data-text-size={largeText ? 'large' : 'standard'}
               >
@@ -83,7 +79,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
                       block.id === selectedPdfBlock ? 'rounded-control bg-[var(--accent-soft)] px-2 py-1' : ''
                     } focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-[-2px]`}
                   >
-                    <div className={comparingAsset ? 'grid grid-cols-2 items-start gap-2' : undefined}>
+                    <div className={comparingAsset ? 'reading-block-text grid grid-cols-2 items-start gap-2' : 'reading-block-text'}>
                     {block.kind === 'heading' ? (
                       <h3 className="text-ink-primary">{block.text}</h3>
                     ) : block.kind === 'formula' ? (
@@ -102,7 +98,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
                     </div>
                     {block.isBlank ? <p role="note" className="mt-1 text-[length:var(--font-meta-size)] text-ink-muted"
                       data-testid="reader-quality-empty">此块没有解析文本，请核对原文。</p> : null}
-                    <p className="mt-0.5 font-mono text-ink-muted text-[length:var(--font-micro-size)]">
+                    <p className="reading-block-locator mt-1 font-mono text-ink-muted text-[length:var(--font-micro-size)]">
                       <span>{block.label}</span>{' '}<span>{block.locator}</span>{' '}<span>第 {block.page ?? '?'} 页</span>
                     </p>
                     {!hasAssetSurface ? null : content.blocks[index].imageAssetId === null ?
@@ -111,7 +107,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
                       </p> :
                       <button type="button" data-testid="reader-block-asset-toggle" aria-expanded={comparingAsset}
                         onClick={() => setOpenAsset(comparingAsset ? null : assetKey)}
-                        className="mt-1 rounded-control px-1 py-0.5 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)]">
+                        className="mt-1 rounded-control px-1 py-1 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)]">
                         {comparingAsset ? '收起解析图像' : '核对解析图像'}
                       </button>}
                     <div className="reading-toolbar reading-block-actions">
@@ -122,7 +118,7 @@ export function PaperStructuredView(view: PaperReaderView): React.JSX.Element {
                     {activeDocument?.mediaType === 'application/pdf' ? (
                       <button type="button" disabled={content.blocks[index].locations.length === 0}
                         aria-label={`查看${block.label}原文位置`} aria-pressed={selectedPdfBlock === block.id}
-                        data-testid="reader-block-source" className="mt-1 flex items-center gap-1 rounded-control px-1 py-0.5 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
+                        data-testid="reader-block-source" className="mt-1 flex items-center gap-1 rounded-control px-1 py-1 text-ink-muted text-[length:var(--font-meta-size)] hover:bg-[var(--overlay-hover)] disabled:opacity-40"
                         onClick={() => requestReadingChange(literature.projectId ?? '', () => {
                           setReadingMode('compare');
                           setPdfSelection({parseId: reader.parsed!.run.id, blockId: block.id, locationIndex: 0});

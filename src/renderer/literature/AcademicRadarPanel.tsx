@@ -3,7 +3,6 @@ import {useUndoAction} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {useEffect, useId,useRef,useState} from 'react';
-import {Radar} from 'reicon-react/icons/Radar';
 import {SignalStream} from 'reicon-react/icons/SignalStream';
 import {Refresh} from 'reicon-react/icons/Refresh';
 import {Pin} from 'reicon-react/icons/Pin';
@@ -162,7 +161,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
     containerRef={readingRoot} scrollSelectors={['.radar-articles','.radar-detail']}>
     {removal.notice}
     <section ref={readingRoot} className="radar-workspace flex h-full min-h-0 flex-col" data-detail={article!==null} data-testid="radar-panel" aria-label="学术雷达">
-    <div className="reading-toolbar" role="tablist" aria-label="发现来源"><DesktopIcon glyph={Radar}/>{tabs.map((tab,index)=><button type="button" role="tab" aria-selected={source===tab.id} tabIndex={source===tab.id?0:-1} key={tab.id}
+    <div className="reading-toolbar" role="tablist" aria-label="发现来源">{tabs.map((tab,index)=><button type="button" role="tab" aria-selected={source===tab.id} tabIndex={source===tab.id?0:-1} key={tab.id}
       disabled={busy} className="relative isolate" onClick={()=>selectSource(tab.id)}
       onKeyDown={event=>{
         if(pending.current||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
@@ -212,7 +211,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
       <div className="radar-columns">
         <div className="radar-articles" data-testid="radar-articles">
           {!viewSelected?null:rows.length===0&&!busy&&!loading&&!error&&!feeds.error&&!articles.error?<div className="py-8 text-center text-ink-muted"><p>{filtered?'没有符合筛选条件的文章。':source==='daily'?'暂无推荐，请确认嵌入服务可用后获取。':'暂无文章，添加订阅后刷新。'}</p>
-            {filtered?<button type="button" onClick={()=>{setFilter('');setType('all');setUnread(false);}}>清除筛选</button>:null}</div>:rows.map(row=><article key={row.id} className="border-b-[0.5px] border-line-default py-3">
+            {filtered?<button type="button" onClick={()=>{setFilter('');setType('all');setUnread(false);}}>清除筛选</button>:null}</div>:rows.map(row=><article key={row.id} className="py-3">
             <div className="flex items-start gap-2"><input type="checkbox" aria-label={`选择 ${row.title}`} disabled={busy||row.importedItemId!==null} checked={selected.has(row.id)} onChange={event=>{if(pending.current)return;const checked=event.target.checked;setSelected(current=>{const next=new Set(current);if(checked)next.add(row.id);else next.delete(row.id);return next;});}}/>
               <button type="button" data-radar-article={row.id} disabled={busy} className={`text-left ${row.read?'text-ink-muted':'font-medium text-ink-primary'}`} onClick={event=>{if(pending.current)return;articleOpener.current=event.currentTarget;setArticle(row);if(writable)void run(async()=>{const result=await client.api.research.markRadarArticle({projectId,articleId:row.id,read:true});if(!mounted.current)return;if(!result.ok)throw new Error(result.error.message);articles.reload();});}}>{row.title}</button></div>
             <p className="mt-1 line-clamp-2 text-ink-muted">{row.summary}</p><div className="mt-2 flex flex-wrap items-center gap-3 text-[length:var(--font-meta-size)] text-ink-muted"><span>{row.publishedAt?.slice(0,10)??'日期未知'}</span>

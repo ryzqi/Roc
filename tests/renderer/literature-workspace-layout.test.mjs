@@ -238,6 +238,13 @@ test('other tasks occupy full canvas without unrelated paper selection, in both 
           await expect(page.getByRole('button', {name:'选择当前文献',exact:true})).toBeHidden();
           await expect(page.getByRole('complementary',{name:'文献列表'})).toBeHidden();
         }
+        const review=page.getByRole('button',{name:'综述核查',exact:true});
+        await expect(review).toBeVisible();
+        const accessible=await review.evaluate(button=>{
+          const bounds=button.getBoundingClientRect();
+          return document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2)?.closest('button')===button;
+        });
+        assert.ok(accessible,`综述核查 at ${width}px in ${tab}`);
         const layout=await page.getByTestId('literature-hub').evaluate(element=>({width:element.clientWidth,scroll:element.scrollWidth}));
         assert.ok(layout.scroll<=layout.width+1,JSON.stringify({tab,width,theme,layout}));
         if(process.env.ROC_LITERATURE_CAPTURE) {
