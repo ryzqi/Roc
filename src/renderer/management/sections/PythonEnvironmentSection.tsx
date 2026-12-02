@@ -54,7 +54,7 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
   const operation = actionOperation !== null && (data?.operation == null || actionOperation.updatedAt > data.operation.updatedAt)
     ? actionOperation : data?.operation ?? null;
   const active = operation !== null && pythonEnvironmentActivePhases.has(operation.phase);
-  const writable = data?.project.status === 'active' && data.project.workspacePath !== null;
+  const writable = data !== null && data.project.status !== 'archived' && data.project.workspacePath !== null;
   const pending = prepare.pending || cancel.pending;
   const failed = operation?.phase === 'failed' || operation?.phase === 'interrupted';
   const ready = operation?.phase === 'ready' || (operation === null && data?.environment != null);

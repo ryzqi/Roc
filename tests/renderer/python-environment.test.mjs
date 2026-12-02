@@ -124,6 +124,27 @@ test('failed preparation explains the cause and permits a new preparation reques
   await expect(page.getByTestId('mgmt-python-status')).toHaveText('等待准备');
 });
 
+test('failed preparation remains retryable when a refreshed project is paused or completed', async () => {
+  for (const status of ['paused', 'completed']) {
+    await page.evaluate(() => { reset(); mount(); }); await ready();
+    await page.evaluate(status => {
+      projectResponse.data.status = status;
+      const environment = makeEnvironment();
+      listResponse = {ok: true, data: [environment]};
+      const operation = makeOperation('failed');
+      operation.errorCode = 'research_python_project_pin_invalid';
+      statusResponse = {ok: true, data: {operation, environment}};
+      prepareResponse = {ok: true, data: operation};
+    }, status);
+    await page.getByTestId('mgmt-python-prepare').click();
+    await expect(page.getByTestId('mgmt-python-status')).toHaveText('准备失败');
+    await expect(page.getByRole('alert')).toContainText('项目指定的 Python 版本暂不支持');
+    await expect(page.getByTestId('mgmt-python-prepare')).toHaveText('重试准备');
+    await page.getByTestId('mgmt-python-prepare').click();
+    assert.equal(await page.evaluate(() => calls.filter(call => call.method === 'prepare').length), 2);
+  }
+});
+
 test('read errors expose keyboard retry and successful environment history', async () => {
   await page.evaluate(() => { reset(); listResponse = {ok: false, error: {message: 'runtime_unavailable'}}; mount(); });
   await page.getByRole('alert').filter({hasText: 'runtime_unavailable'}).waitFor();
