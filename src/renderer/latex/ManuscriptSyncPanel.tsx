@@ -99,10 +99,9 @@ function SyncForm({projectId}: {projectId: string}): React.JSX.Element {
     </label>
     {manuscripts.error === null ? null : <button type="button" className={`${button} self-start`} onClick={manuscripts.reload}>重新读取正文工件</button>}
     {artifactId === null ? null : <div className="flex flex-wrap items-center gap-2">
-      <span className="text-ink-muted">比较工作区中已保存的文件。</span>
       <button type="button" className={button} disabled={pending || read.status === 'loading'}
         data-testid="writing-sync-refresh" onClick={() => guard.request(() => {reset(); read.reload();}, '重新比较将放弃当前选择。')}>
-        重新比较
+        重新比较已保存的文件
       </button>
     </div>}
     {inspection === null ? read.status === 'loading' && <p role="status">正在读取稿件…</p> : <>
@@ -160,7 +159,7 @@ function ChangeRow({change, chosen, evidence, canChoose, onChoose}: {
   canChoose: boolean; onChoose: (ids: string[] | undefined) => void;
 }): React.JSX.Element {
   const undo = useDraftUndo(chosen, onChoose, !canChoose);
-  return <section className="flex min-w-0 flex-col gap-2 border-t-[0.5px] border-line-default pt-3">
+  return <section className="flex min-w-0 flex-col gap-2 pt-4">
     {undo.notice}
     <label className="flex items-start gap-2 font-medium">
       <input type="checkbox" className="mt-1 shrink-0" checked={chosen !== undefined} disabled={!canChoose}

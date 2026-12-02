@@ -31,7 +31,9 @@ before(async () => {
             return {name, relativePath: name, type: 'file', size: 1, updatedAt: '2026-01-01T00:00:00.000Z'};
           })
         ];
+        window.fileMenus = [];
         const client = {api: {
+          window: {showContextMenu: async request => { window.fileMenus.push(request); return ok('delete'); }},
           files: {
             listTree: async ({relativePath}) => {
               if (relativePath === 'broken') {
@@ -78,7 +80,7 @@ before(async () => {
       [data-testid="file-tree"] { display: flex; flex-direction: column; height: 100%; min-height: 0; }
       [data-testid="file-tree-scroll"] { position: relative; display: block; height: 320px; min-height: 0; overflow-y: auto; }
       [data-testid="file-tree-scroll"] > [role="group"] { position: relative; }
-      [data-testid^="file-tree-row-"] { display: flex; box-sizing: border-box; height: 24px; min-height: 24px; }
+      [data-testid^="file-tree-row-"] { display: flex; box-sizing: border-box; height: 32px; min-height: 32px; }
       [role="alert"] { min-height: 20px; margin: 0; }
     </style>
     <div id="root"></div>
@@ -106,6 +108,7 @@ test('virtualized rows request deletion for the clicked or keyboard-active file 
   await page.keyboard.press('End');
   await page.getByTestId('file-tree-row-file-299.txt').click({button: 'right'});
   await page.keyboard.press('Meta+Backspace');
+  assert.deepEqual(await page.evaluate(() => window.fileMenus.map(menu => menu.items)), [[{id: 'delete', label: '删除文件…'}]]);
   assert.deepEqual(await page.evaluate(() => window.deleteRequests), ['file-299.txt', 'file-299.txt']);
   assert.deepEqual(await page.evaluate(() => window.openedFiles), []);
 });

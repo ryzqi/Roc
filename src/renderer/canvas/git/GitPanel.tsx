@@ -144,7 +144,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
   };
 
   const header = (
-    <div className="tools-git-header flex shrink-0 items-center gap-1.5">
+    <div className="tools-git-header flex shrink-0 items-center gap-2">
       <button
         type="button"
         disabled={busy || workspacePath === null}
@@ -152,7 +152,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         data-testid="git-current-branch"
         aria-expanded={branchOpen}
         title={writable ? '切换或创建分支' : '查看分支'}
-        className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
+        className="flex h-[var(--control-height-compact)] min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
       >
         <DesktopIcon glyph={BranchUp} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate font-mono text-left text-[length:var(--font-meta-size)]">
@@ -202,7 +202,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
   );
 
   const commitBox = writable || commitMessage.length > 0 ? (
-    <div className="tools-git-commit flex shrink-0 flex-col gap-1.5">
+    <div className="tools-git-commit flex shrink-0 flex-col gap-2">
       <textarea
         value={commitMessage}
         onChange={(event) => {
@@ -219,7 +219,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         aria-label="提交信息"
         rows={1}
         data-testid="git-commit-message"
-        className="w-full resize-none rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5 text-ink-primary placeholder:text-ink-muted disabled:opacity-60"
+        className="w-full resize-none rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-2 text-ink-primary placeholder:text-ink-muted disabled:opacity-60"
       />
       {writable ? <div className="flex items-center gap-2">
         <ActionButton
@@ -241,8 +241,8 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
   ) : null;
 
   const historySection = (
-    <section className="mt-3 border-t-[0.5px] border-line-subtle pt-2" data-testid="git-history">
-      <h3 className="flex items-center gap-1.5 px-1 py-0.5 text-ink-muted text-[length:var(--font-micro-size)]">
+    <section className="mt-4 pt-2" data-testid="git-history">
+      <h3 className="flex items-center gap-2 px-1 py-2 font-semibold text-[length:var(--font-h2-size)]">
         <DesktopIcon glyph={History} />
         提交历史
       </h3>
@@ -257,7 +257,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
 
   const footer = (
     <div
-      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-t-[0.5px] border-line-subtle px-1 pt-1.5 text-[length:var(--font-micro-size)]"
+      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-2 text-[length:var(--font-micro-size)]"
       data-testid="git-footer"
     >
       {rtk.status === 'idle' ? null : (
@@ -365,7 +365,7 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
       {git.diffStat !== null && git.diffStat.trim().length > 0 ? (
         <details className="tools-disclosure"><summary>变更统计</summary><pre
           data-testid="git-diff-stat"
-          className="mb-1 overflow-x-auto rounded-control bg-code-surface px-2 py-1 font-mono text-[length:var(--font-micro-size)] text-[var(--code-text)]"
+          className="mb-1 select-text overflow-x-auto bg-code-surface px-2 py-1 font-mono text-[length:var(--font-micro-size)] text-[var(--code-text)]"
         >
           {git.diffStat.trimEnd()}
         </pre></details>

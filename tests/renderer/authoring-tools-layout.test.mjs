@@ -224,6 +224,30 @@ test('authoring uses real Markdown math previews and protects drafts when changi
   assert.equal(await page.getByRole('region', {name: 'Markdown 实时预览'}).count(), 0);
 });
 
+test('closing a manuscript from its compact picker protects the draft and keeps the editor closed', async () => {
+  await page.setViewportSize({width: 820, height: 720});
+  try {
+    await page.evaluate(() => window.mount('latex'));
+    const picker = page.getByRole('button', {name: '选择文稿文件'});
+    const editor = page.getByTestId('production-latex-content');
+    const confirmation = page.getByTestId('latex-unsaved');
+    await expect(picker).toHaveText('main.tex');
+    await editor.fill('Unsaved selection');
+    await chooseOption(picker, {label: '关闭文稿'});
+    await confirmation.getByRole('button', {name: '取消', exact: true}).click();
+    await expect(editor).toHaveText('Unsaved selection');
+    await expect(picker).toBeFocused();
+    await chooseOption(picker, {label: '关闭文稿'});
+    await confirmation.getByRole('button', {name: '放弃修改'}).click();
+    await expect(page.getByTestId('production-latex-no-file')).toBeVisible();
+    await expect(picker).toHaveText('选择文稿文件');
+    await selectFile('main.tex');
+    await expect(editor).not.toHaveText('Unsaved selection');
+  } finally {
+    await page.setViewportSize({width: 1200, height: 800});
+  }
+});
+
 test('writing reuses sidebar directory reads across remounts and external changes preserve the draft', async () => {
   await page.evaluate(() => {window.includeNested=true;window.fileReads=[];window.mount('latex');});
   try {
@@ -564,6 +588,28 @@ test('Git gives the diff more space without losing the commit draft or file sele
   await page.getByText('变更统计', {exact: true}).click();
   await expect(page.getByTestId('git-diff-stat')).toBeVisible();
   await audit();
+});
+
+test('terminal appearance follows the live theme on the same PTY', async () => {
+  await page.evaluate(() => window.mount('terminal'));
+  const terminal = page.getByTestId('terminal-view');
+  await expect(terminal).toHaveAttribute('data-phase', 'ready');
+  const initialAttaches = await page.evaluate(() => window.terminalAttaches.length);
+  await page.evaluate(() => window.emitOutput({sessionId: 'terminal-fixture', data: 'THEME CHECK\r\n'}));
+  await expect(page.locator('.xterm-rows')).toContainText('THEME CHECK');
+  const painted = [];
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    const background = await terminal.evaluate(element => getComputedStyle(element).backgroundColor);
+    const foreground = await terminal.locator('header').evaluate(element => getComputedStyle(element).color);
+    await expect(page.locator('.xterm-scrollable-element')).toHaveCSS('background-color', background);
+    await expect(page.locator('.xterm-rows')).toHaveCSS('color', foreground);
+    painted.push({background, foreground});
+  }
+  assert.notEqual(painted[0].background, painted[1].background);
+  assert.notEqual(painted[0].foreground, painted[1].foreground);
+  assert.equal(await page.evaluate(() => window.terminalAttaches.length), initialAttaches);
+  await expect(page.locator('.xterm-rows')).toContainText('THEME CHECK');
 });
 
 test('terminal clear preserves the connected PTY and still forwards subsequent input', async () => {

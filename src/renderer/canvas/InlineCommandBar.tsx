@@ -77,7 +77,7 @@ export function InlineCommandBar({
   useEffect(() => {
     if (selection === null) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
+      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
       const active = document.activeElement;
       const inTextField = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active?.getAttribute('contenteditable') === 'true';
       const inSelectionSurface = active instanceof Element && active.closest('[data-testid="latex-source-editor"], [data-testid="reader-pdf-text"]') !== null;
@@ -126,12 +126,12 @@ export function InlineCommandBar({
       ) : proposal !== null ? (
         <div className="min-w-0 p-1" data-testid="inline-command-proposal">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-[length:var(--font-meta-size)]">修改预览</span>
+            <span className="font-semibold text-[length:var(--font-h2-size)]">修改预览</span>
             <button type="button" aria-label="关闭修改预览" className="grid size-7 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring" onClick={onRejectProposal}>
               <DesktopIcon glyph={X} />
             </button>
           </div>
-          <div className="mt-1 max-h-44 overflow-auto rounded-control border-[0.5px] border-line-default bg-surface-base p-2 font-mono text-[length:var(--font-meta-size)] leading-6" dir="ltr">
+          <div className="mt-1 max-h-44 select-text overflow-auto py-2 font-mono text-[length:var(--font-meta-size)] leading-6" dir="ltr">
             <div className="whitespace-pre-wrap text-[var(--st-bad)]" data-testid="inline-command-original">- {proposal.original}</div>
             <div className="whitespace-pre-wrap text-[var(--st-good)]" data-testid="inline-command-replacement">+ {proposal.replacement}</div>
           </div>
@@ -143,15 +143,15 @@ export function InlineCommandBar({
       ) : (
         <div className="min-w-0 p-1" data-testid="inline-command-edit">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-[length:var(--font-meta-size)]">替换选区</span>
+            <span className="font-semibold text-[length:var(--font-h2-size)]">替换选区</span>
             <button type="button" aria-label="关闭选区替换" className="grid size-7 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-focus-ring" onClick={() => setEditing(false)}>
               <DesktopIcon glyph={X} />
             </button>
           </div>
-          <div className="mt-1 grid min-w-0 gap-2 text-[length:var(--font-meta-size)]">
-            <div className="min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-base p-2" dir="ltr">
+          <div className="mt-1 grid min-w-0 gap-3 text-[length:var(--font-meta-size)]">
+            <div className="min-w-0 py-2" dir="ltr">
               <span className="text-ink-muted">原文</span>
-              <div className="max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono" data-testid="inline-command-original">{selection.selectionText}</div>
+              <div className="max-h-24 select-text overflow-auto whitespace-pre-wrap break-words font-mono" data-testid="inline-command-original">{selection.selectionText}</div>
             </div>
             <label className="grid min-w-0 gap-1">
               <span className="text-ink-muted">替换为</span>
@@ -159,9 +159,9 @@ export function InlineCommandBar({
                 className="min-h-16 min-w-0 resize-y rounded-control border-[0.5px] border-line-default bg-surface-base p-2 font-mono leading-6 text-ink-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
                 data-testid="inline-command-replacement-input" />
             </label>
-            <div className="min-w-0 rounded-control border-[0.5px] border-line-default bg-surface-base p-2" dir="ltr">
+            <div className="min-w-0 py-2" dir="ltr">
               <span className="text-ink-muted">预览</span>
-              <div className="max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono text-[var(--st-good)]" data-testid="inline-command-replacement">{replacement}</div>
+              <div className="max-h-24 select-text overflow-auto whitespace-pre-wrap break-words font-mono text-[var(--st-good)]" data-testid="inline-command-replacement">{replacement}</div>
             </div>
           </div>
           <div className="mt-2 flex justify-end gap-2">

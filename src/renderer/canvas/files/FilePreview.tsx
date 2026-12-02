@@ -193,7 +193,7 @@ function OrdinaryFilePreview({
     if (isPdf) {
       const pdf = pdfResource.data;
       if (pdf === null) {
-        return <EmptyState title="无法预览 PDF" description="文件可能已被移动或无法读取。" testId="file-preview-pdf-empty" />;
+        return <EmptyState title="无法预览 PDF" action={{ label: '重新读取', onClick: resource.reload }} testId="file-preview-pdf-empty" />;
       }
       return (
         <iframe
@@ -206,7 +206,7 @@ function OrdinaryFilePreview({
     }
 
     if (loaded === null) {
-      return <EmptyState title="无法预览文件" description="文件可能已被移动或无法读取。" testId="file-preview-empty" />;
+      return <EmptyState title="无法预览文件" action={{ label: '重新读取', onClick: resource.reload }} testId="file-preview-empty" />;
     }
 
     if (loaded.kind === 'image') {
@@ -264,7 +264,7 @@ function OrdinaryFilePreview({
           wrap={wrapLines?'soft':'off'}
           aria-label={`编辑 ${relativePath}`}
           data-testid="file-preview-editor"
-          className="h-full w-full resize-none bg-code-surface p-3 font-mono text-[length:var(--font-code-size)] text-[var(--code-text)]"
+          className="h-full w-full resize-none bg-code-surface p-4 font-mono text-[length:var(--font-code-size)] text-[var(--code-text)]"
         />
       );
     }
@@ -276,7 +276,7 @@ function OrdinaryFilePreview({
         aria-label={`文件内容 ${relativePath}`}
         data-testid="file-preview-text"
         style={{whiteSpace:wrapLines?'pre-wrap':'pre',overflowWrap:wrapLines?'anywhere':'normal'}}
-        className="h-full overflow-auto bg-code-surface p-3 font-mono text-[length:var(--font-code-size)] text-[var(--code-text)]"
+        className="h-full select-text overflow-auto bg-code-surface p-4 font-mono text-[length:var(--font-code-size)] text-[var(--code-text)]"
       >
         {content}
       </pre>
@@ -374,13 +374,13 @@ function OrdinaryFilePreview({
       </div>
 
       {!writable ? (
-        <p role="note" className="shrink-0 border-b-[0.5px] border-line-default bg-surface-rail px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="file-preview-readonly">
+        <p role="note" className="shrink-0 bg-surface-rail px-4 py-2 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="file-preview-readonly">
           项目已归档，仅可阅读。
         </p>
       ) : null}
 
       {loaded?.truncated && isEditablePreviewKind(kind) ? (
-        <p role="note" className="shrink-0 border-b-[0.5px] border-line-default bg-surface-rail px-3 py-1 text-ink-muted text-[length:var(--font-micro-size)]" data-testid="file-preview-truncated-readonly">
+        <p role="note" className="shrink-0 bg-surface-rail px-4 py-2 text-ink-muted text-[length:var(--font-micro-size)]" data-testid="file-preview-truncated-readonly">
           预览仅包含文件的部分内容，无法编辑。
         </p>
       ) : null}

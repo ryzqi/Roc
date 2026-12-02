@@ -1,7 +1,7 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
-import {ChoiceField} from '../shared/ChoiceField';
+import {SelectMenu} from '../shared/SelectMenu';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {Code2} from 'reicon-react/icons/Code2';
 import {FileText} from 'reicon-react/icons/FileText';
@@ -77,6 +77,7 @@ export function LatexPanel(): React.JSX.Element {
   const readingPreviewRef = useRef<HTMLElement>(null);
   const canWrite = scope.writable;
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const initializedWorkspace = useRef<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [pendingLeave, setPendingLeave] = useState<{ proceed: () => void; kind?: 'unload' } | null>(null);
@@ -88,6 +89,7 @@ export function LatexPanel(): React.JSX.Element {
   const dirtyRef = useRef(false);
   const [fileQuery, setFileQuery] = useState('');
   const [filesOpen, setFilesOpen] = useState(true);
+  const filePicker = useRef<HTMLButtonElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedFormula, setSelectedFormula] = useState('');
   const [sourceSelection, setSourceSelection] = useState<SourceSelection | null>(null);
@@ -232,11 +234,14 @@ export function LatexPanel(): React.JSX.Element {
   };
 
   useEffect(() => {
-    if (selectedPath !== null || entries.length === 0) return;
+    if (selectedPath !== null || entries.length === 0 || initializedWorkspace.current === scope.workspacePath) return;
     const initial = scope.openFile != null && isEditable(scope.openFile) ? scope.openFile :
       entries.find(file => file.path === 'main.tex')?.path ?? entries[0]?.path;
-    if (initial !== undefined) selectFile(initial);
-  }, [entries, scope.openFile, selectFile, selectedPath]);
+    if (initial !== undefined) {
+      initializedWorkspace.current = scope.workspacePath;
+      selectFile(initial);
+    }
+  }, [entries, scope.openFile, scope.workspacePath, selectFile, selectedPath]);
 
   const dirty = draft !== null && baseline !== null && draft !== baseline;
   dirtyRef.current = dirty;
@@ -299,7 +304,7 @@ export function LatexPanel(): React.JSX.Element {
   useEffect(() => {
     if (!active) return;
     const keydown = (event: KeyboardEvent): void => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's' && !event.isComposing) {
+      if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's' && !event.isComposing) {
         event.preventDefault();
         if (dirtyRef.current) void saveDraft();
       }
@@ -327,7 +332,7 @@ export function LatexPanel(): React.JSX.Element {
   ) : files.status === 'loading' && files.data === null ? (
     <EmptyState compact tone="loading" title="正在读取文稿列表…" />
   ) : files.data?.partial ? (
-    <p role="status" className="text-xs">部分文稿未列出</p>
+    <p role="status" className="text-[length:var(--font-meta-size)]">部分文稿未列出</p>
   ) : entries.length === 0 ? (
     <EmptyState compact title="没有可编辑的文稿文件" testId="production-latex-empty" />
   ) : null;
@@ -379,34 +384,34 @@ export function LatexPanel(): React.JSX.Element {
         })}>
       <div className="authoring-layout">
 
-      <label className="authoring-file-picker">
-        <span className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]">文稿</span>
-        <ChoiceField
-          aria-label="选择文稿文件"
-          value={selectedPath ?? ""}
-          disabled={compiling || save.pending}
-          onChange={choiceValue => onSelect(choiceValue === "" ? null : choiceValue)}
-          className="h-8 min-w-0 flex-1 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 text-ink-primary text-[length:var(--font-meta-size)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
-        >
-          <option value="">选择文稿文件</option>
-          {entries.map((file) => (
-            <option key={file.path} value={file.path}>{file.path}</option>
-          ))}
-        </ChoiceField>
-      </label>
+      <div className="authoring-file-picker">
+        <SelectMenu
+          label="选择文稿文件"
+          placeholder="选择文稿文件"
+          value={selectedPath ?? ''}
+          options={[
+            ...entries.map(file => ({value: file.path, label: file.path})),
+            ...(selectedPath === null ? [] : [{value: '', label: '关闭文稿'}])
+          ]}
+          disabled={compiling || save.pending || entries.length === 0}
+          triggerRef={filePicker}
+          onChange={path => {
+            filePicker.current?.focus({preventScroll: true});
+            onSelect(path || null);
+          }}
+          className="min-w-0"
+        />
+      </div>
       <nav
         aria-label="文稿文件"
         className="authoring-files"
         data-testid="production-latex-files"
       >
-        <span className="text-ink-muted text-[length:var(--font-meta-size)]">
-          文稿文件{files.data === null ? '' : `（${entries.length.toLocaleString('zh-CN')}）`}
-        </span>
         <input aria-label="筛选文稿" placeholder="筛选文件名" value={fileQuery} onChange={event=>setFileQuery(event.target.value)} className="authoring-file-search"/>
         {fileState}
         {entries.length > 0 && visibleEntries.length === 0 ? <p className="p-3 text-ink-muted">没有匹配的文稿</p> : null}
         {entries.length === 0 ? null : (
-          <ul className="flex flex-col gap-0.5">
+          <ul className="flex flex-col gap-1">
             {visibleEntries.map((file) => (
               <li key={file.path}>
                 <button
@@ -446,7 +451,7 @@ export function LatexPanel(): React.JSX.Element {
         ) : selectedPath === null ? null : (
           <section className="flex min-h-0 flex-1 flex-col" data-testid="production-latex-editor">
             <header className="authoring-editor-toolbar">
-              <h2 className="min-w-0 flex-1 truncate text-[length:var(--font-ui-size)] font-medium" title={selectedPath}>{fileName(selectedPath)}</h2>
+              <h2 className="min-w-0 flex-1 truncate text-[length:var(--font-h2-size)] font-semibold" title={selectedPath}>{fileName(selectedPath)}</h2>
               {isText ? <span role="status" data-testid="latex-dirty-indicator" className="text-ink-muted text-[length:var(--font-meta-size)]">{dirty ? '未保存' : canWrite && !isTruncated ? '已保存' : '只读'}</span> : null}
               {isText&&(markdownPreview||mathPreview)?<button type="button" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(value=>!value)} data-testid="latex-toggle-preview">{markdownPreview?'实时预览':'公式预览'}</button>:null}
               <button type="button" disabled={save.pending || compiling} data-testid="production-latex-reload"
@@ -503,9 +508,9 @@ export function LatexPanel(): React.JSX.Element {
                     </LazyBoundary>:null}</div>
                   </section></ReadingViewBoundary>:null}
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-t-[0.5px] border-line-default px-3 py-1.5">
-                  <span className="text-ink-muted text-[length:var(--font-meta-size)]" role="status" data-testid="production-latex-state">
-                    {canEdit ? (dirty ? '有未保存的修改' : '与磁盘一致') : '只读'}　{formatBytes(entries.find(file => file.path === selectedPath)?.sizeBytes ?? previewData.sizeBytes)}
+                <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
+                  <span className="text-ink-muted text-[length:var(--font-meta-size)]">
+                    {formatBytes(entries.find(file => file.path === selectedPath)?.sizeBytes ?? previewData.sizeBytes)}
                   </span>
                   {canWrite ? null : (
                     <span className="text-[var(--st-warn)] text-[length:var(--font-meta-size)]" data-testid="production-latex-readonly">

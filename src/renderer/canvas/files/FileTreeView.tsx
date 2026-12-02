@@ -2,7 +2,7 @@ import {DesktopIcon} from '../../shared/DesktopIcon';
 import {useScrollPause} from '../../shared/hooks/use-scroll-pause';
 import {SelectionIndicator} from '../../shared/SelectionIndicator';
 import {StatusBadge} from '../../shared/StatusBadge';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
 import { useContentPreferences } from '../../app/use-content-preferences';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
@@ -44,9 +44,7 @@ import {
  * directory, ← collapses or steps out to the parent, Home/End jump, typing jumps
  * to the next row whose name starts with the typed prefix, and Enter/Space activate.
  *
- * Interaction rules: rows are 24px/28px inside a 36-40px target
- * band, selection uses `--accent-soft`, hover uses `--overlay-hover`, there is no
- * `cursor: pointer`, and a directory row's disclosure is a real button.
+ * The density preference determines the row and virtualization estimate sizes.
  */
 
 const OVERSCAN = 8;
@@ -67,7 +65,7 @@ export type FileTreeViewProps = {
   /** Workspace-relative path of the file currently open in the preview. */
   selectedPath: string | null;
   onOpenFile: (relativePath: string) => void;
-  /** Omitted for read-only projects. Context click opens the caller's confirmation. */
+  /** Omitted for read-only projects. A native menu selection or delete shortcut opens the caller's confirmation. */
   onRequestDelete?: (relativePath: string) => void;
   /**
    * A path the sidebar wants revealed (expanded + focused) — used after opening a
@@ -83,77 +81,14 @@ export type FileTreeViewProps = {
   rejectedPath?: { relativePath: string; reason: PathRejection } | null;
 };
 
-const KIND_ICON = { file: FileText, directory: Folder } as const;
-
-const CODE_EXTENSIONS = [
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.cts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-  '.py',
-  '.r',
-  '.jl',
-  '.ipynb',
-  '.json',
-  '.toml',
-  '.yaml',
-  '.yml',
-  '.sh',
-  '.css',
-  '.html',
-  '.sql',
-  '.c',
-  '.h',
-  '.cpp',
-  '.rs',
-  '.go'
-] as const;
-
-/**
- * Per-row icon hue (`getFileIcon`):
- * folders and LaTeX sources share amber, source code is blue, the `.bib` family is
- * the literature hue, and everything else stays grey. The hues are tokens, so the
- * light theme drops to a legible stop instead of the dark theme's 400s.
- *
- * Directory rows use the same amber in both disclosure states; the glyph is what
- * carries "open" (see `RowIcon`).
- */
-function iconClassFor(row: FileTreeRow): string {
-  if (row.entry.type === 'directory') {
-    return 'text-ink-muted';
-  }
-  const name = row.entry.name.toLowerCase();
-  if (name.endsWith('.tex') || name.endsWith('.cls') || name.endsWith('.sty') || name.endsWith('.ltx')) {
-    return 'text-ink-muted';
-  }
-  if (name.endsWith('.bib')) {
-    return 'text-ink-muted';
-  }
-  if (CODE_EXTENSIONS.some((extension) => name.endsWith(extension))) {
-    return 'text-ink-muted';
-  }
-  return 'text-ink-muted';
-}
-
 function RowIcon({ row, busy }: { row: FileTreeRow; busy: boolean }): React.JSX.Element {
   if (busy) {
-    return <span className="inline-flex size-3 shrink-0 items-center justify-center" aria-hidden="true">
+    return <span className="inline-flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
       <StatusBadge tone="processing" label="正在读取目录" compact/>
     </span>;
   }
-  if (row.entry.type === 'directory') {
-    return row.expanded ? (
-      <DesktopIcon glyph={FolderOpen} className={`shrink-0 ${iconClassFor(row)}`} />
-    ) : (
-      <DesktopIcon glyph={Folder} className={`shrink-0 ${iconClassFor(row)}`} />
-    );
-  }
-  const Icon = KIND_ICON.file;
-  return <DesktopIcon glyph={Icon} className={`shrink-0 ${iconClassFor(row)}`} />;
+  const icon = row.entry.type === 'file' ? FileText : row.expanded ? FolderOpen : Folder;
+  return <DesktopIcon glyph={icon} className="shrink-0 text-ink-muted" />;
 }
 
 export function FileTreeView({
@@ -167,7 +102,7 @@ export function FileTreeView({
   rejectedPath = null
 }: FileTreeViewProps): React.JSX.Element {
   const { preferences } = useContentPreferences();
-  const rowHeight = preferences.density === 'comfortable' ? 28 : 24;
+  const rowHeight = preferences.density === 'comfortable' ? 32 : 28;
   const tree = useFileTree(client, { workspacePathKey, projectId });
   const treeRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -302,6 +237,28 @@ export function FileTreeView({
     onOpenFile(relativePath);
   }, [focusTree, onOpenFile, tree.toggleDirectory]);
 
+  const menuGeneration = useRef(0);
+  const canDelete = onRequestDelete !== undefined;
+  const [menuError, setMenuError] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    setMenuError(null);
+    return () => { menuGeneration.current += 1; };
+  }, [client, projectId, workspacePathKey, canDelete]);
+
+  const showFileMenu = useCallback(async (path: string, point?: { x: number; y: number }): Promise<void> => {
+    if (!onRequestDelete) return;
+    const generation = ++menuGeneration.current;
+    setMenuError(null);
+    try {
+      const result = await client.api.window.showContextMenu({ items: [{ id: 'delete', label: '删除文件…' }], ...point });
+      if (generation !== menuGeneration.current) return;
+      if (!result.ok) setMenuError(result.error.message);
+      else if (result.data === 'delete') onRequestDelete(path);
+    } catch (error) {
+      if (generation === menuGeneration.current) setMenuError(error instanceof Error ? error.message : '无法打开文件菜单。');
+    }
+  }, [client, onRequestDelete]);
+
   const onTreeKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>): void => {
       if (tree.rows.length === 0) {
@@ -313,13 +270,19 @@ export function FileTreeView({
         return;
       }
 
-      if (onRequestDelete && row.entry.type === 'file' && (
-        event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10') ||
-        event.key === 'Delete' || (event.metaKey && event.key === 'Backspace')
-      )) {
-        event.preventDefault();
-        onRequestDelete(row.entry.relativePath);
-        return;
+      if (onRequestDelete && row.entry.type === 'file') {
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+          event.preventDefault();
+          const anchor = rowRefs.current.get(row.entry.relativePath) ?? treeRef.current;
+          const bounds = anchor?.getBoundingClientRect();
+          void showFileMenu(row.entry.relativePath, bounds ? { x: Math.round(bounds.left), y: Math.round(bounds.bottom) } : undefined);
+          return;
+        }
+        if (event.key === 'Delete' || (event.metaKey && event.key === 'Backspace')) {
+          event.preventDefault();
+          onRequestDelete(row.entry.relativePath);
+          return;
+        }
       }
 
       if (event.key === 'ArrowDown') {
@@ -391,7 +354,7 @@ export function FileTreeView({
         moveFocusTo(matched);
       }
     },
-    [activateRow, activeIndex, moveFocusTo, onRequestDelete, tree]
+    [activateRow, activeIndex, moveFocusTo, onRequestDelete, showFileMenu, tree]
   );
 
   const renderRow = useCallback((_index: number, row: FileTreeRow): React.JSX.Element => (
@@ -412,10 +375,10 @@ export function FileTreeView({
       onContextMenu={onRequestDelete && row.entry.type === 'file' ? (event) => {
         event.preventDefault();
         onRowFocused(row.entry.relativePath);
-        onRequestDelete(row.entry.relativePath);
+        void showFileMenu(row.entry.relativePath, { x: event.clientX, y: event.clientY });
       } : undefined}
     />
-  ), [activePath, activateRow, onRequestDelete, onRowFocused, registerRowRef, selectedPath, selectionId, tree.errors, tree.loading, tree.rows.length, treeFocused]);
+  ), [activePath, activateRow, onRequestDelete, onRowFocused, registerRowRef, selectedPath, selectionId, showFileMenu, tree.errors, tree.loading, tree.rows.length, treeFocused]);
 
   if (workspacePathKey === null) {
     return <EmptyState compact title="未选择工作区" testId="file-tree-no-workspace" />;
@@ -470,7 +433,7 @@ export function FileTreeView({
 
   return (
     <div ref={scrollPause} className="flex h-full min-h-0 flex-col" data-testid="file-tree">
-      <div className="flex shrink-0 items-center gap-1 border-b-[0.5px] border-line-subtle px-2 py-1">
+      <div className="flex shrink-0 items-center gap-1 px-2 py-1">
         <span className="min-w-0 flex-1 truncate tabular-nums text-ink-muted text-[length:var(--font-micro-size)]">
           {tree.rows.length.toLocaleString('zh-CN')} 项
           {tree.truncatedRoot ? '，已截断' : ''}
@@ -494,6 +457,7 @@ export function FileTreeView({
         </button>
       </div>
 
+      {menuError !== null && <ErrorBar error={{ level: 'page', message: menuError }} onDismiss={() => setMenuError(null)} />}
       <div
         ref={setScrollParentRef}
         onKeyDown={onTreeKeyDown}
@@ -610,7 +574,7 @@ function TreeRow({
             ? `relative isolate flex h-[var(--file-row-height)] w-full items-center gap-1 pr-2 text-left ${activeOutline}`
             : `relative isolate flex h-[var(--file-row-height)] w-full items-center gap-1 pr-2 text-left hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] ${activeOutline}`].join(' ')
         }
-        style={{ paddingLeft: 6 + row.depth * 12 }}
+        style={{ paddingLeft: 8 + row.depth * 12 }}
         title={row.entry.relativePath}
       >
         {selected ? <SelectionIndicator layoutId={selectionId} testId="file-tree-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
@@ -621,7 +585,7 @@ function TreeRow({
             <DesktopIcon glyph={ChevronRight} className="shrink-0 text-ink-muted" />
           )
         ) : (
-          <span className="w-[11px] shrink-0" aria-hidden="true" />
+          <span className="w-6 shrink-0" aria-hidden="true" />
         )}
         <RowIcon row={row} busy={busy} />
         <span className="min-w-0 flex-1 truncate text-[length:var(--font-meta-size)]">{row.entry.name}</span>
@@ -629,8 +593,8 @@ function TreeRow({
       {error === undefined ? null : (
         <p
           role="alert"
-          className="px-3 py-0.5 text-[var(--st-bad)] text-[length:var(--font-micro-size)]"
-          style={{ paddingLeft: 18 + row.depth * 12 }}
+          className="px-3 py-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]"
+          style={{ paddingLeft: 20 + row.depth * 12 }}
         >
           {error}
         </p>

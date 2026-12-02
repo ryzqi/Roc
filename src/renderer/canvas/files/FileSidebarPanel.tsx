@@ -307,7 +307,7 @@ export function FileSidebarPanel({
 
   const createForm = writable && creating ? (
     <form
-      className="flex shrink-0 flex-col gap-1 border-b-[0.5px] border-line-subtle px-2 pb-2"
+      className="flex shrink-0 flex-col gap-2 px-3 pb-3"
       data-testid="file-create-form"
       aria-busy={createAction.pending}
       onSubmit={(event) => {

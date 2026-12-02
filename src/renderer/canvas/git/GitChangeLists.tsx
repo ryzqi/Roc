@@ -3,6 +3,7 @@ import {CheckSquare} from 'reicon-react/icons/CheckSquare';
 import {Stop} from 'reicon-react/icons/Stop';
 import {Undo} from 'reicon-react/icons/Undo';
 import {Upload} from 'reicon-react/icons/Upload';
+import {Trash} from 'reicon-react/icons/Trash';
 import type { GitStatusChange } from '../../../shared/types';
 import { buildGitChangeStateLabel, canUnstageGitChange, type GitChangeGroups } from '../../workspace/git-store';
 
@@ -78,8 +79,8 @@ function ChangeRow({
       data-staged={staged ? 'true' : 'false'}
       className={
         selected
-          ? 'flex items-center gap-1.5 rounded-control bg-accent-soft pr-1'
-          : 'flex items-center gap-1.5 rounded-control pr-1 hover:bg-[var(--overlay-hover)]'
+          ? 'group flex items-center gap-1 rounded-control bg-accent-soft pr-1'
+          : 'group flex items-center gap-1 rounded-control pr-1 hover:bg-[var(--overlay-hover)]'
       }
     >
       {selectable && writable ? (
@@ -109,34 +110,36 @@ function ChangeRow({
         aria-pressed={selected}
         title={change.relativePath}
         data-testid={`git-select-${change.relativePath}`}
-        className="flex h-6 min-w-0 flex-1 items-center gap-1.5 text-left"
+        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left"
       >
         <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{change.relativePath}</span>
         <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">{label}</span>
       </button>
 
-      {writable ? <div className="flex shrink-0 items-center">
+      {writable ? <div className="tools-git-row-actions flex shrink-0 items-center">
         {staged ? (
           <button
             type="button"
             disabled={disabled}
             onClick={onUnstage}
+            title="取消暂存"
+            aria-label={`取消暂存 ${change.relativePath}`}
             data-testid={`git-unstage-${change.relativePath}`}
-            className="flex h-6 items-center gap-1 rounded-control px-1.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
+            className="grid size-7 place-items-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
           >
             <DesktopIcon glyph={Undo} />
-            取消暂存
           </button>
         ) : (
           <button
             type="button"
             disabled={disabled}
             onClick={onStage}
+            title="暂存"
+            aria-label={`暂存 ${change.relativePath}`}
             data-testid={`git-stage-${change.relativePath}`}
-            className="flex h-6 items-center gap-1 rounded-control px-1.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
+            className="grid size-7 place-items-center rounded-control text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
           >
             <DesktopIcon glyph={Upload} />
-            暂存
           </button>
         )}
         <button
@@ -144,10 +147,11 @@ function ChangeRow({
           disabled={disabled}
           onClick={onDiscard}
           data-testid={`git-discard-${change.relativePath}`}
+          aria-label={`丢弃 ${change.relativePath}`}
           title={staged ? '丢弃已暂存的改动' : '丢弃工作区改动'}
-          className="flex h-6 items-center rounded-control px-1.5 text-[var(--st-bad)] hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
+          className="grid size-7 place-items-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
-          丢弃
+          <DesktopIcon glyph={Trash} />
         </button>
       </div> : null}
     </div>
@@ -166,9 +170,9 @@ function Group({
   actions?: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <section className="mt-2 first:mt-0">
-      <header className="flex items-center gap-2 px-1 py-0.5">
-        <h3 className="flex-1 text-ink-muted text-[length:var(--font-micro-size)]">
+    <section className="mt-4 first:mt-0">
+      <header className="flex flex-wrap items-center gap-2 px-1 py-2">
+        <h3 className="flex-1 font-semibold text-[length:var(--font-h2-size)]">
           {title}，{count}
         </h3>
         {actions}
@@ -241,7 +245,7 @@ export function GitChangeLists({
               disabled={busy || !writable || selectablePaths.length === 0 || allSelectableSelected}
               onClick={onSelectAll}
               data-testid="git-select-all"
-              className="rounded-control px-1.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
+              className="rounded-control px-2 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
             >
               <span className="text-[length:var(--font-micro-size)]">全选</span>
             </button>
@@ -250,7 +254,7 @@ export function GitChangeLists({
               disabled={busy || !writable || selectableCount === 0}
               onClick={() => onStage([...selectedPaths])}
               data-testid="git-stage-selected"
-              className="rounded-control px-1.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
+              className="rounded-control px-2 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
             >
               <span className="text-[length:var(--font-micro-size)]">暂存所选（{selectableCount}）</span>
             </button>
@@ -259,7 +263,7 @@ export function GitChangeLists({
               disabled={busy || selectableCount === 0}
               onClick={onClearSelection}
               data-testid="git-clear-selection"
-              className="rounded-control px-1.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
+              className="rounded-control px-2 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:opacity-40"
             >
               <span className="text-[length:var(--font-micro-size)]">清空</span>
             </button>

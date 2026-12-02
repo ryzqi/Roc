@@ -99,12 +99,11 @@ export function GitFileDiff({
     return (
       <div className="flex flex-col gap-2 p-3" data-testid="git-diff-large">
         <p className="text-ink-primary">该 diff 较大（{patch.length.toLocaleString('zh-CN')} 字符），已折叠。</p>
-        <p className="text-ink-muted text-[length:var(--font-meta-size)]">展开后可能占用较多内存与渲染时间。</p>
         <button
           type="button"
           onClick={() => setExpandedLarge(true)}
           data-testid="git-diff-expand"
-          className="h-[var(--control-height)] self-start rounded-control border-[0.5px] border-line-default bg-surface-raised px-3 text-ink-primary hover:bg-[var(--surface-card-hover)] active:bg-[var(--overlay-active)]"
+          className="h-[var(--control-height)] self-start rounded-control bg-surface-rail px-3 text-ink-primary hover:bg-[var(--surface-card-hover)] active:bg-[var(--overlay-active)]"
         >
           展开 diff
         </button>
@@ -124,7 +123,7 @@ export function GitFileDiff({
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="git-diff">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-line-default px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
         <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]" title={buildGitDiffTitle(file)}>
           {buildGitDiffTitle(file)}
         </span>
@@ -133,7 +132,7 @@ export function GitFileDiff({
           <button
             type="button"
             onClick={() => setExpandedLarge(false)}
-            className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
+            className="flex items-center gap-1 rounded-control px-2 py-1 text-ink-muted hover:text-ink-primary active:bg-[var(--overlay-active)]"
             data-testid="git-diff-collapse"
           >
             <DesktopIcon glyph={ChevronDown} />
@@ -141,7 +140,7 @@ export function GitFileDiff({
           </button>
         ) : null}
       </div>
-      <div className="roc-diff min-h-0 flex-1 overflow-auto" data-selectable="true">
+      <div className="roc-diff select-text min-h-0 flex-1 overflow-auto" data-selectable="true">
         <Diff diffType={file.type} hunks={file.hunks} viewType="unified">
           {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
         </Diff>

@@ -15,7 +15,6 @@ import { ErrorBar } from '../../shell/ErrorBar';
 import {ConfirmDialog} from '../../shell/ConfirmDialog';
 import {useViewActive} from '../../shared/view-activity';
 import {TerminalOutputCursor} from './terminal-output-cursor';
-import { terminalThemeFallback } from './terminal-theme-fallback';
 import {ActionStatus} from '../../shared/action-status';
 
 /** The main process owns PTYs; this view owns only an attached xterm display. */
@@ -30,36 +29,51 @@ export type TerminalSessionViewProps = {
 
 type SessionPhase = 'starting' | 'ready' | 'exited' | 'error';
 
-/** xterm reads concrete colours; they come from the token layer, not from here. */
-function readTerminalTheme(): Record<string, string> {
-  const styles = getComputedStyle(document.documentElement);
-  const value = (name: string, fallback: string): string => {
-    const raw = styles.getPropertyValue(name).trim();
-    return raw.length === 0 ? fallback : raw;
+/** Resolve system colours and translucent CSS mixes to sRGB for xterm's parser. */
+function readTerminalTheme(host: HTMLElement): Record<string, string> {
+  const probe = document.createElement('span');
+  probe.hidden = true;
+  host.append(probe);
+  const styles = getComputedStyle(probe);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const color = (token: string): string => {
+    probe.style.color = `var(${token})`;
+    if (!context) return styles.color;
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = styles.color;
+    context.fillRect(0, 0, 1, 1);
+    const rgba = context.getImageData(0, 0, 1, 1).data;
+    return '#' + Array.from(rgba, channel => channel.toString(16).padStart(2, '0')).join('');
   };
-  return {
-    background: value('--terminal-bg', terminalThemeFallback.background),
-    foreground: value('--terminal-text', terminalThemeFallback.foreground),
-    cursor: value('--terminal-cursor', terminalThemeFallback.cursor),
-    cursorAccent: value('--terminal-bg', terminalThemeFallback.background),
-    selectionBackground: value('--terminal-selection', terminalThemeFallback.selectionBackground),
-    black: value('--term-ansi-black', terminalThemeFallback.black),
-    red: value('--term-ansi-red', terminalThemeFallback.red),
-    green: value('--term-ansi-green', terminalThemeFallback.green),
-    yellow: value('--term-ansi-yellow', terminalThemeFallback.yellow),
-    blue: value('--term-ansi-blue', terminalThemeFallback.blue),
-    magenta: value('--term-ansi-magenta', terminalThemeFallback.magenta),
-    cyan: value('--term-ansi-cyan', terminalThemeFallback.cyan),
-    white: value('--term-ansi-white', terminalThemeFallback.white),
-    brightBlack: value('--term-ansi-bright-black', terminalThemeFallback.brightBlack),
-    brightRed: value('--term-ansi-bright-red', terminalThemeFallback.brightRed),
-    brightGreen: value('--term-ansi-bright-green', terminalThemeFallback.brightGreen),
-    brightYellow: value('--term-ansi-bright-yellow', terminalThemeFallback.brightYellow),
-    brightBlue: value('--term-ansi-bright-blue', terminalThemeFallback.brightBlue),
-    brightMagenta: value('--term-ansi-bright-magenta', terminalThemeFallback.brightMagenta),
-    brightCyan: value('--term-ansi-bright-cyan', terminalThemeFallback.brightCyan),
-    brightWhite: value('--term-ansi-bright-white', terminalThemeFallback.brightWhite)
-  };
+  try {
+    return {
+      background: color('--terminal-bg'),
+      foreground: color('--terminal-text'),
+      cursor: color('--terminal-cursor'),
+      cursorAccent: color('--terminal-bg'),
+      selectionBackground: color('--terminal-selection'),
+      black: color('--term-ansi-black'),
+      red: color('--term-ansi-red'),
+      green: color('--term-ansi-green'),
+      yellow: color('--term-ansi-yellow'),
+      blue: color('--term-ansi-blue'),
+      magenta: color('--term-ansi-magenta'),
+      cyan: color('--term-ansi-cyan'),
+      white: color('--term-ansi-white'),
+      brightBlack: color('--term-ansi-bright-black'),
+      brightRed: color('--term-ansi-bright-red'),
+      brightGreen: color('--term-ansi-bright-green'),
+      brightYellow: color('--term-ansi-bright-yellow'),
+      brightBlue: color('--term-ansi-bright-blue'),
+      brightMagenta: color('--term-ansi-bright-magenta'),
+      brightCyan: color('--term-ansi-bright-cyan'),
+      brightWhite: color('--term-ansi-bright-white')
+    };
+  } finally {
+    probe.remove();
+  }
 }
 
 export function TerminalSessionView({ client, projectId = null, workspacePath, writable }: TerminalSessionViewProps): React.JSX.Element {
@@ -95,12 +109,17 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
       cursorStyle: 'bar',
       cursorWidth: 2,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'monospace',
-      fontSize: 13,
+      fontSize: 14,
       lineHeight: 1.35,
       scrollback: 5000,
       minimumContrastRatio: 4.5,
-      theme: readTerminalTheme()
+      theme: readTerminalTheme(host)
     });
+    const refreshTheme = (): void => { terminal.options.theme = readTerminalTheme(host); };
+    const appearance = window.matchMedia('(prefers-color-scheme: dark)');
+    appearance.addEventListener('change', refreshTheme);
+    const themeObserver = new MutationObserver(refreshTheme);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-window-focused'] });
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(host);
@@ -217,6 +236,8 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
     return () => {
       disposed = true;
       resizeObserver.disconnect();
+      themeObserver.disconnect();
+      appearance.removeEventListener('change', refreshTheme);
       dataDisposable.dispose();
       onOutputDispose();
       onExitDispose();
@@ -305,7 +326,7 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
         <button type="button" disabled={phase!=='ready'} title="清除当前终端显示，不中断运行中的命令" data-testid="terminal-clear" onClick={()=>{terminalRef.current?.clear();terminalRef.current?.focus();}}>清屏</button>
         <button type="button" disabled={phase !== 'ready' || closing} data-testid="terminal-end" onClick={() => setCloseOpen(true)}>结束会话</button>
       </header>
-      {truncated ? <p role="status" data-testid="terminal-replay-truncated" className="shrink-0 px-3 py-2 text-[var(--terminal-text)] text-xs">已恢复最近输出；更早内容超出回放容量，终端显示已重置。</p> : null}
+      {truncated ? <p role="status" data-testid="terminal-replay-truncated" className="shrink-0 px-3 py-2 text-[var(--terminal-text)] text-[length:var(--font-meta-size)]">已恢复最近输出；更早内容超出回放容量，终端显示已重置。</p> : null}
       {error === null ? null : (
         <div className="shrink-0 p-2">
           <ErrorBar error={{ level: 'page', message: error, retry: restart }} />
@@ -317,7 +338,7 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
           ref={hostRef}
           data-testid="terminal-xterm"
           data-session-id={session?.id ?? ''}
-          className="h-full w-full px-3 py-2"
+          className="h-full w-full px-4 py-2"
         />
         {phase === 'starting' ? (
           <ActionStatus
@@ -333,10 +354,10 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
       <ConfirmDialog open={active && closeOpen} title="结束终端会话" message="将终止此会话及正在运行的命令，未完成的工作可能丢失。"
         confirmLabel="结束会话" pending={closing} error={error} onConfirm={endSession} onCancel={() => setCloseOpen(false)} testId="terminal-end-confirm"/>
       <div
-        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t-[0.5px] border-[var(--terminal-line)] px-2 py-1 text-[var(--terminal-text)] text-[length:var(--font-micro-size)]"
+        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[var(--terminal-text)] text-[length:var(--font-micro-size)]"
         data-testid="terminal-footer"
       >
-        <span className="min-w-0 flex-1 truncate font-mono" data-testid="terminal-cwd" title={session?.cwd ?? workspacePath}>
+        <span className="min-w-0 flex-1 select-text truncate font-mono" data-testid="terminal-cwd" title={session?.cwd ?? workspacePath}>
           {session?.cwd ?? workspacePath}
         </span>
         {phase === 'exited' || phase === 'error' ? (

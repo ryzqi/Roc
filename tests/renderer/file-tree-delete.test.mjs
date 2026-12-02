@@ -72,6 +72,12 @@ before(async () => {
     const workspacePath = ${JSON.stringify(workspace)};
     const workspace = Object.create(WorkspaceService.prototype);
     workspace.requireWorkspace = () => ({path: workspacePath, id: 'delete-test'});
+    global.menuCalls = [];
+    ipcMain.handle('roc:window:show-context-menu', (event, ...args) => executeIpcRequest('roc:window:show-context-menu', event, args,
+      async (_event, request) => {
+        global.menuCalls.push(request);
+        return {ok: true, data: await new Promise(resolve => global.finishMenu = choice => { global.finishMenu = null; resolve(choice); })};
+      }));
     global.deleteCalls = [];
     global.snapshots = [];
     const service = new FileService({tasksDir: ${JSON.stringify(join(directory, 'tasks'))}},
@@ -112,10 +118,28 @@ after(async () => {
   assert.deepEqual(errors, []);
 });
 
-test('context click opens confirmation without preview or deletion; cancel restores tree focus', async () => {
+async function chooseFileMenu(id) {
+  await expect.poll(() => app.evaluate(() => typeof global.finishMenu)).toBe('function');
+  await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
+  const menu = await app.evaluate(() => global.menuCalls.at(-1));
+  assert.deepEqual(menu.items, [{id: 'delete', label: '删除文件…'}]);
+  assert.ok(Number.isInteger(menu.x) && Number.isInteger(menu.y), 'the menu has a window-relative anchor');
+  await app.evaluate((_electron, value) => global.finishMenu(value), id);
+}
+
+test('native file menu cancellation preserves focus and does not open a preview or delete', async () => {
+  await page.getByTestId('file-tree-row-notes.md').click({button: 'right'});
+  await chooseFileMenu(null);
+  await expect(page.getByTestId('file-tree-scroll')).toBeFocused();
+  await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
+  assert.deepEqual(await app.evaluate(() => global.deleteCalls), []);
+});
+
+test('context action opens confirmation without preview or deletion and cancel restores tree focus', async () => {
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     await page.getByTestId('file-tree-row-notes.md').click({ button: 'right' });
+    await chooseFileMenu('delete');
     await expect(page.getByTestId('file-delete-confirm-panel')).toBeVisible();
     await expect(page.getByTestId('file-delete-confirm-message')).toContainText('notes.md');
     await expect(page.getByTestId('file-delete-confirm-cancel')).toBeFocused();
@@ -136,6 +160,7 @@ test('context click opens confirmation without preview or deletion; cancel resto
 test('keyboard deletion reports failure, blocks repeat submission, saves recovery and refreshes tree', async () => {
   await app.evaluate(() => { global.failDelete = true; });
   await page.keyboard.press('Shift+F10');
+  await chooseFileMenu('delete');
   await page.getByTestId('file-delete-confirm-confirm').click();
   await expect(page.getByRole('alert')).toContainText('Roc 内部错误，已记录到本地日志。');
   await access(join(workspace, 'notes.md'));
@@ -159,6 +184,7 @@ test('keyboard deletion reports failure, blocks repeat submission, saves recover
 });
 
 test('nested file deletes refresh expanded directories; read-only files and directories have no deletion action', async () => {
+  const before = await app.evaluate(() => global.menuCalls.length);
   await page.evaluate(() => window.mount(false));
   await page.getByTestId('file-tree-row-nested').click();
   await page.getByTestId('file-tree-row-nested/result.txt').click({button: 'right'});
@@ -171,6 +197,8 @@ test('nested file deletes refresh expanded directories; read-only files and dire
   await page.getByTestId('file-tree-row-nested').click({button: 'right'});
   await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
   await page.getByTestId('file-tree-row-nested/result.txt').click({button: 'right'});
+  await chooseFileMenu('delete');
+  assert.equal(await app.evaluate(() => global.menuCalls.length), before + 1);
   await expect(page.getByTestId('file-delete-confirm-message')).toContainText('nested/result.txt');
   await page.getByTestId('file-delete-confirm-confirm').click();
   await expect(page.getByTestId('file-tree-row-nested/result.txt')).toHaveCount(0);

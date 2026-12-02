@@ -118,7 +118,7 @@ function BranchControls({
       aria-label="分支切换"
       aria-busy={locked}
       data-testid="git-branch-controls"
-      className="flex flex-col gap-2 rounded-card border-[0.5px] border-line-default bg-surface-raised p-2"
+      className="flex flex-col gap-3 bg-surface-rail p-3"
     >
       <header className="flex items-center gap-2">
         <DesktopIcon glyph={BranchUp} className="shrink-0 text-ink-muted" />
@@ -172,7 +172,7 @@ function BranchControls({
                 {branch.current ? (
                   <DesktopIcon glyph={Check} className="text-[var(--st-ok)]" />
                 ) : (
-                  <span className="w-3 shrink-0" aria-hidden="true" />
+                  <span className="w-6 shrink-0" aria-hidden="true" />
                 )}
                 <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--font-meta-size)]">{branch.name}</span>
                 {branch.current ? <span className="text-ink-muted text-[length:var(--font-micro-size)]">当前</span> : null}
@@ -182,7 +182,7 @@ function BranchControls({
         )}
       </ul>
 
-      {writable || draft.length > 0 ? <div className="flex items-center gap-1.5 border-t-[0.5px] border-line-subtle pt-2">
+      {writable || draft.length > 0 ? <div className="flex items-center gap-2 flex-wrap pt-3">
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -217,7 +217,7 @@ function BranchControls({
           disabled={locked || readOnly || draft.trim().length === 0}
           onClick={() => void create()}
           data-testid="git-branch-create"
-          className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
+          className="flex h-[var(--control-height-compact)] shrink-0 items-center gap-1 rounded-control px-2 text-ink-primary hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-40"
         >
           <DesktopIcon glyph={Plus} />
           创建
