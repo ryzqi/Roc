@@ -1,4 +1,4 @@
-import {readTechnicalText} from './fixtures/technical-details.mjs';
+import {openTechnicalDetails, readTechnicalText} from './fixtures/technical-details.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -151,8 +151,12 @@ test('real assistant protocol link opens exact readonly receipt in one drawer an
   assert.deepEqual(calls.slice(at).map(call => call.method), ['getReviewProtocol']);
   assert.equal(f.changes(), before); await audit('protocol-default');
   await tid('artifact-review-readonly-refresh').hover(); await audit('protocol-hover');
-  const target = page.getByText('链接目标与校验依据', {exact: true});
-  await target.click(); await target.locator('..').locator('pre').waitFor({state: 'visible'}); await audit('protocol-target-expanded');
+  const target = page.getByRole('button', {name: '链接目标与校验依据', exact: true});
+  const surface = await openTechnicalDetails(target);
+  await expect(surface.locator('pre')).toContainText(f.protocol.versionHash);
+  await audit('protocol-target-expanded');
+  await page.keyboard.press('Escape'); await surface.waitFor({state: 'hidden'});
+  await expect(target).toBeFocused();
   await page.keyboard.press('Escape'); await tid('artifact-inspector-panel').waitFor({state: 'detached'});
   assert.equal(await tid('assistant-review-link').evaluate(element => element === document.activeElement), true);
 });
@@ -194,9 +198,12 @@ test('actual query link opens its exact request and original pool without any li
   assert.equal(f.calls.length, requests); assert.equal(f.changes(), before);
   await tid('artifact-review-readonly-query').scrollIntoViewIfNeeded(); await audit('query-default');
   await tid('artifact-review-readonly-refresh').hover(); await audit('query-hover');
-  const receipt = page.getByText('准确请求、来源与终态回执', {exact: true});
-  await receipt.click(); await receipt.locator('..').locator('pre').waitFor({state: 'visible'});
-  assert.match(await receipt.locator('..').innerText(), new RegExp(search.snapshotHash)); await audit('query-expanded');
+  const receipt = page.getByRole('button', {name: '准确请求、来源与终态回执', exact: true});
+  const surface = await openTechnicalDetails(receipt);
+  await expect(surface.locator('pre')).toContainText(search.snapshotHash);
+  await audit('query-expanded');
+  await page.keyboard.press('Escape'); await surface.waitFor({state: 'hidden'});
+  await expect(receipt).toBeFocused();
 });
 
 test('wrong query snapshot and actual query read failure cannot display another saved receipt or expose mutations', async () => {

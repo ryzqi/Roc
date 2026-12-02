@@ -18,6 +18,8 @@ before(async () => {
     import DiscoverySearch from './src/renderer/literature/DiscoverySearch';
     import {useLiteratureImportActions} from './src/renderer/literature/use-literature-import-actions';
     import {ViewActivity} from './src/renderer/shared/view-activity';
+    import {ModalShell} from './src/renderer/shell/ModalShell';
+    import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     const record=id=>({id,title:'Paper '+id,authors:['Author'],publishedYear:2026,openAccessUrl:null,
       abstract:'Abstract for '+id+'. '.repeat(160),doi:'10.1234/'+id,url:'https://example.invalid/'+id});
     const candidate=id=>({candidateId:id,identity:id,record:record(id),archived:false,
@@ -40,16 +42,21 @@ before(async () => {
         if(window.failPage)return {ok:false,error:{message:'Page unavailable'}};
         return {ok:true,data:{searchId:input.searchId,status:'complete',total:65,nextOffset:input.offset===30?60:null,
           candidates:Array.from({length:Math.min(30,65-input.offset)},(_,i)=>candidate('paged-'+(input.offset+i))),sources:[],warnings:[],truncated:false}};},
-      addLiterature:async input=>{window.imports.push(input);return {ok:true,data:{operationId:'import-one',status:'partial',
+      addLiterature:async input=>{window.imports.push(input);if(window.holdImport)await new Promise(resolve=>{window.finishImport=resolve;});return {ok:true,data:{operationId:'import-one',status:'partial',
         counts:{created:1,linked:0,alreadyPresent:0,skippedArchived:0,failed:1,cancelled:0,notProcessed:0},
         items:[{entryKey:'first',inputPositions:[0],disposition:'created',errorCode:null},
           {entryKey:'second',inputPositions:[1],disposition:'failed',errorCode:'source_expired'}]}};}
     }}};
     function Harness(){const [projectId,setProject]=useState('fixture');window.setProject=setProject;
       const [active,setActive]=useState(true);window.setActive=setActive;
+      const [settingsOpen,setSettingsOpen]=useState(false);
       const store={client,projectId,items:[{id:'existing'}],reload(){}};const actions=useLiteratureImportActions({store});
-      return <ViewActivity active={active}><DiscoverySearch store={store} actions={actions} writable onOpenLibrary={()=>window.openedLibrary=true}/></ViewActivity>;}
-    createRoot(document.getElementById('root')).render(<Harness/>);
+      return <><button onClick={()=>setSettingsOpen(true)}>打开设置</button>
+        <ViewActivity active={active}><DiscoverySearch store={store} actions={actions} writable onOpenLibrary={()=>window.openedLibrary=true}/></ViewActivity>
+        <ModalShell open={settingsOpen} onClose={()=>setSettingsOpen(false)} title="设置" testId="discovery-settings">
+          <input aria-label="设置草稿" />
+        </ModalShell></>;}
+    createRoot(document.getElementById('root')).render(<MotionConfig reducedMotion="always"><LazyMotion features={domAnimation} strict><Harness/></LazyMotion></MotionConfig>);
   `, style: 'html,body,#root{height:100%;margin:0}' });
   await writeFile(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');app.setPath('userData',${JSON.stringify(join(directory, 'data'))});
     app.whenReady().then(()=>new BrowserWindow({show:false,width:900,height:900}).loadFile(${JSON.stringify(join(directory, 'index.html'))}));`);
@@ -126,6 +133,34 @@ test('discovery keeps a real loading state and accepts one request during same-t
   await page.evaluate(() => window.finishSearch());
   await expect(page.getByTestId('discovery-submit')).toBeEnabled();
   await expect(page.getByTestId('discovery-source-report')).toContainText('部分来源未完成');
+});
+
+test('late discovery receipts and errors keep focus and keyboard input in an open modal', async () => {
+  for (const reply of ['receipt', 'error']) {
+    await page.reload();
+    await page.getByLabel('研究主题或关键词').fill('modal background request');
+    if (reply === 'receipt') {
+      await page.getByTestId('discovery-submit').click();
+      await page.getByLabel('选择可添加文献').check();
+      await page.evaluate(() => {window.holdImport = true;});
+      await page.getByTestId('discovery-add-selected').click();
+    } else {
+      await page.evaluate(() => {window.holdSearch = true; window.failSearch = true;});
+      await page.getByTestId('discovery-submit').click();
+    }
+    const opener = page.getByRole('button', {name: '打开设置', exact: true});
+    await opener.click();
+    const draft = page.getByRole('textbox', {name: '设置草稿', exact: true});
+    await draft.fill('保留');
+    await page.evaluate(reply => reply === 'receipt' ? window.finishImport() : window.finishSearch(), reply);
+    if (reply === 'receipt') await expect(page.getByTestId('discovery-receipt')).toContainText('已收录 1 篇');
+    else await expect(page.locator('[data-testid="discovery-search"] [role="alert"]')).toContainText('Synthetic search unavailable');
+    await expect(draft).toBeFocused();
+    await page.keyboard.type('草稿');
+    await expect(draft).toHaveValue('保留草稿');
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+  }
 });
 
 test('discovery renders actual early source records and ignores unrelated or late progress', async()=>{

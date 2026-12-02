@@ -23,6 +23,7 @@ before(async () => {
       import React,{useState,useRef,useId} from 'react';
       import {createRoot} from 'react-dom/client';
       import {flushSync} from 'react-dom';
+      import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
       import {AnchoredPopover} from './src/renderer/shell/AnchoredPopover';
       import {TechnicalDetails} from './src/renderer/shared/TechnicalDetails';
       import {ViewActivity} from './src/renderer/shared/view-activity';
@@ -78,12 +79,17 @@ before(async () => {
           </main>
           <ModalShell open={modal} title="设置" onClose={()=>setModal(false)} testId="popover-modal">
             <Filter prefix="modal"/><button data-testid="modal-after">保存</button>
+            <TechnicalDetails label="完整原始记录" testId="modal-details">
+              <pre style={{width:560,maxWidth:'100%',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{'source='.repeat(200)}</pre>
+            </TechnicalDetails>
           </ModalShell>
         </>;
       }
       const root=createRoot(document.getElementById('root'));let key=0;
       window.withSynchronousCommit=flushSync;
-      window.mount=()=>{window.outerClicks=0;flushSync(()=>root.render(<Harness key={++key}/>));};
+      window.mount=()=>{window.outerClicks=0;flushSync(()=>root.render(<MotionConfig reducedMotion="user">
+        <LazyMotion features={domAnimation} strict><Harness key={++key}/></LazyMotion>
+      </MotionConfig>));};
       window.mount();
     `
   });
@@ -315,6 +321,33 @@ test('ambient drawer delegates Tab to its portaled child and one Escape closes o
   await expect(page.getByTestId('popover-frame')).toHaveAttribute('data-ambient', 'true');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('popover-frame')).toHaveAttribute('data-ambient', 'false');
+});
+
+test('wide modal disclosures keep their complete shadows inside the parent panel', async () => {
+  await mount();
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 900));
+  await page.getByTestId('popover-open-modal').click();
+  await expect(page.getByTestId('popover-modal-panel')).toHaveCSS('transform', 'none');
+  const trigger = page.getByTestId('modal-details');
+  await trigger.click();
+  const disclosure = page.locator('[id="' + await trigger.getAttribute('aria-controls') + '"]');
+  await expect(disclosure).toHaveAttribute('data-state', 'open');
+  await expect(disclosure.locator('.anchored-popover-surface')).toHaveCSS('opacity', '1');
+  const bounds = await disclosure.evaluate(element => {
+    const panel = document.querySelector('[data-testid="popover-modal-panel"]').getBoundingClientRect();
+    const surface = element.getBoundingClientRect();
+    const gutter = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--shadow-popover-gutter'));
+    return {left: surface.left - panel.left, right: panel.right - surface.right,
+      top: surface.top - panel.top, bottom: panel.bottom - surface.bottom, gutter};
+  });
+  for (const side of ['left', 'right', 'top', 'bottom']) {
+    assert.ok(bounds[side] >= bounds.gutter - 1, JSON.stringify(bounds));
+  }
+  const result = await page.evaluate(`(${audit})({root:'body',viewport:true})`);
+  assert.equal(result.cut, 0, JSON.stringify(result.issues));
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(page.getByTestId('popover-modal')).toBeVisible();
 });
 
 test('modal child owns Tab and Escape while its parent keeps background modality', async () => {

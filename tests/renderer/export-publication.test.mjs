@@ -1,3 +1,4 @@
+import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {choiceByLabel, chooseOption, choiceOptions} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -328,10 +329,7 @@ test('narrow light/dark fields and preview support keyboard focus and exact clip
       const audit=await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
       writeFileSync(join(artifacts,`${theme}-${state}-audit.json`),JSON.stringify(audit,null,2));
       assert.equal(audit.cut,0);assert.equal(audit.hidden,3);
-      const panelPath=await page.getByTestId('artifact-inspector-panel').evaluate(el=>{const parts=[];
-        for(let item=el;item&&item!==document.body&&parts.length<4;item=item.parentElement)
-          parts.unshift(`${item.tagName.toLowerCase()}${[...item.classList].slice(0,3).map(name=>`.${name}`).join('')}`);
-        return parts.join(' > ');});
+      const panelPath = await artifactPanelAuditPath(page);
       assert.deepEqual(audit.issues.map(i=>[i.el,i.kind,i.side,i.level,i.gap,i.why]).sort(),
         ['bottom','right','top'].map(side=>[panelPath,'box-shadow',side,'hidden',0,'overflow:hidden']).sort());
       assert.equal(await page.getByTestId('artifact-inspector-panel').evaluate(el=>el.scrollWidth<=el.clientWidth),true);

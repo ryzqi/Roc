@@ -290,7 +290,6 @@
 
 /* The artwork occupies 18px inside a transparent 24px alignment and hit-target slot. */
 svg.reicon {
-  display: inline-block;
   box-sizing: border-box;
   inline-size: 24px;
   block-size: 24px;

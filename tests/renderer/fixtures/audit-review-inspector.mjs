@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
+export async function artifactPanelAuditPath(page) {
+  const panelId = await page.getByTestId('artifact-inspector-panel').getAttribute('id');
+  assert.ok(panelId);
+  return `div.fixed.inset-0.flex > div#${panelId}`;
+}
+
 export async function auditReviewInspector(page, artifacts, label) {
   await page.waitForFunction(() => {
     const panel = document.querySelector('[data-testid="artifact-inspector-panel"]');

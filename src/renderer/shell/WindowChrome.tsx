@@ -1,6 +1,6 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import { AnimatedCount } from '../shared/AnimatedCount';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {IconTransition} from '../shared/IconTransition';
 import {MessageProgramming} from 'reicon-react/icons/MessageProgramming';
 import {Check} from 'reicon-react/icons/Check';
@@ -16,6 +16,7 @@ import {Sliders} from 'reicon-react/icons/Sliders';
 import {Telescope} from 'reicon-react/icons/Telescope';
 import {X} from 'reicon-react/icons/X';
 import type { LayoutPreset } from '../app/routes';
+import {AnchoredPopover} from './AnchoredPopover';
 import './chrome.css';
 
 export type ProjectOption = { id: string; title: string };
@@ -46,26 +47,21 @@ const presets = [
   { id: 'review', label: '运行布局', icon: RowVertical }
 ] as const;
 
-function updatePopoverInteraction(event: React.ToggleEvent<HTMLDivElement>): void {
-  const open = event.newState === 'open';
-  event.currentTarget.inert = !open;
-  event.currentTarget.setAttribute('aria-hidden', String(!open));
-}
-
 export function WindowChrome({
   projectName, projectId, projects, onOpenProject, onBackToPortal, onOpenSearch, sidebarCollapsed, onToggleSidebar,
   assistantOpen, onToggleAssistant, assistantRunning, onOpenGit, onOpenManagement, branchLabel = null, gitChangeCount = null, layoutPreset, onChangePreset
 }: WindowChromeProps): React.JSX.Element {
   const inProject = projectId !== null;
-  const menuId = useId();
-  const projectMenu = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<'projects' | 'layout' | null>(null);
   const projectSearch = useRef<HTMLInputElement>(null);
-  const layoutMenuId = useId();
-  const layoutMenu = useRef<HTMLDivElement>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const searchableProjects = projects.length > 12;
   const normalizedQuery = searchableProjects ? projectQuery.trim().toLocaleLowerCase() : '';
   const visibleProjects = projects.filter(project => project.title.toLocaleLowerCase().includes(normalizedQuery));
+  const changeMenu = (kind: 'projects' | 'layout', open: boolean): void => {
+    if (!open || kind !== 'projects') setProjectQuery('');
+    setMenu(current => open ? kind : current === kind ? null : current);
+  };
   const branch = branchLabel ?? 'Git';
   const gitLabel = gitChangeCount === null ? branch : `${branch}，${gitChangeCount.toLocaleString('zh-CN')} 项变更`;
 
@@ -81,21 +77,21 @@ export function WindowChrome({
             {sidebarCollapsed ? <DesktopIcon glyph={SidebarLeft}/> : <DesktopIcon glyph={SidebarLeft2}/>}
           </IconTransition>
         </button>
-        {inProject ? <>
-          <button type="button" popoverTarget={menuId} aria-label="切换项目" title={projectName ?? '切换项目'}
+        {inProject ? <AnchoredPopover open={menu === 'projects'} onOpenChange={open => changeMenu('projects', open)}
+          label="研究项目" testId="titlebar-project-picker" placement="bottom-start" className="titlebar-project-menu" openOnArrowDown
+          initialFocusRef={searchableProjects ? projectSearch : undefined}
+          onEscape={() => {
+            if (projectQuery && document.activeElement === projectSearch.current) setProjectQuery('');
+            else changeMenu('projects', false);
+          }}
+          renderTrigger={props => <button {...props} aria-label="切换项目" title={projectName ?? '切换项目'}
             className="no-drag chrome-control min-w-7" data-testid="titlebar-projects">
             <DesktopIcon glyph={FolderOpen} className="shrink-0" />
             <span className="min-w-0 truncate font-medium text-ink-primary" data-testid="titlebar-project-name">{projectName ?? '研究项目'}</span>
             <DesktopIcon glyph={ChevronDown} className="project-disclosure shrink-0" />
-          </button>
-          <div popover="auto" ref={projectMenu} id={menuId} className="no-drag titlebar-project-menu" role="group" aria-label="研究项目"
-            onBeforeToggle={updatePopoverInteraction}
-            onToggle={event => {
-              if ((event.nativeEvent as ToggleEvent).newState === 'closed') setProjectQuery('');
-              else projectSearch.current?.focus();
-            }}>
+          </button>}>
             <button type="button" className="chrome-control w-full justify-start" onClick={() => {
-              projectMenu.current?.hidePopover();
+              changeMenu('projects', false);
               onBackToPortal();
             }} data-testid="titlebar-project-portal">
               <DesktopIcon glyph={FolderOpen} />所有项目
@@ -118,7 +114,7 @@ export function WindowChrome({
                 <button key={project.id} type="button" title={project.title} className="chrome-control w-full justify-between"
                   data-testid={`titlebar-project-${project.id}`}
                   aria-current={project.id === projectId ? 'page' : undefined} onClick={() => {
-                    projectMenu.current?.hidePopover();
+                    changeMenu('projects', false);
                     if (project.id !== projectId) onOpenProject(project.id);
                   }}>
                   <span className="min-w-0 truncate">{project.title}</span>
@@ -126,8 +122,7 @@ export function WindowChrome({
                 </button>
               ))}
             </div>
-          </div>
-        </> : <span className="truncate text-ink-primary" data-testid="titlebar-portal-title">研究项目</span>}
+        </AnchoredPopover> : <span className="truncate text-ink-primary" data-testid="titlebar-portal-title">研究项目</span>}
       </div>
 
       <button type="button" onClick={onOpenSearch} aria-label="搜索文献、文件或命令" title="搜索（⌘K）" aria-keyshortcuts="Meta+K" data-testid="titlebar-search"
@@ -147,27 +142,27 @@ export function WindowChrome({
             <span dir="ltr" className="hidden truncate font-mono min-[920px]:block" data-testid="titlebar-branch">{branch}</span>
             {gitChangeCount !== null && gitChangeCount > 0 ? <span dir="ltr" aria-hidden="true" className="titlebar-git-count min-w-0 truncate tabular-nums"><AnimatedCount value={gitChangeCount}/></span> : null}
           </button>
-          <button type="button" popoverTarget={layoutMenuId} aria-label="工作布局" title="工作布局"
+          <AnchoredPopover open={menu === 'layout'} onOpenChange={open => changeMenu('layout', open)}
+            label="工作布局" role="menu" className="titlebar-layout-menu"
+            renderTrigger={props => <button {...props} aria-label="工作布局" title="工作布局"
             className="no-drag chrome-control shrink-0" data-testid="titlebar-layout">
             <DesktopIcon glyph={RowVertical} />
             <span className="titlebar-action-label">布局</span>
             <DesktopIcon glyph={ChevronDown} />
-          </button>
-          <div popover="auto" ref={layoutMenu} id={layoutMenuId} role="group" aria-label="工作布局"
-            className="no-drag titlebar-layout-menu" onBeforeToggle={updatePopoverInteraction}>
+          </button>}>
             {presets.map(({ id, label, icon: Icon }, index) => (
               <button key={id} type="button" onClick={() => {
-                layoutMenu.current?.hidePopover();
+                changeMenu('layout', false);
                 onChangePreset(id);
               }} className="chrome-control w-full justify-start"
-                aria-label={label} aria-pressed={layoutPreset === id} aria-keyshortcuts={`Meta+${index + 1}`}
+                role="menuitemradio" aria-label={label} aria-checked={layoutPreset === id} aria-keyshortcuts={`Meta+${index + 1}`}
                 title={`${label}（⌘${index + 1}）`} data-testid={`layout-preset-${id}`}>
                 <DesktopIcon glyph={Icon} />
                 <span>{label}</span>
                 <kbd dir="ltr" aria-hidden="true" className="ms-auto font-mono">⌘{index + 1}</kbd>
               </button>
             ))}
-          </div>
+          </AnchoredPopover>
           <button type="button" onClick={onOpenManagement} aria-label="管理" title="管理"
             className="no-drag chrome-control shrink-0" data-testid="titlebar-management">
             <DesktopIcon glyph={Sliders} />

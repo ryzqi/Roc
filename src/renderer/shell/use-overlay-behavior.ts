@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { captureDialogOpener, focusDialogInitialElement, restoreDialogFocus, trapDialogTabFocus } from './focus-trap';
-import { hasOpenDialog, popOverlay, pushOverlay, topOverlayId, type OverlayLayer } from './overlay-stack';
+import { hasOpenDialog, popOverlay, pushOverlay, topModalOverlayId, topOverlayId, type OverlayLayer } from './overlay-stack';
 
 export { overlayStackDepth, topOverlayId } from './overlay-stack';
 
@@ -13,13 +13,15 @@ export { overlayStackDepth, topOverlayId } from './overlay-stack';
  *
  * ## Layering rules
  *
- * All three interactions key off the shared stack in `overlay-stack.ts`, which is what
+ * These interactions key off the shared stack in `overlay-stack.ts`, which is what
  * makes stacked overlays behave:
  *
  *   - **Escape** closes only the top layer (sequential case).
  *   - **Tab** is trapped only by the top layer. Without this, every open
  *     overlay's listener would refocus *its own* first element and Tab
  *     would ping-pong instead of advancing.
+ *   - **Focus containment** belongs to the top modal even while one of its
+ *     non-modal descendants owns keyboard input.
  *   - **`aria-hidden` on `#root`** follows modal semantics, not keyboard ownership:
  *     ambient drawers and non-modal popovers keep the page accessible.
  *
@@ -107,6 +109,7 @@ export function useOverlayBehavior({
       compositionTimer = window.setTimeout(() => {composingRef.current = false;}, 0);
     };
     const onEscape = (event: KeyboardEvent): void => {
+      // Bubbling lets nested controls refuse Escape before their parent.
       if (event.key !== 'Escape' || event.isComposing || composingRef.current || event.defaultPrevented || topOverlayId() !== overlayId) return;
       event.preventDefault();
       event.stopPropagation();
@@ -114,9 +117,12 @@ export function useOverlayBehavior({
     };
     window.addEventListener('compositionstart', onCompositionStart, true);
     window.addEventListener('compositionend', onCompositionEnd, true);
-    if (captureEscape) window.addEventListener('keydown', onEscape, true);
+    // Install before passive autofocus: a nested confirmation can receive a
+    // key from its first focus event, before its own focus effect completes.
+    const ownsEscape = captureEscape || manageFocus;
+    if (ownsEscape) window.addEventListener('keydown', onEscape, captureEscape);
     return () => {
-      if (captureEscape) window.removeEventListener('keydown', onEscape, true);
+      if (ownsEscape) window.removeEventListener('keydown', onEscape, captureEscape);
       window.removeEventListener('compositionstart', onCompositionStart, true);
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.clearTimeout(compositionTimer);
@@ -127,40 +133,51 @@ export function useOverlayBehavior({
         root.removeAttribute('aria-hidden');
       }
     };
-  }, [open, overlayId, layer, inertBackground, modal, captureEscape]);
+  }, [open, overlayId, layer, inertBackground, modal, captureEscape, manageFocus]);
 
   useEffect(() => {
     if (!open || !manageFocus) return;
     const panel = panelRef.current;
-    if (panel !== null && !(preserveFocus && panel.contains(document.activeElement))) {
+    if (topOverlayId() === overlayId && panel !== null && !(preserveFocus && panel.contains(document.activeElement))) {
       focusDialogInitialElement(panel, initialFocusRef?.current ?? null);
     }
-
-    const onKeyDown = (event: KeyboardEvent): void => {
-      // Nested controls get first refusal (e.g. Escape closes a model popover).
-      if (event.defaultPrevented || event.isComposing || composingRef.current) return;
-      // Only the top layer traps. Lower layers stay inert but keep their state.
-      if (topOverlayId() !== overlayId) {
-        return;
-      }
+    let lastFocused = document.activeElement instanceof HTMLElement && panel?.contains(document.activeElement)
+      ? document.activeElement : null;
+    let restoringFocus = false;
+    const onFocusIn = (event: FocusEvent): void => {
+      if (!modal || topModalOverlayId() !== overlayId || restoringFocus) return;
       const current = panelRef.current;
-      if (current === null) {
+      if (current === null) return;
+      if (event.target instanceof HTMLElement && current.contains(event.target)) {
+        lastFocused = event.target;
         return;
       }
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        if (canCloseRef.current()) closeRef.current();
-        return;
+      // Async receipts can focus their background owner after a modal opens.
+      // Keep the user's editing target; the helper rejects removed/disabled nodes.
+      restoringFocus = true;
+      try {
+        focusDialogInitialElement(current, lastFocused ?? initialFocusRef?.current ?? null);
+        lastFocused = document.activeElement instanceof HTMLElement && current.contains(document.activeElement)
+          ? document.activeElement : null;
+      } finally {
+        restoringFocus = false;
       }
-      trapDialogTabFocus(current, event);
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
+    const onTabKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing || composingRef.current) return;
+      if (topOverlayId() !== overlayId) return;
+      const current = panelRef.current;
+      if (current !== null) trapDialogTabFocus(current, event);
     };
-  }, [open, overlayId, panelRef, initialFocusRef, manageFocus, preserveFocus]);
+
+    window.addEventListener('keydown', onTabKeyDown, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    return () => {
+      window.removeEventListener('keydown', onTabKeyDown, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+    };
+  }, [open, overlayId, panelRef, initialFocusRef, manageFocus, preserveFocus, modal]);
 }
 
 /**

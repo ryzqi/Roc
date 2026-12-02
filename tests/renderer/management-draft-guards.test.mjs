@@ -38,8 +38,8 @@ before(async () => {
       if (window.skillTransport === 'reject') return Promise.reject(new Error('Skill transport refused'));
       return new Promise(resolve => {window.finishSkillWrite = resolve; window.skillSettlers.push(resolve);});
     };
-    function createClient() {
-      const config = {schemaVersion: 1, approvalMode: 'default', servers: []};
+    function createClient(servers) {
+      const config = {schemaVersion: 1, approvalMode: 'default', servers};
       return {api: {
         research: {
           getProject: async () => ok({id: 'project-a', title: '研究项目', status: 'active', workspacePath: '/project-a'}),
@@ -114,7 +114,7 @@ before(async () => {
     const root = createRoot(document.getElementById('root'));
     window.unmount = () => flushSync(() => root.unmount());
     let instance = 0;
-    window.mount = (backgrounds = []) => {
+    window.mount = (backgrounds = [], servers = []) => {
       window.saves = []; window.presets = 0; window.writes = []; window.navigations = 0;
       window.previews = []; window.creates = []; window.updates = []; window.backgrounds = backgrounds;
       window.deferBackgroundRead = false;
@@ -137,7 +137,7 @@ before(async () => {
       };
       flushSync(() => root.render(<SWRConfig key={++instance} value={{provider: () => new Map(), dedupingInterval: 0}}>
         <MotionConfig reducedMotion="always"><LazyMotion features={domMax} strict>
-          <Harness client={createClient()} />
+          <Harness client={createClient(servers)} />
         </LazyMotion></MotionConfig>
       </SWRConfig>));
     };
@@ -179,6 +179,28 @@ async function mountSkills() {
   await page.getByTestId('mgmt-skills-sources-toggle').click();
   await page.getByTestId('mgmt-skills-import-path').fill('/imports/skill-b');
 }
+
+test('MCP action Escape closes only the open row menu before the management drawer', async () => {
+  for (const focusAction of [false, true]) {
+    await page.evaluate(() => {
+      window.mount([], [{id: 'mcp-a', name: 'Local service', enabled: false, transport: 'stdio',
+        preset: false, riskLevel: 'low', command: 'local-tool', allowedTools: []}]);
+      window.showLayout();
+    });
+    const drawer = page.getByTestId('management-panel');
+    const more = drawer.locator('summary[aria-label="Local service 的更多操作"]');
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(more.locator('..')).toHaveAttribute('open', '');
+    if (focusAction) await page.getByTestId('mgmt-mcp-edit-mcp-a').focus();
+    await page.keyboard.press('Escape');
+    await expect(more.locator('..')).not.toHaveAttribute('open', '');
+    await expect(drawer).toHaveAttribute('data-present', 'true');
+    await expect(more).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+  }
+});
 
 for (const kind of ['toggle', 'import', 'remove', 'check', 'autoUpdate', 'restore']) {
   test(`skills ${kind} shares one write boundary with every conflicting action`, async () => {

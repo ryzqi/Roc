@@ -1,3 +1,4 @@
+import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
@@ -183,7 +184,7 @@ before(async () => {
   const styles = await Promise.all((await readdir(assets)).filter(file => file.endsWith('.css'))
     .map(file => readFile(join(assets, file), 'utf8')));
   await writeFile(join(directory, 'app.css'), styles.join('\n'));
-  await writeFile(join(directory, 'index.html'), `<html data-theme="light"><link rel="stylesheet" href="app.css">
+  await writeFile(join(directory, 'index.html'), `<html data-theme="light">${rendererStyleLayers()}<link rel="stylesheet" href="app.css">
     <style>html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="app.js"></script></html>`);
   await writeFile(join(directory, 'main.cjs'), `
     const {app, BrowserWindow} = require('electron');

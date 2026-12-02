@@ -1,3 +1,4 @@
+import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
@@ -362,13 +363,7 @@ test('actual scene and long conversion controls fit both narrow themes with redu
       const audit = await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
     writeFileSync(join(artifacts, `${theme}-${state}-audit.json`), JSON.stringify(audit, null, 2));
     assert.equal(audit.cut, 0);
-    const panelPath = await page.getByTestId('artifact-inspector-panel').evaluate(element => {
-      const parts = [];
-      for (let item = element; item && item !== document.body && parts.length < 4; item = item.parentElement) {
-        parts.unshift(`${item.tagName.toLowerCase()}${[...item.classList].slice(0, 3).map(name => `.${name}`).join('')}`);
-      }
-      return parts.join(' > ');
-    });
+    const panelPath = await artifactPanelAuditPath(page);
     assert.equal(audit.hidden, 3);
     assert.deepEqual(audit.issues.map(issue => [issue.el, issue.kind, issue.side, issue.level, issue.gap, issue.why]).sort(),
       ['bottom', 'right', 'top'].map(side => [panelPath, 'box-shadow', side, 'hidden', 0, 'overflow:hidden']).sort());

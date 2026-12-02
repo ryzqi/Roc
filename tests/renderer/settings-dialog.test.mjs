@@ -1,3 +1,4 @@
+import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ let tempDir;
 let app;
 let page;
 const rendererErrors = [];
-const artifacts = join(process.cwd(), '.artifacts/settings-ui');
+const artifacts = join(process.env.ROC_GATE_ARTIFACT_ROOT ?? join(process.cwd(), '.artifacts'), 'settings-ui');
 const clipAudit = readFileSync('scripts/ui-audit/clip-audit.js', 'utf8');
 
 for (const field of ['settings', 'providers', 'permissions', 'hooks']) {
@@ -54,7 +55,7 @@ for (const field of ['settings', 'providers', 'permissions', 'hooks']) {
 }
 
 before(async () => {
-  tempDir = mkdtempSync(join(tmpdir(), 'roc-radix-settings-dialog-'));
+  tempDir = mkdtempSync(join(tmpdir(), 'roc-settings-dialog-'));
   await esbuild.build({
     stdin: {
       contents: `
@@ -229,7 +230,7 @@ before(async () => {
   const assets = join(process.cwd(), 'dist/renderer/assets');
   writeFileSync(join(tempDir, 'app.css'), readdirSync(assets).filter(file => file.endsWith('.css'))
     .map(file => readFileSync(join(assets, file), 'utf8')).join('\n'));
-  writeFileSync(join(tempDir, 'index.html'), '<html data-theme="light"><link rel="stylesheet" href="app.css"><div id="root"></div><script src="renderer.js"></script></html>');
+  writeFileSync(join(tempDir, 'index.html'), `<html data-theme="light">${rendererStyleLayers()}<link rel="stylesheet" href="app.css"><div id="root"></div><script src="renderer.js"></script></html>`);
   writeFileSync(join(tempDir, 'main.cjs'), `
     const { app, BrowserWindow } = require('electron');
     app.setPath('userData', ${JSON.stringify(join(tempDir, 'data'))});
@@ -254,7 +255,7 @@ after(async () => {
   } finally {
     if (tempDir !== undefined) rmSync(tempDir, {recursive: true, force: true});
   }
-  assert.deepEqual(rendererErrors, [], 'renderer must not throw during the Radix dialog pilot');
+  assert.deepEqual(rendererErrors, [], 'renderer errors during settings dialog interactions');
 });
 
 const domainBySection = {

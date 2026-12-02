@@ -1,3 +1,4 @@
+import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
@@ -23,6 +24,16 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
+    const nativeTransition=document.startViewTransition.bind(document);
+    window.delayNextContentHandoff=false;
+    window.delayedContentHandoffs=0;
+    document.startViewTransition=update=>{
+      if (!window.delayNextContentHandoff) return nativeTransition(update);
+      window.delayNextContentHandoff=false;
+      window.delayedContentHandoffs+=1;
+      // Reproduce a mounted target whose tab content has not committed yet.
+      return nativeTransition(()=>new Promise(resolve=>setTimeout(()=>resolve(update()),250)));
+    };
     const root=createRoot(document.getElementById('root'));
     const client={api:{research:{
       inspectArtifact:input=>window.fromMain('inspectArtifact',input),
@@ -133,6 +144,7 @@ async function scene({long = false, bibliography = false, waiting = false} = {})
 async function openCoverage() {
   await page.getByTestId('artifact-tab-verification').click();
   const toggle = page.getByTestId('artifact-citation-coverage-toggle');
+  await toggle.waitFor({state: 'visible'});
   await toggle.focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-citation-coverage-hash-trigger').waitFor();
 }
@@ -155,6 +167,15 @@ function declare(f, directness, rationale) {
       expectedReportHash: report.reportHash, parent: parent === undefined ? null :
         {reviewId: parent.snapshot.id, reviewHash: parent.snapshotHash}, directness, rationale}));
 }
+
+test('coverage keyboard opener waits for the verification tab content handoff', async () => {
+  await scene();
+  await page.evaluate(() => {window.delayNextContentHandoff = true;});
+  await openCoverage();
+  assert.equal(await page.evaluate(() => window.delayedContentHandoffs), 1);
+  assert.equal(await page.getByTestId('artifact-citation-coverage-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(calls.filter(call => call.method === 'inspectCitationCoverage').length, 1);
+});
 
 test('human directness save locks the whole review, preserves exact reply-loss retry and refreshes the artifact', async () => {
   const f = await scene({waiting: true}); await openCoverage();
@@ -413,13 +434,7 @@ test('long citation source and native disclosures fit both narrow themes with re
     const audit = await page.evaluate(`(${auditSource})({root:'body',viewport:true})`);
     writeFileSync(join(artifacts, `${theme}-audit.json`), JSON.stringify(audit, null, 2));
     assert.equal(audit.cut, 0);
-    const panelPath = await page.getByTestId('artifact-inspector-panel').evaluate(element => {
-      const parts = [];
-      for (let item = element; item && item !== document.body && parts.length < 4; item = item.parentElement) {
-        parts.unshift(`${item.tagName.toLowerCase()}${[...item.classList].slice(0, 3).map(name => `.${name}`).join('')}`);
-      }
-      return parts.join(' > ');
-    });
+    const panelPath = await artifactPanelAuditPath(page);
     assert.equal(audit.hidden, 3);
     assert.deepEqual(audit.issues.map(issue => [issue.el, issue.kind, issue.side, issue.level, issue.gap, issue.why]).sort(),
       ['bottom', 'right', 'top'].map(side => [panelPath, 'box-shadow', side, 'hidden', 0, 'overflow:hidden']).sort());

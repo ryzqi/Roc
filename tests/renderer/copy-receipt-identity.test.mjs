@@ -137,7 +137,7 @@ test('a row-menu receipt belongs to its document and citation key, including lat
   const menuCopy = page.getByTestId('literature-row-menu-copy');
   const open = async id => {
     await page.getByTestId('literature-row-' + id).focus();
-    await page.keyboard.press('Shift+F10');
+    await page.getByTestId('literature-more-' + id).click();
     await expect(menuCopy).toBeVisible();
   };
   await open('paper-1');
@@ -251,7 +251,8 @@ for (const status of ['queued', 'failed']) {
     await expect(page.getByText('导入操作已完成', {exact: true})).toHaveCount(0);
     await expect(page.getByTestId('literature-import-message')).toHaveText('已登记 2 份文档，可关闭此窗口。请在文件保存后再移动原件。');
     const batches = page.getByRole('region', {name: '文档导入批次', exact: true});
-    await expect(batches).toContainText(status === 'queued' ? '处理中 2 · 失败 0' : '处理中 0 · 失败 2');
+    await expect(batches).toContainText(status === 'queued' ? '处理中 2' : '处理中 0');
+    await expect(batches).toContainText(status === 'failed' ? '失败 2' : '失败 0');
     assert.equal(await page.evaluate(() => window.batchRequests.length), 1);
   });
 }

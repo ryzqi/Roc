@@ -1,8 +1,8 @@
-import {useContext, useId, useLayoutEffect, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject} from 'react';
+import {useContext, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject} from 'react';
 import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift, size,
   safePolygon, useHover, useClick, useClientPoint, useDismiss, useFloating, useInteractions, useRole,
-  type Placement
+  type OpenChangeReason, type Placement
 } from '@floating-ui/react';
 import {DialogPopoverRoot} from './dialog-popover-root';
 import {OVERLAY_Z_INDEX} from './overlay-stack';
@@ -18,6 +18,9 @@ export type AnchoredPopoverTriggerProps = ButtonHTMLAttributes<HTMLButtonElement
 type PopoverContentProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  openOnHover?: boolean;
+  openOnArrowDown?: boolean;
+  onEscape?: () => void;
   label: string;
   testId?: string;
   children: ReactNode;
@@ -51,7 +54,8 @@ function readLength(name: string): number {
  */
 export function AnchoredPopover({
   open: requestedOpen, onOpenChange, label, testId, children, className, renderTrigger, anchor,
-  placement = 'bottom-end', role = 'dialog', returnFocusRef, initialFocusRef, id, autofocus = true, restoreFocus = true, inlineBoundarySelector
+  placement = 'bottom-end', role = 'dialog', returnFocusRef, initialFocusRef, id, autofocus = true, restoreFocus = true, inlineBoundarySelector,
+  openOnHover = role === 'menu', openOnArrowDown = role === 'menu' || role === 'listbox', onEscape
 }: AnchoredPopoverProps): React.JSX.Element {
   const dialogRoot = useContext(DialogPopoverRoot);
   const selected = useViewSelected();
@@ -60,6 +64,17 @@ export function AnchoredPopover({
     if (!selected && requestedOpen) onOpenChange(false);
   }, [selected, requestedOpen, onOpenChange]);
   const overlayId = useId();
+  const [pointerOpening, setPointerOpening] = useState(false);
+  const [hoverDismissed, setHoverDismissed] = useState(false);
+  const referenceHovered = useRef(false);
+  const changeOpen = (next: boolean, _event?: Event, reason?: OpenChangeReason): void => {
+    if (next) setPointerOpening(reason === 'hover' || reason === 'safe-polygon');
+    onOpenChange(next);
+  };
+  const closeFromEscape = (): void => {
+    if (referenceHovered.current) setHoverDismissed(true);
+    (onEscape ?? (() => onOpenChange(false)))();
+  };
   const [metrics, setMetrics] = useState({gutter: 0, gap: 0});
   const gutterFor = (): number => readLength('--shadow-popover-gutter');
   useLayoutEffect(() => {
@@ -76,17 +91,29 @@ export function AnchoredPopover({
   }, [open]);
 
   const collisionBoundary = (reference: Element | {contextElement?: Element}): DOMRect | undefined => {
-    if (!inlineBoundarySelector) return undefined;
     const trigger = reference instanceof Element ? reference : reference.contextElement;
-    const box = trigger?.closest(inlineBoundarySelector)?.getBoundingClientRect();
-    if (!box) return undefined;
-    const left = Math.max(0, box.left);
-    const right = Math.min(window.innerWidth, box.right);
-    return new DOMRect(left, 0, Math.max(0, right - left), window.innerHeight);
+    const inline = inlineBoundarySelector ? trigger?.closest(inlineBoundarySelector)?.getBoundingClientRect() : undefined;
+    const panel = dialogRoot?.current;
+    const rect = panel?.getBoundingClientRect();
+    const border = panel ? getComputedStyle(panel) : undefined;
+    const dialog = rect && border ? {
+      left: rect.left + Number.parseFloat(border.borderLeftWidth),
+      right: rect.right - Number.parseFloat(border.borderRightWidth),
+      top: rect.top + Number.parseFloat(border.borderTopWidth),
+      bottom: rect.bottom - Number.parseFloat(border.borderBottomWidth)
+    } : undefined;
+    if (!inline && !dialog) return undefined;
+    // The portal belongs to the dialog's clipped panel. Reserve its shadow
+    // gutter there as well as at the viewport and any inline pane boundary.
+    const left = Math.max(0, inline?.left ?? 0, dialog?.left ?? 0);
+    const right = Math.min(window.innerWidth, inline?.right ?? window.innerWidth, dialog?.right ?? window.innerWidth);
+    const top = Math.max(0, dialog?.top ?? 0);
+    const bottom = Math.min(window.innerHeight, dialog?.bottom ?? window.innerHeight);
+    return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
   };
   const {refs, floatingStyles, context, placement: resolvedPlacement, isPositioned, update} = useFloating({
     open,
-    onOpenChange,
+    onOpenChange: changeOpen,
     placement,
     strategy: 'fixed',
     whileElementsMounted: autoUpdate,
@@ -112,7 +139,7 @@ export function AnchoredPopover({
   useOverlayBehavior({
     open, panelRef: refs.floating, overlayId, layer: 'dialog', modal: false,
     inertBackground: false, manageFocus: false, captureEscape: true,
-    onRequestClose: () => onOpenChange(false), canClose: () => true
+    onRequestClose: closeFromEscape, canClose: () => true
   });
   const setReference = refs.setReference;
   useLayoutEffect(() => {
@@ -121,7 +148,7 @@ export function AnchoredPopover({
 
   const click = useClick(context, {enabled: renderTrigger !== undefined});
   const hover = useHover(context, {
-    enabled: role === 'menu' && renderTrigger !== undefined && anchor === undefined,
+    enabled: openOnHover && !hoverDismissed && renderTrigger !== undefined && anchor === undefined,
     mouseOnly: true,
     delay: {open: 180, close: 240},
     handleClose: safePolygon({buffer: 4, requireIntent: false})
@@ -133,10 +160,27 @@ export function AnchoredPopover({
   const {isMounted, state, visible, reduced} = useFloatingSurfacePresence(context, isPositioned, 'popover');
 
   return <>
-    {renderTrigger?.({...getReferenceProps(), ref: setReference, type: 'button'})}
+    {renderTrigger?.({...getReferenceProps({
+      onMouseEnter(): void {
+        referenceHovered.current = true;
+      },
+      onMouseLeave(): void {
+        referenceHovered.current = false;
+        setHoverDismissed(false);
+      },
+      onKeyDown(event: React.KeyboardEvent<HTMLButtonElement>): void {
+        if (!openOnArrowDown || event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        setPointerOpening(false);
+        if (open) {
+          const first = initialFocusRef?.current ?? refs.floating.current?.querySelector<HTMLElement>('input, button:not(:disabled)');
+          first?.focus();
+        } else onOpenChange(true);
+      }
+    }), ref: setReference, type: 'button'})}
     {isMounted ? <FloatingPortal root={dialogRoot ?? undefined}>
       <FloatingFocusManager context={context} modal={false} disabled={!open || !isPositioned}
-        initialFocus={autofocus ? initialFocusRef ?? 0 : -1} returnFocus={restoreFocus && (returnFocusRef ?? true)}>
+        initialFocus={autofocus && !pointerOpening ? initialFocusRef ?? 0 : -1} returnFocus={restoreFocus && !pointerOpening && (returnFocusRef ?? true)}>
         <div ref={refs.setFloating}
           {...getFloatingProps({
             ...(id === undefined ? {} : {id}),

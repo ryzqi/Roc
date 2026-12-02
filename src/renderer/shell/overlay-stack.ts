@@ -69,6 +69,15 @@ export function topOverlayId(): string | null {
   return stacks.ambient.at(-1)?.id ?? null;
 }
 
+/** 非模态子浮层可以接管键盘，但焦点仍由最上层模态约束。 */
+export function topModalOverlayId(): string | null {
+  for (let index = stacks.dialog.length - 1; index >= 0; index--) {
+    const entry = stacks.dialog[index]!;
+    if (entry.modal) return entry.id;
+  }
+  return null;
+}
+
 /** 打开中的浮层总数（快捷键据此屏蔽会改动背后视图的按键）。 */
 export function overlayStackDepth(): number {
   return stacks.dialog.length + stacks.ambient.length;

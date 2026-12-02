@@ -127,7 +127,7 @@ before(async () => {
         </ModalShell>
         <div data-testid="opener-scroll" style={{height: 80, overflowY: 'auto', marginTop: 12}}>
           <div style={{height: 160}} />
-          <button data-testid="open-focus-dialog" onClick={() => setFocusDialogOpen(true)}>打开高级编辑</button>
+          <button data-testid="open-focus-dialog" onClick={() => {window.focusOpenCalls++; setFocusDialogOpen(true);}}>打开高级编辑</button>
         </div>
         <ModalShell open={focusDialogOpen} onClose={() => {window.focusCloseCalls++; setFocusDialogOpen(false);}} title="高级编辑" testId="focus-dialog">
           <button data-testid="focus-first" onClick={() => window.focusActionCalls++}>编辑内容</button>
@@ -176,6 +176,7 @@ before(async () => {
       window.searchOpened = []; window.projectSubmissions = []; window.projectCancels = 0; window.deferWorkspacePick = false;
       window.deferSend = false; window.sendFailure = null; window.modelSelectCalls = [];
       window.focusCloseCalls = 0; window.focusActionCalls = 0;
+      window.focusOpenCalls = 0;
       flushSync(() => root.render(<MotionConfig reducedMotion={reducedMotion}><MotionPreferenceProvider><LazyMotion features={domMax} strict><Harness /></LazyMotion></MotionPreferenceProvider></MotionConfig>));
     };
     window.mount();
@@ -531,17 +532,17 @@ test('model picker permits one pending change with retry', async () => {
   await resetComposer();
 });
 
-test('built typography uses size tokens and compensates dark weight', async () => {
+test('built typography keeps the desktop size and weight roles in both appearances', async () => {
   const metrics = () => page.evaluate(() => ['heading', 'meta', 'assistant-composer-input'].map(id => {
     const style = getComputedStyle(document.querySelector('[data-testid="' + id + '"]'));
     return {size: style.fontSize, weight: style.fontWeight};
   }));
   assert.deepEqual(await metrics(), [
-    {size: '18px', weight: '600'}, {size: '12px', weight: '500'}, {size: '13px', weight: '400'}
+    {size: '18px', weight: '600'}, {size: '12px', weight: '500'}, {size: '14px', weight: '400'}
   ]);
   await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
   assert.deepEqual(await metrics(), [
-    {size: '18px', weight: '500'}, {size: '12px', weight: '400'}, {size: '13px', weight: '400'}
+    {size: '18px', weight: '600'}, {size: '12px', weight: '500'}, {size: '14px', weight: '400'}
   ]);
   await page.evaluate(() => document.documentElement.dataset.theme = 'light');
 });
@@ -793,7 +794,9 @@ test('Escape closes the model popover before its enclosing drawer, including an 
   await drawer.waitFor({state: 'detached'});
 });
 
-test('remote model dialog above settings receives pointer, focus and Escape without losing the parent draft', async () => {
+for (const reducedMotion of ['always', 'never']) {
+test(`remote model dialog above settings receives pointer, focus and Escape without losing the parent draft (${reducedMotion})`, async () => {
+  await page.evaluate(mode => window.mount(mode), reducedMotion);
   await page.evaluate(() => window.setSettingsOpen(true));
   const settings = page.getByTestId('nested-settings-panel');
   await settings.waitFor();
@@ -822,7 +825,9 @@ test('remote model dialog above settings receives pointer, focus and Escape with
   assert.equal(await page.getByTestId('parent-draft').inputValue(), '保留草稿');
   await page.keyboard.press('Escape');
   await settings.waitFor({state: 'detached'});
+  await page.evaluate(() => window.mount());
 });
+}
 
 test('model popover stays inside the minimum assistant column', async () => {
   const composer = page.getByTestId('assistant-composer');
@@ -937,14 +942,17 @@ test('modal exit isolates its retained subtree and reopening cancels late focus 
     window.setFocusDialogOpen(false);
     await new Promise(requestAnimationFrame);
     return {present: element.dataset.present, inert: element.inert, hidden: element.getAttribute('aria-hidden'),
-      pointerEvents: getComputedStyle(element).pointerEvents, connected: element.isConnected};
+      pointerEvents: getComputedStyle(element).pointerEvents, connected: element.isConnected,
+      rootHidden: document.getElementById('root')?.getAttribute('aria-hidden') ?? null};
   });
-  assert.deepEqual(closing, {present: 'false', inert: true, hidden: 'true', pointerEvents: 'none', connected: true});
+  assert.deepEqual(closing, {present: 'false', inert: true, hidden: 'true', pointerEvents: 'none', connected: true, rootHidden: null});
   await expect(opener).toBeFocused();
   await page.waitForTimeout(50);
   await opener.click();
   await expect(overlay).toHaveAttribute('data-present', 'true');
-  assert.equal(await overlay.evaluate(element => element === window.retainedOverlay && !element.inert), true);
+  assert.equal(await page.evaluate(() => window.focusOpenCalls), 2,
+    'the opener remains interactive while the previous overlay animates out');
+  assert.equal(await overlay.evaluate(element => !element.inert), true);
   await page.getByTestId('focus-first').focus();
   await page.waitForTimeout(210);
   await expect(page.getByTestId('focus-first')).toBeFocused();

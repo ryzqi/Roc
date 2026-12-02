@@ -1,5 +1,6 @@
-import {useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
+import {useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
+import {DialogPopoverRoot} from '../shell/dialog-popover-root';
 import {restoreDraftRemoval} from './draft-undo';
 import {ActionButton} from './form-ui';
 import {ActionStatus} from './action-status';
@@ -30,6 +31,7 @@ export function useUndoAction(disabled = false): {
   offer: (label: string, undo: () => void | Promise<void>) => void;
   notice: ReactNode;
 } {
+  const dialogRoot = useContext(DialogPopoverRoot);
   const owner = useId(), mounted = useRef(true), locked = useRef(false);
   const reduced = useEffectiveReducedMotion();
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export function useUndoAction(disabled = false): {
         }).finally(() => {locked.current = false; if (mounted.current) setPending(false);});
       }}>撤销</ActionButton>
     {error === null ? null : <ActionStatus state="error" className="text-status-danger-ink">{error}</ActionStatus>}
-  </div>, document.body);
+  </div>, dialogRoot?.current ?? document.body);
   return {offer, notice};
 }
 

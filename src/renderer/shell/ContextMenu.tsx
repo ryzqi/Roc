@@ -42,7 +42,7 @@ export function ContextMenu({actions, ...popoverProps}: ContextMenuProps): React
   }, [popoverProps.open]);
   const focusableId = actions.some(action => action.id === activeId && !action.disabled) ? activeId : firstActionId;
 
-  return <AnchoredPopover {...popoverProps} role="menu" className="context-menu-surface">
+  return <AnchoredPopover {...popoverProps} role="menu" openOnHover={false} className="context-menu-surface">
     <div className="context-menu-items" onKeyDown={event => {
       if (event.key !== 'Tab' || event.defaultPrevented || event.nativeEvent.isComposing) return;
       // Let native Tab and the portal guards place focus before closing. A menu

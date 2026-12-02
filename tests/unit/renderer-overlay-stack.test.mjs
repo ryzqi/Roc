@@ -122,10 +122,17 @@ test('栈：模态中的非模态浮层退出后保留父层惰性与键盘归�
     stack.pushOverlay('settings', 'dialog');
     stack.pushOverlay('filter', 'dialog', false);
     assert.equal(stack.topOverlayId(), 'filter');
+    assert.equal(stack.topModalOverlayId(), 'settings');
     assert.equal(stack.hasOpenDialog(), true);
+    stack.pushOverlay('confirm', 'dialog');
+    assert.equal(stack.topModalOverlayId(), 'confirm', '嵌套模态接管焦点约束');
+    stack.popOverlay('confirm');
+    assert.equal(stack.topModalOverlayId(), 'settings');
     stack.popOverlay('filter');
     assert.equal(stack.topOverlayId(), 'settings');
     assert.equal(stack.hasOpenDialog(), true);
+    stack.popOverlay('settings');
+    assert.equal(stack.topModalOverlayId(), null);
   } finally {
     stack.resetOverlayStack();
   }

@@ -99,6 +99,7 @@ export function ModelPicker({
     }} label="默认模型" role="listbox" id={listId} placement="top-start" inlineBoundarySelector=".assistant-composer"
       testId="assistant-model-picker" className="w-[320px] max-h-[min(320px,50dvh,var(--anchored-available-height))] p-0 flex flex-col"
       returnFocusRef={triggerRef} initialFocusRef={initialFocusRef}
+      onEscape={() => close(true)}
       renderTrigger={({ref, ...triggerProps}) => <button
         {...triggerProps}
         ref={element => {ref(element); triggerRef.current = element;}}

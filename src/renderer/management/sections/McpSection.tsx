@@ -164,7 +164,8 @@ export function McpSection({
           event.currentTarget.open = false;
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && event.currentTarget.open && !event.nativeEvent.isComposing) {
+          event.preventDefault();
           event.stopPropagation();
           event.currentTarget.open = false;
           event.currentTarget.querySelector('summary')?.focus();

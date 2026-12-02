@@ -37,15 +37,12 @@ live region，传 `announce={false}`，避免重复播报。`TransientStatus` �
 ## 中断
 
 第二次操作直接更新最新目标，不等待动画完成，不排队。WorkspacePane、共享 ModalShell
-和原生标题栏菜单关闭立即隔离退出内容的指针、键盘和可访问树；返回焦点不等待淡出。
-重新打开撤销旧退出，旧完成回调不得关闭新对象。设置与其他 `ModalShell` 对话框共用
-Radix 的焦点范围、关闭守卫和浮层栈。
+和标题栏菜单关闭立即隔离退出内容的指针、键盘和可访问树，焦点随逻辑关闭恢复。
+重新打开撤销旧退出。设置与其他 `ModalShell` 对话框共用焦点范围、关闭守卫和浮层栈。
 
 原生 CSS transitions 用于受控显示和 anchored popover；只在保留卸载视觉时引入 presence。Floating UI 首次定位前隐藏；同一次挂载保留 positioned/entered 历史，退出坐标不被 isPositioned=false 清空，快速重开从当前插值点折返。已有 `AnimatePresence` 必须让退出子树读取实时 presence，不能依靠卸载前捕获的 `open=true`。View Transition 只作用于附件等局部稳定身份，检查支持与拒绝并在反向、换对象或卸载时跳过旧 transition。
 
-`ModalShell` 保留首次打开者并在逻辑关闭时恢复焦点。嵌套确认和父层同时关闭、焦点留在
-退出树时，Radix 卸载后尝试回到打开者；已有可交互元素获得焦点时让它保留。React StrictMode
-的 effect 重放和 ref detach 不触发关闭恢复。
+`ModalShell` 记录打开者，在逻辑关闭时恢复焦点。嵌套确认退出时只恢复一次，已聚焦的可交互元素保留焦点。
 
 ## 壳体与内容接线
 
@@ -53,8 +50,7 @@ WorkspacePane 的资源和 DOM 保持挂载，`data-open` 表示逻辑状态，`
 立即隔离关闭或被另一栏覆盖的内容。CSS 的 display 离散过渡保留退出像素，
 opacity/transform 负责边缘移动；scrim 同步过渡，关闭时不接收指针。
 断点先改变布局属性；不对宽度加 tween，不以计时器维护第二套 present 状态。
-标题栏菜单保留原生 popover、Escape 和焦点回位，`beforetoggle` 同步隔离退出树；
-几何样式不依赖 `:popover-open`，display/overlay 离散过渡维持同一退场位置。
+标题栏菜单使用锚定浮层随窗口定位。退出时保留最后的位置，Escape 关闭后焦点返回触发器。
 
 分隔条在 RAF 中只更新视觉偏好，释放时合并最终帧并写一次；Escape、pointercancel、
 丢失 capture 或断点卸载回滚尺寸且不写中间值。项目/布局键变化后旧回调不写新作用域。

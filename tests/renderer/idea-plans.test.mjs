@@ -1,3 +1,4 @@
+import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -316,13 +317,7 @@ test('real narrow drawer in light/dark and reduced motion preserves focus, visib
       audits.push({theme, state, ...result});
       await writeFile(join(artifacts, 'audits.json'), JSON.stringify(audits, null, 2));
       assert.equal(result.cut, 0);
-      const panelPath = await page.getByTestId('artifact-inspector-panel').evaluate(element => {
-        const parts = [];
-        for (let item = element; item && item !== document.body && parts.length < 4; item = item.parentElement) {
-          parts.unshift(`${item.tagName.toLowerCase()}${[...item.classList].slice(0, 3).map(name => `.${name}`).join('')}`);
-        }
-        return parts.join(' > ');
-      });
+      const panelPath = await artifactPanelAuditPath(page);
       assert.equal(result.hidden, 3);
       assert.deepEqual(result.issues.map(issue => [issue.el, issue.kind, issue.side, issue.level, issue.gap, issue.why]).sort(),
         ['bottom', 'right', 'top'].map(side => [panelPath, 'box-shadow', side, 'hidden', 0, 'overflow:hidden']).sort());

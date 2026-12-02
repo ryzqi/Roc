@@ -22,6 +22,7 @@
   }
 
   .chrome-control[aria-pressed='true'],
+  .chrome-control[aria-checked='true'],
   .chrome-control[aria-current='page'] {
     color: var(--ink-primary);
     background: var(--overlay-active);
@@ -52,59 +53,23 @@
    Keep their targets intact and let the rail reveal each focused action. */
 [data-testid='activity-rail'] {
   min-block-size: 0;
-  overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
+  overflow-y: auto;
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
   scroll-padding-block: var(--space-2);
 }
 
 [data-testid='activity-rail'] > * { flex-shrink: 0; }
 
-.titlebar-project-menu,
-.titlebar-layout-menu {
-  position: fixed;
-  inset: 40px auto auto;
-  inset-inline-start: 88px;
-  margin: 0;
-  inline-size: min(256px, calc(100vi - 120px));
-  max-block-size: calc(100dvb - 88px);
-  overflow: auto;
-  scrollbar-gutter: stable; overscroll-behavior: contain;
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-card);
-  padding: 4px;
-  color: var(--ink-primary);
-  background: var(--surface-overlay);
-  box-shadow: var(--shadow-popover);
-  opacity: 0;
-  transform: translateY(-3px);
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: var(--duration-exit);
-  transition-timing-function: var(--ease-exit);
-  transition-behavior: allow-discrete;
+.anchored-popover-surface.titlebar-project-menu,
+.anchored-popover-surface.titlebar-layout-menu {
+  inline-size: min(256px, var(--anchored-available-width));
+  padding: var(--space-2);
+  font-size: var(--font-body-size);
 }
-
-.titlebar-layout-menu {
-  inset-inline-start: auto;
-  inset-inline-end: 80px;
-  inline-size: min(224px, calc(100vi - 24px));
-}
-
-.titlebar-project-menu:popover-open,
-.titlebar-layout-menu:popover-open {
-  opacity: 1;
-  transform: translateY(0);
-  transition-duration: var(--duration-overlay);
-  transition-timing-function: var(--ease-apple-out);
-}
-
-.titlebar-project-menu[inert],
-.titlebar-layout-menu[inert] { pointer-events: none; }
-
-@starting-style {
-  .titlebar-project-menu:popover-open,
-  .titlebar-layout-menu:popover-open {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
+.anchored-popover-surface.titlebar-layout-menu {
+  inline-size: min(224px, var(--anchored-available-width));
 }
 
 /* Zoom can make the renderer narrower than the native window minimum. Keep
@@ -125,20 +90,20 @@
 }
 
 @media (max-width: 480px) {
-  .titlebar { padding-inline-end: 4px; gap: 0; }
+  .titlebar {
+    grid-template-columns: max-content 32px minmax(0, 1fr);
+    padding-inline-end: 4px;
+    gap: 0;
+  }
   .titlebar-actions { gap: 0; }
-  .titlebar .chrome-control { padding-inline: 4px; }
-  .titlebar [data-testid='titlebar-layout'] > svg:last-child { display: none; }
-  .titlebar [data-testid='titlebar-projects'] { min-inline-size: 32px; }
+  .titlebar :is([data-testid='titlebar-projects'], [data-testid='titlebar-toggle-sidebar'], .titlebar-search),
+  .titlebar-actions > .chrome-control { inline-size: 32px; min-inline-size: 32px; padding-inline: 4px; }
+  .titlebar [data-testid='titlebar-layout'] > svg ~ svg { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .chrome-control:not(:disabled):active { transform: none; }
-  .titlebar-project-menu,
-  .titlebar-layout-menu { transform: none !important; }
 }
 
 :where([data-motion-reduced='true']) .chrome-control:not(:disabled):active { transform: none; }
-:where([data-motion-reduced='true']) .titlebar-project-menu,
-:where([data-motion-reduced='true']) .titlebar-layout-menu { transform: none !important; }
 }

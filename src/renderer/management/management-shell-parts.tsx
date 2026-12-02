@@ -158,7 +158,7 @@ export function ManagementSectionBody({
       id={`${idPrefix}-panel-${tab}`}
       aria-labelledby={`${idPrefix}-tab-${tab}`}
       tabIndex={-1}
-      className="management-body ui-scroll-region flex-1 p-1"
+      className="management-body ui-scroll-region flex-1 py-1 ps-1 pe-4"
       data-testid={`${testIdPrefix}-panel-${tab}`}
     >
       {section}
