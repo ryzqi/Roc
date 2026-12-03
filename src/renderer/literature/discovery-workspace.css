@@ -1,6 +1,6 @@
 @layer components {
-.radar-workspace { container: radar / inline-size; }
-.radar-controls { flex-shrink: 0; max-height: 42%; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.radar-workspace { container: radar / size; }
+.radar-controls { flex-shrink: 0; max-height: 42cqh; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .radar-add-feed > summary { color: var(--ink-primary); }
 .radar-columns { display: flex; min-height: 0; min-width: 0; flex: 1; overflow: hidden; }
 .radar-articles { flex: 1; min-width: 0; overflow: auto; padding: 4px 24px 24px; scrollbar-gutter: stable; overscroll-behavior: contain; }

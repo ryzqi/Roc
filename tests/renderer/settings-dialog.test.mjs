@@ -294,7 +294,7 @@ test('settings restores the recent section and domain only after a guarded navig
 async function assertScrollableControlVisible(control) {
   // A native content handoff temporarily paints browser snapshots. Audit the
   // live controls once that bounded transition has handed painting back.
-  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-content-handoff'),
+  await page.waitForFunction(() => document.querySelector('[data-content-handoff]') === null,
     undefined, {timeout: 1000});
   await control.scrollIntoViewIfNeeded();
   await control.focus();

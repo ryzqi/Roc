@@ -88,7 +88,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
           </details>
         </div>
 
-        <div className="literature-import-content">
+        <div ref={controller.contentRef} className="literature-import-content">
         {method === 'zotero' ? <div className="flex flex-wrap gap-2" role="group" aria-label="引用来源">
           <button type="button" className={formSecondaryButtonClass} aria-pressed={tab === 'zotero'}
             onClick={() => selectTab('zotero')} data-testid="literature-import-source-zotero">Zotero</button>

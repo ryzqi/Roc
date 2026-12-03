@@ -1,19 +1,32 @@
-import {useCallback, useId, useLayoutEffect, useRef, useState, type RefObject} from 'react';
+import {useCallback, useLayoutEffect, useRef, useState, type RefObject} from 'react';
 import {flushSync} from 'react-dom';
+import {motionDurationSeconds} from './motion';
+import {motionMilliseconds} from './motion-input';
 import {useEffectiveReducedMotion} from './motion-preference';
 import './content-handoff.css';
 
 type NativeTransition = {ready: Promise<void>; finished: Promise<void>; skipTransition: () => void};
-type TransitionDocument = Document & {startViewTransition?: (update: () => void) => NativeTransition};
-type ActiveTransition = {cancel: () => void};
-let activeTransition: ActiveTransition | null = null;
+type TransitionElement = HTMLElement & {startViewTransition?: (update: () => void) => NativeTransition};
+type Direction = 'left' | 'right' | 'up' | 'down';
+type Presentation = {opacity: string; transform: string};
+type ActiveTransition = {
+  region: HTMLElement;
+  cancel: () => void;
+  cancelUncommitted: () => void;
+  stopVisuals: () => void;
+  presentation: () => Presentation | null;
+  retarget: (change: () => void, direction: Direction, duration: number) => boolean;
+};
+
+export function contentHandoffDirection(from: number, to: number, axis: 'horizontal' | 'vertical' = 'horizontal'): Direction {
+  return axis === 'vertical' ? (to < from ? 'up' : 'down') : (to < from ? 'left' : 'right');
+}
 
 /** Prepare code while the current editor stays live; capture only a synchronous commit.
- * Browser-owned old pixels have no controls, ids, effects or editor registrations. */
+ * The browser owns old pixels, while the stable local region retains its real controls. */
 export function useContentHandoff({active, scopeKey, regionRef}: {
   active: boolean; scopeKey: string; regionRef: RefObject<HTMLElement | null>;
 }) {
-  const id = useId();
   const reduced = useEffectiveReducedMotion();
   const current = useRef({active, scopeKey, reduced});
   current.current = {active, scopeKey, reduced};
@@ -24,96 +37,144 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
   const cancel = useCallback((): void => {
     serial.current += 1;
     ownTransition.current?.cancel();
-    ownTransition.current = null;
     setPreparing(false);
   }, []);
   useLayoutEffect(() => { cancel(); }, [active, scopeKey, cancel]);
   useLayoutEffect(() => {
     mounted.current = true;
     const visibility = (): void => { if (document.visibilityState === 'hidden') cancel(); };
+    // Window sizing and actual scrolling are direct manipulation, never a handoff.
+    const stopVisuals = (): void => { ownTransition.current?.stopVisuals(); };
+    const scroll = (event: Event): void => {
+      const region = ownTransition.current?.region;
+      const target = event.target;
+      if (region && target instanceof Node && (target.contains(region) || region.contains(target))) stopVisuals();
+    };
     document.addEventListener('visibilitychange', visibility);
+    document.addEventListener('scroll', scroll, {capture: true, passive: true});
+    window.addEventListener('resize', stopVisuals, {passive: true});
     return () => {
       mounted.current = false;
       serial.current += 1;
       ownTransition.current?.cancel();
       document.removeEventListener('visibilitychange', visibility);
+      document.removeEventListener('scroll', scroll, true);
+      window.removeEventListener('resize', stopVisuals);
     };
-  }, [cancel]);
-  // Changing preference ends current visual work; it must not replay the handoff.
-  useLayoutEffect(() => { ownTransition.current?.cancel(); }, [reduced]);
+  }, [cancel, regionRef, active]);
+  // A live preference change removes movement immediately, without replaying state.
+  useLayoutEffect(() => { ownTransition.current?.stopVisuals(); }, [reduced]);
 
   const run = useCallback((change: () => void, options: {
-    prepare?: () => Promise<void>; canCommit?: () => boolean;
+    prepare?: () => Promise<void>; canCommit?: () => boolean; direction?: Direction;
   } = {}): void => {
     if (!mounted.current) return;
-    cancel();
-    const request = serial.current;
+    const request = ++serial.current;
+    // A superseded capture must not hold rendering while a new module prepares.
+    // Keep an already committed snapshot alive until its replacement is ready.
+    ownTransition.current?.cancelUncommitted();
     const scope = current.current.scopeKey;
+    const direction = options.direction ?? 'right';
+    const duration = motionMilliseconds(motionDurationSeconds.content);
     const valid = (): boolean => mounted.current && serial.current === request && current.current.active &&
-      document.visibilityState !== 'hidden' &&
-      current.current.scopeKey === scope && (options.canCommit?.() ?? true);
+      document.visibilityState !== 'hidden' && current.current.scopeKey === scope && (options.canCommit?.() ?? true);
     const commit = (animate: boolean): void => {
       if (!valid()) return;
       setPreparing(false);
-      const documentWithTransition = document as TransitionDocument;
-      const region = regionRef.current;
+      const region = regionRef.current as TransitionElement | null;
       if (!animate || region === null || region.getClientRects().length === 0 ||
-        document.visibilityState === 'hidden' || typeof documentWithTransition.startViewTransition !== 'function') {
+        typeof region.startViewTransition !== 'function') {
+        ownTransition.current?.cancel();
         flushSync(change);
         return;
       }
-      activeTransition?.cancel();
-      const root = document.documentElement;
-      const rootName = root.style.viewTransitionName;
-      const previousMode = root.getAttribute('data-content-handoff');
-      const names = new Map<HTMLElement, string>();
-      const name = `roc-content-${id.replace(/[^a-zA-Z0-9_-]/gu, '')}`;
+      const previous = ownTransition.current;
+      // Before incoming pixels appear, keep the outgoing snapshot and replace only
+      // its still-hidden live destination. A fast third choice never flashes the second.
+      if (previous?.region === region && previous.retarget(change, direction, duration)) return;
+      const from = previous?.region === region ? previous.presentation() : null;
+      previous?.cancel();
+      const previousMode = region.getAttribute('data-content-handoff');
+      const properties = ['--content-handoff-duration', '--content-handoff-x', '--content-handoff-y',
+        '--content-handoff-out-opacity', '--content-handoff-out-transform'] as const;
+      const styles = properties.map(property => [property, region.style.getPropertyValue(property)] as const);
       let transition: NativeTransition | undefined;
       let cancelled = false;
       let applied = false;
+      let ready = false;
       let skip = false;
       let cleaned = false;
-      const mark = (element: HTMLElement): void => {
-        if (!names.has(element)) names.set(element, element.style.viewTransitionName);
-        element.style.viewTransitionName = name;
+      let observer: ResizeObserver | undefined;
+      let bounds = region.getBoundingClientRect();
+      const isReduced = current.current.reduced;
+      const setMotion = (nextDirection: Direction, nextDuration: number, origin: Presentation | null): void => {
+        region.style.setProperty('--content-handoff-duration', `${isReduced ? motionDurationSeconds.reduced * 1000 : nextDuration}ms`);
+        region.style.setProperty('--content-handoff-x', nextDirection === 'left' ? '-12px' : nextDirection === 'right' ? '12px' : '0px');
+        region.style.setProperty('--content-handoff-y', nextDirection === 'up' ? '-12px' : nextDirection === 'down' ? '12px' : '0px');
+        region.style.setProperty('--content-handoff-out-opacity', origin?.opacity ?? '1');
+        region.style.setProperty('--content-handoff-out-transform', origin?.transform ?? 'none');
       };
+      const pending = (): boolean => regionRef.current !== region || Array.from(region.querySelectorAll('[data-lazy-pending]'))
+        .some(marker => marker.parentElement?.closest('[hidden], [inert], [aria-hidden="true"]') == null);
       const cleanup = (): void => {
         if (cleaned) return;
         cleaned = true;
-        for (const [element, previous] of names) element.style.viewTransitionName = previous;
-        if (activeTransition !== owner) return;
-        root.style.viewTransitionName = rootName;
-        if (previousMode === null) root.removeAttribute('data-content-handoff');
-        else root.setAttribute('data-content-handoff', previousMode);
-        activeTransition = null;
+        observer?.disconnect();
+        for (const [property, value] of styles) {
+          if (value) region.style.setProperty(property, value);
+          else region.style.removeProperty(property);
+        }
+        if (previousMode === null) region.removeAttribute('data-content-handoff');
+        else region.setAttribute('data-content-handoff', previousMode);
         if (ownTransition.current === owner) ownTransition.current = null;
       };
-      const owner: ActiveTransition = {cancel: () => {
-        cancelled = true;
-        transition?.skipTransition();
-        cleanup();
-      }};
-      activeTransition = owner;
+      const owner: ActiveTransition = {
+        region,
+        cancel: () => { cancelled = true; transition?.skipTransition(); cleanup(); },
+        cancelUncommitted: () => { if (!applied) owner.cancel(); },
+        // End compositor work, but let a still-valid synchronous update complete.
+        stopVisuals: () => { skip = true; transition?.skipTransition(); cleanup(); },
+        presentation: () => {
+          if (!ready || cancelled) return null;
+          const style = getComputedStyle(region, '::view-transition-new(root)');
+          return {opacity: style.opacity, transform: style.transform};
+        },
+        retarget: (update, nextDirection, nextDuration) => {
+          if (!ready || cancelled || isReduced || Number(getComputedStyle(region, '::view-transition-new(root)').opacity) > 0) return false;
+          const outgoing = getComputedStyle(region, '::view-transition-old(root)');
+          const origin = {opacity: outgoing.opacity, transform: outgoing.transform};
+          flushSync(update);
+          if (pending()) { owner.cancel(); return true; }
+          bounds = region.getBoundingClientRect();
+          setMotion(nextDirection, nextDuration, origin);
+          for (const animation of region.getAnimations({subtree: true})) {
+            if (animation instanceof CSSAnimation && animation.animationName.startsWith('roc-content-') &&
+              animation.effect instanceof KeyframeEffect && animation.effect.target === region) {
+              animation.currentTime = 0;
+              animation.play();
+            }
+          }
+          return true;
+        }
+      };
+      observer = new ResizeObserver(() => {
+        const next = region.getBoundingClientRect();
+        if (next.width !== bounds.width || next.height !== bounds.height) owner.stopVisuals();
+      });
+      observer.observe(region);
       ownTransition.current = owner;
-      root.style.viewTransitionName = 'none';
-      root.setAttribute('data-content-handoff', current.current.reduced ? 'reduced' : 'normal');
-      mark(region);
+      region.setAttribute('data-content-handoff', isReduced ? 'reduced' : 'normal');
+      setMotion(direction, duration, from);
       try {
-        transition = documentWithTransition.startViewTransition(() => {
+        transition = region.startViewTransition(() => {
           if (cancelled || !valid()) { skip = true; transition?.skipTransition(); return; }
           applied = true;
           flushSync(change);
-          if (cancelled) { skip = true; transition?.skipTransition(); return; }
-          const next = regionRef.current;
-          if (next !== null) mark(next);
-          // An unprepared nested boundary must never hold the window's paint lock.
-          // Existing loading/error UI takes over immediately, with no async callback.
-          const pending = next === null || Array.from(next.querySelectorAll('[data-lazy-pending]'))
-            .some(marker => marker.parentElement?.closest('[hidden], [inert], [aria-hidden="true"]') == null);
-          if (pending) { skip = true; transition?.skipTransition(); }
+          bounds = region.getBoundingClientRect();
+          if (cancelled || pending()) { skip = true; transition?.skipTransition(); }
         });
         if (skip || cancelled) transition.skipTransition();
-        void transition.ready.catch(() => {});
+        void transition.ready.then(() => {ready = true;}, () => {});
         void transition.finished.then(cleanup, cleanup);
       } catch {
         owner.cancel();
@@ -125,6 +186,6 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
     void Promise.resolve().then(options.prepare).then(() => commit(true), () => commit(false)).finally(() => {
       if (mounted.current && serial.current === request) setPreparing(false);
     });
-  }, [cancel, id, regionRef]);
+  }, [regionRef]);
   return {run, cancel, preparing};
 }

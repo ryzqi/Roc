@@ -53,6 +53,12 @@ const VIEWPORTS = [
   { id: 'small', width: 380, height: 760 },
   { id: 'short', width: 1200, height: 540 }
 ];
+const requestedViewports = process.env.ROC_UI_AUDIT_VIEWPORTS?.split(',');
+if (requestedViewports) {
+  assert.ok(requestedViewports.length > 0 && requestedViewports.every(id => VIEWPORTS.some(viewport => viewport.id === id)),
+    'ROC_UI_AUDIT_VIEWPORTS must contain known viewport IDs');
+}
+const selectedViewports = requestedViewports ? VIEWPORTS.filter(viewport => requestedViewports.includes(viewport.id)) : VIEWPORTS;
 
 const SETTINGS_SECTIONS = {
   general: ['app'],
@@ -140,7 +146,7 @@ async function literatureImportControl(page) {
 async function assertControlVisible(control) {
   // Native handoff snapshots briefly own painting after the target DOM commits.
   // Audit the live controls after that bounded handoff, including at native zoom.
-  await control.page().waitForFunction(() => !document.documentElement.hasAttribute('data-content-handoff'),
+  await control.page().waitForFunction(() => !document.querySelector('[data-content-handoff]'),
     undefined, {timeout: 1000});
   // Native textarea focus only reveals its caret. Scroll the full control into
   // view first, as a user can, then measure its focus outline against each pane.
@@ -325,7 +331,7 @@ try {
   for (const theme of ['light', 'dark']) {
   currentTheme = theme;
   await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
-  for (const viewport of VIEWPORTS) {
+  for (const viewport of selectedViewports) {
     await browserWindow.evaluate((window, size) => {
       const [minWidth, minHeight] = window.getMinimumSize();
       window.setBounds({ ...window.getBounds(), width: Math.max(size.width, minWidth), height: Math.max(size.height, minHeight) });
@@ -682,7 +688,7 @@ try {
     controlsChecked,
     target: smokeTarget, reducedMotion: ['reduce', 'no-preference'],
     narrowScope: 'emulated renderer viewport in disposable Electron window; native minimum and display correction remain enforced',
-    audits, viewports: VIEWPORTS, nativeZoomFactors: [1.25, 2, 4]});
+    audits, viewports: selectedViewports, nativeZoomFactors: [1.25, 2, 4]});
   try {
     await viewportCdp?.detach().catch(error => console.error('[layout:teardown]', error.message));
     if (app !== undefined) {

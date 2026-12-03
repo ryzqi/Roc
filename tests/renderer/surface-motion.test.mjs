@@ -195,7 +195,7 @@ for (const kind of Object.keys(panels)) {
     });
   }
 
-  test(`${kind} reduced motion retains a 100ms opacity exit without spatial travel`, async () => {
+  test(`${kind} reduced motion retains a 150ms opacity exit without spatial travel`, async () => {
     await mount(kind, true);
     const result = await page.evaluate(async ({kind, selector}) => {
       const node = document.querySelector(selector);
@@ -213,7 +213,7 @@ for (const kind of Object.keys(panels)) {
     assert.ok(result.frames.every(frame => frame.connected && frame.visibility === 'visible'), JSON.stringify(result));
     assert.ok(result.frames.every(frame => frame.transform === 'none'), JSON.stringify(result));
     assert.ok(result.frames.some(frame => frame.opacity > 0 && frame.opacity < 0.99), JSON.stringify(result));
-    if (kind === 'popover' || kind === 'inspector') assert.equal(result.frames[0].duration, '0.1s');
+    if (kind === 'popover' || kind === 'inspector') assert.equal(result.frames[0].duration, '0.15s');
     await expect(page.locator(panels[kind])).toHaveCount(0);
     await expect(page.getByTestId('motion-trigger')).toBeFocused();
   });
@@ -271,7 +271,7 @@ for (const preference of ['always', 'body']) {
         }
         return frames;
       }, {kind, selector: panels[kind]});
-      assert.ok(frames.every(frame => frame.transform === 'none' && frame.duration === '0.1s'
+      assert.ok(frames.every(frame => frame.transform === 'none' && frame.duration === '0.15s'
         && frame.positioned !== 'none' && frame.visibility === 'visible' && frame.inert), JSON.stringify(frames));
       assert.ok(frames.some(frame => frame.opacity > 0 && frame.opacity < 0.99), JSON.stringify(frames));
       await expect(page.locator(panels[kind])).toHaveCount(0);

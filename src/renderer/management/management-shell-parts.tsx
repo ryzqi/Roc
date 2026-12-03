@@ -1,6 +1,8 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
+import {useViewSelected} from '../shared/view-activity';
 import type {AppViewId} from '../app/routes';
 import {Microchip} from 'reicon-react/icons/Microchip';
 import {Clock} from 'reicon-react/icons/Clock';
@@ -195,15 +197,22 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
     ? [{id: 'overview', label: '总览'}, { id: 'background', label: '后台配置' }]
     : [{id: 'overview', label: '总览'}, { id: 'background', label: '后台配置' }, { id: 'research', label: '科研任务' }, { id: 'python', label: 'Python 环境' }];
   const active = scope.projectId === null && (category === 'research' || category === 'python') ? 'overview' : category;
+  const selected = useViewSelected();
+  const contentRef = useRef<HTMLDivElement>(null);
+  const handoff = useContentHandoff({active: selected, scopeKey: scope.projectId ?? 'global', regionRef: contentRef});
+  const current = useRef({active, store});
+  current.current = {active, store};
   useEffect(() => {
     setCategory(scope.researchTaskId !== null ? 'research' : 'overview');
   }, [scope.researchTaskId, scope.taskCenterRequestId]);
   const selectCategory = (next: TaskCategory, tablist?: HTMLDivElement): void => {
     if (store?.isBusy()) return;
-    requestManagementEditorChange(() => {
+    if (next === active) { handoff.cancel(); return; }
+    requestManagementEditorChange(() => handoff.run(() => {
       setCategory(next);
       tablist?.querySelector<HTMLButtonElement>(`[data-category="${next}"]`)?.focus({preventScroll: true});
-    });
+    }, {direction: contentHandoffDirection(available.findIndex(entry => entry.id === active), available.findIndex(entry => entry.id === next)),
+      canCommit: () => current.current.active === active && !current.current.store?.isBusy()}));
   };
   const openTask = (row: TaskCenterRow): void => {
     if (store?.isBusy()) return;
@@ -235,6 +244,7 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
           className="relative isolate" onClick={() => selectCategory(entry.id)}>{active === entry.id ? <SelectionIndicator layoutId={`${id}-category`} testId="mgmt-category-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}{entry.label}</button>)}
       </div>
       {/* Keep editors mounted so hidden drafts, pending operations and their navigation guards survive category changes. */}
+      <div ref={contentRef} className="flex min-w-0 flex-col gap-6" aria-busy={handoff.preparing || undefined}>
       <div role="tabpanel" id={`${id}-overview-panel`} aria-labelledby={`${id}-overview-tab`} hidden={active !== 'overview'}>
         <TaskCenterOverview center={scope.taskCenter} onOpen={openTask} disabled={store === null || store.busy} testIdPrefix={testIdPrefix} />
       </div>
@@ -250,6 +260,7 @@ export function TasksSectionContent({ scope, canvasView, testIdPrefix = 'mgmt' }
           <PythonEnvironmentSection client={scope.client} projectId={scope.projectId} />
         </div>
       </div>}
+      </div>
     </div>
   );
 }

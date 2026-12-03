@@ -9,39 +9,56 @@ import {useViewSelected} from './src/renderer/shared/view-activity';
 import './src/renderer/literature/reading.css';
 
 const root = createRoot(document.getElementById('root'));
-const nativeStart = document.startViewTransition?.bind(document);
+const nativeStart = Element.prototype.startViewTransition;
 window.nativeAvailable = typeof nativeStart === 'function';
 window.holdTransitions = false;
 window.transitions = [];
+window.handoffAnimations = region => (region ?? document).getAnimations({subtree:true})
+  .filter(animation => animation.animationName?.startsWith('roc-content-'));
+window.sampleHandoff = () => {
+  const region = document.querySelector('[data-content-handoff]');
+  if (!region) return null;
+  const style = pseudo => getComputedStyle(region, pseudo);
+  return {rootName:document.documentElement.style.viewTransitionName,
+    local:region.className, groupAnimation:style('::view-transition-group(root)').animationName,
+    oldAnimation:style('::view-transition-old(root)').animationName,
+    newAnimation:style('::view-transition-new(root)').animationName,
+    pointerEvents:style('::view-transition').pointerEvents,
+    oldOpacity:Number(style('::view-transition-old(root)').opacity),
+    newOpacity:Number(style('::view-transition-new(root)').opacity),
+    oldTransform:style('::view-transition-old(root)').transform,
+    newTransform:style('::view-transition-new(root)').transform,
+    animations:window.handoffAnimations(region).map(animation => ({name:animation.animationName,
+      duration:animation.effect.getTiming().duration, frames:animation.effect.getKeyframes().map(frame =>
+        ({opacity:frame.opacity, transform:frame.transform, offset:frame.offset}))}))};
+};
+window.seekHandoff = fraction => {
+  window.handoffAnimations().forEach(animation => {animation.pause();animation.currentTime=Number(animation.effect.getTiming().duration)*fraction;});
+  return window.sampleHandoff();
+};
 function observeTransition(update) {
-  const entry = {asyncUpdate: false, finished: false};
+  const entry = {asyncUpdate:false,finished:false};
   window.transitions.push(entry);
-  const transition = nativeStart(() => {
-    const result = update();
-    entry.asyncUpdate = result instanceof Promise;
-    return result;
+  const transition = nativeStart.call(this, () => {
+    const commit = () => {
+      const result = update();
+      entry.asyncUpdate = result instanceof Promise;
+      return result;
+    };
+    if (window.delayNextCapture) {
+      window.delayNextCapture = false;
+      return new Promise(resolve => { window.releaseCapture = () => resolve(commit()); });
+    }
+    return commit();
   });
   transition.ready.then(() => {
-    const region = [...document.querySelectorAll('[style]')].find(element => element.style.viewTransitionName.startsWith('roc-content-'));
-    const name = region?.style.viewTransitionName;
-    const animations = document.getAnimations().filter(animation => animation.animationName?.startsWith('roc-content-'));
-    if (window.holdTransitions) animations.forEach(animation => {
-      animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
-    });
-    entry.ready = {name, rootName: document.documentElement.style.viewTransitionName,
-      groupAnimation: getComputedStyle(document.documentElement, '::view-transition-group('+name+')').animationName,
-      oldAnimation: getComputedStyle(document.documentElement, '::view-transition-old('+name+')').animationName,
-      newAnimation: getComputedStyle(document.documentElement, '::view-transition-new('+name+')').animationName,
-      pointerEvents: getComputedStyle(document.documentElement, '::view-transition').pointerEvents,
-      oldOpacity: Number(getComputedStyle(document.documentElement, '::view-transition-old('+name+')').opacity),
-      newOpacity: Number(getComputedStyle(document.documentElement, '::view-transition-new('+name+')').opacity),
-      animations: animations.map(animation => ({name: animation.animationName,
-        duration: animation.effect.getTiming().duration, frames: animation.effect.getKeyframes().map(frame => ({opacity: frame.opacity, transform: frame.transform}))}))};
-  }, error => {entry.skipped = error.name;});
-  transition.finished.then(() => {entry.finished = true;}, error => {entry.finished = true; entry.error = error.message;});
+    if (window.holdTransitions) window.seekHandoff(.7);
+    entry.ready=window.sampleHandoff();
+  }, error => {entry.skipped=error.name;});
+  transition.finished.then(() => {entry.finished=true;}, error => {entry.finished=true;entry.error=error.message;});
   return transition;
 }
-window.enableNative = value => {document.startViewTransition = value ? observeTransition : undefined;};
+window.enableNative = value => {Element.prototype.startViewTransition=value ? observeTransition : undefined;};
 window.enableNative(true);
 window.finishAnimations = () => {for (const animation of document.getAnimations()) {try {animation.finish();} catch {animation.cancel();}}};
 
@@ -101,6 +118,7 @@ window.mountHandoff = (options={}) => {
   flushSync(() => root.render(null));
   window.loads = {}; window.mounts = {}; window.unmounts = {};
   window.resolveModule = {}; window.rejectModule = {}; window.transitions = [];
+  window.delayNextCapture = false; window.releaseCapture = null;
   window.holdTransitions = true;
   document.documentElement.removeAttribute('data-reduced-motion');
   flushSync(() => root.render(<MotionConfig reducedMotion="user"><LazyMotion features={domMax} strict>

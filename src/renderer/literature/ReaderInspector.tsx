@@ -2,7 +2,7 @@ import {DesktopIcon} from '../shared/DesktopIcon';
 import {useId, useRef, type ReactNode} from 'react';
 import {X} from 'reicon-react/icons/X';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
-import {useContentHandoff} from '../shared/use-content-handoff';
+import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
 import {useEffectiveReducedMotion} from '../shared/motion-preference';
 import {ViewActivity, useViewSelected} from '../shared/view-activity';
 import {useOverlayBehavior, OverlayFocusRestore} from '../shell/use-overlay-behavior';
@@ -28,7 +28,9 @@ export function ReaderInspector({open, activeTab, tabs, locked, scopeKey, prepar
   const chooseTab = (tab: ReaderInspectorTab): void => {
     if (tab === activeTab) { handoff.cancel(); return; }
     if (locked) return;
-    handoff.run(() => current.current.onTabChange(tab), {prepare: () => prepareTab(tab),
+    handoff.run(() => current.current.onTabChange(tab), {
+      direction: contentHandoffDirection(tabs.findIndex(entry => entry.id === activeTab), tabs.findIndex(entry => entry.id === tab)),
+      prepare: () => prepareTab(tab),
       canCommit: () => !current.current.locked && current.current.activeTab === activeTab});
   };
   useOverlayBehavior({open: visible, panelRef, overlayId: id, layer: 'ambient', modal: false, inertBackground: false,

@@ -1,14 +1,14 @@
 @layer components {
-/* Only the named content region is captured. The live document remains interactive. */
-html[data-content-handoff]::view-transition { pointer-events: none; }
-html[data-content-handoff]::view-transition-group(*) {
-  /* Content height can change; never interpolate the reader's geometry or scale PDF pixels. */
+/* Scoped snapshots leave other columns, tab controls and their hit targets live. */
+[data-content-handoff]::view-transition { pointer-events: none; }
+[data-content-handoff]::view-transition-group(*) {
+  /* Only pixels move: never interpolate content height or scale PDF/editor geometry. */
   animation: none;
 }
-html[data-content-handoff]::view-transition-old(*),
-html[data-content-handoff]::view-transition-new(*) {
-  animation-duration: var(--duration-fast);
-  animation-timing-function: var(--ease-standard);
+[data-content-handoff]::view-transition-old(*),
+[data-content-handoff]::view-transition-new(*) {
+  animation-duration: var(--content-handoff-duration);
+  animation-timing-function: var(--ease-apple-out);
   animation-fill-mode: both;
   mix-blend-mode: normal;
   width: 100%;
@@ -16,12 +16,18 @@ html[data-content-handoff]::view-transition-new(*) {
   object-fit: none;
   object-position: top left;
 }
-html[data-content-handoff]::view-transition-old(*) { animation-name: roc-content-out; }
-html[data-content-handoff]::view-transition-new(*) { animation-name: roc-content-in; }
-html[data-content-handoff="reduced"]::view-transition-old(*),
-html[data-content-handoff="reduced"]::view-transition-new(*) { animation-duration: var(--duration-reduced); }
-html[data-content-handoff="reduced"]::view-transition-new(*) { animation-name: roc-content-fade-in; }
-@keyframes roc-content-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+[data-content-handoff]::view-transition-old(*) { animation-name: roc-content-out; }
+[data-content-handoff]::view-transition-new(*) { animation-name: roc-content-in; }
+[data-content-handoff="reduced"]::view-transition-old(*) { animation-name: roc-content-fade-out; }
+[data-content-handoff="reduced"]::view-transition-new(*) { animation-name: roc-content-fade-in; }
+@keyframes roc-content-in {
+  0%, 50% { opacity: 0; transform: translate(var(--content-handoff-x), var(--content-handoff-y)); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes roc-content-out {
+  0% { opacity: var(--content-handoff-out-opacity); transform: var(--content-handoff-out-transform); }
+  30%, 100% { opacity: 0; transform: var(--content-handoff-out-transform); }
+}
 @keyframes roc-content-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes roc-content-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes roc-content-fade-out { from { opacity: var(--content-handoff-out-opacity); } to { opacity: 0; } }
 }

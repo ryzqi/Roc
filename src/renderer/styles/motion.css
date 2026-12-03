@@ -136,7 +136,7 @@
 
 /* The provider mirrors live system and app inputs into data-motion-reduced.
    Keep discrete exits and structural transforms (popover anchors, centering,
-   virtual rows) intact. Only opacity transitions remain, at the shared 100ms. */
+   virtual rows) intact. Only opacity transitions remain, at the shared 150ms. */
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']),
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) *,
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true']) *::before,

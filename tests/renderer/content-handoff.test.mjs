@@ -31,6 +31,7 @@ const fresh = async (options={}) => {
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(options => {window.enableNative(true); window.mountHandoff(options);}, options);
   await expect(page.getByTestId('notes-draft')).toBeVisible();
+  await page.evaluate(async () => {window.finishAnimations(); await new Promise(requestAnimationFrame);});
 };
 const resolve = async name => {
   await expect.poll(() => page.evaluate(name => typeof window.resolveModule[name], name)).toBe('function');
@@ -53,18 +54,19 @@ test('cold preparation leaves the old draft live, then real old/new pseudo-eleme
   await resolve('network');
   const receipt = await ready();
   assert.equal(receipt.asyncUpdate, false);
-  assert.equal(receipt.ready.rootName, 'none');
+  assert.equal(receipt.ready.rootName, '');
+  assert.match(receipt.ready.local, /reading-inspector-panel/u);
   assert.equal(receipt.ready.groupAnimation, 'none');
   assert.equal(receipt.ready.pointerEvents, 'none');
   assert.equal(receipt.ready.oldAnimation, 'roc-content-out');
   assert.equal(receipt.ready.newAnimation, 'roc-content-in');
-  assert.ok(receipt.ready.oldOpacity > 0 && receipt.ready.oldOpacity < 1);
+  assert.equal(receipt.ready.oldOpacity, 0);
   assert.ok(receipt.ready.newOpacity > 0 && receipt.ready.newOpacity < 1);
   await writeFile(join(artifacts, 'native-handoff-normal.json'), JSON.stringify(receipt, null, 2)+'\n');
   await page.screenshot({path:join(artifacts, 'native-handoff-normal.png')});
   assert.deepEqual(receipt.ready.animations.map(animation => animation.name).sort(), ['roc-content-in','roc-content-out']);
-  assert.ok(receipt.ready.animations.every(animation => animation.duration === 150));
-  assert.ok(receipt.ready.animations.find(animation => animation.name === 'roc-content-in').frames.some(frame => /4px/u.test(frame.transform ?? '')));
+  assert.ok(receipt.ready.animations.every(animation => animation.duration === 300));
+  assert.ok(receipt.ready.animations.find(animation => animation.name === 'roc-content-in').frames.some(frame => /12px/u.test(frame.transform ?? '')));
   await expect(page.getByTestId('network-content')).toHaveCount(1);
   await expect(page.locator('#reader-inspector-panel-notes')).toHaveAttribute('inert', '');
   await expect(page.locator('#reader-inspector-panel-notes')).toHaveAttribute('aria-hidden', 'true');
@@ -140,20 +142,20 @@ test('rapid requests, hidden/unmounted owners and changed guard or identity reje
   }
 });
 
-test('live reduced motion ends an in-flight handoff and the next one uses only 100 ms opacity', async () => {
+test('live reduced motion ends an in-flight handoff and the next one uses only 150 ms opacity', async () => {
   await fresh();
   await tab('Evidence').click();
   await ready();
   await page.evaluate(() => document.documentElement.setAttribute('data-reduced-motion','true'));
   await expect.poll(() => page.evaluate(() => window.transitions[0].finished)).toBe(true);
   assert.equal(await page.evaluate(() => window.transitions.length), 1);
-  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-content-handoff')), false);
+  assert.equal(await page.evaluate(() => document.querySelector('[data-content-handoff]') !== null), false);
   await tab('Notes').click();
   const receipt = await ready(2);
   assert.equal(receipt.ready.newAnimation, 'roc-content-fade-in');
   await writeFile(join(artifacts, 'native-handoff-reduced.json'), JSON.stringify(receipt, null, 2)+'\n');
   await page.screenshot({path:join(artifacts, 'native-handoff-reduced.png')});
-  assert.ok(receipt.ready.animations.every(animation => animation.duration === 100));
+  assert.ok(receipt.ready.animations.every(animation => animation.duration === 150));
   assert.ok(receipt.ready.animations.every(animation => animation.frames.every(frame => frame.transform === undefined || frame.transform === 'none')));
   await page.evaluate(() => window.finishAnimations());
 });
@@ -166,4 +168,103 @@ test('absence of the native API keeps selection and lazy readiness functional', 
   await expect(page.getByTestId('network-content')).toBeVisible();
   assert.equal(await page.evaluate(() => window.transitions.length), 0);
   assert.deepEqual(errors, []);
+});
+
+test('pointer and keyboard handoffs stage exclusive pixels and enter from the chosen tab side', async () => {
+  await fresh();
+  const bounds = await page.locator('.reading-inspector-panel').first().boundingBox();
+  await tab('Evidence').click();
+  await ready();
+  const frames = await page.evaluate(() => [.1,.3,.49,.51,.9,1].map(fraction => ({fraction,...window.seekHandoff(fraction)})));
+  assert.ok(frames[0].oldOpacity > 0 && frames[0].oldOpacity < 1);
+  assert.equal(frames[0].newOpacity, 0);
+  assert.equal(frames[1].oldOpacity, 0);
+  assert.equal(frames[2].newOpacity, 0);
+  assert.ok(frames[3].newOpacity > 0);
+  assert.match(frames[0].newTransform, /12, 0\)$/u);
+  assert.equal(frames.at(-1).newOpacity, 1);
+  assert.deepEqual(await page.locator('.reading-inspector-panel').first().boundingBox(), bounds);
+  await page.evaluate(() => window.finishAnimations());
+  await tab('Evidence').focus();
+  await page.keyboard.press('ArrowLeft');
+  const receipt = await ready(2);
+  assert.ok(receipt.ready.animations.every(animation => animation.duration === 240));
+  const start = await page.evaluate(() => window.seekHandoff(0));
+  assert.match(start.newTransform, /-12, 0\)$/u);
+  await expect(tab('Notes')).toBeFocused();
+  assert.deepEqual(await page.locator('.reading-inspector-panel').first().boundingBox(), bounds);
+});
+
+test('early repeated choices retain the old pixels and late choices inherit the currently painted frame', async () => {
+  await fresh();
+  await tab('Evidence').click();
+  await ready();
+  const early = await page.evaluate(() => {
+    const before = window.seekHandoff(.12);
+    document.querySelector('#reader-inspector-tab-notes').click();
+    return before;
+  });
+  await expect.poll(() => page.evaluate(() => window.selectedTab)).toBe('notes');
+  const continued = await page.evaluate(() => window.seekHandoff(0));
+  assert.equal(await page.evaluate(() => window.transitions.length), 1, 'the existing outgoing snapshot is retained before destination pixels appear');
+  assert.ok(Math.abs(continued.oldOpacity - early.oldOpacity) < .001, JSON.stringify({early,continued}));
+  assert.equal(continued.newOpacity, 0);
+  await page.evaluate(() => window.seekHandoff(.72));
+  const late = await page.evaluate(() => {
+    const before = window.sampleHandoff();
+    document.querySelector('#reader-inspector-tab-evidence').click();
+    return before;
+  });
+  await ready(2);
+  const inherited = await page.evaluate(() => window.seekHandoff(0));
+  assert.ok(Math.abs(inherited.oldOpacity - late.newOpacity) < .001, JSON.stringify({late,inherited}));
+  assert.equal(inherited.oldTransform, late.newTransform);
+  await expect(tab('Evidence')).toHaveAttribute('aria-selected', 'true');
+  assert.equal(await page.getByTestId('evidence-content').count(), 1);
+});
+
+test('actual scroll and window resize end only local visual work without changing the selected content', async () => {
+  for (const action of ['scroll','resize']) {
+    await fresh();
+    await tab('Evidence').click();
+    await ready();
+    if (action === 'scroll') {
+      await page.evaluate(() => document.querySelector('.reading-inspector-panel').dispatchEvent(new Event('scroll')));
+    } else {
+      await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(900,720));
+    }
+    await expect.poll(() => page.evaluate(() => document.querySelector('[data-content-handoff]') === null)).toBe(true);
+    await expect(tab('Evidence')).toHaveAttribute('aria-selected', 'true');
+    assert.equal(await page.evaluate(() => window.handoffAnimations().length), 0);
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(800,700));
+  }
+});
+
+test('a superseded uncommitted capture releases visual work while a lazy choice prepares', async () => {
+  await fresh();
+  await page.evaluate(() => {window.delayNextCapture = true;});
+  await tab('Evidence').click();
+  await expect.poll(() => page.evaluate(() => typeof window.releaseCapture)).toBe('function');
+  await page.evaluate(() => document.querySelector('#reader-inspector-tab-network').click());
+  await expect.poll(() => page.evaluate(() => window.loads.network)).toBe(1);
+  assert.equal(await page.evaluate(() => document.querySelector('[data-content-handoff]') === null), true);
+  await page.evaluate(() => window.releaseCapture());
+  assert.equal(await page.evaluate(() => window.selectedTab), 'notes');
+  await resolve('network');
+  await ready(2);
+  await expect(tab('Network')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('scroll before capture completion skips movement but still applies the valid selection', async () => {
+  await fresh();
+  await page.evaluate(() => {window.delayNextCapture = true;});
+  await tab('Evidence').click();
+  await expect.poll(() => page.evaluate(() => typeof window.releaseCapture)).toBe('function');
+  await page.evaluate(() => {
+    document.querySelector('.reading-inspector-panel').dispatchEvent(new Event('scroll'));
+    window.releaseCapture();
+  });
+  await expect(tab('Evidence')).toHaveAttribute('aria-selected', 'true');
+  assert.equal(await page.evaluate(() => document.querySelector('[data-content-handoff]') === null), true);
+  assert.equal(await page.evaluate(() => window.handoffAnimations().length), 0);
 });

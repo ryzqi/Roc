@@ -24,15 +24,15 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
-    const nativeTransition=document.startViewTransition.bind(document);
+    const nativeTransition=Element.prototype.startViewTransition;
     window.delayNextContentHandoff=false;
     window.delayedContentHandoffs=0;
-    document.startViewTransition=update=>{
-      if (!window.delayNextContentHandoff) return nativeTransition(update);
+    Element.prototype.startViewTransition=function(update){
+      if (!window.delayNextContentHandoff) return nativeTransition.call(this,update);
       window.delayNextContentHandoff=false;
       window.delayedContentHandoffs+=1;
       // Reproduce a mounted target whose tab content has not committed yet.
-      return nativeTransition(()=>new Promise(resolve=>setTimeout(()=>resolve(update()),250)));
+      return nativeTransition.call(this,()=>new Promise(resolve=>setTimeout(()=>resolve(update()),250)));
     };
     const root=createRoot(document.getElementById('root'));
     const client={api:{research:{

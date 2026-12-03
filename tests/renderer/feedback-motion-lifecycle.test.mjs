@@ -348,9 +348,9 @@ test('Undo exit isolates input immediately, restores focus and never clears a ne
   await expect(page.getByTestId('draft-undo-toast')).toHaveAttribute('data-open','true');
   await page.evaluate(()=>document.body.dataset.reduceMotion='true');
   await page.clock.fastForward(5870);
-  await expect(page.getByTestId('draft-undo-toast')).toHaveCSS('transition-duration','0.1s');
+  await expect(page.getByTestId('draft-undo-toast')).toHaveCSS('transition-duration','0.15s');
   await expect(page.getByTestId('draft-undo-toast')).toHaveAttribute('data-open','false');
-  await page.clock.fastForward(99);
+  await page.clock.fastForward(149);
   await expect(page.getByTestId('draft-undo-toast')).toHaveCount(1);
   await page.clock.fastForward(1);
   await expect(page.getByTestId('draft-undo-toast')).toHaveCount(0);

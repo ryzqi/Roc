@@ -555,6 +555,7 @@ test('task categories retain background drafts and block switching during same-e
   await expect(page.getByTestId('mgmt-research-tasks')).toBeVisible();
   await expect(page.getByTestId('mgmt-task-draft-goal')).toBeHidden();
   await page.getByTestId('mgmt-task-category-background').click();
+  await expect(page.getByTestId('mgmt-task-category-background')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('mgmt-task-draft-goal')).toHaveValue('Edited task A');
   await page.evaluate(() => {
     window.pendingUpdate = window.stores.tasks.update.run();

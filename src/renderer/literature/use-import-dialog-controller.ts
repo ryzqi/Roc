@@ -11,8 +11,10 @@ import {useZoteroAttachmentJobs} from './use-zotero-attachment-jobs';
 import {arxivQueryFromInput, deriveCitationKey, isCitationKeyValid, isDocumentPathSupported, normalizeDoi, parseAuthorsInput, parseYearInput} from './format';
 
 import {useImportDialogDrafts} from './import-dialog-state';
+import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
 
 export type LocalOperation = 'import' | 'pick' | 'search';
+const importTabOrder: readonly ImportTabRequest[] = ['document', 'doi', 'search', 'zotero', 'bibliography', 'manual'];
 
 function outcomeMessage(outcome: LiteratureImportOutcome, tab: ImportTabRequest): { tone: 'ok' | 'bad'; text: string } {
   if (!outcome.ok) {
@@ -34,6 +36,8 @@ export function useImportDialogController(props: ImportDialogProps) {
   const zoteroJob = useZoteroImportJob(props.client, props.projectId, props.onZoteroImported);
   const attachmentJobs = useZoteroAttachmentJobs(props.client, props.projectId, props.onZoteroImported);
   const [tab, setTab] = useState<ImportTabRequest>(props.initialTab ?? 'document');
+  const contentRef = useRef<HTMLDivElement>(null);
+  const handoff = useContentHandoff({active: open, scopeKey: props.projectId ?? 'global', regionRef: contentRef});
   const [operation, setOperation] = useState<LocalOperation | null>(null);
   const pending = operation !== null;
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string; receiptId?: string; registered?: boolean } | null>(null);
@@ -56,11 +60,16 @@ export function useImportDialogController(props: ImportDialogProps) {
     }
   }), []);
   const selectTab = (next: ImportTabRequest, focus = false): void => {
-    if (busy.current !== null || next === tab) return;
+    if (busy.current !== null) return;
+    if (next === tab) { handoff.cancel(); return; }
     const proceed = (): void => {
-      setTab(next);
-      setMessage(null);
-      if (focus) document.querySelector<HTMLButtonElement>(`[data-testid="literature-import-tab-${next}"]`)?.focus();
+      handoff.run(() => {
+        setTab(next);
+        setMessage(null);
+      }, {direction: contentHandoffDirection(importTabOrder.indexOf(tab), importTabOrder.indexOf(next)),
+        canCommit: () => busy.current === null});
+      if (focus) contentRef.current?.closest('[role="dialog"]')
+        ?.querySelector<HTMLButtonElement>(`[data-testid="literature-import-tab-${next}"]`)?.focus();
     };
     if (tab === 'zotero') zoteroDraftGuard.request(proceed);
     else proceed();
@@ -241,7 +250,7 @@ export function useImportDialogController(props: ImportDialogProps) {
   const manualReady = manualTitle.trim().length > 0 && isCitationKeyValid(effectiveManualKey);
 
   return {
-    open, onClose, writable, tab, busy, dirty, zoteroDraft,
+    open, onClose, writable, tab, busy, dirty, zoteroDraft, contentRef,
     pendingNavigation, setDiscardOpen, pending, selectTab, zoteroJob, attachmentJobs, zoteroDraftGuard,
     operation, message, discardOpen, zoteroDirty, documentTarget, setDocumentTarget, props,
     documentPaths, documentPath, multipleDocuments, documentMetadataMode, setDocumentMetadataMode, documentTitle, setDocumentTitle,

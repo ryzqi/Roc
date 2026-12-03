@@ -241,7 +241,7 @@ Agent 区分草稿、已受理、执行中、等待批准、已完成、失败�
 
 ### 状态反馈与动效合同
 
-[Motion Contract](ux-motion/motion-contract.md) 的事件入口统一在 `shared/motion.ts`：`feedback`、`selection`、`popover`、`modal`、`drawer`、`content-handoff` 和 `list-small`。JS 秒值与 `tokens.css` 的毫秒刻度、曲线通过[契约检查](../tests/unit/motion-contract.test.mjs)同步；运行时不解析 CSS。已有 modal、scrim、drawer 和 popover 导出保留原有时长、曲线与调用方式，旧 CSS 名称通过显式别名兼容。
+[Motion Contract](ux-motion/motion-contract.md) 的事件入口统一在 `shared/motion.ts`：`feedback`、`selection`、`popover`、`modal`、`drawer`、`content-handoff` 和 `list-small`。JS 秒值与 `tokens.css` 的毫秒刻度、曲线通过[契约检查](../tests/unit/motion-contract.test.mjs)同步；运行时不解析 CSS。选中指示复用同一元素，局部内容通过稳定捕获容器衔接；废弃 JS 导出与未使用的时长别名删除，现有 modal、scrim、drawer 和 popover 继续使用语义入口。
 
 CSS 调用使用 `ui-motion-micro/fast/base/overlay` 选择时长；这些类只设置 `transition-duration`，属性和曲线仍由调用方提供。优先 `opacity`、`transform` 和语义颜色，避免 `transition-all`、局部数字时长和高频尺寸、滤镜、阴影变化。`ui-feedback-enter` 只在反馈挂载时按共享 fast 刻度淡入，文字、数字与流式 token 更新不逐字动画。根 `MotionConfig`、系统 reduced motion 与应用减少动效设置继续控制最终表现。
 

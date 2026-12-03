@@ -265,6 +265,31 @@ test('radar refresh stops later feeds after the current panel is unmounted', asy
   assert.equal(await count('refreshRadarFeed'),1);
 });
 
+test('reselecting the current radar source clears selection and detail', async () => {
+  await mount('radar');
+  await page.getByLabel('选择 paper-a',{exact:true}).check();
+  await page.getByRole('button',{name:'paper-a',exact:true}).click();
+  await expect(page.locator('.radar-detail')).toBeVisible();
+  await page.getByRole('tab',{name:'RSS 订阅',exact:true}).click();
+  await expect(page.locator('.radar-detail')).toHaveCount(0);
+  await expect(page.getByLabel('选择 paper-a',{exact:true})).not.toBeChecked();
+});
+
+test('radar source handoff preserves the expanded control area height at both pane widths', async () => {
+  await mount('radar');
+  await page.getByText('管理订阅',{exact:true}).click();
+  for (const width of [1000, 600]) {
+    await page.getByTestId('radar-panel').evaluate((node,width)=>{node.style.width=`${width}px`;},width);
+    const geometry=await page.getByTestId('radar-panel').evaluate(node=>{
+      const controls=node.querySelector('.radar-controls');
+      return {height:node.clientHeight,limit:parseFloat(getComputedStyle(controls).maxHeight),
+        controls:controls.getBoundingClientRect().height};
+    });
+    assert.ok(Math.abs(geometry.limit-geometry.height*.42)<1,'controls keep the full workspace height as their limit');
+    assert.ok(geometry.controls<=geometry.limit+1,'expanded controls remain inside the existing scrolling area');
+  }
+});
+
 test('radar feed form ignores composition confirmation and allows the next deliberate Enter', async () => {
   await mount('radar');
   const input=page.getByLabel('订阅名称',{exact:true});

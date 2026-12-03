@@ -1,4 +1,5 @@
 import type { TargetAndTransition, Transition, Variants } from 'motion/react';
+import {motionMilliseconds} from './motion-input.ts';
 
 /** CSS uses milliseconds; this explicit seconds mapping is checked by the contract test. */
 export const motionDurationSeconds = {
@@ -8,17 +9,19 @@ export const motionDurationSeconds = {
   disclosure: 0.18,
   base: 0.22,
   overlay: 0.20,
-  legacySlow: 0.28,
+  selection: 0.28,
+  content: 0.3,
   icon: 0.14,
   removal: 0.13,
   error: 0.24,
   number: 0.18,
-  reduced: 0.1
+  reduced: 0.15
 } as const;
 
 export const motionEasing = {
   standard: [0.2, 0, 0, 1],
-  'apple-out': [0.22, 1, 0.36, 1],
+  'apple-out': [0.32, 0.72, 0, 1],
+  rearrange: [0.42, 0, 0.58, 1],
   exit: [0.4, 0, 1, 1]
 } as const;
 
@@ -43,11 +46,11 @@ export type EffectiveMotionTransition = Transition & { reduceMotion: boolean };
 /** Presentation only: input, request identity, focus and presence stay with the owner. */
 export const motionTransitions = {
   feedback: { duration: motionDurationSeconds.fast, ease: motionEasing.standard },
-  selection: { type: 'spring', bounce: 0, duration: motionDurationSeconds.overlay },
+  selection: { type: 'spring', bounce: 0, duration: motionDurationSeconds.selection },
   popover: { type: 'spring', bounce: 0, duration: motionDurationSeconds.overlay },
   modal: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
   drawer: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
-  'content-handoff': { duration: motionDurationSeconds.fast, ease: motionEasing.standard },
+  'content-handoff': { duration: motionDurationSeconds.content, ease: motionEasing['apple-out'] },
   'list-small': { duration: motionDurationSeconds.base, ease: motionEasing['apple-out'] },
   icon: { type: 'spring', bounce: 0, duration: motionDurationSeconds.icon },
   removal: { duration: motionDurationSeconds.removal, ease: motionEasing.exit },
@@ -67,12 +70,13 @@ export function getMotionTransition(
   if (phase === 'exit') {
     return {
       type: 'tween',
-      duration: motionDurationSeconds.exit,
+      duration: motionMilliseconds(motionDurationSeconds.exit) / 1000,
       ease: motionEasing.exit,
       reduceMotion: false
     };
   }
-  return { ...motionTransitions[event], reduceMotion: false };
+  const transition = motionTransitions[event];
+  return { ...transition, duration: motionMilliseconds(transition.duration) / 1000, reduceMotion: false };
 }
 
 /** Neutral transform values reset an in-flight animation when the preference changes. */
@@ -152,18 +156,3 @@ export function getScrimVariants(event: 'modal' | 'drawer', reduced: boolean): V
     exit: { opacity: 0, transition: getMotionTransition(event, reduced, 'exit') }
   };
 }
-
-/** Compatibility exports share the event scale; live consumers use the getters above. */
-export const tabIndicatorTransition: Transition = motionTransitions.selection;
-export const popoverTransition: Transition = motionTransitions.popover;
-export const popoverVariants: Variants = getMotionVariants('popover', false);
-export const modalPopTransition: Transition = motionTransitions.modal;
-export const modalPopVariants: Variants = getMotionVariants('modal', false);
-export const drawerTransition: Transition = motionTransitions.drawer;
-export const drawerVariants: Variants = getMotionVariants('drawer', false);
-export const scrimTransition: Transition = { duration: motionDurationSeconds.base };
-export const scrimVariants: Variants = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1 },
-  exit: { opacity: 0 }
-};

@@ -2,6 +2,7 @@ import {DesktopIcon} from '../shared/DesktopIcon';
 import {useUndoAction} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
+import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
 import {useEffect, useId,useRef,useState} from 'react';
 import {SignalStream} from 'reicon-react/icons/SignalStream';
 import {Refresh} from 'reicon-react/icons/Refresh';
@@ -31,6 +32,8 @@ export default function AcademicRadarPanel(props:Props):React.JSX.Element {
 function AcademicRadarContent({client,projectId,writable,active,onImported}:Props):React.JSX.Element {
   const selectionId = useId();
   const viewSelected=useViewSelected(),readingRoot=useRef<HTMLElement>(null);
+  const contentRef=useRef<HTMLDivElement>(null);
+  const handoff=useContentHandoff({active:active&&viewSelected,scopeKey:projectId,regionRef:contentRef});
   const [source,setSource]=useState<Source>('feeds'),[feedId,setFeedId]=useState<string|null>(null),[unread,setUnread]=useState(false);
   const [filter,setFilter]=useState(''),[type,setType]=useState('all'),[selected,setSelected]=useState<Set<string>>(new Set());
   const [article,setArticle]=useState<RadarArticle|null>(null),[title,setTitle]=useState(''),[url,setUrl]=useState('');
@@ -153,7 +156,11 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
   const rows=raw.map(value=>articles.data?.find(current=>current.id===value.id)??value).filter(value=>(!unread||!value.read)&&
     `${value.title} ${value.summary}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase())&&(type==='all'||(type==='paper')===(value.arxivId!==null||value.doi!==null)));
   const selectSource=(next:Source):void=>{
-    if(pending.current)return;setSource(next);setArticle(null);setError(null);setSelected(new Set());
+    if(pending.current)return;
+    if(next===source){handoff.cancel();setArticle(null);setError(null);setSelected(new Set());return;}
+    handoff.run(()=>{setSource(next);setArticle(null);setError(null);setSelected(new Set());},
+      {direction:contentHandoffDirection(tabs.findIndex(tab=>tab.id===source),tabs.findIndex(tab=>tab.id===next)),
+        canCommit:()=>!pending.current});
   };
   const filtered=filter!==''||type!=='all'||unread;
   const loading=source==='feeds'&&(feeds.status==='loading'||articles.status==='loading');
@@ -169,6 +176,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
         if(next===null)return;event.preventDefault();selectSource(tabs[next]!.id);
         event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({preventScroll:true});
       }}>{source===tab.id ? <SelectionIndicator layoutId={selectionId} testId="radar-source-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}{tab.label}</button>)}</div>
+    <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
     {source==='cool'||source==='modelscope'?<RadarBrowser key={source} client={client} projectId={projectId} writable={writable} source={source} active={active&&viewSelected} onImported={onImported}
       onBusyChange={value=>{pending.current=value;if(mounted.current){setBusy(value);guard.notify();}}}/>:<>
       <div className="radar-controls">
@@ -225,5 +233,6 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
         </aside>:null}
       </div>
     </>}
+    </div>
   </section></ReadingViewBoundary>;
 }

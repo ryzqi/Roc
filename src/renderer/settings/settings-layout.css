@@ -76,6 +76,13 @@
 .settings-layout button:disabled { opacity: .5; }
 .settings-dirty-dot { width: 8px; height: 8px; margin-inline-start: auto; border-radius: 50%; background: var(--accent); }
 
+.settings-form-slot {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
 .settings-form-scroll {
   flex: 1;
   min-height: 0;
@@ -155,7 +162,7 @@
 @media (max-width: 719px) and (max-height: 400px) {
   .settings-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
   .settings-layout { overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: var(--space-2); }
-  .settings-content, .settings-form-scroll { flex: none; }
+  .settings-content, .settings-form-slot, .settings-form-scroll { flex: none; }
   .settings-form-scroll { overflow: visible; }
 }
 }

@@ -20,7 +20,7 @@ import {ModalShell} from '../shell/ModalShell';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {ErrorMotion} from '../shared/ErrorMotion';
-import {useContentHandoff} from '../shared/use-content-handoff';
+import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
 import { EmptyState } from '../shell/EmptyState';
 import { readSettingsSection, writeSettingsSection, type ThemeOverride } from '../app/ui-state';
 import type { RocClient } from '../shared/roc-client';
@@ -206,7 +206,8 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   const restoreNavigationFocus = useRef(false);
   const [compactNavigation, setCompactNavigation] = useState(() => window.matchMedia('(max-width: 719px)').matches);
   const panelRef = useRef<HTMLDivElement>(null);
-  const handoff = useContentHandoff({active: props.open, scopeKey: props.projectId ?? 'global', regionRef: panelRef});
+  const contentRef = useRef<HTMLDivElement>(null);
+  const handoff = useContentHandoff({active: props.open, scopeKey: props.projectId ?? 'global', regionRef: contentRef});
   const [focusIssue, setFocusIssue] = useState(false);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 719px)');
@@ -303,7 +304,9 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
     if (store.save.isPending()) return;
     if (id === activeSection) { handoff.cancel(); select(); }
     // An accepted transient discard commits before the final live guard check.
-    else editorGuard.context.request(() => handoff.run(select, {prepare: async () => {}, canCommit: () =>
+    else editorGuard.context.request(() => handoff.run(select, {prepare: async () => {},
+      direction: contentHandoffDirection(SETTINGS_SECTIONS.findIndex(section => section.id === activeSection),
+      SETTINGS_SECTIONS.findIndex(section => section.id === id), compactNavigation ? 'horizontal' : 'vertical'), canCommit: () =>
       current.current.activeSection === activeSection && !current.current.store.save.isPending() &&
       !editorGuard.busy() && !editorGuard.dirty()}));
   };
@@ -482,18 +485,20 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
               </ErrorMotion>
             ) : null}
 
-            <div
-              key={activeSection}
-              ref={panelRef}
-              role="tabpanel"
-              id={`settings-panel-${activeSection}`}
-              aria-labelledby={`settings-tab-${activeSection}`}
-              aria-label={compactNavigation ? SETTINGS_SECTIONS.find((section) => section.id === activeSection)?.label : undefined}
-              tabIndex={-1}
-              className="settings-form-scroll ui-scroll-region"
-              data-testid="settings-panel"
-            >
-              <div className="settings-form-content">{renderPanel(activeSection, store, props)}</div>
+            <div ref={contentRef} className="settings-form-slot">
+              <div
+                key={activeSection}
+                ref={panelRef}
+                role="tabpanel"
+                id={`settings-panel-${activeSection}`}
+                aria-labelledby={`settings-tab-${activeSection}`}
+                aria-label={compactNavigation ? SETTINGS_SECTIONS.find((section) => section.id === activeSection)?.label : undefined}
+                tabIndex={-1}
+                className="settings-form-scroll ui-scroll-region"
+                data-testid="settings-panel"
+              >
+                <div className="settings-form-content">{renderPanel(activeSection, store, props)}</div>
+              </div>
             </div>
 
             <StickySaveBar dirtyCount={dirtyCount} savedAt={store.savedAt} highImpactCount={impacts.length} busy={busy} saving={store.save.pending} transientDirty={transientDirty}

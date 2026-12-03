@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
-import {useContentHandoff} from '../shared/use-content-handoff';
+import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
 import {ToolPopover} from '../shared/ToolPopover';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
@@ -129,7 +129,8 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
     handoff.run(() => {
       current.current.reading.save();
       setPanelChoice({panel, version});
-    }, {prepare: () => preloadPanel([panelModules[panel]]), canCommit: () => {
+    }, {direction: contentHandoffDirection(panels.findIndex(entry => entry.id === activePanel), panels.findIndex(entry => entry.id === panel)),
+      prepare: () => preloadPanel([panelModules[panel]]), canCommit: () => {
       const state = current.current;
       return !state.guard.locked() && state.snapshot?.version === version && state.activePanel === activePanel &&
         state.panels.some(candidate => candidate.id === panel);
@@ -238,8 +239,9 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
               data-testid={panel.testId} onClick={() => changePanel(panel.id)}>{panel.label}</button>)}
           </div>
         </div>
-        <div className="artifact-inspector-content" key={activePanel} ref={contentRef} role="tabpanel" id={`${navigationId}-panel`}
+        <div className="artifact-inspector-content" ref={contentRef} role="tabpanel" id={`${navigationId}-panel`}
           aria-labelledby={`${navigationId}-${activeTab}`} aria-busy={handoff.preparing || undefined}>
+        <Fragment key={activePanel}>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
           <dt>工件状态</dt><dd>{statuses[snapshot.artifact.status]}</dd>
           <dt>确认状态</dt><dd>{snapshot.stage.gateApproved ? '已确认通过' :
@@ -376,7 +378,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         <details data-reading-key="raw-snapshot" className="text-ink-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-default">工件与来源快照原文</summary>
           {!selected ? null : <pre data-testid="artifact-inspector-raw-snapshot" className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(snapshot, null, 2)}</pre>}
         </details>
-        </div>
+        </Fragment></div>
       </>}
     </div>
   </ModalShell></ArtifactReadingBoundary>;

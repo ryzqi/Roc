@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   motionDurationSeconds, motionEasing, motionTransitions,
-  tabIndicatorTransition, popoverTransition, modalPopTransition,
-  drawerTransition, scrimTransition, getMotionTransition, getMotionVariants,
+  getMotionTransition, getMotionVariants,
   getScrimVariants
 } from '../../src/renderer/shared/motion.ts';
 
@@ -16,26 +15,21 @@ test('CSS milliseconds and easing tokens match the Motion event scale', async ()
     return value;
   };
   for (const [name, seconds] of Object.entries(motionDurationSeconds)) {
-    assert.equal(token(`--duration-${name === 'legacySlow' ? 'legacy-slow' : name}`), `${seconds * 1000}ms`);
+    assert.equal(token(`--duration-${name}`), `${seconds * 1000}ms`);
   }
   for (const [name, curve] of Object.entries(motionEasing)) {
     const coordinates = token(`--ease-${name}`).match(/^cubic-bezier\(([^)]+)\)$/)?.[1];
     assert.ok(coordinates, `Expected a cubic-bezier for ${name}`);
     assert.deepEqual(coordinates.split(',').map(Number), curve);
   }
-  assert.equal(token('--duration-slow'), 'var(--duration-legacy-slow)');
   assert.equal(token('--easing-standard'), 'var(--ease-standard)');
 });
 
-test('existing overlay and selection exports share the current event scale', () => {
-  assert.equal(tabIndicatorTransition, motionTransitions.selection);
-  assert.equal(popoverTransition, motionTransitions.popover);
-  assert.equal(modalPopTransition, motionTransitions.modal);
-  assert.equal(drawerTransition, motionTransitions.drawer);
-  assert.deepEqual([
-    tabIndicatorTransition.duration, popoverTransition.duration,
-    modalPopTransition.duration, drawerTransition.duration, scrimTransition.duration
-  ], [0.20, 0.20, 0.22, 0.22, 0.22]);
+test('selection and content use the continuity scale without legacy aliases', async () => {
+  assert.equal(motionTransitions.selection.duration, .28);
+  assert.equal(motionTransitions['content-handoff'].duration, .3);
+  const source = await readFile(new URL('../../src/renderer/shared/motion.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /legacySlow|tabIndicatorTransition|modalPopVariants/);
 });
 
 test('every event settles within 300ms and exit never outlasts entry', () => {
@@ -66,7 +60,7 @@ test('reduced variants preserve an opacity handoff and immediately reset prior m
     }
     for (const phase of ['animate', 'exit']) {
       assert.equal(variants[phase].transition.type, 'tween', event);
-      assert.equal(variants[phase].transition.duration, 0.1, event);
+      assert.equal(variants[phase].transition.duration, 0.15, event);
       // Motion 14 caches the initial preference on a VisualElement. This live
       // override is needed for changes while that same element remains mounted.
       assert.equal(variants[phase].transition.reduceMotion, true, event);
@@ -80,7 +74,7 @@ test('content handoffs respect selection direction without animating geometry', 
     assert.equal(variants.initial.y, direction * 4);
     assert.equal(variants.animate.y, 0);
     assert.equal(variants.exit.y, direction * -4);
-    assert.equal(variants.animate.transition.duration, 0.15);
+    assert.equal(variants.animate.transition.duration, 0.3);
     assert.equal(variants.exit.transition.duration, 0.13);
     for (const variant of Object.values(variants)) {
       for (const property of ['width', 'height', 'top', 'left', 'margin', 'padding']) {
