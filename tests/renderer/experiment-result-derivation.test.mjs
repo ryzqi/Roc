@@ -117,6 +117,8 @@ test('manuscript and comment menus preserve keyboard focus, control height and e
   const list = page.getByRole('listbox', {name: '关联稿件', exact: true});
   await expect(list).toBeVisible();
   await expect(list.getByRole('option')).toHaveCount(3);
+  // Positioning makes the menu visible before Floating UI's next-frame autofocus.
+  await expect(list.getByRole('option', {selected: true})).toBeFocused();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -129,6 +131,7 @@ test('manuscript and comment menus preserve keyboard focus, control height and e
   await comment.focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('listbox', {name: '审稿意见', exact: true})).toBeVisible();
+  await expect(page.getByRole('listbox', {name: '审稿意见', exact: true}).getByRole('option', {selected: true})).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await expect(comment).toHaveAttribute('data-value', 'manuscript-a-second');
@@ -138,6 +141,7 @@ test('manuscript and comment menus preserve keyboard focus, control height and e
     manuscript: {artifactId: 'manuscript-a', expectedVersion: 'c'.repeat(64)}, commentId: 'manuscript-a-second'});
   await manuscript.click();
   await expect(list).toBeVisible();
+  await expect(list.getByRole('option', {selected: true})).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await expect(manuscript).toHaveAttribute('data-value', 'manuscript-b');
@@ -149,6 +153,7 @@ test('manuscript and comment menus preserve keyboard focus, control height and e
   assert.ok(Math.abs(await manuscript.evaluate(element => element.getBoundingClientRect().height) - height) <= 1);
   await comment.click();
   await expect(page.getByRole('listbox', {name: '审稿意见', exact: true})).toBeVisible();
+  await expect(page.getByRole('listbox', {name: '审稿意见', exact: true}).getByRole('option', {selected: true})).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(comment).toBeFocused();
   await expect(comment).toHaveAttribute('data-value', '');
