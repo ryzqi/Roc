@@ -40,6 +40,9 @@ export type ModalShellProps = {
    * ends. The remaining exit pixels cannot receive input.
    */
   returnFocusSelector?: string;
+  /** Explicit visual origin, including when a native shortcut opens the dialog. */
+  motionOriginSelector?: string;
+  motionEvent?: 'anchored' | 'modal' | 'drawer';
   /** Return false to keep the overlay open (e.g. unsaved draft confirmation). */
   beforeClose?: () => boolean;
   /** Prevent dismissal while an operation in the overlay is in flight. */
@@ -71,7 +74,7 @@ export type ModalShellProps = {
   layer?: OverlayLayer;
 };
 
-function OverlayScrim({kind, ...props}: React.ComponentProps<typeof motion.div> & {kind: OverlayKind}) {
+function OverlayScrim({kind, ...props}: React.ComponentProps<typeof motion.div> & {kind: 'anchored' | OverlayKind}) {
   const reduced = useEffectiveReducedMotion();
   return <motion.div {...props} variants={getScrimVariants(kind, reduced)} initial="initial" animate="animate" exit="exit"/>;
 }
@@ -116,6 +119,8 @@ export function ModalShell({
   bodyRef,
   descriptionId,
   returnFocusSelector,
+  motionOriginSelector,
+  motionEvent = kind,
   beforeClose,
   closeDisabled = false,
   closeOnBackdrop = true,
@@ -210,11 +215,12 @@ export function ModalShell({
     </div> : null;
   }
 
-  const scrim = <OverlayScrim kind={kind} aria-hidden="true"
+  const scrim = <OverlayScrim kind={motionEvent} aria-hidden="true"
     data-testid={testId === undefined ? undefined : `${testId}-scrim`}
     onClick={closeOnBackdrop ? close : undefined}
     className={kind === 'drawer' ? 'absolute inset-0 bg-[var(--overlay-backdrop)]' : 'absolute inset-0 bg-[var(--overlay-scrim)]'} />;
-  const panel = <OverlayMotionSurface kind={kind} panelRef={panelRef} originSelector={returnFocusSelector}
+  const panel = <OverlayMotionSurface kind={kind} motionEvent={motionEvent} panelRef={panelRef}
+    originSelector={motionOriginSelector} fallbackOriginSelector={returnFocusSelector}
     id={overlayId}
     role="dialog" aria-modal={!ambient || undefined} aria-labelledby={titleId}
     aria-describedby={descriptionId ?? bodyId}

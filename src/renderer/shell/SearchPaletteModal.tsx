@@ -1,7 +1,9 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useScrollPause} from '../shared/hooks/use-scroll-pause';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {ListMotion} from '../shared/ListMotion';
+import {SharedTitle} from '../shared/SharedTitle';
 import {Search} from 'reicon-react/icons/Search';
 import { ModalShell } from './ModalShell';
 import './search-palette.css';
@@ -62,6 +64,12 @@ export function SearchPaletteModal({
   const compositionEndedAt = useRef(Number.NEGATIVE_INFINITY);
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
   const scrollPause = useScrollPause<HTMLDivElement>();
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const setResults = useCallback((node: HTMLDivElement | null) => {
+    resultsRef.current = node;
+    const cleanup = scrollPause(node);
+    return () => {if (resultsRef.current === node) resultsRef.current = null; cleanup?.();};
+  }, [scrollPause]);
   const selectionId = useId();
   const resultsId = useId();
   const hasQuery = query.trim().length > 0;
@@ -83,13 +91,18 @@ export function SearchPaletteModal({
     return items;
   }, [groups, hasQuery]);
 
-  const optionIndices = useMemo(
-    () => new Map(flat.map(({ groupId, item }, index) => [`${groupId}:${item.id}`, index])),
-    [flat]
-  );
+  const optionId = (key: string): string => `${resultsId}-option-${encodeURIComponent(key)}`;
 
   const clampedIndex = flat.length === 0 ? 0 : Math.min(activeIndex, flat.length - 1);
   const activeKey = flat.length === 0 ? null : `${flat[clampedIndex]!.groupId}:${flat[clampedIndex]!.item.id}`;
+  const syncActiveDescendant = (): void => {
+    // Native capture briefly retains the previous list. Point VoiceOver at its
+    // actual selected option until the new membership has committed.
+    const option = resultsRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+    if (option) inputRef.current?.setAttribute('aria-activedescendant', option.id);
+    else inputRef.current?.removeAttribute('aria-activedescendant');
+  };
+  useLayoutEffect(syncActiveDescendant);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -137,8 +150,15 @@ export function SearchPaletteModal({
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      flat[clampedIndex]!.item.onOpen();
-      onClose();
+      // Match the option currently announced while a result capture is pending.
+      const option = resultsRef.current?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]');
+      if (option) option.click();
+      else {
+        // Typing and immediately confirming from the empty state must not wait
+        // for paint. No previous option is being announced in that case.
+        flat[clampedIndex]!.item.onOpen();
+        onClose();
+      }
     }
   };
 
@@ -150,6 +170,9 @@ export function SearchPaletteModal({
       widthClassName="w-[720px]"
       testId="search-palette"
       initialFocusRef={inputRef}
+      motionOriginSelector='[data-testid="titlebar-search"]'
+      returnFocusSelector='[data-testid="titlebar-search"]'
+      motionEvent="anchored"
       footer={<p className="me-auto text-ink-muted text-[length:var(--font-meta-size)]">↑ ↓ 选择，Enter 打开，Esc 关闭</p>}
     >
       <div className="search-palette-content flex flex-col gap-3">
@@ -173,7 +196,6 @@ export function SearchPaletteModal({
             aria-autocomplete="list"
             aria-expanded={hasQuery}
             aria-controls={resultsId}
-            aria-activedescendant={activeKey === null ? undefined : `${resultsId}-option-${clampedIndex}`}
             aria-label="搜索"
             data-testid="search-palette-input"
             className="min-h-6 min-w-0 flex-1 bg-transparent text-ink-primary placeholder:text-ink-muted"
@@ -193,13 +215,18 @@ export function SearchPaletteModal({
         </div>
 
         <div
-          ref={scrollPause}
+          ref={setResults}
           id={resultsId}
           role="listbox"
           aria-label="搜索结果"
           aria-busy={hasQuery && groups.some((group) => group.status === 'loading')}
           className="search-palette-results ui-scroll-region min-h-[8rem]"
         >
+          <ListMotion regionRef={resultsRef} scope={open} ids={flat.map(({groupId, item}) => `${groupId}:${item.id}`)}
+            onCommit={() => {
+              syncActiveDescendant();
+              if (activeKey) optionRefs.current.get(activeKey)?.scrollIntoView({block: 'nearest'});
+            }}>
           {!hasQuery ? (
             /* An empty query is not a search that found nothing: rendering the
                groups here would show "没有匹配的文件名" the moment ⌘K opens, which
@@ -244,7 +271,8 @@ export function SearchPaletteModal({
                             }}
                             type="button"
                             role="option"
-                            id={`${resultsId}-option-${optionIndices.get(key)}`}
+                            id={optionId(key)}
+                            data-motion-row={key}
                             aria-selected={active}
                             tabIndex={-1}
                             onClick={() => {
@@ -259,7 +287,7 @@ export function SearchPaletteModal({
                             }
                           >
                             {active ? <SelectionIndicator layoutId={selectionId} testId="search-result-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
-                            <span className="search-palette-result-title text-ink-primary">{item.title}</span>
+                            <span className="search-palette-result-title text-ink-primary"><SharedTitle>{item.title}</SharedTitle></span>
                             {item.subtitle === undefined ? null : (
                               <span className="w-full truncate text-ink-muted text-[length:var(--font-micro-size)]">
                                 {item.subtitle}
@@ -274,6 +302,7 @@ export function SearchPaletteModal({
               </section>
             ))
           )}
+          </ListMotion>
         </div>
 
       </div>

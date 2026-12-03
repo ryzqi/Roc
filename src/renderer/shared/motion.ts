@@ -147,7 +147,7 @@ export function getMotionVariants(
 }
 
 /** Backdrops follow their surface's lifetime without adding positional motion. */
-export function getScrimVariants(event: 'modal' | 'drawer', reduced: boolean): Variants {
+export function getScrimVariants(event: 'anchored' | 'modal' | 'drawer', reduced: boolean): Variants {
   return {
     initial: { opacity: 0 },
     animate: { opacity: 1, transition: getMotionTransition(event, reduced) },

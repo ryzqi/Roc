@@ -15,8 +15,12 @@ export function useRetainedPanelMotion({open, layoutKey, trigger, edge, hostRef}
   const previous = useRef({open, layoutKey, width: window.innerWidth, height: window.innerHeight});
   const initialized = useRef(false);
   const reduced = useEffectiveReducedMotion();
+  // Viewport dimensions can change before the resize event/RAF is delivered.
+  // A manual toggle in the same layout still starts at its real opener; the
+  // resize observer settles geometry-only updates and layoutKey handles modes.
   const animate = initialized.current && previous.current.layoutKey === layoutKey &&
-    previous.current.width === window.innerWidth && previous.current.height === window.innerHeight;
+    (previous.current.open !== open ||
+      previous.current.width === window.innerWidth && previous.current.height === window.innerHeight);
   useLayoutEffect(() => {
     if (open && !previous.current.open) {
       const active = document.activeElement;

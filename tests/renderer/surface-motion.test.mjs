@@ -12,7 +12,7 @@ let directory, app, page;
 const errors = [];
 const panels = {
   popover: '[data-testid="motion-popover"] > .anchored-popover-surface',
-  inspector: '[data-testid="motion-inspector"] > .inspector-pane-panel',
+  inspector: '[data-testid="motion-inspector"] .inspector-pane-content',
   modal: '[data-testid="motion-modal-panel"]',
   drawer: '[data-testid="motion-drawer-panel"]',
   radix: '[data-testid="motion-radix-panel"]'
@@ -113,7 +113,7 @@ for (const kind of Object.keys(panels)) {
             x: rect.x, y: rect.y, inert: wrapper.inert, hidden: wrapper.getAttribute('aria-hidden'),
             scrim: scrim ? Number(getComputedStyle(scrim).opacity) : null,
             wrapperBorder: getComputedStyle(wrapper).borderInlineStartWidth,
-            panelBorder: style.borderInlineStartWidth};
+            panelBorder: getComputedStyle(kind === 'inspector' ? node.parentElement : node).borderInlineStartWidth};
         };
         const baseline = read(), flips = [];
         const start = performance.now();
@@ -185,7 +185,6 @@ for (const kind of Object.keys(panels)) {
         if (kind === 'inspector') {
           assert.equal(flip.immediate.wrapperBorder, '0px');
           assert.notEqual(flip.immediate.panelBorder, '0px');
-          for (const frame of flip.frames) assert.ok(Math.abs(frame.opacity - frame.scrim) < 0.02, JSON.stringify(flip));
         }
       }
       assert.ok(result.flips[0].frames.some(frame => frame.opacity > 0 && frame.opacity < 0.99), JSON.stringify(result));
@@ -200,7 +199,7 @@ for (const kind of Object.keys(panels)) {
       const node = document.querySelector(selector);
       const read = () => ({opacity: Number(getComputedStyle(node).opacity), transform: getComputedStyle(node).transform,
         visibility: getComputedStyle(node).visibility, connected: node.isConnected,
-        duration: kind === 'popover'
+        duration: (kind === 'popover' || kind === 'inspector')
           ? node.getAnimations().find(animation => animation.effect.getKeyframes().some(frame => frame.opacity !== undefined))?.effect.getTiming().duration
           : Number.parseFloat(getComputedStyle(node).transitionDuration) * 1000});
       window.setSurface(false);
@@ -262,7 +261,7 @@ for (const preference of ['always', 'body']) {
         const node = document.querySelector(selector);
         const wrapper = document.querySelector('[data-testid="motion-'+kind+'"]');
         const read = () => ({transform: getComputedStyle(node).transform, opacity: Number(getComputedStyle(node).opacity),
-          duration: kind === 'popover'
+          duration: (kind === 'popover' || kind === 'inspector')
             ? node.getAnimations().find(animation => animation.effect.getKeyframes().some(frame => frame.opacity !== undefined))?.effect.getTiming().duration
             : Number.parseFloat(getComputedStyle(node).transitionDuration) * 1000,
           positioned: getComputedStyle(wrapper).transform,

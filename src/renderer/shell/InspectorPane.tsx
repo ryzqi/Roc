@@ -8,6 +8,7 @@ import {X} from 'reicon-react/icons/X';
 import {OVERLAY_Z_INDEX} from './overlay-stack';
 import {useOverlayBehavior} from './use-overlay-behavior';
 import {useFloatingSurfacePresence} from './use-floating-surface-presence';
+import {useAnchoredSurfaceMotion} from './use-anchored-surface-motion';
 import {useViewSelected} from '../shared/view-activity';
 import './inspector-pane.css';
 
@@ -18,11 +19,13 @@ type Bounds = {x: number; y: number; width: number; height: number};
  * The dock keeps its width while closed; opening details cannot resize the list.
  * Floating UI owns the overlay's fixed position and focus order.
  */
-export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFocusRef, title, testId, onClose, children}: {
+export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFocusRef, sharedNavigation = false, title, testId, onClose, children}: {
   open: boolean;
   overlay: boolean;
   anchorRef: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** The caller owns a shared row/title transition across this portal. */
+  sharedNavigation?: boolean;
   title: string;
   testId: string;
   onClose: () => void;
@@ -33,6 +36,9 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
   const overlayId = useId();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const fallbackOrigin = useRef<Element | null>(null);
   const [bounds, setBounds] = useState<Bounds | null>(null);
   const {refs, context, floatingStyles, isPositioned, update: updatePosition} = useFloating({
     open: open && overlay, onOpenChange: value => {if (!value) onClose();},
@@ -90,12 +96,15 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
   const role = useRole(context, {role: 'dialog'});
   const {getFloatingProps} = useInteractions([dismiss, role]);
   const {isMounted, state, visible, reduced} = useFloatingSurfacePresence(context, isPositioned, 'drawer');
+  useAnchoredSurfaceMotion({frameRef, surfaceRef: contentRef, referenceRef: returnFocusRef ?? fallbackOrigin,
+    mounted: overlay && isMounted && !sharedNavigation, visible, phase: state, reduced, kind: 'drawer', edge: 'end',
+    position: `${floatingStyles.transform}:${bounds?.width}:${bounds?.height}`});
   useOverlayBehavior({
     open: open && overlay, panelRef, overlayId, onRequestClose: onClose,
     canClose: () => true, inertBackground: false, modal: false, manageFocus: false, captureEscape: true
   });
 
-  const content = <div className="inspector-pane-content">
+  const content = <div ref={contentRef} className="inspector-pane-content">
     <header className="inspector-pane-header">
       <h2 id={titleId}>{title}</h2>
       <button type="button" onClick={onClose} aria-label={`关闭${title}`} data-testid={`${testId}-close`}>
@@ -123,9 +132,9 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
       <div ref={setPanel}
         {...getFloatingProps()} aria-labelledby={titleId} aria-hidden={!open || undefined} inert={!open}
         className="inspector-pane-overlay" data-testid={testId} data-presentation="overlay" data-state={state}
-        data-motion-reduced={reduced}
+        data-motion-reduced={reduced} data-shared-navigation={sharedNavigation || undefined}
         style={{...floatingStyles, visibility: visible ? undefined : 'hidden', zIndex: OVERLAY_Z_INDEX.dialog}}>
-        <section className="inspector-pane-panel"><div className="inspector-pane-frame" aria-hidden="true"/>{content}</section>
+        <section className="inspector-pane-panel"><div ref={frameRef} className="inspector-pane-frame" aria-hidden="true"/>{content}</section>
       </div>
     </FloatingFocusManager>
   </FloatingPortal> : null}</>;

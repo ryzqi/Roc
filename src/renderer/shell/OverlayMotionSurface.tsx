@@ -4,8 +4,9 @@ import {useEffectiveReducedMotion} from '../shared/motion-preference';
 import {useAnchoredSurfaceMotion} from './use-anchored-surface-motion';
 
 /** Layout and input remain at their real coordinates; only the opaque frame expands. */
-export function OverlayMotionSurface({kind, panelRef, originSelector, className, children, ...props}: HTMLAttributes<HTMLDivElement> & {
-  kind: 'modal' | 'drawer'; panelRef: RefObject<HTMLDivElement | null>; originSelector?: string;
+export function OverlayMotionSurface({kind, motionEvent = kind, panelRef, originSelector, fallbackOriginSelector, className, children, ...props}: HTMLAttributes<HTMLDivElement> & {
+  kind: 'modal' | 'drawer'; motionEvent?: 'anchored' | 'modal' | 'drawer'; panelRef: RefObject<HTMLDivElement | null>;
+  originSelector?: string; fallbackOriginSelector?: string;
 }): React.JSX.Element {
   const [present, safeToRemove] = usePresence();
   const frameRef = useRef<HTMLDivElement>(null);
@@ -14,10 +15,11 @@ export function OverlayMotionSurface({kind, panelRef, originSelector, className,
   useLayoutEffect(() => {
     if (originRef.current !== null) return;
     const active = document.activeElement;
-    originRef.current = active instanceof HTMLElement && active !== document.body && !panelRef.current?.contains(active)
-      ? active : originSelector ? document.querySelector(originSelector) : null;
-  }, [panelRef, originSelector]);
-  useAnchoredSurfaceMotion({frameRef, surfaceRef: panelRef, referenceRef: originRef, kind,
+    originRef.current = (originSelector ? document.querySelector(originSelector) : null) ??
+      (active instanceof HTMLElement && active !== document.body && !panelRef.current?.contains(active) ? active : null) ??
+      (fallbackOriginSelector ? document.querySelector(fallbackOriginSelector) : null);
+  }, [panelRef, originSelector, fallbackOriginSelector]);
+  useAnchoredSurfaceMotion({frameRef, surfaceRef: panelRef, referenceRef: originRef, kind: motionEvent,
     edge: kind === 'drawer' ? 'end' : undefined, mounted: true, visible: true,
     phase: present ? 'open' : 'close', reduced, position: undefined});
   useLayoutEffect(() => {

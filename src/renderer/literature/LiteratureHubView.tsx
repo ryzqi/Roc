@@ -516,7 +516,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           ) : null}
         </div>
         {workspace !== 'library' ? null : <InspectorPane
-          open={inspectorOpen} overlay={!browsing || inspectorOverlay} anchorRef={libraryCanvasRef}
+          open={inspectorOpen} overlay={!browsing || inspectorOverlay} anchorRef={libraryCanvasRef} sharedNavigation
           returnFocusRef={inspectorOpenerRef} title={inspectorSection === 'paper' ? '文献详情' : '后台处理'}
           testId="literature-inspector" onClose={closeInspector}>
           {inspectorSection === 'paper' ? <LibraryInspector key={store.projectId}

@@ -229,3 +229,31 @@ passed 44/44. After radius compensation the list/management subset passed 33/33.
 The real full-shell transition check passed 11/11 using
 `ROC_UI_PHASE=transitions ROC_CLIP_AUDIT=.agents/skills/desktop-agent-ui/scripts/clip-audit.js node scripts/verify-ui-ux.mjs`.
 All fixtures use disposable isolated data and close their native windows.
+
+## 8. Command search and result continuity
+
+Search uses the existing titlebar search control as its explicit visual origin,
+including keyboard entry. The opaque frame opens in 280ms (224ms for keyboard),
+with destination content after halfway; result membership uses shared visible IDs.
+Independent inspectors retain their own anchored exit while the library owns its
+shared navigation. A manual pane toggle within the same layout is not suppressed
+by a viewport resize whose event has not yet been delivered.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First/last frame and reversal | Native source/target rectangles and interrupted reopening pass. Light/dark DPR 2 captures at 0/50/100% were inspected; no translucent underlying text or clipped final text. |
+| Content and boundaries | Long/short result labels, reordered first/last entries, loading/unavailable/empty groups, clearing query and stable IDs are covered. Search has no images or drag interaction. |
+| Repeated input and focus | Trusted clicks remain live. Active descendant points to a real presented option; Enter activates that same announced option while new results await capture. Escape restores the search button. |
+| Window and split layout | Native 880 × 640 opening, wider native resize settlement and workspace drawer/inline geometry regressions pass. Same-mode resizing preserves the next manual opening. |
+| Reduced motion and keyboard | 150ms opacity-only opening, live preference, query focus, arrow navigation and IME guards are covered by native renderer regressions. |
+| Static appearance and accessibility | Final layout/content/semantics remain. VoiceOver audio, real IME candidates, manual trackpad and titlebar dragging/double-click remain unverified. |
+
+From the repository root, `pnpm build`, `pnpm typecheck`, `pnpm audit:motion`
+(498 files, zero violations), `node --test tests/unit/motion-contract.test.mjs`
+(7/7), and `git diff --check` pass.
+`ROC_SEARCH_CAPTURE=.artifacts/continuity-item-8-search node --test --test-concurrency=1 tests/renderer/search-continuity.test.mjs tests/renderer/surface-motion.test.mjs tests/renderer/workspace-frame.test.mjs tests/renderer/literature-workspace-layout.test.mjs`
+passed 35/35 before the additional pending-result Enter regression.
+`ROC_SEARCH_CAPTURE=.artifacts/continuity-item-8-search node --test --test-concurrency=1 tests/renderer/search-continuity.test.mjs tests/renderer/desktop-interactions.test.mjs`
+passes 43/43, including immediate Enter after typing from an empty query and Enter
+while a previous result is still presented. Native fixtures close their windows
+and remove disposable isolated data.

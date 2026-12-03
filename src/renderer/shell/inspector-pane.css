@@ -17,7 +17,7 @@
   color: var(--ink-primary);
   font-size: var(--font-ui-size);
 }
-.inspector-pane-frame { position: absolute; inset: 0; pointer-events: none; background: var(--surface-rail); }
+.inspector-pane-frame { position: absolute; inset: 0; pointer-events: none; background: var(--surface-rail); transform-origin: 0 0; }
 .inspector-pane-content { position: relative; display: flex; flex-direction: column; flex: 1; min-block-size: 0; }
 
 .inspector-pane-header {
@@ -70,7 +70,7 @@
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-exit);
 }
-.inspector-pane-overlay[data-state='close'] { visibility: hidden; }
+.inspector-pane-overlay[data-shared-navigation='true'][data-state='close'] { visibility: hidden; }
 .inspector-pane-backdrop:is([data-state='initial'], [data-state='close']) { opacity: 0; }
 
 .inspector-pane-backdrop[data-motion-reduced='true'] {
