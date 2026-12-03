@@ -96,66 +96,104 @@ async function mount(kind, reduced = false) {
 }
 
 for (const kind of Object.keys(panels)) {
-  test(`${kind} reverses five times within 500ms without flashing or replacing retained pixels`, async () => {
-    await mount(kind);
-    const result = await page.evaluate(async ({kind, selector}) => {
-      const original = document.querySelector(selector);
-      const wrapper = document.querySelector('[data-testid="motion-'+kind+'"]');
-      const input = document.querySelector('[data-testid="motion-input"]');
-      input.value = '未提交内容';
-      const read = () => {
-        const node = document.querySelector(selector);
-        const rect = wrapper.getBoundingClientRect();
-        const style = getComputedStyle(node);
-        const scrim = document.querySelector('[data-testid="motion-'+kind+'-scrim"]');
-        return {same: node === original, opacity: Number(style.opacity), visibility: style.visibility,
-          x: rect.x, y: rect.y, inert: wrapper.inert, hidden: wrapper.getAttribute('aria-hidden'),
-          scrim: scrim ? Number(getComputedStyle(scrim).opacity) : null,
-          wrapperBorder: getComputedStyle(wrapper).borderInlineStartWidth,
-          panelBorder: style.borderInlineStartWidth};
-      };
-      const baseline = read(), flips = [];
-      const start = performance.now();
-      for (let index = 0; index < 5; index++) {
-        const before = read();
-        window.toggleSurface();
-        const immediate = read(), frames = [];
-        // Sample a meaningful part of the exit on both 60Hz and high-refresh displays.
-        const flipStart = performance.now();
-        do {
-          await new Promise(requestAnimationFrame);
-          frames.push(read());
-        } while (performance.now() - flipStart < 55);
-        flips.push({before, immediate, frames});
-      }
-      return {baseline, flips, elapsed: performance.now() - start, draft: input.value};
-    }, {kind, selector: panels[kind]});
-    assert.ok(result.elapsed < 500, JSON.stringify(result));
-    assert.equal(result.draft, '未提交内容');
-    for (const [index, flip] of result.flips.entries()) {
-      assert.ok(Math.abs(flip.before.opacity - flip.immediate.opacity) < 0.04,
-        `${kind} flip ${index} snapped: ${JSON.stringify(flip)}`);
-      assert.ok(flip.frames.every(frame => frame.same && frame.visibility === 'visible'), JSON.stringify(flip));
-      {
-        assert.equal(flip.immediate.inert, index % 2 === 0);
-        assert.equal(flip.immediate.hidden, index % 2 === 0 ? 'true' : null);
-      }
-      if (kind === 'popover' || kind === 'inspector') {
-        for (const frame of flip.frames) {
-          assert.equal(frame.x, result.baseline.x, JSON.stringify(flip));
-          assert.equal(frame.y, result.baseline.y, JSON.stringify(flip));
+  for (const frameLag of kind === 'modal' || kind === 'drawer' ? [0, 12] : [0]) {
+    test(`${kind} reverses five times within 500ms without flashing or replacing retained pixels${frameLag ? ' after a delayed frame' : ''}`, async () => {
+      await mount(kind);
+      const result = await page.evaluate(async ({kind, selector, frameLag}) => {
+        const original = document.querySelector(selector);
+        const wrapper = document.querySelector('[data-testid="motion-'+kind+'"]');
+        const input = document.querySelector('[data-testid="motion-input"]');
+        input.value = '未提交内容';
+        const read = () => {
+          const node = document.querySelector(selector);
+          const rect = wrapper.getBoundingClientRect();
+          const style = getComputedStyle(node);
+          const scrim = document.querySelector('[data-testid="motion-'+kind+'-scrim"]');
+          return {same: node === original, opacity: Number(style.opacity), visibility: style.visibility,
+            x: rect.x, y: rect.y, inert: wrapper.inert, hidden: wrapper.getAttribute('aria-hidden'),
+            scrim: scrim ? Number(getComputedStyle(scrim).opacity) : null,
+            wrapperBorder: getComputedStyle(wrapper).borderInlineStartWidth,
+            panelBorder: style.borderInlineStartWidth};
+        };
+        const baseline = read(), flips = [];
+        const start = performance.now();
+        for (let index = 0; index < 5; index++) {
+          // Keep the last rendered frame behind wall time, as a busy native window can.
+          while (frameLag && performance.now() - document.timeline.currentTime < frameLag) {}
+          const before = read();
+          const lag = performance.now() - document.timeline.currentTime;
+          // Motion samples an interrupted native animation at wall time. Computed
+          // style still describes document.timeline's last frame, which can lag.
+          // Sample a separate WAAPI effect over the toggle's actual time interval;
+          // never seek the surface itself or substitute Motion's own sampler.
+          const outgoing = original.getAnimations().find(animation => animation.constructor === Animation
+            && animation.playState === 'running'
+            && animation.effect.getKeyframes().some(frame => frame.opacity !== undefined));
+          const startTime = outgoing?.startTime, playbackRate = outgoing?.playbackRate;
+          let reference, sample;
+          if (outgoing) {
+            reference = document.createElement('div');
+            reference.style.cssText = 'position:fixed;left:-100px;top:-100px;width:1px;height:1px;pointer-events:none';
+            reference.setAttribute('aria-hidden', 'true');
+            document.body.append(reference);
+            sample = new Animation(new KeyframeEffect(reference, outgoing.effect.getKeyframes(), outgoing.effect.getTiming()));
+          }
+          const sampleAt = now => {
+            if (!sample) return before.opacity;
+            sample.currentTime = (now - startTime) * playbackRate;
+            return Number(getComputedStyle(reference).opacity);
+          };
+          let immediate, expectedBefore, expectedAfter;
+          try {
+            expectedBefore = sampleAt(performance.now());
+            window.toggleSurface();
+            immediate = read();
+            expectedAfter = sampleAt(performance.now());
+          } finally {
+            sample?.cancel();
+            reference?.remove();
+          }
+          const frames = [];
+          // Sample a meaningful part of the exit on both 60Hz and high-refresh displays.
+          const flipStart = performance.now();
+          do {
+            await new Promise(requestAnimationFrame);
+            frames.push(read());
+          } while (performance.now() - flipStart < 55);
+          flips.push({before, immediate, frames, lag, expectedBefore, expectedAfter, native: Boolean(outgoing)});
+        }
+        return {baseline, flips, elapsed: performance.now() - start, draft: input.value};
+      }, {kind, selector: panels[kind], frameLag});
+      assert.ok(result.elapsed < 500, JSON.stringify(result));
+      assert.equal(result.draft, '未提交内容');
+      for (const [index, flip] of result.flips.entries()) {
+        if (frameLag) assert.ok(flip.lag >= frameLag, JSON.stringify(flip));
+        if (frameLag && index === 1) assert.ok(flip.native, 'Delayed reversal must interrupt a running native opacity animation');
+        assert.ok(flip.immediate.opacity > Math.min(flip.expectedBefore, flip.expectedAfter) - 0.04
+          && flip.immediate.opacity < Math.max(flip.expectedBefore, flip.expectedAfter) + 0.04,
+          `${kind} flip ${index} snapped: ${JSON.stringify(flip)}`);
+        assert.ok(flip.frames.every(frame => frame.same && frame.visibility === 'visible'), JSON.stringify(flip));
+        {
+          assert.equal(flip.immediate.inert, index % 2 === 0);
+          assert.equal(flip.immediate.hidden, index % 2 === 0 ? 'true' : null);
+        }
+        if (kind === 'popover' || kind === 'inspector') {
+          for (const frame of flip.frames) {
+            assert.equal(frame.x, result.baseline.x, JSON.stringify(flip));
+            assert.equal(frame.y, result.baseline.y, JSON.stringify(flip));
+          }
+        }
+        if (kind === 'inspector') {
+          assert.equal(flip.immediate.wrapperBorder, '0px');
+          assert.notEqual(flip.immediate.panelBorder, '0px');
+          for (const frame of flip.frames) assert.ok(Math.abs(frame.opacity - frame.scrim) < 0.02, JSON.stringify(flip));
         }
       }
-      if (kind === 'inspector') {
-        assert.equal(flip.immediate.wrapperBorder, '0px');
-        assert.notEqual(flip.immediate.panelBorder, '0px');
-        for (const frame of flip.frames) assert.ok(Math.abs(frame.opacity - frame.scrim) < 0.02, JSON.stringify(flip));
-      }
-    }
-    assert.ok(result.flips[0].frames.some(frame => frame.opacity > 0 && frame.opacity < 0.99), JSON.stringify(result));
-    await expect(page.locator(panels[kind])).toHaveCount(0);
-    await expect(page.getByTestId('motion-trigger')).toBeFocused();
-  });
+      assert.ok(result.flips[0].frames.some(frame => frame.opacity > 0 && frame.opacity < 0.99), JSON.stringify(result));
+      await expect(page.locator(panels[kind])).toHaveCount(0);
+      await expect(page.getByTestId('motion-trigger')).toBeFocused();
+    });
+  }
 
   test(`${kind} reduced motion retains a 100ms opacity exit without spatial travel`, async () => {
     await mount(kind, true);
