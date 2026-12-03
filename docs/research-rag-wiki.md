@@ -40,7 +40,7 @@ Wiki 与关系图模块首次进入时才加载，局部导入失败可重试。
 
 原始解析 Block 保留 ID、正文和定位；不可变 Paper IR 固定 source/parse/工件身份，派生结构、对象索引和 Wiki 不改写原文 Evidence。缺少定位或关系不确定时保留 unknown/candidate，不猜测精确证据。
 
-科研查询支持多意图计划、DOI/title/ID 选择和固定项目论文范围；text、metadata、table、equation、figure、citation 六通道消费同一来源快照。可选模型规划补充或精排失败时保留规则/融合结果并记录降级；取消继续传播。模型收到精简命中，完整审计留在工具 artifact。
+科研查询的论文范围、六通道和降级规则见[查询计划与六通道](scientific-rag/retrieval.md#查询计划与六通道)。模型收到精简命中，完整审计留在工具 artifact。
 
 Agent 使用 `research_search_scientific_knowledge` → `research_read_scientific_context` → `research_validate_scientific_evidence`。句柄仅属于本次运行，项目由宿主绑定；读取和验证均重建快照并检查来源、对象及预算，不能扩大论文范围或替换原文。quote 核对精确原文，table_value 核对原 cell，equation 核对完整原 LaTeX；自由主张和比较不能因此获得科学支持，inference 保留推断标记。
 
@@ -50,15 +50,13 @@ Agent 使用 `research_search_scientific_knowledge` → `research_read_scientifi
 
 [论文内容策略](scientific-rag/parsing.md#派生内容筛选)约束通用与科研索引的正文输入，并传递给论文卡片、科研抽取和 Wiki。保留正文中的内联引文和来源定位，书目关系仍由引文通道查询。原始块和 UTF-16 跨度可从命中结果回查。
 
-[科研分块](../src/main/plugins/research/scientific-chunks.ts)以章节和原文续接为边界。同页正文接续还须满足版面和文本条件，跨页接续须有双向链接。对象与章节边界会截断合并。超出 token 预算的段落保留完整父块，再按原文跨度生成检索子块。
-
-表格保留完整父对象，行组各自带表头、表注、脚注、单位和相交的合并单元格。表格结构缺失或无法解析时，保留原始文本和实际结构状态供核查。数据字段和身份约束见[科研数据合同](scientific-rag/02-data-contracts.md)。
+正文续接、父子块、表格行组与完整对象规则集中在[分块、嵌入与发布](scientific-rag/retrieval.md#分块嵌入与发布)，字段和身份约束见[科研数据合同](scientific-rag/02-data-contracts.md)。
 
 ## 持久后台任务
 
 向量索引任务保存 queued/running/ready/blocked/failed、generation 和重试次数，重启恢复中断任务。配置缺失显示 blocked，失败可显式重试；来源或配置修订替换 generation，旧任务不能覆盖新状态。候选索引核验后才原子发布，失败保留旧 active，但来源变化仍可使旧引用失效。
 
-Entity / Fact / Relation 抽取使用独立持久任务和发布代次，绑定 source/parse/IR 与真实模型配置。三阶段结构化输出须核验原文、原值、类型、单位和条件证据；未知 dataset version/split/metric/baseline/budget 不补默认值。全部校验通过后事务发布，重启恢复未完成任务；failed/cancelled 才能重试，queued/running 才能取消。读取显示配置缺失、漂移及历史状态，不能把空结果当成功。
+Entity / Fact / Relation 抽取使用独立持久任务和发布代次，重启恢复未完成任务；failed/cancelled 才能重试，queued/running 才能取消。读取显示配置缺失、漂移及历史状态，不能把空结果当成功。完整输入、原值和条件核验及事务发布见[科研抽取合同](scientific-rag/extraction.md)。
 
 科研知识可按实体别名、条件事实和类型关系搜索。`source_validated` 只代表来源合同验证；人工科学批准仍走既有 Evidence、Claim 和关系审核。缓存或历史代次复用不能恢复失效证据与审核。
 

@@ -68,9 +68,11 @@ Fact 预算预检与实际 adapter 共用 `scientificExtractionToolSchema`，以
 
 [paper-card-service.ts](../../src/main/plugins/research/paper-card-service.ts) 保留六节阅读卡片；[Paper Card Knowledge](../../src/shared/schemas/research-paper-card-knowledge.ts) 独立提供完整科研知识和原对象。卡片版本包含来源、parse/IR/chunk 和生成配置，不能用卡片摘要代替完整 Fact 库存。
 
-[wiki-scientific-synthesis.ts](../../src/main/plugins/research/wiki-scientific-synthesis.ts) 消费 current、published、active 的知识及对象，知识条目须为 `source_validated`。模型只选择本次提供的 Fact/Entity/Relation/Object 引用或 unknown，精确返回请求的章节 ID；主机依据原记录确定性构造正文。Fact 的依赖闭包保留相关实体、条件与单位证据及原表，Relation 还带关联 Fact；闭包整体纳入或省略，不缩短对象与条件以适应预算。
+[wiki-scientific-synthesis.ts](../../src/main/plugins/research/wiki-scientific-synthesis.ts) 消费 current、published、active 的知识及对象，知识条目须为 `source_validated`。模型先从提供的 Fact/Entity/Relation/Object 引用或 unknown 制定章节计划，精确返回请求的章节 ID 和 `goal`。Fact 的依赖闭包保留相关实体、条件与单位证据及原表，Relation 还带关联 Fact；闭包整体纳入或省略，不缩短对象与条件以适应预算。
 
-一次综合最多 3 节，每个目标最多考察 80 个候选，输入最多纳入 120 个闭包条目。[wiki-synthesis.ts](../../src/main/plugins/research/wiki-synthesis.ts) 将输入预算设为 `min(12000, contextWindowTokens - maxOutputTokens - 512)`，预检包含 messages、工具 schema 和 framing；创建模型时请求输出上限 4000。生成正文每节超过 6000 个 UTF-16 code units 时返回 `wiki_scientific_section_budget`。来源不足保留 unknown；[topic/比较模板](../../src/main/plugins/research/wiki-scientific-pages.ts) 分别创建 9/3 个 assistant stale 章节，创建页面本身不代表综合已完成。
+[wiki-synthesis.ts](../../src/main/plugins/research/wiki-synthesis.ts) 第二次调用按计划生成解释正文，第三次调用逐句提供独立支持建议。[解释校验](../../src/main/plugins/research/wiki-scientific-explanation.ts) 限制引用只能来自本节计划，核对数字、单位和比较条件；原文陈述、转述、比较与推断分别标记，模型支持建议不等于人工批准。历史仅引用的 revision 保持可读，新综合必须包含解释计划。
+
+一次综合最多 3 节，每个目标最多考察 80 个候选，输入最多纳入 120 个闭包条目。输入预算为 `min(16000, contextWindowTokens - maxOutputTokens - 512)`，各次调用预检包含 messages、工具 schema 和 framing；创建模型时请求输出上限 4000。生成正文每节超过 6000 个 UTF-16 code units 时返回 `wiki_scientific_section_budget`。来源不足保留 unknown；[topic/比较模板](../../src/main/plugins/research/wiki-scientific-pages.ts) 分别创建 9/3 个 assistant stale 章节，创建页面本身不代表综合已完成。
 
 [wiki-repository.ts](../../src/main/plugins/research/wiki-repository.ts) 按来源 document 记录 `paper_knowledge` 依赖，使用[知识摘要](../../src/main/plugins/research/wiki-paper-knowledge.ts)绑定 IR、抽取代次、alias 及 input/result hash。它传播失效并保留不可变 revision、human 正文和 CAS/Basis Digest。重新综合只允许 stale assistant 章节，合并请求取消、服务关闭和 60 秒超时信号；模型返回后重读 PDF/IR、复核来源与修订/依据，再事务发布。公共保存入口重新构造并校验科研正文，assistant 不能移除已有 `scientificStatements` 来绕过校验。
 

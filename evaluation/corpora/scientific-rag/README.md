@@ -1,6 +1,6 @@
 # Scientific RAG Phase 0 corpus
 
-本目录维护自采 gold 的 schema、来源锁和配额合同；生产能力与公开组件轨道见[Scientific RAG 索引](../../../docs/scientific-rag/README.md)及[当前状态](../../../docs/scientific-rag/00-current-state.md)。公开组件只在其原始标注和观测范围内解释，不改变这里的人工 gold 门槛。
+本目录维护自采 gold 的 schema、来源锁和配额合同；生产能力与公开组件轨道见[Scientific RAG 索引](../../../docs/scientific-rag/README.md)。公开组件只在其原始标注和观测范围内解释，不改变这里的人工 gold 门槛。
 
 [manifest.json](manifest.json) 声明原始 PDF、独立结构标注和问题文件。资格以实际输入的 checker 输出为准；Schema/Task Specs 的 agent review 不构成人工 Ground Truth，下载缓存是否存在也不代表质量通过。
 

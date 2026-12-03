@@ -4,7 +4,7 @@
 
 统一入口是 `pnpm evaluate`，`pnpm harness:bench` 为同一 CLI 的兼容别名。工程回归由 PR、main 更新或手动 CI 触发；真实模型 Development 运行使用外部批准的冻结计划，可手动执行或在受保护环境中启用日/周工作流。评测使用隔离目录和数据库，不启动 Roc 界面。可运行套件以 [CLI](lib/cli.mjs) 和 [suite registry](lib/registry.json) 为准；Task 文档存在不代表已注册或具备质量资格。
 
-Scientific RAG 的生产能力、公开组件与完整科学质量边界见[专题索引](../docs/scientific-rag/README.md)和[当前状态](../docs/scientific-rag/00-current-state.md)。独立脚本、来源锁、自采 PDF/结构标注/问题合同见 [scientific-rag corpus](corpora/scientific-rag/README.md)。获取公开数据、Agent 验收和工程 fixture 均不替代人工 gold 或完整科学基线。
+Scientific RAG 的生产能力、公开组件与完整科学质量边界见[专题索引](../docs/scientific-rag/README.md)。独立脚本、来源锁、自采 PDF/结构标注/问题合同见 [scientific-rag corpus](corpora/scientific-rag/README.md)。获取公开数据、Agent 验收和工程 fixture 均不替代人工 gold 或完整科学基线。
 
 ## 入口与覆盖
 

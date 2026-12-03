@@ -1,6 +1,6 @@
 # Scientific RAG 当前数据合同
 
-下表描述已接入生产的合同；字段、上限与 strict 校验以链接源码为准。版本来源见[当前实现](00-current-state.md#版本与失效)，数据库兼容及迁移见[数据库存储](../database-storage.md)。完整人工 gold 与公开组件资格见[评测](evaluation.md)。
+下表描述已接入生产的合同；字段、上限与 strict 校验以链接源码为准。解析合同与 parser 版本由 [research-production.ts](../../src/shared/schemas/research-production.ts) 定义；IR、chunk、索引、抽取、卡片与 Wiki 各有独立身份，不能用一个 parser 版本替代全部失效判断。数据库兼容及迁移见[数据库存储](../database-storage.md)，完整人工 gold 与公开组件资格见[评测](evaluation.md)。
 
 ## 来源与科研对象
 

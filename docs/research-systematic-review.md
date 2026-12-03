@@ -71,6 +71,8 @@
 
 提取固定准确全文冻结/binding/协议、字段定义/单位、Evidence+locator digest及解析/坐标版本、审核人/actor与父版本。source-only binding仍以原字节为权威，提取另固定实际Evidence解析。重解析使旧提取superseded，须显式选新Evidence并修订，不能把旧值换绑新原文。
 
+系统综述的提取区可以选择一至五篇已纳入全文，按冻结协议试查提取列。报告分别显示已记录、未提取、缺失、无法判断和来源变化，并核对绑定文件与已有提取证据。试查只覆盖所选样本，逐篇审核继续使用原有入口。
+
 ## 质量框架与逐域评价
 
 质量plan绑定准确人工提取版本，研究设计必须为已保存text并匹配协议 `{studyDesign, framework, version}`。missing/unjudgeable设计不能猜替代框架。用户明确输入domains/问题/各域与总体允许类别、文档依据、审核人和理由，来源为user_declared；这不是完整官方量表实现或统一数值评分。同提取不原地换框架，新提取需新plan。

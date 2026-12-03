@@ -72,7 +72,7 @@ pnpm release:mac --tag v0.1.0
 
 ZIP 的压缩后字节可能随 zlib 版本或实现改变，因此不再使用 `zipSha256` 作为跨环境的固定值；这**没有取消上游归档的固定 SHA-256 检验**。最终发布的 App ZIP 仍单独计算 SHA-256，并在上传前后与 GitHub Release 附件回执核对。
 
-## 后续 Developer ID 与公证接入点
+## Developer ID 与公证配置
 
 拥有 Apple Developer Program 的 `Developer ID Application` 证书和公证凭据后再启用正式发行签名：
 
@@ -81,7 +81,7 @@ ZIP 的压缩后字节可能随 zlib 版本或实现改变，因此不再使用 
 3. 保留 [`sign.mjs`](../scripts/builder-hooks/sign.mjs) 在实际签名前完成科研工具链资源最终化的顺序，否则签名封印会被随后修改的资源破坏。
 4. 增加 `codesign --verify --deep --strict`、`xcrun stapler validate` 与 `spctl --assess --verbose` 门禁，并在**公证完成后**生成分发 ZIP；全链路成功才允许将正式 Release 公开。
 
-目前没有 Developer ID 凭据，因此本次变更只确保开发版构建和如实标注签名状态，不自动启用不可用的公证步骤。
+当前仓库配置使用 ad-hoc `identity: "-"`、关闭 Hardened Runtime，发布产物按开发签名标注。正式签名与公证是否可用，须以目标环境凭据和实际构建结果确认。
 
 参考：[Apple Developer ID](https://developer.apple.com/developer-id/)、[electron-builder v26 公证](https://www.electron.build/v26/docs/features/code-signing/notarization/)。
 

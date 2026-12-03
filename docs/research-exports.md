@@ -86,3 +86,5 @@ roc-preview://research/exports/{encodedProjectId}/{encodedExportId}/{pdfSha256}.
 `publishExport({projectId, exportId, replacesExportId: null})` 发布到阶段闸门。start 后 complete 进入 waiting_approval，由用户核对完整工件版本后 approve。退回可准备新版本，以 `replacesExportId` 替换旧草稿；历史保留，批准版本不可原地修改。
 
 仅批准且当前来源有效的导出可调用 `writeExport({projectId, exportId, destinationPath})`。目标是父目录已存在的绝对 ZIP 路径，文件须不存在；先在同目录暂存并校验，再排他创建，拒绝覆盖文件或链接。返回实际路径、hash、大小和时间。历史导出仍可在保存文件及 ZIP 字节核验后读取，来源过期不能据此重新批准或交付。
+
+已批准导出的署名／匿名投稿包、复用期刊配置与实际 PDF 预检见[期刊检查与投稿包](research-journal-compliance.md#投稿配置与投稿包)。

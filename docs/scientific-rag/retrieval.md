@@ -6,7 +6,9 @@
 
 [scientific-chunks.ts](../../src/main/plugins/research/scientific-chunks.ts) 构建 paragraph、table、table row group、figure、equation、algorithm 和 caption 七类块。每块保存 source/parse、原对象、原文范围、章节、多角色、关系及确定性内容/输入 hash。通用 parent/child 索引仍供原有工具消费。
 
-正文使用连续 UTF-16 原文区间，不拆代理对；表格行组保留表头和合并单元格的真实 anchor；公式和算法步骤保持完整。缺表格结构时可保留原 OCR 正文，不能虚构表头、单位或图像描述。[serializer](../../src/main/plugins/research/scientific-text-serializer.ts) 的版本、chunk policy 和实际输入共同参与向量身份。
+分块以章节和原文续接为边界。同页正文接续须满足版面和文本条件，跨页接续须有双向链接；对象与章节边界截断合并。超出 token 预算的段落保留完整父块，再按原文跨度生成检索子块。
+
+正文使用连续 UTF-16 原文区间，不拆代理对；表格保留完整父对象，行组带表头、表注、脚注、单位和相交合并单元格的真实 anchor；公式和算法步骤保持完整。缺表格结构或无法解析时保留原始文本和实际结构状态，不能虚构表头、单位或图像描述。[serializer](../../src/main/plugins/research/scientific-text-serializer.ts) 的版本、chunk policy 和实际输入共同参与向量身份。
 
 正文、表格行组和算法的默认分块预算均为 450 tokens；`oversized` 标记序列化输入超过对应预算的块，不表示内容已被截断，也不保证 provider 能直接接受。
 

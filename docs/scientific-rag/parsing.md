@@ -1,6 +1,6 @@
 # PDF 解析与 Paper IR
 
-解析把原始 PDF 转为可追溯的文字、坐标和科研对象；Paper IR 为下游提供不可变的统一表示。版本集中在[当前实现](00-current-state.md)，字段定义见[数据合同](02-data-contracts.md)。发布成功说明工件一致性满足工程合同，识别质量仍需[独立评测](evaluation.md)。
+解析把原始 PDF 转为可追溯的文字、坐标和科研对象；Paper IR 为下游提供不可变的统一表示。版本来源与字段定义见[数据合同](02-data-contracts.md)。发布成功说明工件一致性满足工程合同，识别质量仍需[独立评测](evaluation.md)。
 
 ## 原生文字、OCR 与阅读顺序
 

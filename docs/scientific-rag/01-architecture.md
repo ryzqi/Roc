@@ -1,6 +1,6 @@
 # Scientific RAG 架构与职责
 
-当前实现使用 Electron main、TypeScript、SQLite/FTS5、现有 embedding service 和 LangChain structured output；renderer 通过 preload/IPC，科研能力属于唯一项目壳。版本和验收边界集中在[当前实现](00-current-state.md)。
+当前实现使用 Electron main、TypeScript、SQLite/FTS5、现有 embedding service 和 LangChain structured output；renderer 通过 preload/IPC，科研能力属于唯一项目壳。版本来源见[数据合同](02-data-contracts.md)，科学质量资格见[评测](evaluation.md)。生产注册与源码能力不替代目标环境的真实运行及独立科学评价。
 
 ```mermaid
 flowchart LR
@@ -31,9 +31,11 @@ flowchart LR
 | Source / Parse | `document-service.ts`、`document-repository.ts`、`document-parser.ts` | 原件、blocks、assets 和坐标按 source/parse 发布；融合保留来源和替代结果，不覆盖旧证据。 |
 | Canonical IR | `paper-ir-builder.ts`、`paper-ir-repository.ts` | 独立不可变 IR v2；对象共用 Source Locator，linked/candidate/unknown 保留实际状态。 |
 | Chunk / Index | `scientific-index-builder.ts`、`scientific-index-repository.ts`、`scientific-library-index.ts`、`index-service.ts` | 通用与科研候选完成后再事务发布；失败保留旧 active，来源变化仍使旧引用失效。 |
-| Retrieval | `scientific-query-planner.ts`、`scientific-retrieval-router.ts`、`scientific-reranker.ts` | 项目范围固定；六通道、快照、取消、配置与预算共同约束结果，来源检查跨越异步模型调用。 |
+| Retrieval | `scientific-query-orchestrator.ts`、`scientific-query-planner.ts`、`scientific-retrieval-router.ts`、`scientific-reranker.ts` | UI/Agent 共用协调层，最多三轮并保留真实收据；固定项目范围，六通道、快照、取消、配置及候选/时间/上下文预算共同约束结果，来源检查跨越异步模型调用。 |
 | Knowledge | `scientific-extraction-service.ts`、`scientific-extraction-repository.ts` | 独立 Entity/Fact/Relation 生成与发布；来源验证不等于人工科学审核。 |
-| Wiki | `paper-card-service.ts`、`wiki-repository.ts`、`wiki-scientific-synthesis.ts`、`wiki-search.ts` | 依据摘要传播失效；新增修订，保留 human 内容与历史；导航命中不是事实支持。 |
+| 按需深读 | `scientific-extraction-deep.ts`、`scientific-extraction-receipts.ts` | 六维卡片之外，按整篇、章节或对象显式生成十一维深读；作者陈述、来源整理、模型推断与 unknown 分开。完整对象与可恢复批次全部通过后原子发布，旧配置不能复用为当前知识。 |
+| Wiki | `paper-card-service.ts`、`wiki-repository.ts`、`wiki-scientific-synthesis.ts`、`wiki-scientific-explanation.ts`、`wiki-search.ts` | L1 来源、L2 领域模板、L3 研究综合；引用计划、解释正文和独立支持建议受原始来源约束，指定章节可增量接入新论文。依据摘要传播失效，新增修订保留 human 内容与历史；模型建议未获人工审核，导航命中不是事实支持。 |
+| 写作上下文与影响 | `writing-context-service.ts`、`writing-grounding.ts` | 原文检索与 Wiki 导航形成持久依据；仅文献库管理文档中可精确映射的原始块能捕获为既有 Evidence，项目文件索引报告 `evidence_unbound/incomplete`。检查稿件 Claim、数值、单位、实验条件及审核状态，来源变化定位受影响段落；准备回执不能替代正式稿保存或导出闸门。 |
 | Optional visual | `paper-visual-processing.ts`、`visual-index-service.ts`、`figure-understanding-service.ts` | 文本索引发布后独立排队，复核来源和配置；派生解释保持未审核。 |
 
 生产装配在 `research-plugin-production.ts`，知识能力注册在 `research-plugin-knowledge.ts`；Agent 工具使用当前注册与共享 schema。没有第二套引用图、证据审核、数据库或前端。Citation 通道复用 Scholarly Relations；科学主张的批准与导出仍经过既有 Evidence/Claim/人工关系审核。

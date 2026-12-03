@@ -16,7 +16,7 @@ Escape、指针取消和分隔条卸载恢复起点，不保存中间尺寸。�
 - 顶栏 `src/renderer/shell/WindowChrome.tsx`；左侧 `src/renderer/shell/ActivityRail.tsx`、`src/renderer/shell/ContextDrawer.tsx`；
   画布 `src/renderer/canvas/WorkspaceCanvas.tsx`；助手 `src/renderer/assistant/AssistantPanel.tsx`
 - 路由：`src/renderer/app/routes.ts`（`page` / `project` / `view` / `subview` / `tool` / `file` / `assistant` / `layoutPreset`）
-- **面表**：`src/shared/surfaces.ts`（「有哪些面、每个落在哪」的唯一真理源）
+- 能力分类：`src/shared/surfaces.ts`（共享能力、抽屉与停放面的分类）
 - 视图注册：`src/renderer/app/view-registry.ts`（懒加载 + 解析跟踪）
 - 主进程：`src/main/plugins/research/`，内置插件按依赖关系与清单顺序加载
 - 数据根：`~/.roc`；库、索引、实验、导出分别在 `research-library` / `research-index` /
@@ -36,16 +36,16 @@ Escape、指针取消和分隔条卸载恢复起点，不保存中间尺寸。�
 
 ## 面表：壳里有哪些面
 
-落点、类型与集合统一由 `src/shared/surfaces.ts` 派生；`resolveSurface`区分可用、parked和未知面，渲染层、preload与检查脚本共用。
+当前画布目的地与 URL 由 `src/renderer/app/routes.ts` 维护；共享能力与抽屉分类由 `src/shared/surfaces.ts` 维护，`resolveSurface` 区分可用、parked 和未知面，供渲染层、preload 与检查脚本共用。
 
 | 落点 | 面 | 说明 |
 | --- | --- | --- |
-| 活动栏目的地 / 画布视图（`?view=`） | 总览与发现 / 文献与知识 / 论文写作 / 会话与任务 | `overview/library/writing/runs`；旧 `discover`、`knowledge` 链接映射为子视图 |
+| 活动栏目的地 / 画布视图（`?view=`） | 总览与发现 / 文献与知识 / 论文写作 / 会话与任务 | `overview/library/writing/runs`；发现为 `view=overview&subview=discover`，知识为 `view=library&subview=knowledge` |
 | 写作工具 | 终端 | `view=writing&tool=terminal`，保留同一写作上下文 |
 | 抽屉分区 | 记忆 / 技能 / MCP / 任务 | `drawerSectionIds`；项目任务的主入口是 `view=runs`，管理抽屉沿用同一任务数据 |
 | 浮层 | ⌘K 搜索 / 设置 | 不进 URL 的瞬时选择器另计 |
 
-缺少画布视图时使用 `overview`。切换画布时同项目视图保活，离开项目则重置。
+缺少或未知的画布视图（包括旧 `view=discover/knowledge`）回退到 `overview`。同项目内的组件保留遵循[画布宿主保留预算](#画布宿主保留预算)，离开项目则重置。
 
 冷视图加载时保留旧内容并显示目标名称，目标 ready 后只对轻量遮层做短交接；
 PDF、图谱、终端和编辑正文保持原宿主与阅读位置。活动栏及子导航共用实例隔离的选中指示条。
@@ -53,6 +53,20 @@ PDF、图谱、终端和编辑正文保持原宿主与阅读位置。活动栏�
 文件由写作上下文的文件树和预览浮层承载（`?tool=files` 打开文件树）；工作区 diff 由顶栏 Git 抽屉承载（`?tool=git`，`git-panel`）。
 
 分类在面表，URL形状在routes.ts，导航图标与色相在AppNavigation；视觉token和动效规范见 [ADR0023](adr/0023-visual-and-motion-spec.md)。
+
+## 画布宿主保留预算
+
+`src/renderer/app/view-retention.ts` 按项目内的宿主身份决定组件保留，模块缓存与组件挂载分别管理。`discover`、`knowledge`、`library` 共享一个文献宿主；切换项目时整个 `ViewContent` 按项目键重建，缓存的组件状态不跨项目。
+
+保留当前活动宿主、所有受草稿或未决操作保护的宿主，以及最近一个可释放的非总览宿主。没有保护时最多挂载两个宿主；隐藏且可释放的 `overview` 不占保留预算，成功切换后卸载，再次进入重新读取项目、任务与成果。受保护宿主不计入可释放宿主预算，保护解除后重新清理。
+
+只有目标模块成功解析并准备好后才执行释放；冷导入期间和导入失败时保留当前画布。再次进入已卸载视图会复用已加载模块，不重复下载 chunk；组件内部状态能否保留取决于宿主是否仍挂载。
+
+保留的隐藏宿主通过 `ViewActivity` 暂停已接入的资源与轮询，草稿导航监听继续有效。终端内部单独分离生命周期：隐藏时释放 xterm DOM、尺寸观察和输出订阅，主进程继续持有 PTY；重新进入按窗口、项目和目录恢复同一会话及有界序号输出。显式结束、窗口销毁和应用退出释放 PTY。详见[终端会话合同](terminal-sessions.md)。
+
+文献上下文侧栏保留分类、搜索、排序、多选和虚拟列表状态；关闭侧栏不会释放全部列表 DOM，已加载结果仍由虚拟化限制挂载行数。分类与 Zotero 统计只在文献数组变化时重算，批量所选条目及键盘导航索引按各自依赖缓存，避免加载状态、动作反馈等更新反复扫描整库。隐藏期间仍接收真实 store 的查询、项目与动作更新，查询往返或项目切换照常清空失效多选，不冻结整份 store。`tests/renderer/literature-list-layout.test.mjs` 在真实 Electron 中验证统计刷新、隐藏前后筛选与滚动保留、外部焦点不被抢走，以及隐藏期间查询往返和项目切换的多选失效。
+
+`tests/unit/renderer-view-retention.test.mjs` 验证预算与共享身份；`tests/renderer/canvas-view-loading.test.mjs` 在 Electron 中使用受控视图导入器验证冷加载/失败衔接、20 次切换的挂载数、草稿/选区/导航监听保留和项目键重建后的清理。生命周期计数是宿主回归证据，不是内存节省的测量；真实 PTY 恢复另由 `tests/integration/terminal-session-reattach.test.mjs` 验证，性能变化仍以同构建的正式报告为准。
 
 ## 文献库
 
@@ -102,15 +116,17 @@ Git 推送等待和取消请求分别说明，取消按钮保持可聚焦；提�
 `src/renderer/app/routes.ts` 是唯一读写入口：
 
 ```text
-?page=research|settings          外层
-  ?project=<id>                   有值即「在项目内」
-  ?view=<canvas view>             画布视图
-  ?tool=files|git|terminal|memory|skills|mcp|tasks  项目工具
-  ?file=<workspace 相对路径>      左栏文件树里选中并预览的文件
-  ?assistant=1                    助手列打开
+?page=research|research-new|settings  外层与新建项目请求
+  &project=<id>                     有值即「在项目内」
+  &view=overview|library|writing|runs 画布视图
+  &subview=discover|knowledge        发现或知识子视图
+  &tool=files|git|terminal|memory|skills|mcp|tasks  项目工具
+  &file=<workspace 相对路径>         左栏文件树里选中并预览的文件
+  &assistant=1                      助手列打开
+  &layoutPreset=research|writing|review  布局预设
 ```
 
-`page=research-new`（菜单「新建研究项目」）规范化为 `page=research` + `newProject=1`，由门户展开创建表单。
+`page=research-new`（菜单「新建研究项目」）在内存中解析为 `page: 'research'` 与 `newProject: true`，由门户展开创建表单；序列化仍使用 `page=research-new`，没有 `newProject=1` URL 参数。`tool=tasks` 归一到 `view=runs` 并清除工具参数。
 `?stage=` 曾经是契约的一部分；阶段面删除后**不再读写**——来的值直接忽略，所以原生菜单与旧深链不会报错。
 旧 URL `page=chat` 按普通研究页解析，助手是否打开取决于 `assistant=1`；原生菜单的 chat 意图才保留当前项目并打开助手。
 
@@ -122,13 +138,13 @@ Git 推送等待和取消请求分别说明，取消按钮保持可聚焦；提�
 
 | 偏好 | 保存与显示规则 |
 | --- | --- |
-| 布局模式 | `roc.ui.workspace.layouts` 按项目和探索/专注/运行分别保存左栏200–340px、右Dock280–520px与左栏折叠，最多60组；首次沿用旧全局宽度，之后互不覆盖。当前模式重置为232/344px，探索显示左栏，专注/运行折叠；助手开关仍来自URL |
+| 布局模式 | `roc.ui.workspace.layouts` 按项目和研究/写作/审阅分别保存左栏 200–340px、助手 280–520px 与左栏折叠，最多 60 组；首次沿用旧全局宽度，之后互不覆盖。当前模式重置为 232/344px，研究显示左栏，写作/审阅折叠；助手开关仍来自 URL |
 | 项目门户 | `roc.ui.project.view` 保存卡片／列表；`roc.ui.project.starred` 只保存本机置顶 ID。`roc.ui.project.recent` 保留最近成功打开的最多 12 个项目 ID，门户按当前后端列表解析并显示最多 3 个未归档项目；删除或归档项目不显示，更新时间不代表打开时间 |
 | 记忆分类 | `roc.ui.memory.category` 只保存五类分类标识。首次进入或已存分类不可用时，有工作目录绑定则显示项目记忆，否则显示全局长期记忆；抽屉和画布共用同一实现 |
 | 设置分区 | `roc.ui.settings.section` 只保存有效分区 ID，在草稿守卫允许后写入；分区决定所属领域，不存设置值或草稿 |
-| 内容显示 | `roc.ui.content.preferences` 保存紧凑／舒适密度、阅读字号 14／15／16（默认 15）和代码字号 12／13／14（默认 12）。默认紧凑；设置立即更新 token，不进入后端设置草稿，UI 正文与 chrome 仍为 13px／12px |
+| 内容显示 | `roc.ui.content.preferences` 保存紧凑／舒适密度、阅读字号 14／16（默认 16）和代码字号 12／13／14（默认 12）。默认舒适；设置立即更新 token，不进入后端设置草稿，UI 正文为 14px，紧凑元数据为 12px |
 
-侧栏宽度、折叠与页签、助手宽度、主题覆盖及按项目保存的文件树展开状态也由此模块维护。「重置本地界面偏好」仅移除 `roc.ui.` 命名空间；业务数据由各自服务管理。
+侧栏宽度与折叠、助手宽度、主题覆盖及按项目保存的文件树展开状态也由此模块维护，侧栏内容由当前路由驱动。「重置本地界面偏好」仅移除 `roc.ui.` 命名空间；业务数据由各自服务管理。
 
 分栏拖动将同一帧内的指针移动合并为一次宽度更新，松手时立即应用尚未绘制的最后位置。Escape 或指针取消恢复拖动前宽度；分隔条卸载时取消待执行帧。方向键微调和 Home 重置即时生效。
 
@@ -158,7 +174,7 @@ Git 推送等待和取消请求分别说明，取消按钮保持可聚焦；提�
 
 ## 助手输入与运行状态
 
-输入区提供「对话」和「任务」两种模式；任务模式的执行可在管理抽屉中的科研任务列表观察。`plan` 仍保留在后端运行与历史快照合同中，输入区不再提供计划模式。默认模型在输入区选择，写入走 `settings.setDefaultModel`，只修改 `defaultModelId`；服务、凭据和完整模型配置在设置中心维护。
+输入区提供「对话」和「任务」两种模式；任务模式的执行可在会话与任务画布及管理抽屉中观察。`plan` 仍保留在后端运行与历史快照合同中，输入区不再提供计划模式。默认模型在输入区选择，写入走 `settings.setDefaultModel`，只修改 `defaultModelId`；服务、凭据和完整模型配置在设置中心维护。
 
 助手顶栏保留会话标题、新建、宽度重置与执行记录入口；会话列表可见时，新建入口只保留在列表内；运行状态来自真实事件，消息数收进执行记录的提示与可访问名称。输入区按正文、模式与发送操作、附件与默认模型三层排列，长模型名不挤压发送或停止按钮。
 
@@ -183,6 +199,18 @@ busy 与 live 播报。正文、流式 token 和虚拟列表高度不新增动�
 任务中心使用同一展示投影，只有取消已确认才进入已结束分组。
 
 首次加载为非流式的历史消息中，连续三个及以上成功工具调用合并为按需展开的「工具执行记录」，计数只包含该组真实调用，首次展开前不挂载各工具行。本次挂载中曾流式呈现的消息在结束后保留原工具结构、已展开详情和当前焦点，不突然收拢正在阅读的记录。分组保持原始顺序；流式过程、失败、护栏、推理、审批，以及包含综述回执链接的工具不收进成功记录组，仍在当前上下文直接可见。
+
+## 消息交接与滚动
+
+持久历史按事件分页，每页 100 条、窗口最多 400 条；这与消息行数不同。新 run 的实时事件可以先于上一轮历史追平到达，转录投影最多暂存一条已完成、已取消或失败的可见回答，保持长消息在交接期间的身份与高度。收到匹配最终正文的持久消息，或按序追平至下一轮事件后，转交给持久投影，保留历史独有的 guardrail 等活动。新一轮在产生正文前失败不清除仍待交接的旧回答。
+
+交接缓存不是额外历史窗口：确认旧回答已被窗口头裁剪、向前分页裁尾、窗口重置或会话作用域变更时释放；后续终态最多替换这一条，不随运行次数累积。作用域包括 client、项目、工作目录与 thread，新作用域首帧不捕获旧 run，历史请求也随作用域重置。持久覆盖检查只在历史或终态快照变化时进行，下一轮文本增量不重复深比较旧工具块。
+
+消息列表使用 Virtuoso 的 `followOutput="auto"`，由虚拟器按原底部状态及正在进行的滚动决定跟随；`atBottomStateChange` 仅控制“滚动到最新”按钮。不能将高度测量期间短暂的非底部状态反向设为 `followOutput=false`，否则保留窗口裁剪与长回复高度变化会关闭内部补偿。用户主动上滚阅读时保持位置，不以每个增量的强制 `scrollTo` 修补视口。
+
+活动块的披露状态随当前消息窗口保留，不随虚拟行卸载丢失；消息或块被裁剪时释放，thread、窗口 epoch 或会话作用域更换时重置。保留值只包含展开选择、失败边沿、流式状态与完成收起的绝对截止时间，不复制正文。离屏期间完成的思考或子代理在原截止时间后返回即收起；同 ID 离屏重试后再次失败会重新披露，同一次失败的补充回执仍尊重手动收起。成功工具组与真实块使用独立键域，子代理内部的块按完整父路径隔离。原生 summary 提供键盘激活，受控点击同步保存选择，避免延后的 toggle 通知在快速滚出前丢失；实际系统读屏仍需独立验收。
+
+回归入口为 `node --test tests/unit/renderer-transcript-cache.test.mjs tests/unit/persisted-thread-history.test.mjs` 和 `node --test tests/renderer/lifecycles.test.mjs`。覆盖异步交接、5,000 条持久增量追平及 400 事件窗口裁剪、取消/失败部分回复、空新终态、历史扩展活动、同 thread 作用域切换、主动上滚和分页锚点；测试通过不替代持续流式正式测量。
 
 ## 文件与 LaTeX
 
