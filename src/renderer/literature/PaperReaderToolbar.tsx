@@ -1,4 +1,5 @@
 import {ResourceStatus} from './ResourceStatus';
+import {SharedTitle} from '../shared/SharedTitle';
 
 import {ToolPopover} from '../shared/ToolPopover';
 
@@ -12,8 +13,8 @@ export function PaperReaderToolbar(view: PaperReaderView): React.JSX.Element {
   } = view;
   return (<header className="reading-paper-header">
         <div className="reading-paper-heading">
-        <h2 className="text-ink-primary" data-testid="reader-title" title={paperTitle}>
-          {paperTitle}
+        <h2 className="text-ink-primary" data-testid="reader-title" data-paper-title={selected.id} title={paperTitle}>
+          <SharedTitle>{paperTitle}</SharedTitle>
         </h2>
         <p className="flex gap-x-2 text-ink-muted text-[length:var(--font-meta-size)]" data-testid="reader-authors">
           <span className="reading-paper-authors" title={paperAuthors}>{paperAuthors}</span>

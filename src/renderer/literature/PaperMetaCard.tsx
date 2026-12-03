@@ -1,4 +1,5 @@
 import type {ReactNode} from 'react';
+import {SharedTitle} from '../shared/SharedTitle';
 import type {ResearchLibraryItem} from '../../shared/types';
 import {formatAuthorList, formatDoi, formatYear, libraryItemTitle, readVenue} from './format';
 import './PaperMetaCard.css';
@@ -28,7 +29,7 @@ export function PaperMetaCard({
     : undefined;
 
   return <div className="paper-meta-card" data-dense={dense}>
-    <span className="paper-meta-card__title" title={title}>{title}</span>
+    <span className="paper-meta-card__title" data-paper-title={item.id} title={title}><SharedTitle>{title}</SharedTitle></span>
     <div className="paper-meta-card__metadata">
       <span className="paper-meta-card__authors" title={allAuthors}>{authors}</span>
       <span className="paper-meta-card__year">{formatYear(item.metadata.publishedYear)}</span>

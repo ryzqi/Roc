@@ -146,3 +146,30 @@ passes 43/43, and `node --test tests/renderer/workspace-route-motion.test.mjs` p
 `ROC_UI_PHASE=layout node scripts/verify-ui-ux.mjs` passes all 11 actual-shell checks with
 isolated data. The fixture's native application and temporary data directories are closed
 and removed by teardown.
+
+## 5. Library row, inspector and reader
+
+The clicked paper title and opaque inspector frame share their identity with the next
+state. Complete visible words retain their glyph runs and use uniform font scaling;
+wrapped titles separate line baselines before joining the original row. Metadata and
+status content fade out by 30%; destination and retained source content enter after 50%.
+The row's real button remains available throughout native double-click sequences.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First/last frames and title continuity | Native tests measure source/destination and interrupted rectangles. Paused 0/35/55/100% light/dark DPR 2 captures were inspected; adjacent words do not collide at any sampled 10% interval on return. Rectangle checks do not prove exact glyph raster identity across font weights. |
+| Long/short text, missing image, list boundaries | Long wrapped titles, ordinary short titles, metadata-only records, first/last keyboard navigation, empty libraries and a scrolled 1,000-paper virtual list are covered. Visible rows remain 64px. |
+| Rapid input and halfway return | Native delayed double-click opens the reader; interrupted return resumes from the current frame. The original reader and edits survive browsing and detail selection. No card drag interaction exists in this surface. |
+| Window, split layout and static appearance | Inspector dock/overlay dimensions and responsive changes pass; resizing settles immediately. Asynchronous processing receipts reserve the real stage layout while loading. Switching 20 papers under 4× CPU throttling yields CLS 0. This does not establish compositor FPS. |
+| Reduced motion and keyboard | Reduced motion uses 150ms opacity without geometry; normal title/frame travel uses 360ms, shortened for keyboard input. Initial focus, row navigation, Escape, retained reader focus and opener restoration pass. |
+| Accessibility and remaining manual checks | Existing names, selection and status announcements remain; the loading stage layout is inert and hidden from accessibility. VoiceOver audio, real IME entry and manual titlebar drag/double-click are not verified by these tests. |
+
+From the repository root, `pnpm build`, `pnpm audit:motion` (496 files, zero violations),
+`node --test tests/unit/motion-contract.test.mjs` (7/7), and `git diff --check` pass.
+`ROC_LITERATURE_CAPTURE=.artifacts/continuity-item-5-ready node --test --test-concurrency=1 tests/renderer/literature-zero-reflow.test.mjs tests/renderer/library-state-motion.test.mjs`
+passes 26/26. After fixing the wrapped-title collision,
+`ROC_LITERATURE_CAPTURE=.artifacts/continuity-item-5-wrap node --test --test-concurrency=1 --test-name-pattern='paper title|wrapped title|capture shared|native delayed' tests/renderer/literature-zero-reflow.test.mjs`
+passes 4/4. The earlier six-suite native regression passed 64/65; its sole receipt-loading
+layout-shift failure is covered by the passing 4× CPU run above. The other suites were
+`literature-list-layout`, `literature-retention`, `literature-workspace-layout` and
+`reading-note-guards`. Fixtures close their native windows and remove isolated data.

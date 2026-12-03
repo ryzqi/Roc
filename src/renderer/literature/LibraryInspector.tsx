@@ -1,10 +1,8 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
-import {AnimatePresence} from 'motion/react';
 import {BookOpen} from 'reicon-react/icons/BookOpen';
 import {FilePlus} from 'reicon-react/icons/FilePlus';
 import {Sparkles} from 'reicon-react/icons/Sparkles';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
-import {LibraryPresence} from './LibraryPresence';
 import {useWorkspaceScope} from '../app/workspace-scope';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
 import {ActionButton} from '../shared/form-ui';
@@ -23,20 +21,15 @@ import './library-inspector.css';
 /** Metadata and receipts share one selection; no parsing state is inferred from time. */
 type LibraryInspectorProps = {
   literature: LiteratureStore;
-  direction?: -1 | 0 | 1;
   onRead: (id: string) => void;
   onOpenKnowledge: OpenLiteratureKnowledge;
 };
 
 export function LibraryInspector(props: LibraryInspectorProps): React.JSX.Element {
-  const {literature, direction = 0} = props;
   return <div className="library-inspector-handoff">
-    <AnimatePresence initial={false}>
-      <LibraryPresence key={literature.selectedId ?? 'empty'} className="library-inspector-page"
-        event="content-handoff" direction={direction}>
-        <LibraryInspectorContent {...props}/>
-      </LibraryPresence>
-    </AnimatePresence>
+    <div className="library-inspector-page" data-present="true">
+      <LibraryInspectorContent key={props.literature.selectedId ?? 'empty'} {...props}/>
+    </div>
   </div>;
 }
 

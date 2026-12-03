@@ -95,7 +95,7 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
     canClose: () => true, inertBackground: false, modal: false, manageFocus: false, captureEscape: true
   });
 
-  const content = <>
+  const content = <div className="inspector-pane-content">
     <header className="inspector-pane-header">
       <h2 id={titleId}>{title}</h2>
       <button type="button" onClick={onClose} aria-label={`关闭${title}`} data-testid={`${testId}-close`}>
@@ -103,12 +103,13 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
       </button>
     </header>
     <div className="inspector-pane-scroll">{children}</div>
-  </>;
+  </div>;
   if (!overlay) return <div className="inspector-pane-dock" data-testid={`${testId}-track`}>
     <aside className="inspector-pane-panel" aria-label={title} data-testid={testId} data-presentation="docked"
       data-open={open} onKeyDown={event => {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.defaultPrevented) {event.preventDefault(); onClose();}
       }}>
+      <div className="inspector-pane-frame" aria-hidden="true"/>
       {open ? content : <p className="inspector-pane-placeholder">选中文献查看详情</p>}
     </aside>
   </div>;
@@ -124,7 +125,7 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
         className="inspector-pane-overlay" data-testid={testId} data-presentation="overlay" data-state={state}
         data-motion-reduced={reduced}
         style={{...floatingStyles, visibility: visible ? undefined : 'hidden', zIndex: OVERLAY_Z_INDEX.dialog}}>
-        <section className="inspector-pane-panel">{content}</section>
+        <section className="inspector-pane-panel"><div className="inspector-pane-frame" aria-hidden="true"/>{content}</section>
       </div>
     </FloatingFocusManager>
   </FloatingPortal> : null}</>;

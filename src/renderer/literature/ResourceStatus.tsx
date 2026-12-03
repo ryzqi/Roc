@@ -91,9 +91,12 @@ export function ResourceStatus({itemId, document, acquisition, onMetadata, onPdf
         data-testid="reader-pipeline-retry" onClick={() => void retry()}>{pending ? '正在提交…' : `重试${failedStage.label}`}</button> : null) : null}
     </div> : null}
     {notice === null ? null : <p role="status" className="text-ink-muted">{notice}</p>}
+    <div className="reading-pipeline-progress-slot">
     {receipt.data === null ? <p role="status" className="text-[length:var(--font-meta-size)] text-ink-muted">
       {receipt.error === null ? '正在核验处理阶段…' : '处理阶段暂不可核验'}
-    </p> : <PipelineProgress stages={stages} selected={selected} onSelect={stage => {
+    </p> : null}
+    <div style={receipt.data === null ? {visibility: 'hidden'} : undefined} inert={receipt.data === null} aria-hidden={receipt.data === null || undefined}>
+    <PipelineProgress stages={stages} selected={selected} onSelect={stage => {
       setSelected(stage);
       if (stage === 'metadata') {setPopoverOpen(false); onMetadata();}
       if (stage === 'pdf') {
@@ -101,7 +104,9 @@ export function ResourceStatus({itemId, document, acquisition, onMetadata, onPdf
         else if (projectPdfPath !== null) {setPopoverOpen(false); scope.openFileInCanvas(projectPdfPath);}
       }
       if (stage === 'parse' && document !== null) {setPopoverOpen(false); onParse();}
-    }}/>}
+    }}/>
+    </div>
+    </div>
     <div className={presentation !== 'disclosure' ? 'reading-pipeline-stage-slot' : undefined}>
     {current === undefined ? null : <div data-testid="reader-pipeline-details" className="flex flex-wrap items-center gap-2 text-[length:var(--font-meta-size)]" aria-label={`${current.label}详情`}>
       <span className="text-ink-muted">{current.label}：{current.state}</span>

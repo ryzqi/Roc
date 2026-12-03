@@ -34,6 +34,7 @@ import { libraryItemTitle } from './format';
 import {LiteratureProcessingPanel} from './LiteratureProcessingPanel';
 import {LibraryInspector} from './LibraryInspector';
 import {InspectorPane} from '../shell/InspectorPane';
+import {useSharedNavigation, type NavigationElements} from '../shared/use-shared-navigation';
 import './library-hub.css';
 
 /**
@@ -87,7 +88,6 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
   const [readerMode, setReaderMode] = useState<'browse' | 'read'>('browse');
   const [inspectorOpen, setInspectorOpen] = useState(store.selectedId !== null);
   const [inspectorSection, setInspectorSection] = useState<'paper' | 'processing'>('paper');
-  const [inspectorMotion, setInspectorMotion] = useState<{id: string; direction: -1 | 0 | 1} | null>(null);
   const [monitorLock, setMonitorLock] = useState(false);
   const monitorLockRef = useRef(false);
   const onMonitorLock = useCallback((locked: boolean) => {monitorLockRef.current = locked; setMonitorLock(locked);}, []);
@@ -96,6 +96,37 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
   const libraryCanvasRef = useRef<HTMLDivElement>(null);
   const inspectorTriggerRef = useRef<HTMLButtonElement>(null);
   const paperPickerRef = useRef<HTMLButtonElement>(null);
+  const inspectorOpenerRef = useRef<HTMLElement | null>(null);
+  const sharedNavigation = useSharedNavigation({scopeKey: JSON.stringify([store.projectId, workspace, subView]), active: hubActive});
+  const rowElements = (id: string | null): NavigationElements => {
+    const row = id === null ? null : hubRef.current?.querySelector<HTMLElement>(`[data-library-row="${CSS.escape(id)}"]`);
+    return {anchor: row, body: row?.querySelector<HTMLElement>('.paper-meta-card__metadata'),
+      title: row?.querySelector<HTMLElement>('[data-paper-title]'),
+      details: row ? [...row.querySelectorAll<HTMLElement>('.library-row-status, .library-row-actions button > *')] : []};
+  };
+  const inspectorElements = (): NavigationElements => {
+    const panel = document.querySelector<HTMLElement>('[data-testid="literature-inspector"]:not([aria-hidden="true"])');
+    return {title: panel?.querySelector<HTMLElement>('[data-paper-title]'),
+      frame: panel?.querySelector<HTMLElement>('.inspector-pane-frame'), body: panel?.querySelector<HTMLElement>('.inspector-pane-content')};
+  };
+  const readerElements = (): NavigationElements => ({
+    title: hubRef.current?.querySelector<HTMLElement>('[data-testid="reader-title"]'),
+    body: hubRef.current?.querySelector<HTMLElement>('.reading-paper-header')
+  });
+  const closeInspector = (): void => {
+    const focusInside = document.querySelector('[data-testid="literature-inspector"]')?.contains(document.activeElement);
+    sharedNavigation.run(() => setInspectorOpen(false), {from: inspectorElements,
+      to: () => rowElements(store.selectedId), focus: () => {
+        if (focusInside && inspectorOpenerRef.current?.isConnected) inspectorOpenerRef.current.focus({preventScroll: true});
+      }});
+  };
+  const toggleInspector = (section: 'paper' | 'processing', opener: HTMLElement): void => {
+    inspectorOpenerRef.current = opener;
+    if (inspectorOpen && inspectorSection === section) {closeInspector(); return;}
+    sharedNavigation.run(() => {setInspectorSection(section); setInspectorOpen(true);}, {
+      from: () => inspectorOpen ? inspectorElements() : {anchor: opener}, to: inspectorElements
+    });
+  };
   const browsing = subView === 'reader' && readerMode === 'browse';
   const navigationOpen = subView === 'reader' && !scope.contextDrawerOpen &&
     (browsing || (navigationOverride ?? (!narrow && store.selected === null)));
@@ -148,23 +179,39 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
   });
   const selectPaper = (id: string | null): void => {
     store.select(id, commitSelection => {
-      commitSelection();
-      setReaderMode('read');
-      setInspectorOpen(false);
-      setNavigationOverride(false);
-      setFocus({parseId: null, locator: null});
-      setReturnToSearch(false);
-      requestAnimationFrame(() => paperPickerRef.current?.focus({preventScroll: true}));
+      sharedNavigation.run(() => {
+        commitSelection();
+        setReaderMode('read');
+        setInspectorOpen(false);
+        setNavigationOverride(false);
+        setFocus({parseId: null, locator: null});
+        setReturnToSearch(false);
+      }, {from: () => inspectorOpen && store.selectedId === id ? inspectorElements() : rowElements(id),
+        to: readerElements, focus: () => paperPickerRef.current?.focus({preventScroll: true})});
     });
   };
-  const inspectPaper = (id: string, direction: -1 | 0 | 1 = 0): void => {
+  const inspectPaper = (id: string): void => {
     store.select(id, commitSelection => {
-      commitSelection();
-      setInspectorMotion({id, direction});
-      setInspectorSection('paper');
-      setInspectorOpen(true);
+      const row = rowElements(id);
+      inspectorOpenerRef.current = row.anchor?.querySelector<HTMLElement>('.library-row-open') ?? inspectorTriggerRef.current;
+      sharedNavigation.run(() => {
+        commitSelection();
+        setInspectorSection('paper');
+        setInspectorOpen(true);
+      }, {from: () => ({...row, ...(inspectorOpen ? {frame: inspectorElements().frame, body: inspectorElements().body} : {})}),
+        to: inspectorElements, focus: () => {
+          if (inspectorOpen) return;
+          const title = inspectorElements().title;
+          if (title) {title.tabIndex = -1; title.focus({preventScroll: true});}
+        }});
     });
   };
+  const returnToList = (): void => sharedNavigation.run(() => {setReaderMode('browse'); setInspectorOpen(false);}, {
+    from: readerElements, to: () => rowElements(store.selectedId), focus: () => {
+      const row = rowElements(store.selectedId).anchor;
+      (row?.querySelector<HTMLElement>('.library-row-open') ?? inspectorTriggerRef.current)?.focus({preventScroll: true});
+    }
+  });
   /** Set when the user arrives at the graph from a wiki concept page. */
   const [graphFocus, setGraphFocus] = useState<{claimId: string; nonce: number} | null>(null);
 
@@ -177,17 +224,21 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
     if (workspace !== destination) return;
     consumedOpenRequest.current = request.nonce;
     const next = target.kind === 'concept' ? 'graph' : 'reader';
-    setSelectedViews(current => ({...current, [destination]: next}));
-    setVisited(current => current.has(next) ? current : new Set([...current, next]));
     if (target.kind === 'concept') {
+      setSelectedViews(current => ({...current, [destination]: next}));
+      setVisited(current => current.has(next) ? current : new Set([...current, next]));
       setGraphFocus({claimId: target.claimId, nonce: request.nonce});
     } else {
-      setReaderMode('read');
-      setInspectorOpen(false);
-      setFocus({parseId: target.parseId ?? null, locator: target.locator ?? null, text: target.text});
-      setReaderFocusRequestId(request.nonce);
-      setNavigationOverride(false);
-      setReturnToSearch(target.returnToSearch ?? false);
+      sharedNavigation.run(() => {
+        setSelectedViews(current => ({...current, [destination]: next}));
+        setVisited(current => current.has(next) ? current : new Set([...current, next]));
+        setReaderMode('read');
+        setInspectorOpen(false);
+        setFocus({parseId: target.parseId ?? null, locator: target.locator ?? null, text: target.text});
+        setReaderFocusRequestId(request.nonce);
+        setNavigationOverride(false);
+        setReturnToSearch(target.returnToSearch ?? false);
+      }, {from: () => inspectorOpen ? inspectorElements() : rowElements(store.selectedId), to: readerElements});
     }
     scope.consumeLiteratureRequest(request.nonce);
   }, [hubActive, workspace, store.projectId, scope.literatureRequest, scope.consumeLiteratureRequest]);
@@ -282,18 +333,18 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           </button> : null}
           {workspace !== 'library' ? null : <>
             {!browsing && subView === 'reader' ? <button type="button" data-testid="literature-back-to-list" aria-label="返回文献库" title="返回文献库"
-              onClick={() => {setReaderMode('browse'); setInspectorOpen(false);}}
+              onClick={returnToList}
               className="library-hub-action"><DesktopIcon glyph={ArrowLeft}/><span>文献库</span></button> : null}
             <button type="button" ref={inspectorTriggerRef} data-inspector-trigger
               data-testid="literature-toggle-inspector" className="library-hub-action"
               aria-label="文献详情" title="文献详情" aria-expanded={inspectorOpen && inspectorSection === 'paper'}
-              onClick={() => {setInspectorSection('paper'); setInspectorOpen(current => inspectorSection === 'paper' ? !current : true);}}>
+              onClick={event => toggleInspector('paper', event.currentTarget)}>
               <DesktopIcon glyph={SidebarRight}/><span>详情</span>
             </button>
             <button type="button" data-inspector-trigger data-testid="literature-processing-toggle"
               disabled={store.projectId === null} className="library-hub-action"
               aria-label="后台处理" title="后台处理" aria-expanded={inspectorOpen && inspectorSection === 'processing'}
-              onClick={() => {setInspectorSection('processing'); setInspectorOpen(current => inspectorSection === 'processing' ? !current : true);}}>
+              onClick={event => toggleInspector('processing', event.currentTarget)}>
               <DesktopIcon glyph={Layers}/><span>后台处理</span>
             </button>
           </>}
@@ -346,7 +397,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
         className="library-hub-canvas flex min-h-0 flex-1"
         onKeyDown={event => {
           if (browsing && !inspectorOverlay && event.key === 'Escape' && !event.nativeEvent.isComposing && !event.defaultPrevented) {
-            event.preventDefault(); setInspectorOpen(false);
+            event.preventDefault(); closeInspector();
           }
         }}>
         <aside id="literature-navigation" style={{ display: navigationOpen ? 'flex' : 'none',
@@ -466,10 +517,10 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
         </div>
         {workspace !== 'library' ? null : <InspectorPane
           open={inspectorOpen} overlay={!browsing || inspectorOverlay} anchorRef={libraryCanvasRef}
-          returnFocusRef={inspectorTriggerRef} title={inspectorSection === 'paper' ? '文献详情' : '后台处理'}
-          testId="literature-inspector" onClose={() => setInspectorOpen(false)}>
+          returnFocusRef={inspectorOpenerRef} title={inspectorSection === 'paper' ? '文献详情' : '后台处理'}
+          testId="literature-inspector" onClose={closeInspector}>
           {inspectorSection === 'paper' ? <LibraryInspector key={store.projectId}
-            literature={store} direction={inspectorMotion?.id === store.selectedId ? inspectorMotion.direction : 0}
+            literature={store}
             onRead={selectPaper} onOpenKnowledge={openPipelineKnowledge}/>
             : store.projectId === null ? null : <LiteratureProcessingPanel client={store.client} projectId={store.projectId}
               presentation="inspector" writable={scope.writable} pickFile={actions.pickFile} addPdfToItem={store.addPdfToItem}

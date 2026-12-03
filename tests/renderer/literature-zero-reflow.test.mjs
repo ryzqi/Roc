@@ -57,7 +57,7 @@ before(async () => {
           locator:'page:1',locations:[],imageAssetId:null}
       ];
       function makeClient(items){
-        const job={id:'job',projectId:'fixture',libraryItemId:'paper-0',title:items[0].metadata.title,
+        const job={id:'job',projectId:'fixture',libraryItemId:'paper-0',title:items[0]?.metadata.title??'',
           generation:'generation',stage:'parse',status:'failed',attempts:1,nextRetryAt:null,
           documentId:'document-paper-0',receipt:null,errorCode:'fixture_parse_failure',
           updatedAt:'2026-11-27T00:00:00.000Z'};
@@ -67,7 +67,7 @@ before(async () => {
           wikiSnapshot:async()=>ok({claims:[],sources:[]}),
           getModelsStatus:async()=>ok({ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}),
           listAcquisition:async({libraryItemId}={})=>{
-            const jobs=libraryItemId===undefined||libraryItemId===job.libraryItemId?[job]:[];
+            const jobs=items.length&&(libraryItemId===undefined||libraryItemId===job.libraryItemId)?[job]:[];
             return ok({jobs,total:jobs.length,nextOffset:null});
           },
           onLibraryChanged:()=>()=>{},
@@ -131,6 +131,7 @@ before(async () => {
         window.layoutShiftEntries.push(...list.getEntries().map(entry=>({
           value:entry.value,hadRecentInput:entry.hadRecentInput,
           sources:entry.sources.map(source=>({
+            item:source.node?.closest?.('[data-library-item]')?.dataset.libraryItem,
             testId:source.node?.getAttribute?.('data-testid')??null,
             className:typeof source.node?.className==='string'?source.node.className:null,
             previous:source.previousRect.toJSON(),current:source.currentRect.toJSON()
@@ -172,7 +173,7 @@ async function mount({count = 1000, width = 1280, windowWidth = 1450, theme = 'l
     window.mount(count);
   }, {count, width, theme});
   await expect(page.getByTestId('literature-library-browse')).toBeVisible();
-  await expect(page.getByTestId('literature-row-paper-0')).toBeVisible();
+  if (count) await expect(page.getByTestId('literature-row-paper-0')).toBeVisible();
   await settleRendering();
   assert.equal((await page.locator('.literature-toolbar').boundingBox()).height, 48);
   assert.equal((await page.getByTestId('literature-list-toolbar').boundingBox()).height, 48);
@@ -244,6 +245,200 @@ async function capture(name) {
   await mkdir(process.env.ROC_LITERATURE_CAPTURE, {recursive: true});
   await page.screenshot({path: join(process.env.ROC_LITERATURE_CAPTURE, name + '.png')});
 }
+
+test('paper title and opaque Inspector frame start at the clicked row and reverse from the current frame', async () => {
+  await mount({count: 30});
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].show());
+  const result = await page.evaluate(async () => {
+    const native = document.startViewTransition.bind(document);
+    let transition;
+    document.startViewTransition = update => {transition = native(update); return transition;};
+    const title = document.querySelector('[data-library-row="paper-0"] [data-paper-title]');
+    const source = title.getBoundingClientRect().toJSON();
+    const sourceWord = title.querySelector('[data-navigation-word="0"]').getBoundingClientRect().toJSON();
+    const row = title.closest('[data-library-row]').getBoundingClientRect().toJSON();
+    document.querySelector('[data-testid="literature-row-paper-0"]').click();
+    await new Promise(requestAnimationFrame);
+    await transition.ready;
+    const animations = document.getAnimations().filter(a => a.animationName?.startsWith('roc-navigation-'));
+    for (const animation of animations) {animation.pause(); animation.currentTime = 0;}
+    const read = part => {
+      const style = getComputedStyle(document.documentElement, '::view-transition-group(roc-navigation-' + part + ')');
+      const matrix = new DOMMatrixReadOnly(style.transform);
+      return {left:matrix.m41,top:matrix.m42,width:parseFloat(style.width)*matrix.m11,height:parseFloat(style.height)*matrix.m22};
+    };
+    const start = {title:read('title'),frame:read('frame'),word:read('word-0')};
+    const sourceBodyOpacity = getComputedStyle(document.documentElement, '::view-transition-old(roc-navigation-outgoing)').opacity;
+    for (const animation of animations) animation.currentTime = Number(animation.effect.getTiming().duration) * .35;
+    const middle = read('title');
+    const middleWord = read('word-0');
+    const retainedTitleOpacity = getComputedStyle(document.documentElement, '::view-transition-new(roc-navigation-retained-title)').opacity;
+    document.querySelector('[data-testid="literature-inspector-close"]').click();
+    await new Promise(requestAnimationFrame);
+    await transition.ready;
+    const closing = document.getAnimations().filter(a => a.animationName?.startsWith('roc-navigation-'));
+    for (const animation of closing) {animation.pause(); animation.currentTime = 0;}
+    const reverse = read('title');
+    const reverseWord = read('word-0');
+    const keyframes = closing.flatMap(a=>a.effect.getKeyframes()).map(({computedOffset,easing,composite,offset,...frame})=>Object.keys(frame));
+    for (const animation of closing) animation.finish();
+    await transition.finished;
+    document.startViewTransition = native;
+    return {source,sourceWord,row,start,middle,middleWord,reverse,reverseWord,keyframes,sourceBodyOpacity,retainedTitleOpacity};
+  });
+  const equalRect = (actual, expected) => {
+    for (const key of ['left','top','width','height']) assert.ok(Math.abs(actual[key]-expected[key]) < 1, JSON.stringify({actual,expected}));
+  };
+  equalRect(result.start.title,result.source);
+  equalRect(result.start.frame,result.row);
+  equalRect(result.start.word,result.sourceWord);
+  equalRect(result.reverse,result.middle);
+  equalRect(result.reverseWord,result.middleWord);
+  assert.equal(result.sourceBodyOpacity, '1', 'Source metadata remains visible above the expanding frame at the first frame');
+  assert.equal(result.retainedTitleOpacity, '0', 'The retained row cannot paint a duplicate title during the first half');
+  assert.ok(result.keyframes.every(keys=>keys.every(key=>['transform','opacity'].includes(key))),JSON.stringify(result.keyframes));
+  await expect(page.getByTestId('literature-row-paper-0')).toBeFocused();
+});
+
+test('wrapped title words do not collide while returning to their original row', async () => {
+  await mount({count: 12});
+  await page.getByTestId('literature-row-paper-0').click();
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-shared-navigation'));
+  const collisions = await page.evaluate(async () => {
+    const native = document.startViewTransition.bind(document);
+    let transition;
+    document.startViewTransition = update => {transition = native(update); return transition;};
+    document.querySelector('[data-testid="literature-inspector-close"]').click();
+    await new Promise(requestAnimationFrame);
+    await transition.ready;
+    const animations = document.getAnimations().filter(a => a.animationName?.startsWith('roc-navigation-'));
+    const words = [...document.querySelectorAll('[data-library-row="paper-0"] [data-navigation-word]')];
+    const collisions = [];
+    for (let step = 1; step < 10; step++) {
+      for (const animation of animations) {animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) * step / 10;}
+      const rects = words.map(word => {
+        const style = getComputedStyle(document.documentElement, '::view-transition-group(roc-navigation-word-' + word.dataset.navigationWord + ')');
+        const matrix = new DOMMatrixReadOnly(style.transform);
+        return {text: word.textContent, x: matrix.m41, y: matrix.m42, width: parseFloat(style.width) * matrix.m11, height: parseFloat(style.height) * matrix.m22};
+      });
+      for (let index = 1; index < rects.length; index++) {
+        const before = rects[index - 1], after = rects[index];
+        if (Math.min(before.x + before.width, after.x + after.width) - Math.max(before.x, after.x) > 1 &&
+          Math.min(before.y + before.height, after.y + after.height) - Math.max(before.y, after.y) > 1) collisions.push({step, before, after});
+      }
+    }
+    for (const animation of animations) animation.finish();
+    await transition.finished;
+    document.startViewTransition = native;
+    return collisions;
+  });
+  assert.deepEqual(collisions, []);
+});
+
+test('row to reader and back retains one reader, keyboard focus and opacity-only reduced motion', async () => {
+  await mount({count: 12});
+  await page.getByTestId('literature-row-paper-0').dblclick();
+  await expect(page.getByTestId('reader-title')).toBeVisible();
+  await page.evaluate(()=>{window.retainedReader=document.querySelector('[data-testid="reader-title"]');});
+  await page.getByTestId('literature-back-to-list').click();
+  await expect(page.getByTestId('literature-row-paper-0')).toBeFocused();
+  assert.equal(await page.evaluate(()=>window.retainedReader.isConnected),true);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.locator('html')).toHaveAttribute('data-motion-reduced', 'true');
+  const reduced = await page.evaluate(async()=>{
+    const native=document.startViewTransition.bind(document);let transition;
+    document.startViewTransition=update=>{transition=native(update);return transition;};
+    document.querySelector('[data-testid="literature-row-paper-11"]').click();
+    await new Promise(requestAnimationFrame);
+    await transition.ready;
+    const animations=document.getAnimations().filter(a=>a.animationName?.startsWith('roc-navigation-'));
+    const result=animations.map(a=>({duration:a.effect.getTiming().duration,frames:a.effect.getKeyframes().map(f=>f.transform).filter(Boolean)}));
+    for(const animation of animations)animation.finish();
+    await transition.finished;document.startViewTransition=native;return result;
+  });
+  assert.ok(reduced.length>0);
+  assert.ok(reduced.every(a=>a.duration===150 && a.frames.length===0),JSON.stringify(reduced));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+});
+
+test('native delayed double clicks, interrupted return and resize preserve input', async () => {
+  await mount({count: 30});
+  await page.getByTestId('literature-row-paper-0').dblclick({delay: 70});
+  await expect(page.getByTestId('reader-title')).toBeVisible();
+  await page.getByTestId('literature-back-to-list').click();
+  await expect(page.getByTestId('literature-row-paper-0')).toBeFocused();
+  await page.getByTestId('literature-row-paper-1').click();
+  await expect(page.getByTestId('literature-inspector-title')).toContainText('0001 Understanding');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('literature-row-paper-1')).toBeFocused();
+  await page.getByTestId('literature-row-paper-2').click();
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(880, 640));
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-shared-navigation'));
+  await expect(page.getByTestId('literature-inspector')).toHaveAttribute('data-presentation', 'overlay');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('literature-inspector')).toBeHidden();
+});
+
+test('empty library can open and dismiss details without a shared source title', async () => {
+  await mount({count: 0});
+  await page.getByTestId('literature-toggle-inspector').click();
+  await expect(page.getByTestId('literature-inspector')).toHaveAttribute('data-open', 'true');
+  await page.getByTestId('literature-inspector-close').click();
+  await expect(page.getByTestId('literature-toggle-inspector')).toBeFocused();
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-shared-navigation'));
+  assert.equal(await page.locator('[style*="view-transition-name"]').count(), 0);
+});
+
+test('capture shared title wrapping throughout native navigation', {skip: !process.env.ROC_LITERATURE_CAPTURE}, async () => {
+  await mkdir(process.env.ROC_LITERATURE_CAPTURE, {recursive: true});
+  for (const theme of ['light', 'dark']) {
+    await mount({count: 12, theme});
+    await page.evaluate(async () => {
+      const native = document.startViewTransition.bind(document);
+      document.startViewTransition = update => {
+        window.capturedNavigation = native(update);
+        return window.capturedNavigation;
+      };
+      document.querySelector('[data-testid="literature-row-paper-0"]').click();
+      await new Promise(requestAnimationFrame);
+      await window.capturedNavigation.ready;
+      document.startViewTransition = native;
+      window.navigationAnimations = document.getAnimations().filter(a => a.animationName?.startsWith('roc-navigation-'));
+      for (const animation of window.navigationAnimations) {animation.pause(); animation.currentTime = 0;}
+    });
+    for (const progress of [0, .35, .55, 1]) {
+      await page.evaluate(progress => {
+        for (const animation of window.navigationAnimations) animation.currentTime = Number(animation.effect.getTiming().duration) * progress;
+      }, progress);
+      await page.screenshot({path: join(process.env.ROC_LITERATURE_CAPTURE, `shared-title-${theme}-${progress}.png`)});
+    }
+    await page.evaluate(async () => {
+      for (const animation of window.navigationAnimations) animation.finish();
+      await window.capturedNavigation.finished;
+    });
+    await capture(`shared-title-${theme}-static`);
+    await page.evaluate(async () => {
+      const native = document.startViewTransition.bind(document);
+      document.startViewTransition = update => {window.capturedNavigation = native(update); return window.capturedNavigation;};
+      document.querySelector('[data-testid="literature-inspector-close"]').click();
+      await new Promise(requestAnimationFrame);
+      await window.capturedNavigation.ready;
+      document.startViewTransition = native;
+      window.navigationAnimations = document.getAnimations().filter(a => a.animationName?.startsWith('roc-navigation-'));
+      for (const animation of window.navigationAnimations) {animation.pause(); animation.currentTime = 0;}
+    });
+    for (const progress of [0, .35, 1]) {
+      await page.evaluate(progress => {
+        for (const animation of window.navigationAnimations) animation.currentTime = Number(animation.effect.getTiming().duration) * progress;
+      }, progress);
+      await page.screenshot({path: join(process.env.ROC_LITERATURE_CAPTURE, `shared-title-close-${theme}-${progress}.png`)});
+    }
+    await page.evaluate(async () => {
+      for (const animation of window.navigationAnimations) animation.finish();
+      await window.capturedNavigation.finished;
+    });
+  }
+});
 
 test('filter portals preserve list geometry and return keyboard focus after Escape, toggling and outside press', async () => {
   for (const theme of ['light', 'dark']) {
@@ -451,7 +646,7 @@ test('one thousand papers mount only the visible range and keep 64px rows throug
   assert.ok(await page.locator('.library-row').count() < 40);
 });
 
-test('Inspector handoff retains its frame and immediately isolates outgoing controls in normal and reduced motion', async () => {
+test('Inspector handoff retains its frame and removes outgoing controls in normal and reduced motion', async () => {
   for (const reduced of [false, true]) {
     await page.emulateMedia({reducedMotion: reduced ? 'reduce' : 'no-preference'});
     await mount();
@@ -459,17 +654,20 @@ test('Inspector handoff retains its frame and immediately isolates outgoing cont
     await expect(page.locator('.library-inspector-page[data-present="true"]')).toHaveCSS('opacity', '1');
     const frame = await page.getByTestId('literature-inspector-track').boundingBox();
     const evidence = await page.evaluate(async () => {
+      const outgoing = document.querySelector('.library-inspector-content');
       window.selectLiteratureItem('paper-1');
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return Array.from(document.querySelectorAll('.library-inspector-page'), element => ({
+      return {outgoingConnected: outgoing.isConnected, pages: Array.from(document.querySelectorAll('.library-inspector-page'), element => ({
         present: element.dataset.present, inert: element.inert, hidden: element.getAttribute('aria-hidden'),
+        item: element.querySelector('[data-library-item]')?.dataset.libraryItem,
         transform: getComputedStyle(element).transform, opacity: Number(getComputedStyle(element).opacity)
-      }));
+      }))};
     });
-    const outgoing = evidence.find(entry => entry.present === 'false');
-    assert.ok(outgoing?.inert && outgoing.hidden === 'true', JSON.stringify(evidence));
-    assert.equal(evidence.filter(entry => entry.present === 'true').length, 1);
-    if (reduced) assert.ok(evidence.every(entry => entry.transform === 'none' || entry.transform === 'matrix(1, 0, 0, 1, 0, 0)'), JSON.stringify(evidence));
+    assert.equal(evidence.outgoingConnected, false, JSON.stringify(evidence));
+    assert.equal(evidence.pages.length, 1);
+    assert.equal(evidence.pages[0].item, 'paper-1');
+    assert.equal(evidence.pages[0].present, 'true');
+    if (reduced) assert.ok(evidence.pages.every(entry => entry.transform === 'none' || entry.transform === 'matrix(1, 0, 0, 1, 0, 0)'), JSON.stringify(evidence));
     assert.deepEqual(await page.getByTestId('literature-inspector-track').boundingBox(), frame);
     await expect(page.locator('.library-inspector-page')).toHaveCount(1);
     await expect(page.locator('.library-inspector-page[data-present="true"]')).toHaveCSS('opacity', '1');
@@ -518,9 +716,12 @@ test('hover and filter trace preserves unrelated Inspector content in both theme
       await mount({theme});
       await page.getByTestId('literature-row-paper-0').click();
       await expect(page.locator('.library-inspector-page[data-present="true"]')).toBeVisible();
+      // Opening now transfers focus to the title. End that intentional focus
+      // change before measuring unrelated hover/filter rendering work.
+      await page.getByTestId('literature-filter-toggle').focus();
       await page.mouse.move(1400, 820);
       // Exclude initial mount/layer promotion from interaction damage records.
-      await page.waitForTimeout(350);
+      await page.waitForFunction(() => !document.documentElement.hasAttribute('data-shared-navigation'));
       const {root} = await cdp.send('DOM.getDocument', {depth: -1});
       const inspectorIds = new Set();
       const collect = (node, inside = false) => {

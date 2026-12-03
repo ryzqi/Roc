@@ -1,0 +1,60 @@
+@layer components {
+:root[data-shared-navigation] { view-transition-name: none; }
+:root[data-shared-navigation]::view-transition { pointer-events: none; }
+:root[data-shared-navigation]::view-transition-group(*) { animation: none; }
+
+:root[data-shared-navigation]::view-transition-group(roc-navigation-title) {
+  --flight-from: var(--navigation-title-from); --flight-to: var(--navigation-title-to);
+  width: var(--navigation-title-width); height: var(--navigation-title-height); z-index: 3;
+}
+:root[data-shared-navigation]::view-transition-group(roc-navigation-frame) {
+  --flight-from: var(--navigation-frame-from); --flight-to: var(--navigation-frame-to);
+  width: var(--navigation-frame-width); height: var(--navigation-frame-height); z-index: 1;
+}
+:root[data-shared-navigation]::view-transition-group(roc-navigation-body) {
+  width: var(--navigation-body-width); height: var(--navigation-body-height); z-index: 2;
+}
+:root[data-shared-navigation]::view-transition-group(roc-navigation-outgoing) { z-index: 2; }
+:root[data-shared-navigation]::view-transition-group(roc-navigation-retained-body),
+:root[data-shared-navigation]::view-transition-group(roc-navigation-retained-title) { z-index: 0; }
+:root[data-shared-navigation]::view-transition-group(roc-navigation-title),
+:root[data-shared-navigation]::view-transition-group(roc-navigation-frame) {
+  transform-origin: 0 0;
+  animation: roc-navigation-flight var(--navigation-duration) var(--ease-apple-out) both;
+}
+:root[data-shared-navigation]::view-transition-old(roc-navigation-title) { display: var(--navigation-title-old); }
+:root[data-shared-navigation]::view-transition-new(roc-navigation-title) { display: var(--navigation-title-new); }
+:root[data-shared-navigation]::view-transition-old(roc-navigation-frame) { display: var(--navigation-frame-old); }
+:root[data-shared-navigation]::view-transition-new(roc-navigation-frame) { display: var(--navigation-frame-new); }
+:root[data-shared-navigation]::view-transition-old(roc-navigation-title),
+:root[data-shared-navigation]::view-transition-new(roc-navigation-title),
+:root[data-shared-navigation]::view-transition-old(roc-navigation-frame),
+:root[data-shared-navigation]::view-transition-new(roc-navigation-frame) {
+  animation: none; width: 100%; height: 100%; mix-blend-mode: normal;
+}
+:root[data-shared-navigation]::view-transition-old(roc-navigation-outgoing) {
+  animation: roc-navigation-out var(--navigation-duration) linear both;
+}
+:root[data-shared-navigation]::view-transition-new(roc-navigation-body),
+:root[data-shared-navigation]::view-transition-new(roc-navigation-retained-body),
+:root[data-shared-navigation]::view-transition-new(roc-navigation-retained-title) {
+  animation: roc-navigation-in var(--navigation-duration) linear both;
+}
+:root[data-shared-navigation='reduced']::view-transition-group(roc-navigation-title),
+:root[data-shared-navigation='reduced']::view-transition-group(roc-navigation-frame) {
+  animation: none; transform: var(--flight-to);
+}
+:root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-title),
+:root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-frame),
+:root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-body),
+:root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-retained-body),
+:root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-retained-title) { animation: roc-navigation-fade-in 150ms linear both; }
+:root[data-shared-navigation='reduced']::view-transition-old(roc-navigation-title),
+:root[data-shared-navigation='reduced']::view-transition-old(roc-navigation-frame),
+:root[data-shared-navigation='reduced']::view-transition-old(roc-navigation-outgoing) { animation: roc-navigation-fade-out 150ms linear both; }
+@keyframes roc-navigation-flight { from { transform: var(--flight-from); } to { transform: var(--flight-to); } }
+@keyframes roc-navigation-out { 0% {opacity: 1;} 30%, 100% {opacity: 0;} }
+@keyframes roc-navigation-in { 0%, 50% {opacity: 0;} 100% {opacity: 1;} }
+@keyframes roc-navigation-fade-in { from {opacity: 0;} to {opacity: 1;} }
+@keyframes roc-navigation-fade-out { from {opacity: 1;} to {opacity: 0;} }
+}

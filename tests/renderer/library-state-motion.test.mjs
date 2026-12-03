@@ -159,7 +159,7 @@ test('copy glyphs crossfade in a fixed slot and remove scale when reduced motion
   assert.equal(result.width, result.initial.width);
   assert.equal(result.height, result.initial.height);
   assert.ok(result.moving.some(value => value.opacity > 0 && value.opacity < 1), JSON.stringify(result));
-  assert.ok(result.reduced.every(value => value.transform === 'none' && value.duration === '0.1s'), JSON.stringify(result));
+  assert.ok(result.reduced.every(value => value.transform === 'none' && value.duration === '0.15s'), JSON.stringify(result));
   await expect(page.locator('.copy-feedback-icon__check')).toHaveCSS('opacity', '1');
   await page.evaluate(() => {delete document.body.dataset.reduceMotion;});
   await expect(page.locator('html')).toHaveAttribute('data-motion-reduced', 'false');
