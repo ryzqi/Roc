@@ -113,12 +113,17 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
             });
           });
           if (sequence.current !== serial) return;
+          // Chromium keeps the scoped root's old size until capture is ready.
+          // Its own membership change must not look like an external resize.
+          observer.disconnect();
           capture.reset();
           commit(); if (finished) return;
-          after = capture.read(); bounds = root.getBoundingClientRect();
+          after = capture.read();
         });
         void transition.ready.then(() => {
           if (finished) return;
+          bounds = root.getBoundingClientRect();
+          observer.observe(root);
           const all = new Set([...before.keys(), ...after.keys()]);
           const enteringRows = new Map<string, number>();
           const lines = new Map<string, {starts: number[]; ends: number[]}>();

@@ -9,8 +9,6 @@ import {applyComposerCompletion, detectComposerTrigger} from './composer-trigger
 import {createFileImageAttachment, validateImageAttachmentSelection, type RendererImageAttachment} from './image-attachments';
 import {parseSlashSkillCommand} from './slash-skill-command';
 
-import {useEffectiveReducedMotion} from '../shared/motion-preference';
-
 import type {AssistantComposerProps} from './composer-types';
 import {useComposerSubmit} from './use-composer-submit';
 function attachmentErrorMessage(caught: unknown): string {
@@ -60,10 +58,7 @@ export function useComposerController({
   const seedNonceRef = useRef<number | null>(null);
   const { onCompositionStart, onCompositionEnd, shouldIgnoreKeyDown } = useImeGuard();
   const attachmentsRef = useRef<HTMLDivElement | null>(null);
-  const attachmentTransitionRef = useRef<ViewTransition | null>(null);
-  const reducedMotion = useEffectiveReducedMotion();
-  const reducedMotionRef = useRef(reducedMotion);
-  reducedMotionRef.current = reducedMotion;
+  const attachmentFocusRef = useRef<{scope: typeof scope; element: Element} | null>(null);
   const attachmentIds = useRef(new WeakMap<RendererImageAttachment, string>());
   const dragDepthRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -84,10 +79,6 @@ export function useComposerController({
     () => inputLocked || sendPending || replyMode || running ? null : detectComposerTrigger(text, caret),
     [caret, inputLocked, replyMode, running, sendPending, text]
   );
-  useLayoutEffect(() => {
-    if (reducedMotion) attachmentTransitionRef.current?.skipTransition();
-  }, [reducedMotion]);
-
   useEffect(() => {
     scope.active = true;
     setReadingAttachments(false);
@@ -96,7 +87,7 @@ export function useComposerController({
     setDraggingFiles(false);
     return () => {
       scope.active = false;
-      attachmentTransitionRef.current?.skipTransition();
+      attachmentFocusRef.current = null;
     };
   }, [scope]);
 
@@ -127,32 +118,25 @@ export function useComposerController({
     onSeedConsumed?.();
   }, [onSeedConsumed, seed, updateText]);
 
-  const updateAttachments = useCallback(async (update: AssistantComposerDraftUpdater, restoreFocus = false): Promise<void> => {
-    const isCurrent = () => scopeRef.current === scope && scope.active;
-    const apply = () => {
-      if (!isCurrent()) return;
-      flushSync(() => onDraftChange(update));
-      setAttachmentError(null);
-      if (restoreFocus && document.activeElement === document.body) textareaRef.current?.focus();
-    };
-    const strip = attachmentsRef.current as (HTMLDivElement & {
-      startViewTransition?: (update: () => void) => ViewTransition;
-    }) | null;
-    if (typeof strip?.startViewTransition !== 'function' || reducedMotionRef.current) {
-      apply();
-      return;
+  const onAttachmentsCommit = useCallback((): void => {
+    const pending = attachmentFocusRef.current;
+    if (!pending || pending.element.isConnected) return;
+    attachmentFocusRef.current = null;
+    if (pending.scope === scopeRef.current && pending.scope.active && document.activeElement === document.body) {
+      textareaRef.current?.focus({preventScroll: true});
     }
-    attachmentTransitionRef.current?.skipTransition();
-    const transition = strip.startViewTransition(apply);
-    attachmentTransitionRef.current = transition;
-    // Chromium rejects ready when a second interaction interrupts the snapshot.
-    void transition.ready.catch(() => {});
-    const clear = () => {
-      if (attachmentTransitionRef.current === transition) attachmentTransitionRef.current = null;
-    };
-    void transition.finished.then(clear, clear);
-    await transition.updateCallbackDone;
-  }, [onDraftChange, scope]);
+  }, []);
+
+  const updateAttachments = useCallback(async (update: AssistantComposerDraftUpdater, restoreFocus = false): Promise<void> => {
+    if (scopeRef.current !== scope || !scope.active) return;
+    if (restoreFocus && document.activeElement) {
+      attachmentFocusRef.current = {scope, element: document.activeElement};
+    }
+    // Business state commits immediately; ListMotion owns only presentation.
+    flushSync(() => onDraftChange(update));
+    setAttachmentError(null);
+    onAttachmentsCommit();
+  }, [onDraftChange, scope, onAttachmentsCommit]);
 
   const applyCompletion = useCallback(
     (completion: string): void => {
@@ -239,6 +223,7 @@ export function useComposerController({
 
   return {
     addFiles, applyCompletion, attachmentError, attachmentIds, attachments, attachmentsRef,
+    attachmentScope: scope, onAttachmentsCommit,
     canAttach, caret, dragDepthRef, draggingFiles, imageInputSupported, inputLocked,
     mode, model, onCompositionEnd, onCompositionStart, onModeChange, onStop,
     pendingSendLabel, readingAttachments, replyMode, runInputKind, running, selectedSuggestionIndex,

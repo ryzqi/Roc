@@ -44,13 +44,19 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
     const result = new Map<string, ListPart>();
     const apply: (() => void)[] = [];
     const bounds = root.getBoundingClientRect();
+    const rootStyle = getComputedStyle(root);
+    // A scoped transition can retain the old root height during its update.
+    // Only scrolling/clipping roots constrain visibility to that rectangle;
+    // an overflow-visible strip may grow from zero height in this capture.
+    const clipY = rootStyle.overflowY !== 'visible';
+    const clipX = rootStyle.overflowX !== 'visible';
     const relative = (r: DOMRect): MotionRect => ({left: r.left - bounds.left, top: r.top - bounds.top, width: r.width, height: r.height});
     const visibleRows = new Set<string>();
     for (const row of root.querySelectorAll<HTMLElement>(selector)) {
       const rect = row.getBoundingClientRect(), id = row.getAttribute(attribute);
       if (id === null || visibleRows.has(id) || !rect.width || !rect.height ||
-        rect.bottom <= Math.max(0, bounds.top) || rect.top >= Math.min(innerHeight, bounds.bottom) ||
-        rect.right <= Math.max(0, bounds.left) || rect.left >= Math.min(innerWidth, bounds.right)) continue;
+        rect.bottom <= (clipY ? Math.max(0, bounds.top) : 0) || rect.top >= (clipY ? Math.min(innerHeight, bounds.bottom) : innerHeight) ||
+        rect.right <= (clipX ? Math.max(0, bounds.left) : 0) || rect.left >= (clipX ? Math.min(innerWidth, bounds.right) : innerWidth)) continue;
       visibleRows.add(id);
       const rowRect = relative(rect);
       const visit = (node: StyledElement, path: string): void => {

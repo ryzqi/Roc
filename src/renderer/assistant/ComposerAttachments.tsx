@@ -1,25 +1,31 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
+import {ListMotion} from '../shared/ListMotion';
 import type {ComposerController} from './use-composer-controller';
 import {Image as ImageIcon} from 'reicon-react/icons/Image';
 import {X} from 'reicon-react/icons/X';
 
-type Props = Pick<ComposerController, 'attachmentIds' | 'attachments' | 'attachmentsRef' | 'inputLocked' | 'readingAttachments' | 'sendPending' | 'updateAttachments'>;
+type Props = Pick<ComposerController, 'attachmentIds' | 'attachments' | 'attachmentsRef' | 'attachmentScope' | 'onAttachmentsCommit' | 'inputLocked' | 'readingAttachments' | 'sendPending' | 'updateAttachments'>;
 
 export function ComposerAttachments({
-    attachmentIds, attachments, attachmentsRef, inputLocked, readingAttachments, sendPending,
+    attachmentIds, attachments, attachmentsRef, attachmentScope, onAttachmentsCommit, inputLocked, readingAttachments, sendPending,
     updateAttachments,
 }: Props): React.JSX.Element {
+  const ids = attachments.map(attachment => {
+    let id = attachmentIds.current.get(attachment);
+    if (id === undefined) {
+      id = 'assistant-attachment-' + crypto.randomUUID();
+      attachmentIds.current.set(attachment, id);
+    }
+    return id;
+  });
   return (<div ref={attachmentsRef} className="assistant-attachment-strip">
+      <ListMotion regionRef={attachmentsRef} ids={ids} scope={attachmentScope} onCommit={onAttachmentsCommit}>
         {attachments.length === 0 ? null : (
           <div className="mb-2 flex gap-1 overflow-x-auto p-1" data-testid="assistant-composer-attachments">
-            {attachments.map((attachment) => {
-              let id = attachmentIds.current.get(attachment);
-              if (id === undefined) {
-                id = 'assistant-attachment-' + crypto.randomUUID();
-                attachmentIds.current.set(attachment, id);
-              }
+            {attachments.map((attachment, index) => {
+              const id = ids[index]!;
               return (
-                <span key={id} style={{ viewTransitionName: id }}
+                <span key={id} data-motion-row={id}
                   className="assistant-attachment flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-card border-[0.5px] border-line-default bg-surface-rail p-1 text-ink-muted text-[length:var(--font-meta-size)]">
                   {attachment.previewUrl === null ? (
                     <DesktopIcon glyph={ImageIcon} className="shrink-0" />
@@ -46,5 +52,6 @@ export function ComposerAttachments({
             })}
           </div>
         )}
+      </ListMotion>
       </div>);
 }

@@ -257,3 +257,26 @@ passed 35/35 before the additional pending-result Enter regression.
 passes 43/43, including immediate Enter after typing from an empty query and Enter
 while a previous result is still presented. Native fixtures close their windows
 and remove disposable isolated data.
+
+## 9. Composer attachments
+
+Attachment insertion/removal uses the shared scoped `ListMotion` presentation boundary.
+Stable image, name and frame identities move while real remove buttons keep native hit testing.
+Draft updates and file I/O remain immediate; deleting the focused control returns focus to the
+composer only while the original scope still owns focus. Superseded whole-chip capture is removed.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First/last frame and static layout | Native tests compare chip start rectangles and current-frame reversal; containment and the previous block layout produce identical chip, textarea and action rectangles. |
+| Text, images, endpoints and empty state | Long truncated/short filenames, missing preview, first/last removal, empty-to-populated insertion and scrolled strips are covered. |
+| Rapid input and cancellation | Trusted native remove clicks during motion, scope replacement, stale image reads, retained draft and external focus pass. Scrolling and container resizing settle immediately. File-drop cancellation retains the existing drag-depth behavior; there is no draggable reorder gesture. |
+| Timing, reduced motion and keyboard | Shared 280ms local movement, shorter keyboard duration; empty insertion after a pending file read uses 150ms opacity only. Live preference cancels existing geometry. Focused deletion returns to the textarea. |
+| Appearance and accessibility | Real shown 880 × 640 Electron window at DPR 2; light/dark endpoints and midpoint inspected. Existing accessible names and input semantics remain. VoiceOver audio, physical trackpad and real IME entry remain manual gaps. |
+
+From the repository root, `pnpm build`, `pnpm audit:motion` (498 files, zero violations),
+`node --test tests/unit/motion-contract.test.mjs` (7/7), and `git diff --check` pass.
+`node --test --test-concurrency=1 tests/renderer/attachment-continuity.test.mjs tests/renderer/desktop-interactions.test.mjs`
+passed 41 tests with the optional screenshot case skipped.
+`ROC_ATTACHMENT_CAPTURE=.artifacts/continuity-item-9-attachments node --test --test-concurrency=1 tests/renderer/attachment-continuity.test.mjs tests/renderer/list-continuity.test.mjs tests/renderer/library-state-motion.test.mjs tests/renderer/search-continuity.test.mjs`
+passes 22 tests, including the added static-layout/resize check and attachment captures;
+two unrelated optional capture cases are skipped. Fixtures close windows and remove isolated data.

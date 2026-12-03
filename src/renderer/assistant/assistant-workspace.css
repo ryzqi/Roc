@@ -22,6 +22,7 @@
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
+.assistant-attachment-strip { display: flow-root; }
 .session-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; overflow-wrap: anywhere; line-height: 1.5; }
 .session-browser :is(button,input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .assistant-status-pill { min-block-size: 28px; }
@@ -67,8 +68,4 @@
   .roc-code:is(:hover, :focus-within) [data-testid=assistant-code-copy] { opacity: 1; }
 }
 
-.assistant-attachment-strip::view-transition-group(*) {
-  animation-duration: var(--duration-fast);
-  animation-timing-function: var(--ease-standard);
-}
 }

@@ -280,6 +280,10 @@ test('composer cancels an attachment transition and honors reduced motion after 
     setComposerDraft(current => ({...current, attachments: [{
       kind: 'image', source: 'drop', name: 'figure.png', mediaType: 'image/png', sizeBytes: 3, data: 'cG5n', previewUrl: null
     }]}));
+  });
+  await expect(page.getByRole('button', {name: '移除附件 figure.png'})).toBeVisible();
+  await expect(page.locator('.assistant-attachment-strip')).not.toHaveAttribute('data-list-motion', 'active');
+  await page.evaluate(() => {
     const strip = document.querySelector('.assistant-attachment-strip');
     window.attachmentMotionStarts = 0;
     window.attachmentMotionSkips = 0;
@@ -289,7 +293,7 @@ test('composer cancels an attachment transition and honors reduced motion after 
       let finish, completeUpdate;
       const finished = new Promise(resolve => {finish = resolve;});
       const updateCallbackDone = new Promise(resolve => {completeUpdate = resolve;});
-      return {ready: Promise.resolve(), finished, updateCallbackDone, skipTransition() {
+      return {ready: new Promise(() => {}), finished, updateCallbackDone, skipTransition() {
         window.attachmentMotionSkips++;
         queueMicrotask(() => {update(); completeUpdate(); finish();});
       }};
@@ -297,14 +301,28 @@ test('composer cancels an attachment transition and honors reduced motion after 
   });
   try {
     await page.getByRole('button', {name: '移除附件 figure.png'}).click();
-    assert.equal(await page.evaluate(() => window.attachmentMotionStarts), 1);
+    await page.waitForFunction(() => window.attachmentMotionStarts === 1);
     await page.evaluate(() => document.documentElement.setAttribute('data-reduce-motion', 'true'));
     await expect(page.locator('html')).toHaveAttribute('data-motion-reduced', 'true');
     await expect(page.getByTestId('assistant-composer-attachments')).toHaveCount(0);
     assert.equal(await page.evaluate(() => window.attachmentMotionSkips), 1);
     await expect(page.getByTestId('assistant-composer-input')).toHaveValue('保留附件草稿');
 
-    await page.evaluate(() => document.documentElement.removeAttribute('data-reduce-motion'));
+    await page.evaluate(() => {
+      document.documentElement.removeAttribute('data-reduce-motion');
+      const strip = document.querySelector('.assistant-attachment-strip');
+      strip.startViewTransition = update => {
+        const transition = Element.prototype.startViewTransition.call(strip, update);
+        window.reducedAttachmentTransition = transition;
+        void transition.ready.then(async () => {
+          // The component installs its keyframes in its own ready handler.
+          await Promise.resolve();
+          window.reducedAttachmentAnimations = strip.getAnimations({subtree: true});
+          for (const animation of window.reducedAttachmentAnimations) animation.pause();
+        });
+        return transition;
+      };
+    });
     await expect(page.locator('html')).toHaveAttribute('data-motion-reduced', 'false');
     await page.evaluate(() => {
       const original = Blob.prototype.arrayBuffer;
@@ -321,8 +339,14 @@ test('composer cancels an attachment transition and honors reduced motion after 
     await expect(page.locator('html')).toHaveAttribute('data-motion-reduced', 'true');
     await page.evaluate(() => window.finishImageRead());
     await expect(page.getByTestId('assistant-composer-attachments')).toContainText('new-figure.png');
-    assert.equal(await page.evaluate(() => window.attachmentMotionStarts), 1,
-      'a file read started before the preference changed must not start another transition');
+    await page.evaluate(async () => {await window.reducedAttachmentTransition.ready;});
+    const animations = await page.evaluate(() => window.reducedAttachmentAnimations.map(animation => ({
+      duration: animation.effect.getTiming().duration, frames: animation.effect.getKeyframes()
+    })));
+    assert.ok(animations.length > 0);
+    assert.ok(animations.every(animation => animation.duration === 150 && animation.frames.every(frame => frame.transform === undefined)),
+      'a file read started before the preference changed must use opacity only');
+    await page.evaluate(() => {for (const animation of window.reducedAttachmentAnimations) animation.finish();});
     await expect(page.getByTestId('assistant-composer-input')).toHaveValue('保留附件草稿');
   } finally {
     await page.evaluate(() => {
