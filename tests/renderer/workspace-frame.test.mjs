@@ -11,12 +11,13 @@ let directory, app, page;
 const errors=[];
 before(async()=>{
   directory=await mkdtemp(join(tmpdir(),'roc-workspace-frame-'));
-  await buildViteRenderer({directory,style:'html,body,#root{height:100%;margin:0}',script:`
+  await buildViteRenderer({directory,style:'html,body,#root{height:100%;margin:0} #root>div>header{height:40px;flex-shrink:0;padding-left:76px;-webkit-app-region:drag} #root>div>header button{-webkit-app-region:no-drag}',script:`
     import React,{useState} from 'react';
     import {createRoot} from 'react-dom/client';
     import {flushSync} from 'react-dom';
     import {WorkspaceLayout} from './src/renderer/app/WorkspaceLayout';
     import {useLayoutPersistence} from './src/renderer/app/useLayoutPersistence';
+    import {changeWorkspaceLayout} from './src/renderer/app/workspace-layout-motion';
     import {clearUiState,readWorkspaceLayout} from './src/renderer/app/ui-state';
     clearUiState();
     const setItem=Storage.prototype.setItem;
@@ -34,7 +35,7 @@ before(async()=>{
       window.setWorkspace=({project,preset})=>{setProject(project);setPreset(preset);};
       window.resetLayout=layout.reset;
       window.resizeContext=layout.resizeDrawer;
-      window.setAssistant=open=>flushSync(()=>setAssistant(open));
+      window.setAssistant=open=>changeWorkspaceLayout(()=>setAssistant(open));
       window.setContext=open=>flushSync(()=>layout.setDrawerOpen(open));
       return <div className="flex h-full flex-col">
         <header><button data-testid="titlebar-toggle-sidebar" onClick={layout.toggleDrawer}>上下文</button>
@@ -50,7 +51,7 @@ before(async()=>{
   `});
   await writeFile(join(directory,'main.cjs'),`const {app,BrowserWindow}=require('electron');
     app.setPath('userData',${JSON.stringify(join(directory,'data'))});
-    app.whenReady().then(()=>new BrowserWindow({show:false,width:1440,height:900}).loadFile(${JSON.stringify(join(directory,'index.html'))}));`);
+    app.whenReady().then(()=>new BrowserWindow({show:true,titleBarStyle:'hiddenInset',width:1440,height:900}).loadFile(${JSON.stringify(join(directory,'index.html'))}));`);
   app=await _electron.launch({executablePath:electronPath,args:[join(directory,'main.cjs')]});
   page=await app.firstWindow();page.setDefaultTimeout(6000);
   page.on('pageerror',error=>errors.push(error.message));
@@ -221,13 +222,13 @@ test('floating panes reverse during exit, isolate input immediately and retain d
   const pane=page.locator('[data-workspace-pane="sidebar"]');
   await expect(pane).toHaveAttribute('data-open','true');
   await expect(page.getByTestId('sidebar-drawer-close')).toBeFocused();
-  await expect(pane).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+  await expect(pane.locator('.workspace-pane-frame')).toHaveCSS('transform','none');
   await page.getByTestId('context-action').focus();
   const closing=await pane.evaluate(async element=>{
     window.retainedPane=element;
     window.setContext(false);
     await new Promise(requestAnimationFrame);
-    const animation=element.getAnimations().find(value=>value.transitionProperty==='transform');
+    const animation=element.querySelector('.workspace-pane-frame').getAnimations().find(value=>value.effect.getKeyframes().some(frame=>frame.transform));
     return {inert:element.inert,hidden:element.getAttribute('aria-hidden'),
       display:getComputedStyle(element).display,animating:animation?.playState==='running'};
   });
@@ -237,14 +238,14 @@ test('floating panes reverse during exit, isolate input immediately and retain d
   assert.equal(await scrim.evaluate(element=>element.inert),true);
   assert.equal(await scrim.evaluate(element=>getComputedStyle(element).pointerEvents),'none');
   await pane.evaluate(async element=>{
-    const animation=element.getAnimations().find(value=>value.transitionProperty==='transform');
+    const animation=element.querySelector('.workspace-pane-frame').getAnimations().find(value=>value.effect.getKeyframes().some(frame=>frame.transform));
     while(animation?.playState==='running' && Number(animation.currentTime)<60)await new Promise(requestAnimationFrame);
     window.setContext(true);
   });
   await expect(pane).toHaveAttribute('data-open','true');
   assert.equal(await pane.evaluate(element=>element===window.retainedPane && !element.inert),true);
   await expect(page.getByTestId('sidebar-drawer-close')).toBeFocused();
-  await expect(pane).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+  await expect(pane.locator('.workspace-pane-frame')).toHaveCSS('transform','none');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('titlebar-toggle-sidebar')).toBeFocused();
   await page.evaluate(()=>window.setAssistant(true));
@@ -289,4 +290,90 @@ test('window resize bursts are coalesced into one animation frame', async () => 
     }
   });
   assert.equal(scheduledFrames, 1);
+});
+
+
+test('drawer frame keeps its source, destination and interrupted rectangle while controls stay settled',async()=>{
+  await page.setViewportSize({width:880,height:640});
+  await expect(page.getByTestId('workspace-layout')).toHaveAttribute('data-layout-mode','drawers');
+  await page.evaluate(()=>{window.setAssistant(false);window.setContext(false);});
+  await expect(page.locator('[data-workspace-pane="sidebar"]')).toHaveCSS('display','none');
+  const geometry=await page.evaluate(()=>{
+    document.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    const source=document.querySelector('[data-testid="titlebar-toggle-sidebar"]');
+    const before=source.getBoundingClientRect().toJSON();
+    source.focus();window.setContext(true);
+    const pane=document.querySelector('[data-workspace-pane="sidebar"]');
+    const frame=pane.querySelector('.workspace-pane-frame'),content=pane.querySelector('.workspace-pane-content');
+    const animation=frame.getAnimations()[0];animation.pause();animation.currentTime=0;
+    const start=frame.getBoundingClientRect().toJSON();
+    animation.currentTime=animation.effect.getTiming().duration;
+    const end=frame.getBoundingClientRect().toJSON(),target=content.getBoundingClientRect().toJSON();
+    animation.finish();
+    window.setContext(false);
+    const close=frame.getAnimations()[0];close.pause();close.currentTime=100;
+    const interrupted=frame.getBoundingClientRect().toJSON();
+    window.setContext(true);
+    const reopen=frame.getAnimations()[0];reopen.pause();reopen.currentTime=0;
+    const resumed=frame.getBoundingClientRect().toJSON();reopen.finish();
+    return {before,start,end,target,interrupted,resumed,duration:animation.effect.getTiming().duration,
+      hit:source.getBoundingClientRect().toJSON(),background:getComputedStyle(frame).backgroundColor,
+      controlsTransform:getComputedStyle(content).transform};
+  });
+  for(const key of ['x','y','width','height']){
+    assert.ok(Math.abs(geometry.before[key]-geometry.start[key])<.6,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.target[key]-geometry.end[key])<.1,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.interrupted[key]-geometry.resumed[key])<.6,JSON.stringify(geometry));
+  }
+  assert.equal(geometry.duration,300);assert.deepEqual(geometry.hit,geometry.before);
+  assert.equal(geometry.controlsTransform,'none');assert.match(geometry.background,/^rgb\(/);
+  for(const theme of ['light','dark']){
+    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+    await page.locator('.workspace-pane-content').first().evaluate(async el=>await Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+    if(process.env.ROC_UI_AUDIT_DIR)await page.screenshot({path:join(process.env.ROC_UI_AUDIT_DIR,`workspace-${theme}-880.png`)});
+  }
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const reduced=await page.evaluate(()=>{
+    window.setContext(false);
+    return [...document.querySelectorAll('[data-workspace-pane="sidebar"]>.workspace-pane-frame,[data-workspace-pane="sidebar"]>.workspace-pane-content')]
+      .flatMap(el=>el.getAnimations()).map(a=>({duration:a.effect.getTiming().duration,frames:a.effect.getKeyframes()}));
+  });
+  assert.ok(reduced.length>0);assert.ok(reduced.every(a=>a.duration===150&&a.frames.every(f=>!('transform' in f))));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+});
+
+
+test('inline layout capture stays inside canvas and inherits its current rectangle on reversal',async()=>{
+  await page.setViewportSize({width:1440,height:900});
+  await expect(page.getByTestId('workspace-layout')).toHaveAttribute('data-layout-mode','wide');
+  await page.evaluate(()=>window.setAssistant(false));
+  await expect(page.locator('[data-workspace-pane="assistant"]')).toHaveCSS('display','none');
+  const result=await page.evaluate(async()=>{
+    const canvas=document.querySelector('[data-testid="canvas-column"]');
+    const nextAnimation=async()=>{
+      for(let i=0;i<60;i++){
+        const animation=canvas.getAnimations({subtree:true}).find(a=>a.animationName==='workspace-reflow');
+        if(animation){animation.pause();animation.currentTime=0;return animation;}
+        await new Promise(requestAnimationFrame);
+      }
+      throw Error('missing canvas-local transition');
+    };
+    const visual=()=>{
+      const rect=canvas.getBoundingClientRect(),matrix=new DOMMatrixReadOnly(getComputedStyle(canvas,'::view-transition-new(root)').transform);
+      return {x:rect.x+matrix.m41,y:rect.y+matrix.m42,width:rect.width*matrix.m11,height:rect.height*matrix.m22};
+    };
+    const before=canvas.getBoundingClientRect().toJSON();
+    window.setContext(false);const closing=await nextAnimation();
+    const start=visual();closing.currentTime=100;const interrupted=visual();
+    window.setContext(true);const reopening=await nextAnimation();const resumed=visual();
+    reopening.finish();
+    return {before,start,interrupted,resumed,input:document.querySelector('[data-testid="canvas-draft"]').value,
+      scope:canvas.hasAttribute('data-workspace-reflow'),body:document.body.hasAttribute('data-workspace-reflow')};
+  });
+  for(const key of ['x','y','width','height']){
+    assert.ok(Math.abs(result.before[key]-result.start[key])<.6,JSON.stringify(result));
+    assert.ok(Math.abs(result.interrupted[key]-result.resumed[key])<.6,JSON.stringify(result));
+  }
+  assert.equal(result.scope,true);assert.equal(result.body,false);assert.equal(result.input,'修改后正文');
+  await page.waitForFunction(()=>!document.querySelector('[data-workspace-reflow]'));
 });

@@ -1,11 +1,12 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
-import {useId, useRef, type ReactNode} from 'react';
+import {useEffect, useId, useRef, type ReactNode} from 'react';
 import {X} from 'reicon-react/icons/X';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
-import {useEffectiveReducedMotion} from '../shared/motion-preference';
+import {useRetainedPanelMotion} from '../shell/use-retained-panel-motion';
 import {ViewActivity, useViewSelected} from '../shared/view-activity';
 import {useOverlayBehavior, OverlayFocusRestore} from '../shell/use-overlay-behavior';
+import {focusDialogInitialElement} from '../shell/focus-trap';
 
 export type ReaderInspectorTab = 'notes' | 'evidence' | 'network' | 'resources';
 
@@ -17,11 +18,13 @@ export function ReaderInspector({open, activeTab, tabs, locked, scopeKey, prepar
   locked: boolean; onTabChange: (tab: ReaderInspectorTab) => void; onClose: () => void;
 }): React.JSX.Element {
   const id = useId();
-  const reducedMotion = useEffectiveReducedMotion();
   const selected = useViewSelected();
   const visible = open && selected;
   const panelRef = useRef<HTMLElement>(null);
+  const wasOpen = useRef(open);
   const contentRef = useRef<HTMLDivElement>(null);
+  const motion = useRetainedPanelMotion({open: visible, layoutKey: scopeKey, hostRef: panelRef, edge: 'end',
+    trigger: '[data-testid=reader-inspector-toggle]'});
   const handoff = useContentHandoff({active: visible, scopeKey, regionRef: contentRef});
   const current = useRef({activeTab, locked, onTabChange});
   current.current = {activeTab, locked, onTabChange};
@@ -35,14 +38,22 @@ export function ReaderInspector({open, activeTab, tabs, locked, scopeKey, prepar
   };
   useOverlayBehavior({open: visible, panelRef, overlayId: id, layer: 'ambient', modal: false, inertBackground: false,
     manageFocus: false, captureEscape: true, canClose: () => !locked, onRequestClose: onClose});
+  useEffect(() => {
+    const panel = panelRef.current;
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (opening && selected && panel && !panel.contains(document.activeElement)) focusDialogInitialElement(panel, null);
+  }, [open, selected]);
   return <>
-    <button type="button" className="reading-inspector-scrim" data-open={visible} data-motion-reduced={reducedMotion}
+    <button type="button" className="reading-inspector-scrim" data-open={visible} data-motion-reduced={motion.reduced}
       aria-label="关闭文献检视器" aria-hidden={!visible} inert={!visible} tabIndex={-1} disabled={locked}
       onClick={onClose}/>
     <aside ref={panelRef} id="reader-inspector" className="reading-paper-notes"
-    data-open={visible} data-motion-reduced={reducedMotion} aria-hidden={!visible} inert={!visible}
+    data-open={visible} data-present={motion.present} data-motion-reduced={motion.reduced} aria-hidden={!visible} inert={!visible}
     aria-label="文献检视器" data-testid="reader-inspector">
     <OverlayFocusRestore present={visible} panelRef={panelRef} restoreWhen={() => selected} returnFocusSelector="[data-testid=reader-inspector-toggle]"/>
+    <div ref={motion.frameRef} className="reading-inspector-frame" aria-hidden="true"/>
+    <div ref={motion.surfaceRef} className="reading-inspector-content">
     <div className="reading-inspector-heading"><span>文献检视器</span><button type="button" className="ui-press"
       disabled={locked} aria-label="关闭检视器" data-testid="reader-inspector-close" onClick={onClose}><DesktopIcon glyph={X}/></button></div>
     <div className="reading-toolbar reading-inspector-tabs" role="tablist" aria-label="文献检视内容">
@@ -65,6 +76,7 @@ export function ReaderInspector({open, activeTab, tabs, locked, scopeKey, prepar
         aria-hidden={!visible || activeTab !== tab.id ? true : undefined}>
         <ViewActivity active={visible && activeTab === tab.id}>{tab.content}</ViewActivity>
       </div>)}
+    </div>
     </div>
   </aside></>;
 }

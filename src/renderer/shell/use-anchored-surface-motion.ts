@@ -5,7 +5,7 @@ type Rect = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 type Phase = 'initial' | 'open' | 'close';
 type RunningSurface = {
   frame: HTMLDivElement;
-  surface: HTMLDivElement;
+  surface: HTMLElement;
   phase: Phase;
   reduced: boolean;
   destination: Rect;
@@ -82,9 +82,10 @@ function visibleItems(surface: HTMLElement): HTMLElement[] {
 }
 
 /** Only the opaque frame moves; content, flex children, scrollers and hit areas stay put. */
-export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, anchor, mounted, visible, phase, reduced, position}: {
+export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, anchor, mounted, visible, phase, reduced, position,
+  kind = 'anchored', edge, animate: enabled = true}: {
   frameRef: RefObject<HTMLDivElement | null>;
-  surfaceRef: RefObject<HTMLDivElement | null>;
+  surfaceRef: RefObject<HTMLElement | null>;
   referenceRef: RefObject<Element | null>;
   anchor?: {x: number; y: number};
   mounted: boolean;
@@ -92,6 +93,10 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
   phase: Phase;
   reduced: boolean;
   position: string | undefined;
+  kind?: 'anchored' | 'modal' | 'drawer';
+  edge?: 'start' | 'end';
+  /** Initial layout and responsive changes settle without introducing a transition. */
+  animate?: boolean;
 }): void {
   const running = useRef<RunningSurface | null>(null);
   const openRef = useRef(phase !== 'close');
@@ -104,7 +109,9 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     if (destination.width <= 0 || destination.height <= 0) return;
     const reference = referenceRef.current, referenceRect = reference?.getBoundingClientRect();
     const source: Rect = anchor !== undefined ? {left: anchor.x, top: anchor.y, width: 1, height: 1}
-      : referenceRect && referenceRect.width > 0 && referenceRect.height > 0 ? referenceRect : destination;
+      : referenceRect && referenceRect.width > 0 && referenceRect.height > 0 ? referenceRect
+      : edge ? {left: edge === 'start' ? destination.left : destination.right - 1,
+        top: destination.top, width: 1, height: destination.height} : destination;
     const targetRadius = Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0;
     const sourceRadius = reference && anchor === undefined
       ? Math.min(Number.parseFloat(getComputedStyle(reference).borderTopLeftRadius) || 0, source.width / 2, source.height / 2) : 0;
@@ -121,6 +128,13 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
       surface.style.opacity = '0';
     }
     if (current === null) return;
+    if (!enabled) {
+      current.phase = phase;
+      current.reduced = reduced;
+      current.destination = destination;
+      settle(current, phase !== 'close');
+      return;
+    }
     const previousDestination = current.destination;
     const frameAnimation = [...current.animations].find(animation =>
       animation.effect instanceof KeyframeEffect && animation.effect.target === frame &&
@@ -153,7 +167,8 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     const beforeRadius = (Number.parseFloat(beforeStyle.borderTopLeftRadius) || 0) * measured.width / destination.width;
     const frameOpacity = Number.parseFloat(beforeStyle.opacity);
     const contentOpacity = Number.parseFloat(getComputedStyle(surface).opacity);
-    const items = visibleItems(surface), itemOpacity = items.map(item => Number.parseFloat(getComputedStyle(item).opacity));
+    const items = kind === 'anchored' ? visibleItems(surface) : [];
+    const itemOpacity = items.map(item => Number.parseFloat(getComputedStyle(item).opacity));
     const remaining = frameAnimation && typeof frameAnimation.currentTime === 'number'
       ? Math.max(1, Number(frameAnimation.effect?.getComputedTiming().endTime) - frameAnimation.currentTime) : null;
     cancel(current);
@@ -161,7 +176,7 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     current.phase = phase;
     current.reduced = reduced;
     const duration = samePhase && remaining !== null ? remaining
-      : (getMotionTransition('anchored', reduced, opening ? 'enter' : 'exit').duration ?? 0) * 1000;
+      : (getMotionTransition(kind, reduced, opening ? 'enter' : 'exit').duration ?? 0) * 1000;
     const end = opening ? destination : source, endRadius = opening ? targetRadius : sourceRadius;
     frame.style.transform = reduced || opening ? 'none' : transform(source, destination);
     frame.style.borderRadius = reduced || opening ? getComputedStyle(surface).borderRadius
@@ -217,7 +232,7 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
         animate(item, [{opacity: itemOpacity[index]!}, {opacity: 0}], {duration: duration * .3});
       }
     });
-  }, [mounted, visible, phase, reduced, position, anchor?.x, anchor?.y, frameRef, surfaceRef, referenceRef]);
+  }, [mounted, visible, phase, reduced, position, anchor?.x, anchor?.y, frameRef, surfaceRef, referenceRef, kind, edge, enabled]);
 
   useLayoutEffect(() => {
     const surface = surfaceRef.current, reference = referenceRef.current;

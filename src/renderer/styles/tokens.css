@@ -105,6 +105,8 @@
   --duration-base: 220ms;
   --duration-overlay: 200ms;
   --duration-anchored: 280ms;
+  --duration-modal: 360ms;
+  --duration-drawer: 300ms;
   --duration-selection: 280ms;
   --duration-content: 300ms;
   --duration-icon: 140ms;

@@ -116,3 +116,33 @@ only when focus still belongs to the panel.
 `pnpm typecheck`, `pnpm build`, `pnpm audit:motion` (492 files, zero violations) and
 `git diff --check` pass. `node --test --test-concurrency=1 tests/renderer/execution-timeline-motion.test.mjs tests/renderer/assistant-panel-guards.test.mjs tests/renderer/assistant-activity-layout.test.mjs`
 passes 30/30. Captures are written to `.artifacts/continuity-item-3-timeline/`.
+
+## 4. Workspace panes, reader drawers and dialogs
+
+Workspace, reader and modal surfaces retain their real controls while one opaque frame grows
+from the opener (or the existing pane edge when no opener exists). Closing isolates input
+immediately and retains drafts through the return motion. Inline canvas changes use a local
+Element View Transition; accepted navigation settles pending pane changes before leaving.
+Responsive changes and divider resizing settle immediately.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| Source/destination and interruption | Workspace frame tests measure source, target and reversal rectangles; the canvas test measures its local transform and scale during reversal. Stable trigger hit areas and opaque backgrounds are asserted. These rectangle checks do not establish pixel identity for text rewrapping inside a resized canvas. |
+| Text, empty content and scrolling | Settings covers long forms, empty choices, scrolled lists and nested dialogs; reading covers long notes and metadata. Original editor instances and drafts survive closing/reopening and breakpoint changes. No new image or card drag interaction exists here. |
+| Repeated input and cancellation | Five rapid surface reversals, closing during delayed frames, pending pane then project/history navigation, and unmount before capture are covered. Divider cancellation, scope changes and pending saves retain their original behavior. |
+| Window and split layouts | Real shown Electron workspace fixtures exercise 880 × 640, drawer/balanced/wide modes and narrow zoom widths; native Settings checks include 400% zoom. Light/dark workspace captures inspected; existing clipping assertions pass. |
+| Reduced motion and keyboard | Drawer 300ms and modal 360ms; keyboard durations are shorter. Live reduced preference removes transforms and uses 150ms opacity. Escape, initial focus, nested guards and opener restoration pass. |
+| Static visuals and accessibility | Frame/content separation preserves final pane sizes and real inputs. Artifact focus and hidden reader focus regressions pass. VoiceOver audio, manual IME and a manual titlebar drag/double-click inspection are not established by these automated checks. |
+
+From the repository root, `pnpm build`, `pnpm audit:motion` (494 files, zero violations),
+`git diff --check`, and
+`node --test tests/unit/motion-contract.test.mjs tests/unit/renderer-routes.test.mjs tests/unit/renderer-navigation-guard.test.mjs`
+pass (27/27). The sequential native run of workspace-frame, artifact-dock, surface-motion,
+settings-dialog, reading-layout, anchored-popover and execution-timeline-motion passed 99/100;
+its one new failure exposed the resize baseline bug. After fixing it,
+`ROC_UI_AUDIT_DIR=.artifacts/continuity-item-4-workspace node --test --test-concurrency=1 tests/renderer/workspace-frame.test.mjs`
+passes 9/9. `node --test --test-concurrency=1 tests/renderer/desktop-interactions.test.mjs tests/renderer/artifact-dock.test.mjs`
+passes 43/43, and `node --test tests/renderer/workspace-route-motion.test.mjs` passes 2/2.
+`ROC_UI_PHASE=layout node scripts/verify-ui-ux.mjs` passes all 11 actual-shell checks with
+isolated data. The fixture's native application and temporary data directories are closed
+and removed by teardown.

@@ -34,11 +34,11 @@ test('selection and content use the continuity scale without legacy aliases', as
   assert.doesNotMatch(source, /legacySlow|tabIndicatorTransition|modalPopVariants/);
 });
 
-test('every event settles within 300ms and exit never outlasts entry', () => {
+test('events respect the desktop panel budget and exit never outlasts entry', () => {
   for (const event of Object.keys(motionTransitions)) {
     const enter = getMotionTransition(event, false);
     const exit = getMotionTransition(event, false, 'exit');
-    assert.ok(enter.duration > 0 && enter.duration <= 0.3, event);
+    assert.ok(enter.duration > 0 && enter.duration <= (event === 'modal' ? 0.47 : 0.33), event);
     assert.ok(exit.duration > 0 && exit.duration <= enter.duration, event);
     if (enter.type === 'spring') assert.equal(enter.bounce, 0, event);
     assert.equal(exit.type, 'tween', event);

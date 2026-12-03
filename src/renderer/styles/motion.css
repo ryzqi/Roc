@@ -2,85 +2,18 @@
 
 @layer utilities {
 
-  /* The browser retains only the closing pixels; logical state isolates input. */
-  .workspace-pane {
-    display: flex;
-  }
-
-
-
-  .workspace-pane[data-open='false'],
-  .workspace-scrim[data-open='false'] {
-    display: none;
-  }
-
-
-
-  .workspace-pane[data-side='start'] { --workspace-pane-offset: -100%; }
-
-
-  .workspace-pane[data-side='end'] { --workspace-pane-offset: 100%; }
-
-
-  .workspace-pane:dir(rtl)[data-side='start'] { --workspace-pane-offset: 100%; }
-
-
-  .workspace-pane:dir(rtl)[data-side='end'] { --workspace-pane-offset: -100%; }
-
-
-
-  .workspace-pane[data-floating='true'] {
-    opacity: 0;
-    transform: translateX(var(--workspace-pane-offset));
-    transition-property: opacity, transform, display;
-    transition-duration: var(--duration-base);
-    transition-timing-function: var(--ease-apple-out);
-    transition-behavior: allow-discrete;
-  }
-
-
-
-  .workspace-pane[data-floating='true'][data-open='true'] {
-    opacity: 1;
-    transform: translateX(0);
-  }
-
-
-
-  .workspace-pane[data-floating='true'][data-open='false'],
-  .workspace-scrim[data-open='false'] {
-    transition-duration: var(--duration-exit);
-    transition-timing-function: var(--ease-exit);
-  }
-
-
-
+  .workspace-pane { display: flex; }
+  .workspace-pane[data-present='false'] { display: none; }
+  .workspace-pane-frame { position: absolute; inset: 0; pointer-events: none; transform-origin: 0 0; background: var(--surface-rail); }
+  .workspace-pane[data-floating='true'] > .workspace-pane-frame { background: var(--surface-overlay); }
+  .workspace-pane-content { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .workspace-scrim {
     opacity: 0;
-    transition-property: opacity, display;
-    transition-duration: var(--duration-base);
-    transition-timing-function: var(--ease-apple-out);
-    transition-behavior: allow-discrete;
+    transition: opacity calc(var(--duration-drawer) * var(--motion-input-factor, 1)) var(--ease-apple-out), display calc(var(--duration-drawer) * var(--motion-input-factor, 1)) allow-discrete;
   }
-
-
-
   .workspace-scrim[data-open='true'] { opacity: 1; }
-
-
-  .workspace-scrim[data-open='false'] { pointer-events: none; }
-
-
-
-  @starting-style {
-    .workspace-pane[data-floating='true'][data-open='true'] {
-      opacity: 0;
-      transform: translateX(var(--workspace-pane-offset));
-    }
-    .workspace-scrim[data-open='true'] { opacity: 0; }
-  }
-
-
+  .workspace-scrim[data-open='false'] { display: none; pointer-events: none; }
+  @starting-style { .workspace-scrim[data-open='true'] { opacity: 0; } }
 
   /* Choose the scale without changing the caller's transition properties or curve. */
   .ui-motion-micro {
@@ -150,10 +83,6 @@
   scroll-behavior: auto !important;
 }
 
-:where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true'])
-  .workspace-pane[data-floating='true'] {
-  transform: none !important;
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -168,9 +97,6 @@
     scroll-behavior: auto !important;
   }
 
-  .workspace-pane[data-floating='true'] {
-    transform: none !important;
-  }
 }
 
 /* Press feedback uses the individual scale property; anchoring transforms stay intact. */
@@ -183,3 +109,27 @@
 @media (prefers-reduced-motion: reduce) {
   :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) { scale: 1 !important; }
 }
+
+/* Frame and real controls share the final border box without moving hit targets. */
+.overlay-motion-frame { position: absolute; inset: 0; pointer-events: none; transform-origin: 0 0; background: var(--surface-overlay); box-shadow: var(--shadow-modal); }
+.overlay-motion-content { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+[data-surface-kind='modal'] > .overlay-motion-frame { border: 1px solid var(--border-default); border-radius: var(--r-window); }
+[data-surface-kind='modal'] > .overlay-motion-content { border: 1px solid transparent; border-radius: var(--r-window); overflow: clip; }
+[data-surface-kind='drawer'] > .overlay-motion-frame { border-inline-start: .5px solid var(--border-default); }
+[data-surface-kind='drawer'] > .overlay-motion-content { border-inline-start: .5px solid transparent; }
+:is(.overlay-motion-content, .workspace-pane-content, .reading-inspector-content) { mask-repeat: no-repeat; mask-origin: border-box; mask-clip: border-box; }
+
+/* Canvas-local snapshots carry the old rectangle; real editors and hit targets stay live. */
+[data-workspace-reflow]::view-transition { pointer-events: none; }
+[data-workspace-reflow]::view-transition-group(*) { animation: none; }
+[data-workspace-reflow]::view-transition-old(*) { animation: none; opacity: 0; }
+[data-workspace-reflow]::view-transition-new(*) {
+  animation: workspace-reflow var(--workspace-reflow-duration) var(--ease-rearrange) both;
+  width: 100%; height: 100%; object-fit: fill; object-position: top left; mix-blend-mode: normal; transform-origin: 0 0;
+}
+[data-workspace-reflow='reduced']::view-transition-new(*) { animation-name: workspace-reflow-fade; }
+@keyframes workspace-reflow {
+  from { transform: translate(var(--workspace-reflow-x), var(--workspace-reflow-y)) scale(var(--workspace-reflow-sx), var(--workspace-reflow-sy)); }
+  to { transform: none; }
+}
+@keyframes workspace-reflow-fade { from { opacity: 0; } to { opacity: 1; } }

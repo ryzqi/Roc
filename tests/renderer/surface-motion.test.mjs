@@ -122,14 +122,13 @@ for (const kind of Object.keys(panels)) {
           while (frameLag && performance.now() - document.timeline.currentTime < frameLag) {}
           const before = read();
           const lag = performance.now() - document.timeline.currentTime;
-          // Motion samples an interrupted native animation at wall time. Computed
-          // style still describes document.timeline's last frame, which can lag.
-          // Sample a separate WAAPI effect over the toggle's actual time interval;
-          // never seek the surface itself or substitute Motion's own sampler.
+          // The measured-frame core takes over the last painted native frame,
+          // including compositor lag. Independently seek a reference effect to
+          // that timeline position, never seek the surface under test.
           const outgoing = original.getAnimations().find(animation => animation.constructor === Animation
             && animation.playState === 'running'
             && animation.effect.getKeyframes().some(frame => frame.opacity !== undefined));
-          const startTime = outgoing?.startTime, playbackRate = outgoing?.playbackRate;
+          const currentTime = outgoing?.currentTime;
           let reference, sample;
           if (outgoing) {
             reference = document.createElement('div');
@@ -138,17 +137,17 @@ for (const kind of Object.keys(panels)) {
             document.body.append(reference);
             sample = new Animation(new KeyframeEffect(reference, outgoing.effect.getKeyframes(), outgoing.effect.getTiming()));
           }
-          const sampleAt = now => {
+          const sampleAt = () => {
             if (!sample) return before.opacity;
-            sample.currentTime = (now - startTime) * playbackRate;
+            sample.currentTime = currentTime;
             return Number(getComputedStyle(reference).opacity);
           };
           let immediate, expectedBefore, expectedAfter;
           try {
-            expectedBefore = sampleAt(performance.now());
+            expectedBefore = sampleAt();
             window.toggleSurface();
             immediate = read();
-            expectedAfter = sampleAt(performance.now());
+            expectedAfter = sampleAt();
           } finally {
             sample?.cancel();
             reference?.remove();

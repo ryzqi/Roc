@@ -5,6 +5,8 @@ import {DialogPopoverRoot} from './dialog-popover-root';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import * as motion from 'motion/react-m';
 import {X} from 'reicon-react/icons/X';
+import {getScrimVariants} from '../shared/motion';
+import {useEffectiveReducedMotion} from '../shared/motion-preference';
 import { OverlayMotionSurface } from './OverlayMotionSurface';
 import { useOverlayBehavior, OverlayFocusRestore } from './use-overlay-behavior';
 import { hasOpenDialog, OVERLAY_Z_INDEX, type OverlayLayer } from './overlay-stack';
@@ -68,6 +70,11 @@ export type ModalShellProps = {
    */
   layer?: OverlayLayer;
 };
+
+function OverlayScrim({kind, ...props}: React.ComponentProps<typeof motion.div> & {kind: OverlayKind}) {
+  const reduced = useEffectiveReducedMotion();
+  return <motion.div {...props} variants={getScrimVariants(kind, reduced)} initial="initial" animate="animate" exit="exit"/>;
+}
 
 function OverlayPresence({ kind, layer, testId, panelRef, returnFocusSelector, children }: {
   kind: OverlayKind;
@@ -203,19 +210,19 @@ export function ModalShell({
     </div> : null;
   }
 
-  const scrim = <OverlayMotionSurface kind={kind} scrim aria-hidden="true"
+  const scrim = <OverlayScrim kind={kind} aria-hidden="true"
     data-testid={testId === undefined ? undefined : `${testId}-scrim`}
     onClick={closeOnBackdrop ? close : undefined}
     className={kind === 'drawer' ? 'absolute inset-0 bg-[var(--overlay-backdrop)]' : 'absolute inset-0 bg-[var(--overlay-scrim)]'} />;
-  const panel = <OverlayMotionSurface kind={kind} ref={panelRef}
+  const panel = <OverlayMotionSurface kind={kind} panelRef={panelRef} originSelector={returnFocusSelector}
     id={overlayId}
     role="dialog" aria-modal={!ambient || undefined} aria-labelledby={titleId}
     aria-describedby={descriptionId ?? bodyId}
     tabIndex={-1}
     data-testid={testId === undefined ? undefined : `${testId}-panel`}
     className={kind === 'drawer'
-      ? `relative z-10 ml-auto flex h-full max-w-[calc(100vw-var(--shadow-modal-gutter-inline))] flex-col border-l-[0.5px] border-line-default bg-surface-overlay shadow-[var(--shadow-modal)] ${widthClassName ?? 'w-[520px]'}`
-      : `relative z-10 row-start-2 mx-auto flex max-h-[min(86vh,calc(100dvh-2*var(--shadow-modal-gutter-block)))] max-w-[min(92vw,calc(100vw-2*var(--shadow-modal-gutter-inline)))] flex-col overflow-clip rounded-window border border-line-default bg-surface-overlay shadow-[var(--shadow-modal)] ${widthClassName ?? 'w-[680px]'}`}>
+      ? `relative z-10 ml-auto flex h-full max-w-[calc(100vw-var(--shadow-modal-gutter-inline))] flex-col ${widthClassName ?? 'w-[520px]'}`
+      : `relative z-10 row-start-2 mx-auto flex max-h-[min(86vh,calc(100dvh-2*var(--shadow-modal-gutter-block)))] max-w-[min(92vw,calc(100vw-2*var(--shadow-modal-gutter-inline)))] flex-col ${widthClassName ?? 'w-[680px]'}`}>
     <DialogPopoverRoot value={panelRef}>{content}</DialogPopoverRoot>
   </OverlayMotionSurface>;
 

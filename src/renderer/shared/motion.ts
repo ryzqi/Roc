@@ -10,6 +10,8 @@ export const motionDurationSeconds = {
   base: 0.22,
   overlay: 0.20,
   anchored: 0.28,
+  modal: 0.36,
+  drawer: 0.3,
   selection: 0.28,
   content: 0.3,
   icon: 0.14,
@@ -51,8 +53,8 @@ export const motionTransitions = {
   selection: { type: 'spring', bounce: 0, duration: motionDurationSeconds.selection },
   popover: { type: 'spring', bounce: 0, duration: motionDurationSeconds.overlay },
   anchored: { type: 'tween', duration: motionDurationSeconds.anchored, ease: motionEasing['apple-out'] },
-  modal: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
-  drawer: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
+  modal: { type: 'tween', duration: motionDurationSeconds.modal, ease: motionEasing['apple-out'] },
+  drawer: { type: 'tween', duration: motionDurationSeconds.drawer, ease: motionEasing['apple-out'] },
   'content-handoff': { duration: motionDurationSeconds.content, ease: motionEasing['apple-out'] },
   'list-small': { duration: motionDurationSeconds.base, ease: motionEasing['apple-out'] },
   icon: { type: 'spring', bounce: 0, duration: motionDurationSeconds.icon },
@@ -70,7 +72,7 @@ export function getMotionTransition(
   if (reduced) {
     return { type: 'tween', duration: motionDurationSeconds.reduced, ease: motionEasing.standard, reduceMotion: true };
   }
-  if (phase === 'exit' && event !== 'anchored') {
+  if (phase === 'exit' && !['anchored', 'modal', 'drawer'].includes(event)) {
     return {
       type: 'tween',
       duration: motionMilliseconds(motionDurationSeconds.exit) / 1000,
@@ -103,16 +105,6 @@ export function getMotionVariants(
         animate = { opacity: 1, y: 0, scale: 1 };
         exit = { ...initial };
         break;
-      case 'modal':
-        initial = { opacity: 0, scale: 0.98 };
-        animate = { opacity: 1, scale: 1 };
-        exit = { ...initial };
-        break;
-      case 'drawer':
-        initial = { opacity: 0, x: direction < 0 ? '-100%' : '100%' };
-        animate = { opacity: 1, x: 0 };
-        exit = { ...initial };
-        break;
       case 'content-handoff':
       case 'number':
         initial = { opacity: 0, y: direction * 4 };
@@ -142,6 +134,8 @@ export function getMotionVariants(
       case 'feedback':
       case 'selection':
       case 'anchored':
+      case 'modal':
+      case 'drawer':
         break;
     }
   }

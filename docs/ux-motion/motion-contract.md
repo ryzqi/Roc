@@ -21,7 +21,7 @@
 
 `motionTransitions` 与 `getMotionTransition` / `getMotionVariants` 是唯一 JS 时序入口；
 CSS 毫秒与 Motion 秒值由合同检查对应。微交互 90ms、快速 150ms、浮层进入 200ms、
-模态和抽屉进入 220ms、通常退出 130ms、锚定菜单双向 280ms、选中指示 280ms、内容交接 300ms；图标 140ms、数字 180ms、
+模态双向 360ms、抽屉双向 300ms、通常退出 130ms、锚定菜单双向 280ms、选中指示 280ms、内容交接 300ms；图标 140ms、数字 180ms、
 独立短卡片展开 180ms、错误 240ms。键盘触发的空间过渡缩短 20%，不延迟状态或锁定输入。CSS 展开使用
 `--ease-apple-out`（`.32,.72,0,1`），内部重排使用 `--ease-rearrange`。不保留废弃动效别名。弹簧使用 duration 与 bounce:0，避免物理
 弹簧尾部超出预算。遮罩沿用所属 modal/drawer 的同一进退时序。
@@ -63,9 +63,10 @@ live region，传 `announce={false}`，避免重复播报。`TransientStatus` �
 ## 壳体与内容接线
 
 WorkspacePane 的资源和 DOM 保持挂载，`data-open` 表示逻辑状态，`inert/aria-hidden`
-立即隔离关闭或被另一栏覆盖的内容。CSS 的 display 离散过渡保留退出像素，
-opacity/transform 负责边缘移动；scrim 同步过渡，关闭时不接收指针。
-断点先改变布局属性；不对宽度加 tween，不以计时器维护第二套 present 状态。
+立即隔离关闭或被另一栏覆盖的内容。同一不透明外框从实际触发器展开到目标矩形，正文保持最终热区并在进度过半后显现；
+退出等待实际 WAAPI 完成，反向操作从当前帧接管。分栏收起/打开仅捕获画布区域，
+使用局部 View Transition 的 transform 衔接布局；原编辑器、输入和草稿宿主不重挂。
+scrim 关闭立即停止命中，断点、窗口和分隔条尺寸变化直接落位。
 标题栏菜单使用锚定浮层随窗口定位。退出时保留最后的位置，Escape 关闭后焦点返回触发器。
 
 分隔条在 RAF 中只更新视觉偏好，释放时合并最终帧并写一次；Escape、pointercancel、

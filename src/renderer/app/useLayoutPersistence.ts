@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LayoutPreset } from './routes';
+import {changeWorkspaceLayout} from './workspace-layout-motion';
 import {
   ASSISTANT_WIDTH, SIDEBAR_WIDTH, defaultWorkspaceLayout, readWorkspaceLayout, writeWorkspaceLayout,
   type WorkspaceLayoutPreference
@@ -20,6 +21,7 @@ function clamp(value: number, min: number, max: number): number {
 
 export function useLayoutPersistence(preset: LayoutPreset, projectId: string | null = null): {
   mode: ReturnType<typeof layoutModeForWidth>;
+  scopeKey: string;
   preset: LayoutPreset;
   drawerWidth: number;
   drawerOpen: boolean;
@@ -119,7 +121,8 @@ export function useLayoutPersistence(preset: LayoutPreset, projectId: string | n
   }, [mode, key]);
 
   const setDrawerOpen = (open: boolean): void => {
-    if (mode !== 'drawers') update({collapsed: !open});
+    if (open === drawerOpen) return;
+    if (mode !== 'drawers') changeWorkspaceLayout(() => update({collapsed: !open}));
     else setFloating({key, open});
   };
   const resetDrawer = (): void => update({sidebarWidth: SIDEBAR_WIDTH.default});
@@ -127,7 +130,7 @@ export function useLayoutPersistence(preset: LayoutPreset, projectId: string | n
   const applyPreset = (): void => setFloating({key, open: false});
 
   return {
-    mode, preset, drawerWidth: visibleDrawerWidth, drawerOpen,
+    mode, scopeKey: key, preset, drawerWidth: visibleDrawerWidth, drawerOpen,
     drawerFloating: mode === 'drawers', assistantFloating,
     assistantWidth: clamp(requestedAssistantWidth, ASSISTANT_WIDTH.min, assistantFloating ? ASSISTANT_WIDTH.max : assistantMaxWidth),
     assistantMaxWidth,

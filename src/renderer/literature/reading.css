@@ -62,16 +62,15 @@
   .reading-block-actions { opacity: 0; transition: opacity var(--duration-base) var(--ease-standard); }
   .reading-section-block:is(:hover, :focus-within, [data-focused=true]) .reading-block-actions { opacity: 1; }
 }
-.reading-paper-notes { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 3; display: flex; flex-direction: column; min-width: 0; min-height: 0; width: min(360px, 100%); border-inline-start: .5px solid var(--border-default); background: var(--surface-raised); transform: translateX(100%); }
-.reading-paper-notes, .reading-inspector-scrim { opacity: 0; visibility: hidden; transition: transform var(--duration-exit, var(--duration-removal)) var(--ease-exit), opacity var(--duration-exit, var(--duration-removal)) var(--ease-exit), visibility 0s var(--duration-exit, var(--duration-removal)); }
-.reading-paper-notes[data-open=true], .reading-inspector-scrim[data-open=true] { opacity: 1; visibility: visible; transform: translateX(0); transition-duration: var(--duration-base), var(--duration-base), 0s; transition-timing-function: var(--ease-apple-out, var(--ease-standard)); }
-.reading-inspector-scrim { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--overlay-backdrop) 35%, transparent); }
+.reading-paper-notes { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 3; display: flex; flex-direction: column; min-width: 0; min-height: 0; width: min(360px, 100%); }
+.reading-paper-notes[data-present=false] { visibility: hidden; }
+.reading-inspector-frame { position: absolute; inset: 0; border-inline-start: .5px solid var(--border-default); background: var(--surface-raised); pointer-events: none; transform-origin: 0 0; }
+.reading-inspector-content { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; border-inline-start: .5px solid transparent; }
+.reading-inspector-scrim { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--overlay-backdrop) 35%, transparent); opacity: 0; visibility: hidden; transition: opacity calc(var(--duration-drawer) * var(--motion-input-factor, 1)) var(--ease-apple-out), visibility 0s calc(var(--duration-drawer) * var(--motion-input-factor, 1)); }
+.reading-inspector-scrim[data-open=true] { opacity: 1; visibility: visible; transition-delay: 0s; }
 .reading-inspector-panel[hidden] { display: none; }
-@starting-style {
-  .reading-paper-notes[data-open=true] { opacity: 0; transform: translateX(100%); }
-  .reading-inspector-scrim[data-open=true] { opacity: 0; }
-}
-.reading-paper-notes[data-motion-reduced=true], .reading-inspector-scrim[data-motion-reduced=true] { transform: none; transition-duration: var(--duration-reduced), var(--duration-reduced), 0s; }
+@starting-style { .reading-inspector-scrim[data-open=true] { opacity: 0; } }
+.reading-inspector-scrim[data-motion-reduced=true] { transition-duration: var(--duration-reduced), 0s; }
 .reading-inspector-tabs button[aria-selected=true] { background: var(--overlay-active); color: var(--ink-primary); }
 .reading-inspector-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .reading-inspector-scroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: var(--space-4); }
@@ -178,17 +177,15 @@
   @container reading-paper (min-width: 800px) {
     /* A typical 1440px shell leaves about 816px after its two side columns. */
     .reading-primary { margin-inline-end: 320px; }
-    .reading-paper-notes { width: 320px; transform: none; }
+    .reading-paper-notes { width: 320px; }
     .reading-inspector-scrim { display: none; }
-    @starting-style { .reading-paper-notes[data-open=true] { transform: none; } }
   }
 }
 @container reading-paper (min-width: 1200px) {
   .reading-primary { margin-inline-end: 360px; }
-  .reading-paper-notes { width: 360px; transform: none; }
+  .reading-paper-notes { width: 360px; }
   .reading-inspector-scrim { display: none; }
   .reading-workspace[data-translating='true'] .reading-primary { margin-inline-end: calc(50% + 180px); }
   .reading-translation-region { inset-inline-end: 360px; width: calc((100% - 360px) / 2); }
-  @starting-style { .reading-paper-notes[data-open=true] { transform: none; } }
 }
 }
