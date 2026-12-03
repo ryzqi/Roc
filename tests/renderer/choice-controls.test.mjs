@@ -48,6 +48,7 @@ before(async () => {
         </main>;
       }
       const root=createRoot(document.getElementById('root'));let key=0;
+      window.commitChoiceAction=action=>flushSync(action);
       window.mount=()=>flushSync(()=>root.render(<LazyMotion features={domAnimation}><MotionPreferenceProvider><Harness key={++key}/></MotionPreferenceProvider></LazyMotion>));
       window.mount();
     `});
@@ -171,6 +172,83 @@ test('search filters, preserves selection on empty results and protects IME Ente
   await expect(page.getByRole('option',{name:'项目 11'})).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('choice-search')).toHaveAttribute('data-value','11');
+});
+
+test('one menu highlight follows pointer and keyboard without moving options and takes over mid-flight', async () => {
+  await mount();
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await page.getByTestId('choice-select').click();
+  const menu = page.getByTestId('choice-select-menu');
+  await expect(menu.locator('.anchored-popover-surface')).toHaveCSS('opacity', '1');
+  await page.getByRole('option', {name: 'Alpha', exact: true}).hover();
+  const result = await menu.evaluate(async element => {
+    const first = element.querySelector('[data-value="alpha"]'), last = element.querySelector('[data-value="gamma"]');
+    const disabled = element.querySelector('[data-value="beta"]');
+    const highlight = element.querySelector('.menu-highlight');
+    const targets = () => [first, disabled, last].map(node => node.getBoundingClientRect().toJSON());
+    const before = targets();
+    last.dispatchEvent(new PointerEvent('pointermove', {bubbles: true}));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const moving = highlight.getBoundingClientRect().toJSON();
+    const destination = last.getBoundingClientRect().toJSON();
+    const old = highlight.getBoundingClientRect().toJSON();
+    first.dispatchEvent(new PointerEvent('pointermove', {bubbles: true}));
+    const interrupted = highlight.getBoundingClientRect().toJSON();
+    disabled.dispatchEvent(new PointerEvent('pointermove', {bubbles: true}));
+    const disabledHighlighted = disabled.hasAttribute('data-menu-highlight-target');
+    first.dispatchEvent(new PointerEvent('pointermove', {bubbles: true}));
+    first.focus();
+    return {same: highlight === element.querySelector('.menu-highlight'), before, after: targets(),
+      moving, destination, old, interrupted, disabledHighlighted};
+  });
+  assert.equal(result.same, true);
+  assert.deepEqual(result.before, result.after);
+  assert.ok(result.moving.top > result.before[0].top && result.moving.top < result.destination.top, JSON.stringify(result));
+  assert.ok(Math.abs(result.old.top - result.interrupted.top) < 1, JSON.stringify(result));
+  assert.equal(result.disabledHighlighted, false);
+  await page.keyboard.press('End');
+  await expect(page.getByRole('option', {name: 'Gamma', exact: true})).toBeFocused();
+  await expect(page.getByRole('option', {name: 'Gamma', exact: true})).toHaveAttribute('data-menu-highlight-target', 'true');
+  await expect.poll(() => menu.locator('.menu-highlight').evaluate(node => Math.abs(node.getBoundingClientRect().top - node.parentElement.getBoundingClientRect().top))).toBeLessThan(1);
+  const appearance = await menu.locator('.menu-highlight').evaluate(node => ({
+    color: getComputedStyle(node).backgroundColor, rect: node.getBoundingClientRect().toJSON()
+  }));
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await expect.poll(() => menu.locator('.menu-highlight').evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(appearance.color);
+  assert.deepEqual(await menu.locator('.menu-highlight').evaluate(node => node.getBoundingClientRect().toJSON()), appearance.rect);
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.keyboard.press('Home');
+  assert.equal(await menu.locator('.menu-highlight').evaluate(node => getComputedStyle(node).transform), 'none');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('choice-select')).toBeFocused();
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+});
+
+test('closing a menu retains the moving highlight throughout its outgoing pixels', async () => {
+  await mount();
+  await page.getByTestId('choice-select').click();
+  const menu = page.getByTestId('choice-select-menu');
+  await expect(menu.locator('.anchored-popover-surface')).toHaveCSS('opacity', '1');
+  await page.getByRole('option', {name: 'Alpha', exact: true}).hover();
+  const result = await menu.evaluate(async element => {
+    const last = element.querySelector('[data-value="gamma"]');
+    last.dispatchEvent(new PointerEvent('pointermove', {bubbles: true}));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const highlight = element.querySelector('.menu-highlight');
+    const before = highlight.getBoundingClientRect().toJSON();
+    window.commitChoiceAction(() => document.querySelector('[data-testid="choice-select"]').click());
+    const immediate = highlight.getBoundingClientRect().toJSON();
+    await new Promise(requestAnimationFrame);
+    return {same: highlight === element.querySelector('.menu-highlight'), inert: element.inert,
+      before, immediate, after: highlight.getBoundingClientRect().toJSON()};
+  });
+  assert.equal(result.same, true);
+  assert.equal(result.inert, true);
+  assert.deepEqual(result.immediate, result.before);
+  assert.deepEqual(result.after, result.before);
+  await expect(menu).toHaveCount(0);
 });
 
 test('disabling an open menu isolates retained exit pixels immediately',async()=>{

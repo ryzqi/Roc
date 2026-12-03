@@ -2,7 +2,8 @@ import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {knowledgeContextResultSchema} from '../../shared/schemas/research-knowledge-context';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
 import {reasons} from './wiki-page-presentation';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {ViewActivity} from '../shared/view-activity';
 
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
@@ -21,9 +22,20 @@ export function ScientificPaperSourceReference({client, projectId, source}: {
   client: RocClient; projectId: string; source: WikiPaperKnowledgeSource
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  return <AnchoredPopover open={open} onOpenChange={setOpen} label="科研知识来源状态"
+  const [visit, setVisit] = useState(0);
+  const retained = useRef<ReactNode>(null);
+  const content = <ScientificPaperKnowledge key={visit} client={client} projectId={projectId} reference={source}/>;
+  useLayoutEffect(() => {
+    if (open) retained.current = content;
+  });
+  return <AnchoredPopover open={open} onOpenChange={next => {
+    // Each opening still performs a fresh source check, including a rapid
+    // reopen. The prior visit only survives long enough to paint its exit.
+    if (next && !open) setVisit(current => current + 1);
+    setOpen(next);
+  }} label="科研知识来源状态"
     renderTrigger={props => <button {...props} className={button}>科研知识来源状态</button>}>
-    {open ? <ScientificPaperKnowledge client={client} projectId={projectId} reference={source}/> : null}
+    <ViewActivity active={open}>{open ? content : retained.current}</ViewActivity>
   </AnchoredPopover>;
 }
 

@@ -7,10 +7,12 @@ function install(): void {
   if (installed || typeof document === 'undefined') return;
   installed = true;
   const set = (next: MotionInput): void => {
+    if (next === input) return;
     input = next;
     document.documentElement.style.setProperty('--motion-input-factor', next === 'keyboard' ? '.8' : '1');
   };
   document.addEventListener('pointerdown', () => set('pointer'), {capture: true, passive: true});
+  document.addEventListener('pointermove', () => set('pointer'), {capture: true, passive: true});
   document.addEventListener('keydown', event => {
     if (!event.isComposing && !['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) set('keyboard');
   }, {capture: true, passive: true});

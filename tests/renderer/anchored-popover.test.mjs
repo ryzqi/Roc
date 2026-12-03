@@ -32,11 +32,29 @@ before(async () => {
       import {hasOpenDialog,topOverlayId} from './src/renderer/shell/overlay-stack';
       import './src/renderer/styles/index.css';
 
+      window.anchoredAnimations=[];window.freezeAnchored=false;
+      const nativeAnimate=Element.prototype.animate;
+      Element.prototype.animate=function(frames,options){
+        const animation=nativeAnimate.call(this,frames,options);
+        if(this.matches('.anchored-popover-frame,.anchored-popover-surface,[role="menuitem"],[role="option"]')){
+          window.anchoredAnimations.push({element:this,animation});
+          if(window.freezeAnchored){animation.pause();animation.currentTime=0;}
+        }
+        return animation;
+      };
+      window.rect=element=>{const {left,top,width,height}=element.getBoundingClientRect();return {left,top,width,height};};
+      window.finishAnchored=()=>{for(const {animation} of window.anchoredAnimations){if(animation.playState!=='idle')animation.finish();}};
+
       function Filter({prefix}) {
         const [open,setOpen]=useState(false);
-        if(prefix==='popover') window.closeFilterSynchronously=()=>flushSync(()=>setOpen(false));
+        const [label,setLabel]=useState('筛选');
+        if(prefix==='popover') {
+          window.closeFilterSynchronously=()=>flushSync(()=>setOpen(false));
+          window.setFilterSynchronously=value=>flushSync(()=>setOpen(value));
+          window.chooseFilterSynchronously=()=>flushSync(()=>{setLabel('已选择较长筛选名称');setOpen(false);});
+        }
         return <AnchoredPopover open={open} onOpenChange={setOpen} label="筛选"
-          testId={prefix+'-filter'} renderTrigger={props=><button {...props} data-testid={prefix+'-trigger'}>筛选</button>}>
+          testId={prefix+'-filter'} renderTrigger={props=><button {...props} data-testid={prefix+'-trigger'}>{label}</button>}>
           <div style={{display:'flex',flexDirection:'column',gap:8,minWidth:180}}>
             <label><input data-testid={prefix+'-checkbox'} type="checkbox"/> 已归档</label>
             <select aria-label="来源" data-testid={prefix+'-select'}><option>全部来源</option><option>DOI</option></select>
@@ -46,12 +64,15 @@ before(async () => {
       }
       function Harness() {
         const [menu,setMenu]=useState(false),[point,setPoint]=useState({x:100,y:100}),[count,setCount]=useState(3);
+        const [flexOpen,setFlexOpen]=useState(false);
         const [ambient,setAmbient]=useState(false),[modal,setModal]=useState(false);
         const [technicalSelected,setTechnicalSelected]=useState(true);
         const panel=useRef(null),row=useRef(null),id=useId();
         useOverlayBehavior({open:ambient,panelRef:panel,overlayId:id,layer:'ambient',inertBackground:false,modal:false,
           onRequestClose:()=>setAmbient(false),canClose:()=>true});
         window.openAt=(x,y)=>{setPoint({x,y});setMenu(true);};window.closeMenu=()=>setMenu(false);
+        window.setMenuSynchronously=value=>flushSync(()=>setMenu(value));
+        window.setPointSynchronously=point=>flushSync(()=>setPoint(point));
         window.setAmbient=setAmbient;window.setMenuCount=setCount;window.openModal=()=>setModal(true);
         window.hasOpenDialog=hasOpenDialog;window.topOverlayId=topOverlayId;
         window.selectTechnical=setTechnicalSelected;
@@ -66,6 +87,16 @@ before(async () => {
               <div style={{height:900,paddingTop:160}}><button ref={row} data-testid="popover-row">文献</button></div>
             </div>
             <button data-testid="popover-open-modal" onClick={()=>setModal(true)}>设置</button>
+            <AnchoredPopover open={flexOpen} onOpenChange={setFlexOpen} label="可滚动模型" role="listbox"
+              testId="popover-flex" className="flex flex-col p-0 w-[260px] h-[200px]"
+              renderTrigger={props=><button {...props} data-testid="popover-flex-trigger">模型</button>}>
+              <div data-testid="popover-flex-header" className="shrink-0 h-8">模型列表</div>
+              <div data-testid="popover-flex-items" className="min-h-0 flex-1 overflow-y-auto">
+                {Array.from({length:60},(_,index)=><button role="option" key={index} className="block w-full h-8 truncate">
+                  {index===0?'长模型名称与完整说明'.repeat(8):'模型 '+index}</button>)}
+              </div>
+              <div data-testid="popover-flex-footer" className="shrink-0 h-8">提供商状态</div>
+            </AnchoredPopover>
             <div hidden={!technicalSelected}><ViewActivity active={technicalSelected}>
               <TechnicalDetails testId="technical-trigger"><button data-testid="technical-action">复制校验信息</button></TechnicalDetails>
             </ViewActivity></div>
@@ -87,7 +118,7 @@ before(async () => {
       }
       const root=createRoot(document.getElementById('root'));let key=0;
       window.withSynchronousCommit=flushSync;
-      window.mount=()=>{window.outerClicks=0;flushSync(()=>root.render(<MotionConfig reducedMotion="user">
+      window.mount=()=>{window.outerClicks=0;window.freezeAnchored=false;window.anchoredAnimations=[];flushSync(()=>root.render(<MotionConfig reducedMotion="user">
         <LazyMotion features={domAnimation} strict><Harness key={++key}/></LazyMotion>
       </MotionConfig>));};
       window.mount();
@@ -387,4 +418,289 @@ test('composition Escape leaves the floating surface open until composition ends
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('popover-filter')).toHaveCount(0);
+});
+
+const nearRect = (actual, expected, tolerance = .6) => {
+  for (const key of ['left', 'top', 'width', 'height']) {
+    assert.ok(Math.abs(actual[key] - expected[key]) < tolerance, `${key}: ${actual[key]} != ${expected[key]}`);
+  }
+};
+const freeze = () => page.evaluate(() => {window.freezeAnchored = true;});
+const seek = time => page.evaluate(time => {
+  for (const {animation} of window.anchoredAnimations) if (animation.playState !== 'idle') animation.currentTime = time;
+}, time);
+const finish = () => page.evaluate(() => window.finishAnchored());
+const frame = () => page.getByTestId('popover-filter').locator('.anchored-popover-frame');
+const surface = () => page.getByTestId('popover-filter').locator('.anchored-popover-surface');
+
+test('opaque frame grows from the real trigger while content and hit areas retain final coordinates', async () => {
+  await mount();
+  await freeze();
+  const trigger = await page.getByTestId('popover-trigger').evaluate(element => window.rect(element));
+  await openFilter();
+  const geometry = await frame().evaluate(element => {
+    const surface = element.nextElementSibling, checkbox = surface.querySelector('input');
+    const animation = element.getAnimations()[0];
+    const rect = checkbox.getBoundingClientRect();
+    window.originalFrame = element;
+    return {frame: window.rect(element), surface: window.rect(surface), checkbox: window.rect(checkbox),
+      transform: getComputedStyle(surface).transform, opacity: getComputedStyle(element).opacity,
+      background: getComputedStyle(element).backgroundColor, duration: animation.effect.getTiming().duration,
+      hit: document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === checkbox,
+      frameKeys: animation.effect.getKeyframes().flatMap(keyframe => Object.keys(keyframe))};
+  });
+  nearRect(geometry.frame, trigger);
+  assert.equal(geometry.transform, 'none');
+  assert.equal(geometry.opacity, '1');
+  assert.ok(!geometry.background.endsWith(', 0)') && geometry.background !== 'transparent', geometry.background);
+  assert.equal(geometry.duration, 280);
+  assert.equal(geometry.hit, true);
+  for (const key of ['width', 'height', 'top', 'margin', 'left']) assert.equal(geometry.frameKeys.includes(key), false);
+  await seek(139);
+  await expect(surface()).toHaveCSS('opacity', '0');
+  nearRect(await page.getByTestId('popover-checkbox').evaluate(element => window.rect(element)), geometry.checkbox);
+  if (capture) await page.screenshot({path: join(capture, 'popover-source-growth-midpoint-2x.png')});
+  await seek(280);
+  nearRect(await frame().evaluate(element => window.rect(element)), geometry.surface);
+  await finish();
+  await expect(frame()).toHaveCSS('transform', 'none');
+  await expect(surface()).toHaveCSS('mask-image', 'none');
+  assert.equal(await frame().evaluate(element => element === window.originalFrame), true);
+  nearRect(await surface().evaluate(element => window.rect(element)), geometry.surface);
+});
+
+test('mid-animation close and reopen inherit the same frame and current opacity', async () => {
+  await mount();
+  await freeze();
+  await openFilter();
+  await seek(170);
+  const reversal = await page.evaluate(() => {
+    const root = document.querySelector('[data-testid="popover-filter"]');
+    const frame = root.querySelector('.anchored-popover-frame'), surface = root.querySelector('.anchored-popover-surface');
+    const previous = frame.getAnimations()[0], before = window.rect(frame), opacity = getComputedStyle(surface).opacity;
+    window.setFilterSynchronously(false);
+    const close = {rect: window.rect(frame), opacity: getComputedStyle(surface).opacity,
+      duration: frame.getAnimations()[0].effect.getTiming().duration, inert: root.inert};
+    frame.getAnimations()[0].currentTime = 64;
+    for (const animation of surface.getAnimations()) animation.currentTime = 64;
+    const middle = window.rect(frame), middleOpacity = getComputedStyle(surface).opacity;
+    window.setFilterSynchronously(true);
+    return {before, opacity, close, middle, middleOpacity, reopened: window.rect(frame),
+      reopenedOpacity: getComputedStyle(surface).opacity,
+      same: frame === document.querySelector('[data-testid="popover-filter"] .anchored-popover-frame'),
+      previousState: previous.playState};
+  });
+  nearRect(reversal.close.rect, reversal.before);
+  assert.equal(reversal.close.opacity, reversal.opacity);
+  nearRect(reversal.reopened, reversal.middle);
+  assert.equal(reversal.reopenedOpacity, reversal.middleOpacity);
+  assert.equal(reversal.same, true);
+  assert.equal(reversal.previousState, 'idle');
+  assert.equal(reversal.close.duration, 280);
+  assert.equal(reversal.close.inert, true);
+  await finish();
+  await expect(surface()).toHaveCSS('opacity', '1');
+  await expect(page.getByTestId('popover-checkbox')).toBeFocused();
+});
+
+test('selection that widens its trigger keeps the closing frame until it reaches the updated source', async () => {
+  await mount();
+  await freeze();
+  await openFilter();
+  await finish();
+  const closing = await page.evaluate(async () => {
+    const root = document.querySelector('[data-testid="popover-filter"]');
+    const frame = root.querySelector('.anchored-popover-frame');
+    const before = window.rect(frame);
+    window.chooseFilterSynchronously();
+    const first = window.rect(frame), transform = root.style.transform;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return {before, first, after: window.rect(frame), opacity: getComputedStyle(frame).opacity,
+      animations: frame.getAnimations().length, unchangedPosition: root.style.transform === transform,
+      trigger: window.rect(document.querySelector('[data-testid="popover-trigger"]'))};
+  });
+  nearRect(closing.first, closing.before);
+  nearRect(closing.after, closing.before);
+  assert.equal(closing.opacity, '1');
+  assert.equal(closing.animations, 1);
+  assert.equal(closing.unchangedPosition, true);
+  await seek(280);
+  nearRect(await frame().evaluate(element => window.rect(element)), closing.trigger);
+  await finish();
+});
+
+test('pending coordinate updates cannot shift an exit and reopening at a new point inherits its viewport frame', async () => {
+  await mount();
+  await freeze();
+  await page.evaluate(() => window.openAt(300, 260));
+  const menu = page.getByTestId('popover-menu');
+  await expect(menu).toHaveAttribute('data-state', 'open');
+  await seek(170);
+  const closing = await page.evaluate(async () => {
+    const root = document.querySelector('[data-testid="popover-menu"]');
+    const frame = root.querySelector('.anchored-popover-frame');
+    const before = window.rect(frame), position = root.style.transform;
+    window.setPointSynchronously({x: 560, y: 300});
+    window.setMenuSynchronously(false);
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return {before, after: window.rect(frame), position, exitPosition: root.style.transform,
+      animations: frame.getAnimations().length, opacity: getComputedStyle(frame).opacity};
+  });
+  nearRect(closing.after, closing.before);
+  assert.equal(closing.exitPosition, closing.position);
+  assert.equal(closing.opacity, '1');
+  assert.equal(closing.animations, 1);
+  const reopening = await page.evaluate(async () => {
+    const root = document.querySelector('[data-testid="popover-menu"]');
+    const frame = root.querySelector('.anchored-popover-frame');
+    frame.getAnimations()[0].currentTime = 60;
+    const before = window.rect(frame);
+    window.setMenuSynchronously(true);
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return {before, after: window.rect(frame), position: root.style.transform,
+      animations: frame.getAnimations().length};
+  });
+  nearRect(reopening.after, reopening.before);
+  assert.notEqual(reopening.position, closing.position);
+  assert.equal(reopening.animations, 1);
+  await finish();
+  nearRect(await menu.locator('.anchored-popover-frame').evaluate(element => window.rect(element)),
+    await menu.locator('.anchored-popover-surface').evaluate(element => window.rect(element)));
+});
+
+test('coordinate source, 25ms visible-item stagger and keyboard 224ms retain menu order', async () => {
+  await mount();
+  await freeze();
+  await page.getByTestId('popover-row').click();
+  await page.evaluate(() => window.openAt(360, 240));
+  await expect(page.getByTestId('popover-menu')).toHaveAttribute('data-state', 'open');
+  const opening = await page.getByTestId('popover-menu').evaluate(element => {
+    const frame = element.querySelector('.anchored-popover-frame');
+    return {rect: window.rect(frame), delays: [...element.querySelectorAll('[role="menuitem"]')].map(item => ({
+      delay: item.getAnimations()[0].effect.getTiming().delay,
+      opacity: getComputedStyle(item).opacity,
+      destinationOpacity: item.getAnimations()[0].effect.getKeyframes().at(-1).opacity
+    }))};
+  });
+  nearRect(opening.rect, {left: 360, top: 240, width: 1, height: 1});
+  assert.deepEqual(opening.delays.map(item => item.delay), [140, 165, 190]);
+  assert.deepEqual(opening.delays.map(item => item.opacity), ['0', '0', '0']);
+  await finish();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('popover-menu')).toHaveCount(0);
+  await page.getByTestId('popover-trigger').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('popover-filter')).toHaveAttribute('data-state', 'open');
+  assert.equal(await frame().evaluate(element => element.getAnimations()[0].effect.getTiming().duration), 224);
+  await finish();
+});
+
+test('live reduced motion removes geometry and uses 150ms opacity for both input types', async () => {
+  await mount();
+  await freeze();
+  await openFilter();
+  await seek(65);
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  try {
+    await expect(page.getByTestId('popover-filter')).toHaveAttribute('data-motion-reduced', 'true');
+    const reduced = await frame().evaluate(element => ({transform: getComputedStyle(element).transform,
+      effects: [...element.getAnimations(), ...element.nextElementSibling.getAnimations()].map(animation => ({
+        duration: animation.effect.getTiming().duration, keys: animation.effect.getKeyframes().flatMap(keyframe => Object.keys(keyframe))
+      }))}));
+    assert.equal(reduced.transform, 'none');
+    assert.ok(reduced.effects.length >= 2);
+    assert.ok(reduced.effects.every(effect => effect.duration === 150 && !effect.keys.includes('transform')));
+    await expect(surface()).toHaveCSS('mask-image', 'none');
+    await finish();
+    await page.keyboard.press('Escape');
+    assert.equal(await frame().evaluate(element => element.getAnimations()[0].effect.getTiming().duration), 150);
+    await expect(page.getByTestId('popover-filter')).toHaveCount(0);
+  } finally { await page.emulateMedia({reducedMotion: 'no-preference'}); }
+});
+
+test('window resize, split geometry and relevant scrolling settle without continuing motion', async () => {
+  await mount();
+  await freeze();
+  await openFilter();
+  await seek(70);
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(880, 640));
+  await expect(frame()).toHaveCSS('transform', 'none');
+  assert.equal(await frame().evaluate(element => element.getAnimations().length), 0);
+  await page.evaluate(() => window.setFilterSynchronously(false));
+  await expect(page.getByTestId('popover-filter')).toHaveCount(0);
+  await openFilter();
+  await page.getByTestId('popover-toolbar').evaluate(element => {element.style.width = '300px';});
+  await expect(frame()).toHaveCSS('transform', 'none');
+  await page.evaluate(() => window.setFilterSynchronously(false));
+  await expect(page.getByTestId('popover-filter')).toHaveCount(0);
+  await openFilter();
+  await surface().evaluate(element => element.dispatchEvent(new Event('scroll')));
+  await expect(frame()).toHaveCSS('transform', 'none');
+  await expect(surface()).toHaveCSS('mask-image', 'none');
+  nearRect(await frame().evaluate(element => window.rect(element)), await surface().evaluate(element => window.rect(element)));
+  await page.evaluate(() => window.setFilterSynchronously(false));
+  assert.equal(await frame().evaluate(element => element.getAnimations().length), 1);
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(900, 660));
+  await expect(frame()).toHaveCSS('opacity', '0');
+  assert.equal(await frame().evaluate(element => element.getAnimations().length), 0);
+});
+
+test('composition and a handled arrow key leave the menu keyboard owner unchanged', async () => {
+  await mount();
+  await page.evaluate(() => window.openAt(360, 240));
+  await expect(page.getByTestId('popover-menu-0')).toBeFocused();
+  await page.getByTestId('popover-menu-0').evaluate(element => element.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true})));
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('popover-menu-0')).toBeFocused();
+  await page.getByTestId('popover-menu-0').evaluate(element => element.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true})));
+  await page.getByTestId('popover-menu-0').evaluate(element => {
+    const stop = event => event.preventDefault();
+    element.addEventListener('keydown', stop, {once: true});
+    element.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
+  });
+  await expect(page.getByTestId('popover-menu-0')).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('popover-menu-2')).toBeFocused();
+});
+
+test('direct flex children retain their constrained scroller and empty content never replays geometry', async () => {
+  await mount();
+  await page.getByTestId('popover-flex-trigger').click();
+  await expect(page.getByTestId('popover-flex')).toHaveAttribute('data-state', 'open');
+  await expect(page.getByTestId('popover-flex').locator('.anchored-popover-surface')).toHaveCSS('opacity', '1');
+  const layout = await page.getByTestId('popover-flex').evaluate(root => {
+    const surface = root.querySelector('.anchored-popover-surface');
+    const header = document.querySelector('[data-testid="popover-flex-header"]');
+    const items = document.querySelector('[data-testid="popover-flex-items"]');
+    const footer = document.querySelector('[data-testid="popover-flex-footer"]');
+    return {surface: window.rect(surface), header: window.rect(header), footer: window.rect(footer),
+      direct: [header, items, footer].every(element => element.parentElement === surface),
+      overflow: items.scrollHeight > items.clientHeight, scroller: window.rect(items),
+      offscreenAnimations: items.lastElementChild.getAnimations().length};
+  });
+  assert.equal(layout.direct, true);
+  assert.equal(layout.surface.height, 200);
+  assert.equal(layout.header.height, 32);
+  assert.equal(layout.footer.height, 32);
+  assert.equal(layout.overflow, true);
+  assert.equal(layout.offscreenAnimations, 0);
+  assert.ok(layout.scroller.height < 200 && layout.scroller.height > 100);
+  await page.keyboard.press('End');
+  await expect(page.getByRole('option', {name: '模型 59', exact: true})).toBeFocused();
+  await expect(page.getByTestId('popover-flex').locator('.anchored-popover-frame')).toHaveCSS('transform', 'none');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('popover-flex-trigger')).toBeFocused();
+  await page.evaluate(() => {window.setMenuCount(0); window.openAt(400, 300);});
+  await expect(page.getByTestId('popover-menu')).toHaveAttribute('data-state', 'open');
+  await expect(page.getByTestId('popover-menu').locator('.anchored-popover-surface')).toHaveCSS('opacity', '1');
+  const empty = await page.getByTestId('popover-menu').evaluate(root => ({
+    items: root.querySelectorAll('[role="menuitem"]').length,
+    width: root.getBoundingClientRect().width,
+    height: root.getBoundingClientRect().height
+  }));
+  assert.equal(empty.items, 0);
+  assert.ok(empty.width > 0 && empty.height > 0);
 });

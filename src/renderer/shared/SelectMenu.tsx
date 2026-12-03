@@ -52,8 +52,10 @@ export function SelectMenu<T extends string>({
   useLayoutEffect(() => { if (disabled) setOpen(false); }, [disabled]);
 
   function changeOpen(next: boolean): void {
-    setOpen(next && !disabled);
-    setQuery('');
+    const nextOpen = next && !disabled;
+    // Keep the filtered list at its committed size throughout the exit.
+    if (nextOpen && !open) setQuery('');
+    setOpen(nextOpen);
     typeahead.current = {text: '', time: 0};
   }
   function choose(option: SelectMenuOption<T>): void {

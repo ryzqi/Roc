@@ -1,0 +1,19 @@
+@layer components {
+[data-menu-highlight-target='true'] {
+  position: relative;
+  isolation: isolate;
+  background-color: transparent !important;
+}
+.menu-highlight {
+  position: absolute;
+  inset: 0;
+  display: block;
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+/* A previous keyboard focus keeps its ring while the pointer takes the one hover highlight. */
+[data-menu-highlight] .context-menu-item:not([data-menu-highlight-target]):focus-visible:not(:hover) {
+  background-color: transparent;
+}
+}

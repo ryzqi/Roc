@@ -27,6 +27,8 @@ test('CSS milliseconds and easing tokens match the Motion event scale', async ()
 
 test('selection and content use the continuity scale without legacy aliases', async () => {
   assert.equal(motionTransitions.selection.duration, .28);
+  assert.equal(getMotionTransition('anchored', false).duration, .28);
+  assert.equal(getMotionTransition('anchored', false, 'exit').duration, .28);
   assert.equal(motionTransitions['content-handoff'].duration, .3);
   const source = await readFile(new URL('../../src/renderer/shared/motion.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /legacySlow|tabIndicatorTransition|modalPopVariants/);

@@ -9,6 +9,7 @@ export const motionDurationSeconds = {
   disclosure: 0.18,
   base: 0.22,
   overlay: 0.20,
+  anchored: 0.28,
   selection: 0.28,
   content: 0.3,
   icon: 0.14,
@@ -29,6 +30,7 @@ export type MotionEvent =
   | 'feedback'
   | 'selection'
   | 'popover'
+  | 'anchored'
   | 'modal'
   | 'drawer'
   | 'content-handoff'
@@ -48,6 +50,7 @@ export const motionTransitions = {
   feedback: { duration: motionDurationSeconds.fast, ease: motionEasing.standard },
   selection: { type: 'spring', bounce: 0, duration: motionDurationSeconds.selection },
   popover: { type: 'spring', bounce: 0, duration: motionDurationSeconds.overlay },
+  anchored: { type: 'tween', duration: motionDurationSeconds.anchored, ease: motionEasing['apple-out'] },
   modal: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
   drawer: { type: 'spring', bounce: 0, duration: motionDurationSeconds.base },
   'content-handoff': { duration: motionDurationSeconds.content, ease: motionEasing['apple-out'] },
@@ -67,7 +70,7 @@ export function getMotionTransition(
   if (reduced) {
     return { type: 'tween', duration: motionDurationSeconds.reduced, ease: motionEasing.standard, reduceMotion: true };
   }
-  if (phase === 'exit') {
+  if (phase === 'exit' && event !== 'anchored') {
     return {
       type: 'tween',
       duration: motionMilliseconds(motionDurationSeconds.exit) / 1000,
@@ -138,6 +141,7 @@ export function getMotionVariants(
         break;
       case 'feedback':
       case 'selection':
+      case 'anchored':
         break;
     }
   }

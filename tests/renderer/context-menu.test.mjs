@@ -12,6 +12,16 @@ let directory, app, page, audit;
 const errors = [];
 const capture = process.env.ROC_CONTEXT_CAPTURE;
 
+async function captureSettledMenu(testId, name) {
+  if (!capture) return;
+  const menu = page.getByTestId(testId);
+  await expect(menu.locator('.anchored-popover-surface')).toHaveCSS('opacity', '1');
+  await menu.evaluate(async element => {
+    await Promise.allSettled(element.getAnimations({subtree: true}).map(animation => animation.finished));
+  });
+  await page.screenshot({path: join(capture, name)});
+}
+
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'roc-context-menu-'));
   if (capture) await mkdir(capture, {recursive: true});
@@ -161,7 +171,7 @@ test('danger items stay neutral until hover or keyboard focus and disabled items
     const danger = page.getByTestId('context-manual-remove');
     await expect(danger).toHaveCSS('color', await tokenColor('--ink-muted'));
     await assertShadows(`${theme}:default`);
-    if (capture) await page.screenshot({path: join(capture, `context-menu-${theme}.png`)});
+    await captureSettledMenu('context-manual', `context-menu-${theme}.png`);
     const before = await page.evaluate(() => window.menuEvents);
     await page.getByTestId('context-manual-disabled').evaluate(element => element.click());
     assert.deepEqual(await page.evaluate(() => window.menuEvents), before);
@@ -170,7 +180,7 @@ test('danger items stay neutral until hover or keyboard focus and disabled items
     await danger.hover();
     await expect(danger).toHaveCSS('color', await tokenColor('--status-danger-ink'));
     await assertShadows(`${theme}:hover`);
-    if (capture) await page.screenshot({path: join(capture, `context-menu-danger-${theme}.png`)});
+    await captureSettledMenu('context-manual', `context-menu-danger-${theme}.png`);
     await page.getByTestId('context-trigger').hover();
     await page.keyboard.press('End');
     await expect(danger).toBeFocused();
@@ -198,7 +208,7 @@ test('coordinate menus preserve their shadows in each narrow-window corner in bo
     assert.equal(result.cut, 0, JSON.stringify({theme, corner, result}));
     assert.equal(result.hidden, 0, JSON.stringify({theme, corner, result}));
     if (capture && corner === 'bottom-right') {
-      await page.screenshot({path: join(capture, `context-menu-coordinate-${theme}-380.png`)});
+      await captureSettledMenu('context-coordinate', `context-menu-coordinate-${theme}-380.png`);
     }
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('context-coordinate')).toHaveCount(0);

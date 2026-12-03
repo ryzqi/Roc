@@ -104,6 +104,7 @@
   --duration-disclosure: 180ms;
   --duration-base: 220ms;
   --duration-overlay: 200ms;
+  --duration-anchored: 280ms;
   --duration-selection: 280ms;
   --duration-content: 300ms;
   --duration-icon: 140ms;

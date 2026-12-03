@@ -1,4 +1,4 @@
-import {useContext, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject} from 'react';
+import {useContext, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type RefObject} from 'react';
 import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift, size,
   safePolygon, useHover, useClick, useClientPoint, useDismiss, useFloating, useInteractions, useRole,
@@ -8,7 +8,11 @@ import {DialogPopoverRoot} from './dialog-popover-root';
 import {OVERLAY_Z_INDEX} from './overlay-stack';
 import {useOverlayBehavior} from './use-overlay-behavior';
 import {useFloatingSurfacePresence} from './use-floating-surface-presence';
+import {useAnchoredSurfaceMotion} from './use-anchored-surface-motion';
 import {useViewSelected} from '../shared/view-activity';
+import {useImeGuard} from '../shared/hooks/use-ime-guard';
+import {useMenuHighlight} from '../shared/use-menu-highlight';
+import {focusDialogInitialElement} from './focus-trap';
 import './anchored-popover.css';
 
 export type AnchoredPopoverTriggerProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -60,10 +64,16 @@ export function AnchoredPopover({
   const dialogRoot = useContext(DialogPopoverRoot);
   const selected = useViewSelected();
   const open = requestedOpen && selected;
+  const positioningOpen = useRef(open);
   useLayoutEffect(() => {
+    positioningOpen.current = open;
     if (!selected && requestedOpen) onOpenChange(false);
-  }, [selected, requestedOpen, onOpenChange]);
+  }, [open, selected, requestedOpen, onOpenChange]);
   const overlayId = useId();
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const focusHandoff = useRef({open: false, pending: false, revision: 0, previous: null as HTMLElement | null});
+  const ime = useImeGuard();
   const [pointerOpening, setPointerOpening] = useState(false);
   const [hoverDismissed, setHoverDismissed] = useState(false);
   const referenceHovered = useRef(false);
@@ -125,12 +135,23 @@ export function AnchoredPopover({
         padding: gutterFor(),
         boundary: collisionBoundary(elements.reference),
         apply({availableWidth, availableHeight, elements}) {
+          // A pending measurement can finish after close. Preserve the outgoing
+          // surface's constraints as well as its last rendered position.
+          if (!positioningOpen.current) return;
           elements.floating.style.setProperty('--anchored-available-width', `${Math.max(0, availableWidth)}px`);
           elements.floating.style.setProperty('--anchored-available-height', `${Math.max(0, availableHeight)}px`);
         }
       }))
     ]
   });
+  const retainedPosition = useRef<{styles: CSSProperties; placement: Placement} | null>(null);
+  const renderedPosition = !open && retainedPosition.current !== null
+    ? retainedPosition.current : {styles: floatingStyles, placement: resolvedPlacement};
+  useLayoutEffect(() => {
+    if (open && (isPositioned || retainedPosition.current !== null)) {
+      retainedPosition.current = {styles: floatingStyles, placement: resolvedPlacement};
+    }
+  }, [open, isPositioned, floatingStyles, resolvedPlacement]);
   useLayoutEffect(() => {
     // Exit transitions retain the same DOM refs. Reopening must position again
     // even when autoUpdate sees no reference or geometry change.
@@ -157,7 +178,39 @@ export function AnchoredPopover({
   const dismiss = useDismiss(context, {outsidePressEvent: 'pointerdown', escapeKey: false});
   const accessibleRole = useRole(context, {role: role === 'toolbar' ? 'dialog' : role});
   const {getReferenceProps, getFloatingProps} = useInteractions([hover, click, clientPoint, dismiss, accessibleRole]);
-  const {isMounted, state, visible, reduced} = useFloatingSurfacePresence(context, isPositioned, 'popover');
+  const {isMounted, state, visible, reduced} = useFloatingSurfacePresence(context, isPositioned, 'anchored');
+  useLayoutEffect(() => {
+    const handoff = focusHandoff.current, panel = refs.floating.current;
+    const revision = ++handoff.revision;
+    let focusFrame = 0;
+    if (!isMounted) handoff.pending = false;
+    if (!open && handoff.open && panel) {
+      handoff.pending = true;
+      handoff.previous = document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)
+        ? document.activeElement : null;
+    }
+    handoff.open = open;
+    if (open && isPositioned && handoff.pending && autofocus && !pointerOpening) {
+      // The focus manager returns focus in a microtask, then queues its initial
+      // focus for the next frame. A retained reopen must follow both operations;
+      // its portaled controls can still have temporary tabindex=-1 in between.
+      queueMicrotask(() => {
+        if (handoff.revision !== revision || panel === null || !panel.isConnected) return;
+        focusFrame = requestAnimationFrame(() => {
+          if (handoff.revision !== revision || !panel.isConnected) return;
+          handoff.pending = false;
+          const active = document.activeElement;
+          if (active === document.body || active === panel || active === refs.domReference.current || active === returnFocusRef?.current) {
+            focusDialogInitialElement(panel, initialFocusRef?.current ?? handoff.previous);
+          }
+        });
+      });
+    }
+    return () => { handoff.revision += 1; cancelAnimationFrame(focusFrame); };
+  }, [open, isMounted, isPositioned, autofocus, pointerOpening, refs.floating, refs.domReference, returnFocusRef, initialFocusRef]);
+  useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef: refs.domReference, anchor,
+    mounted: isMounted, visible, phase: state, reduced, position: renderedPosition.styles.transform});
+  useMenuHighlight({surfaceRef, present: isMounted && visible, open: open && visible, reduced});
 
   return <>
     {renderTrigger?.({...getReferenceProps({
@@ -169,14 +222,16 @@ export function AnchoredPopover({
         setHoverDismissed(false);
       },
       onKeyDown(event: React.KeyboardEvent<HTMLButtonElement>): void {
-        if (!openOnArrowDown || event.key !== 'ArrowDown') return;
+        if (!openOnArrowDown || event.key !== 'ArrowDown' || event.defaultPrevented || ime.shouldIgnoreKeyDown(event)) return;
         event.preventDefault();
         setPointerOpening(false);
         if (open) {
           const first = initialFocusRef?.current ?? refs.floating.current?.querySelector<HTMLElement>('input, button:not(:disabled)');
           first?.focus();
         } else onOpenChange(true);
-      }
+      },
+      onCompositionStartCapture: ime.onCompositionStart,
+      onCompositionEndCapture: ime.onCompositionEnd
     }), ref: setReference, type: 'button'})}
     {isMounted ? <FloatingPortal root={dialogRoot ?? undefined}>
       <FloatingFocusManager context={context} modal={false} disabled={!open || !isPositioned}
@@ -185,8 +240,11 @@ export function AnchoredPopover({
           {...getFloatingProps({
             ...(id === undefined ? {} : {id}),
             ...(role === 'toolbar' ? {role} : {}),
+            onCompositionStartCapture: ime.onCompositionStart,
+            onCompositionEndCapture: ime.onCompositionEnd,
             onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
-              if ((role !== 'menu' && role !== 'listbox') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+              if ((role !== 'menu' && role !== 'listbox') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) ||
+                event.defaultPrevented || ime.shouldIgnoreKeyDown(event)) return;
               const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
                 role === 'listbox' ? '[role="option"]' : '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
               )).filter(element => !element.matches(':disabled, [aria-disabled="true"]') && element.getClientRects().length > 0);
@@ -209,10 +267,11 @@ export function AnchoredPopover({
           data-testid={testId}
           data-state={state}
           data-motion-reduced={reduced}
-          data-placement={resolvedPlacement}
-          style={{...floatingStyles, zIndex: OVERLAY_Z_INDEX.dialog, visibility: visible ? undefined : 'hidden'}}
+          data-placement={renderedPosition.placement}
+          style={{...renderedPosition.styles, zIndex: OVERLAY_Z_INDEX.dialog, visibility: visible ? undefined : 'hidden'}}
         >
-          <div className={`anchored-popover-surface ${className ?? ''}`}>{children}</div>
+          <div ref={frameRef} className="anchored-popover-frame" aria-hidden="true" />
+          <div ref={surfaceRef} className={`anchored-popover-surface ${className ?? ''}`}>{children}</div>
         </div>
       </FloatingFocusManager>
     </FloatingPortal> : null}

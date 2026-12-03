@@ -4,7 +4,7 @@ import {getMotionTransition} from '../shared/motion';
 import {useEffectiveReducedMotion} from '../shared/motion-preference';
 
 /** Keep an exiting surface at its last position and reverse retained pixels in place. */
-export function useFloatingSurfacePresence(context: FloatingContext, isPositioned: boolean, event: 'popover' | 'drawer'): {
+export function useFloatingSurfacePresence(context: FloatingContext, isPositioned: boolean, event: 'anchored' | 'drawer'): {
   isMounted: boolean;
   visible: boolean;
   reduced: boolean;
@@ -34,7 +34,7 @@ export function useFloatingSurfacePresence(context: FloatingContext, isPositione
     visible,
     reduced,
     // Floating UI replays `initial` on every open, including a retained exit.
-    // Once entered, CSS transitions must instead reverse from their current frame.
+    // Once entered, the retained surface reverses from its current frame.
     state: !context.open ? 'close' : visible && (entered || status === 'open') ? 'open' : 'initial'
   };
 }

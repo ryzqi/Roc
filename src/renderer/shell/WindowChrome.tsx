@@ -59,7 +59,8 @@ export function WindowChrome({
   const normalizedQuery = searchableProjects ? projectQuery.trim().toLocaleLowerCase() : '';
   const visibleProjects = projects.filter(project => project.title.toLocaleLowerCase().includes(normalizedQuery));
   const changeMenu = (kind: 'projects' | 'layout', open: boolean): void => {
-    if (!open || kind !== 'projects') setProjectQuery('');
+    // Closing keeps the filtered rows in place until the popover finishes.
+    if (open && kind === 'projects' && menu !== 'projects') setProjectQuery('');
     setMenu(current => open ? kind : current === kind ? null : current);
   };
   const branch = branchLabel ?? 'Git';
@@ -90,7 +91,7 @@ export function WindowChrome({
             <span className="min-w-0 truncate font-medium text-ink-primary" data-testid="titlebar-project-name">{projectName ?? '研究项目'}</span>
             <DesktopIcon glyph={ChevronDown} className="project-disclosure shrink-0" />
           </button>}>
-            <button type="button" className="chrome-control w-full justify-start" onClick={() => {
+            <button type="button" data-menu-highlight-item className="chrome-control w-full justify-start" onClick={() => {
               changeMenu('projects', false);
               onBackToPortal();
             }} data-testid="titlebar-project-portal">
@@ -111,7 +112,7 @@ export function WindowChrome({
               ) : null}
               {visibleProjects.length === 0 ? <p role="status" className="px-2 py-3 text-ink-muted" data-testid="titlebar-project-empty">没有匹配的项目</p> : null}
               {visibleProjects.map(project => (
-                <button key={project.id} type="button" title={project.title} className="chrome-control w-full justify-between"
+                <button key={project.id} type="button" data-menu-highlight-item title={project.title} className="chrome-control w-full justify-between"
                   data-testid={`titlebar-project-${project.id}`}
                   aria-current={project.id === projectId ? 'page' : undefined} onClick={() => {
                     changeMenu('projects', false);

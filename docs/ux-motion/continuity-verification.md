@@ -36,9 +36,13 @@ scrolled native container retained an invisible scrollbar hit region; an A/B wit
 keyed scroll root isolated the cause. The final implementation keeps that keyed root inside a
 stable capture slot, preserving original control geometry. The same real-window Settings
 path now passes 71 five-point hit checks across 13 categories. The complete minimum-window
-light/dark rerun passes 287 control checks and 103 captures, then the independent native-zoom
-stage times out waiting for its first viewport. The full layout command is not a passing result.
-The dedicated Settings suite passes its actual 400% native-zoom case. Final minimum-window
+light/dark rerun initially passed 287 control checks and 103 captures before the native-zoom
+stage timed out. Running native zoom before CDP viewport emulation and polling native size,
+zoom factor and renderer dimensions together resolves the harness failure without changing
+geometry tolerances. `ROC_UI_AUDIT_VIEWPORTS=native-minimum ROC_UI_AUDIT_DIR=.artifacts/continuity-item-2-layout pnpm audit:layout`
+now passes all 306 control checks and 115 captures, including actual 125%, 200% and 400%
+native zoom in both appearances. This run uses the completed item 1 build.
+The dedicated Settings suite also passes its actual 400% native-zoom case. Final minimum-window
 Settings/light and Radar/dark captures were inspected without static geometry changes.
 
 `node --test --test-concurrency=1 tests/renderer/literature-action-guards.test.mjs` passes 25/25,
@@ -50,3 +54,44 @@ project identity changes and failed-save/discard guards.
 Radar keeps its control-area limit relative to the full workspace, including after adding the
 stable capture region; reselecting the current source still resets details, errors and selection.
 VoiceOver audio and manual IME entry remain unverified.
+
+## 2. Anchored menus and selectors
+
+`AnchoredPopover` measures its real trigger or selection coordinate and transforms the same
+opaque frame between that source and the existing panel rectangle. Content retains its
+layout, scroll container and hit area. Visible options enter after halfway at 25ms intervals;
+one highlight follows pointer or physical focus. Search results, Wiki source details and
+inline manual drafts retain their committed presentation throughout closing.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First and last frames, opaque surface, same identity | Native anchored tests measure source/destination rectangles, current-frame reversal, corrected corner radii, stable hit targets and unchanged text size. |
+| Long/short text, empty and first/last options | SelectMenu and context menus cover empty results and disabled choices; anchored fixture covers 60 long options, direct flex children and constrained scrolling. |
+| Repeated actions and closing halfway | Five surface reversals, synchronous close/reopen, retained highlight, new-request identity and draft isolation are asserted. Focus follows the current opening after the prior restore completes. |
+| Window and pane changes | Resize, scroll and collision positioning settle immediately; minimum and narrow-window shadow gutters and dialog-local bounds are checked. |
+| Timing and reduced motion | Source expansion uses 280ms, keyboard 224ms, 25ms item spacing; live reduced motion removes geometry and retains 150ms opacity. |
+| Keyboard and accessibility | Escape stack, Tab ordering, roving focus, nested synthetic IME events, disabled options and immediate inert/aria-hidden isolation are covered. VoiceOver audio and manual IME entry remain unverified. |
+| Static pixels and drag cancellation | Light/dark DPR 2 captures cover menus, focused controls and editor popovers. These controls have no drag gesture; existing divider cancellation is checked in desktop interactions. |
+
+`ROC_POPOVER_CAPTURE=.artifacts/continuity-item-2-popover node --test tests/renderer/anchored-popover.test.mjs`
+passes 23/23. `pnpm build` (including typecheck and renderer chunk limits), `pnpm audit:motion`
+(492 files, zero violations), `pnpm audit:design` (zero errors, 46 advisories) and
+`node --test tests/unit/motion-contract.test.mjs` (7/7) pass.
+
+`node --test --test-concurrency=1 tests/renderer/popover-close-lifetime.test.mjs` passes 3/3;
+`ROC_UI_CAPTURE_DIR=.artifacts/continuity-item-2-inline node --test --test-concurrency=1 tests/renderer/inline-command-bar.test.mjs`
+passes 6/6; `node --test --test-concurrency=1 --test-name-pattern='selected LaTeX|polish ' tests/renderer/authoring-tools-layout.test.mjs`
+passes 4/4 against the final core. Closing now retains the last rendered position and constraints
+when selection changes the trigger width or a source request resolves beside a pending position.
+The regressions assert the complete exit remains active and reopening reads a new source visit.
+Three native 880 × 640, DPR 2 inline-editor captures have zero clipping findings; toolbar,
+manual draft and dark/reduced preview pixels were inspected.
+
+`node --test --test-concurrency=1 tests/renderer/choice-controls.test.mjs tests/renderer/context-menu.test.mjs tests/renderer/surface-motion.test.mjs`
+passes 29/29 in the integrated run. `node --test --test-concurrency=1 tests/renderer/desktop-interactions.test.mjs tests/renderer/project-session-layout.test.mjs`
+passes 49/49 after aligning two old 100ms expectations to the accepted 150ms reduced-motion
+contract; all geometry and interaction assertions remain in place.
+`ROC_UI_PHASE=layout node scripts/verify-ui-ux.mjs` passes all 11 real-shell checks, including
+pane presets, draft retention, save/discard and project-leave guards. Final context-menu
+dark pixels were inspected at DPR 2; `git diff --check` passes. VoiceOver audio and manual
+IME entry are still not covered by this automated evidence.

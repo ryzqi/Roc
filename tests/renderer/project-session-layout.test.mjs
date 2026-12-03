@@ -296,7 +296,7 @@ test('small pin reversals retain visual position, project focus, disclosures and
         }));
       });
       assert.ok(reduced.length>0,'reduced motion retains opacity feedback');
-      assert.ok(reduced.every(animation=>animation.duration===100 && animation.frames.every(frame=>
+      assert.ok(reduced.every(animation=>animation.duration===150 && animation.frames.every(frame=>
         typeof frame.opacity==='string' && !('translate' in frame) && !('transform' in frame))),JSON.stringify(reduced));
       if(preference==='app') await page.evaluate(()=>document.documentElement.removeAttribute('data-reduce-motion'));
       else await page.emulateMedia({reducedMotion:'no-preference'});

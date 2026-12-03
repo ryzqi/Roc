@@ -9,6 +9,7 @@
 | feedback | 点击立即进入 pending；成功和失败留在原操作处，文字与图标表达状态 | 服务结果决定成功，错误保持可重试；短暂成功仅用于真实完成的低风险动作 |
 | selection | 选中属性、可见标记和键盘焦点同步；同一装饰元素在控件之间移动 | 胶囊前缘先走、后缘跟进，最大伸展时厚度收至 85%；控件热区不移动 |
 | popover | 从原生锚点弱淡入，同一方向退出 | 再次点击立即反向；关闭后退出内容不可交互，Escape 和焦点恢复保留原生语义 |
+| anchored | 同一不透明外框从真实触发控件或虚拟选区坐标展开，正文保持字号和最终热区 | 展开一半后内容淡入，可见菜单项间隔 25ms；关闭收回原锚点，当前帧直接反向 |
 | modal | 居中弱淡入和小范围缩放 | `ModalShell` 继续拥有遮罩、焦点、关闭守卫；退出树不能再次触发操作 |
 | drawer | 从所在边缘进入，遮罩同期开关 | 重资源保持挂载；逻辑 open、视觉 present、可交互状态分开；断点转换先稳定几何 |
 | content-handoff | 新模块 ready 后在稳定局部容器内交接，加载期间保持原页 | 旧内容前 30% 淡出，新内容 50% 后从所选标签一侧进入；不缩放正文，不扩大到其他分栏 |
@@ -20,7 +21,7 @@
 
 `motionTransitions` 与 `getMotionTransition` / `getMotionVariants` 是唯一 JS 时序入口；
 CSS 毫秒与 Motion 秒值由合同检查对应。微交互 90ms、快速 150ms、浮层进入 200ms、
-模态和抽屉进入 220ms、统一退出 130ms、选中指示 280ms、内容交接 300ms；图标 140ms、数字 180ms、
+模态和抽屉进入 220ms、通常退出 130ms、锚定菜单双向 280ms、选中指示 280ms、内容交接 300ms；图标 140ms、数字 180ms、
 独立短卡片展开 180ms、错误 240ms。键盘触发的空间过渡缩短 20%，不延迟状态或锁定输入。CSS 展开使用
 `--ease-apple-out`（`.32,.72,0,1`），内部重排使用 `--ease-rearrange`。不保留废弃动效别名。弹簧使用 duration 与 bounce:0，避免物理
 弹簧尾部超出预算。遮罩沿用所属 modal/drawer 的同一进退时序。
@@ -42,7 +43,15 @@ live region，传 `announce={false}`，避免重复播报。`TransientStatus` �
 和标题栏菜单关闭立即隔离退出内容的指针、键盘和可访问树，焦点随逻辑关闭恢复。
 重新打开撤销旧退出。设置与其他 `ModalShell` 对话框共用焦点范围、关闭守卫和浮层栈。
 
-原生 CSS transitions 用于受控显示和 anchored popover；只在保留卸载视觉时引入 presence。Floating UI 首次定位前隐藏；同一次挂载保留 positioned/entered 历史，退出坐标不被 isPositioned=false 清空，快速重开从当前插值点折返。已有 `AnimatePresence` 必须让退出子树读取实时 presence，不能依靠卸载前捕获的 `open=true`。局部 View Transition 检查 API 支持与拒绝，不支持时直接更新。
+原生 CSS transitions 用于受控显示；只在保留卸载视觉时引入 presence。Floating UI 首次定位前隐藏；同一次挂载保留 positioned/entered 历史，退出坐标不被 isPositioned=false 清空，快速重开从当前插值点折返。已有 `AnimatePresence` 必须让退出子树读取实时 presence，不能依靠卸载前捕获的 `open=true`。局部 View Transition 检查 API 支持与拒绝，不支持时直接更新。
+
+`AnchoredPopover` 的定位、实际内容、装饰外框分别拥有独立元素。仅外框用 transform
+连接实测锚点与面板矩形，圆角按可见比例补偿；正文的绘制遮罩不改变点击区域或 flex 子节点。
+关闭立即 inert，视觉和手动编辑草稿保留至退出结束；旧请求不能操作新选区。
+退出保留最后提交的位置和可用尺寸，迟到的定位回执不能移动面板；选项更新触发器文字时，
+仅按钮变宽不终止退出，重新打开仍以真实目标位置接管当前画面。
+菜单高亮复用同一装饰 span，跟随指针和真实键盘焦点，按原控件的主题、按压和危险状态着色。
+窗口缩放、滚动和分栏尺寸变化直接落位；实时减少动态效果取消位移并使用 150ms opacity。
 
 `useContentHandoff` 使用稳定容器的 `Element.startViewTransition`；每个区域独立拥有生命周期，
 不会取消其他分栏的交接。准备模块、脏草稿确认、作用域与最新请求校验完成后才同步提交真实状态。

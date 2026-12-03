@@ -201,7 +201,9 @@ for (const kind of Object.keys(panels)) {
       const node = document.querySelector(selector);
       const read = () => ({opacity: Number(getComputedStyle(node).opacity), transform: getComputedStyle(node).transform,
         visibility: getComputedStyle(node).visibility, connected: node.isConnected,
-        duration: getComputedStyle(node).transitionDuration});
+        duration: kind === 'popover'
+          ? node.getAnimations().find(animation => animation.effect.getKeyframes().some(frame => frame.opacity !== undefined))?.effect.getTiming().duration
+          : Number.parseFloat(getComputedStyle(node).transitionDuration) * 1000});
       window.setSurface(false);
       const frames = [read()];
       for (let frame = 0; frame < 3; frame++) {
@@ -213,7 +215,7 @@ for (const kind of Object.keys(panels)) {
     assert.ok(result.frames.every(frame => frame.connected && frame.visibility === 'visible'), JSON.stringify(result));
     assert.ok(result.frames.every(frame => frame.transform === 'none'), JSON.stringify(result));
     assert.ok(result.frames.some(frame => frame.opacity > 0 && frame.opacity < 0.99), JSON.stringify(result));
-    if (kind === 'popover' || kind === 'inspector') assert.equal(result.frames[0].duration, '0.15s');
+    if (kind === 'popover' || kind === 'inspector') assert.equal(result.frames[0].duration, 150);
     await expect(page.locator(panels[kind])).toHaveCount(0);
     await expect(page.getByTestId('motion-trigger')).toBeFocused();
   });
@@ -261,7 +263,10 @@ for (const preference of ['always', 'body']) {
         const node = document.querySelector(selector);
         const wrapper = document.querySelector('[data-testid="motion-'+kind+'"]');
         const read = () => ({transform: getComputedStyle(node).transform, opacity: Number(getComputedStyle(node).opacity),
-          duration: getComputedStyle(node).transitionDuration, positioned: getComputedStyle(wrapper).transform,
+          duration: kind === 'popover'
+            ? node.getAnimations().find(animation => animation.effect.getKeyframes().some(frame => frame.opacity !== undefined))?.effect.getTiming().duration
+            : Number.parseFloat(getComputedStyle(node).transitionDuration) * 1000,
+          positioned: getComputedStyle(wrapper).transform,
           visibility: getComputedStyle(node).visibility, inert: wrapper.inert});
         window.setSurface(false);
         const frames = [read()];
@@ -271,7 +276,7 @@ for (const preference of ['always', 'body']) {
         }
         return frames;
       }, {kind, selector: panels[kind]});
-      assert.ok(frames.every(frame => frame.transform === 'none' && frame.duration === '0.15s'
+      assert.ok(frames.every(frame => frame.transform === 'none' && frame.duration === 150
         && frame.positioned !== 'none' && frame.visibility === 'visible' && frame.inert), JSON.stringify(frames));
       assert.ok(frames.some(frame => frame.opacity > 0 && frame.opacity < 0.99), JSON.stringify(frames));
       await expect(page.locator(panels[kind])).toHaveCount(0);

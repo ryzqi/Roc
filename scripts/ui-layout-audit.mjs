@@ -328,6 +328,58 @@ try {
 
   const projectQuery = `page=research&project=${project.id}`;
 
+  // Native zoom must run before any CDP metrics emulation. Clearing the later
+  // override does not reliably restore Chromium's native viewport in this window.
+  try {
+    await viewportCdp.send('Emulation.clearDeviceMetricsOverride');
+    await browserWindow.evaluate(window => window.setContentSize(1440, 900));
+    const applyNativeZoom = async factor => {
+      await browserWindow.evaluate((window, zoom) => window.webContents.setZoomFactor(zoom), factor);
+      let metrics;
+      try {
+        await expect.poll(async () => {
+          const [native, renderer] = await Promise.all([
+            browserWindow.evaluate(window => ({factor: window.webContents.getZoomFactor(), size: window.getContentSize()})),
+            page.evaluate(() => ({width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+              visual: {width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale}}))
+          ]);
+          metrics = {native, renderer};
+          return Math.abs(native.factor - factor) < 1e-8 &&
+            Math.abs(renderer.width - native.size[0] / factor) <= 1 &&
+            Math.abs(renderer.height - native.size[1] / factor) <= 1;
+        }, {timeout: 10_000, message: 'native factor and viewport settle together'}).toBe(true);
+      } catch (error) {
+        throw new Error(`Native zoom ${factor} did not settle: ${JSON.stringify(metrics)}`, {cause: error});
+      }
+    };
+    await applyNativeZoom(1);
+    for (const theme of ['light', 'dark']) {
+      currentTheme = theme;
+      await page.evaluate(value => {document.documentElement.dataset.theme = value;}, theme);
+      for (const factor of [1.25, 2, 4]) {
+        nativeZoomFactor = factor;
+        await navigate(page, `${projectQuery}&view=writing&assistant=0`);
+        await page.getByTestId('canvas').waitFor();
+        await page.getByTestId('latex-source-editor').locator('.cm-content').waitFor({state: 'visible'});
+        await applyNativeZoom(factor);
+        await capture(page, `native-zoom-${factor}-canvas`, browserWindow);
+        await navigate(page, `page=settings&project=${project.id}&view=writing&assistant=0`);
+        await page.getByTestId('settings-modal-panel').waitFor();
+        // A file URL route change can restore Chromium's per-URL zoom. Verify
+        // the native factor and CSS dimensions after each actual surface opens.
+        await applyNativeZoom(factor);
+        await selectSettingsSection(page, 'app');
+        await assertFormLayout(page.getByTestId('settings-panel'));
+        await capture(page, `native-zoom-${factor}-settings`, browserWindow);
+        await page.keyboard.press('Escape');
+        await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
+      }
+    }
+  } finally {
+    await browserWindow.evaluate(window => window.webContents.setZoomFactor(1));
+    nativeZoomFactor = null;
+  }
+
   for (const theme of ['light', 'dark']) {
   currentTheme = theme;
   await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
@@ -636,45 +688,6 @@ try {
   await page.keyboard.press('Escape');
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
   await page.emulateMedia({reducedMotion: 'reduce'});
-  }
-  // Measure actual webContents zoom separately from the CSS viewport matrix.
-  // Clear metrics through the same session that applied the CSS viewport matrix.
-  try {
-    await viewportCdp.send('Emulation.clearDeviceMetricsOverride');
-    await browserWindow.evaluate(window => window.setContentSize(1440, 900));
-    const applyNativeZoom = async factor => {
-      const size = await browserWindow.evaluate((window, zoom) => {
-        window.webContents.setZoomFactor(zoom);
-        return window.getContentSize();
-      }, factor);
-      await page.waitForFunction(({size, factor}) => Math.abs(innerWidth - size[0] / factor) <= 1 &&
-        Math.abs(innerHeight - size[1] / factor) <= 1, {size, factor});
-    };
-    for (const theme of ['light', 'dark']) {
-      currentTheme = theme;
-      await page.evaluate(value => {document.documentElement.dataset.theme = value;}, theme);
-      for (const factor of [1.25, 2, 4]) {
-        nativeZoomFactor = factor;
-        await navigate(page, `${projectQuery}&view=writing&assistant=0`);
-        await page.getByTestId('canvas').waitFor();
-        await page.getByTestId('latex-source-editor').locator('.cm-content').waitFor({state: 'visible'});
-        await applyNativeZoom(factor);
-        await capture(page, `native-zoom-${factor}-canvas`, browserWindow);
-        await navigate(page, `page=settings&project=${project.id}&view=writing&assistant=0`);
-        await page.getByTestId('settings-modal-panel').waitFor();
-        // A file URL route change can restore Chromium's per-URL zoom. Verify
-        // the native factor and CSS dimensions after each actual surface opens.
-        await applyNativeZoom(factor);
-        await selectSettingsSection(page, 'app');
-        await assertFormLayout(page.getByTestId('settings-panel'));
-        await capture(page, `native-zoom-${factor}-settings`, browserWindow);
-        await page.keyboard.press('Escape');
-        await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
-      }
-    }
-  } finally {
-    await browserWindow.evaluate(window => window.webContents.setZoomFactor(1));
-    nativeZoomFactor = null;
   }
   assert.deepEqual(geometryProblems, [], 'viewport, minimum type and targets, and shadow clearance');
 } catch (error) {

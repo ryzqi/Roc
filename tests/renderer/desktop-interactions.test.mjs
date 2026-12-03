@@ -1179,6 +1179,6 @@ test('tool details defer payload work until keyboard expansion and reuse unchang
     const style = getComputedStyle(element, '::details-content');
     return {duration: style.transitionDuration, properties: style.transitionProperty};
   });
-  assert.ok(reducedTransition.duration.split(',').every(value => parseFloat(value) === 0.1), JSON.stringify(reducedTransition));
+  assert.ok(reducedTransition.duration.split(',').every(value => parseFloat(value) === 0.15), JSON.stringify(reducedTransition));
   assert.deepEqual(reducedTransition.properties.split(',').map(value => value.trim()), ['opacity', 'display', 'overlay']);
 });
