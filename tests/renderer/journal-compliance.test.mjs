@@ -22,6 +22,16 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
+    const nativeTransition=document.startViewTransition.bind(document);
+    window.delayNextContentHandoff=false;
+    window.delayedContentHandoffs=0;
+    document.startViewTransition=update=>{
+      if (!window.delayNextContentHandoff) return nativeTransition(update);
+      window.delayNextContentHandoff=false;
+      window.delayedContentHandoffs+=1;
+      // Reproduce a mounted target whose tab content has not committed yet.
+      return nativeTransition(()=>new Promise(resolve=>setTimeout(()=>resolve(update()),250)));
+    };
     const root=createRoot(document.getElementById('root'));
     const methods=['inspectArtifact','inspectJournalCompliance','saveJournalCompliance','getJournalComplianceHistory','listFigures',
       'saveSubmissionProfile','getSubmissionProfile','listSubmissionProfiles'];
@@ -106,7 +116,9 @@ const text = (label, value) => editor().getByRole('textbox', {name: label, exact
 const select = (label, value) => chooseOption(choiceByLabel(editor(), label, {exact: true}), value);
 async function openReport() {
   await page.getByTestId('artifact-tab-delivery').click();
-  await page.getByTestId('artifact-journal-toggle').focus(); await page.keyboard.press('Enter');
+  const toggle = page.getByTestId('artifact-journal-toggle');
+  await toggle.waitFor({state: 'visible'});
+  await toggle.focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-journal-hash-trigger').waitFor();
 }
 async function openEditor() {
@@ -140,6 +152,15 @@ async function declare(f, version, selection) {
       parent: parent === null ? null : {reviewId: parent.snapshot.id, reviewHash: parent.snapshotHash},
       rationale: `Human selected synthetic version ${version}`, selection: selection ?? current.selection}));
 }
+
+test('journal keyboard opener waits for the delivery tab content handoff', async () => {
+  await scene();
+  await page.evaluate(() => {window.delayNextContentHandoff = true;});
+  await openReport();
+  assert.equal(await page.evaluate(() => window.delayedContentHandoffs), 1);
+  assert.equal(await page.getByTestId('artifact-journal-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(calls.filter(call => call.method === 'inspectJournalCompliance').length, 1);
+});
 
 test('lazy native form requires explicit rules and preview, locks the drawer, and retries a lost save receipt exactly', async () => {
   const f = await scene();

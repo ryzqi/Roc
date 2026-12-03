@@ -26,6 +26,16 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
+    const nativeTransition=document.startViewTransition.bind(document);
+    window.delayNextContentHandoff=false;
+    window.delayedContentHandoffs=0;
+    document.startViewTransition=update=>{
+      if (!window.delayNextContentHandoff) return nativeTransition(update);
+      window.delayNextContentHandoff=false;
+      window.delayedContentHandoffs+=1;
+      // Reproduce a mounted target whose tab content has not committed yet.
+      return nativeTransition(()=>new Promise(resolve=>setTimeout(()=>resolve(update()),250)));
+    };
     const root=createRoot(document.getElementById('root'));
     const methods=['inspectArtifact','inspectConsistency','saveConsistencyReview','getConsistencyHistory','getExperimentResultEvidence','getGateReviewContext'];
     const client={api:{research:Object.fromEntries(methods.map(method=>[method,input=>window.fromMain(method,input)]))}};
@@ -125,7 +135,9 @@ const report = () => page.getByTestId('artifact-consistency');
 const editor = () => page.getByTestId('artifact-consistency-editor');
 async function openReport() {
   await page.getByTestId('artifact-tab-verification').click();
-  await page.getByTestId('artifact-consistency-toggle').focus(); await page.keyboard.press('Enter');
+  const toggle = page.getByTestId('artifact-consistency-toggle');
+  await toggle.waitFor({state: 'visible'});
+  await toggle.focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-consistency-hash-trigger').waitFor();
 }
 async function openEditor() {
@@ -220,6 +232,19 @@ test('opt-in real drawer maps a negative tie with keyboard and immutable exact r
   assert.equal(await page.getByTestId('artifact-consistency-unmapped').locator('li').count(), 1);
   assert.equal(await page.getByTestId('artifact-inspector-return-review').isDisabled(), true);
   assert.equal(f.repository.getArtifact(f.artifactId).status, 'draft');
+});
+
+test('consistency keyboard opener waits for the verification tab content handoff after a readonly remount', async () => {
+  const f = await scene();
+  f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(f.artifactId);
+  await page.evaluate(request => mount(request), f.request);
+  await page.getByTestId('artifact-inspector-content').waitFor();
+  await page.evaluate(() => {window.delayNextContentHandoff = true;});
+  await openReport();
+  assert.equal(await page.evaluate(() => window.delayedContentHandoffs), 1);
+  assert.equal(await page.getByTestId('artifact-consistency-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(calls.filter(call => call.method === 'inspectConsistency').length, 1);
+  assert.equal(await page.getByTestId('artifact-consistency-edit').count(), 0);
 });
 
 test('explicit affine conversion and unmapped second value can be saved as an honest inconsistency; readonly scopes send no writes', async () => {

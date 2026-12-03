@@ -28,6 +28,16 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
+    const nativeTransition=document.startViewTransition.bind(document);
+    window.delayNextContentHandoff=false;
+    window.delayedContentHandoffs=0;
+    document.startViewTransition=update=>{
+      if (!window.delayNextContentHandoff) return nativeTransition(update);
+      window.delayNextContentHandoff=false;
+      window.delayedContentHandoffs+=1;
+      // Reproduce a mounted target whose tab content has not committed yet.
+      return nativeTransition(()=>new Promise(resolve=>setTimeout(()=>resolve(update()),250)));
+    };
     const root=createRoot(document.getElementById('root'));
     const methods=['inspectArtifact','inspectFigureConsistency','saveFigureConsistencyReview','getFigureConsistencyHistory','getExperimentResultEvidence','getGateReviewContext'];
     const client={api:{research:Object.fromEntries(methods.map(method=>[method,input=>window.fromMain(method,input)]))}};
@@ -151,7 +161,9 @@ const editor = () => page.getByTestId('artifact-figure-consistency-editor');
 const fields = () => page.getByTestId('artifact-figure-consistency-fields');
 async function openReport() {
   await page.getByTestId('artifact-tab-verification').click();
-  await page.getByTestId('artifact-figure-consistency-toggle').focus(); await page.keyboard.press('Enter');
+  const toggle = page.getByTestId('artifact-figure-consistency-toggle');
+  await toggle.waitFor({state: 'visible'});
+  await toggle.focus(); await page.keyboard.press('Enter');
   await page.getByTestId('artifact-figure-consistency-hash-trigger').waitFor();
 }
 async function selectMark(f) {
@@ -189,6 +201,15 @@ async function declare(f, index, parent = null) {
   return f.save(f.request({requestId: `history-${index}`, parent: parent === null ? null : {
     reviewId: parent.snapshot.id, reviewHash: parent.snapshotHash}, rationale: `Stored human revision ${index}`}));
 }
+
+test('figure keyboard opener waits for the verification tab content handoff', async () => {
+  await scene();
+  await page.evaluate(() => {window.delayNextContentHandoff = true;});
+  await openReport();
+  assert.equal(await page.evaluate(() => window.delayedContentHandoffs), 1);
+  assert.equal(await page.getByTestId('artifact-figure-consistency-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(calls.filter(call => call.method === 'inspectFigureConsistency').length, 1);
+});
 
 test('opt-in actual figure drawer preserves mappings across pages and retries exact human save with dirty/pending close locks', async () => {
   const f = await scene({many: true});
