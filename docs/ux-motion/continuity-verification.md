@@ -173,3 +173,31 @@ passes 4/4. The earlier six-suite native regression passed 64/65; its sole recei
 layout-shift failure is covered by the passing 4× CPU run above. The other suites were
 `literature-list-layout`, `literature-retention`, `literature-workspace-layout` and
 `reading-note-guards`. Fixtures close their native windows and remove isolated data.
+
+## 6. Project entry, return and canvas navigation
+
+Project navigation connects the clicked title instance to the overview or existing titlebar
+name after the route guard and target module are ready. The retained portal preserves its
+filter, scroll and return focus. Canvas navigation uses a local content handoff with direction
+from the selected destination; editor identity and lazy-load recovery remain intact.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First/last frames and identity | Real Electron fixtures measure the actual clicked duplicate, reverse path and focus. Light/dark DPR 2 captures at 0/35/55/100% cover outgoing portal content and long wrapped headings; title glyph raster identity across weights is not asserted. |
+| Text, empty data and scrolling | Long/short headings, duplicate recent/main entries, retained filtering and scrolling, module loading and failed/empty view states are covered. No image or card drag is introduced. |
+| Repeated actions and interruption | Latest accepted navigation wins; stale guarded callbacks, same-route cancellation, pending pane capture followed by navigation and unmount cleanup are covered. |
+| Window and split layout | Shown 880 × 640 fixtures and wider DPR 2 captures cover resizing without motion. Full application-shell checks retain live editors/terminal and project isolation. |
+| Reduced motion and keyboard | 150ms opacity-only preference, shortened keyboard transition, focus at the heading and return to the original row are asserted. |
+| Static appearance and accessibility | Portal Activity removes inactive main IDs and rails. Existing semantic names and guards remain. Full-shell error capture was taken during a modal transition, so it is not static-pixel evidence. VoiceOver audio, real IME and manual titlebar dragging/double-click remain unverified. |
+
+From the repository root, `pnpm build`, `pnpm audit:motion` (497 files, zero violations),
+`git diff --check`, and
+`node --test tests/unit/motion-contract.test.mjs tests/unit/renderer-routes.test.mjs tests/unit/renderer-navigation-guard.test.mjs`
+pass (27/27). The initial project/canvas/route run passed 18/19; its pane completion-order
+regression was fixed without changing the assertion, and
+`node --test tests/renderer/workspace-route-motion.test.mjs` passes 2/2.
+`ROC_UI_PHASE=transitions ROC_CLIP_AUDIT=.agents/skills/desktop-agent-ui/scripts/clip-audit.js node scripts/verify-ui-ux.mjs`
+passes all 11 real-shell checks against isolated data; report is
+`.artifacts/ui-ux/transitions/report.json`. Fixtures close windows and remove isolated data.
+Final `node --test --test-concurrency=1 tests/renderer/project-navigation-motion.test.mjs tests/renderer/canvas-view-loading.test.mjs tests/renderer/workspace-route-motion.test.mjs`
+passes 18 tests, with the optional capture test skipped (its earlier capture-enabled run passed).

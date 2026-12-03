@@ -1,4 +1,5 @@
 import {useId, type ComponentPropsWithRef, type ReactNode} from 'react';
+import {SharedTitle} from './SharedTitle';
 
 /** Page composition only. Callers own data, navigation and the one primary action. */
 export function PageHeader({title, description, status, action, testId}: {
@@ -11,7 +12,7 @@ export function PageHeader({title, description, status, action, testId}: {
   return <header className="flex min-w-0 flex-wrap items-start justify-between gap-4" data-testid={testId}>
     <div className="grid min-w-0 flex-1 basis-64 gap-2">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
-        <h1 className="min-w-0 wrap-anywhere text-balance text-[length:var(--font-h1-size)] font-semibold">{title}</h1>
+        <h1 className="min-w-0 wrap-anywhere text-balance text-[length:var(--font-h1-size)] font-semibold"><SharedTitle>{title}</SharedTitle></h1>
         {status}
       </div>
       {description === undefined ? null : <div className="min-w-0 whitespace-pre-wrap wrap-anywhere text-ink-muted">{description}</div>}

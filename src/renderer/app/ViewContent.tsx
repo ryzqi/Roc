@@ -1,12 +1,10 @@
-import { startTransition, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { m } from 'motion/react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { AppSubview, AppViewId, AppViewTarget } from './routes';
 import { DelayedFallback } from '../shell/DelayedFallback';
 import { ErrorBar } from '../shell/ErrorBar';
 import { LazyBoundary } from '../shell/LazyBoundary';
 import { ViewActivity } from '../shared/view-activity';
-import { getMotionTransition } from '../shared/motion';
-import { useEffectiveReducedMotion } from '../shared/motion-preference';
+import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
 import { isViewResolved, loadView, preloadView, retryView, useViewResolution, viewLoadError, type ViewProps } from './view-registry';
 import { CanvasRetentionContext, createCanvasProtection } from './canvas-retention-scope';
 import { retainedViewsAfterNavigation, viewHostFor } from './view-retention';
@@ -34,8 +32,11 @@ const viewLabels: Record<AppViewTarget, string> = {
  */
 export function ViewContent({ view, subview = null, projectId }: ViewContentProps): React.JSX.Element {
   useViewResolution();
-  const reducedMotion = useEffectiveReducedMotion();
+  const regionRef = useRef<HTMLDivElement>(null);
+  const {run, cancel} = useContentHandoff({active: true, scopeKey: projectId ?? '', regionRef});
   const target = subview ?? view;
+  const requested = useRef(target);
+  requested.current = target;
   const [protection] = useState(createCanvasProtection);
   const protectedHosts = useSyncExternalStore(protection.subscribe, protection.getSnapshot);
   const protectByHost = useMemo(() => ({
@@ -65,16 +66,20 @@ export function ViewContent({ view, subview = null, projectId }: ViewContentProp
       return;
     }
     if (warming && requestedResident) {
-      startTransition(() => setVisited(current => [...current.filter(id => viewHostFor(id) !== viewHostFor(target)), target]));
+      const change = (): void => setVisited(current => [...current.filter(id => viewHostFor(id) !== viewHostFor(target)), target]);
+      if (viewHostFor(shownView) === viewHostFor(target)) change();
+      else run(change, {canCommit: () => requested.current === target,
+        direction: contentHandoffDirection(Object.keys(viewLabels).indexOf(shownView), Object.keys(viewLabels).indexOf(target))});
     }
-  }, [warming, requestedResident, loadError, target]);
+    if (!warming) cancel();
+  }, [requestedResident, loadError, target, run, cancel]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       {loadError === null ? null : <div className="shrink-0 p-2" data-testid="view-load-error">
         <ErrorBar error={{level: 'page', message: `${viewLabels[target]}加载失败：${loadError}`, retry: () => retryView(target)}} />
       </div>}
-      <div className="relative flex min-h-0 w-full flex-1 flex-col">
+      <div ref={regionRef} data-testid="canvas-content-handoff" className="relative flex min-h-0 w-full flex-1 flex-col">
       {!warming || requestedResident || loadError !== null ? null :
         <p role="status" data-testid="view-loading"
           className="absolute right-3 top-2 z-10 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1.5 text-ink-muted text-[length:var(--font-meta-size)]">
@@ -98,9 +103,6 @@ export function ViewContent({ view, subview = null, projectId }: ViewContentProp
           </div>
         );
       })}
-      <m.div key={shownView} aria-hidden="true" data-testid="canvas-content-handoff"
-        className="pointer-events-none absolute inset-0 bg-surface-base"
-        initial={{ opacity: 0.08 }} animate={{ opacity: 0 }} transition={getMotionTransition('content-handoff', reducedMotion)} />
       </div>
     </div>
   );

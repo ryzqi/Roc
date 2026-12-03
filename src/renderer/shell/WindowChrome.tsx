@@ -1,4 +1,5 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
+import {SharedTitle} from '../shared/SharedTitle';
 import { AnimatedCount } from '../shared/AnimatedCount';
 import { useRef, useState } from 'react';
 import {IconTransition} from '../shared/IconTransition';
@@ -88,7 +89,7 @@ export function WindowChrome({
           renderTrigger={props => <button {...props} aria-label="切换项目" title={projectName ?? '切换项目'}
             className="no-drag chrome-control min-w-7" data-testid="titlebar-projects">
             <DesktopIcon glyph={FolderOpen} className="shrink-0" />
-            <span className="min-w-0 truncate font-medium text-ink-primary" data-testid="titlebar-project-name">{projectName ?? '研究项目'}</span>
+            <span className="min-w-0 truncate font-medium text-ink-primary" data-testid="titlebar-project-name"><SharedTitle>{projectName ?? '研究项目'}</SharedTitle></span>
             <DesktopIcon glyph={ChevronDown} className="project-disclosure shrink-0" />
           </button>}>
             <button type="button" data-menu-highlight-item className="chrome-control w-full justify-start" onClick={() => {

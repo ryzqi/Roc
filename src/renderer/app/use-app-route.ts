@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestNavigation } from './navigation-guard';
 import { recordScreenOpen, recordUxEvent } from './ux-metrics';
 import {changeWorkspaceLayout, settleWorkspaceLayout} from './workspace-layout-motion';
+import {useProjectHandoff} from './use-project-handoff';
 import type { RocClient } from '../shared/roc-client';
 import { menuIntentForPage, type MenuIntent } from '../../shared/surfaces';
 import { appRouteToSearch, normalizeAppRoute, readAppRoute, sameAppRoute, writeAppRoute, type AppRoute } from './routes';
@@ -34,6 +35,8 @@ export function useAppRoute(): AppRouteController {
   // Mirror used to compare against the latest route without re-creating the
   // callback (which would churn every effect that depends on `navigate`).
   const routeRef = useRef(route);
+  const request = useRef(0);
+  const {navigate: projectHandoff, cancel: cancelProjectHandoff} = useProjectHandoff();
 
   // Canonicalise once on boot so the address bar cannot claim a state the
   // parser would not produce (e.g. `?view=files` with no project).
@@ -47,50 +50,62 @@ export function useAppRoute(): AppRouteController {
 
   useEffect(() => {
     const onPopState = (): void => {
+      const revision = ++request.current;
       const next = readAppRoute();
       const previous = routeRef.current;
       // Restore the mounted route while an unsaved-change decision is pending.
       writeAppRoute(previous);
       requestNavigation(next, () => {
+        if (request.current !== revision) return;
         settleWorkspaceLayout();
-        writeAppRoute(next);
-        routeRef.current = next;
-        setRoute(next);
-        recordUxEvent('back_navigation', next.view);
-        recordScreenOpen(next);
+        projectHandoff(previous, next, () => {
+          writeAppRoute(next);
+          routeRef.current = next;
+          setRoute(next);
+          recordUxEvent('back_navigation', next.view);
+          recordScreenOpen(next);
+        }, () => request.current === revision);
       });
     };
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('popstate', onPopState);
+      request.current++;
+      cancelProjectHandoff();
       settleWorkspaceLayout(false);
     };
-  }, []);
+  }, [projectHandoff, cancelProjectHandoff]);
 
   const navigate = useCallback((next: AppRoute, options?: NavigateOptions) => {
+    const revision = ++request.current;
     const normalized = normalizeAppRoute(next);
     if (sameAppRoute(routeRef.current, normalized)) {
+      cancelProjectHandoff();
       options?.onNavigated?.();
       return;
     }
     requestNavigation(normalized, () => {
+      if (request.current !== revision) return;
       const previous = routeRef.current;
       const paneChange = previous.projectId === normalized.projectId && previous.view === normalized.view &&
         previous.subview === normalized.subview && previous.page === normalized.page &&
         previous.tool === normalized.tool && previous.openFile === normalized.openFile &&
         previous.layoutPreset === normalized.layoutPreset && previous.assistantOpen !== normalized.assistantOpen;
       if (!paneChange) settleWorkspaceLayout();
-      writeAppRoute(normalized, options?.mode ?? 'replace');
-      routeRef.current = normalized;
-      recordScreenOpen(normalized);
       const commit = (): void => {
+        writeAppRoute(normalized, options?.mode ?? 'replace');
+        routeRef.current = normalized;
+        recordScreenOpen(normalized);
         setRoute(normalized);
         options?.onNavigated?.();
       };
-      if (paneChange) changeWorkspaceLayout(commit);
-      else commit();
+      if (paneChange) {
+        cancelProjectHandoff();
+        changeWorkspaceLayout(commit);
+      }
+      else projectHandoff(previous, normalized, commit, () => request.current === revision);
     });
-  }, []);
+  }, [projectHandoff, cancelProjectHandoff]);
 
   return { route, navigate };
 }

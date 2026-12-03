@@ -52,9 +52,9 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
 
   const run = useCallback((change: () => void, options: {
     from: () => NavigationElements; to: () => NavigationElements;
-    focus?: () => void; identity?: string;
+    focus?: () => void; identity?: string; canCommit?: () => boolean;
   }): void => {
-    if (!mounted.current) return;
+    if (!mounted.current || options.canCommit?.() === false) return;
     const root = document.documentElement;
     const origin = options.from();
     const identity = options.identity ?? origin.title?.textContent ?? '';
@@ -160,7 +160,7 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
     document.addEventListener('scroll', scroll, {capture: true, passive: true});
     document.addEventListener('visibilitychange', stop);
     const commit = async (): Promise<void> => {
-      if (cancelled || !mounted.current || live.current.scopeKey !== scope || !live.current.active) return;
+      if (cancelled || !mounted.current || live.current.scopeKey !== scope || !live.current.active || options.canCommit?.() === false) return;
       applied = true;
       unname();
       flushSync(change);
@@ -253,9 +253,10 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
         void transition.finished.then(cleanup, cleanup);
       } catch {
         stop();
-        if (!applied && !cancelled) {flushSync(change); options.focus?.();}
+        if (!applied && !cancelled && options.canCommit?.() !== false) {flushSync(change); options.focus?.();}
       }
     });
   }, []);
-  return {run};
+  const cancel = useCallback(() => {owned.current?.discard();}, []);
+  return {run, cancel};
 }

@@ -1,4 +1,5 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
+import {SharedTitle} from '../shared/SharedTitle';
 import {StatusBadge} from '../shared/StatusBadge';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './project-workspace.css';
@@ -93,7 +94,9 @@ export function ProjectPortalView({
   const reducedMotion = useEffectiveReducedMotion();
   const projects = useProjects(client);
   const [projectView, setProjectView] = useState<ProjectView>(readProjectView);
-  const [recentIds] = useState(readRecentProjectIds);
+  const [recentIds, setRecentIds] = useState(readRecentProjectIds);
+  // Activity reconnects effects when returning, preserving local filter/scroll.
+  useLayoutEffect(() => {setRecentIds(readRecentProjectIds());}, []);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ProjectStatusFilter>('active');
   const [createOpen, setCreateOpen] = useState(createFormRequested);
@@ -363,9 +366,9 @@ export function ProjectPortalView({
               <h2 id="portal-recent-heading" className="mb-3 text-[length:var(--font-h2-size)] font-semibold">最近使用</h2>
               <div className="project-recent-list">
                 {recent.map(project => (
-                  <button key={project.id} type="button" onClick={() => onOpenProject(project.id)}
+                  <button key={project.id} type="button" data-project-origin={project.id} onClick={() => onOpenProject(project.id)}
                     className="project-recent-row">
-                    <span className="min-w-0 flex-1 truncate font-medium">{project.title}</span>
+                    <span data-project-title className="min-w-0 flex-1 truncate font-medium"><SharedTitle>{project.title}</SharedTitle></span>
                     <span className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]">{projectStageLabel(project.currentStage)}</span>
                   </button>
                 ))}

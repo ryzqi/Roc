@@ -32,7 +32,7 @@ export function useWorkspaceController(client: RocClient, route: AppRoute) {
     return wikiConceptRows(literature.claims, literature.evidence, literature.wikiSnapshot?.relations);
   }, [literature.claims, literature.evidence, literature.wikiSnapshot]);
   return {currentProject, projects, project, workspaceBinding, boundWorkspace, gitSummary, literature, conceptRows,
-    projectName: project?.title ?? null, projectWritable,
+    projectName: project?.id === route.projectId ? project.title : projects.find(item => item.id === route.projectId)?.title ?? null, projectWritable,
     inProject: route.projectId !== null, projectLoadFailed: route.projectId !== null && currentProject.status === 'error'};
 }
 

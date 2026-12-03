@@ -152,7 +152,7 @@ before(async () => {
   await writeFile(join(directory, 'index.html'), '<html data-theme="light"><link rel="stylesheet" href="./app.css"><div id="root"></div><script type="module" src="./app.js"></script></html>');
   await writeFile(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');
     app.setPath('userData',${JSON.stringify(join(directory, 'data'))});
-    app.whenReady().then(()=>new BrowserWindow({show:false,width:800,height:620}).loadFile(${JSON.stringify(join(directory, 'index.html'))}));`);
+    app.whenReady().then(()=>new BrowserWindow({show:true,width:880,height:640}).loadFile(${JSON.stringify(join(directory, 'index.html'))}));`);
   app = await _electron.launch({executablePath: electronPath, args: [join(directory, 'main.cjs')]});
   page = await app.firstWindow();
   page.on('pageerror', error => pageErrors.push(error.message));

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {Activity, useEffect, useRef, useState} from 'react';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
 import type {AppStatus} from '../../shared/types';
 import {errorMessage} from './loaded-state';
@@ -45,6 +45,8 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
   const {override, setOverride, cycle: cycleTheme} = useThemeSync(client, boot.status === 'ready' ? boot.appStatus.appearance : null);
   const navigation = useAppRoute();
   const {route, navigate} = navigation;
+  const [portalVisited, setPortalVisited] = useState(route.projectId === null);
+  if (route.projectId === null && !portalVisited) setPortalVisited(true);
   const layout = useLayoutPersistence(route.layoutPreset ?? 'research', route.projectId);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -267,10 +269,11 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
           }
           />
         </LiteratureScopeProvider>
-      ) : (
+      ) : null}
+      {portalVisited && <Activity mode={inProject ? 'hidden' : 'visible'}>
         <div className="flex min-h-0 flex-1">
-          {activityRail}
-          <main id="roc-main" className="flex min-w-0 min-h-0 flex-1 flex-col" data-testid="portal-column" tabIndex={-1}>
+          {!inProject && activityRail}
+          <main id={inProject ? undefined : 'roc-main'} className="flex min-w-0 min-h-0 flex-1 flex-col" data-testid="portal-column" tabIndex={-1}>
           <ProjectPortalView
             client={client}
             createFormRequested={route.newProject}
@@ -279,7 +282,7 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
           />
           </main>
         </div>
-      )}
+      </Activity>}
 
       <OverlayHost
         client={client}

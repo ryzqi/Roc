@@ -67,6 +67,9 @@ function requestViewModule(view: AppViewId): Promise<ViewModule> {
   if (cached !== undefined) return cached;
   const request = Promise.resolve().then(() => viewLoaders[view]()).then(
     module => {
+      // Unresolved hosts never mount their lazy leaf. Publish the actual component
+      // before notifying so a prepared navigation can commit without a blank frame.
+      viewCache.set(view, module.default);
       markResolved(view);
       return module;
     },
@@ -106,6 +109,10 @@ export function preloadView(target: AppViewTarget): void {
   }
   // The host reads loadErrors without mounting a rejected lazy component.
   void requestViewModule(view).catch(() => {});
+}
+
+export async function prepareView(target: AppViewTarget): Promise<void> {
+  await requestViewModule(viewHostFor(target));
 }
 
 export function retryView(target: AppViewTarget): void {

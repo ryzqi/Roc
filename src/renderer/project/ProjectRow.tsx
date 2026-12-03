@@ -1,4 +1,5 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
+import {SharedTitle} from '../shared/SharedTitle';
 import {Archive} from 'reicon-react/icons/Archive';
 import {ArchiveUp} from 'reicon-react/icons/ArchiveUp';
 import {Folder} from 'reicon-react/icons/Folder';
@@ -50,6 +51,7 @@ export function ProjectRow({
   return (
     <div
       data-testid={`portal-card-${project.id}`}
+      data-project-origin={project.id}
       data-archived={archived}
       data-variant={variant}
       onFocusCapture={onFocus}
@@ -69,8 +71,8 @@ export function ProjectRow({
             {pinned ? (
               <DesktopIcon glyph={Pin} className="shrink-0 fill-current text-ink-primary" data-testid="portal-card-pinned" />
             ) : null}
-            <span className="project-row-title font-semibold text-ink-primary" title={project.title}>
-              {project.title}
+            <span data-project-title className="project-row-title font-semibold text-ink-primary" title={project.title}>
+              <SharedTitle>{project.title}</SharedTitle>
             </span>
           </span>
           <span className="project-row-meta flex min-w-0 flex-wrap items-center gap-x-2 text-[length:var(--font-meta-size)]">
