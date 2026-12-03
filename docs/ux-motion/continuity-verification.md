@@ -95,3 +95,24 @@ contract; all geometry and interaction assertions remain in place.
 pane presets, draft retention, save/discard and project-leave guards. Final context-menu
 dark pixels were inspected at DPR 2; `git diff --check` passes. VoiceOver audio and manual
 IME entry are still not covered by this automated evidence.
+
+## 3. Status pill and execution timeline
+
+The real status pill anchors the same opaque timeline frame. Diagnostics keep their original
+mounting lifetime, scroll and expansion state. Manual opening focuses the first control;
+automatic failure disclosure preserves the unsent composer draft and its focus. Logical
+closing immediately isolates the panel, retains its pixels through exit and restores focus
+only when focus still belongs to the panel.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First/last frames and static geometry | Native tests measure the real pill and panel, stable hit targets, unchanged text size and the same frame through reversal. |
+| Text, empty, first/last and scroll | Long records, empty and asynchronously populated diagnostics, retained input/disclosure state and a scrolled panel are exercised. No image or draggable card exists in this surface. |
+| Repeated input and interruption | Close/reopen resumes from the current frame; cancelled exits cannot hide a reopened panel. Composing Escape is ignored; deliberate Escape closes and Enter reopens. |
+| Window and split layout | 320/400px assistant columns in a shown 880 × 640 Electron window; resize settles immediately. All four light/dark captures report cut=0. |
+| Reduced motion and keyboard | Pointer 280ms, keyboard 224ms; live reduced preference removes transforms and uses 150ms opacity, including exit. Tab remains nonmodal and outside focus dismisses. |
+| Accessibility and visual inspection | Existing region/label/expanded semantics remain; closed content is inert/aria-hidden. DPR 2 light/dark pixels inspected. VoiceOver audio and manual IME entry remain unverified. |
+
+`pnpm typecheck`, `pnpm build`, `pnpm audit:motion` (492 files, zero violations) and
+`git diff --check` pass. `node --test --test-concurrency=1 tests/renderer/execution-timeline-motion.test.mjs tests/renderer/assistant-panel-guards.test.mjs tests/renderer/assistant-activity-layout.test.mjs`
+passes 30/30. Captures are written to `.artifacts/continuity-item-3-timeline/`.

@@ -277,10 +277,13 @@ export function AssistantPanel({
       : latestHistoryEvent?.threadId === threadId ? latestHistoryEvent.runId : null;
   const activeRun = runStatus === 'running' || runStatus === 'recovering';
   useEffect(() => { onRunActivity?.(activeRun); }, [activeRun, onRunActivity]);
-  const [timelineOpen, setTimelineOpen] = useState(false);
-  const headerRef = useRef<HTMLDivElement>(null);
+  const [timeline, setTimeline] = useState({open: false, focus: false});
+  const timelineOpen = timeline.open;
+  const timelineTriggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (runStatus === 'failed' || session.errorMessage !== null) setTimelineOpen(true);
+    if (runStatus === 'failed' || session.errorMessage !== null) {
+      setTimeline(current => current.open ? current : {open: true, focus: false});
+    }
   }, [runStatus, session.errorMessage]);
   const checkpointReport = useMemo(() => {
     if (diagnosticsRunId === null || threadId === null) return null;
@@ -336,11 +339,13 @@ export function AssistantPanel({
   );
 
   const header = (
-    <div ref={headerRef} className="relative shrink-0">
+    <div className="relative shrink-0">
       <StatusPillHeader projectName={projectName} conversationTitle={conversationTitle} stageLabel={stageLabel} runStatus={runStatus} statusLabel={statusLabel}
-        messageCount={session.messages.length} timelineOpen={timelineOpen} onToggleTimeline={() => setTimelineOpen(open => !open)}
+        messageCount={session.messages.length} timelineOpen={timelineOpen} timelineTriggerRef={timelineTriggerRef}
+        onToggleTimeline={() => setTimeline(current => ({open: !current.open, focus: true}))}
         onNewThread={showNewThread ? () => onThreadIdChange(null) : undefined} onResetWidth={onResetWidth} />
-      <ExecutionTimelineDrawer open={timelineOpen} onClose={() => setTimelineOpen(false)}>
+      <ExecutionTimelineDrawer open={timelineOpen} triggerRef={timelineTriggerRef} focusOnOpen={timeline.focus}
+        onClose={() => setTimeline(current => ({...current, open: false}))}>
         {projectId === null || diagnosticsRunId === null || threadId === null ? null : (
           <ResearchTaskProgress key={`${projectId}:${threadId}:${diagnosticsRunId}`} client={client} projectId={projectId} threadId={threadId} runId={diagnosticsRunId}
             runStatus={session.runState.runId === diagnosticsRunId ? runStatus : 'history'} onOpenTask={onOpenTask} onOpenArtifact={onOpenArtifact} />
@@ -365,8 +370,8 @@ export function AssistantPanel({
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== 'Escape' || !timelineOpen || hasOpenDialog()) return;
         event.preventDefault();
         event.stopPropagation();
-        setTimelineOpen(false);
-        headerRef.current?.querySelector<HTMLButtonElement>('[data-testid="assistant-status-pill"]')?.focus({preventScroll: true});
+        setTimeline(current => ({...current, open: false}));
+        timelineTriggerRef.current?.focus({preventScroll: true});
       }}>
       {header}
 

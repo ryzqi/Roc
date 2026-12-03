@@ -270,6 +270,31 @@ test('a correction racing with run completion never dispatches another run', asy
   assert.equal(await page.evaluate(() => sendCalls.length), 0);
 });
 
+test('failure opens diagnostics without stealing the draft; Escape respects composition and restores the pill', async () => {
+  await mountRunning();
+  const input = page.getByTestId('assistant-composer-input');
+  const pill = page.getByTestId('assistant-status-pill');
+  await input.fill('继续编辑的草稿');
+  await input.focus();
+  await page.evaluate(() => emitRunEvent({type: 'run_failed', runId: 'input-run', threadId: 'a',
+    code: 'test_terminal', message: '运行失败', retryable: false}));
+  await expect(pill).toHaveAttribute('aria-expanded', 'true');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('继续编辑的草稿');
+  await input.evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Escape', isComposing: true, bubbles: true, cancelable: true
+  })));
+  await expect(pill).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await expect(pill).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pill).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => page.getByTestId('assistant-execution-timeline').evaluate(element =>
+    element === document.activeElement || element.contains(document.activeElement))).toBe(true);
+  await expect(input).toHaveValue('继续编辑的草稿');
+});
+
 test('running controls fit the minimum assistant width in light and dark themes', async t => {
   await mountRunning();
   await page.getByTestId('assistant-panel').evaluate(element => {element.parentElement.style.width = '320px';});
