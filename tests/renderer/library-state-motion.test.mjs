@@ -245,26 +245,39 @@ test('filtering a large collection does not fabricate removal or move rows throu
   assert.ok(result.frames.every(frame => frame.transform === undefined), JSON.stringify(result));
 });
 
-for (const cancelBy of ['preference', 'scroll', 'second-removal']) {
-  test(`${cancelBy} cancels current row animations and removes decorative clones`, async () => {
+for (const {cancelBy, hovered} of [false, true].flatMap(hovered =>
+  ['preference', 'scroll', 'second-removal'].map(cancelBy => ({cancelBy, hovered})))) {
+  test(`${cancelBy} cancels current row animations and removes decorative clones${hovered ? ' while hovered' : ''}`, async () => {
+    // Keep the original global-zero checks independent of the native pointer.
+    await page.mouse.move(hovered ? 200 : 850, hovered ? 120 : 600);
     await mount('rows');
     const result = await page.evaluate(async ({ids,cancelBy}) => {
       const body = document.querySelector('[data-testid="row-body"]');
+      const hoveredRow = body.querySelector('[data-library-row]:hover')?.dataset.libraryRow ?? null;
+      // Hover colors have their own CSS lifecycle as rows move under the pointer.
+      const scriptAnimations = () => body.getAnimations({subtree:true}).filter(animation =>
+        !(animation instanceof CSSTransition) && !(animation instanceof CSSAnimation));
       window.setRows(ids.slice(1), ['row-0']);
-      const started = body.getAnimations({subtree:true}).length;
+      const startedAnimations = scriptAnimations();
+      const started = startedAnimations.length;
       if (cancelBy==='preference') document.documentElement.dataset.reduceMotion='true';
       else if (cancelBy==='scroll') document.querySelector('[data-testid="row-scroll"]').scrollTop=64;
       else window.setRows(ids.slice(2), ['row-0','row-1']);
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
-      return {started,ghosts:body.querySelectorAll('.library-row-ghost').length,
+      return {started,hoveredRow,ghosts:body.querySelectorAll('.library-row-ghost').length,
+        cancelledStates:startedAnimations.map(animation=>animation.playState),
+        runningScript:scriptAnimations().filter(animation=>animation.playState==='running').length,
         running:body.getAnimations({subtree:true}).filter(animation=>animation.playState==='running').length,
         scrollTop:document.querySelector('[data-testid="row-scroll"]').scrollTop,
         transforms:[...body.querySelectorAll('[data-library-row]')].map(node=>getComputedStyle(node).transform)};
     }, {ids:rowIds(1000),cancelBy});
+    assert.equal(result.hoveredRow !== null, hovered, JSON.stringify(result));
     assert.ok(result.started > 0, JSON.stringify(result));
     assert.equal(result.ghosts, 0, JSON.stringify(result));
-    assert.equal(result.running, 0, JSON.stringify(result));
+    assert.ok(result.cancelledStates.every(state => state === 'idle'), JSON.stringify(result));
+    assert.equal(result.runningScript, 0, JSON.stringify(result));
+    if (!hovered) assert.equal(result.running, 0, JSON.stringify(result));
     assert.ok(result.transforms.every(transform => transform === 'none'), JSON.stringify(result));
     if (cancelBy==='scroll') assert.equal(result.scrollTop, 64);
   });
