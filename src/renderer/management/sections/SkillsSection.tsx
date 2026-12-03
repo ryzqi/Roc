@@ -1,5 +1,6 @@
+import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {CloudDownload} from 'reicon-react/icons/CloudDownload';
 import {Package} from 'reicon-react/icons/Package';
 import {Refresh} from 'reicon-react/icons/Refresh';
@@ -44,6 +45,7 @@ import '../management-layout.css';
  */
 
 export function SkillsSection({ store: skills }: { store: SkillsStore }): React.JSX.Element {
+  const motionRoot = useRef<HTMLDivElement>(null);
   const [importPath, setImportPath] = useState('');
   const [query, setQuery] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
         builtin.status === 'loading' ? '正在读取内置技能源…' : null;
 
   return (
-    <div className="management-skills" data-testid="mgmt-skills">
+    <div ref={motionRoot} className="management-skills" data-testid="mgmt-skills">
       <FormSection
         title="已安装技能"
         testId="mgmt-skills-list-section"
@@ -116,6 +118,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
           <span className="sr-only">搜索已安装技能</span>
           <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索技能名称或用途…" className={formInputClass} data-testid="mgmt-skills-search" />
         </label>
+        <ListMotion regionRef={motionRoot} scope="skills" ids={visibleSkills.map(skill => skill.id)}>
         {skills.status === 'loading' && skills.skills.length === 0 ? null :
           visibleSkills.length === 0 ? <p className="management-list-empty" data-testid="mgmt-skills-empty">{skills.skills.length === 0 ? '尚未安装技能' : '没有符合条件的技能'}</p> : (
           <ul className="flex flex-col gap-1" data-testid="mgmt-skills-rows">
@@ -123,7 +126,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
               const selected = browserOpen && skill.id === skills.selectedId;
               return (
                 <li
-                  key={skill.id}
+                  key={skill.id} data-motion-row={skill.id}
                   className="management-skill-row"
                   data-selected={selected}
                   data-testid={`mgmt-skill-${skill.id}`}
@@ -175,7 +178,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                         data-testid={`mgmt-skill-enabled-${skill.id}`}
                         className="h-4 w-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
                       />
-                      启用
+                      <span>启用</span>
                     </label>
                     <button
                       type="button"
@@ -187,7 +190,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
                       className={`management-row-action ${formSecondaryButtonClass} inline-flex items-center gap-1`}
                     >
                       <DesktopIcon glyph={Trash2} />
-                      删除
+                      <span>删除</span>
                     </button>
                   </div>
                   {skill.lastError === null || skill.lastError === undefined ? null : (
@@ -200,7 +203,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
             })}
           </ul>
         )}
-
+        </ListMotion>
       </FormSection>
 
       <FormSection title="导入技能" testId="mgmt-skills-import">

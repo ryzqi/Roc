@@ -1,3 +1,4 @@
+import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -46,6 +47,7 @@ export function McpSection({
   scope: ManagementScope;
   store: McpStore;
 }): React.JSX.Element {
+  const listRoot = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
@@ -147,7 +149,7 @@ export function McpSection({
       data-testid={`mgmt-mcp-enabled-${server.id}`}
       className="inline-flex shrink-0 items-center gap-2 rounded-control px-2 py-2 text-[length:var(--font-meta-size)] text-ink-muted hover:bg-[var(--overlay-hover)] active:bg-[var(--overlay-active)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring"
     >
-      {mcp.serverEnabled(server) ? '已启用' : '已停用'}
+      <span>{mcp.serverEnabled(server) ? '已启用' : '已停用'}</span>
       <span
         aria-hidden="true"
         className={`flex h-5 w-8 items-center rounded-full border-[0.5px] p-1 ${mcp.serverEnabled(server) ? 'justify-end border-accent-primary bg-accent-primary' : 'justify-start border-line-strong bg-[var(--surface-card-hover)]'}`}
@@ -196,7 +198,7 @@ export function McpSection({
             mcp.startEdit(server);
           }}
         >
-          编辑配置
+          <span>编辑配置</span>
         </button>
         <button
           type="button"
@@ -207,7 +209,7 @@ export function McpSection({
             void mcp.test.run(server.id);
           }}
         >
-          校验配置
+          <span>校验配置</span>
         </button>
         <button
           type="button"
@@ -216,7 +218,7 @@ export function McpSection({
           disabled={mcp.busy}
           onClick={() => setDeleteTarget(server.id)}
         >
-          删除服务…
+          <span>删除服务…</span>
         </button>
       </div>
     </details>
@@ -330,7 +332,8 @@ export function McpSection({
               {issueCount} 个服务需处理
             </button>
           )}
-          <div data-testid="mgmt-mcp-servers">
+          <div ref={listRoot} data-testid="mgmt-mcp-servers">
+            <ListMotion regionRef={listRoot} scope={scope.client} ids={visibleRows.map(row => row.server.id)}>
             <ul
               className="space-y-2"
               data-testid="mgmt-mcp-rows"
@@ -340,7 +343,7 @@ export function McpSection({
                 const checked = mcp.test.results[server.id]?.status === 'ready';
                 return (
                   <li
-                    key={server.id}
+                    key={server.id} data-motion-row={server.id}
                     className="management-service-row"
                     data-testid={`mgmt-mcp-server-${server.id}`}
                   >
@@ -421,6 +424,7 @@ export function McpSection({
                 )}
               </div>
             )}
+            </ListMotion>
           </div>
         </>
       ) : (

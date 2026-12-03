@@ -27,6 +27,7 @@ before(async()=>{
     const ok=data=>({ok:true,data});
     const project=(id,title,status='active')=>({id,title,status,description:'研究科学证据的可追溯性，保留实验条件与原始来源以便复核。',workspacePath:'/synthetic/'+id,language:'zh',origin:null,currentStage:'reading',createdAt:'2026-11-20T00:00:00Z',updatedAt:'2026-11-20T00:00:00Z'});
     const projects=[project('first','科学证据与可重复研究方法的完整验证计划'),project('second','图像与文本模型比较'),project('archived','已完成研究','archived')];
+    window.transitions=[];const native=Element.prototype.startViewTransition;Element.prototype.startViewTransition=function(update){const vt=native.call(this,update);window.transitions.push(vt);return vt;};
     window.projectData=projects;window.opened=[];window.deleted=[];window.created=0;window.updates=[];
     window.threadData=[{id:'one',kind:'chat',title:'分析实验方法和科学证据的可靠性与可重复性',goal:'',status:'completed',updatedAt:'2026-11-20T00:00:00Z'}, {id:'two',kind:'chat',title:'文献摘要',goal:'',status:'active',updatedAt:'2026-11-19T00:00:00Z'}];
     const client={api:{research:{listProjects:async()=>ok(projects),createProject:async request=>{const created=project('created',request.title);projects.push({...created,...request});return ok({...created,...request});},updateProject:async request=>{window.updates.push(request);return ok({...projects.find(p=>p.id===request.id),...request});}},workspace:{selectFromDialog:async()=>ok({path:'/synthetic/new'})},tasks:{
@@ -208,10 +209,14 @@ test('one hundred projects mount progressively while search and keyboard reach e
     await expect(page.getByTestId('portal-card-open-scale-99')).toBeVisible();
     await page.getByTestId('portal-search').fill('规模项目 9');
     await expect(page.locator('[data-project-body]')).toHaveCount(10);
-    assert.equal(await page.evaluate(()=>{
-      window.pinNow('scale-98');
-      return [...document.querySelectorAll('[data-project-id]')].flatMap(row=>row.getAnimations()).length;
-    }),0,'the complete collection cap also applies to small search results');
+    await page.evaluate(async()=>{
+      const n=window.transitions.length;window.pinNow('scale-98');
+      while(window.transitions.length===n)await new Promise(requestAnimationFrame);
+      await window.transitions.at(-1).ready;
+      window.largeCapture=[...document.querySelectorAll('[data-motion-row]')].filter(row=>row.querySelector('[style*=view-transition-name]')).length;
+      await window.transitions.at(-1).finished;
+    });
+    assert.ok(await page.evaluate(()=>window.largeCapture)>0,'large collections capture their visible rows');
     await page.evaluate(()=>window.pinNow('scale-98'));
     await page.getByTestId('portal-search').fill('');
     await expect(page.locator('[data-project-body]')).toHaveCount(40);
@@ -248,23 +253,17 @@ test('small pin reversals retain visual position, project focus, disclosures and
     await expect(page.getByTestId('portal-card-open-motion-1')).toHaveAttribute('tabindex','0');
     await page.getByTestId('portal-content').evaluate(element=>{element.scrollTop=45;});
     await page.getByTestId('portal-card-pin-motion-1').focus();
-    const continuity=await page.evaluate(()=>{
-      const list=document.querySelector('[data-testid="portal-grid"]');
-      const row=list.querySelector('[data-project-id="motion-1"]');
+    const continuity=await page.evaluate(async()=>{
       const scroll=document.querySelector('[data-testid="portal-content"]');
+      const row=()=>document.querySelector('[data-project-id="motion-1"]');
+      const sample=()=>new DOMMatrixReadOnly(getComputedStyle(scroll,'::view-transition-group('+row().querySelector('[data-navigation-word][style*=view-transition-name]').style.viewTransitionName+')').transform);
+      const pin=async()=>{const n=window.transitions.length;window.pinNow('motion-1');while(window.transitions.length===n)await new Promise(requestAnimationFrame);await window.transitions.at(-1).ready.catch(e=>{throw new Error('pin #'+n+': '+e.message)});return scroll.getAnimations({subtree:true}).filter(a=>a.effect.pseudoElement);};
       const initialScroll=scroll.scrollTop;
-      window.pinNow('motion-1');
-      const entering=[...list.children].flatMap(item=>item.getAnimations());
-      for(const animation of entering){animation.pause();animation.currentTime=Number(animation.effect.getTiming().duration)*.3;}
-      const before=row.getBoundingClientRect();
-      window.pinNow('motion-1');
-      const reversing=[...list.children].flatMap(item=>item.getAnimations());
-      for(const animation of reversing){animation.pause();animation.currentTime=0;}
-      const after=row.getBoundingClientRect();
-      window.pinCycleAnimations=[...entering,...reversing];
-      return {entering:entering.length,reversing:reversing.length,x:after.left-before.left,y:after.top-before.top,
-        initialScroll,scroll:scroll.scrollTop,focus:document.activeElement?.getAttribute('data-testid'),
-        disclosed:row.querySelector('details').open};
+      const entering=await pin();for(const a of entering){a.pause();a.currentTime=Number(a.effect.getTiming().duration)*.3;}
+      const before=sample();const reversing=await pin();for(const a of reversing){a.pause();a.currentTime=0;}
+      const after=sample();window.pinCycleAnimations=[...entering,...reversing];
+      return {entering:entering.length,reversing:reversing.length,x:after.e-before.e,y:after.f-before.f,
+        initialScroll,scroll:scroll.scrollTop,focus:document.activeElement?.getAttribute('data-testid'),disclosed:row().querySelector('details').open};
     });
     assert.ok(continuity.entering>0 && continuity.reversing>0,'the visible pin change and its reversal both animate');
     assert.ok(Math.abs(continuity.x)<1 && Math.abs(continuity.y)<1,JSON.stringify(continuity));
@@ -277,10 +276,11 @@ test('small pin reversals retain visual position, project focus, disclosures and
     await expect(page.locator('[data-project-body]')).toHaveCount(1);
     assert.equal(await page.evaluate(()=>window.pinCycleAnimations.every(animation=>animation.playState==='idle')),true);
     await page.getByTestId('portal-search').fill('');
+    await expect(page.getByTestId('portal-card-pin-motion-1')).toHaveCount(1);
     for (const preference of ['app', 'system']) {
-      assert.ok(await page.evaluate(()=>{
-        window.pinNow('motion-1');
-        window.pinPreferenceAnimations=[...document.querySelectorAll('[data-project-id]')].flatMap(row=>row.getAnimations());
+      assert.ok(await page.evaluate(async()=>{
+        const n=window.transitions.length;window.pinNow('motion-1');while(window.transitions.length===n)await new Promise(requestAnimationFrame);await window.transitions.at(-1).ready;
+        window.pinPreferenceAnimations=document.querySelector('[data-testid="portal-content"]').getAnimations({subtree:true}).filter(a=>a.effect.pseudoElement);
         for(const animation of window.pinPreferenceAnimations) animation.pause();
         return window.pinPreferenceAnimations.length;
       })>0);
@@ -289,9 +289,9 @@ test('small pin reversals retain visual position, project focus, disclosures and
       await expect(page.locator('html')).toHaveAttribute('data-motion-reduced','true');
       assert.equal(await page.evaluate(()=>window.pinPreferenceAnimations.every(animation=>animation.playState==='idle')),true,
         preference+' preference cancels an ongoing reorder');
-      const reduced=await page.evaluate(()=>{
-        window.pinNow('motion-1');
-        return [...document.querySelectorAll('[data-project-id]')].flatMap(row=>row.getAnimations()).map(animation=>({
+      const reduced=await page.evaluate(async()=>{
+        const n=window.transitions.length;window.pinNow('motion-1');while(window.transitions.length===n)await new Promise(requestAnimationFrame);await window.transitions.at(-1).ready;
+        return document.querySelector('[data-testid="portal-content"]').getAnimations({subtree:true}).filter(a=>a.effect.pseudoElement).map(animation=>({
           duration:animation.effect.getTiming().duration,frames:animation.effect.getKeyframes()
         }));
       });

@@ -1,7 +1,8 @@
+import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import '../management-layout.css';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {Archive} from 'reicon-react/icons/Archive';
 import {CalendarDate} from 'reicon-react/icons/CalendarDate';
 import {Play} from 'reicon-react/icons/Play';
@@ -52,6 +53,7 @@ function draftField(draft: TaskDraft, key: keyof TaskDraft, value: string): Task
 }
 
 export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTasksStore }): React.JSX.Element {
+  const motionRoot = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all');
   const [deleteAttempted, setDeleteAttempted] = useState(false);
@@ -87,7 +89,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
   const deleteGoal = tasks.tasks.find((task) => task.id === deleteTarget)?.goal ?? null;
 
   return (
-    <div className="management-background-tasks" data-testid="mgmt-tasks">
+    <div ref={motionRoot} className="management-background-tasks" data-testid="mgmt-tasks">
       <FormSection
         title="后台任务"
         testId="mgmt-tasks-list-section"
@@ -161,6 +163,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           </FormNote>
         )}
 
+        <ListMotion regionRef={motionRoot} scope="background-tasks" ids={visibleTasks.map(task => task.id)}>
         {visibleTasks.length === 0 ? <div className="management-list-empty" data-testid="mgmt-tasks-empty">
           <p>{tasks.tasks.length === 0 ? '暂无后台任务' : '没有符合条件的任务'}</p>
           {filtered ? <button type="button" className={formSecondaryButtonClass} onClick={clearFilters}
@@ -172,7 +175,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
               const selected = task.id === tasks.selectedId;
               return (
                 <li
-                  key={task.id}
+                  key={task.id} data-motion-row={task.id}
                   className="management-background-row"
                   data-selected={selected}
                   data-testid={`mgmt-task-${task.id}`}
@@ -207,7 +210,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
                       >
                         <DesktopIcon glyph={Play} />
-                        立即运行
+                        <span>立即运行</span>
                       </button>
                     ) : null}
                     {availability.pause ? (
@@ -220,7 +223,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         }}
                         className={formSecondaryButtonClass}
                       >
-                        暂停
+                        <span>暂停</span>
                       </button>
                     ) : null}
                     {availability.resume ? (
@@ -233,7 +236,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         }}
                         className={formSecondaryButtonClass}
                       >
-                        恢复
+                        <span>恢复</span>
                       </button>
                     ) : null}
                     {availability.cancel ? (
@@ -246,7 +249,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         }}
                         className={formSecondaryButtonClass}
                       >
-                        取消
+                        <span>取消</span>
                       </button>
                     ) : null}
                     <button
@@ -256,7 +259,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                       onClick={() => changeEditor(() => tasks.startEdit(task))}
                       className={formSecondaryButtonClass}
                     >
-                      编辑
+                      <span>编辑</span>
                     </button>
                     {availability.delete ? (
                       <button
@@ -267,7 +270,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         className={`${formSecondaryButtonClass} inline-flex items-center gap-1`}
                       >
                         <DesktopIcon glyph={Archive} />
-                        归档
+                        <span>归档</span>
                       </button>
                     ) : null}
                     {tasks.action.pending ? <span role="status" className="management-background-pending">
@@ -279,6 +282,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             })}
           </ul>
         )}
+        </ListMotion>
       </FormSection>
 
       {tasks.selected === null ? null : (

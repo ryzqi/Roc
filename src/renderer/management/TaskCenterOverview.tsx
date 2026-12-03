@@ -1,3 +1,5 @@
+import {useRef} from 'react';
+import {ListMotion} from '../shared/ListMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {AnimatedCount} from '../shared/AnimatedCount';
 import {ArrowUpRight} from 'reicon-react/icons/ArrowUpRight';
@@ -10,7 +12,9 @@ import {TASK_CENTER_GROUPS, TASK_CENTER_SOURCE_LABELS, type TaskCenter, type Tas
 export function TaskCenterOverview({center, onOpen, disabled = false, testIdPrefix = 'mgmt'}: {
   center: TaskCenter; onOpen: (row: TaskCenterRow) => void; disabled?: boolean; testIdPrefix?: 'mgmt' | 'canvas';
 }): React.JSX.Element {
-  return <section className="task-center" data-testid={`${testIdPrefix}-task-center`} aria-label="任务总览">
+  const listRoot = useRef<HTMLElement>(null);
+  const ordered = TASK_CENTER_GROUPS.flatMap(group => center.rows.filter(row => row.group === group.id));
+  return <section ref={listRoot} className="task-center" data-testid={`${testIdPrefix}-task-center`} aria-label="任务总览">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="task-center-heading">任务总览</h3>
       <ActionButton variant="compact" className="inline-flex items-center gap-1"
@@ -35,6 +39,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
         </>}
       </div>)}
     </div>
+    <ListMotion regionRef={listRoot} scope={testIdPrefix} ids={ordered.map(row => row.key)} layout={ordered.map(row => row.group).join(',')}>
     {center.rows.length === 0 ? (
       <p role="status" className="task-center-empty">
         {center.loading ? '正在读取任务…' : center.partial ? '已加载范围内暂无任务' : '暂无任务'}
@@ -45,7 +50,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
       if (rows.length === 0) return null;
       return <section key={group.id} className="task-center-group" aria-label={group.label} data-testid={`${testIdPrefix}-task-group-${group.id}`}>
         <h4 className="flex items-center gap-2 text-ink-primary"><span>{group.label}</span><span className="text-ink-muted tabular-nums">{center.partial ? '已加载 ' : ''}<AnimatedCount value={rows.length}/> 项</span></h4>
-        <ul className="task-center-list">{rows.map(row => <li key={row.key}>
+        <ul className="task-center-list">{rows.map(row => <li key={row.key} data-motion-row={row.key}>
             <button type="button" className="task-center-row" data-testid={`${testIdPrefix}-task-open-${row.key}`} disabled={disabled} onClick={() => onOpen(row)}>
               <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><DesktopIcon glyph={ArrowUpRight} className="management-row-action shrink-0 text-ink-muted"/></span>
               <span className="task-center-row-meta"><span>{TASK_CENTER_SOURCE_LABELS[row.source]}</span><span>{row.status}</span><time dateTime={row.updatedAt} className="tabular-nums">{formatBeijingDateTime(row.updatedAt)}</time></span>
@@ -53,5 +58,6 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
           </li>)}</ul>
       </section>;
     })}
+    </ListMotion>
   </section>;
 }

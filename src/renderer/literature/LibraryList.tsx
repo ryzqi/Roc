@@ -1,5 +1,5 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
-import {useMemo, useRef} from 'react';
+import {useCallback, useMemo, useRef} from 'react';
 import {AnimatePresence} from 'motion/react';
 import {AlertCircle} from 'reicon-react/icons/AlertCircle';
 import {BookOpen} from 'reicon-react/icons/BookOpen';
@@ -18,7 +18,8 @@ import {useLiterature} from './literature-scope';
 import {LibraryPaperRow, type LibraryRowActions} from './LibraryPaperRow';
 import {useLibraryRemoval} from './use-library-removal';
 import {LibraryPresence} from './LibraryPresence';
-import {useLibraryRowMotion} from './use-library-row-motion';
+import {ListMotion} from '../shared/ListMotion';
+import {useScrollPause} from '../shared/hooks/use-scroll-pause';
 import {LibraryLoading} from './LibraryLoading';
 import {AnimatedCount} from '../shared/AnimatedCount';
 import {LibraryToolbar} from './LibraryToolbar';
@@ -70,7 +71,12 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     useLibraryListActions({literature, scope, isCurrent, onReadItem, items, removal, closeFilters: setFiltersOpen});
   const navigation = useLibraryKeyboardNav({literature, scope, focusKey, items, entryType, sort, statusGroup, removal, mountedRef});
   const {virtualize, tabStopId, setVirtualizerRef, setVisibleRange, onNavigationInterrupted, listBodyRef, undoRemoval, activeIndex, focusRow, selectedIndex} = navigation;
-  useLibraryRowMotion(listBodyRef, items, scope, navigation.virtualizerReady, removal.hiddenIds);
+  const scrollPause = useScrollPause<HTMLDivElement>();
+  const setListBody = useCallback((node: HTMLDivElement | null) => {
+    listBodyRef.current = node;
+    const cleanup = scrollPause(node);
+    return () => {if (listBodyRef.current === node) listBodyRef.current = null; cleanup?.();};
+  }, [listBodyRef, scrollPause]);
   const currentRef = useRef({literature, items, onOpenItem, onReadItem, removal, copyItem, setChecked, openMenu});
   currentRef.current = {literature, items, onOpenItem, onReadItem, removal, copyItem, setChecked, openMenu};
   // Idle rows receive one stable action object. Live scopes and data are read at
@@ -110,13 +116,14 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
       allSelected={items.length > 0 && checkedItems.length === items.length}
       onSelectAll={enabled => selectAll(enabled ? items.map(item => item.id) : [])}
       writable={writable} onRequestImport={onRequestImport}/>
-    <div ref={listBodyRef} className="library-list-body" data-testid="literature-list-body" role="group"
+    <div ref={setListBody} className="library-list-body" data-testid="literature-list-body" role="group"
       aria-label="文献列表导航" tabIndex={-1} onKeyDown={event => {
         if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
         const next = event.key === 'ArrowDown' ? Math.min(items.length - 1, activeIndex + 1)
           : event.key === 'ArrowUp' ? Math.max(0, activeIndex - 1) : event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : null;
         if (next !== null) {event.preventDefault(); focusRow(next);}
       }}>
+      <ListMotion regionRef={listBodyRef} scope={scope} ids={items.map(item => item.id)} selector="[data-library-row]" attribute="data-library-row">
       {literature.status === 'error' && items.length === 0 ? <EmptyState compact tone="error"
         title={literature.error ?? '读取文献库失败'} action={{label: '重新读取文献库', onClick: literature.reload}}/>
         : literature.status === 'loading' && literature.items.length === 0
@@ -140,6 +147,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
               </LazyBoundary> : <ul aria-label="文献列表" className="library-plain-list">
                 {items.map((item, index) => <li key={item.id}>{renderRow(index, item)}</li>)}
               </ul>}
+      </ListMotion>
     </div>
     {literature.status === 'ready' ? <div className="library-list-footer">
       <span data-testid="literature-count">已加载 <AnimatedCount value={literature.items.length}/> / <AnimatedCount value={literature.total ?? literature.items.length}/> 条</span>

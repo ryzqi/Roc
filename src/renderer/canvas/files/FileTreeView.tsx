@@ -1,3 +1,4 @@
+import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {useScrollPause} from '../../shared/hooks/use-scroll-pause';
 import {SelectionIndicator} from '../../shared/SelectionIndicator';
@@ -494,6 +495,7 @@ export function FileTreeView({
             {activeRow.entry.name}
           </div>
         )}
+        <ListMotion regionRef={treeRef} scope={workspacePathKey} ids={tree.rows.map(row => row.entry.relativePath)}>
         {virtualise ? (
           scrollParent === null ? (
             <p className="flex items-center gap-2 px-3 py-2 text-ink-muted" role="status" data-testid="file-tree-virtualizer-loading">
@@ -519,6 +521,7 @@ export function FileTreeView({
         ) : (
           <div role="group">{tree.rows.map((row, index) => renderRow(index, row))}</div>
         )}
+        </ListMotion>
       </div>
     </div>
   );
@@ -576,6 +579,7 @@ function TreeRow({
         aria-hidden={active ? true : undefined}
         tabIndex={-1}
         data-active={active ? 'true' : undefined}
+        data-motion-row={row.entry.relativePath}
         data-testid={`file-tree-row-${row.entry.relativePath}`}
         onClick={onActivate}
         onFocus={onFocused}

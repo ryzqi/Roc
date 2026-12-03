@@ -1,6 +1,7 @@
+import {ListMotion} from '../shared/ListMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useScrollPause} from '../shared/hooks/use-scroll-pause';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {Messages} from 'reicon-react/icons/Messages';
 import {Plus} from 'reicon-react/icons/Plus';
 import {Search} from 'reicon-react/icons/Search';
@@ -40,6 +41,7 @@ export function SessionListView({
   onStartNewThread,
   onThreadDeleted
 }: SessionListViewProps): React.JSX.Element {
+  const motionRoot = useRef<HTMLDivElement>(null);
   const scrollPause = useScrollPause<HTMLUListElement>();
   const threads = useChatThreads(client);
   const [query, setQuery] = useState('');
@@ -47,7 +49,7 @@ export function SessionListView({
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
 
   return (
-    <div className="session-browser flex h-full min-h-0 flex-col" data-testid="session-list">
+    <div ref={motionRoot} className="session-browser flex h-full min-h-0 flex-col" data-testid="session-list">
       <div className="flex shrink-0 items-center gap-2 px-3 py-2">
         <button
           type="button"
@@ -87,11 +89,12 @@ export function SessionListView({
       </label>
       {threads.threads.length === 0 ? <EmptyState compact icon={Messages} title="暂无会话" testId="sidebar-empty-sessions"/> : null}
       {threads.threads.length > 0 && shown.length === 0 ? <p role="status" className="px-3 py-4 text-ink-muted">没有匹配的会话</p> : null}
+      <ListMotion regionRef={motionRoot} scope={client} ids={shown.map(thread => thread.id)}>
       <ul ref={scrollPause} className="session-results min-h-0 flex-1 overflow-y-auto py-1">
         {shown.map((thread) => {
           const active = thread.id === activeThreadId;
           return (
-            <li key={thread.id} className="session-row group flex items-center">
+            <li data-motion-row={thread.id} key={thread.id} className="session-row group flex items-center">
               <button
                 type="button"
                 onClick={() => onSelectThread(thread.id)}
@@ -123,6 +126,7 @@ export function SessionListView({
           );
         })}
       </ul>
+      </ListMotion>
       </>}
 
       {threads.removeError === null ? null : (

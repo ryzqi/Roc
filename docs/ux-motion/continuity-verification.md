@@ -201,3 +201,31 @@ passes all 11 real-shell checks against isolated data; report is
 `.artifacts/ui-ux/transitions/report.json`. Fixtures close windows and remove isolated data.
 Final `node --test --test-concurrency=1 tests/renderer/project-navigation-motion.test.mjs tests/renderer/canvas-view-loading.test.mjs tests/renderer/workspace-route-motion.test.mjs`
 passes 18 tests, with the optional capture test skipped (its earlier capture-enabled run passed).
+
+## 7. Project, literature, file, session and management lists
+
+`ListMotion` preserves visible row identities during filtering, insertion, removal,
+pinning and layout changes. Element View Transitions capture noninteractive paint,
+icons and words; the original buttons, labels and menus keep native hit testing.
+The superseded pin-only and library ghost-row implementations are removed.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First/last frames and handoff | Native endpoint geometry, interrupted reversal and wrapped-word overlap checks pass. DPR 2 light/dark captures were inspected; resized frames compensate radius and border scale. These checks do not establish exact glyph raster equality. |
+| Text, boundaries and empty state | Long/short titles, missing metadata/images, first/last rows, empty filtering, populated project/session/management lists and scrolled virtual file/library lists are covered. Only visible parts are captured, capped at 80 rows. |
+| Rapid input and interruption | Native trusted click, double-click and context-menu events reach the original controls during capture. New changes start from sampled current geometry. Scroll, resize, scope and live preference changes cancel capture. No draggable-card interaction exists in these lists. |
+| Grid and split layout | Cross-row moves leave/reenter at row edges; title baselines separate during wrapping. Minimum/wider windows, file virtualization and narrow management layouts pass. Resize/breakpoint changes do not start motion. |
+| Reduced motion, focus and keyboard | Reduced motion uses 150ms opacity only. Existing list navigation, active descendant, action disclosures, pending drafts and focus restoration pass. |
+| Static appearance and accessibility | Existing labels, selected states, list content and final layout remain. Decorative capture spans are aria-hidden. Manual VoiceOver audio, real IME and titlebar dragging/double-click remain unverified. |
+
+From the repository root: `pnpm build`, `pnpm audit:motion` (498 files, zero violations),
+`node --test tests/unit/motion-contract.test.mjs` (7/7), and `git diff --check` pass.
+The broader native regression passed 107/107 across `list-continuity`, `library-state-motion`,
+`project-session-layout`, `file-tree-delete`, `file-tree-virtualization`, `task-center`,
+`research-tasks`, `management-draft-guards` and `literature-list-layout`.
+After transform-origin, word wrapping and action-label fixes,
+`ROC_LIST_CAPTURE=.artifacts/continuity-item-7-list node --test --test-concurrency=1 tests/renderer/list-continuity.test.mjs tests/renderer/project-session-layout.test.mjs tests/renderer/management-draft-guards.test.mjs`
+passed 44/44. After radius compensation the list/management subset passed 33/33.
+The real full-shell transition check passed 11/11 using
+`ROC_UI_PHASE=transitions ROC_CLIP_AUDIT=.agents/skills/desktop-agent-ui/scripts/clip-audit.js node scripts/verify-ui-ux.mjs`.
+All fixtures use disposable isolated data and close their native windows.

@@ -1,3 +1,4 @@
+import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import { useId, useRef, useState } from 'react';
@@ -169,14 +170,17 @@ function MemoryPreview({ scope, files, revision }: { scope: ManagementScope; fil
 }
 
 function MemorySessionSearch({ scope, files }: { scope: ManagementScope; files: MemoryFilesStore }): React.JSX.Element {
+  const listRoot = useRef<HTMLElement>(null);
   const search = useSessionSearch(scope.client, files.memory?.workspaceHash ?? null);
-  return <section data-testid="mgmt-memory-search"><h3>从会话中查找</h3>
+  return <section ref={listRoot} data-testid="mgmt-memory-search"><h3>从会话中查找</h3>
     <form className="memory-search-form" onSubmit={(event) => { event.preventDefault(); search.run(); }}>
       <label><span className="sr-only">查找会话内容</span><input value={search.query} onChange={(event) => search.setQuery(event.target.value)} placeholder="输入要查找的内容" data-testid="mgmt-memory-search-input" className={formInputClass} /></label>
       <label><span className="sr-only">查找范围</span><ChoiceField value={search.workspaceScope} onChange={choiceValue => search.setWorkspaceScope(choiceValue === 'current' ? 'current' : 'all')} data-testid="mgmt-memory-search-scope" className={formInputClass}><option value="all">全部项目</option><option value="current" disabled={files.memory?.workspaceHash == null}>当前项目{files.memory?.workspaceHash == null ? '（不可用）' : ''}</option></ChoiceField></label>
       <button type="submit" data-testid="mgmt-memory-search-run" disabled={search.status === 'loading' || search.query.trim().length === 0} className={formSecondaryButtonClass}><DesktopIcon glyph={Search} />{search.status === 'loading' ? '查找中…' : '查找'}</button>
     </form>
     {search.error === null ? null : <FormNote tone="warn" testId="mgmt-memory-search-error">{search.error}</FormNote>}
-    {search.result === null ? null : search.result.items.length === 0 ? <FormNote testId="mgmt-memory-search-empty">没有找到相关会话。</FormNote> : <ul className="memory-search-results" data-testid="mgmt-memory-search-hits">{search.result.items.map((item) => <li key={item.id}><div><strong>{item.threadTitle ?? '无标题会话'}</strong><span>{formatBeijingDateTime(item.createdAt)}</span><button type="button" data-testid={`mgmt-memory-search-open-${item.id}`} onClick={() => scope.onOpenThread(item.threadId)} className={formSecondaryButtonClass}>打开会话</button></div><p>{item.snippet}</p></li>)}</ul>}
+    <ListMotion regionRef={listRoot} scope={scope.projectId} ids={search.result?.items.map(item => item.id) ?? []}>
+    {search.result === null ? null : search.result.items.length === 0 ? <FormNote testId="mgmt-memory-search-empty">没有找到相关会话。</FormNote> : <ul className="memory-search-results" data-testid="mgmt-memory-search-hits">{search.result.items.map((item) => <li key={item.id} data-motion-row={item.id}><div><strong>{item.threadTitle ?? '无标题会话'}</strong><span>{formatBeijingDateTime(item.createdAt)}</span><button type="button" data-testid={`mgmt-memory-search-open-${item.id}`} onClick={() => scope.onOpenThread(item.threadId)} className={formSecondaryButtonClass}><span>打开会话</span></button></div><p>{item.snippet}</p></li>)}</ul>}
+    </ListMotion>
   </section>;
 }

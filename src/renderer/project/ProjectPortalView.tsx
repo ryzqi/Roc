@@ -1,7 +1,7 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {SharedTitle} from '../shared/SharedTitle';
 import {StatusBadge} from '../shared/StatusBadge';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './project-workspace.css';
 import {Grid2} from 'reicon-react/icons/Grid2';
 import {List} from 'reicon-react/icons/List';
@@ -20,8 +20,7 @@ import { ProjectFormDialog, type ProjectFormValues } from './ProjectFormDialog';
 import { isProjectArchived, visibleProjects, type ProjectStatusFilter } from './project-store';
 import { useProjects } from './use-projects';
 import type { RocClient } from '../shared/roc-client';
-import { motionDurationSeconds, motionTransitions } from '../shared/motion';
-import { useEffectiveReducedMotion } from '../shared/motion-preference';
+import {ListMotion} from '../shared/ListMotion';
 
 /**
  * Project portal (P2/T2.2–T2.6).
@@ -58,40 +57,12 @@ const STATUS_FILTERS: Array<{ id: ProjectStatusFilter; label: string }> = [
   { id: 'all', label: '全部' }
 ];
 
-type ProjectRowRect = { element: HTMLDivElement; rect: DOMRect };
-type PinSnapshot = {
-  projects: readonly ResearchProject[];
-  query: string;
-  filter: ProjectStatusFilter;
-  view: ProjectView;
-  width: number;
-  ids: readonly string[];
-  rows: Map<string, ProjectRowRect>;
-};
-
-function visibleRowRects(list: HTMLDivElement, scrollArea: HTMLDivElement): Map<string, ProjectRowRect> {
-  const viewport = scrollArea.getBoundingClientRect();
-  const top = Math.max(0, viewport.top);
-  const bottom = Math.min(window.innerHeight, viewport.bottom);
-  const left = Math.max(0, viewport.left);
-  const right = Math.min(window.innerWidth, viewport.right);
-  const rows = new Map<string, ProjectRowRect>();
-  for (const element of list.querySelectorAll<HTMLDivElement>(':scope > [data-project-id]')) {
-    const rect = element.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && rect.bottom > top && rect.top < bottom && rect.right > left && rect.left < right) {
-      rows.set(element.dataset.projectId!, { element, rect });
-    }
-  }
-  return rows;
-}
-
 export function ProjectPortalView({
   client,
   createFormRequested,
   onRequestConsumed,
   onOpenProject
 }: ProjectPortalViewProps): React.JSX.Element {
-  const reducedMotion = useEffectiveReducedMotion();
   const projects = useProjects(client);
   const [projectView, setProjectView] = useState<ProjectView>(readProjectView);
   const [recentIds, setRecentIds] = useState(readRecentProjectIds);
@@ -109,24 +80,6 @@ export function ProjectPortalView({
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
-  const pinSnapshot = useRef<PinSnapshot | null>(null);
-  const pinAnimations = useRef<Animation[]>([]);
-  const pinFocus = useRef<HTMLElement | null>(null);
-  const cancelPinMotion = useCallback((): void => {
-    pinSnapshot.current = null;
-    pinFocus.current = null;
-    for (const animation of pinAnimations.current) animation.cancel();
-    pinAnimations.current = [];
-  }, []);
-
-  useEffect(() => {
-    window.addEventListener('resize', cancelPinMotion);
-    return () => {
-      window.removeEventListener('resize', cancelPinMotion);
-      cancelPinMotion();
-    };
-  }, [cancelPinMotion]);
-
   // Adopt later requests (a second ⌘N after the user closed the form).
   if (createFormRequested && !createOpen) {
     setCreateOpen(true);
@@ -154,60 +107,20 @@ export function ProjectPortalView({
   const safeFocusedIndex = identityIndex >= 0 ? identityIndex : shown.length === 0 ? 0 : Math.min(focusedIndex.current, shown.length - 1);
   focusedIndex.current = safeFocusedIndex;
   const rendered = shown.slice(0, Math.max(visibleLimit, safeFocusedIndex + 1));
-  useEffect(() => {
+  const commitFocus = (): void => {
     if (pendingFocus.current === null) return;
     const target = listRef.current?.querySelector<HTMLButtonElement>(`[data-project-id="${CSS.escape(pendingFocus.current)}"] [data-project-body]`);
     if (target === null || target === undefined) return;
     pendingFocus.current = null;
     target.focus();
-  }, [visibleLimit, safeFocusedIndex, shown]);
+  };
+  useEffect(commitFocus, [visibleLimit, safeFocusedIndex, shown]);
 
   const resetListFocus = (): void => {
     focusedIndex.current = 0;
     setFocusedId(null);
     setVisibleLimit(40);
   };
-
-  const togglePin = (id: string): void => {
-    const list = listRef.current;
-    const scrollArea = scrollRef.current;
-    const active = document.activeElement;
-    // Capture visual positions before cancelling an unfinished reorder, so reversal is continuous.
-    const snapshot = all.length <= 20 && list !== null && scrollArea !== null
-      ? { projects: all, query, filter, view: projectView, width: list.clientWidth,
-        ids: rendered.map(project => project.id), rows: visibleRowRects(list, scrollArea) }
-      : null;
-    cancelPinMotion();
-    pinSnapshot.current = snapshot;
-    pinFocus.current = active instanceof HTMLElement && list?.contains(active) ? active : null;
-    projects.togglePin(id);
-  };
-
-  useLayoutEffect(() => {
-    const snapshot = pinSnapshot.current;
-    const focus = pinFocus.current;
-    cancelPinMotion();
-    if (focus?.isConnected && document.activeElement === document.body) focus.focus({ preventScroll: true });
-    const list = listRef.current;
-    const scrollArea = scrollRef.current;
-    if (snapshot === null || list === null || scrollArea === null || snapshot.projects !== all
-      || snapshot.query !== query || snapshot.filter !== filter || snapshot.view !== projectView || snapshot.width !== list.clientWidth) return;
-    const ids = new Set(rendered.map(project => project.id));
-    if (ids.size !== snapshot.ids.length || snapshot.ids.some(id => !ids.has(id))) return;
-    for (const [id, { element, rect }] of visibleRowRects(list, scrollArea)) {
-      const before = snapshot.rows.get(id);
-      if (before === undefined) continue;
-      const x = before.rect.left - rect.left;
-      const y = before.rect.top - rect.top;
-      if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
-      pinAnimations.current.push(element.animate(reducedMotion
-        ? [{ opacity: 0.8 }, { opacity: 1 }]
-        : [{ translate: `${x}px ${y}px` }, { translate: '0px 0px' }], {
-        duration: (reducedMotion ? motionDurationSeconds.reduced : motionTransitions['list-small'].duration) * 1000,
-        easing: `cubic-bezier(${motionTransitions['list-small'].ease.join(', ')})`
-      }));
-    }
-  }, [all, shown, query, filter, projectView, visibleLimit, cancelPinMotion, reducedMotion]);
 
   const closeCreate = (): void => {
     setCreateOpen(false);
@@ -289,7 +202,7 @@ export function ProjectPortalView({
   };
 
   return (
-    <div className="project-portal h-full" data-testid="portal" onScrollCapture={cancelPinMotion}>
+    <div className="project-portal h-full" data-testid="portal">
       <div className="project-portal-header" data-testid="portal-header">
         <div className="project-portal-heading">
           <PageHeader title="研究项目" action={<button type="button" data-testid="portal-new-project" aria-label="新建研究项目" onClick={() => setCreateOpen(true)}
@@ -303,7 +216,6 @@ export function ProjectPortalView({
                 <input
                   value={query}
                   onChange={(event) => {
-                    cancelPinMotion();
                     setQuery(event.target.value);
                     resetListFocus();
                   }}
@@ -316,7 +228,6 @@ export function ProjectPortalView({
                   <button
                     type="button"
                     onClick={() => {
-                      cancelPinMotion();
                       setQuery('');
                       resetListFocus();
                     }}
@@ -335,7 +246,6 @@ export function ProjectPortalView({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => {
-                        cancelPinMotion();
                         setFilter(entry.id);
                         resetListFocus();
                       }}
@@ -349,7 +259,7 @@ export function ProjectPortalView({
               <div role="group" aria-label="项目显示方式" className="flex items-center gap-1">
                 {([['cards', '卡片视图', Grid2], ['list', '紧凑列表', List]] as const).map(([id, label, Icon]) => (
                   <button key={id} type="button" aria-label={label} title={label} aria-pressed={projectView === id}
-                    data-testid={`portal-view-${id}`} onClick={() => { cancelPinMotion(); setProjectView(id); writeProjectView(id); }}
+                    data-testid={`portal-view-${id}`} onClick={() => { setProjectView(id); writeProjectView(id); }}
                     className="flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink-primary">
                     <DesktopIcon glyph={Icon} />
                   </button>
@@ -360,6 +270,7 @@ export function ProjectPortalView({
         </div>
       </div>
       <div ref={scrollRef} className="project-portal-scroll ui-scroll-region" data-testid="portal-content">
+        <ListMotion onCommit={commitFocus} regionRef={scrollRef} scope={client} ids={rendered.map(project => project.id)} layout={projectView}>
         <div className="project-portal-content">
           {recent.length === 0 || query.trim() !== '' || filter === 'archived' ? null : (
             <section aria-labelledby="portal-recent-heading" data-testid="portal-recent">
@@ -412,7 +323,6 @@ export function ProjectPortalView({
               action={{
                 label: query.trim().length > 0 ? '清空搜索' : '查看全部',
                 onClick: () => {
-                  cancelPinMotion();
                   setQuery('');
                   setFilter('all');
                   resetListFocus();
@@ -430,10 +340,10 @@ export function ProjectPortalView({
               data-testid="portal-grid"
               data-project-view={projectView}
               className={projectView === 'cards' ? 'project-grid' : 'project-list'}
-              style={all.length <= 20 ? { overflowAnchor: 'none' } : undefined}
+              style={{overflowAnchor: 'none'}}
             >
               {rendered.map((project, index) => (
-                <div role="listitem" key={project.id} data-project-index={index} data-project-id={project.id}>
+                <div role="listitem" key={project.id} data-project-index={index} data-project-id={project.id} data-motion-row={project.id}>
                   <ProjectRow
                     project={project}
                     variant={projectView}
@@ -444,7 +354,7 @@ export function ProjectPortalView({
                     actionsDisabled={busy}
                     onFocus={() => setFocusedId(project.id)}
                     onOpen={() => onOpenProject(project.id)}
-                    onTogglePin={() => togglePin(project.id)}
+                    onTogglePin={() => projects.togglePin(project.id)}
                     onEdit={() => {
                       projects.update.reset();
                       setEditing(project);
@@ -463,7 +373,6 @@ export function ProjectPortalView({
             </div>
             {rendered.length >= shown.length ? null : <button type="button" className="self-start rounded-control px-3 py-2 text-ink-muted hover:bg-[var(--overlay-hover)]"
               data-testid="portal-load-more" onClick={() => {
-                cancelPinMotion();
                 const next = shown[rendered.length];
                 if (next === undefined) return;
                 pendingFocus.current = next.id;
@@ -474,6 +383,7 @@ export function ProjectPortalView({
           )}
           </section>
         </div>
+        </ListMotion>
       </div>
 
       <ProjectFormDialog

@@ -1,0 +1,133 @@
+export type MotionRect = {left: number; top: number; width: number; height: number};
+type FramePaint = {background: string; shadow: string; borders: string[]; widths: number[]; radii: [number, number][]};
+export type ListPart = {name: string; rowId: string; rect: MotionRect; row: MotionRect; fontSize: number; frame: boolean; wordGroup?: string; paint?: FramePaint};
+type StyledElement = HTMLElement | SVGElement;
+const control = 'button,a[href],summary,label,input,select,textarea,[tabindex],[contenteditable=true]';
+const paint = ['background', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'box-shadow'] as const;
+
+/** Capture paint, never a control's ancestor. The real label/button retains native
+ * hit testing while its words, icon and background layer share stable identities. */
+export function listParts(root: HTMLElement, selector: string, attribute: string, prefix: string) {
+  const names = new Map<string, string>();
+  const restore = new Map<StyledElement, () => void>();
+  const frames = new Map<StyledElement, HTMLElement>();
+  let nextName = 0;
+  const name = (id: string): string => {
+    let value = names.get(id);
+    if (!value) {value = `${prefix}-${nextName++}`; names.set(id, value);}
+    return value;
+  };
+  const change = (node: StyledElement, apply: () => void): void => {
+    const properties = ['view-transition-name', 'position', ...paint, '--list-frame-name', '--list-frame-background',
+      '--list-frame-border', '--list-frame-shadow', '--list-frame-radius', '--list-frame-inset'];
+    const styles = properties.map(property => [property, node.style.getPropertyValue(property), node.style.getPropertyPriority(property)]);
+    const frame = node.getAttribute('data-list-frame');
+    apply();
+    const changed = styles.map(([property, value, priority]) => ({property, value, priority,
+      applied: node.style.getPropertyValue(property), appliedPriority: node.style.getPropertyPriority(property)}))
+      .filter(item => item.value !== item.applied || item.priority !== item.appliedPriority);
+    restore.set(node, () => {
+      for (const {property, value, priority, applied, appliedPriority} of changed) {
+        // A live React update owns any newer inline value. Only undo our paint.
+        if (node.style.getPropertyValue(property) !== applied || node.style.getPropertyPriority(property) !== appliedPriority) continue;
+        if (value) node.style.setProperty(property, value, priority); else node.style.removeProperty(property);
+      }
+      if (frame === null) node.removeAttribute('data-list-frame'); else node.setAttribute('data-list-frame', frame);
+    });
+  };
+  const resetPaint = (): void => {for (const undo of restore.values()) undo(); restore.clear();};
+  const reset = (): void => {resetPaint(); for (const frame of frames.values()) frame.remove(); frames.clear();};
+  const read = (): Map<string, ListPart> => {
+    // Old and new captures may use the same node; restore its real paint before
+    // measuring the new layout, then apply the same capture identity again.
+    reset();
+    const result = new Map<string, ListPart>();
+    const apply: (() => void)[] = [];
+    const bounds = root.getBoundingClientRect();
+    const relative = (r: DOMRect): MotionRect => ({left: r.left - bounds.left, top: r.top - bounds.top, width: r.width, height: r.height});
+    const visibleRows = new Set<string>();
+    for (const row of root.querySelectorAll<HTMLElement>(selector)) {
+      const rect = row.getBoundingClientRect(), id = row.getAttribute(attribute);
+      if (id === null || visibleRows.has(id) || !rect.width || !rect.height ||
+        rect.bottom <= Math.max(0, bounds.top) || rect.top >= Math.min(innerHeight, bounds.bottom) ||
+        rect.right <= Math.max(0, bounds.left) || rect.left >= Math.min(innerWidth, bounds.right)) continue;
+      visibleRows.add(id);
+      const rowRect = relative(rect);
+      const visit = (node: StyledElement, path: string): void => {
+        const box = node.getBoundingClientRect();
+        if (!box.width || !box.height || !node.checkVisibility({visibilityProperty: true, opacityProperty: true})) return;
+        const style = getComputedStyle(node);
+        const isControl = node.matches(control);
+        const children = [...node.children].filter((child): child is StyledElement => !child.hasAttribute('data-list-paint') && (child instanceof HTMLElement || child instanceof SVGElement));
+        const leaf = node instanceof SVGElement || node.matches('[data-navigation-word]') || children.length === 0 ||
+          [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && !!child.textContent?.trim());
+        const key = `${id}/${path}`;
+        const add = (frame: boolean): string => {
+          const partId = `${key}/${frame ? 'frame' : 'content'}`, partName = name(partId);
+          result.set(partId, {name: partName, rowId: id, rect: relative(box), row: rowRect, fontSize: parseFloat(style.fontSize), frame,
+            wordGroup: node.hasAttribute('data-navigation-word') ? `${id}/${path.slice(0, path.lastIndexOf('/'))}` : undefined});
+          return partName;
+        };
+        if ((!isControl && leaf && !node.querySelector(control)) || (node.matches('input[type=checkbox]') && node.closest('label'))) {
+          // Fragmented inline text cannot be captured. SharedTitle uses complete
+          // word runs; its line clamp remains owned by the real parent.
+          if (node.getClientRects().length !== 1) return;
+          for (let parent = node.parentElement; parent && parent !== root; parent = parent.parentElement) {
+            const parentStyle = getComputedStyle(parent), clip = parent.getBoundingClientRect();
+            if ((parentStyle.overflowX !== 'visible' && (box.left < clip.left - .5 || box.right > clip.right + .5)) ||
+              (parentStyle.overflowY !== 'visible' && (box.top < clip.top - .5 || box.bottom > clip.bottom + .5))) return;
+          }
+          const partName = add(false);
+          apply.push(() => change(node, () => {node.style.viewTransitionName = partName;})); return;
+        }
+        if (node instanceof HTMLElement && (style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none' ||
+          style.boxShadow !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0))) {
+          // A frame is paint on the same element, not a duplicate interactive row.
+          const frameName = add(true);
+          const radius = (value: string): [number, number] => {
+            const [x, y = x] = value.split(' ');
+            const pixels = (v: string, size: number): number => parseFloat(v) * (v.endsWith('%') ? size / 100 : 1);
+            return [pixels(x, box.width), pixels(y, box.height)];
+          };
+          result.get(`${key}/frame`)!.paint = {
+            background: style.background, shadow: style.boxShadow,
+            borders: [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft],
+            widths: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(parseFloat),
+            radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(radius)
+          };
+          const frameStyle = {position: style.position, background: style.background, border: style.border,
+            shadow: style.boxShadow, radius: style.borderRadius,
+            inset: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(v => `${-parseFloat(v)}px`).join(' ')};
+          apply.push(() => change(node, () => {
+          if (frameStyle.position === 'static') node.style.position = 'relative';
+          let frame = frames.get(node);
+          if (!frame) {frame = document.createElement('span'); frame.dataset.listPaint = ''; frame.setAttribute('aria-hidden', 'true'); node.prepend(frame); frames.set(node, frame);}
+          frame.style.viewTransitionName = frameName;
+          node.style.setProperty('--list-frame-name', frameName);
+          node.style.setProperty('--list-frame-background', frameStyle.background);
+          node.style.setProperty('--list-frame-border', frameStyle.border);
+          node.style.setProperty('--list-frame-shadow', frameStyle.shadow);
+          node.style.setProperty('--list-frame-radius', frameStyle.radius);
+          node.style.setProperty('--list-frame-inset', frameStyle.inset);
+          node.dataset.listFrame = '';
+          node.style.setProperty('background', 'transparent', 'important');
+          for (const property of paint.slice(1, 5)) node.style.setProperty(property, 'transparent', 'important');
+          node.style.setProperty('box-shadow', 'none', 'important');
+          }));
+        }
+        const counts = new Map<string, number>();
+        for (const child of children) {
+          const childKey = child.getAttribute('data-motion-part') ?? child.getAttribute('data-testid') ??
+            (child.hasAttribute('data-navigation-word') ? `word-${child.getAttribute('data-navigation-word')}` : child.tagName);
+          const count = counts.get(childKey) ?? 0; counts.set(childKey, count + 1);
+          visit(child, `${path}/${childKey}:${count}`);
+        }
+      };
+      visit(row, 'row');
+      if (visibleRows.size >= 80) break;
+    }
+    for (const change of apply) change();
+    return result;
+  };
+  return {read, reset};
+}

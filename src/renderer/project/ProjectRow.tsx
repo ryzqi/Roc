@@ -95,7 +95,7 @@ export function ProjectRow({
               </span>
             </span>
           </span>
-          {project.description.trim() ? <span className="project-row-goal text-ink-muted">{project.description}</span> : null}
+          {project.description.trim() ? <span className="project-row-goal text-ink-muted"><SharedTitle>{project.description}</SharedTitle></span> : null}
           <time dateTime={project.updatedAt} className="project-row-updated text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">更新于 {formatBeijingDateTime(project.updatedAt)}</time>
         </span>
       </button>
@@ -113,7 +113,7 @@ export function ProjectRow({
           <DesktopIcon glyph={Pin} />
         </button>
         <details className="project-row-more">
-          <summary data-testid={`portal-card-actions-${project.id}`} aria-label={`项目操作 ${project.title}`}>项目操作</summary>
+          <summary data-testid={`portal-card-actions-${project.id}`} aria-label={`项目操作 ${project.title}`}><span>项目操作</span></summary>
           <div className="project-row-action-list">
         <button
           type="button"
@@ -124,7 +124,7 @@ export function ProjectRow({
           data-testid={`portal-card-edit-${project.id}`}
           className={ROW_ACTION}
         >
-          <DesktopIcon glyph={Edit} />编辑
+          <DesktopIcon glyph={Edit} /><span>编辑</span>
         </button>
         <button
           type="button"
@@ -135,7 +135,7 @@ export function ProjectRow({
           data-testid={`portal-card-archive-${project.id}`}
           className={ROW_ACTION}
         >
-          {archived ? <DesktopIcon glyph={ArchiveUp} /> : <DesktopIcon glyph={Archive} />}{archived ? '恢复' : '归档'}
+          {archived ? <DesktopIcon glyph={ArchiveUp} /> : <DesktopIcon glyph={Archive} />}<span>{archived ? '恢复' : '归档'}</span>
         </button>
         <button
           type="button"
@@ -146,7 +146,7 @@ export function ProjectRow({
           data-testid={`portal-card-delete-${project.id}`}
           className={ROW_ACTION}
         >
-          <DesktopIcon glyph={Trash2} />删除
+          <DesktopIcon glyph={Trash2} /><span>删除</span>
         </button>
           </div>
         </details>

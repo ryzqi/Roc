@@ -1,0 +1,12 @@
+@layer components {
+  [data-list-motion] { view-transition-name: none; }
+  [data-list-motion]::view-transition { pointer-events: none; overflow: clip; }
+  [data-list-motion]::view-transition-group(*) { animation: none; transform-origin: 0 0; }
+  [data-list-motion]::view-transition-old(*),
+  [data-list-motion]::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+  [data-list-paint] {
+    position: absolute; inset: var(--list-frame-inset); pointer-events: none;
+    background: var(--list-frame-background); border: var(--list-frame-border);
+    box-shadow: var(--list-frame-shadow); border-radius: var(--list-frame-radius);
+  }
+}

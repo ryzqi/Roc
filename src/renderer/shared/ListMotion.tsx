@@ -1,0 +1,232 @@
+import {useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from 'react';
+import {flushSync} from 'react-dom';
+import {motionDurationSeconds, motionEasing} from './motion';
+import {motionMilliseconds} from './motion-input';
+import {useEffectiveReducedMotion} from './motion-preference';
+import {listParts, type ListPart, type MotionRect} from './list-motion-parts';
+import './list-motion.css';
+
+type NativeTransition = {ready: Promise<void>; finished: Promise<void>; skipTransition: () => void};
+type CaptureRoot = HTMLElement & {startViewTransition?: (update: () => void | Promise<void>) => NativeTransition};
+type Rect = MotionRect;
+type Flight = {root: HTMLElement; sample: () => Map<string, Rect>; stop: () => void};
+const easing = `cubic-bezier(${motionEasing.rearrange.join(',')})`;
+
+/** A presentation boundary, not a second list store. Native shared snapshots keep
+ * controls at their committed hit areas; Virtuoso retains its own positioning.
+ * Only membership/order/layout changes capture. Data and focus updates stay live. */
+export function ListMotion({children, ids, regionRef, scope, layout = 'list', selector = '[data-motion-row]', attribute = 'data-motion-row', onCommit}: {
+  children: ReactNode; ids: readonly string[]; regionRef: RefObject<HTMLElement | null>;
+  scope: unknown; layout?: string; selector?: string; attribute?: string; onCommit?: () => void;
+}): React.JSX.Element {
+  const reduced = useEffectiveReducedMotion();
+  const prefix = `list-${useId().replace(/[^a-z0-9]/gi, '')}`;
+  const key = JSON.stringify([layout, ids]);
+  const [presented, setPresented] = useState({scope, key, layout});
+  const saved = useRef(children);
+  const current = useRef({children, scope, key, layout, reduced, onCommit});
+  current.current = {children, scope, key, layout, reduced, onCommit};
+  const flight = useRef<Flight | null>(null);
+  const sequence = useRef(0);
+  const sameScope = Object.is(presented.scope, scope);
+  if (!sameScope || presented.key === key) saved.current = children;
+
+  useLayoutEffect(() => {
+    const serial = ++sequence.current;
+    if (!sameScope) {
+      flight.current?.stop(); setPresented({scope, key, layout}); return;
+    }
+    if (presented.key === key) return;
+    let frame = requestAnimationFrame(() => {
+      frame = 0;
+      const root = regionRef.current as CaptureRoot | null;
+      const commit = (): void => {
+        if (sequence.current !== serial) return;
+        saved.current = current.current.children;
+        flushSync(() => setPresented({scope: current.current.scope, key: current.current.key, layout: current.current.layout}));
+        current.current.onCommit?.();
+      };
+      if (!root || !root.startViewTransition || !root.checkVisibility() || document.hidden) {
+        flight.current?.stop(); commit(); return;
+      }
+      const interrupted = flight.current?.sample() ?? new Map<string, Rect>();
+      flight.current?.stop();
+      const capture = listParts(root, selector, attribute, prefix);
+      const animations: Animation[] = [];
+      let transition: NativeTransition | undefined;
+      let finished = false;
+      let captureFrame = 0;
+      let releaseCapture: (() => void) | undefined;
+      let bounds = root.getBoundingClientRect();
+      const before = capture.read();
+      let after = new Map<string, ListPart>();
+      const previousMode = root.getAttribute('data-list-motion');
+      const cleanup = (): void => {
+        if (finished) return;
+        finished = true; observer.disconnect();
+        cancelAnimationFrame(captureFrame); releaseCapture?.();
+        for (const animation of animations) animation.cancel();
+        capture.reset();
+        if (previousMode === null) root.removeAttribute('data-list-motion');
+        else root.setAttribute('data-list-motion', previousMode);
+        if (flight.current === owner) flight.current = null;
+      };
+      const owner: Flight = {
+        root,
+        stop: () => {transition?.skipTransition(); cleanup();},
+        sample: () => {
+          const result = new Map<string, Rect>();
+          for (const [id, row] of after) {
+            const style = getComputedStyle(root, `::view-transition-group(${row.name})`);
+            if (style.transform === 'none') continue;
+            const matrix = new DOMMatrixReadOnly(style.transform);
+            result.set(id, {left: matrix.e, top: matrix.f, width: row.rect.width * matrix.a, height: row.rect.height * matrix.d});
+          }
+          return result;
+        }
+      };
+      const observer = new ResizeObserver(() => {
+        const next = root.getBoundingClientRect();
+        // Content may change height during an update; only externally imposed
+        // geometry changes after the synchronous commit cancel the capture.
+        if (next.width !== bounds.width || next.height !== bounds.height) owner.stop();
+      });
+      observer.observe(root);
+      flight.current = owner;
+      root.dataset.listMotion = 'active';
+      const ms = reduced ? motionDurationSeconds.reduced * 1000 : motionMilliseconds(motionDurationSeconds.selection);
+      const animate = (name: string, part: 'group' | 'old' | 'new', frames: Keyframe[], duration = ms, delay = 0): void => {
+        animations.push(root.animate(frames, {pseudoElement: `::view-transition-${part}(${name})`, duration, delay, easing, fill: 'both'}));
+      };
+      try {
+        transition = root.startViewTransition(async () => {
+          if (sequence.current !== serial) return;
+          if (finished) {commit(); return;}
+          // Scoped Chromium captures can invoke their update before the old
+          // compositor frame has frozen. Keep disappearing icons/paint alive
+          // through that frame boundary. Input and newer requests stay live;
+          // cancellation releases this wait immediately.
+          await new Promise<void>(resolve => {
+            releaseCapture = resolve;
+            captureFrame = requestAnimationFrame(() => {
+              captureFrame = requestAnimationFrame(() => resolve());
+            });
+          });
+          if (sequence.current !== serial) return;
+          capture.reset();
+          commit(); if (finished) return;
+          after = capture.read(); bounds = root.getBoundingClientRect();
+        });
+        void transition.ready.then(() => {
+          if (finished) return;
+          const all = new Set([...before.keys(), ...after.keys()]);
+          const enteringRows = new Map<string, number>();
+          const lines = new Map<string, {starts: number[]; ends: number[]}>();
+          for (const [id, next] of after) {
+            const old = before.get(id);
+            if (!old || !next.wordGroup) continue;
+            const group = lines.get(next.wordGroup) ?? {starts: [], ends: []};
+            group.starts.push((interrupted.get(id) ?? old.rect).top); group.ends.push(next.rect.top);
+            lines.set(next.wordGroup, group);
+          }
+          for (const id of all) {
+            const old = before.get(id); const next = after.get(id);
+            const name = (next ?? old)!.name;
+            if (old && next) {
+              const from = interrupted.get(id) ?? old.rect;
+              const to = next.rect;
+              animate(name, 'old', [{opacity: 0}, {opacity: 0}]);
+              if (reduced) {animate(name, 'new', [{opacity: .6}, {opacity: 1}]); continue;}
+              const transform = (left: number, top: number, sx = 1, sy = 1): string => `translate(${left}px, ${top}px) scale(${sx}, ${sy})`;
+              const scale = (interrupted.has(id) ? from.width / old.rect.width : 1) * old.fontSize / next.fontSize;
+              const start = transform(from.left, from.top, next.frame ? from.width / to.width : scale, next.frame ? from.height / to.height : scale);
+              const end = transform(to.left, to.top);
+              const line = next.wordGroup ? lines.get(next.wordGroup) : undefined;
+              const startTop = line ? Math.min(...line.starts) : 0, endTop = line ? Math.min(...line.ends) : 0;
+              const unwrapText = line && Math.max(...line.starts) - startTop > 4 && Math.max(...line.ends) - endTop < 4;
+              const wrapText = line && Math.max(...line.starts) - startTop < 4 && Math.max(...line.ends) - endTop > 4;
+              const rowX = (next.row.left - old.row.left) / 2, rowY = (next.row.top - old.row.top) / 2;
+              const wrap = (layout === 'cards' || presented.layout === 'cards') && Math.abs(old.row.top - next.row.top) > 2 && Math.abs(old.row.left - next.row.left) > 2;
+              let frames: Keyframe[] = wrap ? [
+                {transform: start, offset: 0, opacity: 1},
+                {transform: transform(bounds.width + 1 + from.left - old.row.left, from.top), offset: .45, opacity: 1},
+                {transform: transform(bounds.width + 1 + from.left - old.row.left, from.top), offset: .49, opacity: 0},
+                {transform: transform(-next.row.width - 1 + to.left - next.row.left, to.top), offset: .51, opacity: 0},
+                {transform: transform(-next.row.width - 1 + to.left - next.row.left, to.top), offset: .55, opacity: 1},
+                {transform: end, offset: 1, opacity: 1}
+              ] : wrapText || unwrapText ? [
+                {transform: start},
+                {transform: transform(unwrapText ? to.left - rowX : from.left + rowX,
+                  unwrapText ? endTop - rowY + from.top - startTop : startTop + rowY + to.top - endTop,
+                  unwrapText ? 1 : scale, unwrapText ? 1 : scale), offset: .5},
+                {transform: end}
+              ] : [{transform: start}, {transform: end}];
+              if (next.paint && old.paint && (from.width !== to.width || from.height !== to.height)) {
+                // Scale a live pseudo-element frame, not rounded bitmap corners.
+                // The inverse radius/border compensation preserves static pixels
+                // at both endpoints. Snapshots still own all text and images.
+                animate(name, 'new', [{opacity: 0}, {opacity: 0}]);
+                const corners = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'];
+                const sides = ['Top', 'Right', 'Bottom', 'Left'];
+                const paintAt = (progress: number, transform: string): Keyframe => {
+                  const matrix = new DOMMatrixReadOnly(transform);
+                  const sx = Math.max(.001, matrix.a), sy = Math.max(.001, matrix.d);
+                  const mix = (a: number, b: number): number => a + (b - a) * progress;
+                  const paint: Record<string, string> = {background: next.paint!.background, boxShadow: next.paint!.shadow, boxSizing: 'border-box'};
+                  corners.forEach((corner, i) => {
+                    paint[`border${corner}Radius`] = `${mix(old.paint!.radii[i][0], next.paint!.radii[i][0]) / sx}px ${mix(old.paint!.radii[i][1], next.paint!.radii[i][1]) / sy}px`;
+                  });
+                  sides.forEach((side, i) => {
+                    paint[`border${side}`] = next.paint!.borders[i];
+                    paint[`border${side}Width`] = `${mix(old.paint!.widths[i], next.paint!.widths[i]) / (i % 2 ? sx : sy)}px`;
+                  });
+                  return paint;
+                };
+                // Subdivide only the frame's scale path to keep compensated
+                // corners smooth between keyframes without per-frame JS.
+                const expanded: Keyframe[] = [];
+                for (let i = 0; i < frames.length - 1; i++) {
+                  const a = frames[i], b = frames[i + 1];
+                  const startOffset = Number(a.offset ?? i / (frames.length - 1));
+                  const endOffset = Number(b.offset ?? (i + 1) / (frames.length - 1));
+                  const ma = new DOMMatrixReadOnly(String(a.transform)), mb = new DOMMatrixReadOnly(String(b.transform));
+                  for (let step = 0; step < 20; step++) {
+                    const t = step / 20, offset = startOffset + (endOffset - startOffset) * t;
+                    const mix = (x: number, y: number): number => x + (y - x) * t;
+                    const transform = `matrix(${mix(ma.a, mb.a)},0,0,${mix(ma.d, mb.d)},${mix(ma.e, mb.e)},${mix(ma.f, mb.f)})`;
+                    expanded.push({offset, transform, opacity: mix(Number(a.opacity ?? 1), Number(b.opacity ?? 1)), ...paintAt(offset, transform)});
+                  }
+                }
+                frames = [...expanded, {...frames.at(-1), ...paintAt(1, String(frames.at(-1)!.transform))}];
+              }
+              animate(name, 'group', frames);
+            } else if (old) {
+              animate(name, 'old', [{opacity: 1}, {opacity: 0}], reduced ? ms : ms * .3);
+            } else {
+              const row = next!.rowId;
+              if (!enteringRows.has(row)) enteringRows.set(row, enteringRows.size);
+              const delay = reduced ? 0 : Math.min(enteringRows.get(row)!, 5) * 25;
+              animate(name, 'new', reduced ? [{opacity: 0}, {opacity: 1}]
+                : [{opacity: 0, offset: 0}, {opacity: 0, offset: .5}, {opacity: 1, offset: 1}], ms, delay);
+            }
+          }
+        }, () => {});
+        void transition.finished.then(cleanup, cleanup);
+      } catch {owner.stop(); commit();}
+    });
+    return () => {if (frame) cancelAnimationFrame(frame);};
+  }, [key, scope, sameScope, regionRef, prefix, selector, attribute, layout]);
+
+  useLayoutEffect(() => {
+    const stop = (): void => {flight.current?.stop();};
+    const scroll = (event: Event): void => {
+      const root = regionRef.current; const target = event.target;
+      if (root && target instanceof Node && (root.contains(target) || target.contains(root))) stop();
+    };
+    window.addEventListener('resize', stop, {passive: true});
+    document.addEventListener('scroll', scroll, {capture: true, passive: true});
+    return () => {sequence.current++; stop(); window.removeEventListener('resize', stop); document.removeEventListener('scroll', scroll, true);};
+  }, [regionRef]);
+  useLayoutEffect(() => {flight.current?.stop();}, [reduced]);
+  return <>{saved.current}</>;
+}

@@ -1,3 +1,4 @@
+import {ListMotion} from '../../shared/ListMotion';
 import {ChoiceField} from '../../shared/ChoiceField';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ResearchTaskExecutionDiagnostics } from '../../../shared/schemas/research-task-diagnostics';
@@ -213,6 +214,7 @@ export function ResearchTasksSection(props: ResearchTasksSectionProps): React.JS
 function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask, onOpenArtifact, canvasView }: ResearchTasksSectionProps): React.JSX.Element {
   const guard = useManagementEditor();
   const detailId = useId();
+  const listRoot = useRef<HTMLElement>(null);
   const [afterTaskId, setAfterTaskId] = useState<string | null>(null);
   const [previousTasks, setPreviousTasks] = useState<ResearchTask[]>([]);
   const resource = useAsyncResource(
@@ -263,10 +265,11 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
     return <div className="research-task-browser" data-testid="canvas-task-browser">
       <FormSection title="科研任务" testId="mgmt-research-tasks">
         <div className="research-task-layout">
-          <aside className="research-task-master" aria-label="科研任务列表" data-testid="canvas-task-list">
+          <aside ref={listRoot} className="research-task-master" aria-label="科研任务列表" data-testid="canvas-task-list">
             {tasks.length > 0 ? <p className="research-task-count">已加载 {number.format(tasks.length)} 项{resource.data?.hasMore ? ' / 还有更多' : ''}</p> : null}
+            <ListMotion regionRef={listRoot} scope={projectId} ids={tasks.map(task => task.id)}>
             <ul className="research-task-list">
-              {tasks.map(task => <li key={task.id}>
+              {tasks.map(task => <li key={task.id} data-motion-row={task.id}>
                 <button type="button" className="research-task-row" data-testid={`canvas-task-row-${task.id}`}
                   aria-pressed={task.id === selectedTaskId} aria-controls={detailId}
                   disabled={guard.busy()} onClick={() => selectTask(task.id)}>
@@ -278,6 +281,7 @@ function ResearchTasksContent({ client, projectId, selectedTaskId, onSelectTask,
                 </button>
               </li>)}
             </ul>
+            </ListMotion>
             {selectedTaskId !== null && !tasks.some(task => task.id === selectedTaskId) ?
               <p className="research-task-unlisted">当前任务尚未在已加载列表中。<span>{selectedTaskId}</span></p> : null}
             {listState}
