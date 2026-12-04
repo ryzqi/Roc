@@ -109,7 +109,7 @@ export class MacOSHostService {
           service: 'macos-host',
           component: 'initializeProcessIdentity',
           metadata: {
-            argv: args
+            argumentCount: args.length
           }
         });
       }

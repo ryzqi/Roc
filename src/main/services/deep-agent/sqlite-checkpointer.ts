@@ -1,3 +1,5 @@
+import { emitLogEvent } from '../errors';
+import { getLogContext } from '../log-record';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import {
   BaseCheckpointSaver,
@@ -77,6 +79,10 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
   }
 
   override async getTuple(config: RunnableConfig): Promise<CheckpointTuple | undefined> {
+    return await observeCheckpoint('read', () => this.readTuple(config));
+  }
+
+  private async readTuple(config: RunnableConfig): Promise<CheckpointTuple | undefined> {
     const key = readCheckpointKeyForGet(config);
     if (key.threadId === null) {
       return undefined;
@@ -124,6 +130,10 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
     metadata: CheckpointMetadata,
     _newVersions: Parameters<BaseCheckpointSaver['put']>[3]
   ): Promise<RunnableConfig> {
+    return await observeCheckpoint('save', () => this.saveCheckpoint(config, checkpoint, metadata));
+  }
+
+  private async saveCheckpoint(config: RunnableConfig, checkpoint: Checkpoint, metadata: CheckpointMetadata): Promise<RunnableConfig> {
     const key = readCheckpointKeyForPut(config, checkpoint);
     const parentCheckpointId =
       config.configurable !== undefined && typeof config.configurable.checkpoint_id === 'string'
@@ -173,6 +183,11 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
     taskId: string,
     taskPath?: string
   ): Promise<void> {
+    await observeCheckpoint('save_writes', () => this.saveCheckpointWrites(config, writes, taskId, taskPath));
+  }
+
+  private async saveCheckpointWrites(config: RunnableConfig, writes: Parameters<BaseCheckpointSaver['putWrites']>[1],
+    taskId: string, taskPath?: string): Promise<void> {
     const key = readCheckpointKeyForWrites(config);
     requireStorageKey(taskId, 'agent_checkpoint_task_id_missing');
     // `taskPath` 是 langgraph 1.5 起 writes 的排序首键（`(task_path, task_id, idx)`）。
@@ -862,4 +877,20 @@ function hasTable(source: DatabaseConnection, table: string): boolean {
 function hasTableColumn(source: DatabaseConnection, table: string, column: string): boolean {
   const rows = source.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
   return rows.some((row) => row.name === column);
+}
+
+async function observeCheckpoint<T>(operation: 'read' | 'save' | 'save_writes', action: () => Promise<T>): Promise<T> {
+  if (getLogContext()?.runId === undefined) return await action();
+  const startedAt = performance.now();
+  let outcome = 'failed';
+  try {
+    const result = await action();
+    outcome = operation === 'read' && result === undefined ? 'missing' : 'completed';
+    return result;
+  } finally {
+    emitLogEvent({
+      level: outcome === 'failed' ? 'warn' : 'debug', service: 'agent-checkpoint', eventName: `agent.checkpoint.${operation}`,
+      message: 'Agent checkpoint operation finished.', durationMs: performance.now() - startedAt, metadata: { outcome }
+    });
+  }
 }

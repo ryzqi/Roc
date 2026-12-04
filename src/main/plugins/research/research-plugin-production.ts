@@ -111,9 +111,11 @@ export function registerResearchProduction(
   const readonlyQueries = new ResearchReadonlySearchService(db, researchRepository.knowledge, {
     workerUrl: new URL('./research-query-worker.js', import.meta.url),
     onEvent: event => {
-      if (event.type === 'spawn' || event.type === 'cancel' || event.type === 'exit') {
-        context.logger.info('Research readonly query Worker lifecycle.', { ...event });
-      }
+      const { type, requestId: workerRequestId, queryMs, ...details } = event;
+      const failed = type === 'failed' || (type === 'exit' && event.expectedExit === false);
+      context.logger.event?.({ level: failed ? 'warn' : type === 'exit' || type === 'spawn' ? 'info' : 'debug',
+        eventName: `research.query_worker.${type}`, source: 'worker', message: 'Research readonly query Worker lifecycle.',
+        durationMs: queryMs, metadata: { type, workerRequestId, ...details } });
     }
   });
   const researchEmbeddings = new ResearchEmbeddingService(researchRepository.knowledge, embeddingClient, context, reranker, readonlyQueries);

@@ -80,6 +80,24 @@ Electron smoke 用隔离 `ROC_DATA_ROOT` 启动，夹具入口是 [tests/smoke/l
 | 外部 Trace | 接收目标、允许字段与传输授权；本地导出不能证明远端接收 |
 | 性能代表性 | 扫描 OCR、真实用户库、缓存状态与真实服务负载；小样本工程测量不能外推全部工作负载 |
 
+## 应用日志查询
+
+主进程和插件共用 `<数据根目录>/logs/app.jsonl`，新记录采用 `LogRecordV1`。插件事件可用
+`pluginId` 或稳定的 `eventName` 过滤。队列达到上限时优先保留高等级日志。诊断检查里的「日志写入」
+显示本次启动累计写入、排队、丢弃和写入或轮转失败计数。
+
+```sh
+pnpm logs:query --runId <run-id>
+pnpm logs:query --traceId <trace-id>
+pnpm logs:query --eventName sqlite.query.slow --since 2026-12-04
+pnpm logs:query --data-root /path/to/isolated-data --service ipc
+```
+
+查询会读取当前文件、普通归档、gzip 归档和历史 `plugin-data/logs`。独立数据目录也可通过
+`ROC_DATA_ROOT` 指定。Agent 每个执行阶段沿用同一个 `runId`，IPC 请求和后台操作通过
+`traceId` 和 `requestId` 关联。SQLite 日志记录语句指纹和耗时。模型、工具和 Python 进程用
+状态、错误码、耗时与计数描述运行过程。完整的执行事件与回执仍通过原有任务诊断读取。
+
 ## 运行产物
 
 生成目录按需创建，不要求保留空目录；`pnpm verify:paths` 只检查仓库必需输入。清理前先退出占用目标的开发、测试、打包进程，逐项核对路径和用途。

@@ -76,11 +76,7 @@ export type RocPluginContext = {
     set(key: string, plaintext: string): Promise<void>;
     clear(key: string): void;
   };
-  readonly logger: {
-    info(message: string, metadata?: Record<string, unknown>): void;
-    warn(message: string, metadata?: Record<string, unknown>): void;
-    error(message: string, metadata?: Record<string, unknown>): void;
-  };
+  readonly logger: import('../services/log-record').PluginLogger;
 };
 
 export type RocPlugin = {

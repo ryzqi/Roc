@@ -6,10 +6,12 @@ import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 let chatStartRunIpcRequestSchema;
 let shellExecutionIpcRequestSchema;
+let parseIpcRequestArgs;
 before(async () => {
   const options = { platform: 'node', external: [], tempDir: join(process.cwd(), '.runtime/tmp') };
   ({ chatStartRunIpcRequestSchema } = await importTypeScriptModule('src/shared/schemas/chat.ts', options));
   ({ shellExecutionIpcRequestSchema } = await importTypeScriptModule('src/shared/schemas/ipc-workspace.ts', options));
+  ({ parseIpcRequestArgs } = await importTypeScriptModule('src/shared/ipc-registry.ts', options));
 });
 
 test('renderer run-start cannot select task source, workspace or shell allowlist', () => {
@@ -32,4 +34,15 @@ test('renderer shell IPC is terminal-scoped and cannot provide run identity', ()
   })) {
     assert.equal(shellExecutionIpcRequestSchema.safeParse({ ...base, [field]: value }).success, false, field);
   }
+});
+
+
+test('renderer exception reports accept a bounded location and error type only', () => {
+  const channel = 'roc:app:renderer-error';
+  const base = { kind: 'error', name: 'TypeError', line: 20 };
+  assert.deepEqual(parseIpcRequestArgs(channel, [base]), [base]);
+  for (const field of ['message', 'stack', 'runId']) {
+    assert.throws(() => parseIpcRequestArgs(channel, [{ ...base, [field]: 'renderer-controlled' }]));
+  }
+  assert.throws(() => parseIpcRequestArgs(channel, [{ ...base, line: -1 }]));
 });

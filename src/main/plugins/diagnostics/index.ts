@@ -1,3 +1,4 @@
+import type { LogService } from '../../services/log-service';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -65,6 +66,7 @@ export type DiagnosticsPluginOptions = {
   rtkStatusProvider?: DiagnosticsValueProvider<RtkStatus>;
   schedulerStatusProvider?: DiagnosticsValueProvider<SchedulerStatus>;
   healthCheckProvider?: () => Promise<HealthCheckResult>;
+  logHealth?: LogService['getHealth'];
   performanceObserverService?: DiagnosticsPerformanceAdapterOptions['performanceObserverService'];
   runtimeMetricsProvider?: DiagnosticsPerformanceAdapterOptions['runtimeMetricsProvider'];
 };
@@ -128,6 +130,7 @@ export function createDiagnosticsPlugin(options: DiagnosticsPluginOptions = {}):
       registerDiagnosticsCapabilities(context, {
         db,
         healthCheckProvider,
+        logHealth: options.logHealth,
         lifecycleAdapter,
         paths,
         performanceAdapter,
@@ -146,6 +149,7 @@ function registerDiagnosticsCapabilities(
   input: {
     db: ReturnType<RocPluginContext['database']['getConnection']>;
     healthCheckProvider: () => Promise<HealthCheckResult>;
+    logHealth?: LogService['getHealth'];
     lifecycleAdapter: DiagnosticsLifecycleAdapter;
     paths: RocPaths;
     performanceAdapter: DiagnosticsPerformanceAdapter;
@@ -166,9 +170,19 @@ function registerDiagnosticsCapabilities(
   context.capabilities.register(pluginId, diagnosticsCapabilityDescriptors[1], async (request) =>
     createDiagnosticPackage(request as DiagnosticPackageRequest, input)
   );
-  context.capabilities.register(pluginId, diagnosticsCapabilityDescriptors[2], async () =>
-    runChecks(await input.schedulerStatusProvider(), await input.taskSnapshotProvider())
-  );
+  context.capabilities.register(pluginId, diagnosticsCapabilityDescriptors[2], async () => {
+    const checks = runChecks(await input.schedulerStatusProvider(), await input.taskSnapshotProvider());
+    const logging = input.logHealth?.();
+    if (logging === undefined) return checks;
+    const status = logging.status === 'healthy' ? 'pass' : logging.status === 'degraded' ? 'warn' : 'fail';
+    checks.push({
+      id: 'logging_health', label: '日志写入', status,
+      severity: status === 'pass' ? 'info' : status === 'warn' ? 'warning' : 'error',
+      message: `本次启动已写入 ${logging.written} 条，排队 ${logging.queued} 条，丢弃 ${logging.dropped} 条，写入或轮转失败 ${logging.writeFailures} 次。`,
+      checkedAt: new Date().toISOString()
+    });
+    return checks;
+  });
   context.capabilities.register(pluginId, diagnosticsCapabilityDescriptors[3], async (filter) =>
     input.performanceAdapter.getMetricsSnapshot(filter as MetricFilter | undefined)
   );
@@ -187,6 +201,7 @@ async function createDiagnosticPackage(
   input: {
     db: ReturnType<RocPluginContext['database']['getConnection']>;
     paths: RocPaths;
+    logHealth?: LogService['getHealth'];
     performanceAdapter: DiagnosticsPerformanceAdapter;
     rtkStatusProvider: DiagnosticsValueProvider<RtkStatus>;
     taskSnapshotProvider: DiagnosticsValueProvider<TaskSnapshot>;
@@ -213,7 +228,8 @@ async function createDiagnosticPackage(
     taskSnapshot: await input.taskSnapshotProvider(),
     performanceSample,
     logs: {
-      directory: input.paths.logsDir
+      directory: input.paths.logsDir,
+      health: input.logHealth?.()
     },
     recoveryPoints: {
       directory: join(input.paths.tasksDir, 'recovery')

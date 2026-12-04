@@ -98,8 +98,7 @@ and no second frontend ([ADR 0022](docs/adr/0022-single-frontend-after-cutover.m
 
 ## Packaged macOS startup troubleshooting
 
-- If Finder launch fails, inspect both `~/.roc/logs/app.jsonl` and
-  `~/.roc/plugin-data/logs/app.jsonl`, then run
+- If Finder launch fails, inspect `~/.roc/logs/app.jsonl`, then run
   `node scripts/smoke-mac.mjs release/mac-arm64/Roc.app` from the repository root. Smoke uses an
   isolated `ROC_DATA_ROOT`; passing smoke does not prove the default `~/.roc` profile can start.
   An `spctl` rejection for an ad-hoc build is not by itself evidence of the cause.
@@ -115,8 +114,8 @@ and no second frontend ([ADR 0022](docs/adr/0022-single-frontend-after-cutover.m
   Keep the original app, database snapshot and backup outside temporary storage.
 - Finish with a normal quit and plain `open release/mac-arm64/Roc.app` cold launch against the
   authorized real data root, without a `ROC_DATA_ROOT` override. Confirm an on-screen native main
-  window, open an existing project, read existing library/document records and check new records in both
-  log locations for fatal startup errors.
+  window, open an existing project, read existing library/document records and check new records in the
+  application log for fatal startup errors.
 - Resolve macOS path aliases or compare filesystem device/inode identity when asserting data roots.
   If a current-Space window check finds nothing, inspect native window/hidden state and activate the
   app with `open` before concluding it crashed.

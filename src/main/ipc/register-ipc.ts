@@ -1,4 +1,5 @@
 import {registerRadarBrowserIpc} from './radar-browser-ipc';
+import { randomUUID } from 'node:crypto';
 import { type BrowserWindow, ipcMain } from 'electron';
 
 import { ipcChannels } from '../../shared/ipc';
@@ -6,17 +7,17 @@ import type { MenuPage } from '../../shared/surfaces';
 import type {
   AppSettings,
   HostIntegrationStatus,
-  IpcResult,
   McpServerSnapshot,
   SkillSnapshot,
   TaskUpdateEvent,
   Workspace
 } from '../../shared/types';
 import type { MainKernelBootstrap } from '../main-kernel-bootstrap';
-import { RocDomainError, toLogError, wrapIpc } from '../services/errors';
+import { RocDomainError, wrapIpc } from '../services/errors';
 import { createIpcSenderValidator } from './ipc-sender';
 import { registerFilesDialogIpc } from './files-ipc';
-import { executeIpcRequest, type IpcHandler, type IpcMainHandler } from './ipc-common';
+import { withLogContext, type LogCorrelation } from '../services/log-record';
+import { executeIpcRequest, readIpcRunCorrelation, type IpcMainHandler } from './ipc-common';
 import { registerPluginCapabilityIpc } from './plugin-capability-adapter';
 import { registerSettingsIpc } from './settings-ipc';
 import { registerShellConfirmIpc } from './shell-ipc';
@@ -44,84 +45,64 @@ export function registerIpc(
     for (const channel of windowChannels) ipcMain.removeHandler(channel);
   });
   const isTrustedSender = createIpcSenderValidator(mainWindow, rendererUrl);
-  function timedIpc<T>(channel: string, argsLength: number, operation: IpcHandler<T>): Promise<IpcResult<T>> {
-    const startedAtMs = performance.now();
-    return Promise.resolve(operation()).then((result) => {
-      const durationMs = performance.now() - startedAtMs;
-      kernel.performanceObserverService.record({
-        phase: 'ipc_call',
-        label: channel,
-        startedAtMs,
-        durationMs,
-        ...kernel.performanceObserverService.sampleIpcResponse(result),
-        metadata: {
-          channel,
-          ok: result.ok
-        }
-      });
-      if (durationMs > slowIpcThresholdMs) {
-        kernel.logService.warn('Slow IPC handler recorded.', {
-          service: 'ipc',
-          component: 'register-ipc',
-          metadata: {
-            channel,
-            durationMs,
-            ok: result.ok
-          }
-        });
-      }
-      return result;
-    }).catch((error: unknown) => {
-      const durationMs = performance.now() - startedAtMs;
-      kernel.logService.error('IPC handler failed.', toLogError(error), {
-        service: 'ipc',
-        component: 'register-ipc',
-        metadata: {
-          channel,
-          args: argsLength
-        }
-      });
-      kernel.performanceObserverService.record({
-        phase: 'ipc_call',
-        label: channel,
-        startedAtMs,
-        durationMs,
-        metadata: {
-          channel,
-          ok: false
-        }
-      });
-      if (durationMs > slowIpcThresholdMs) {
-        kernel.logService.warn('Slow IPC handler recorded.', {
-          service: 'ipc',
-          component: 'register-ipc',
-          metadata: {
-            channel,
-            durationMs,
-            ok: false
-          }
-        });
-      }
-      throw error;
-    });
-  }
-
   function timedHandle(channel: string, handler: IpcMainHandler): void {
     windowChannels.push(channel);
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
-      // Check synchronously, before parsing input or running any handler.
-      if (!isTrustedSender(event)) {
-        return wrapIpc(() => {
-          throw new RocDomainError({
-            code: 'ipc_sender_forbidden', message: '此页面无权调用应用接口。',
-            category: 'permission', retryable: false
+      const requestId = randomUUID();
+      return withLogContext({ requestId, traceId: requestId }, async () => {
+        // Check before parsing input or running any handler.
+        if (!isTrustedSender(event)) {
+          return await wrapIpc(() => {
+            throw new RocDomainError({
+              code: 'ipc_sender_forbidden', message: '此页面无权调用应用接口。',
+              category: 'permission', retryable: false
+            });
           });
+        }
+        const startedAtMs = performance.now();
+        let correlation: LogCorrelation = {};
+        const result = await executeIpcRequest(channel, event, args, handler, parsed => { correlation = parsed; });
+        const durationMs = performance.now() - startedAtMs;
+        if (result.ok) correlation = { ...correlation, ...readIpcRunCorrelation(channel, result.data, 'response') };
+        const metadata = { channel, requestId, ok: result.ok, ...correlation };
+        kernel.performanceObserverService.record({
+          phase: 'ipc_call',
+          label: channel,
+          startedAtMs,
+          durationMs,
+          ...kernel.performanceObserverService.sampleIpcResponse(result),
+          metadata
         });
-      }
-      return timedIpc(channel, args.length, () => executeIpcRequest(channel, event, args, handler));
+        if (!result.ok || durationMs > slowIpcThresholdMs) {
+          kernel.logService.warn(result.ok ? 'Slow IPC request.' : 'IPC request failed.', {
+            ...correlation, service: 'ipc', eventName: result.ok ? 'ipc.request.slow' : 'ipc.request.failed',
+            durationMs, metadata: { channel, ok: result.ok, errorCode: result.ok ? undefined : result.error.code }
+          });
+        } else if (correlation.runId !== undefined &&
+          (channel === ipcChannels.chatStartRun || channel === ipcChannels.chatResumeRun)) {
+          kernel.logService.debug('IPC request dispatched an Agent run.', {
+            ...correlation, service: 'ipc', eventName: 'ipc.request.dispatched', durationMs, metadata: { channel }
+          });
+        }
+        return result;
+      });
     });
   }
 
+  let rendererReportWindow = 0;
+  let rendererReportCount = 0;
+  timedHandle(ipcChannels.appReportRendererError, (_event, metadata) => {
+    const now = performance.now();
+    if (now - rendererReportWindow >= 60_000) {
+      rendererReportWindow = now;
+      rendererReportCount = 0;
+    }
+    if (rendererReportCount >= 10) return { ok: true, data: { accepted: false } };
+    rendererReportCount += 1;
+    kernel.logService.append({ level: 'error', eventName: 'renderer.exception', source: 'renderer',
+      service: 'renderer', message: 'Renderer reported an exception.', metadata: metadata as Record<string, unknown> });
+    return { ok: true, data: { accepted: true } };
+  });
   registerPluginCapabilityIpc(timedHandle, kernel);
   registerAppNavigationIpc(timedHandle, controls);
   registerWindowIpc(timedHandle, mainWindow, controls);

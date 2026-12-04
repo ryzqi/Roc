@@ -113,6 +113,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
   const providerRuntimeService = new ProviderRuntimeService(configService, modelFactory, metricsService);
   const runtime = new KernelRuntime({
     rootDir: pluginDataDir,
+    logService,
     performanceObserverService,
     memoryRetentionPolicy: () => {
       configService.reloadSettingsDocument();
@@ -129,6 +130,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
         confirmShellRequest: options.confirmShellRequest,
         databasePool,
         hookRuntime,
+        logService,
         metricsService,
         modelFactory,
         paths,
@@ -206,6 +208,7 @@ function createDefaultMainKernelPlugins(input: {
   configService: ConfigService;
   confirmShellRequest?: (request: ShellConfirmationRequest) => Promise<ShellConfirmationResult>;
   hookRuntime: HookRuntime;
+  logService: LogService;
   metricsService: MetricsService;
   modelFactory: LangChainModelFactory;
   performanceObserverService: PerformanceObserverService;
@@ -315,6 +318,7 @@ function createDefaultMainKernelPlugins(input: {
       workspaceService
     }),
     createDiagnosticsPlugin({
+      logHealth: () => input.logService.getHealth(),
       performanceObserverService: input.performanceObserverService,
       rootDir: input.paths.root,
       runtimeMetricsProvider: input.runtimeMetricsProvider

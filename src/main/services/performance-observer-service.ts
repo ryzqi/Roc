@@ -1,3 +1,5 @@
+import { emitLogEvent } from './errors';
+import { getLogContext } from './log-record';
 import { randomUUID } from 'node:crypto';
 import { serialize } from 'node:v8';
 import type {
@@ -137,7 +139,7 @@ export class PerformanceObserverService {
     }
     aggregate.calls += 1;
     const sampled = aggregate.calls === 1 || aggregate.calls % this.sqlSampleEvery === 0;
-    const startedAtMs = sampled ? performance.now() : 0;
+    const startedAtMs = performance.now();
     let ok = true;
     try {
       return action();
@@ -146,13 +148,18 @@ export class PerformanceObserverService {
       aggregate.failures += 1;
       throw error;
     } finally {
+      const durationMs = performance.now() - startedAtMs;
       if (sampled) {
-        const durationMs = performance.now() - startedAtMs;
         aggregate.sampledCalls += 1;
         aggregate.sampledSqlMs += durationMs;
         aggregate.maxSqlMs = Math.max(aggregate.maxSqlMs, durationMs);
         this.record({ phase: 'db_query', label: templateHash, operation: `sqlite:${database}`,
-          startedAtMs, durationMs, sqlMs: durationMs, metadata: { database, templateHash, ok } });
+          startedAtMs, durationMs, sqlMs: durationMs, metadata: { database, templateHash, ok, ...getLogContext() } });
+      }
+      if (!ok || durationMs > 50) {
+        emitLogEvent({ level: 'warn', eventName: ok ? 'sqlite.query.slow' : 'sqlite.query.failed',
+          service: 'sqlite', message: ok ? 'Slow SQLite operation.' : 'SQLite operation failed.',
+          durationMs, metadata: { database, templateHash } });
       }
     }
   }

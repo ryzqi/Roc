@@ -56,7 +56,7 @@ import {
   createElectronRuntimeMetricsProvider,
   createElectronSafeStorageBackend
 } from './electron-runtime-adapters';
-import { toLogError } from './services/errors';
+import { emitLogEvent, toLogError } from './services/errors';
 import { registerPdfPreviewProtocol, registerPdfPreviewScheme } from './pdf-preview-protocol';
 import { applyChromiumRuntimeFlags } from './chromium-runtime-flags';
 import { mainResourceActivity } from './services/resource-activity';
@@ -129,39 +129,11 @@ const hostService = new MacOSHostService({
       requireActiveKernel().invokeCapability<{}, TraySummary>('lifecycle.resumeBackgroundExecution', {})
   },
   logService: {
-    info: (message, context) => {
-      const kernel = activeKernel;
-      if (kernel === null) {
-        console.log(JSON.stringify({ ...context, level: 'info', message }));
-        return;
-      }
-      kernel.logService.info(message, context);
-    },
-    warn: (message, context) => {
-      const kernel = activeKernel;
-      if (kernel === null) {
-        console.log(JSON.stringify({ ...context, level: 'warn', message }));
-        return;
-      }
-      kernel.logService.warn(message, context);
-    },
-    error: (message, error, context) => {
-      const kernel = activeKernel;
-      if (kernel === null) {
-        console.log(JSON.stringify({
-          ...context,
-          level: 'error',
-          message,
-          error: {
-            code: 'error',
-            message: error.message,
-            stack: error.stack
-          }
-        }));
-        return;
-      }
-      kernel.logService.error(message, error, context);
-    }
+    info: (message, context) => emitLogEvent({ ...context, level: 'info', message }),
+    warn: (message, context) => emitLogEvent({ ...context, level: 'warn', message }),
+    error: (message, error, context) => emitLogEvent({
+      level: 'error', message, error: { code: 'error', message: error.message, stack: error.stack }, ...context
+    })
   },
   menu: Menu,
   trayIconPath,
@@ -445,6 +417,17 @@ async function attachMainWindow(kernel: MainKernelBootstrap, ready: Promise<void
   bindSystemAppearanceBroadcast();
   hostService.bindMainWindow(window);
   const terminalOwnerId = window.webContents.id;
+  window.webContents.on('render-process-gone', (_event, details) => {
+    kernel.logService.append({ level: details.reason === 'clean-exit' ? 'info' : 'error',
+      eventName: 'renderer.process_gone', source: 'renderer', service: 'renderer',
+      message: 'Renderer process exited.', metadata: { reason: details.reason, exitCode: details.exitCode } });
+  });
+  window.webContents.on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) {
+      kernel.logService.append({ level: 'error', eventName: 'renderer.load_failed',
+        source: 'renderer', service: 'renderer', message: 'Renderer failed to load.', metadata: { errorCode } });
+    }
+  });
   window.webContents.once('destroyed', () => {
     void kernel.runtime.publishEvent({type: 'terminal.owner.closed', source: '@roc/main',
       payload: terminalOwnerId, createdAt: new Date().toISOString()}).catch(() => {

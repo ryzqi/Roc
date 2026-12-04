@@ -6,6 +6,8 @@ export type PinoLogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type PinoJsonlBackendOptions = {
   maxBufferedBytes?: number;
   onWrite?: (line: string) => void;
+  onDrop?: () => void;
+  onError?: () => void;
   destination?: SonicDestination;
 };
 
@@ -16,59 +18,6 @@ type SonicDestination = ReturnType<typeof pino.destination> & {
 
 const defaultMaxBufferedBytes = 8 * 1024 * 1024;
 const defaultMinLength = 4096;
-const sensitiveFieldNames = [
-  'apiKey',
-  'api_key',
-  'api-key',
-  'accessToken',
-  'access_token',
-  'access-token',
-  'authorization',
-  'clientSecret',
-  'client_secret',
-  'client-secret',
-  'credential',
-  'password',
-  'privateKey',
-  'private_key',
-  'private-key',
-  'refreshToken',
-  'secret',
-  'token'
-];
-const redactPaths = [...new Set(sensitiveFieldNames.flatMap((field) => [field, `*.${field}`, `**.${field}`]))];
-const normalizedSensitiveFieldNames = new Set(sensitiveFieldNames.map(normalizeFieldName));
-
-function normalizeFieldName(field: string): string {
-  return field.replace(/[-_]/gu, '').toLowerCase();
-}
-
-function isSensitiveField(field: string): boolean {
-  return normalizedSensitiveFieldNames.has(normalizeFieldName(field));
-}
-
-function redactSensitiveFields(value: unknown, seen = new WeakMap<object, unknown>()): unknown {
-  if (Array.isArray(value)) {
-    const existing = seen.get(value);
-    if (existing !== undefined) return existing;
-    const result: unknown[] = [];
-    seen.set(value, result);
-    for (const entry of value) result.push(redactSensitiveFields(entry, seen));
-    return result;
-  }
-  if (value === null || typeof value !== 'object') return value;
-  if (value instanceof Date || Buffer.isBuffer(value) || value instanceof Error) return value;
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return value;
-  const existing = seen.get(value);
-  if (existing !== undefined) return existing;
-  const result: Record<string, unknown> = Object.create(prototype);
-  seen.set(value, result);
-  for (const [key, entry] of Object.entries(value)) {
-    result[key] = isSensitiveField(key) ? '[REDACTED]' : redactSensitiveFields(entry, seen);
-  }
-  return result;
-}
 
 class CountingDestination implements DestinationStream {
   private dropCount = 0;
@@ -76,11 +25,11 @@ class CountingDestination implements DestinationStream {
   constructor(
     private readonly destination: SonicDestination,
     private readonly onWrite: ((line: string) => void) | undefined,
-    private readonly onDrop: (bytes: number) => void
+    private readonly onDrop: () => void
   ) {
-    destination.on('drop', (line: string | Buffer) => {
+    destination.on('drop', () => {
       this.dropCount += 1;
-      this.onDrop(typeof line === 'string' ? Buffer.byteLength(line, 'utf8') : line.byteLength);
+      this.onDrop();
     });
   }
 
@@ -106,6 +55,8 @@ export class PinoJsonlBackend {
   }>();
   private failed = false;
   private closed = false;
+  private readonly onError: () => void;
+  private readonly onDrop: () => void;
 
   constructor(
     path: string,
@@ -134,27 +85,21 @@ export class PinoJsonlBackend {
     });
     this.destination.on('error', (error: Error) => {
       this.failed = true;
-      this.reportDestinationError(error);
+      this.onError();
       for (const waiter of this.readyWaiters) {
         this.readyWaiters.delete(waiter);
         waiter.reject(error);
       }
     });
 
-    const stream = new CountingDestination(
-      this.destination,
-      options.onWrite,
-      (bytes) => console.warn(`[PinoJsonlBackend] SonicBoom dropped a log record (${bytes} bytes)`)
-    );
+    this.onError = options.onError ?? (() => console.error('[PinoJsonlBackend] Destination error.'));
+    this.onDrop = options.onDrop ?? (() => console.warn('[PinoJsonlBackend] SonicBoom dropped a log record.'));
+    const stream = new CountingDestination(this.destination, options.onWrite, this.onDrop);
     this.logger = pino(
       {
         base: null,
         level: 'trace',
         messageKey: 'message',
-        redact: {
-          censor: '[REDACTED]',
-          paths: redactPaths
-        },
         timestamp: false,
         formatters: {
           level: (label) => ({ level: label })
@@ -165,16 +110,15 @@ export class PinoJsonlBackend {
   }
 
   write(level: PinoLogLevel, fields: Record<string, unknown>, message: string): void {
-    if (this.closed) {
-      console.warn('[PinoJsonlBackend] Attempted to log after close:', message);
+    if (this.closed || this.failed) {
+      this.onDrop();
       return;
     }
-    if (this.failed) return;
 
     try {
-      this.logger[level](redactSensitiveFields(fields) as Record<string, unknown>, message);
-    } catch (error) {
-      this.reportDestinationError(error);
+      this.logger[level](fields, message);
+    } catch {
+      this.onError();
     }
   }
 
@@ -195,14 +139,9 @@ export class PinoJsonlBackend {
   async reopen(): Promise<void> {
     if (this.closed) throw new Error('pino_backend_closed');
     await this.waitUntilReady();
-    const ready = this.waitForReadyCount(this.readyCount + 1);
-    try {
-      this.destination.reopen();
-    } catch (error) {
-      this.reportDestinationError(error);
-      throw error;
-    }
-    await ready;
+    const nextReadyCount = this.readyCount + 1;
+    this.destination.reopen();
+    await this.waitForReadyCount(nextReadyCount);
   }
 
   async close(): Promise<void> {
@@ -210,8 +149,8 @@ export class PinoJsonlBackend {
     this.closed = true;
     try {
       await this.flush();
-    } catch (error) {
-      this.reportDestinationError(error);
+    } catch {
+      this.onError();
     }
 
     if (this.destination.destroyed || this.destination.fd < 0) return;
@@ -221,8 +160,8 @@ export class PinoJsonlBackend {
       this.destination.once('error', finish);
       try {
         this.destination.end();
-      } catch (error) {
-        this.reportDestinationError(error);
+      } catch {
+        this.onError();
         resolve();
       }
     });
@@ -239,9 +178,5 @@ export class PinoJsonlBackend {
     return new Promise<void>((resolve, reject) => {
       this.readyWaiters.add({ count, resolve, reject });
     });
-  }
-
-  private reportDestinationError(error: unknown): void {
-    console.error('[PinoJsonlBackend] Destination error:', error);
   }
 }

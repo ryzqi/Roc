@@ -15,7 +15,7 @@ await build({entryPoints:['tests/unit/fixtures/agent-resume-test-api.ts'],outfil
 const api = await import(pathToFileURL(bundle).href);
 after(() => rmSync(directory, {recursive:true,force:true}));
 
-function open(file, fetch, deepAgentExecutor, checkpointReader, capabilityManifest) {
+function open(file, fetch, deepAgentExecutor, checkpointReader, capabilityManifest, logger) {
   const db = new Database(file);
   api.applyAgentDatabaseSchema(db);
   const memory = new Database(':memory:');
@@ -38,7 +38,7 @@ function open(file, fetch, deepAgentExecutor, checkpointReader, capabilityManife
     resolvedCapabilities:{mcpServers:[],skills:[]},skippedCapabilities:[],tools:[],skills:[],mcpServers:[],
     untrustedContextPolicy:'external_content_reference_only'};
   const manifest = capabilityManifest ?? {...manifestBase,manifestHash:api.createRunCapabilityManifestHash(manifestBase)};
-  const runtime = new api.AgentPluginRuntime({repository,eventBus,runEventLog,executionGrantBroker:api.openExecutionGrantBroker(db),
+  const runtime = new api.AgentPluginRuntime({repository,eventBus,runEventLog,logger,executionGrantBroker:api.openExecutionGrantBroker(db),
     effectReconciliationService:new api.EffectReconciliationService(effectStore),
     deepAgentExecutor:deepAgentExecutor ?? api.createAgentDeepAgentExecutor({executionGrantBroker:api.openExecutionGrantBroker(db),
       usageLedger:ledger,capabilities:new api.CapabilityRegistry(),checkpointer:new api.RocSqliteCheckpointer(db),
@@ -57,13 +57,18 @@ function open(file, fetch, deepAgentExecutor, checkpointReader, capabilityManife
 }
 
 test('cold resume preserves frozen inputs and unknown usage', {timeout:20000}, async () => {
+  const logsDir = join(directory, 'cold-resume-logs');
+  const logs = new api.LogService({logsDir});
+  logs.initialize();
+  api.setLogService(logs);
+  const logger = logs.createPluginLogger('@roc/plugin-agent');
   const requested = Promise.withResolvers();
   const first = open(join(directory,'before.db'),async (_url,init) => {
     requested.resolve();
     return await new Promise((_resolve,reject) => {
       init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true});
     });
-  });
+  }, undefined, undefined, undefined, logger);
   let reopened;
   try {
     const started = await first.runtime.startRun({input:'Return exactly resumed.',mode:'chat',enabledCapabilities:{mcpServers:[],skills:[]}});
@@ -83,7 +88,7 @@ test('cold resume preserves frozen inputs and unknown usage', {timeout:20000}, a
       const usage = {...chunk,choices:[],usage:{prompt_tokens:10,completion_tokens:2,total_tokens:12}};
       return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify(usage)}\n\ndata: [DONE]\n\n`,
         {headers:{'content-type':'text/event-stream'}});
-    });
+    }, undefined, undefined, undefined, logger);
     const reconciled = reopened.repository.reconcileStartupRuns();
     reopened.ledger.reconcileStartup();
     assert.equal(reconciled.length,1);assert.equal(reconciled[0].id,started.runId);
@@ -103,9 +108,21 @@ test('cold resume preserves frozen inputs and unknown usage', {timeout:20000}, a
     assert.equal(afterCalls.find(row=>row.call_id!==beforeCalls[0].call_id).state,'settled');
     await assert.rejects(reopened.runtime.resumeRun({kind:'checkpoint',runId:started.runId,threadId:started.threadId}),/not_interrupted/);
     assert.equal(requests,1);
+    await logs.flush();
+    const jsonl = readFileSync(join(logsDir, 'app.jsonl'), 'utf8');
+    const runLogs = jsonl.trim().split('\n').map(JSON.parse).filter(event => event.runId === started.runId);
+    const names = runLogs.map(event => event.eventName);
+    assert.ok(names.indexOf('agent.run.started') < names.indexOf('agent.checkpoint.resume'));
+    assert.ok(names.indexOf('agent.checkpoint.resume') < names.indexOf('agent.model.completed'));
+    assert.ok(names.includes('agent.checkpoint.read'));
+    assert.ok(names.indexOf('agent.model.completed') < names.indexOf('agent.run.completed'));
+    assert.ok(runLogs.every(event => event.threadId === started.threadId));
+    assert.doesNotMatch(jsonl, /Return exactly resumed/u);
   } finally {
     if(first.db.open) await first.close();
     if(reopened) await reopened.close();
+    api.setLogService(null);
+    await logs.close();
   }
 });
 

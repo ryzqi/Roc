@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { deserialize, serialize } from 'node:v8';
+import { captureLogContext, withoutLogContext } from '../services/log-record';
 import { Worker } from 'node:worker_threads';
 import type { ResearchKnowledgeSearchResult } from '../../shared/types';
 import {
@@ -11,6 +12,7 @@ import {
 type ResultReply = Extract<ResearchQueryReply, { type: 'result' | 'error' | 'fallback' }>;
 type Pending = {
   id: string;
+  logContext: ReturnType<typeof captureLogContext>;
   input: ResearchQueryInput;
   wire: ResearchQueryWire;
   size: number;
@@ -34,9 +36,12 @@ type Session = {
 };
 
 export type ResearchQueryEvent = {
-  type: 'spawn' | 'ready' | 'started' | 'result' | 'cancel' | 'exit' | 'fallback';
+  type: 'spawn' | 'ready' | 'started' | 'result' | 'cancel' | 'exit' | 'fallback' | 'failed';
   requestId?: string;
   queryMs?: number;
+  exitCode?: number;
+  expectedExit?: boolean;
+  errorCode?: string;
   resultBytes?: number;
   snapshot?: { dataVersion: number; schema: number };
 };
@@ -97,7 +102,7 @@ export class ResearchQueryClient {
       const id = randomUUID();
       const cancel = () => this.cancel(pending, abortError(signal));
       const pending: Pending = {
-        id, input, size: encoded.byteLength,
+        id, input, logContext: captureLogContext(), size: encoded.byteLength,
         wire: { protocol: 1, type: 'search', requestId: id, deadline, bytes: new Uint8Array(encoded) },
         timer: setTimeout(() => this.cancel(pending, new Error('research_query_deadline_exceeded')), Math.max(0, deadline - Date.now())),
         unsubscribe: () => signal?.removeEventListener('abort', cancel),
@@ -126,7 +131,7 @@ export class ResearchQueryClient {
     const index = this.queue.indexOf(pending);
     if (index < 0 && this.active !== pending) return;
     pending.failure = error;
-    this.emit({ type: 'cancel', requestId: pending.id });
+    this.emit({ type: 'cancel', requestId: pending.id }, pending);
     if (index >= 0) {
       this.queue.splice(index, 1);
       this.queuedBytes -= pending.size;
@@ -179,15 +184,15 @@ export class ResearchQueryClient {
             throw session.failure;
           }
           this.emit({ type: 'result', requestId: pending.id, queryMs: reply.queryMs,
-            resultBytes: reply.bytes.byteLength, snapshot: reply.snapshot });
+            resultBytes: reply.bytes.byteLength, snapshot: reply.snapshot }, pending);
         } else {
-          this.emit({ type: 'fallback', requestId: pending.id });
+          this.emit({ type: 'fallback', requestId: pending.id }, pending);
         }
       } catch (error) {
         failure = pending.failure ?? asError(error);
         if (pending.failure === undefined && readonlyUnavailable(failure)) {
           failure = undefined;
-          this.emit({ type: 'fallback', requestId: pending.id });
+          this.emit({ type: 'fallback', requestId: pending.id }, pending);
         }
       } finally {
         if (pending.failure !== undefined || this.session?.failure !== undefined) await this.retire();
@@ -198,7 +203,13 @@ export class ResearchQueryClient {
         this.active = null;
       }
       if (failure === undefined) pending.resolve(value);
-      else pending.reject(failure);
+      else {
+        if (pending.failure === undefined) {
+          const code = /^research_query_[a-z_]+$/u.test(failure.message) ? failure.message : 'research_query_worker_failed';
+          this.emit({ type: 'failed', requestId: pending.id, errorCode: code }, pending);
+        }
+        pending.reject(failure);
+      }
     }
   }
 
@@ -222,17 +233,18 @@ export class ResearchQueryClient {
         this.active?.execution?.reject(session.failure);
         void this.retire();
       });
-      worker.once('exit', () => {
+      worker.once('exit', exitCode => {
         session.exited = true;
         this.exits++;
-        this.emit({ type: 'exit' });
+        this.emit({ type: 'exit', exitCode, expectedExit: this.retiring !== null && session.failure === undefined,
+          requestId: this.active?.id }, this.active, true);
         if (this.session === session) this.session = null;
         const error = session.failure ?? new Error('research_query_worker_crashed');
         session.rejectReady(error);
         this.active?.execution?.reject(error);
         session.resolveExit();
       });
-      this.emit({ type: 'spawn', requestId: pending.id });
+      this.emit({ type: 'spawn', requestId: pending.id }, pending);
     }
     const session = this.session;
     session.worker.ref();
@@ -251,7 +263,7 @@ export class ResearchQueryClient {
             left.inode !== right.inode || left.schema !== right.schema) throw new Error('research_query_database_changed');
         session.ready = true;
         session.resolveReady();
-        this.emit({ type: 'ready' });
+        this.emit({ type: 'ready', requestId: this.active?.id }, this.active);
       } else if (reply.type === 'init-error') {
         session.failure = new Error(reply.code);
         session.rejectReady(session.failure);
@@ -262,7 +274,7 @@ export class ResearchQueryClient {
         if (!session.ready || active === null || active.id !== reply.requestId || active.execution === undefined) {
           throw new Error('research_query_reply_invalid');
         }
-        if (reply.type === 'started') this.emit({ type: 'started', requestId: reply.requestId });
+        if (reply.type === 'started') this.emit({ type: 'started', requestId: reply.requestId }, active);
         else active.execution.resolve(reply);
       }
     } catch (error) {
@@ -304,8 +316,12 @@ export class ResearchQueryClient {
     this.idle = null;
   }
 
-  private emit(event: ResearchQueryEvent): void {
-    try { this.options.onEvent?.(event); } catch { /* Observation cannot change query semantics. */ }
+  private emit(event: ResearchQueryEvent, pending?: Pending | null, detached = false): void {
+    try {
+      if (pending != null) pending.logContext(() => this.options.onEvent?.(event));
+      else if (detached) withoutLogContext(() => this.options.onEvent?.(event));
+      else this.options.onEvent?.(event);
+    } catch { /* Observation cannot change query semantics. */ }
   }
 }
 

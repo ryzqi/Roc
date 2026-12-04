@@ -16,3 +16,5 @@ export { RocSqliteCheckpointer } from '../../../src/main/services/deep-agent/sql
 export { ContextArtifactStore } from '../../../src/main/services/deep-agent/context/context-artifact-store';
 export { RocSqliteStore } from '../../../src/main/services/memory/sqlite-store';
 export { RocPaths } from '../../../src/main/services/paths';
+export { LogService } from '../../../src/main/services/log-service';
+export { setLogService } from '../../../src/main/services/errors';

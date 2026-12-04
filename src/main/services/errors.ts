@@ -1,7 +1,8 @@
 import type { IpcResult, RocError, RocErrorCategory } from '../../shared/types';
-import type { LogEventContext, LogService } from './log-service';
+import { getLogContext } from './log-record';
+import type { LogEvent, LogEventContext, LogService } from './log-service';
 
-type ErrorLogService = Pick<LogService, 'warn' | 'error'>;
+type ErrorLogService = Pick<LogService, 'warn' | 'error'> & Partial<Pick<LogService, 'append'>>;
 
 let logServiceInstance: ErrorLogService | null = null;
 
@@ -46,7 +47,11 @@ export function setLogService(logService: ErrorLogService | null): void {
  * 用于「已经降级、但必须留下痕迹」的路径：吞掉异常是对的，无声吞掉不是。
  */
 export function logWarn(message: string, context: ErrorContext = {}): void {
-  logServiceInstance?.warn(message, buildLogContext(context));
+  logServiceInstance?.warn(message, { ...buildLogContext(context), eventName: 'app.operation.warning' });
+}
+
+export function emitLogEvent(event: LogEvent): void {
+  logServiceInstance?.append?.(event);
 }
 
 export function toLogError(error: unknown): Error {
@@ -60,6 +65,7 @@ export function toRocError(error: unknown, context: ErrorContext = {}): RocError
   if (error instanceof RocDomainError) {
     logServiceInstance?.warn('Domain error occurred.', {
       ...buildLogContext(context),
+      eventName: 'app.operation.domain_error',
       error: {
         code: error.code,
         message: error.message,
@@ -76,7 +82,7 @@ export function toRocError(error: unknown, context: ErrorContext = {}): RocError
   }
 
   if (error instanceof Error) {
-    logServiceInstance?.error('Internal error.', error, buildLogContext(context));
+    logServiceInstance?.error('Internal error.', error, { ...buildLogContext(context), eventName: 'app.operation.internal_error' });
     return {
       code: 'internal_error',
       message: 'Roc 内部错误，已记录到本地日志。',
@@ -88,6 +94,7 @@ export function toRocError(error: unknown, context: ErrorContext = {}): RocError
 
   logServiceInstance?.error('Unknown error type.', toLogError(error), {
     ...buildLogContext(context),
+    eventName: 'app.operation.unknown_error',
     metadata: {
       ...context.metadata,
       error: String(error)
@@ -112,7 +119,7 @@ export async function wrapIpc<T>(operation: () => Promise<T> | T): Promise<IpcRe
 
 function buildLogContext(context: ErrorContext): LogEventContext {
   const logContext: LogEventContext = {
-    service: context.service === undefined ? 'unknown' : context.service
+    service: context.service ?? (getLogContext()?.requestId === undefined ? 'unknown' : 'ipc')
   };
   if (context.component !== undefined) {
     logContext.component = context.component;

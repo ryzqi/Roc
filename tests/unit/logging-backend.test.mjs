@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { gunzipSync } from 'node:zlib';
-import { mkdtemp, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,16 +12,12 @@ import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
 const bundleDirectory = await mkdtemp(join(repositoryRoot, '.roc-logging-bundle-'));
-const { LogService } = await importTypeScriptModule('src/main/services/log-service.ts', {
-  platform: 'node',
-  external: ['pino'],
-  tempDir: bundleDirectory
-});
-const { InfrastructureLogger } = await importTypeScriptModule('src/main/infrastructure/logger.ts', {
-  platform: 'node',
-  external: ['better-sqlite3', 'pino'],
-  tempDir: bundleDirectory
-});
+const { LogService, captureLogContext, withLogContext, setLogService, PerformanceObserverService, logAgentRunEvent } =
+  await importTypeScriptModule('tests/unit/fixtures/logging-test-api.ts', {
+    platform: 'node',
+    external: ['pino'],
+    tempDir: bundleDirectory
+  });
 const { PinoJsonlBackend } = await importTypeScriptModule('src/main/infrastructure/pino-backend.ts', {
   platform: 'node',
   external: ['pino'],
@@ -45,107 +41,124 @@ async function readEvents(directory) {
   return events;
 }
 
-test('application and plugin loggers keep separate JSONL schemas and paths', async () => {
+test('application and plugins write one versioned, redacted JSONL file', async () => {
   const root = await temporaryRoot();
-  const appLogs = join(root, '.roc', 'logs');
-  const pluginLogs = join(root, '.roc', 'plugin-data', 'logs');
+  const logsDir = join(root, 'logs');
   try {
-    await mkdir(appLogs, { recursive: true });
-    const app = new LogService({ logsDir: appLogs });
+    const app = new LogService({ logsDir });
     app.initialize();
     app.info('app started', {
       service: 'logging-test',
       component: 'fixture',
-      runId: 'run-7',
-      metadata: {
-        credentials: {
-          apiKey: 'sk-app-secret',
-          password: 'app-password',
-          accessToken: 'app-access-token',
-          client_secret: 'app-client-secret',
-          privateKey: 'app-private-key'
-        }
-      }
+      eventName: 'app.started',
+      metadata: { credentials: { apiKey: 'fixture-api-key' }, inputTokens: 12 }
     });
-    app.error('operation failed', new Error('fixture failure'), { service: 'logging-test', runId: 'run-7' });
+    const plugin = app.createPluginLogger('@roc/plugin-logging-test');
+    plugin.info('plugin started', { nested: [{ authorization: 'Basic fixture-auth', accessToken: 'fixture-token' }] });
+    const cyclic = { secret: 'fixture-object-secret' };
+    cyclic.self = cyclic;
+    plugin.event({
+      level: 'error', eventName: 'plugin.operation.failed', message: 'failed at https://alice:fixture-url@host',
+      runId: 'run-7', error: { code: 'failed', message: 'Bearer fixture-bearer', stack: 'Authorization: Basic fixture-stack' },
+      metadata: { cyclic, error: new Error('password="fixture-error value"'), privateKey: 'fixture-pem' }
+    });
     await app.close();
+    const serialized = await readFile(join(logsDir, 'app.jsonl'), 'utf8');
+    assert.doesNotMatch(serialized, /fixture-(?:api-key|auth|token|object-secret|url|bearer|stack|error|pem)/u);
+    const events = await readEvents(logsDir);
+    assert.deepEqual(events.map(event => event.eventName), ['app.started', 'plugin.log', 'plugin.operation.failed']);
+    assert.equal(events[0].metadata.inputTokens, 12);
+    assert.equal(events[2].metadata.cyclic.self, '[CIRCULAR]');
+    assert.deepEqual(events[1].metadata.nested, [{ authorization: '[REDACTED]', accessToken: '[REDACTED]' }]);
+    assert.equal(events[2].pluginId, '@roc/plugin-logging-test');
+    assert.equal(events[2].runId, 'run-7');
+    for (const event of events) {
+      assert.equal(event.schemaVersion, 1);
+      assert.equal(event.createdAt, event.timestamp);
+      assert.equal(event.source, 'main');
+    }
+    assert.deepEqual(await readdir(root), ['logs']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
-    const infrastructure = new InfrastructureLogger(pluginLogs);
-    const plugin = infrastructure.createPluginLogger('@roc/plugin-logging-test');
-    plugin.info('plugin started', {
-      attempt: 1,
-      credentials: {
-        token: 'plugin-token',
-        authorization: 'Bearer plugin-secret',
-        accessToken: 'plugin-access-token',
-        client_secret: 'plugin-client-secret',
-        privateKey: 'plugin-private-key'
-      }
-    });
-    plugin.warn('plugin warning');
-    await infrastructure.close();
-
-    const appEvents = await readEvents(appLogs);
-    const pluginEvents = await readEvents(pluginLogs);
-    assert.deepEqual(appEvents.map(({ level, message }) => ({ level, message })), [
-      { level: 'info', message: 'app started' },
-      { level: 'error', message: 'operation failed' }
-    ]);
-    assert.equal(typeof appEvents[0].createdAt, 'string');
-    assert.equal(appEvents[0].timestamp, appEvents[0].createdAt);
-    assert.equal(appEvents[0].service, 'logging-test');
-    assert.equal(appEvents[0].component, 'fixture');
-    assert.equal(appEvents[0].runId, 'run-7');
-    assert.equal(appEvents[0].pid, undefined);
-    assert.equal(appEvents[0].hostname, undefined);
-    assert.equal(appEvents[0].time, undefined);
-    assert.equal(appEvents[0].msg, undefined);
-    assert.deepEqual(appEvents[0].metadata, {
-      credentials: {
-        apiKey: '[REDACTED]',
-        password: '[REDACTED]',
-        accessToken: '[REDACTED]',
-        client_secret: '[REDACTED]',
-        privateKey: '[REDACTED]'
-      }
-    });
-    assert.deepEqual(appEvents[1].error, {
-      code: 'error',
-      message: 'fixture failure',
-      stack: appEvents[1].error.stack
-    });
-    assert.ok(appEvents[1].error.stack.includes('fixture failure'));
-    assert.deepEqual(pluginEvents.map(({ level, pluginId, message, metadata }) => ({ level, pluginId, message, metadata })), [
-      {
-        level: 'info',
-        pluginId: '@roc/plugin-logging-test',
-        message: 'plugin started',
-        metadata: {
-          attempt: 1,
-          credentials: {
-            token: '[REDACTED]',
-            authorization: '[REDACTED]',
-            accessToken: '[REDACTED]',
-            client_secret: '[REDACTED]',
-            privateKey: '[REDACTED]'
-          }
-        }
-      },
-      { level: 'warn', pluginId: '@roc/plugin-logging-test', message: 'plugin warning', metadata: undefined }
-    ]);
-    assert.equal(pluginEvents[0].timestamp, pluginEvents[0].createdAt);
-    assert.equal(appLogs, join(root, '.roc', 'logs'));
-    assert.equal(pluginLogs, join(root, '.roc', 'plugin-data', 'logs'));
-
-    const query = spawnSync(process.execPath, [join(repositoryRoot, 'scripts/query-logs.mjs'), '--level', 'error', '--runId', 'run-7'], {
-      env: { ...process.env, HOME: root },
+test('query reads active, rotated, compressed and historical plugin records under a custom root', async () => {
+  const root = await temporaryRoot();
+  const logs = join(root, 'logs');
+  const legacyLogs = join(root, 'plugin-data', 'logs');
+  try {
+    await mkdir(logs, { recursive: true });
+    await mkdir(legacyLogs, { recursive: true });
+    const timestamp = '2026-12-04T01:00:00.000Z';
+    const line = (message, fields = {}) => JSON.stringify({ level: 'error', message, createdAt: timestamp, ...fields }) + '\n';
+    await writeFile(join(legacyLogs, 'app.jsonl'), line('old plugin', { pluginId: '@roc/plugin-logging-test', metadata: { runId: 'run-7' } }));
+    await writeFile(join(logs, 'app.2026-12-04T01-00-00-000Z.jsonl'), line('archive', { runId: 'run-7' }));
+    await writeFile(join(logs, 'app.2026-12-04T01-00-00-000Z-1.jsonl.gz'), gzipSync(line('compressed', { runId: 'run-7' })));
+    await writeFile(join(logs, 'app.jsonl'), line('active', { runId: 'run-7' }) + '{partial\n' + line('irrelevant'));
+    const query = spawnSync(process.execPath, [join(repositoryRoot, 'scripts/query-logs.mjs'),
+      '--level', 'error', '--runId', 'run-7', '--since', '2026-12-04'], {
+      env: { ...process.env, ROC_DATA_ROOT: root },
       encoding: 'utf8'
     });
-    assert.equal(query.error, undefined);
     assert.equal(query.status, 0, query.stderr);
-    assert.match(query.stdout, /ERROR operation failed/u);
-    assert.match(query.stdout, /Error: error - fixture failure/u);
-    assert.doesNotMatch(query.stdout, /app started/u);
+    assert.deepEqual([...query.stdout.matchAll(/ERROR (.*)$/gmu)].map(match => match[1]), ['old plugin', 'archive', 'compressed', 'active']);
+    assert.match(query.stdout, /Found 4 matching logs/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('concurrent runs, detached work and SQLite diagnostics use their originating correlation', async () => {
+  const root = await temporaryRoot();
+  const logsDir = join(root, 'logs');
+  const app = new LogService({ logsDir });
+  app.initialize();
+  setLogService(app);
+  try {
+    const agent = app.createPluginLogger('@roc/plugin-agent');
+    const perf = new PerformanceObserverService();
+    let delayed;
+    await Promise.all(['run-a', 'run-b'].map((runId, index) =>
+      withLogContext({ traceId: `trace-${index}`, requestId: `ipc-${index}`, runId, threadId: `thread-${index}` }, async () => {
+        if (index === 0) delayed = captureLogContext();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.throws(() => perf.observeSql('agent', 'hash-only', () => { throw new Error('fixture-query-contents'); }));
+        logAgentRunEvent(agent, { type: 'assistant_block', runId, block: {
+          kind: 'tool_call', phase: 'start', name: 'fixture_tool', callId: runId, input: { privateText: 'fixture-tool-input' }
+        } });
+        if (index === 1) delayed(() => app.debug('detached worker', { source: 'worker' }));
+      })
+    ));
+    await app.close();
+    const events = await readEvents(logsDir);
+    for (const [index, runId] of ['run-a', 'run-b'].entries()) {
+      const runEvents = events.filter(event => event.runId === runId);
+      assert.deepEqual(runEvents.map(event => event.eventName), index === 0
+        ? ['sqlite.query.failed', 'agent.tool.start', 'app.log'] : ['sqlite.query.failed', 'agent.tool.start']);
+      assert.ok(runEvents.every(event => event.traceId === `trace-${index}` && event.requestId === `ipc-${index}` &&
+        event.threadId === `thread-${index}`));
+    }
+    assert.doesNotMatch(JSON.stringify(events), /fixture-(?:query-contents|tool-input)/u);
+  } finally {
+    setLogService(null);
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('first record after a partial write is still independently readable', async () => {
+  const root = await temporaryRoot();
+  try {
+    const active = join(root, 'app.jsonl');
+    await writeFile(active, '{"incomplete":');
+    const app = new LogService({ logsDir: root });
+    app.initialize();
+    app.info('first after restart');
+    await app.close();
+    const lines = (await readFile(active, 'utf8')).split('\n');
+    assert.equal(lines[0], '{"incomplete":');
+    assert.equal(JSON.parse(lines[1]).message, 'first after restart');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -182,9 +195,10 @@ test('application logger retains concurrent writes during rotation and close flu
     const logger = new LogService({ logsDir }, { maxFileSizeMb: 0.0001, maxFiles: 100, compress: true });
     logger.initialize();
     logger.info('rotation-trigger', { metadata: { payload: 'x'.repeat(1024 * 1024) } });
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    const flushing = logger.flush();
+    await new Promise((resolve) => setImmediate(resolve));
     for (let index = 0; index < 50; index += 1) logger.info(`concurrent-${index}`);
-    await logger.close();
+    await Promise.all([flushing, logger.close()]);
 
     const events = await readEvents(logsDir);
     assert.equal(events.length, 51);
@@ -206,16 +220,19 @@ test('application logger bounds its event queue and flushes retained events at s
     console.warn = (...args) => warnings.push(args);
     const logger = new LogService({ logsDir });
     logger.initialize();
+    logger.error('important', new Error('failure'));
     for (let index = 0; index < 1100; index += 1) logger.info(`queued-${index}`);
-    logger.info('oversized-queue-record', { metadata: { payload: 'x'.repeat(4 * 1024 * 1024) } });
-    await logger.close();
+    assert.equal(logger.getHealth().status, 'degraded');
+    assert.equal(logger.getHealth().dropped, 101);
+    await Promise.all([logger.close(), logger.close()]);
 
     const events = await readEvents(logsDir);
     assert.equal(events.length, 1000);
-    assert.equal(events[0].message, 'queued-100');
+    assert.equal(events[0].message, 'important');
+    assert.equal(events[1].message, 'queued-101');
     assert.equal(events.at(-1).message, 'queued-1099');
-    assert.ok(warnings.some(([message]) => /Queue overflow, dropping \d+ logs/u.test(String(message))));
-    assert.ok(warnings.some(([message]) => String(message).includes('record exceeds')));
+    assert.equal(logger.getHealth().written, 1000);
+    assert.equal(warnings.length, 1);
   } finally {
     console.warn = warn;
     await rm(root, { recursive: true, force: true });
@@ -261,7 +278,7 @@ test('shared Pino backend reports SonicBoom drops and destination errors', async
     const failing = new PinoJsonlBackend(join(root, 'failure.jsonl'), { destination: new FailingDestination() });
     failing.write('error', {}, 'destination failure');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.ok(errors.some(([message, error]) => String(message).includes('Destination error') && error instanceof Error));
+    assert.ok(errors.some(([message, error]) => String(message).includes('Destination error') && error === undefined));
     await failing.close();
   } finally {
     console.warn = originalWarn;

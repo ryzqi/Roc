@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
+import { emitLogEvent } from '../../services/errors';
 import { spawn } from 'node:child_process';
 import { terminateProcessTreeWithRetry } from '../../services/process-tree';
 import { assertResearchProcessResourceLimits, ResearchProcessResourceMonitor,
@@ -32,6 +35,29 @@ export type ProcessSupervisionRequest = {
 };
 
 export async function runSupervisedResearchProcess(request: ProcessSupervisionRequest): Promise<ProcessSupervisionResult> {
+  const source = /^python(?:\d+(?:\.\d+)*)?$/u.test(basename(request.command)) ? 'python' : 'worker';
+  const operationId = randomUUID();
+  const startedAt = performance.now();
+  const context = { source, service: 'research-process' } as const;
+  emitLogEvent({ ...context, level: 'debug', eventName: 'research.process.started',
+    message: 'Research subprocess requested.', metadata: { operationId } });
+  try {
+    const result = await superviseResearchProcess(request);
+    emitLogEvent({ ...context, level: result.exitCode === 0 ? 'info' : 'warn', eventName: 'research.process.exited',
+      message: 'Research subprocess exited.', durationMs: performance.now() - startedAt,
+      metadata: { operationId, exitCode: result.exitCode } });
+    return result;
+  } catch (error) {
+    const code = error instanceof ResearchProcessError ? error.code : 'research_process_failed';
+    emitLogEvent({ ...context, level: 'warn',
+      eventName: code === 'research_process_cancelled' ? 'research.process.cancelled' : 'research.process.failed',
+      message: 'Research subprocess did not finish.', durationMs: performance.now() - startedAt,
+      metadata: { operationId, errorCode: code } });
+    throw error;
+  }
+}
+
+async function superviseResearchProcess(request: ProcessSupervisionRequest): Promise<ProcessSupervisionResult> {
   assertResearchProcessResourceLimits(request.resourceLimits);
   if (process.platform !== 'darwin') throw new Error('research_runtime_macos_required');
   if (!Number.isFinite(request.timeoutMs) || request.timeoutMs <= 0) throw new Error('research_process_timeout_required');

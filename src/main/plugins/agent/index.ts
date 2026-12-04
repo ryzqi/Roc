@@ -152,7 +152,12 @@ export function createAgentPlugin(options: AgentPluginOptions): RocPlugin {
       const runEventLog = new AgentRunEventLog(db);
       const checkpointer = new RocSqliteCheckpointer(db);
       const repository = new AgentSessionRepository(db, { checkpointer, runEventLog });
-      repository.reconcileStartupRuns();
+      for (const run of repository.reconcileStartupRuns()) {
+        context.logger.event?.({
+          level: 'warn', eventName: 'agent.recovery.startup_interrupted', message: 'Run interrupted by application restart.',
+          runId: run.id, threadId: run.threadId, metadata: { status: run.status }
+        });
+      }
       options.researchTasks.reconcileInterruptedChats();
       const usageLedger = new RunUsageLedger(db);
       usageLedger.reconcileStartup();
@@ -170,6 +175,7 @@ export function createAgentPlugin(options: AgentPluginOptions): RocPlugin {
         modelFactory,
         pilot: pilot ?? undefined,
         pluginId,
+        logger: context.logger,
         repository,
         runEventLog,
         status: options.status,

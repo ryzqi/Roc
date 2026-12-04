@@ -132,7 +132,12 @@ export async function createResearchPluginFixture(api, { root, observe = false, 
     database: { getConnection: () => observedDb },
     config: { get: key => config.get(key) ?? null, set: (key, value) => { config.set(key, value); } },
     secrets: { get: async () => null, set: async () => {}, clear() {} },
-    logger: { info: (message, metadata) => observations.push({ message, metadata }), warn() {}, error() {} },
+    logger: {
+      info: (message, metadata) => observations.push({ message, metadata }),
+      event: event => observations.push(event),
+      warn() {},
+      error() {}
+    },
     eventBus: { publish: async () => {}, subscribe: () => () => {} }
   };
   return {

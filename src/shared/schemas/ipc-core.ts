@@ -572,7 +572,8 @@ export const diagnosticCheckSchema = z
       'scheduler_running',
       'scheduler_tasks_registered',
       'scheduler_missed_runs_recent',
-      'cron_expressions_valid'
+      'cron_expressions_valid',
+      'logging_health'
     ]),
     label: z.string(),
     status: z.enum(['pass', 'warn', 'fail']),

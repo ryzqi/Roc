@@ -1,4 +1,6 @@
 import { isRecord } from '../../../shared/records';
+import { getLogContext, withLogContext, type PluginLogger } from '../../services/log-record';
+import { logAgentRunEvent } from './run-logging';
 import { Buffer } from 'node:buffer';
 import type { ChatResumeDecision } from '../../../shared/types';
 import type { ChatCorrectRunRequest, ChatRunInputsRequest } from '../../../shared/schemas/chat';
@@ -156,6 +158,7 @@ export type AgentPluginRuntimeOptions = {
   capabilityPreviewProvider?: AgentCapabilityPreviewProvider;
   mcpContractDiscoveryProvider?: AgentMcpContractDiscoveryProvider;
   pluginId?: string;
+  logger?: PluginLogger;
   runEventLog?: AgentRunEventLog;
   status?: AgentRuntimeStatus;
   statusProvider?: () => AgentRuntimeStatus;
@@ -350,7 +353,10 @@ export class AgentPluginRuntime {
       try {
         this.options.pilot?.attach({ runId: run.id, taskId: submissionHash, decision: pilot.decision });
       } catch (error) {
-        console.error('[AgentPluginRuntime] Pilot grant could not be recorded.', error);
+        this.options.logger?.event?.({
+          level: 'warn', eventName: 'agent.pilot.grant_record_failed', message: 'Pilot grant could not be recorded.',
+          runId: run.id, threadId: run.threadId, metadata: { errorCode: toRunFailure(error).code }
+        });
       }
     }
     const normalizedRequest = createChatStartRunRequestFromSnapshot(snapshot, dispatchedRun);
@@ -376,7 +382,7 @@ export class AgentPluginRuntime {
       workflowHint: snapshot.workflowHint,
       capabilityPreview: effectivePreview
     });
-    await this.publish(agentChatRunEventType, {
+    const started: Extract<ChatRunEvent, { type: 'run_started' }> = {
       type: 'run_started',
       runId: result.runId,
       mode: snapshot.mode,
@@ -384,7 +390,9 @@ export class AgentPluginRuntime {
       providerId: result.providerId,
       modelId: result.modelId,
       createdAt: result.createdAt
-    });
+    };
+    logAgentRunEvent(this.options.logger, started);
+    await this.publish(agentChatRunEventType, started);
     this.activeRunLifecycle.schedule(() => {
       if (!this.activeRunLifecycle.isActive(run.id)) {
         return;
@@ -505,6 +513,10 @@ export class AgentPluginRuntime {
       this.activeRunLifecycle.finish(input.runId);
       throw error;
     }
+    const cancelled: Extract<ChatRunEvent, { type: 'run_cancelled' }> = {
+      type: 'run_cancelled', runId: terminal.run.id, threadId: terminal.run.threadId, reason: 'user_cancelled'
+    };
+    logAgentRunEvent(this.options.logger, cancelled);
     this.revokeExecutionGrantsBestEffort(input.runId);
     this.runTelemetry.delete(input.runId);
     this.activeRunLifecycle.finish(input.runId);
@@ -525,12 +537,7 @@ export class AgentPluginRuntime {
       threadId: terminal.run.threadId,
       reason: 'user_cancelled'
     });
-    void this.publishChatRunEventBestEffort({
-      type: 'run_cancelled',
-      runId: terminal.run.id,
-      threadId: terminal.run.threadId,
-      reason: 'user_cancelled'
-    }, false);
+    void this.publishChatRunEventBestEffort(cancelled, false);
     void this.emitSessionEndBestEffort({
       runId: input.runId,
       threadId: cancellation.metadata.threadId,
@@ -550,7 +557,18 @@ export class AgentPluginRuntime {
     if (this.resumePreparations.has(request.runId)) throw new Error('chat_resume_in_progress');
     this.resumePreparations.add(request.runId);
     try {
-      return await this.prepareRunResume(request);
+      return await withLogContext({ runId: request.runId, threadId: request.threadId,
+        traceId: getLogContext()?.traceId ?? request.runId }, async () => {
+        try {
+          return await this.prepareRunResume(request);
+        } catch (error) {
+          this.options.logger?.event?.({
+            level: 'warn', eventName: 'agent.recovery.dispatch_failed', message: 'Agent resume dispatch failed.',
+            metadata: { kind: request.kind, errorCode: toRunFailure(error).code }
+          });
+          throw error;
+        }
+      });
     } finally {
       this.resumePreparations.delete(request.runId);
     }
@@ -636,8 +654,7 @@ export class AgentPluginRuntime {
               observeModelUsage: usage => telemetry.observeModelUsage(usage),
               observeToolAdmission: observation => telemetry.observeToolAdmission({ ...observation,
                 endOffsetMs: Math.max(0, Date.now() - Date.parse(run.startedAt)) }),
-              observeModelInvocation: observation => telemetry.observeModelInvocation(observation,
-                Math.max(0, Date.now() - Date.parse(run.startedAt))),
+              observeModelInvocation: observation => this.observeModelInvocation(telemetry, observation, run),
               observeRuntimeEvent: event => telemetry.observeEvent(event,
                 Math.max(0, Date.now() - Date.parse(run.startedAt))),
               resumePayload,
@@ -736,6 +753,10 @@ export class AgentPluginRuntime {
     const abortController = new AbortController();
     let resumed: { run: TaskRun; stream: AgentDeepAgentExecution };
     try {
+      this.options.logger?.event?.({
+        level: 'info', eventName: 'agent.checkpoint.resume', message: 'Agent resuming from checkpoint.',
+        metadata: { cause: 'user_request' }
+      });
       resumed = await this.options.repository.dispatchCheckpointResume({
         openStream: async (dispatchedRun) => requireAgentExecution(await deepAgentExecutor.execute({
           abortSignal: abortController.signal,
@@ -743,8 +764,7 @@ export class AgentPluginRuntime {
           observeModelUsage: usage => telemetry.observeModelUsage(usage),
           observeToolAdmission: observation => telemetry.observeToolAdmission({ ...observation,
             endOffsetMs: Math.max(0, Date.now() - Date.parse(run.startedAt)) }),
-          observeModelInvocation: observation => telemetry.observeModelInvocation(observation,
-            Math.max(0, Date.now() - Date.parse(run.startedAt))),
+          observeModelInvocation: observation => this.observeModelInvocation(telemetry, observation, run),
           observeRuntimeEvent: event => telemetry.observeEvent(event,
             Math.max(0, Date.now() - Date.parse(run.startedAt))),
           resumeFromCheckpoint: true,
@@ -959,6 +979,7 @@ export class AgentPluginRuntime {
       taskAcceptance,
       workspaceHash: workspaceIdentity === null ? null : workspaceIdentity.hash
     });
+    logAgentRunEvent(this.options.logger, completedRunEvent);
     this.revokeExecutionGrantsBestEffort(input.runId);
     const run = terminal.run;
     this.activeRunLifecycle.finish(input.runId);
@@ -1047,6 +1068,7 @@ export class AgentPluginRuntime {
       telemetry.observeEvent(payload, Math.max(0, Date.now() - Date.parse(run.startedAt)));
     }
     await this.persistChatRunEvent(payload);
+    logAgentRunEvent(this.options.logger, payload, getLogContext()?.threadId);
     await this.publish(agentChatRunEventType, payload);
   }
 
@@ -1089,7 +1111,10 @@ export class AgentPluginRuntime {
       error: summarizeNotificationError(error)
     };
     try {
-      console.warn('[AgentPluginRuntime] Noncritical notification failed.', details);
+      this.options.logger?.event?.({
+        level: 'warn', eventName: 'agent.notification.failed', message: 'Agent notification failed.',
+        runId: context.runId, metadata: details
+      });
     } catch {
       // Logging is terminal best-effort work; it must not recurse into notification reporting.
     }
@@ -1097,9 +1122,9 @@ export class AgentPluginRuntime {
       this.options.repository.recordNotificationFailure(code);
     } catch (metricError) {
       try {
-        console.warn('[AgentPluginRuntime] Notification metric persistence failed.', {
-          code,
-          error: summarizeNotificationError(metricError)
+        this.options.logger?.event?.({
+          level: 'warn', eventName: 'agent.notification.metric_failed', message: 'Agent notification metric persistence failed.',
+          runId: context.runId, metadata: { code, error: summarizeNotificationError(metricError) }
         });
       } catch {
         // Metric and log failures must not escape the notification boundary.
@@ -1133,7 +1158,22 @@ export class AgentPluginRuntime {
     await this.publishChatRunEventBestEffort(chatEvent ?? { type: 'task_acceptance', runId: report.runId, report }, false);
   }
 
-  private async executeRun(input: ExecuteRunInput): Promise<void> {
+  private observeModelInvocation(telemetry: AgentRunTelemetryAccumulator, observation: ModelInvocationObservation, run: TaskRun): void {
+    telemetry.observeModelInvocation(observation, Math.max(0, Date.now() - Date.parse(run.startedAt)));
+    const { status, purpose, durationMs, estimatedInputTokens, actualInputTokens, actualOutputTokens, contextCycleId } = observation;
+    this.options.logger?.event?.({
+      level: status === 'completed' ? 'info' : 'warn', eventName: `agent.model.${status}`,
+      message: 'Agent model invocation finished.', runId: run.id, threadId: run.threadId, durationMs,
+      metadata: { purpose, estimatedInputTokens, actualInputTokens, actualOutputTokens, contextCycleId }
+    });
+  }
+
+  private executeRun(input: ExecuteRunInput): Promise<void> {
+    return withLogContext({ runId: input.runId, threadId: input.threadId,
+      traceId: getLogContext()?.traceId ?? input.runId }, () => this.executeRunInContext(input));
+  }
+
+  private async executeRunInContext(input: ExecuteRunInput): Promise<void> {
     if (!this.activeRunLifecycle.isActive(input.runId)) {
       return;
     }
@@ -1154,6 +1194,12 @@ export class AgentPluginRuntime {
         }
         const currentExecutionStream = executionStream;
         executionStream = undefined;
+        if (currentExecutionStream === undefined && resumeFromCheckpoint) {
+          this.options.logger?.event?.({
+            level: 'info', eventName: 'agent.checkpoint.resume', message: 'Agent resuming from checkpoint.',
+            metadata: { attempt }
+          });
+        }
         const execution = await this.executeDeepAgentRun({
           abortSignal: input.abortSignal,
           executionStream: currentExecutionStream,
@@ -1224,15 +1270,11 @@ export class AgentPluginRuntime {
           cancelSource: null
         });
 
-        // 输出重试统计
         const retrySummary = retryTelemetry.summarize();
         if (retrySummary.totalRetries > 0) {
-          console.log(`[Run ${input.runId}] 重试统计:`, {
-            总次数: retrySummary.totalRetries,
-            按层级: retrySummary.byLayer,
-            按错误码: retrySummary.byErrorCode,
-            平均延迟: `${retrySummary.avgDelayMs.toFixed(0)}ms`,
-            Checkpoint恢复: retrySummary.checkpointResumes
+          this.options.logger?.event?.({
+            level: 'info', eventName: 'agent.recovery.summary', message: 'Agent retry summary.',
+            metadata: retrySummary
           });
         }
 
@@ -1370,6 +1412,17 @@ export class AgentPluginRuntime {
       suggestion: input.failure.suggestion,
       telemetry: input.telemetry.snapshot()
     });
+    const failed: Extract<ChatRunEvent, { type: 'run_failed' }> = {
+      type: 'run_failed',
+      runId: input.input.runId,
+      threadId: input.input.threadId,
+      code: input.failure.code,
+      diagnostic: input.failure.diagnostic,
+      message: input.failure.message,
+      retryable: input.failure.retryable,
+      suggestion: input.failure.suggestion
+    };
+    logAgentRunEvent(this.options.logger, failed);
     this.revokeExecutionGrantsBestEffort(input.input.runId);
     this.options.pilot?.recordOutcome({ runId: input.input.runId, status: 'failed', errorCode: input.failure.code });
     const snapshot = this.options.repository.getRunExecutionSnapshot(input.input.runId);
@@ -1402,16 +1455,7 @@ export class AgentPluginRuntime {
       code: input.failure.code,
       retryable: input.failure.retryable
     });
-    await this.publishChatRunEventBestEffort({
-      type: 'run_failed',
-      runId: input.input.runId,
-      threadId: input.input.threadId,
-      code: input.failure.code,
-      diagnostic: input.failure.diagnostic,
-      message: input.failure.message,
-      retryable: input.failure.retryable,
-      suggestion: input.failure.suggestion
-    }, false);
+    await this.publishChatRunEventBestEffort(failed, false);
   }
 
   private async executeDeepAgentRun(input: {
@@ -1434,8 +1478,7 @@ export class AgentPluginRuntime {
               observeModelUsage: usage => input.telemetry.observeModelUsage(usage),
               observeToolAdmission: observation => input.telemetry.observeToolAdmission({ ...observation,
                 endOffsetMs: Math.max(0, Date.now() - input.runStartedAtMs) }),
-              observeModelInvocation: observation => input.telemetry.observeModelInvocation(observation,
-                Math.max(0, Date.now() - input.runStartedAtMs)),
+              observeModelInvocation: observation => this.observeModelInvocation(input.telemetry, observation, input.run),
               observeRuntimeEvent: event => input.telemetry.observeEvent(event,
                 Math.max(0, Date.now() - input.runStartedAtMs)),
               modelHandle: input.modelHandle,

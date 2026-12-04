@@ -200,7 +200,7 @@ try {
   assert.deepEqual(researchWorker.hits, researchWorker.secondHits);
   assert.equal(researchWorker.ranking.inputHash, researchWorker.secondRanking.inputHash);
   const queriesCompletedAt = Date.now();
-  const workerEvents = () => readFileSync(join(runRoot, 'data/plugin-data/logs/app.jsonl'), 'utf8').trim().split('\n')
+  const workerEvents = () => readFileSync(join(runRoot, 'data/logs/app.jsonl'), 'utf8').trim().split('\n')
     .map(line => JSON.parse(line))
     .filter(row => row.pluginId === '@roc/plugin-research' &&
       row.message === 'Research readonly query Worker lifecycle.')
@@ -461,8 +461,7 @@ try {
   assert.deepEqual(resources.missingImages, []);
   assert.deepEqual(errors, []);
 
-  // Plugin JSONL buffers records. Graceful shutdown flushes that destination;
-  // waiting on the application log would observe the wrong file and boundary.
+  // Graceful shutdown flushes the shared log after the Worker exits.
   const closeStartedAt = Date.now();
   await application.close();
   application = undefined;
@@ -500,10 +499,6 @@ try {
     const appLogPath = join(runRoot, 'data/logs/app.jsonl');
     if (existsSync(appLogPath)) {
       writeFileSync(join(artifactDir, 'app.jsonl'), readFileSync(appLogPath));
-    }
-    const pluginLogPath = join(runRoot, 'data/plugin-data/logs/app.jsonl');
-    if (existsSync(pluginLogPath)) {
-      writeFileSync(join(artifactDir, 'plugin-app.jsonl'), readFileSync(pluginLogPath));
     }
     assert.ok(realpathSync(runRoot).startsWith(`${realpathSync(runtimeRoot)}/run-`));
     rmSync(runRoot, { recursive: true, force: true });

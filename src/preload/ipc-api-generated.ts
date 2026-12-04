@@ -10,6 +10,7 @@ export const rocApi: RocPreloadApi = {
     getStatus: (...args) => ipcRenderer.invoke(ipcChannels.appGetStatus, ...args),
     openSettings: (...args) => ipcRenderer.invoke(ipcChannels.appOpenSettings, ...args),
     openMainPage: (...args) => ipcRenderer.invoke(ipcChannels.appOpenMainPage, ...args),
+    reportRendererError: (...args) => ipcRenderer.invoke(ipcChannels.appReportRendererError, ...args),
     onAppearanceUpdated: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof callback>[0]) => callback(payload);
       ipcRenderer.on(ipcChannels.appearanceUpdated, listener);

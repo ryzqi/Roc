@@ -289,10 +289,10 @@ test('actual Agent and Research role tools propagate cancellation through the pr
       const controller = new AbortController();
       // This test exercises the actual production registration and handler.
       // Cancel after thread admission, before it can publish a readonly result.
-      const originalLog = plugin.context.logger.info;
-      plugin.context.logger.info = (message, metadata) => {
-        originalLog(message, metadata);
-        if (message === 'Research readonly query Worker lifecycle.' && metadata.type === 'spawn') {
+      const originalLog = plugin.context.logger.event;
+      plugin.context.logger.event = event => {
+        originalLog(event);
+        if (event.eventName === 'research.query_worker.spawn') {
           controller.abort(new Error('tool_cancelled'));
         }
       };
@@ -314,8 +314,11 @@ test('actual Agent and Research role tools propagate cancellation through the pr
         const operation = kind === 'agent' ? tool.invoke({ query: 'needle', limit: 5 }) :
           role.withWorker(() => tool.invoke({ query: 'needle', limit: 5 }));
         await assert.rejects(operation, error => error.code === 'research_embedding_cancelled' || /tool_cancelled/.test(error.message));
-        const events = plugin.observations.filter(item => item.message === 'Research readonly query Worker lifecycle.');
-        assert.deepEqual(events.map(item => item.metadata.type), ['spawn', 'cancel', 'exit']);
+        const events = plugin.observations.filter(item => item.eventName?.startsWith('research.query_worker.'));
+        assert.deepEqual(events.map(item => item.eventName), [
+          'research.query_worker.spawn', 'research.query_worker.cancel', 'research.query_worker.exit'
+        ]);
+        assert.equal(events[2].metadata.expectedExit, true);
         assert.equal(controller.signal.aborted, true);
         // A fresh invocation must recover normally, with no duplicated writes.
         const count = Number(f.db.prepare('SELECT total_changes()').pluck().get());

@@ -554,6 +554,13 @@ export const ipcRegistry = {
     request({ key: 'appGetStatus', channel: 'roc:app:get-status', domain: 'app', method: 'getStatus', kind: 'plugin', capabilityName: 'app.status.get', inputTransform: none, contract: methodContract(noArgs, appStatusSchema) }),
     request({ key: 'appOpenSettings', channel: 'roc:app:open-settings', domain: 'app', method: 'openSettings', kind: 'direct', contract: methodContract(noArgs, openedResultSchema) }),
     request({ key: 'appOpenMainPage', channel: 'roc:app:open-main-page', domain: 'app', method: 'openMainPage', kind: 'direct', contract: methodContract(menuPageArg, openedPageResultSchema) }),
+    request({ key: 'appReportRendererError', channel: 'roc:app:renderer-error', domain: 'app', method: 'reportRendererError', kind: 'direct',
+      contract: methodContract(oneArg(z.object({
+        kind: z.enum(['error', 'unhandled_rejection']),
+        name: z.enum(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'Other']),
+        line: z.number().int().min(0).max(10_000_000).optional(),
+        column: z.number().int().min(0).max(10_000_000).optional()
+      }).strict()), z.object({ accepted: z.boolean() }).strict()) }),
     request({ key: 'windowShowContextMenu', channel: 'roc:window:show-context-menu', domain: 'window', method: 'showContextMenu', kind: 'direct', contract: methodContract(oneArg(windowContextMenuSchema), z.string().nullable()) }),
     request({ key: 'windowGetState', channel: 'roc:window:get-state', domain: 'window', method: 'getState', kind: 'direct', contract: methodContract(noArgs, windowStateSnapshotSchema) }),
     request({ key: 'windowGetBounds', channel: 'roc:window:get-bounds', domain: 'window', method: 'getBounds', kind: 'direct', contract: methodContract(noArgs, windowBoundsSnapshotSchema) }),

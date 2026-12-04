@@ -1,35 +1,13 @@
-import { createReadStream, createWriteStream, existsSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readSync, writeSync } from 'node:fs';
 import { readdir, rename, unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { RocPaths } from './paths';
-import { PinoJsonlBackend, type PinoLogLevel } from '../infrastructure/pino-backend';
+import { PinoJsonlBackend } from '../infrastructure/pino-backend';
+import { createLogRecord, type LogEvent, type LogEventContext, type LogRecordV1, type PluginLogger } from './log-record';
 
-type LogLevel = PinoLogLevel;
-
-type LogEventError = {
-  code: string;
-  message: string;
-  stack?: string;
-  category?: string;
-};
-
-export type LogEvent = {
-  level: LogLevel;
-  message: string;
-  service?: string;
-  component?: string;
-  traceId?: string;
-  runId?: string;
-  threadId?: string;
-  error?: LogEventError;
-  metadata?: Record<string, unknown>;
-  durationMs?: number;
-  memoryMb?: number;
-};
-
-export type LogEventContext = Omit<Partial<LogEvent>, 'level' | 'message'>;
+export type { LogEvent, LogEventContext } from './log-record';
 
 export type LogRotationConfig = {
   maxFileSizeMb: number;
@@ -37,127 +15,121 @@ export type LogRotationConfig = {
   compress: boolean;
 };
 
-type QueuedLogEvent = {
-  event: LogEvent & { createdAt: string; timestamp: string };
-  bytes: number;
-};
+type QueuedLog = { record: LogRecordV1; bytes: number };
 
-type LogArchiveFile = {
-  fileName: string;
-  sequence: number;
-  timestamp: string;
-};
-
-const defaultRotationConfig: LogRotationConfig = {
-  maxFileSizeMb: 50,
-  maxFiles: 10,
-  compress: false
-};
 const maxQueueSize = 1000;
 const maxQueueBytes = 4 * 1024 * 1024;
+const maxRecordBytes = 64 * 1024;
 const batchSize = 100;
-
-function estimateQueuedBytes(value: unknown, limit: number): number {
-  let bytes = 64;
-  const seen = new WeakSet<object>();
-  const visit = (entry: unknown): void => {
-    if (bytes > limit) return;
-    if (typeof entry === 'string') {
-      bytes += entry.length * 2 + 16;
-      return;
-    }
-    if (entry === null || typeof entry !== 'object') {
-      bytes += 16;
-      return;
-    }
-    if (seen.has(entry)) return;
-    seen.add(entry);
-    if (Array.isArray(entry)) {
-      bytes += 32;
-      for (const item of entry) {
-        bytes += 8;
-        visit(item);
-        if (bytes > limit) return;
-      }
-      return;
-    }
-    bytes += 32;
-    for (const key in entry) {
-      if (!Object.hasOwn(entry, key)) continue;
-      bytes += key.length * 2 + 16;
-      visit((entry as Record<string, unknown>)[key]);
-      if (bytes > limit) return;
-    }
-  };
-  visit(value);
-  return bytes;
-}
+const archivePattern = /^app\.(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)(?:-(\d+))?\.jsonl(?:\.gz)?$/u;
+const priority = { debug: 0, info: 1, warn: 2, error: 3, fatal: 4 } as const;
 
 export class LogService {
   private readonly appLogPath: string;
-  private readonly rotationConfig: LogRotationConfig;
+  private readonly rotation: LogRotationConfig;
   private backend: PinoJsonlBackend | null = null;
-  private writeQueue: QueuedLogEvent[] = [];
-  private writeQueueBytes = 0;
-  private flushPromise: Promise<void> | null = null;
-  private rotationPromise: Promise<void> | null = null;
-  private flushScheduled = false;
-  private closed = false;
+  private readonly queue: QueuedLog[] = [];
+  private queueBytes = 0;
+  private drain: Promise<void> | null = null;
+  private scheduled: ReturnType<typeof setTimeout> | null = null;
+  private closing: Promise<void> | null = null;
+  private rotateRequested = false;
   private currentSizeBytes = 0;
+  private writeFailed = false;
+  private readonly counters = { written: 0, dropped: 0, writeFailures: 0, rotations: 0 };
 
-  constructor(paths: RocPaths, rotationConfig: Partial<LogRotationConfig> = {}) {
+  constructor(private readonly paths: Pick<RocPaths, 'logsDir'>, rotation: Partial<LogRotationConfig> = {}) {
     this.appLogPath = join(paths.logsDir, 'app.jsonl');
-    this.rotationConfig = {
-      ...defaultRotationConfig,
-      ...rotationConfig
-    };
+    this.rotation = { maxFileSizeMb: 50, maxFiles: 10, compress: false, ...rotation };
+    if (!Number.isFinite(this.rotation.maxFileSizeMb) || this.rotation.maxFileSizeMb <= 0 ||
+        !Number.isSafeInteger(this.rotation.maxFiles) || this.rotation.maxFiles < 0) {
+      throw new Error('invalid_log_rotation_config');
+    }
   }
 
   initialize(): void {
-    if (!existsSync(this.appLogPath)) {
-      writeFileSync(this.appLogPath, '', 'utf8');
-    }
-    this.currentSizeBytes = statSync(this.appLogPath).size;
-    if (this.backend === null && !this.closed) {
-      this.backend = new PinoJsonlBackend(this.appLogPath, {
-        onWrite: (line) => {
-          this.currentSizeBytes += Buffer.byteLength(line, 'utf8');
+    if (this.backend !== null || this.closing !== null) return;
+    try {
+      this.writeFailed = false;
+      mkdirSync(this.paths.logsDir, { recursive: true, mode: 0o700 });
+      const file = openSync(this.appLogPath, 'a+', 0o600);
+      try {
+        this.currentSizeBytes = fstatSync(file).size;
+        if (this.currentSizeBytes > 0) {
+          const lastByte = Buffer.alloc(1);
+          if (readSync(file, lastByte, 0, 1, this.currentSizeBytes - 1) === 1 && lastByte[0] !== 10) {
+            // Keep the first record after an interrupted write independently readable.
+            this.currentSizeBytes += writeSync(file, '\n');
+          }
         }
+      } finally {
+        closeSync(file);
+      }
+      this.backend = new PinoJsonlBackend(this.appLogPath, {
+        onWrite: line => {
+          this.currentSizeBytes += Buffer.byteLength(line);
+        },
+        onDrop: () => this.recordDrop(),
+        onError: () => this.recordFailure()
       });
-    }
-    if (this.writeQueue.length > 0) {
       this.scheduleFlush();
+    } catch {
+      this.recordFailure();
     }
   }
 
+  getHealth() {
+    return {
+      status: this.closing !== null ? 'closed' : this.backend === null || this.writeFailed
+        ? 'unavailable' : this.counters.dropped + this.counters.writeFailures > 0 ? 'degraded' : 'healthy',
+      queued: this.queue.length,
+      queuedBytes: this.queueBytes,
+      ...this.counters
+    };
+  }
+
+  createPluginLogger(pluginId: string): PluginLogger {
+    const event = (entry: LogEvent) => this.append({ service: pluginId, ...entry, pluginId });
+    return {
+      info: (message, metadata) => event({ level: 'info', message, metadata }),
+      warn: (message, metadata) => event({ level: 'warn', message, metadata }),
+      error: (message, metadata) => event({ level: 'error', message, metadata }),
+      event
+    };
+  }
+
   append(event: LogEvent): void {
-    if (this.closed) {
-      console.warn('[LogService] Attempted to log after close:', event.message);
+    if (this.closing !== null || this.writeFailed) {
+      this.recordDrop();
       return;
     }
-
-    const timestamp = new Date().toISOString();
-    const queuedEvent = { ...event, createdAt: timestamp, timestamp };
-    const bytes = estimateQueuedBytes(queuedEvent, maxQueueBytes);
-    if (bytes > maxQueueBytes) {
-      console.warn(`[LogService] Queue overflow, dropping 1 logs (record exceeds ${maxQueueBytes} bytes)`);
-      return;
-    }
-
-    this.writeQueue.push({ event: queuedEvent, bytes });
-    this.writeQueueBytes += bytes;
-    let droppedCount = 0;
-    while (this.writeQueue.length > maxQueueSize || this.writeQueueBytes > maxQueueBytes) {
-      const dropped = this.writeQueue.shift();
-      if (dropped !== undefined) {
-        this.writeQueueBytes -= dropped.bytes;
-        droppedCount += 1;
+    try {
+      let record = createLogRecord(event);
+      let bytes = Buffer.byteLength(JSON.stringify(record));
+      if (bytes > maxRecordBytes) {
+        record = { ...record, metadata: { truncated: true } };
+        bytes = Buffer.byteLength(JSON.stringify(record));
       }
+      if (bytes > maxRecordBytes) {
+        this.recordDrop();
+        return;
+      }
+      const incoming = { record, bytes };
+      while (this.queue.length >= maxQueueSize || this.queueBytes + bytes > maxQueueBytes) {
+        const index = this.oldestLeastSevere();
+        if (priority[this.queue[index].record.level] > priority[incoming.record.level]) {
+          this.recordDrop();
+          return;
+        }
+        this.removeQueued(index);
+        this.recordDrop();
+      }
+      this.queue.push(incoming);
+      this.queueBytes += bytes;
+      this.scheduleFlush();
+    } catch {
+      this.recordDrop();
     }
-    if (droppedCount > 0) {
-      console.warn(`[LogService] Queue overflow, dropping ${droppedCount} logs`);
-    }
-    this.scheduleFlush();
   }
 
   debug(message: string, context: LogEventContext = {}): void {
@@ -173,189 +145,147 @@ export class LogService {
   }
 
   error(message: string, error: Error, context: LogEventContext = {}): void {
-    this.append({
-      level: 'error',
-      message,
-      error: {
-        code: 'error',
-        message: error.message,
-        stack: error.stack
-      },
-      ...context
-    });
+    this.append({ level: 'error', message, error: { code: 'error', message: error.message, stack: error.stack }, ...context });
   }
 
   fatal(message: string, error: Error, context: LogEventContext = {}): void {
-    this.append({
-      level: 'fatal',
-      message,
-      error: {
-        code: 'fatal',
-        message: error.message,
-        stack: error.stack
-      },
-      ...context
-    });
+    this.append({ level: 'fatal', message, error: { code: 'fatal', message: error.message, stack: error.stack }, ...context });
   }
 
-  async flush(): Promise<void> {
-    if (this.flushPromise !== null) {
-      await this.flushPromise;
-      if (this.writeQueue.length > 0) await this.flush();
-      return;
-    }
-    if (this.backend === null) return;
-
-    this.flushPromise = this.flushQueued();
-    try {
-      await this.flushPromise;
-    } catch (error) {
-      this.reportWriteFailure(error);
-    } finally {
-      this.flushPromise = null;
-    }
-    if (this.writeQueue.length > 0 && !this.closed) await this.flush();
+  flush(): Promise<void> {
+    if (this.backend === null) return Promise.resolve();
+    this.drain ??= this.flushQueued(this.backend).finally(() => {
+      this.drain = null;
+      if (this.queue.length > 0 || this.rotateRequested) this.scheduleFlush();
+    });
+    return this.drain;
   }
 
   async checkAndRotate(): Promise<void> {
+    if (this.backend === null || this.closing !== null) return;
+    this.rotateRequested = true;
     await this.flush();
-    if (this.shouldRotate()) {
-      await this.rotateCurrentFile();
-    }
   }
 
-  async close(): Promise<void> {
-    if (this.closed) return;
-    this.closed = true;
-    await this.flush();
-    await this.backend?.close();
-    this.backend = null;
+  close(): Promise<void> {
+    this.closing ??= Promise.resolve().then(async () => {
+      if (this.scheduled !== null) clearTimeout(this.scheduled);
+      this.scheduled = null;
+      while (this.drain !== null || (this.backend !== null && this.queue.length > 0)) await this.flush();
+      if (this.queue.length > 0) {
+        this.recordDrop(this.queue.length);
+        this.queue.length = 0;
+        this.queueBytes = 0;
+      }
+      await this.backend?.close();
+      this.backend = null;
+    });
+    return this.closing;
   }
 
   private scheduleFlush(): void {
-    if (this.flushScheduled || this.backend === null) {
-      return;
-    }
-    this.flushScheduled = true;
-    setImmediate(() => {
-      this.flushScheduled = false;
+    if (this.scheduled !== null || this.backend === null || this.closing !== null) return;
+    this.scheduled = setTimeout(() => {
+      this.scheduled = null;
       void this.flush();
-    });
+    }, 25);
   }
 
-  private async flushQueued(): Promise<void> {
-    const backend = this.backend;
-    if (backend === null) return;
-    let batchCount = 0;
-    while (this.writeQueue.length > 0) {
-      if (this.rotationPromise !== null) {
-        await this.rotationPromise;
-      }
-      const queued = this.writeQueue.shift();
-      if (queued === undefined) continue;
-      this.writeQueueBytes -= queued.bytes;
-      const { level, message, ...fields } = queued.event;
-      backend.write(level, fields, message);
-      batchCount += 1;
-
-      if (this.shouldRotate()) {
-        await this.rotateCurrentFile();
-        batchCount = 0;
-      } else if (batchCount >= batchSize) {
-        await backend.flush();
-        batchCount = 0;
-      }
+  private oldestLeastSevere(): number {
+    let lowest = 0;
+    for (let index = 1; index < this.queue.length && priority[this.queue[lowest].record.level] > 0; index += 1) {
+      if (priority[this.queue[index].record.level] < priority[this.queue[lowest].record.level]) lowest = index;
     }
-    await backend.flush();
+    return lowest;
   }
 
-  private shouldRotate(): boolean {
-    return this.currentSizeBytes >= this.rotationConfig.maxFileSizeMb * 1024 * 1024;
+  private removeQueued(index: number): QueuedLog {
+    const [queued] = this.queue.splice(index, 1);
+    this.queueBytes -= queued.bytes;
+    return queued;
   }
 
-  private async rotateCurrentFile(): Promise<void> {
-    if (this.backend === null) return;
-    if (this.rotationPromise !== null) {
-      await this.rotationPromise;
-      return;
-    }
-
-    const rotation = this.performRotation();
-    this.rotationPromise = rotation;
+  private async flushQueued(backend: PinoJsonlBackend): Promise<void> {
+    let batch = 0;
+    const flushBatch = async () => {
+      await backend.flush();
+      if (this.writeFailed) throw new Error('log_destination_unavailable');
+      this.counters.written += batch;
+      batch = 0;
+    };
     try {
-      await rotation;
-    } finally {
-      if (this.rotationPromise === rotation) this.rotationPromise = null;
+      do {
+        this.rotateRequested = false;
+        while (this.queue.length > 0) {
+          const { record: { level, message, ...fields } } = this.removeQueued(0);
+          const before = this.counters.dropped;
+          backend.write(level, fields, message);
+          if (this.counters.dropped === before) batch += 1;
+          if (this.currentSizeBytes >= this.rotation.maxFileSizeMb * 1024 * 1024) {
+            await flushBatch();
+            await this.rotate(backend);
+          } else if (batch >= batchSize) {
+            await flushBatch();
+          }
+        }
+        await flushBatch();
+        if (this.currentSizeBytes >= this.rotation.maxFileSizeMb * 1024 * 1024) await this.rotate(backend);
+      } while (this.queue.length > 0 || this.rotateRequested);
+    } catch {
+      if (!this.writeFailed) this.recordFailure();
+      this.recordDrop(this.queue.length + batch);
+      this.queue.length = 0;
+      this.queueBytes = 0;
+      this.rotateRequested = false;
     }
   }
 
-  private async performRotation(): Promise<void> {
-    const backend = this.backend;
-    if (backend === null) return;
+  private async rotate(backend: PinoJsonlBackend): Promise<void> {
+    const timestamp = new Date().toISOString().replace(/[:.]/gu, '-');
+    let index = 0;
+    let archive: string;
+    do {
+      const suffix = index === 0 ? timestamp : `${timestamp}-${index}`;
+      archive = join(this.paths.logsDir, `app.${suffix}.jsonl`);
+      index += 1;
+    } while (existsSync(archive) || existsSync(`${archive}.gz`));
 
-    await backend.flush();
-    const archivePath = this.createArchivePath();
-    await rename(this.appLogPath, archivePath);
+    await rename(this.appLogPath, archive);
     await backend.reopen();
     this.currentSizeBytes = 0;
-    if (this.rotationConfig.compress) {
-      await this.compressFile(archivePath);
-    }
-    await this.cleanupOldLogs();
-  }
+    this.counters.rotations += 1;
 
-  private createArchivePath(): string {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    for (let index = 0; index < 1000; index += 1) {
-      const suffix = index === 0 ? timestamp : `${timestamp}-${index}`;
-      const archivePath = this.appLogPath.replace('.jsonl', `.${suffix}.jsonl`);
-      if (!existsSync(archivePath) && !existsSync(`${archivePath}.gz`)) {
-        return archivePath;
-      }
-    }
-    throw new Error('Unable to allocate a unique log archive path.');
-  }
-
-  private async compressFile(filePath: string): Promise<void> {
-    const gzipPath = `${filePath}.gz`;
-    const source = createReadStream(filePath);
-    const destination = createWriteStream(gzipPath);
-    const gzip = createGzip();
-    await pipeline(source, gzip, destination);
-    await unlink(filePath);
-  }
-
-  private async cleanupOldLogs(): Promise<void> {
-    const files = await readdir(dirname(this.appLogPath));
-    const archiveFiles = files
-      .map((fileName) => this.parseArchiveFile(fileName))
-      .filter((archiveFile): archiveFile is LogArchiveFile => archiveFile !== null)
-      .sort((left, right) => {
-        const timestampOrder = right.timestamp.localeCompare(left.timestamp);
-        if (timestampOrder !== 0) {
-          return timestampOrder;
+    try {
+      if (this.rotation.compress) {
+        const temporary = `${archive}.gz.tmp`;
+        try {
+          await pipeline(createReadStream(archive), createGzip(), createWriteStream(temporary, { mode: 0o600 }));
+          await rename(temporary, `${archive}.gz`);
+          await unlink(archive);
+        } finally {
+          await unlink(temporary).catch(() => undefined);
         }
-        return right.sequence - left.sequence;
-      });
-
-    for (const archiveFile of archiveFiles.slice(this.rotationConfig.maxFiles)) {
-      await unlink(join(dirname(this.appLogPath), archiveFile.fileName));
+      }
+      const files = await readdir(this.paths.logsDir);
+      const archives = files.flatMap(name => {
+        const match = archivePattern.exec(name);
+        return match === null ? [] : [{ name, timestamp: match[1], sequence: Number(match[2] ?? 0) }];
+      }).sort((left, right) => right.timestamp.localeCompare(left.timestamp) || right.sequence - left.sequence);
+      for (const { name } of archives.slice(this.rotation.maxFiles)) await unlink(join(this.paths.logsDir, name));
+    } catch {
+      this.counters.writeFailures += 1;
     }
   }
 
-  private parseArchiveFile(fileName: string): LogArchiveFile | null {
-    const match = /^app\.(.+Z)(?:-(\d+))?\.jsonl(?:\.gz)?$/.exec(fileName);
-    if (match === null) {
-      return null;
-    }
-    return {
-      fileName,
-      timestamp: match[1],
-      sequence: match[2] === undefined ? 0 : Number(match[2])
-    };
+  private recordDrop(count = 1): void {
+    if (count === 0) return;
+    if (this.counters.dropped === 0) console.warn('[LogService] Log records dropped. See logging health.');
+    this.counters.dropped += count;
   }
 
-  private reportWriteFailure(error: unknown): void {
-    console.error('[LogService] Write failed:', error);
+  private recordFailure(): void {
+    if (!this.writeFailed) console.error('[LogService] Log destination unavailable.');
+    this.writeFailed = true;
+    this.counters.writeFailures += 1;
   }
 }
