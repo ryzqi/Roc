@@ -1,5 +1,3 @@
-import { join } from 'node:path';
-
 import { checkRocDatabases } from '../infrastructure/database-health';
 import {
   acquireDatabaseMaintenanceLease,
@@ -11,7 +9,7 @@ import { runDatabaseFastProbe } from '../infrastructure/database-fast-probe';
 import { migrateDatabasesOnStartup } from '../infrastructure/database-migrations';
 import { DatabasePool } from '../infrastructure/database-pool';
 import { runDatabaseRetention, type RocDatabaseRetentionPolicy } from '../infrastructure/database-retention';
-import { LogService } from '../services/log-service';
+import type { LogService } from '../services/log-service';
 import { SecretManager } from '../infrastructure/secret-manager';
 import type { SafeStorageBackend } from '../infrastructure/safe-storage-backend';
 import type { PerformanceObserverService } from '../services/performance-observer-service';
@@ -25,7 +23,7 @@ export type KernelRuntimeOptions = {
   createPlugins(databasePool: DatabasePool): readonly RocPlugin[];
   safeStorage: SafeStorageBackend;
   performanceObserverService?: PerformanceObserverService;
-  logService?: LogService;
+  logService: Pick<LogService, 'createPluginLogger'>;
   /**
    * The two retention windows that are user settings (`settings.memory`). They override the fixed
    * defaults at run time instead of replacing the policy wholesale, so the run/checkpoint limits
@@ -47,7 +45,6 @@ type KernelInfrastructure = {
   databasePool: DatabasePool;
   eventBus: EventBus;
   loader: PluginLoader;
-  ownedLogService: LogService | null;
   maintenanceLease: DatabaseMaintenanceLease;
   maintenanceService: DatabaseMaintenanceService;
 };
@@ -74,10 +71,7 @@ export class KernelRuntime {
       owner: { kind: 'app', pid: process.pid }
     });
     let databasePoolToClose: DatabasePool | null = null;
-    const ownedLogService = this.options.logService === undefined
-      ? new LogService({ logsDir: join(this.options.rootDir, 'logs') }) : null;
-    const logger = this.options.logService ?? ownedLogService!;
-    ownedLogService?.initialize();
+    const logger = this.options.logService;
     try {
       await migrateDatabasesOnStartup(this.options.rootDir);
       const databasePool = new DatabasePool(this.options.rootDir, this.options.performanceObserverService);
@@ -137,14 +131,12 @@ export class KernelRuntime {
         databasePool,
         eventBus,
         loader,
-        ownedLogService,
         maintenanceLease,
         maintenanceService
       };
       await loader.load(this.options.createPlugins(databasePool));
       this.started = true;
     } catch (error) {
-      await ownedLogService?.close();
       if (databasePoolToClose !== null) {
         databasePoolToClose.closeAll();
       }
@@ -167,17 +159,13 @@ export class KernelRuntime {
         await infrastructure.loader.shutdown();
       } finally {
         try {
-          await infrastructure.ownedLogService?.close();
+          infrastructure.databasePool.closeAll();
         } finally {
           try {
-            infrastructure.databasePool.closeAll();
+            infrastructure.maintenanceLease.release();
           } finally {
-            try {
-              infrastructure.maintenanceLease.release();
-            } finally {
-              this.infrastructure = null;
-              this.started = false;
-            }
+            this.infrastructure = null;
+            this.started = false;
           }
         }
       }

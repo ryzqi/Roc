@@ -45,7 +45,7 @@ export async function runScientificRollout(root: string, inputs: Input[]) {
     if (unavailable) throw new TypeError('fetch failed');
     const body: {input:string[]} = JSON.parse(String(init.body));
     return Response.json({data:body.input.map((_,index)=>({index,embedding:[1,0,0]}))});
-  }),{secrets:{get:async ()=>'fixture-key',set:async()=>{throw new Error('unexpected_secret_write');},clear(){throw new Error('unexpected_secret_write');}},logger:{info(){},warn(){},error(){}}});
+  }),{secrets:{get:async ()=>'fixture-key',set:async()=>{throw new Error('unexpected_secret_write');},clear(){throw new Error('unexpected_secret_write');}},logger:{info(){},warn(){},error(){},event(){}}});
   const router = new ScientificRetrievalRouter(repository, embeddings, {library:root,index:null},
     new ScholarlyRelationsRepository(db,repository));
   const generations = new ScientificGenerationService(repository,embeddings,router.snapshots);

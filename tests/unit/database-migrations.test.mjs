@@ -261,7 +261,8 @@ for (const version of [71, 72, 73, 74, 75, 76, 77, 78]) {
 test('kernel upgrades a historical database before the seven-database fast probe and plugin load', async () => {
   const f = fixture(74);
   const runtime = new KernelRuntime({
-    rootDir: f.pluginData, createPlugins: () => [], safeStorage: {}
+    rootDir: f.pluginData, createPlugins: () => [], safeStorage: {},
+    logService: { createPluginLogger: () => ({ info() {}, warn() {}, error() {}, event() {} }) }
   });
   try {
     await runtime.start();

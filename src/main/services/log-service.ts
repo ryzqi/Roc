@@ -7,8 +7,6 @@ import type { RocPaths } from './paths';
 import { PinoJsonlBackend } from '../infrastructure/pino-backend';
 import { createLogRecord, type LogEvent, type LogEventContext, type LogRecordV1, type PluginLogger } from './log-record';
 
-export type { LogEvent, LogEventContext } from './log-record';
-
 export type LogRotationConfig = {
   maxFileSizeMb: number;
   maxFiles: number;
@@ -33,7 +31,6 @@ export class LogService {
   private drain: Promise<void> | null = null;
   private scheduled: ReturnType<typeof setTimeout> | null = null;
   private closing: Promise<void> | null = null;
-  private rotateRequested = false;
   private currentSizeBytes = 0;
   private writeFailed = false;
   private readonly counters = { written: 0, dropped: 0, writeFailures: 0, rotations: 0 };
@@ -148,23 +145,13 @@ export class LogService {
     this.append({ level: 'error', message, error: { code: 'error', message: error.message, stack: error.stack }, ...context });
   }
 
-  fatal(message: string, error: Error, context: LogEventContext = {}): void {
-    this.append({ level: 'fatal', message, error: { code: 'fatal', message: error.message, stack: error.stack }, ...context });
-  }
-
   flush(): Promise<void> {
     if (this.backend === null) return Promise.resolve();
     this.drain ??= this.flushQueued(this.backend).finally(() => {
       this.drain = null;
-      if (this.queue.length > 0 || this.rotateRequested) this.scheduleFlush();
+      if (this.queue.length > 0) this.scheduleFlush();
     });
     return this.drain;
-  }
-
-  async checkAndRotate(): Promise<void> {
-    if (this.backend === null || this.closing !== null) return;
-    this.rotateRequested = true;
-    await this.flush();
   }
 
   close(): Promise<void> {
@@ -215,7 +202,6 @@ export class LogService {
     };
     try {
       do {
-        this.rotateRequested = false;
         while (this.queue.length > 0) {
           const { record: { level, message, ...fields } } = this.removeQueued(0);
           const before = this.counters.dropped;
@@ -230,13 +216,12 @@ export class LogService {
         }
         await flushBatch();
         if (this.currentSizeBytes >= this.rotation.maxFileSizeMb * 1024 * 1024) await this.rotate(backend);
-      } while (this.queue.length > 0 || this.rotateRequested);
+      } while (this.queue.length > 0);
     } catch {
       if (!this.writeFailed) this.recordFailure();
       this.recordDrop(this.queue.length + batch);
       this.queue.length = 0;
       this.queueBytes = 0;
-      this.rotateRequested = false;
     }
   }
 

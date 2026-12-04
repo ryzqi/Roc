@@ -1,3 +1,4 @@
+import { logError } from '../errors';
 import {
   pilotStatusSchema,
   type PilotOptInRequest,
@@ -59,7 +60,9 @@ export class PilotRunCoordinator {
       const nextState = input.status === 'cancelled' ? 'cancelled' : 'finished';
       this.options.ledger.finishPilotRun(input.runId, nextState);
     } catch (error) {
-      console.error('[PilotRunCoordinator] Pilot outcome recording failed.', error);
+      logError('Pilot outcome recording failed.', error, {
+        service: 'agent', eventName: 'agent.pilot.outcome_record_failed', runId: input.runId
+      });
     }
   }
 

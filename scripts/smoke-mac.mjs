@@ -202,9 +202,8 @@ try {
   const queriesCompletedAt = Date.now();
   const workerEvents = () => readFileSync(join(runRoot, 'data/logs/app.jsonl'), 'utf8').trim().split('\n')
     .map(line => JSON.parse(line))
-    .filter(row => row.pluginId === '@roc/plugin-research' &&
-      row.message === 'Research readonly query Worker lifecycle.')
-    .map(row => ({ ...row.metadata, createdAt: row.createdAt }));
+    .filter(row => row.pluginId === '@roc/plugin-research' && row.eventName?.startsWith('research.query_worker.'))
+    .map(({ eventName, timestamp, metadata }) => ({ ...metadata, eventName, timestamp }));
   const workerFile = await application.evaluate(({ app }) => {
     const { join } = process.getBuiltinModule('node:path');
     const { readFileSync } = process.getBuiltinModule('node:fs');
@@ -466,14 +465,14 @@ try {
   await application.close();
   application = undefined;
   const events = workerEvents();
-  const starts = events.filter(event => event.type === 'spawn');
-  const exits = events.filter(event => event.type === 'exit');
+  const starts = events.filter(event => event.eventName === 'research.query_worker.spawn');
+  const exits = events.filter(event => event.eventName === 'research.query_worker.exit');
   assert.equal(starts.length, Number(!diagnosticRollback), JSON.stringify(events));
   assert.equal(exits.length, Number(!diagnosticRollback), JSON.stringify(events));
-  assert.equal(events.filter(event => event.type === 'cancel').length, 0, JSON.stringify(events));
+  assert.equal(events.filter(event => event.eventName === 'research.query_worker.cancel').length, 0, JSON.stringify(events));
   if (!diagnosticRollback) {
-    assert.ok(Date.parse(starts[0].createdAt) <= queriesCompletedAt, JSON.stringify(events));
-    assert.ok(Date.parse(exits[0].createdAt) >= closeStartedAt,
+    assert.ok(Date.parse(starts[0].timestamp) <= queriesCompletedAt, JSON.stringify(events));
+    assert.ok(Date.parse(exits[0].timestamp) >= closeStartedAt,
       `Packaged queries must finish in one live Worker without startup fallback: ${JSON.stringify(events)}`);
   }
   Object.assign(researchWorkerResult, { workersStopped: Number(!diagnosticRollback), shutdown: 'verified', events,

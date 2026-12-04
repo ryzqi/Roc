@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 const { ResourceActivity, MainResourceBudget, CapabilityRegistry, AgentActiveRunLifecycle,
-  ResearchJobSession, ResearchBackgroundJobs, ToolResourceCoordinator, DatabasePool, sampleOvisHostCapacity } =
+  ResearchJobSession, ResearchBackgroundJobs, ToolResourceCoordinator, DatabasePool, sampleOvisHostCapacity, setLogService } =
   await importTypeScriptModule('tests/unit/fixtures/resource-budget-test-kit.ts', {
     platform: 'node', external: ['better-sqlite3'], tempDir: '.runtime/performance'
   });
@@ -29,7 +29,8 @@ function fixture(options = {}) {
 
 test('resource observer failures do not interrupt promised work or prevent balanced release', t => {
   const errors = [];
-  t.mock.method(console, 'error', (...args) => errors.push(args));
+  setLogService({ error: (...args) => errors.push(args) });
+  t.after(() => setLogService(null));
   const activity = new ResourceActivity(), transitions = [];
   activity.subscribe(() => { throw new Error('observer_failed'); });
   activity.subscribe(() => transitions.push(activity.busy));
@@ -40,7 +41,8 @@ test('resource observer failures do not interrupt promised work or prevent balan
   assert.deepEqual(activity.snapshot(), { total: 0, counts: {} });
   assert.deepEqual(transitions, [true, false]);
   assert.equal(errors.length, 2);
-  assert.ok(errors.every(([code, error]) => code === 'resource_activity_observer_failed' && error.message === 'observer_failed'));
+  assert.ok(errors.every(([, error, context]) =>
+    context.eventName === 'resource.activity.observer_failed' && error.message === 'observer_failed'));
 });
 
 test('detached Research work keeps hidden host busy after its initiating capability returns', async () => {

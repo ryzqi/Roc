@@ -8,6 +8,7 @@ import {
   type ResearchPythonEnvironmentStatus
 } from '../../../shared/schemas/research-python-environments';
 import type { ResearchEnvironmentProbeResource } from '../../../shared/schemas/research-process-resources';
+import { logError } from '../../services/errors';
 import { requireResearchHuman } from '../../services/research-human-context';
 import { inspectPythonExperimentEnvironment, type InspectedPythonEnvironment } from './experiment-python-probe';
 import { prepareProjectPythonEnvironment } from './python-project-environment';
@@ -23,7 +24,6 @@ type Job = { projectId: string; controller: AbortController; done: Promise<void>
 type Options = {
   prepare?: typeof prepareProjectPythonEnvironment;
   inspect?: typeof inspectPythonExperimentEnvironment;
-  onError?: (error: unknown) => void;
 };
 export type PythonRuntimeLease = {
   environment: InspectedPythonEnvironment;
@@ -37,7 +37,7 @@ export class ResearchPythonEnvironmentService {
   private closed = false;
   private readonly prepareProject: typeof prepareProjectPythonEnvironment;
   private readonly inspectEnvironment: typeof inspectPythonExperimentEnvironment;
-  constructor(private readonly repository: ResearchRepository, private readonly rootPath: string, private readonly options: Options = {}) {
+  constructor(private readonly repository: ResearchRepository, private readonly rootPath: string, options: Options = {}) {
     this.prepareProject = options.prepare ?? prepareProjectPythonEnvironment;
     this.inspectEnvironment = options.inspect ?? inspectPythonExperimentEnvironment;
     repository.pythonEnvironments.recover();
@@ -103,8 +103,10 @@ export class ResearchPythonEnvironmentService {
     ownerSignal?.addEventListener('abort', abort, {once: true});
     if (ownerSignal?.aborted) abort();
     const done = this.runPreparation(operation, workspace, controller.signal).catch(error => {
-      if (this.options.onError) this.options.onError(error);
-      else console.error('Research Python preparation could not persist its final state.', error);
+      logError('Research Python preparation could not persist its final state.', error, {
+        service: 'research-python', source: 'python', eventName: 'research.python.final_state_failed',
+        runId: ownerRunId ?? undefined, metadata: { operationId: operation.id }
+      });
     }).finally(() => {
       ownerSignal?.removeEventListener('abort', abort); this.jobs.delete(operation.id);
     });

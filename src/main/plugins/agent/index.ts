@@ -153,7 +153,7 @@ export function createAgentPlugin(options: AgentPluginOptions): RocPlugin {
       const checkpointer = new RocSqliteCheckpointer(db);
       const repository = new AgentSessionRepository(db, { checkpointer, runEventLog });
       for (const run of repository.reconcileStartupRuns()) {
-        context.logger.event?.({
+        context.logger.event({
           level: 'warn', eventName: 'agent.recovery.startup_interrupted', message: 'Run interrupted by application restart.',
           runId: run.id, threadId: run.threadId, metadata: { status: run.status }
         });

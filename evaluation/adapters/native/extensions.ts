@@ -59,7 +59,7 @@ export async function verifyExtensions(name: string, directory: string): Promise
         database: { getConnection: () => { throw new Error('fixture_database_not_used'); } },
         config: { get: () => null, set: () => { throw new Error('fixture_config_not_used'); } },
         secrets: { get: async () => null, set: async () => { throw new Error('fixture_secrets_not_used'); }, clear: () => {} },
-        logger: { info: () => {}, warn: () => {}, error: () => {} } }) });
+        logger: { info: () => {}, warn: () => {}, error: () => {}, event: () => {} } }) });
     await loader.load([plugin, healthy]);
     await registry.invoke('fixture.failed', {}).then(() => assert.fail('failed plugin handler retained'), error => assert.match(String(error), /not_ready/));
     await events.publish({ type: 'fixture', source: 'fixture', payload: {}, createdAt: new Date().toISOString() });

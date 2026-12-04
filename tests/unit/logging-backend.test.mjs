@@ -74,7 +74,8 @@ test('application and plugins write one versioned, redacted JSONL file', async (
     assert.equal(events[2].runId, 'run-7');
     for (const event of events) {
       assert.equal(event.schemaVersion, 1);
-      assert.equal(event.createdAt, event.timestamp);
+      assert.equal(new Date(event.timestamp).toISOString(), event.timestamp);
+      assert.equal(Object.hasOwn(event, 'createdAt'), false);
       assert.equal(event.source, 'main');
     }
     assert.deepEqual(await readdir(root), ['logs']);
@@ -83,7 +84,7 @@ test('application and plugins write one versioned, redacted JSONL file', async (
   }
 });
 
-test('query reads active, rotated, compressed and historical plugin records under a custom root', async () => {
+test('query reads current records and archives from the unified directory only', async () => {
   const root = await temporaryRoot();
   const logs = join(root, 'logs');
   const legacyLogs = join(root, 'plugin-data', 'logs');
@@ -91,19 +92,23 @@ test('query reads active, rotated, compressed and historical plugin records unde
     await mkdir(logs, { recursive: true });
     await mkdir(legacyLogs, { recursive: true });
     const timestamp = '2026-12-04T01:00:00.000Z';
-    const line = (message, fields = {}) => JSON.stringify({ level: 'error', message, createdAt: timestamp, ...fields }) + '\n';
-    await writeFile(join(legacyLogs, 'app.jsonl'), line('old plugin', { pluginId: '@roc/plugin-logging-test', metadata: { runId: 'run-7' } }));
+    const line = (message, fields = {}) => JSON.stringify({
+      schemaVersion: 1, eventName: 'app.log', source: 'main', level: 'error', message, timestamp, ...fields
+    }) + '\n';
+    await writeFile(join(legacyLogs, 'app.jsonl'), line('other directory', { runId: 'run-7' }));
     await writeFile(join(logs, 'app.2026-12-04T01-00-00-000Z.jsonl'), line('archive', { runId: 'run-7' }));
     await writeFile(join(logs, 'app.2026-12-04T01-00-00-000Z-1.jsonl.gz'), gzipSync(line('compressed', { runId: 'run-7' })));
-    await writeFile(join(logs, 'app.jsonl'), line('active', { runId: 'run-7' }) + '{partial\n' + line('irrelevant'));
+    const outdated = JSON.stringify({ level: 'error', message: 'outdated record', createdAt: timestamp, runId: 'run-7' });
+    await writeFile(join(logs, 'app.jsonl'), line('active', { runId: 'run-7' }) + '{partial\n' +
+      outdated + '\n' + line('metadata only', { metadata: { runId: 'run-7' } }) + line('irrelevant'));
     const query = spawnSync(process.execPath, [join(repositoryRoot, 'scripts/query-logs.mjs'),
       '--level', 'error', '--runId', 'run-7', '--since', '2026-12-04'], {
       env: { ...process.env, ROC_DATA_ROOT: root },
       encoding: 'utf8'
     });
     assert.equal(query.status, 0, query.stderr);
-    assert.deepEqual([...query.stdout.matchAll(/ERROR (.*)$/gmu)].map(match => match[1]), ['old plugin', 'archive', 'compressed', 'active']);
-    assert.match(query.stdout, /Found 4 matching logs/u);
+    assert.deepEqual([...query.stdout.matchAll(/ERROR (.*)$/gmu)].map(match => match[1]), ['archive', 'compressed', 'active']);
+    assert.match(query.stdout, /Found 3 matching logs/u);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -239,22 +244,17 @@ test('application logger bounds its event queue and flushes retained events at s
   }
 });
 
-test('shared Pino backend reports SonicBoom drops and destination errors', async () => {
+test('Pino destination drops and failures are reported to the owning log service', async () => {
   const root = await temporaryRoot();
-  const warnings = [];
-  const errors = [];
-  const originalWarn = console.warn;
-  const originalError = console.error;
+  let drops = 0;
+  let failures = 0;
+  const callbacks = { onDrop: () => { drops += 1; }, onError: () => { failures += 1; } };
   try {
-    await mkdir(root, { recursive: true });
-    console.warn = (...args) => warnings.push(args);
-    console.error = (...args) => errors.push(args);
-
-    const dropping = new PinoJsonlBackend(join(root, 'drop.jsonl'), { maxBufferedBytes: 64 });
+    const dropping = new PinoJsonlBackend(join(root, 'drop.jsonl'), { ...callbacks, maxBufferedBytes: 64 });
     dropping.write('info', {}, 'oversized-record'.repeat(64));
     await dropping.flush();
     await dropping.close();
-    assert.ok(warnings.some(([message]) => String(message).includes('SonicBoom dropped')));
+    assert.equal(drops, 1);
 
     class FailingDestination extends EventEmitter {
       destroyed = false;
@@ -275,14 +275,12 @@ test('shared Pino backend reports SonicBoom drops and destination errors', async
       end() {}
     }
 
-    const failing = new PinoJsonlBackend(join(root, 'failure.jsonl'), { destination: new FailingDestination() });
+    const failing = new PinoJsonlBackend(join(root, 'failure.jsonl'), { ...callbacks, destination: new FailingDestination() });
     failing.write('error', {}, 'destination failure');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.ok(errors.some(([message, error]) => String(message).includes('Destination error') && error === undefined));
+    await new Promise(resolve => setImmediate(resolve));
     await failing.close();
+    assert.equal(failures, 1);
   } finally {
-    console.warn = originalWarn;
-    console.error = originalError;
     await rm(root, { recursive: true, force: true });
   }
 });

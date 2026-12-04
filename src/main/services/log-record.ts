@@ -17,7 +17,6 @@ export type LogEventContext = LogCorrelation & {
   error?: { code: string; message: string; stack?: string; category?: string };
   metadata?: Record<string, unknown>;
   durationMs?: number;
-  memoryMb?: number;
 };
 
 export type LogEvent = LogEventContext & { level: PinoLogLevel; message: string };
@@ -25,7 +24,6 @@ export type LogEvent = LogEventContext & { level: PinoLogLevel; message: string 
 export type LogRecordV1 = LogEvent & {
   schemaVersion: 1;
   timestamp: string;
-  createdAt: string;
   eventName: string;
   source: NonNullable<LogEventContext['source']>;
 };
@@ -34,7 +32,7 @@ export type PluginLogger = {
   info(message: string, metadata?: Record<string, unknown>): void;
   warn(message: string, metadata?: Record<string, unknown>): void;
   error(message: string, metadata?: Record<string, unknown>): void;
-  event?(event: LogEvent): void;
+  event(event: LogEvent): void;
 };
 
 const correlation = new AsyncLocalStorage<LogCorrelation>();
@@ -60,7 +58,7 @@ const redacted = '[REDACTED]';
 const sensitiveKey = /^(?:(?:.*(?:apikey|password|secret|credential)|(?:access|refresh|auth|bearer|session|id|csrf)?token)s?|authorization|proxyauthorization|cookies?|setcookie|(?:request|response)?headers|(?:request|response)body|env|environment|argv|prompt|messages|content|(?:tool|raw)?(?:input|output)|stdout|stderr|privatekey)$/iu;
 const secretAssignment = /(["']?\b(?:[\w-]*(?:api[_-]?key|private[_-]?key|password|secret|credential|token)|authorization|(?:set[_-]?)?cookie)["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^,;\r\n}\]]+)/giu;
 
-export function redactLogText(value: string): string {
+function redactLogText(value: string): string {
   return value.slice(0, 8192)
     .replace(/-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\r\n]*PRIVATE KEY-----|$)/gu, redacted)
     .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/giu, redacted)
@@ -116,7 +114,6 @@ function sanitize(value: unknown, budget: { entries: number; chars: number }, an
 }
 
 export function createLogRecord(event: LogEvent): LogRecordV1 {
-  const timestamp = new Date().toISOString();
   const inherited = getLogContext();
   const { metadata, ...rest } = event;
   const fields = sanitize({
@@ -129,8 +126,7 @@ export function createLogRecord(event: LogEvent): LogRecordV1 {
     ...fields,
     metadata: safeMetadata,
     schemaVersion: 1,
-    timestamp,
-    createdAt: timestamp,
+    timestamp: new Date().toISOString(),
     eventName: typeof fields.eventName === 'string' && /^[a-z][a-z0-9_.-]{0,127}$/u.test(fields.eventName)
       ? fields.eventName : fields.pluginId === undefined ? 'app.log' : 'plugin.log',
     source: fields.source ?? 'main'

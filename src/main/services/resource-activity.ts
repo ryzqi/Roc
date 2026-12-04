@@ -1,3 +1,5 @@
+import { logError } from './errors';
+
 export type ResourceActivityKind = 'capability' | 'agent' | 'research' | 'research_process' | 'ovis_document';
 
 /** Count promised work without retaining requests, prompts, task IDs or their results. */
@@ -47,7 +49,9 @@ export class ResourceActivity {
       try {
         subscription.listener();
       } catch (error) {
-        console.error('resource_activity_observer_failed', error);
+        logError('Resource activity observer failed.', error, {
+          service: 'resource-activity', eventName: 'resource.activity.observer_failed', metadata: { kind }
+        });
       }
     }
   }

@@ -113,9 +113,9 @@ export function registerResearchProduction(
     onEvent: event => {
       const { type, requestId: workerRequestId, queryMs, ...details } = event;
       const failed = type === 'failed' || (type === 'exit' && event.expectedExit === false);
-      context.logger.event?.({ level: failed ? 'warn' : type === 'exit' || type === 'spawn' ? 'info' : 'debug',
+      context.logger.event({ level: failed ? 'warn' : type === 'exit' || type === 'spawn' ? 'info' : 'debug',
         eventName: `research.query_worker.${type}`, source: 'worker', message: 'Research readonly query Worker lifecycle.',
-        durationMs: queryMs, metadata: { type, workerRequestId, ...details } });
+        durationMs: queryMs, metadata: { workerRequestId, ...details } });
     }
   });
   const researchEmbeddings = new ResearchEmbeddingService(researchRepository.knowledge, embeddingClient, context, reranker, readonlyQueries);
@@ -152,11 +152,7 @@ export function registerResearchProduction(
     context.logger, options.indexWatch, undefined, createPaperSemanticGenerator(options.modelFactory), options.scholarlyParser, enqueueVisual);
   lifecycle.own('indexer', researchIndexer);
   registerResearchIndexCapabilities(context, researchRepository.indexing, researchIndexer);
-  const researchPythonEnvironments = new ResearchPythonEnvironmentService(researchRepository, options.pythonRoot, {onError: error => {
-    context.logger.error('Research Python preparation could not persist its final state.', {
-      error: error instanceof Error ? error.message : String(error)
-    });
-  }});
+  const researchPythonEnvironments = new ResearchPythonEnvironmentService(researchRepository, options.pythonRoot);
   lifecycle.own('pythonEnvironments', researchPythonEnvironments);
   registerResearchPythonEnvironmentCapabilities(context, researchRepository.pythonEnvironments, researchPythonEnvironments);
   const visual = new VisualIndexService(researchRepository,

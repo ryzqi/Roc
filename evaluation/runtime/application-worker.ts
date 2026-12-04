@@ -141,7 +141,7 @@ const memoryRepository = new MemoryStoreRepository({
 const memoryWriter = new AutoMemoryWriter({
   repository: memoryRepository, auditRepository: new AutoMemoryAuditRepository(memoryDb),
   logger: { info: () => {}, error: (message: string) => console.error(message),
-    warn: (message: string) => console.warn(message) }
+    warn: (message: string) => console.warn(message), event: () => {} }
 });
 for (const [name, invoke] of [
   ['memory.entries.search', (request: Parameters<MemoryStoreRepository['searchEntries']>[0]) => memoryRepository.searchEntries(request)],

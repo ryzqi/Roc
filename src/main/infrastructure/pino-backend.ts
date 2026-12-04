@@ -6,8 +6,8 @@ export type PinoLogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type PinoJsonlBackendOptions = {
   maxBufferedBytes?: number;
   onWrite?: (line: string) => void;
-  onDrop?: () => void;
-  onError?: () => void;
+  onDrop: () => void;
+  onError: () => void;
   destination?: SonicDestination;
 };
 
@@ -60,7 +60,7 @@ export class PinoJsonlBackend {
 
   constructor(
     path: string,
-    options: PinoJsonlBackendOptions = {}
+    options: PinoJsonlBackendOptions
   ) {
     const maxBufferedBytes = options.maxBufferedBytes ?? defaultMaxBufferedBytes;
     if (!Number.isInteger(maxBufferedBytes) || maxBufferedBytes <= 0) {
@@ -92,8 +92,8 @@ export class PinoJsonlBackend {
       }
     });
 
-    this.onError = options.onError ?? (() => console.error('[PinoJsonlBackend] Destination error.'));
-    this.onDrop = options.onDrop ?? (() => console.warn('[PinoJsonlBackend] SonicBoom dropped a log record.'));
+    this.onError = options.onError;
+    this.onDrop = options.onDrop;
     const stream = new CountingDestination(this.destination, options.onWrite, this.onDrop);
     this.logger = pino(
       {

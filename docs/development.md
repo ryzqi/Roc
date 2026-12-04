@@ -93,7 +93,7 @@ pnpm logs:query --eventName sqlite.query.slow --since 2026-12-04
 pnpm logs:query --data-root /path/to/isolated-data --service ipc
 ```
 
-查询会读取当前文件、普通归档、gzip 归档和历史 `plugin-data/logs`。独立数据目录也可通过
+查询读取 `logs/` 下的当前文件和普通、gzip 归档，并使用 `LogRecordV1` 的顶层字段匹配。独立数据目录也可通过
 `ROC_DATA_ROOT` 指定。Agent 每个执行阶段沿用同一个 `runId`，IPC 请求和后台操作通过
 `traceId` 和 `requestId` 关联。SQLite 日志记录语句指纹和耗时。模型、工具和 Python 进程用
 状态、错误码、耗时与计数描述运行过程。完整的执行事件与回执仍通过原有任务诊断读取。

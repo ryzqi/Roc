@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import type { ChatRunEvent } from '../../../shared/types';
 import { getLogContext, type LogEvent, type PluginLogger } from '../../services/log-record';
 
-export function logAgentRunEvent(logger: PluginLogger | undefined, event: ChatRunEvent, threadId?: string): void {
-  if (logger?.event === undefined) return;
+export function logAgentRunEvent(logger: Pick<PluginLogger, 'event'> | undefined, event: ChatRunEvent, threadId?: string): void {
+  if (logger === undefined) return;
   const scope = getLogContext();
   const correlation = { traceId: scope?.traceId ?? event.runId, runId: event.runId,
     threadId: 'threadId' in event ? event.threadId ?? threadId : threadId ?? scope?.threadId };
   const emit = (eventName: string, level: LogEvent['level'], metadata?: LogEvent['metadata'], durationMs?: number) => {
-    logger.event?.({ ...correlation, eventName, level, message: eventName, metadata, durationMs });
+    logger.event({ ...correlation, eventName, level, message: eventName, metadata, durationMs });
   };
 
   switch (event.type) {

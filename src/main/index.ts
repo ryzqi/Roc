@@ -56,7 +56,7 @@ import {
   createElectronRuntimeMetricsProvider,
   createElectronSafeStorageBackend
 } from './electron-runtime-adapters';
-import { emitLogEvent, toLogError } from './services/errors';
+import { emitLogEvent, logError, toLogError } from './services/errors';
 import { registerPdfPreviewProtocol, registerPdfPreviewScheme } from './pdf-preview-protocol';
 import { applyChromiumRuntimeFlags } from './chromium-runtime-flags';
 import { mainResourceActivity } from './services/resource-activity';
@@ -157,7 +157,7 @@ const hostService = new MacOSHostService({
     };
   },
   openMainPage: showMainPage,
-  reopenWindow: () => { if (activeKernel !== null) void reopenMainWindow(activeKernel).catch(console.error); },
+  reopenWindow: () => { if (activeKernel !== null) void reopenMainWindow(activeKernel).catch(logWindowOpenFailure); },
   broadcastTaskUpdated: () => {
     broadcastToWindows([mainWindow], ipcChannels.tasksUpdated, null);
   },
@@ -205,6 +205,10 @@ app.on('will-quit', (event) => {
 let lastWindowSearch = '';
 let openingWindow: Promise<void> | null = null;
 
+function logWindowOpenFailure(error: unknown): void {
+  logError('Main window could not reopen.', error, { service: 'main', eventName: 'window.reopen_failed' });
+}
+
 function reopenMainWindow(kernel: MainKernelBootstrap): Promise<void> {
   openingWindow ??= attachMainWindow(kernel, Promise.resolve()).finally(() => { openingWindow = null; });
   return openingWindow;
@@ -212,7 +216,7 @@ function reopenMainWindow(kernel: MainKernelBootstrap): Promise<void> {
 
 function showMainPage(page: MenuPage): void {
   if (openingWindow !== null || mainWindow === null || mainWindow.isDestroyed()) {
-    if (activeKernel !== null) void reopenMainWindow(activeKernel).then(() => showMainPage(page)).catch(console.error);
+    if (activeKernel !== null) void reopenMainWindow(activeKernel).then(() => showMainPage(page)).catch(logWindowOpenFailure);
     return;
   }
   if (mainWindow.isMinimized()) {
@@ -590,7 +594,7 @@ if (!ownsSingleInstanceLock) {
 app.on('window-all-closed', () => {});
 app.on('activate', () => {
   if (mainWindow === null && activeKernel !== null) {
-    void reopenMainWindow(activeKernel).catch(console.error);
+    void reopenMainWindow(activeKernel).catch(logWindowOpenFailure);
     return;
   }
   if (mainWindow !== null && !mainWindow.isDestroyed()) {

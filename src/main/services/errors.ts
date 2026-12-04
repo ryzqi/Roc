@@ -1,8 +1,8 @@
 import type { IpcResult, RocError, RocErrorCategory } from '../../shared/types';
-import { getLogContext } from './log-record';
-import type { LogEvent, LogEventContext, LogService } from './log-service';
+import { getLogContext, type LogEvent, type LogEventContext } from './log-record';
+import type { LogService } from './log-service';
 
-type ErrorLogService = Pick<LogService, 'warn' | 'error'> & Partial<Pick<LogService, 'append'>>;
+type ErrorLogService = Pick<LogService, 'append' | 'warn' | 'error'>;
 
 let logServiceInstance: ErrorLogService | null = null;
 
@@ -50,8 +50,13 @@ export function logWarn(message: string, context: ErrorContext = {}): void {
   logServiceInstance?.warn(message, { ...buildLogContext(context), eventName: 'app.operation.warning' });
 }
 
+export function logError(message: string, error: unknown, context: LogEventContext): void {
+  logServiceInstance?.error(message,
+    error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Unknown error type.'), context);
+}
+
 export function emitLogEvent(event: LogEvent): void {
-  logServiceInstance?.append?.(event);
+  logServiceInstance?.append(event);
 }
 
 export function toLogError(error: unknown): Error {

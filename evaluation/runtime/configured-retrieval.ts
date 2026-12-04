@@ -280,7 +280,7 @@ export async function openConfiguredRetrieval(
     config: {get: <T,>() => rerankerConfig as T | null, set: () => {throw retrievalError('roc_retrieval_closed');}},
     secrets: {get: async key => key === rerankerConfig?.secretKey ? rerankerKey : null,
       set: async () => {throw retrievalError('roc_retrieval_closed');}, clear: () => {throw retrievalError('roc_retrieval_closed');}},
-    logger: {info: () => {}, warn: () => {}, error: () => {}}
+    logger: {info: () => {}, warn: () => {}, error: () => {}, event: () => {}}
   }, dependencies.rerankerFetch);
   const lifetime = new AbortController(), tasks = new Set<Promise<unknown>>();
   let closed = false, closing: Promise<void> | undefined;

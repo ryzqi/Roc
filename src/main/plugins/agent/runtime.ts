@@ -158,7 +158,7 @@ export type AgentPluginRuntimeOptions = {
   capabilityPreviewProvider?: AgentCapabilityPreviewProvider;
   mcpContractDiscoveryProvider?: AgentMcpContractDiscoveryProvider;
   pluginId?: string;
-  logger?: PluginLogger;
+  logger?: Pick<PluginLogger, 'event'>;
   runEventLog?: AgentRunEventLog;
   status?: AgentRuntimeStatus;
   statusProvider?: () => AgentRuntimeStatus;
@@ -353,7 +353,7 @@ export class AgentPluginRuntime {
       try {
         this.options.pilot?.attach({ runId: run.id, taskId: submissionHash, decision: pilot.decision });
       } catch (error) {
-        this.options.logger?.event?.({
+        this.options.logger?.event({
           level: 'warn', eventName: 'agent.pilot.grant_record_failed', message: 'Pilot grant could not be recorded.',
           runId: run.id, threadId: run.threadId, metadata: { errorCode: toRunFailure(error).code }
         });
@@ -562,7 +562,7 @@ export class AgentPluginRuntime {
         try {
           return await this.prepareRunResume(request);
         } catch (error) {
-          this.options.logger?.event?.({
+          this.options.logger?.event({
             level: 'warn', eventName: 'agent.recovery.dispatch_failed', message: 'Agent resume dispatch failed.',
             metadata: { kind: request.kind, errorCode: toRunFailure(error).code }
           });
@@ -753,7 +753,7 @@ export class AgentPluginRuntime {
     const abortController = new AbortController();
     let resumed: { run: TaskRun; stream: AgentDeepAgentExecution };
     try {
-      this.options.logger?.event?.({
+      this.options.logger?.event({
         level: 'info', eventName: 'agent.checkpoint.resume', message: 'Agent resuming from checkpoint.',
         metadata: { cause: 'user_request' }
       });
@@ -1111,7 +1111,7 @@ export class AgentPluginRuntime {
       error: summarizeNotificationError(error)
     };
     try {
-      this.options.logger?.event?.({
+      this.options.logger?.event({
         level: 'warn', eventName: 'agent.notification.failed', message: 'Agent notification failed.',
         runId: context.runId, metadata: details
       });
@@ -1122,7 +1122,7 @@ export class AgentPluginRuntime {
       this.options.repository.recordNotificationFailure(code);
     } catch (metricError) {
       try {
-        this.options.logger?.event?.({
+        this.options.logger?.event({
           level: 'warn', eventName: 'agent.notification.metric_failed', message: 'Agent notification metric persistence failed.',
           runId: context.runId, metadata: { code, error: summarizeNotificationError(metricError) }
         });
@@ -1161,7 +1161,7 @@ export class AgentPluginRuntime {
   private observeModelInvocation(telemetry: AgentRunTelemetryAccumulator, observation: ModelInvocationObservation, run: TaskRun): void {
     telemetry.observeModelInvocation(observation, Math.max(0, Date.now() - Date.parse(run.startedAt)));
     const { status, purpose, durationMs, estimatedInputTokens, actualInputTokens, actualOutputTokens, contextCycleId } = observation;
-    this.options.logger?.event?.({
+    this.options.logger?.event({
       level: status === 'completed' ? 'info' : 'warn', eventName: `agent.model.${status}`,
       message: 'Agent model invocation finished.', runId: run.id, threadId: run.threadId, durationMs,
       metadata: { purpose, estimatedInputTokens, actualInputTokens, actualOutputTokens, contextCycleId }
@@ -1195,7 +1195,7 @@ export class AgentPluginRuntime {
         const currentExecutionStream = executionStream;
         executionStream = undefined;
         if (currentExecutionStream === undefined && resumeFromCheckpoint) {
-          this.options.logger?.event?.({
+          this.options.logger?.event({
             level: 'info', eventName: 'agent.checkpoint.resume', message: 'Agent resuming from checkpoint.',
             metadata: { attempt }
           });
@@ -1272,7 +1272,7 @@ export class AgentPluginRuntime {
 
         const retrySummary = retryTelemetry.summarize();
         if (retrySummary.totalRetries > 0) {
-          this.options.logger?.event?.({
+          this.options.logger?.event({
             level: 'info', eventName: 'agent.recovery.summary', message: 'Agent retry summary.',
             metadata: retrySummary
           });

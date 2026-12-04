@@ -1,4 +1,5 @@
 import { clipboard, Menu, type ContextMenuParams, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { logError } from './services/errors';
 
 type NativeContextMenuEditFlags = Pick<ContextMenuParams['editFlags'], 'canCopy' | 'canCut' | 'canPaste' | 'canSelectAll'>;
 
@@ -44,7 +45,9 @@ export function buildNativeContextMenuTemplate(
       click: () => {
         // Electron 44 起 clipboard.writeText 返回 Promise;菜单点击是事件入口边界,在此上报拒绝,避免未处理的 rejection。
         clipboardApi.writeText(selectedText).catch((error: unknown) => {
-          console.error('[NativeContextMenu] Clipboard write rejected.', error);
+          logError('Clipboard write rejected.', error, {
+            service: 'native-context-menu', eventName: 'clipboard.write_failed'
+          });
         });
       }
     }

@@ -58,7 +58,8 @@ async function* readLogs(file) {
     for await (const line of createInterface({ input, crlfDelay: Infinity })) {
       try {
         const value = JSON.parse(line);
-        if (value !== null && typeof value === 'object' && !Array.isArray(value)) yield value;
+        if (value?.schemaVersion === 1 && typeof value.timestamp === 'string' &&
+            typeof value.level === 'string' && typeof value.message === 'string') yield value;
       } catch {
         // Ignore individual incomplete or malformed lines.
       }
@@ -93,45 +94,21 @@ async function* readDirectory(directory) {
   }
 }
 
-async function* mergeLogs(first, second) {
-  try {
-    let left = await first.next();
-    let right = await second.next();
-    while (!left.done || !right.done) {
-      const takeLeft = right.done || (!left.done &&
-        String(left.value.timestamp ?? left.value.createdAt) <= String(right.value.timestamp ?? right.value.createdAt));
-      if (takeLeft) {
-        yield left.value;
-        left = await first.next();
-      } else {
-        yield right.value;
-        right = await second.next();
-      }
-    }
-  } finally {
-    await Promise.allSettled([first.return(), second.return()]);
-  }
-}
-
 let matches = 0;
-for await (const log of mergeLogs(readDirectory(join(root, 'plugin-data', 'logs')), readDirectory(join(root, 'logs')))) {
-  const timestamp = log.timestamp ?? log.createdAt;
-  const message = typeof log.message === 'string' ? log.message : '';
+for await (const log of readDirectory(join(root, 'logs'))) {
+  const { timestamp, message } = log;
   if (since !== null && !(Date.parse(timestamp) >= since)) continue;
   if (grep !== undefined && !message.includes(grep)) continue;
-  const fields = { ...log, service: log.service ?? log.pluginId, source: log.source ?? 'main',
-    runId: log.runId ?? log.metadata?.runId, threadId: log.threadId ?? log.metadata?.threadId,
-    traceId: log.traceId ?? log.metadata?.traceId, requestId: log.requestId ?? log.metadata?.requestId };
-  if ([...filters].some(([key, value]) => fields[key] !== value)) continue;
+  if ([...filters].some(([key, value]) => log[key] !== value)) continue;
   matches += 1;
   const lines = [`[${timestamp}] ${String(log.level).toUpperCase()} ${message}`];
   for (const [key, label] of [['eventName', 'Event'], ['service', 'Service'], ['pluginId', 'Plugin'],
     ['traceId', 'TraceID'], ['requestId', 'RequestID'], ['runId', 'RunID'], ['threadId', 'ThreadID'],
     ['durationMs', 'Duration (ms)']]) {
-    if (fields[key] !== undefined) lines.push(`  ${label}: ${fields[key]}`);
+    if (log[key] !== undefined) lines.push(`  ${label}: ${log[key]}`);
   }
   if (log.error) lines.push(`  Error: ${log.error.code} - ${log.error.message}`);
-  if (log.schemaVersion === 1 && log.metadata !== undefined) lines.push(`  Metadata: ${JSON.stringify(log.metadata)}`);
+  if (log.metadata !== undefined) lines.push(`  Metadata: ${JSON.stringify(log.metadata)}`);
   if (!process.stdout.write(lines.join('\n') + '\n\n')) await once(process.stdout, 'drain');
 }
 console.log(`Found ${matches} matching logs.`);

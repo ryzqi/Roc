@@ -3,6 +3,7 @@ import {constants} from 'node:fs';
 import {lstat, mkdtemp, open, rm, type FileHandle} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {logError} from '../../services/errors';
 import {researchPath} from './research-files';
 
 export const documentSourceLimits = {
@@ -79,7 +80,9 @@ export class VerifiedDocumentSources {
 
   constructor(private readonly limits: Limits = documentSourceLimits) {
     this.timer = setInterval(() => {
-      void this.expire().catch(error => console.error('research_pdf_expiry_failed', error));
+      void this.expire().catch(error => logError('Research PDF expiry failed.', error, {
+        service: 'research-pdf', eventName: 'research.pdf.expiry_failed'
+      }));
     }, Math.min(limits.idleMs, 30_000));
     this.timer.unref();
   }
@@ -217,7 +220,11 @@ export class VerifiedDocumentSources {
       });
       return settled;
     };
-    const finishReading = (): void => {void finish().catch(error => console.error('research_pdf_stream_close_failed', error));};
+    const finishReading = (): void => {
+      void finish().catch(error => logError('Research PDF stream close failed.', error, {
+        service: 'research-pdf', eventName: 'research.pdf.stream_close_failed'
+      }));
+    };
     let target: ReadableStreamDefaultController<Uint8Array>;
     const abort = (): void => {if (!finished) {target.error(signal.reason); finishReading();}};
     return new ReadableStream<Uint8Array>({
