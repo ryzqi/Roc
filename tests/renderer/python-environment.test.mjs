@@ -186,6 +186,34 @@ test('foreign records fail and archived or workspace-less projects cannot mutate
   }
 });
 
+test('ready check stays centered beside its label in both themes and motion preferences', async () => {
+  await page.evaluate(() => {
+    reset(); const environment = makeEnvironment();
+    listResponse = {ok: true, data: [environment]};
+    statusResponse.data = {operation: null, environment}; mount();
+  });
+  const badge = page.getByTestId('mgmt-python-status').locator('.status-badge');
+  await expect(badge).toHaveText('环境已就绪');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({reducedMotion});
+      const geometry = await badge.evaluate(element => {
+        const rect = selector => element.querySelector(selector).getBoundingClientRect();
+        const mark = rect('.status-badge__mark');
+        const icon = rect('.status-badge__confirmation');
+        const label = rect('.status-badge__label');
+        return {
+          horizontalOffset: icon.x + icon.width / 2 - (mark.x + mark.width / 2),
+          verticalOffset: icon.y + icon.height / 2 - (label.y + label.height / 2)
+        };
+      });
+      assert.ok(Math.abs(geometry.horizontalOffset) <= 0.5, `check must stay in its slot: ${JSON.stringify(geometry)}`);
+      assert.ok(Math.abs(geometry.verticalOffset) <= 0.5, `check must align with its label: ${JSON.stringify(geometry)}`);
+    }
+  }
+});
+
 test('status and long history fit light/dark compact desktop layouts with keyboard focus and reduced motion', async () => {
   await page.evaluate(() => {
     reset(); const value = makeEnvironment(); value.snapshot.selectedExecutable = '/private/' + 'long-environment-name/'.repeat(25) + 'bin/python3';

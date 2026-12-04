@@ -54,7 +54,7 @@
 }
 .status-badge { transition: color var(--duration-base) var(--ease-standard), background-color var(--duration-base) var(--ease-standard); }
 .status-badge__track { display: flex; align-items: center; justify-content: center; opacity: 1; transition: opacity var(--duration-icon) var(--ease-standard); }
-.status-badge__confirmation { position: absolute; inset: 0; opacity: 0; transition: opacity var(--duration-icon) var(--ease-standard); }
+.status-badge__confirmation { position: absolute; opacity: 0; transition: opacity var(--duration-icon) var(--ease-standard); }
 .status-badge[data-ready=true] .status-badge__track { opacity: 0; }
 .status-badge[data-ready=true] .status-badge__confirmation { opacity: 1; }
 
