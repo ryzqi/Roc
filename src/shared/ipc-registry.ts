@@ -473,18 +473,19 @@ export type IpcInputTransform =
   | { readonly kind: 'optional-first' }
   | { readonly kind: 'id'; readonly key: 'id' | 'runId' };
 
-type IpcArgsSchema = z.ZodType<unknown[]>;
+type IpcParser<T> = { readonly parse: (value: unknown) => T };
 
 export type IpcMethodContract<
-  TArgsSchema extends IpcArgsSchema = IpcArgsSchema,
-  TResultSchema extends z.ZodType = z.ZodType
+  TArgs extends unknown[] = unknown[],
+  TResult = unknown
 > = {
-  readonly args: TArgsSchema;
-  readonly result: TResultSchema;
+  readonly args: IpcParser<TArgs>;
+  readonly result: z.core.$ZodType<TResult>;
+  readonly parseResult: (value: unknown) => IpcResult<TResult>;
 };
 
-export type IpcEventContract<TPayloadSchema extends z.ZodType = z.ZodType> = {
-  readonly payload: TPayloadSchema;
+export type IpcEventContract<TPayload = unknown> = {
+  readonly payload: IpcParser<TPayload>;
 };
 
 type IpcRequestMetadata = {
@@ -492,7 +493,12 @@ type IpcRequestMetadata = {
   readonly channel: `roc:${string}`;
   readonly domain: string;
   readonly method: string;
-  readonly contract: IpcMethodContract;
+  // Dynamic dispatch only needs these parsers. Comparing all registered Zod
+  // schemas here expands their recursive instance types for every request.
+  readonly contract: {
+    readonly args: { parse(value: unknown): unknown[] };
+    readonly parseResult: (value: unknown) => IpcResult<unknown>;
+  };
 } & (
   | { readonly kind: 'direct' }
   | {
@@ -507,19 +513,17 @@ type IpcEventMetadata = {
   readonly channel: `roc:${string}`;
   readonly domain: string;
   readonly method: string;
-  readonly contract: IpcEventContract;
+  readonly contract: { readonly payload: { parse(value: unknown): unknown } };
 };
 
-function methodContract<TArgsSchema extends IpcArgsSchema, TResultSchema extends z.ZodType>(
-  args: TArgsSchema,
-  result: TResultSchema
-): IpcMethodContract<TArgsSchema, TResultSchema> {
-  return { args, result };
+function methodContract<TArgs extends unknown[], TResult>(
+  args: IpcParser<TArgs>,
+  result: z.core.$ZodType<TResult>
+): IpcMethodContract<TArgs, TResult> {
+  return { args, result, parseResult: value => ipcResultSchema(result).parse(value) };
 }
 
-function eventContract<TPayloadSchema extends z.ZodType>(
-  payload: TPayloadSchema
-): IpcEventContract<TPayloadSchema> {
+function eventContract<TPayload>(payload: IpcParser<TPayload>): IpcEventContract<TPayload> {
   return { payload };
 }
 
@@ -536,8 +540,8 @@ const first = { kind: 'first' } as const;
 const optionalFirst = { kind: 'optional-first' } as const;
 const id = (key: 'id' | 'runId') => ({ kind: 'id', key }) as const;
 const noArgs = z.tuple([]);
-const oneArg = <TSchema extends z.ZodType>(schema: TSchema) => z.tuple([schema]);
-const optionalArg = <TSchema extends z.ZodType>(schema: TSchema) => z.tuple([schema.optional()]);
+const oneArg = <TSchema extends z.core.$ZodType>(schema: TSchema) => z.tuple([schema]);
+const optionalArg = <TSchema extends z.core.$ZodType>(schema: TSchema) => z.tuple([z.optional(schema)]);
 const stringArg = oneArg(z.string());
 /**
  * 一个原生菜单 / 托盘 / 全局热键能请壳打开的页面。
@@ -1135,25 +1139,24 @@ type RequestEntry = IpcRequestEntry;
 type EventEntry = IpcEventEntry;
 type IpcDomain = RequestEntry['domain'] | EventEntry['domain'];
 
-const requestsByChannel = new Map<string, IpcRequestEntry>(
-  ipcRegistry.requests.map((entry) => [entry.channel, entry] as const)
+const requestsByChannel = new Map<string, IpcRequestMetadata['contract']>(
+  ipcRegistry.requests.map((entry) => [entry.channel, entry.contract] as const)
 );
 
-function getRequestEntry(channel: string): IpcRequestEntry {
-  const entry = requestsByChannel.get(channel);
-  if (entry === undefined) {
+function getRequestContract(channel: string): IpcRequestMetadata['contract'] {
+  const contract = requestsByChannel.get(channel);
+  if (contract === undefined) {
     throw new Error(`ipc_request_contract_not_found:${channel}`);
   }
-  return entry;
+  return contract;
 }
 
 export function parseIpcRequestArgs(channel: string, args: unknown[]): unknown[] {
-  return getRequestEntry(channel).contract.args.parse(args);
+  return getRequestContract(channel).args.parse(args);
 }
 
 export function parseIpcResult(channel: string, result: unknown): IpcResult<unknown> {
-  const entry = getRequestEntry(channel);
-  return ipcResultSchema(entry.contract.result).parse(result);
+  return getRequestContract(channel).parseResult(result);
 }
 
 export function parseIpcEventPayload(channel: string, payload: unknown): IpcEventPayload {
@@ -1165,18 +1168,15 @@ export function parseIpcEventPayload(channel: string, payload: unknown): IpcEven
 }
 
 /** Every registered event payload, as one distributable union. */
-type RegisteredEventPayloadSchema = (typeof ipcRegistry.events)[number]['contract']['payload'];
-export type IpcEventPayload = z.output<RegisteredEventPayloadSchema>;
+export type IpcEventPayload = ReturnType<EventEntry['contract']['payload']['parse']>;
 
-type RequestMethod<TEntry> = TEntry extends {
-  contract: IpcMethodContract<infer TArgsSchema, infer TResultSchema>;
-}
-  ? (...args: z.output<TArgsSchema>) => Promise<IpcResult<z.output<TResultSchema>>>
-  : never;
+type RequestMethod<TEntry extends IpcRequestMetadata> = (
+  ...args: ReturnType<TEntry['contract']['args']['parse']>
+) => Promise<ReturnType<TEntry['contract']['parseResult']>>;
 
-type EventMethod<TEntry> = TEntry extends { contract: IpcEventContract<infer TPayloadSchema> }
-  ? (callback: (payload: z.output<TPayloadSchema>) => void) => () => void
-  : never;
+type EventMethod<TEntry extends IpcEventMetadata> = (
+  callback: (payload: ReturnType<TEntry['contract']['payload']['parse']>) => void
+) => () => void;
 
 type DomainRequests<TDomain extends IpcDomain> = {
   [TEntry in RequestEntry as TEntry['domain'] extends TDomain ? TEntry['method'] : never]: RequestMethod<TEntry>;

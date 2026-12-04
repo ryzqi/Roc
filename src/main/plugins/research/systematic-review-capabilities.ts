@@ -1,10 +1,9 @@
-import type {z} from 'zod';
 import {
   researchReviewProtocolSaveRequestSchema, researchReviewProtocolFreezeRequestSchema,
   researchReviewProtocolInspectionSchema, researchReviewProtocolGetRequestSchema,
   researchReviewProtocolHistoryRequestSchema, researchReviewProtocolListRequestSchema
 } from '../../../shared/schemas/research-systematic-review';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {requireResearchHuman} from '../../services/research-human-context';
 import {RocDomainError} from '../../services/errors';
 import type {ResearchSystematicReviewRepository} from './systematic-review-repository';
@@ -84,6 +83,6 @@ export function throwSystematicReviewError(error: unknown): never {
   throw error;
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }

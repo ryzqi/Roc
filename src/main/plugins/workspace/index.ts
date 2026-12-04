@@ -49,7 +49,7 @@ import type {
   FileNameSearchRequest,
   WorkspaceSelectRequest
 } from '../../../shared/types';
-import type { CapabilityDescriptor, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
 import type {ResearchProjectWorkspaceContract} from '../research/research-project-workspace-contract';
 import { FileService, type FileRecoveryPointDatabase } from '../../services/file-service';
 import { GitService } from '../../services/git-service';
@@ -277,8 +277,8 @@ function createFileDatabaseAdapter(context: RocPluginContext): FileRecoveryPoint
 
 function descriptor<TInput, TOutput>(
   name: string,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> {
   return {
     name,

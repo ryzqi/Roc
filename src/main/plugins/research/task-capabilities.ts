@@ -4,7 +4,7 @@ import {
   researchTaskEventsRequestSchema, researchTaskEventsPageSchema, researchTaskListRequestSchema, researchTaskListPageSchema
 } from '../../../shared/schemas/research-tasks';
 import { researchStageRunSchema } from '../../../shared/schemas/research-runs';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchTaskRepository } from './research-task-repository';
 import type { ResearchTaskController } from './task-controller';
 import type { ResearchTaskDiagnosticsService } from './task-diagnostics';
@@ -78,7 +78,7 @@ export function registerResearchTaskCapabilities(
   }
 }
 
-function descriptor<T>(name: string, outputSchema: z.ZodType<T>): CapabilityDescriptor<
+function descriptor<T>(name: string, outputSchema: CapabilitySchema<T>): CapabilityDescriptor<
   z.infer<typeof researchTaskRequestSchema>, T
 > {
   return { name, version: '1.0.0', inputSchema: researchTaskRequestSchema, outputSchema };

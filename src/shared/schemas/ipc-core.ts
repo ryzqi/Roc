@@ -24,7 +24,7 @@ export const rocErrorSchema = z
   })
   .strict();
 
-export function ipcResultSchema<TDataSchema extends z.ZodType>(dataSchema: TDataSchema) {
+export function ipcResultSchema<TDataSchema extends z.core.$ZodType>(dataSchema: TDataSchema) {
   return z.discriminatedUnion('ok', [
     z.object({ ok: z.literal(true), data: dataSchema }).strict(),
     z.object({ ok: z.literal(false), error: rocErrorSchema }).strict()

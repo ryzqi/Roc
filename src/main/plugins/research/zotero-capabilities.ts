@@ -1,4 +1,3 @@
-import type {z} from 'zod';
 import {
   zoteroProbeRequestSchema, zoteroProbeSchema, zoteroGroupsRequestSchema, zoteroGroupsPageSchema,
   zoteroPageRequestSchema, zoteroCollectionsPageSchema, zoteroItemsRequestSchema, zoteroItemsPageSchema,
@@ -6,7 +5,7 @@ import {
   zoteroStatusSchema, zoteroPreviewIpcSchema, zoteroPreviewReadIpcSchema, zoteroSourcesIpcSchema,
   zoteroReviewIpcSchema, zoteroReviewSchema
 } from '../../../shared/schemas/research-zotero';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {RocDomainError} from '../../services/errors';
 import type {ZoteroAdapter} from './zotero-adapter';
 import type {LiteratureImportService} from './literature-import-service';
@@ -24,7 +23,7 @@ import type {ResearchDocumentService} from './document-service';
 import {zoteroAttachmentImportIpcSchema, zoteroAttachmentImportReadIpcSchema, zoteroAttachmentImportSchema,
   zoteroAttachmentImportCancelSchema, zoteroChildrenIpcSchema, zoteroChildrenPageSchema} from '../../../shared/schemas/research-zotero-attachment';
 
-const descriptor = <I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> =>
+const descriptor = <I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> =>
   ({name, version: '1.0.0', inputSchema, outputSchema});
 const capabilities = {
   children: descriptor('research.zotero.children', zoteroChildrenIpcSchema, zoteroChildrenPageSchema),

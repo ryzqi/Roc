@@ -28,7 +28,7 @@ import { literatureImportCapabilities } from './literature-import-capabilities';
 import {literatureAcquisitionCapabilities} from './literature-acquisition-capabilities';
 import { z } from 'zod';
 import { researchArtifactCreateRequestSchema, researchArtifactIdRequestSchema, researchArtifactListRequestSchema, researchArtifactSchema, researchArtifactUpdateRequestSchema, researchProjectCreateRequestSchema, researchProjectIdRequestSchema, researchProjectListRequestSchema, researchProjectSchema, researchProjectUpdateRequestSchema, researchEmbeddingConfigSaveRequestSchema, researchEmbeddingConfigSchema, researchKnowledgeDocumentSchema, researchKnowledgeDocumentUpsertRequestSchema, researchKnowledgeSearchRequestSchema, researchKnowledgeSearchResultSchema, researchStageRoleProfileSchema, researchStageRoleRequestSchema, researchStageSchema, researchProvenanceCreateRequestSchema, researchProvenanceSchema, researchProvenanceListRequestSchema, researchWorkflowSnapshotSchema, researchWorkflowEventSchema, researchWorkflowEventsRequestSchema, researchWorkflowTransitionRequestSchema } from '../../../shared/schemas/research';
-import type { CapabilityDescriptor } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema } from '../../kernel/types';
 import { zoteroCapabilities } from './zotero-capabilities';
 import { researchProductionCapabilities } from './production-capabilities';
 import { researchProseCapabilities } from './prose-lint-capabilities';
@@ -176,8 +176,8 @@ export function createResearchPluginManifest(): RocPluginManifest {
 
 function descriptor<TInput, TOutput>(
   name: string,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: capabilityVersion, inputSchema, outputSchema };
 }

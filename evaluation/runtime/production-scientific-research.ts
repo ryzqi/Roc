@@ -49,7 +49,7 @@ export async function openProductionScientificResearch(input: {
       throw new Error('scientific_research_embedding_configuration_changed');
     }
     const secretKey = enabled[0]!.api_key_secret_key;
-    const logger = {info() {}, warn() {}, error() {}};
+    const logger = {info() {}, warn() {}, error() {}, event() {}};
     embeddings = new ResearchEmbeddingService(repository.knowledge,
       new OpenAICompatibleEmbeddingClient(async (url, init) => {
         if (url !== 'https://embedding.fixture.invalid/v1/embeddings') throw new Error('scientific_research_transport_route_denied');

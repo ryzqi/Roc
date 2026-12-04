@@ -29,7 +29,7 @@ import type {
   SchedulerStatus,
   TaskSnapshot
 } from '../../../shared/types';
-import type { CapabilityDescriptor, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPlugin, RocPluginContext } from '../../kernel/types';
 import { requireText } from '../../services/validation';
 import { RocPaths } from '../../services/paths';
 import { createDiagnosticsLifecycleAdapter, type DiagnosticsLifecycleAdapter, type DiagnosticsLifecycleScheduler } from './lifecycle-adapter';
@@ -352,8 +352,8 @@ function redactText(value: string): string {
 
 function descriptor<TInput, TOutput>(
   name: string,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> {
   return {
     name,

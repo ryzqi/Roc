@@ -1,15 +1,14 @@
-import type {z} from 'zod';
 import {
   researchFigureConsistencySaveSchema, researchFigureConsistencyReceiptSchema, researchFigureConsistencyHistorySchema,
   researchFigureConsistencyHistoryResultSchema, researchFigureConsistencyInspectSchema, researchFigureConsistencyInspectionSchema
 } from '../../../shared/schemas/research-figure-consistency';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {RocDomainError} from '../../services/errors';
 import type {ResearchFigureConsistencyService} from './figure-consistency-service';
 import type {ResearchFigureConsistencyRepository} from './figure-consistency-repository';
 import {consistencyErrors} from './consistency-capabilities';
 
-function descriptor<I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> {
+function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }
 const capabilities = {

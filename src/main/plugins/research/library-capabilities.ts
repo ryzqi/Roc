@@ -1,4 +1,3 @@
-import type { z } from 'zod';
 import {literatureReadIdentifiersSchema, literatureIdentifierRecordsResultSchema} from '../../../shared/schemas/literature-identifiers';
 import {literatureReadReviewsSchema, literatureReviewRecordsResultSchema} from '../../../shared/schemas/literature-review';
 import {
@@ -8,7 +7,7 @@ import {
   researchLibraryListRequestSchema, researchLibraryListPageRequestSchema, researchLibraryPageSchema, researchLibraryRecordImportRequestSchema,
   researchLibraryRetractionRequestSchema, researchLibraryRetractionResultSchema
 } from '../../../shared/schemas/research-library';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import { RocDomainError } from '../../services/errors';
 import type { RocErrorCategory } from '../../../shared/types';
 import type { ResearchLibraryRepository } from './library-repository';
@@ -106,6 +105,6 @@ export function registerResearchLibraryCapabilities(context: RocPluginContext, r
   register(capabilities.reviews, (input) => repository.getReviews(input));
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }

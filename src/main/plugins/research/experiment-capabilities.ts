@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { researchExperimentEnvironmentRequestSchema, researchExperimentEnvironmentSchema, researchExperimentEvidenceRequestSchema,
   researchExperimentExecutionSchema, researchExperimentFileContentSchema, researchExperimentFileRequestSchema, researchExperimentIdRequestSchema,
   researchExperimentListRequestSchema, researchExperimentSourceRequestSchema, researchExperimentStartRequestSchema } from '../../../shared/schemas/research-experiments';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchExperimentRepository } from './experiment-repository';
 import type { ResearchExperimentService } from './experiment-service';
 
@@ -43,6 +43,6 @@ export function registerResearchExperimentCapabilities(context: RocPluginContext
   });
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }

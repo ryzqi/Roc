@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { appStatusSchema } from '../../../shared/schemas/ipc-core';
 import type { AppStatus } from '../../../shared/types';
-import type { CapabilityDescriptor, RocPlugin } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPlugin } from '../../kernel/types';
 
 const pluginId = '@roc/plugin-app';
 const capabilityVersion = '1.0.0';
@@ -38,8 +38,8 @@ export function createAppPlugin(options: AppPluginOptions): RocPlugin {
 
 function descriptor<TInput, TOutput>(
   name: string,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> {
   return {
     name,

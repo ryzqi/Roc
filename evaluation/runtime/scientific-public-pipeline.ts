@@ -164,7 +164,7 @@ export async function executePublicScientificPipelinePhase(request: unknown): Pr
     const project = previous[0] ? repo.getProject(previous[0].id) : repo.createProject({
       title: 'Locked public PDF pipeline · unreviewed source copies', description: input.runId, workspacePath: workspace
     });
-    const logger = {info() {}, warn() {}, error() {}};
+    const logger = {info() {}, warn() {}, error() {}, event() {}};
     embeddings = new ResearchEmbeddingService(repo.knowledge, new OpenAICompatibleEmbeddingClient(async (url, init) => {
       if (url !== 'https://embedding.fixture.invalid/v1/embeddings') throw new Error('scientific_public_pipeline_embedding_route_denied');
       init.signal?.throwIfAborted();

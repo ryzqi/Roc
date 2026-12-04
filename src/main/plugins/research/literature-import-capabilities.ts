@@ -1,11 +1,10 @@
 import { literatureAddSchema, literatureCancelImportSchema, literatureGetImportSchema, literatureImportResultSchema,
   literatureReadSearchSchema, literatureSearchInputSchema, literatureSearchResultSchema } from '../../../shared/schemas/literature-import';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import { RocDomainError } from '../../services/errors';
-import type { z } from 'zod';
 import type { LiteratureImportService } from './literature-import-service';
 import {literatureReadPoolSchema, literatureSearchPoolPageSchema} from '../../../shared/schemas/literature-search-pool';
-const descriptor = <I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> => ({ name, version: '2.0.0', inputSchema, outputSchema });
+const descriptor = <I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> => ({ name, version: '2.0.0', inputSchema, outputSchema });
 const capabilities = {
   search: descriptor('research.literature.search', literatureSearchInputSchema, literatureSearchResultSchema),
   read: descriptor('research.literature.getSearch', literatureReadSearchSchema, literatureSearchResultSchema),

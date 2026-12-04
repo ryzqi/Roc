@@ -1,15 +1,14 @@
-import type {z} from 'zod';
 import {
   researchJournalSaveSchema, researchJournalReceiptSchema, researchJournalInspectSchema,
   researchJournalInspectionSchema, researchJournalHistorySchema, researchJournalHistoryResultSchema
 } from '../../../shared/schemas/research-journal-compliance';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {RocDomainError} from '../../services/errors';
 import type {RocErrorCategory} from '../../../shared/types';
 import type {ResearchJournalComplianceService} from './journal-compliance-service';
 import type {ResearchJournalComplianceRepository} from './journal-compliance-repository';
 
-function descriptor<I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> {
+function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }
 const capabilities = {

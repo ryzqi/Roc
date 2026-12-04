@@ -1,4 +1,3 @@
-import type { z } from 'zod';
 
 import {
   researchIdeaCanvasGetRequestSchema,
@@ -8,7 +7,7 @@ import {
   researchIdeaPromoteRequestSchema,
   researchIdeaPromotionSchema
 } from '../../../shared/schemas/research-ideas';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchIdeaRepository } from './idea-repository';
 
 const capabilities = {
@@ -34,6 +33,6 @@ export function registerResearchIdeaCapabilities(context: RocPluginContext, repo
   });
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }
