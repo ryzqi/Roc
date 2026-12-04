@@ -54,9 +54,12 @@ try {
     env,
     timeout: 90000
   });
-  const page = await application.firstWindow();
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('requestfailed', (request) => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
+  const observePage = (page) => {
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('requestfailed', (request) => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
+  };
+  let page = await application.firstWindow();
+  observePage(page);
   await page.locator('[data-testid="roc-app"]').waitFor({ timeout: 30000 });
   await page.evaluate(() => document.fonts.ready);
   const rendererReadyMs = Math.round(performance.now() - startedAt);
@@ -66,7 +69,20 @@ try {
   assert.equal(toolchainStatus.ok, true, JSON.stringify(toolchainStatus));
   assert.equal(toolchainStatus.data.available, true, JSON.stringify(toolchainStatus.data));
   const expectedAccent = await application.evaluate(({ systemPreferences }) => `#${systemPreferences.getAccentColor().slice(0, 6)}`);
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--system-accent').trim())).toBe(expectedAccent);
+  assert.equal(status.data.appearance.accentColor, expectedAccent);
+  // The shell uses muted semantic accents. Native appearance still owns theme
+  // and accessibility state, but no longer writes a system-accent CSS property.
+  const expectRendererAppearance = async (appearance) => {
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-theme-override', 'system');
+    await expect(root).toHaveAttribute('data-theme', appearance.resolvedTheme);
+    await expect(root).toHaveAttribute('data-theme-source', appearance.themeSource);
+    await expect(root).toHaveAttribute('data-forced-colors', String(appearance.inForcedColorsMode));
+    await expect(root).toHaveAttribute('data-high-contrast', String(appearance.shouldUseHighContrastColors));
+    await expect(root).toHaveAttribute('data-reduced-transparency', String(appearance.prefersReducedTransparency));
+    await expect(root).toHaveCSS('color-scheme', appearance.resolvedTheme);
+  };
+  await expectRendererAppearance(status.data.appearance);
   await page.evaluate(() => {
     globalThis.__rocAppearanceNotification = null;
     const dispose = window.roc.app.onAppearanceUpdated((appearance) => {
@@ -78,6 +94,27 @@ try {
     systemPreferences.postLocalNotification('NSSystemColorsDidChangeNotification', {});
   });
   await expect.poll(() => page.evaluate(() => globalThis.__rocAppearanceNotification?.accentColor)).toBe(expectedAccent);
+  const originalThemeSource = await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource);
+  const themesChecked = [];
+  try {
+    const initialTheme = status.data.appearance.resolvedTheme;
+    for (const theme of [initialTheme === 'dark' ? 'light' : 'dark', initialTheme]) {
+      await application.evaluate(({ nativeTheme }, source) => { nativeTheme.themeSource = source; }, theme);
+      const updated = await page.evaluate(() => window.roc.app.getStatus());
+      assert.equal(updated.ok, true, JSON.stringify(updated));
+      assert.equal(updated.data.appearance.resolvedTheme, theme);
+      assert.equal(updated.data.appearance.themeSource, theme);
+      await expectRendererAppearance(updated.data.appearance);
+      themesChecked.push(theme);
+    }
+  } finally {
+    await application.evaluate(({ nativeTheme, systemPreferences }, source) => {
+      nativeTheme.themeSource = source;
+      // Restoring the source may keep the same colors and emit no updated event.
+      systemPreferences.postLocalNotification('NSSystemColorsDidChangeNotification', {});
+    }, originalThemeSource);
+  }
+  await expectRendererAppearance(status.data.appearance);
 
   const workflow = await page.evaluate(async (workspacePath) => {
     const unwrap = (result) => {
@@ -197,7 +234,7 @@ try {
       trayScales: icon.getScaleFactors()
     };
   });
-  assert.deepEqual(windowControls.position, { x: 16, y: 19 });
+  assert.deepEqual(windowControls.position, { x: 12, y: 12 });
   assert.equal(windowControls.fullscreenable, true);
   assert.deepEqual(windowControls.tray, { empty: false, template: true, size: { width: 16, height: 16 } });
   assert.ok(windowControls.trayVisiblePixels > 0 && windowControls.trayVisiblePixels < 256);
@@ -347,21 +384,38 @@ try {
     assert.ok(menuRoles.includes(role), `Missing menu role: ${role}`);
   }
 
-  const lifecycle = await application.evaluate(({ app, BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0];
-    const id = window.id;
-    window.close();
-    const hiddenAfterClose = !window.isDestroyed() && !window.isVisible();
-    app.emit('activate');
+  // Closing releases the renderer; Dock activation creates a new window while
+  // the existing kernel and its background Worker remain alive.
+  const originalWindowId = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].id);
+  await Promise.all([
+    page.waitForEvent('close'),
+    application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+  ]);
+  await expect.poll(() => application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
+  const [reopenedPage] = await Promise.all([
+    application.waitForEvent('window'),
+    application.evaluate(({ app }) => { app.emit('activate'); })
+  ]);
+  page = reopenedPage;
+  observePage(page);
+  await page.locator('[data-testid="roc-app"]').waitFor({ timeout: 30000 });
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())).toBe(true);
+  const lifecycle = await application.evaluate(({ BrowserWindow }, previousId) => {
+    const windows = BrowserWindow.getAllWindows();
     return {
-      hiddenAfterClose,
-      restoredAfterActivate: window.isVisible(),
-      sameWindow: BrowserWindow.getAllWindows().length === 1 && BrowserWindow.getAllWindows()[0].id === id
+      closedBeforeActivate: BrowserWindow.fromId(previousId) === null,
+      visibleAfterActivate: windows[0].isVisible(),
+      recreatedWindow: windows.length === 1 && windows[0].id !== previousId
     };
-  });
-  assert.deepEqual(lifecycle, { hiddenAfterClose: true, restoredAfterActivate: true, sameWindow: true });
+  }, originalWindowId);
+  assert.deepEqual(lifecycle, { closedBeforeActivate: true, visibleAfterActivate: true, recreatedWindow: true });
   const afterReopen = await page.evaluate(() => window.roc.app.getStatus());
   assert.equal(afterReopen.ok, true, JSON.stringify(afterReopen));
+  const workspaceAfterReopen = await page.evaluate(() => window.roc.workspace.getCurrent());
+  assert.equal(workspaceAfterReopen.ok, true, JSON.stringify(workspaceAfterReopen));
+  assert.equal(workspaceAfterReopen.data?.path, workspaceRoot);
+  await expectRendererAppearance(afterReopen.data.appearance);
 
   await page.screenshot({ path: join(artifactDir, 'main.png') });
   const browserWindow = await application.browserWindow(page);
@@ -373,20 +427,21 @@ try {
     if (!(titlebar instanceof HTMLElement) || !(leading instanceof HTMLElement) || !(primary instanceof HTMLElement)) {
       throw new Error('Missing titlebar layout.');
     }
-    // 不要依赖「第一个子元素存在」：门户态里 `titlebar-toggle-sidebar` 不渲染，那个 div 可能只剩
-    // 标题。`pl-[74px]` 是给原生交通灯留的位置（WindowChrome），所以直接量内边距。
+    // 门户态隐藏侧栏按钮；直接测量 WindowChrome 给原生交通灯保留的 76px 安全区。
     const paddingLeft = Number.parseFloat(getComputedStyle(leading).paddingLeft);
     return {
       nativeControlsSpace:
-        titlebar.classList.contains('drag-region') && leading.getBoundingClientRect().left + paddingLeft >= 74,
+        titlebar.classList.contains('drag-region') && leading.getBoundingClientRect().left + paddingLeft >= 76,
       paddingLeft,
+      titlebarHeight: titlebar.getBoundingClientRect().height,
       primaryVisible: primary.getBoundingClientRect().width > 0,
       fontFamily: getComputedStyle(titlebar).fontFamily
     };
   });
   assert.equal(layout.nativeControlsSpace, true);
+  assert.equal(layout.titlebarHeight, 40);
   assert.equal(layout.primaryVisible, true);
-  assert.match(layout.fontFamily, /-apple-system/);
+  assert.match(layout.fontFamily, /^Geist(?:,|$)/);
   await page.screenshot({ path: join(artifactDir, 'main-1280.png') });
   await application.evaluate(({ Menu }) => {
     const settings = Menu.getApplicationMenu()?.getMenuItemById('settings');
@@ -425,7 +480,7 @@ try {
   Object.assign(researchWorkerResult, { workersStopped: Number(!diagnosticRollback), shutdown: 'verified', events,
     diagnosticFlags: diagnosticRollback ? Object.fromEntries(diagnosticFlags.map(flag => [flag, '0'])) : {} });
 
-  const result = { passed: true, checkedAt: new Date().toISOString(), appPath, rendererReadyMs, signature: 'verified', toolchainStatus: toolchainStatus.data, appearance: { accentColor: expectedAccent, notificationReceived: true }, native, workflow, bibtex, researchWorker: researchWorkerResult, windowControls, layout, lifecycle, resources, errors };
+  const result = { passed: true, checkedAt: new Date().toISOString(), appPath, rendererReadyMs, signature: 'verified', toolchainStatus: toolchainStatus.data, appearance: { accentColor: expectedAccent, notificationReceived: true, themesChecked }, native, workflow, bibtex, researchWorker: researchWorkerResult, windowControls, layout, lifecycle, resources, errors };
   writeFileSync(join(artifactDir, 'result.json'), `${JSON.stringify(result, null, 2)}\n`, 'utf8');
   console.log(JSON.stringify(result, null, 2));
 } catch (error) {

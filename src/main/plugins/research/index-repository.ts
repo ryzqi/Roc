@@ -1,5 +1,6 @@
 import {paperChunkSchema} from '../../../shared/schemas/research-paper-ir';
 import {paperSemanticEnrichmentSchema} from '../../../shared/schemas/research-paper-semantics';
+import {paperSemanticSourceDigest} from './paper-semantic-service';
 import {scholarlyEnrichmentSchema} from '../../../shared/schemas/research-scholarly-parser';
 import {assertScholarlyEnrichment} from './scholarly-parser-adapter';
 import {paperIrArtifactSchema} from '../../../shared/schemas/research-paper-ir-v2';
@@ -460,7 +461,7 @@ function assertSemanticPayload(payload: IndexPayload, paperId?: string): void {
     return {id: semantic.blockId, kind: semantic.blockKind, text: chunk.content, locator: chunk.locator};
   });
   if (payload.parseArtifactId === null || new Set(source.map(b => b.id)).size !== source.length ||
-      enrichment.sourceDigest !== createHash('sha256').update(JSON.stringify(source)).digest('hex')) {
+      enrichment.sourceDigest !== paperSemanticSourceDigest(source)) {
     throw new Error('research_index_semantic_source_changed');
   }
 }

@@ -39,7 +39,7 @@ export function createPaperSemanticGenerator(factory: Pick<LangChainModelFactory
 }
 
 const hash = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-/** Bind exact published source fields; empty unindexed blocks do not affect this digest. */
+/** Bind exact text-bearing source fields; textless scientific objects may still be retained in the IR/index. */
 export function paperSemanticSourceDigest(blocks: readonly PaperBlock[]): string {
   return hash(blocks.filter(block => block.text.trim()).map(({id, kind, text, locator}) => ({id, kind, text, locator})));
 }

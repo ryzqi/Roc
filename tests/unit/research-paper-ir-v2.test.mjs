@@ -6,12 +6,15 @@ import {join} from 'node:path';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 
-let builder, repository, validator, tables, equations, visuals, quality, legacy, api;
+let builder, repository, validator, tables, equations, visuals, quality, legacy, semantics, api;
 before(async () => {
   [builder, repository, validator, tables, equations, visuals, quality, legacy] = await Promise.all([
     'paper-ir-builder', 'paper-ir-repository', 'paper-ir-validation', 'pdf-table-extractor', 'pdf-equation-extractor',
     'pdf-caption-linker', 'pdf-quality-assessor', 'paper-ir'].map(name => importTypeScriptModule(
       `src/main/plugins/research/${name}.ts`, {platform: 'node'})));
+  semantics = await importTypeScriptModule('src/main/plugins/research/paper-semantic-service.ts', {
+    platform: 'node', external: ['@langchain/core/messages'], tempDir: '.runtime/tmp'
+  });
   api = await loadResearchTestApi();
 });
 after(() => api?.dispose());
@@ -155,7 +158,8 @@ test('immutable artifacts survive repeat/concurrent publication and restart; cor
     await assert.rejects(new repository.PaperIRRepository(root).read({...a, path: `symlink-root/${a.path.split('/').slice(1).join('/')}`}), /symlink/);
   } finally {await rm(root, {recursive: true, force: true});}
 });
-test('project publication retains an empty figure in IR and cache without inventing text or replacing valid rows on failure', async () => {
+for (const semanticStatus of [null, 'classified', 'failed']) test(
+  `project publication retains an empty figure in IR and cache with ${semanticStatus ?? 'absent'} semantic enrichment`, async () => {
   const f = createResearchFixture(api, 'reading');
   try {
     f.repository.indexing.bindRoot(f.project.id, f.project.workspacePath);
@@ -164,16 +168,33 @@ test('project publication retains an empty figure in IR and cache without invent
       new Map([['pdf', 'fixture-parser']]));
     const job = f.repository.indexing.beginJob(f.repository.indexing.nextJob().id);
     const paperId = `project-index:${job.fileId}`, content = source();
+    content.blocks.unshift(block('uncertain', 'paragraph', 'An original scientific passage.', 0));
+    const semanticEnrichment = semanticStatus === null ? undefined : await semantics.enrichPaperSemantics(
+      content.blocks, undefined, async rows => {
+        if (semanticStatus === 'failed') throw new Error('fixture model failure');
+        return {output: {blocks: rows.map(({blockId}) => ({blockId, roles: [{role: 'contribution', confidence: .9}]}))},
+          providerId: 'fixture-provider', modelId: 'fixture-model', inputTokens: 300, outputTokens: 80};
+      }, new AbortController().signal);
+    if (semanticEnrichment) {
+      assert.equal(semanticEnrichment.observation.status, semanticStatus);
+      assert.equal(semanticEnrichment.observation.calls, 1);
+    }
     const scoped = {...identity, paperId, documentId: paperId, knowledgeDocumentId: paperId};
-    const ir = builder.buildPaperIR({identity: scoped, content});
-    const chunks = legacy.paperBlocks(content.blocks, {paperId, parseId: scoped.parseId, sourceHash: scoped.sourceHash});
+    const ir = builder.buildPaperIR({identity: scoped, content, structure: semanticEnrichment?.structure});
+    const chunks = legacy.paperBlocks(content.blocks, {paperId, parseId: scoped.parseId, sourceHash: scoped.sourceHash},
+      semanticEnrichment?.structure);
     const payload = {content: chunks.map(c => c.content).join('\n\n'), chunks,
       sourceHash: identity.sourceHash, parserFingerprint: identity.parserFingerprint,
       parserKey: job.input.parserKey, parserVersion: 'fixture-parser', parseArtifactId: identity.parseId,
-      artifactPath: 'artifacts/fixture', paperIR: repository.paperIRArtifact(ir), paperIRVersion: ir.version};
+      artifactPath: 'artifacts/fixture', paperIR: repository.paperIRArtifact(ir), paperIRVersion: ir.version,
+      ...(semanticEnrichment ? {semanticEnrichment} : {})};
     f.repository.indexing.publishText(job, payload, 'sources/original.pdf');
     const cached = f.repository.indexing.cached(job.fileId).payload;
     assert.equal(cached.chunks.find(c => c.semantic.blockId === 'fig').content, '');
+    assert.equal(cached.chunks.length, content.blocks.length);
+    assert.deepEqual(cached.semanticEnrichment, semanticEnrichment);
+    const restarted = new api.ResearchRepository(f.db, f.tasks);
+    assert.deepEqual(restarted.indexing.cached(job.fileId).payload, cached);
     assert.equal(ir.figures.length, 1);
     assert.ok(f.repository.knowledge.knowledgeChunks(paperId).every(c => c.content.trim()));
     const before = f.db.prepare('SELECT * FROM research_knowledge_chunks ORDER BY id').all();
@@ -182,6 +203,33 @@ test('project publication retains an empty figure in IR and cache without invent
     assert.throws(() => f.repository.indexing.publishText(job, bad, 'sources/changed.pdf'));
     assert.deepEqual(f.db.prepare('SELECT * FROM research_knowledge_chunks ORDER BY id').all(), before);
     assert.deepEqual(f.repository.indexing.cached(job.fileId).payload, cached);
+    const figureIndex = chunks.findIndex(c => c.semantic.blockId === 'fig');
+    const changedFigure = structuredClone(payload);
+    changedFigure.chunks[figureIndex].locator = 'page 2 changed figure';
+    assert.throws(() => f.repository.indexing.publishText(job, changedFigure, 'sources/changed.pdf'),
+      /research_paper_ir_binding_invalid/);
+    if (semanticEnrichment) {
+      for (const mutate of [
+        p => {p.chunks[1].content += ' rewritten';},
+        p => {p.semanticEnrichment.sourceDigest = 'c'.repeat(64);},
+        p => {p.chunks[figureIndex].semantic.parseId = 'parse:foreign';},
+        p => {p.chunks[figureIndex].semantic.sectionPath = ['Invented section'];},
+        p => {p.chunks.push(structuredClone(p.chunks[figureIndex]));}
+      ]) {
+        // Older payloads without an IR receipt still enforce semantic source and empty-block bindings.
+        const corrupt = structuredClone(payload);
+        delete corrupt.paperIR; delete corrupt.paperIRVersion;
+        mutate(corrupt);
+        assert.throws(() => f.repository.indexing.publishText(job, corrupt, 'sources/changed.pdf'),
+          /research_index_semantic_source_changed/);
+        assert.deepEqual(f.repository.indexing.cached(job.fileId).payload, cached);
+        f.db.prepare('UPDATE research_index_files SET payload_json=? WHERE id=?').run(JSON.stringify(corrupt), job.fileId);
+        assert.equal(restarted.indexing.cached(job.fileId).payload, null);
+        assert.deepEqual(f.db.prepare('SELECT * FROM research_knowledge_chunks ORDER BY id').all(), before);
+        f.db.prepare('UPDATE research_index_files SET payload_json=? WHERE id=?').run(JSON.stringify(cached), job.fileId);
+      }
+      assert.deepEqual(restarted.indexing.cached(job.fileId).payload, cached);
+    }
     f.repository.indexing.finishJob(job, null);
     assert.equal(f.db.pragma('integrity_check', {simple: true}), 'ok');
   } finally {await f.close();}
