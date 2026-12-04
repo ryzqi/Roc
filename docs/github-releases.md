@@ -66,11 +66,7 @@ pnpm release:mac --tag v0.1.0
 
 ## TeX 完整性与缓存恢复
 
-`tools.lock.json` 固定上游 TeX tar 归档的 URL、大小和 SHA-256；`downloadVerified()` 在使用缓存时仍核实该来源，来源变化直接失败。`tex-bundle-files.txt` 固定选取的文件集合。
-
-`ensureTexBundleZip()` 从已验证的 tar 读取所选文件的大小与 SHA-256，再逐项解压核对 ZIP 的名称、数量、大小和内容摘要，并校验本地／中央目录 CRC 与实际解压内容一致。ZIP 内的 `SHA256SUM` 只验证内部一致性，不能单独证明来源。与当前源归档相符的 ZIP 可以复用；来源内容或文件清单改变、缓存损坏时，由已验证的 tar 重建。重建后的 ZIP 仍不能通过校验则失败，不会发布；仅有 ZIP 而缺少可验证的 tar 时，也不能跳过来源下载或校验。
-
-ZIP 的压缩后字节可能随 zlib 版本或实现改变，因此不再使用 `zipSha256` 作为跨环境的固定值；这**没有取消上游归档的固定 SHA-256 检验**。最终发布的 App ZIP 仍单独计算 SHA-256，并在上传前后与 GitHub Release 附件回执核对。
+TeX 来源固定、派生 ZIP 的逐项完整性检查与缓存重建统一见[科研运行时的构建与检查](../resources/research-runtime/README.md#构建与检查)。校验或重建失败会阻止发布，不能仅凭 ZIP 内的 `SHA256SUM` 跳过上游来源验证。最终分发的 App ZIP 另算 SHA-256，并在上传前后与 GitHub Release 附件回执核对。
 
 ## Developer ID 与公证配置
 
@@ -81,7 +77,7 @@ ZIP 的压缩后字节可能随 zlib 版本或实现改变，因此不再使用 
 3. 保留 [`sign.mjs`](../scripts/builder-hooks/sign.mjs) 在实际签名前完成科研工具链资源最终化的顺序，否则签名封印会被随后修改的资源破坏。
 4. 增加 `codesign --verify --deep --strict`、`xcrun stapler validate` 与 `spctl --assess --verbose` 门禁，并在**公证完成后**生成分发 ZIP；全链路成功才允许将正式 Release 公开。
 
-当前仓库配置使用 ad-hoc `identity: "-"`、关闭 Hardened Runtime，发布产物按开发签名标注。正式签名与公证是否可用，须以目标环境凭据和实际构建结果确认。
+正式签名与公证是否可用，须以目标环境凭据和实际构建结果确认。
 
 参考：[Apple Developer ID](https://developer.apple.com/developer-id/)、[electron-builder v26 公证](https://www.electron.build/v26/docs/features/code-signing/notarization/)。
 

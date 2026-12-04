@@ -42,7 +42,7 @@ approve/reject 和审稿接受/修订/退回须携带非空、唯一、完整的
 [`research-human-context.ts`](../src/main/services/research-human-context.ts)。可写阶段、已批准工件例外、父版本、来源重验及归档后的重放规则由各模块决定，不能从“历史可读”推断“可以新增或重放写入”。
 
 `stored_receipt` 历史只核验保存内容、哈希与版本链，不证明当前来源有效。当前核验另走各模块的来源检查。
-特殊合同见[方法与评估](research-ideas.md)、[实验指标](research-experiment-results.md)、[写作检查](research-writing-checks.md)、[图稿](research-figures.md)、[回复矩阵](research-response-matrix.md)、[期刊检查](research-journal-compliance.md)和[导出](research-exports.md)。
+特殊合同见[方法与评估](research-ideas.md)、[实验指标](research-experiments.md#实验指标审核与比较)、[写作检查](research-writing-checks.md)、[图稿](research-figures.md)、[回复矩阵](research-response-matrix.md)、[期刊检查](research-journal-compliance.md)和[导出](research-exports.md)。
 
 ## Agent 提案与下一步
 

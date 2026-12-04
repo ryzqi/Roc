@@ -4,7 +4,7 @@
 
 ## Outcome and inputs
 
-Measure current production retrieval against at least 200 human evidence queries in the six [corpus categories](../../corpora/scientific-rag/queries/README.md). Freeze real PDF sources, independent gold, parsed artifacts, production chunks/indexedVersion, embedding/reranker configuration revisions and provider identities.
+Measure current production retrieval against at least 200 human evidence queries in the six [corpus categories](../../corpora/scientific-rag/README.md#人工问题与证据). Freeze real PDF sources, independent gold, parsed artifacts, production chunks/indexedVersion, embedding/reranker configuration revisions and provider identities.
 
 Reuse [production-rag-retrieval](../rag-retrieval/Task.md), repository-native runner/isolation/budget/seals, source-evidence verifier and source-connected clusters. Its text-native corpus and scorer do not establish PDF/table/figure/equation baselines; scientific adapters must retain real ingestion and original PDF mapping rather than relabeling a text fixture.
 

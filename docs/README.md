@@ -2,20 +2,30 @@
 
 产品简介与启动入口见根 [README](../README.md)，统一术语见 [CONTEXT](../CONTEXT.md)，开发命令见[开发指南](development.md)。本目录按专题维护当前合同、操作指南和测量协议；架构取舍保留在 ADR，评测方法集中在 [evaluation](../evaluation/README.md)。已完成的执行记录、调研稿和旧测量快照从 Git 历史查阅，当次验收以对应版本的原始运行证据为准。
 
+## 按任务阅读
+
+| 任务 | 入口与后续文档 |
+| --- | --- |
+| 安装并开始研究 | [快速开始](../README.md#快速开始)、[工作台](research-workbench.md)、[文献入库](research-literature-acquisition.md) |
+| 开发、测试与维护 | [开发指南](development.md)、[原生界面验收](development.md#原生界面验收入口)、[数据库维护](database-storage.md)、[发布](github-releases.md) |
+| 理解实现合同 | 下方专题文档；领域术语统一见 [CONTEXT](../CONTEXT.md)，架构取舍见 [ADR](#架构决定) |
+| 运行或复核评测 | [评测指南](../evaluation/README.md)、[Scientific RAG](scientific-rag/README.md)、[语料合同](../evaluation/corpora/scientific-rag/README.md) |
+| 准备随包资源 | [科研工具链](../resources/research-runtime/README.md)、[解析模型](../resources/research-models/README.md)、[内置技能](builtin-skills.md) |
+
+操作方法由专题页维护，源码入口和测试命令从索引链接过去；资源目录保留安装、来源与许可，评测目录保留任务、语料和验收合同。历史方案与失败记录明确标注适用版本，不作为当前可用性或通过结论。
+
 ## 工作台与执行
 
 | 文档 | 内容 |
 | --- | --- |
-| [任务导航与组件设计契约](design-system.md) | 四个目的地及子视图、对象打开、状态与视觉约束、官方设计参考 |
+| [组件与交互设计契约](design-system.md) | 对象打开、页面骨架、状态与视觉约束、官方设计参考 |
 | [UX 与动效合同](ux-motion/README.md) | 状态索引、动效生命周期、验收矩阵和采样协议 |
 | [科研工作台](research-workbench.md) | 壳层、路由、助手输入与停止确认、文稿编辑和异步表单 |
 | [终端会话](terminal-sessions.md) | PTY 所有权、显示分离、输出回放与窗口清理 |
 | [科研工件检查器](research-artifact-inspector.md) | 工件快照、影响报告、定向修复、生产文件与人工审核版本 |
 | [Idea Canvas、方法计划与结果评估](research-ideas.md) | 构思晋升、方案批准与结果裁决 |
-| [科研实验运行](research-experiments.md) | TypeScript、Python 实验执行 |
+| [科研实验](research-experiments.md) | TypeScript、Python、Notebook、结果指标、审核比较与外部实验回流 |
 | [Python 环境自动准备、预检与执行](research-python-environment.md) | CPython 自动发现、冻结检查与执行边界 |
-| [Notebook 导入与执行合同](research-notebooks.md) | Notebook 导入、预览与 Python 子集执行 |
-| [实验指标、审核与比较](research-experiment-results.md) | 结构化结果、指标 Evidence、可比性与外部实验回流 |
 | [科研执行资源治理](research-execution-resources.md) | 计算准入、资源采样、原生隔离与崩溃清理 |
 | [ResearchTask：任务事实、执行观测与离线诊断](research-task-observability.md) | 任务上下文、用量、日志、Trace 与诊断 |
 | [Agent 最终响应合同](agent-response-contract.md) | 显式 JSON 要求、一次纠正、终轮验收与能力提示 |
@@ -98,3 +108,4 @@ ADR 记录决定、理由与代价，功能操作由上面的专题维护。阶�
 ## 测试 seam
 
 源码中 `ROC_SMOKE` 注释所指的替代行为清单统一维护在[开发指南](development.md#测试替代行为)。
+真实工具链与受控响应的边界见[集成测试](../tests/integration/README.md)，科研工作流数据见[夹具说明](../tests/fixtures/research-workflow/README.md)。安全策略实现的本地说明见 [Forge guardrails](../src/main/services/forge-guardrails/README.md)。

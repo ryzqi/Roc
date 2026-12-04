@@ -1,12 +1,28 @@
-# Ovis MLX process isolation qualification
+# Ovis worker qualification and decode experiments
 
-This P3 probe uses the real production `runResearchProcess` supervisor, process
-resource admission and deny-default Seatbelt profile. It does not register a
-parser, enable full parsing or qualify model accuracy.
+The P3 probe and full-inference records below are historical. Their scripts require
+the original full installation (`source/`, `model-8bit/`, `runtime/`) and the exact
+receipt frozen by `evaluation/ovis-pytorch-reference/parity.json`. Set
+`OVIS_LEGACY_INSTALLATION` to that preserved installation. The current production
+prequantized generation has a different contract; see [the source
+contract](../../docs/research-ovis-source-contract.md) and
+[lifecycle](../../docs/research-ovis-lifecycle.md). Do not replace historical pins
+with a current receipt to make a replay pass.
+
+The [decode comparison](#single-model-decode-comparison) and
+[installation verification](#full-installation-verification) below target the current
+installation contract. Commands run from the repository root; recorded results are
+observations from the stated experiment, not fresh checks of the working tree.
+
+## Historical P3 isolation probe
+
+This probe uses the production `runResearchProcess` supervisor, process resource
+admission and deny-default Seatbelt profile. It does not register a parser, enable
+full parsing or qualify model accuracy.
 
 ```sh
 node evaluation/ovis-worker/probe.mjs \
-  /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit \
+  "$OVIS_LEGACY_INSTALLATION" \
   .artifacts/research-toolchain-p3/worker-sandbox-first.json
 ```
 
@@ -38,11 +54,11 @@ limit. The probe records this explicitly. Process RSS and CPU are separately
 monitored by Roc. Temporary jobs and denial fixtures are removed on completion;
 the evidence JSON is retained and cannot be overwritten by the command.
 
-## Complete 8-bit inference
+## Historical complete 8-bit inference
 
 ```sh
 node evaluation/ovis-worker/infer.mjs \
-  /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit \
+  "$OVIS_LEGACY_INSTALLATION" \
   .artifacts/research-toolchain-p3/worker-full-scoped-cache
 ```
 
@@ -98,14 +114,15 @@ fixture hashes, denies network access and writes the Metal compiler cache under 
 private Darwin cache suffix.
 
 ```sh
-python3 -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-pair --batch-size 2
-python3 -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-pair-equal-size --batch-size 2 --same-shape
-python3 -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-single --batch-size 1
-python3 -I -B -m unittest discover -s evaluation/ovis-worker -p 'test_compare_decode.py'
+pnpm python -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-pair --batch-size 2
+pnpm python -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-pair-equal-size --batch-size 2 --same-shape
+pnpm python -B evaluation/ovis-worker/compare_decode.py "$OVIS_INSTALLATION" /private/tmp/ovis-single --batch-size 1
+pnpm python -I -B -m unittest discover -s evaluation/ovis-worker -p 'test_compare_decode.py'
 ```
 
-Set `OVIS_INSTALLATION` to the prepared directory containing `receipt.json` and
-`runtime/`. The probe loads the model once. It compares the production
+Set `OVIS_INSTALLATION` to the active generation directory containing `receipt.json`,
+`model-8bit/` and `runtime/`, as selected by `ovisocr3/active.json`; do not pass the
+model-store parent directory. The probe loads the model once. It compares the production
 `stream_generate` call with the pinned low-level `BatchGenerator` using greedy
 decoding and `compute_logprobs=False`. Both use the same formatted prompt, 16,384
 token budget, EOS set, pixel limits and repetition penalty. Each candidate row

@@ -26,7 +26,7 @@
 | 科研索引代次 | [research-scientific-generations.ts](../../src/shared/schemas/research-scientific-generations.ts)、[scientific-index-repository.ts](../../src/main/plugins/research/scientific-index-repository.ts) | source/parse/IR/chunk/policy 与 embedding 配置身份绑定；building/active/retired/failed/cancelled；候选与当前 active 分开。 |
 | 科研分块 / Serializer | [scientific-chunks.ts](../../src/main/plugins/research/scientific-chunks.ts)、[scientific-text-serializer.ts](../../src/main/plugins/research/scientific-text-serializer.ts) | 章节续接及多块跨度；对象、行组及子跨度各自可还原为原始来源。块版本、策略及选择范围参与索引和缓存身份。 |
 | 查询计划 / Search | [research-scientific-query-plan.ts](../../src/shared/schemas/research-scientific-query-plan.ts)、[research-scientific-search.ts](../../src/shared/schemas/research-scientific-search.ts) | 项目/论文范围、意图、条件、六通道、候选来源与 ranking snapshot；异步后重新核对实际来源。 |
-| Scientific Context | [research-scientific-context.ts](../../src/shared/schemas/research-scientific-context.ts) | snapshotId、候选、所选对象范围/原文/图片身份、budget、实际 usage 与 omissions。默认 12 对象、24 段落、8000 tokens、2 图片、每篇 4 条证据；表格行/cell 与算法步骤按命中合并，超预算不能静默截断选中值、公式或步骤。 |
+| Scientific Context | [research-scientific-context.ts](../../src/shared/schemas/research-scientific-context.ts) | snapshotId、候选、所选对象范围/原文/图片身份、budget、实际 usage 与 omissions。表格行/cell 与算法步骤按命中合并，超预算不能静默截断选中值、公式或步骤；默认预算见[上下文与句子验证](retrieval.md#上下文与句子验证)。 |
 | 句子证据验证 | [research-scientific-evidence.ts](../../src/shared/schemas/research-scientific-evidence.ts) | 同预算重建上下文并核对身份；quote 精确原文、table_value 原 cell、equation 完整 LaTeX 为窄验证。自由 claim/比较不能自动获得科学支持，inference 保留标记。 |
 | Entity / Fact / Relation | [entities](../../src/shared/schemas/research-scientific-entities.ts)、[facts](../../src/shared/schemas/research-scientific-facts.ts)、[relations](../../src/shared/schemas/research-scientific-relations.ts) | 独立类型、原值/normalized/unit、数据集/metric/baseline/split/budget 条件及原始证据；保守身份对齐，不自动合并未知实体。 |
 | 抽取任务 / 读取 | [research-scientific-extraction.ts](../../src/shared/schemas/research-scientific-extraction.ts) | 独立 generation 与固定来源/模型 stamp；完整结果事务发布，失败隔离；项目授权读取，来源或配置漂移显示实际状态。 |
@@ -36,7 +36,7 @@
 
 模型通过已有 source/object/cell/条件句柄选择来源证据；解码后仍执行原业务 schema 和来源验证。Fact 的数值主体、原值及条件均受当前结果行的来源权限约束，详见[Fact 行与条件权限](extraction.md#fact-的行数值与条件权限)。
 
-Fact 预算与 adapter 共用 [scientificExtractionToolSchema](../../src/main/plugins/research/scientific-extraction-model.ts)，以 Zod `reused: 'ref'` 转换并递归保留引用约束。provider wrapper 在 sanitizer 后要求对象根；不支持的根以 `provider_tool_schema_root_unsupported` 拒绝，properties 推导的对象根仍可用，详见[Provider 工具边界](extraction.md#provider-工具-schema-边界)。共享引用不替代业务校验。工具名称与参数见 [scientific-tools.ts](../../src/main/plugins/agent/scientific-tools.ts)。
+Fact 预算与 adapter 共用 [scientificExtractionToolSchema](../../src/main/plugins/research/scientific-extraction-model.ts)；转换、对象根与拒绝合同统一见[Provider 工具边界](extraction.md#provider-工具-schema-边界)。工具名称与参数见 [scientific-tools.ts](../../src/main/plugins/agent/scientific-tools.ts)。
 
 ## 失效与历史保护
 

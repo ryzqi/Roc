@@ -15,9 +15,9 @@ pnpm evaluation:scientific-rag:check --corpus /absolute/corpus/manifest.json --o
 
 输出是确定性 readiness 报告。exit 0 只说明所声明版本的输入资格检查通过；exit 2 说明缺资料、配额、人审记录或来源不一致。输出文件必须不存在；检查不覆盖旧报告、不下载论文、不调用模型、不读写生产数据库、不产生质量分数。checker 的 `scientificBaselineReady` 始终 false；完整科学基线须另行真实测量与验收。
 
-[论文](papers/README.md)、[结构标注](annotations/README.md)、[问题](queries/README.md) 分别保存原始数据、独立 gold 和证据题。私有语料置于 evaluation/local 或仓库外；从其他目录传入 manifest 时，全部文件必须位于其目录内。manifest 不能引用外部路径或借助软链接越过根目录。
+[论文](#原始论文)、[结构标注](#人工结构标注)、[问题](#人工问题与证据) 分别保存原始数据、独立 gold 和证据题。私有语料置于 evaluation/local 或仓库外；从其他目录传入 manifest 时，全部文件必须位于其目录内。manifest 不能引用外部路径或借助软链接越过根目录。
 
-资格检查验证真实可读 PDF/hash、全部页、结构/object 引用、人审内容 digest、证据精确 span、唯一来源与类别配额。合同要求至少 45 个独立 PDF 和 200 题，具体类别见子目录说明与 [schema](../../lib/scientific-rag-corpus.mjs)。它无法凭审核者姓名证明人类身份，也不能自动判断论文真实性、许可、科学答案正确性或标注完整性；这些由真实人工记录和独立核验承担。synthetic、pending、engineering_fixture 不能以其来源声明通过真实语料门槛。
+资格检查验证真实可读 PDF/hash、全部页、结构/object 引用、人审内容 digest、证据精确 span、唯一来源与类别配额。合同要求至少 45 个独立 PDF 和 200 题，具体类别见下文与 [schema](../../lib/scientific-rag-corpus.mjs)。它无法凭审核者姓名证明人类身份，也不能自动判断论文真实性、许可、科学答案正确性或标注完整性；这些由真实人工记录和独立核验承担。synthetic、pending、engineering_fixture 不能以其来源声明通过真实语料门槛。
 
 ## 独立观测与评分入口
 
@@ -47,8 +47,46 @@ pnpm evaluation:scientific-rag:check --corpus /absolute/corpus/manifest.json --o
 
 `configuration.json` 使用 `scientificBaselineConfigurationSchema`：parser id/revision/fingerprint、retrievalMode、embedding/reranker/generation 的 provider/model/revision、execution 的 timeoutMs/maxModelCalls/maxInputTokens/maxOutputTokens/repetitions。缺模型用 null；hybrid 必须声明 embedding。配置不得含 API key、认证头或其他 secret，严格 schema 拒绝额外字段。配置身份不证明模型当前可运行；真正运行和 transport 证据另行保存。
 
-v2 问题显式保存 `schemaVersion: 2`、`answerability`、`requiredConditions`，详见[问题合同](queries/README.md)。旧问题不能静默补默认条件或重用变更前审核 hash。
+v2 问题显式保存 `schemaVersion: 2`、`answerability`、`requiredConditions`，详见[问题合同](#人工问题与证据)。旧问题不能静默补默认条件或重用变更前审核 hash。
 
 报告 `stages` 分别列出 parser、retrieval、extraction、wiki、writing 的 `inputReady` 和 `missingInputs`。所有阶段的 `executionStatus` 保持 `not_run`、`qualityStatus` 保持 `not_evaluated`、`qualityMetrics` 为 null。Parser/retrieval 具备完整参考和冻结配置时可以输入就绪；完整 Entity/Fact 库存、Wiki 事实与增量场景、写作 Claim/修订任务尚需独立准备，不会因基础 corpus 通过而自动合格。
 
 当前提交的自采 manifest 为 pending，未登记任何 PDF 或人审题目，baseline 为 null。这仅说明这份自采合同尚未准备完毕；不代表机器没有 PDF、公开上游标注、模型或可用组件评测素材。公开缓存和其许可/审核边界须按各自来源锁另行审计，不能改写为本地独立人工 gold。P0 尚缺登记并授权的原 PDF、独立结构与题目审核、来源配置锁，以及抽取/Wiki/写作专属参考。建议的 60 篇、310 道知识问答、30 组 Wiki 增量、20 组写作是后续建设目标，不是既有数量，也不替代当前 45/200 的合同版本。
+
+## 原始论文
+
+把获准使用的原始 PDF 放在 `papers/` 目录；manifest 固定相对路径、SHA-256、来源 URI、许可和一个主要类别。不要提交私有或无再分发许可的论文。目录中的本地 PDF 默认不进入 Git。
+
+配额按唯一 PDF sourceHash 计数：双栏 10 篇；单栏、公式密集、表格密集、图像密集、扫描件、混合语言、长附录各 5 篇。精确类别键见 [scientificPaperQuotas](../../lib/scientific-rag-corpus.mjs)。PDF 必须能实际打开且未加密；重复文件、换名或修改类别不能增加独立论文数量。真实性、来源许可和类别仍需人工核查，工具只校验记录和字节身份。
+
+## 人工结构标注
+
+每篇独立 JSON，使用 [scientificAnnotationSchema](../../lib/scientific-rag-corpus.mjs)。manifest 的 annotationHash 固定文件字节。不要把当前 Parser 的输出自动复制为人工 Ground Truth。
+
+字段为 schemaVersion=1、annotationVersion=scientific-gold-v1、paperId/sourceHash、parseRef、coordinateSystem、pages、blocks、expectedSections/Tables/Figures/Equations/Citations 和 review。pages 覆盖全部真实页数，保存人工 transcript；blocks 保存独立 gold ID、page、kind、text、readingOrder 和 bbox。所有 block/object ID 建议加 paperId 前缀。
+
+gold bbox 使用 `TOPLEFT_NORMALIZED`：按原 PDF 页旋转后的 CropBox 可见范围归一化 `[x0,y0,x1,y1]`，每个数在0–1之间；评测适配器须从生产坐标合同转换，不能通过字符索引猜坐标。query 的 start/end 是 gold block.text 中的 UTF-16 偏移。gold 是独立参考，与生产 parse locators 不混用。基于已有 parse 标注时 parseRef 固定 parseId/parseHash/parserFingerprint；直接对 PDF 标注用 null。
+
+表格标注含 html 和真实 cells 的 row/column/rowSpan/columnSpan/text；公式含原始 latex、normalizedLatex 和 normalizationVersion；图像含 caption。重叠 cell、错误对象类型、页范围及未定义 block 被拒绝。TEDS HTML/cells 语义一致性、转录准确性和完整性需独立人审与后续 scorer，当前资格检查不测这些质量。
+
+沿用现有 evaluation 的双人独立审核：review.status=reviewed；annotations 至少两人且不能是 provenance.producer，记录 reviewer、reviewedAt、contentHash、judgmentHash。contentHash 使用 `scientificReviewContentHash(annotation)`，即公共 canonical hash 去掉 review 后的内容。两份判断 digest 不同须有独立第三人 arbitration（reviewer/reviewedAt/contentHash/resolution）。记录来源和真实人工身份由数据维护者核实；本工具不会创建审核身份。
+
+## 人工问题与证据
+
+[queries.json](queries/queries.json) 是 [scientificQuerySchema](../../lib/scientific-rag-corpus.mjs) 数组，manifest 的 queriesHash 固定文件字节。空数组、未固定 hash 或未达到资格配额都不能使 corpus ready；以本次 checker 输出为准。
+
+每题包括 id/category/query、targetPaperIds/BlockIds/TableIds/FigureIds/EquationIds、expectedEvidenceSpans、expectedAnswer、answerable、unanswerableReason 和 review。配额：paper-qa 50、method-equation 40、table-results 40、cross-paper 30、figure 20、unanswerable 20。相同问题与相同论文集合不能通过更换题号重复计数。
+
+每个 evidence span 固定 id/paperId/sourceHash/blockId/page/start/end/quote/relevance（1–3），quote 必须等于对应 gold block.text 的 UTF-16 slice。跨论文比较至少两篇且各有真实证据；表格/图像题需对应对象目标。无答案题 expectedAnswer=null、spans=[]，保留人工判定理由。不要使用模型生成答案充当 Ground Truth。
+
+review 的规则及内容 digest 与 [结构标注](#人工结构标注) 相同，每个 query 单独绑定其全部题干、目标和预期结果。生产模型只接收公开问题与声明的来源范围；预期答案、gold evidence 和 review 留在 evaluator，不能作为模型输入。接入已有 eval runner 时，分区须沿用 source-connected components，不能把相关题拆成独立 holdout 来源。
+
+### v2 条件与拒答
+
+v2 manifest 中每题还必须包含 `schemaVersion: 2`、`answerability` 和 `requiredConditions`。既有字段对应方案中的 question_id/question/paper_ids/expected_answer/expected_evidence/required_objects/reviewer_decisions；继续复用 id/query/targetPaperIds/expectedAnswer/expectedEvidenceSpans/各类 target IDs/review，不建立重复真相。
+
+`answerability` 取 `answerable`、`insufficient_evidence`、`conditions_not_comparable`，必须与既有 answerable 布尔值一致。`requiredConditions` 显式列出各论文实验条件：id、paperId、field、status、value、evidenceSpanIds。field 包括 dataset、dataset_version、split、metric、baseline、unit、training_budget、inference_budget、hardware、random_seed、repetitions、uncertainty、other。
+
+known 条件需要非空原值及同一论文的已核验 evidence span；unknown/inapplicable 条件使用 value=null、evidenceSpanIds=[]，不得用默认值补齐。没有适用条件时显式使用空数组。改变条件会改变 review contentHash，需要重新审核。
+
+条件不可比题必须列出 requiredConditions，并保留人工拒答理由。v2 无答案题允许保留用于判断条件的原始证据，但每个 span 必须被 requiredConditions 引用，expectedAnswer 仍为 null；这些证据不代表问题可回答，不加入正例召回分母。v1 无答案合同保持 spans=[]。

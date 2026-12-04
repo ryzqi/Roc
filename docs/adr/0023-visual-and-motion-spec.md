@@ -7,7 +7,7 @@
 - 视觉角色通过 Tailwind `@theme`、语义变量和组件样式依次传递。Geist 和原生中文回退共用同一字体刻度。浅深主题使用中性色与单一强调色。
 - 组件按既有尺寸刻度承担角色，避免把所有元素做成卡片；当前刻度以 token 定义为准。
 - 工作台布局服务于当前项目的阅读、写作和助手工作；当前栏序及响应式行为由[科研工作台](../research-workbench.md)维护。
-- 动效统一使用 `motion/react` 和共享预设，尊重 reduced motion；原生 `<details>` 保留键盘与读屏语义。动效用于说明状态变化，不添加装饰性等待。
+- 动效统一使用共享预设，在既有 View Transitions、FLIP 和 `motion/react` 边界内实现；几何、打断及 reduced motion 行为遵循[动效合同](../ux-motion/motion-contract.md)。原生 `<details>` 保留键盘与读屏语义。动效用于说明状态变化，不添加装饰性等待。
 
 ## 取舍理由
 

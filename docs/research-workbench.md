@@ -51,17 +51,20 @@ Roc 默认打开**项目门户**（`page=research`，未选项目）。进入某
 | 落点 | 面 | 说明 |
 | --- | --- | --- |
 | 活动栏目的地 / 画布视图（`?view=`） | 总览与发现 / 文献与知识 / 论文写作 / 会话与任务 | `overview/library/writing/runs`；发现为 `view=overview&subview=discover`，知识为 `view=library&subview=knowledge` |
+| 写作上下文 | 文件树与文件预览 | `view=writing&tool=files`；`file=<相对路径>` 固定选择，预览使用浮层 |
 | 写作工具 | 终端 | `view=writing&tool=terminal`，保留同一写作上下文 |
-| 抽屉分区 | 记忆 / 技能 / MCP / 任务 | `drawerSectionIds`；项目任务的主入口是 `view=runs`，管理抽屉沿用同一任务数据 |
-| 浮层 | ⌘K 搜索 / 设置 | 不进 URL 的瞬时选择器另计 |
+| 顶栏抽屉 | Git | `tool=git`，使用当前项目和画布上下文 |
+| 管理抽屉 | 记忆 / 技能 / MCP / 任务 | `drawerSectionIds`；`tool=memory/skills/mcp` 打开相应分区，项目内的 `tool=tasks` 归一到 `view=runs`；管理抽屉沿用同一任务数据 |
+| 助手列 / 窄窗抽屉 | 研究助手 | `assistant=1`，与当前画布并存 |
+| 工件浮层 | 来源、结果与人工审核 | 在当前项目壳内打开确切工件；选择不进入 URL，见[工件检查器](research-artifact-inspector.md) |
+| 设置浮层 | 设置中心 | `page=settings`，保留项目与画布上下文 |
+| 瞬时浮层 | ⌘K 搜索、表单与确认框 | 不进入 URL；关闭后返回原上下文 |
 
 缺少或未知的画布视图（包括旧 `view=discover/knowledge`）回退到 `overview`。同项目内的组件保留遵循[画布宿主保留预算](#画布宿主保留预算)，离开项目则重置。
 
 冷视图加载时保留旧内容并显示目标名称，目标 ready 后通过稳定容器的局部 View Transition 交接。
 活动栏及子导航复用实例隔离的选中指示条；导航守卫、阅读位置与草稿按宿主保留合同处理，
 动效不额外重挂编辑器。具体生命周期见[壳体与内容接线](ux-motion/motion-contract.md#壳体与内容接线)。
-
-文件由写作上下文的文件树和预览浮层承载（`?tool=files` 打开文件树）；工作区 diff 由顶栏 Git 抽屉承载（`?tool=git`，`git-panel`）。
 
 分类在面表，URL形状在routes.ts，导航图标与色相在AppNavigation；视觉token和动效规范见 [ADR0023](adr/0023-visual-and-motion-spec.md)。
 
@@ -177,7 +180,7 @@ Git 推送等待和取消请求分别说明，取消按钮保持可聚焦；提�
 ## 助手与阶段
 
 研究助手是**唯一执行入口**（[ADR 0020](adr/0020-conversation-drives-stages.md)）。它在助手列
-（`assistant-panel`；小于 1440px 或画布宽度不足时为抽屉 `assistant-drawer`，⌘L / `titlebar-toggle-assistant` 开关），
+（`assistant-panel`；小于 1440px 或画布宽度不足时为抽屉 `assistant-drawer`，⌘L / ⌘J / `titlebar-toggle-assistant` 开关），
 拿到的科研工具按当前项目绑定（`src/main/plugins/agent/research-tools.ts`；工具名与权限的唯一来源是
 `RESEARCH_TOOL_DESCRIPTORS`）：
 
@@ -195,8 +198,9 @@ Git 推送等待和取消请求分别说明，取消按钮保持可聚焦；提�
   写作画布编辑的是同一批工作区文件（保存走 `files.writeText`，留 recovery point）。
   阶段正文与导出另行冻结主张及来源版本；工作区编辑不会自动修改已批准工件。
 
-历史会话属于当前项目，列在左栏的会话 tab（`sidebar-tab-sessions`），行是 `session-row-<threadId>`。
-切项目会清空当前 thread；项目门户不显示任何会话。
+「会话与任务」的左侧上下文显示后端已有的 chat 会话（`session-list`），行是 `session-row-<threadId>`。
+当前线程列表没有项目归属字段，不按项目过滤；当前运行的科研工具仍绑定所选项目。
+切项目会清空当前 thread 选择；项目门户不显示会话列表。
 
 ## 助手输入与运行状态
 
@@ -293,24 +297,25 @@ LaTeX 文件预览按工作目录与相对路径缓存。只有可写项目中�
 | ⌘, | 设置 | 原生菜单 |
 | ⌘N | 新建研究项目 | 原生菜单 |
 | ⌘B | 折叠 / 展开上下文 | 渲染层 |
-| ⌘L | 折叠 / 展开助手 | 渲染层 |
+| ⌘L / ⌘J | 折叠 / 展开助手 | 渲染层 |
 | ⌘K | 搜索（浮层打开后仍是它） | 渲染层 |
 | ⌘D | 切换主题 | 渲染层 |
 | ⌘1 / ⌘2 / ⌘3 | 研究 / 写作 / 审阅布局 | 渲染层 |
+| ⌘⇧F | 切换到写作布局 | 渲染层 |
 | ⌘⌥1–4 | 切换活动栏目的地 | 渲染层 |
 | ⌘S | 保存 LaTeX 面板已打开的文本文件 | `LatexPanel`；输入法组合中不触发 |
 | Enter / ⌘Enter | 发送助手消息或回复当前提问 | 输入区；输入法组合与候选词提交时不触发 |
 | Shift+Enter | 助手输入区换行 | 输入区 |
 | Esc | 关闭当前层 | `useOverlayBehavior`（不在快捷键表里） |
 
-原生菜单注册 ⌘, 与 ⌘N，Electron 先消费，所以渲染层不重复实现。浮层打开时面板与导航键被抑制，⌘K 保持可用。
+原生菜单注册 ⌘, 与 ⌘N，Electron 先消费，所以渲染层不重复实现。渲染层先检查事件是否已处理及输入法组合状态。对话框打开时只保留 ⌘K；其他浮层打开时仍允许 ⌘B、⌘L / ⌘J，活动栏导航、布局预设与主题键被抑制。
 渲染层快捷键由 `src/renderer/app/shortcuts.ts` 注册；浮层的 Esc 行为由 `useOverlayBehavior` 管理。
 
 ## 引导与本地诊断
 
 首次进入项目可查看三步内联引导，随时跳过；侧栏帮助重新打开。引导显示时，检索、导入、打开文献库与写作入口只在引导中出现，关闭后恢复概览快捷入口；打开助手统一使用顶栏开关。引导只保存是否关闭的本机展示偏好，不保存业务进度或替用户执行任务。设置的本地诊断可复制当前窗口最近 500 个匿名导航与任务事件，不含项目 ID、查询、文稿或凭据，不自动上传。
 
-导航与组件约束、关键状态见[设计契约](design-system.md)，回归入口与实机验收范围见[开发指南](development.md#按变更选择检查)和[动效采样与实机验收](ux-motion/benchmark-protocol.md#实机验收缺口)。
+导航与组件约束、关键状态见[设计契约](design-system.md)，回归入口与实机验收范围见[原生界面验收入口](development.md#原生界面验收入口)和[动效采样与实机验收](ux-motion/benchmark-protocol.md#实机验收缺口)。
 
 ## 相关文档
 

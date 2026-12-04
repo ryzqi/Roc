@@ -1,6 +1,6 @@
-# Independent OvisOCR3 implementation check
+# Historical independent OvisOCR3 implementation check
 
-This directory checks three frozen original scientific pages with Transformers' official `Qwen3_5ForConditionalGeneration` PyTorch implementation. The installed source checkpoint is `ATH-MaaS/OvisOCR3@5b252386ba615bd464a5a26597560eaba87dae5c`. This is independent of MLX's model and preprocessing ports. The model README's direct recipe uses vLLM 0.22.1 on supported GPUs; this CPU implementation check does not claim to reproduce that environment or provide a second full 347-page baseline.
+This directory preserves a historical check of three frozen original scientific pages with Transformers' official `Qwen3_5ForConditionalGeneration` PyTorch implementation. The installed source checkpoint is `ATH-MaaS/OvisOCR3@5b252386ba615bd464a5a26597560eaba87dae5c`. This is independent of MLX's model and preprocessing ports. The model README's direct recipe uses vLLM 0.22.1 on supported GPUs; this CPU implementation check does not claim to reproduce that environment or provide a second full 347-page baseline.
 
 `parity.json` freezes the inputs and acceptance contract before generation: identical ordered block counts/categories/content, literal LaTeX/HTML bytes and at most one integer coordinate unit of difference. Official EOS is required; no cleanup, fence removal, JSON repair or threshold widening is allowed. Three successful JSON parses are insufficient to pass.
 
@@ -8,26 +8,38 @@ The private environment uses CPython 3.14.10, Torch 2.15.0, Torchvision 0.29.2 a
 
 The image path uses Transformers' own PIL image processor with the official configuration. This matches the MLX port's Pillow bicubic resize while independently executing official normalization, patching and token expansion. AutoProcessor also loads a video component; Torchvision is required by that installed Transformers version even though these inputs are static images. Two attempted processor constructions without it failed during setup; no model result came from those attempts.
 
-All commands run from `/Users/Apple_501/Desktop/Roc/Roc`. Each output must be new:
+These commands reproduce the frozen P3 experiment from the repository root. Set
+`OVIS_LEGACY_INSTALLATION` to the original full installation containing `source/`,
+`model-8bit/` and `runtime/`, with the exact `receipt.json` hash in `parity.json`.
+The current production prequantized generation is a different installation contract;
+see [the production source contract](../../docs/research-ovis-source-contract.md)
+and [lifecycle](../../docs/research-ovis-lifecycle.md). A newly installed production
+model cannot substitute for the frozen BF16 source or receipt. Missing original
+inputs leave this historical experiment unavailable; do not rewrite its pins.
+
+Use the repository's pinned `uv` version from
+[`python-tools.lock.json`](../../resources/research-runtime/python-tools.lock.json).
+The commands below require the original input/candidate artifacts and runtime receipt
+named in each step. Each output must be new:
 
 ```sh
-/opt/homebrew/bin/uv venv --python /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit/runtime/bin/python .runtime/ovis-pytorch-reference/venv
-/opt/homebrew/bin/uv pip sync --python .runtime/ovis-pytorch-reference/venv/bin/python --cache-dir .runtime/ovis-pytorch-reference/uv-cache --require-hashes evaluation/ovis-pytorch-reference/requirements.lock
+uv venv --python "$OVIS_LEGACY_INSTALLATION/runtime/bin/python" .runtime/ovis-pytorch-reference/venv
+uv pip sync --python .runtime/ovis-pytorch-reference/venv/bin/python --cache-dir .runtime/ovis-pytorch-reference/uv-cache --require-hashes evaluation/ovis-pytorch-reference/requirements.lock
 
 /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
-  /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit/runtime/bin/python -B \
+  "$OVIS_LEGACY_INSTALLATION/runtime/bin/python" -B \
   evaluation/ovis-pytorch-reference/export_inputs.py --backend mlx \
-  --installation /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit \
+  --installation "$OVIS_LEGACY_INSTALLATION" \
   --output .artifacts/research-toolchain-p3/mlx-inputs-recheck
 
 /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
   .runtime/ovis-pytorch-reference/venv/bin/python -B evaluation/ovis-pytorch-reference/export_inputs.py \
-  --backend pytorch --installation /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit \
+  --backend pytorch --installation "$OVIS_LEGACY_INSTALLATION" \
   --output .artifacts/research-toolchain-p3/pytorch-inputs-recheck
 
 /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
   .runtime/ovis-pytorch-reference/venv/bin/python -B evaluation/ovis-pytorch-reference/run_reference.py \
-  --installation /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit \
+  --installation "$OVIS_LEGACY_INSTALLATION" \
   --inputs .artifacts/research-toolchain-p3/pytorch-inputs-recheck \
   --output .artifacts/research-toolchain-p3/pytorch-reference-recheck
 
@@ -60,7 +72,7 @@ The CPU BF16 reference was interrupted after 2,044.39 seconds without emitting a
 ```sh
 /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
   .runtime/ovis-pytorch-reference/venv/bin/python -B evaluation/ovis-pytorch-reference/run_reference_mps.py \
-  --installation /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit \
+  --installation "$OVIS_LEGACY_INSTALLATION" \
   --inputs .artifacts/research-toolchain-p3/pytorch-inputs \
   --output .artifacts/research-toolchain-p3/pytorch-reference-mps-recheck
 
@@ -72,7 +84,7 @@ The CPU BF16 reference was interrupted after 2,044.39 seconds without emitting a
 
 The initial MPS run completed all three pages with official EOS 248046 and no truncation: 3,792 / 6,230 / 1,418 generated tokens in 210.33 / 344.65 / 73.17 seconds. Driver allocation was about 3.52 GB. These timings share the host with other work and do not qualify performance.
 
-**Strict parity failed (one of three pages passed).** The formulas/table page differed in one formula and one table content block. Dense tables matched. The charts/captions page differed in two embedded image-path coordinate strings; the frozen literal content rule rejects those differences even though the separate bbox tolerance is one unit. No text normalization or tolerance change was applied. Evidence is under `.artifacts/research-toolchain-p3/{pytorch-reference-mps,pytorch-mps-parity.json,pytorch-runtime-verification-mps.json}`. P3 adoption remains closed pending diagnosis and qualification; successfully generating valid JSON is insufficient.
+**Strict parity failed (one of three pages passed).** The formulas/table page differed in one formula and one table content block. Dense tables matched. The charts/captions page differed in two embedded image-path coordinate strings; the frozen literal content rule rejects those differences even though the separate bbox tolerance is one unit. No text normalization or tolerance change was applied. Evidence is under `.artifacts/research-toolchain-p3/{pytorch-reference-mps,pytorch-mps-parity.json,pytorch-runtime-verification-mps.json}`. This frozen strict-parity gate remains failed; successfully generating valid JSON is insufficient. It does not describe the acceptance status of the separate current production installation.
 
 
 ## Pixel-only diagnosis
@@ -82,7 +94,7 @@ The initial MPS run completed all three pages with official EOS 248046 and no tr
 ```sh
 /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
   .runtime/ovis-pytorch-reference/venv/bin/python -B evaluation/ovis-pytorch-reference/diagnose_pixels.py \
-  --installation /Users/Apple_501/.roc/research-models/ovisocr3-mlx-8bit \
+  --installation "$OVIS_LEGACY_INSTALLATION" \
   --output .artifacts/research-toolchain-p3/pytorch-mps-shared-pixels-recheck
 ```
 

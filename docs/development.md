@@ -30,11 +30,24 @@ Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查�
 | 原生打包 | `pnpm verify:arm64-only`、`pnpm verify:native-packaging`；打包流程见[发布指南](github-releases.md) |
 | 完整本地测试 | `pnpm test`：unit、renderer 与 Electron smoke |
 
-壳层专项入口为 `pnpm verify:p3-workspace`、`pnpm verify:p4-assistant`、`pnpm verify:p5-literature`、`pnpm verify:p8-settings`、`pnpm verify:p9-management`；按受影响的界面选择。先完成构建，再执行依赖 `dist/` 的测试，避免构建替换文件造成读取失败。
+先完成构建，再执行依赖 `dist/` 的测试，避免构建替换文件造成读取失败。界面专项检查按下表选择。
 
 `pnpm build` 自动执行 `check:renderer-chunks`：检查首屏静态依赖、所有 JS chunk 的 500,000 字节上限，以及已裁剪图表依赖是否重新进入产物；预算由[脚本](../scripts/check-renderer-chunks.mjs)维护。编辑器按入口拆分，Vite 的体积警告阈值保留。
 
 私有图表 worker 按[现有格式策略](../src/shared/research-diagram-policy.ts)保留 Mermaid 的流程图（含 `graph`）、时序图、状态图、类图和 ER 图。[构建插件](../scripts/mermaid-diagram-build.ts)在 tree shaking 前裁剪其他图表及 Cose 布局注册项，移除未使用的 Langium 解析器；保留原有默认 ELK 布局，将上游预压缩引擎作为本地 Worker 资源独立输出，renderer chunk 仅包含轻量 API。Worker 资源单独校验字节数和内容哈希，不计入 JS chunk 预算。Mermaid 的渲染专用函数在发送给 ELK 前从 JSON 图数据中剥离。插件校验 Mermaid 版本和注册结构；升级 Mermaid 或扩展格式策略时，须同步审查插件、核对产物，并执行 `node --test tests/integration/research-diagram-runtime.test.mjs`。该测试验证全部支持格式的 SVG、PNG 和 PDF，并与同一环境的未裁剪 Mermaid 比较 PNG，覆盖子图、循环边和嵌套状态。
+
+## 原生界面验收入口
+
+以下命令覆盖不同的 macOS Electron 流程；先完成构建，使用隔离资料根，串行运行所选检查。命令存在不表示当前版本已通过。页面与组件约束见[设计契约](design-system.md)，动效检查与人工输入缺口见[连续性验收矩阵](ux-motion/continuity-verification.md)。
+
+| 正常入口 | 检查的页面和浮层 | 可复跑入口 |
+| --- | --- | --- |
+| 项目入口与工作台 | 空项目、列表与搜索、新建编辑、近期成果、项目切换与布局、首次引导 | `pnpm audit:layout`、`pnpm smoke:electron` |
+| 写作与文件 | 文稿、编译和导出、同步、文件树、各种文件预览、Git、终端 | `pnpm verify:p3-workspace` |
+| 助手与会话 | 输入、模型、工具执行与审批、恢复、会话、命令面板 | `pnpm verify:p4-assistant`、`pnpm smoke:electron` |
+| 发现、文献与知识 | 搜索、雷达的四个来源、追踪、资料库列表与阅读、笔记、问答、Wiki、图谱、六种导入、索引与解析 | `pnpm verify:p5-literature` |
+| 设置 | 五组设置的全部面板、模型与环境选择、保存、放弃和确认 | `pnpm verify:p8-settings` |
+| 任务、管理与科研成果 | 会话与任务画布、管理抽屉各分区、任务细节、审稿、综述、实验与提交成果检视器 | `pnpm verify:p9-management`、相关 `tests/renderer/` 回归 |
 
 ## 测试替代行为
 

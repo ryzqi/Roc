@@ -1,6 +1,6 @@
 # 科研 RAG 与持久 Wiki
 
-本文说明项目内科研检索、论文卡片和 Wiki 的使用合同。管线与所有者见[Scientific RAG 架构](scientific-rag/01-architecture.md)，来源、预算、代次及失效规则见[数据合同](scientific-rag/02-data-contracts.md)，测量方法与资格边界见[专题索引](scientific-rag/README.md)。文献检索后的获取与批次专题就绪由[自动入库合同](research-literature-acquisition.md)定义。
+本文说明项目内科研检索、论文卡片和 Wiki 的使用合同。管线与所有者见[Scientific RAG 架构](scientific-rag/README.md#架构)，来源、预算、代次及失效规则见[数据合同](scientific-rag/02-data-contracts.md)，测量方法与资格边界见[专题索引](scientific-rag/README.md)。文献检索后的获取与批次专题就绪由[自动入库合同](research-literature-acquisition.md)定义。
 
 ## 检索界面
 

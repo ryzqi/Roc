@@ -1,4 +1,4 @@
-# Roc 任务导航与组件设计契约
+# Roc 组件与交互设计契约
 
 本文维护组件、状态反馈与交互约束。当前页面入口与布局见[科研工作台](research-workbench.md)，回归入口见[开发指南](development.md#按变更选择检查)。
 
@@ -6,17 +6,7 @@
 
 继续使用 [AppShell](../src/renderer/app/AppShell.tsx)，栏序为 **左栏 | 画布 | 右侧助手**。助手按需打开，关闭助手保留会话、运行及输入草稿；运行和待批准状态仍能从顶栏进入。设置、搜索与 Git 复用既有浮层，任务中心使用会话与任务画布，不新增第二个壳或项目外路由。
 
-能力分类由 [surfaces.ts](../src/shared/surfaces.ts)维护，当前四个活动栏目的地由 [routes.ts](../src/renderer/app/routes.ts) 和 [AppNavigation.tsx](../src/renderer/shell/AppNavigation.tsx)映射。发现和知识分别使用工作台与文献的子视图。
-
-| 目的地 | 路由视图 | 主对象与默认动作 | 次级能力 |
-| --- | --- | --- | --- |
-| 工作台与发现 | `overview` | 项目目标、未完成任务和近期成果；继续研究 | 最近会话、需要处理的项目事项 |
-| 发现子视图 | `overview&subview=discover` | 学术候选；搜索并选择加入文献库 | 推荐与趋势、保存检索、追踪 |
-| 文献与知识 | `library` | 已收录文献；阅读或添加文献 | 笔记、引用、全文处理和元数据 |
-| 知识子视图 | `library&subview=knowledge` | 已有资料的证据；问我的资料 | 知识页、图谱、索引诊断 |
-| 写作 | `writing` | 文稿；继续编辑、编译与导出 | 主文件、引用、构建问题、Git、终端 |
-
-会话与任务（`runs`）是第四个活动栏目的地，聚合会话与任务中心。终端在写作中打开；记忆、技能、外部工具连接和诊断复用管理抽屉。侧栏文件、文献和会话属于项目上下文；切换目的地保留选择状态。
+目的地名称、URL、子视图与工具落点统一见[工作台面表](research-workbench.md#面表壳里有哪些面)，由 [surfaces.ts](../src/shared/surfaces.ts)、[routes.ts](../src/renderer/app/routes.ts) 和 [AppNavigation.tsx](../src/renderer/shell/AppNavigation.tsx) 实现。侧栏在项目工作台内提供文件、文献和会话入口；入口位置不代表会话列表已按项目隔离。切换目的地保留选择状态，切换项目清空当前会话选择。各目的地的主对象和操作约束见下文[页面骨架与十个关键状态](#页面骨架与十个关键状态)。
 
 文献、概念和证据保留对象 ID 和定位信息，前进与后退尊重草稿保护。参数与未知视图处理见工作台的 [URL 契约](research-workbench.md#url-契约)。
 
@@ -246,24 +236,6 @@ Agent 区分草稿、已受理、执行中、等待批准、已完成、失败�
 原生披露和字段错误见[折叠与反馈的布局连续性](ux-motion/motion-contract.md#折叠与反馈的布局连续性)。
 静态审计的覆盖边界与原生验收要求分别见[静态约束](ux-motion/motion-contract.md#静态约束)和[连续性验收矩阵](ux-motion/continuity-verification.md)。
 
-### 壳体与导航状态
-
-壳的页面、路由、画布宿主和焦点入口见[科研工作台](research-workbench.md)；
-面板、分隔条、导航与列表的动效接线见[壳体与内容接线](ux-motion/motion-contract.md#壳体与内容接线)，
-浮层退出与焦点恢复见[中断](ux-motion/motion-contract.md#中断)。
-
-### 项目入口与工作台
-
-门户分页、搜索与键盘选择，以及总览的任务优先级和继续研究条件，统一见[项目、会话与搜索布局](research-workbench.md#项目会话与搜索布局)。
-
-### 写作目录与构建问题
-
-目录索引共享、外部修改刷新、草稿保护及编译诊断面板统一见[文稿与文件工具布局](research-workbench.md#文稿与文件工具布局)。
-
-### 壳控制职责
-
-路由写入、项目资源、面板与运行提示的所有权统一见[壳控制职责](research-workbench.md#壳控制职责)。
-
 ## 官方参考与组件复用
 
 以下官方指南提供信息层级和组件职责参考；颜色、几何和动效仍以 Roc token 为准。
@@ -278,7 +250,7 @@ Agent 区分草稿、已受理、执行中、等待批准、已完成、失败�
 | [Floating UI](https://floating-ui.com/docs/react) | 锚定菜单的边界翻转、悬停延时和安全多边形 |
 | [React Virtuoso](https://virtuoso.dev/) | 复用已装虚拟列表；长列表模块动态导入，小列表保持原生列表，保留选中对象和键盘操作 |
 
-门户滚动、最近项目和成果排列见[项目、会话与搜索布局](research-workbench.md#项目会话与搜索布局)。尺寸依据所在容器，不能仅凭窗口宽度推断可用空间。
+页面尺寸依据所在容器，不能仅凭窗口宽度推断可用空间；门户、写作和壳控制职责的实现合同集中在[科研工作台](research-workbench.md)。
 
 ## 任务走查与交付证据
 
@@ -303,13 +275,4 @@ Agent 区分草稿、已受理、执行中、等待批准、已完成、失败�
 
 ### 实机验收覆盖
 
-| 正常入口 | 检查的页面和浮层 | 可复跑入口 |
-| --- | --- | --- |
-| 项目入口与工作台 | 空项目、列表与搜索、新建编辑、近期成果、项目切换与布局、首次引导 | `pnpm audit:layout`、`pnpm smoke:electron` |
-| 写作与文件 | 文稿、编译和导出、同步、文件树、各种文件预览、Git、终端 | `pnpm verify:p3-workspace` |
-| 助手与会话 | 输入、模型、工具执行与审批、恢复、会话、命令面板 | `pnpm verify:p4-assistant`、`pnpm smoke:electron` |
-| 发现、文献与知识 | 搜索、雷达的四个来源、追踪、资料库列表与阅读、笔记、问答、Wiki、图谱、六种导入、索引与解析 | `pnpm verify:p5-literature` |
-| 设置 | 五组设置的全部面板、模型与环境选择、保存、放弃和确认 | `pnpm verify:p8-settings` |
-| 任务、管理与科研成果 | 会话与任务画布、管理抽屉各分区、任务细节、审稿、综述、实验与提交成果检视器 | `pnpm verify:p9-management`、`pnpm test:renderer` |
-
-使用隔离的资料目录。逐部分提交，审阅后清理本次创建的截图、临时资料和中间产物。
+按[开发指南的原生界面验收入口](development.md#原生界面验收入口)选择命令和页面范围；连续性改动同时遵循[动效验收矩阵](ux-motion/continuity-verification.md)。使用隔离资料目录，记录实际覆盖项，审阅后清理本次截图、临时资料和中间产物。

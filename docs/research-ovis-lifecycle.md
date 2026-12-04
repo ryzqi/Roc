@@ -105,12 +105,10 @@ node --test tests/unit/research-ovis-installation-manager.test.mjs \
   tests/unit/research-ovis-operation-reservation.test.mjs
 ```
 
-Current functional verification uses `scripts/research/verify-ovis-production.mjs`
-with explicit `--models`, `--python`, `--source` and a new `--output` directory.
-`--install` downloads the prequantized model when absent. The harness invokes the
-production complete-parser route on one page, verifies source-content collection
-and stable model identity, and cleans its temporary parse directory. It performs
-no precision or backend comparison. Installation remains available to Roc.
+The production functional harness and its model/interpreter/source inputs are
+maintained under [source-boundary verification](research-ovis-source-contract.md#verification-entry-points).
+That check exercises parsing and cleanup; it does not qualify model precision or
+compare backends.
 
 Durable reservation regressions cover real host `SIGKILL` and cross-process
 exclusion, shared-holder release, nested failure retention, marker replacement and

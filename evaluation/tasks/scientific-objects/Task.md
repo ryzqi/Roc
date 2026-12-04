@@ -4,7 +4,7 @@
 
 ## Outcome and production evidence
 
-Measure objects produced by the current parser/structured artifact, including objects retained only in regions and absent from current retrieval chunks. Use the [independent structure annotations](../../corpora/scientific-rag/annotations/README.md), immutable source/parse identities and actual coordinate snapshots. Do not create new production scientific-object schemas or improve extraction as part of the baseline.
+Measure objects produced by the current parser/structured artifact, including objects retained only in regions and absent from current retrieval chunks. Use the [independent structure annotations](../../corpora/scientific-rag/README.md#人工结构标注), immutable source/parse identities and actual coordinate snapshots. Do not create new production scientific-object schemas or improve extraction as part of the baseline.
 
 Freeze parser/model/settings and region matching from [scientific-parser](../scientific-parser/Task.md). Evaluate in isolated repository-native trials; raw PDFs, hidden gold and observed objects remain separate. A missing table/formula is a measured miss, not a reason to remove its gold from the denominator.
 

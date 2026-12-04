@@ -123,7 +123,7 @@ Relevant world knowledge is
 [Roc evaluation boundaries](../../../.agents/skills/roc-world/SKILL.md):
 production components remain distinct from Agent/E2E evidence, fixture runs
 cannot qualify model quality, unknown usage is null, and human review needs
-independent reviewers and adjudication. This change does not edit that skill.
+independent reviewers and adjudication.
 
 ## Verification
 
@@ -173,7 +173,7 @@ Setup, environment and verifier errors do not become an agent quality score.
 `engineeringPass` is an engineering result; it is never semantic acceptance or
 release qualification.
 
-## Checks and run state
+## Checks and retained evidence
 
 Run from the repository root:
 
@@ -189,7 +189,7 @@ wrong result, body/self-review shortcut, collateral changes and missing/corrupt
 evidence. Its raw shapes are independent limited observation fixtures; they do
 not claim to be full production IR validation or model execution.
 
-The production integration was run after the shared source freeze:
+Run the production integration against the same source revision:
 
 ```bash
 node --test evaluation/tests/scientific-generated-wiki-runtime.test.mjs
@@ -201,11 +201,13 @@ draft and independent evidence corruption boundaries. Read the complete three
 model phases, actual persisted revisions, processing events, source identities
 and cleanup when auditing the run.
 
-The calculator's 26 cases, TypeScript static checks and all four production
-integration tests passed. The integration completed six controlled production
-captures and checked both successful and rejected generations. The combined
-run is recorded in `.runtime/evaluation-continuous-scientific-verified.log`.
-No live-model pilot, scientific score or performance baseline has been observed.
+A historical run recorded 26 passing calculator cases, TypeScript static checks,
+and four passing integration tests covering six controlled production captures
+and both successful and rejected generations. Its local log was
+`.runtime/evaluation-continuous-scientific-verified.log`; its availability and source
+identity must be checked before using it as evidence. Re-run the relevant commands
+to establish the working tree's result. These controlled captures do not establish
+a live-model pilot, scientific score or performance baseline.
 
 ## Open decisions
 
