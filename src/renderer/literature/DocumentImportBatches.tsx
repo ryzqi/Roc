@@ -1,10 +1,11 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
 import type {DocumentImportBatch} from '../../shared/schemas/research-document-import-batch';
 import {runIpcAction} from '../app/loaded-state';
 import type {RocClient} from '../shared/roc-client';
 import {ActionButton, formInputClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 
 const labels: Record<DocumentImportBatch['entries'][number]['status'], string> = {
   queued: '等待保存', receiving: '正在保存', saved: '原件已保存', importing: '登记文献中',
@@ -90,13 +91,13 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
         <ActionButton disabled={offset === 0} onClick={() => {setSelected(null); setBatch(null); setOffset(offset - pageSize);}}>上一批记录</ActionButton>
         <ActionButton disabled={history.length < pageSize} onClick={() => {setSelected(null); setBatch(null); setOffset(offset + pageSize);}}>更早的记录</ActionButton>
       </div>}
-      {error !== null && <ActionStatus state="error">{error}</ActionStatus>}
+      <FeedbackMotion>{error !== null && <ActionStatus state="error">{error}</ActionStatus>}</FeedbackMotion>
       {batch !== null && <>
         <p role="status" className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
           <span>共 {entries.length} 份</span><span>解析完成 {parsed}</span><span>重复 {duplicate}</span>
           <span>处理中 {pending}</span><span>失败 {failed}</span>
         </p>
-        <details open={failed > 0 || undefined}>
+        <DetailsMotion open={failed > 0 || undefined}>
           <summary>逐文件状态</summary>
           <ul className="max-h-52 overflow-auto">
             {entries.map(entry => <li key={entry.id} className="flex flex-wrap gap-x-2 gap-y-1 break-words py-2">
@@ -104,7 +105,7 @@ export function DocumentImportBatches({client, projectId, initialBatchId, writab
               {entry.error && <span className="ml-2 text-ink-muted">{explanations[entry.error] ?? entry.error}</span>}
             </li>)}
           </ul>
-        </details>
+        </DetailsMotion>
         {writable && failed > 0 && <ActionButton loading={retrying} onClick={() => {
           setRetrying(true);
           void runIpcAction(() => client.api.research.retryDocumentImportBatch({projectId, batchId: batch.id})).then(result => {

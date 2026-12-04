@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import type {ScientificEvidenceReference, ScientificReviewInspection} from '../../shared/schemas/research-scientific-review';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 
@@ -31,7 +32,7 @@ export function ScientificReviewView({report}: {report: ScientificReviewInspecti
     {report.status !== 'stale' ? null : <ul role="status" className="text-[var(--st-warn)]">
       {report.reasons.map(reason => <li key={reason}>{reasons[reason] ?? reason}</li>)}
     </ul>}
-    {report.output.kind === 'verifier' ? report.output.suggestions.map(suggestion => <details key={suggestion.claimId} className="min-w-0 pb-4">
+    {report.output.kind === 'verifier' ? report.output.suggestions.map(suggestion => <DetailsMotion key={suggestion.claimId} className="min-w-0 pb-4">
       <summary className="cursor-default break-words focus-visible:outline-auto">{verdicts[suggestion.verdict]}：{report.input.claims.find(claim => claim.id === suggestion.claimId)?.content}</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">
         <p className="whitespace-pre-wrap break-words">{suggestion.rationale}</p>
@@ -49,18 +50,18 @@ export function ScientificReviewView({report}: {report: ScientificReviewInspecti
         <p className="text-ink-muted">已检查 {suggestion.coverage.examinedEvidenceIds.length} / {report.input.evidence.length} 条证据；未发现反例不代表不存在。</p>
         {suggestion.coverage.unexaminedReason === null ? null : <p className="break-words text-ink-muted">未检查原因：{suggestion.coverage.unexaminedReason}</p>}
       </div>
-    </details>) : <>
-      {report.output.findings.map(finding => <details key={finding.id} className="min-w-0 pb-4">
+    </DetailsMotion>) : <>
+      {report.output.findings.map(finding => <DetailsMotion key={finding.id} className="min-w-0 pb-4">
         <summary className="cursor-default break-words focus-visible:outline-auto">{severities[finding.severity]}：{finding.observation}</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           <p className="break-words">修改建议：{finding.action}</p>
           <p className="break-words">验收条件：{finding.acceptance}</p>
           <References items={finding.references} report={report}/>
         </div>
-      </details>)}
+      </DetailsMotion>)}
       {report.output.noFindingsRationale === null ? null : <p className="break-words">{report.output.noFindingsRationale}</p>}
     </>}
-    <details className="min-w-0 text-ink-muted"><summary className="cursor-default focus-visible:outline-auto">审查记录</summary>
+    <DetailsMotion className="min-w-0 text-ink-muted"><summary className="cursor-default focus-visible:outline-auto">审查记录</summary>
       <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt>审稿人</dt><dd>{report.producer.role}</dd>
         <dt>模型</dt><dd className="break-all">{report.producer.providerId} / {report.producer.modelId}</dd>
@@ -68,6 +69,6 @@ export function ScientificReviewView({report}: {report: ScientificReviewInspecti
         <dt>输入版本</dt><dd className="break-all">{report.inputHash}</dd>
         <dt>报告版本</dt><dd className="break-all">{report.reportHash}</dd>
       </dl>
-    </details>
+    </DetailsMotion>
   </section>;
 }

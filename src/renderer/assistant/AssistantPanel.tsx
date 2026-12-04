@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import './assistant-workspace.css';
 import type {OpenResearchArtifact, OpenReviewInspector, ReadResearchGateContext} from '../artifacts/artifact-interactions';
@@ -446,7 +447,7 @@ export function AssistantPanel({
       {session.runInputs.length === 0 && session.runInputsError === null ? null : (
         <div className="shrink-0 border-t-[0.5px] border-line-default px-3 py-2 text-[length:var(--font-micro-size)]" data-testid="assistant-run-inputs">
           {session.runInputs.length === 0 ? null : (
-            <details>
+            <DetailsMotion>
               <summary className="text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
                 补充指令 {session.runInputs.length} 条
                 {session.runInputs.some(item => item.status === 'queued') ? '，有指令尚未送入上下文' : '，已送入上下文'}
@@ -462,7 +463,7 @@ export function AssistantPanel({
                   </li>
                 ))}
               </ol>
-            </details>
+            </DetailsMotion>
           )}
           {session.runInputsError === null ? null : (
             <div role="alert" className="flex items-center gap-2 text-ink-muted">

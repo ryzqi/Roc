@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref} from 'react';
@@ -249,12 +250,12 @@ function AnnotationItem({client, inspection, canCapture, onSelect, onChanged, on
         </button> : annotation.block !== null ? <span className="text-ink-muted">历史或只读来源，不能捕获新证据</span> : null}
     </div>
     {error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{error}</p>}
-    <details className="mt-1 min-w-0 text-ink-muted">
+    <DetailsMotion className="mt-1 min-w-0 text-ink-muted">
       <summary className="cursor-default">来源版本</summary>
       <p className="break-all">原文 SHA-256 {target.sourceHash}</p>
       <p className="break-all">解析 {target.parseId}，SHA-256 {target.parseHash}</p>
       {target.location.kind === 'page' ? null : <p className="break-words">PDF 区域 {target.location.bbox.join(', ')}</p>}
       <p className="break-words">记录人 {annotation.actor.id}，{annotation.recordedAt}</p>
-    </details>
+    </DetailsMotion>
   </li>;
 }

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ResourceSummary} from '../../shared/schemas/research-resources';
@@ -105,8 +106,8 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
             setRationale(event.target.value); setSaved(null);
           }}/>
         </label>
-        {target === null ? null : <details><summary className="cursor-default text-ink-muted">将绑定的版本身份</summary>
-          <pre className="whitespace-pre-wrap break-all text-ink-muted text-[length:var(--font-meta-size)]">{JSON.stringify(target.target, null, 2)}</pre></details>}
+        {target === null ? null : <DetailsMotion><summary className="cursor-default text-ink-muted">将绑定的版本身份</summary>
+          <pre className="whitespace-pre-wrap break-all text-ink-muted text-[length:var(--font-meta-size)]">{JSON.stringify(target.target, null, 2)}</pre></DetailsMotion>}
       </fieldset>
       <div className="flex flex-wrap gap-2">
         {writable ? <button type="button" className={scholarlyButton} disabled={!writable || locked || target === null || rationale.trim() === ''}
@@ -121,7 +122,7 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
     {dirty ? <p role="status" className="text-ink-muted">关联草稿未确认，暂不能切换资源</p> : null}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-bad)]">{save.error}</p>}
     {saved === null ? null : <p role="status">关联已保存：{states[saved.currentState]}</p>}
-    <details open data-testid="reader-resource-association-history">
+    <DetailsMotion open data-testid="reader-resource-association-history">
       <summary className="cursor-default text-ink-muted">关联历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取关联历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
@@ -134,9 +135,9 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
             <p className="text-ink-muted">{states[record.currentState]}</p>
             <p className="whitespace-pre-wrap break-words">{record.association.request.rationale}</p>
             <p className="break-words text-ink-muted">{record.association.actor.id} {record.association.createdAt}</p>
-            <details><summary className="cursor-default text-ink-muted">保存的关联身份</summary>
+            <DetailsMotion><summary className="cursor-default text-ink-muted">保存的关联身份</summary>
               <pre className="whitespace-pre-wrap break-all text-ink-muted text-[length:var(--font-meta-size)]">{JSON.stringify(record.association, null, 2)}</pre>
-            </details>
+            </DetailsMotion>
           </li>)}</ul>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={scholarlyButton} disabled={save.pending || historyOffset === 0}
@@ -147,6 +148,6 @@ export default function ResourceAssociationsPanel({client, resource, writable, o
             onClick={history.reload}>{history.error === null ? '刷新关联历史' : '重试关联历史'}</button>
         </div>
       </>}
-    </details>
+    </DetailsMotion>
   </section>;
 }

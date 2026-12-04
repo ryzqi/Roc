@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
@@ -159,7 +160,7 @@ export function McpSection({
     </button>
   );
   const more = (server: McpServerConfig): React.JSX.Element => (
-    <details
+    <DetailsMotion
       className="management-row-action min-w-0 shrink-0 open:basis-full"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -221,7 +222,7 @@ export function McpSection({
           <span>删除服务…</span>
         </button>
       </div>
-    </details>
+    </DetailsMotion>
   );
 
   if (mcp.config === null)
@@ -673,7 +674,7 @@ export function McpSection({
         </footer>
       )}
       {page !== 'list' ? null : (
-        <details
+        <DetailsMotion
           className="text-[length:var(--font-meta-size)] text-ink-muted"
           data-testid="mgmt-mcp-preview"
         >
@@ -709,7 +710,7 @@ export function McpSection({
               </ul>
             )}
           </div>
-        </details>
+        </DetailsMotion>
       )}
       <ConfirmDialog
         open={discardTarget !== null}

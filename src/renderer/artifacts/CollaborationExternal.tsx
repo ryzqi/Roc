@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useDraftUndo} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
@@ -87,7 +88,7 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
         {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length === 1} onClick={() => {undo.remove({definitions: definitions.filter((_, position) => position !== index), expectedFiles}, "已移除指标");}}>移除此指标</button> : null}
       </fieldset>)}
       {writable ? <button type="button" className={`${button} self-start`} disabled={definitions.length >= 100} onClick={() => {setDefinitions([...definitions, metricDraft()]); change();}}>添加预期指标</button> : null}
-      <details className="min-w-0"><summary className="cursor-default text-ink-muted">约定回传文件</summary>
+      <DetailsMotion className="min-w-0"><summary className="cursor-default text-ink-muted">约定回传文件</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {expectedFiles.map(file => <div key={file.path} className="flex min-w-0 items-start gap-2"><span className="min-w-0 break-all">{file.role}：{file.path}</span>
             {writable ? <button type="button" className={button} onClick={() => {undo.remove({definitions, expectedFiles: expectedFiles.filter(value => value.path !== file.path)}, "已移除文件");}}>移除文件</button> : null}</div>)}
@@ -99,7 +100,7 @@ function ExternalContractForm({client, snapshot, writable, onCreated}: Collabora
             setExpectedFiles([...expectedFiles, {path: filePath.trim(), role}]); setFilePath(''); change();
           }}>加入约定文件</button> : null}
         </div>
-      </details>
+      </DetailsMotion>
       {writable ? <button type="button" className={`${formPrimaryButtonClass} self-start`} data-testid="artifact-external-contract-save" onClick={() => {
         if (busy.current || status.isLocked()) return;
         if (filePath.trim() !== '') {setValidation('请加入或清空待添加的约定文件。'); return;}
@@ -138,12 +139,12 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-external-contract">
     <h3 className="font-semibold break-words">{original.title}，{statuses[record.status]}</h3>
     {!record.sourceCurrent ? <p className="text-ink-muted">合同来源已变化；历史合同与回传报告仍保留原版本。</p> : null}
-    <details className="min-w-0"><summary className="cursor-default text-ink-muted">冻结的交接要求</summary>
+    <DetailsMotion className="min-w-0"><summary className="cursor-default text-ink-muted">冻结的交接要求</summary>
       <p className="mt-2 whitespace-pre-wrap break-words">{original.instructions}</p>
       <p className="break-all font-mono text-ink-muted">{contractId}，{record.contract.snapshotHash}</p>
       <ul className="mt-2 space-y-1">{original.definitions.map(metric => <li key={metric.id} className="break-words">{metric.label}：{metric.definition}（{metric.unit}）</li>)}</ul>
       <button type="button" className={`${button} mt-2`} onClick={() => copy.copy(handoff)}><CopyFeedbackIcon copied={copy.copied}/>{copy.copied ? '已复制' : '复制交接信息'}</button>
-    </details>
+    </DetailsMotion>
     {record.binding === null ? <fieldset disabled={!writable || status.locked || pending} className="flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1 text-ink-muted">外部执行方<input className={formInputClass} maxLength={300} value={provider} onChange={event => {setProvider(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>
       <label className="flex flex-col gap-1 text-ink-muted">外部任务编号<input className={formInputClass} maxLength={300} value={externalId} onChange={event => {setExternalId(event.target.value); setDirty(true); bindId.current = crypto.randomUUID(); bind.reset();}}/></label>

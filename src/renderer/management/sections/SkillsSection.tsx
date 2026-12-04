@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import {Search} from 'reicon-react/icons/Search';
 import {Trash2} from 'reicon-react/icons/Trash2';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import { ActionButton, FormNote, FormSection, formInputClass, formSecondaryButtonClass } from '../../shared/form-ui';
-import { ActionStatus } from '../../shared/action-status';
+import {FeedbackMotion, ActionStatus } from '../../shared/action-status';
 import {
   builtinSourceActionLabel,
   builtinSourceSummary,
@@ -94,17 +95,17 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
             <DesktopIcon glyph={Refresh} />
             重新读取
           </ActionButton>
-          {skills.error === null ? null : (
+          <FeedbackMotion>{skills.error === null ? null : (
             <ActionStatus state="error" className="text-[var(--st-warn)] text-[length:var(--font-meta-size)]" testId="mgmt-skills-error">
               {skills.error}
             </ActionStatus>
-          )}
+          )}</FeedbackMotion>
           {/*启停 / 导入 / 删除共用一个错误状态：一处渲染，失败不会被吞掉。*/}
-          {skills.toggleEnabled.error === null ? null : (
+          <FeedbackMotion>{skills.toggleEnabled.error === null ? null : (
             <ActionStatus state="error" className="text-[var(--st-warn)] text-[length:var(--font-meta-size)]" testId="mgmt-skills-mutation-error">
               操作失败：{skills.toggleEnabled.error}
             </ActionStatus>
-          )}
+          )}</FeedbackMotion>
         </div>
         {skills.status === 'loading' ? <ActionStatus state="pending" icon={null}
           className="text-ink-muted text-[length:var(--font-meta-size)]" testId="mgmt-skills-loading">
@@ -246,7 +247,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
         )}
       </FormSection>
 
-      <details className="management-disclosure" data-testid="mgmt-skills-sources">
+      <DetailsMotion className="management-disclosure" data-testid="mgmt-skills-sources">
         <summary data-testid="mgmt-skills-sources-toggle">内置技能源与更新{builtin.error || builtin.check.error || builtinSnapshot?.sources.some(source => source.lastError) ? <span className="ml-2">需处理</span> : null}</summary>
       <FormSection
         title="内置技能源"
@@ -292,16 +293,16 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
           icon={builtin.check.pending || builtin.restore.pending ? null : undefined}
           className="text-ink-muted text-[length:var(--font-meta-size)]">{builtinPendingLabel}</ActionStatus>}
 
-        {builtin.status === 'error' ? (
+        <FeedbackMotion>{builtin.status === 'error' ? (
           <ActionStatus state="error" className="text-[var(--st-warn)] text-[length:var(--font-meta-size)]" testId="mgmt-skills-builtin-error">
             {builtin.error}
           </ActionStatus>
-        ) : null}
-        {builtin.check.error === null ? null : (
+        ) : null}</FeedbackMotion>
+        <FeedbackMotion>{builtin.check.error === null ? null : (
           <ActionStatus state="error" className="text-[var(--st-warn)] text-[length:var(--font-meta-size)]" testId="mgmt-skills-builtin-action-error">
             {builtin.check.error}
           </ActionStatus>
-        )}
+        )}</FeedbackMotion>
         {builtin.check.lastChanged === true ? (
           <ActionStatus state="success" className="text-ink-muted text-[length:var(--font-meta-size)]"
             testId="mgmt-skills-builtin-changed">已从上游同步到新版本。</ActionStatus>
@@ -363,7 +364,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
 
       </FormSection>
 
-      </details>
+      </DetailsMotion>
 
       <SkillFilesModal
         store={skills}

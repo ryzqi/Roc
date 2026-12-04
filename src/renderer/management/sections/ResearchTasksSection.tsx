@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {ListMotion} from '../../shared/ListMotion';
 import {ChoiceField} from '../../shared/ChoiceField';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ import {TaskFactsPanel} from '../../research/tasks/TaskFactsPanel';
 import {TaskGraph} from '../../research/tasks/TaskGraph';
 import { useTaskDiagnostics } from '../../research/tasks/use-task-diagnostics';
 import {ActionButton, FormSection, formSelectClass} from '../../shared/form-ui';
-import {ActionStatus} from '../../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../../shared/action-status';
 import { formatBeijingDateTime } from '../../shared/format';
 import type { RocClient } from '../../shared/roc-client';
 import type {OpenResearchArtifact} from '../../artifacts/artifact-interactions';
@@ -123,9 +124,9 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
       {resource.status === 'loading' ? <ActionStatus state="pending" testId="mgmt-task-feedback" className="text-ink-muted">
         {resource.data === null ? '正在读取任务详情…' : '正在刷新任务详情…'}
       </ActionStatus> : null}
-      {resource.status === 'error' ? <ActionStatus state="error" testId="mgmt-task-feedback" className="text-[var(--st-bad)]">
+      <FeedbackMotion>{resource.status === 'error' ? <ActionStatus state="error" testId="mgmt-task-feedback" className="text-[var(--st-bad)]">
         {resource.error}
-      </ActionStatus> : null}
+      </ActionStatus> : null}</FeedbackMotion>
       {resource.data === null ? null : (
           <>
             <TaskSummary data={resource.data} onOpenArtifact={onOpenArtifact} />
@@ -146,7 +147,7 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
           </>
         )}
       <TaskFactsPanel client={client} projectId={projectId} taskId={taskId} />
-      <details className="task-usage-disclosure" data-testid="mgmt-task-diagnostics">
+      <DetailsMotion className="task-usage-disclosure" data-testid="mgmt-task-diagnostics">
         <summary className="min-h-7 cursor-default py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">执行过程与诊断</summary>
         <div className="grid min-w-0 gap-4 py-2">
           {resource.data === null ? null : <>
@@ -159,7 +160,7 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
           </>}
           <TaskDiagnosticsExportButton client={client} projectId={projectId} taskId={taskId} />
       <FormSection title="持久事件" testId="mgmt-task-events">
-        {events.status === 'error' ? <ActionStatus state="error" className="text-[var(--st-bad)]">{events.error}</ActionStatus> : (
+        <FeedbackMotion>{events.status === 'error' ? <ActionStatus state="error" className="text-[var(--st-bad)]">{events.error}</ActionStatus> : (
           <>
             <ol className="grid gap-2">
               {[...previousEvents, ...(events.data?.events ?? [])].map(event => (
@@ -191,10 +192,10 @@ function TaskDetail({ client, projectId, taskId, onOpenArtifact }: {
                 }}>加载更多事件</ActionButton>
             ) : null}
           </>
-        )}
+        )}</FeedbackMotion>
       </FormSection>
         </div>
-      </details>
+      </DetailsMotion>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useRef,useState,useEffect} from 'react';
 import type {z} from 'zod';
@@ -63,7 +64,7 @@ export default function ReadingDiscoveryPanel({client,projectId,itemId,writable,
       {result.articles.length===0?<p className="py-3">没有找到公开的引文记录。</p>:result.articles.map(article=><article className="border-b-[0.5px] border-line-default py-2" key={article.id}>
         <label className="flex items-start gap-2"><input type="checkbox" disabled={busy||!selectable(article)} checked={selected.has(article.id)} onChange={event=>{if(pending.current)return;const checked=event.target.checked;setSelected(previous=>{const next=new Set(previous);if(checked)next.add(article.id);else next.delete(article.id);return next;});}}/>
           <span className="min-w-0"><span className="font-medium">{article.title}</span><span className="block text-ink-muted">{article.authors.join(', ')} {article.publishedAt?.slice(0,4)} {article.importedItemId?'，已入库':''}</span></span></label>
-        {article.summary?<details className="ml-5"><summary>摘要</summary><p className="whitespace-pre-wrap">{article.summary}</p></details>:null}
+        {article.summary?<DetailsMotion className="ml-5"><summary>摘要</summary><p className="whitespace-pre-wrap">{article.summary}</p></DetailsMotion>:null}
       </article>)}
       {result.nextOffset!==null?<button type="button" disabled={busy} onClick={()=>void load(false,result.nextOffset!)}>加载更多</button>:null}
     </>:null}

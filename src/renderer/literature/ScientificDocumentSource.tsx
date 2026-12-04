@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {ScientificSource} from '../../shared/schemas/research-scientific-facts';
@@ -82,9 +83,9 @@ export function ScientificDocumentSource({client, projectId, reference, source, 
             </LazyBoundary>
           </div>}
         <blockquote className="whitespace-pre-wrap break-words text-ink-primary" data-testid="wiki-scientific-source-quote">{loaded.quote}</blockquote>
-        <details><summary className="cursor-default text-xs">原始块上下文</summary>
+        <DetailsMotion><summary className="cursor-default text-xs">原始块上下文</summary>
           <p className="whitespace-pre-wrap break-words text-xs">{loaded.block.text}</p>
-        </details>
+        </DetailsMotion>
         {loaded.block.imageAssetId === null ? null : <>
           <button type="button" className={formSecondaryButtonClass} aria-expanded={assetOpen}
             onClick={() => setAssetOpen(value => !value)}>核对固定解析图像</button>

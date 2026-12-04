@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import { useState } from 'react';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
@@ -22,7 +23,7 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
   const [showExperiment,setShowExperiment]=useState(false);
   const guard = useArtifactEditorGuard();
   const evidence = source.evidence;
-  return <details data-reading-key={`evidence:${evidence.id}`} className="py-3 [&::details-content]:overflow-clip!">
+  return <DetailsMotion data-reading-key={`evidence:${evidence.id}`} className="py-3 [&::details-content]:overflow-clip!">
     <summary data-reading-key={`evidence-summary:${evidence.id}`} className="cursor-default break-words text-ink-primary">{evidence.title}
       <span className="ml-2 text-ink-muted">{source.referenceStatus === 'superseded' ? '来源引用已失效' : '已保存的来源片段'}</span>
     </summary>
@@ -74,5 +75,5 @@ export function ArtifactEvidenceSource({client, source, canDecide, onChanged}: {
     {!showReplacements ? null : <LazyBoundary fallback={<p role="status">正在加载来源替代…</p>}>
       <SourceReplacements client={client} source={source} canDecide={canDecide} onChanged={onChanged}/>
     </LazyBoundary>}
-  </details>;
+  </DetailsMotion>;
 }

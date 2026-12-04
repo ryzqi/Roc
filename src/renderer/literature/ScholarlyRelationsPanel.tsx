@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchLibraryItem} from '../../shared/types';
 import type {ScholarlyCapture, ScholarlyProvider, ScholarlySnapshotSummary} from '../../shared/schemas/research-scholarly-relations';
@@ -95,7 +96,7 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
     {capture.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{capture.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
     {note === null ? null : <p role="status" className="text-ink-muted">{note}</p>}
-    <details open={selected === null} data-testid="reader-scholarly-history">
+    <DetailsMotion open={selected === null} data-testid="reader-scholarly-history">
       <summary className="cursor-default text-ink-muted">保存历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
@@ -119,7 +120,7 @@ export default function ScholarlyRelationsPanel({client, projectId, item, writab
             onClick={history.reload}>{history.error === null ? '刷新历史' : '重试历史'}</button>
         </div>
       </>}
-    </details>
+    </DetailsMotion>
     {selected === null ? null : <ScholarlySnapshotView key={selected.id} client={client} snapshot={selected}
       currentRevision={item.revision} busy={busy} canQuery={canWrite && item.metadata.doi !== null}
       onNextPage={(offset, limit) => query(offset, ['semantic_scholar'], limit)}/>}

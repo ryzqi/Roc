@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {ScholarlyProvider, ScholarlyRelation, ScholarlySnapshotSummary} from '../../shared/schemas/research-scholarly-relations';
@@ -27,7 +28,7 @@ export default function ScholarlySnapshotView({client, snapshot, currentRevision
       <span>{snapshot.doi}</span>
     </div>
     {snapshot.itemRevision === currentRevision ? null : <p role="status" className="text-[var(--st-warn)]">文献版本已改变，此处展示历史来源观察</p>}
-    {snapshot.sources.map(observation => <details key={observation.source} className="border-b-[0.5px] border-line-default pb-1"
+    {snapshot.sources.map(observation => <DetailsMotion key={observation.source} className="border-b-[0.5px] border-line-default pb-1"
       data-testid={`reader-scholarly-source-${observation.source}`}>
       <summary className="cursor-default">
         {providerNames[observation.source]}：{observation.status === 'ok' ? `本次请求成功，${observation.relationCount} 条关系` : '请求失败'}
@@ -52,7 +53,7 @@ export default function ScholarlySnapshotView({client, snapshot, currentRevision
           onClick={() => onNextPage(observation.nextOffset!, snapshot.request.limit)}>查询来源下一页</button>
         {observation.nextOffset > 9900 ? <span>已达到当前查询上限</span> : null}
       </div>}
-    </details>)}
+    </DetailsMotion>)}
     <div className="flex flex-wrap items-center gap-2">
       <label>关系来源 <ChoiceField value={source} disabled={busy} className="rounded-control border-[0.5px] border-line-default bg-surface-raised px-2 py-1"
         onChange={choiceValue => {setSource(choiceValue as ScholarlyProvider); setOffset(0);}}>

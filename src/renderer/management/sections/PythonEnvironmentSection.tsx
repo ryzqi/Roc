@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useEffect, useState } from 'react';
 import {Stop} from 'reicon-react/icons/Stop';
@@ -104,7 +105,7 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
           {data.project.status === 'archived' ? <p className="text-ink-muted">项目已归档，环境记录只读。</p>
             : data.project.workspacePath === null ? <p className="text-ink-muted">请先为项目设置工作目录。</p> : null}
           {data.environments.length === 0 ? <p className="text-ink-muted">暂无环境记录</p> : (
-            <details data-testid="mgmt-python-environment-history">
+            <DetailsMotion data-testid="mgmt-python-environment-history">
               <summary className="cursor-default text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">环境记录（{data.environments.length}）</summary>
               <p className="mt-2 text-ink-muted">记录时已核验，运行前会再次检查。</p>
               <ol className="mt-2 grid gap-3 text-[length:var(--font-meta-size)]">
@@ -115,7 +116,7 @@ function ProjectPythonEnvironmentSection({ client, projectId }: { client: RocCli
                   </li>
                 ))}
               </ol>
-            </details>
+            </DetailsMotion>
           )}
         </>
       )}

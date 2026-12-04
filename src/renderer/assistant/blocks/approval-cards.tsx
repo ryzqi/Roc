@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {researchArtifactLinksSchema} from '../../../shared/schemas/research-artifact-inspector';
@@ -5,7 +6,7 @@ import {researchGateReviewRequestSchema, type ResearchGateReviewContext} from '.
 import type {OpenResearchArtifact, ReadResearchGateContext} from '../../artifacts/artifact-interactions';
 import {useAsyncResource} from '../../app/use-async-resource';
 import {ShieldCheck} from 'reicon-react/icons/ShieldCheck';
-import { ActionStatus } from '../../shared/action-status';
+import {FeedbackMotion, ActionStatus } from '../../shared/action-status';
 import type { ChatPendingApproval, ChatResumeDecision } from '../../../shared/types';
 import { researchSearchPlanSchema } from '../../../shared/schemas/research-search-plan';
 
@@ -107,10 +108,10 @@ function ApprovalImpact({args}: {args: Record<string, unknown>}): React.JSX.Elem
 }
 
 function ApprovalParameters({args}: {args: Record<string, unknown> | null}): React.JSX.Element {
-  return <details className="mt-2 text-[length:var(--font-meta-size)]">
+  return <DetailsMotion className="mt-2 text-[length:var(--font-meta-size)]">
     <summary className="min-h-7 py-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">完整参数</summary>
     <pre className="mt-1 max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[var(--code-text)] text-[length:var(--font-code-size)]">{JSON.stringify(args, null, 2)}</pre>
-  </details>;
+  </DetailsMotion>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -314,18 +315,18 @@ export function ResearchGateApprovalCard({
       {onApprovalDecision === undefined ? <ActionStatus state="idle" role="note" className="mt-2 text-ink-muted" testId="assistant-gate-inactive">
         此审批已不在当前待恢复运行中。可查看工件，或在助手中重新请求本阶段审核。
       </ActionStatus> : null}
-      {reviewError === '' ? null : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]" testId="assistant-gate-review-error">
+      <FeedbackMotion>{reviewError === '' ? null : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]" testId="assistant-gate-review-error">
         上次决定未执行：{reviewError} 请核对下面的完整阶段上下文，再重新确认。
-      </ActionStatus>}
-      {links.success ? <ul className="mt-2 flex flex-col gap-1" data-testid="assistant-gate-artifacts">
+      </ActionStatus>}</FeedbackMotion>
+      <FeedbackMotion>{links.success ? <ul className="mt-2 flex flex-col gap-1" data-testid="assistant-gate-artifacts">
         {links.data.map(link => <li key={link.artifactId}>
           <button type="button" className="break-words text-left text-ink-primary underline decoration-line underline-offset-2 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring"
             aria-disabled={approvalPending} data-testid="assistant-gate-artifact" onClick={() => { if (!approvalPending) onOpenArtifact({projectId: link.projectId, artifactId: link.artifactId, expectedVersion: link.expectedVersion}, acceptContext); }}>
             {link.title}
           </button>
         </li>)}
-      </ul> : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">真实工件标识缺失或无效，闸门决定已禁用。请重新读取本阶段审核上下文。</ActionStatus>}
-      {isDiscovery ? plan?.success && /^[a-f0-9]{64}$/u.test(planHash) ? (
+      </ul> : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">真实工件标识缺失或无效，闸门决定已禁用。请重新读取本阶段审核上下文。</ActionStatus>}</FeedbackMotion>
+      <FeedbackMotion>{isDiscovery ? plan?.success && /^[a-f0-9]{64}$/u.test(planHash) ? (
         <div className="mt-2 max-h-[320px] overflow-auto break-words text-ink-primary text-[length:var(--font-meta-size)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring"
           tabIndex={0} aria-label="待确认检索计划" data-testid="assistant-gate-search-plan">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
@@ -355,7 +356,7 @@ export function ResearchGateApprovalCard({
             ))}
           </ol>
         </div>
-      ) : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">检索计划缺失或无效，请退回重做。</ActionStatus> : null}
+      ) : <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">检索计划缺失或无效，请退回重做。</ActionStatus> : null}</FeedbackMotion>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" ref={refreshButton} data-testid="assistant-gate-refresh"
           disabled={!gateRequest.success || refreshed.status === 'loading'}
@@ -367,7 +368,7 @@ export function ResearchGateApprovalCard({
           已重读 {context.artifactLinks.length} 个工件，需重新确认，{context.readAt}
         </span>}
       </div>
-      {refreshNonce > 0 && refreshed.error !== null ? <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">{refreshed.error}</ActionStatus> : null}
+      <FeedbackMotion>{refreshNonce > 0 && refreshed.error !== null ? <ActionStatus state="error" className="mt-2 text-[var(--st-bad)]">{refreshed.error}</ActionStatus> : null}</FeedbackMotion>
       {!gateRequest.success ? <p className="mt-1 text-ink-muted">项目或阶段已变化，请在助手中重新发起确认。</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {decisions.includes('approve') ? (

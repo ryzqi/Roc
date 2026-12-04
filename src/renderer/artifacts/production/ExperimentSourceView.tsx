@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {TechnicalDetails} from '../../shared/TechnicalDetails';
 import {researchExperimentSourcePath} from '../../../shared/schemas/research-experiments';
 import type {ResearchProductionInput} from '../../../shared/schemas/research-production-inputs';
@@ -25,9 +26,9 @@ export function ExperimentSourceView({source,client,request,writable}: {
       <p className="break-all">执行标识 {run.id}</p>
       <p className="break-all font-mono">输入 SHA-256 {run.inputHash??'未记录'}</p>
     </TechnicalDetails>
-    <details data-reading-key="experiment-request" className="text-ink-muted"><summary data-reading-key="experiment-request-summary" className="cursor-default">保存的运行参数</summary>
+    <DetailsMotion data-reading-key="experiment-request" className="text-ink-muted"><summary data-reading-key="experiment-request-summary" className="cursor-default">保存的运行参数</summary>
       {!selected ? null : <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(run.request,null,2)}</pre>}
-    </details>
+    </DetailsMotion>
     <ExperimentResults client={client} run={run} request={request} writable={writable}/>
   </section>;
 }

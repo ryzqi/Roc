@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import type {ScientificQueryResult} from '../../shared/schemas/research-scientific-query';
@@ -26,7 +27,7 @@ import { useCopyFeedback } from '../shared/hooks/use-copy-feedback';
 import { useImeGuard } from '../shared/hooks/use-ime-guard';
 import { useSettingsRevision } from '../shared/settings-events';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import { EmptyState } from '../shell/EmptyState';
 import { ErrorBar } from '../shell/ErrorBar';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
@@ -418,7 +419,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
         </button>}
       </header>
 
-      {literatureIndex ? (
+      <FeedbackMotion>{literatureIndex ? (
         <div className="rag-body rag-index-panel" data-testid="rag-index-panel">
           <KnowledgeJobs key={literatureIndex.id} client={client} projectId={projectId} literature={literatureIndex.literature} />
         </div>
@@ -662,16 +663,16 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                   : status.phase === 'unavailable' ? '未绑定工作目录，可检索已收录的文献与笔记。'
                     : `工作区文件可检索 ${status.counts.ready.toLocaleString()} 个${busy ? '，索引处理中' : status.counts.failed > 0 ? `，${status.counts.failed.toLocaleString()} 个失败` : ''}`}
             </ActionStatus>
-            {literature.assistant.error ? <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-ask-error">{literature.assistant.error}</ActionStatus> : null}
+            <FeedbackMotion>{literature.assistant.error ? <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-ask-error">{literature.assistant.error}</ActionStatus> : null}</FeedbackMotion>
             {result?.degradation.length ? <ActionStatus state="idle" role="status" className="rag-feedback" testId="rag-degraded" icon={<DesktopIcon glyph={AlertCircle} />}>
-              部分检索能力未完成，请结合来源核验结果。<details><summary>查看原因</summary>{result.degradation.join('、')}</details>
+              部分检索能力未完成，请结合来源核验结果。<DetailsMotion><summary>查看原因</summary>{result.degradation.join('、')}</DetailsMotion>
             </ActionStatus> : null}
-            {searchError === null ? null : <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-search-error">{searchError}</ActionStatus>}
+            <FeedbackMotion>{searchError === null ? null : <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-search-error">{searchError}</ActionStatus>}</FeedbackMotion>
             {literature.action.pending ? <ActionStatus state="pending" className="rag-feedback">正在写入资料…</ActionStatus> : null}
             {note === null && literature.action.error === null ? null : <ActionStatus state={literature.action.error === null ? 'success' : 'error'} className="rag-feedback" testId="rag-note">
               {literature.action.error ?? note}
             </ActionStatus>}
-            {hitCopy.error ? <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]">{hitCopy.error}</ActionStatus> : null}
+            <FeedbackMotion>{hitCopy.error ? <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]">{hitCopy.error}</ActionStatus> : null}</FeedbackMotion>
           </section>
 
           <div className="rag-results-layout" data-has-evidence={Boolean(result?.displayHits.length)}>
@@ -722,11 +723,11 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                         {scope.writable ? <ActionButton variant="unstyled" disabled={literature.action.pending} onClick={() => saveHitAsNote(hit)}
                           data-testid={`rag-hit-save-${hit.chunkId}`} className="rag-button"><DesktopIcon glyph={Bookmark} />写入知识库</ActionButton> : null}
                       </footer>
-                      <details className="rag-hit-ranking" data-reading-detail={`ranking:${hit.chunkId}`}><summary>匹配依据</summary>
+                      <DetailsMotion className="rag-hit-ranking" data-reading-detail={`ranking:${hit.chunkId}`}><summary>匹配依据</summary>
                         <span>融合分数 {hit.rrfScore.toFixed(4)}</span>
                         {hit.keywordRank === null ? null : <span>关键词第 {hit.keywordRank} 名</span>}
                         {hit.vectorRank === null ? null : <span>语义第 {hit.vectorRank} 名</span>}
-                      </details>
+                      </DetailsMotion>
                     </li>;
                   })}
                 </ol>
@@ -741,7 +742,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
           }}/> : null}
           </div>
         </>
-      )}
+      )}</FeedbackMotion>
     </div></ReadingViewBoundary>
   );
 }

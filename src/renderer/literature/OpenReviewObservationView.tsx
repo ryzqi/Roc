@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useState} from 'react';
 import type {OpenReviewSummary} from '../../shared/schemas/research-openreview';
 import type {RocClient} from '../shared/roc-client';
@@ -25,7 +26,7 @@ export default function OpenReviewObservationView({client, observation, writable
       <dt>请求游标</dt><dd className="break-all font-mono">{observation.request.query.after ?? '起始页'}</dd>
       {observation.errorCode === null ? null : <><dt>错误</dt><dd className="break-all text-[var(--st-bad)]">{observation.errorCode}</dd></>}
     </dl>
-    <details data-testid="reader-openreview-receipts">
+    <DetailsMotion data-testid="reader-openreview-receipts">
       <summary className="cursor-default text-ink-muted">OpenReview 请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>观察 SHA-256</dt><dd className="break-all font-mono">{observation.contentHash}</dd>
@@ -36,7 +37,7 @@ export default function OpenReviewObservationView({client, observation, writable
         <dt>治理状态</dt><dd>{observation.governance.state}</dd>
         <dt>下一查询游标</dt><dd className="break-all font-mono">{observation.nextAfter ?? '无'}</dd>
       </dl>
-    </details>
+    </DetailsMotion>
     {read.status === 'loading' ? <p role="status">读取 OpenReview 记录中</p> : null}
     {read.error === null ? null : <div role="alert"><p>{read.error}</p>
       <button type="button" className={scholarlyButton} onClick={read.reload}>重试 OpenReview 来源读取</button></div>}

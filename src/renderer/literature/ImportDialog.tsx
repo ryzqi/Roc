@@ -1,9 +1,10 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useId} from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {ModalShell} from '../shell/ModalShell';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus, TransientStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus, TransientStatus} from '../shared/action-status';
 import type {ImportTabRequest} from './hub-route';
 import type {ImportDialogProps} from './import-dialog-types';
 import {useImportDialogController, type LocalOperation} from './use-import-dialog-controller';
@@ -79,13 +80,13 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
               </button>
             ))}
           </div>
-          <details className="literature-import-other" open={tab === 'manual' ? true : undefined}>
+          <DetailsMotion className="literature-import-other" open={tab === 'manual' ? true : undefined}>
             <summary data-testid="literature-import-other">其他方式</summary>
             <button type="button" onClick={() => selectTab('manual')} aria-pressed={tab === 'manual'}
               data-testid="literature-import-tab-manual" className={formSecondaryButtonClass}>
               手工录入
             </button>
-          </details>
+          </DetailsMotion>
         </div>
 
         <div ref={controller.contentRef} className="literature-import-content">
@@ -117,7 +118,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
           </ActionStatus>
         ) : null}
 
-        {message === null ? null : message.tone === 'ok' ? <div className="text-[length:var(--font-meta-size)] text-[var(--st-ok)]">
+        <FeedbackMotion>{message === null ? null : message.tone === 'ok' ? <div className="text-[length:var(--font-meta-size)] text-[var(--st-ok)]">
           <TransientStatus completionId={message.receiptId ?? null} announce={false}>{message.registered ? '导入任务已登记' : '导入操作已完成'}</TransientStatus>
           <p role="status" data-testid="literature-import-message">{message.text}</p>
         </div> : (
@@ -128,7 +129,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
           >
             {message.text}
           </ActionStatus>
-        )}
+        )}</FeedbackMotion>
         {!writable ? <p role="note" className="text-ink-muted text-[length:var(--font-meta-size)]"
           data-testid="literature-import-readonly">项目已归档，恢复项目后可添加文献。</p> : null}
 

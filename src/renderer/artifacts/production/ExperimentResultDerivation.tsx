@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {CopyFeedbackIcon} from '../../shared/CopyFeedbackIcon';
 import {SelectMenu} from '../../shared/SelectMenu';
 import {StatusBadge} from '../../shared/StatusBadge';
@@ -49,7 +50,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
   return <section className="flex min-w-0 flex-col gap-3 pt-4" aria-label="实验写作材料"
     data-testid="artifact-experiment-derivation">
     {previous === undefined ? null : <p className="break-all text-ink-muted">对照回执 {previous.resultId}</p>}
-    {snapshot.result.metrics.length < 2 ? null : <details open={metricIds.length === 0 ? true : undefined}>
+    {snapshot.result.metrics.length < 2 ? null : <DetailsMotion open={metricIds.length === 0 ? true : undefined}>
       <summary className="cursor-default">选取指标</summary>
       <fieldset disabled={guard.busy()} className="mt-2 flex flex-col gap-2">
         {snapshot.request.definitions.map(definition => <label key={definition.id} className="flex items-start gap-2">
@@ -60,7 +61,7 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
           <span className="break-words">{definition.label}（{definition.unit}）</span>
         </label>)}
       </fieldset>
-    </details>}
+    </DetailsMotion>}
     <button type="button" className={`${button} self-start`} disabled={guard.busy()} aria-expanded={chooseManuscript}
       onClick={() => {setChooseManuscript(!chooseManuscript); if (chooseManuscript) {setArtifactId(''); setCommentId('');}}}>
       {chooseManuscript ? '收起稿件选择' : '核对正文与回复'}
@@ -107,11 +108,11 @@ export function ExperimentResultDerivation({client, receipt, previous, writable}
         {preview.manuscript.issues.map((issue, index) => <p key={index} className="break-words text-ink-muted">
           {issueLabels[issue.reason]}：{issue.metricId}
         </p>)}
-        {preview.manuscript.paragraphs.map(paragraph => <details key={paragraph.claimId} className="min-w-0">
+        {preview.manuscript.paragraphs.map(paragraph => <DetailsMotion key={paragraph.claimId} className="min-w-0">
           <summary className="cursor-default break-all">段落建议 {paragraph.claimId}</summary>
           <p className="my-2 whitespace-pre-wrap break-words">{paragraph.after}</p>
           {paragraph.replacement === null ? null : <CopyMaterial label="复制 LaTeX 段落" value={paragraph.replacement.latex}/>}
-        </details>)}
+        </DetailsMotion>)}
         {preview.manuscript.bibliography === '' ? null : <CopyMaterial label="复制新增 BibTeX" value={preview.manuscript.bibliography}/>}
       </section>}
       {preview.responseDraft === null ? null : <section className="flex min-w-0 flex-col gap-2 pt-4">

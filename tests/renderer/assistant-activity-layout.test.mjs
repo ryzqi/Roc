@@ -229,6 +229,7 @@ test('only current messages and running ancestors keep busy feedback, with reduc
     await expect(history.getByTestId('assistant-activity-subagent')).not.toHaveAttribute('open');
     await expect(history.getByTestId('assistant-subagent-body')).toHaveCount(0);
     await history.getByTestId('assistant-activity-subagent-summary').first().click();
+    await expect(history.getByTestId('assistant-activity-subagent-summary')).toHaveCount(2);
     await history.getByTestId('assistant-activity-subagent-summary').last().click();
     await expect(history.getByTestId('assistant-activity-tool')).toHaveCount(4);
     await expect(history.getByTestId('assistant-activity-subagent-summary').last()).toContainText('运行中');

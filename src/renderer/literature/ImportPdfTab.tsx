@@ -1,8 +1,9 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ImportDialogController} from './use-import-dialog-controller';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {ActionButton, formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {fieldClass, labelClass} from './import-dialog-fields';
 import {DOCUMENT_EXTENSIONS, documentImportFallback, documentKindLabel, isCitationKeyValid} from './format';
 import {DocumentImportBatches} from './DocumentImportBatches';
@@ -57,12 +58,12 @@ export function ImportPdfTab({
           {multipleDocuments ? `已选择 ${documentPaths.length} 份文档` : documentPath === null ? '未选择' : `${documentPath}（${documentKindLabel(documentPath)}）`}
         </span>
       </div>
-      <details className={labelClass}>
+      <DetailsMotion className={labelClass}>
         <summary>支持的文件格式</summary>
         <p>支持 {DOCUMENT_EXTENSIONS.join(' / ')}；单文件最大 512 MB。</p>
-      </details>
+      </DetailsMotion>
       {documentTarget === 'new-item' && !multipleDocuments ? (
-        <details className="literature-import-document-metadata" open={documentMetadataMode === 'provided'}>
+        <DetailsMotion className="literature-import-document-metadata" open={documentMetadataMode === 'provided'}>
           <summary className={`${formSecondaryButtonClass} literature-import-document-disclosure`}
             aria-disabled={pending || !writable || undefined}
             aria-expanded={documentMetadataMode === 'provided'}
@@ -106,18 +107,18 @@ export function ImportPdfTab({
                 恢复自动生成
               </button>
             )}
-            {documentKey.trim().length > 0 && !isCitationKeyValid(documentKey.trim()) ? (
+            <FeedbackMotion>{documentKey.trim().length > 0 && !isCitationKeyValid(documentKey.trim()) ? (
               <ActionStatus state="error" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
                 引用键含有不支持的字符，请检查空格、逗号、花括号、反斜杠、%、# 和引号。
               </ActionStatus>
-            ) : null}
+            ) : null}</FeedbackMotion>
             {documentDerivedKey === null && documentKey.trim().length === 0 && documentTitle.trim().length > 0 ? (
               <p className="text-ink-muted text-[length:var(--font-micro-size)]">无法从题名生成引用键，请填写引用键。</p>
             ) : null}
           </div>
-        </details>
+        </DetailsMotion>
       ) : null}
-      {documentPaths.length > 500 && <ActionStatus state="error">一次最多可添加 500 份文档。</ActionStatus>}
+      <FeedbackMotion>{documentPaths.length > 500 && <ActionStatus state="error">一次最多可添加 500 份文档。</ActionStatus>}</FeedbackMotion>
       {writable ? <ActionButton
         variant="primary"
         disabled={!documentReady || pending || !writable}

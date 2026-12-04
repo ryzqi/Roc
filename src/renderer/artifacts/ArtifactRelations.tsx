@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {unknownExperiment} from '../../shared/schemas/research-claim-comparison';
 import {ClaimExperimentEditor} from './ClaimExperimentEditor';
@@ -75,7 +76,7 @@ export function ArtifactRelations({client, snapshot, current, onChanged}: {
           </td>)}
         </tr>)}</tbody>
       </table>
-      {visible.map(({claim, relations}) => <details key={claim.id} id={`relation-claim-${claim.id}`}
+      {visible.map(({claim, relations}) => <DetailsMotion key={claim.id} id={`relation-claim-${claim.id}`}
         tabIndex={-1} data-reading-key={`relation-claim:${claim.id}`}
         className="py-4 focus-visible:outline-2 focus-visible:outline-focus-ring">
         <summary data-reading-key={`relation-claim-summary:${claim.id}`} className="cursor-default break-words">{claim.content}</summary>
@@ -88,7 +89,7 @@ export function ArtifactRelations({client, snapshot, current, onChanged}: {
               canReview={canReview && isCurrent(relation, snapshot, claim)} onChanged={onChanged}/>)}
           <RelationProposal client={client} snapshot={snapshot} claim={claim} writable={canReview} onChanged={onChanged}/>
         </div>
-      </details>)}
+      </DetailsMotion>)}
     </>}
   </section>;
 }
@@ -98,10 +99,10 @@ function FigureCaptionClaim({client, snapshot, writable, onChanged}: {
 }): React.JSX.Element {
   const [revealed, setRevealed] = useState(false);
   if (!writable && !revealed) return <></>;
-  return <details onToggle={event => {if (event.currentTarget.open) setRevealed(true);}}>
+  return <DetailsMotion onToggle={event => {if (event.currentTarget.open) setRevealed(true);}}>
     <summary className="cursor-default">补充图注声明</summary>
     {revealed ? <FigureCaptionForm client={client} snapshot={snapshot} writable={writable} onChanged={onChanged}/> : null}
-  </details>;
+  </DetailsMotion>;
 }
 
 function FigureCaptionForm({client, snapshot, writable, onChanged}: {
@@ -189,7 +190,7 @@ function RelationRecord({client, relation, canReview, onChanged}: {
     {relation.reviewer === null ? null : <p className="break-all text-ink-muted">人工审核，{relation.reviewedAt}</p>}
     {relation.decisionNote === null ? null : <p className="whitespace-pre-wrap break-words text-ink-muted">审核说明：{relation.decisionNote}</p>}
     {relation.invalidatedReason === null ? null : <p className="text-[var(--st-warn)]">{reasons[relation.invalidatedReason]}</p>}
-    <details data-reading-key={`relation-source:${relation.id}`} className="text-ink-muted">
+    <DetailsMotion data-reading-key={`relation-source:${relation.id}`} className="text-ink-muted">
       <summary data-reading-key={`relation-source-summary:${relation.id}`} className="cursor-default">固定来源与版本</summary>
       <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-[length:var(--font-meta-size)]">
         {relation.proposer === null ? null : <><dt>提议人标识</dt><dd className="break-all">{relation.proposer.id}</dd></>}
@@ -213,7 +214,7 @@ function RelationRecord({client, relation, canReview, onChanged}: {
           <DocumentSource client={client} evidence={source.evidence} locator={source.sourceLocator}/>
         </LazyBoundary>}
       </>}
-    </details>
+    </DetailsMotion>
     {relation.status !== 'proposed' ? null : canReview || draft.dirty || review.pending ? <div className="mt-1 flex flex-col gap-2">
       <label className="flex flex-col gap-1 text-ink-muted">审核说明（可空）
         <textarea value={note} maxLength={10000} readOnly={!canReview} disabled={review.pending || draft.locked} onChange={event => setNote(event.target.value)}
@@ -268,7 +269,7 @@ function RelationProposal({client, snapshot, claim, writable, onChanged}: {
     source.data.source.referenceStatus === 'recorded' && (kind !== 'qualifies' || condition.trim() !== '') &&
     (kind !== 'supersedes' || previousId !== '');
   if (!writable && !draft.dirty && !proposal.pending) return <></>;
-  return <details data-reading-key={`relation-proposal:${claim.id}`}>
+  return <DetailsMotion data-reading-key={`relation-proposal:${claim.id}`}>
     <summary data-reading-key={`relation-proposal-summary:${claim.id}`} className="cursor-default">新增关系提议</summary>
     <div className="mt-2 flex flex-col gap-2">
       <SelectMenu label="证据来源" value={evidenceId} disabled={!writable || proposal.pending || draft.locked}
@@ -309,5 +310,5 @@ function RelationProposal({client, snapshot, claim, writable, onChanged}: {
       {proposal.pending ? <p role="status">正在保存提议…</p> : null}
       {proposal.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{proposal.error}</p>}
     </div>
-  </details>;
+  </DetailsMotion>;
 }

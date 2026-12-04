@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {StatusBadge} from '../../shared/StatusBadge';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -363,12 +364,12 @@ function GitPanelContent({client, workspacePath, writable, layout, commitDrafts,
         </p>
       )}
       {git.diffStat !== null && git.diffStat.trim().length > 0 ? (
-        <details className="tools-disclosure"><summary>变更统计</summary><pre
+        <DetailsMotion className="tools-disclosure"><summary>变更统计</summary><pre
           data-testid="git-diff-stat"
           className="mb-1 select-text overflow-x-auto bg-code-surface px-2 py-1 font-mono text-[length:var(--font-micro-size)] text-[var(--code-text)]"
         >
           {git.diffStat.trimEnd()}
-        </pre></details>
+        </pre></DetailsMotion>
       ) : null}
       <GitChangeLists
         groups={groups}

@@ -8,7 +8,7 @@ import type {ZoteroItem, ZoteroPageRequest, ZoteroPreviewPage, ZoteroScope, Zote
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {ActionButton, formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {ActionStatus, FeedbackMotion} from '../shared/action-status';
 import type {ZoteroImportJob} from './use-zotero-import-job';
 import type {ZoteroSync, ZoteroSyncCapturedPage} from '../../shared/schemas/research-zotero-sync';
 import {ZoteroOriginalSource} from './ZoteroSourceStatePanel';
@@ -450,7 +450,7 @@ function ImportedSource({client, attachments, previewId, itemKey, collectionKey}
   const review = useAsyncResource(open ? `zotero:imported-review:${JSON.stringify(input)}` : null,
     () => client.api.research.reviewZotero(input), {label: '查看已收录来源'});
   return <DisclosurePanel className="mt-2 pl-5" testId="literature-zotero-imported-source"
-    open={open} onOpenChange={setOpen} immediate summary="查看已收录来源与附件">
+    open={open} onOpenChange={setOpen} summary="查看已收录来源与附件">
     {review.status === 'loading' ? <ActionStatus state="pending">正在读取已收录来源…</ActionStatus> : null}
     {review.error === null ? null : <Failure message={review.error} />}
     {review.status !== 'ready' || review.data === null ? null : <SourceReview review={review.data} client={client}
@@ -535,7 +535,7 @@ function ImportReceipt({job}: {job: ZoteroImportJob}): React.JSX.Element | null 
     </div> : null}
     {job.error === null ? null : <Failure message={job.error} />}
     {job.cancelError === null ? null : <Failure message={job.cancelError} />}
-    {job.result === null ? null : <div className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
+    <FeedbackMotion>{job.result === null ? null : <div className="flex flex-col gap-2 border-t-[0.5px] border-line-default pt-2"
       data-testid="literature-zotero-import-result" role="status">
       <ActionStatus state={job.result.status === 'completed' ? 'success' : job.result.counts.failed > 0 ? 'error' : 'idle'}
         announce={false} className="text-ink-muted">已收录 {job.result.counts.created}，已关联 {job.result.counts.linked}，
@@ -552,7 +552,7 @@ function ImportReceipt({job}: {job: ZoteroImportJob}): React.JSX.Element | null 
       {job.result.items.some(item => item.retryable) ? <ActionButton variant="unstyled" className={buttonClass} disabled={job.pending || job.cancelling}
         data-testid="literature-zotero-retry" onClick={() => void job.submit(job.result!.items
           .filter(item => item.retryable).map(item => job.selection[item.inputPositions[0]]))}>重试可重试条目</ActionButton> : null}
-    </div>}
+    </div>}</FeedbackMotion>
   </>;
 }
 

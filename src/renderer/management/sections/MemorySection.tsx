@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
@@ -146,7 +147,7 @@ function MemoryToolPanel({ tool, scope, files, previewRevision }: { tool: Memory
   if (tool === 'audit') return <section data-testid="mgmt-memory-audit"><h3>自动整理记录</h3>
     {memory.autoMemory.recent.length === 0 ? <FormNote>还没有自动整理记录。</FormNote> : <ul className="memory-audit-list" data-testid="mgmt-memory-audit-list">{memory.autoMemory.recent.map((record) => <li key={record.id}>
       <p>{record.summary}</p><div className="memory-audit-meta"><span>{autoMemoryActionLabels[record.action]}</span><span>{formatBeijingDateTime(record.createdAt)}</span></div>
-      <details><summary>处理详情</summary><p>{autoMemoryTypeLabels[record.type]}，{record.reason}</p>{record.targetPath === null ? null : <code>{record.targetPath}</code>}</details>
+      <DetailsMotion><summary>处理详情</summary><p>{autoMemoryTypeLabels[record.type]}，{record.reason}</p>{record.targetPath === null ? null : <code>{record.targetPath}</code>}</DetailsMotion>
     </li>)}</ul>}
   </section>;
   return <section data-testid="mgmt-memory-details"><h3>记忆详情</h3><dl>

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import { useEffect, useRef, useState } from 'react';
 import {Archive} from 'reicon-react/icons/Archive';
@@ -111,7 +112,7 @@ function NotebookPreviewContent({ client, projectId, workspacePath, relativePath
         <div className="my-3 flex flex-wrap items-center gap-2">
           <button type="button" className={buttonClass} aria-pressed={selected === null} disabled={importNotebook.pending}
             onClick={() => {if (!importing.current) setSelected(null);}}>当前文件</button>
-          <details className="min-w-0 max-w-full" data-testid="file-notebook-history">
+          <DetailsMotion className="min-w-0 max-w-full" data-testid="file-notebook-history">
             <summary className="cursor-default text-[length:var(--font-meta-size)] text-ink-muted">项目导入记录{history.data === null ? '' : `（${history.data.total}）`}</summary>
             <div className="mt-2 space-y-1">
               {history.status === 'loading' ? <p role="status" className="text-ink-muted text-[length:var(--font-meta-size)]">读取导入记录中…</p> : null}
@@ -131,7 +132,7 @@ function NotebookPreviewContent({ client, projectId, workspacePath, relativePath
                   onClick={() => {if (!importing.current) setOffset(offset + pageSize);}}>下一页</button>
               </div> : null}
             </div>
-          </details>
+          </DetailsMotion>
         </div>
         {history.error === null ? null : <ErrorBar error={{ level: 'page', message: history.error, retry: history.reload }} />}
         {importNotebook.error === null ? null : <ErrorBar error={{ level: 'page', message: importNotebook.error }} />}
@@ -155,11 +156,11 @@ function NotebookCells({ preview }: { preview: ResearchNotebookPreview }): React
         <span>{preview.cells.length} 个单元格</span><span>{formatBytes(preview.size)}</span>
         <span>语言 {preview.language ?? '未声明'}</span><span>内核 {preview.kernel ?? '未声明'}</span>
       </div>
-      <details className="mb-3 text-[length:var(--font-meta-size)] text-ink-muted">
+      <DetailsMotion className="mb-3 text-[length:var(--font-meta-size)] text-ink-muted">
         <summary className="cursor-default">文件来源哈希</summary>
         <p className="mt-1 select-text break-all font-mono" data-testid="file-notebook-hash">{preview.sha256}</p>
-      </details>
-      {preview.cells.map(cell => <details key={cell.id} open={cell.index === 0} className="py-3"
+      </DetailsMotion>
+      {preview.cells.map(cell => <DetailsMotion key={cell.id} open={cell.index === 0} className="py-3"
         data-testid="file-notebook-cell" data-cell-id={cell.id}>
         <summary className="cursor-default text-[length:var(--font-meta-size)]">
           <span className="mr-2 tabular-nums">{cell.index + 1}</span>
@@ -181,7 +182,7 @@ function NotebookCells({ preview }: { preview: ResearchNotebookPreview }): React
         {cell.attachments.length === 0 ? null : <ul className="text-[length:var(--font-meta-size)] text-ink-muted">
           {cell.attachments.map(attachment => <li key={attachment.name} className="break-all">附件 {attachment.name}，{attachment.mimeTypes.join(', ')}，未呈现。</li>)}
         </ul>}
-        <details className="mt-2 text-[length:var(--font-meta-size)] text-ink-muted" data-testid="file-notebook-cell-origin">
+        <DetailsMotion className="mt-2 text-[length:var(--font-meta-size)] text-ink-muted" data-testid="file-notebook-cell-origin">
           <summary className="cursor-default">单元格来源</summary>
           <div className="select-text space-y-1 break-all font-mono" dir="ltr">
             <p>ID {cell.id}</p>
@@ -189,8 +190,8 @@ function NotebookCells({ preview }: { preview: ResearchNotebookPreview }): React
             {cell.outputs.map(output => <p key={output.index}>output {output.index + 1} {output.hash}</p>)}
             {cell.attachments.map(attachment => <p key={attachment.name}>attachment {attachment.name} {attachment.hash}</p>)}
           </div>
-        </details>
-      </details>)}
+        </DetailsMotion>
+      </DetailsMotion>)}
     </div>
   );
 }

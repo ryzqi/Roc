@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {SharedTitle} from '../shared/SharedTitle';
 import {Archive} from 'reicon-react/icons/Archive';
@@ -112,7 +113,7 @@ export function ProjectRow({
         >
           <DesktopIcon glyph={Pin} />
         </button>
-        <details className="project-row-more">
+        <DetailsMotion className="project-row-more">
           <summary data-testid={`portal-card-actions-${project.id}`} aria-label={`项目操作 ${project.title}`}><span>项目操作</span></summary>
           <div className="project-row-action-list">
         <button
@@ -149,7 +150,7 @@ export function ProjectRow({
           <DesktopIcon glyph={Trash2} /><span>删除</span>
         </button>
           </div>
-        </details>
+        </DetailsMotion>
       </div>
     </div>
   );

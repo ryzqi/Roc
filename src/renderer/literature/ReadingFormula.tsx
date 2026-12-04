@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useMemo} from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -6,5 +7,5 @@ export default function ReadingFormula({text}:{text:string}):React.JSX.Element {
     catch(error){return {html:null,error:String(error)};}},[text]);
   return rendered.html===null?<div><pre className="overflow-auto whitespace-pre-wrap">{text}</pre><p className="text-ink-muted">公式无法渲染，显示解析原文。</p></div>:
     <div><div className="overflow-auto" dangerouslySetInnerHTML={{__html:rendered.html}}/>
-      <details><summary>公式 LaTeX 原文</summary><pre className="overflow-auto whitespace-pre-wrap">{text}</pre></details></div>;
+      <DetailsMotion><summary>公式 LaTeX 原文</summary><pre className="overflow-auto whitespace-pre-wrap">{text}</pre></DetailsMotion></div>;
 }

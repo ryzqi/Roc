@@ -1,11 +1,10 @@
-import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
+import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as esbuild from 'esbuild';
 import electronPath from 'electron';
 import { _electron, expect } from '@playwright/test';
 
@@ -56,9 +55,7 @@ for (const field of ['settings', 'providers', 'permissions', 'hooks']) {
 
 before(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'roc-settings-dialog-'));
-  await esbuild.build({
-    stdin: {
-      contents: `
+  await buildViteRenderer({directory: tempDir, style: '', script: `
         import React, { useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { flushSync } from 'react-dom';
@@ -216,21 +213,9 @@ before(async () => {
             )
           )));
         };
-      `,
-      resolveDir: process.cwd(),
-      loader: 'jsx'
-    },
-    outfile: join(tempDir, 'renderer.js'),
-    bundle: true,
-    platform: 'browser',
-    format: 'iife',
-    logLevel: 'silent'
+      `
   });
   mkdirSync(artifacts, {recursive: true});
-  const assets = join(process.cwd(), 'dist/renderer/assets');
-  writeFileSync(join(tempDir, 'app.css'), readdirSync(assets).filter(file => file.endsWith('.css'))
-    .map(file => readFileSync(join(assets, file), 'utf8')).join('\n'));
-  writeFileSync(join(tempDir, 'index.html'), `<html data-theme="light">${rendererStyleLayers()}<link rel="stylesheet" href="app.css"><div id="root"></div><script src="renderer.js"></script></html>`);
   writeFileSync(join(tempDir, 'main.cjs'), `
     const { app, BrowserWindow } = require('electron');
     app.setPath('userData', ${JSON.stringify(join(tempDir, 'data'))});

@@ -1,7 +1,7 @@
 import {DesktopIcon} from './DesktopIcon';
 import {useId, useLayoutEffect, useRef, type ReactNode} from 'react';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
-import {useEffectiveReducedMotion} from './motion-preference';
+import {FlowMotion} from './FlowMotion';
 import './choice-controls.css';
 
 export type DisclosureBodyProps = {
@@ -9,15 +9,13 @@ export type DisclosureBodyProps = {
   children: ReactNode;
   testId?: string;
   className?: string;
-  immediate?: boolean;
   id?: string;
 };
 
-/** Use immediate height inside virtualized rows to avoid per-frame measurement. */
-export function DisclosureBody({open, children, testId, className = '', immediate = false, id}: DisclosureBodyProps): React.JSX.Element {
-  const reduced = useEffectiveReducedMotion();
+/** Layout always commits once, including inside virtualized rows. */
+export function DisclosureBody({open, children, testId, className = '', id}: DisclosureBodyProps): React.JSX.Element {
   return <div id={id} className={`ui-disclosure-body ${className}`} data-open={open}
-    data-immediate={immediate || reduced} data-testid={testId} inert={!open} aria-hidden={!open}>
+    data-testid={testId} inert={!open} aria-hidden={!open}>
     <div className="ui-disclosure-inner">{children}</div>
   </div>;
 }
@@ -29,19 +27,21 @@ export type DisclosurePanelProps = Omit<DisclosureBodyProps, 'id'> & {
 };
 
 /** Independent vertical details only. Toolbar tools belong in AnchoredPopover. */
-export function DisclosurePanel({open, onOpenChange, summary, children, testId, className = '', immediate, disabled}: DisclosurePanelProps): React.JSX.Element {
+export function DisclosurePanel({open, onOpenChange, summary, children, testId, className = '', disabled}: DisclosurePanelProps): React.JSX.Element {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const latestOpen = useRef(open);
+  latestOpen.current = open;
   useLayoutEffect(() => {
     if (!open && root.current?.contains(document.activeElement)) trigger.current?.focus({preventScroll: true});
   }, [open]);
-  return <section className={`ui-disclosure ${className}`} data-testid={testId}>
+  return <FlowMotion change={open}><section className={`ui-disclosure ${className}`} data-testid={testId}>
     <button ref={trigger} type="button" className="ui-disclosure-trigger ui-press" disabled={disabled}
-      aria-expanded={open} aria-controls={id} onClick={() => onOpenChange(!open)}>
+      aria-expanded={open} aria-controls={id} onClick={() => onOpenChange(!latestOpen.current)}>
       <DesktopIcon glyph={ChevronDown} /><span>{summary}</span>
     </button>
-    <div ref={root}><DisclosureBody id={id} open={open} immediate={immediate}
+    <div ref={root}><DisclosureBody id={id} open={open}
       testId={testId ? `${testId}-body` : undefined}>{children}</DisclosureBody></div>
-  </section>;
+  </section></FlowMotion>;
 }

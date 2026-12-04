@@ -274,7 +274,6 @@ test('disclosure retains drafts and returns focus when externally collapsed',asy
   await trigger.click();
   await expect(page.getByRole('textbox',{name:'备注'})).toHaveValue('编辑后草稿');
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(page.getByTestId('choice-disclosure-body')).toHaveAttribute('data-immediate','true');
   const properties=await page.getByTestId('choice-disclosure-body').evaluate(element=>getComputedStyle(element).transitionProperty);
   assert.ok(!properties.includes('grid-template-rows'),properties);
   await page.emulateMedia({reducedMotion:'no-preference'});

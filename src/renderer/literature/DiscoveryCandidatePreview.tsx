@@ -4,7 +4,7 @@ import {useEffect, useRef} from 'react';
 import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
 import type {LiteratureCandidate} from '../../shared/schemas/literature-import';
 import {ActionButton, formButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
 import {LiteratureCandidateReview} from './LiteratureCandidateReview';
 
@@ -38,7 +38,7 @@ export function DiscoveryCandidatePreview({candidate, onBack, revealed, onAdd, p
         <CopyFeedbackIcon copied={copy.copied}/>
         {copy.copied ? '已复制链接' : '复制来源链接'}
       </button> : null}
-      {copy.error ? <ActionStatus state="error">{copy.error}</ActionStatus> : null}
+      <FeedbackMotion>{copy.error ? <ActionStatus state="error">{copy.error}</ActionStatus> : null}</FeedbackMotion>
     </div>
     <div className="discovery-preview-heading">
       <ActionButton disabled={pending || inLibrary || candidate.archived} loading={adding} loadingLabel="正在加入文献库"

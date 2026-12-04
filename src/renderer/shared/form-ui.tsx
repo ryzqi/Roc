@@ -6,6 +6,7 @@ import {Loader} from 'reicon-react/icons/Loader';
 import { useImeGuard } from './hooks/use-ime-guard';
 import { ChoiceField } from './ChoiceField';
 import {ErrorMotion} from './ErrorMotion';
+import {FlowMotion} from './FlowMotion';
 
 /**
  * Shared form primitives (extracted in P9 from P8's `settings/settings-ui.tsx`).
@@ -129,7 +130,7 @@ export function Field({
   inline?: boolean;
 }): React.JSX.Element {
   return (
-    <div className={inline ? 'flex min-w-0 flex-wrap items-center gap-2' : 'flex min-w-0 flex-col gap-1.5'} data-testid={testId}>
+    <FlowMotion change={issue ?? null}><div className={inline ? 'flex min-w-0 flex-wrap items-center gap-2' : 'flex min-w-0 flex-col gap-1.5'} data-testid={testId}>
       <span className="text-ink-muted text-[length:var(--font-meta-size)]">{label}</span>
       <div className={inline ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex min-w-0 flex-col gap-1'}>
         {children}
@@ -142,7 +143,7 @@ export function Field({
           </ErrorMotion>
         </span>
       )}
-    </div>
+    </div></FlowMotion>
   );
 }
 
@@ -159,7 +160,7 @@ function FieldLabel({id, label, readOnly = false}: {id: string; label: string; r
 }
 
 function FieldFeedback({id, description, issue}: {id: string; description?: string; issue?: string | null}): React.JSX.Element {
-  return <>
+  return <FlowMotion change={issue ?? null} includeParent>
     {description === undefined ? null : <span id={`${id}-description`} className="text-ink-muted text-[length:var(--font-meta-size)]">{description}</span>}
     {issue === undefined || issue === null ? null : (
       <span id={`${id}-issue`} className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
@@ -168,7 +169,7 @@ function FieldFeedback({id, description, issue}: {id: string; description?: stri
         </ErrorMotion>
       </span>
     )}
-  </>;
+  </FlowMotion>;
 }
 
 export function TextField({

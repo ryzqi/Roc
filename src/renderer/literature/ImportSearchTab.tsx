@@ -2,7 +2,7 @@ import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ImportDialogController} from './use-import-dialog-controller';
 import {Search} from 'reicon-react/icons/Search';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {fieldClass, labelClass} from './import-dialog-fields';
 import type {LiteratureSearchSource} from './library-store';
 import {LiteratureCandidateReview} from './LiteratureCandidateReview';
@@ -68,18 +68,18 @@ export function ImportSearchTab({
           识别为 arXiv id <span className="font-mono">{arxivId}</span>，只在 arXiv 上检索。
         </p>
       )}
-      {searchError === null ? null : (
+      <FeedbackMotion>{searchError === null ? null : (
         <ActionStatus state="error" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
           {searchError}
         </ActionStatus>
-      )}
-      {searchResult === null ? null : (
+      )}</FeedbackMotion>
+      <FeedbackMotion>{searchResult === null ? null : (
         <ActionStatus state={searchResult.status === 'failed' ? 'error' : searchResult.status === 'partial' ? 'idle' : 'success'}
           role="status" className="text-ink-muted tabular-nums text-[length:var(--font-micro-size)]">
           {searchResult.status === 'failed' ? '检索失败，请稍后重试。' : searchResult.status === 'partial' ? '部分来源未完成，以下为可用结果。' : `找到 ${searchResult.total} 篇候选，尚未加入文献库。`}
           {searchResult.warnings.join(' ')}
         </ActionStatus>
-      )}
+      )}</FeedbackMotion>
       {searchHits.length === 0 ? null : (
         <ul className="flex flex-col pe-1" aria-label="检索结果" tabIndex={0}>
           {searchHits.map(candidate => <LiteratureCandidateReview key={candidate.candidateId}

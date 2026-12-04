@@ -11,7 +11,7 @@ import { ErrorBar } from '../../shell/ErrorBar';
 import { EmptyState } from '../../shell/EmptyState';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import { ActionButton, formPrimaryButtonClass, formSecondaryButtonClass } from '../../shared/form-ui';
-import {ActionStatus, TransientStatus} from '../../shared/action-status';
+import {FeedbackMotion,ActionStatus, TransientStatus} from '../../shared/action-status';
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
 import { formatBytes } from '../../shared/format';
 import { isEditablePreviewKind, previewKindFor } from '../../workspace/paths';
@@ -391,11 +391,11 @@ function OrdinaryFilePreview({
         </div>
       )}
 
-      {copy.error === null ? null : (
+      <FeedbackMotion>{copy.error === null ? null : (
         <ActionStatus state="error" className="shrink-0 px-3 py-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
           {copy.error}
         </ActionStatus>
-      )}
+      )}</FeedbackMotion>
 
       {resource.status === 'error' ? (
         <div className="shrink-0 p-2">

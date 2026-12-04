@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {ResearchConsistencyReceipt} from '../../shared/schemas/research-consistency';
 
@@ -26,9 +27,9 @@ export function ConsistencyReceipt({receipt}: {receipt: ResearchConsistencyRecei
         </li>;
       })}
     </ul>
-    <details className="min-w-0 text-ink-muted">
+    <DetailsMotion className="min-w-0 text-ink-muted">
       <summary className="cursor-default">完整数值审核回执与规则、来源</summary>
       <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(receipt, null, 2)}</pre>
-    </details>
+    </DetailsMotion>
   </section>;
 }

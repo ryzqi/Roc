@@ -5,7 +5,7 @@ import {AnimatedCount} from '../shared/AnimatedCount';
 import {ArrowUpRight} from 'reicon-react/icons/ArrowUpRight';
 import {Refresh} from 'reicon-react/icons/Refresh';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {formatBeijingDateTime} from '../shared/format';
 import {TASK_CENTER_GROUPS, TASK_CENTER_SOURCE_LABELS, type TaskCenter, type TaskCenterRow} from './use-task-center';
 
@@ -27,7 +27,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
       {center.sources.map(source => <div key={source.id} className="flex flex-wrap items-center gap-2"
         aria-busy={source.status === 'loading'} data-testid={`${testIdPrefix}-task-source-${source.id}`}>
         <span>{source.label}</span>
-        {source.status === 'error' ? <>
+        <FeedbackMotion>{source.status === 'error' ? <>
           <ActionStatus state="error" className="text-[var(--st-bad)]">{source.error}</ActionStatus>
           <ActionButton variant="compact" onClick={source.reload}>重试</ActionButton>
         </> : source.status === 'idle' ? <span>绑定工作区后显示</span> : <>
@@ -36,7 +36,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
           </ActionStatus> : null}
           {source.status !== 'loading' || source.loaded > 0 ?
             <span className="tabular-nums">{source.hasMore ? '近期 ' : ''}<AnimatedCount value={source.loaded}/> 项{source.hasMore && source.total !== null ? <> / 共 <AnimatedCount value={source.total}/> 项</> : null}</span> : null}
-        </>}
+        </>}</FeedbackMotion>
       </div>)}
     </div>
     <ListMotion regionRef={listRoot} scope={testIdPrefix} ids={ordered.map(row => row.key)} layout={ordered.map(row => row.group).join(',')}>

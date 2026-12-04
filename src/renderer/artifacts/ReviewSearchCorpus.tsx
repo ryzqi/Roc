@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import { useEffect, useRef, useState } from 'react';
@@ -109,12 +110,12 @@ export function ReviewSearchCorpus({client, protocol, writable, onPending}: {
           <p className="text-ink-muted">{corpus.searchCoverageComplete ? '已到所选查询报告终点' : '检索覆盖不完整'}</p>
           <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked} data-testid="artifact-review-corpus-inspect"
             onClick={() => {if (!guard.locked()) setSelectedCorpusId(corpus.snapshot.id);}}>核查原始记录与去重</button>
-          <details><summary className="cursor-default text-ink-muted">固定来源与计数</summary>
+          <DetailsMotion><summary className="cursor-default text-ink-muted">固定来源与计数</summary>
             <ul>{corpus.snapshot.sources.map(source => <li key={source.reviewSearchId} className="break-words text-ink-muted">
               数据库 {source.databaseIndex + 1} 检索式 {source.queryIndex + 1} {reviewSearchStatuses[source.status]}
               原始记录 {source.rawRecordCount} 条
             </li>)}</ul>
-          </details>
+          </DetailsMotion>
         </li>)}</ul>}
     </section>
     {selectedCorpusId === null ? null : <LazyBoundary fallback={<p role="status">正在加载语料核查…</p>}>

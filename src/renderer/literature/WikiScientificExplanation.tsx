@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import type {WikiScientificExplanation as Explanation} from '../../shared/schemas/research-wiki-pages';
 import type {RocClient} from '../shared/roc-client';
 import {ScientificStatementReference} from './ScientificPaperKnowledge';
@@ -22,10 +23,10 @@ export function WikiScientificExplanation({client, projectId, explanation, curre
       {sourceReady && statement.references.map((reference, ordinal) => <ScientificStatementReference
         key={`${statementReferenceKey(reference)}:${ordinal}`} client={client} projectId={projectId} statement={reference}/>)}
     </div>)}
-    {explanation.unresolvedQuestions.length > 0 && <details>
+    {explanation.unresolvedQuestions.length > 0 && <DetailsMotion>
       <summary className="cursor-default text-xs">未解决问题（{explanation.unresolvedQuestions.length}）</summary>
       <ul className="list-disc space-y-2 py-2 pl-5 text-xs">{explanation.unresolvedQuestions.map((question, index) =>
         <li key={index} className="break-words">{question}</li>)}</ul>
-    </details>}
+    </DetailsMotion>}
   </div>;
 }

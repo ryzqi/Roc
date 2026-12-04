@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useCallback, useRef, useState} from 'react';
 import type {z} from 'zod';
 import type {HfSummary, hfFileSchema} from '../../shared/schemas/research-huggingface';
@@ -51,7 +52,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
       <dt>文件数量</dt><dd>{observation.fileCount === null ? '未知' : `${observation.fileCount.toLocaleString('zh-CN')} 个`}</dd>
       {observation.errorCode === null ? null : <><dt>错误</dt><dd className="break-all text-[var(--st-bad)]">{observation.errorCode}</dd></>}
     </dl>
-    {metadata === null ? null : <details data-testid="reader-hf-access">
+    {metadata === null ? null : <DetailsMotion data-testid="reader-hf-access">
       <summary className="cursor-default text-ink-muted">来源许可与访问条件</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>私有仓库</dt><dd>{reported(metadata.private)}</dd>
@@ -62,8 +63,8 @@ export default function HuggingFaceObservationView({client, observation, writabl
         <dt>许可链接</dt><dd className="break-all">{reported(metadata.licenseLink)}</dd>
         <dt>来源修改时间</dt><dd>{reported(metadata.lastModified)}</dd>
       </dl>
-    </details>}
-    <details data-testid="reader-hf-observation-receipts">
+    </DetailsMotion>}
+    <DetailsMotion data-testid="reader-hf-observation-receipts">
       <summary className="cursor-default text-ink-muted">元数据请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>观察 SHA-256</dt><dd className="break-all font-mono">{observation.contentHash}</dd>
@@ -73,8 +74,8 @@ export default function HuggingFaceObservationView({client, observation, writabl
         <dt>实际 GET</dt><dd>{observation.requests.length} 次</dd>
         <dt>治理状态</dt><dd>{observation.governance.state}</dd>
       </dl>
-    </details>
-    <details open data-testid="reader-hf-files-disclosure">
+    </DetailsMotion>
+    <DetailsMotion open data-testid="reader-hf-files-disclosure">
       <summary className="cursor-default text-ink-muted">固定版本文件</summary>
       {read.status === 'loading' ? <p role="status">读取文件中</p> : null}
       {read.error === null ? null : <div role="alert"><p>{read.error}</p>
@@ -89,10 +90,10 @@ export default function HuggingFaceObservationView({client, observation, writabl
                   !selection.has(file.path) && selection.size >= 20}/>
               <span className="min-w-0 break-all">{file.path}<span className="ml-2 text-ink-muted tabular-nums">{file.size.toLocaleString('zh-CN')} 字节</span></span>
             </label>
-            <details className="text-ink-muted"><summary className="cursor-default">{file.lfs === null ? 'Git 文件标识' : 'LFS 内容标识'}</summary>
+            <DetailsMotion className="text-ink-muted"><summary className="cursor-default">{file.lfs === null ? 'Git 文件标识' : 'LFS 内容标识'}</summary>
               <p className="break-all font-mono">Git blob SHA-1 {file.blobId}</p>
               {file.lfs === null ? null : <p className="break-all font-mono">LFS SHA-256 {file.lfs.sha256}</p>}
-            </details>
+            </DetailsMotion>
           </li>)}
         </ul>
         <div className="flex flex-wrap gap-2">
@@ -102,7 +103,7 @@ export default function HuggingFaceObservationView({client, observation, writabl
             onClick={() => {if (!selectionLock.current && read.data?.nextOffset != null) setOffset(read.data.nextOffset);}}>Hub 文件下一页</button>
         </div>
       </>}
-    </details>
+    </DetailsMotion>
     {selection.size === 0 ? null : <p className="break-all text-ink-muted" data-testid="reader-hf-selected">所选文件：{paths.join(', ')}</p>}
     <HuggingFaceDownloadPanel client={client} observation={observation} paths={paths} selectedBytes={selectedBytes}
       sourceReady={sourceReady} writable={writable} onLockChange={onLockChange} onSelectionLockChange={onSelectionLock} onClear={clear}/>

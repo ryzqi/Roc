@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import type {ResearchTaskGraph} from '../../../shared/schemas/research-task-graph';
 import {FormSection} from '../../shared/form-ui';
 import {formatBeijingDateTime} from '../../shared/format';
@@ -22,7 +23,7 @@ export function TaskGraph({graph}: {graph: ResearchTaskGraph}): React.JSX.Elemen
           {node.reason === null ? null : <p className="break-words text-ink-muted">{reasons[node.reason] ?? node.reason}</p>}
           {graph.edges.filter(edge => edge.dependent === node.id).map(edge =>
             <p key={edge.prerequisite} className="break-words text-ink-muted">前置：{nodes.get(edge.prerequisite)?.role ?? edge.prerequisite}</p>)}
-          <details className="text-ink-muted">
+          <DetailsMotion className="text-ink-muted">
             <summary className="cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]">执行记录</summary>
             <div className="grid select-text gap-1 break-all pt-2 font-mono text-[length:var(--font-meta-size)]">
               <p>节点 {node.id}</p><p>执行 {node.executionId}</p>
@@ -30,7 +31,7 @@ export function TaskGraph({graph}: {graph: ResearchTaskGraph}): React.JSX.Elemen
               {node.lease === null ? <p>当前无执行租约</p> : <p>租约 {node.generation} / 到期 {formatBeijingDateTime(node.lease.expiresAt)}</p>}
               {node.output === null ? null : <><p>结果 {node.output.hash}</p>{node.output.artifactIds.map(id => <p key={id}>工件 {id}</p>)}</>}
             </div>
-          </details>
+          </DetailsMotion>
         </li>)}
       </ol>}
   </FormSection>;

@@ -9,21 +9,22 @@ import './list-motion.css';
 type NativeTransition = {ready: Promise<void>; finished: Promise<void>; skipTransition: () => void};
 type CaptureRoot = HTMLElement & {startViewTransition?: (update: () => void | Promise<void>) => NativeTransition};
 type Rect = MotionRect;
-type Flight = {root: HTMLElement; sample: () => Map<string, Rect>; stop: () => void};
+type Flight = {root: HTMLElement; sample: () => Map<string, Rect>; commit: () => void; stop: () => void};
+const flights = new Set<Flight>();
 const easing = `cubic-bezier(${motionEasing.rearrange.join(',')})`;
 
 /** A presentation boundary, not a second list store. Native shared snapshots keep
  * controls at their committed hit areas; Virtuoso retains its own positioning.
  * Only membership/order/layout changes capture. Data and focus updates stay live. */
-export function ListMotion({children, ids, regionRef, scope, layout = 'list', selector = '[data-motion-row]', attribute = 'data-motion-row', onCommit}: {
+export function ListMotion({children, ids, regionRef, scope, layout = 'list', selector = '[data-motion-row]', attribute = 'data-motion-row', onCommit, appear = false}: {
   children: ReactNode; ids: readonly string[]; regionRef: RefObject<HTMLElement | null>;
-  scope: unknown; layout?: string; selector?: string; attribute?: string; onCommit?: () => void;
+  scope: unknown; layout?: string; selector?: string; attribute?: string | ((row: HTMLElement) => string); onCommit?: () => void; appear?: boolean;
 }): React.JSX.Element {
   const reduced = useEffectiveReducedMotion();
   const prefix = `list-${useId().replace(/[^a-z0-9]/gi, '')}`;
   const key = JSON.stringify([layout, ids]);
-  const [presented, setPresented] = useState({scope, key, layout});
-  const saved = useRef(children);
+  const [presented, setPresented] = useState({scope, key: appear ? '' : key, layout});
+  const saved = useRef(appear ? null : children);
   const current = useRef({children, scope, key, layout, reduced, onCommit});
   current.current = {children, scope, key, layout, reduced, onCommit};
   const flight = useRef<Flight | null>(null);
@@ -40,8 +41,10 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
     let frame = requestAnimationFrame(() => {
       frame = 0;
       const root = regionRef.current as CaptureRoot | null;
+      let committed = false;
       const commit = (): void => {
-        if (sequence.current !== serial) return;
+        if (sequence.current !== serial || committed) return;
+        committed = true;
         saved.current = current.current.children;
         flushSync(() => setPresented({scope: current.current.scope, key: current.current.key, layout: current.current.layout}));
         current.current.onCommit?.();
@@ -51,6 +54,14 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       }
       const interrupted = flight.current?.sample() ?? new Map<string, Rect>();
       flight.current?.stop();
+      // Native scoped captures may not overlap. Commit an older boundary before
+      // taking over its paint; independent panes continue without cancellation.
+      for (const other of flights) {
+        if (!root.contains(other.root) && !other.root.contains(root)) continue;
+        const from = other.root.getBoundingClientRect(), to = root.getBoundingClientRect();
+        for (const [id, rect] of other.sample()) interrupted.set(id, {...rect, left: rect.left + from.left - to.left, top: rect.top + from.top - to.top});
+        other.stop(); other.commit();
+      }
       const capture = listParts(root, selector, attribute, prefix);
       const animations: Animation[] = [];
       let transition: NativeTransition | undefined;
@@ -70,17 +81,20 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
         if (previousMode === null) root.removeAttribute('data-list-motion');
         else root.setAttribute('data-list-motion', previousMode);
         if (flight.current === owner) flight.current = null;
+        flights.delete(owner);
       };
       const owner: Flight = {
         root,
+        commit,
         stop: () => {transition?.skipTransition(); cleanup();},
         sample: () => {
           const result = new Map<string, Rect>();
-          for (const [id, row] of after) {
+          for (const [id, row] of after.size ? after : before) {
             const style = getComputedStyle(root, `::view-transition-group(${row.name})`);
-            if (style.transform === 'none') continue;
+            if (style.transform === 'none') {result.set(id, interrupted.get(id) ?? row.rect); continue;}
             const matrix = new DOMMatrixReadOnly(style.transform);
-            result.set(id, {left: matrix.e, top: matrix.f, width: row.rect.width * matrix.a, height: row.rect.height * matrix.d});
+            const size = row.live ? before.get(id)?.rect ?? row.rect : row.rect;
+            result.set(id, {left: matrix.e, top: matrix.f, width: size.width * matrix.a, height: size.height * matrix.d});
           }
           return result;
         }
@@ -93,6 +107,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       });
       observer.observe(root);
       flight.current = owner;
+      flights.add(owner);
       root.dataset.listMotion = 'active';
       const ms = reduced ? motionDurationSeconds.reduced * 1000 : motionMilliseconds(motionDurationSeconds.selection);
       const animate = (name: string, part: 'group' | 'old' | 'new', frames: Keyframe[], duration = ms, delay = 0): void => {
@@ -118,7 +133,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
           observer.disconnect();
           capture.reset();
           commit(); if (finished) return;
-          after = capture.read();
+          after = capture.read(true);
         });
         void transition.ready.then(() => {
           if (finished) return;
@@ -140,12 +155,19 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
             if (old && next) {
               const from = interrupted.get(id) ?? old.rect;
               const to = next.rect;
-              animate(name, 'old', [{opacity: 0}, {opacity: 0}]);
-              if (reduced) {animate(name, 'new', [{opacity: .6}, {opacity: 1}]); continue;}
+              // Native controls use their old paint while the unnamed original
+              // owns trusted input at its committed rectangle.
+              if (!next.live || reduced) animate(name, 'old', [{opacity: 0}, {opacity: 0}]);
+              if (reduced) {
+                if (next.live) animations.push(next.live.animate([{opacity: .6 * next.liveOpacity!}, {opacity: next.liveOpacity!}], {duration: ms, fill: 'both'}));
+                else animate(name, 'new', [{opacity: .6}, {opacity: 1}]);
+                continue;
+              }
               const transform = (left: number, top: number, sx = 1, sy = 1): string => `translate(${left}px, ${top}px) scale(${sx}, ${sy})`;
               const scale = (interrupted.has(id) ? from.width / old.rect.width : 1) * old.fontSize / next.fontSize;
-              const start = transform(from.left, from.top, next.frame ? from.width / to.width : scale, next.frame ? from.height / to.height : scale);
-              const end = transform(to.left, to.top);
+              const start = next.live ? transform(from.left, from.top, from.width / old.rect.width, from.height / old.rect.height)
+                : transform(from.left, from.top, next.frame ? from.width / to.width : scale, next.frame ? from.height / to.height : scale);
+              const end = next.live ? transform(to.left, to.top, to.width / old.rect.width, to.height / old.rect.height) : transform(to.left, to.top);
               const line = next.wordGroup ? lines.get(next.wordGroup) : undefined;
               const startTop = line ? Math.min(...line.starts) : 0, endTop = line ? Math.min(...line.ends) : 0;
               const unwrapText = line && Math.max(...line.starts) - startTop > 4 && Math.max(...line.ends) - endTop < 4;
@@ -211,12 +233,17 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
               const row = next!.rowId;
               if (!enteringRows.has(row)) enteringRows.set(row, enteringRows.size);
               const delay = reduced ? 0 : Math.min(enteringRows.get(row)!, 5) * 25;
-              animate(name, 'new', reduced ? [{opacity: 0}, {opacity: 1}]
-                : [{opacity: 0, offset: 0}, {opacity: 0, offset: .5}, {opacity: 1, offset: 1}], ms, delay);
+              const opacity = next!.liveOpacity ?? 1;
+              const frames = reduced ? [{opacity: 0}, {opacity}]
+                : [{opacity: 0, offset: 0}, {opacity: 0, offset: .5}, {opacity, offset: 1}];
+              if (next!.live) animations.push(next!.live.animate(frames, {duration: ms, delay, easing, fill: 'both'}));
+              else animate(name, 'new', frames, ms, delay);
             }
           }
         }, () => {});
-        void transition.finished.then(cleanup, cleanup);
+        void transition.finished.then(async () => {
+          await Promise.allSettled(animations.map(animation => animation.finished)); cleanup();
+        }, cleanup);
       } catch {owner.stop(); commit();}
     });
     return () => {if (frame) cancelAnimationFrame(frame);};
@@ -230,7 +257,18 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
     };
     window.addEventListener('resize', stop, {passive: true});
     document.addEventListener('scroll', scroll, {capture: true, passive: true});
-    return () => {sequence.current++; stop(); window.removeEventListener('resize', stop); document.removeEventListener('scroll', scroll, true);};
+    const interact = (event: Event): void => {
+      if (event.target instanceof HTMLElement && regionRef.current?.contains(event.target) &&
+        event.target.matches('input,textarea,select,[contenteditable=true]')) stop();
+    };
+    document.addEventListener('pointerdown', interact, true);
+    document.addEventListener('beforeinput', interact, true);
+    document.addEventListener('focusin', interact, true);
+    return () => {
+      sequence.current++; stop(); window.removeEventListener('resize', stop); document.removeEventListener('scroll', scroll, true);
+      document.removeEventListener('pointerdown', interact, true); document.removeEventListener('beforeinput', interact, true);
+      document.removeEventListener('focusin', interact, true);
+    };
   }, [regionRef]);
   useLayoutEffect(() => {flight.current?.stop();}, [reduced]);
   return <>{saved.current}</>;

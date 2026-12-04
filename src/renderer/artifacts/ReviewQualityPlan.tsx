@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import { useRef, useState } from 'react';
@@ -64,9 +65,9 @@ export function ReviewQualityPlan({client, protocol, phase, extraction, writable
       <TechnicalDetails label="来源校验信息" testId="artifact-review-quality-plan-details-toggle">
         <p className="break-all">记录来源标识 {read.data.snapshot.actor.id}</p>
       </TechnicalDetails>
-      <details><summary className="cursor-default text-ink-muted">冻结的逐域定义与准确版本</summary>
+      <DetailsMotion><summary className="cursor-default text-ink-muted">冻结的逐域定义与准确版本</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(read.data.snapshot, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
       <button type="button" className={`${button} self-start`} disabled={create.pending || assessmentPending || selectionLocked}
         data-testid="artifact-review-quality-assessment-inspect"
         onClick={() => {if (!guard.locked()) setAssessmentOpen(true);}}>核查逐域人工质量评价</button>

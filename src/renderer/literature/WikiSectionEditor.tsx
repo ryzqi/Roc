@@ -5,7 +5,7 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction} from '../app/use-async-resource';
 
 import {ActionButton, formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 
 import type {WikiPage, WikiSection} from '../../shared/schemas/research-wiki-pages';
 
@@ -57,7 +57,7 @@ export function WikiSectionEditor({client, projectId, data, section, writable, o
         <h4>实时预览</h4><LazyBoundary fallback={<p className="whitespace-pre-wrap">{body}</p>}><ScientificMarkdown text={body}/></LazyBoundary>
       </section>
     </div>
-    {save.error && <ActionStatus state="error">{save.error}</ActionStatus>}
+    <FeedbackMotion>{save.error && <ActionStatus state="error">{save.error}</ActionStatus>}</FeedbackMotion>
     <div className="flex flex-wrap gap-2">{writable && <ActionButton variant="primary" type="submit" aria-label="保存人工章节" loading={save.pending}
       loadingLabel="正在保存人工章节…" disabled={save.pending || !body.trim() || !title.trim()}>保存人工章节</ActionButton>}
       <button type="button" className={button} disabled={save.pending} onClick={() => editor.request(onClose, '继续将放弃尚未保存的 Wiki 人工章节。')}>取消编辑</button></div>

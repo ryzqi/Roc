@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useRef, useState} from 'react';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
 import type {ResearchReviewSearchInspection, ResearchReviewSearchStart, ResearchReviewSearchCancel} from '../../shared/schemas/research-review-search';
@@ -81,7 +82,7 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
     }} />
     {start.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{start.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{cancel.error}</p>}
-    {searches.length === 0 ? null : <details>
+    {searches.length === 0 ? null : <DetailsMotion>
       <summary className="cursor-default text-ink-muted">最近执行记录 {searches.length} 次</summary>
       <ul className="mt-2 flex flex-col gap-2">{searches.map(search => <li key={search.snapshot.id} className="flex flex-col gap-1">
         <p className="text-ink-muted break-words">{search.snapshot.startedAt} {reviewSearchStatuses[search.status]}
@@ -96,6 +97,6 @@ export function ReviewSearchQuery({client, protocol, databaseIndex, queryIndex, 
         {search.receipt?.poolHash == null ? null : <button type="button" className={`${button} self-start`}
           data-testid="artifact-review-query-pool" onClick={() => onInspect(search.snapshot.id)}>核对原始记录</button>}
       </li>)}</ul>
-    </details>}
+    </DetailsMotion>}
   </section>;
 }

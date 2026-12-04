@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchIdeaCanvas} from '../../shared/types';
@@ -41,9 +42,9 @@ export function IdeaPlanReceipt({plan}: {plan: ResearchIdeaPlanInspection}): Rea
       <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">计划 SHA-256 {plan.versionHash}</p>
       {plan.freezeHash === null ? null : <p className="break-all font-mono text-ink-muted text-[length:var(--font-meta-size)]">冻结 SHA-256 {plan.freezeHash}</p>}
     </TechnicalDetails>
-    <details><summary className="cursor-default">保存的方法与预期结果</summary>
+    <DetailsMotion><summary className="cursor-default">保存的方法与预期结果</summary>
       <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(version.request.body, null, 2)}</pre>
-    </details>
+    </DetailsMotion>
   </section>;
 }
 

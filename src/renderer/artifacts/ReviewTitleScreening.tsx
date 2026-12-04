@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import { useEffect, useRef, useState } from 'react';
@@ -142,11 +143,11 @@ function ReviewTitleRecord({client, protocol, phase, item, writable, onPending, 
       <p className="break-words">{read.data!.record.record.abstract ?? '摘要未提供'}</p>
       <p className="text-ink-muted">数据库 {read.data!.source.databaseIndex + 1} 检索式 {read.data!.source.queryIndex + 1}
         {' '}原始记录 {read.data!.reference.recordIndex + 1}</p>
-      <details><summary className="cursor-default text-ink-muted">完整原始元数据与固定引用</summary>
+      <DetailsMotion><summary className="cursor-default text-ink-muted">完整原始元数据与固定引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify(read.data, null, 2)}
         </pre>
-      </details>
+      </DetailsMotion>
       <label className="flex flex-col gap-1 text-ink-muted">标题摘要审核人
         <ChoiceField aria-label="标题摘要审核人" className={formInputClass} disabled={pending || locked} value={reviewerId}
           onChange={choiceValue => {if (!guard.locked()) setReviewerId(choiceValue);}}>

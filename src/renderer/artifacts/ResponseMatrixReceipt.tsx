@@ -1,9 +1,10 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import type {ResearchResponseMatrixReceipt} from '../../shared/schemas/research-response-matrix';
 
 export const responseStatusLabels = {open: '未处理', addressed: '已处理', declined: '未采纳'};
 export function ResponseMatrixReceipt({receipt}: {receipt: ResearchResponseMatrixReceipt}): React.JSX.Element {
   const {snapshot, snapshotHash} = receipt;
-  return <details className="min-w-0 text-ink-muted" data-testid="artifact-response-receipt">
+  return <DetailsMotion className="min-w-0 text-ink-muted" data-testid="artifact-response-receipt">
     <summary className="cursor-default">保存回执，第 {snapshot.version} 版，{snapshot.recordedAt}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       <p className="break-words">{snapshot.actor.id}：{snapshot.request.rationale}</p>
@@ -19,9 +20,9 @@ export function ResponseMatrixReceipt({receipt}: {receipt: ResearchResponseMatri
           <p className="break-all">证据：{row.evidenceIds.length === 0 ? '未关联' : row.evidenceIds.join('，')}</p>
         </li>)}
       </ul>
-      <details><summary className="cursor-default">完整矩阵回执原文</summary>
+      <DetailsMotion><summary className="cursor-default">完整矩阵回执原文</summary>
         <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(receipt, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
     </div>
-  </details>;
+  </DetailsMotion>;
 }

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {SegmentedControl} from '../shared/SegmentedControl';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
@@ -6,7 +7,7 @@ import type {PDFDocumentProxy} from 'pdfjs-dist';
 import type {ReadingHighlight} from '../../shared/schemas/research-reading';
 import type {RocClient} from '../shared/roc-client';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import type {PdfTextSelection} from './PdfTextLayer';
 import {createPdfTextCache} from './pdf-text-cache';
 import './reading.css';
@@ -77,7 +78,7 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
   },{kind:'translate',all});};
   const operationLabel=operation?.kind==='translate'?operation.all?'正在准备全文翻译':'正在准备本页翻译':
     operation?.kind==='copy'?'正在复制选区':operation?.kind==='highlight'&&operation.id!==null?'正在更新高亮':'正在保存高亮';
-  return <details className="reading-disclosure" data-testid="reader-pdf-tools" open={selection !== null || error !== null ? true : undefined}>
+  return <DetailsMotion className="reading-disclosure" data-testid="reader-pdf-tools" open={selection !== null || error !== null ? true : undefined}>
     <summary>查找与标记</summary>
     <div className="reading-toolbar reading-pdf-tools-bar">
       <button type="button" aria-expanded={panel==='outline'} onClick={()=>setPanel(panel==='outline'?null:'outline')}>目录 {outline.length}</button>
@@ -86,12 +87,12 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
       {query?<><ActionStatus state={searching?'pending':'idle'} role="status">{searching?'查找中…':`${matches.reduce((sum,hit)=>sum+hit.count,0)} 处 / ${matches.length} 页`}</ActionStatus>
         <button type="button" disabled={!matches.length} onClick={()=>navigate([...matches].reverse().find(hit=>hit.page<page)?.page??matches.at(-1)!.page)}>上一个匹配页</button>
         <button type="button" disabled={!matches.length} onClick={()=>navigate(matches.find(hit=>hit.page>page)?.page??matches[0].page)}>下一个匹配页</button></>:null}
-      <details className="reading-disclosure"><summary>翻译</summary><div className="reading-toolbar">
+      <DetailsMotion className="reading-disclosure"><summary>翻译</summary><div className="reading-toolbar">
         <ActionButton variant="unstyled" aria-label="翻译本页" disabled={busy}
           loading={operation?.kind==='translate'&&!operation.all} loadingLabel="正在准备本页翻译" onClick={()=>translatePages(false)}>翻译本页</ActionButton>
         <ActionButton variant="unstyled" aria-label="翻译全文" disabled={busy}
           loading={operation?.kind==='translate'&&operation.all} loadingLabel="正在准备全文翻译" onClick={()=>translatePages(true)}>翻译全文</ActionButton>
-      </div></details>
+      </div></DetailsMotion>
     </div>
     {selection?<div className="reading-toolbar" data-testid="reader-selection-actions">
       <span className="max-w-40 truncate" title={selection.text}>{selection.text}</span>
@@ -109,8 +110,8 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
       },{kind:'highlight',id:null})}>保存高亮</ActionButton>:null}
     </div>:null}
     {busy?<ActionStatus state="pending" icon={null} className="p-2" testId="reader-pdf-feedback">{operationLabel}</ActionStatus>:null}
-    {copy.error&&copySelection===selectionIdentity?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{copy.error}</ActionStatus>:null}
-    {error?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{error}</ActionStatus>:null}
+    <FeedbackMotion>{copy.error&&copySelection===selectionIdentity?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{copy.error}</ActionStatus>:null}</FeedbackMotion>
+    <FeedbackMotion>{error?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{error}</ActionStatus>:null}</FeedbackMotion>
     {panel==='outline'?<nav aria-label="PDF 目录" className="max-h-48 overflow-auto border-b-[0.5px] border-line-default p-2">
       {outline.length?outline.map((item,index)=><button type="button" key={index} className="block w-full rounded-control py-1 text-left hover:bg-[var(--overlay-hover)]" style={{paddingInlineStart:8+item.depth*12}} onClick={()=>navigate(item.page)}>{item.title}，{item.page}</button>):<p className="text-ink-muted">原 PDF 未提供目录。</p>}
     </nav>:null}
@@ -124,5 +125,5 @@ export default function PdfReadingTools({client,projectId,documentId,sourceHash,
           onClick={()=>void run(()=>saveHighlight({...row,archived:!row.archived}),{kind:'highlight',id:row.id})}>{row.archived?'恢复高亮':'归档高亮'}</ActionButton>:null}
       </div>):<p className="text-ink-muted">在 PDF 中选择文字以创建高亮。</p>}
     </div>:null}
-  </details>;
+  </DetailsMotion>;
 }

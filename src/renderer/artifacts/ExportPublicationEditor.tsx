@@ -9,7 +9,7 @@ import {researchCrateProfile, researchCrateVersion} from '../../shared/schemas/r
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction} from '../app/use-async-resource';
 import {ActionButton, formSecondaryButtonClass, formSelectClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {emptyExportLicense, emptyExportMetadata, exportLicenseInput, exportMetadataInput, exportOptionalText,
   ExportLicenseFields, ExportMetadataFields, ExportTextField} from './ExportMetadataFields';
 import {ExportResourceEditor, type ExportResourceDraft} from './ExportResourceEditor';
@@ -123,9 +123,9 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
         }}/>
       </section>}
     </fieldset>
-    {validation === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{validation}</ActionStatus>}
-    {recapture.error === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{recapture.error}</ActionStatus>}
-    {prepare.error === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{prepare.error}</ActionStatus>}
+    <FeedbackMotion>{validation === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{validation}</ActionStatus>}</FeedbackMotion>
+    <FeedbackMotion>{recapture.error === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{recapture.error}</ActionStatus>}</FeedbackMotion>
+    <FeedbackMotion>{prepare.error === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{prepare.error}</ActionStatus>}</FeedbackMotion>
     {pending ? <ActionStatus state="pending" icon={null}>
       {recapture.pending ? '正在核对当前来源…' : '正在提交生成请求…'}
     </ActionStatus> : null}

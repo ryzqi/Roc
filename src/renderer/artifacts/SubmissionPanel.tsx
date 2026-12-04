@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchExportExecution} from '../../shared/schemas/research-exports';
@@ -126,13 +127,13 @@ function SubmissionReceipt({client, receipt, writable, onDirty, onPending}: Call
         {kindLabels[check.kind]}：{checkLabels[check.status]}。{check.detail}
       </li>)}</ul>
     </>}
-    {record.journalChecks.length === 0 ? null : <details className="min-w-0"><summary className="cursor-default text-ink-muted">期刊规则预检</summary>
+    {record.journalChecks.length === 0 ? null : <DetailsMotion className="min-w-0"><summary className="cursor-default text-ink-muted">期刊规则预检</summary>
       <ul className="mt-2 space-y-1">{record.journalChecks.map(check => <li className="break-all" key={check.ruleId}>{check.ruleId}：{checkLabels[check.status]}</li>)}</ul>
-    </details>}
-    <details className="min-w-0"><summary className="cursor-default text-ink-muted">文件与版本</summary>
+    </DetailsMotion>}
+    <DetailsMotion className="min-w-0"><summary className="cursor-default text-ink-muted">文件与版本</summary>
       <p className="my-2 break-all font-mono text-ink-muted">{record.id}，{recordHash}</p>
       <ul className="space-y-1">{record.files.map(file => <li className="break-all" key={file.path}>{file.path}，{file.size.toLocaleString()} B</li>)}</ul>
-    </details>
+    </DetailsMotion>
     {record.manualReviewRequired ? <><label className="flex flex-col gap-1 text-ink-muted">人工投稿核对说明
       <textarea className={`${formInputClass} h-auto resize-y py-2`} rows={3} maxLength={4000} value={note} disabled={!writable || deliver.pending}
         onChange={event => {setNote(event.target.value); onDirty(event.target.value !== ''); deliver.reset();}}/>

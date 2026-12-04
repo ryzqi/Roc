@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import { useEffect, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../shell/LazyBoundary';
@@ -52,10 +53,10 @@ export function ExportExecutionReceipt({client, record, writable, onPending, onD
           });
         }}>取消生成</button>}
     </div>
-    <details className="min-w-0">
+    <DetailsMotion className="min-w-0">
       <summary className="cursor-default focus-visible:outline-2 focus-visible:outline-focus-ring">查看已提交的公开交付清单</summary>
       <ExportPublicationReceipt review={record.request.publicationReview}/>
-    </details>
+    </DetailsMotion>
     {current?.status !== 'ready' ? null : <>
       <button type="button" className={`${formSecondaryButtonClass} self-start`} disabled={zenodoLocked} aria-expanded={submissionOpen}
         data-testid="artifact-submission-toggle" onClick={() => setSubmissionOpen(!submissionOpen)}>{submissionOpen ? '收起投稿包' : '准备期刊投稿包'}</button>

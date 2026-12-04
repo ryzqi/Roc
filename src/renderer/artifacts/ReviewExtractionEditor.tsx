@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import { useRef, useState } from 'react';
@@ -58,9 +59,9 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
       <TechnicalDetails label="来源校验信息" testId="artifact-review-extraction-details-toggle">
         <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
       </TechnicalDetails>
-      <details><summary className="cursor-default text-ink-muted">字段值、单位与准确 证据</summary>
+      <DetailsMotion><summary className="cursor-default text-ink-muted">字段值、单位与准确 证据</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
       <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked} data-testid="artifact-review-quality-inspect"
         onClick={() => {if (!guard.locked()) {setQualitySelection(null); setQualityOpen(true);}}}>核查研究设计与质量框架</button>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`} disabled={pending || draft.locked} data-testid="artifact-review-extraction-revise"
@@ -135,18 +136,18 @@ export function ReviewExtractionEditor({client, protocol, phase, binding, parent
     </form>}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
-    {history.status !== 'ready' ? null : <details data-testid="artifact-review-extraction-history">
+    {history.status !== 'ready' ? null : <DetailsMotion data-testid="artifact-review-extraction-history">
       <summary className="cursor-default text-ink-muted">提取修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="text-ink-muted break-words">
         版本 {item.snapshot.version} {item.snapshot.request.reviewNote}<p>{item.snapshot.request.revisionReason}</p>
         <p>记录人 {item.snapshot.actor.id} {item.snapshot.recordedAt}</p>
-        <details><summary className="cursor-default">此版本字段与原文证据</summary>
+        <DetailsMotion><summary className="cursor-default">此版本字段与原文证据</summary>
           <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(item.snapshot, null, 2)}</pre>
-        </details>
+        </DetailsMotion>
         <button type="button" className={`${button} self-start`} disabled={pending || selectionLocked}
           onClick={() => {if (!guard.locked()) {setQualitySelection(item); setQualityOpen(true);}}}>核查此提取版本的质量框架</button>
       </li>)}</ul>
-    </details>}
+    </DetailsMotion>}
     {!qualityOpen || qualityExtraction === null ? null : <LazyBoundary fallback={<p role="status">正在加载质量框架…</p>}>
       <ReviewQualityPlan key={`quality:${qualityExtraction.snapshot.id}:${qualityExtraction.snapshotHash}`}
         client={client} protocol={protocol} phase={phase} extraction={qualityExtraction} writable={writable && !editing && !save.pending}

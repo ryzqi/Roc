@@ -1,13 +1,13 @@
 export type MotionRect = {left: number; top: number; width: number; height: number};
 type FramePaint = {background: string; shadow: string; borders: string[]; widths: number[]; radii: [number, number][]};
-export type ListPart = {name: string; rowId: string; rect: MotionRect; row: MotionRect; fontSize: number; frame: boolean; wordGroup?: string; paint?: FramePaint};
+export type ListPart = {name: string; rowId: string; rect: MotionRect; row: MotionRect; fontSize: number; frame: boolean; wordGroup?: string; paint?: FramePaint; live?: HTMLElement; liveOpacity?: number};
 type StyledElement = HTMLElement | SVGElement;
 const control = 'button,a[href],summary,label,input,select,textarea,[tabindex],[contenteditable=true]';
 const paint = ['background', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'box-shadow'] as const;
 
 /** Capture paint, never a control's ancestor. The real label/button retains native
  * hit testing while its words, icon and background layer share stable identities. */
-export function listParts(root: HTMLElement, selector: string, attribute: string, prefix: string) {
+export function listParts(root: HTMLElement, selector: string, attribute: string | ((row: HTMLElement) => string), prefix: string) {
   const names = new Map<string, string>();
   const restore = new Map<StyledElement, () => void>();
   const frames = new Map<StyledElement, HTMLElement>();
@@ -18,7 +18,7 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
     return value;
   };
   const change = (node: StyledElement, apply: () => void): void => {
-    const properties = ['view-transition-name', 'position', ...paint, '--list-frame-name', '--list-frame-background',
+    const properties = ['view-transition-name', 'position', 'opacity', ...paint, '--list-frame-name', '--list-frame-background',
       '--list-frame-border', '--list-frame-shadow', '--list-frame-radius', '--list-frame-inset'];
     const styles = properties.map(property => [property, node.style.getPropertyValue(property), node.style.getPropertyPriority(property)]);
     const frame = node.getAttribute('data-list-frame');
@@ -37,7 +37,7 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
   };
   const resetPaint = (): void => {for (const undo of restore.values()) undo(); restore.clear();};
   const reset = (): void => {resetPaint(); for (const frame of frames.values()) frame.remove(); frames.clear();};
-  const read = (): Map<string, ListPart> => {
+  const read = (destination = false): Map<string, ListPart> => {
     // Old and new captures may use the same node; restore its real paint before
     // measuring the new layout, then apply the same capture identity again.
     reset();
@@ -50,18 +50,22 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
     // an overflow-visible strip may grow from zero height in this capture.
     const clipY = rootStyle.overflowY !== 'visible';
     const clipX = rootStyle.overflowX !== 'visible';
+    const visible = (box: DOMRect): boolean => box.bottom > (clipY ? Math.max(0, bounds.top) : 0) &&
+      box.top < (clipY ? Math.min(innerHeight, bounds.bottom) : innerHeight) &&
+      box.right > (clipX ? Math.max(0, bounds.left) : 0) &&
+      box.left < (clipX ? Math.min(innerWidth, bounds.right) : innerWidth);
     const relative = (r: DOMRect): MotionRect => ({left: r.left - bounds.left, top: r.top - bounds.top, width: r.width, height: r.height});
     const visibleRows = new Set<string>();
     for (const row of root.querySelectorAll<HTMLElement>(selector)) {
-      const rect = row.getBoundingClientRect(), id = row.getAttribute(attribute);
-      if (id === null || visibleRows.has(id) || !rect.width || !rect.height ||
-        rect.bottom <= (clipY ? Math.max(0, bounds.top) : 0) || rect.top >= (clipY ? Math.min(innerHeight, bounds.bottom) : innerHeight) ||
-        rect.right <= (clipX ? Math.max(0, bounds.left) : 0) || rect.left >= (clipX ? Math.min(innerWidth, bounds.right) : innerWidth)) continue;
+      const rect = row.getBoundingClientRect(), id = typeof attribute === 'string' ? row.getAttribute(attribute) : attribute(row);
+      if (id === null || visibleRows.has(id) || !rect.width || !rect.height || !visible(rect)) continue;
       visibleRows.add(id);
       const rowRect = relative(rect);
       const visit = (node: StyledElement, path: string): void => {
         const box = node.getBoundingClientRect();
-        if (!box.width || !box.height || !node.checkVisibility({visibilityProperty: true, opacityProperty: true})) return;
+        // A disclosure can contain hundreds of mounted rows. Bound descendants,
+        // not just the top-level row, to the visible capture area.
+        if (!box.width || !box.height || !visible(box) || !node.checkVisibility({visibilityProperty: true, opacityProperty: true})) return;
         const style = getComputedStyle(node);
         const isControl = node.matches(control);
         const children = [...node.children].filter((child): child is StyledElement => !child.hasAttribute('data-list-paint') && (child instanceof HTMLElement || child instanceof SVGElement));
@@ -74,6 +78,20 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
             wordGroup: node.hasAttribute('data-navigation-word') ? `${id}/${path.slice(0, path.lastIndexOf('/'))}` : undefined});
           return partName;
         };
+        if (node instanceof HTMLElement && isControl && !node.matches('label') && leaf) {
+          // Native input paint and bare summary/button text cannot be split into
+          // children. Capture their old pixels only. At the destination the real
+          // control is unnamed and transparent, so native hit testing, selection,
+          // focus and trusted clicks remain available throughout the flight.
+          const partName = add(false);
+          result.get(`${key}/content`)!.live = node;
+          result.get(`${key}/content`)!.liveOpacity = parseFloat(style.opacity);
+          apply.push(() => change(node, () => {
+            if (destination) node.style.setProperty('opacity', '0');
+            else node.style.viewTransitionName = partName;
+          }));
+          return;
+        }
         if ((!isControl && leaf && !node.querySelector(control)) || (node.matches('input[type=checkbox]') && node.closest('label'))) {
           // Fragmented inline text cannot be captured. SharedTitle uses complete
           // word runs; its line clamp remains owned by the real parent.

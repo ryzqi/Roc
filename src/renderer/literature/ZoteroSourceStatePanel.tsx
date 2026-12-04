@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useEffect, useRef, useState} from 'react';
 import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
@@ -51,10 +52,10 @@ export function ZoteroSourceStatePanel({client, projectId, collectionKey, origin
       <p>检查时间 <time dateTime={state.remote.checkedAt}>{state.remote.checkedAt}</time></p>
       {state.remote.status === 'not_found' ? <p>本次未找到来源，不能据此确认永久删除。</p> : null}
       {state.remote.status === 'present' && state.membership !== 'not_listed' ? null : <p>Roc 已收录的题录、证据与附件保留。</p>}
-      <details data-testid="literature-zotero-source-diagnostics"><summary className="cursor-default">来源状态观察原文</summary>
+      <DetailsMotion data-testid="literature-zotero-source-diagnostics"><summary className="cursor-default">来源状态观察原文</summary>
         <p className="py-1">原收录对象版本 {state.importedObjectVersion}，当前对象版本 {state.remote.objectVersion ?? '未知'}</p>
         <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(state, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
     </div>}
     {[stored.error, observe.error].map((error, index) => error === null ? null : <p key={index} role="alert"
       className="flex items-start gap-1 text-[var(--st-warn)]"><DesktopIcon glyph={AlertTriangle} className="shrink-0" />
@@ -64,7 +65,7 @@ export function ZoteroSourceStatePanel({client, projectId, collectionKey, origin
 
 export function ZoteroOriginalSource({client, projectId, collectionKey, original, attachments}: Omit<Props, 'original'> & {original: Original | null; attachments: ZoteroAttachmentJobs}): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  return <details className="mt-2 text-ink-muted" data-testid="literature-zotero-previous-source"
+  return <DetailsMotion className="mt-2 text-ink-muted" data-testid="literature-zotero-previous-source"
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-default">已收录的原始来源</summary>
     {original === null ? <p>当前范围没有已收录的原始来源。</p> : <>
@@ -75,5 +76,5 @@ export function ZoteroOriginalSource({client, projectId, collectionKey, original
         client={client} original={original} jobs={attachments} />
       <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(original.item, null, 2)}</pre>
     </>}
-  </details>;
+  </DetailsMotion>;
 }

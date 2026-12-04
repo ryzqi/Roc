@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import { useId, useState } from 'react';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
@@ -97,7 +98,7 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
           <DiagnosticRow label="工作区版本" value={data.context.compactionCount === 0 ? '尚未检查' : audit.workspaceVersionPresent ? '已保留' : '未提供'} />
         </dl>
       </section>
-      <details className="pt-3" data-testid="assistant-diagnostics-spans">
+      <DetailsMotion className="pt-3" data-testid="assistant-diagnostics-spans">
         <summary className="rounded-control text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
           本地 trace：{formatCount(data.trace.spans.length)} spans
           {data.trace.droppedSpanCount > 0 ? ` / 超限未保留 ${formatCount(data.trace.droppedSpanCount)}` : ''}
@@ -127,7 +128,7 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
             ))}
           </ol>
         )}
-      </details>
+      </DetailsMotion>
     </div>
   );
 }

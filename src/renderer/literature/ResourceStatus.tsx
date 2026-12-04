@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchDocument} from '../../shared/types';
 import type {KnowledgeJobsLiteratureScope} from '../../shared/schemas/research-knowledge-jobs';
@@ -128,9 +129,9 @@ export function ResourceStatus({itemId, document, acquisition, onMetadata, onPdf
   if (presentation === 'popover') return <ToolPopover open={popoverOpen} onOpenChange={setPopoverOpen}
     label={`处理阶段${error !== null ? '（重试失败）' : receipt.error !== null ? '（读取失败）' : failedStage ? `（${failedStage.label}${failedStage.state}）` : ''}`}
     triggerTestId="reader-pipeline-toggle" testId="reader-pipeline-popover">{inspector}</ToolPopover>;
-  return presentation === 'inspector' ? inspector : <details ref={disclosure} data-testid="reader-resource-status" className="reading-disclosure reading-pipeline-details">
+  return presentation === 'inspector' ? inspector : <DetailsMotion ref={disclosure} data-testid="reader-resource-status" className="reading-disclosure reading-pipeline-details">
     <summary data-testid="reader-pipeline-toggle">处理阶段{receipt.error !== null ? <span>读取失败</span> :
       failedStage ? <span>{failedStage.label}{failedStage.state}</span> : null}</summary>
     <div className="reading-disclosure-body">{body}</div>
-  </details>;
+  </DetailsMotion>;
 }

@@ -5,6 +5,7 @@ import {Loader} from 'reicon-react/icons/Loader';
 import {TriangleWarning} from 'reicon-react/icons/TriangleWarning';
 import {AnimatePresence, m, useIsPresent} from 'motion/react';
 import {ErrorMotion} from './ErrorMotion';
+import {FlowMotion} from './FlowMotion';
 import {IconTransition} from './IconTransition';
 import {getMotionTransition} from './motion';
 import {useEffectiveReducedMotion} from './motion-preference';
@@ -15,6 +16,20 @@ export type ActionState = 'idle' | 'pending' | 'success' | 'error';
 function errorTextIdentity(children: ReactNode): string {
   return Children.toArray(children).map(child => typeof child === 'string' || typeof child === 'number'
     ? String(child) : isValidElement<{children?: ReactNode}>(child) ? errorTextIdentity(child.props.children) : '').join('\u001f');
+}
+
+/** Keep the boundary mounted around conditional feedback so its removal also
+ * captures neighboring content. No wrapper changes the owner's layout. */
+export function FeedbackMotion({children}: {children: ReactNode}): React.JSX.Element {
+  const errors: (string | number)[] = [];
+  const visit = (nodes: ReactNode): void => {Children.forEach(nodes, node => {
+    if (!isValidElement<{children?: ReactNode; state?: ActionState; errorId?: string | number}>(node)) return;
+    if (node.type === ActionStatus && node.props.state === 'error' || node.type === ErrorMotion) {
+      errors.push(node.props.errorId ?? errorTextIdentity(node.props.children));
+    } else visit(node.props.children);
+  });};
+  visit(children);
+  return <FlowMotion change={JSON.stringify(errors)}>{children}</FlowMotion>;
 }
 
 export type ActionStatusProps = ComponentPropsWithRef<'div'> & {

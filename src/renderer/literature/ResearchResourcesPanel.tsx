@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ResourceCapture, ResourceSummary} from '../../shared/schemas/research-resources';
 import type {RocClient} from '../shared/roc-client';
@@ -111,7 +112,7 @@ function ResourcesContent({client, projectId, writable, onLockChange}: Props): R
     {capture.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{capture.error}</p>}
     {cancel.error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{cancel.error}</p>}
     {note === null ? null : <p role="status">{note}</p>}
-    <details open={selected === null} data-testid="reader-resource-history">
+    <DetailsMotion open={selected === null} data-testid="reader-resource-history">
       <summary className="cursor-default text-ink-muted">资源观察历史{history.data === null ? '' : `（${history.data.total}）`}</summary>
       {history.status === 'loading' ? <p role="status">读取资源历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
@@ -133,7 +134,7 @@ function ResourcesContent({client, projectId, writable, onLockChange}: Props): R
           <button type="button" className={scholarlyButton} disabled={locked} onClick={() => changeSource(history.reload)}>刷新资源历史</button>
         </div>
       </>}
-    </details>
+    </DetailsMotion>
     {selected === null ? null : <>
       <ResourceObservationView key={`observation:${selected.id}`} client={client} resource={selected}/>
       <ResourceAssociationsPanel key={`association:${selected.id}`} client={client} resource={selected}

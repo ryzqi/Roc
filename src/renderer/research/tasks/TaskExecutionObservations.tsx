@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {useEffect, useState} from 'react';
 import type {ResearchTaskExecutionDiagnostics} from '../../../shared/schemas/research-task-diagnostics';
 import {useAsyncResource} from '../../app/use-async-resource';
@@ -71,8 +72,8 @@ function Observations({client, execution}: {client: RocClient; execution: Resear
 }
 export function TaskExecutionObservations(props: {client: RocClient; execution: ResearchTaskExecutionDiagnostics}): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+  return <DetailsMotion onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-default text-ink-muted">调用与观测</summary>
     {open ? <Observations {...props} /> : null}
-  </details>;
+  </DetailsMotion>;
 }

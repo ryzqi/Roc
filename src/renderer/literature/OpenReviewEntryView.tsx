@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useState} from 'react';
 import type {OpenReviewEntry} from '../../shared/schemas/research-openreview';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
@@ -8,7 +9,7 @@ export default function OpenReviewEntryView({entry}: {entry: OpenReviewEntry}): 
   const value = entry.kind === 'note' ? entry.note : entry.edit;
   const preview = entry.kind === 'note' ? [entry.note.content.title?.value, entry.note.content.comment?.value, entry.note.content.review?.value]
     .find((value): value is string => typeof value === 'string' && value.trim().length > 0) : undefined;
-  return <details open={open} onToggle={event => setOpen(event.currentTarget.open)} data-testid="reader-openreview-entry">
+  return <DetailsMotion open={open} onToggle={event => setOpen(event.currentTarget.open)} data-testid="reader-openreview-entry">
     <summary className="cursor-default break-words">{entry.kind === 'edit' ? '修改差量' : entry.note.id === entry.note.forum ? '论文' : '公开回复'}
       {preview === undefined ? null : <span className="ml-2">{preview.slice(0, 160)}{preview.length > 160 ? '…' : ''}</span>}</summary>
     {open ? <div className="space-y-2 py-2">
@@ -47,9 +48,9 @@ export default function OpenReviewEntryView({entry}: {entry: OpenReviewEntry}): 
       </dl> : <>
         <p className="text-ink-muted">差量包含修改操作，未重建完整历史 Note。</p>
         <pre className="whitespace-pre-wrap break-words font-mono" data-testid="reader-openreview-delta">{JSON.stringify(entry.edit.note, null, 2)}</pre>
-        {entry.edit.content === null ? null : <details><summary className="cursor-default text-ink-muted">Edit 附加内容</summary>
-          <pre className="whitespace-pre-wrap break-words font-mono">{JSON.stringify(entry.edit.content, null, 2)}</pre></details>}
+        {entry.edit.content === null ? null : <DetailsMotion><summary className="cursor-default text-ink-muted">Edit 附加内容</summary>
+          <pre className="whitespace-pre-wrap break-words font-mono">{JSON.stringify(entry.edit.content, null, 2)}</pre></DetailsMotion>}
       </>}
     </div> : null}
-  </details>;
+  </DetailsMotion>;
 }

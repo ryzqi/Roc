@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
@@ -74,14 +75,14 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
   }, {label: '开始定向修复'});
   return <>
     {report.stale ? <p role="alert" className="text-[var(--st-warn)]">来源版本已变化，请先刷新工件。</p> : null}
-    <details className="min-w-0 text-ink-muted">
+    <DetailsMotion className="min-w-0 text-ink-muted">
       <summary className="cursor-default">本次检查版本</summary>
       <dl className="mt-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt>来源工件</dt><dd className="break-all">{snapshot.artifact.id}</dd>
         <dt>来源版本</dt><dd className="break-all font-mono">{snapshot.version}</dd>
         <dt>报告</dt><dd className="break-all font-mono">{report.reportHash}</dd>
       </dl>
-    </details>
+    </DetailsMotion>
     <section className="flex min-w-0 flex-col gap-2" aria-label="受影响工件">
       <h3 className="font-semibold tabular-nums">受影响工件（{report.affected.length.toLocaleString()}）</h3>
       <ul className="flex min-w-0 flex-col gap-3">{report.affected.map(artifact => <li key={artifact.artifactId}
@@ -110,10 +111,10 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
         </li>)}</ul>
       </li>)}</ul>
     </section>
-    <details className="min-w-0 text-ink-muted">
+    <DetailsMotion className="min-w-0 text-ink-muted">
       <summary className="cursor-default tabular-nums">保留工件（{report.preservedArtifactIds.length.toLocaleString()}）</summary>
       <ul className="mt-2 flex min-w-0 flex-col gap-1">{report.preservedArtifactIds.map(id => <li className="break-all" key={id}>{id}</li>)}</ul>
-    </details>
+    </DetailsMotion>
     {!writable || report.stale || report.affected.length === 0 ? null : <>
       <button type="button" className={`${button} self-start`} disabled={locked || start.pending} aria-expanded={editing}
         data-testid="artifact-impact-repair-open" onClick={() => guard.request(() => {

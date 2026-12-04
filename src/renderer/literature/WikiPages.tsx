@@ -15,7 +15,7 @@ import {EmptyState} from '../shell/EmptyState';
 import {useAsyncResource} from '../app/use-async-resource';
 import {useDebouncedValue} from '../app/use-debounced-value';
 import {ActionButton, formPrimaryButtonClass, formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 
 import type {WikiTemplate} from '../../shared/schemas/research-wiki-pages';
 
@@ -58,7 +58,7 @@ export function WikiPages({client, projectId, snapshot, writable, onAskAssistant
       <ActionButton variant="compact" loading={pages.status === 'loading'} loadingLabel={<span className="sr-only">正在刷新列表…</span>}
         onClick={pages.reload} aria-label="刷新列表" title="刷新列表"><DesktopIcon glyph={Refresh}/></ActionButton>
     </header>
-    {pages.error && <ActionStatus state="error" className="p-3">{pages.error}</ActionStatus>}
+    <FeedbackMotion>{pages.error && <ActionStatus state="error" className="p-3">{pages.error}</ActionStatus>}</FeedbackMotion>
     {searchQuery && pages.data?.degradation === 'embedding_failed' && <ActionStatus state="idle" role="status" className="px-3 pb-2 text-xs text-ink-muted" testId="wiki-search-status">
       语义检索暂不可用，已显示关键词结果。
     </ActionStatus>}

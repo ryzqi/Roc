@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useEffect, useRef, useState} from 'react';
 import type {
   ResearchSourceMigrationInspection, ResearchSourceMigrationDecisionRequest, ResearchSourceMigrationDecision
@@ -68,7 +69,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
     if (result.ok && mounted.current) {draft.saved(); onChanged();}
   };
   const canCapture = canDecide && !draft.locked && inspection.targetStatus === 'current' && decision === null && !action.pending;
-  return <details data-testid={`artifact-source-migration-${proposal.id}`} data-reading-key={`source-migration:${proposal.id}`}
+  return <DetailsMotion data-testid={`artifact-source-migration-${proposal.id}`} data-reading-key={`source-migration:${proposal.id}`}
     className="min-w-0 py-4 [&::details-content]:overflow-clip!">
     <summary data-reading-key={`source-migration-summary:${proposal.id}`} className="cursor-default break-words">
       {matches[proposal.match]}<span className="ml-2 text-ink-muted">{decision === null ? '待核查' : decision.request.action === 'capture' ? '已捕获新证据' : '已拒绝'}</span>
@@ -77,7 +78,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       <p className="break-words text-ink-muted">解析时间 {proposal.createdAt}</p>
       <p className="break-all text-ink-muted">原解析 {proposal.source.sourceLocator!.parseId}，目标解析 {proposal.targetParseId}</p>
-      <details data-reading-key={`source-migration-hashes:${proposal.id}`} className="text-ink-muted">
+      <DetailsMotion data-reading-key={`source-migration-hashes:${proposal.id}`} className="text-ink-muted">
         <summary data-reading-key={`source-migration-hashes-summary:${proposal.id}`} className="cursor-default">固定来源与候选哈希</summary>
         <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 font-mono text-[length:var(--font-meta-size)]">
           <dt>候选</dt><dd className="break-all">{inspection.proposalHash}</dd>
@@ -86,7 +87,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
           <dt>目标解析</dt><dd className="break-all">{proposal.targetParseHash}</dd>
           <dt>目标块</dt><dd className="break-all">{proposal.targets.map(target => target.block.id).join('、')}</dd>
         </dl>
-      </details>
+      </DetailsMotion>
       {proposal.targets.length === 0 ? <p className="text-ink-muted">正文已改变，不能自动迁移定位。</p> :
         <fieldset disabled={!canCapture} className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 text-ink-muted">{decision === null ? '明确选择目标块' : '当时的候选目标'}</legend>
@@ -124,7 +125,7 @@ function MigrationCandidate({client, inspection, canDecide, onChanged}: {
         {action.error === null ? null : <p role="alert" className="text-status-danger-ink">{action.error}</p>}
       </> : <MigrationDecision decision={decision} currentStatus={inspection.capturedReferenceStatus}/>}
     </div>
-  </details>;
+  </DetailsMotion>;
 }
 
 function MigrationDecision({decision, currentStatus}: {
@@ -139,10 +140,10 @@ function MigrationDecision({decision, currentStatus}: {
       <p className="break-words">捕获位置 {source.evidence.locator}。{currentStatus === 'recorded' ? '当前定位仍有效。' : '该新证据的位置也已失效。'}</p>
       <blockquote className="whitespace-pre-wrap break-words text-ink-primary">{source.evidence.excerpt}</blockquote>
     </>}
-    <details data-reading-key={`source-migration-decision:${decision.id}`}>
+    <DetailsMotion data-reading-key={`source-migration-decision:${decision.id}`}>
       <summary data-reading-key={`source-migration-decision-summary:${decision.id}`} className="cursor-default">决定与请求原记录</summary>
       <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(decision, null, 2)}</pre>
-    </details>
+    </DetailsMotion>
     <p>原证据与科学审核记录保持不变。</p>
   </div>;
 }

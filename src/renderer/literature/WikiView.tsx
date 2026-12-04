@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
@@ -234,7 +235,7 @@ export function WikiView({
           {pager('concepts', visiblePages.length)}
 
           {neighbors.total === 0 ? null : (
-            <details className="knowledge-auxiliary">
+            <DetailsMotion className="knowledge-auxiliary">
               <summary>
                 <DesktopIcon glyph={Link2} />
                 共享证据的概念（{neighbors.total}）
@@ -262,11 +263,11 @@ export function WikiView({
                 ))}
               </ul>
               {pager('neighbors', neighbors.total)}
-            </details>
+            </DetailsMotion>
           )}
 
           {projection.timeline.length === 0 ? null : (
-            <details className="knowledge-auxiliary">
+            <DetailsMotion className="knowledge-auxiliary">
               <summary>
                 <DesktopIcon glyph={CalendarDate} />
                 引用文献年份
@@ -293,11 +294,11 @@ export function WikiView({
                 ))}
               </ol>
               {pager('years', projection.timeline.length)}
-            </details>
+            </DetailsMotion>
           )}
 
           {projection.orphanEvidence.length === 0 ? null : (
-            <details className="knowledge-auxiliary">
+            <DetailsMotion className="knowledge-auxiliary">
               <summary>
                 未归类证据（{projection.orphanEvidence.length}）
               </summary>
@@ -310,7 +311,7 @@ export function WikiView({
                 ))}
               </ul>
               {pager('orphans', projection.orphanEvidence.length)}
-            </details>
+            </DetailsMotion>
           )}
           </div>
         </aside>
@@ -455,14 +456,14 @@ function WikiEvidenceSource({card, client, projectId}: {
   card: WikiEvidenceCard; client?: RocClient; projectId?: string | null
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+  return <DetailsMotion onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-default text-[length:var(--font-meta-size)]">完整摘录与原始来源</summary>
     <blockquote className="whitespace-pre-wrap break-words py-2 text-[length:var(--font-read-size)]">{card.excerpt}</blockquote>
     {open && client && projectId === card.record.projectId && card.sourceLocator ?
       <LazyBoundary fallback={<p role="status">加载证据原文…</p>}>
         <ArtifactDocumentSource client={client} evidence={card.record} locator={card.sourceLocator}/>
       </LazyBoundary> : null}
-  </details>;
+  </DetailsMotion>;
 }
 
 function conceptLabelFor(projection: ReturnType<typeof deriveWiki>, claimId: string): string {

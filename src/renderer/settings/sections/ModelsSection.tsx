@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import {AnchoredPopover} from '../../shell/AnchoredPopover';
@@ -97,12 +98,12 @@ function ModelAdvancedOptions({ hasIssue, testId, children }: {
     if (hasIssue && disclosure.current !== null) disclosure.current.open = true;
   }, [hasIssue]);
   return (
-    <details ref={disclosure} className="group" data-testid={testId}>
+    <DetailsMotion ref={disclosure} className="group" data-testid={testId}>
       <summary className="flex w-fit cursor-default list-none items-center gap-1 rounded-control py-1 text-ink-muted hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring">
         <DesktopIcon glyph={ChevronRight} className="group-open:rotate-90" />参数与能力
       </summary>
       {children}
-    </details>
+    </DetailsMotion>
   );
 }
 

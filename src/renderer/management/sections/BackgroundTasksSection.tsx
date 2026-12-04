@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
@@ -139,7 +140,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
 
         {tasks.error === null ? null : <FormNote tone="warn" testId="mgmt-tasks-refresh-error">刷新失败：{tasks.error}</FormNote>}
 
-        <details className="management-disclosure" data-testid="mgmt-tasks-scheduler-details">
+        <DetailsMotion className="management-disclosure" data-testid="mgmt-tasks-scheduler-details">
           <summary>调度器 {schedulerStatusWord(tasks.scheduler)}{tasks.scheduler?.lastError ? <span className="ms-2">需处理</span> : null}</summary>
         <dl className="flex flex-col gap-1">
           <KeyValueRow label="已注册" value={`${tasks.scheduler?.registeredTaskCount ?? '—'} 个任务`} testId="mgmt-tasks-registered" />
@@ -155,7 +156,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
           />
           <KeyValueRow label="调度错误" value={tasks.scheduler?.lastError ?? '无'} testId="mgmt-tasks-scheduler-error" />
         </dl>
-        </details>
+        </DetailsMotion>
 
         {tasks.action.error === null ? null : (
           <FormNote tone="warn" testId="mgmt-tasks-action-error">

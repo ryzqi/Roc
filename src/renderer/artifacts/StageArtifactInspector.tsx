@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
@@ -375,9 +376,9 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
             onChanged={() => {reading.save(); setRelationSaved(true); read.reload();}}/>
         </LazyBoundary>
         </>}
-        <details data-reading-key="raw-snapshot" className="text-ink-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-default">工件与来源快照原文</summary>
+        <DetailsMotion data-reading-key="raw-snapshot" className="text-ink-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-default">工件与来源快照原文</summary>
           {!selected ? null : <pre data-testid="artifact-inspector-raw-snapshot" className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(snapshot, null, 2)}</pre>}
-        </details>
+        </DetailsMotion>
         </Fragment></div>
       </>}
     </div>

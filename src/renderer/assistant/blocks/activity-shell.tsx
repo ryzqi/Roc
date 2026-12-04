@@ -1,7 +1,8 @@
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {DisclosureBody} from '../../shared/DisclosurePanel';
+import {FlowMotion} from '../../shared/FlowMotion';
 import {StatusBadge} from '../../shared/StatusBadge';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import type {IconComponent} from 'reicon-react/createIcon';
 
@@ -70,19 +71,25 @@ export function ActivityBlockShell({
   children
 }: ActivityBlockShellProps): React.JSX.Element {
   const [hasOpened, setHasOpened] = useState(open);
+  const latestOpen = useRef(open);
+  latestOpen.current = open;
   useEffect(() => {
     if (open) setHasOpened(true);
   }, [open]);
 
   return (
-    <details
+    <FlowMotion change={open}><details
       className="assistant-activity"
       data-density={visualDensity}
       data-testid={testId}
       data-tone={tone}
       aria-busy={busy || undefined}
       open={open}
-      onToggle={(event) => onToggle(event.currentTarget.open)}
+      onToggle={(event) => {
+        // Controlled commits also queue a native toggle. Only an external DOM
+        // toggle (for example find-in-page) may change the logical state.
+        if (event.currentTarget.open !== open) onToggle(event.currentTarget.open);
+      }}
     >
       <summary
         className={[
@@ -95,7 +102,7 @@ export function ActivityBlockShell({
           // Persist the user's choice before a fast scroll can virtualize this row.
           // Native toggle is queued later; summary still supplies keyboard activation.
           event.preventDefault();
-          if (expandable) onToggle(!open);
+          if (expandable) onToggle(!latestOpen.current);
         }}
       >
         <span data-testid={`${testId}-icon`} aria-hidden="true"
@@ -126,10 +133,10 @@ export function ActivityBlockShell({
         ) : null}
       </summary>
       {/* Virtual transcript rows change height once; arrow and body switch together. */}
-      <DisclosureBody open={open} immediate>
+      <DisclosureBody open={open}>
         {open || hasOpened ? children : null}
       </DisclosureBody>
-    </details>
+    </details></FlowMotion>
   );
 }
 

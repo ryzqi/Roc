@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {StatusBadge} from '../shared/StatusBadge';
 import { useMemo, useState } from 'react';
@@ -222,7 +223,7 @@ function LiteratureResources({ onOpenLiterature, writable }: Pick<ContextDrawerP
   const selectedCategory = category !== null && counts.has(category) ? category : null;
   return <>
     <div className="shrink-0 space-y-1 border-b-[0.5px] border-line-default px-2 py-1">
-      <details className="group">
+      <DetailsMotion className="group">
         <summary className="chrome-control flex w-full list-none justify-between">
           {selectedCategory === null ? '文献分类' : entryTypeLabels[selectedCategory] ?? selectedCategory}
           <DesktopIcon glyph={ChevronDown} className="group-open:rotate-180" />
@@ -235,7 +236,7 @@ function LiteratureResources({ onOpenLiterature, writable }: Pick<ContextDrawerP
             {entryTypeLabels[type] ?? type}<span className="tabular-nums" dir="ltr">{count.toLocaleString('zh-CN')} 条</span>
           </button>)}
         </div>
-      </details>
+      </DetailsMotion>
       <button type="button" className="chrome-control w-full justify-between" data-testid="context-zotero" onClick={() => {
         literature.requestImport('zotero');
         onOpenLiterature(null);

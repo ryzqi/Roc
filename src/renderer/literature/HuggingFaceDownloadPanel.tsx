@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {HfSummary} from '../../shared/schemas/research-huggingface';
@@ -28,7 +29,7 @@ export function HuggingFaceDownloadReceiptView({receipt}: {receipt: HfDownloadRe
         <p className="tabular-nums">{file.source.path}（{file.source.size.toLocaleString('zh-CN')} 字节）</p><TechnicalDetails label="来源校验信息"><p className="font-mono text-ink-muted">SHA-256 {file.sha256}</p></TechnicalDetails>
       </li>)}
     </ul>}
-    <details data-testid="reader-hf-download-authorization"><summary className="cursor-default text-ink-muted">固定授权与请求回执</summary>
+    <DetailsMotion data-testid="reader-hf-download-authorization"><summary className="cursor-default text-ink-muted">固定授权与请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>下载 ID</dt><dd className="break-all">{receipt.id}</dd>
         <dt>主进程用户</dt><dd>{receipt.actor.id}</dd>
@@ -41,7 +42,7 @@ export function HuggingFaceDownloadReceiptView({receipt}: {receipt: HfDownloadRe
       <ul className="space-y-1 text-ink-muted">{receipt.requests.map((request, index) => <li key={index} className="break-all">
         {request.filePath} {request.host} {request.status === null ? '未取得 HTTP 状态' : `HTTP ${request.status}`} {request.errorCode}
       </li>)}</ul>
-    </details>
+    </DetailsMotion>
   </section>;
 }
 export default function HuggingFaceDownloadPanel({client, observation, paths, selectedBytes, sourceReady, writable, onLockChange, onSelectionLockChange, onClear}: {
@@ -181,7 +182,7 @@ export default function HuggingFaceDownloadPanel({client, observation, paths, se
         <button type="button" className={scholarlyButton} disabled={busy} onClick={() => {read.reload(); history.reload();}}>刷新下载回执</button>
       </div>
     </>}
-    <details open={initial === null} data-testid="reader-hf-download-history">
+    <DetailsMotion open={initial === null} data-testid="reader-hf-download-history">
       <summary className="cursor-default text-ink-muted tabular-nums">下载历史{history.data === null ? '' : `（${history.data.total.toLocaleString('zh-CN')} 条）`}</summary>
       {history.status === 'loading' ? <p role="status">读取下载历史中</p> : null}
       {history.error === null ? null : <div role="alert"><p>{history.error}</p>
@@ -204,6 +205,6 @@ export default function HuggingFaceDownloadPanel({client, observation, paths, se
             onClick={history.reload}>{history.error === null ? '刷新下载历史' : '重试下载历史'}</button>
         </div>
       </>}
-    </details>
+    </DetailsMotion>
   </section>;
 }

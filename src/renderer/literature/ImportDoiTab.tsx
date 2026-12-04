@@ -1,6 +1,6 @@
 import type {ImportDialogController} from './use-import-dialog-controller';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {fieldClass, labelClass} from './import-dialog-fields';
 
 type Props = Pick<ImportDialogController, 'doiInput' | 'setDoiInput' | 'normalizedDoi' | 'writable' | 'pending' | 'props' | 'run' | 'operation'>;
@@ -22,11 +22,11 @@ export function ImportDoiTab({
         className={fieldClass}
         data-testid="literature-import-doi"
       />
-      {doiInput.trim().length > 0 && normalizedDoi === null ? (
+      <FeedbackMotion>{doiInput.trim().length > 0 && normalizedDoi === null ? (
         <ActionStatus state="error" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
           请输入有效 DOI 或 doi.org 链接，例如 10.xxxx/yyyy。
         </ActionStatus>
-      ) : null}
+      ) : null}</FeedbackMotion>
       {writable ? <ActionButton
         variant="primary"
         disabled={normalizedDoi === null || pending || !writable}

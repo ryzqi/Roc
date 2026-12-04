@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
@@ -111,7 +112,7 @@ export function ArtifactCitationCoverage({client, projectId, artifactId, artifac
 function CoverageParagraph({paragraph, locked, onSelect}: {
   paragraph: ResearchCitationCoverageBody['paragraphs'][number]; locked: boolean; onSelect: (evidenceId: string) => void
 }): React.JSX.Element {
-  return <details className="min-w-0 py-4 [&::details-content]:overflow-clip!"
+  return <DetailsMotion className="min-w-0 py-4 [&::details-content]:overflow-clip!"
     data-testid={`artifact-citation-paragraph-${paragraph.sectionIndex}-${paragraph.paragraphIndex}`}>
     <summary className="cursor-default break-words">{paragraph.sectionTitle}，第 {paragraph.paragraphIndex + 1} 段：{paragraph.claim.content}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
@@ -132,5 +133,5 @@ function CoverageParagraph({paragraph, locked, onSelect}: {
           </p>)}
       </div>)}
     </div>
-  </details>;
+  </DetailsMotion>;
 }

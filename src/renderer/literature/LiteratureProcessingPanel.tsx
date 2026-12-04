@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useEffect, useRef, useState} from 'react';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
@@ -12,7 +13,7 @@ import {useAsyncResource} from '../app/use-async-resource';
 import {runIpcAction} from '../app/loaded-state';
 import {useVisiblePolling} from '../shared/view-activity';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import type {RocClient} from '../shared/roc-client';
 import type {LiteratureImportOutcome} from './use-literature-store';
 import {acquisitionPageProgress, acquisitionStageLabels, acquisitionStatusLabels, canCancelAcquisition,
@@ -114,8 +115,8 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
       <button type="button" className={buttonClass} aria-expanded={preferences} onClick={() => setPreferences(value => !value)} hidden={!expanded && !preferences}>获取偏好</button>
     </div>
     {preferences ? <AcquisitionPreferences client={client} writable={writable}/> : null}
-    {page.error !== null ? <ActionStatus state="error" className="px-3 py-1 text-[var(--st-bad)]">{page.error}</ActionStatus> : null}
-    {actionError !== null ? <ActionStatus state="error" className="px-3 py-1 text-[var(--st-bad)]">{actionError}</ActionStatus> : null}
+    <FeedbackMotion>{page.error !== null ? <ActionStatus state="error" className="px-3 py-1 text-[var(--st-bad)]">{page.error}</ActionStatus> : null}</FeedbackMotion>
+    <FeedbackMotion>{actionError !== null ? <ActionStatus state="error" className="px-3 py-1 text-[var(--st-bad)]">{actionError}</ActionStatus> : null}</FeedbackMotion>
     {notice !== null ? <ActionStatus state="success" className="px-3 py-1 text-ink-muted">{notice}</ActionStatus> : null}
     <div id="literature-processing-details" hidden={!expanded}
       className={`${presentation === 'inspector' ? '' : 'max-h-60 overflow-y-auto'} px-3 pb-2`}>
@@ -154,11 +155,11 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
             </div>
             {job.receipt ? <div className="break-words px-2 text-ink-muted">
               <p>全文来源：{job.receipt.provider}，版本：{{published: '正式发表版', accepted: '接受稿', preprint: '预印本', unknown: '未标注'}[job.receipt.version]}，许可证：{job.receipt.license ?? '未标注'}</p>
-              <details><summary className="cursor-default">下载凭证</summary>
+              <DetailsMotion><summary className="cursor-default">下载凭证</summary>
                 <p className="break-all">SHA-256：{job.receipt.sha256}</p>
                 <p className="break-all">地址：{job.receipt.sourceUrl ?? '本地副本'}</p>
                 <p className="break-all">文件：{job.receipt.relativePath ?? '未发布'}，{job.receipt.bytes} 字节</p>
-              </details>
+              </DetailsMotion>
             </div> : null}
             {job.errorCode === null ? null : <p className="break-words px-2 text-[var(--st-bad)]">错误：{job.errorCode}</p>}
             {job.lastFailure ? <p className="break-words px-2 text-ink-muted">最近下载失败：{job.lastFailure.provider}，{{rate_limited: '来源限流', temporary: '暂时不可用', permanent: '地址不可用', restricted: '访问受限', invalid_content: '内容校验失败'}[job.lastFailure.category]}</p> : null}

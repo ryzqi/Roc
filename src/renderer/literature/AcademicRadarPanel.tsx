@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useUndoAction} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
@@ -181,7 +182,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
       onBusyChange={value=>{pending.current=value;if(mounted.current){setBusy(value);guard.notify();}}}/>:<>
       <div className="radar-controls">
       {source==='feeds'?<>
-        <details className="reading-disclosure radar-add-feed" open={feedFormOpen} onToggle={event=>setFeedFormOpen(event.currentTarget.open)}><summary>添加 RSS 订阅{title||url?<span>未保存</span>:null}</summary>
+        <DetailsMotion className="reading-disclosure radar-add-feed" open={feedFormOpen} onToggle={event=>setFeedFormOpen(event.currentTarget.open)}><summary>添加 RSS 订阅{title||url?<span>未保存</span>:null}</summary>
         <form className="reading-toolbar" onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd}
           onKeyDown={event=>{if(event.key==='Enter'&&ime.shouldIgnoreKeyDown(event))event.preventDefault();}}
           onSubmit={event=>{event.preventDefault();void run(()=>addFeed(draft.current.title,draft.current.url,true));}}>
@@ -189,11 +190,11 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
           <input aria-label="RSS 地址" placeholder="https://… RSS / Atom" required type="url" disabled={busy||!writable} value={url} onChange={event=>{if(!pending.current){draft.current.url=event.target.value;setUrl(event.target.value);}}}/>
           {writable ? <button type="submit" disabled={busy}>添加订阅</button> : null}
           {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>addFeed('arXiv cs.AI','https://rss.arxiv.org/rss/cs.AI',false))}>订阅 cs.AI</button> : null}
-        </form></details>
+        </form></DetailsMotion>
         <div className="reading-toolbar"><ChoiceField aria-label="订阅来源" disabled={busy} value={feedId??''} onChange={choiceValue =>{if(pending.current)return;setFeedId(choiceValue||null);setSelected(new Set());}}>
           <option value="">全部订阅</option>{(feeds.data??[]).filter(feed=>!feed.archived).map(feed=><option key={feed.id} value={feed.id}>{feed.pinned?'[置顶] ':''}{feed.title}</option>)}</ChoiceField>
           {writable ? <button type="button" disabled={busy} onClick={()=>void run(refresh)}><DesktopIcon glyph={Refresh}/>刷新{feedId?'订阅':'全部'}</button> : null}
-          <details><summary className="cursor-default">管理订阅</summary><div className="space-y-2 py-2">{(feeds.data??[]).map(feed=><div key={feed.id} className="flex flex-wrap items-center gap-2">
+          <DetailsMotion><summary className="cursor-default">管理订阅</summary><div className="space-y-2 py-2">{(feeds.data??[]).map(feed=><div key={feed.id} className="flex flex-wrap items-center gap-2">
             <input aria-label={`重命名 ${feed.title}`} value={names.get(feed.id)?.value??feed.title} onChange={event=>updateName(feed,event.target.value)} disabled={busy||!writable}/>
             {writable ? <button type="button" disabled={busy||!names.get(feed.id)?.value.trim()||names.get(feed.id)?.value===names.get(feed.id)?.original.title}
               onClick={()=>void run(()=>rename(feed))}>保存名称</button> : null}
@@ -202,7 +203,7 @@ function AcademicRadarContent({client,projectId,writable,active,onImported}:Prop
             {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>saveFeed(feed,{pinned:!feed.pinned}))}><DesktopIcon glyph={Pin}/>{feed.pinned?'取消置顶':'置顶'}</button> : null}
             {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>archiveFeed(feed))}>{feed.archived?'恢复':'移除'}</button> : null}
             {feed.error?<span className="text-[var(--st-warn)]">{feed.error}</span>:<span className="text-ink-muted">{feed.refreshedAt??'未刷新'}</span>}
-          </div>)}</div></details>
+          </div>)}</div></DetailsMotion>
         </div>
       </>:<div className="reading-toolbar"><label className="text-ink-muted">arXiv 分类</label><input aria-label="推荐分类" disabled={busy||!writable} value={categories} onChange={event=>{if(!pending.current)setCategories(event.target.value);}}/>
         {writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>recommend(false))}>获取今日推荐</button> : null}{writable ? <button type="button" disabled={busy} onClick={()=>void run(()=>recommend(true))}>重新计算</button> : null}

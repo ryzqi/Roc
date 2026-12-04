@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useDraftUndo} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
@@ -52,9 +53,9 @@ export function ReviewQualityJudgement({label, question, choices, sources, value
     {source === undefined ? null : <>
       <blockquote tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words">{source.evidence.excerpt}</blockquote>
       <p className="text-ink-muted break-words">{source.evidence.locator}</p>
-      <details><summary className="cursor-default text-ink-muted">提取固定的定位与摘要</summary>
+      <DetailsMotion><summary className="cursor-default text-ink-muted">提取固定的定位与摘要</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(source, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
       {writable ? <button type="button" className={`${button} self-start`} disabled={value.evidence.length >= 10 || value.evidence.some(item => item.id === source.evidence.id)}
         data-testid="artifact-review-quality-evidence-add" onClick={() => onChange({...value,
           evidence: [...value.evidence, {id: source.evidence.id, expectedHash: source.digest}]})}>引用此版本原文证据</button> : null}

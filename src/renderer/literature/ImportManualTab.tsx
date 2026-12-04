@@ -1,6 +1,6 @@
 import type {ImportDialogController} from './use-import-dialog-controller';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {fieldClass, labelClass} from './import-dialog-fields';
 import {buildManualRecord, normalizeDoi, isCitationKeyValid} from './format';
 
@@ -94,11 +94,11 @@ export function ImportManualTab({
         className={fieldClass}
         data-testid="literature-import-manual-key"
       />
-      {effectiveManualKey.length > 0 && !isCitationKeyValid(effectiveManualKey) ? (
+      <FeedbackMotion>{effectiveManualKey.length > 0 && !isCitationKeyValid(effectiveManualKey) ? (
         <ActionStatus state="error" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
           引用键含有不支持的字符，请检查空格、逗号、花括号、反斜杠、%、# 和引号。
         </ActionStatus>
-      ) : null}
+      ) : null}</FeedbackMotion>
       {writable ? <ActionButton
         variant="primary"
         disabled={!manualReady || pending || !writable}

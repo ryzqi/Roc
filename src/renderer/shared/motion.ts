@@ -6,7 +6,7 @@ export const motionDurationSeconds = {
   micro: 0.09,
   exit: 0.13,
   fast: 0.15,
-  disclosure: 0.18,
+  disclosure: 0.28,
   base: 0.22,
   overlay: 0.20,
   anchored: 0.28,

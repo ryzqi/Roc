@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useEffect, useRef, useState} from 'react';
 import type {RocClient} from '../shared/roc-client';
 import type {PaperDeepKnowledge as DeepKnowledge, PaperDeepSelection} from '../../shared/schemas/research-paper-deep-knowledge';
@@ -108,13 +109,13 @@ function DeepReadingPanel({client, projectId, documentId, objectId}: Props): Rea
         claims={deep.claims.filter(claim => claim.dimension === dimension &&
           (objectId === undefined || claim.objectId === null || claim.objectId === objectId))}
         client={client} projectId={projectId} reference={reference} current={current}/>)}
-      {deep.relationships.length ? <details><summary className="cursor-default text-xs">方法与算法关系（{deep.relationships.length} 条）</summary>
+      {deep.relationships.length ? <DetailsMotion><summary className="cursor-default text-xs">方法与算法关系（{deep.relationships.length} 条）</summary>
         <ul className="space-y-3 py-2">{deep.relationships.map(relation => <li key={relation.id} className="space-y-1 text-xs">
           <p>{relationshipLabels[relation.type]}，{provenanceLabels[relation.provenance]}</p>
           <p className="whitespace-pre-wrap break-words">{relation.from.quote} → {relation.to.quote}</p>
           <DeepSources sources={relation.evidence} client={client} projectId={projectId} reference={reference} current={current}/>
         </li>)}</ul>
-      </details> : null}
+      </DetailsMotion> : null}
     </> : null}
   </div>;
 }
@@ -124,7 +125,7 @@ function DeepDimension({dimension, claims, client, projectId, reference, current
 }): React.JSX.Element {
   const [offset, setOffset] = useState(0);
   const ordered = [...claims.filter(claim => claim.provenance !== 'unknown'), ...claims.filter(claim => claim.provenance === 'unknown')];
-  return <details open={claims.some(claim => claim.provenance !== 'unknown')} data-testid="reading-deep-dimension">
+  return <DetailsMotion open={claims.some(claim => claim.provenance !== 'unknown')} data-testid="reading-deep-dimension">
     <summary className="cursor-default text-xs font-medium">{dimensionLabels[dimension]}</summary>
     <ul className="space-y-3 py-2">{ordered.slice(offset, offset + 20).map(claim => <li key={claim.id} className="space-y-1">
       <p className="flex flex-wrap gap-x-3 text-xs text-ink-muted"><span>{aspectLabels[claim.aspect]}</span>
@@ -139,7 +140,7 @@ function DeepDimension({dimension, claims, client, projectId, reference, current
       <button type="button" className={formSecondaryButtonClass} disabled={offset + 20 >= claims.length}
         onClick={() => setOffset(value => value + 20)}>后 20 条</button>
     </nav> : null}
-  </details>;
+  </DetailsMotion>;
 }
 function DeepSources({sources, client, projectId, reference, current}: {
   sources: ScientificSource[]; client: RocClient; projectId: string; reference: WikiPaperKnowledgeSource; current: boolean

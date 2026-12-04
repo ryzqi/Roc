@@ -8,7 +8,7 @@ import {BEFORE_NAVIGATE,type NavigationRequest} from '../app/navigation-guard';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import type {RocClient} from '../shared/roc-client';
 import {ActionButton} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 type Settings=z.infer<typeof translationSettingsSchema>;
 type Provider=Settings['provider'];
 export type ReadingTranslationGuard={request:(proceed:()=>void)=>void};
@@ -110,9 +110,9 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       {provider==='model'?<span className="text-ink-muted">使用 Roc 设置中的默认模型</span>:null}
       <ActionButton variant="unstyled" aria-label="保存翻译设置" loading={operation==='saving'} loadingLabel="正在保存翻译设置"
         onClick={()=>void saveSettings()}>保存翻译设置</ActionButton></fieldset>:null}
-    {error?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{error}{resource.status==='error'?
-      <ActionButton variant="unstyled" className="ml-2 underline" onClick={resource.reload}>重试</ActionButton>:null}</ActionStatus>:null}
-    <ActionStatus role="status" icon={busy ? null : undefined} testId="reader-translation-status" className="px-3 text-ink-muted tabular-nums"
+    <FeedbackMotion>{error?<ActionStatus state="error" className="p-2 text-[var(--st-bad)]">{error}{resource.status==='error'?
+      <ActionButton variant="unstyled" className="ml-2 underline" onClick={resource.reload}>重试</ActionButton>:null}</ActionStatus>:null}</FeedbackMotion>
+    <FeedbackMotion><ActionStatus role="status" icon={busy ? null : undefined} testId="reader-translation-status" className="px-3 text-ink-muted tabular-nums"
       state={busy||(!ready&&resource.status!=='error')?'pending':ready&&output.length>0&&!stopped&&!dirty()&&saveAction.error===null&&translateAction.error===null?'success':'idle'}>
       {resource.status==='error'?'翻译设置读取失败':!ready?'读取翻译设置…':operation==='saving'?'保存翻译设置…':
       stopping?`已请求停止，等待当前段返回（${output.length} / ${segments.length} 段）`:
@@ -120,7 +120,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       stopped?`已停止，保留 ${output.length} / ${segments.length} 段`:
       translateAction.error!==null?`翻译未完成，已保留 ${output.length} / ${segments.length} 段`:
       dirty()?'请先保存翻译设置':output.length?`已翻译 ${output.length} / ${segments.length} 段`:
-      `${providers[baseline.current?.provider??provider]}，${segments.length} 段`}</ActionStatus>
+      `${providers[baseline.current?.provider??provider]}，${segments.length} 段`}</ActionStatus></FeedbackMotion>
     {output.map((part,index)=><div key={index} className="reading-translation-output"><div><b>{part.label}，原文</b><p className="mt-1 whitespace-pre-wrap">{part.source}</p></div><div><b>译文</b><p className="mt-1 whitespace-pre-wrap">{part.text}</p></div></div>)}
     {output.length?<div className="reading-toolbar">{writable ? <ActionButton variant="unstyled" disabled={!writable}
       onClick={()=>onNote(output.map(part=>`## ${part.label}\n\n${part.text}`).join('\n\n'))}>译文存为笔记</ActionButton> : null}</div>:null}

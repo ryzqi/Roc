@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useState} from 'react';
 import type {RocClient} from '../shared/roc-client';
 import type {WikiPaperKnowledgeSource, WikiScientificStatement} from '../../shared/schemas/research-wiki-pages';
@@ -78,10 +79,10 @@ function ScientificRecord({hit, client, projectId, onSelectEntity}: {
         <div><dt className="text-ink-muted">原始别名</dt><dd className="whitespace-pre-wrap break-words">{hit.value.proposal.aliases.join('\n') || '未记录'}</dd></div>
         <div><dt className="text-ink-muted">身份状态</dt><dd>{{exact: '精确身份', source_scoped: '来源内身份', alias: '人工别名绑定', conflict: '身份冲突'}[hit.value.resolutionStatus]}</dd></div>
       </dl>
-      <details><summary className="cursor-default text-xs">实体属性与身份依据</summary>
+      <DetailsMotion><summary className="cursor-default text-xs">实体属性与身份依据</summary>
         <pre className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words text-xs">{JSON.stringify({
           attributes: hit.value.proposal.attributes, identityBasis: hit.value.identityBasis}, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
     </> : hit.kind === 'fact' ? <>
       {hit.value.value ? <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs tabular-nums" data-testid="wiki-scientific-value">
         <dt className="text-ink-muted">原始值</dt><dd className="whitespace-pre-wrap break-words">{hit.value.value.raw}</dd>
@@ -129,13 +130,13 @@ function EvidenceSource({source, client, projectId, reference}: {
   source: ScientificSource; client: RocClient; projectId: string; reference: WikiPaperKnowledgeSource
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+  return <DetailsMotion onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-default break-words text-xs">{source.proposal.kind === 'table_cell' ? '表格单元格' :
       source.proposal.kind === 'object' ? scientificEntityLabels[source.proposal.objectType] :
       source.proposal.kind === 'metadata' ? '元数据' : '正文区间'}{source.locator?.locations[0] ? `，第 ${source.locator.locations[0].page} 页` : ''}</summary>
     <p className="whitespace-pre-wrap break-words py-2 text-xs">{source.quote}</p>
     {open ? <ScientificDocumentSource client={client} projectId={projectId} reference={reference} source={source}/> : null}
-  </details>;
+  </DetailsMotion>;
 }
 
 export function ScientificStatementReference({client, projectId, statement}: {
@@ -145,9 +146,9 @@ export function ScientificStatementReference({client, projectId, statement}: {
   if (statement.kind === 'unknown') return <p className="text-xs text-ink-muted">此处知识未知。</p>;
   const label = statement.kind === 'object' ? scientificEntityLabels[statement.objectType] :
     statement.kind === 'entity' ? '实体' : statement.kind === 'fact' ? '事实' : '关系';
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+  return <DetailsMotion onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-default break-words text-xs">科研{label}与原始来源</summary>
     {open ? <ScientificPaperKnowledge key={JSON.stringify(statement)} client={client} projectId={projectId}
       reference={statement.source} record={statement}/> : null}
-  </details>;
+  </DetailsMotion>;
 }

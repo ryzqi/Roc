@@ -9,7 +9,7 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 
 import {ActionButton, formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 
 import type {WikiPaperKnowledgeSource} from '../../shared/schemas/research-wiki-pages';
 import {ScientificPaperKnowledge} from './ScientificPaperKnowledge';
@@ -48,7 +48,7 @@ export function PaperOriginal({client, projectId, source}: {client: RocClient; p
     <p className="text-xs text-ink-muted">{source.locator}</p>
     <ActionButton variant="compact" aria-label="读取原文上下文" loading={read.pending} loadingLabel="正在读取原文上下文…"
       onClick={() => {void read.run().then(result => {if (result.ok) setOriginal(result.data);});}}>读取原文上下文</ActionButton>
-    {read.error && <ActionStatus state="error" className="text-xs">{read.error}</ActionStatus>}
+    <FeedbackMotion>{read.error && <ActionStatus state="error" className="text-xs">{read.error}</ActionStatus>}</FeedbackMotion>
     {original && <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line-default pl-3 text-xs">
       {original.context.content}{original.neighbors.map(context => `\n\n${context.locator ?? ''}\n${context.content}`).join('')}
     </blockquote>}
@@ -89,7 +89,7 @@ export function WikiRevisionInspector({client, projectId, pageId, currentRevisio
       aria-pressed={selected === item.revision} disabled={rollback.pending} onClick={() => setSelected(item.revision)}>
       <span className="tabular-nums">r{item.revision}</span><span>{reasons[item.reason]}</span>
     </button>)}</div>
-    {(history.error || old.error || rollback.error) && <ActionStatus state="error">{history.error ?? old.error ?? rollback.error}</ActionStatus>}
+    <FeedbackMotion>{(history.error || old.error || rollback.error) && <ActionStatus state="error">{history.error ?? old.error ?? rollback.error}</ActionStatus>}</FeedbackMotion>
     <div className="flex flex-wrap gap-2"><button className={button} disabled={rollback.pending || offset === 0} onClick={() => setOffset(v => Math.max(0, v - 50))}>较新修订</button>
       <button className={button} disabled={rollback.pending || history.data?.length !== 50} onClick={() => setOffset(v => v + 50)}>更早修订</button></div>
     {old.status === 'loading' && <ActionStatus state="pending" className="text-xs">正在读取历史 r{selected}…</ActionStatus>}

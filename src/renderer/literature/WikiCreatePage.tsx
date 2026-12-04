@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import type {WikiPagesProps} from './wiki-page-presentation';
 import type {WikiTemplate} from '../../shared/schemas/research-wiki-pages';
 import {useEffect, useRef, useState} from 'react';
@@ -9,7 +10,7 @@ import {ToolPopover} from '../shared/ToolPopover';
 import {useAsyncAction} from '../app/use-async-resource';
 
 import {ActionButton, formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 
 import {useLiteratureEditor} from './literature-editor-guard';
 
@@ -82,13 +83,13 @@ export function WikiCreatePage({client, projectId, snapshot, writable, defaultTe
     </div>
     <div className="flex flex-wrap items-center gap-2 text-xs"><span className="tabular-nums">已选 {evidenceIds.length} 条</span><button type="button" className={button} disabled={create.pending || offset === 0} onClick={() => setOffset(v => Math.max(0, v - 20))}>前 20 条</button>
       <button type="button" className={button} disabled={create.pending || offset + 20 >= choices.length} onClick={() => setOffset(v => v + 20)}>后 20 条</button></div>
-    <details><summary className="cursor-default text-xs">关联主张（可选）</summary>
+    <DetailsMotion><summary className="cursor-default text-xs">关联主张（可选）</summary>
       {(snapshot?.claims ?? []).filter(claim => claim.evidenceIds.some(id => evidenceIds.includes(id))).slice(0, 50).map(claim =>
         <label key={claim.id} className="flex items-start gap-2 py-1 text-xs"><input type="checkbox" checked={claimIds.includes(claim.id)} disabled={disabled}
           onChange={event => change({claimIds: event.target.checked ? [...current.current.claimIds, claim.id] :
             current.current.claimIds.filter(id => id !== claim.id)})}/><span>{claim.content.slice(0, 200)}</span></label>)}
-    </details>
-    {create.error && <ActionStatus state="error">{create.error}</ActionStatus>}
+    </DetailsMotion>
+    <FeedbackMotion>{create.error && <ActionStatus state="error">{create.error}</ActionStatus>}</FeedbackMotion>
     <div className="flex flex-wrap gap-2">{writable ? <ActionButton variant="primary" type="submit" aria-label="创建草稿" loading={create.pending} loadingLabel="正在创建草稿…"
       disabled={disabled || title.trim() === '' || evidenceIds.length + claimIds.length === 0}>创建草稿</ActionButton> : null}
       <button type="button" className={button} disabled={create.pending} onClick={() => editor.request(onClose, '继续将放弃尚未创建的 Wiki 主题草稿。')}>取消</button></div>

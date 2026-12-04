@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import { useEffect, useMemo, useState } from 'react';
 import {ArrowLeft} from 'reicon-react/icons/ArrowLeft';
@@ -253,7 +254,7 @@ function RecordedKnowledgeGraph({
               )}
               <GraphPagination area="neighbours" page={neighbourPage} total={neighbourIds.length}
                 onPage={value => setNeighbourPaging({nodeId: selectedNode.id, page: value})}/>
-              <details className="knowledge-node-id shrink-0"><summary>节点标识</summary><p className="break-all" data-testid="graph-detail-id">{selectedNode.id}</p></details>
+              <DetailsMotion className="knowledge-node-id shrink-0"><summary>节点标识</summary><p className="break-all" data-testid="graph-detail-id">{selectedNode.id}</p></DetailsMotion>
             </>
           )}
         </aside>

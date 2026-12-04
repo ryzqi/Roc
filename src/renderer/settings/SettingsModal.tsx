@@ -20,6 +20,7 @@ import {ModalShell} from '../shell/ModalShell';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {ErrorMotion} from '../shared/ErrorMotion';
+import {FlowMotion} from '../shared/FlowMotion';
 import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
 import { EmptyState } from '../shell/EmptyState';
 import { readSettingsSection, writeSettingsSection, type ThemeOverride } from '../app/ui-state';
@@ -436,6 +437,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
           </div>
 
           <div className="settings-content">
+            <FlowMotion change={JSON.stringify([store.save.error, saveAttempted ? issueEntries.map(({issue}) => `${issue.path}:${issue.message}`) : null])}>
             {store.save.error === null ? null : (
               <p
                 role="alert"
@@ -484,7 +486,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
               </ul>
               </ErrorMotion>
             ) : null}
-
+            </FlowMotion>
             <div ref={contentRef} className="settings-form-slot">
               <div
                 key={activeSection}

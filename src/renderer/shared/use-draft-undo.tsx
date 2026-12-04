@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {DialogPopoverRoot} from '../shell/dialog-popover-root';
 import {restoreDraftRemoval} from './draft-undo';
 import {ActionButton} from './form-ui';
-import {ActionStatus} from './action-status';
+import {FeedbackMotion,ActionStatus} from './action-status';
 import {getMotionTransition} from './motion';
 import {useEffectiveReducedMotion} from './motion-preference';
 import './draft-undo.css';
@@ -76,7 +76,7 @@ export function useUndoAction(disabled = false): {
           if (mounted.current && receipt === current) setError(cause instanceof Error ? cause.message : '撤销失败，请重试');
         }).finally(() => {locked.current = false; if (mounted.current) setPending(false);});
       }}>撤销</ActionButton>
-    {error === null ? null : <ActionStatus state="error" className="text-status-danger-ink">{error}</ActionStatus>}
+    <FeedbackMotion>{error === null ? null : <ActionStatus state="error" className="text-status-danger-ink">{error}</ActionStatus>}</FeedbackMotion>
   </div>, dialogRoot?.current ?? document.body);
   return {offer, notice};
 }

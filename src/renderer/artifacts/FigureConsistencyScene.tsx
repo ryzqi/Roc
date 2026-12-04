@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
@@ -34,9 +35,9 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
     </label>
     {mark === undefined ? null : <>
       <p className="break-words text-ink-muted">常量通道：{mark.constantChannels.join('，') || '无'}。无法直接映射的通道：{mark.unsupportedChannels.join('，') || '无'}。</p>
-      <details className="text-ink-muted"><summary className="cursor-default">完整场景编码</summary>
+      <DetailsMotion className="text-ink-muted"><summary className="cursor-default">完整场景编码</summary>
         <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{mark.encoding}</pre>
-      </details>
+      </DetailsMotion>
     </>}
     {page.status === 'loading' ? <p role="status">正在读取场景数据…</p> : null}
     {page.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{page.error}

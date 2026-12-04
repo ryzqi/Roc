@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import type {ResearchReviewLink} from '../../shared/schemas/research-review-links';
 import type {ResearchReviewProtocolInspection} from '../../shared/schemas/research-systematic-review';
@@ -120,12 +121,12 @@ function ProtocolBody({protocol}: {protocol: ResearchReviewProtocolInspection}):
         {field.label} {field.unit ?? '未声明单位'} {field.required ? '必填' : '可选'}
       </li>)}</ul>
     </section>
-    <details data-reading-key="review-protocol-receipt">
+    <DetailsMotion data-reading-key="review-protocol-receipt">
       <summary className="cursor-default text-ink-muted">完整协议与冻结回执</summary>
       <pre tabIndex={0} className="max-h-96 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
         {JSON.stringify(protocol, null, 2)}
       </pre>
-    </details>
+    </DetailsMotion>
   </section>;
 }
 

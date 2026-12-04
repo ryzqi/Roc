@@ -280,3 +280,37 @@ passed 41 tests with the optional screenshot case skipped.
 `ROC_ATTACHMENT_CAPTURE=.artifacts/continuity-item-9-attachments node --test --test-concurrency=1 tests/renderer/attachment-continuity.test.mjs tests/renderer/list-continuity.test.mjs tests/renderer/library-state-motion.test.mjs tests/renderer/search-continuity.test.mjs`
 passes 22 tests, including the added static-layout/resize check and attachment captures;
 two unrelated optional capture cases are skipped. Fixtures close windows and remove isolated data.
+
+## 10. Disclosures, tool history and feedback flow
+
+`FlowMotion` captures visible siblings around a single final layout commit. `DetailsMotion`
+retains the real native details/summary, refs, lazy onToggle behavior and external reading
+restoration. All existing renderer disclosures use this shared boundary or ActivityBlockShell.
+Persistent field/error boundaries cover insertion and removal. The former grid-height animation
+and immediate-height exception are removed; virtualizer heights settle once.
+
+Native leaf controls share their old pixels while the real unnamed controls retain native hit
+areas at the committed rectangle. Editing immediately releases the snapshot. Text, icons and
+frames use stable identities; overlapping captures take over at their current frame and separate
+panes continue independently. No duplicate controls or synthetic event forwarding are introduced.
+
+| Acceptance criterion | Evidence / scope |
+| --- | --- |
+| First/last frame and handoff | Real source/final rectangles, constant committed layout heights, sibling geometry and current-frame reversal pass. DPR 2 light/dark frames at 0/50/65/75/100% were inspected; native controls and summaries have one visible paint with no overlapping text. |
+| Content and boundaries | Long/short text, first/last/empty feedback, retained drafts, scroll settlement, restored native disclosures and a 500-row history are covered. Capture is bounded to visible descendants. These disclosures contain no image expansion or card drag gesture. |
+| Rapid input | Repeated toggles, simultaneous details/disclosure and field validation, same-parent feedback takeover, trusted retry clicks and native text editing pass. Existing async error/undo ownership guards remain. |
+| Window, panes and appearance | Shown 880 × 640 Electron fixture, light/dark DPR 2, static resizing and broader monitor/settings/assistant layouts pass. Native layout changes once without width/height/grid interpolation. |
+| Reduced motion, focus and accessibility | 150ms opacity-only flow, live preference changes, keyboard summary activation, focus return, field draft retention and unchanged live-region semantics pass. |
+| Static visuals and manual limits | Final content, wrapper geometry and native semantics are retained. VoiceOver audio, physical trackpad/titlebar drag/double-click and real IME candidate entry remain unverified. |
+
+Commands ran from the repository root:
+
+- `pnpm build` passes, including renderer chunk limits.
+- `pnpm audit:motion` passes (500 files, zero violations/input failures).
+- `node --test tests/unit/motion-contract.test.mjs` passes 7/7; `git diff --check` passes.
+- `node --test --test-concurrency=1 tests/renderer/flow-continuity.test.mjs tests/renderer/list-continuity.test.mjs tests/renderer/settings-dialog.test.mjs` passes 43 tests with one optional screenshot skipped, including all 30 settings cases.
+- `ROC_FLOW_CAPTURE=.artifacts/continuity-item-10-flow node --test --test-concurrency=1 tests/renderer/flow-continuity.test.mjs tests/renderer/list-continuity.test.mjs tests/renderer/assistant-activity-layout.test.mjs tests/renderer/choice-controls.test.mjs tests/renderer/feedback-motion-lifecycle.test.mjs tests/renderer/research-monitors.test.mjs tests/renderer/library-state-motion.test.mjs tests/renderer/attachment-continuity.test.mjs tests/renderer/search-continuity.test.mjs` passes 73 tests, zero failures and three unrelated optional captures skipped.
+
+The settings fixture now builds through the existing Vite helper so its real PDF worker/font
+imports resolve consistently with the application. Native fixtures remove their isolated data
+and close their windows.

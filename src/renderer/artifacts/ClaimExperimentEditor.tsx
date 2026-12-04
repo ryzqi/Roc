@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchClaim} from '../../shared/types';
@@ -18,7 +19,7 @@ export function ClaimExperimentEditor({client, claim, writable, onChanged}: {
     id: claim.id, expectedVersion: claim.version, content: claim.content, status: claim.status, evidenceIds: claim.evidenceIds,
     experiment: {...fields, value: fields.value.trim() === 'unknown' ? 'unknown' : Number(fields.value)}
   }), {label: '保存实验条件'});
-  return <details>
+  return <DetailsMotion>
     <summary className="cursor-default">实验条件与比较对象</summary>
     <p className="mt-2 text-[length:var(--font-meta-size)] text-ink-muted">缺失信息填 unknown。修改条件会使当前关系失效，需要重新审核。</p>
     <div className="mt-2 grid grid-cols-2 gap-2">
@@ -43,5 +44,5 @@ export function ClaimExperimentEditor({client, claim, writable, onChanged}: {
       }}/>
     </div>
     {save.error && <p role="alert">{save.error}</p>}
-  </details>;
+  </DetailsMotion>;
 }

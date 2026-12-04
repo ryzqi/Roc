@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
 import type {RocClient} from '../shared/roc-client';
@@ -19,7 +20,7 @@ export function ClaimComparisonPanel({client, projectId}: {client: RocClient; pr
     return client.api.research.compareClaims({projectId, leftClaimId: leftId, rightClaimId: rightId,
       expectedLeftVersion: left.version, expectedRightVersion: right.version});
   }, {label: '比较实验条件'});
-  return <details onToggle={event => {if (event.currentTarget.open) setOpened(true);}} data-testid="wiki-claim-comparison">
+  return <DetailsMotion onToggle={event => {if (event.currentTarget.open) setOpened(true);}} data-testid="wiki-claim-comparison">
     <summary className="cursor-default">跨论文主张比较</summary>
     <div className="flex flex-wrap gap-2">
       {(['left', 'right'] as const).map(side => <label key={side} className="flex min-w-0 flex-1 flex-col gap-1">
@@ -44,5 +45,5 @@ export function ClaimComparisonPanel({client, projectId}: {client: RocClient; pr
       {result.missing.length > 0 && <p>缺失字段：{result.missing.join('、')}</p>}
       <p className="break-all text-xs text-ink-muted">原始证据 A：{result.left.evidenceIds.join('、') || 'unknown'}；B：{result.right.evidenceIds.join('、') || 'unknown'}</p>
     </div>}
-  </details>;
+  </DetailsMotion>;
 }

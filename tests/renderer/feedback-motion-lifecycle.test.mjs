@@ -136,11 +136,12 @@ async function mount(mode) {
   }, mode);
 }
 
-test('new errors expand and shake once without remounting inputs or interpolating virtual row heights', async () => {
+test('new errors commit final height and shake once without remounting inputs or interpolating virtual row heights', async () => {
   await mount('feedback');
   await page.getByLabel('草稿').fill('继续保留输入');
   const result = await page.evaluate(async () => {
     const input=document.querySelector('input');window.fail('服务暂时不可用');
+    for (let frame=0;frame<60 && !document.querySelector('[data-testid="failure"] .ui-error-motion');frame++) await new Promise(requestAnimationFrame);
     const root=document.querySelector('[data-testid="failure"] .ui-error-motion');
     const content=root.querySelector('.ui-error-motion__clip > *');
     const heights=[],offsets=[];
@@ -164,11 +165,11 @@ test('new errors expand and shake once without remounting inputs or interpolatin
     const sameError=content===root.querySelector('.ui-error-motion__clip > *');
     window.fail('服务暂时不可用');
     const replay=[];
-    for(let frame=0;frame<10;frame++) {replay.push(new DOMMatrix(getComputedStyle(content).transform).m41);await new Promise(requestAnimationFrame);}
+    for(let frame=0;frame<30;frame++) {replay.push(new DOMMatrix(getComputedStyle(content).transform).m41);await new Promise(requestAnimationFrame);}
     return {heights,offsets,quiet,sameInput,sameError,replay,sameRetry:content===root.querySelector('.ui-error-motion__clip > *'),
       virtualTransition:getComputedStyle(virtual).transitionProperty};
   });
-  assert.ok(result.heights.some(height=>height < Math.max(...result.heights)-1), JSON.stringify(result));
+  assert.ok(Math.max(...result.heights)-Math.min(...result.heights)<0.1, JSON.stringify(result));
   assert.ok(result.offsets.some(offset=>Math.abs(offset)>0.1), JSON.stringify(result));
   assert.ok(result.offsets.every(offset=>Math.abs(offset)<=3.1), JSON.stringify(result));
   assert.ok(result.quiet.every(offset=>Math.abs(offset)<0.01), JSON.stringify(result));
@@ -190,6 +191,7 @@ test('reduced error feedback preserves its alert and warning icon without moving
     document.body.dataset.reduceMotion='true';
     await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
     window.fail('请检查字段');
+    for (let frame=0;frame<60 && !document.querySelector('[data-testid="failure"] .ui-error-motion');frame++) await new Promise(requestAnimationFrame);
     const root=document.querySelector('[data-testid="failure"] .ui-error-motion');
     const content=root.querySelector('.ui-error-motion__clip > *');
     const transforms=[];
@@ -209,6 +211,7 @@ test('enabling reduced motion during an error shake stops it and returning to no
   await page.getByLabel('草稿').fill('动态偏好保留草稿');
   const result=await page.evaluate(async()=>{
     const input=document.querySelector('input');window.fail('相同错误仍需处理');
+    for (let frame=0;frame<60 && !document.querySelector('[data-testid="failure"] .ui-error-motion');frame++) await new Promise(requestAnimationFrame);
     const root=document.querySelector('[data-testid="failure"] .ui-error-motion');
     const content=root.querySelector('.ui-error-motion__clip > *'),retry=content.querySelector('button');
     const nextFrame=()=>new Promise(requestAnimationFrame);

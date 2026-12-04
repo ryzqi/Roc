@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useState} from 'react';
 import type {ResourceSummary} from '../../shared/schemas/research-resources';
 import type {RocClient} from '../shared/roc-client';
@@ -29,7 +30,7 @@ export default function ResourceObservationView({client, resource}: {
       </>}
       {resource.errorCode === null ? null : <><dt>错误</dt><dd className="text-[var(--st-bad)]">{resource.errorCode}</dd></>}
     </dl>
-    {metadata === null ? null : <details data-testid="reader-resource-rights">
+    {metadata === null ? null : <DetailsMotion data-testid="reader-resource-rights">
       <summary className="cursor-default text-ink-muted">来源许可字段</summary>
       {metadata.rights === null ? <p>来源未报告许可</p> : metadata.rights.length === 0 ? <p>来源报告的许可集合为空</p> :
         <ul className="space-y-2 py-1">{metadata.rights.map((right, index) => <li key={index}>
@@ -39,8 +40,8 @@ export default function ResourceObservationView({client, resource}: {
             </div>)}
           </dl>
         </li>)}</ul>}
-    </details>}
-    <details data-testid="reader-resource-receipts">
+    </DetailsMotion>}
+    <DetailsMotion data-testid="reader-resource-receipts">
       <summary className="cursor-default text-ink-muted">观察与请求回执</summary>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-1 text-ink-muted">
         <dt>观察 SHA-256</dt><dd className="break-all font-mono">{resource.contentHash}</dd>
@@ -53,8 +54,8 @@ export default function ResourceObservationView({client, resource}: {
       <ul className="space-y-1 text-ink-muted">{resource.requests.map((request, index) => <li key={index} className="break-all">
         {request.status === null ? '未取得 HTTP 状态' : `HTTP ${request.status}`} {request.errorCode === null ? '' : request.errorCode}
       </li>)}</ul>
-    </details>
-    <details data-testid="reader-resource-relations-disclosure">
+    </DetailsMotion>
+    <DetailsMotion data-testid="reader-resource-relations-disclosure">
     <summary className="cursor-default text-ink-muted">来源关系</summary>
     {read.status === 'loading' ? <p role="status">读取关系中</p> : null}
     {read.error === null ? null : <div role="alert"><p>{read.error}</p>
@@ -75,6 +76,6 @@ export default function ResourceObservationView({client, resource}: {
         <button type="button" className={scholarlyButton} disabled={next === null} onClick={() => setOffset(next!)}>资源关系下一页</button>
       </div>
     </>}
-    </details>
+    </DetailsMotion>
   </section>;
 }

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useDraftUndo} from '../shared/use-draft-undo';
 import {useEffect, useRef, useState} from 'react';
@@ -43,10 +44,10 @@ export function ConsistencyEditor({client, snapshot, report, writable, onDirty, 
       {bindings.map((binding, index) => <li key={`${binding.claimId}:${binding.start}:${binding.end}`} className="min-w-0 break-words">
         <p>{consistencySurfaces[binding.surface]}，字符 {binding.start}–{binding.end}，指标 {binding.metricId}，单位 {binding.unit}</p>
         <TechnicalDetails label="来源校验信息"><p className="break-all">主张 {binding.claimId}，结果 {binding.resultId}，证据 {binding.evidenceId}</p></TechnicalDetails>
-        <details className="text-ink-muted">
+        <DetailsMotion className="text-ink-muted">
           <summary className="cursor-default">映射规则与版本</summary>
           <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(binding, null, 2)}</pre>
-        </details>
+        </DetailsMotion>
         {writable ? <button type="button" className={formSecondaryButtonClass} disabled={!writable || save.pending}
           data-testid="artifact-consistency-remove" onClick={() => undo.remove(bindings.filter((_, position) => position !== index), '已移除数值映射')}>
           移除此映射

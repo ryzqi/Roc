@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
@@ -36,11 +37,11 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
     <ul className="flex flex-col gap-2">{item.decisions.map(decision => <li key={decision.snapshot.id} className="break-words">
       <p>{decision.snapshot.reviewer.name} {screeningDecisions[decision.snapshot.request.outcome.decision]} 版本 {decision.snapshot.version}</p>
       <p className="text-ink-muted">{decision.snapshot.request.outcome.reason}</p>
-      <details><summary className="cursor-default text-ink-muted">准则与审核引用</summary>
+      <DetailsMotion><summary className="cursor-default text-ink-muted">准则与审核引用</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
           {JSON.stringify({request: decision.snapshot.request, id: decision.snapshot.id, snapshotHash: decision.snapshotHash}, null, 2)}
         </pre>
-      </details>
+      </DetailsMotion>
     </li>)}</ul>
     {item.status !== 'pending' ? null : <p className="text-ink-muted">等待全部声明审核人完成审查。</p>}
     {parent === null ? null : <section className="flex flex-col gap-1" data-testid="artifact-review-title-arbitration-current">
@@ -98,13 +99,13 @@ export function ReviewTitleArbitration({client, protocol, phase, item, writable,
     </form>}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
-    {history.status !== 'ready' ? null : <details data-testid="artifact-review-title-arbitration-history">
+    {history.status !== 'ready' ? null : <DetailsMotion data-testid="artifact-review-title-arbitration-history">
       <summary className="cursor-default text-ink-muted">仲裁修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(arbitration => <li key={arbitration.snapshot.id} className="break-words text-ink-muted">
         版本 {arbitration.snapshot.version} {screeningDecisions[arbitration.snapshot.request.outcome.decision]} {arbitration.snapshot.request.outcome.reason}
         <p>{arbitration.currentDecisionSet ? '对应当前审核集合' : '历史审核集合'}</p>
         <p>{arbitration.snapshot.request.revisionReason}</p><p>记录人 {arbitration.snapshot.actor.id} {arbitration.snapshot.recordedAt}</p>
       </li>)}</ul>
-    </details>}
+    </DetailsMotion>}
   </section>;
 }

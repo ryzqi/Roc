@@ -1,10 +1,11 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import type {ResearchJournalReceipt} from '../../shared/schemas/research-journal-compliance';
 import {journalKindLabels} from './JournalRuleEditor';
 
 export const journalStatusLabels = {pass: '通过', fail: '不通过', manual: '需人工核对', not_applicable: '不适用'};
 export function JournalReceipt({receipt}: {receipt: ResearchJournalReceipt}): React.JSX.Element {
   const {snapshot, snapshotHash} = receipt, {profile, manualReviews} = snapshot.request.selection;
-  return <details className="min-w-0 text-ink-muted" data-testid="artifact-journal-receipt">
+  return <DetailsMotion className="min-w-0 text-ink-muted" data-testid="artifact-journal-receipt">
     <summary className="cursor-default">投稿检查第 {snapshot.version} 版，{profile.journal}</summary>
     <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       <dt>文章类型</dt><dd className="break-words">{profile.articleType}</dd>
@@ -29,13 +30,13 @@ export function JournalReceipt({receipt}: {receipt: ResearchJournalReceipt}): Re
         </div>)}
         {manualReviews.filter(review => review.ruleId === rule.id).map(review =>
           <p className="whitespace-pre-wrap break-words" key={review.ruleId}>人工判断：{journalStatusLabels[review.decision]}，{review.rationale}</p>)}
-        <details><summary className="cursor-default">检查条件</summary>
+        <DetailsMotion><summary className="cursor-default">检查条件</summary>
           <pre className="whitespace-pre-wrap break-all font-mono">{JSON.stringify(rule, null, 2)}</pre>
-        </details>
+        </DetailsMotion>
       </li>)}
     </ul>
     <p className="mt-2 break-all">所选图稿：{snapshot.request.selection.figureIds.join('，') || '无'}</p>
     <ul className="mt-1">{snapshot.material.supplements.map(file =>
       <li className="break-all" key={file.path}>{file.path}，{file.size} bytes，SHA-256 {file.sha256}</li>)}</ul>
-  </details>;
+  </DetailsMotion>;
 }

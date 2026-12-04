@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {ChoiceField} from '../shared/ChoiceField';
@@ -123,12 +124,12 @@ export function ReviewDuplicateEditor({client, corpus, leftHitId, rightHitId, pa
     {leftHitId !== rightHitId ? null : <p role="alert" className="text-[var(--st-warn)]">请选择两个不同的原始命中。</p>}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
-    {history.status !== 'ready' ? null : <details data-testid="artifact-review-duplicate-history">
+    {history.status !== 'ready' ? null : <DetailsMotion data-testid="artifact-review-duplicate-history">
       <summary className="cursor-default text-ink-muted">决定修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="break-words text-ink-muted">
         版本 {item.snapshot.version} {item.snapshot.request.decision === 'duplicate' ? '同一报告' : '不同报告'} {item.snapshot.request.reason}
         <p>{item.snapshot.request.revisionReason}</p><p>记录人 {item.snapshot.actor.id} {item.snapshot.recordedAt}</p>
       </li>)}</ul>
-    </details>}
+    </DetailsMotion>}
   </section>;
 }

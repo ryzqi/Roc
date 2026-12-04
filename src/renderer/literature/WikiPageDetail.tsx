@@ -8,7 +8,7 @@ import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
 
 import {ActionButton, formSecondaryButtonClass} from '../shared/form-ui';
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 
 import {ScientificStatementReference} from './ScientificPaperKnowledge';
 import {WikiScientificExplanation} from './WikiScientificExplanation';
@@ -32,7 +32,7 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
     retryPaper, synthesize, editor, pending, locked, onHistoryPending, mutate
   } = useWikiPageEditor({client, projectId, pageId, writable, onEditing, onChanged});
   const data = page.data;
-  if (data === null) return <div><ActionStatus state={page.error ? 'error' : 'pending'} icon={page.error ? undefined : null}>{page.error ?? '正在读取页面…'}</ActionStatus>
+  if (data === null) return <div><FeedbackMotion><ActionStatus state={page.error ? 'error' : 'pending'} icon={page.error ? undefined : null}>{page.error ?? '正在读取页面…'}</ActionStatus></FeedbackMotion>
     <ActionButton variant="compact" aria-label="重试读取" loading={page.status === 'loading'} loadingLabel="正在读取页面…" onClick={page.reload}>重试读取</ActionButton></div>;
   // Routine provenance notes stay in the audit data; reading only surfaces actionable issues.
   const checks = [...new Map(data.lint.filter(issue => issue.code !== 'uncited' && issue.code !== 'isolated')
@@ -71,8 +71,8 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
         `请用 research_wiki_read 读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
     </div>
     {synthesize.pending && <ActionStatus state="pending" testId="wiki-synthesis-status">正在更新助手章节…</ActionStatus>}
-    {(page.error || compile.error || retryPaper.error || synthesize.error || data.page.job?.error || data.paperJob?.error) &&
-      <ActionStatus state="error">{page.error ?? compile.error ?? retryPaper.error ?? synthesize.error ?? data.page.job?.error ?? data.paperJob?.error}</ActionStatus>}
+    <FeedbackMotion>{(page.error || compile.error || retryPaper.error || synthesize.error || data.page.job?.error || data.paperJob?.error) &&
+      <ActionStatus state="error">{page.error ?? compile.error ?? retryPaper.error ?? synthesize.error ?? data.page.job?.error ?? data.paperJob?.error}</ActionStatus>}</FeedbackMotion>
     <InspectorPane open={historyOpen} overlay anchorRef={inspectionAnchor} returnFocusRef={historyTrigger}
       title="修订历史" testId="wiki-revision-inspector" onClose={() => {if (!pending) setHistoryOpen(() => false);}}>
       <WikiRevisionInspector key={data.page.revision} client={client} projectId={projectId} pageId={pageId} currentRevision={data.page.revision}

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useState} from 'react';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncResource} from '../app/use-async-resource';
@@ -27,10 +28,10 @@ export function ReviewSearchPool({client, projectId, searchId}: {
           <p className="text-ink-muted break-words">{ranked.record.source} 原始排名 {ranked.rank}
             {ranked.record.publishedYear === null ? ' 发表年份未知' : ` 发表年份 ${ranked.record.publishedYear}`}</p>
           <p className="break-words">{ranked.record.abstract ?? '摘要未提供'}</p>
-          <details data-reading-key={`review-pool-record:${searchId}:${offset + index}`}><summary className="cursor-default text-ink-muted">原始元数据与来源声明</summary>
+          <DetailsMotion data-reading-key={`review-pool-record:${searchId}:${offset + index}`}><summary className="cursor-default text-ink-muted">原始元数据与来源声明</summary>
             <pre className="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]"
               tabIndex={0}>{JSON.stringify(ranked, null, 2)}</pre>
-          </details>
+          </DetailsMotion>
         </li>)}</ol>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} disabled={offset === 0} data-testid="artifact-review-pool-previous"

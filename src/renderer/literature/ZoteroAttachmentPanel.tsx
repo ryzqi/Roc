@@ -31,7 +31,7 @@ export function ZoteroAttachmentPanel({client, original, jobs}: {
       if (mounted.current && response.ok) setPage(response.data);
     } finally {pending.current = false;}
   }
-  return <DisclosurePanel open={expanded} onOpenChange={setExpanded} immediate
+  return <DisclosurePanel open={expanded} onOpenChange={setExpanded}
     className="mt-2" testId="literature-zotero-attachments" summary="附件与当前子项">
     <div className="mt-2 flex flex-col gap-2">
       <button type="button" className={`${button} self-start`} disabled={read.pending}

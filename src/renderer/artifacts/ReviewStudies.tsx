@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useDraftUndo} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
@@ -34,15 +35,15 @@ export function ReviewStudies({client, phase, writable, onPending}: Props): Reac
       client={client} phase={phase} parent={read.data} writable={editable}
       onPending={value => {setPending(value); onPending(value);}} onSaved={read.reload} />}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
-    {history.status !== 'ready' ? null : <details data-testid="artifact-review-studies-history">
+    {history.status !== 'ready' ? null : <DetailsMotion data-testid="artifact-review-studies-history">
       <summary className="cursor-default text-ink-muted">研究归组修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="text-ink-muted break-words">
         版本 {item.snapshot.version} 纳入报告 {item.includedReports} 声明研究 {item.includedStudies}<p>{item.snapshot.request.revisionReason}</p>
-        <details><summary className="cursor-default">此版本研究与准确报告来源</summary>
+        <DetailsMotion><summary className="cursor-default">此版本研究与准确报告来源</summary>
           <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(item.snapshot, null, 2)}</pre>
-        </details>
+        </DetailsMotion>
       </li>)}</ul>
-    </details>}
+    </DetailsMotion>}
   </section>;
 }
 function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSaved}: Props & {
@@ -76,9 +77,9 @@ function ReviewStudiesEditor({client, phase, parent, writable, onPending, onSave
       <TechnicalDetails label="来源校验信息" testId="artifact-review-studies-details-toggle">
         <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
       </TechnicalDetails>
-      <details><summary className="cursor-default text-ink-muted">声明研究、报告与准确来源</summary>
+      <DetailsMotion><summary className="cursor-default text-ink-muted">声明研究、报告与准确来源</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`} data-testid="artifact-review-studies-revise"
         disabled={draft.locked} onClick={() => {if (!draft.isLocked()) setEditing(true);}}>修订人工研究归组</button>}
     </section>}

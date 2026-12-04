@@ -3,7 +3,7 @@ import {Paperclip} from 'reicon-react/icons/Paperclip';
 
 import {ModelPicker} from './model-picker';
 
-import {ActionStatus} from '../shared/action-status';
+import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 
 import type {AssistantComposerProps} from './composer-types';
 import {ComposerAttachments} from './ComposerAttachments';
@@ -60,11 +60,11 @@ export function AssistantComposer(props: AssistantComposerProps): React.JSX.Elem
         </ActionStatus>
       ) : null}
 
-      {attachmentError === null ? null : (
+      <FeedbackMotion>{attachmentError === null ? null : (
         <ActionStatus state="error" className="mb-1 text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
           {attachmentError}
         </ActionStatus>
-      )}
+      )}</FeedbackMotion>
 
       {sendPending ? (
         <ActionStatus state="pending" icon={null} testId="assistant-composer-send-status" className="sr-only">

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
@@ -40,16 +41,16 @@ export function ReviewQualityAssessment({client, phase, extraction, plan, writab
       plan={plan} parent={read.data} writable={editable}
       onPending={value => {setPending(value); onPending(value);}} onSaved={read.reload} />}
     {history.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{history.error}</p>}
-    {history.status !== 'ready' ? null : <details data-testid="artifact-review-quality-assessment-history">
+    {history.status !== 'ready' ? null : <DetailsMotion data-testid="artifact-review-quality-assessment-history">
       <summary className="cursor-default text-ink-muted">质量评价修订历史 {history.data!.length} 版</summary>
       <ul className="mt-2 flex flex-col gap-2">{history.data!.map(item => <li key={item.snapshot.id} className="text-ink-muted break-words">
         版本 {item.snapshot.version} {item.snapshot.request.reviewNote}<p>{item.snapshot.request.revisionReason}</p>
         <p>记录人 {item.snapshot.actor.id} {item.snapshot.recordedAt}</p>
-        <details><summary className="cursor-default">此版本判断与准确证据</summary>
+        <DetailsMotion><summary className="cursor-default">此版本判断与准确证据</summary>
           <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(item.snapshot, null, 2)}</pre>
-        </details>
+        </DetailsMotion>
       </li>)}</ul>
-    </details>}
+    </DetailsMotion>}
   </section>;
 }
 function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent, writable, onPending, onSaved}: Props & {
@@ -83,9 +84,9 @@ function ReviewQualityAssessmentEditor({client, phase, extraction, plan, parent,
       <TechnicalDetails label="来源校验信息" testId="artifact-review-quality-assessment-details-toggle">
         <p className="break-all">记录来源标识 {parent.snapshot.actor.id}</p>
       </TechnicalDetails>
-      <details><summary className="cursor-default text-ink-muted">逐域判断与准确 证据</summary>
+      <DetailsMotion><summary className="cursor-default text-ink-muted">逐域判断与准确 证据</summary>
         <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">{JSON.stringify(parent.snapshot, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
       {!writable || editing ? null : <button type="button" className={`${button} self-start`} data-testid="artifact-review-quality-assessment-revise"
         disabled={draft.locked} onClick={() => {if (!draft.isLocked()) setEditing(true);}}>修订人工质量评价</button>}
     </section>}

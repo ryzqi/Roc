@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useEffect, useRef, useState} from 'react';
@@ -149,7 +150,7 @@ function ReplacementSelection({client, projectId, evidenceId, targetId, canDecid
 function SelectedSource({label, source, digest}: {
   label: string; source: ResearchInspectedEvidence; digest: string
 }): React.JSX.Element {
-  return <details open className="min-w-0 py-4 [&::details-content]:overflow-clip!"
+  return <DetailsMotion open className="min-w-0 py-4 [&::details-content]:overflow-clip!"
     data-reading-key={`replacement-source:${label}:${source.evidence.id}`}>
     <summary className="cursor-default break-words">{label}，{source.evidence.title}</summary>
     <div className="mt-2 flex min-w-0 flex-col gap-1">
@@ -164,11 +165,11 @@ function SelectedSource({label, source, digest}: {
         <p className="break-all font-mono text-[length:var(--font-meta-size)] text-ink-muted">来源摘要 SHA-256 {digest}</p>
       </TechnicalDetails>
     </div>
-  </details>;
+  </DetailsMotion>;
 }
 
 function RunFacts({previous, current}: {previous: ResearchExperimentExecution; current: ResearchExperimentExecution}): React.JSX.Element {
-  return <details data-testid="artifact-source-replacement-runs" className="min-w-0 [&::details-content]:overflow-clip!">
+  return <DetailsMotion data-testid="artifact-source-replacement-runs" className="min-w-0 [&::details-content]:overflow-clip!">
     <summary className="cursor-default">实验前后输入、环境与输出</summary>
     <p className="mt-2 text-ink-muted">输出变化与科学等价需另行判断。</p>
     <div className="mt-2 flex min-w-0 flex-col gap-2">
@@ -183,14 +184,14 @@ function RunFacts({previous, current}: {previous: ResearchExperimentExecution; c
         </div>;
       })}
     </div>
-  </details>;
+  </DetailsMotion>;
 }
 
 function ReplacementHistory({inspection, evidenceId}: {
   inspection: ResearchSourceReplacementInspection; evidenceId: string
 }): React.JSX.Element {
   const {replacement, targetReferenceStatus} = inspection;
-  return <details className="min-w-0 py-4 [&::details-content]:overflow-clip!"
+  return <DetailsMotion className="min-w-0 py-4 [&::details-content]:overflow-clip!"
     data-testid={`artifact-source-replacement-history-${replacement.id}`} data-reading-key={`source-replacement-history:${replacement.id}`}>
     <summary className="cursor-default">{replacement.request.kind === 'document_replacement' ? '已记录文档替代' : '已记录实验重跑'}
       <span className="ml-2 text-ink-muted">{replacement.source.evidence.id === evidenceId ? '此证据为前序来源' : '此证据为新来源'}</span>
@@ -203,11 +204,11 @@ function ReplacementHistory({inspection, evidenceId}: {
       <SelectedSource label="新来源原快照" source={replacement.target} digest={replacement.targetDigest}/>
       {replacement.experimentLineage === null ? null :
         <RunFacts previous={replacement.experimentLineage.previous} current={replacement.experimentLineage.current}/>}
-      <details>
+      <DetailsMotion>
         <summary className="cursor-default">固定替代记录与哈希</summary>
         <p className="mt-1 break-all font-mono text-[length:var(--font-meta-size)]">{inspection.replacementHash}</p>
         <pre className="whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(replacement, null, 2)}</pre>
-      </details>
+      </DetailsMotion>
     </div>
-  </details>;
+  </DetailsMotion>;
 }

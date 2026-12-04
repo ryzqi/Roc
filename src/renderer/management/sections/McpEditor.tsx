@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import {ChoiceField} from '../../shared/ChoiceField';
 import type { McpServerConfig } from '../../../shared/types';
 import {
@@ -99,7 +100,7 @@ export function McpEditor({
           />
           启用该服务
         </label>
-        <details
+        <DetailsMotion
           className="pt-3"
           open={advancedIssue || undefined}
         >
@@ -153,7 +154,7 @@ export function McpEditor({
               )}
             </label>
           </div>
-        </details>
+        </DetailsMotion>
       </fieldset>
       <div className="flex flex-wrap items-center gap-2 py-3">
         <button

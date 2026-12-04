@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
@@ -62,7 +63,7 @@ function KnowledgeScope({client, projectId, documentIds = noDocuments, graph = f
           <option value="">全部类型</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </ChoiceField>
       </label>
-      {kind === 'fact' ? <details className="w-full"><summary className="cursor-default text-xs">实验条件筛选</summary>
+      {kind === 'fact' ? <DetailsMotion className="w-full"><summary className="cursor-default text-xs">实验条件筛选</summary>
         <div className="flex flex-wrap gap-2 pt-2">
           {filter ? <p className="flex flex-wrap items-center gap-2 text-xs">{scientificEntityLabels[filter.entityType]}：{filter.canonicalName}
             <button type="button" className={formSecondaryButtonClass} onClick={() => setFilter(null)}>清除实体筛选</button></p> : null}
@@ -71,7 +72,7 @@ function KnowledgeScope({client, projectId, documentIds = noDocuments, graph = f
           <label className="flex min-w-0 items-center gap-2 text-xs">划分<input aria-label="科研数据集划分" className={`${formInputClass} min-w-0`}
             value={split} maxLength={16000} onChange={event => setSplit(event.target.value)}/></label>
         </div>
-      </details> : null}
+      </DetailsMotion> : null}
     </div>
     {query !== searchQuery ? <p role="status" className="p-3 text-xs text-ink-muted">等待搜索输入…</p> :
       <KnowledgePage key={JSON.stringify(request)} client={client} request={request} graph={graph} onFactFilter={chooseFilter}/>}

@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
@@ -153,7 +154,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
         {error||exportNote.error||reread.error?<p role="alert" className="p-2 text-[var(--st-warn)]">{error??exportNote.error??reread.error}</p>:null}
         {!draft?<div className="reading-notes-empty"><DesktopIcon glyph={NoteText}/><h3>{visibleNotes.length ? '未选择笔记' : '暂无笔记'}</h3></div>:<>
           <input className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable} disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable)setDraft({...draft,title:event.target.value});}}/>
-          <details className="reading-disclosure reading-note-options">
+          <DetailsMotion className="reading-disclosure reading-note-options">
             <summary data-testid="notes-options">笔记信息</summary>
             <div className="reading-toolbar">
               <label>关联文献 <ChoiceField aria-label="关联文献" value={draft.itemId??''} disabled={!writable||draft.archived||operation==='reload'||operation==='delete'} onChange={choiceValue =>setDraft({...draft,itemId:choiceValue||null})}>
@@ -163,7 +164,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
               {writable ? <button type="button" disabled={!writable||pending} onClick={()=>setDraft({...draft,archived:!draft.archived})}>{draft.archived?'恢复笔记':'归档笔记'}</button> : null}
               {writable ? <button type="button" disabled={!writable||pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><DesktopIcon glyph={Trash2}/>删除笔记</button> : null}
             </div>
-          </details>
+          </DetailsMotion>
           {!writable&&dirty?<p className="p-2 text-ink-muted">当前为只读，未保存草稿已保留。可复制内容，或放弃草稿并重读。</p>:null}
           {conflict||(!writable&&dirty)?<div className="reading-toolbar">
             <button type="button" disabled={pending} onClick={()=>setDiscardOpen(true)}>放弃草稿并重读</button>
@@ -172,7 +173,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
           <ReadingNoteEditor key={`${draft.id}:${session}:${draft.archived}`} markdown={draft.markdown} editable={writable&&!draft.archived&&operation!=='reload'&&operation!=='delete'}
             titles={(list.data??[]).filter(note=>!note.archived&&note.id!==draft.id).map(note=>note.title)}
             onChange={markdown=>{if(writable)setDraft(current=>current?{...current,markdown}:current);}} onLink={link}/>
-          {backlinks.length?<details className="reading-disclosure reading-note-backlinks"><summary><DesktopIcon glyph={Link2}/>反向链接 {backlinks.length}</summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></details>:null}
+          {backlinks.length?<DetailsMotion className="reading-disclosure reading-note-backlinks"><summary><DesktopIcon glyph={Link2}/>反向链接 {backlinks.length}</summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></DetailsMotion>:null}
         </>}
       </div>
     </div>

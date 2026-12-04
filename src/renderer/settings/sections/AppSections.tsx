@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../../shared/DetailsMotion';
 import { ContentPreferences } from './ContentPreferences';
 import {useCopyFeedback} from '../../shared/hooks/use-copy-feedback';
 import {CopyFeedbackIcon} from '../../shared/CopyFeedbackIcon';
@@ -133,7 +134,7 @@ export function AppSection({
           onChange={onThemeOverrideChange} testId="settings-theme" />
         <ContentPreferences />
       </section>
-      <details className="pt-4" data-testid="settings-session-diagnostics">
+      <DetailsMotion className="pt-4" data-testid="settings-session-diagnostics">
         <summary className="min-h-7 cursor-default py-1 text-ink-muted">本次会话诊断</summary>
         <div className="grid justify-items-start gap-2 pt-2">
           <p className="text-ink-muted text-[length:var(--font-meta-size)]">最多 500 条页面访问与操作记录，仅保留事件类型、界面和相对时间。</p>
@@ -144,7 +145,7 @@ export function AppSection({
           </ActionButton>
           {copyMetrics.error ? <p role="alert" className="break-words text-[var(--st-bad)] text-[length:var(--font-meta-size)]">复制失败：{copyMetrics.error}</p> : null}
         </div>
-      </details>
+      </DetailsMotion>
     </FormSection>
   );
 }

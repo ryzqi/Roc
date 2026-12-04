@@ -1,3 +1,4 @@
+import {DetailsMotion} from '../shared/DetailsMotion';
 import {useState} from 'react';
 import {LazyBoundary, retryableLazy} from '../shell/LazyBoundary';
 import type {PaperCardKnowledge} from '../../shared/schemas/research-paper-card-knowledge';
@@ -57,9 +58,9 @@ export function ScientificObjectView({client, projectId, reference, card, object
       </div>)}</dl>
       {object.value.data.footnotes.map((note, index) => <p key={index} className="whitespace-pre-wrap break-words text-xs">{note}</p>)}
       {object.value.data.warnings.map((warning, index) => <p key={index} role="note" className="text-xs text-ink-muted">{objectWarningLabel(warning)}</p>)}
-      <details><summary className="cursor-default text-xs">原始表格 HTML</summary>
+      <DetailsMotion><summary className="cursor-default text-xs">原始表格 HTML</summary>
         <pre className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words text-xs">{object.value.data.rawHtml ?? '未记录'}</pre>
-      </details>
+      </DetailsMotion>
     </> : object.kind === 'Equation' ? <>
       <p className="text-xs text-ink-muted">公式 {object.value.data.equationNumber ?? '未编号'}，{object.value.data.status === 'parsed' ? '已解析' : object.value.data.status === 'missing' ? '缺失' : '无效'}</p>
       {object.value.data.rawLatex ? <div className="min-w-0 overflow-x-auto py-3" data-testid="wiki-scientific-formula">
@@ -68,9 +69,9 @@ export function ScientificObjectView({client, projectId, reference, card, object
       <label className="block space-y-1 text-xs"><span>原始 LaTeX</span>
         <pre className="ui-scroll-region max-h-72 whitespace-pre-wrap break-words" data-testid="wiki-scientific-latex">{object.value.data.rawLatex ?? '未记录'}</pre>
       </label>
-      <details><summary className="cursor-default text-xs">规范化 LaTeX</summary>
+      <DetailsMotion><summary className="cursor-default text-xs">规范化 LaTeX</summary>
         <pre className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words text-xs">{object.value.data.normalizedLatex ?? '未记录'}</pre>
-      </details>
+      </DetailsMotion>
       {object.value.data.numberEvidence ? <p className="whitespace-pre-wrap break-words text-xs">编号依据：{
         object.value.data.numberEvidence.kind === 'latex' ? object.value.data.numberEvidence.text : object.value.data.numberEvidence.evidence.text}</p> : null}
       <ObjectPassages title="解释上下文" passages={object.value.data.contexts.map(value => ({text: value.text, locator: value.locator}))}/>
@@ -100,7 +101,7 @@ export function ScientificObjectView({client, projectId, reference, card, object
 /** Complete passages are paginated rather than truncated; candidate associations remain explicit. */
 function ObjectPassages({title, passages}: {title: string; passages: {text: string; locator: string; status?: string}[]}): React.JSX.Element {
   const [offset, setOffset] = useState(0);
-  return <details><summary className="cursor-default text-xs">{title}（{passages.length} 条）</summary>
+  return <DetailsMotion><summary className="cursor-default text-xs">{title}（{passages.length} 条）</summary>
     <ul className="space-y-2 py-2 text-xs">{passages.slice(offset, offset + 10).map((passage, index) => <li key={offset + index}>
       <p className="break-words text-ink-muted">{passage.locator}{passage.status ? `，${passage.status}` : ''}</p>
       <p className="whitespace-pre-wrap break-words">{passage.text}</p>
@@ -109,5 +110,5 @@ function ObjectPassages({title, passages}: {title: string; passages: {text: stri
       <button className={formSecondaryButtonClass} disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 10))}>前 10 条</button>
       <button className={formSecondaryButtonClass} disabled={offset + 10 >= passages.length} onClick={() => setOffset(value => value + 10)}>后 10 条</button>
     </nav> : null}
-  </details>;
+  </DetailsMotion>;
 }
