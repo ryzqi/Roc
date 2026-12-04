@@ -38,55 +38,14 @@ node scripts/ui-audit/index-interactions.mjs --check
 
 ## 页面树与身份
 
-```text
-AppShell（唯一窗口壳）
-├── 项目门户 / 新建与编辑项目
-└── 当前项目
-    ├── WindowChrome / ActivityRail / ContextDrawer
-    │   └── 文件 / 文献 / 会话
-    ├── Canvas（view-registry 懒加载）
-    │   ├── 总览 / 发现
-    │   ├── 文献库 / 知识库
-    │   │   ├── 搜索、导入、处理、阅读 / PDF、笔记、译文
-    │   │   └── RAG、Wiki、图谱、来源、监控与资源
-    │   ├── 写作 / LaTeX / 文件预览 / 终端
-    │   └── 运行 / 任务中心
-    ├── 助手（会话、转录、Composer、工具、审批、任务状态）
-    ├── 检视 / 工件 / 审阅 / 发布（项目内 inspector）
-    └── OverlayHost
-        ├── 设置 / 命令搜索
-        ├── Git / 管理（记忆、技能、MCP、任务、Python 环境）
-        └── 导入、确认与编辑浮层
-```
-
-项目身份来自 `projectId`；会话、文献、工件、任务及回执分别使用各自真实 ID。
-当前 canonical 画布 view 为 `overview/library/writing/runs`，
-`discover/knowledge` 为 subview；`terminal/files` 归写作工具，`tool=tasks` 规范化为
-`view=runs`。旧 surface 表中的分类不能据此新增或恢复旧独立画布。
-`ViewContent` 保留旧视图直到新模块 ready；隐藏资源依靠 `ViewActivity` 停止工作，
-草稿守卫继续有效。媒体断点改变浮层几何，不改变业务对象。权限与副作用来自主进程；
-本清单中的“建议”只指派生或只读信息，不授权目录写入、外部提交或付费调用。
+页面、URL 与画布宿主统一见[科研工作台面表](../research-workbench.md#面表壳里有哪些面)和[宿主保留预算](../research-workbench.md#画布宿主保留预算)。
+项目、会话、文献、工件、任务与回执分别使用各自真实 ID；本清单只关联现有入口，不新增路由或授权副作用。
 
 ## 全部合同的共同验收要求
 
-下表是对源码状态簇的语义审查与后续验收要求，CSV 的状态列引用对应合同。
-已经存在的反馈、守卫、虚拟化或焦点逻辑应复用；缺少运行证据的能力不标为通过。
-
-- **before / trigger**：显示当前对象与可执行动作；输入由当前项目、当前选中对象、
-  用户草稿或后端状态提供。派生值可建议，用户可改写。
-- **pending / success**：触发立即反馈；服务动作防重复提交；完成由真实响应或事件决定。
-  文献入库、解析、知识索引与发布是不同阶段，不合并为假成功。
-- **failure / retry**：错误常驻可读，说明失败对象及可执行下一步；重试保留原有
-  `requestId/runId/receipt/expectedRevision` 语义，不用前端动画伪造终态。
-- **cancel / undo**：暂停、拒绝尚未提交的授权、取消后台请求、归档与永久删除分别说明。
-  有恢复能力才提供恢复；已发生的磁盘或外部副作用不能宣称已撤销。
-- **repeat / identity**：第二次开关改变当前目标，不排队等待动画；对象切换与卸载清理
-  过期动画/异步引用；已退出视觉树立即 inert，不再占焦点或触发旧回调。
-- **reduced motion / focus**：沿用根 `MotionConfig reducedMotion="user"` 与 CSS 抑制，
-  位移/缩放落最终态；保留同等文字、图标、键盘与焦点信息。
-  浮层开关沿用 `useOverlayBehavior`，失败、后台完成与动画不抢正在编辑的焦点。
-- **long content**：用户滚动、编辑选区、阅读定位优先；不对整个 PDF、终端、图谱或
-  虚拟列表做 FLIP，不让离屏状态驱动持续可见动画。
+下表补充每个业务状态簇的差异；CSV 的状态列引用对应合同。共同验收以[连续性验收矩阵](continuity-verification.md#共同验收矩阵)为准，
+状态反馈、捕获身份、中断、焦点及减少动态效果以[Motion Contract](motion-contract.md)为准。
+复用已有反馈、守卫与虚拟化；完成、失败、取消及恢复必须来自真实响应或事件，缺少对应版本的运行证据时不得标记通过。
 
 ## 按 surface 的状态审查
 
@@ -96,14 +55,14 @@ CSV 的运行状态仅在对应源码已有有效证据时填写；缺少有效�
 
 | 合同 / surface | before → trigger → pending → success | failure / cancel / undo | repeat / identity / focus / long content；源码依据 |
 | --- | --- | --- | --- |
-| <a id="s01"></a>**S01 壳体左右栏与检视区** | 关闭/内联/浮动 → 顶栏开关或快捷键 → CSS 边缘进出 → 目标栏可用。DOM/资源保活，遮罩同步过渡。 | Escape/遮罩走原关闭入口；工件脏状态仍由离开守卫决定。 | 关闭立即 inert/aria-hidden，退出中重开保留节点与草稿；断点先切几何。`app/WorkspaceLayout.tsx`。 |
+| <a id="s01"></a>**S01 壳体左右栏与检视区** | 关闭/内联/浮动 → 顶栏开关或快捷键 → 同一外框从实际触发器展开 → 目标栏可用。DOM/资源保活，遮罩同步过渡。 | Escape/遮罩走原关闭入口；工件脏状态仍由离开守卫决定。 | 关闭立即 inert/aria-hidden，退出中重开保留节点与草稿；断点先切几何。`app/WorkspaceLayout.tsx`。 |
 | <a id="s02"></a>**S02 分栏拖拽** | 当前宽度 → 指针/方向键/重置 → RAF 视觉跟手 → 释放写一次最终宽度。 | Escape/pointercancel/分隔条卸载恢复起点，拖动中没有偏好写入；收起动作单独保存。 | 指针反向不 tween；旧作用域回调不写新项目；键盘可达且一次写入。`shell/ResizableDivider.tsx`、`app/useLayoutPersistence.ts`。 |
 | <a id="s03"></a>**S03 顶栏菜单/项目切换** | 当前项目/布局 → 原生 Popover → 选项可读 → 选择项目或布局。超过 12 项提供本地题名搜索和清空。 | Escape/点击外部关闭，项目切换走草稿守卫，加载失败仍有回退。 | 打开搜索聚焦，关闭重置查询；当前项目不重复导航；原生搜索先清空、再 Escape 关闭。`shell/WindowChrome.tsx`、`shell/chrome.css`。 |
-| <a id="s04"></a>**S04 画布/侧栏导航** | 当前 view/subview → 导航/快捷键 → 新模块加载，旧页保留并提示目标 → ready 后轻量遮层交接。 | 模块失败显示错误与重试，旧内容可读。 | 草稿宿主与滚动保持；共用实例隔离的 SelectionIndicator，正文不动画。`canvas/WorkspaceCanvas.tsx`、`shell/AppNavigation.tsx`、`app/ViewContent.tsx`。 |
+| <a id="s04"></a>**S04 画布/侧栏导航** | 当前 view/subview → 导航/快捷键 → 新模块加载，旧页保留并提示目标 → ready 后稳定容器的局部内容交接。 | 模块失败显示错误与重试，旧内容可读。 | 宿主保留遵循项目内预算与草稿保护；交接不额外重挂编辑器，共用实例隔离的 SelectionIndicator。`canvas/WorkspaceCanvas.tsx`、`shell/AppNavigation.tsx`、`app/ViewContent.tsx`。 |
 | <a id="s05"></a>**S05 命令搜索** | 当前项目/选中对象 → 搜索快捷键 → 分组检索 → 键盘选择目标。 | 无结果给可理解空态；关闭不改变现有对象。 | CJK IME、方向键/Enter/Escape、跨对象结果隔离；长列表有界。`shell/SearchPaletteModal.tsx`、`shell/use-search-groups.ts`。 |
 | <a id="s06"></a>**S06 通用浮层/确认/空态/错误** | 触发点 → Modal/Confirm → pending 禁止重复确认 → 服务完成后逻辑关闭并还焦点。 | 错误 `role=alert` 常驻；危险确认默认聚焦取消；遮罩不确认。 | 保留退出树实时读取 presence，关闭立即不可交互；恢复尝试结束后视觉卸载不再抢焦点。`shell/ModalShell.tsx`、`ConfirmDialog.tsx`、`ErrorBar.tsx`。 |
 | <a id="s07"></a>**S07 新建/编辑项目** | 初始字段/已有项目 → 编辑并明确选目录 → 原生目录选择/提交 pending → 打开真实项目。新建空标题建议已选目录名，研究目标仍必填。 | 字段错误与目录选择失败单独展示；脏草稿关闭先确认；不默许目录写入。 | 手改标题和已有项目标题不覆盖；目录 picker generation 隔离旧响应；首焦点标题，语言编辑限制保持。`project/ProjectFormDialog.tsx`、`use-projects.ts`。 |
-| <a id="s08"></a>**S08 项目门户/排序/归档/删除** | 搜索/筛选/最近/置顶 → 打开或操作项目 → action pending → 列表按真实结果刷新。当前 40 条增量可见。 | 删除已有确认；归档/恢复与删除后果不同；失败留原对象和错误。 | 完整集合 ≤20、同显示 ID 且行可见时局部位置过渡；大集合即使筛少也直接更新。搜索/滚动/窗口/减少动态效果取消过渡，焦点按 ID 保留。`ProjectPortalView.tsx`、`ProjectRow.tsx`。 |
+| <a id="s08"></a>**S08 项目门户/排序/归档/删除** | 搜索/筛选/最近/置顶 → 打开或操作项目 → action pending → 列表按真实结果刷新。当前 40 条增量可见。 | 删除已有确认；归档/恢复与删除后果不同；失败留原对象和错误。 | ListMotion 按稳定 ID 衔接筛选、排序与卡片/列表切换，只捕获可见行；不限制完整集合规模。重复操作接管当前帧，滚动、窗口变化与减少动态效果终止运动，焦点按 ID 保留。`ProjectPortalView.tsx`、`ProjectRow.tsx`。 |
 | <a id="s09"></a>**S09 总览与首次任务** | 当前项目及可用资源 → 主要行动/FirstSteps → 对应任务或视图 pending → 到目标对象。清理待确认的已取消任务仍列为当前任务。 | 项目缺失/只读/加载失败说明下一步；清理未确认不提供继续研究。 | 同一入口重复触发不增加步骤；项目切换不保留错项目提示；窄窗行动可达。`project/OverviewView.tsx`、`FirstSteps.tsx`。 |
 | <a id="s10"></a>**S10 文献导入** | 文件/DOI/检索/手工字段 → 自动建议与可改引用键 → 共享导入 pending → 入库回执。 | 重复候选明确选择；错误常驻；取消 file picker 不授权读取；脏草稿有守卫。 | 人工引用键及空值保持；按真实 operation 反馈，旧 session 不覆盖新对象，入库不宣称索引完成。`literature/ImportDialog.tsx`、`format.ts`。 |
 | <a id="s11"></a>**S11 Zotero 导入/附件/同步** | 连接/来源/预览 → 选择与授权 → 共享读取/核对/收录 pending → 真实 receipt 与 source state。 | 文件缺失/拒绝/断链明确；取消请求等待最终回执；已请求取消不是完成。 | previewId/syncId/revision 和独立暂停/取消锁保持；来源读取只在主预览入口反馈；回执及逐项结果持久。`literature/Zotero*Panel.tsx`、`use-zotero-*.ts`。 |
@@ -126,7 +85,7 @@ CSV 的运行状态仅在对应源码已有有效证据时填写；缺少有效�
 | <a id="s28"></a>**S28 科研任务控制与诊断** | active/waiting_approval/paused 等 → 暂停/取消/继续/恢复审批 → 等待清理/恢复 → 真正 task status。跨表面共用清理状态文案。 | 取消需确认当前任务，说明不撤销已完成操作；暂停一键。cancelled 有 continuationRunId 时可能可继续，不能一律写“不可恢复”。 | running ref 防重复；身份或状态变化清除旧确认；cleanup_pending/failed 持久阻止恢复，重挂载不伪称清理完成。`research/tasks/TaskControls.tsx`、`TaskFactsPanel.tsx`、`task-presentation.ts`。 |
 | <a id="s29"></a>**S29 管理/任务中心** | 当前管理领域/作用域 → 记忆/技能/MCP/任务/环境行动 → 共享 store pending → 真实结果与状态。刷新反馈与既有任务内容并存；技能读取、启停、导入、内置检查和安装按实际请求反馈。 | 删除/配置改动按真实后果确认；busy/dirty 离开守卫；失败保留草稿。清理等待归当前、未确认归失败，已确认取消才归历史。 | scope identity 隔离项目/全局；与助手任务状态一致；内置安装只在当前 source ID 旋转；原始诊断可展开，长列表和后台任务不抢焦点。`management/ManagementPanel.tsx`、`TaskCenterOverview.tsx`、`sections/*`。 |
 | <a id="s30"></a>**S30 RAG 设置** | 当前配置/知识索引 → 编辑/探测/保存 → 保存与读取 pending → 真配置及收录状态。 | 原始 error 保留；探测/保存失败不丢字段；秘密不持久化到 renderer。 | 默认显示阶段、收录/剩余计数；phase/revision/generation 保留在诊断。expectedRevision 使用 settings.revision；IME/焦点/草稿保持。`settings/sections/RagSection.tsx`。 |
-| <a id="s31"></a>**S31 设置全部领域** | 当前 13 分区、搜索、脏状态 → 导航/编辑/保存 → save pending → 真正配置完成。 | 重大影响确认、脏草稿关闭/重置确认与失败持久；可重试，不削弱守卫。 | 记最近合法分区，未通过草稿守卫的切换不写偏好；只保存导航 ID。弱交接保持焦点；密集表单可滚动，缩放不裁切。`SettingsModal.tsx`、`settingsRegistry.ts`、`sections/*`。 |
+| <a id="s31"></a>**S31 设置全部领域** | 当前 13 分区、搜索、脏状态 → 导航/编辑/保存 → save pending → 真正配置完成。 | 重大影响确认、脏草稿关闭/重置确认与失败持久；可重试，不削弱守卫。 | 记最近合法分区，未通过草稿守卫的切换不写偏好；只保存导航 ID。局部内容交接保留表单身份与焦点；密集表单可滚动，缩放不裁切。`SettingsModal.tsx`、`settingsRegistry.ts`、`sections/*`。 |
 | <a id="s32"></a>**S32 工件/审阅/出版/生产** | 当前 artifact/version/source → 核对公开清单 → 共享核对/生成请求 pending → 真预览及后台作业回执。 | sourceHash/expectedRevision、许可及 requestId 保持；失败不清草稿；请求接受不表示 ZIP 交付完成。 | 发布清单编辑器和其它编辑/回执遵循各自合同，无全容器动画。`artifacts/StageArtifactInspector.tsx`、`ExportPublicationEditor.tsx`、`ReviewInspector.tsx`。 |
 | <a id="s33"></a>**S33 共享表单/页面反馈** | idle/可编辑字段 → trigger → loading/disabled/aria-busy → 真 success 内容投影。 | 原始失败和重试保留；不持有服务/权限/草稿，不自造完成。 | unstyled 保留调用者几何/焦点；ActionStatus 单一 live region，TransientStatus 只收起真实完成。原复制计时器复用，错误/回执不新增到期。`shared/form-ui.tsx`、`action-status.tsx`、`page-ui.tsx`。 |
 | <a id="s34"></a>**S34 启动/项目失败入口与选区命令** | 启动/项目读取失败 → 重试或返回门户；阅读/写作选区 → 选区命令/替换预览 → pending → 真实提案或应用到草稿。 | 项目失败仍有返回入口；拒绝提案不更改原文；选区变化时丢弃过期预览。 | Skip-to-canvas 保留；选区命令不拥有路由/Agent 状态；⌘K、IME、焦点与原选区归属保持。`app/AppShellContent.tsx`、`canvas/InlineCommandBar.tsx`。 |
@@ -137,6 +96,6 @@ CSV 的运行状态仅在对应源码已有有效证据时填写；缺少有效�
 按受影响合同选择正常、失败、取消和重复操作的行为回归；检查宽窄布局、浅深主题、
 减少动态效果、长内容和对象切换。静态摘要一致只证明索引与源码匹配。
 
-检查入口见[开发指南](../development.md#按变更选择检查)，动作与资源测量见
+验收矩阵与证据要求见[连续性验收](continuity-verification.md)，检查入口见[开发指南](../development.md#按变更选择检查)，动作与资源测量见
 [采样协议](benchmark-protocol.md)。物理输入、系统辅助功能、真实外部服务及不同硬件
 需要独立验收，具体限制见[实机验收缺口](benchmark-protocol.md#实机验收缺口)。

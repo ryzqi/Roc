@@ -7,7 +7,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [任务导航与组件设计契约](design-system.md) | 四个目的地及子视图、对象打开、状态与视觉约束、官方设计参考 |
-| [UX 与动效合同](ux-motion/README.md) | 状态索引、动效生命周期和采样协议 |
+| [UX 与动效合同](ux-motion/README.md) | 状态索引、动效生命周期、验收矩阵和采样协议 |
 | [科研工作台](research-workbench.md) | 壳层、路由、助手输入与停止确认、文稿编辑和异步表单 |
 | [终端会话](terminal-sessions.md) | PTY 所有权、显示分离、输出回放与窗口清理 |
 | [科研工件检查器](research-artifact-inspector.md) | 工件快照、影响报告、定向修复、生产文件与人工审核版本 |

@@ -27,7 +27,7 @@
 
 实测运行基线为 Electron 45.5.0 / Chromium 156.0.8078.109；升级时重新核对 API。
 当前主进程固定先完成旧像素捕获再更新 DOM，避免 Chromium 提前回调的 prepaint 错误；
-组件测试共用启动配置，依据与升级复核入口见[验收记录](continuity-verification.md#chromium-capture-ordering)。
+组件测试共用启动配置，依据与升级复核入口见[捕获顺序与升级复核](continuity-verification.md#chromium-capture-ordering)。
 所有 document/Element 捕获共用 `view-transition-scope`：同一节点及祖先/后代捕获开始前，
 同步结束重叠视觉并提交已接受的输入，迟到回调不得重复提交。独立分栏保持并行动画；
 仅终止视觉不丢弃逻辑状态，也不等待上一动画完成。
@@ -59,11 +59,15 @@
 | disclosure | 工具栏使用锚定浮层；独立披露用 `DisclosurePanel` / `DetailsMotion`，相邻内容用 `FlowMotion` | 真实布局一次提交，以共享像素衔接；虚拟行同样不插值高度，原生 details 保留键盘、ref 和读屏语义 |
 
 `motionTransitions` 与 `getMotionTransition` / `getMotionVariants` 是唯一 JS 时序入口；
-CSS 毫秒与 Motion 秒值由合同检查对应。微交互 90ms、快速 150ms、浮层进入 200ms、
+CSS 毫秒与 Motion 秒值由[合同检查](../../tests/unit/motion-contract.test.mjs)对应，运行时不解析 CSS。微交互 90ms、快速 150ms、浮层进入 200ms、
 模态双向 360ms、抽屉双向 300ms、通常退出 130ms、锚定菜单双向 280ms、选中指示 280ms、内容交接 300ms；图标 140ms、数字 180ms、
 独立短卡片展开 280ms、错误 240ms。键盘触发的空间过渡缩短 20%，不延迟状态或锁定输入。CSS 展开使用
 `--ease-apple-out`（`.32,.72,0,1`），内部重排使用 `--ease-rearrange`。不保留废弃动效别名。弹簧使用 duration 与 bounce:0，避免物理
 弹簧尾部超出预算。遮罩沿用所属 modal/drawer 的同一进退时序。
+
+CSS 调用使用 `ui-motion-micro/fast/base/overlay` 选择时长；这些类只设置 `transition-duration`，
+属性和曲线仍由调用方提供。`ui-feedback-enter` 仅在反馈挂载时按共享 fast 刻度淡入，
+文字、数字与流式 token 更新不逐字动画。
 
 活动栏、画布导航与文献分段共用 `SelectionIndicator`，以选择容器和 `layoutId` 隔离身份。
 每组复用同一个真实装饰 span，用实测首末矩形和 transform 插值，既有胶囊/下划线静态形状保持不变。
@@ -247,12 +251,7 @@ Zotero 暂停与当前题录收录/取消保留独立锁，取消请求等待最
 
 ## 交付验收
 
-每项在真实 macOS Electron 窗口、隔离数据根下执行，记录到
-[continuity-verification.md](continuity-verification.md)：
-
-1. 首末帧与真实静止几何重合，交回真实元素无像素跳变；运动中检查 50%、65%、75% 等帧的文字、圆角与遮挡。
-2. 覆盖长短文本、缺图、首末项、空列表与滚动后列表；不适用的场景说明原因。
-3. 连续点击、中途反向、异步到达和拖拽取消保持最新状态，不排队、不锁定输入。
-4. 检查最低 880 × 640、抽屉断点、分栏、明暗主题、2×、焦点/失焦与实时减少动态效果。
-5. 打开面板聚焦标题或首个控件，关闭回到打开者；键盘、原生点击、IME 与 VoiceOver 保留原语义。自动化 ARIA 检查不能代替读屏听验。
-6. 静止功能和内容不变；运行 `pnpm build`、`pnpm audit:motion`、相关 Electron 回归与完整 `pnpm test`，全壳验证使用 `ROC_UI_PHASE=transitions node scripts/verify-ui-ux.mjs`。记录准确结果与人工缺口，提交完成项并清理任务临时产物。
+按[连续性验收矩阵](continuity-verification.md)选择受影响流程，在真实 macOS Electron 窗口、
+隔离数据根下执行共同标准与相关回归。该矩阵统一维护命令、证据格式和人工缺口；
+[状态清单](surface-inventory.md)提供业务合同编号，[采样协议](benchmark-protocol.md)规定性能测量边界。
+记录实际通过、失败和跳过项，提交已授权的完成部分并清理任务临时产物。
