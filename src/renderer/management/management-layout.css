@@ -77,7 +77,6 @@
 .management-service-row, .management-service-actions, .management-background-toolbar, .management-background-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .management-search { position: relative; display: block; }
 .management-search > svg { position: absolute; inset-inline-start: var(--space-2); top: 50%; transform: translateY(-50%); color: var(--ink-muted); pointer-events: none; }
-.management-search > input { padding-inline-start: 40px; }
 .management-skill-row { display: grid; min-width: 0; gap: var(--space-2); padding: var(--space-3) var(--space-2); border-radius: var(--r-control); }
 .management-skill-row[data-selected="true"] { background: var(--overlay-active); }
 .management-skill-description { display: block; margin-top: var(--space-2); color: var(--ink-muted); font-weight: 400; line-height: 1.6; overflow-wrap: anywhere; }
@@ -101,4 +100,9 @@
 @media (max-width: 719px) {
   .management-runs, .management-surface { padding: var(--space-4); }
 }
+}
+
+@layer utilities {
+/* Keep icon clearance above the shared form input's horizontal padding utility. */
+.management-search > input { padding-inline-start: 40px; }
 }

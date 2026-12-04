@@ -592,6 +592,15 @@ test('management content is readable in both themes at desktop and drawer widths
         await page.getByTestId('mgmt-tab-' + tab).click();
         if (tab === 'tasks') await page.getByTestId('mgmt-task-category-overview').click();
         await page.getByTestId(tab === 'tasks' ? 'mgmt-task-center' : 'mgmt-' + tab).waitFor();
+        if (tab === 'skills' || tab === 'mcp') {
+          const gap = await page.getByTestId('mgmt-' + tab + '-search').evaluate(input => {
+            const icon = input.parentElement.querySelector('svg').getBoundingClientRect();
+            const field = input.getBoundingClientRect();
+            const style = getComputedStyle(input);
+            return field.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) - icon.right;
+          });
+          assert.ok(gap >= 8, `${tab} search text must clear its icon by 8px, got ${gap}px (${theme}, ${width}px)`);
+        }
         if (tab === 'skills') {
           await page.getByTestId('mgmt-skills-search').fill('no-match');
           await expect(page.getByTestId('mgmt-skills-empty')).toContainText('没有符合条件');
