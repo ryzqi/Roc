@@ -1,6 +1,6 @@
 # 文档索引
 
-产品简介与启动入口见根 [README](../README.md)，统一术语见 [CONTEXT](../CONTEXT.md)，开发命令见[开发指南](development.md)。本目录按专题维护当前合同、操作指南和测量协议；架构取舍保留在 ADR，评测方法集中在 [evaluation](../evaluation/README.md)。已完成的执行记录、调研稿和旧测量快照从 Git 历史查阅，当次验收以对应版本的原始运行证据为准。
+产品简介与启动入口见根 [README](../README.md)，统一术语见 [CONTEXT](../CONTEXT.md)，开发命令见[开发指南](development.md)。本目录按专题维护当前合同、操作指南和测量协议；架构取舍保留在 ADR，评测方法集中在 [evaluation](../evaluation/README.md)。历史执行记录、调研稿和旧测量快照从 Git 历史查阅。今后的单次验收结果仅在最终回复中报告，不新增或保留验收报告、测试总结、计划、进度及交接等过程文档；运行证据审阅后清理，除非用户明确要求保留。
 
 ## 按任务阅读
 

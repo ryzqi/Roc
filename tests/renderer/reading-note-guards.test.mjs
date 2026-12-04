@@ -73,13 +73,14 @@ before(async () => {
           seed={seed} onSeedConsumed={()=>{window.seedConsumed++;setSeed(null);}}/></div>
       </ViewActivity></div>;
     }
-    window.mountNotes = (writable = true, withLinks = false) => {
+    window.mountNotes = (writable = true, withLinks = false, empty = false) => {
       window.listMode = window.saveMode = window.exportMode = window.deleteMode = 'ready';
       window.listCalls = window.saveCalls = window.exportCalls = window.deleteCalls = window.seedConsumed = 0;
       stored = {id:'note',projectId:'fixture',itemId:null,title:'Stored note',markdown:'Stored body',
         archived:false,revision:1,links:[],createdAt:'2026-11-10',updatedAt:'2026-11-10'};
       related = withLinks ? [{...stored,id:'linked',title:'Linked note',markdown:'Linked body'}] : [];
       if (withLinks) stored.markdown = '[[Missing note]]\\n\\n[[Linked note]]';
+      if (empty) stored = null;
       flushSync(() => root.render(<LazyMotion features={domAnimation}><MotionConfig reducedMotion="user">
         <RetainedNotes key={++session} writable={writable}/>
       </MotionConfig></LazyMotion>));
@@ -139,6 +140,7 @@ test('note export reports thrown failures without losing the note', async () => 
 
 test('note deletion requires confirmation, blocks duplicate requests and removes the selected note', async () => {
   await openStoredNote();
+  await page.getByTestId('notes-options').click();
   await expect(page.getByTestId('notes-delete')).toBeVisible();
   await page.getByTestId('notes-delete').focus();
   await expect(page.getByTestId('notes-delete')).toBeFocused();
@@ -161,10 +163,43 @@ test('note deletion requires confirmation, blocks duplicate requests and removes
   await page.evaluate(()=>window.resolveDelete());
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('笔记标题',{exact:true})).toHaveCount(0);
+  await expect(page.getByTestId('notes-create')).toBeFocused();
   await expect.poll(async()=> (await choiceOptions(page.getByLabel('选择笔记',{exact:true}))).some(option=>option.value==='note')).toBe(false);
   await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('笔记已删除');
   assert.equal(await page.evaluate(()=>window.saveCalls),0);
   assert.deepEqual(pageErrors,[]);
+});
+
+test('empty notes create from the keyboard, focus the title and clear an unmatched search', async () => {
+  await page.evaluate(()=>window.mountNotes(true,false,true));
+  await page.getByLabel('搜索笔记',{exact:true}).fill('missing');
+  await expect(page.getByRole('heading',{name:'没有匹配的笔记',exact:true})).toBeVisible();
+  await page.getByTestId('notes-empty-create').focus();
+  await page.keyboard.press('Enter');
+  const title=page.getByLabel('笔记标题',{exact:true});
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue('未命名笔记');
+  assert.deepEqual(await title.evaluate(node=>[node.selectionStart,node.selectionEnd]),[0,5]);
+  await expect(page.getByLabel('搜索笔记',{exact:true})).toHaveValue('');
+  await title.fill('New note');
+  await page.getByTestId('notes-save').click();
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  assert.equal(await page.evaluate(()=>window.saveInput.title),'New note');
+  await expect.poll(async()=> (await choiceOptions(page.getByLabel('选择笔记',{exact:true}))).some(option=>option.label==='New note')).toBe(true);
+});
+
+test('a new unsaved note can be deleted directly without writing or deleting a stored note', async () => {
+  await page.evaluate(()=>window.mountNotes(true,false,true));
+  await page.getByTestId('notes-create').click();
+  await page.getByTestId('notes-delete').click();
+  await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(()=>window.saveCalls),0);
+  await page.getByTestId('notes-delete-dialog-confirm').click();
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('笔记已删除');
+  await expect(page.getByTestId('notes-empty-create')).toBeVisible();
+  await expect(page.getByTestId('notes-create')).toBeFocused();
+  assert.equal(await page.evaluate(()=>window.deleteCalls),0);
+  assert.equal(await page.evaluate(()=>window.saveCalls),0);
 });
 
 test('failed note deletion preserves unsaved drafts and never resumes stale autosave', async () => {

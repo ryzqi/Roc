@@ -22,7 +22,7 @@ These rules apply to every page, subview, inspector, editor, drawer, menu and di
 ## Continuity motion
 
 The binding contract is [docs/ux-motion/motion-contract.md](docs/ux-motion/motion-contract.md);
-record evidence against [the acceptance matrix](docs/ux-motion/continuity-verification.md).
+verify against [the acceptance matrix](docs/ux-motion/continuity-verification.md) and report results in the final response.
 
 - Change transitions within existing components, tokens and layout. Preserve functions, content and
   resting geometry. Do not add demonstration scenes, fonts, backdrop layers, dependencies or route
@@ -52,7 +52,8 @@ record evidence against [the acceptance matrix](docs/ux-motion/continuity-verifi
   and DPR 2. Record manual VoiceOver/IME/trackpad gaps explicitly instead of claiming they passed.
 - Run `pnpm audit:motion`, relevant native renderer checks and the required build/tests. The audit
   covers static JSX classes and CSS transitions/keyframes; runtime continuity still needs actual
-  Electron evidence. Commit each authorized completed part with its verification record.
+  Electron evidence. Report verification results in the final response; do not retain verification documents.
+  Commit completed parts only when authorized.
 
 ## Electron rules
 
@@ -122,6 +123,16 @@ and no second frontend ([ADR 0022](docs/adr/0022-single-frontend-after-cutover.m
 
 ## Documentation
 
+- Do not create or retain task-specific acceptance records, verification reports, test summaries,
+  execution logs, handoff notes, or planning/progress/findings documents as deliverables. Report
+  changed files, check commands, working directories, results and remaining gaps in the final response.
+- If tools require temporary planning files, logs, screenshots, recordings or sampled evidence,
+  inspect them during the task and remove task-generated artifacts before delivery. Do not commit,
+  archive, relocate or hide them in ignored directories to retain them. Retention requires an explicit
+  user request for those artifacts.
+- Maintain reusable product contracts, development guides and acceptance standards in their existing
+  documents; do not append per-task results or execution histories. This cleanup rule applies to
+  development-task artifacts, not application-owned records, user data or required recovery backups.
 - Product vocabulary: [CONTEXT.md](CONTEXT.md); current contracts: [docs/README.md](docs/README.md).
 - Stage capabilities without standalone routes can still have artifact inspectors; see
   [workbench](docs/research-workbench.md) and [artifact inspector](docs/research-artifact-inspector.md).

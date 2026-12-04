@@ -25,6 +25,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   seed?:{id:string;text:string}|null;onSeedConsumed?:()=>void;onReveal?:()=>void;
 }):React.JSX.Element {
   const selected=useViewSelected(),readingRoot=useRef<HTMLElement>(null);
+  const titleInput=useRef<HTMLInputElement>(null),createButton=useRef<HTMLButtonElement>(null),focusNewNote=useRef<string|null>(null);
   const list=useAsyncResource(projectId,()=>client.api.research.listReadingNotes({projectId}),{label:'读取笔记'});
   const [draft,setDraft]=useState<Draft|null>(null),[baseline,setBaseline]=useState<ReadingNote|null>(null);
   const [error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[filter,setFilter]=useState(''),[archived,setArchived]=useState(false);
@@ -90,6 +91,12 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   };
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useEffect(()=>{
+    if(!selected)return;
+    if(draft && focusNewNote.current===draft.id){
+      focusNewNote.current=null;titleInput.current?.focus();titleInput.current?.select();
+    }else if(deleted && !pending && list.status==='ready'){createButton.current?.focus({preventScroll:true});}
+  },[draft?.id,selected,deleted,pending,list.status]);
+  useEffect(()=>{
     if(!writable || !dirty || pending || conflict || !draft?.title.trim())return;
     const timer=setTimeout(()=>void save(),900);return()=>clearTimeout(timer);
   },[writable,dirty,pending,conflict,draft,save]);
@@ -102,10 +109,11 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   },[dirty,operation,onReveal,writable]);
   const open=(note:ReadingNote):void=>{if(dirty || saving.current || operationRef.current!==null){setError('请先保存当前笔记。');return;}setDraft(note);setBaseline(note);setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);};
   const create=(title='未命名笔记',markdown=''):void=>{
-    if(!writable)return;
+    if(!writable || list.status!=='ready')return;
     if(dirty || saving.current || operationRef.current!==null){setError('请先保存当前笔记。');return;}
     const existing=list.data??[];let candidate=title;let number=2;while(existing.some(note=>note.title===candidate && !note.archived))candidate=`${title} ${number++}`;
-    setBaseline(null);setDraft({id:crypto.randomUUID(),title:candidate,markdown,itemId,archived:false});setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);
+    const id=crypto.randomUUID();focusNewNote.current=id;setFilter('');
+    setBaseline(null);setDraft({id,title:candidate,markdown,itemId,archived:false});setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);
   };
   useEffect(()=>{
     if(!writable || !seed || seed.id===lastSeed.current || list.status!=='ready' || dirty || pending)return;
@@ -124,7 +132,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
     <header className="reading-toolbar reading-notes-header">
       <DesktopIcon glyph={NoteText}/><h2>阅读笔记</h2>
       <span className="tabular-nums text-ink-muted">{visibleNotes.length.toLocaleString('zh-CN')} 篇</span>
-      {writable ? <button type="button" disabled={!writable || dirty || pending} onClick={()=>create()} data-testid="notes-create"><DesktopIcon glyph={FilePlus}/>新建</button> : null}
+      {writable ? <button ref={createButton} type="button" disabled={list.status!=='ready' || dirty || pending} onClick={()=>create()} data-testid="notes-create"><DesktopIcon glyph={FilePlus}/>新建笔记</button> : null}
     </header>
     {list.error?<p role="alert" className="p-2">{list.error}<button type="button" onClick={list.reload}>重试</button></p>:null}
     <div className="reading-notes-workspace">
@@ -148,12 +156,17 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
       <div className="reading-note-detail">
         <div className="reading-toolbar reading-note-savebar">
           <span role="status" className="text-ink-muted">{operation==='delete'?(deleting?'删除中…':'等待确认删除'):operation==='export'?'导出中…':operation==='reload'?'重读中…':busy?'保存中…':conflict?'保存未完成':dirty?'未保存':draft?'已保存':deleted?'笔记已删除':list.status==='loading'?'读取笔记…':null}</span>
-          {draft?(writable ? <ActionButton variant="unstyled" loading={busy} type="button" disabled={!writable||pending||!draft.title.trim()} aria-busy={busy} onClick={()=>void save()} data-testid="notes-save">
-            {busy?'保存中…':'保存 ⌘S'}</ActionButton> : null):null}
+          {draft&&writable?<div className="reading-note-actions">
+            <button type="button" disabled={pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><DesktopIcon glyph={Trash2}/>删除笔记</button>
+            <ActionButton variant="unstyled" loading={busy} type="button" disabled={pending||!draft.title.trim()} aria-busy={busy} onClick={()=>void save()} data-testid="notes-save">
+              {busy?'保存中…':'保存 ⌘S'}</ActionButton>
+          </div>:null}
         </div>
         {error||exportNote.error||reread.error?<p role="alert" className="p-2 text-[var(--st-warn)]">{error??exportNote.error??reread.error}</p>:null}
-        {!draft?<div className="reading-notes-empty"><DesktopIcon glyph={NoteText}/><h3>{visibleNotes.length ? '未选择笔记' : '暂无笔记'}</h3></div>:<>
-          <input className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable} disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable)setDraft({...draft,title:event.target.value});}}/>
+        {!draft?<div className="reading-notes-empty"><DesktopIcon glyph={NoteText}/><h3>{visibleNotes.length ? '未选择笔记' : filter ? '没有匹配的笔记' : '暂无笔记'}</h3>
+          {writable&&list.status==='ready'?<ActionButton variant="secondary" disabled={pending} onClick={()=>create()} data-testid="notes-empty-create"><DesktopIcon glyph={FilePlus}/>新建笔记</ActionButton>:null}
+        </div>:<>
+          <input ref={titleInput} className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable} disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable)setDraft({...draft,title:event.target.value});}}/>
           <DetailsMotion className="reading-disclosure reading-note-options">
             <summary data-testid="notes-options">笔记信息</summary>
             <div className="reading-toolbar">
@@ -162,7 +175,6 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
               </ChoiceField></label>
               <button type="button" disabled={dirty||pending||!baseline} onClick={()=>void exportStoredNote()}>导出 .md</button>
               {writable ? <button type="button" disabled={!writable||pending} onClick={()=>setDraft({...draft,archived:!draft.archived})}>{draft.archived?'恢复笔记':'归档笔记'}</button> : null}
-              {writable ? <button type="button" disabled={!writable||pending} onClick={()=>beginOperation('delete')} data-testid="notes-delete"><DesktopIcon glyph={Trash2}/>删除笔记</button> : null}
             </div>
           </DetailsMotion>
           {!writable&&dirty?<p className="p-2 text-ink-muted">当前为只读，未保存草稿已保留。可复制内容，或放弃草稿并重读。</p>:null}
