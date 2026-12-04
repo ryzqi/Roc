@@ -1,3 +1,4 @@
+import {exposeReviewBridge} from './fixtures/review-inspector.mjs';
 import {chooseOption} from './fixtures/choose-option.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,25 +86,7 @@ before(async () => {
     if (/Encountered two children with the same key|Each child in a list should have a unique/u.test(message.text())) errors.push(message.text());
   });
   windowId = await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].webContents.id);
-  await page.exposeFunction('callMain', async (method, input) => {
-    const f = active; calls.push({method, input});
-    if(method==='source'||method==='asset'){
-      try{const response=await f.registry.invoke(`research.document.${method}`,input);return {ok:true,bytes:Array.from(new Uint8Array(await response.arrayBuffer())),headers:Object.fromEntries(response.headers)};}
-      catch(error){return {ok:false,message:error.message};}
-    }
-    api.parseIpcRequestArgs(channels[method], [input]);
-    if (method === f.failMethod && f.readFailure) return {ok:false,error:f.readFailure};
-    const result = await f.bridge.invoke(`research.${method}`, [input], windowId);
-    if (method === 'getDocumentContent' && f.mismatchContent && result.ok) return {...result,data:{...result.data,run:{...result.data.run,id:'wrong-echoed-full-parse'}}};
-    if (method === f.loseReply) {
-      f.loseReply = null; assert.equal(result.ok, true, JSON.stringify(result));
-      return {ok: false, error: {message: 'Synthetic actual commit reply lost'}};
-    }
-    if (method === f.deferMethod) {
-      return new Promise(resolve => {f.release = () => resolve(result); f.started();});
-    }
-    return result;
-  });
+  await exposeReviewBridge({page, api, channels, windowId, getFixture: () => active, calls});
   await page.waitForFunction(() => typeof window.mount === 'function');
 });
 after(async () => {

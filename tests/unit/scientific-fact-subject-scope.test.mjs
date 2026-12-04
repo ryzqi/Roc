@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {z} from 'zod';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {loadScientificSearchApi, scientificSearchFixture} from './fixtures/scientific-search-fixture.mjs';
+import {expandReferences} from './fixtures/json-schema.mjs';
 
 let api, extraction;
 before(async () => {
@@ -36,23 +37,6 @@ const entities = f => [
   {id: 'metric', entityType: 'Metric', canonicalName: 'F1', aliases: [],
     attributes: {definition: null, direction: 'unknown', unit: '%'}, evidence: [cell(f.ir, 'F1 (%)')]}
 ];
-
-function expandReferences(schema) {
-  function expand(node) {
-    if (Array.isArray(node)) return node.map(expand);
-    if (!node || typeof node !== 'object') return node;
-    const {$ref, $defs, $schema, ...siblings} = node;
-    if ($ref !== undefined) {
-      assert.match($ref, /^#\/\$defs\//u);
-      const target = $ref.slice(2).split('/').reduce((value, key) =>
-        value?.[key.replaceAll('~1', '/').replaceAll('~0', '~')], schema);
-      assert.ok(target, `Missing reference ${$ref}`);
-      return {...expand(target), ...expand(siblings)};
-    }
-    return Object.fromEntries(Object.entries(siblings).map(([key, value]) => [key, expand(value)]));
-  }
-  return expand(schema);
-}
 
 test('row subject permissions require an exact named own-row or merged anchor and retain full input', async () => {
   const f = await scientificSearchFixture(api, {embedded: false});

@@ -1,3 +1,4 @@
+import {mountReviewFullText} from './fixtures/review-inspector.mjs';
 import {chooseOption} from './fixtures/choose-option.mjs';
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {after, before, test} from 'node:test';
@@ -118,22 +119,7 @@ async function fixture(options) {
 }
 async function mount(f, writable = true) {
   active = f;
-  await page.evaluate(({request, writable}) => window.mount(request, writable),
-    {request: {mode: 'manage', projectId: f.project.id, versionId: f.protocol.version.id}, writable});
-  await tid('artifact-review-corpus-inspect').first().waitFor();
-  await tid('artifact-review-corpus-inspect').first().focus();
-  await page.keyboard.press('Enter');
-  await tid('artifact-review-dedup').waitFor();
-  await page.waitForFunction(() => !document.querySelector('[data-testid="artifact-review-dedup-refresh"]').disabled);
-  if (f.frozen === null) return;
-  await tid('artifact-review-screening-inspect').focus(); await page.keyboard.press('Enter');
-  await tid('artifact-review-screening-plan').waitFor();
-  await tid('artifact-review-screening-plan-frozen').waitFor();
-  await tid('artifact-review-title-inspect').focus(); await page.keyboard.press('Enter');
-  await tid('artifact-review-title').waitFor();
-  await tid('artifact-review-title-frozen').waitFor();
-  await tid('artifact-review-fulltext-inspect').focus();await page.keyboard.press('Enter');
-  await tid('artifact-review-fulltext-counts').waitFor();
+  await mountReviewFullText(page, f, writable);
 }
 
 

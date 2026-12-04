@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {z} from 'zod';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {loadScientificSearchApi, scientificSearchFixture} from './fixtures/scientific-search-fixture.mjs';
+import {expandReferences} from './fixtures/json-schema.mjs';
 
 let api, extraction;
 before(async () => {
@@ -246,23 +247,6 @@ test('compatible HTTP failures remain failures with one request and no fallback 
     assert.equal(requests.length, 1);
   }, 'http-error');
 });
-
-function expandReferences(schema) {
-  function expand(node) {
-    if (Array.isArray(node)) return node.map(expand);
-    if (!node || typeof node !== 'object') return node;
-    const {$ref, $defs, $schema, ...siblings} = node;
-    if ($ref !== undefined) {
-      assert.match($ref, /^#\/\$defs\//u);
-      const target = $ref.slice(2).split('/').reduce((value, key) =>
-        value?.[key.replaceAll('~1', '/').replaceAll('~0', '~')], schema);
-      assert.ok(target, `Missing reference ${$ref}`);
-      return {...expand(target), ...expand(siblings)};
-    }
-    return Object.fromEntries(Object.entries(siblings).map(([key, value]) => [key, expand(value)]));
-  }
-  return expand(schema);
-}
 
 test('actual Fact HTTP parameters use compact references with every inline constraint and exact original ranges', async () => {
   await wire(async ({session, batch, f, requests}) => {
