@@ -2,7 +2,16 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { parse } from '@babel/parser';
+
+// Reuse the parser that already ships with the project's Vite toolchain.
+const require = createRequire(import.meta.url);
+const postcss = createRequire(require.resolve('vite/package.json'))('postcss');
+const sourceExtension = /(?:\.[cm]?[jt]sx?|\.css)$/;
+const layoutProperty = /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|top|right|bottom|left|inset(?:-.+)?|margin(?:-.+)?|padding(?:-.+)?|grid(?:-.+)?|flex(?:-.+)?|(?:row-|column-)?gap|order|columns?|column-(?:width|count)|font-size|font-weight|line-height|letter-spacing|word-spacing|border(?:-.+)?-width|border-width|zoom|line-clamp)$/;
+const canonicalProperty = property => property.toLowerCase().replace(/^-(?:webkit|moz|ms)-/, '');
+const expensiveProperty = property => layoutProperty.test(canonicalProperty(property)) || /^(?:filter|backdrop-filter|box-shadow)$/.test(canonicalProperty(property));
 
 const expressionWrappers = new Set([
   'JSXExpressionContainer', 'TSAsExpression', 'TSSatisfiesExpression',
@@ -52,8 +61,9 @@ function motionViolation(token) {
   }
   const properties = /^transition-\[(.+)\]$/.exec(utility)?.[1]
     .split(',').map(property => property.replaceAll('_', ' ').trim()) ?? [];
+  if (properties.includes('all')) return ['MOTION-001', 'Use explicit transition properties instead of all.'];
   if (['transition-shadow', 'transition-filter'].includes(utility)
-    || properties.some(property => /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|filter|backdrop-filter|box-shadow)$/.test(property))) {
+    || properties.some(expensiveProperty)) {
     return ['MOTION-003', 'Keep frequent transitions on opacity/transform or semantic colors.'];
   }
   return null;
@@ -192,17 +202,62 @@ export function auditMotionSource(source, filename = 'source.tsx') {
   return diagnostics;
 }
 
+/** Parse declarations, not comments or prose; static layout is allowed. */
+export function auditMotionCss(source, filename = 'source.css') {
+  const root = postcss.parse(source, {from: filename});
+  const diagnostics = [];
+  const report = (node, code, token, message) => diagnostics.push({
+    filename, line: node.source.start.line, column: node.source.start.column, code, token, message
+  });
+  root.walkDecls(declaration => {
+    const property = canonicalProperty(declaration.prop);
+    if (property === 'transition' || property === 'transition-property') {
+      for (const entry of postcss.list.comma(declaration.value)) {
+        const tokens = postcss.list.space(entry).map(token => token.toLowerCase());
+        // A duration/easing-only shorthand defaults to `all`.
+        const explicit = tokens.filter(token => /^[a-z-]+$/.test(token) &&
+          !/^(?:ease(?:-in|-out|-in-out)?|linear|step-start|step-end|allow-discrete|normal)$/.test(token));
+        const unresolvedProperty = tokens.some(token => token.startsWith('var(')
+          && !/^var\(--(?:duration|ease|easing)-/.test(token));
+        if (tokens.includes('all') || !explicit.length && !unresolvedProperty) {
+          report(declaration, 'MOTION-001', entry, 'Declare transition properties explicitly; all includes layout.');
+        }
+        for (const token of tokens.filter(expensiveProperty)) {
+          report(declaration, 'MOTION-003', token, 'Animate measured geometry with transform; keep layout, filters and shadows static.');
+        }
+      }
+    }
+    if (/^(?:transition|animation)(?:-duration|-delay)?$/.test(property)) {
+      for (const entry of postcss.list.comma(declaration.value)) {
+        for (const token of postcss.list.space(entry)) {
+          if (/^-?(?:\d*\.)?\d+(?:ms|s)$/i.test(token) && parseFloat(token) !== 0) {
+            report(declaration, 'MOTION-002', token, 'Use a semantic duration token from the shared motion scale.');
+          }
+        }
+      }
+    }
+    for (let parent = declaration.parent; parent; parent = parent.parent) {
+      if (parent.type === 'atrule' && /^(?:-webkit-)?keyframes$/i.test(parent.name)) {
+        if (expensiveProperty(property)) report(declaration, 'MOTION-003', property,
+          'Keyframes must not interpolate layout, filters or shadows.');
+        break;
+      }
+    }
+  });
+  return diagnostics;
+}
+
 async function sourceFiles(target) {
   const info = await stat(target);
   if (info.isFile()) {
-    if (/\.[cm]?[jt]sx?$/.test(target)) return [target];
-    throw new Error(`Expected a TypeScript/JavaScript source file: ${target}`);
+    if (sourceExtension.test(target)) return [target];
+    throw new Error(`Expected a TypeScript/JavaScript/CSS source file: ${target}`);
   }
   const entries = await readdir(target, { withFileTypes: true });
   const nested = await Promise.all(entries.map(entry => {
     const filename = path.join(target, entry.name);
     return entry.isDirectory() ? sourceFiles(filename)
-      : /\.[cm]?[jt]sx?$/.test(entry.name) ? [filename] : [];
+      : sourceExtension.test(entry.name) ? [filename] : [];
   }));
   return nested.flat().sort();
 }
@@ -211,20 +266,21 @@ async function main(targets) {
   const files = [...new Set((await Promise.all(
     (targets.length ? targets : ['src/renderer']).map(target => sourceFiles(path.resolve(target)))
   )).flat())];
-  if (!files.length) throw new Error('No TypeScript/JavaScript source files found.');
+  if (!files.length) throw new Error('No TypeScript/JavaScript/CSS source files found.');
   let violations = 0;
   let failures = 0;
   for (const absolute of files) {
     const filename = path.relative(process.cwd(), absolute);
     try {
-      const diagnostics = auditMotionSource(await readFile(absolute, 'utf8'), filename);
+      const audit = absolute.endsWith('.css') ? auditMotionCss : auditMotionSource;
+      const diagnostics = audit(await readFile(absolute, 'utf8'), filename);
       violations += diagnostics.length;
       for (const diagnostic of diagnostics) {
         console.log(`${filename}:${diagnostic.line}:${diagnostic.column} ${diagnostic.code} ${diagnostic.token} — ${diagnostic.message}`);
       }
     } catch (error) {
       failures++;
-      console.error(`${filename}:${error.loc?.line ?? 1} MOTION-INPUT ${error.message}`);
+      console.error(`${filename}:${error.loc?.line ?? error.line ?? 1} MOTION-INPUT ${error.message}`);
     }
   }
   console.log(`Motion audit: ${files.length} files, ${violations} violations, ${failures} input failures.`);

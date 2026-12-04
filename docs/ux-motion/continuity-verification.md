@@ -314,3 +314,158 @@ Commands ran from the repository root:
 The settings fixture now builds through the existing Vite helper so its real PDF worker/font
 imports resolve consistently with the application. Native fixtures remove their isolated data
 and close their windows.
+
+## Final contract enforcement and verification
+
+| Part | Commit |
+| --- | --- |
+| Selection and tab content | `25add01` |
+| Anchored menus and selectors | `c2b8bb5` |
+| Status pill and timeline | `2834aa5` |
+| Workspace panes and modals | `ce83165` |
+| Literature inspector and reader | `ae19eb6` |
+| Project and canvas navigation | `0a91b2f` |
+| Lists, filtering and rearrangement | `ef9ca1d` |
+| Command search | `877667f` |
+| Composer attachments | `a4aff4c` |
+| Disclosures and feedback flow | `54c0b87` |
+| Capture ownership, pending input and native regression fixes | `4e6f4d9` |
+
+The accepted rules now live in `AGENTS.md`, `docs/design-system.md` and
+`docs/ux-motion/motion-contract.md`. The motion audit parses CSS using the existing Vite
+PostCSS dependency as well as static JSX classes. It rejects layout-property transitions
+and keyframes, explicit/implicit `transition: all`, local numeric timing and filter/shadow
+animation. The existing macOS PR workflow runs the audit, renderer regressions and
+audit/shared-timing contract tests. Runtime geometry, interruption and input still require
+native evidence; this static check does not resolve dynamic classes or animation targets.
+
+The complete renderer run exposed presentation-commit timing that smaller motion fixtures
+did not cover. The regression fixes preserve disclosure intent when an inspector hides before
+capture, wait for actual list presentation before restoring Undo focus, and commit requested
+controls before native Tab/editing proceeds. Import metadata toggles evaluate against the
+current draft instead of retained callbacks. Deterministic tests cover a same-task hide and
+Tab while capture is deliberately held; the 1,000-row Undo tests retain their original focus
+and cancellation assertions.
+
+Static clipping fixtures now inspect the actual opaque shadow frame after its transition and
+closed picker presence finish. Native disclosure checks await the committed `open` attribute;
+all geometry, clipping, focus and exact 150ms reduced-exit assertions remain enforced. Fixtures
+with newly reachable PDF/font assets use the existing Vite builder, matching application asset
+resolution. No product data or default profile is used for these checks.
+
+### Chromium capture ordering
+
+The first full renderer rerun completed with 1,355 passes, one failure and six optional
+skips. The sole failure was `small pin reversals retain visual position, project focus,
+disclosures and scroll`: Chromium aborted the scoped transition with
+`Prepaint layout check failed`. Repeating 30 interrupted pin reversals reproduced it while
+the connected capture root and its 1100 × 522 rectangle remained unchanged.
+
+Chromium 156.0.8078.109 enables `ViewTransitionDOMCallbackAfterCommit`, which can run the DOM
+update before capture resolution has released old element references. A removed pin icon
+or paint span can then fail the old element's prepaint check. The installed
+[style tracker](https://github.com/chromium/chromium/blob/156.0.8078.109/third_party/blink/renderer/core/view_transition/view_transition_style_tracker.cc)
+only checks `!element_data->target_element`; upstream
+[main, inspected 2026-12-04](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/view_transition/view_transition_style_tracker.cc)
+also checks `state_ == State::kOldSnapshotFrozen` in `RunPostPrePaintStepsForElement`.
+
+`src/main/chromium-runtime-flags.ts` now selects capture-before-update at application startup
+by disabling that early-callback feature. Native View Transitions remain enabled. There is
+one runtime configuration, with no version branch or alternative renderer animation path.
+The unreliable two-frame renderer delay is removed. Native component fixtures import the
+same feature set through `tests/renderer/fixtures/electron.mjs`. Revisit the switch when
+upgrading Electron, using the repeated real pin-removal regression to verify capture order.
+
+The differential run passed ten consecutive native tests with 30 additional reversals each.
+After removing diagnostic probes and the frame delay, the project/list/disclosure suites
+pass 25 tests, with two optional screenshots skipped; the persistent regression retains
+subpixel reversal, focus, disclosure, scroll and exact 150ms reduced-motion assertions.
+
+### Overlapping native capture ownership
+
+The next full renderer run completed with 1,344 passes, 12 failures and six optional skips.
+One inspector assertion sampled a still-moving opaque frame; the local endpoint wait now covers
+both frame and contents without changing its exact zero-gap requirement. The other failures
+started with a native compositor crash during a keyboard literature removal, followed by ten
+cases attempting to use that crashed renderer.
+
+The single-removal workflow reproduced the crash with exit code 5. A native debugger stopped
+at a compositor breakpoint; the unsymbolicated stack alone did not establish the cause.
+A single-variable probe settling the active document transition before the nested list capture
+made the original reproduction pass. A new native cross-scope regression failed before the fix
+because the document capture remained active when the list claimed its descendant paint.
+
+`view-transition-scope.ts` now coordinates navigation, list, content and workspace capture owners.
+Ancestor/descendant owners release old paint and synchronously commit accepted pending input
+before the next capture. Independent lists still run together. Late native callbacks cannot
+commit twice, and a superseded document animation frame cannot start a stale capture. List and
+content owners recheck validity after a previous owner's commit can unmount their capture root.
+Temporary debug probes and debugger instrumentation have been removed.
+
+`node --test --test-concurrency=1 tests/renderer/view-transition-scopes.test.mjs tests/renderer/literature-automatic-workflow.test.mjs tests/renderer/artifact-inspector.test.mjs`
+passes 76/76 tests, including four real native scope regressions, the original crash, 1,000-row
+Undo and the exact inspector geometry assertions.
+`node --test --test-concurrency=1 tests/renderer/project-session-layout.test.mjs tests/renderer/list-continuity.test.mjs tests/renderer/flow-continuity.test.mjs tests/renderer/content-handoff.test.mjs tests/renderer/project-navigation-motion.test.mjs tests/renderer/workspace-route-motion.test.mjs tests/renderer/workspace-frame.test.mjs tests/renderer/library-state-motion.test.mjs tests/renderer/canvas-view-loading.test.mjs`
+passes 71 tests, with three optional screenshot cases skipped.
+
+### Final renderer result and static Zotero audit
+
+The final serial `pnpm test:renderer` run completed 1,366 cases in 39m22s:
+1,359 passed, one failed and six optional screenshots were skipped. All capture ownership,
+pin reversal, disclosure and keyboard-focus regressions passed. The only failure was the
+Zotero keyboard workflow's static clipping audit, which sampled a retained closing picker.
+
+The isolated original workflow reproduced the same failure in 1.5s. Its diagnostic state
+showed `data-state="close"`, `aria-hidden="true"` and an opaque frame still moving at 108.3ms;
+the modal frame was already settled. The old readiness predicate excluded closing pickers,
+so the audit reported their in-flight shadow instead of the final layout.
+
+Only that local static audit now waits for closing picker presence to release. Production
+motion, `chooseOption`, rapid input, keyboard/import assertions and exact zero cut/hidden
+requirements are unchanged. The original reproduction then passed, followed by
+`ROC_UI_AUDIT_DIR=.artifacts/continuity-zotero-diagnosis node --test --test-concurrency=1 tests/renderer/zotero-import.test.mjs`:
+31/31 passed, with all 28 static audits reporting zero cut and hidden issues. The diagnostic
+probe was removed. The default final screenshot was inspected after the retained frame left.
+
+The 39-minute full renderer command was not repeated after this test-only readiness change.
+The final evidence therefore consists of the full run plus the corrected complete Zotero
+file, not a claim that one final monolithic `pnpm test` or `pnpm test:renderer` run passed.
+Logs are retained in `.artifacts/ui-ux/transitions/renderer-full-1359-pass-1-fail.log` and
+`.artifacts/ui-ux/transitions/zotero-import-final.log`.
+
+From `/Users/Apple_501/Desktop/Roc/Roc`:
+
+- `pnpm build`: passed, including type checking, skill and renderer chunk checks.
+- `pnpm audit:motion`: 546 files, zero violations and zero input failures.
+- `pnpm audit:design`: zero errors, 54 advisory findings, including intentional FLIP geometry reads.
+- `node --test tests/unit/ui-audit.test.mjs tests/unit/motion-contract.test.mjs`: 15 passed.
+- `pnpm test` unit stage (`pnpm test:unit`): 3,311 passed, zero failures and one skipped; the subsequent audit changes
+  are covered by the 15 passing contract/audit tests above.
+- `pnpm test:renderer`: 1,359 passed, one static-audit failure and six optional skips; the
+  corrected Zotero file subsequently passed 31/31, as detailed above.
+- `node --test --test-concurrency=1 tests/renderer/project-session-layout.test.mjs tests/renderer/list-continuity.test.mjs tests/renderer/flow-continuity.test.mjs`: 25 passed, zero failures, two optional screenshots skipped.
+- `node scripts/smoke-electron.mjs`: 23/23 passed against the final built application and an isolated data root.
+- `ROC_UI_PHASE=transitions ROC_CLIP_AUDIT=.agents/skills/desktop-agent-ui/scripts/clip-audit.js node scripts/verify-ui-ux.mjs`: 12/12 passed; all six static endpoint audits report zero cut/hidden issues.
+- `git diff --check`: passed.
+
+The final real-window run captures 880 × 640, 1099 × 700 and 1100 × 700 in both native
+appearances at DPR 2. All six `writing-*-light.png` / `writing-*-dark.png` images in
+`.artifacts/ui-ux/transitions/` were inspected: labels, control boundaries, editor baselines
+and selected states are legible without clipping. Resizing preserves the saved editor text
+and switches drawer/balanced layout at the existing breakpoint. The report is
+`.artifacts/ui-ux/transitions/report.json`; the isolated profile is removed by teardown.
+The gate enters CodeMirror text through Cmd+A and keyboard input, asserting the exact text
+before navigation. Browser DOM-range `fill` could leave an original trailing empty line;
+the editor implementation and exact saved-byte assertions are unchanged.
+These web-content captures do not include native traffic-light pixels or establish physical
+titlebar gestures.
+
+VoiceOver audio, physical trackpad/titlebar dragging and double-click, and real IME candidate
+entry remain manual gaps. Automated ARIA, focus and composition checks do not establish
+those manual results.
+
+The 24 task-created `.artifacts/continuity-item-*` diagnosis/capture directories were removed
+after inspection (168.3 MiB). Final `.artifacts/ui-ux/transitions/` evidence and unrelated
+artifacts remain in place; earlier per-item artifact paths above record historical runs.
+The final Zotero diagnosis directory was also removed after reviewing its motion probe and
+28 passing static audits; its final test log remains with the shell evidence.

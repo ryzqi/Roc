@@ -247,26 +247,32 @@ CSS 调用使用 `ui-motion-micro/fast/base/overlay` 选择时长；这些类只
 
 反馈组件的可访问语义、调用方职责与短暂成功生命周期统一见[动效合同](ux-motion/motion-contract.md)。
 
-原生 `details::details-content` 保留既有 160ms 披露过渡例外；恢复阅读位置时关闭 transition。该规则由全局 reduced-motion 覆盖，通用 class lint 不替换它。
+`DetailsMotion` 保留原生 details/summary、ref、onToggle 与阅读恢复，`FlowMotion` 用稳定身份连接可见相邻内容。披露和错误一次提交真实高度，虚拟行同样不插值高度；删除 details-content/grid-template-rows 动画与 immediate 例外。共享字段和常驻 `FeedbackMotion` 覆盖错误插入与移除，输入、焦点和 live region 保留原身份。
 
-`pnpm audit:motion` 使用仓库内 AST 审计扫描 JSX 的静态 `className`、条件、模板、拼接及同文件本地初值、对象/数组索引和空格连接的类数组，拒绝 `transition-all`、数字 `duration-*`、`duration-[…]` 和尺寸/滤镜/阴影 transition utility。注释和普通文案不属于类审计，读取或解析失败会非零退出；工具只输出诊断，不生成报告。通用函数调用、跨模块动态类、后续变量赋值与 CSS 属性不在此静态覆盖范围；中断、焦点、物理读屏和帧表现仍需要运行证据。
+`pnpm audit:motion` 扫描 JSX 静态 `className`、条件、模板、拼接、同文件初值与类数组，同时用现有 Vite 的 PostCSS 解析 CSS。拒绝 transition-all、独立数字时长、transition/transition-property 与 keyframes 中的布局属性动画（尺寸、位置、边距、grid/flex/gap、字体排版）以及滤镜/阴影过渡。静态布局、注释和普通文案不报错；读取或解析失败非零退出。动态函数、跨模块类、后续赋值、WAAPI/Motion 目标及 CSS 变量最终值不在静态覆盖范围；中断、焦点、读屏和帧表现仍需运行证据。
+
+连续过渡保留现有功能、内容和最终布局，不引入演示场景、字体、幕布、依赖或路由变化。八类模式、
+已应用入口和不适用场景详见[动效合同](ux-motion/motion-contract.md#改造边界与八类模式)。几何只用 transform，
+文字直接缩放，面板不透明，圆角同心；选中胶囊中途厚度约 85%，键盘空间运动缩短 20%。
+系统减少动态效果仅保留约 150ms opacity；实时切换立即移除位移/缩放。resize 和断点切换不动画，
+悬停不移动布局，重复操作不等待动画结束。真实 Electron 验收与人工缺口记录在[连续性验收表](ux-motion/continuity-verification.md)。
 
 ### 壳体与导航状态
 
-浮动 `WorkspacePane` 保持资源挂载，逻辑关闭立即 `inert/aria-hidden`；CSS 的离散
-display 过渡只保留退出视觉，opacity/transform 表达边缘归属。遮罩同步退出且立即停止接收
-指针。`ModalShell` 的保留子树读取实时 presence，关闭立即还焦点；旧嵌套弹层的恢复尝试
+浮动 `WorkspacePane` 保持资源挂载，逻辑关闭立即 `inert/aria-hidden`；同一个不透明装饰外框
+从真实触发控件展开至最终分栏矩形，正文过半淡入，退出从当前帧原路收回。遮罩同步退出且立即停止接收
+指针；只捕获变化分栏，不缩放整个窗口。`ModalShell` 的保留子树读取实时 presence，关闭立即还焦点；旧嵌套弹层的恢复尝试
 只执行一次，不能在父层重开后再次抢焦点。设置与其他对话框使用同一焦点生命周期。
 顶栏项目与布局菜单使用 `AnchoredPopover`。菜单位置随锚点和窗口更新，关闭立即隔离退出内容，键盘打开时聚焦内容。
 
 分栏不对宽度加 tween，RAF 只更新视觉；释放合并最终帧并写一次偏好，取消恢复基线。
 拖动中的收起动作单独持久化，取消尺寸不撤销收起。活动栏和画布子导航使用
 `SelectionIndicator`，layout ID 按实例隔离，`layoutScroll` 只放在真实滚动容器。
-冷视图保留旧宿主至 ready，交接只改变轻量遮层；设置分区只淡入新表单。
+冷视图保留旧宿主至 ready，局部 View Transition 衔接已命名内容；源内容前 30% 消隐，目标 50% 后从所选侧进入。设置保留 keyed 滚动根及表单身份，稳定外层负责交接。
 
-项目置顶仅在完整集合 ≤20、显示 ID 集合稳定、前后位置均可见时执行局部位置过渡。
-再次置顶从当前视觉位置接续；滚动、筛选、窗口变化、减少动态效果和卸载取消旧动画。
-较大项目集合与虚拟列表直接更新，不增加整体测量；焦点始终按项目 ID 保留。
+项目、文献、文件、会话与管理结果使用 `ListMotion`；按稳定 ID 连接增删、筛选、排序和列表/网格切换。
+只测可视区最多 80 行，不限制数据规模。网格跨行从行尾离开、下一行开头进入；再次操作接管当前帧。
+原生控件留在真实热区，不克隆交互节点；滚动、窗口/分栏变化、减少动态效果与卸载终止运动，虚拟器仍拥有定位 wrapper。
 
 ### 项目入口与工作台
 

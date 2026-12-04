@@ -49,6 +49,14 @@ try {
   const editor = page.getByTestId('production-latex-content');
   const editorHost = page.getByTestId('latex-source-editor');
   const modal = page.getByTestId('latex-unsaved');
+  async function enterSource(text) {
+    // CodeMirror owns document selection; browser DOM-range fill can retain the
+    // original final empty line. Enter through its real select-all/input path.
+    await editor.focus();
+    await editor.press('Meta+a');
+    await page.keyboard.insertText(text);
+    await expect.poll(() => editor.evaluate(node => node.innerText)).toBe(text);
+  }
   async function chooseFile(name) {
     const row = page.getByTestId(`production-latex-file-${name}`);
     await row.waitFor({state: 'attached'});
@@ -64,7 +72,7 @@ try {
   await chooseFile('main.tex');
   await expect(editor).toHaveText(/Original/);
   await check('Cancel file switch keeps draft and focus', async () => {
-    await editor.fill('unsaved draft');
+    await enterSource('unsaved draft');
     const opener = await chooseFile('refs.bib');
     await expect(modal).toBeVisible(); await modal.getByRole('button', { name: '取消', exact: true }).click();
     await expect(modal).toHaveCount(0); await expect(editor).toHaveText('unsaved draft');
@@ -76,19 +84,19 @@ try {
     expect(readFileSync(main, 'utf8')).toBe('unsaved draft');
   });
   await check('Discard switches without writing', async () => {
-    await editor.fill('discard me'); await chooseFile('main.tex');
+    await enterSource('discard me'); await chooseFile('main.tex');
     await modal.getByRole('button', { name: '放弃修改', exact: true }).click();
     await expect(editor).toHaveText('unsaved draft');
     expect(readFileSync(join(paths.workspaceRoot, 'refs.bib'), 'utf8')).toContain('@article');
   });
   await check('Command-S saves and clears dirty state', async () => {
-    await editor.fill('keyboard save'); await editor.press('Meta+s');
+    await enterSource('keyboard save'); await editor.press('Meta+s');
     await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('已保存');
     expect(readFileSync(main, 'utf8')).toBe('keyboard save');
   });
   if (process.env.ROC_UI_PHASE === 'editor') {
     await check('Editor fills available height with line numbers and syntax', async () => {
-      await editor.fill('\\section{Introduction}\nSome text');
+      await enterSource('\\section{Introduction}\nSome text');
       await expect(page.locator('.cm-gutterElement').filter({ hasText: '2' }).first()).toBeVisible();
       expect(await page.locator('.cm-content span').count()).toBeGreaterThan(0);
       const bounds = await page.getByTestId('latex-source-editor').boundingBox();
@@ -115,7 +123,7 @@ try {
       await expect(page.getByTestId('assistant-column')).toBeVisible();
       const sidebar = await page.getByTestId('sidebar-column').boundingBox();
       const canvas = await page.getByTestId('canvas-column').boundingBox();
-      await editor.fill('layout draft');
+      await enterSource('layout draft');
       await page.getByTestId('titlebar-layout').click();
       await page.getByTestId('layout-preset-writing').click();
       await expect(page.getByTestId('assistant-column')).toBeHidden();
@@ -213,9 +221,32 @@ try {
       await expect(editor).toHaveText('keyboard save');
       await expect(editorHost).not.toHaveAttribute('data-instance', 'original-editor');
     });
+    await check('Native transition endpoints fit the minimum window and both sides of the drawer breakpoint', async () => {
+      const nativeWindow = await app.browserWindow(page);
+      const previous = await nativeWindow.evaluate(window => window.getBounds());
+      const previousAppearance = await app.evaluate(({nativeTheme}) => nativeTheme.themeSource);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      try {
+        for (const [width, height, mode] of [[880, 640, 'drawers'], [1099, 700, 'drawers'], [1100, 700, 'balanced']]) {
+          await nativeWindow.evaluate((window, size) => window.setContentSize(...size), [width, height]);
+          await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual([width, height, 2]);
+          await expect(page.getByTestId('workspace-layout')).toHaveAttribute('data-layout-mode', mode);
+          await expect(editor).toHaveText('keyboard save');
+          for (const appearance of ['light', 'dark']) {
+            await app.evaluate(({nativeTheme}, value) => {nativeTheme.themeSource = value;}, appearance);
+            await captureGateWindow(app, page, artifact, `writing-${width}`, editor, [appearance]);
+            await audit(`transitions-${width}-${appearance}`);
+          }
+        }
+      } finally {
+        await app.evaluate(({nativeTheme}, value) => {nativeTheme.themeSource = value;}, previousAppearance);
+        await nativeWindow.evaluate((window, bounds) => window.setBounds(bounds), previous);
+        await nativeWindow.dispose();
+      }
+    });
   }
   await check('Failed save retains draft and blocks navigation', async () => {
-    await editor.fill('must survive failed write');
+    await enterSource('must survive failed write');
     renameSync(main, `${main}.bak`); mkdirSync(main);
     await chooseFile('refs.bib'); await modal.getByRole('button', { name: '保存并继续' }).click();
     await expect(modal.getByRole('alert')).toBeVisible(); await expect(editor).toHaveText('must survive failed write');

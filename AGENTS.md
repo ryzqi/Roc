@@ -19,6 +19,41 @@ These rules apply to every page, subview, inspector, editor, drawer, menu and di
 - Own application menus and ordinary context menus in the Electron main process. Custom menus use delayed open and close, a pointer-safe triangle at submenu boundaries and collision-aware positioning. Escape dismisses the top layer or cancels the edit. Restore focus to the opener. Cmd+W closes the window, Cmd+Q quits and Cmd+, opens settings. Respect pending drafts.
 - After each interface change, render the affected flows in a **real macOS Electron window**. Inspect actual pixels at 2×, text baselines, clipping, 4px spacing, traffic lights, title bar dragging, double-click zoom, clickable controls, minimum size, system light/dark and focus/blur. Exercise normal navigation and keyboard entry points with populated and empty data. Use an isolated data root, commit completed parts and remove task-generated temporary artifacts.
 
+## Continuity motion
+
+The binding contract is [docs/ux-motion/motion-contract.md](docs/ux-motion/motion-contract.md);
+record evidence against [the acceptance matrix](docs/ux-motion/continuity-verification.md).
+
+- Change transitions within existing components, tokens and layout. Preserve functions, content and
+  resting geometry. Do not add demonstration scenes, fonts, backdrop layers, dependencies or route
+  architecture to implement motion; dependencies and routing changes require explicit authorization.
+- Reuse the moving element or a shared identity. Measure both real endpoints; animate geometry with
+  transform, never width/height/top/left/margin/padding/grid/flex. Do not copy text for crossfades or
+  scale the application window. Keep expanded surfaces opaque and nested radii concentric.
+- Use the installed Electron/Chromium capabilities and existing View Transitions/FLIP boundaries.
+  Navigation starts after the existing route guard, before state commit. Unsupported APIs update
+  directly; do not restore old animation aliases or compatibility implementations.
+- Use shared motion presets. Source-only content fades within 25–35%; destination-only content
+  starts at 45–55%; menu/list entries use 25ms stagger. Spatial keyboard transitions are shorter.
+  A new action takes over the current frame without input locks or animation queues.
+- Preserve native hit areas, focus, ARIA/live regions and IME behavior. Never clone controls or
+  forward synthetic events to simulate native interaction. Opening a panel focuses its title/first
+  control; closing restores the opener according to existing focus ownership and draft guards.
+- Use `ListMotion` for stable visible item identities, `FlowMotion`/`DetailsMotion` for disclosures
+  and feedback. Commit real layout once, including virtual rows. Grid items crossing rows travel
+  through row edges. Independent panes own independent captures. All native document/element
+  captures claim `view-transition-scope`; overlapping ancestors/descendants settle old visual work
+  and accepted pending input before the next capture. Late callbacks must not apply state twice.
+- Resizing, responsive breakpoints and divider dragging are static layout operations. Hover must
+  not move layout. Existing direct manipulation follows the pointer 1:1 and supports cancellation.
+- Honor live `prefers-reduced-motion: reduce`: remove motion transforms and retain about 150ms
+  opacity, preserving structural positioning transforms. Test quick reversals, native keyboard and
+  trusted pointer input, scrolled/empty/long content, 880 × 640 and drawer breakpoint, both themes
+  and DPR 2. Record manual VoiceOver/IME/trackpad gaps explicitly instead of claiming they passed.
+- Run `pnpm audit:motion`, relevant native renderer checks and the required build/tests. The audit
+  covers static JSX classes and CSS transitions/keyframes; runtime continuity still needs actual
+  Electron evidence. Commit each authorized completed part with its verification record.
+
 ## Electron rules
 
 - Keep renderer code independent from Node.js APIs.

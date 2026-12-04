@@ -139,7 +139,7 @@
   .settings-model-row:is(:hover, :focus-within) .settings-row-action { opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .settings-row-action { transition: opacity 120ms ease-out; }
+  .settings-row-action { transition: opacity var(--duration-fast) var(--ease-standard); }
 }
 
 @media (max-width: 719px) {

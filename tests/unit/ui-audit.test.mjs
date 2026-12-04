@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { auditMotionSource } from '../../scripts/ui-audit/audit-motion-rules.mjs';
+import { auditMotionSource, auditMotionCss } from '../../scripts/ui-audit/audit-motion-rules.mjs';
 
 const auditDirectory = resolve('scripts/ui-audit');
 const auditScript = join(auditDirectory, 'audit-design-rules.py');
@@ -117,6 +117,21 @@ test('motion audit CLI fails on violations and malformed or missing input', asyn
     assert.equal(passing.status, 0, passing.stderr);
     assert.match(passing.stdout, /1 files, 0 violations, 0 input failures/);
 
+    const css = join(directory, 'clean.css');
+    await writeFile(css, '.panel { height: 200px; transition: opacity var(--duration-fast); }');
+    assert.equal(run(css).status, 0);
+    const mixed = run(directory);
+    assert.equal(mixed.status, 0, mixed.stderr);
+    assert.match(mixed.stdout, /2 files, 0 violations, 0 input failures/);
+    await writeFile(css, '.panel { transition: grid-template-rows var(--duration-base); }');
+    const badCss = run(css);
+    assert.equal(badCss.status, 1, badCss.stderr);
+    assert.match(badCss.stdout, /clean\.css:1:\d+ MOTION-003/);
+    await writeFile(css, '.panel { transition: opacity var(--duration-fast);');
+    const malformedCss = run(css);
+    assert.equal(malformedCss.status, 2);
+    assert.match(malformedCss.stderr, /MOTION-INPUT/);
+
     const violation = join(directory, 'violation.tsx');
     await writeFile(violation, '<div className="motion-safe:hover:transition-all" />');
     const failing = run(violation);
@@ -132,4 +147,47 @@ test('motion audit CLI fails on violations and malformed or missing input', asyn
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('motion audit rejects layout utilities including logical and grid properties', () => {
+  const result = auditMotionSource('<div className="transition-[top,margin-inline,padding,grid-template-rows,flex-basis,gap] hover:transition-[all]" />');
+  assert.deepEqual(result.map(diagnostic => diagnostic.code), ['MOTION-003', 'MOTION-001']);
+});
+
+test('motion CSS audit accepts static layout, scoped opacity/transform and comments', () => {
+  assert.deepEqual(auditMotionCss(`
+    /* .bad { transition: all 200ms; } */
+    .panel {
+      width: 320px; height: auto; top: 0; margin: 4px; grid-template-rows: 1fr;
+      transition: opacity calc(var(--duration-fast) * .8) cubic-bezier(.32,.72,0,1),
+        transform var(--duration-base), visibility 0s var(--duration-base);
+      animation: enter var(--duration-base) ease-in-out both;
+      --description: "transition: all 999ms";
+    }
+    .panel::after { content: "height: 99px"; }
+    @keyframes enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .panel { animation: none; transition-property: opacity, display, overlay; transition-duration: var(--duration-reduced); }
+    }
+  `), []);
+});
+
+test('motion CSS audit finds shorthand, transition-property and nested keyframe violations', () => {
+  const result = auditMotionCss(`
+    .panel { transition: all var(--duration-base), var(--duration-base) top ease-in-out; }
+    .row { transition-property: margin-block, padding-inline, flex-basis, grid-template-rows; }
+    @media (width > 800px) {
+      @keyframes reveal { from { height: 0; } to { height: 100px; } }
+      @-webkit-keyframes shift { to { left: 20px; } }
+    }
+    .implicit { transition: var(--duration-base) ease-in-out; }
+    .local { transition-duration: 200ms; animation: enter .2s; }
+  `, 'motion.css');
+  assert.deepEqual(result.filter(diagnostic => diagnostic.code === 'MOTION-003').map(diagnostic => diagnostic.token),
+    ['top', 'margin-block', 'padding-inline', 'flex-basis', 'grid-template-rows', 'height', 'height', 'left']);
+  assert.ok(result.every(diagnostic => diagnostic.filename === 'motion.css' && diagnostic.line > 1 && diagnostic.column > 0));
+  assert.deepEqual(result.filter(diagnostic => diagnostic.code === 'MOTION-002').map(diagnostic => diagnostic.token), ['200ms', '.2s']);
+  assert.equal(auditMotionCss('.panel { transition: 0.2s ease; }').filter(diagnostic => diagnostic.code === 'MOTION-001').length, 1);
+  assert.equal(auditMotionCss('.panel { transition: var(--duration-base) var(--ease-standard); }').filter(diagnostic => diagnostic.code === 'MOTION-001').length, 1);
+  assert.equal(result.filter(diagnostic => diagnostic.code === 'MOTION-001').length, 2);
 });

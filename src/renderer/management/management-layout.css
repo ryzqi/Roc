@@ -96,7 +96,7 @@
   .management-row-action:focus-within, details.management-row-action[open] { opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .management-row-action { transition: opacity 120ms ease-out; }
+  .management-row-action { transition: opacity var(--duration-fast) var(--ease-standard); }
 }
 @media (max-width: 719px) {
   .management-runs, .management-surface { padding: var(--space-4); }

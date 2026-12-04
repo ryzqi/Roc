@@ -48,10 +48,10 @@
 :root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-frame),
 :root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-body),
 :root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-retained-body),
-:root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-retained-title) { animation: roc-navigation-fade-in 150ms linear both; }
+:root[data-shared-navigation='reduced']::view-transition-new(roc-navigation-retained-title) { animation: roc-navigation-fade-in var(--duration-reduced) linear both; }
 :root[data-shared-navigation='reduced']::view-transition-old(roc-navigation-title),
 :root[data-shared-navigation='reduced']::view-transition-old(roc-navigation-frame),
-:root[data-shared-navigation='reduced']::view-transition-old(roc-navigation-outgoing) { animation: roc-navigation-fade-out 150ms linear both; }
+:root[data-shared-navigation='reduced']::view-transition-old(roc-navigation-outgoing) { animation: roc-navigation-fade-out var(--duration-reduced) linear both; }
 @keyframes roc-navigation-flight { from { transform: var(--flight-from); } to { transform: var(--flight-to); } }
 @keyframes roc-navigation-out { 0% {opacity: 1;} 30%, 100% {opacity: 0;} }
 @keyframes roc-navigation-in { 0%, 50% {opacity: 0;} 100% {opacity: 1;} }
