@@ -8,7 +8,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { createReleasePlan } from '../../scripts/release-mac.mjs';
+import { createReleasePlan, publishMacRelease } from '../../scripts/release-mac.mjs';
 import { projectRoot } from '../../scripts/lib/project-paths.mjs';
 
 const macOnly = { skip: process.platform !== 'darwin' || process.arch !== 'arm64' };
@@ -31,17 +31,27 @@ if (args[0] === 'api') {
   const ref = decodeURIComponent(endpoint.split('/').pop());
   if (endpoint.includes('/commits/')) {
     if (ref === state.commit) console.log(JSON.stringify({ sha: state.commit }));
-    else if (ref === state.tag && state.tagCommit) console.log(JSON.stringify({ sha: state.tagCommit }));
-    else fail('gh: Not Found (HTTP 404)');
-  } else if (endpoint.includes('/releases/tags/') && state.release?.tag_name === ref) {
+    else fail('gh: No commit found for SHA: ' + ref + ' (HTTP 422)');
+  } else if (endpoint.includes('/git/ref/tags/') && ref === state.tag && state.tagCommit) {
+    console.log(JSON.stringify({ object: state.annotatedTag
+      ? { type: 'tag', sha: state.annotatedTag }
+      : { type: 'commit', sha: state.tagCommit } }));
+  } else if (endpoint.includes('/git/tags/') && ref === state.annotatedTag) {
+    console.log(JSON.stringify({ object: { type: 'commit', sha: state.tagCommit } }));
+  } else if (endpoint.includes('/releases/tags/') && state.release?.tag_name === ref && !state.release.draft) {
+    console.log(JSON.stringify(state.release));
+  } else if (endpoint.endsWith('/releases?per_page=100')) {
+    if (!args.includes('--paginate') || !args.includes('--jq')) fail('draft lookup must check all pages');
+    if (state.release?.draft && value('--jq').includes(JSON.stringify(state.release.tag_name))) console.log(state.release.id);
+  } else if (endpoint.endsWith('/releases/' + state.release?.id)) {
     console.log(JSON.stringify(state.release));
   } else fail('gh: Not Found (HTTP 404)');
 } else if (args[0] === 'release' && args[1] === 'create') {
   if (state.release) fail('gh: release already exists (HTTP 422)');
   state.tag = args[2];
-  state.tagCommit = value('--target');
   state.release = {
-    tag_name: state.tag, draft: true, prerelease: args.includes('--prerelease=true'),
+    id: 42, tag_name: state.tag, target_commitish: value('--target'),
+    draft: true, prerelease: args.includes('--prerelease=true'),
     body: readFileSync(value('--notes-file'), 'utf8'), assets: [],
     html_url: 'https://github.com/release-test/Roc/releases/tag/' + state.tag
   };
@@ -63,6 +73,7 @@ if (args[0] === 'api') {
   if (!state.release?.draft) fail('gh: immutable published release (HTTP 409)');
   if (args.includes('--notes-file')) state.release.body = readFileSync(value('--notes-file'), 'utf8');
   if (args.includes('--draft=false')) {
+    state.tagCommit ??= state.release.target_commitish;
     state.release.draft = false;
     state.release.prerelease = args.includes('--prerelease=true');
     state.release.latest = args.includes('--latest=true');
@@ -88,7 +99,7 @@ function checked(command, args, options) {
   return result.stdout.trim();
 }
 
-function fixture(t) {
+function fixture(t, { native = true } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'roc-github-release-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = join(directory, 'repo');
@@ -114,11 +125,13 @@ function fixture(t) {
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>0.1.0</string>
 </dict></plist>`);
-  copyFileSync('/usr/bin/true', join(app, 'Contents', 'MacOS', 'Roc'));
-  chmodSync(join(app, 'Contents', 'MacOS', 'Roc'), 0o755);
-  writeFileSync(join(app, 'Contents', 'Resources', 'probe.txt'), 'Roc archive fixture\n');
-  symlinkSync('probe.txt', join(app, 'Contents', 'Resources', 'probe-link.txt'));
-  checked('/usr/bin/codesign', ['--force', '--sign', '-', '--timestamp=none', app]);
+  if (native) {
+    copyFileSync('/usr/bin/true', join(app, 'Contents', 'MacOS', 'Roc'));
+    chmodSync(join(app, 'Contents', 'MacOS', 'Roc'), 0o755);
+    writeFileSync(join(app, 'Contents', 'Resources', 'probe.txt'), 'Roc archive fixture\n');
+    symlinkSync('probe.txt', join(app, 'Contents', 'Resources', 'probe-link.txt'));
+    checked('/usr/bin/codesign', ['--force', '--sign', '-', '--timestamp=none', app]);
+  }
   checked('git', ['init', '--quiet', '--initial-branch=main'], { cwd: root });
   checked('git', ['add', '.'], { cwd: root });
   checked('git', [
@@ -153,11 +166,74 @@ function success(result) {
   return JSON.parse(result.stdout.slice(result.stdout.indexOf('{')));
 }
 
+function publishFixture(f, tag) {
+  const plan = createReleasePlan({ version: '0.1.0', commit: f.commit, repository: 'release-test/Roc', tag });
+  const directory = join(f.root, 'release');
+  const run = (file, args) => {
+    const result = spawnSync(file, args, { cwd: f.root, env: f.env, encoding: 'utf8' });
+    if (result.status !== 0) {
+      throw Object.assign(new Error(result.stderr || String(result.error)), { stderr: result.stderr });
+    }
+    return result.stdout.trim();
+  };
+  return publishMacRelease({
+    plan, directory, run,
+    prepareArchive: async () => {
+      run('pnpm', ['package:mac']);
+      const bytes = Buffer.from('fixture archive');
+      writeFileSync(join(directory, plan.assetName), bytes);
+      return {
+        schemaVersion: 1, ...plan, platform: 'darwin', architecture: 'arm64',
+        asset: { name: plan.assetName, sha256: sha256(bytes), size: bytes.length }
+      };
+    }
+  });
+}
+
 test('version labels keep snapshots and tagged beta releases as prereleases', () => {
   const base = { commit: 'a'.repeat(40), repository: 'release-test/Roc', version: '0.1.0-beta.1' };
   assert.equal(createReleasePlan(base).tag, `v0.1.0-beta.1.build.${'a'.repeat(12)}`);
   assert.equal(createReleasePlan({ ...base, tag: 'v0.1.0-beta.1' }).prerelease, true);
   assert.throws(() => createReleasePlan({ ...base, tag: 'v0.2.0' }), /must match/);
+});
+
+test('a push without a preview tag builds once and publishes through the draft ID', async t => {
+  const f = fixture(t, { native: false });
+  const result = await publishFixture(f);
+  assert.equal(f.state().packageRuns, 1);
+  assert.equal(f.state().tagCommit, f.commit);
+  assert.equal(f.state().release.draft, false);
+  assert.equal(f.state().release.prerelease, true);
+  assert.equal(f.state().release.assets.length, 3);
+  assert.ok(f.calls().some(args => args[1] === `repos/release-test/Roc/git/ref/tags/${result.tag}`));
+  assert.ok(f.calls().some(args => args[1] === 'repos/release-test/Roc/releases/42'));
+  assert.ok(!f.calls().some(args => args[1] === `repos/release-test/Roc/commits/${result.tag}`));
+});
+
+test('draft retry finds the unpublished release and uploads only missing assets', async t => {
+  const f = fixture(t, { native: false });
+  f.update({ failUploadSuffix: '.release.json' });
+  await assert.rejects(publishFixture(f), /HTTP 503/);
+  assert.equal(f.state().tagCommit, undefined);
+  assert.equal(f.state().release.assets.length, 2);
+  f.update({ failUploadSuffix: null });
+  f.clearCalls();
+  await publishFixture(f);
+  assert.equal(f.state().packageRuns, 1);
+  assert.equal(f.state().release.draft, false);
+  assert.equal(f.calls().filter(args => args[1] === 'upload').length, 1);
+});
+
+test('an annotated version tag must point to the exact checked-out commit', async t => {
+  const f = fixture(t, { native: false });
+  const tag = 'v0.1.0';
+  f.update({ tag, annotatedTag: 'a'.repeat(40), tagCommit: 'b'.repeat(40) });
+  await assert.rejects(publishFixture(f, tag), /points to a different commit/);
+  assert.equal(f.state().packageRuns, 0);
+  f.update({ tagCommit: f.commit });
+  await publishFixture(f, tag);
+  assert.equal(f.state().release.prerelease, false);
+  assert.equal(f.state().release.latest, true);
 });
 
 test('publishes a verified ZIP and preserves application executable mode and symlinks', macOnly, (t) => {

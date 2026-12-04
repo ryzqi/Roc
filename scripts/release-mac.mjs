@@ -161,6 +161,94 @@ export async function archiveMacApp({ appPath, directory, plan, run = command, e
   return manifest;
 }
 
+export async function publishMacRelease({ plan, directory, run, prepareArchive }) {
+  const { commit, tag } = plan;
+  const encodedTag = encodeURIComponent(tag);
+  const gh = (args) => run('gh', [...args, '--repo', plan.repository]);
+  const api = (path) => JSON.parse(run('gh', ['api', `repos/${plan.repository}/${path}`]));
+  const lookup = (path) => {
+    try {
+      return api(path);
+    } catch (error) {
+      if (/\(HTTP 404\)/.test(error.stderr ?? '')) return null;
+      throw error;
+    }
+  };
+  const remoteCommit = lookup(`commits/${commit}`);
+  if (remoteCommit?.sha !== commit) throw new Error('The current commit is not on GitHub. Push it before publishing a release.');
+  // The commits endpoint returns 422 for a ref that has not been created yet.
+  const tagRef = lookup(`git/ref/tags/${encodedTag}`);
+  if (tagRef !== null) {
+    let object = tagRef.object;
+    const visited = new Set();
+    while (object?.type === 'tag' && /^[0-9a-f]{40}$/.test(object.sha) && !visited.has(object.sha)) {
+      visited.add(object.sha);
+      object = api(`git/tags/${object.sha}`).object;
+    }
+    if (object?.type !== 'commit' || object.sha !== commit) {
+      throw new Error(`GitHub tag ${tag} points to a different commit.`);
+    }
+  }
+
+  function findDraft() {
+    const matches = run('gh', [
+      'api', `repos/${plan.repository}/releases?per_page=100`, '--paginate',
+      '--jq', `.[] | select(.draft and .tag_name == ${JSON.stringify(tag)}) | .id`
+    ]);
+    if (matches === '') return null;
+    if (!/^[1-9][0-9]*$/.test(matches)) throw new Error(`Expected one draft release ID for ${tag}.`);
+    return api(`releases/${matches}`);
+  }
+
+  let release = lookup(`releases/tags/${encodedTag}`) ?? findDraft();
+  let manifest;
+  if (release !== null) {
+    if (release.draft && tagRef === null && release.target_commitish !== commit) {
+      throw new Error(`GitHub draft ${tag} points to a different commit.`);
+    }
+    manifest = releaseManifest(release, plan);
+    const assets = expectedAssets(manifest, directory);
+    if (matchingAsset(release, assets[0])) {
+      if (!release.draft) {
+        if (!assets.every((asset) => matchingAsset(release, asset)) || release.prerelease !== plan.prerelease) {
+          throw new Error(`Published release ${tag} is incomplete or has the wrong release type.`);
+        }
+        return { tag, url: release.html_url, sha256: manifest.asset.sha256, reused: true };
+      }
+    } else {
+      if (!release.draft || release.assets.length !== 0) {
+        throw new Error(`Release ${tag} has no verified ZIP; inspect it before retrying.`);
+      }
+      manifest = undefined;
+    }
+  }
+  manifest ??= await prepareArchive();
+  const notesPath = writeMetadata(directory, manifest);
+  if (release === null) {
+    gh([
+      'release', 'create', tag, '--target', commit, '--title', `Roc ${tag.slice(1)}`,
+      '--notes-file', notesPath, '--draft', `--prerelease=${plan.prerelease}`, '--latest=false'
+    ]);
+    release = findDraft();
+    if (release === null) throw new Error(`GitHub did not return the new draft for ${tag}.`);
+  } else {
+    gh(['release', 'edit', tag, '--notes-file', notesPath]);
+  }
+  const releasePath = `releases/${release.id}`;
+  for (const asset of expectedAssets(manifest, directory)) {
+    if (matchingAsset(release, asset)) continue;
+    gh(['release', 'upload', tag, asset.path]);
+    release = api(releasePath);
+    if (!matchingAsset(release, asset)) throw new Error(`Upload did not produce release asset ${asset.name}.`);
+  }
+  gh(['release', 'edit', tag, '--draft=false', `--prerelease=${plan.prerelease}`, `--latest=${!plan.prerelease}`]);
+  release = api(releasePath);
+  if (release.draft || release.prerelease !== plan.prerelease || !expectedAssets(manifest, directory).every((asset) => matchingAsset(release, asset))) {
+    throw new Error(`Release ${tag} did not finish publishing.`);
+  }
+  return { tag, url: release.html_url, sha256: manifest.asset.sha256, reused: false };
+}
+
 export async function releaseMac({ root = projectRoot, env = process.env, tag, repository, dryRun = false, planOnly = false } = {}) {
   if (process.platform !== 'darwin' || process.arch !== 'arm64') {
     throw new Error('release:mac requires an arm64 macOS host.');
@@ -181,78 +269,20 @@ export async function releaseMac({ root = projectRoot, env = process.env, tag, r
   if (planOnly) return plan;
   if (!dryRun && sourceDirty) throw new Error('Commit local changes and push this commit before publishing a release.');
 
-  const gh = (args) => run('gh', [...args, '--repo', plan.repository]);
-  const api = (path) => JSON.parse(run('gh', ['api', `repos/${plan.repository}/${path}`]));
-  const lookup = (path) => {
-    try {
-      return api(path);
-    } catch (error) {
-      if (/\(HTTP 404\)/.test(error.stderr ?? '')) return null;
-      throw error;
-    }
-  };
   const directory = join(root, 'release');
-  let release = null;
-  let manifest;
-  if (!dryRun) {
-    const remoteCommit = lookup(`commits/${commit}`);
-    if (remoteCommit?.sha !== commit) throw new Error('The current commit is not on GitHub. Push it before publishing a release.');
-    const remoteTag = lookup(`commits/${encodeURIComponent(plan.tag)}`);
-    if (remoteTag !== null && remoteTag.sha !== commit) throw new Error(`GitHub tag ${plan.tag} points to a different commit.`);
-    release = lookup(`releases/tags/${encodeURIComponent(plan.tag)}`);
-    if (release !== null) {
-      manifest = releaseManifest(release, plan);
-      const assets = expectedAssets(manifest, directory);
-      if (matchingAsset(release, assets[0])) {
-        if (!release.draft) {
-          if (!assets.every((asset) => matchingAsset(release, asset)) || release.prerelease !== plan.prerelease) {
-            throw new Error(`Published release ${plan.tag} is incomplete or has the wrong release type.`);
-          }
-          return { tag: plan.tag, url: release.html_url, sha256: manifest.asset.sha256, reused: true };
-        }
-      } else {
-        if (!release.draft || release.assets.length !== 0) {
-          throw new Error(`Release ${plan.tag} has no verified ZIP; inspect it before retrying.`);
-        }
-        manifest = undefined;
-      }
-    }
-  }
-  if (manifest === undefined) {
+  const prepareArchive = async () => {
     run('pnpm', ['package:mac'], { inherit: true });
     if (run('git', ['rev-parse', 'HEAD']) !== commit || (!dryRun && run('git', ['status', '--porcelain=v1', '--untracked-files=normal']) !== '')) {
       throw new Error('Source changed while packaging; the release was not uploaded.');
     }
-    manifest = await archiveMacApp({
-      appPath: join(root, 'release', 'mac-arm64', 'Roc.app'), directory, plan, env,
+    return archiveMacApp({
+      appPath: join(directory, 'mac-arm64', 'Roc.app'), directory, plan, env,
       run: (name, args) => run(name, args)
     });
-  }
-  const notesPath = writeMetadata(directory, manifest);
-  if (dryRun) {
-    return { dryRun: true, tag: plan.tag, sourceDirty, archivePath: join(directory, plan.assetName), sha256: manifest.asset.sha256 };
-  }
-  if (release === null) {
-    gh([
-      'release', 'create', plan.tag, '--target', commit, '--title', `Roc ${plan.tag.slice(1)}`,
-      '--notes-file', notesPath, '--draft', `--prerelease=${plan.prerelease}`, '--latest=false'
-    ]);
-  } else {
-    gh(['release', 'edit', plan.tag, '--notes-file', notesPath]);
-  }
-  release = api(`releases/tags/${encodeURIComponent(plan.tag)}`);
-  for (const asset of expectedAssets(manifest, directory)) {
-    if (matchingAsset(release, asset)) continue;
-    gh(['release', 'upload', plan.tag, asset.path]);
-    release = api(`releases/tags/${encodeURIComponent(plan.tag)}`);
-    if (!matchingAsset(release, asset)) throw new Error(`Upload did not produce release asset ${asset.name}.`);
-  }
-  gh(['release', 'edit', plan.tag, '--draft=false', `--prerelease=${plan.prerelease}`, `--latest=${!plan.prerelease}`]);
-  release = api(`releases/tags/${encodeURIComponent(plan.tag)}`);
-  if (release.draft || release.prerelease !== plan.prerelease || !expectedAssets(manifest, directory).every((asset) => matchingAsset(release, asset))) {
-    throw new Error(`Release ${plan.tag} did not finish publishing.`);
-  }
-  return { tag: plan.tag, url: release.html_url, sha256: manifest.asset.sha256, reused: false };
+  };
+  if (!dryRun) return publishMacRelease({ plan, directory, run, prepareArchive });
+  const manifest = await prepareArchive();
+  return { dryRun: true, tag: plan.tag, sourceDirty, archivePath: join(directory, plan.assetName), sha256: manifest.asset.sha256 };
 }
 
 async function main() {
