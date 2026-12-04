@@ -5,7 +5,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
@@ -100,7 +100,7 @@ test('fields keep names separate from descriptions and connect current errors',a
     await expect(field).not.toHaveAttribute('aria-invalid','true');
     await expect(field).toHaveAccessibleDescription(description);
   }
-  assert.equal(await page.getByRole('alert').count(),0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('readonly fields remain keyboard selectable while disabled fields and fieldsets cannot write',async()=>{

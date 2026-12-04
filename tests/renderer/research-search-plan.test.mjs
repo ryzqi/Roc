@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
-import { _electron } from '@playwright/test';
+import { _electron } from './fixtures/electron.mjs';
 import { researchSearchPlanFixture } from '../unit/fixtures/research-test-kit.mjs';
 
 let directory, app, page, gateResult, finishGate;

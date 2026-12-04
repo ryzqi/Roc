@@ -4,6 +4,7 @@ import {motionDurationSeconds, motionEasing} from './motion';
 import {motionMilliseconds} from './motion-input';
 import {useEffectiveReducedMotion} from './motion-preference';
 import {listParts, type ListPart, type MotionRect} from './list-motion-parts';
+import {claimViewTransitionScope} from './view-transition-scope';
 import './list-motion.css';
 
 type NativeTransition = {ready: Promise<void>; finished: Promise<void>; skipTransition: () => void};
@@ -40,6 +41,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
     if (presented.key === key) return;
     let frame = requestAnimationFrame(() => {
       frame = 0;
+      if (sequence.current !== serial) return;
       const root = regionRef.current as CaptureRoot | null;
       let committed = false;
       const commit = (): void => {
@@ -62,12 +64,12 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
         for (const [id, rect] of other.sample()) interrupted.set(id, {...rect, left: rect.left + from.left - to.left, top: rect.top + from.top - to.top});
         other.stop(); other.commit();
       }
+      const releaseScope = claimViewTransitionScope(root, () => {owner.stop(); owner.commit();});
+      if (sequence.current !== serial || !root.isConnected) {releaseScope(); return;}
       const capture = listParts(root, selector, attribute, prefix);
       const animations: Animation[] = [];
       let transition: NativeTransition | undefined;
       let finished = false;
-      let captureFrame = 0;
-      let releaseCapture: (() => void) | undefined;
       let bounds = root.getBoundingClientRect();
       const before = capture.read();
       let after = new Map<string, ListPart>();
@@ -75,7 +77,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       const cleanup = (): void => {
         if (finished) return;
         finished = true; observer.disconnect();
-        cancelAnimationFrame(captureFrame); releaseCapture?.();
+        releaseScope();
         for (const animation of animations) animation.cancel();
         capture.reset();
         if (previousMode === null) root.removeAttribute('data-list-motion');
@@ -114,20 +116,9 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
         animations.push(root.animate(frames, {pseudoElement: `::view-transition-${part}(${name})`, duration, delay, easing, fill: 'both'}));
       };
       try {
-        transition = root.startViewTransition(async () => {
+        transition = root.startViewTransition(() => {
           if (sequence.current !== serial) return;
           if (finished) {commit(); return;}
-          // Scoped Chromium captures can invoke their update before the old
-          // compositor frame has frozen. Keep disappearing icons/paint alive
-          // through that frame boundary. Input and newer requests stay live;
-          // cancellation releases this wait immediately.
-          await new Promise<void>(resolve => {
-            releaseCapture = resolve;
-            captureFrame = requestAnimationFrame(() => {
-              captureFrame = requestAnimationFrame(() => resolve());
-            });
-          });
-          if (sequence.current !== serial) return;
           // Chromium keeps the scoped root's old size until capture is ready.
           // Its own membership change must not look like an external resize.
           observer.disconnect();
@@ -251,6 +242,17 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
 
   useLayoutEffect(() => {
     const stop = (): void => {flight.current?.stop();};
+    const commitInput = (): void => {
+      const owner = flight.current;
+      owner?.stop(); owner?.commit();
+      if (saved.current === current.current.children) return;
+      // Tab or direct editing can arrive before the capture callback. The new
+      // controls must already exist when the browser performs its default action.
+      sequence.current++;
+      saved.current = current.current.children;
+      flushSync(() => setPresented({scope: current.current.scope, key: current.current.key, layout: current.current.layout}));
+      current.current.onCommit?.();
+    };
     const scroll = (event: Event): void => {
       const root = regionRef.current; const target = event.target;
       if (root && target instanceof Node && (root.contains(target) || target.contains(root))) stop();
@@ -259,8 +261,12 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
     document.addEventListener('scroll', scroll, {capture: true, passive: true});
     const interact = (event: Event): void => {
       if (event.target instanceof HTMLElement && regionRef.current?.contains(event.target) &&
-        event.target.matches('input,textarea,select,[contenteditable=true]')) stop();
+        event.target.matches('input,textarea,select,[contenteditable=true]')) commitInput();
     };
+    const keyboard = (event: KeyboardEvent): void => {
+      if (event.key === 'Tab' && event.target instanceof Node && regionRef.current?.contains(event.target)) commitInput();
+    };
+    document.addEventListener('keydown', keyboard, true);
     document.addEventListener('pointerdown', interact, true);
     document.addEventListener('beforeinput', interact, true);
     document.addEventListener('focusin', interact, true);
@@ -268,6 +274,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       sequence.current++; stop(); window.removeEventListener('resize', stop); document.removeEventListener('scroll', scroll, true);
       document.removeEventListener('pointerdown', interact, true); document.removeEventListener('beforeinput', interact, true);
       document.removeEventListener('focusin', interact, true);
+      document.removeEventListener('keydown', keyboard, true);
     };
   }, [regionRef]);
   useLayoutEffect(() => {flight.current?.stop();}, [reduced]);

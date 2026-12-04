@@ -1,4 +1,4 @@
-import {useCallback, useReducer} from 'react';
+import {useCallback, useReducer, type SetStateAction} from 'react';
 import type {LiteratureSearchResult, LiteratureCandidate} from '../../shared/schemas/literature-import';
 import type {ResearchBibliographyFormat} from '../../shared/types';
 
@@ -20,9 +20,15 @@ const initialDrafts: Drafts = {
 
 type DraftAction = {
   [Tab in keyof Drafts]: {type: Tab; patch: Partial<Drafts[Tab]>}
-}[keyof Drafts] | {type: 'reset'; target: Drafts['document']['documentTarget']};
+}[keyof Drafts] | {type: 'reset'; target: Drafts['document']['documentTarget']}
+  | {type: 'document-metadata-mode'; value: SetStateAction<Drafts['document']['documentMetadataMode']>};
 
 function reducer(state: Drafts, action: DraftAction): Drafts {
+  if (action.type === 'document-metadata-mode') {
+    const documentMetadataMode = typeof action.value === 'function'
+      ? action.value(state.document.documentMetadataMode) : action.value;
+    return {...state, document: {...state.document, documentMetadataMode}};
+  }
   if (action.type === 'reset') {
     return {
       ...initialDrafts,
@@ -41,7 +47,7 @@ export function useImportDialogDrafts() {
     setDocumentPaths: (documentPaths: string[]) => dispatch({type: 'document', patch: {documentPaths}}),
     setActiveBatchId: (activeBatchId: string | null) => dispatch({type: 'document', patch: {activeBatchId}}),
     setDocumentTarget: (documentTarget: 'new-item' | 'library-item') => dispatch({type: 'document', patch: {documentTarget}}),
-    setDocumentMetadataMode: (documentMetadataMode: 'automatic' | 'provided') => dispatch({type: 'document', patch: {documentMetadataMode}}),
+    setDocumentMetadataMode: (value: SetStateAction<Drafts['document']['documentMetadataMode']>) => dispatch({type: 'document-metadata-mode', value}),
     setDocumentTitle: (documentTitle: string) => dispatch({type: 'document', patch: {documentTitle}}),
     setDocumentKeyOverride: (documentKeyOverride: string | null) => dispatch({type: 'document', patch: {documentKeyOverride}}),
     setDoiInput: (doiInput: string) => dispatch({type: 'doi', patch: {doiInput}}),

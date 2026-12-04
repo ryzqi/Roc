@@ -3,6 +3,7 @@ import {flushSync} from 'react-dom';
 import {motionDurationSeconds} from './motion';
 import {motionMilliseconds} from './motion-input';
 import {useEffectiveReducedMotion} from './motion-preference';
+import {claimViewTransitionScope} from './view-transition-scope';
 import './content-handoff.css';
 
 type NativeTransition = {ready: Promise<void>; finished: Promise<void>; skipTransition: () => void};
@@ -94,6 +95,8 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
       if (previous?.region === region && previous.retarget(change, direction, duration)) return;
       const from = previous?.region === region ? previous.presentation() : null;
       previous?.cancel();
+      const releaseScope = claimViewTransitionScope(region, () => {owner.stopVisuals(); apply();});
+      if (!valid() || regionRef.current !== region || !region.isConnected) {releaseScope(); return;}
       const previousMode = region.getAttribute('data-content-handoff');
       const properties = ['--content-handoff-duration', '--content-handoff-x', '--content-handoff-y',
         '--content-handoff-out-opacity', '--content-handoff-out-transform'] as const;
@@ -119,6 +122,7 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
       const cleanup = (): void => {
         if (cleaned) return;
         cleaned = true;
+        releaseScope();
         observer?.disconnect();
         for (const [property, value] of styles) {
           if (value) region.style.setProperty(property, value);
@@ -165,14 +169,16 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
       ownTransition.current = owner;
       region.setAttribute('data-content-handoff', isReduced ? 'reduced' : 'normal');
       setMotion(direction, duration, from);
+      const apply = (): void => {
+        if (applied) return;
+        if (cancelled || !valid()) { skip = true; transition?.skipTransition(); return; }
+        applied = true;
+        flushSync(change);
+        bounds = region.getBoundingClientRect();
+        if (cancelled || pending()) { skip = true; transition?.skipTransition(); }
+      };
       try {
-        transition = region.startViewTransition(() => {
-          if (cancelled || !valid()) { skip = true; transition?.skipTransition(); return; }
-          applied = true;
-          flushSync(change);
-          bounds = region.getBoundingClientRect();
-          if (cancelled || pending()) { skip = true; transition?.skipTransition(); }
-        });
+        transition = region.startViewTransition(apply);
         if (skip || cancelled) transition.skipTransition();
         void transition.ready.then(() => {ready = true;}, () => {});
         void transition.finished.then(cleanup, cleanup);

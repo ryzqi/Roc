@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {build} from 'esbuild';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 
 let directory, app, page;
 const errors = [];
@@ -111,6 +111,9 @@ before(async () => {
       name: 'controlled-shell-data-sources',
       setup(builder) {
         const sources = {
+          // ViewContent below owns the fixture views; preparation must resolve
+          // that same fixture without pulling unrelated PDF/editor asset graphs.
+          '/app/view-registry.ts': `export const prepareView = async () => {};`,
           '/project/use-projects.ts': `export function useCurrentProject(client, id) {
             return {status: 'ready', data: id ? {id, title: id, status: 'active', workspacePath: '/workspace'} : null,
               reload: () => {}};

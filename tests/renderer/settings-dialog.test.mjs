@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
-import { _electron, expect } from '@playwright/test';
+import { _electron, expect } from './fixtures/electron.mjs';
 
 let tempDir;
 let app;

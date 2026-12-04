@@ -8,7 +8,7 @@ import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron} from './fixtures/electron.mjs';
 
 let directory, app, page, sourceBytes, sourceHash, largeHash, server, otherServer, rendererOrigin, otherOrigin;
 const artifacts = join(process.cwd(), '.artifacts/research-optimization/pr07-preview-protocol');

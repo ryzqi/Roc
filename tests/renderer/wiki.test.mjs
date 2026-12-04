@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 
 let directory, app, page;
 const errors = [];

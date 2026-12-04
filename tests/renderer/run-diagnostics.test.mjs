@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
-import { _electron } from '@playwright/test';
+import { _electron, expect } from './fixtures/electron.mjs';
 
 let directory, app, page;
 const rendererErrors = [];
@@ -231,6 +231,7 @@ test('bounded trace shows correlation, failure, unknown usage, and signed estima
   const spans = page.getByTestId('assistant-diagnostics-spans');
   await spans.locator('summary').focus();
   await page.keyboard.press('Enter');
+  await expect(spans).toHaveAttribute('open', '');
   const text = await spans.innerText();
   assert.ok(text.includes('超限未保留 4'));
   assert.ok(text.includes('父级 span-1'));

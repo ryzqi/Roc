@@ -5,7 +5,7 @@ import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {unknownExperiment, createResearchFixture, loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 let directory,artifacts,captures,app,page,api,active,windowId;

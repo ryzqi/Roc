@@ -6,7 +6,7 @@ import {auditReviewInspector} from './fixtures/audit-review-inspector.mjs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {createReviewSearchFixture, awaitReviewSearchFixture} from '../unit/fixtures/research-review-search.mjs';
@@ -178,7 +178,7 @@ test('raw pool pagination preserves actual metadata/nulls and does not import an
   assert.match(await tid('artifact-review-pool-record').first().innerText(), /发表年份未知/u);
   const first = tid('artifact-review-pool-record').first();
   await first.locator('summary').click();
-  assert.equal(await first.locator('details').evaluate(element => element.open), true);
+  await expect(first.locator('details')).toHaveAttribute('open', '');
   await first.locator('pre').waitFor({state: 'visible'});
   assert.match(await first.locator('pre').innerText(), /"retained_null": null/u);
   await tid('artifact-review-pool-next').click(); await tid('artifact-review-pool-record').first().waitFor();

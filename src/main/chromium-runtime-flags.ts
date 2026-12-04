@@ -9,10 +9,17 @@ export const disabledChromiumFeatures = [
   'CalculateNativeWinOcclusion'
 ] as const;
 
+// Chromium 156 runs early View Transition callbacks while old target nodes are
+// still needed by prepaint. Removing them can abort an otherwise valid capture.
+// Require capture completion before DOM updates; keep native transitions enabled.
+// See docs/ux-motion/continuity-verification.md for the upstream source comparison.
+export const disabledBlinkFeatures = ['ViewTransitionDOMCallbackAfterCommit'] as const;
+
 export function applyChromiumRuntimeFlags(commandLine: {
   appendSwitch(switchValue: string, value?: string): void;
 }, env: NodeJS.ProcessEnv = process.env, argv: readonly string[] = process.argv): void {
   commandLine.appendSwitch('disable-features', disabledChromiumFeatures.join(','));
+  commandLine.appendSwitch('disable-blink-features', disabledBlinkFeatures.join(','));
   commandLine.appendSwitch('disable-background-networking');
   commandLine.appendSwitch('disable-component-update');
   commandLine.appendSwitch('disable-domain-reliability');

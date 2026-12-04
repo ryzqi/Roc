@@ -4,7 +4,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
@@ -183,7 +183,14 @@ test('keyboard dismissal and hidden owners release the toolbar without stealing 
 test('reduced motion still retains an opaque proposal while its 150 ms opacity exit runs',async()=>{
   await fresh(true);
   await page.evaluate(()=>{document.documentElement.dataset.theme='dark';window.patchInline({proposal:{original:'Selected paragraph',replacement:'Reviewed paragraph',requestId:'capture'}});});
-  await expect(bar().locator('.anchored-popover-surface')).toHaveCSS('opacity','1');
+  await page.waitForFunction(()=>{
+    const root=document.querySelector('[data-testid=inline-command-bar]');
+    return root && ['.anchored-popover-surface','.anchored-popover-frame'].every(selector=>{
+      const element=root.querySelector(selector);
+      return element && getComputedStyle(element).opacity==='1' &&
+        element.getAnimations().every(animation=>animation.playState==='finished');
+    });
+  });
   await audit('proposal-dark-reduced-open');
   const result=await page.evaluate(()=>{
     const root=document.querySelector('[data-testid=inline-command-bar]');

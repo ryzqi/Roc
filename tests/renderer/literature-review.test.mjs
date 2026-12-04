@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron} from './fixtures/electron.mjs';
 import {execFileSync} from 'node:child_process';
 
 let directory, app, page, artifacts;

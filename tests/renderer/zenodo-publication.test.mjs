@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import electronPath from 'electron';
-import {_electron,expect} from '@playwright/test';
+import {_electron,expect} from './fixtures/electron.mjs';
 import {createResearchFixture,loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {zenodoProviderFixture} from '../fixtures/zenodo-provider.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';

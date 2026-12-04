@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {unknownExperiment, createResearchFixture, loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {createPublishedFigureFixture} from '../unit/fixtures/research-production-test-kit.mjs';
 
@@ -226,6 +226,15 @@ async function openArtifact(panel = 'relations') {
   });
 }
 async function audit(label) {
+  // The frame and content have separate tracks. Content opacity can reach one
+  // while the expanding frame is still a fraction of a pixel from its endpoint.
+  await page.waitForFunction(()=>{
+    const panel=document.querySelector('[data-testid="artifact-inspector-panel"]');
+    const frame=panel?.parentElement.querySelector(':scope > .overlay-motion-frame');
+    return panel&&frame&&[panel,frame].every(node=>
+      getComputedStyle(node).opacity==='1'&&getComputedStyle(node).transform==='none'&&
+      node.getAnimations().every(animation=>animation.playState==='finished'));
+  });
   const code=readFileSync('scripts/ui-audit/clip-audit.js','utf8');
   const result=await page.evaluate(`(${code})({root:'body',viewport:true})`);
   writeFileSync(join(artifacts,label+'-audit.json'),JSON.stringify(result,null,2));
@@ -489,7 +498,7 @@ test('same saved version restores native source expansion reading scroll and foc
     const body=document.querySelector('[data-reading-key="refresh"]').parentElement.parentElement.parentElement;
     return Math.abs(body.scrollTop-top)<2&&document.activeElement.dataset.readingKey===key;
   },before);
-  assert.equal(await summary.evaluate(element=>element.parentElement.open),true);
+  await expect.poll(()=>summary.evaluate(element=>element.parentElement.open)).toBe(true);
   assert.deepEqual(await page.evaluate(()=>decisions),[]);
   assert.equal(f.repository.getArtifact(f.link.artifactId).status,'draft');
 });
@@ -698,11 +707,11 @@ async function expandMigrationSource(f) {
   const summary=page.locator(`[data-reading-key="evidence-summary:${f.source.id}"]`);
   await summary.waitFor({state:'visible'});
   if(!await summary.evaluate(element=>element.parentElement.open)) await activateRendered(summary);
-  assert.equal(await summary.evaluate(element=>element.parentElement.open),true);
+  await expect.poll(()=>summary.evaluate(element=>element.parentElement.open)).toBe(true);
   const toggle=page.getByTestId(`artifact-source-migrations-toggle-${f.source.id}`);
   await toggle.waitFor({state:'visible'});
   if(await toggle.getAttribute('aria-expanded')!=='true') await activateRendered(toggle);
-  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
 }
 async function openMigrationCandidate(f,proposalId) {
   const inspection=f.repository.evidence.sourceMigrations.list({projectId:f.project.id,evidenceId:f.source.id});

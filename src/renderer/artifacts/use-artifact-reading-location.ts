@@ -1,4 +1,5 @@
 import {useCallback, useLayoutEffect, useRef} from 'react';
+import {readDisclosureOpen} from '../shared/disclosure-state';
 import type {ResearchArtifactInspectRequest} from '../../shared/schemas/research-artifact-inspector';
 import type {ArtifactInspectorPanel, ArtifactReadingLocations, ProductionFileLocation} from './artifact-reading-location';
 
@@ -30,8 +31,8 @@ export function useArtifactReadingLocation(
     locations.set(scope, {
       version: current.version,
       scrollTop: body.scrollTop,
-      openDetails: Array.from(body.querySelectorAll<HTMLDetailsElement>('details[data-reading-key][open]'),
-        element => element.dataset.readingKey!),
+      openDetails: Array.from(body.querySelectorAll<HTMLDetailsElement>('details[data-reading-key]'))
+        .filter(readDisclosureOpen).map(element => element.dataset.readingKey!),
       focusKey: active instanceof HTMLElement && body.contains(active) ? active.dataset.readingKey ?? null : null,
       textScrollTop: body.querySelector('[data-testid="artifact-production-text"]')?.scrollTop ?? 0,
       productionOpen: current.productionOpen,

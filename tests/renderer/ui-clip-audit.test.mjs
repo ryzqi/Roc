@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
-import { _electron } from '@playwright/test';
+import { _electron } from './fixtures/electron.mjs';
 
 test('clip audit detects clipped and hover shadows and accepts sufficient space', async () => {
   const source = await readFile('scripts/ui-audit/clip-audit.js', 'utf8');

@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import electronPath from 'electron';
-import { _electron, expect } from '@playwright/test';
+import { _electron, expect } from './fixtures/electron.mjs';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
 import { graphPerformanceFixture } from '../../scripts/lib/research-graph-performance-fixture.mjs';
 let directory, app, page;

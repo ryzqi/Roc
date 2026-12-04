@@ -71,7 +71,7 @@ export function ImportPdfTab({
             onClick={event => {
               event.preventDefault();
               if (busy.current !== null || !writableRef.current) return;
-              setDocumentMetadataMode(documentMetadataMode === 'automatic' ? 'provided' : 'automatic');
+              setDocumentMetadataMode(mode => mode === 'automatic' ? 'provided' : 'automatic');
             }}
             data-testid="literature-import-document-metadata-toggle">
             <DesktopIcon glyph={ChevronDown}/>

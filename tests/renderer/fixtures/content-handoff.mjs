@@ -37,6 +37,7 @@ window.seekHandoff = fraction => {
   return window.sampleHandoff();
 };
 function observeTransition(update) {
+  if (!this.matches('[data-content-handoff]')) return nativeStart.call(this, update);
   const entry = {asyncUpdate:false,finished:false};
   window.transitions.push(entry);
   const transition = nativeStart.call(this, () => {

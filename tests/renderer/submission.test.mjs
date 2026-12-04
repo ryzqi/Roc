@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {createResearchFixture, loadResearchTestApi, unknownExperiment} from '../unit/fixtures/research-test-kit.mjs';
 import {syntheticExportPublicationReview} from '../fixtures/research-export-publication.mjs';

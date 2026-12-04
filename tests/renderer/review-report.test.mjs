@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {build} from 'esbuild';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {extractionDigest} from '../unit/fixtures/research-review-extraction.mjs';
 import {reviewSearchPayloadFixture} from '../unit/fixtures/research-review-search.mjs';

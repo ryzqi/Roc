@@ -31,6 +31,7 @@ export function useLibraryKeyboardNav({literature, scope, focusKey, items, entry
   const [focusedId, setFocusedId] = useState<string | null>(literature.selectedId);
   const [visibleRange, setVisibleRange] = useState({startIndex: 0, endIndex: 0});
   const [virtualizerReady, setVirtualizerReady] = useState(false);
+  const [committedItems, onItemsCommit] = useState(items);
   const listBodyRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const virtualizerRef = useRef<LibraryVirtualizedRowsHandle | null>(null);
@@ -57,13 +58,16 @@ export function useLibraryKeyboardNav({literature, scope, focusKey, items, entry
     if (ownedFocus && document.activeElement === document.body) listBodyRef.current?.focus({preventScroll: true});
   }, []);
   useEffect(() => {
+    // Membership changes commit after the old frame has been captured. Wait for
+    // the rows and Virtuoso's new data before issuing any scroll/focus request.
+    if (committedItems !== items) return;
     if (selectedIndex < 0) {lastScrolledSelection.current = null; return;}
     const key = JSON.stringify([literature.projectId, literature.selectedId, literature.query, sort, entryType, statusGroup, virtualize, virtualizerReady]);
     if (lastScrolledSelection.current === key) return;
     lastScrolledSelection.current = key;
     if (virtualize) virtualizerRef.current?.scrollIntoView({index: selectedIndex, behavior: 'auto'});
     else rowRefs.current.get(literature.selectedId!)?.scrollIntoView({block: 'nearest'});
-  }, [selectedIndex, literature.projectId, literature.selectedId, literature.query, sort, entryType, statusGroup, virtualize, virtualizerReady]);
+  }, [committedItems, items, selectedIndex, literature.projectId, literature.selectedId, literature.query, sort, entryType, statusGroup, virtualize, virtualizerReady]);
 
   const currentRef = useRef({literature, scope, focusKey, items, virtualize, removal});
   currentRef.current = {literature, scope, focusKey, items, virtualize, removal};
@@ -142,13 +146,13 @@ export function useLibraryKeyboardNav({literature, scope, focusKey, items, entry
       if (request.started) pendingFocusId.current = null;
       return;
     }
-    if (request.started || request.restoredIds === null) return;
+    if (request.started || request.restoredIds === null || committedItems !== items) return;
     const restored = new Set(request.restoredIds);
     const index = items.findIndex(item => restored.has(item.id));
     if (index < 0 || (virtualize && !virtualizerReady)) return;
     request.started = true;
     focusRow(index, () => ownsUndoFocus(request));
-  }, [items, scope, focusKey, undoFocusVersion, virtualize, virtualizerReady, focusRow, ownsUndoFocus]);
+  }, [committedItems, items, scope, focusKey, undoFocusVersion, virtualize, virtualizerReady, focusRow, ownsUndoFocus]);
   const actions = useMemo<Pick<LibraryRowActions, 'register' | 'focus' | 'navigate'>>(() => ({
     register(id, element) {
       if (element !== null) {rowRefs.current.set(id, element); return;}
@@ -170,5 +174,5 @@ export function useLibraryKeyboardNav({literature, scope, focusKey, items, entry
       focusRow(next); return true;
     }
   }), [focusRow]);
-  return {actions, virtualize, virtualizerReady, tabStopId, setVirtualizerRef, setVisibleRange, onNavigationInterrupted, listBodyRef, undoRemoval, activeIndex, focusRow, selectedIndex};
+  return {actions, virtualize, virtualizerReady, tabStopId, setVirtualizerRef, setVisibleRange, onNavigationInterrupted, onItemsCommit, listBodyRef, undoRemoval, activeIndex, focusRow, selectedIndex};
 }

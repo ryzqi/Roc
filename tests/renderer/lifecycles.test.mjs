@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
-import { _electron, expect } from '@playwright/test';
+import { _electron, expect } from './fixtures/electron.mjs';
 import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 
 // Actual React hooks in an isolated Electron renderer; only the typed preload seam is replaced.

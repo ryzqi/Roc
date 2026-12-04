@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import electronPath from 'electron';
-import { _electron, expect } from '@playwright/test';
+import { _electron, expect } from './fixtures/electron.mjs';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
 
 let directory, workspace, artifactDirectory, app, page;

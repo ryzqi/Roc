@@ -4,9 +4,8 @@ import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {build} from 'esbuild';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
@@ -15,7 +14,7 @@ test('literature searches release obsolete results and reload revisited queries'
   let app;
   const errors = [];
   try {
-    await build({stdin: {contents: `
+    await buildViteRenderer({directory: dir, style: '', script: `
       import React from 'react';
       import {createRoot} from 'react-dom/client';
       import {flushSync} from 'react-dom';
@@ -48,9 +47,7 @@ test('literature searches release obsolete results and reload revisited queries'
           payloadChars:entries.reduce((n,v)=>n+JSON.stringify(v.data).length,0)};
       };
       window.mount('audit-project');
-    `, resolveDir:process.cwd(), loader:'js'}, outfile:join(dir,'renderer.js'),
-      bundle:true, platform:'browser', format:'iife', logLevel:'silent'});
-    writeFileSync(join(dir,'index.html'), '<div id="root"></div><script src="renderer.js"></script>');
+    `});
     writeFileSync(join(dir,'main.cjs'), `
       const {app,BrowserWindow}=require('electron');
       app.setPath('userData', ${JSON.stringify(join(dir,'data'))});

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, realpath, writeFile, readFile, symlink, rm, chmod} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {loadResearchTestApi, createResearchFixture} from '../unit/fixtures/research-test-kit.mjs';
 import {ideaCanvasContentFixture, ideaPlanBodyFixture} from '../unit/fixtures/research-idea-plan.mjs';

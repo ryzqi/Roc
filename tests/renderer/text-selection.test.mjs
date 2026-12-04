@@ -7,7 +7,7 @@ import {build} from 'esbuild';
 import {build as buildStyles} from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 
 let directory, app, page;
 const errors = [];

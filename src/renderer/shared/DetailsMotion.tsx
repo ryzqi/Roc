@@ -1,5 +1,11 @@
-import {useImperativeHandle, useRef, useState, type ComponentPropsWithRef} from 'react';
+import {useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentPropsWithRef} from 'react';
 import {FlowMotion} from './FlowMotion';
+import {registerDisclosureState} from './disclosure-state';
+
+function DisclosureCommit({open, committed}: {open: boolean; committed: {current: boolean}}): null {
+  useLayoutEffect(() => {committed.current = open;}, [open, committed]);
+  return null;
+}
 
 /** Native disclosure semantics and DOM identity, with one final layout commit.
  * Reading-position restoration can still set .open through the real details ref. */
@@ -14,10 +20,17 @@ export function DetailsMotion({open, ref, onClick, onToggle, children, ...props}
   }
   const latest = useRef(expanded);
   latest.current = expanded;
+  const committed = useRef(expanded);
+  const callbacks = useRef({onClick, onToggle});
+  callbacks.current = {onClick, onToggle};
   useImperativeHandle(ref, () => element.current!, []);
+  useLayoutEffect(() => {
+    const node = element.current!;
+    return registerDisclosureState(node, () => node.open !== committed.current ? node.open : latest.current);
+  }, []);
   return <FlowMotion change={expanded} resetKey={restoration}><details {...props} ref={element} open={expanded}
     onClick={event => {
-      onClick?.(event);
+      callbacks.current.onClick?.(event);
       const target = event.target;
       if (event.defaultPrevented || !(target instanceof Element)) return;
       const summary = target.closest('summary');
@@ -31,11 +44,13 @@ export function DetailsMotion({open, ref, onClick, onToggle, children, ...props}
     onToggle={event => {
       // A controlled commit queues this same native event. Only an external DOM
       // toggle (reading restore, find-in-page, details name group) changes state.
-      if (event.currentTarget.open !== expanded) {
+      if (event.currentTarget.open !== committed.current) {
         latest.current = event.currentTarget.open;
         setExpanded(event.currentTarget.open);
         setRestoration(value => value + 1);
       }
-      onToggle?.(event);
-    }}>{children}</details></FlowMotion>;
+      // Native toggle events are queued. An older paint commit must not replace
+      // a newer user request in a controlled owner's onToggle callback.
+      if (event.currentTarget.open === latest.current) callbacks.current.onToggle?.(event);
+    }}>{children}<DisclosureCommit open={expanded} committed={committed}/></details></FlowMotion>;
 }

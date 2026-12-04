@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron} from './fixtures/electron.mjs';
 import {loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {createPublishedFigureFixture} from '../unit/fixtures/research-production-test-kit.mjs';
 import {syntheticExportPublicationReview} from '../fixtures/research-export-publication.mjs';

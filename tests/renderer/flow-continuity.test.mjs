@@ -4,7 +4,7 @@ import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
-import {_electron,expect} from '@playwright/test';
+import {_electron,expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 let directory,app,page;
 const errors=[];
@@ -24,7 +24,7 @@ before(async()=>{
     import {ChevronDown} from 'reicon-react/icons/ChevronDown';
     window.transitions=[];
     const native=Element.prototype.startViewTransition;
-    Element.prototype.startViewTransition=function(update){const controls=[...this.querySelectorAll('input,summary')].map(node=>({node,name:node.style.viewTransitionName,before:node.getBoundingClientRect().toJSON()}));const vt=native.call(this,update);window.transitions.push({vt,root:this,controls});return vt;};
+    Element.prototype.startViewTransition=function(update){const controls=[...this.querySelectorAll('input,summary')].map(node=>({node,name:node.style.viewTransitionName,before:node.getBoundingClientRect().toJSON()}));const vt=native.call(this,window.holdCapture?()=>new Promise(resolve=>{window.releaseCapture=()=>resolve(update());}):update);window.transitions.push({vt,root:this,controls});return vt;};
     function Fixture(){
       const [open,setOpen]=useState(false),[second,setSecond]=useState(false),[error,setError]=useState(null);
       const [multi,setMulti]=useState([null,null]),[issues,setIssues]=useState([null,null]),[draft,setDraft]=useState('草稿');
@@ -180,6 +180,23 @@ test('native details keep keyboard, external restoration and large-history captu
   await page.evaluate(()=>{window.details.open=true;});await expect(page.getByLabel('记录草稿')).toHaveValue('已编辑');
   await expect.poll(()=>page.evaluate(()=>window.lastToggle)).toBe(true);
   await summary.press('Space');await expect(page.getByTestId('native')).not.toHaveAttribute('open');
+});
+test('Tab reaches newly requested controls before an unfinished paint capture',async()=>{
+  await fresh();
+  const details=page.getByTestId('native'),summary=details.locator('summary');
+  await page.evaluate(()=>{window.holdCapture=true;});
+  await summary.focus();await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>typeof window.releaseCapture==='function');
+  assert.equal(await details.evaluate(node=>node.open),false,'old paint is deliberately still pending');
+  // The summary contains its own button before the newly opened input.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button',{name:'摘要操作'})).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('记录草稿')).toBeFocused();
+  await page.keyboard.insertText('继续编辑');
+  await page.evaluate(()=>{window.holdCapture=false;window.releaseCapture();});
+  await expect(page.getByLabel('记录草稿')).toHaveValue(/继续编辑/u);
+  await expect(details).toHaveAttribute('open','');
 });
 test('native disclosure light and dark capture',{skip:!process.env.ROC_FLOW_CAPTURE},async()=>{
   await mkdir(process.env.ROC_FLOW_CAPTURE,{recursive:true});

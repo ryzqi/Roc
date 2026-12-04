@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {build} from 'esbuild';
+import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import electronPath from 'electron';
-import {_electron} from '@playwright/test';
+import {_electron} from './fixtures/electron.mjs';
 
 let directory, app, page;
 const errors = [];
 before(async () => {
   directory = mkdtempSync(join(tmpdir(), 'roc-workspace-activity-'));
-  await build({stdin: {resolveDir: process.cwd(), loader: 'tsx', contents: `
+  await buildViteRenderer({directory, style: '', script: `
     import React,{useState} from 'react';
     import {createRoot} from 'react-dom/client';
     import {flushSync} from 'react-dom';
@@ -62,8 +62,7 @@ before(async () => {
       return <SWRConfig value={APP_SWR_CONFIG}><WindowActivity active={active}><Store route={route}/></WindowActivity></SWRConfig>;
     }
     window.mount=()=>flushSync(()=>root.render(<Harness/>));
-  `}, outfile: join(directory, 'renderer.js'), bundle: true, platform: 'browser', format: 'iife', logLevel: 'silent'});
-  writeFileSync(join(directory, 'index.html'), '<main id="root"></main><script src="renderer.js"></script>');
+  `});
   writeFileSync(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');
     app.setPath('userData',${JSON.stringify(join(directory, 'data'))});
     app.whenReady().then(()=>new BrowserWindow({show:true,width:600,height:400})

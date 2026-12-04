@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 import Database from 'better-sqlite3';
 import * as yazl from 'yazl';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {createResearchFixture, loadResearchTestApi, unknownExperiment} from '../unit/fixtures/research-test-kit.mjs';
 

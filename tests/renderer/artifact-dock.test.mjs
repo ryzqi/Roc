@@ -4,7 +4,7 @@ import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {reviewProtocolBodyFixture} from '../unit/fixtures/research-review-protocol.mjs';
 
@@ -224,13 +224,17 @@ test('hidden readonly review releases receipt DOM and restores expanded reading 
   },protocol);
   await page.getByTestId('artifact-review-readonly-protocol').waitFor();
   const receipt=page.locator('[data-reading-key="review-protocol-receipt"]');
-  await receipt.locator('summary').click();
   const before=await page.getByTestId('artifact-inspector-panel').evaluate(panel=>{
     const body=panel.querySelector('[data-testid="artifact-review"]').parentElement;
     body.scrollTop=200;return body.scrollTop;
   });
   assert.ok(before>0);
-  await page.evaluate(()=>window.showAssistant(true));
+  // Hide in the same task as the toggle, before the old-paint capture commits.
+  // The reading snapshot must preserve intent even while the DOM is still shut.
+  await page.evaluate(()=>{
+    document.querySelector('[data-reading-key="review-protocol-receipt"] > summary').click();
+    window.showAssistant(true);
+  });
   await expect(page.getByTestId('artifact-review-readonly-protocol')).toHaveCount(0);
   assert.equal(await page.getByTestId('artifact-review-readonly').locator('pre').count(),0);
   await page.evaluate(()=>window.showAssistant(false));

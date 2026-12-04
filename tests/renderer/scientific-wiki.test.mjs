@@ -5,7 +5,7 @@ import {mkdtemp, readFile, rm, writeFile, mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {build} from 'esbuild';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';

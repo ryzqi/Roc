@@ -1,6 +1,7 @@
 import {flushSync} from 'react-dom';
 import {motionDurationSeconds} from '../shared/motion';
 import {motionMilliseconds} from '../shared/motion-input';
+import {claimViewTransitionScope} from '../shared/view-transition-scope';
 
 type Transition = {ready: Promise<void>; finished: Promise<void>; skipTransition: () => void};
 type Region = HTMLElement & {startViewTransition?: (update: () => void) => Transition};
@@ -35,11 +36,13 @@ export function changeWorkspaceLayout(change: () => void): void {
   const visualWidth = matrix ? previous!.rect.width * matrix.m11 : before.width;
   const visualHeight = matrix ? previous!.rect.height * matrix.m22 : before.height;
   previous?.cancel();
+  const releaseScope = claimViewTransitionScope(region, () => {cancel(); commit();});
   let applied = false, transition: Transition | undefined, cleaned = false;
   const width = window.innerWidth, height = window.innerHeight;
   const clean = (): void => {
     if (cleaned) return;
     cleaned = true;
+    releaseScope();
     observer.disconnect();
     preferenceObserver.disconnect();
     window.removeEventListener('resize', cancel);

@@ -4,7 +4,7 @@ import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
 let directory, app, page;
@@ -69,7 +69,7 @@ test('project title starts at the clicked duplicate and returns with filter, scr
   await page.getByLabel('Project filter').fill('kept filter');
   await page.getByTestId('portal-column').evaluate(el=>el.scrollTop=80);
   const opener=page.getByTestId('main').getByTestId('portal-card-open-a');
-  const source=await opener.locator('[data-navigation-word="0"]').boundingBox();
+  const source=await opener.locator('[data-project-title] [data-navigation-word="0"]').boundingBox();
   await opener.click();await pause();
   const sample=await page.evaluate(()=>{
     const title=document.querySelector('[data-testid="overview-header"] h1');

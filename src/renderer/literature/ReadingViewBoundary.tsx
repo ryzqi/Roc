@@ -1,4 +1,5 @@
 import {Component, type ReactNode, type RefObject} from 'react';
+import {readDisclosureOpen} from '../shared/disclosure-state';
 
 type Props = {
   selected: boolean;
@@ -41,7 +42,7 @@ export class ReadingViewBoundary extends Component<Props> {
           return node === null ? [] : [{selector, top: node.scrollTop, left: node.scrollLeft}];
         }),
         details: new Map(Array.from(root.querySelectorAll<HTMLDetailsElement>('details[data-reading-detail]'),
-          node => [node.dataset.readingDetail!, node.open]))
+          node => [node.dataset.readingDetail!, readDisclosureOpen(node)]))
       };
     }
     return null;

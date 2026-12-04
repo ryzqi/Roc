@@ -4,7 +4,7 @@ import {mkdtemp, readFile, rm, writeFile, mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
@@ -260,6 +260,11 @@ test('small pin reversals retain visual position, project focus, disclosures and
       const pin=async()=>{const n=window.transitions.length;window.pinNow('motion-1');while(window.transitions.length===n)await new Promise(requestAnimationFrame);await window.transitions.at(-1).ready.catch(e=>{throw new Error('pin #'+n+': '+e.message)});return scroll.getAnimations({subtree:true}).filter(a=>a.effect.pseudoElement);};
       const initialScroll=scroll.scrollTop;
       const entering=await pin();for(const a of entering){a.pause();a.currentTime=Number(a.effect.getTiming().duration)*.3;}
+      // Removing captured pin icons repeatedly must not abort native prepaint.
+      for(let repeat=0;repeat<30;repeat++){
+        const cycle=await pin();
+        for(const a of cycle){a.pause();a.currentTime=Number(a.effect.getTiming().duration)*.3;}
+      }
       const before=sample();const reversing=await pin();for(const a of reversing){a.pause();a.currentTime=0;}
       const after=sample();window.pinCycleAnimations=[...entering,...reversing];
       return {entering:entering.length,reversing:reversing.length,x:after.e-before.e,y:after.f-before.f,

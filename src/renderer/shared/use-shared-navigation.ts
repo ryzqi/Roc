@@ -3,6 +3,7 @@ import {flushSync} from 'react-dom';
 import {motionDurationSeconds} from './motion';
 import {motionMilliseconds} from './motion-input';
 import {useEffectiveReducedMotion} from './motion-preference';
+import {claimViewTransitionScope} from './view-transition-scope';
 import './shared-navigation.css';
 
 type Rect = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
@@ -68,6 +69,7 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
     }
     let transition: ViewTransition | undefined;
     let cancelled = false, stopped = false, applied = false, cleaned = false, ready = false;
+    const releaseScope = claimViewTransitionScope(document, () => {stop(); void commit();});
     let target: NavigationElements = {};
     const sourceRects = Object.fromEntries(parts.map(part => [part, previous[part]?.rect ?? rect(origin[part])])) as Partial<Record<Part, Rect>>;
     sourceRects.frame ??= rect(origin.anchor);
@@ -89,6 +91,7 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
     const cleanup = (): void => {
       if (cleaned) return;
       cleaned = true;
+      releaseScope();
       observer.disconnect();
       window.removeEventListener('resize', stop);
       document.removeEventListener('scroll', scroll, true);
@@ -160,10 +163,11 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
     document.addEventListener('scroll', scroll, {capture: true, passive: true});
     document.addEventListener('visibilitychange', stop);
     const commit = async (): Promise<void> => {
-      if (cancelled || !mounted.current || live.current.scopeKey !== scope || !live.current.active || options.canCommit?.() === false) return;
+      if (applied || cancelled || !mounted.current || live.current.scopeKey !== scope || !live.current.active || options.canCommit?.() === false) return;
       applied = true;
       unname();
       flushSync(change);
+      if (cleaned) {options.focus?.(); return;}
       // Rendering is paused inside a document capture, so rAF cannot complete
       // here. Yield one task for the portal's collision-positioning microtasks.
       await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -246,6 +250,7 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
     // a document capture inside its first click retargets the second to <html>.
     requestAnimationFrame(() => {
       if (cancelled) return;
+      if (stopped) {void commit(); return;}
       try {
         transition = document.startViewTransition(commit);
         if (stopped) transition.skipTransition();

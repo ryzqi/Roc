@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
-import { _electron, expect } from '@playwright/test';
+import { _electron, expect } from './fixtures/electron.mjs';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
 
 let directory, artifactDirectory, app, page;
@@ -250,7 +250,7 @@ test('file preview and dirty confirmation have complete shadows in both themes a
         await page.getByTestId('file-preview-unsaved-panel').waitFor();
         const geometry = await page.getByTestId('file-preview-unsaved-panel').evaluate(element => {
           const rect = element.getBoundingClientRect();
-          const gutter = parseFloat(getComputedStyle(element.parentElement).paddingTop);
+          const gutter = parseFloat(getComputedStyle(element.closest('.ui-modal-layout')).paddingTop);
           const spare = window.innerHeight - 2 * gutter - rect.height;
           return {actual: rect.top, expected: gutter + spare * 0.382};
         });

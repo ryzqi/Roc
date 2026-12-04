@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
-import {_electron, expect} from '@playwright/test';
+import {_electron, expect} from './fixtures/electron.mjs';
 
 let directory, artifacts, app, page;
 const errors = [];
@@ -356,7 +356,10 @@ async function preview(limit = '30') {
   await page.getByTestId('literature-zotero-object').first().waitFor();
 }
 async function inspect(label) {
-  await page.waitForFunction(()=>[...document.querySelectorAll('.anchored-popover-position:not([aria-hidden="true"])')]
+  // Static clipping is measured after retained closing pickers release their
+  // frames. aria-hidden isolates input immediately, before the exit completes.
+  await page.waitForFunction(()=>!document.querySelector('.anchored-popover-position[data-state="close"]') &&
+    [...document.querySelectorAll('.anchored-popover-position:not([aria-hidden="true"])')]
     .every(element=>element.dataset.state==='open' && getComputedStyle(element.firstElementChild).opacity==='1'
       && getComputedStyle(element.firstElementChild).transform==='none'));
   const source=readFileSync(join(process.cwd(),'scripts/ui-audit/clip-audit.js'),'utf8');

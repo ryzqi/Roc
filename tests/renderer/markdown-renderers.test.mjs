@@ -7,7 +7,7 @@ import * as esbuild from 'esbuild';
 import { build as buildStyles } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import electronPath from 'electron';
-import { _electron } from '@playwright/test';
+import { _electron } from './fixtures/electron.mjs';
 
 const rendererCorpus = [
   {

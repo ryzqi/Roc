@@ -1,5 +1,5 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
-import {useCallback, useMemo, useRef} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef} from 'react';
 import {AnimatePresence} from 'motion/react';
 import {AlertCircle} from 'reicon-react/icons/AlertCircle';
 import {BookOpen} from 'reicon-react/icons/BookOpen';
@@ -46,6 +46,14 @@ const LazyLibraryVirtualizedRows = retryableLazy(async () => {
   return {default: module.LibraryVirtualizedRows};
 });
 
+/** Runs inside the presentation boundary, after the real list has committed. */
+function LibraryListCommit({items, onCommit}: {
+  items: readonly ResearchLibraryItem[]; onCommit: (items: readonly ResearchLibraryItem[]) => void;
+}): null {
+  useLayoutEffect(() => {onCommit(items);}, [items, onCommit]);
+  return null;
+}
+
 /**
  * The sidebar and canvas share the same store and backend search. Status filters
  * explicitly describe the loaded window; they never hide matches on later pages.
@@ -70,7 +78,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     currentDelete, setDeleteTarget, deletion, confirmDelete, deleteNotice, currentIngestion, dropActive, dropHandlers, openMenu} =
     useLibraryListActions({literature, scope, isCurrent, onReadItem, items, removal, closeFilters: setFiltersOpen});
   const navigation = useLibraryKeyboardNav({literature, scope, focusKey, items, entryType, sort, statusGroup, removal, mountedRef});
-  const {virtualize, tabStopId, setVirtualizerRef, setVisibleRange, onNavigationInterrupted, listBodyRef, undoRemoval, activeIndex, focusRow, selectedIndex} = navigation;
+  const {virtualize, tabStopId, setVirtualizerRef, setVisibleRange, onNavigationInterrupted, onItemsCommit, listBodyRef, undoRemoval, activeIndex, focusRow, selectedIndex} = navigation;
   const scrollPause = useScrollPause<HTMLDivElement>();
   const setListBody = useCallback((node: HTMLDivElement | null) => {
     listBodyRef.current = node;
@@ -147,6 +155,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
               </LazyBoundary> : <ul aria-label="文献列表" className="library-plain-list">
                 {items.map((item, index) => <li key={item.id}>{renderRow(index, item)}</li>)}
               </ul>}
+      <LibraryListCommit items={items} onCommit={onItemsCommit}/>
       </ListMotion>
     </div>
     {literature.status === 'ready' ? <div className="library-list-footer">
