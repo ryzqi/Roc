@@ -68,6 +68,39 @@ test('HTTP 503 retries as a server failure', () => {
   assert.equal(decide(runFailure('provider_http_error', 'Provider returned HTTP 503', true)).action, 'recover');
 });
 
+test('run deadline rejects a retry that cannot finish before the whole-run limit', () => {
+  const decision = toRecoveryDecision({
+    failure: runFailure('provider_network_error', 'fetch failed', true),
+    attempt: 1,
+    firstFailureAtMs: 100,
+    nowMs: 200,
+    runDeadlineAtMs: 250
+  });
+
+  assert.equal(decision.action, 'fail');
+  assert.equal(decision.reason, 'time_exhausted');
+});
+
+test('cumulative retry wait has its own budget', () => {
+  const decision = toRecoveryDecision({
+    failure: runFailure('provider_network_error', 'fetch failed', true),
+    attempt: 2,
+    firstFailureAtMs: 100,
+    nowMs: 200,
+    retryWaitedMs: 599,
+    retryWaitBudgetMs: 600,
+    strategy: {
+      maxAttempts: 3,
+      baseDelayMs: 10,
+      conditions: new Set(['network']),
+      useCheckpointResume: false
+    }
+  });
+
+  assert.equal(decision.action, 'fail');
+  assert.equal(decision.reason, 'wait_exhausted');
+});
+
 test('HTTP 400 and 401 are terminal even when an input claims retryability', () => {
   for (const status of [400, 401]) {
     const failure = runFailure('provider_http_error', `Provider returned HTTP ${status}`, true);

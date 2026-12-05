@@ -42,6 +42,7 @@ import { hashToolInput } from '../../services/deep-agent/tool-effect-store';
 import { buildRunSummary } from '../../services/deep-agent/context/run-summary';
 import { resolveRuntimeWorkspaceIdentity } from '../../services/deep-agent/context/workspace-scope';
 import { toRunFailure } from '../../services/deep-agent/error-mapping';
+import { normalizeFailure } from '../../services/failure';
 import { ToolEffectReconciliationRequiredError } from '../../services/deep-agent/tool-effect-errors';
 import { unwrapMiddlewareError } from '../../services/forge-guardrails/middleware/middleware-error';
 import { redact } from '../../services/deep-agent/redaction';
@@ -78,6 +79,8 @@ import {
   type AgentRunTelemetryV1
 } from './run-telemetry';
 import { toRecoveryDecision } from './recovery-policy';
+import { maxRetryWaitMs as defaultMaxRetryWaitMs } from './recovery-policy';
+import { AgentRunExecutionBudget, defaultAgentRunTimeoutMs } from './run-execution-budget';
 import type {
   AgentLifecycleHookEmitter,
   DeepAgentExecutionResult
@@ -160,6 +163,8 @@ export type AgentPluginRuntimeOptions = {
   capabilityPreviewProvider?: AgentCapabilityPreviewProvider;
   mcpContractDiscoveryProvider?: AgentMcpContractDiscoveryProvider;
   pluginId?: string;
+  maxRunDurationMs?: number;
+  maxRetryWaitMs?: number;
   logger?: Pick<PluginLogger, 'event'>;
   runEventLog?: AgentRunEventLog;
   status?: AgentRuntimeStatus;
@@ -1174,6 +1179,14 @@ export class AgentPluginRuntime {
       return;
     }
     const runStartedAtMs = parseTimestamp(input.run.startedAt, 'agent_run_telemetry_started_at_invalid');
+    const runTimeoutMs = this.options.maxRunDurationMs ?? defaultAgentRunTimeoutMs;
+    const retryWaitBudgetMs = this.options.maxRetryWaitMs ?? defaultMaxRetryWaitMs;
+    if (!Number.isSafeInteger(retryWaitBudgetMs) || retryWaitBudgetMs < 0) {
+      throw new Error('agent_retry_wait_budget_invalid');
+    }
+    const runDeadlineAtMs = Date.now() + runTimeoutMs;
+    const runBudget = new AgentRunExecutionBudget(input.abortSignal, runTimeoutMs);
+    const runInput = {...input, abortSignal: runBudget.signal};
     const telemetry = this.getOrCreateRunTelemetry(input.run, input.snapshot);
     const retryTelemetry = new RetryTelemetry(input.runId);
     let attempt = 0;
@@ -1183,8 +1196,10 @@ export class AgentPluginRuntime {
     // consumes them. Replaying the resume map continues the saved checkpoint.
     let resumePayload = input.resumePayload;
     let resumeFromCheckpoint = input.resumeFromCheckpoint === true || resumePayload !== undefined;
-    while (this.activeRunLifecycle.isActive(input.runId)) {
-      try {
+    try {
+      while (this.activeRunLifecycle.isActive(input.runId)) {
+        try {
+        if (runBudget.timedOut) throw new Error('agent_run_execution_budget_exceeded');
         if (this.options.deepAgentExecutor === undefined) {
           throw new Error('agent_deep_agent_executor_missing');
         }
@@ -1197,7 +1212,7 @@ export class AgentPluginRuntime {
           });
         }
         const execution = await this.executeDeepAgentRun({
-          abortSignal: input.abortSignal,
+          abortSignal: runBudget.signal,
           executionStream: currentExecutionStream,
           modelHandle: input.modelHandle,
           resumePayload,
@@ -1211,9 +1226,10 @@ export class AgentPluginRuntime {
         if (execution === null) {
           return;
         }
+        if (runBudget.timedOut) throw new Error('agent_run_execution_budget_exceeded');
         if (this.options.repository.requiresEffectReconciliation(input.runId)) {
           telemetry.observeModelUsage(execution.usage);
-          await this.interruptRunForEffects(input, telemetry);
+          await this.interruptRunForEffects(runInput, telemetry);
           return;
         }
         if (attempt > 0) {
@@ -1299,7 +1315,7 @@ export class AgentPluginRuntime {
           runId: input.runId,
           threadId: input.threadId,
           request: input.request,
-          signal: input.abortSignal,
+          signal: runBudget.signal,
           status: 'completed',
           error: null
         });
@@ -1321,7 +1337,12 @@ export class AgentPluginRuntime {
           telemetry.continueAfterPendingInput();
           continue;
         }
-        const failure = toRunFailure(error);
+        const failure = runBudget.timedOut ? normalizeFailure({
+          code: 'agent_run_execution_budget_exceeded',
+          message: '运行超过最长执行时限，已停止。',
+          retryable: false,
+          category: 'process'
+        }) : toRunFailure(error);
         attempt += 1;
         const nowMs = Date.now();
         if (firstFailureAtMs === null) {
@@ -1332,6 +1353,9 @@ export class AgentPluginRuntime {
           attempt,
           firstFailureAtMs,
           nowMs,
+          runDeadlineAtMs,
+          retryWaitedMs: retryTelemetry.getTotalDelayMs(),
+          retryWaitBudgetMs,
           telemetry: retryTelemetry
         });
         if (decision.action === 'recover') {
@@ -1361,7 +1385,7 @@ export class AgentPluginRuntime {
             ...(resumeFromCheckpoint ? { resetOutput: true } : {})
           });
           try {
-            await waitForRecoveryDelay(decision.delayMs, input.abortSignal);
+            await waitForRecoveryDelay(decision.delayMs, runBudget.signal);
           } catch (delayError) {
             if (!this.activeRunLifecycle.isActive(input.runId)) {
               return;
@@ -1376,12 +1400,15 @@ export class AgentPluginRuntime {
           continue;
         }
         if (decision.action === 'reconcile') {
-          await this.interruptRunForEffects(input, telemetry);
+          await this.interruptRunForEffects(runInput, telemetry);
           return;
         }
-        await this.failRun({ input, failure: decision.finalFailure, telemetry });
+        await this.failRun({ input: runInput, failure: decision.finalFailure, telemetry });
         return;
+        }
       }
+    } finally {
+      runBudget.dispose();
     }
   }
 

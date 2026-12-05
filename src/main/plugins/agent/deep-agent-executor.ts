@@ -44,6 +44,8 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
         rejectOutcome = reject;
       });
       const events = (async function* () {
+        const executionAbortController = new AbortController();
+        const abortFromParent = () => executionAbortController.abort(input.abortSignal.reason);
         try {
       const eventQueue = createChatRunEventQueue();
       let effectiveResumeFromCheckpoint = input.resumeFromCheckpoint === true;
@@ -98,8 +100,6 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
       const outcomeText = createOutcomeTextCollector(hookDisplayTexts);
       const successfulToolNamesByBlockId = new Map<string, string>();
       const usageAccumulator = createUsageAccumulator();
-      const executionAbortController = new AbortController();
-      const abortFromParent = () => executionAbortController.abort(input.abortSignal.reason);
       if (input.abortSignal.aborted) {
         abortFromParent();
       } else {
@@ -137,12 +137,8 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
       });
       if (harness.kind === 'blocked') {
         eventQueue.fail(new Error(harness.reason));
-        try {
-          for await (const event of eventQueue) {
-            yield event;
-          }
-        } finally {
-          input.abortSignal.removeEventListener('abort', abortFromParent);
+        for await (const event of eventQueue) {
+          yield event;
         }
         return;
       }
@@ -170,9 +166,6 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
           thread_id: input.run.threadId
         },
         signal: executionAbortController.signal
-      }).catch((error: unknown) => {
-        input.abortSignal.removeEventListener('abort', abortFromParent);
-        throw error;
       });
       const projectToolOutput = createToolOutputProjector({
         artifactStore: options.contextArtifactStore,
@@ -278,12 +271,13 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
         await consumeRun.catch((error: unknown) => {
           rejectOutcome(error);
         });
-        input.abortSignal.removeEventListener('abort', abortFromParent);
       }
         } catch (error) {
           rejectOutcome(error);
           throw error;
         } finally {
+          input.abortSignal.removeEventListener('abort', abortFromParent);
+          executionAbortController.abort(new Error('chat_run_event_consumer_stopped'));
           await drainToolEffectExecutions(options.toolEffectStore, input.run.id);
           if (shouldReleaseMcpResources) {
             await options.capabilities.invoke('mcp.tools.release', { runId: input.run.id });

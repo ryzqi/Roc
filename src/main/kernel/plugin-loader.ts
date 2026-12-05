@@ -1,3 +1,4 @@
+import { ShutdownDeadline, ShutdownTask } from '../services/shutdown-deadline';
 import type {
   CapabilityDescriptor,
   CapabilityHandler,
@@ -16,13 +17,20 @@ type PluginLoaderOptions = {
   eventBus: RocEventBus;
   capabilities: RocCapabilityRegistry;
   createContext(plugin: RocPlugin, capabilities: RocCapabilityRegistry): RocPluginContext;
+  shutdownTimeoutMs?: number;
+};
+
+type PluginOwnership = {
+  plugin: RocPlugin;
+  acceptingWork: boolean;
+  stop: ShutdownTask;
+  subscriptions: Set<() => void>;
 };
 
 export class PluginLoader {
   private readonly status: PluginLoaderStatus = { plugins: {} };
-  private readonly initializedPlugins: RocPlugin[] = [];
+  private readonly ownedPlugins: PluginOwnership[] = [];
   private readonly initializedPluginIds = new Set<string>();
-  private readonly cleanups = new Map<string, () => void>();
   private readonly capabilityOwners = new Map<string, string>();
 
   constructor(private readonly options: PluginLoaderOptions) {
@@ -39,68 +47,78 @@ export class PluginLoader {
         await this.recordFailure(plugin, new Error(reason));
         continue;
       }
+      const ownership: PluginOwnership = {
+        plugin, acceptingWork: true, stop: new ShutdownTask(), subscriptions: new Set()
+      };
+      // Even a partially initialized plugin may already own workers or timers.
+      this.ownedPlugins.push(ownership);
       try {
         const capabilities = new ScopedCapabilityRegistry({
           plugin,
           root: this.options.capabilities,
           capabilityOwners: this.capabilityOwners,
-          initializedPluginIds: this.initializedPluginIds
+          initializedPluginIds: this.initializedPluginIds,
+          assertActive: () => this.assertActive(ownership)
         });
         const baseContext = this.options.createContext(plugin, capabilities);
-        const subscriptions = new Set<() => void>();
-        this.cleanups.set(plugin.manifest.id, () => {
-          const failures: unknown[] = [];
-          for (const unsubscribe of [...subscriptions]) {
-            try { unsubscribe(); } catch (error) { failures.push(error); }
-          }
-          subscriptions.clear();
-          if (failures.length > 0) throw new AggregateError(failures, 'plugin_subscription_cleanup_failed');
-        });
+        const subscriptions = ownership.subscriptions;
         const eventBus: RocEventBus = {
           publish: event => baseContext.eventBus.publish(event),
           subscribe: (type, handler) => {
+            this.assertActive(ownership);
             const unsubscribe = baseContext.eventBus.subscribe(type, handler);
-            const release = () => { try { unsubscribe(); } finally { subscriptions.delete(release); } };
+            const release = () => { unsubscribe(); subscriptions.delete(release); };
             subscriptions.add(release);
             return release;
           }
         };
         await plugin.initialize({ ...baseContext, eventBus });
-        this.initializedPlugins.push(plugin);
         this.initializedPluginIds.add(plugin.manifest.id);
         this.status.plugins[plugin.manifest.id] = await plugin.healthCheck();
       } catch (error) {
         this.initializedPluginIds.delete(plugin.manifest.id);
-        const index = this.initializedPlugins.indexOf(plugin);
-        if (index !== -1) this.initializedPlugins.splice(index, 1);
         const failures: unknown[] = [error];
-        try { await plugin.shutdown(); } catch (cleanupError) { failures.push(cleanupError); }
-        try { this.dispose(plugin); } catch (cleanupError) { failures.push(cleanupError); }
+        try {
+          await this.stopPlugin(ownership, new ShutdownDeadline(this.options.shutdownTimeoutMs));
+        } catch (cleanupError) { failures.push(cleanupError); }
         await this.recordFailure(plugin, failures.length === 1 ? error :
           new AggregateError(failures, 'plugin_initialization_cleanup_failed', {cause: error}));
       }
     }
   }
 
-  async shutdown(): Promise<void> {
+  async shutdown(deadline = new ShutdownDeadline(this.options.shutdownTimeoutMs)): Promise<void> {
     const failures: unknown[] = [];
-    for (const plugin of [...this.initializedPlugins].reverse()) {
-      try { await plugin.shutdown(); } catch (error) { failures.push(error); }
-      try { this.dispose(plugin); } catch (error) { failures.push(error); }
+    for (const ownership of [...this.ownedPlugins].reverse()) {
+      try { await this.stopPlugin(ownership, deadline); } catch (error) { failures.push(error); }
     }
-    this.initializedPlugins.length = 0;
     this.initializedPluginIds.clear();
     if (failures.length > 0) throw new AggregateError(failures, 'plugin_shutdown_failed');
   }
 
-  private dispose(plugin: RocPlugin): void {
-    const cleanup = this.cleanups.get(plugin.manifest.id);
-    this.cleanups.delete(plugin.manifest.id);
+  hasOutstandingShutdown(): boolean { return this.ownedPlugins.length > 0; }
+
+  private async stopPlugin(ownership: PluginOwnership, deadline: ShutdownDeadline): Promise<void> {
+    const { plugin } = ownership;
+    ownership.acceptingWork = false;
     this.initializedPluginIds.delete(plugin.manifest.id);
     const failures: unknown[] = [];
-    try { cleanup?.(); } catch (error) { failures.push(error); }
+    try {
+      await deadline.wait(ownership.stop.run(() => plugin.shutdown()), plugin.manifest.id);
+    } catch (error) { failures.push(error); }
+    for (const unsubscribe of [...ownership.subscriptions]) {
+      try { unsubscribe(); } catch (error) { failures.push(error); }
+    }
     try { this.options.capabilities.unregister(plugin.manifest.id); } catch (error) { failures.push(error); }
+    if (ownership.stop.isComplete()) {
+      const index = this.ownedPlugins.indexOf(ownership);
+      if (index !== -1) this.ownedPlugins.splice(index, 1);
+    }
     if (failures.length > 0) throw new AggregateError(failures, 'plugin_dispose_failed');
+  }
+
+  private assertActive(ownership: PluginOwnership): void {
+    if (!ownership.acceptingWork) throw new Error('plugin_context_closed');
   }
 
   getStatus(): PluginLoaderStatus {
@@ -137,12 +155,14 @@ type ScopedCapabilityRegistryOptions = {
   root: RocCapabilityRegistry;
   capabilityOwners: ReadonlyMap<string, string>;
   initializedPluginIds: ReadonlySet<string>;
+  assertActive(): void;
 };
 
 class ScopedCapabilityRegistry implements RocCapabilityRegistry {
   constructor(private readonly options: ScopedCapabilityRegistryOptions) {}
 
   declare(pluginId: string, descriptor: CapabilityDescriptor): void {
+    this.options.assertActive();
     if (pluginId !== this.options.plugin.manifest.id) {
       throw new Error('capability_plugin_mismatch');
     }
@@ -156,6 +176,7 @@ class ScopedCapabilityRegistry implements RocCapabilityRegistry {
     descriptor: CapabilityDescriptor<TInput, TOutput>,
     handler: CapabilityHandler<TInput, TOutput>
   ): void {
+    this.options.assertActive();
     if (pluginId !== this.options.plugin.manifest.id) {
       throw new Error('capability_plugin_mismatch');
     }

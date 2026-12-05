@@ -89,6 +89,10 @@ export class RetryTelemetry {
     return this.events;
   }
 
+  getTotalDelayMs(): number {
+    return this.events.reduce((total, event) => total + event.delayMs, 0);
+  }
+
   getRunId(): string {
     return this.runId;
   }

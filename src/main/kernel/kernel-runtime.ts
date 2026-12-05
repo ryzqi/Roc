@@ -13,6 +13,7 @@ import type { LogService } from '../services/log-service';
 import { SecretManager } from '../infrastructure/secret-manager';
 import type { SafeStorageBackend } from '../infrastructure/safe-storage-backend';
 import type { PerformanceObserverService } from '../services/performance-observer-service';
+import { ShutdownDeadline, ShutdownTask } from '../services/shutdown-deadline';
 import { CapabilityRegistry } from './capability-registry';
 import { EventBus } from './event-bus';
 import { PluginLoader } from './plugin-loader';
@@ -24,6 +25,7 @@ export type KernelRuntimeOptions = {
   safeStorage: SafeStorageBackend;
   performanceObserverService?: PerformanceObserverService;
   logService: Pick<LogService, 'createPluginLogger'>;
+  shutdownTimeoutMs?: number;
   /**
    * The two retention windows that are user settings (`settings.memory`). They override the fixed
    * defaults at run time instead of replacing the policy wholesale, so the run/checkpoint limits
@@ -45,8 +47,15 @@ type KernelInfrastructure = {
   databasePool: DatabasePool;
   eventBus: EventBus;
   loader: PluginLoader;
-  maintenanceLease: DatabaseMaintenanceLease;
   maintenanceService: DatabaseMaintenanceService;
+};
+
+type KernelResourceOwnership = {
+  databasePool: DatabasePool | null;
+  maintenanceLease: DatabaseMaintenanceLease;
+  maintenanceStop: ShutdownTask;
+  databaseClose: ShutdownTask;
+  leaseRelease: ShutdownTask;
 };
 
 const productionRetentionPolicy: RocDatabaseRetentionPolicy = {
@@ -58,24 +67,38 @@ const productionRetentionPolicy: RocDatabaseRetentionPolicy = {
 
 export class KernelRuntime {
   private infrastructure: KernelInfrastructure | null = null;
+  private ownership: KernelResourceOwnership | null = null;
+  private startup: Promise<void> | null = null;
+  private shutdownAttempt: Promise<void> | null = null;
+  private stopping = false;
   private started = false;
 
   constructor(private readonly options: KernelRuntimeOptions) {}
 
-  async start(): Promise<void> {
-    if (this.started) {
-      throw new Error('kernel_runtime_already_started');
+  start(): Promise<void> {
+    if (this.started || this.startup !== null) return Promise.reject(new Error('kernel_runtime_already_started'));
+    if (this.ownership !== null || this.shutdownAttempt !== null) {
+      return Promise.reject(new Error('kernel_runtime_cleanup_pending'));
     }
+    this.stopping = false;
+    this.startup = this.startResources().finally(() => { this.startup = null; });
+    return this.startup;
+  }
+
+  private async startResources(): Promise<void> {
     const maintenanceLease = acquireDatabaseMaintenanceLease({
       rootDir: this.options.rootDir,
       owner: { kind: 'app', pid: process.pid }
     });
-    let databasePoolToClose: DatabasePool | null = null;
+    this.ownership = {
+      maintenanceLease, databasePool: null,
+      maintenanceStop: new ShutdownTask(), databaseClose: new ShutdownTask(), leaseRelease: new ShutdownTask()
+    };
     const logger = this.options.logService;
     try {
       await migrateDatabasesOnStartup(this.options.rootDir);
       const databasePool = new DatabasePool(this.options.rootDir, this.options.performanceObserverService);
-      databasePoolToClose = databasePool;
+      this.ownership.databasePool = databasePool;
       const fastProbe = runDatabaseFastProbe({
         pool: databasePool,
         now: () => new Date().toISOString()
@@ -115,6 +138,7 @@ export class KernelRuntime {
       const loader = new PluginLoader({
         eventBus,
         capabilities,
+        shutdownTimeoutMs: this.options.shutdownTimeoutMs,
         createContext: (plugin, scopedCapabilities) => ({
           pluginId: plugin.manifest.id,
           eventBus,
@@ -131,56 +155,67 @@ export class KernelRuntime {
         databasePool,
         eventBus,
         loader,
-        maintenanceLease,
         maintenanceService
       };
       await loader.load(this.options.createPlugins(databasePool));
+      if (this.stopping) throw new Error('kernel_runtime_startup_cancelled');
       this.started = true;
     } catch (error) {
       const failures: unknown[] = [error];
-      const infrastructure = this.infrastructure;
       // Roll back while plugin database references are still valid. Every
-      // resource gets a cleanup attempt, including when an earlier one fails.
-      const cleanups = [
-        () => infrastructure?.loader.shutdown(),
-        () => infrastructure?.maintenanceService.stopAndWait(),
-        () => databasePoolToClose?.closeAll(),
-        () => maintenanceLease.release()
-      ];
-      for (const cleanup of cleanups) {
-        try { await cleanup(); } catch (cleanupError) { failures.push(cleanupError); }
-      }
-      this.infrastructure = null;
+      // independent owner gets an attempt; storage waits for proven completion.
+      try { await this.releaseResources(new ShutdownDeadline(this.options.shutdownTimeoutMs), true); }
+      catch (cleanupError) { failures.push(cleanupError); }
       this.started = false;
       if (failures.length > 1) throw new AggregateError(failures, 'kernel_startup_rollback_failed', {cause: error});
       throw error;
     }
   }
 
-  async shutdown(): Promise<void> {
-    if (this.infrastructure === null) {
-      this.started = false;
-      return;
+  shutdown(): Promise<void> {
+    this.started = false;
+    this.stopping = true;
+    if (this.shutdownAttempt !== null) return this.shutdownAttempt;
+    const deadline = new ShutdownDeadline(this.options.shutdownTimeoutMs);
+    this.shutdownAttempt = this.stopResources(deadline).finally(() => { this.shutdownAttempt = null; });
+    return this.shutdownAttempt;
+  }
+
+  private async stopResources(deadline: ShutdownDeadline): Promise<void> {
+    if (this.startup !== null) {
+      // Startup still owns migration/initialization work. Do not close beneath it.
+      try { await deadline.wait(this.startup, 'kernel_startup'); }
+      catch (error) { if (this.startup !== null) throw error; }
     }
+    await this.releaseResources(deadline);
+  }
+
+  private async releaseResources(deadline: ShutdownDeadline, pluginsFirst = false): Promise<void> {
+    const ownership = this.ownership;
+    if (ownership === null) return;
     const infrastructure = this.infrastructure;
-    try {
-      await infrastructure.maintenanceService.stopAndWait();
-    } finally {
+    const failures: unknown[] = [];
+    const stopMaintenance = () => deadline.wait(
+      ownership.maintenanceStop.run(() => infrastructure?.maintenanceService.stopAndWait()), 'database_maintenance');
+    const stopPlugins = () => infrastructure?.loader.shutdown(deadline);
+    for (const stop of pluginsFirst ? [stopPlugins, stopMaintenance] : [stopMaintenance, stopPlugins]) {
+      try { await stop(); } catch (error) { failures.push(error); }
+    }
+    if (ownership.maintenanceStop.isComplete() && !infrastructure?.loader.hasOutstandingShutdown()) {
       try {
-        await infrastructure.loader.shutdown();
-      } finally {
+        await deadline.wait(ownership.databaseClose.run(() => ownership.databasePool?.closeAll()), 'database_pool');
+      } catch (error) { failures.push(error); }
+      if (ownership.databaseClose.isComplete()) {
         try {
-          infrastructure.databasePool.closeAll();
-        } finally {
-          try {
-            infrastructure.maintenanceLease.release();
-          } finally {
-            this.infrastructure = null;
-            this.started = false;
-          }
+          await deadline.wait(ownership.leaseRelease.run(() => ownership.maintenanceLease.release()), 'database_lease');
+        } catch (error) { failures.push(error); }
+        if (ownership.leaseRelease.isComplete()) {
+          this.infrastructure = null;
+          this.ownership = null;
         }
       }
     }
+    if (failures.length > 0) throw new AggregateError(failures, 'kernel_shutdown_failed');
   }
 
   /** Settings-backed overrides for the fixed retention defaults (see `productionRetentionPolicy`). */
@@ -202,7 +237,7 @@ export class KernelRuntime {
   }
 
   getStatus(): KernelRuntimeStatus {
-    if (this.infrastructure === null) {
+    if (this.infrastructure === null || !this.started) {
       return {
         started: this.started,
         plugins: {}
@@ -215,14 +250,14 @@ export class KernelRuntime {
   }
 
   async invokeCapability<TInput, TOutput>(name: string, input: TInput): Promise<TOutput> {
-    if (this.infrastructure === null) {
+    if (this.infrastructure === null || !this.started) {
       throw new Error('kernel_runtime_not_started');
     }
     return await this.infrastructure.capabilities.invoke<TInput, TOutput>(name, input);
   }
 
   async publishEvent<TPayload>(event: RocEventEnvelope<TPayload>): Promise<void> {
-    if (this.infrastructure === null) {
+    if (this.infrastructure === null || !this.started) {
       throw new Error('kernel_runtime_not_started');
     }
     await this.infrastructure.eventBus.publish(event);
@@ -232,7 +267,7 @@ export class KernelRuntime {
     type: string,
     handler: (event: RocEventEnvelope<TPayload>) => void | Promise<void>
   ): EventSubscription {
-    if (this.infrastructure === null) {
+    if (this.infrastructure === null || !this.started) {
       throw new Error('kernel_runtime_not_started');
     }
     return this.infrastructure.eventBus.subscribe(type, handler);
