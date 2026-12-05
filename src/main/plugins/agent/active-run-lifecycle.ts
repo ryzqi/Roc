@@ -23,9 +23,8 @@ export class AgentActiveRunLifecycle {
   private readonly metadata = new Map<string, ActiveRunMetadata>();
   private readonly pendingInterrupts = new Map<string, PendingInterrupt[]>();
   private readonly pendingRuns = new Map<string, Promise<void>>();
-  private readonly scheduledRuns = new Set<NodeJS.Timeout>();
+  private readonly scheduledRuns = new Map<NodeJS.Timeout, () => void>();
   private readonly pendingReleases = new Map<string, () => void>();
-  private readonly scheduledReleases = new Map<NodeJS.Timeout, () => void>();
   private shuttingDown = false;
   private shutdownPromise: Promise<void> | null = null;
 
@@ -138,20 +137,21 @@ export class AgentActiveRunLifecycle {
     }
   }
 
-  schedule(run: () => void): void {
+  schedule(runId: string, run: () => void | Promise<void>): void {
     if (this.shuttingDown) return;
-    const release = this.activity.begin('agent');
-    const timer = setTimeout(() => {
-      this.scheduledRuns.delete(timer);
-      this.scheduledReleases.delete(timer);
-      try {
-        if (!this.shuttingDown) run();
-      } finally {
-        release();
-      }
-    }, 0);
-    this.scheduledRuns.add(timer);
-    this.scheduledReleases.set(timer, release);
+    if (this.pendingRuns.has(runId)) throw new Error('agent_pending_run_already_tracked');
+    // Own the queued start, execution and failure recovery as one pending run.
+    // Both synchronous callback errors and async rejections cross this boundary.
+    const pending = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.scheduledRuns.delete(timer);
+        void Promise.resolve().then(() => {
+          if (!this.shuttingDown) return run();
+        }).then(resolve, reject);
+      }, 0);
+      this.scheduledRuns.set(timer, resolve);
+    });
+    this.trackPendingRun(runId, pending);
   }
 
   shutdown(): Promise<void> {
@@ -162,12 +162,11 @@ export class AgentActiveRunLifecycle {
   }
 
   private async finishShutdown(): Promise<void> {
-    for (const timer of this.scheduledRuns) {
+    for (const [timer, settle] of this.scheduledRuns) {
       clearTimeout(timer);
-      this.scheduledReleases.get(timer)?.();
+      settle();
     }
     this.scheduledRuns.clear();
-    this.scheduledReleases.clear();
 
     // Make every run inactive before aborting it. executeRun then exits through
     // its cancellation guard instead of treating application shutdown as a failure.

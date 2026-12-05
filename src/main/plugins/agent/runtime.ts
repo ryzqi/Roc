@@ -390,7 +390,7 @@ export class AgentPluginRuntime {
     };
     logAgentRunEvent(this.options.logger, started);
     await this.publish(agentChatRunEventType, started);
-    this.activeRunLifecycle.schedule(() => {
+    this.activeRunLifecycle.schedule(run.id, () => {
       if (!this.activeRunLifecycle.isActive(run.id)) {
         return;
       }
@@ -398,7 +398,7 @@ export class AgentPluginRuntime {
       if (executingRun === null) {
         return;
       }
-      const pendingRun = this.executeRun({
+      return this.executeRun({
         enabledCapabilities: snapshot.capabilityManifest.resolvedCapabilities,
         input,
         modelId: modelHandle.modelId,
@@ -414,7 +414,6 @@ export class AgentPluginRuntime {
         validatedAttachments: preparedAttachments.images,
         workflowHint: readWorkflowHintFromSnapshot(snapshot.workflowHint)
       });
-      this.activeRunLifecycle.trackPendingRun(run.id, pendingRun);
     });
     return result;
   }

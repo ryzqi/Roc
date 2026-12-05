@@ -146,6 +146,32 @@ test('unavailable failure persistence releases memory and leaves startup recover
   } finally { await fixture.close(); }
 });
 
+for (const storageUnavailable of [false, true]) {
+  test(`scheduled database failure ${storageUnavailable ? 'leaves startup recovery evidence' : 'terminates without dispatch'}`, {timeout: 5000}, async () => {
+    const fixture = open(':memory:', {execute() { assert.fail('must not dispatch after failed transition'); }});
+    const entered = Promise.withResolvers();
+    fixture.repository.beginRunExecution = () => {
+      entered.resolve();
+      throw Object.assign(new Error('database is locked'), {code: 'SQLITE_BUSY'});
+    };
+    if (storageUnavailable) fixture.repository.failRunAtomically = () => { throw new Error('storage unavailable'); };
+    try {
+      const started = await fixture.runtime.startRun({input: 'Fail safely before dispatch.', mode: 'chat', taskSource: 'workbench'});
+      await entered.promise;
+      await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
+      assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+      assert.equal(fixture.runtime.runTelemetry.has(started.runId), false);
+      assert.equal(fixture.repository.getRun(started.runId).status, storageUnavailable ? 'dispatch_pending' : 'failed');
+      if (storageUnavailable) {
+        fixture.repository.reconcileStartupRuns();
+        assert.equal(fixture.repository.getRun(started.runId).status, 'interrupted');
+      } else {
+        assert.equal(fixture.repository.taskContracts.readHandoff(started.runId).reason, 'failed');
+      }
+    } finally { await fixture.close(); }
+  });
+}
+
 async function crashedRun() {
   const root = await mkdtemp(join(directory, 'case-'));
   const workspace = join(root, 'workspace');

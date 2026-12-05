@@ -80,7 +80,7 @@ test('shutdown cancels scheduled starts, is idempotent, and ignores later schedu
   const lifecycle = new AgentActiveRunLifecycle(() => undefined, activity);
   let invoked = false;
 
-  lifecycle.schedule(() => {
+  lifecycle.schedule('run', () => {
     invoked = true;
   });
   const shutdown = lifecycle.shutdown();
@@ -92,7 +92,7 @@ test('shutdown cancels scheduled starts, is idempotent, and ignores later schedu
   assert.equal(activity.active, 0);
   assert.equal(activity.releases, 1);
 
-  lifecycle.schedule(() => {
+  lifecycle.schedule('late-run', () => {
     invoked = true;
   });
   await delay(10);
@@ -133,5 +133,52 @@ test('pending failure recovery remains tracked and its own rejection cannot esca
   await assert.doesNotReject(lifecycle.cancel('run'));
   assert.equal(lifecycle.hasPendingRun('run'), false);
   await lifecycle.shutdown();
+  assert.equal(activity.active, 0);
+});
+
+for (const asynchronous of [false, true]) {
+  test(`scheduled ${asynchronous ? 'async' : 'sync'} failure stays tracked through recovery`, {timeout: 1000}, async () => {
+    const activity = createActivity();
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const failure = new Error('scheduled_execution_failed');
+    const lifecycle = new AgentActiveRunLifecycle(async (error, runId) => {
+      assert.strictEqual(error, failure);
+      assert.equal(runId, 'scheduled');
+      entered.resolve();
+      await release.promise;
+      throw new Error('recovery_failed');
+    }, activity);
+    const controller = activate(lifecycle, 'scheduled');
+    try {
+      lifecycle.schedule('scheduled', asynchronous ? async () => { throw failure; } : () => { throw failure; });
+      assert.equal(lifecycle.hasPendingRun('scheduled'), true, 'queued work must own its pending slot');
+      await entered.promise;
+      assert.equal(activity.active, 1);
+      let stopped = false;
+      const shutdown = lifecycle.shutdown().then(() => { stopped = true; });
+      assert.equal(controller.signal.aborted, true);
+      await delay(0);
+      assert.equal(stopped, false, 'shutdown must wait for recovery');
+      release.resolve();
+      await shutdown;
+      assert.equal(activity.active, 0);
+      assert.equal(lifecycle.hasPendingRun('scheduled'), false);
+    } finally { release.resolve(); await lifecycle.shutdown(); }
+  });
+}
+
+test('shutdown aborts and waits for a scheduled async callback already in progress', {timeout: 1000}, async () => {
+  const activity = createActivity();
+  const entered = Promise.withResolvers();
+  const lifecycle = new AgentActiveRunLifecycle(() => assert.fail('aborted callback should settle normally'), activity);
+  const controller = activate(lifecycle);
+  lifecycle.schedule('run', async () => {
+    entered.resolve();
+    await new Promise(resolve => controller.signal.addEventListener('abort', resolve, {once: true}));
+  });
+  await entered.promise;
+  await lifecycle.shutdown();
+  assert.equal(controller.signal.aborted, true);
   assert.equal(activity.active, 0);
 });
