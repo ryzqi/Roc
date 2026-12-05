@@ -11,36 +11,72 @@ import { KeyHealthStore } from './credentials/key-health-store';
 import { ProviderKeyScheduler } from './credentials/key-scheduler';
 import { QuotaManager } from './quota/quota-manager';
 import type { SearchProvider } from './providers/provider-contract';
+import type { ProviderExecutionContext } from './providers/provider-contract';
 import { ProviderExecutor } from './providers/provider-executor';
 import { createSearchProviderRegistry } from './providers/provider-registry';
+import type { SearchRequest } from '../../../shared/search-request';
+import type { SearchResponse } from '../../../shared/search-result';
+import { SearchRouter } from './routing/search-router';
+import { SearchTelemetry } from './observability/search-telemetry';
+import type { SearchEvent } from './observability/search-events';
 
 type TestResult = z.infer<typeof searchCredentialTestResultSchema>;
 export type ProviderTester = (credentialId: string | null, signal: AbortSignal) => Promise<TestResult>;
+export type AcademicSearch = (request: SearchRequest, context: ProviderExecutionContext) => Promise<SearchResponse>;
 
 /** Main-process owner of search configuration, credentials and shared reliability state. */
 export class SearchPlatform {
   readonly config: SearchConfigService;
   readonly credentials: SearchCredentialService;
-  readonly health = new KeyHealthStore();
-  readonly scheduler = new ProviderKeyScheduler(this.health);
+  readonly health: KeyHealthStore;
+  readonly scheduler: ProviderKeyScheduler;
   readonly quota: QuotaManager;
   readonly providers: ReadonlyMap<SearchProviderId, SearchProvider>;
   readonly executor: ProviderExecutor;
+  readonly telemetry: SearchTelemetry;
+  private readonly router: SearchRouter;
+  private academicSearch?: AcademicSearch;
   private readonly testers = new Map<SearchProviderId, ProviderTester>();
 
   constructor(paths: Pick<RocPaths, 'configDir'>, secrets: SecretService,
-    options: {fetchImpl?: typeof fetch; providers?: ReadonlyMap<SearchProviderId, SearchProvider>} = {}) {
+    options: {fetchImpl?: typeof fetch; providers?: ReadonlyMap<SearchProviderId, SearchProvider>;
+      onEvent?: (event: SearchEvent) => void | Promise<void>} = {}) {
     this.config = new SearchConfigService(paths);
     this.credentials = new SearchCredentialService(this.config, new SearchCredentialVault(secrets));
     this.quota = new QuotaManager(paths.configDir);
+    this.health = new KeyHealthStore(Date.now, paths.configDir);
+    this.scheduler = new ProviderKeyScheduler(this.health);
+    this.telemetry = new SearchTelemetry({onEvent: options.onEvent});
     this.providers = options.providers ?? createSearchProviderRegistry(options);
     this.executor = new ProviderExecutor({config: this.config, credentials: this.credentials,
-      scheduler: this.scheduler, health: this.health, quota: this.quota, registry: this.providers});
+      scheduler: this.scheduler, health: this.health, quota: this.quota, registry: this.providers,
+      onEvent: event => this.telemetry.record(event)});
+    this.router = new SearchRouter({config: this.config, executor: this.executor, telemetry: this.telemetry,
+      registeredProviderIds: [...this.providers.keys()],
+      academicSearch: (request, context) => {
+        if (!this.academicSearch) throw new Error('search_academic_unavailable');
+        return this.academicSearch(request, context);
+      }});
   }
 
   async initialize(): Promise<void> {
     await this.credentials.initialize();
     await this.quota.initialize();
+    await this.health.initialize(await this.config.get());
+  }
+
+  async shutdown(): Promise<void> { await this.health.flush(); }
+
+  registerAcademicSearch(search: AcademicSearch): void { this.academicSearch = search; }
+
+  search(input: unknown, context: ProviderExecutionContext = {}): Promise<SearchResponse> {
+    return this.router.search(input, context);
+  }
+
+  metrics() { return this.telemetry.snapshot(); }
+
+  recover(providerId: SearchProviderId, credentialId: string | null): Promise<TestResult> {
+    return this.executor.recoverAccount(providerId, credentialId, {signal: AbortSignal.timeout(20_000)});
   }
 
   async saveSettings(input: SearchSettingsSaveRequest) {

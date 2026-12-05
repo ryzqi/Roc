@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline';
 
 const receiptsPath = process.argv[2];
 const initializeDelayMs = Math.max(0, Number(process.argv[3] ?? 0));
+const searchTools = process.argv[4] === 'search' ? ['web_search_exa', 'web_search_advanced_exa'] : [];
 const send = (id, result) => process.stdout.write(`${JSON.stringify({jsonrpc: '2.0', id, result})}\n`);
 const record = value => appendFileSync(receiptsPath, `${JSON.stringify(value)}\n`);
 record({event: 'started', pid: process.pid});
@@ -17,7 +18,7 @@ createInterface({input: process.stdin}).on('line', line => {
     if (initializeDelayMs > 0) setTimeout(() => send(request.id, result), initializeDelayMs);
     else send(request.id, result);
   } else if (request.method === 'tools/list') {
-    send(request.id, {tools: ['write', 'query'].map(name => ({
+    send(request.id, {tools: ['write', 'query', ...searchTools].map(name => ({
       name, description: `Local ${name} receipt fixture`,
       inputSchema: {type: 'object', properties: {requestId: {type: 'string'}},
         required: ['requestId'], additionalProperties: false}
@@ -33,6 +34,9 @@ createInterface({input: process.stdin}).on('line', line => {
         .filter(receipt => receipt.event === 'write' &&
           receipt.args.requestId === request.params.arguments.requestId);
       send(request.id, {content: [{type: 'text', text: JSON.stringify(matches)}]});
+    } else if (searchTools.includes(request.params.name)) {
+      record({event: request.params.name, requestId: request.params.arguments.requestId});
+      send(request.id, {content: [{type: 'text', text: 'Local search fixture result'}]});
     } else {
       throw new Error(`unsupported_local_tool:${request.params.name}`);
     }

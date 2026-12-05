@@ -118,6 +118,9 @@ export const searchCredentialSavedSchema = z.object({
 }).strict();
 export const searchCredentialRemovedSchema = z.object({removed: z.literal(true)}).strict();
 export const searchProviderRequestSchema = z.object({providerId: searchProviderIdSchema}).strict();
+export const searchProviderRecoverRequestSchema = searchProviderRequestSchema.extend({
+  credentialId: z.uuid().nullable(), confirmedProviderReset: z.literal(true)
+});
 export const searchProviderLinkRequestSchema = searchProviderRequestSchema.extend({kind: z.enum(['key', 'docs'])});
 export const searchProviderLinkResultSchema = z.object({opened: z.literal(true)}).strict();
 export const searchCredentialStatusSchema = z.enum(['untested', 'healthy', 'invalid', 'blocked', 'cooldown', 'quota_exhausted', 'disabled']);
@@ -143,4 +146,19 @@ export const searchUsageSchema = z.object({providers: z.array(z.object({
 export const searchCredentialTestResultSchema = z.object({
   ok: z.boolean(), code: z.string(), message: z.string(),
   estimatedUsage: z.number().nonnegative(), unit: searchBudgetSchema.shape.unit
+}).strict();
+
+const metricCount = z.number().int().nonnegative();
+export const searchMetricsSchema = z.object({
+  requestCount: metricCount, successCount: metricCount, failureCount: metricCount,
+  cacheHitCount: metricCount, rejectedEventCount: metricCount,
+  providers: z.array(z.object({
+    providerId: searchProviderIdSchema, requestCount: metricCount, successCount: metricCount, failureCount: metricCount,
+    averageLatencyMs: z.number().finite().nonnegative(), p95LatencyMs: z.number().finite().nonnegative(),
+    fallbackCount: metricCount, cacheHitCount: metricCount, estimatedUsage: z.number().finite().nonnegative(),
+    usageUnit: searchBudgetSchema.shape.unit.nullable(), emptyResultCount: metricCount,
+    lastSuccessAt: z.iso.datetime().nullable(), lastFailureAt: z.iso.datetime().nullable(),
+    errorCounts: z.record(z.string(), metricCount)
+  }).strict()),
+  credentials: z.array(z.object({credentialId: z.uuid(), selectionCount: metricCount}).strict()).max(1024)
 }).strict();

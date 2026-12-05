@@ -84,6 +84,39 @@ test('connected MCP tools outlive initialization timeout but still obey run canc
   }
 });
 
+test('explicit Exa MCP selection retains search and unrelated tools without a builtin alias', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-explicit-search-'));
+  const adapter = createMcpClientAdapter();
+  const run = new AbortController();
+  try {
+    const receiptPath = join(dir, 'receipts.jsonl');
+    const fixture = fixtureServer(receiptPath);
+    const server = {
+      ...fixture, id: 'exa-hosted', name: 'Explicit Exa fixture', preset: true,
+      command: `${fixture.command} search`,
+      allowedTools: ['web_search_exa', 'query', 'web_search_advanced_exa'], tools: 3
+    };
+    const tools = await adapter.loadTools('explicit-search', [server], run.signal);
+    assert.deepEqual(tools.map(tool => tool.name), [
+      'exa-hosted_query', 'exa-hosted_web_search_advanced_exa', 'exa-hosted_web_search_exa'
+    ]);
+    assert.equal(tools.some(tool => tool.name === 'web_search' || tool.name.endsWith('_write')), false);
+    for (const tool of tools) {
+      assert.match(tool.description, /enabled external MCP tool/);
+      assert.equal(tool.metadata.mcpContract.runtimeToolName, tool.name);
+      assert.equal(tool.metadata.mcpContract.remoteToolName, tool.name.slice('exa-hosted_'.length));
+      await tool.invoke({requestId: tool.name});
+    }
+    const receipts = readFileSync(receiptPath, 'utf8').trim().split('\n').map(JSON.parse);
+    assert.deepEqual(receipts.filter(receipt => receipt.requestId).map(receipt => receipt.event),
+      ['query', 'web_search_advanced_exa', 'web_search_exa']);
+    assert.deepEqual(await adapter.loadTools('unselected-search', [{...server, allowedTools: []}], run.signal), []);
+  } finally {
+    await adapter.close();
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('release aborts and drains an MCP connection that has not registered its client yet', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-release-race-'));
   const receiptPath = join(dir, 'receipts.jsonl');

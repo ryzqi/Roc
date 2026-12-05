@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {build} from 'esbuild';
@@ -46,7 +46,8 @@ async function fixture(t, options = {}) {
   const waits = [];
   const quota = new QuotaManager(directory, now);
   quota.initialize();
-  const health = new KeyHealthStore(now);
+  const health = new KeyHealthStore(now, options.durable ? directory : undefined);
+  health.initialize(config);
   const scheduler = new ProviderKeyScheduler(health);
   const provider = {id: providerId, supportsAnonymous: options.supportsAnonymous ?? false,
     estimateUsage: () => options.estimate ?? 1,
@@ -64,13 +65,13 @@ async function fixture(t, options = {}) {
   };
   const executor = new ProviderExecutor({config: {get: async () => structuredClone(config)},
     credentials: {read: (_providerId, id) => read('read', id), readForTest: (_providerId, id) => read('test', id)},
-    scheduler, health, quota, registry: new Map([[providerId, provider]]), now,
+    scheduler, health, quota, registry: new Map([[providerId, provider]]), now, onEvent: options.onEvent,
     wait: async (milliseconds, signal) => {
       waits.push(milliseconds);
       if (options.wait) await options.wait(milliseconds, signal);
       timestamp += milliseconds;
     }});
-  return {executor, provider, providerId, settings, health, quota, calls, reads, waits, directory,
+  return {executor, provider, providerId, config, settings, health, quota, calls, reads, waits, directory,
     advance: ms => { timestamp += ms; },
     used: () => quota.snapshot(providerId, settings.quotaGroup, settings.budget).estimatedUsed,
     status: () => health.providerSnapshot(providerId, settings)};
@@ -296,4 +297,129 @@ test('cancellation while pacing sends no second request and does not reserve its
   assert.equal(f.calls.length, 1);
   assert.equal(f.quota.records().length, 1);
   assert.equal(f.used(), 1);
+});
+
+test('credential failure is durable before another key dispatches and survives restart', async t => {
+  let f;
+  f = await fixture(t, {durable: true, behavior: async (_call, count) => {
+    if (count === 1) throw new SearchProviderError('invalid_key');
+    const persisted = JSON.parse(await readFile(join(f.directory, 'search-health.json'), 'utf8'));
+    assert.equal(persisted.credentials.find(key => key.credentialId === keyA).state.status, 'invalid');
+    return {providerId: 'tavily', items: [], warnings: []};
+  }});
+  await f.executor.execute('tavily', request);
+  const restarted = new KeyHealthStore(Date.now, f.directory);
+  restarted.initialize(f.config);
+  assert.equal(restarted.credentialSnapshot({providerId: 'tavily', quotaGroup: f.settings.quotaGroup,
+    credentialId: keyA}).status, 'invalid');
+  assert.equal(f.calls.length, 2);
+});
+
+test('health damage before dispatch prevents network access and preserves diagnostic bytes', async t => {
+  const f = await fixture(t, {durable: true});
+  const path = join(f.directory, 'search-health.json');
+  await writeFile(path, 'PRIVATE_HEALTH_DAMAGE');
+  await assert.rejects(f.executor.execute('tavily', request), error => error.code === 'search_health_changed');
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.reads.length, 0);
+  assert.equal(f.used(), 0);
+  assert.equal(await readFile(path, 'utf8'), 'PRIVATE_HEALTH_DAMAGE');
+});
+
+test('health persistence failure after dispatch prevents retry and retains uncertain charge', async t => {
+  let f;
+  f = await fixture(t, {durable: true, behavior: async () => {
+    await writeFile(join(f.directory, 'search-health.json'), 'PRIVATE_HEALTH_DAMAGE');
+    throw new SearchProviderError('invalid_key');
+  }});
+  await assert.rejects(f.executor.execute('tavily', request), error => /^search_health_/.test(error.code));
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.used(), 1);
+  assert.equal(await readFile(join(f.directory, 'search-health.json'), 'utf8'), 'PRIVATE_HEALTH_DAMAGE');
+});
+
+test('explicit account recovery sends one probe and preserves previously charged local usage', async t => {
+  const f = await fixture(t, {durable: true, behavior: (_call, count) => {
+    if (count === 1) throw new SearchProviderError('account_quota_exhausted');
+    return {providerId: 'tavily', items: [], warnings: []};
+  }});
+  await assert.rejects(f.executor.execute('tavily', request), error => error.kind === 'account_quota_exhausted');
+  assert.equal((await f.executor.test('tavily', keyA)).code, 'account_quota_exhausted');
+  assert.equal(f.calls.length, 1);
+  const recovered = await f.executor.recoverAccount('tavily', null);
+  assert.equal(recovered.ok, true);
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[1].input.maxResults, 1);
+  assert.equal(f.used(), 2);
+  assert.equal(f.status().health, 'healthy');
+  assert.equal(f.quota.records()[1].requestType, 'credential_test');
+});
+
+test('manual recovery cannot bypass a local cap or a known future upstream reset', async t => {
+  const f = await fixture(t, {durable: true});
+  const context = {providerId: 'tavily', quotaGroup: f.settings.quotaGroup, credentialId: keyA};
+  f.health.recordFailure(f.health.acquire(context), new SearchProviderError('account_quota_exhausted', {retryAfterMs: 60_000}));
+  assert.equal((await f.executor.recoverAccount('tavily', keyA)).code, 'account_quota_exhausted');
+  assert.equal(f.calls.length, 0);
+  f.advance(60_000);
+  f.settings.budget.localHardLimit = 0;
+  assert.equal((await f.executor.recoverAccount('tavily', keyA)).code, 'search_local_budget_exhausted');
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.used(), 0);
+  assert.equal(f.status().health, 'quota_exhausted');
+});
+
+test('cancelled manual recovery remains quota exhausted and does not rotate', async t => {
+  const controller = new AbortController();
+  const f = await fixture(t, {durable: true, behavior: () => { controller.abort(); throw new Error('SECRET_CANCEL'); }});
+  f.health.recordFailure(f.health.acquire({providerId: 'tavily', quotaGroup: f.settings.quotaGroup, credentialId: keyA}),
+    new SearchProviderError('account_quota_exhausted'));
+  await assert.rejects(f.executor.recoverAccount('tavily', null, {signal: controller.signal}), {name: 'AbortError'});
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.used(), 1);
+  assert.equal(f.status().health, 'quota_exhausted');
+  const restarted = new KeyHealthStore(Date.now, f.directory);
+  restarted.initialize(f.config);
+  assert.equal(restarted.providerSnapshot('tavily', f.settings).health, 'quota_exhausted');
+});
+
+test('executor events identify attempts without queries or secrets and count dispatched failures once', async t => {
+  const events = [];
+  const f = await fixture(t, {onEvent: event => events.push(event), behavior: (_call, count) => {
+    if (count === 1) throw new SearchProviderError('invalid_key', {httpStatus: 401});
+    return {providerId: 'tavily', items: [], warnings: []};
+  }});
+  await f.executor.execute('tavily', request, {requestId: 'request_1', runId: 'run_1', queryHash: 'a'.repeat(64)});
+  assert.deepEqual(events.map(event => event.type), ['search.credential.selected', 'search.credential.invalid',
+    'search.provider.failed', 'search.credential.selected', 'search.provider.succeeded']);
+  assert.equal(events.every(event => event.requestId === 'request_1' && event.queryHash === 'a'.repeat(64)), true);
+  assert.deepEqual(events.filter(event => event.dispatched).map(event => [event.success, event.usage]), [[false, 1], [true, 1]]);
+  assert.equal(events.find(event => event.type === 'search.provider.failed').httpStatus, 401);
+  assert.doesNotMatch(JSON.stringify(events), /SENSITIVE_API_KEY|PRIVATE_QUERY|plaintext|projectId/);
+});
+
+test('unsent credential errors produce no provider attempt metric and local quota events are distinct', async t => {
+  const events = [];
+  const f = await fixture(t, {onEvent: event => events.push(event), read: () => { throw new Error('SECRET_DECRYPT_ERROR'); }});
+  await assert.rejects(f.executor.execute('tavily', request), error => error.kind === 'invalid_key');
+  assert.equal(events.filter(event => event.type === 'search.credential.invalid').length, 2);
+  assert.equal(events.some(event => event.type === 'search.provider.failed'), false);
+  assert.doesNotMatch(JSON.stringify(events), /SECRET_DECRYPT_ERROR/);
+  const limited = await fixture(t, {onEvent: event => events.push(event)});
+  limited.settings.budget.localHardLimit = 0;
+  await assert.rejects(limited.executor.execute('tavily', request), error => error.code === 'search_local_budget_exhausted');
+  assert.equal(events.at(-1).type, 'search.quota.exhausted');
+  assert.equal(events.at(-1).code, 'search_local_budget_exhausted');
+});
+
+test('synchronous or asynchronous telemetry failure never retries a successful paid-unit attempt', async t => {
+  for (const onEvent of [() => { throw new Error('SECRET_SINK_ERROR'); },
+    () => Promise.reject(new Error('SECRET_SINK_ERROR'))]) {
+    const f = await fixture(t, {onEvent});
+    const result = await f.executor.execute('tavily', request, {requestId: 'invalid private request id', queryHash: 'PRIVATE_QUERY'});
+    assert.equal(result.credentialId, keyA);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.used(), 1);
+    assert.equal(f.status().health, 'healthy');
+  }
 });

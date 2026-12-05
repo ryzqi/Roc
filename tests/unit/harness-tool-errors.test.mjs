@@ -86,10 +86,10 @@ test('both error boundaries keep deterministic fallback ids', async () => {
 });
 
 test('resolution failure settles usage as failed and keeps idempotency failure non-retryable', async () => {
-  const settlements = [], progress = [], effectFailures = [];
+  const settlements = [], progress = [], effectFailures = [], reservedCalls = [];
   let reservations = 0, starts = 0;
   const ledger = {
-    reserve: () => reservations++, settle: (...args) => settlements.push(args),
+    reserve: (...args) => { reservations++; reservedCalls.push(args[2]); }, settle: (...args) => settlements.push(args),
     recordProgress: (...args) => progress.push(args)
   };
   const usage = api.createRunUsageMiddleware(ledger, 'run', {}, {});
@@ -113,6 +113,8 @@ test('resolution failure settles usage as failed and keeps idempotency failure n
     resolution.wrapToolCall(b, c => effects.wrapToolCall(c, rejectWith(error)))));
   assert.equal(result.status, 'error');
   assert.equal(reservations, 1);
+  assert.deepEqual(reservedCalls[0].envelope.permissions, ['web_search', 'web_read']);
+  assert.equal(reservedCalls[0].envelope.parentRunId, 'run');
   assert.equal(starts, 1);
   assert.equal(settlements.length, 1);
   assert.deepEqual(settlements[0][5], { outcomeStatus: 'failed', failureCode: 'child_task_reported_error' });
@@ -212,10 +214,11 @@ test('graph control flow and existing cancellation forms propagate unchanged', a
   }
 });
 
-test('network failures retain retry ownership, attempts and redacted exhaustion feedback', async () => {
-  const retry = toolRetryMiddleware({ maxRetries: 2, tools: ['web_read', 'web_search'], initialDelayMs: 0, jitter: false,
+test('legacy reader failures retain retry ownership, attempts and redacted exhaustion feedback', async () => {
+  assert.deepEqual(api.NETWORK_RETRY_TOOL_NAMES, ['web_read']);
+  const retry = toolRetryMiddleware({ maxRetries: 2, tools: [...api.NETWORK_RETRY_TOOL_NAMES], initialDelayMs: 0, jitter: false,
     retryOn: api.shouldRetryNetworkToolError, onFailure: api.handleNetworkToolRetryFailure });
-  for (const name of ['web_read', 'web_search']) {
+  for (const name of api.NETWORK_RETRY_TOOL_NAMES) {
     let attempts = 0;
     const error = wrapped(new TypeError('fetch failed Authorization: Bearer fixture-network'));
     await assert.rejects(runtime.wrapToolCall(request(name), rejectWith(error)), actual => actual === error);
@@ -245,4 +248,19 @@ test('network failures retain retry ownership, attempts and redacted exhaustion 
       assert.equal(attempts, 1);
     }
   }
+});
+
+test('search exceptions become redacted tool feedback without agent-level network retries', async () => {
+  const retry = toolRetryMiddleware({ maxRetries: 2, tools: [...api.NETWORK_RETRY_TOOL_NAMES], initialDelayMs: 0, jitter: false,
+    retryOn: api.shouldRetryNetworkToolError, onFailure: api.handleNetworkToolRetryFailure });
+  let attempts = 0;
+  const result = await retry.wrapToolCall(request('web_search'), input => runtime.wrapToolCall(input, async () => {
+    attempts++;
+    throw wrapped(new TypeError('fetch failed Authorization: Bearer fixture-search-secret'));
+  }));
+  assert.equal(attempts, 1);
+  assert.equal(result.status, 'error');
+  assert.equal(result.name, 'web_search');
+  assert.match(result.content, /\[REDACTED\]/);
+  assert.doesNotMatch(result.content, /fixture-search-secret/);
 });

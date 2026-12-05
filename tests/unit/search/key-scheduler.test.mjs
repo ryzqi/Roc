@@ -8,9 +8,11 @@ const {SearchProviderError} = await importTypeScriptModule('src/main/services/se
 const keyA = '00000000-0000-4000-8000-000000000001';
 const keyB = '00000000-0000-4000-8000-000000000002';
 function provider(id = 'tavily', rotation = 'round_robin') {
+  const prefix = ['tavily', 'firecrawl', 'openalex', 'semantic_scholar', 'ncbi'].indexOf(id);
+  const ids = [keyA, keyB].map(key => key.replace('00000000-', `0000000${prefix}-`));
   return {enabled: true, priority: 10, rotation, quotaGroup: `${id}:default`,
     budget: {unit: 'credits', period: 'calendar_month', localHardLimit: 800}, contactEmail: '', endpoint: null,
-    credentials: [keyA, keyB].map((key, index) => ({id: key, label: `Key ${index}`,
+    credentials: ids.map((key, index) => ({id: key, label: `Key ${index}`,
       secretRef: `search_${id}_${key}`, enabled: true, priority: 1 - index, masked: '••••', createdAt: '2026-12-05T00:00:00.000Z'}))};
 }
 function fixture() {
@@ -45,7 +47,8 @@ test('invalid credentials switch keys but account quota exhaustion blocks every 
   assert.equal(snapshot.health, 'quota_exhausted');
   assert.equal(snapshot.credentials[0].status, 'invalid');
   assert.equal(snapshot.credentials[1].status, 'quota_exhausted');
-  assert.equal(scheduler.select('firecrawl', provider('firecrawl')).credential.id, keyB,
+  const firecrawl = provider('firecrawl');
+  assert.equal(scheduler.select('firecrawl', firecrawl).credential.id, firecrawl.credentials[0].id,
     'a different provider account remains usable');
 });
 
@@ -112,7 +115,7 @@ test('single-key academic providers reject multiple active keys, disabled keys a
     assert.equal(scheduler.select(id, config), null);
     config.credentials[1].enabled = false;
     const selected = scheduler.select(id, config);
-    assert.equal(selected.credential.id, keyA);
+    assert.equal(selected.credential.id, config.credentials[0].id);
     health.cancel(selected.lease);
   }
   const config = provider();

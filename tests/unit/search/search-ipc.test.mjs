@@ -90,3 +90,26 @@ test('explicit IPC key test charges one request and can test a disabled replacem
   assert.equal(JSON.stringify(result).includes('fixture-connection-key'), false);
   assert.equal(platform.quota.records('tavily')[0].requestType, 'credential_test');
 });
+
+test('account recovery IPC requires explicit confirmation and never resets local usage', async t => {
+  let requests = 0;
+  const {invoke, platform} = await fixture(t, {fetchImpl: async () => {
+    requests++;
+    return requests === 1 ? new Response('{}', {status: 432}) :
+      new Response(JSON.stringify({results: [], usage: {credits: 1}}), {headers: {'content-type': 'application/json'}});
+  }});
+  const added = await invoke('credentials:add', {providerId: 'tavily', label: 'Primary', plaintext: 'fixture-key'});
+  const credentialId = added.data.credential.id;
+  assert.equal((await invoke('credentials:test', {providerId: 'tavily', credentialId})).data.code, 'account_quota_exhausted');
+  assert.equal((await invoke('providers:recover', {providerId: 'tavily', credentialId})).ok, false);
+  assert.equal((await invoke('credentials:test', {providerId: 'tavily', credentialId})).data.ok, false);
+  assert.equal(requests, 1);
+  const recovered = await invoke('providers:recover', {providerId: 'tavily', credentialId, confirmedProviderReset: true});
+  assert.equal(recovered.data.ok, true);
+  assert.equal(requests, 2);
+  assert.equal((await platform.usage()).providers.find(row => row.providerId === 'tavily').estimatedUsed, 2);
+  const metrics = await invoke('metrics:get');
+  assert.equal(metrics.ok, true);
+  assert.equal(metrics.data.providers.find(row => row.providerId === 'tavily').requestCount, 2);
+  assert.equal(JSON.stringify(metrics).includes('fixture-key'), false);
+});

@@ -22,4 +22,10 @@ export interface SearchProvider {
   estimateUsage(request: SearchRequest): number;
   search(request: SearchRequest, credential: ProviderCredential | null, signal: AbortSignal): Promise<ProviderSearchResult>;
 }
-export type ProviderExecutionContext = {signal?: AbortSignal; runId?: string | null};
+export type ProviderExecutionContext = {
+  signal?: AbortSignal;
+  runId?: string | null;
+  projectId?: string | null;
+  requestId?: string;
+  queryHash?: string;
+};

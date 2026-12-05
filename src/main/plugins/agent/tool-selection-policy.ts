@@ -15,7 +15,7 @@ const RESERVED_MCP_TOOL_NAMES = new Set([
   'read_background_task', 'read_context_artifact', 'read_file', 'remember',
   'resolve_background_task_time', 'roc_self_config', 'run_shell_command',
   'run_isolated_read_command', 'run_trusted_host_command', 'schedule_background_task',
-  'session_search', 'task', 'update_background_task', 'web_read', 'write_file', 'write_todos'
+  'session_search', 'task', 'update_background_task', 'web_read', 'web_search', 'write_file', 'write_todos'
 ]);
 
 export type ToolSelectionContext = {
@@ -41,7 +41,7 @@ export function selectToolCards(context: ToolSelectionContext): AgentCapabilityC
     cards.push(createTrustedHostCommandCard());
   }
 
-  cards.push(createWebReadCard());
+  cards.push(createWebSearchCard(), createWebReadCard());
 
   cards.push(createDeleteFileCard(context.deleteFileApprovalMode));
 
@@ -119,6 +119,25 @@ function createTrustedHostCommandCard(): AgentCapabilityCard {
   };
 }
 
+function createWebSearchCard(): AgentCapabilityCard {
+  return {
+    id: 'web:web_search',
+    name: 'web_search',
+    capabilityType: 'web_search',
+    description: '搜索公开网络，返回带来源、排名和不可信标记的结果。',
+    requiredInput: 'query',
+    scope: 'network',
+    dependencies: ['web.search'],
+    sideEffects: ['network_read'],
+    requiresApproval: false,
+    supportsLongTermGrant: true,
+    revokeGrantHint: '在设置页搜索与网络中管理搜索服务。',
+    riskLevel: 'medium',
+    auditCategory: 'web_search',
+    untrustedContext: true
+  };
+}
+
 function createWebReadCard(): AgentCapabilityCard {
   return {
     id: 'web:web_read',
@@ -183,27 +202,6 @@ function createMcpToolCards(server: McpServerSnapshot, approvalMode: ApprovalMod
     approvalMode === 'default'
       ? '当前全局策略会在 MCP 调用时弹出审批卡。'
       : '当前全局策略会直接执行 MCP 调用。';
-
-  if (server.id === 'exa-hosted') {
-    return [
-      {
-        id: 'mcp:exa-hosted:web_search',
-        name: 'web_search',
-        capabilityType: 'mcp_tool',
-        description: '搜索公开网络，返回可阅读和核实的结果。',
-        requiredInput: 'query',
-        scope: 'external',
-        dependencies: [server.id],
-        sideEffects: ['external_tool_call'],
-        requiresApproval,
-        supportsLongTermGrant: true,
-        revokeGrantHint: `${approvalHint} supportsLongTermGrant 仅表示可长期保留该能力授权。`,
-        riskLevel: server.riskLevel === undefined ? 'medium' : server.riskLevel,
-        auditCategory: 'mcp_call',
-        untrustedContext: true
-      }
-    ];
-  }
 
   if (server.allowedTools === undefined) {
     return [];

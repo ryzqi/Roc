@@ -110,7 +110,11 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
   logService.initialize();
   setLogService(logService);
   const secretService = new SecretService(paths, options.safeStorage);
-  const searchPlatform = new SearchPlatform(paths, secretService);
+  const searchPlatform = new SearchPlatform(paths, secretService, {onEvent: event => logService.append({
+    level: event.type === 'search.provider.failed' ? 'warn' : 'info',
+    message: event.type, eventName: event.type, service: 'search', runId: event.runId,
+    metadata: event
+  })});
   const metricsService = new MetricsService();
   const modelFactory = new LangChainModelFactory(configService, secretService, logService);
   const providerRuntimeService = new ProviderRuntimeService(configService, modelFactory, metricsService);
@@ -140,6 +144,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
         performanceObserverService,
         runtimeMetricsProvider: options.runtimeMetricsProvider,
         selfConfigService,
+        searchPlatform,
         version: requireMainKernelVersion(options.version),
         isPackaged: options.isPackaged,
         getAppearance: options.getAppearance,
@@ -182,6 +187,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
     async shutdown() {
       try {
         await runtime.shutdown();
+        await searchPlatform.shutdown();
       } finally {
         setLogService(null);
         await logService.close();
@@ -219,6 +225,7 @@ function createDefaultMainKernelPlugins(input: {
   performanceObserverService: PerformanceObserverService;
   runtimeMetricsProvider?: RuntimeMetricsProvider;
   selfConfigService: SelfConfigService;
+  searchPlatform: SearchPlatform;
   version: string;
   isPackaged?: boolean;
   getAppearance?: () => SystemAppearanceSnapshot;
@@ -315,6 +322,7 @@ function createDefaultMainKernelPlugins(input: {
     createMcpPlugin({ configService }),
     createSkillsPlugin({ rootDir: input.paths.root, bundledRoot: input.builtinSkillsRoot }),
     createRuntimeToolsPlugin({
+      searchPlatform: input.searchPlatform,
       confirmShellRequest: input.confirmShellRequest,
       executionGrantBroker,
       rootDir: input.paths.root,

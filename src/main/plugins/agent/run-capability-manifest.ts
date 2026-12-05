@@ -192,12 +192,7 @@ export function bindMcpToolContracts(
     if (tool.provenance.kind !== 'mcp') return tool;
     const serverId = tool.provenance.serverId;
     const candidates = contracts.filter((contract) => contract.serverId === serverId);
-    let contract: McpToolContractV1 | undefined;
-    if (serverId === 'exa-hosted' && tool.modelVisibleName === 'web_search') {
-      if (candidates.length === 1) contract = candidates[0];
-    } else {
-      contract = candidates.find((item) => item.remoteToolName === tool.modelVisibleName);
-    }
+    const contract = candidates.find((item) => item.remoteToolName === tool.modelVisibleName);
     if (contract === undefined) {
       throw new Error(`mcp_tool_contract_missing_or_ambiguous:${serverId}:${tool.modelVisibleName}`);
     }
@@ -447,7 +442,7 @@ function resolveEffectClass(card: AgentCapabilityCard): RunCapabilityEffectClass
   if (card.id === 'builtin:delete_file') {
     return 'workspace_mutation';
   }
-  if (card.id === 'web:web_read' || card.id === 'mcp:exa-hosted:web_search') {
+  if (card.id === 'web:web_read' || card.id === 'web:web_search') {
     return 'network_read';
   }
   if (card.capabilityType === 'mcp_tool') {
@@ -507,9 +502,9 @@ function createSubagents(manifest: RunCapabilityManifestV1): AgentSubagentPrevie
     {
       id: 'research',
       name: '资料检索子任务',
-      purpose: '阅读网页并整理带来源的外部结论。',
+      purpose: '搜索公开资料、阅读网页并整理带来源的外部结论。',
       skills: [],
-      tools: ['web_read']
+      tools: ['web_search', 'web_read']
     }
   ];
 }

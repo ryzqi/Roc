@@ -84,7 +84,9 @@ export function createRunUsageMiddleware(
           subagentType,
           taskDescription: description,
           taskDescriptionHash: hashToolInput(description),
-          permissions: subagentType === 'research' ? ['web_read'] : ['workspace_read', 'research_read', 'web_read'],
+          permissions: subagentType === 'research'
+            ? ['web_search', 'web_read']
+            : ['workspace_read', 'research_read', 'web_search', 'web_read'],
           artifactRefs,
           acceptanceCriteria: (taskContract?.criteria ?? []).map((criterion) => ({
             id: criterion.id,

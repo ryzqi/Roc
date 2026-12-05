@@ -6,7 +6,8 @@ import { redact } from '../../deep-agent/redaction';
 import { RocDomainError } from '../../errors';
 import { unwrapMiddlewareError } from './middleware-error';
 
-export const NETWORK_RETRY_TOOL_NAMES = ['web_read', 'web_search'] as const;
+// Search Platform owns search retries and provider fallback, including quota accounting.
+export const NETWORK_RETRY_TOOL_NAMES = ['web_read'] as const;
 const networkToolNames = new Set<string>(NETWORK_RETRY_TOOL_NAMES);
 
 export function createToolRuntimeErrorMiddleware() {

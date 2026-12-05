@@ -281,7 +281,7 @@ test('capability previews and runtime compile the same manifest and approval pol
 
 test('plan cards exclude local execution, deletion and self configuration', () => {
   const compiled = api.compileRunCapabilityManifest(input({ mode: 'plan', selfConfigAvailable: true }));
-  assert.deepEqual(compiled.toolCards.map(card => card.name), ['web_read', 'fixture_lookup']);
+  assert.deepEqual(compiled.toolCards.map(card => card.name), ['web_search', 'web_read', 'fixture_lookup']);
   assert.equal(compiled.interruptOn.delete_file, undefined);
   const chat = api.compileRunCapabilityManifest(input({ selfConfigAvailable: true, shellAllowedCommands: [] }));
   assert.equal(chat.toolCards.some(card => card.name === 'run_shell_command'), false);
@@ -344,7 +344,7 @@ test('MCP selection preserves disabled and missing reasons and rejects reserved 
   })), /run_capability_model_visible_name_reserved:read_file/);
   // These tools were omitted from the old handwritten denylist. Reject names
   // registered by research modules even when no project is currently selected.
-  for (const name of ['research_review_read', 'research_review_suggest_fulltext',
+  for (const name of ['web_search', 'research_review_read', 'research_review_suggest_fulltext',
     'research_review_execute_query', 'research_compare_claims']) {
     assert.throws(() => api.compileRunCapabilityManifest(input({
       mcpServers: [{ ...server, allowedTools: [name] }]
@@ -598,4 +598,30 @@ test('MCP tools and contracts are limited to the requested enabled server', () =
   const {contract} = makeMcpTool();
   assert.doesNotThrow(() => api.bindMcpToolContracts(compiled.manifest, [contract]));
   assert.throws(() => api.bindMcpToolContracts(compiled.manifest, []), /mcp_tool_contract_missing/);
+});
+
+test('Exa MCP keeps only explicitly selected remote tools and cannot claim builtin search', () => {
+  const exa = { ...server, id: 'exa-hosted', name: 'Exa MCP', allowedTools: ['web_search_exa'] };
+  const request = input({ mcpServers: [exa], requestedCapabilities: { mcpServers: ['exa-hosted'], skills: [] } });
+  const compiled = api.compileRunCapabilityManifest(request);
+  const remote = compiled.manifest.tools.filter(item => item.provenance.kind === 'mcp');
+  assert.deepEqual(remote.map(item => item.modelVisibleName), ['web_search_exa']);
+  assert.equal(remote[0].effectClass, 'external_call');
+  assert.equal(remote[0].approvalPolicy.kind, 'required');
+  assert.equal(compiled.manifest.tools.filter(item => item.modelVisibleName === 'web_search').length, 1);
+  assert.equal(compiled.manifest.tools.find(item => item.modelVisibleName === 'web_search').provenance.kind, 'builtin');
+
+  const contract = api.createMcpToolContract({
+    serverId: 'exa-hosted', remoteToolName: 'web_search_exa', runtimeToolName: 'exa-hosted_web_search_exa',
+    transport: 'http', description: 'Remote Exa search.', inputSchema: { type: 'object', properties: {} }
+  });
+  const bound = api.bindMcpToolContracts(compiled.manifest, [contract]);
+  assert.equal(bound.tools.find(item => item.modelVisibleName === 'web_search_exa').mcpContract.remoteToolName, 'web_search_exa');
+  assert.throws(() => api.bindMcpToolContracts(compiled.manifest, [{ ...contract, remoteToolName: 'other_search' }]),
+    /mcp_tool_contract_missing_or_ambiguous/);
+  const none = api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...exa, allowedTools: [] }] });
+  assert.equal(none.manifest.tools.some(item => item.provenance.kind === 'mcp'), false);
+  assert.doesNotThrow(() => api.bindMcpToolContracts(none.manifest, []));
+  assert.throws(() => api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...exa, allowedTools: ['web_search'] }] }),
+    /run_capability_model_visible_name_reserved:web_search/);
 });

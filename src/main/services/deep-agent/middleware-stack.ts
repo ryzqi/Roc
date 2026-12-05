@@ -283,6 +283,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     modes: ALL_MODES,
     create: () => toolRetryMiddleware({
       maxRetries: 2,
+      // Only legacy readers use agent retries; web_search handles recovery in Search Platform.
       tools: [...NETWORK_RETRY_TOOL_NAMES],
       onFailure: handleNetworkToolRetryFailure,
       retryOn: shouldRetryNetworkToolError,

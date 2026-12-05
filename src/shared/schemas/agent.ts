@@ -6,7 +6,7 @@ import { mcpServerConfigSchema, mcpToolContractSchema } from './ipc-mcp-skills';
 import { hitlDecisionTypeSchema } from './hitl';
 
 const identifierSchema = z.string().trim().min(1);
-const agentCapabilityTypeSchema = z.enum(['mcp_tool', 'terminal_tool', 'web_read', 'skill', 'subagent']);
+const agentCapabilityTypeSchema = z.enum(['mcp_tool', 'terminal_tool', 'web_read', 'web_search', 'skill', 'subagent']);
 const agentCapabilityScopeSchema = z.enum(['app', 'workspace', 'memory', 'network', 'external']);
 const agentCapabilityRiskSchema = z.enum(['none', 'low', 'medium', 'high', 'critical']);
 const runOriginSchema = z.enum(['background_schedule', 'chat', 'manual_task_run', 'workbench_creation']);

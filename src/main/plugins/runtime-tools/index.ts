@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { searchRequestSchema } from '../../../shared/search-request';
+import { searchResponseSchema } from '../../../shared/search-result';
+import type { SearchPlatform } from '../../services/search';
+import { createAcademicSearch } from '../../services/search/routing/academic-search';
 
 import { runCapabilityManifestSchema } from '../../../shared/schemas/agent';
 import {
@@ -68,6 +72,10 @@ const webReadResultSchema = z.object({
   contentHash: z.string().regex(/^[a-f0-9]{64}$/u),
   untrusted: z.literal(true)
 }) satisfies z.ZodType<WebReadResult>;
+const webSearchExecutionSchema = searchRequestSchema.extend({
+  runId: z.string().min(1).max(128).optional(), projectId: z.string().min(1).nullable().optional(),
+  signal: z.instanceof(AbortSignal).optional()
+});
 
 const runtimeToolsCapabilityDescriptors = [
   descriptor('rtk.status', emptyInputSchema, rtkStatusSchema),
@@ -75,7 +83,8 @@ const runtimeToolsCapabilityDescriptors = [
   descriptor('shell.confirm', shellConfirmationRequestSchema, shellConfirmationResultSchema),
   descriptor('shell.approveTrustedHost', approveTrustedHostRequestSchema, approveTrustedHostResultSchema),
   descriptor('shell.executeAgent', executeAgentRequestSchema, shellExecutionResultSchema),
-  descriptor('web.read', webReadExecutionRequestSchema, webReadResultSchema)
+  descriptor('web.read', webReadExecutionRequestSchema, webReadResultSchema),
+  descriptor('web.search', webSearchExecutionSchema, searchResponseSchema)
 ] as const satisfies readonly CapabilityDescriptor[];
 
 export type RuntimeToolsPluginOptions = {
@@ -97,6 +106,7 @@ export type RuntimeToolsPluginOptions = {
     workspaceIdentity: { dev: string; ino: string };
   }) => ExecutionEnvironment;
   fetchImpl?: ConstructorParameters<typeof WebReadService>[0];
+  searchPlatform?: Pick<SearchPlatform, 'search' | 'registerAcademicSearch'>;
 };
 
 export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}): RocPlugin {
@@ -122,6 +132,7 @@ export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}
         commandExecutor: options.commandExecutor
       });
       const webReadService = new WebReadService(options.fetchImpl);
+      options.searchPlatform?.registerAcademicSearch(createAcademicSearch(context.capabilities));
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[0], async () => rtkService.getStatus());
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[1], async (input) =>
         shellService.executeAsync({ ...(input as { command: string; cwd?: string }), source: 'terminal' })
@@ -229,6 +240,13 @@ export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[5], async (input) =>
         webReadService.read(input as WebReadExecutionRequest)
       );
+      context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[6], async (input) => {
+        const {runId, projectId, signal, ...request} = input as z.infer<typeof webSearchExecutionSchema>;
+        if (!options.searchPlatform) return {ok: false, query: request.query, intent: request.intent, results: [],
+          providersUsed: [], cacheHit: false, warnings: [], error: {code: 'search_configuration_unavailable',
+            message: '搜索服务未初始化。', providers: [], retryable: false, suggestion: '请重新启动应用。'}};
+        return options.searchPlatform.search(request, {runId, projectId, signal});
+      });
     },
     shutdown: async () => {},
     healthCheck: async () => ({ status: 'healthy' })

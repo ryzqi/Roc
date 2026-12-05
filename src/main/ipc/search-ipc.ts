@@ -24,6 +24,9 @@ export function registerSearchIpc(handle: TimedHandle, platform: SearchPlatform,
     wrapIpc(() => platform.test(request.providerId, request.credentialId)));
   handle(ipcChannels.searchProvidersTest, (_event, request: z.infer<typeof contract.searchProviderRequestSchema>) =>
     wrapIpc(() => platform.test(request.providerId, null)));
+  handle(ipcChannels.searchProvidersRecover, (_event, request: z.infer<typeof contract.searchProviderRecoverRequestSchema>) =>
+    wrapIpc(() => platform.recover(request.providerId, request.credentialId)));
+  handle(ipcChannels.searchMetricsGet, () => wrapIpc(() => platform.metrics()));
   handle(ipcChannels.searchStatusGet, () => wrapIpc(() => platform.status()));
   handle(ipcChannels.searchUsageGet, () => wrapIpc(() => platform.usage()));
   handle(ipcChannels.searchKeyPageOpen, (_event, request: z.infer<typeof contract.searchProviderLinkRequestSchema>) =>
