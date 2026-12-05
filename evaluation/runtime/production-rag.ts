@@ -103,7 +103,7 @@ export async function openProductionRag(input: {
         status: 200, headers: {'content-type': 'application/json'}
       });
     });
-    const logger = {warn: () => {}, info: () => {}, error: () => {}, debug: () => {}};
+    const logger = {warn: () => {}, info: () => {}, error: () => {}, debug: () => {}, event: () => {}};
     const secrets = {get: async () => 'evaluation-stdio', set: async () => {throw new Error('readonly');},
       clear: () => {throw new Error('readonly');}};
     const configuredReranker = input.transport?.identity.reranker;

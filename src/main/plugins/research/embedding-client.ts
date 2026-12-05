@@ -6,7 +6,7 @@ export type EmbeddingFetch = (input: string, init: RequestInit) => Promise<Respo
 
 export class OpenAICompatibleEmbeddingClient {
   constructor(private readonly fetchImpl: EmbeddingFetch = (input, init) => fetch(input, init),
-    private readonly requestTimeoutMs = 60_000) {}
+    private readonly requestTimeoutMs = 90_000) {}
 
   /**
    * 探一次真实向量，读回它的长度（P10：维度自动探测）。
