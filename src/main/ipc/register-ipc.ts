@@ -1,6 +1,6 @@
 import {registerRadarBrowserIpc} from './radar-browser-ipc';
 import { randomUUID } from 'node:crypto';
-import { type BrowserWindow, ipcMain } from 'electron';
+import { type BrowserWindow, ipcMain, shell } from 'electron';
 
 import { ipcChannels } from '../../shared/ipc';
 import type { MenuPage } from '../../shared/surfaces';
@@ -20,6 +20,7 @@ import { withLogContext, type LogCorrelation } from '../services/log-record';
 import { executeIpcRequest, readIpcRunCorrelation, type IpcMainHandler } from './ipc-common';
 import { registerPluginCapabilityIpc } from './plugin-capability-adapter';
 import { registerSettingsIpc } from './settings-ipc';
+import { registerSearchIpc } from './search-ipc';
 import { registerShellConfirmIpc } from './shell-ipc';
 import { registerWindowIpc } from './window-ipc';
 import { registerWorkspaceDialogIpc } from './workspace-ipc';
@@ -104,6 +105,7 @@ export function registerIpc(
     return { ok: true, data: { accepted: true } };
   });
   registerPluginCapabilityIpc(timedHandle, kernel);
+  registerSearchIpc(timedHandle, kernel.searchPlatform, url => shell.openExternal(url));
   registerAppNavigationIpc(timedHandle, controls);
   registerWindowIpc(timedHandle, mainWindow, controls);
   registerRadarBrowserIpc(timedHandle, mainWindow);

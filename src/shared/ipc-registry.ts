@@ -1,4 +1,5 @@
 import * as writingContext from './schemas/research-writing-context';
+import * as search from './search';
 import {paperDeepKnowledgeRequestSchema} from './schemas/research-paper-deep-knowledge';
 import {researchDocumentStatusRequestSchema, researchDocumentStatusResultSchema} from './schemas/research-document-status';
 import {scientificQueryRequestSchema, scientificQueryResultSchema} from './schemas/research-scientific-query';
@@ -602,6 +603,17 @@ export const ipcRegistry = {
     request({ key: 'sessionMessagesList', channel: 'roc:session:messages-list', domain: 'sessions', method: 'list', kind: 'plugin', capabilityName: 'agent.sessions.list', inputTransform: first, contract: methodContract(oneArg(sessionListInputSchema), sessionMessageSchema.array()) }),
     request({ key: 'sessionMessagesSearch', channel: 'roc:session:messages-search', domain: 'sessions', method: 'search', kind: 'plugin', capabilityName: 'agent.sessions.search', inputTransform: first, contract: methodContract(oneArg(sessionMessageSearchRequestSchema), sessionMessageSearchResultSchema) }),
     request({ key: 'settingsGet', channel: 'roc:settings:get', domain: 'settings', method: 'get', kind: 'direct', contract: methodContract(noArgs, settingsSnapshotSchema) }),
+    request({key: 'searchSettingsGet', channel: 'roc:search:settings:get', domain: 'search', method: 'getSettings', kind: 'direct', contract: methodContract(noArgs, search.searchSettingsSnapshotSchema)}),
+    request({key: 'searchSettingsSave', channel: 'roc:search:settings:save', domain: 'search', method: 'saveSettings', kind: 'direct', contract: methodContract(oneArg(search.searchSettingsSaveRequestSchema), search.searchSettingsSnapshotSchema)}),
+    request({key: 'searchCredentialsAdd', channel: 'roc:search:credentials:add', domain: 'search', method: 'addCredential', kind: 'direct', contract: methodContract(oneArg(search.searchCredentialAddRequestSchema), search.searchCredentialSavedSchema)}),
+    request({key: 'searchCredentialsRemove', channel: 'roc:search:credentials:remove', domain: 'search', method: 'removeCredential', kind: 'direct', contract: methodContract(oneArg(search.searchCredentialRequestSchema), search.searchCredentialRemovedSchema)}),
+    request({key: 'searchCredentialsEnable', channel: 'roc:search:credentials:enable', domain: 'search', method: 'enableCredential', kind: 'direct', contract: methodContract(oneArg(search.searchCredentialEnableRequestSchema), search.searchCredentialSavedSchema)}),
+    request({key: 'searchCredentialsRename', channel: 'roc:search:credentials:rename', domain: 'search', method: 'renameCredential', kind: 'direct', contract: methodContract(oneArg(search.searchCredentialRenameRequestSchema), search.searchCredentialSavedSchema)}),
+    request({key: 'searchCredentialsTest', channel: 'roc:search:credentials:test', domain: 'search', method: 'testCredential', kind: 'direct', contract: methodContract(oneArg(search.searchCredentialRequestSchema), search.searchCredentialTestResultSchema)}),
+    request({key: 'searchProvidersTest', channel: 'roc:search:providers:test', domain: 'search', method: 'testProvider', kind: 'direct', contract: methodContract(oneArg(search.searchProviderRequestSchema), search.searchCredentialTestResultSchema)}),
+    request({key: 'searchStatusGet', channel: 'roc:search:status:get', domain: 'search', method: 'getStatus', kind: 'direct', contract: methodContract(noArgs, search.searchStatusSchema)}),
+    request({key: 'searchUsageGet', channel: 'roc:search:usage:get', domain: 'search', method: 'getUsage', kind: 'direct', contract: methodContract(noArgs, search.searchUsageSchema)}),
+    request({key: 'searchKeyPageOpen', channel: 'roc:search:key-page:open', domain: 'search', method: 'openProviderPage', kind: 'direct', contract: methodContract(oneArg(search.searchProviderLinkRequestSchema), search.searchProviderLinkResultSchema)}),
     request({ key: 'settingsSave', channel: 'roc:settings:save', domain: 'settings', method: 'save', kind: 'direct', contract: methodContract(oneArg(settingsSaveRequestSchema), settingsSnapshotSchema) }),
     request({ key: 'settingsSetDefaultModel', channel: 'roc:settings:set-default-model', domain: 'settings', method: 'setDefaultModel', kind: 'direct', contract: methodContract(oneArg(settingsSetDefaultModelRequestSchema), settingsSnapshotSchema) }),
     request({ key: 'settingsListRemoteModels', channel: 'roc:settings:list-remote-models', domain: 'settings', method: 'listRemoteModels', kind: 'direct', contract: methodContract(oneArg(settingsListRemoteModelsRequestSchema), settingsListRemoteModelsResultSchema) }),

@@ -1,9 +1,10 @@
 import { ipcChannels } from '../../shared/ipc';
+import { ZodError } from 'zod';
 import { isRecord } from '../../shared/records';
 import { withLogContext, type LogCorrelation } from '../services/log-record';
 import { parseIpcRequestArgs, parseIpcResult } from '../../shared/ipc-registry';
 import type { IpcResult } from '../../shared/types';
-import { toRocError } from '../services/errors';
+import { RocDomainError, toRocError } from '../services/errors';
 
 // Keep channel-specific payload types while storing handlers behind one IPC registry shape.
 export type IpcMainHandler = {
@@ -35,6 +36,12 @@ export async function executeIpcRequest(
 }
 
 function toIpcError(channel: string, error: unknown): IpcResult<never> {
+  // Zod diagnostics can echo user-supplied object keys. Search IPC accepts secrets;
+  // discard validation details before the shared logger sees them.
+  if (channel.startsWith('roc:search:') && error instanceof ZodError) {
+    error = new RocDomainError({code: 'search_ipc_contract_invalid', message: '搜索接口参数或返回值无效。',
+      category: 'validation', retryable: false});
+  }
   return { ok: false, error: toRocError(error, {
     service: 'ipc', component: 'executeIpcRequest', metadata: { channel }
   }) };

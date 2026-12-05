@@ -39,6 +39,7 @@ import { PerformanceObserverService } from './services/performance-observer-serv
 import { RocPaths } from './services/paths';
 import { ProviderRuntimeService } from './services/provider-runtime-service';
 import { SecretService } from './services/secret-service';
+import { SearchPlatform } from './services/search';
 import { SelfConfigService } from './services/self-config';
 import { openExecutionGrantBroker } from './services/deep-agent/execution-grant-broker';
 import { WorkspaceService } from './services/workspace-service';
@@ -69,6 +70,7 @@ export type MainKernelBootstrap = {
   readonly hookTrustService: HookTrustService;
   readonly logService: LogService;
   readonly secretService: SecretService;
+  readonly searchPlatform: SearchPlatform;
   readonly providerRuntimeService: ProviderRuntimeService;
   readonly performanceObserverService: PerformanceObserverService;
   start(): Promise<void>;
@@ -108,6 +110,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
   logService.initialize();
   setLogService(logService);
   const secretService = new SecretService(paths, options.safeStorage);
+  const searchPlatform = new SearchPlatform(paths, secretService);
   const metricsService = new MetricsService();
   const modelFactory = new LangChainModelFactory(configService, secretService, logService);
   const providerRuntimeService = new ProviderRuntimeService(configService, modelFactory, metricsService);
@@ -156,11 +159,13 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
     hookTrustService,
     logService,
     secretService,
+    searchPlatform,
     providerRuntimeService,
     performanceObserverService,
     async start() {
       try {
         paths.ensureTree();
+        await searchPlatform.initialize();
         await runtime.start();
       } catch (error) {
         logService.error('Application startup failed.', toLogError(error), { service: 'main' });

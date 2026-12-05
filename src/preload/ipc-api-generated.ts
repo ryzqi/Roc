@@ -97,6 +97,19 @@ export const rocApi: RocPreloadApi = {
     saveHooks: (...args) => ipcRenderer.invoke(ipcChannels.settingsHooksSave, ...args),
     trustHook: (...args) => ipcRenderer.invoke(ipcChannels.settingsHooksTrust, ...args)
   },
+  search: {
+    getSettings: (...args) => ipcRenderer.invoke(ipcChannels.searchSettingsGet, ...args),
+    saveSettings: (...args) => ipcRenderer.invoke(ipcChannels.searchSettingsSave, ...args),
+    addCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsAdd, ...args),
+    removeCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsRemove, ...args),
+    enableCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsEnable, ...args),
+    renameCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsRename, ...args),
+    testCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsTest, ...args),
+    testProvider: (...args) => ipcRenderer.invoke(ipcChannels.searchProvidersTest, ...args),
+    getStatus: (...args) => ipcRenderer.invoke(ipcChannels.searchStatusGet, ...args),
+    getUsage: (...args) => ipcRenderer.invoke(ipcChannels.searchUsageGet, ...args),
+    openProviderPage: (...args) => ipcRenderer.invoke(ipcChannels.searchKeyPageOpen, ...args)
+  },
   mcp: {
     listServers: (...args) => ipcRenderer.invoke(ipcChannels.mcpListServers, ...args),
     ensureExaPreset: (...args) => ipcRenderer.invoke(ipcChannels.mcpEnsureExaPreset, ...args),

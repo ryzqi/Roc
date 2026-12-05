@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { ProviderSecretStatus } from '../../shared/types';
@@ -7,8 +7,12 @@ import { logWarn, RocDomainError } from './errors';
 import type { RocPaths } from './paths';
 
 const providerIdPattern = /^[A-Za-z0-9_-]+$/;
+const searchCredentialIdPattern = /^search_[a-z][a-z0-9_-]{0,63}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+type SecretKind = 'provider' | 'search';
 
 export class SecretService {
+  private readonly revisions = new Map<string, number>();
+
   constructor(
     private readonly paths: RocPaths,
     private readonly backend: SafeStorageBackend
@@ -16,64 +20,110 @@ export class SecretService {
 
   async setProviderSecret(providerId: string, plaintext: string): Promise<void> {
     const id = this.requireProviderId(providerId);
+    await this.setSecret(this.secretPath(id), plaintext, 'provider');
+  }
+
+  async getProviderSecret(providerId: string): Promise<string> {
+    const id = this.requireProviderId(providerId);
+    return await this.getSecret(id, this.secretPath(id), 'provider');
+  }
+
+  async setCredential(credentialId: string, plaintext: string): Promise<void> {
+    const id = this.requireSearchCredentialId(credentialId);
+    await this.setSecret(this.searchSecretPath(id), plaintext, 'search');
+  }
+
+  async getCredential(credentialId: string): Promise<string> {
+    const id = this.requireSearchCredentialId(credentialId);
+    return await this.getSecret(id, this.searchSecretPath(id), 'search');
+  }
+
+  clearCredential(credentialId: string): void {
+    const id = this.requireSearchCredentialId(credentialId);
+    this.clearSecret(this.searchSecretPath(id));
+  }
+
+  hasCredential(credentialId: string): boolean {
+    return searchCredentialIdPattern.test(credentialId) && existsSync(this.searchSecretPath(credentialId));
+  }
+
+  /** Call only after the complete persisted search configuration has passed validation. */
+  cleanupSearchCredentialOrphans(activeIds: readonly string[]): void {
+    const active = new Set(activeIds.map(id => this.requireSearchCredentialId(id)));
+    const directory = join(this.paths.secretsDir, 'search');
+    if (!existsSync(directory)) return;
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.bin')) continue;
+      const id = entry.name.slice(0, -4);
+      if (searchCredentialIdPattern.test(id) && !active.has(id)) this.clearCredential(id);
+    }
+  }
+
+  private async setSecret(target: string, plaintext: string, kind: SecretKind): Promise<void> {
     if (plaintext.length === 0) {
       throw new RocDomainError({
-        code: 'provider_secret_empty',
-        message: 'Provider 凭据不能为空。',
+        code: `${kind}_secret_empty`,
+        message: kind === 'provider' ? 'Provider 凭据不能为空。' : '搜索凭据不能为空。',
         category: 'validation',
         retryable: false,
         userAction: '请输入有效的 API Key 后再保存。'
       });
     }
-    if (!(await this.backend.isEncryptionAvailable())) {
+    const revision = this.nextRevision(target);
+    await this.requireEncryptionAvailable('保存');
+    const temporary = `${target}.${randomUUID()}.writing`;
+    const superseded = new RocDomainError({
+      code: `${kind}_secret_write_superseded`, message: '凭据在保存期间已被修改或删除。',
+      category: 'validation', retryable: false
+    });
+    try {
+      const encrypted = await this.backend.encryptString(plaintext);
+      // Clearing or replacing a secret while encryption is in flight owns the new state.
+      if (this.revisions.get(target) !== revision) {
+        throw superseded;
+      }
+      if (kind === 'search') mkdirSync(join(this.paths.secretsDir, 'search'), { recursive: true, mode: 0o700 });
+      writeFileSync(temporary, encrypted, { mode: 0o600, flag: 'wx' });
+      renameSync(temporary, target);
+    } catch (error) {
+      rmSync(temporary, { force: true });
+      if (error === superseded) throw error;
+      // Backend exception text may contain the input. Never attach it as a cause or log it.
       throw new RocDomainError({
-        code: 'secret_storage_unavailable',
-        message: '本机加密存储不可用，无法保存凭据。',
-        category: 'degraded',
-        retryable: false,
-        userAction: '请确认 Roc 在 Electron 主进程中运行并启用了系统密钥环。'
+        code: `${kind}_secret_write_failed`, message: '凭据加密保存失败，原有凭据未被修改。',
+        category: 'degraded', retryable: false,
+        userAction: '请检查本机加密存储和数据目录后重试。'
       });
     }
-    const encrypted = await this.backend.encryptString(plaintext);
-    writeFileSync(this.secretPath(id), encrypted);
   }
 
-  async getProviderSecret(providerId: string): Promise<string> {
-    const id = this.requireProviderId(providerId);
-    const target = this.secretPath(id);
+  private async getSecret(id: string, target: string, kind: SecretKind): Promise<string> {
     if (!existsSync(target)) {
       throw new RocDomainError({
-        code: 'provider_credential_unavailable',
-        message: 'Provider 凭据未存储。',
+        code: `${kind}_credential_unavailable`,
+        message: kind === 'provider' ? 'Provider 凭据未存储。' : '搜索凭据未存储。',
         category: 'validation',
         retryable: false,
         userAction: '请在设置页为该 Provider 录入 API Key 后再发起调用。'
       });
     }
-    if (!(await this.backend.isEncryptionAvailable())) {
-      throw new RocDomainError({
-        code: 'secret_storage_unavailable',
-        message: '本机加密存储不可用，无法读取凭据。',
-        category: 'degraded',
-        retryable: false,
-        userAction: '请确认 Roc 在 Electron 主进程中运行并启用了系统密钥环。'
-      });
-    }
-    const encrypted = readFileSync(target);
+    await this.requireEncryptionAvailable('读取');
+    let encrypted: Buffer;
     let decrypted: SafeStorageDecryptResult;
     try {
+      encrypted = readFileSync(target);
       decrypted = await this.backend.decryptString(encrypted);
     } catch {
       throw new RocDomainError({
-        code: 'provider_credential_unavailable',
-        message: 'Provider 凭据无法解密，请重新录入。',
+        code: `${kind}_credential_unavailable`,
+        message: kind === 'provider' ? 'Provider 凭据无法解密，请重新录入。' : '搜索凭据无法解密，请重新录入。',
         category: 'validation',
         retryable: false,
         userAction: '请在设置页清除并重新录入该 Provider 的 API Key。'
       });
     }
     if (decrypted.shouldReEncrypt) {
-      await this.rewriteWithRotatedKey(id, target, encrypted, decrypted.plaintext);
+      await this.rewriteWithRotatedKey(id, target, encrypted, decrypted.plaintext, kind);
     }
     return decrypted.plaintext;
   }
@@ -94,7 +144,8 @@ export class SecretService {
     providerId: string,
     target: string,
     previous: Buffer,
-    plaintext: string
+    plaintext: string,
+    kind: SecretKind
   ): Promise<void> {
     const temporary = `${target}.${randomUUID()}.rotating`;
     try {
@@ -108,24 +159,20 @@ export class SecretService {
       }
       if (!current.equals(previous)) return;
       // 检查与替换之间不得再 await，否则会覆盖并发保存/清除的结果。
-      writeFileSync(temporary, encrypted, { mode: 0o600 });
+      writeFileSync(temporary, encrypted, { mode: 0o600, flag: 'wx' });
       renameSync(temporary, target);
     } catch {
       rmSync(temporary, { force: true });
       logWarn('Safe-storage re-encryption rewrite failed.', {
         service: 'secret',
-        metadata: { providerId, code: 'provider_secret_re_encrypt_failed' }
+        metadata: { providerId, code: `${kind}_secret_re_encrypt_failed` }
       });
     }
   }
 
   clearProviderSecret(providerId: string): void {
     const id = this.requireProviderId(providerId);
-    const target = this.secretPath(id);
-    if (!existsSync(target)) {
-      return;
-    }
-    rmSync(target, { force: true });
+    this.clearSecret(this.secretPath(id));
   }
 
   hasProviderSecret(providerId: string): boolean {
@@ -144,6 +191,44 @@ export class SecretService {
 
   private secretPath(providerId: string): string {
     return join(this.paths.secretsDir, `${providerId}.bin`);
+  }
+
+  private searchSecretPath(credentialId: string): string {
+    return join(this.paths.secretsDir, 'search', `${credentialId}.bin`);
+  }
+
+  private clearSecret(target: string): void {
+    this.nextRevision(target);
+    rmSync(target, { force: true });
+  }
+
+  private nextRevision(target: string): number {
+    const revision = (this.revisions.get(target) ?? 0) + 1;
+    this.revisions.set(target, revision);
+    return revision;
+  }
+
+  private async requireEncryptionAvailable(action: '保存' | '读取'): Promise<void> {
+    let available = false;
+    try { available = await this.backend.isEncryptionAvailable(); } catch { /* Discard backend exception text. */ }
+    if (!available) {
+      throw new RocDomainError({
+        code: 'secret_storage_unavailable',
+        message: `本机加密存储不可用，无法${action}凭据。`,
+        category: 'degraded', retryable: false,
+        userAction: '请确认 Roc 在 Electron 主进程中运行并启用了系统密钥环。'
+      });
+    }
+  }
+
+  private requireSearchCredentialId(credentialId: string): string {
+    if (!searchCredentialIdPattern.test(credentialId)) {
+      throw new RocDomainError({
+        code: 'search_credential_id_invalid', message: '搜索凭据标识无效。',
+        category: 'validation', retryable: false
+      });
+    }
+    return credentialId;
   }
 
   private requireProviderId(providerId: string): string {
