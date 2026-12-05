@@ -95,6 +95,70 @@ test('effect finalization failures escape model feedback without a second state 
   }
 });
 
+test('failed start releases only a reservation that never entered execution', async () => {
+  for (const committed of [false, true]) {
+    const db = new Database(':memory:');
+    api.applyAgentDatabaseSchema(db);
+    const store = new api.AgentToolEffectStore(db);
+    const markStarted = store.markStarted.bind(store);
+    const failure = new Error('SQLITE_BUSY');
+    store.markStarted = lease => { if (committed) markStarted(lease); throw failure; };
+    const effects = api.createToolEffectIdempotencyMiddleware({runId: 'run', threadId: 'thread', store,
+      capabilityManifest: {tools: [{modelVisibleName: 'publish', canonicalIdentity: 'external.publish', toolVersion: 'v1',
+        idempotencyStrategy: 'tool_call', effectClass: 'external_call', reconcileStrategy: 'manual_confirmation'}]}});
+    const input = request('publish');
+    input.runtime.configurable = {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'};
+    let calls = 0;
+    const invoke = () => effects.wrapToolCall(input, async () => {
+      calls++;
+      return new ToolMessage({name: 'publish', tool_call_id: 'call-1', content: 'published'});
+    });
+    try {
+      await assert.rejects(invoke(), committed ? /agent_tool_effect_reconciliation_required/ : error => error === failure);
+      assert.equal(calls, 0);
+      assert.equal(db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), committed ? 'in_progress' : 'failed_retryable');
+      store.markStarted = markStarted;
+      if (!committed) {
+        await invoke();
+        assert.equal(calls, 1);
+        assert.equal(db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'succeeded');
+      }
+    } finally { db.close(); }
+  }
+});
+
+test('SQLite lock before dispatch releases the reservation and permits exactly one later execution', async () => {
+  const path = join(root, 'reservation-lock.db');
+  const db = new Database(path, {timeout: 0});
+  api.applyAgentDatabaseSchema(db);
+  const competing = new Database(path, {timeout: 0});
+  const store = new api.AgentToolEffectStore(db);
+  const markStarted = store.markStarted.bind(store);
+  store.markStarted = lease => {
+    competing.exec('BEGIN IMMEDIATE');
+    try { markStarted(lease); } finally { competing.exec('ROLLBACK'); }
+  };
+  const effects = api.createToolEffectIdempotencyMiddleware({runId: 'run', threadId: 'thread', store,
+    capabilityManifest: {tools: [{modelVisibleName: 'publish', canonicalIdentity: 'external.publish', toolVersion: 'v1',
+      idempotencyStrategy: 'tool_call', effectClass: 'external_call', reconcileStrategy: 'manual_confirmation'}]}});
+  const input = request('publish');
+  input.runtime.configurable = {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'};
+  let calls = 0;
+  const invoke = () => effects.wrapToolCall(input, async () => {
+    calls++;
+    return new ToolMessage({name: 'publish', tool_call_id: 'call-1', content: 'published'});
+  });
+  try {
+    await assert.rejects(invoke(), error => error.code === 'SQLITE_BUSY');
+    assert.equal(calls, 0);
+    assert.equal(db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'failed_retryable');
+    store.markStarted = markStarted;
+    await invoke();
+    await invoke();
+    assert.equal(calls, 1);
+  } finally { competing.close(); db.close(); }
+});
+
 test('parallel calls cannot reserve the same external intent before the first call settles', async () => {
   const db = new Database(':memory:');
   api.applyAgentDatabaseSchema(db);

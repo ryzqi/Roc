@@ -16,6 +16,7 @@ before(async () => {
     export * from './tests/unit/fixtures/agent-resume-test-api';
     export { EffectReconciliationService } from './src/main/services/deep-agent/effect-reconciliation-service';
     export { AtomicFilesystemBackend } from './src/main/services/deep-agent/atomic-filesystem-backend';
+    export { createToolEffectIdempotencyMiddleware } from './src/main/services/deep-agent/tool-effect-idempotency';
     export { createCapabilityOperationContext, runWithCapabilityOperationContext } from './src/main/kernel/capability-operation-context';
   `, resolveDir: process.cwd(), sourcefile: 'agent-effect-recovery-test.ts'}, outfile, bundle: true, packages: 'external',
   platform: 'node', format: 'esm', loader: {'.md': 'text'}, logLevel: 'silent'});
@@ -191,6 +192,32 @@ test('resume preparation excludes reconciliation and another resume before model
     await pending?.catch(() => {});
     await reopened.close(); await rm(f.root, {recursive: true, force: true});
   }
+});
+
+test('reservation cleanup failure stops the run and preserves safe recovery without dispatch', async () => {
+  const fixture = open(':memory:', {async execute({run}) {
+    fixture.store.markStarted = () => { throw new Error('start unavailable'); };
+    fixture.store.abandonReservation = () => { throw new Error('cleanup unavailable'); };
+    const effects = api.createToolEffectIdempotencyMiddleware({runId: run.id, threadId: run.threadId, store: fixture.store,
+      capabilityManifest: {tools: [{modelVisibleName: 'publish', canonicalIdentity: 'external.publish', toolVersion: 'v1',
+        idempotencyStrategy: 'tool_call', effectClass: 'external_call', reconcileStrategy: 'manual_confirmation'}]}});
+    await effects.wrapToolCall({toolCall: {name: 'publish', id: 'call', args: {}}, runtime: {
+      configurable: {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'}
+    }}, async () => assert.fail('unstarted tool must not execute'));
+  }});
+  const settled = Promise.withResolvers();
+  fixture.eventBus.subscribe('agent.run.failed', () => settled.resolve());
+  try {
+    const started = await fixture.runtime.startRun({input: 'Publish.', mode: 'chat', taskSource: 'workbench',
+      enabledCapabilities: {mcpServers: [], skills: []}});
+    await settled.promise;
+    assert.equal(fixture.repository.getRun(started.runId).status, 'interrupted');
+    assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+    assert.equal(fixture.db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'failed_retryable');
+    fixture.store.markRestartedUnknown(started.runId);
+    assert.equal(fixture.db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'failed_retryable');
+    assert.equal(fixture.repository.taskContracts.readHandoff(started.runId).acceptanceReport.checkpointResumeAvailable, true);
+  } finally { await fixture.close(); }
 });
 
 for (const returnedSuccess of [false, true]) {

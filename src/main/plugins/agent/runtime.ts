@@ -42,6 +42,8 @@ import { hashToolInput } from '../../services/deep-agent/tool-effect-store';
 import { buildRunSummary } from '../../services/deep-agent/context/run-summary';
 import { resolveRuntimeWorkspaceIdentity } from '../../services/deep-agent/context/workspace-scope';
 import { toRunFailure } from '../../services/deep-agent/error-mapping';
+import { ToolEffectReconciliationRequiredError } from '../../services/deep-agent/tool-effect-errors';
+import { unwrapMiddlewareError } from '../../services/forge-guardrails/middleware/middleware-error';
 import { redact } from '../../services/deep-agent/redaction';
 import { RocDomainError } from '../../services/errors';
 import type { RunFailure } from '../../services/deep-agent/types';
@@ -1319,7 +1321,8 @@ export class AgentPluginRuntime {
         if (!this.activeRunLifecycle.isActive(input.runId)) {
           return;
         }
-        if (this.options.repository.requiresEffectReconciliation(input.runId)) {
+        if (unwrapMiddlewareError(error) instanceof ToolEffectReconciliationRequiredError ||
+            this.options.repository.requiresEffectReconciliation(input.runId)) {
           await this.interruptRunForEffects(input, telemetry);
           return;
         }

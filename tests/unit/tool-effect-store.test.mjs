@@ -99,6 +99,30 @@ test('retry attempt leases fence stale workers and completed operations replay',
   db.close();
 });
 
+test('abandoning a reservation fences its lease and never releases a started or reassigned attempt', () => {
+  const db = createDatabase();
+  const store = new AgentToolEffectStore(db);
+  const input = operation({reconcileStrategy: 'manual_confirmation'});
+  try {
+    const first = store.beginOperation(input).lease;
+    assert.equal(store.abandonReservation(first, new Error('SQLITE_BUSY')), true);
+    assert.equal(store.readState(input).status, 'failed_retryable');
+    assert.equal(store.readState(input).attemptId, null);
+    assert.ok(store.readState(input).leaseGeneration > first.leaseGeneration);
+    store.markRestartedUnknown(input.runId);
+    assert.equal(store.readState(input).status, 'failed_retryable');
+    const second = store.beginOperation(input).lease;
+    assert.equal(store.abandonReservation(first, new Error('late cleanup')), false);
+    assert.equal(store.readState(input).status, 'reserved');
+    store.markStarted(second);
+    assert.equal(store.abandonReservation(second, new Error('acknowledgement lost')), false);
+    assert.equal(store.readState(input).status, 'in_progress');
+    store.finishSuccess(second, {ok: true});
+    assert.equal(store.abandonReservation(second, new Error('late cleanup')), false);
+    assert.deepEqual(store.beginOperation(input).result, {ok: true});
+  } finally { db.close(); }
+});
+
 test('unresolved operations block run and thread deletion until reconciled', () => {
   const db = createDatabase();
   const store = new AgentToolEffectStore(db);

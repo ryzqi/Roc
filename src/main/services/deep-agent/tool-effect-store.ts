@@ -254,6 +254,21 @@ export class AgentToolEffectStore {
     }
   }
 
+  /** Release only this unstarted attempt; a started or reassigned lease stays fenced. */
+  abandonReservation(lease: ToolEffectLease, error: unknown): boolean {
+    validateLease(lease);
+    const result = this.db.prepare(`UPDATE agent_tool_effects
+      SET status = 'failed_retryable', attempt_id = NULL, lease_generation = lease_generation + 1,
+          error_json = ?, updated_at = ?
+      WHERE run_id = ? AND execution_path = ? AND checkpoint_id = ? AND tool_call_id = ?
+        AND operation_id = ? AND attempt_id = ? AND lease_generation = ? AND status = 'reserved'
+        AND receipt_sequence = 0 AND receipt_json IS NULL`)
+      .run(stableStringify({code: 'agent_tool_effect_suspended_before_effect', cause: serializeError(error)}),
+        new Date().toISOString(), lease.runId, lease.executionPath, lease.checkpointId, lease.toolCallId,
+        lease.operationId, lease.attemptId, lease.leaseGeneration) as RunResult;
+    return result.changes === 1;
+  }
+
   recordReceipt(lease: ToolEffectLease, receiptInput: CapabilityOperationReceipt): void {
     validateLease(lease);
     const receipt = parseCapabilityOperationReceipt(receiptInput);
@@ -525,7 +540,7 @@ export class AgentToolEffectStore {
          SET status = 'failed_retryable', attempt_id = NULL, lease_generation = lease_generation + 1,
              error_json = COALESCE(error_json, ?), updated_at = ?
          WHERE run_id = ? AND status = 'reserved'`
-      ).run(JSON.stringify({ code: 'agent_tool_effect_not_dispatched_at_restart' }), now, runId);
+      ).run(JSON.stringify({ code: 'agent_tool_effect_suspended_before_effect', cause: {code} }), now, runId);
     }).immediate();
   }
 

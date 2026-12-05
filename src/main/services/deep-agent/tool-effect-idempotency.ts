@@ -97,18 +97,32 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
       }
 
       const lease = operation.lease;
-      const operationContext = createCapabilityOperationContext({
-        operationId: lease.operationId,
-        idempotencyKey: lease.idempotencyKey,
-        toolCallId: lease.toolCallId,
-        toolName: lease.toolName,
-        canonicalToolIdentity: lease.canonicalToolIdentity,
-        toolVersion: lease.toolVersion,
-        attemptId: lease.attemptId,
-        leaseGeneration: lease.leaseGeneration,
-        recordReceipt: (receipt: CapabilityOperationReceipt) => options.store.recordReceipt(lease, receipt)
-      });
-      options.store.markStarted(lease);
+      let operationContext: ReturnType<typeof createCapabilityOperationContext>;
+      try {
+        operationContext = createCapabilityOperationContext({
+          operationId: lease.operationId,
+          idempotencyKey: lease.idempotencyKey,
+          toolCallId: lease.toolCallId,
+          toolName: lease.toolName,
+          canonicalToolIdentity: lease.canonicalToolIdentity,
+          toolVersion: lease.toolVersion,
+          attemptId: lease.attemptId,
+          leaseGeneration: lease.leaseGeneration,
+          recordReceipt: (receipt: CapabilityOperationReceipt) => options.store.recordReceipt(lease, receipt)
+        });
+        options.store.markStarted(lease);
+      } catch (error) {
+        let abandoned: boolean;
+        try {
+          abandoned = options.store.abandonReservation(lease, error);
+        } catch (cleanupError) {
+          throw new ToolEffectReconciliationRequiredError(undefined, {
+            cause: new AggregateError([error, cleanupError], 'agent_tool_effect_reservation_release_failed')
+          });
+        }
+        if (!abandoned) throw new ToolEffectReconciliationRequiredError(undefined, {cause: error});
+        throw error;
+      }
       let settled = false;
       const settle = (finish: () => void): void => {
         settled = true;
