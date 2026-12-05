@@ -27,12 +27,16 @@ const entry = index => ({
     preambles: [], csl: null, title: `Status fixture ${index}`, authors: [], doi: null, publishedYear: null, abstract: null, url: null}
 });
 
-async function fixture(enabled = true) {
+async function fixture(enabled = true, {references = false} = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-document-status-')));
   const f = createResearchFixture(api, 'reading', root);
   const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica), page = pdf.addPage([600, 800]);
   page.drawText('2 Method', {x: 30, y: 740, size: 14, font});
   page.drawText('Batchstatussentinel preserves original source identity.', {x: 30, y: 700, size: 11, font});
+  if (references) {
+    page.drawText('References', {x: 30, y: 600, size: 14, font});
+    page.drawText('[1] Excludedreferencesentinel. Original cited paper.', {x: 30, y: 560, size: 11, font});
+  }
   const bytes = Buffer.from(await pdf.save()), sourcePath = join(root, 'source.pdf');
   await writeFile(sourcePath, bytes);
   const document = f.repository.documents.import({id: 'status-document', libraryItemId: null, entry: entry(0),
@@ -81,6 +85,33 @@ test('batch capability distinguishes an imported real PDF from actual parse and 
     assert.equal(f.calls(), calls); assert.equal(f.parses(), parses);
     assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(), changes);
     assert.deepEqual(await readFile(f.sourcePath), f.bytes);
+  } finally {await f.close();}
+});
+
+test('a real PDF with excluded references stays ready using the published content hash without writes or reprocessing', async () => {
+  const f = await fixture(true, {references: true});
+  try {
+    const parsed = await f.parse(), parseId = parsed.currentParseId, knowledgeId = `document:${parseId}`;
+    assert.equal(parsed.status, 'ready');
+    const {data} = f.repository.documents.parsed(f.document.id, parseId);
+    const knowledge = f.repository.knowledge.knowledgeDocument(knowledgeId);
+    assert.match(data.content.content, /Excludedreferencesentinel/u);
+    assert.doesNotMatch(knowledge.content, /Excludedreferencesentinel/u);
+    assert.notEqual(hash(knowledge.content), hash(data.content.content));
+    const generation = f.repository.scientificIndex.active(null, f.document.id);
+    f.repository.scientificIndex.verify(generation.id);
+    assert.equal(f.repository.knowledge.hasDocumentEmbeddings(knowledgeId, config.id, 1), true);
+    assert.equal(f.repository.knowledgeJobs.get(knowledgeId).status, 'ready');
+    const calls = f.calls(), parses = f.parses(), changes = f.db.prepare('SELECT total_changes()').pluck().get();
+    assert.deepEqual(await f.status(), {id: f.document.id, status: 'ready', currentParseId: parseId,
+      indexStatus: 'ready', error: null});
+    assert.equal(f.calls(), calls); assert.equal(f.parses(), parses);
+    assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(), changes);
+    assert.deepEqual(await readFile(f.sourcePath), f.bytes);
+
+    f.db.prepare('UPDATE research_knowledge_documents SET content_hash=? WHERE id=?')
+      .run(hash(data.content.content), knowledgeId);
+    assert.equal((await f.status()).indexStatus, 'failed', 'an unfiltered or damaged hash must still fail validation');
   } finally {await f.close();}
 });
 

@@ -5,6 +5,7 @@ import {
   type ResearchDocumentStatusRequest, type ResearchDocumentStatusResult
 } from '../../../shared/schemas/research-document-status';
 import {researchDocumentSchema} from '../../../shared/schemas/research-documents';
+import {indexDocumentBlocks, indexedPaperContent} from './index-files';
 import type {ResearchRepository} from './repository';
 import {researchContentHash} from './research-files';
 import {scientificEmbeddingIdentitySchema, type ScientificEmbeddingIdentity} from './scientific-index-repository';
@@ -88,10 +89,14 @@ function indexState(repository: ResearchRepository, row: StatusRow, selected: Sc
       data.content.sourceHash !== row.source_hash || researchContentHash(JSON.stringify(data.content)) !== identity.parseHash ||
       !isDeepStrictEqual(data.paperIR, snapshot.paperIR)) return {status: 'failed', error: invalidIndex};
     if (!isDeepStrictEqual(snapshot.embedding, selected)) return {status: 'unavailable', error: null};
+    // Publication hashes policy-selected content, which can exclude references and page margins.
+    const indexedContent = indexedPaperContent(indexDocumentBlocks(data.content.blocks,
+      {paperId: row.library_item_id, parseId: row.current_parse_id, sourceHash: row.source_hash}, undefined,
+      data.semanticEnrichment?.structure ?? data.content.structure, data.scholarlyEnrichment));
     const metadata = row.knowledge_metadata === null ? null : JSON.parse(row.knowledge_metadata) as Record<string, unknown>;
     if (row.knowledge_id !== `document:${row.current_parse_id}` || row.knowledge_project_id !== null ||
       row.knowledge_source_type !== 'file' || row.knowledge_source_id !== row.library_item_id ||
-      row.knowledge_content_hash !== researchContentHash(data.content.content) || metadata?.paperId !== row.library_item_id ||
+      row.knowledge_content_hash !== researchContentHash(indexedContent) || metadata?.paperId !== row.library_item_id ||
       metadata.documentId !== row.id || metadata.parseId !== row.current_parse_id || metadata.sourceHash !== row.source_hash) {
       return {status: 'failed', error: invalidIndex};
     }
