@@ -10,6 +10,9 @@ import { SearchCredentialVault } from './credentials/credential-vault';
 import { KeyHealthStore } from './credentials/key-health-store';
 import { ProviderKeyScheduler } from './credentials/key-scheduler';
 import { QuotaManager } from './quota/quota-manager';
+import type { SearchProvider } from './providers/provider-contract';
+import { ProviderExecutor } from './providers/provider-executor';
+import { createSearchProviderRegistry } from './providers/provider-registry';
 
 type TestResult = z.infer<typeof searchCredentialTestResultSchema>;
 export type ProviderTester = (credentialId: string | null, signal: AbortSignal) => Promise<TestResult>;
@@ -21,12 +24,18 @@ export class SearchPlatform {
   readonly health = new KeyHealthStore();
   readonly scheduler = new ProviderKeyScheduler(this.health);
   readonly quota: QuotaManager;
+  readonly providers: ReadonlyMap<SearchProviderId, SearchProvider>;
+  readonly executor: ProviderExecutor;
   private readonly testers = new Map<SearchProviderId, ProviderTester>();
 
-  constructor(paths: Pick<RocPaths, 'configDir'>, secrets: SecretService) {
+  constructor(paths: Pick<RocPaths, 'configDir'>, secrets: SecretService,
+    options: {fetchImpl?: typeof fetch; providers?: ReadonlyMap<SearchProviderId, SearchProvider>} = {}) {
     this.config = new SearchConfigService(paths);
     this.credentials = new SearchCredentialService(this.config, new SearchCredentialVault(secrets));
     this.quota = new QuotaManager(paths.configDir);
+    this.providers = options.providers ?? createSearchProviderRegistry(options);
+    this.executor = new ProviderExecutor({config: this.config, credentials: this.credentials,
+      scheduler: this.scheduler, health: this.health, quota: this.quota, registry: this.providers});
   }
 
   async initialize(): Promise<void> {
@@ -58,8 +67,10 @@ export class SearchPlatform {
 
   async test(providerId: SearchProviderId, credentialId: string | null): Promise<TestResult> {
     const tester = this.testers.get(providerId);
-    if (!tester) return {ok: false, code: 'search_test_unavailable', message: '此服务暂不支持连接测试。',
+    const signal = AbortSignal.timeout(20_000);
+    if (tester) return tester(credentialId, signal);
+    if (this.providers.has(providerId)) return this.executor.test(providerId, credentialId, {signal});
+    return {ok: false, code: 'search_test_unavailable', message: '此服务暂不支持连接测试。',
       estimatedUsage: 0, unit: getProviderMetadata(providerId).credentialTest.unit};
-    return tester(credentialId, AbortSignal.timeout(20_000));
   }
 }

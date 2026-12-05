@@ -102,6 +102,13 @@ export class SearchCredentialService {
     return this.vault.get(credential.secretRef);
   }
 
+  /** Explicit user-requested connection test may inspect a disabled replacement, without enabling it. */
+  async readForTest(providerId: SearchProviderId, credentialId: string): Promise<string> {
+    const config = await this.config.get();
+    const credential = requireCredential(config.providers[providerId].credentials, credentialId);
+    return this.vault.get(credential.secretRef);
+  }
+
   private async modify(providerId: SearchProviderId, credentialId: string, apply: (credentials: SearchCredentialConfig[]) => void) {
     return this.serialize(async () => {
       const updated = await this.config.update(config => { apply(config.providers[providerId].credentials); return config; });

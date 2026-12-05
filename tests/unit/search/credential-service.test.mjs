@@ -94,6 +94,8 @@ for (const providerId of ['openalex', 'semantic_scholar', 'ncbi']) {
     assert.equal(replacement.credential.enabled, false);
     await assert.rejects(service.enable({providerId, credentialId: replacement.credential.id, enabled: true}), {code: 'search_active_key_limit'});
     await assert.rejects(service.read(providerId, replacement.credential.id), {code: 'search_credential_disabled'});
+    assert.equal(await service.readForTest(providerId, replacement.credential.id), 'secret-new-5678');
+    assert.equal((await service.snapshot()).config.providers[providerId].credentials[1].enabled, false);
     await service.enable({providerId, credentialId: old.credential.id, enabled: false});
     const enabled = await service.enable({providerId, credentialId: replacement.credential.id, enabled: true});
     assert.equal(enabled.credential.enabled, true);

@@ -11,7 +11,7 @@ const {SecretService} = await importTypeScriptModule('src/main/services/secret-s
 const {registerSearchIpc} = await importTypeScriptModule('src/main/ipc/search-ipc.ts', options);
 const {executeIpcRequest} = await importTypeScriptModule('src/main/ipc/ipc-common.ts', options);
 
-async function fixture(t) {
+async function fixture(t, options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'roc-search-ipc-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const paths = {configDir: join(root, 'config'), secretsDir: join(root, 'secrets')};
@@ -21,7 +21,7 @@ async function fixture(t) {
     encryptString: async text => Buffer.from(text),
     decryptString: async bytes => ({plaintext: bytes.toString(), shouldReEncrypt: false})
   });
-  const platform = new SearchPlatform(paths, secret);
+  const platform = new SearchPlatform(paths, secret, options);
   await platform.initialize();
   const handlers = new Map(); const opened = [];
   registerSearchIpc((channel, handler) => handlers.set(channel, handler), platform, async url => opened.push(url));
@@ -67,4 +67,26 @@ test('untrusted secret references and arbitrary external links never reach handl
   assert.deepEqual(opened, []);
   assert.equal((await invoke('key-page:open', {providerId: 'tavily', kind: 'key'})).ok, true);
   assert.deepEqual(opened, ['https://app.tavily.com/home']);
+});
+
+test('explicit IPC key test charges one request and can test a disabled replacement without enabling it', async t => {
+  const requests = [];
+  const {invoke, platform} = await fixture(t, {fetchImpl: async (url, init) => {
+    requests.push({url: String(url), init});
+    return new Response(JSON.stringify({results: [{title: 'Connection test', url: 'https://example.com/', content: 'Fixture'}],
+      usage: {credits: 1}}), {headers: {'content-type': 'application/json'}});
+  }});
+  const added = await invoke('credentials:add', {providerId: 'tavily', label: 'Replacement', plaintext: 'fixture-connection-key'});
+  const credentialId = added.data.credential.id;
+  await invoke('credentials:enable', {providerId: 'tavily', credentialId, enabled: false});
+  assert.equal(requests.length, 0);
+  const result = await invoke('credentials:test', {providerId: 'tavily', credentialId});
+  assert.equal(result.ok, true);
+  assert.equal(result.data.ok, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'https://api.tavily.com/search');
+  assert.equal((await invoke('settings:get')).data.config.providers.tavily.credentials[0].enabled, false);
+  assert.equal((await invoke('usage:get')).data.providers.find(row => row.providerId === 'tavily').estimatedUsed, 1);
+  assert.equal(JSON.stringify(result).includes('fixture-connection-key'), false);
+  assert.equal(platform.quota.records('tavily')[0].requestType, 'credential_test');
 });

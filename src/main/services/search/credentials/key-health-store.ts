@@ -30,14 +30,24 @@ export class KeyHealthStore {
   constructor(private readonly now: () => number = Date.now) {}
 
   acquire(context: KeyContext): KeyLease | null {
+    return this.acquireLease(context, false);
+  }
+
+  /** A manual test may recheck invalid credentials, but never bypass a rate or account limit. */
+  acquireTest(context: KeyContext): KeyLease | null {
+    return this.acquireLease(context, true);
+  }
+
+  private acquireLease(context: KeyContext, testing: boolean): KeyLease | null {
     const account = this.account(context);
     const key = context.credentialId === null ? null : this.key(context.credentialId);
-    if (!this.canAcquire(account) || (key !== null && !this.canAcquire(key))) return null;
+    const explicitKeyProbe = testing && key !== null && (key.status === 'invalid' || key.status === 'blocked');
+    if (!this.canAcquire(account) || (key !== null && (explicitKeyProbe ? key.probeOwner !== null : !this.canAcquire(key)))) return null;
     const lease: KeyLease = Object.freeze({...context, id: randomUUID(),
       accountGeneration: account.generation, keyGeneration: key?.generation ?? 0});
     this.leases.set(lease.id, lease);
     if (account.status === 'cooldown') account.probeOwner = lease.id;
-    if (key?.status === 'cooldown') key.probeOwner = lease.id;
+    if (key?.status === 'cooldown' || explicitKeyProbe) key!.probeOwner = lease.id;
     const timestamp = new Date(this.now()).toISOString();
     account.lastUsedAt = timestamp;
     if (key !== null) key.lastUsedAt = timestamp;

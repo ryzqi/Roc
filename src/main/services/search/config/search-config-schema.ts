@@ -17,7 +17,8 @@ export function parseSearchConfig(input: unknown): SearchConfig {
   for (const [id, provider] of Object.entries(config.providers)) {
     const metadata = getProviderMetadata(id as keyof typeof config.providers);
     const budget = defaults.providers[metadata.id].budget;
-    if (provider.quotaGroup !== `${id}:default` || provider.budget.unit !== budget.unit || provider.budget.period !== budget.period) {
+    if (provider.quotaGroup !== `${id}:default` || provider.budget.unit !== budget.unit || provider.budget.period !== budget.period ||
+        provider.budget.localHardLimit > budget.localHardLimit) {
       throw invalidConfig();
     }
     if (provider.credentials.filter(key => key.enabled).length > metadata.maxActiveKeys ||

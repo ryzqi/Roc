@@ -71,6 +71,7 @@ test('policy IPC refuses secret references and direct credential ownership chang
     c => {c.providers.tavily.quotaGroup = 'tavily:another';},
     c => {c.providers.tavily.budget.period = 'utc_day';},
     c => {c.providers.tavily.budget.unit = 'usd';},
+    c => {c.providers.tavily.budget.localHardLimit = 801;},
     c => {c.providers.tavily.credentials.push(key('firecrawl'));},
     c => {c.providers.crossref.credentials.push(key('crossref'));},
     c => {c.providers.tavily.endpoint = 'https://attacker.example';},

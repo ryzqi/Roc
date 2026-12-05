@@ -70,6 +70,7 @@ export const searchProviderMetadataSchema = z.object({
   description: z.string(),
   capabilities: z.array(z.enum(['search', 'read', 'news', 'academic', 'paper_acquisition'])),
   requiresApiKey: z.boolean(),
+  anonymousAccess: z.enum(['none', 'limited', 'public', 'self_hosted']),
   supportsMultipleKeys: z.boolean(),
   maxActiveKeys: z.number().int().nonnegative(),
   keyPortalUrl: z.url().nullable(),
