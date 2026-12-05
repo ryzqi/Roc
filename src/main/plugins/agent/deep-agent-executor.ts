@@ -26,6 +26,7 @@ import { createChatRunEventQueue } from './chat-run-event-queue';
 import { createRunInterruptedEvents, projectDeepAgentInterrupts } from './interrupt-projection';
 import { buildRunHarness, type RunHarnessServices } from './run-harness';
 import { runInputMessageId } from '../../services/deep-agent/run-usage-ledger';
+import { drainToolEffectExecutions } from '../../services/deep-agent/tool-effect-execution-scope';
 
 export type AgentDeepAgentExecutorOptions = RunHarnessServices & {
   metricsService?: Pick<MetricsService, 'recordPromptCacheMetrics'>;
@@ -283,6 +284,7 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
           rejectOutcome(error);
           throw error;
         } finally {
+          await drainToolEffectExecutions(options.toolEffectStore, input.run.id);
           if (shouldReleaseMcpResources) {
             await options.capabilities.invoke('mcp.tools.release', { runId: input.run.id });
           }

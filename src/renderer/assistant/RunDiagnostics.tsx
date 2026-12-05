@@ -135,8 +135,8 @@ function DiagnosticsContent({ data }: { data: RunDiagnosticsData }): React.JSX.E
 
 type ReconciliationResponse = Extract<Awaited<ReturnType<RocClient['api']['chat']['reconcileEffects']>>, {ok: true}>['data'];
 
-function EffectRecovery({client, runId, threadId, onChanged}: {
-  client: RocClient; runId: string; threadId: string; onChanged: () => void;
+function EffectRecovery({client, runId, threadId, interrupted, onChanged}: {
+  client: RocClient; runId: string; threadId: string; interrupted: boolean; onChanged: () => void;
 }): React.JSX.Element {
   const [result, setResult] = useState<ReconciliationResponse | null>(null);
   const [continued, setContinued] = useState(false);
@@ -144,19 +144,19 @@ function EffectRecovery({client, runId, threadId, onChanged}: {
     const response = await client.api.chat.reconcileEffects({runId, threadId});
     if (response.ok && (response.data.runId !== runId || response.data.threadId !== threadId)) throw new Error('核对结果身份不匹配');
     return response;
-  }, {label: '核对文件结果'});
+  }, {label: '核验工具结果'});
   const resume = useAsyncAction(() => client.api.chat.resumeRun({kind: 'checkpoint', runId, threadId}), {label: '继续运行'});
   const pending = reconcile.pending || resume.pending;
   const buttonClass = 'rounded-control border-[0.5px] border-line-default px-2 py-1 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
   return (
     <div className="mb-3 space-y-2" data-testid="assistant-effect-recovery" aria-busy={pending}>
-      <p className="text-ink-muted">运行意外中断。先核对已写入的文件，再继续未完成步骤。</p>
+      <p className="text-ink-muted">{interrupted ? '运行已中断。先核验工具结果，再继续未完成步骤。' : '核验遗留的工具结果，不会重新执行任务。'}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClass} disabled={pending || continued} data-testid="assistant-effects-reconcile"
           onClick={() => { void reconcile.run().then(outcome => { if (outcome.ok) { setResult(outcome.data); onChanged(); } }); }}>
-          {reconcile.pending ? '核对中…' : '核对文件结果'}
+          {reconcile.pending ? '核验中…' : '核验工具结果'}
         </button>
-        {result?.canResume ? <button type="button" className={buttonClass} disabled={pending || continued}
+        {interrupted && result?.canResume ? <button type="button" className={buttonClass} disabled={pending || continued}
           data-testid="assistant-effects-resume" onClick={() => { void resume.run().then(outcome => {
             if (outcome.ok) { setContinued(true); onChanged(); }
           }); }}>{resume.pending ? '继续中…' : continued ? '已继续' : '继续运行'}</button> : null}
@@ -164,7 +164,7 @@ function EffectRecovery({client, runId, threadId, onChanged}: {
       {result === null ? null : <div role="status" className="space-y-1 break-words">
         {result.resolved.map(item => <p key={item.toolCallId}>{item.reason}</p>)}
         {result.unresolved.map(item => <p key={item.toolCallId}>{item.toolName}：{item.reason}</p>)}
-        {result.resolved.length === 0 && result.unresolved.length === 0 ? <p>{result.canResume ? '没有待核对的文件，可继续运行。' : '当前没有可继续的保存进度。'}</p> : null}
+        {result.resolved.length === 0 && result.unresolved.length === 0 ? <p>{interrupted && result.canResume ? '没有待核验的工具结果，可继续运行。' : '没有待核验的工具结果。'}</p> : null}
       </div>}
       {reconcile.error ?? resume.error ? <p role="alert" className="break-words text-[var(--st-bad)]">{reconcile.error ?? resume.error}</p> : null}
     </div>
@@ -197,6 +197,9 @@ export function RunDiagnostics({
     },
     { label: '读取运行诊断' }
   );
+  const effectiveStatus = runStatus === 'history' ? resource.data?.terminalStatus : runStatus;
+  const canReconcile = effectiveStatus !== undefined && effectiveStatus !== null &&
+    ['interrupted', 'completed', 'failed', 'cancelled'].includes(effectiveStatus);
 
   return (
     <div className="min-w-0 text-[length:var(--font-meta-size)]" data-testid="assistant-diagnostics">
@@ -235,8 +238,9 @@ export function RunDiagnostics({
           className="mt-1 max-h-[min(45vh,24rem)] overflow-y-auto rounded-control border-[0.5px] border-line-default p-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
           <p className="mb-2 text-ink-muted">诊断数据在本地脱敏保存，运行结束后保留 30 天。未知用量不计为零。</p>
-          {runStatus === 'interrupted' || resource.data?.terminalStatus === 'interrupted'
-            ? <EffectRecovery key={`${threadId}:${runId}`} client={client} runId={runId} threadId={threadId} onChanged={resource.reload} /> : null}
+          {canReconcile
+            ? <EffectRecovery key={`${threadId}:${runId}`} client={client} runId={runId} threadId={threadId}
+              interrupted={effectiveStatus === 'interrupted'} onChanged={resource.reload} /> : null}
           {resource.status === 'loading' ? <p role="status" className="text-ink-muted">读取诊断中…</p> :
             resource.status === 'error' ? <p role="alert" className="break-words text-[var(--st-bad)]">{resource.error}</p> :
               resource.data === null ? <p role="status" className="text-ink-muted">该运行没有诊断记录。</p> :

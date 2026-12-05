@@ -3,6 +3,7 @@ import type { Database as DatabaseConnection, RunResult } from 'better-sqlite3';
 import type { RunCapabilityEffectClassV1, RunCapabilityReconcileStrategyV1 } from '../../../shared/types';
 import type { CapabilityOperationReceipt, WorkspaceWriteFileIdentity, WorkspaceWriteRecoveryProof } from '../../kernel/capability-operation-context';
 import { isRecord } from '../../../shared/records';
+import { ToolEffectReconciliationRequiredError } from './tool-effect-errors';
 
 export type ToolEffectStatus =
   | 'reserved'
@@ -153,6 +154,16 @@ export class AgentToolEffectStore {
 
     return this.db.transaction((): ToolEffectStartResult => {
       const row = this.findRow(input);
+      if (row === undefined || row.status === 'failed_retryable') {
+        // A new call ID cannot bypass an unresolved effect. Check under the same
+        // write lock as reservation so parallel calls cannot reserve the same intent.
+        const blocked = this.db.prepare(`SELECT 1 FROM agent_tool_effects WHERE run_id = ? AND (
+          status = 'unknown' OR (reconcile_strategy = 'manual_confirmation'
+            AND status IN ('reserved', 'in_progress') AND canonical_tool_identity = ?
+            AND tool_version = ? AND input_hash = ?)) LIMIT 1`)
+          .get(input.runId, input.canonicalToolIdentity, input.toolVersion, identity.parameterHash);
+        if (blocked !== undefined) throw new ToolEffectReconciliationRequiredError();
+      }
       if (row === undefined) {
         this.db.prepare(
           `INSERT INTO agent_tool_effects (
@@ -480,6 +491,15 @@ export class AgentToolEffectStore {
   }
 
   markRestartedUnknown(runId: string): void {
+    this.markInterruptedOperations(runId, 'agent_tool_effect_interrupted_at_restart');
+  }
+
+  /** The executor must have settled before fencing its abandoned leases. */
+  markStoppedUnknown(runId: string): void {
+    this.markInterruptedOperations(runId, 'agent_tool_effect_execution_stopped');
+  }
+
+  private markInterruptedOperations(runId: string, code: string): void {
     requireToolEffectKey(runId, 'agent_tool_effect_run_id_missing');
     const now = new Date().toISOString();
     this.db.transaction(() => {
@@ -488,7 +508,7 @@ export class AgentToolEffectStore {
          SET status = 'unknown', attempt_id = NULL, lease_generation = lease_generation + 1,
              error_json = COALESCE(error_json, ?), updated_at = ?
          WHERE run_id = ? AND status = 'in_progress'`
-      ).run(JSON.stringify({ code: 'agent_tool_effect_interrupted_at_restart' }), now, runId);
+      ).run(JSON.stringify({ code }), now, runId);
       const retries = this.db.prepare(
         "SELECT * FROM agent_tool_effects WHERE run_id = ? AND status = 'failed_retryable' AND reconcile_strategy = 'manual_confirmation'"
       ).all(runId) as ToolEffectRow[];
@@ -848,7 +868,7 @@ function throwEffectUnavailable(row: ToolEffectRow): never {
     throw new Error('agent_tool_effect_in_progress');
   }
   if (row.status === 'unknown') {
-    throw new Error(`agent_tool_effect_unknown_${row.reconcile_strategy}`);
+    throw new ToolEffectReconciliationRequiredError(`agent_tool_effect_unknown_${row.reconcile_strategy}`);
   }
   if (row.status === 'succeeded') {
     throw new Error('agent_tool_effect_already_completed');

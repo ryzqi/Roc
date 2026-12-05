@@ -42,7 +42,7 @@ export const taskAcceptanceSchema = z.object({
 }).strict();
 export const taskHandoffSchema = z.object({
   schemaVersion: z.literal(1), runId: z.string(), threadId: z.string(), taskContractHash: z.string().regex(/^[a-f0-9]{64}$/),
-  reason: z.enum(['approval_pending', 'cancelled', 'failed', 'restart']), createdAt: z.iso.datetime(),
+  reason: z.enum(['approval_pending', 'cancelled', 'failed', 'restart', 'effect_reconciliation']), createdAt: z.iso.datetime(),
   acceptanceReport: taskAcceptanceSchema.nullable(),
   pendingEffects: z.array(z.object({ toolCallId: z.string(), status: z.enum(['reserved', 'in_progress', 'unknown']) }).strict()),
   childTasks: z.array(z.object({ childTaskId: z.string(), state: z.enum(['reserved', 'settled', 'unknown']),

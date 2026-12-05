@@ -121,8 +121,8 @@ test('interrupt after publishing an effect remains unknown and cannot repeat the
       });return {done:true};
     }).addEdge(START,'tool').addEdge('tool',END).compile({checkpointer:new MemorySaver()});
     const config={configurable:{thread_id:'published-effect'}};
-    const pending=await graph.invoke({done:false},config);
-    assert.equal(pending.__interrupt__.length,1);assert.equal(e.status(),'unknown');assert.equal(writes,1);
+    await assert.rejects(graph.invoke({done:false},config),/agent_tool_effect_reconciliation_required/);
+    assert.equal(e.status(),'unknown');assert.equal(writes,1);
     await assert.rejects(graph.invoke(new Command({resume:true}),config),/agent_tool_effect_unknown_manual_confirmation/);
     assert.equal(writes,1);
   }finally{f.close();}

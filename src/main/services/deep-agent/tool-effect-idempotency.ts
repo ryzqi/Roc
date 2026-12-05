@@ -13,6 +13,8 @@ import type {
 import { RocToolResolutionError } from '../forge-guardrails/errors';
 import { unwrapMiddlewareError } from '../forge-guardrails/middleware/middleware-error';
 import { toRunFailure } from './error-mapping';
+import { ToolEffectReconciliationRequiredError } from './tool-effect-errors';
+import { getToolEffectExecutionScope } from './tool-effect-execution-scope';
 import type { CapabilityOperationReceipt } from '../../kernel/capability-operation-context';
 import {
   createCapabilityOperationContext,
@@ -51,9 +53,10 @@ type StoredToolMessage = {
 
 export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempotencyOptions) {
   const manifestTools = new Map(options.capabilityManifest.tools.map((tool) => [tool.modelVisibleName, tool]));
+  const executionScope = getToolEffectExecutionScope(options.store, options.runId);
   return createMiddleware({
     name: 'RocToolEffectIdempotencyMiddleware',
-    wrapToolCall: async (request, handler) => {
+    wrapToolCall: (request, handler) => executionScope.run(async () => {
       const typedRequest = request as ToolCallRequest;
       const policy = manifestTools.get(typedRequest.toolCall.name);
       if (policy === undefined) {
@@ -106,6 +109,17 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
         recordReceipt: (receipt: CapabilityOperationReceipt) => options.store.recordReceipt(lease, receipt)
       });
       options.store.markStarted(lease);
+      let settled = false;
+      const settle = (finish: () => void): void => {
+        settled = true;
+        try {
+          finish();
+        } catch (error) {
+          // A lost acknowledgement from the effect store is also uncertainty.
+          // Do not turn it into model feedback or attempt another transition.
+          throw new ToolEffectReconciliationRequiredError(undefined, {cause: error});
+        }
+      };
       try {
         const result = await runWithCapabilityOperationContext(operationContext, () => handler(request));
         if (!ToolMessage.isInstance(result)) {
@@ -114,33 +128,36 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
         const storedResult = serializeToolResult(result);
         if (result.status === 'error') {
           const error = createToolMessageFailure(result);
-          if (operationContext.hasPublishedSideEffect()) {
-            options.store.finishUnknown(lease, error);
+          if (operationContext.hasPublishedSideEffect() || effectPolicy.reconcileStrategy === 'manual_confirmation') {
+            settle(() => options.store.finishUnknown(lease, error));
+            throw new ToolEffectReconciliationRequiredError(undefined, {cause: error});
           } else {
-            options.store.finishError(lease, error, false);
+            settle(() => options.store.finishError(lease, error, false));
           }
           return result;
         }
-        options.store.finishSuccess(lease, storedResult);
+        settle(() => options.store.finishSuccess(lease, storedResult));
         return result;
       } catch (error) {
+        if (settled) throw error;
         const toolError = unwrapMiddlewareError(error);
         if (isGraphInterrupt(toolError) && !operationContext.hasPublishedSideEffect()) {
           // Graph control flow, not an uncertain failure: resume re-enters the
           // tool under a fresh fenced lease. Published effects remain unknown.
-          options.store.finishSuspended(lease, toolError);
+          settle(() => options.store.finishSuspended(lease, toolError));
         } else if (operationContext.hasPublishedSideEffect() || effectPolicy.reconcileStrategy === 'manual_confirmation') {
-          options.store.finishUnknown(lease, toolError);
+          settle(() => options.store.finishUnknown(lease, toolError));
+          throw new ToolEffectReconciliationRequiredError(undefined, {cause: error});
         } else {
-          options.store.finishError(
+          settle(() => options.store.finishError(
             lease,
             toolError,
             !(toolError instanceof RocToolResolutionError) && toRunFailure(toolError).retryable
-          );
+          ));
         }
         throw error;
       }
-    }
+    })
   });
 }
 

@@ -2,6 +2,7 @@ import { ToolInputParsingException } from '@langchain/core/tools';
 import { isGraphBubbleUp } from '@langchain/langgraph';
 import { toolErrorMiddleware, ToolInvocationError } from 'langchain';
 import { redact } from '../../deep-agent/redaction';
+import { ToolEffectReconciliationRequiredError } from '../../deep-agent/tool-effect-errors';
 import { RocDomainError } from '../../errors';
 import { unwrapMiddlewareError } from './middleware-error';
 
@@ -10,7 +11,7 @@ export function createToolRuntimeErrorMiddleware() {
   const middleware = toolErrorMiddleware({
     onError: (error) => {
       const toolError = unwrapMiddlewareError(error);
-      if (isGraphBubbleUp(toolError) || isAbortError(toolError)) {
+      if (isGraphBubbleUp(toolError) || isAbortError(toolError) || toolError instanceof ToolEffectReconciliationRequiredError) {
         return undefined;
       }
       return redact(formatToolRuntimeError(toolError));

@@ -1,11 +1,12 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, cpSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
+import {rendererStyleLayers} from './fixtures/renderer-style-layers.mjs';
 
 let directory, app, page;
 const rendererErrors = [];
@@ -20,6 +21,10 @@ before(async () => {
         import { flushSync } from 'react-dom';
         import { RunDiagnostics } from './src/renderer/assistant/RunDiagnostics';
         import { createEmptyContextContractAudit, createEmptyTrace } from './src/shared/schemas/run-diagnostics';
+        const appearance = matchMedia('(prefers-color-scheme: dark)');
+        const updateAppearance = () => { document.documentElement.dataset.theme = appearance.matches ? 'dark' : 'light'; };
+        appearance.addEventListener('change', updateAppearance);
+        updateAppearance();
         const root = createRoot(document.getElementById('root'));
         window.calls = [];
         window.makeData = (runId = 'run-a', threadId = 'thread-a') => ({
@@ -62,16 +67,21 @@ before(async () => {
     format: 'iife',
     logLevel: 'silent'
   });
-  writeFileSync(join(directory, 'index.html'), '<div id="root"></div><script src="diagnostics.js"></script>');
+  cpSync(resolve('dist/renderer/assets'), join(directory, 'assets'), {recursive: true});
+  const styles = readdirSync(join(directory, 'assets')).filter(file => file.endsWith('.css'))
+    .map(file => `<link rel="stylesheet" href="assets/${file}">`).join('');
+  writeFileSync(join(directory, 'index.html'), `<!doctype html><html>${rendererStyleLayers()}${styles}
+    <style>body {padding: 48px 24px; background: var(--surface-base);} #root {width: 340px;}</style>
+    <div id="root"></div><script src="diagnostics.js"></script></html>`);
   writeFileSync(join(directory, 'main.cjs'), `
     const {app, BrowserWindow} = require('electron');
     app.setPath('userData', ${JSON.stringify(join(directory, 'data'))});
     app.whenReady().then(() => {
-      const window = new BrowserWindow({show: false});
+      const window = new BrowserWindow({show: true, width: 880, height: 640, minWidth: 880, minHeight: 640, titleBarStyle: 'hiddenInset'});
       window.loadFile(${JSON.stringify(join(directory, 'index.html'))});
     });
   `);
-  app = await _electron.launch({ executablePath: electronPath, args: [join(directory, 'main.cjs')] });
+  app = await _electron.launch({ executablePath: electronPath, colorScheme: null, args: [join(directory, 'main.cjs'), '--force-device-scale-factor=2'] });
   page = await app.firstWindow();
   page.setDefaultTimeout(5000);
   page.on('pageerror', error => rendererErrors.push(error.message));
@@ -203,6 +213,50 @@ test('interrupted file recovery verifies before enabling resume and keeps unreso
     {method: 'resume', request: {kind: 'checkpoint', runId: 'run-a', threadId: 'thread-a'}}
   ]);
   assert.equal(await resume.isDisabled(), true);
+});
+
+test('terminal history can reconcile without offering execution, and active runs hide stale recovery', async () => {
+  for (const status of ['completed', 'failed', 'cancelled']) {
+    await reset();
+    await page.evaluate(status => {
+      client.api.chat = {
+        reconcileEffects: async () => ({ok: true, data: {runId: 'run-a', threadId: 'thread-a',
+          resolved: [], unresolved: [], canResume: false}})
+      };
+      response = {ok: true, data: {...makeData(), terminalStatus: status}};
+      mount('run-a', 'thread-a', 'history');
+    }, status);
+    await page.getByTestId('assistant-diagnostics-toggle').click();
+    await page.getByTestId('assistant-effects-reconcile').click();
+    await page.getByText('没有待核验的工具结果。', {exact: true}).waitFor();
+    assert.equal(await page.getByTestId('assistant-effects-resume').count(), 0);
+    await page.getByText('核验遗留的工具结果，不会重新执行任务。', {exact: true}).waitFor();
+    await page.evaluate(() => mount('run-a', 'thread-a', 'running'));
+    assert.equal(await page.getByTestId('assistant-effect-recovery').count(), 0);
+  }
+});
+
+test('recovery controls fit native minimum and drawer breakpoint in both appearances', async () => {
+  assert.equal(await page.evaluate(() => devicePixelRatio), 2);
+  for (const theme of ['light', 'dark']) {
+    await app.evaluate(({nativeTheme}, theme) => { nativeTheme.themeSource = theme; }, theme);
+    await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
+    for (const width of [880, 1099, 1100]) {
+      await app.evaluate(({BrowserWindow}, width) => BrowserWindow.getAllWindows()[0].setSize(width, 640), width);
+      await reset();
+      await page.evaluate(() => mount('run-a', 'thread-a', 'interrupted'));
+      await page.getByTestId('assistant-diagnostics-toggle').click();
+      const button = page.getByTestId('assistant-effects-reconcile');
+      await button.focus();
+      await expect(button).toBeFocused();
+      const bounds = await page.getByTestId('assistant-effect-recovery').evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return {width: rect.width, scrollWidth: element.scrollWidth, visible: rect.right <= innerWidth && rect.bottom <= innerHeight};
+      });
+      assert.equal(bounds.visible, true);
+      assert.ok(bounds.scrollWidth <= Math.ceil(bounds.width));
+    }
+  }
 });
 
 test('bounded trace shows correlation, failure, unknown usage, and signed estimate error', async () => {

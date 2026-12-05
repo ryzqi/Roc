@@ -120,11 +120,11 @@ test('production runtime reconciles interrupted write, refreshes handoff and res
     assert.equal(reopened.db.prepare('SELECT count(*) FROM agent_runs').pluck().get(), 1);
     assert.equal((await stat(join(f.workspace, 'result.txt'))).ino, before.ino);
     assert.equal(await readFile(join(f.workspace, 'result.txt'), 'utf8'), 'written once');
-    await assert.rejects(reopened.runtime.reconcileRunEffects(f.started), /run_not_interrupted/);
+    assert.equal((await reopened.runtime.reconcileRunEffects(f.started)).canResume, false);
   } finally { await reopened.close(); await rm(f.root, {recursive: true, force: true}); }
 });
 
-test('production reconciliation rejects wrong thread and terminal runs; pending reconciliation excludes resume', {timeout: 15000}, async () => {
+test('production reconciliation rejects wrong thread and active runs; pending reconciliation excludes resume', {timeout: 15000}, async () => {
   const f = await crashedRun();
   const entered = Promise.withResolvers();
   const continueVerification = Promise.withResolvers();
@@ -136,7 +136,7 @@ test('production reconciliation rejects wrong thread and terminal runs; pending 
   try {
     reopened.repository.reconcileStartupRuns();
     await assert.rejects(reopened.runtime.reconcileRunEffects({...f.started, threadId: 'wrong'}), /thread_mismatch/);
-    for (const status of ['failed', 'cancelled']) {
+    for (const status of ['running', 'recovering', 'waiting_user', 'dispatch_pending']) {
       reopened.db.prepare('UPDATE agent_runs SET status=? WHERE id=?').run(status, f.started.runId);
       await assert.rejects(reopened.runtime.reconcileRunEffects(f.started), /run_not_interrupted/);
     }
@@ -167,11 +167,11 @@ test('resume preparation excludes reconciliation and another resume before model
   let pending;
   try {
     reopened.repository.reconcileStartupRuns();
-    const reserved = {...f.operation, toolCallId: 'reserved-only'};
-    reopened.store.beginOperation(reserved);
     const result = await reopened.runtime.reconcileRunEffects(f.started);
     assert.equal(result.canResume, true);
     assert.deepEqual(result.unresolved, []);
+    const reserved = {...f.operation, toolCallId: 'reserved-only'};
+    reopened.store.beginOperation(reserved);
     assert.equal(reopened.store.readState(reserved).status, 'reserved');
     const completed = Promise.withResolvers();
     reopened.eventBus.subscribe('agent.run.completed', event => completed.resolve(event.payload));
@@ -190,5 +190,61 @@ test('resume preparation excludes reconciliation and another resume before model
     continueResume.resolve();
     await pending?.catch(() => {});
     await reopened.close(); await rm(f.root, {recursive: true, force: true});
+  }
+});
+
+for (const returnedSuccess of [false, true]) {
+  test(`live UNKNOWN interrupts run even when executor ${returnedSuccess ? 'returns success' : 'throws'}`, {timeout: 15000}, async () => {
+    const root = await mkdtemp(join(directory, 'live-'));
+    const workspace = join(root, 'workspace');
+    await mkdir(workspace);
+    let operation;
+    const fixture = open(join(root, 'agent.db'), {async execute({run}) {
+      operation = {runId: run.id, threadId: run.threadId, executionPath: 'main', checkpointId: 'checkpoint',
+        toolCallId: 'write-once', toolName: 'write_file', canonicalToolIdentity: 'builtin:write_file', toolVersion: 'v1',
+        args: {file_path: '/result.txt', content: 'once'}, effectClass: 'workspace_mutation', reconcileStrategy: 'retry_safe'};
+      const {lease} = fixture.store.beginOperation(operation);
+      fixture.store.markStarted(lease);
+      const context = api.createCapabilityOperationContext({...lease, recordReceipt: receipt => fixture.store.recordReceipt(lease, receipt)});
+      const backend = new api.AtomicFilesystemBackend({rootDir: workspace, virtualMode: true});
+      await api.runWithCapabilityOperationContext(context, () => backend.write('/result.txt', 'once'));
+      fixture.store.finishUnknown(lease, new Error('response lost'));
+      if (!returnedSuccess) throw new Error('response lost');
+      return {events: (async function* () {})(), outcome: Promise.resolve({status: 'completed', finalMessage: 'Done.',
+        finalResponse: 'Done.', summarySource: {successfulToolNames: ['write_file']}, usage})};
+    }});
+    const settled = Promise.withResolvers();
+    fixture.eventBus.subscribe('agent.run.failed', () => settled.resolve());
+    fixture.eventBus.subscribe('agent.run.completed', () => settled.resolve());
+    try {
+      const started = await fixture.runtime.startRun({input: 'Write once.', mode: 'chat', taskSource: 'workbench',
+        workspacePath: workspace, enabledCapabilities: {mcpServers: [], skills: []}});
+      await settled.promise;
+      assert.equal(fixture.repository.getRun(started.runId).status, 'interrupted');
+      assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+      assert.equal(fixture.repository.taskContracts.readHandoff(started.runId).reason, 'effect_reconciliation');
+      await assert.rejects(fixture.runtime.resumeRun({kind: 'checkpoint', ...started}), /checkpoint_resume_unavailable/);
+      const before = await stat(join(workspace, 'result.txt'));
+      assert.equal((await fixture.runtime.reconcileRunEffects(started)).canResume, true);
+      assert.equal(fixture.store.beginOperation(operation).kind, 'replay');
+      assert.equal((await stat(join(workspace, 'result.txt'))).ino, before.ino);
+    } finally { await fixture.close(); await rm(root, {recursive: true, force: true}); }
+  });
+}
+
+test('terminal runs can reconcile old UNKNOWN effects without reopening execution', {timeout: 15000}, async () => {
+  for (const status of ['completed', 'failed', 'cancelled']) {
+    const f = await crashedRun();
+    const fixture = open(f.path, {execute() { assert.fail('must not execute'); }});
+    try {
+      fixture.repository.reconcileStartupRuns();
+      fixture.db.prepare('UPDATE agent_runs SET status=? WHERE id=?').run(status, f.started.runId);
+      const before = fixture.repository.getRun(f.started.runId);
+      const result = await fixture.runtime.reconcileRunEffects(f.started);
+      assert.equal(result.resolved[0].outcome, 'applied');
+      assert.equal(result.canResume, false);
+      assert.deepEqual(fixture.repository.getRun(f.started.runId), before);
+      assert.equal(fixture.repository.taskContracts.readHandoff(f.started.runId).pendingEffects.length, 0);
+    } finally { await fixture.close(); await rm(f.root, {recursive: true, force: true}); }
   }
 });

@@ -23,6 +23,10 @@ export type TaskVerificationContext = {
   researchProof?: (stage: ResearchStage) => Promise<ResearchProof>;
 };
 
+function isCheckpointHandoffReason(reason: TaskHandoff['reason']): boolean {
+  return reason === 'restart' || reason === 'effect_reconciliation';
+}
+
 /** Durable task facts; model prose never marks an acceptance item satisfied. */
 export class TaskContractStore {
   constructor(private readonly db: Database) {}
@@ -126,7 +130,8 @@ export class TaskContractStore {
   }): TaskHandoff {
     const contract = this.readContract(runId);
     const report = this.readReport(runId);
-    const run = this.db.prepare('SELECT thread_id FROM agent_runs WHERE id = ?').get(runId) as { thread_id: string } | undefined;
+    const run = this.db.prepare('SELECT thread_id, status FROM agent_runs WHERE id = ?').get(runId) as
+      { thread_id: string; status: string } | undefined;
     if (run === undefined) throw new Error('task_run_not_found');
     const pendingEffects = this.db.prepare(`SELECT tool_call_id, status FROM agent_tool_effects
       WHERE run_id = ? AND status IN ('reserved', 'in_progress', 'unknown') ORDER BY tool_call_id`)
@@ -146,7 +151,8 @@ export class TaskContractStore {
     });
     const pendingApprovals = this.db.prepare('SELECT interrupt_id FROM agent_pending_interrupts WHERE run_id = ? ORDER BY position')
       .all(runId) as Array<{ interrupt_id: string }>;
-    const checkpointResumeAvailable = input.reason === 'restart' && input.checkpointPresent && pendingApprovals.length === 0 &&
+    const checkpointResumeAvailable = run.status === 'interrupted' && isCheckpointHandoffReason(input.reason) &&
+      input.checkpointPresent && pendingApprovals.length === 0 &&
       pendingEffects.every((effect) => effect.status === 'reserved');
     const nextSafeAction = checkpointResumeAvailable
       ? 'Review the refreshed task evidence, then continue from the saved checkpoint.'
@@ -189,17 +195,19 @@ export class TaskContractStore {
   }
 
   /** Refresh recovery availability from live effects without changing the run's lifecycle. */
-  refreshRestartHandoffAfterEffects(runId: string, threadId: string, checkpointPresent: boolean): TaskAcceptance {
+  refreshHandoffAfterEffects(runId: string, threadId: string, checkpointPresent: boolean): TaskAcceptance {
     return this.db.transaction(() => {
       const run = this.db.prepare('SELECT thread_id, status FROM agent_runs WHERE id = ?').get(runId) as
         {thread_id: string; status: string} | undefined;
       const previous = this.readHandoff(runId);
-      if (run?.status !== 'interrupted' || run.thread_id !== threadId || previous?.reason !== 'restart' ||
-          previous.threadId !== threadId || previous.taskContractHash !== hashToolInput(this.readContract(runId))) {
+      if (run === undefined || run.thread_id !== threadId ||
+          !['interrupted', 'completed', 'failed', 'cancelled'].includes(run.status) ||
+          (run.status === 'interrupted' && (previous === null || !isCheckpointHandoffReason(previous.reason))) ||
+          (previous !== null && (previous.threadId !== threadId || previous.taskContractHash !== hashToolInput(this.readContract(runId))))) {
         throw new Error('task_handoff_effect_reconciliation_not_allowed');
       }
       if (this.readReport(runId) === null) this.createUnverifiedReport(runId, 'Execution interrupted before task verification.');
-      const handoff = this.saveHandoff(runId, {reason: 'restart', checkpointPresent});
+      const handoff = this.saveHandoff(runId, {reason: previous?.reason ?? 'effect_reconciliation', checkpointPresent});
       if (handoff.acceptanceReport === null) throw new Error('task_handoff_acceptance_missing');
       return handoff.acceptanceReport;
     }).immediate();
@@ -220,7 +228,7 @@ export class TaskContractStore {
 
   assertCheckpointHandoffCanResume(runId: string, threadId: string): void {
     const handoff = this.readHandoff(runId);
-    if (handoff === null || handoff.reason !== 'restart' || !handoff.checkpointPresent || !handoff.acceptanceReport?.checkpointResumeAvailable) {
+    if (handoff === null || !isCheckpointHandoffReason(handoff.reason) || !handoff.checkpointPresent || !handoff.acceptanceReport?.checkpointResumeAvailable) {
       throw new Error('task_handoff_checkpoint_resume_unavailable');
     }
     if (handoff.threadId !== threadId || handoff.taskContractHash !== hashToolInput(this.readContract(runId))) {
@@ -241,7 +249,7 @@ export class TaskContractStore {
     const handoff = this.readHandoff(runId);
     if (handoff === null) throw new Error('task_handoff_missing');
     const content = [
-      '[Persisted task handoff from the previous process]',
+      '[Persisted task handoff from the previous execution]',
       'Continue the same task from the restored checkpoint. Use this record as evidence; do not repeat completed effects.',
       JSON.stringify({
         objective: contract.objective,

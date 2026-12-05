@@ -8,6 +8,7 @@ import { tool, ToolInputParsingException } from '@langchain/core/tools';
 import { GraphBubbleUp, GraphInterrupt } from '@langchain/langgraph';
 import { createAgent, MiddlewareError, ToolInvocationError } from 'langchain';
 import { z } from 'zod';
+import Database from 'better-sqlite3';
 import { testArtifacts } from '../../evaluation/tests/test-artifacts.mjs';
 
 // One bundle preserves class identity between the middleware and its errors.
@@ -24,6 +25,10 @@ await build({
     export { RocDomainError } from './src/main/services/errors';
     export { createRunUsageMiddleware } from './src/main/services/deep-agent/run-usage-middleware';
     export { createToolEffectIdempotencyMiddleware } from './src/main/services/deep-agent/tool-effect-idempotency';
+    export { drainToolEffectExecutions } from './src/main/services/deep-agent/tool-effect-execution-scope';
+    export { AgentToolEffectStore } from './src/main/services/deep-agent/tool-effect-store';
+    export { applyAgentDatabaseSchema } from './src/main/infrastructure/database-schemas';
+    export { getCapabilityOperationContext } from './src/main/kernel/capability-operation-context';
   `, resolveDir: process.cwd(), sourcefile: 'harness-tool-errors-entry.ts' },
   outfile, bundle: true, packages: 'external', format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent'
 });
@@ -36,6 +41,109 @@ const request = (name = 'read_record', id = 'call-1') => ({
 });
 const rejectWith = error => async () => { throw error; };
 const wrapped = error => MiddlewareError.wrap(MiddlewareError.wrap(error, 'inner'), 'outer');
+
+test('uncertain effects escape tool feedback and block a fresh call with the same intent', async () => {
+  for (const reportedError of [false, true]) {
+    const db = new Database(':memory:');
+    api.applyAgentDatabaseSchema(db);
+    const store = new api.AgentToolEffectStore(db);
+    const effects = api.createToolEffectIdempotencyMiddleware({runId: 'run', threadId: 'thread', store,
+      capabilityManifest: {tools: [{modelVisibleName: 'publish', canonicalIdentity: 'external.publish', toolVersion: 'v1',
+        idempotencyStrategy: 'tool_call', effectClass: 'external_call', reconcileStrategy: 'manual_confirmation'}]}});
+    let calls = 0;
+    const invoke = id => {
+      const input = request('publish', id);
+      input.runtime.configurable = {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'};
+      return runtime.wrapToolCall(input, a => effects.wrapToolCall(a, async () => {
+        calls++;
+        api.getCapabilityOperationContext().markSideEffectPublished();
+        if (reportedError) return new ToolMessage({name: 'publish', content: 'response lost', tool_call_id: id, status: 'error'});
+        throw wrapped(new Error('response lost'));
+      }));
+    };
+    try {
+      await assert.rejects(invoke('first'), /agent_tool_effect_reconciliation_required/);
+      await assert.rejects(invoke('fresh-id'), /agent_tool_effect_reconciliation_required/);
+      assert.equal(calls, 1);
+      assert.deepEqual(db.prepare('SELECT status FROM agent_tool_effects').all(), [{status: 'unknown'}]);
+    } finally { db.close(); }
+  }
+});
+
+test('effect finalization failures escape model feedback without a second state transition', async () => {
+  for (const method of ['finishSuccess', 'finishUnknown']) {
+    const db = new Database(':memory:');
+    api.applyAgentDatabaseSchema(db);
+    const store = new api.AgentToolEffectStore(db);
+    const storageError = new Error('SQLITE_IOERR');
+    let transitions = 0;
+    store[method] = () => { transitions++; throw storageError; };
+    const effects = api.createToolEffectIdempotencyMiddleware({runId: 'run', threadId: 'thread', store,
+      capabilityManifest: {tools: [{modelVisibleName: 'publish', canonicalIdentity: 'external.publish', toolVersion: 'v1',
+        idempotencyStrategy: 'tool_call', effectClass: 'external_call', reconcileStrategy: 'manual_confirmation'}]}});
+    const input = request('publish');
+    input.runtime.configurable = {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'};
+    try {
+      await assert.rejects(runtime.wrapToolCall(input, a => effects.wrapToolCall(a, async () => {
+        api.getCapabilityOperationContext().markSideEffectPublished();
+        return new ToolMessage({name: 'publish', tool_call_id: 'call-1', content: 'result',
+          status: method === 'finishSuccess' ? 'success' : 'error'});
+      })), error => error.message.includes('agent_tool_effect_reconciliation_required') && error.cause === storageError);
+      assert.equal(transitions, 1);
+      assert.equal(db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'in_progress');
+    } finally { db.close(); }
+  }
+});
+
+test('parallel calls cannot reserve the same external intent before the first call settles', async () => {
+  const db = new Database(':memory:');
+  api.applyAgentDatabaseSchema(db);
+  const store = new api.AgentToolEffectStore(db);
+  const operation = {runId: 'run', threadId: 'thread', executionPath: 'main', checkpointId: 'checkpoint',
+    toolCallId: 'first', toolName: 'publish', canonicalToolIdentity: 'external.publish', toolVersion: 'v1',
+    args: {body: 'once'}, effectClass: 'external_call', reconcileStrategy: 'manual_confirmation'};
+  try {
+    const {lease} = store.beginOperation(operation);
+    assert.throws(() => store.beginOperation({...operation, toolCallId: 'second'}), /reconciliation_required/);
+    store.markStarted(lease);
+    assert.throws(() => store.beginOperation({...operation, toolCallId: 'second'}), /reconciliation_required/);
+    store.finishSuccess(lease, {ok: true});
+    assert.equal(store.beginOperation({...operation, toolCallId: 'second'}).kind, 'execute');
+  } finally { db.close(); }
+});
+
+test('draining an execution waits for parallel effects and closes old middleware before recovery', async () => {
+  const db = new Database(':memory:');
+  api.applyAgentDatabaseSchema(db);
+  const store = new api.AgentToolEffectStore(db);
+  const options = {runId: 'run', threadId: 'thread', store,
+    capabilityManifest: {tools: [{modelVisibleName: 'publish', canonicalIdentity: 'external.publish', toolVersion: 'v1',
+      idempotencyStrategy: 'tool_call', effectClass: 'external_call', reconcileStrategy: 'manual_confirmation'}]}};
+  const effects = api.createToolEffectIdempotencyMiddleware(options);
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const input = request('publish');
+  input.runtime.configurable = {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'};
+  const pending = effects.wrapToolCall(input, async () => {
+    api.getCapabilityOperationContext().markSideEffectPublished();
+    entered.resolve();
+    await release.promise;
+    return new ToolMessage({name: 'publish', tool_call_id: 'call-1', content: 'published'});
+  });
+  try {
+    await entered.promise;
+    let drained = false;
+    const drain = api.drainToolEffectExecutions(store, 'run').then(() => { drained = true; });
+    await Promise.resolve();
+    assert.equal(drained, false);
+    await assert.rejects(effects.wrapToolCall(input, () => assert.fail('closed scope dispatched')), /execution_stopped/);
+    assert.equal(db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'in_progress');
+    release.resolve(); await pending; await drain;
+    assert.equal(db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'succeeded');
+    await assert.rejects(effects.wrapToolCall(input, () => assert.fail('old scope reopened')), /execution_stopped/);
+    const resumed = api.createToolEffectIdempotencyMiddleware(options);
+    assert.equal((await resumed.wrapToolCall(input, () => assert.fail('replay dispatched'))).content, 'published');
+  } finally { release.resolve(); await pending; db.close(); }
+});
 
 test('resolution failures preserve call identity and recovery guidance with truthful status and redaction', async () => {
   const error = new api.RocToolResolutionError('Unknown previewId token=fixture-secret. Call propose_background_task first.');

@@ -159,7 +159,7 @@ export class AgentSessionRepository {
   private readonly runTelemetryRepository: AgentRunTelemetryRepository;
   private readonly checkpointer: Pick<CheckpointRecoveryReader, 'hasCheckpoint' | 'readPendingInterrupts'>;
   private readonly runEventLog: Pick<AgentRunEventLog, 'recordRunEvent'>;
-  private readonly toolEffectStore: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown'>;
+  private readonly toolEffectStore: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown' | 'markStoppedUnknown'>;
   readonly taskContracts: TaskContractStore;
   readonly interruptProjection: AgentInterruptProjection;
   readonly usageLedger: RunUsageLedger;
@@ -170,7 +170,7 @@ export class AgentSessionRepository {
       checkpointer?: Pick<CheckpointRecoveryReader, 'hasCheckpoint' | 'readPendingInterrupts'>;
       interruptProjection?: AgentInterruptProjection;
       runEventLog?: Pick<AgentRunEventLog, 'recordRunEvent'>;
-      toolEffectStore?: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown'>;
+      toolEffectStore?: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown' | 'markStoppedUnknown'>;
     } = {}
   ) {
     this.checkpointer = dependencies.checkpointer ?? new RocSqliteCheckpointer(db);
@@ -706,6 +706,27 @@ export class AgentSessionRepository {
 
   hasCheckpoint(runId: string): boolean {
     return this.checkpointer.hasCheckpoint(this.getRun(runId).threadId);
+  }
+
+  requiresEffectReconciliation(runId: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM agent_tool_effects
+      WHERE run_id = ? AND status IN ('in_progress', 'unknown') LIMIT 1`).get(runId) !== undefined;
+  }
+
+  /** Commit the stop, fenced leases and recovery handoff as one durable decision. */
+  interruptRunForEffectsAtomically(input: Omit<TerminalFailureInput, 'status'> & { telemetry: AgentRunTelemetryV1 }): {
+    report: TaskAcceptance; event: TaskEvent;
+  } {
+    return this.db.transaction(() => {
+      this.toolEffectStore.markStoppedUnknown(input.runId);
+      this.writeTerminalFailureInTransaction({...input, status: 'interrupted'}, input.telemetry);
+      this.taskContracts.createUnverifiedReport(input.runId, input.error);
+      const handoff = this.taskContracts.saveHandoff(input.runId, {
+        reason: 'effect_reconciliation', checkpointPresent: this.hasCheckpoint(input.runId)
+      });
+      const report = handoff.acceptanceReport!;
+      return {report, event: this.recordTaskAcceptance(input.runId, report)};
+    }).immediate();
   }
 
   failRunAtomically(input: Omit<TerminalFailureInput, 'status'> & { telemetry: AgentRunTelemetryV1 }): {

@@ -870,9 +870,13 @@ export class AgentPluginRuntime {
     const assertEligible = (): TaskRun => {
       const run = this.options.repository.getRun(input.runId);
       if (run.threadId !== input.threadId) throw new Error('agent_effect_reconciliation_thread_mismatch');
-      if (run.status !== 'interrupted' || this.activeRunLifecycle.isActive(run.id)) throw new Error('agent_effect_reconciliation_run_not_interrupted');
+      if (!['interrupted', 'completed', 'failed', 'cancelled'].includes(run.status) || this.activeRunLifecycle.isActive(run.id)) {
+        throw new Error('agent_effect_reconciliation_run_not_interrupted');
+      }
       const handoff = this.options.repository.taskContracts.readHandoff(run.id);
-      if (handoff?.reason !== 'restart') throw new Error('agent_effect_reconciliation_restart_required');
+      if (run.status === 'interrupted' && handoff?.reason !== 'restart' && handoff?.reason !== 'effect_reconciliation') {
+        throw new Error('agent_effect_reconciliation_handoff_required');
+      }
       return run;
     };
     const run = assertEligible();
@@ -887,13 +891,15 @@ export class AgentPluginRuntime {
       assertEligible();
       const result = await service.reconcileRun({runId: run.id, threadId: run.threadId, workspaceIdentity: snapshot.workspaceIdentity});
       assertEligible();
-      await this.options.repository.taskContracts.refreshReport(run.id, this.createTaskVerificationContext({
+      await bestEffort(async () => { await this.options.repository.taskContracts.refreshReport(run.id, this.createTaskVerificationContext({
         response: null, workspacePath: snapshot.workspace?.path ?? null, researchProjectId: snapshot.researchProjectId ?? null
+      })); }, error => this.reportNotificationFailure('agent_effect_acceptance_refresh_failed', error, {
+        runId: run.id, notificationType: 'task_acceptance'
       }));
-      const report = this.options.repository.taskContracts.refreshRestartHandoffAfterEffects(run.id, run.threadId,
+      const report = this.options.repository.taskContracts.refreshHandoffAfterEffects(run.id, run.threadId,
         this.options.repository.hasCheckpoint(run.id));
       await this.publishTaskAcceptance(report);
-      return {...input, ...result, canResume: result.unresolved.length === 0 && report.checkpointResumeAvailable};
+      return {...input, ...result, canResume: run.status === 'interrupted' && result.unresolved.length === 0 && report.checkpointResumeAvailable};
     } finally {
       this.effectReconciliations.delete(run.id);
     }
@@ -1215,6 +1221,11 @@ export class AgentPluginRuntime {
         if (execution === null) {
           return;
         }
+        if (this.options.repository.requiresEffectReconciliation(input.runId)) {
+          telemetry.observeModelUsage(execution.usage);
+          await this.interruptRunForEffects(input, telemetry);
+          return;
+        }
         if (attempt > 0) {
           telemetry.recordRecovery();
           const recoveredAt = new Date().toISOString();
@@ -1308,6 +1319,10 @@ export class AgentPluginRuntime {
         if (!this.activeRunLifecycle.isActive(input.runId)) {
           return;
         }
+        if (this.options.repository.requiresEffectReconciliation(input.runId)) {
+          await this.interruptRunForEffects(input, telemetry);
+          return;
+        }
         if (error instanceof Error && error.message === 'agent_run_pending_input') {
           // The graph ended while a durable input was being accepted. Start its next
           // turn on the same checkpoint; the prior human interrupt is already settled.
@@ -1385,6 +1400,32 @@ export class AgentPluginRuntime {
         notificationType: 'execution_grant_revocation'
       });
     }
+  }
+
+  private async interruptRunForEffects(input: ExecuteRunInput, telemetry: AgentRunTelemetryAccumulator): Promise<void> {
+    const endedAt = new Date().toISOString();
+    const code = 'agent_tool_effect_reconciliation_required';
+    const message = '工具可能已产生副作用，运行已中断。请先核验执行结果，再继续未完成的步骤。';
+    telemetry.markTerminal({status: 'interrupted',
+      durationMs: calculateAgentRunTelemetryDurationMs(input.run.startedAt, endedAt),
+      errorCode: code, retryable: false, cancelSource: null});
+    const acceptance = this.options.repository.interruptRunForEffectsAtomically({
+      runId: input.runId, providerId: input.providerId, modelId: input.modelId,
+      code, error: message, retryable: false, endedAt, telemetry: telemetry.snapshot()
+    });
+    try {
+      this.activeRunLifecycle.finish(input.runId);
+    } finally {
+      this.runTelemetry.delete(input.runId);
+    }
+    this.revokeExecutionGrantsBestEffort(input.runId);
+    await this.publishTaskAcceptance(acceptance.report, acceptance.event);
+    await this.emitSessionEndBestEffort({runId: input.runId, threadId: input.threadId,
+      request: input.request, signal: input.abortSignal, status: 'failed', error: message});
+    await this.publish('agent.run.failed', {runId: input.runId, threadId: input.threadId,
+      providerId: input.providerId, modelId: input.modelId, error: message, code, retryable: false});
+    await this.publishChatRunEventBestEffort({type: 'run_failed', runId: input.runId,
+      threadId: input.threadId, code, message, retryable: false}, false);
   }
 
   private async failRun(input: {
