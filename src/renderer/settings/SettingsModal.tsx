@@ -1,5 +1,5 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
-import { useId, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
 import {ArchiveUp} from 'reicon-react/icons/ArchiveUp';
 import {BookOpen} from 'reicon-react/icons/BookOpen';
@@ -43,6 +43,8 @@ import { SETTINGS_DOMAINS, domainForSection, settingsSearchText, type SettingsDo
 import { StickySaveBar } from './StickySaveBar';
 import './settings-layout.css';
 
+const SearchSection = lazy(() => import('./sections/SearchSection'));
+
 /**
  * Section glyphs.
  *
@@ -61,6 +63,7 @@ const SECTION_ICONS: Readonly<Record<SettingsSectionId, IconComponent>> = {
   'default-model': Cpu,
   rag: Database,
   literature: BookOpen,
+  search: Search,
   sandbox: DocumentCode,
   guardrail: Shield,
   app: Sliders,
@@ -125,6 +128,10 @@ function renderSection(
       return <RagSection store={store} />;
     case 'literature':
       return <LiteratureSection store={store} />;
+    case 'search':
+      return <Suspense fallback={<EmptyState tone="loading" title="正在读取搜索设置…" />}>
+        <SearchSection client={props.client} />
+      </Suspense>;
     case 'sandbox':
       return <SandboxSection store={store} />;
     case 'guardrail':

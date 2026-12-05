@@ -113,3 +113,26 @@ test('account recovery IPC requires explicit confirmation and never resets local
   assert.equal(metrics.data.providers.find(row => row.providerId === 'tavily').requestCount, 2);
   assert.equal(JSON.stringify(metrics).includes('fixture-key'), false);
 });
+
+
+test('key priority mutation validates input and changes scheduler order without replacing secrets', async t => {
+  const {invoke, platform} = await fixture(t);
+  const first = (await invoke('credentials:add', {providerId: 'tavily', label: 'First', plaintext: 'first-fixture-key'})).data.credential;
+  const second = (await invoke('credentials:add', {providerId: 'tavily', label: 'Second', plaintext: 'second-fixture-key'})).data.credential;
+  const request = {providerId: 'tavily', credentialId: second.id, priority: 0};
+  for (const priority of [-1, 1001, 1.5, '0']) {
+    assert.equal((await invoke('credentials:prioritize', {...request, priority})).ok, false);
+  }
+  assert.equal((await invoke('credentials:prioritize', {...request, secretRef: 'foreign'})).ok, false);
+  assert.equal((await invoke('credentials:prioritize', {...request, providerId: 'firecrawl'})).ok, false);
+  assert.equal((await invoke('credentials:prioritize', {...request, credentialId: first.id, priority: 5})).ok, true);
+  assert.equal((await invoke('credentials:prioritize', request)).ok, true);
+  const before = (await invoke('settings:get')).data.config;
+  assert.equal((await invoke('settings:save', {revision: before.revision, providers: {tavily: {rotation: 'priority'}}})).ok, true);
+  const config = await platform.config.get();
+  assert.equal(platform.scheduler.select('tavily', config.providers.tavily).credential.id, second.id);
+  assert.equal(config.providers.tavily.credentials.length, 2);
+  const snapshot = JSON.stringify((await invoke('settings:get')).data);
+  assert(!snapshot.includes('fixture-key'));
+  assert(!snapshot.includes('secretRef'));
+});

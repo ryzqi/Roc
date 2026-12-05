@@ -143,9 +143,8 @@ export function issueFor(issues: readonly McpDraftIssue[], field: McpDraftIssue[
 /**
  * Draft → config.
  *
- * `preset` is not in the draft: it is a property of the built-in Exa server and is preserved
- * from the existing record (`upsertServer` replaces the whole server, so dropping it would
- * un-preset a preset). The field for the *other* transport is cleared, because leaving a stale
+ * `preset` is retained from stored server metadata (`upsertServer` replaces the whole server).
+ * The field for the other transport is cleared, because leaving a stale
  * `url` on a stdio server is how a config ends up with two contradictory addresses.
  */
 export function toServerConfig(draft: McpDraft, existing: McpServerConfig | null): McpServerConfig {

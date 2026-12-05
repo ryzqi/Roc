@@ -38,11 +38,12 @@ import type { RocClient } from '../shared/roc-client';
  *     `research.index.configure` → `saveIndexSettings`,
  *     `research.index.status` → `getIndexStatus` (F16/F20 — the third phase in a
  *     row where the two tables disagree).
- *  4. **Secrets have exactly two write paths**, and both take plaintext for one
- *     call: `settings.setProviderSecret({providerId, plaintext})` and
+ *  4. **Model and embedding secrets take plaintext for one call:**
+ *     `settings.setProviderSecret({providerId, plaintext})` and
  *     `research.embedding.save({…, apiKey})`. `clearProviderSecret` takes a **bare
  *     provider id string**, not an object. The renderer never stores the plaintext
- *     (see `settings-rules.ts`: the draft type has no key field).
+ *     (see `settings-rules.ts`: the draft type has no key field). Search credentials
+ *     use the separate `search.credentials.add` contract and never join this document.
  */
 
 /* ------------------------------------------------------------------ */

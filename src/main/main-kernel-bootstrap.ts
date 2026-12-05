@@ -307,6 +307,7 @@ function createDefaultMainKernelPlugins(input: {
     createWorkspacePlugin({ rootDir: input.paths.root, workspaceService,
       projectWorkspace: new ResearchProjectWorkspaceContract(input.databasePool.getConnection('@roc/plugin-research')) }),
     createResearchPlugin({
+      academicProviders: input.searchPlatform.academicProviders,
       modelFactory: input.modelFactory,
       diagnosticsRoot: input.paths.diagnosticsDir,
       resourceRoot: join(input.paths.root, 'research-resources'),

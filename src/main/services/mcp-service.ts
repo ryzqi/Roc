@@ -48,24 +48,6 @@ export class McpService {
     return nextConfig;
   }
 
-  ensureExaPreset(): McpServerConfig {
-    const existing = this.readConfig().servers.find((server) => server.id === 'exa-hosted');
-    if (existing !== undefined) {
-      return existing;
-    }
-
-    return this.upsertServer({
-      id: 'exa-hosted',
-      name: 'Exa Hosted MCP',
-      transport: 'http',
-      enabled: false,
-      url: 'https://mcp.exa.ai/mcp',
-      preset: true,
-      riskLevel: 'medium',
-      allowedTools: ['web_search_exa', 'web_search_advanced_exa']
-    });
-  }
-
   upsertServer(server: McpServerConfig): McpServerConfig {
     const parsed = mcpServerConfigSchema.parse(server);
     this.validateTransportFields(parsed);

@@ -20,6 +20,8 @@ export function registerSearchIpc(handle: TimedHandle, platform: SearchPlatform,
     wrapIpc(() => platform.credentials.enable(request)));
   handle(ipcChannels.searchCredentialsRename, (_event, request: z.infer<typeof contract.searchCredentialRenameRequestSchema>) =>
     wrapIpc(() => platform.credentials.rename(request)));
+  handle(ipcChannels.searchCredentialsPrioritize, (_event, request: z.infer<typeof contract.searchCredentialPriorityRequestSchema>) =>
+    wrapIpc(() => platform.credentials.prioritize(request)));
   handle(ipcChannels.searchCredentialsTest, (_event, request: z.infer<typeof contract.searchCredentialRequestSchema>) =>
     wrapIpc(() => platform.test(request.providerId, request.credentialId)));
   handle(ipcChannels.searchProvidersTest, (_event, request: z.infer<typeof contract.searchProviderRequestSchema>) =>

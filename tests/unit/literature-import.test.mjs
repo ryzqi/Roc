@@ -56,6 +56,14 @@ function record(id = '1', doi = `10.1234/${id}`) {
   return { id: `crossref:${id}`, source: 'crossref', externalId: id, doi, title: `Literature ${id}`, authors: ['Alice Smith'],
     abstract: 'A source abstract.', publishedYear: 2024, citationCount: 4, url: null, openAccessUrl: null, importedAt: timestamp, updatedAt: timestamp };
 }
+function pubmedSearch(ids, count = ids.length, offset = 0) {
+  return {esearchresult: {count: String(count), retstart: String(offset), retmax: String(ids.length), idlist: ids}};
+}
+function pubmedXml(ids, title = 'Located paper') {
+  return `<PubmedArticleSet>${ids.map(id => `<PubmedArticle><MedlineCitation><PMID>${id}</PMID><Article>
+    <ArticleTitle>${title}</ArticleTitle><Journal><JournalIssue><PubDate><Year>2025</Year></PubDate></JournalIssue></Journal>
+    </Article></MedlineCitation></PubmedArticle>`).join('')}</PubmedArticleSet>`;
+}
 function rankedRecords(records) {
   const ranks = new Map();
   return records.map(record => {
@@ -305,6 +313,9 @@ test('native date filters survive actual provider pagination and are recorded in
         case 'arxiv': return new Response(`<feed><totalResults>2</totalResults><entry>
           <id>http://arxiv.org/abs/2501.0000${page}</id><title>Paper ${page}</title><summary>Abstract</summary>
           <published>2025-01-01T00:00:00Z</published><author><name>Author</name></author></entry></feed>`);
+        case 'pubmed': return url.pathname.endsWith('esearch.fcgi')
+          ? Response.json(pubmedSearch([String(Number(url.searchParams.get('retstart')) + 1)], 2, Number(url.searchParams.get('retstart'))))
+          : new Response(pubmedXml(url.searchParams.get('id').split(',')));
         default: return Response.json({hitCount: 2, ...(page === 1 ? {nextCursorMark: 'second'} : {}),
           resultList: {result: [{id: `${page}`, source: 'MED', title: `Paper ${page}`, pubYear: '2025'}]}});
       }
@@ -313,18 +324,27 @@ test('native date filters survive actual provider pagination and are recorded in
       const result = await search.searchDetailed({query: 'agent OR memory', sources: [source], limit: 1, maxPages: 2,
         dateFrom: '2024-11-19', dateTo: '2026-11-19', yearFrom: 2025});
       assert.equal(result.status, 'complete', JSON.stringify(result.sources));
-      assert.equal(urls.length, 2, source);
+      assert.equal(urls.length, source === 'pubmed' ? 4 : 2, source);
       assert.deepEqual(result.records.map(item => item.rank), [1, 2]);
-      assert.deepEqual(result.sources[0].pages.map(page => page.url), urls.map(url => url.href));
+      assert.deepEqual(result.sources[0].pages.map(page => page.url),
+        urls.filter(url => source !== 'pubmed' || url.pathname.endsWith('efetch.fcgi')).map(url => url.href));
+      assert.deepEqual(result.sources[0].requests.map(receipt => receipt.url), urls.map(url => url.href));
       for (const url of urls) {
         if (source === 'openalex') assert.equal(url.searchParams.get('filter'), 'from_publication_date:2025-01-01,to_publication_date:2026-11-19');
         else if (source === 'crossref') assert.equal(url.searchParams.get('filter'), 'from-pub-date:2025-01-01,until-pub-date:2026-11-19');
         else if (source === 'semantic_scholar') assert.equal(url.searchParams.get('publicationDateOrYear'), '2025-01-01:2026-11-19');
         else if (source === 'arxiv') assert.equal(url.searchParams.get('search_query'), '(all:agent OR memory) AND submittedDate:[202501010000 TO 202611192359]');
+        else if (source === 'pubmed') {
+          assert.equal(url.origin, 'https://eutils.ncbi.nlm.nih.gov');
+          if (url.pathname.endsWith('esearch.fcgi')) {
+            assert.equal(url.searchParams.get('term'), 'agent OR memory');
+            assert.equal(url.searchParams.get('datetype'), 'pdat');
+            assert.equal(url.searchParams.get('mindate'), '2025/01/01');
+            assert.equal(url.searchParams.get('maxdate'), '2026/11/19');
+          }
+        }
         else {
-          assert.equal(url.searchParams.get('query'), source === 'pubmed' ?
-            '((agent OR memory) AND SRC:MED) AND FIRST_PDATE:[2025-01-01 TO 2026-11-19]' :
-            '(agent OR memory) AND FIRST_PDATE:[2025-01-01 TO 2026-11-19]');
+          assert.equal(url.searchParams.get('query'), '(agent OR memory) AND FIRST_PDATE:[2025-01-01 TO 2026-11-19]');
         }
       }
     } finally {await search.shutdown();}
@@ -712,14 +732,14 @@ test('every Provider rejects missing result containers and invented paper identi
     ['crossref', {message: {items: [{DOI: '10.1234/located', title: ['Located paper']}]}},
       {message: {items: [{title: ['No DOI']}]}}, {message: {items: []}}],
     ['semantic_scholar', {data: [{paperId: 'S1', title: 'Located paper'}]}, {data: [{title: 'No paper ID'}]}, {data: []}],
-    ['pubmed', {resultList: {result: [{id: '123', source: 'MED', title: 'Located paper', pubYear: '2024'}]}},
-      {resultList: {result: [{source: 'MED', title: 'No paper ID'}]}}, {resultList: {result: []}}],
+    ['pubmed', pubmedSearch(['123']), pubmedSearch(['not-a-PMID']), pubmedSearch([])],
     ['europe_pmc', {resultList: {result: [{id: 'PMC123', source: 'PMC', title: 'Located paper'}]}},
       {resultList: {result: [{id: 'PMC123', title: 'No source identity'}]}}, {resultList: {result: []}}]
   ];
   for (const [source, valid, invalid, empty] of cases) {
     for (const [payload, expectedStatus] of [[valid, 'complete'], [invalid, 'failed'], [{error: 'bad query'}, 'failed'], [empty, 'complete']]) {
-      const service = new api.LiteratureSearchService(async () => Response.json(payload));
+      const service = new api.LiteratureSearchService(async url => source === 'pubmed' && url.includes('efetch.fcgi')
+        ? new Response(pubmedXml(['123'])) : Response.json(payload));
       const result = await service.searchDetailed({query: 'located', sources: [source], limit: 5});
       assert.equal(result.status, expectedStatus, `${source}: ${JSON.stringify(payload)}`);
       if (expectedStatus === 'failed') {
@@ -1060,7 +1080,7 @@ test('concurrent searches share one host connection and cancellation removes que
 function governanceFixture(overrides = {}) {
   let now = Date.parse(timestamp);
   const waits = [];
-  const hosts = ['api.openalex.org', 'api.crossref.org', 'api.semanticscholar.org', 'export.arxiv.org', 'www.ebi.ac.uk', 'api2.openreview.net'];
+  const hosts = ['api.openalex.org', 'api.crossref.org', 'api.semanticscholar.org', 'export.arxiv.org', 'www.ebi.ac.uk', 'eutils.ncbi.nlm.nih.gov', 'api2.openreview.net'];
   const policy = {minIntervalMs: 1000, maxRequests: 300, windowMs: 3600_000, failureThreshold: 3, cooldownMs: 60_000, ...overrides};
   const governor = new api.LiteratureProviderGovernor(Object.fromEntries(hosts.map(host => [host, policy])), () => now,
     async (ms, signal) => { signal.throwIfAborted(); waits.push(ms); now += ms; });
@@ -1155,19 +1175,21 @@ test('invalid HTTP200 payloads open host cooldown and a validated recovery probe
   } finally { await search.shutdown(); }
 });
 
-test('PubMed and Europe PMC share host quota while unrelated Providers remain available', async () => {
+test('NCBI PubMed and Europe PMC retain independent host quotas', async () => {
   const g = governanceFixture({maxRequests: 1});
   const hosts = [];
   const search = new api.LiteratureSearchService(async url => {
     hosts.push(new URL(url).hostname);
-    return url.includes('europepmc') ? Response.json({resultList: {result: []}}) : Response.json({results: []});
+    return url.includes('eutils.ncbi.nlm.nih.gov') ? Response.json(pubmedSearch([])) :
+      url.includes('europepmc') ? Response.json({resultList: {result: []}}) : Response.json({results: []});
   }, g.governor);
   try {
     await search.searchDetailed({query: 'shared endpoint', sources: ['pubmed'], limit: 5});
-    const denied = await search.searchDetailed({query: 'shared endpoint', sources: ['europe_pmc', 'openalex'], limit: 5});
-    assert.equal(denied.status, 'partial');
-    assert.equal(denied.sources.find(source => source.source === 'europe_pmc').errorCode, 'literature_provider_quota_exhausted');
-    assert.deepEqual(hosts, ['www.ebi.ac.uk', 'api.openalex.org']);
+    const independent = await search.searchDetailed({query: 'independent endpoint', sources: ['europe_pmc', 'openalex'], limit: 5});
+    assert.equal(independent.status, 'complete');
+    const denied = await search.searchDetailed({query: 'new NCBI request', sources: ['pubmed'], limit: 5});
+    assert.equal(denied.sources[0].errorCode, 'literature_provider_quota_exhausted');
+    assert.deepEqual(hosts.toSorted(), ['eutils.ncbi.nlm.nih.gov', 'www.ebi.ac.uk', 'api.openalex.org'].toSorted());
     const defaults = api.createLiteratureProviderGovernor();
     assert.equal(defaults.observe('export.arxiv.org').minIntervalMs, 3000);
     assert.equal(defaults.observe('api.crossref.org').minIntervalMs, 1000);
@@ -1370,10 +1392,11 @@ test('Provider coverage preserves declared hit counts and continuations without 
     crossref: {message: {'total-results': 12, items: [{DOI: '10.1234/coverage', title: ['Coverage paper']}]}},
     semantic_scholar: {total: 12, next: 1, data: [{paperId: 'S1', title: 'Coverage paper'}]},
     europe_pmc: {hitCount: 12, nextCursorMark: 'opaque+cursor/=', resultList: {result: [{id: 'PMC1', source: 'PMC', title: 'Coverage paper'}]}},
-    pubmed: {hitCount: 12, nextCursorMark: 'opaque-med-cursor', resultList: {result: [{id: '1', source: 'MED', title: 'Coverage paper'}]}}
+    pubmed: pubmedSearch(['1'], 12)
   };
   for (const [source, payload] of Object.entries(payloads)) {
-    const result = await new api.LiteratureSearchService(async () => Response.json(payload))
+    const result = await new api.LiteratureSearchService(async url => source === 'pubmed' && url.includes('efetch.fcgi')
+      ? new Response(pubmedXml(['1'], 'Coverage paper')) : Response.json(payload), governanceFixture().governor)
       .searchDetailed({query: 'coverage', sources: [source], limit: 1});
     assert.equal(result.sources[0].coverage.apiHitCount, 12);
     assert.equal(result.sources[0].coverage.validatedPages, 1);
@@ -1517,13 +1540,13 @@ test('Semantic Scholar stops before dispatching a page that exceeds its 1000-res
 });
 
 test('EBI opaque cursors retain exact bytes and the original query and host across pages', async () => {
-  for (const source of ['pubmed', 'europe_pmc']) {
+  for (const source of ['europe_pmc']) {
     const urls = [];
     const cursor = 'opaque+cursor/=&? 字段';
     const search = new api.LiteratureSearchService(async url => {
       urls.push(new URL(url));
       return Response.json({hitCount: 2, ...(urls.length === 1 ? {nextCursorMark: cursor} : {}),
-        resultList: {result: [{id: `${urls.length}`, source: source === 'pubmed' ? 'MED' : 'PMC', title: 'Cursor paper'}]}});
+        resultList: {result: [{id: `${urls.length}`, source: 'PMC', title: 'Cursor paper'}]}});
     }, governanceFixture().governor);
     try {
       const query = 'query + term/字段';
@@ -1531,7 +1554,7 @@ test('EBI opaque cursors retain exact bytes and the original query and host acro
       assert.deepEqual(urls.map(url => url.searchParams.get('cursorMark')), ['*', cursor]);
       assert.ok(urls.every(url => url.origin === 'https://www.ebi.ac.uk' &&
         url.pathname === '/europepmc/webservices/rest/search' && url.searchParams.get('pageSize') === '1' &&
-        url.searchParams.get('query') === (source === 'pubmed' ? `(${query}) AND SRC:MED` : query)));
+        url.searchParams.get('query') === query));
       assert.deepEqual(result.records.map(item => item.rank), [1, 2]);
       assert.equal(result.sources[0].coverage.state, 'reported_end');
       assert.equal(result.sources[0].stopReason, 'reported_end');
@@ -1707,8 +1730,9 @@ test('main-process tool context is absent from schemas; unlimited searches prese
 
 test('Europe PMC namespaces remain distinct while MED records and PubMed share the real PMID', async () => {
   const search = new api.LiteratureSearchService(async url => {
-    const medOnly = new URL(url).searchParams.get('query').includes('SRC:MED');
-    return Response.json({resultList: {result: medOnly ? [{id: '123', source: 'MED', title: 'MED article'}] :
+    if (url.includes('esearch.fcgi')) return Response.json(pubmedSearch(['123']));
+    if (url.includes('efetch.fcgi')) return new Response(pubmedXml(['123'], 'MED article'));
+    return Response.json({resultList: {result:
       [{id: '123', source: 'MED', title: 'MED article'}, {id: '123', source: 'PMC', title: 'Different PMC record'}]}});
   }, governanceFixture().governor);
   try {
@@ -1775,7 +1799,7 @@ test('PMID spellings canonicalize without numerical rounding; conflicting DOIs r
   assert.equal(withSharedDoi[0].versionRelations.length, 1);
 });
 
-test('PubMed search rejects a non-MED provider record before caching or candidate publication', async () => {
+test('PubMed search rejects a foreign Europe PMC payload before caching or candidate publication', async () => {
   let calls = 0;
   const search = new api.LiteratureSearchService(async () => {
     calls++;
@@ -2043,9 +2067,9 @@ test('OpenAlex PMID observations bridge PubMed, retain raw fields on cache hits 
   let calls = 0;
   const search = new api.LiteratureSearchService(async url => {
     calls++;
-    return Response.json(new URL(url).hostname === 'api.openalex.org' ?
-      {meta: {count: 1}, results: [{id: 'https://openalex.org/W1', title: 'Observed IDs', ids: raw}]} :
-      {hitCount: 1, resultList: {result: [{source: 'MED', id: '123', title: 'PubMed observation'}]}});
+    if (url.includes('esearch.fcgi')) return Response.json(pubmedSearch(['123']));
+    if (url.includes('efetch.fcgi')) return new Response(pubmedXml(['123'], 'PubMed observation'));
+    return Response.json({meta: {count: 1}, results: [{id: 'https://openalex.org/W1', title: 'Observed IDs', ids: raw}]});
   }, governanceFixture().governor);
   const f = setup({search, prepare: async metadata => ({metadata,
     bibliography: {...api.bibliographyFromRecord(metadata, new Set()), csl: {type: 'article-journal', title: metadata.title}}})});
@@ -2063,7 +2087,7 @@ test('OpenAlex PMID observations bridge PubMed, retain raw fields on cache hits 
       {kind: 'pmid', value: raw.pmid, identity: 'pmid:123', field: 'ids.pmid'}
     ]);
     const hit = await f.run(() => f.service.search(request));
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     assert.ok(hit.sources.every(source => source.pages[0].cache.state === 'hit'));
     assert.deepEqual(hit.candidates, first.candidates);
     const added = await f.run(() => f.service.add({requestId: 'observed-add', entries: [

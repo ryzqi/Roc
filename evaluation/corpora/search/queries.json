@@ -1,0 +1,485 @@
+{
+  "schemaVersion": 1,
+  "queries": [
+    {
+      "id": "search-001",
+      "query": "Electron safeStorage encryptStringAsync shouldReEncrypt",
+      "intent": "documentation",
+      "language": "en",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-002",
+      "query": "Electron safeStorage 异步加密 shouldReEncrypt",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-003",
+      "query": "LangGraph checkpoint persistence thread_id",
+      "intent": "documentation",
+      "language": "en",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-004",
+      "query": "LangGraph 检查点持久化 thread_id",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-005",
+      "query": "TypeScript strict exactOptionalPropertyTypes",
+      "intent": "documentation",
+      "language": "en",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-006",
+      "query": "TypeScript 严格可选属性 exactOptionalPropertyTypes",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-007",
+      "query": "React useSyncExternalStore reference",
+      "intent": "documentation",
+      "language": "en",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-008",
+      "query": "React useSyncExternalStore 外部状态订阅",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-009",
+      "query": "PostgreSQL transaction isolation documentation",
+      "intent": "documentation",
+      "language": "en",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-010",
+      "query": "PostgreSQL 事务隔离级别官方文档",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "documentation",
+      "relevanceGuidance": "Official API behavior and a directly relevant documentation page."
+    },
+    {
+      "id": "search-011",
+      "query": "latest Node.js release security updates",
+      "intent": "news",
+      "language": "en",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-012",
+      "query": "Node.js 最新安全更新公告",
+      "intent": "news",
+      "language": "zh",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-013",
+      "query": "latest Electron stable release notes",
+      "intent": "news",
+      "language": "en",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-014",
+      "query": "Electron 最新稳定版本发布说明",
+      "intent": "news",
+      "language": "zh",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-015",
+      "query": "latest arXiv service announcements",
+      "intent": "news",
+      "language": "en",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-016",
+      "query": "arXiv 最新服务公告",
+      "intent": "news",
+      "language": "zh",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-017",
+      "query": "latest Python release announcement",
+      "intent": "news",
+      "language": "en",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-018",
+      "query": "Python 最新版本官方公告",
+      "intent": "news",
+      "language": "zh",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-019",
+      "query": "latest OpenAlex data update",
+      "intent": "news",
+      "language": "en",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-020",
+      "query": "OpenAlex 最近数据更新",
+      "intent": "news",
+      "language": "zh",
+      "category": "news",
+      "relevanceGuidance": "A dated primary announcement; distinguish release date from crawl time."
+    },
+    {
+      "id": "search-021",
+      "query": "Attention Is All You Need",
+      "intent": "academic",
+      "language": "en",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-022",
+      "query": "Attention Is All You Need 论文",
+      "intent": "academic",
+      "language": "zh",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-023",
+      "query": "Retrieval Augmented Generation for Knowledge Intensive NLP Tasks",
+      "intent": "academic",
+      "language": "en",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-024",
+      "query": "检索增强生成 知识密集型 NLP 论文",
+      "intent": "academic",
+      "language": "zh",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-025",
+      "query": "CRISPR Cas9 genome engineering review",
+      "intent": "academic",
+      "language": "en",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-026",
+      "query": "CRISPR Cas9 基因编辑 综述",
+      "intent": "academic",
+      "language": "zh",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-027",
+      "query": "graph neural networks oversmoothing survey",
+      "intent": "academic",
+      "language": "en",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-028",
+      "query": "图神经网络 过平滑 综述",
+      "intent": "academic",
+      "language": "zh",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-029",
+      "query": "randomized trial blood pressure intensive control SPRINT",
+      "intent": "academic",
+      "language": "en",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-030",
+      "query": "SPRINT 强化降压 随机临床试验",
+      "intent": "academic",
+      "language": "zh",
+      "category": "academic",
+      "relevanceGuidance": "Scholarly metadata identifying title, authors, year and DOI or stable paper identifier."
+    },
+    {
+      "id": "search-031",
+      "query": "NCBI E-utilities API key usage policy",
+      "intent": "documentation",
+      "language": "en",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-032",
+      "query": "NCBI E-utilities API Key 使用政策",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-033",
+      "query": "Crossref REST API polite pool mailto",
+      "intent": "documentation",
+      "language": "en",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-034",
+      "query": "Crossref REST API mailto 礼貌池",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-035",
+      "query": "OpenAlex API authentication rate limits",
+      "intent": "documentation",
+      "language": "en",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-036",
+      "query": "OpenAlex API 认证与限流",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-037",
+      "query": "W3C WCAG 2.2 recommendation",
+      "intent": "documentation",
+      "language": "en",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-038",
+      "query": "W3C WCAG 2.2 无障碍标准",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-039",
+      "query": "IETF RFC 9110 Retry-After",
+      "intent": "documentation",
+      "language": "en",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-040",
+      "query": "IETF RFC 9110 Retry-After 标准",
+      "intent": "documentation",
+      "language": "zh",
+      "category": "official",
+      "relevanceGuidance": "Authoritative organization publication, not an unsourced third-party summary."
+    },
+    {
+      "id": "search-041",
+      "query": "\"Reciprocal Rank Fusion\" Cormack Clarke Buettcher",
+      "intent": "general",
+      "language": "en",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-042",
+      "query": "\"Reciprocal Rank Fusion\" 排名融合",
+      "intent": "general",
+      "language": "zh",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-043",
+      "query": "\"SQLite\" \"WAL\" documentation",
+      "intent": "general",
+      "language": "en",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-044",
+      "query": "\"SQLite\" \"WAL\" 官方文档",
+      "intent": "general",
+      "language": "zh",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-045",
+      "query": "\"10.1038/nature14539\"",
+      "intent": "general",
+      "language": "en",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-046",
+      "query": "\"10.1038/nature14539\" 论文",
+      "intent": "general",
+      "language": "zh",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-047",
+      "query": "\"htmlparser2\" DomHandler",
+      "intent": "general",
+      "language": "en",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-048",
+      "query": "\"htmlparser2\" DomHandler 用法",
+      "intent": "general",
+      "language": "zh",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-049",
+      "query": "\"SearXNG\" settings.yml",
+      "intent": "general",
+      "language": "en",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-050",
+      "query": "\"SearXNG\" settings.yml 配置",
+      "intent": "general",
+      "language": "zh",
+      "category": "exact",
+      "relevanceGuidance": "The exact named entity or document; reject similarly named unrelated items."
+    },
+    {
+      "id": "search-051",
+      "query": "How can I pin DNS resolution while following HTTP redirects to prevent SSRF?",
+      "intent": "semantic",
+      "language": "en",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-052",
+      "query": "如何在跟随 HTTP 重定向时固定 DNS 解析以防止 SSRF？",
+      "intent": "semantic",
+      "language": "zh",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-053",
+      "query": "How do I distinguish account quota exhaustion from per-key rate limits?",
+      "intent": "semantic",
+      "language": "en",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-054",
+      "query": "如何区分账户额度耗尽和单个 API Key 限流？",
+      "intent": "semantic",
+      "language": "zh",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-055",
+      "query": "Which open literature APIs support biomedical citation metadata without authentication?",
+      "intent": "semantic",
+      "language": "en",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-056",
+      "query": "哪些开放文献接口无需认证即可查询生物医学引用元数据？",
+      "intent": "semantic",
+      "language": "zh",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-057",
+      "query": "How can I deduplicate search URLs without losing original citation provenance?",
+      "intent": "semantic",
+      "language": "en",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-058",
+      "query": "如何对搜索 URL 去重，同时保留原始引用来源？",
+      "intent": "semantic",
+      "language": "zh",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-059",
+      "query": "How should local API budgets account for a response lost after a request was sent?",
+      "intent": "semantic",
+      "language": "en",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    },
+    {
+      "id": "search-060",
+      "query": "请求已发出但响应丢失时，本地 API 预算应如何记账？",
+      "intent": "semantic",
+      "language": "zh",
+      "category": "natural_language",
+      "relevanceGuidance": "Pages that answer the specific multi-part question with supporting sources."
+    }
+  ]
+}

@@ -2,6 +2,10 @@ import {isIP} from 'node:net';
 import {normalizeResearchArxiv, normalizeResearchDoi, normalizeResearchPmid} from './literature-identity';
 import {researchProviderHosts, type LiteratureProviderGovernor} from './literature-provider-governor';
 import {readPublicOpenReviewSearch} from './openreview-adapter';
+import {type AcademicProviderTransport, type AcademicProviderId, classifyAcademicResponse} from '../../services/search/providers/academic/academic-provider-transport';
+import {SearchProviderError} from '../../services/search/errors/provider-errors';
+import {RocDomainError} from '../../services/errors';
+import {literatureContext} from '../../services/literature-context';
 
 export type PdfSourceCandidate = {
   url: string;
@@ -49,6 +53,7 @@ export type PdfResolverDependencies = {
   maxResponseBytes?: number;
   timeoutMs?: number;
   governor?: LiteratureProviderGovernor;
+  academicProviders?: AcademicProviderTransport;
   onProviderError?: (provider: PdfSourceCandidate['provider'], error: unknown) => void;
   versionPreference?: PdfVersionPreference;
   onResolution?: (evidence: PdfResolutionEvidence) => void;
@@ -137,12 +142,15 @@ function retryAfterMs(value: string | null, now = Date.now()): number | null {
 async function readJson(response: Response, maxBytes: number, signal: AbortSignal): Promise<unknown> {
   if (response.body === null) throw new Error('research_pdf_provider_body_missing');
   const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal.addEventListener('abort', cancel, {once: true});
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
     while (true) {
       signal.throwIfAborted();
       const {done, value} = await reader.read();
+      signal.throwIfAborted();
       if (done) break;
       total += value.byteLength;
       if (total > maxBytes) throw new Error('research_pdf_provider_response_too_large');
@@ -152,6 +160,7 @@ async function readJson(response: Response, maxBytes: number, signal: AbortSigna
     await reader.cancel(error).catch(() => undefined);
     throw error;
   } finally {
+    signal.removeEventListener('abort', cancel);
     reader.releaseLock();
   }
   return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks.map(chunk => Buffer.from(chunk)))));
@@ -315,6 +324,9 @@ export async function resolvePdfSources(input: PdfSourceInput, signal: AbortSign
   const getJson = async (url: URL): Promise<unknown> => {
     signal.throwIfAborted();
     const host = url.hostname;
+    const providerId: AcademicProviderId | null = host === researchProviderHosts.openalex ? 'openalex' :
+      host === researchProviderHosts.semantic_scholar ? 'semantic_scholar' :
+      host === researchProviderHosts.europe_pmc ? 'europe_pmc' : null;
     let release: (() => void) | undefined;
     let failed = false;
     let retryAfter: number | null = null;
@@ -322,20 +334,29 @@ export async function resolvePdfSources(input: PdfSourceInput, signal: AbortSign
       release = await deps.governor?.acquire(host, signal);
       const timeout = AbortSignal.timeout(timeoutMs);
       const requestSignal = AbortSignal.any([signal, timeout]);
-      const response = await fetcher(url, {method: 'GET', headers: {accept: 'application/json', 'user-agent': 'Roc-PdfResolver/1.0'},
-        redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: requestSignal});
-      deps.governor?.responseLimits(host, response.headers);
-      if (!response.ok) {
-        retryAfter = retryAfterMs(response.headers.get('retry-after'));
-        await response.body?.cancel().catch(() => undefined);
-        throw Object.assign(new Error(`research_pdf_provider_http_${response.status}`), {status: response.status, retryAfterMs: retryAfter});
+      const consume = async (response: Response, operationSignal: AbortSignal) => {
+        deps.governor?.responseLimits(host, response.headers);
+        if (!response.ok) {
+          retryAfter = retryAfterMs(response.headers.get('retry-after'));
+          if (deps.academicProviders && providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
+          await response.body?.cancel().catch(() => undefined);
+          throw Object.assign(new Error(`research_pdf_provider_http_${response.status}`), {status: response.status, retryAfterMs: retryAfter});
+        }
+        return readJson(response, maxResponseBytes, operationSignal);
+      };
+      if (deps.academicProviders && providerId !== null) {
+        let runId: string | undefined;
+        try { runId = literatureContext().runId; } catch { /* Background acquisition has no Agent run. */ }
+        return await deps.academicProviders.execute({providerId, url: url.href, accept: 'application/json', requestType: 'paper_acquisition',
+          fetchImpl: (target, init) => fetcher(new URL(target), init)}, consume, {signal: requestSignal, runId});
       }
-      const payload = await readJson(response, maxResponseBytes, requestSignal);
-      return payload;
+      return await consume(await fetcher(url, {method: 'GET', headers: {accept: 'application/json', 'user-agent': 'Roc-PdfResolver/1.0'},
+        redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: requestSignal}), requestSignal);
     } catch (error) {
       failed = true;
-      if (error instanceof Error && 'status' in error) deps.governor?.failure(host, retryAfter);
-      else if (!signal.aborted && release !== undefined) deps.governor?.failure(host, null);
+      const credentialFailure = error instanceof RocDomainError || error instanceof SearchProviderError &&
+        error.kind !== 'provider_unavailable' && error.kind !== 'network_timeout';
+      if (!credentialFailure && !signal.aborted && release !== undefined) deps.governor?.failure(host, retryAfter);
       if (signal.aborted) throw signal.reason;
       if (error instanceof Error && error.name === 'TimeoutError') throw new Error('research_pdf_provider_timeout', {cause: error});
       throw error;

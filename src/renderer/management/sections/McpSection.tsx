@@ -12,7 +12,6 @@ import {Plus} from 'reicon-react/icons/Plus';
 import {Refresh} from 'reicon-react/icons/Refresh';
 import {Search} from 'reicon-react/icons/Search';
 import {Server} from 'reicon-react/icons/Server';
-import {Sparkles} from 'reicon-react/icons/Sparkles';
 import type { McpServerConfig } from '../../../shared/types';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import {
@@ -466,18 +465,6 @@ export function McpSection({
           >
             添加服务
           </h3>
-          <button
-            type="button"
-            className={`${actionClass} self-start`}
-            data-testid="mgmt-mcp-preset"
-            disabled={mcp.busy}
-            onClick={() => {
-              void mcp.preset.run();
-            }}
-          >
-            <DesktopIcon glyph={Sparkles} />
-            {mcp.preset.pending ? '正在添加…' : '使用 Exa 预置'}
-          </button>
           <button
             type="button"
             className={`${actionClass} self-start`}

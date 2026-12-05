@@ -5,6 +5,7 @@ type CatalogInput = Pick<SearchProviderMetadata, 'id' | 'name' | 'description' |
 
 function metadata(input: CatalogInput): SearchProviderMetadata {
   return {
+    availability: 'ready', acceptsContactEmail: false,
     requiresApiKey: false, anonymousAccess: 'public', supportsMultipleKeys: false, maxActiveKeys: 0,
     keyPortalUrl: null, defaultEnabled: true, defaultPriority: 100,
     rateLimitScope: 'host', quotaScope: 'none', billingMode: 'free_only',
@@ -59,7 +60,7 @@ const catalog: SearchProviderMetadata[] = [
   metadata({id: 'ncbi', name: 'PubMed / NCBI', description: '生物医学文献检索', capabilities: ['academic'],
     maxActiveKeys: 1, defaultPriority: 50, keyPortalUrl: 'https://account.ncbi.nlm.nih.gov/settings/',
     docsUrl: 'https://www.ncbi.nlm.nih.gov/books/NBK25501/', rateLimitScope: 'account', minimumIntervalMs: 350}),
-  metadata({id: 'crossref', name: 'Crossref', description: 'DOI 与学术元数据', capabilities: ['academic'],
+  metadata({id: 'crossref', name: 'Crossref', description: 'DOI 与学术元数据', capabilities: ['academic'], acceptsContactEmail: true,
     defaultPriority: 20, docsUrl: 'https://www.crossref.org/documentation/retrieve-metadata/rest-api/', minimumIntervalMs: 1000}),
   metadata({id: 'arxiv', name: 'arXiv', description: '预印本检索与公开论文获取', capabilities: ['academic', 'paper_acquisition'],
     defaultPriority: 30, docsUrl: 'https://info.arxiv.org/help/api/', minimumIntervalMs: 3000}),
@@ -67,7 +68,7 @@ const catalog: SearchProviderMetadata[] = [
     defaultPriority: 60, docsUrl: 'https://europepmc.org/RestfulWebService'}),
   metadata({id: 'direct', name: 'Direct Reader', description: '本机读取公开网页与 PDF', capabilities: ['read'],
     defaultPriority: 0, docsUrl: 'https://developer.mozilla.org/en-US/docs/Web/HTTP', freeRequestProfile: 'public_http_only', minimumIntervalMs: 0}),
-  metadata({id: 'searxng', name: 'SearXNG', description: '用户自托管元搜索', capabilities: ['search'],
+  metadata({id: 'searxng', name: 'SearXNG', description: '用户自托管元搜索', capabilities: ['search'], availability: 'planned',
     anonymousAccess: 'self_hosted', defaultEnabled: false, defaultPriority: 100, docsUrl: 'https://docs.searxng.org/', freeRequestProfile: 'self_hosted_json',
     freePlan: {description: '用户自行部署；不使用随机公共实例，托管成本由用户管理。',
       quotaUnit: 'requests', noCreditCard: true, reset: 'none', policyUrl: 'https://docs.searxng.org/', verifiedAt: null}})

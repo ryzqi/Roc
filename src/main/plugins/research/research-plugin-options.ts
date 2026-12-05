@@ -9,6 +9,7 @@ import type { ResearchLibraryService } from './library-service';
 import type { ResearchIndexWatch } from './index-service';
 import type { ResearchRoleExecutor } from './role-executor';
 import type {ScholarlyParserAdapter} from './scholarly-parser-adapter';
+import type {AcademicProviderTransport} from '../../services/search/providers/academic/academic-provider-transport';
 
 export type ResearchPluginOptions = {
   resourceRoot: string;
@@ -33,6 +34,7 @@ export type ResearchPluginOptions = {
   roleExecutor: ResearchRoleExecutor;
   modelFactory: Pick<LangChainModelFactory, 'createDefaultChatModel' | 'defaultChatModelStamp'>;
   literatureFetch?: ConstructorParameters<typeof LiteratureSearchService>[0];
+  academicProviders?: AcademicProviderTransport;
   zoteroFetch?: ConstructorParameters<typeof ZoteroAdapter>[0];
   embeddingFetch?: ConstructorParameters<typeof OpenAICompatibleEmbeddingClient>[0];
 };

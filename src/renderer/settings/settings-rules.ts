@@ -38,6 +38,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'default-model', label: '默认模型' },
   { id: 'rag', label: '向量与 RAG' },
   { id: 'literature', label: '文献与解析' },
+  { id: 'search', label: '搜索与网络' },
   { id: 'sandbox', label: '编译与沙箱' },
   { id: 'guardrail', label: '智能体安全' },
   { id: 'app', label: '应用基础' },

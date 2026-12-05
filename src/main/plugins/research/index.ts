@@ -20,7 +20,7 @@ export function createResearchPlugin(options: ResearchPluginOptions): RocPlugin 
   const toolchain = new ResearchToolchain(options.toolchainRoot ?? null, options.modelsRoot ?? null,
     options.ovisSpecificationRoot ? {pythonRoot: options.pythonRoot, specification: options.ovisSpecificationRoot} : null);
   const providerGovernor = createLiteratureProviderGovernor();
-  const literatureService = lifecycle.own('literature', new LiteratureSearchService(options.literatureFetch, providerGovernor));
+  const literatureService = lifecycle.own('literature', new LiteratureSearchService(options.literatureFetch, providerGovernor, options.academicProviders));
   const zotero = lifecycle.own('zotero', new ZoteroAdapter(options.zoteroFetch));
   const embeddingClient = new OpenAICompatibleEmbeddingClient(options.embeddingFetch);
   return {

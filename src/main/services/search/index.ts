@@ -23,6 +23,7 @@ import type { SearchResponse } from '../../../shared/search-result';
 import { SearchRouter } from './routing/search-router';
 import { SearchTelemetry } from './observability/search-telemetry';
 import type { SearchEvent } from './observability/search-events';
+import {AcademicProviderTransport, academicProviderIds} from './providers/academic/academic-provider-transport';
 
 type TestResult = z.infer<typeof searchCredentialTestResultSchema>;
 export type ProviderTester = (credentialId: string | null, signal: AbortSignal) => Promise<TestResult>;
@@ -38,6 +39,7 @@ export class SearchPlatform {
   readonly providers: ReadonlyMap<SearchProviderId, SearchProvider>;
   readonly executor: ProviderExecutor;
   readonly telemetry: SearchTelemetry;
+  readonly academicProviders: AcademicProviderTransport;
   readonly readProviders: ReadonlyMap<SearchProviderId, ReadProvider>;
   private readonly readRouter: ReadRouter;
   private readonly router: SearchRouter;
@@ -59,6 +61,7 @@ export class SearchPlatform {
     this.executor = new ProviderExecutor({config: this.config, credentials: this.credentials,
       scheduler: this.scheduler, health: this.health, quota: this.quota, registry: this.providers, readRegistry: this.readProviders,
       onEvent: event => this.telemetry.record(event)});
+    this.academicProviders = new AcademicProviderTransport(this.executor, this.config, options.fetchImpl);
     this.readRouter = new ReadRouter({config: this.config, executor: this.executor, telemetry: this.telemetry,
       registeredProviderIds: [...this.readProviders.keys()], validateTarget: options.validateTarget});
     this.router = new SearchRouter({config: this.config, executor: this.executor, telemetry: this.telemetry,
@@ -119,7 +122,8 @@ export class SearchPlatform {
     const tester = this.testers.get(providerId);
     const signal = AbortSignal.timeout(20_000);
     if (tester) return tester(credentialId, signal);
-    if (this.providers.has(providerId) || this.readProviders.has(providerId)) return this.executor.test(providerId, credentialId, {signal});
+    if (this.providers.has(providerId) || this.readProviders.has(providerId) ||
+        (academicProviderIds as readonly string[]).includes(providerId)) return this.executor.test(providerId, credentialId, {signal});
     return {ok: false, code: 'search_test_unavailable', message: '此服务暂不支持连接测试。',
       estimatedUsage: 0, unit: getProviderMetadata(providerId).credentialTest.unit};
   }

@@ -244,12 +244,12 @@ after(async () => {
 });
 
 const domainBySection = {
-  app: 'general', models: 'models', 'default-model': 'models', literature: 'research', rag: 'research',
+  app: 'general', models: 'models', 'default-model': 'models', literature: 'research', search: 'research', rag: 'research',
   memory: 'research', tasks: 'research', guardrail: 'security', sandbox: 'security', authorization: 'security',
   hooks: 'advanced', pilot: 'advanced', backup: 'advanced'
 };
 const labelBySection = {
-  app: '应用基础', models: '模型与服务', 'default-model': '默认模型', literature: '文献与解析', rag: '向量与 RAG',
+  app: '应用基础', models: '模型与服务', 'default-model': '默认模型', literature: '文献与解析', search: '搜索与网络', rag: '向量与 RAG',
   memory: '记忆策略', tasks: '任务与调度', guardrail: '智能体安全', sandbox: '编译与沙箱', authorization: '授权与安全',
   hooks: 'Hooks', pilot: '受限试点', backup: '偏好与备份'
 };
@@ -459,9 +459,13 @@ async function clickSection(section) {
   await page.getByTestId('settings-search').fill('');
 }
 async function selectSection(section) {
-  await page.waitForFunction(() => window.matchMedia('(max-width: 719px)').matches
+  // Native resize delivery can follow setViewportSize; wait for the requested
+  // viewport as well as React's matching navigation before choosing a control.
+  // Native zoom windows have no Playwright viewport override.
+  const width = page.viewportSize()?.width ?? await page.evaluate(() => window.innerWidth);
+  await page.waitForFunction(width => window.innerWidth === width && (width <= 719
     ? document.querySelector('[data-testid="settings-section-pills"]') !== null
-    : document.querySelector('[data-testid="settings-sections"]') !== null);
+    : document.querySelector('[data-testid="settings-sections"]') !== null), width);
   await clickSection(section);
   await page.getByTestId('settings-section-' + section + '-body').waitFor();
 }
@@ -732,7 +736,7 @@ test('compact navigation keeps all sections, drafts and keyboard focus across wi
   await page.evaluate(() => window.mount());
   await page.getByTestId('activity-settings').click();
   await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tab');
-  assert.equal(await page.getByTestId('settings-section-pills').getByRole('tab').count(), 13);
+  assert.equal(await page.getByTestId('settings-section-pills').getByRole('tab').count(), 14);
   await selectSection('app');
   await page.getByTestId('settings-open-at-login').check();
   assert.match(await page.getByTestId('settings-section-pills').locator('[aria-selected=true]').textContent(), /未保存/u);

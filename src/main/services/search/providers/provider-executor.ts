@@ -47,6 +47,7 @@ export type ProviderExecutorOptions = {
 export class ProviderExecutor {
   private readonly tails = new Map<SearchProviderId, Promise<void>>();
   private readonly lastDispatch = new Map<SearchProviderId, number>();
+  private readonly domainTests = new Map<SearchProviderId, () => DomainOperation<unknown>>();
   private readonly now: () => number;
   private readonly wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 
@@ -75,6 +76,11 @@ export class ProviderExecutor {
   /** Main-only domain seam; credentials are injected only into the actual HTTP attempt. */
   executeOperation<T>(operation: DomainOperation<T>, context: ProviderExecutionContext = {}) {
     return this.executeGeneric(operation, context);
+  }
+
+  /** Domain adapters own their minimal probe; tests still use the shared quota and health path. */
+  registerDomainTest(providerId: SearchProviderId, operation: () => DomainOperation<unknown>): void {
+    this.domainTests.set(providerId, operation);
   }
 
   private executeGeneric<T>(operation: Operation<T>, context: ProviderExecutionContext): Promise<OperationValue<T> & {credentialId: string | null}> {
@@ -146,9 +152,10 @@ export class ProviderExecutor {
     let estimatedUsage = metadata.credentialTest.estimatedUsage;
     try {
       await this.serial(providerId, signal, async () => {
-        const operation: Operation<unknown> = this.options.registry.has(providerId)
+        const operation: Operation<unknown> = this.domainTests.get(providerId)?.() ?? (this.options.registry.has(providerId)
           ? this.searchOperation(this.provider(providerId), this.request({query: 'Roc connection test', intent: 'general', depth: 'basic', maxResults: 1}))
-          : this.readOperation(providerId, {url: 'https://example.com/', responseMode: 'markdown'});
+          : this.readOperation(providerId, {url: 'https://example.com/', responseMode: 'markdown'}));
+        if (operation.providerId !== providerId) throw new SearchProviderError('invalid_request');
         const events = this.eventContext('credential_test', context);
         estimatedUsage = this.estimate(operation);
         await this.pace(providerId, signal);

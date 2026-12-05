@@ -31,7 +31,6 @@ const idInputSchema = z.object({
 
 const mcpCapabilityDescriptors = [
   descriptor('mcp.listServers', emptyInputSchema, mcpServerSnapshotSchema.array()),
-  descriptor('mcp.ensureExaPreset', emptyInputSchema, mcpServerConfigSchema),
   descriptor('mcp.upsertServer', mcpServerConfigSchema, mcpServerConfigSchema),
   descriptor('mcp.setServerEnabled', mcpServerEnabledRequestSchema, mcpServerConfigSchema),
   descriptor('mcp.deleteServer', idInputSchema, deletedResultSchema),
@@ -64,38 +63,36 @@ export function createMcpPlugin(options: McpPluginOptions = {}): RocPlugin {
     initialize: async (context) => {
       const configAdapter = options.configService ?? createConfigAdapter(context);
       const service = new McpService(configAdapter);
-      service.ensureExaPreset();
       context.capabilities.register(pluginId, mcpCapabilityDescriptors[0], async () => service.listServers());
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[1], async () => service.ensureExaPreset());
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[2], async (input) =>
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[1], async (input) =>
         service.upsertServer(input as McpServerConfig)
       );
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[3], async (input) => {
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[2], async (input) => {
         const request = input as { id: string; enabled: boolean };
         return service.setServerEnabled(request.id, request.enabled);
       });
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[4], async (input) => {
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[3], async (input) => {
         service.deleteServer((input as { id: string }).id);
         return { deleted: true as const };
       });
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[5], async (input) =>
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[4], async (input) =>
         service.testServer((input as { id: string }).id)
       );
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[6], async () => service.getConfig());
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[7], async (input) => {
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[5], async () => service.getConfig());
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[6], async (input) => {
         const request = input as { approvalMode: ApprovalMode };
         return service.setApprovalMode(request.approvalMode);
       });
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[8], async input => {
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[7], async input => {
         const request = input as { runId: string; servers: McpServerConfig[]; signal: AbortSignal };
         return clientAdapter.loadTools(request.runId, request.servers, request.signal);
       });
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[9], async input => {
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[8], async input => {
         const request = input as { runId: string; servers: McpServerConfig[]; signal: AbortSignal };
         const tools = await clientAdapter.loadTools(request.runId, request.servers, request.signal);
         return tools.map(readMcpToolContractMetadata);
       });
-      context.capabilities.register(pluginId, mcpCapabilityDescriptors[10], async input => {
+      context.capabilities.register(pluginId, mcpCapabilityDescriptors[9], async input => {
         await clientAdapter.release((input as { runId: string }).runId);
         return { released: true as const };
       });

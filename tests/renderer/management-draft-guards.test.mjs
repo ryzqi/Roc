@@ -76,8 +76,7 @@ before(async () => {
           onUpdated: () => () => {}},
         mcp: {
           getConfig: async () => ok(config), listServers: async () => ok([]),
-          upsertServer: request => {window.saves.push(request); return new Promise(resolve => {window.finishSave = resolve;});},
-          ensureExaPreset: () => {window.presets++; return new Promise(resolve => {window.finishPreset = resolve;});}
+          upsertServer: request => {window.saves.push(request); return new Promise(resolve => {window.finishSave = resolve;});}
         },
         agent: {getCapabilityPreview: async () => ok({builtInTools: [], toolCards: [], skillCards: [], subagents: [],
           manifest: {tools: [], skippedCapabilities: []}})}
@@ -115,7 +114,7 @@ before(async () => {
     window.unmount = () => flushSync(() => root.unmount());
     let instance = 0;
     window.mount = (backgrounds = [], servers = []) => {
-      window.saves = []; window.presets = 0; window.writes = []; window.navigations = 0;
+      window.saves = []; window.writes = []; window.navigations = 0;
       window.previews = []; window.creates = []; window.updates = []; window.backgrounds = backgrounds;
       window.deferBackgroundRead = false;
       window.skillWrites = []; window.skillSettlers = []; window.skillReads = 0; window.skillTransport = null;
@@ -297,6 +296,17 @@ test('skills committed after a project switch refresh the global list without re
   await page.getByTestId('mgmt-skill-skill-b').waitFor();
   assert.equal(await page.evaluate(() => window.stores.skills.importFrom.lastImported), null);
   assert.equal(await page.evaluate(() => window.stores.skills.selectedId), 'skill-a');
+});
+
+test('MCP creation offers custom configuration without a hosted search preset', async () => {
+  await page.evaluate(() => window.mount());
+  await page.getByTestId('mgmt-mcp-create').click();
+  await expect(page.getByTestId('mgmt-mcp-add')).toBeVisible();
+  await expect(page.getByTestId('mgmt-mcp-preset')).toHaveCount(0);
+  await page.getByTestId('mgmt-mcp-custom').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('mgmt-mcp-editor')).toBeVisible();
+  assert.equal(await page.evaluate(() => window.saves.length), 0);
 });
 
 test('shared MCP edits issue one write and cannot be cleared during a pending save', async () => {

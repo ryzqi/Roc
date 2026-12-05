@@ -31,6 +31,7 @@
 | [Agent 最终响应合同](agent-response-contract.md) | 显式 JSON 要求、一次纠正、终轮验收与能力提示 |
 | [Agent 记忆](agent-memory.md) | 项目隔离、运行快照、长期记忆与验证边界 |
 | [Agent harness 工具与提示词](agent-harness.md) | 工具暴露、命令权限、运行与 MCP 关闭、效果恢复和长输出 |
+| [搜索与网络](search-platform.md) | 内置搜索、网页读取、多 Key、免费预算、学术来源与质量评测 |
 
 ## 文献、阅读与综述
 

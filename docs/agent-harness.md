@@ -8,7 +8,7 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 工具路由只影响模型可见声明。执行仍由冻结权限、准入和审批管控。从模型文本恢复工具提案时使用相同路由。运行用量事件记录工具名和 schema 哈希，用于核对当次上下文估算和调用事实。提示块、工具描述和参数以 [prompt-blocks.ts](../src/main/services/deep-agent/context/prompt-blocks.ts) 及各工具声明为准。
 
-MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说明、远程 schema 注释和扩展字段留在模型提示之外，原始合同用于身份校验与执行。受审的 Exa 搜索预设使用专用描述。详情见 [MCP adapter](../src/main/plugins/mcp/mcp-client-adapter.ts) 和[合同](../src/main/plugins/mcp/mcp-tool-contract.ts)。
+MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说明、远程 schema 注释和扩展字段留在模型提示之外，原始合同用于身份校验与执行。互联网搜索由内置 `web_search` 提供，网页读取由 `web_read` 提供，两者通过[搜索平台](search-platform.md)管理供应商、凭据、预算与降级。MCP 不再自动安装 Exa 搜索预设；已有用户配置继续按普通 MCP 管理。详情见 [MCP adapter](../src/main/plugins/mcp/mcp-client-adapter.ts) 和[合同](../src/main/plugins/mcp/mcp-tool-contract.ts)。
 
 | 任务 | 能力齐备时的路径 |
 | --- | --- |

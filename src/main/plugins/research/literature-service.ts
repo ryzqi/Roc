@@ -26,6 +26,11 @@ import type { BibliographyEntry } from './library-repository';
 import {routeLiteratureSources, type ResolvedLiteratureSearch} from './literature-query-planner';
 import {literatureDateRange, literatureDateFilterUrl, type LiteratureDateRange} from './literature-date-filter';
 import {searchDomainSource} from './literature-domain-sources';
+import {AcademicProviderTransport, academicProviderForSource, classifyAcademicResponse} from '../../services/search/providers/academic/academic-provider-transport';
+import {SearchProviderError} from '../../services/search/errors/provider-errors';
+import {RocDomainError} from '../../services/errors';
+import {literatureContext} from '../../services/literature-context';
+import {parsePubmedSearch, parsePubmedArticles} from './literature-pubmed';
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 type SourceOutcome = LiteratureSearchResult['sources'][number];
@@ -45,6 +50,8 @@ export type LiteratureRequestAudit = (phase: 'started' | 'finished', source: Lit
 type SourceCompleted = (outcome: {source: SourceOutcome; records: RankedLiteratureRecord[]}) => void;
 type ProviderContext = {signal: AbortSignal; receipts: LiteratureSearchResult['sources'][number]['requests']; projectId: string | null;
   cacheHit: CachedLiteratureResponse | null; pendingCache: {key: string; response: CachedLiteratureResponse} | null;
+  pendingCaches: Array<{key: string; response: CachedLiteratureResponse}>;
+  source: ResearchMetadataProvider; requestType: 'academic' | 'paper_acquisition';
   fetchedAt: string | null; host: string; release: (() => void) | null;
   coverage: LiteratureSearchResult['sources'][number]['coverage'] | null;
   position: LiteraturePagePosition; rankOffset: number; url: string | null; visited: Set<string>;
@@ -59,7 +66,8 @@ export class LiteratureSearchService {
   private readonly active = new Set<Promise<unknown>>();
   private readonly failedResponses = new Map<string, {expiresAt: number; status: number}>();
 
-  constructor(private readonly fetchImpl: FetchLike = fetch, private readonly governor: LiteratureProviderGovernor = createLiteratureProviderGovernor()) {}
+  constructor(private readonly fetchImpl: FetchLike = fetch, private readonly governor: LiteratureProviderGovernor = createLiteratureProviderGovernor(),
+    private readonly academicProviders?: AcademicProviderTransport) {}
 
   private readonly requests = new AsyncLocalStorage<ProviderContext>();
 
@@ -101,6 +109,7 @@ export class LiteratureSearchService {
       AbortSignal.timeout(request.timeoutMs)]);
     const context: ProviderContext = {
       signal: providerSignal, receipts: [], projectId: request.projectId, host, audit: undefined,
+      source: request.source, requestType: 'paper_acquisition', pendingCaches: [],
       cacheHit: null, pendingCache: null, fetchedAt: null, release: null, coverage: null,
       position: {kind: 'offset', value: 0}, rankOffset: 0, url: null, visited: new Set(),
       identifiers: null, rawIdentifiers: null, reviews: null
@@ -109,13 +118,13 @@ export class LiteratureSearchService {
       fetchedAt: context.fetchedAt,
       responseHash: context.cacheHit?.responseHash ?? context.pendingCache?.response.responseHash ??
         context.receipts.at(-1)?.responseHash ?? null,
-      cache: context.cacheHit === null ? 'miss' : 'hit', requests: context.receipts, governance: this.governor.observe(host)
+      cache: context.cacheHit === null || context.pendingCaches.length > 0 ? 'miss' : 'hit', requests: context.receipts, governance: this.governor.observe(host)
     });
     try {
       const value = await this.requests.run(context, async () => validate(await this.getJson(request.url)));
       providerSignal.throwIfAborted();
-      if (context.cacheHit === null) this.governor.success(host);
-      if (context.pendingCache !== null) this.cache.put(context.pendingCache.key, context.pendingCache.response);
+      if (context.cacheHit === null || context.pendingCaches.length > 0) this.governor.success(host);
+      for (const pending of context.pendingCaches) this.cache.put(pending.key, pending.response);
       return {...receipt(), status: 'ok', value, errorCode: null, retryAfterMs: null};
     } catch (error) {
       this.lifetime.signal.throwIfAborted();
@@ -127,11 +136,13 @@ export class LiteratureSearchService {
       const errorCode = providerSignal.aborted ? 'literature_provider_timeout' :
         error instanceof LiteratureProviderAdmissionError ? error.code :
         error instanceof ProviderError ? `literature_provider_http_${error.status}` :
+        error instanceof SearchProviderError ? academicErrorCode(error) :
+        error instanceof RocDomainError ? error.code :
         invalid ? 'literature_provider_response_invalid' :
         error instanceof Error && error.message === 'literature_provider_response_too_large' ? error.message :
         'literature_provider_transport_error';
       return {...receipt(), status: 'error', value: null, errorCode,
-        retryAfterMs: error instanceof ProviderError || error instanceof LiteratureProviderAdmissionError ? error.retryAfterMs : null};
+        retryAfterMs: error instanceof ProviderError || error instanceof SearchProviderError || error instanceof LiteratureProviderAdmissionError ? error.retryAfterMs : null};
     } finally { context.release?.(); context.release = null; }
   }
 
@@ -189,12 +200,13 @@ export class LiteratureSearchService {
     let coverage: SourceOutcome['coverage'] = {apiHitCount: null, validatedPages: 0, state: 'unknown', nextPage: position};
     let governanceHost: string = host;
     let stopReason: SourceOutcome['stopReason'] = 'page_limit';
-    const pageCache = (context: ProviderContext): SourceOutcome['pages'][number]['cache'] => context.cacheHit === null ? {state: 'miss'} :
+    const pageCache = (context: ProviderContext): SourceOutcome['pages'][number]['cache'] => context.cacheHit === null || context.pendingCaches.length > 0 ? {state: 'miss'} :
       {state: 'hit', fetchedAt: context.cacheHit.fetchedAt, responseHash: context.cacheHit.responseHash};
     const pageBudget = this.governor.pageBudget(host, request.maxPages);
     for (let page = 0; page < pageBudget; page++) {
       const rankOffset = position.kind === 'page' ? (position.value - 1) * request.limit : position.kind === 'offset' ? position.value : records.length;
       const context: ProviderContext = {signal: providerSignal, receipts, projectId: request.projectId ?? null, host,
+        source, requestType: 'academic', pendingCaches: [],
         audit: audit === undefined ? undefined : (phase, receipt) => audit(phase, source, receipt),
         cacheHit: null, pendingCache: null, fetchedAt: null, release: null, coverage: null, position, rankOffset, url: null, visited,
         identifiers: null, rawIdentifiers: null, reviews: null};
@@ -208,8 +220,8 @@ export class LiteratureSearchService {
         if (context.coverage === null || context.url === null) throw new Error('literature_provider_coverage_missing');
         providerSignal.throwIfAborted();
         governanceHost = context.host;
-        if (context.cacheHit === null) this.governor.success(governanceHost);
-        if (context.pendingCache !== null) this.cache.put(context.pendingCache.key, context.pendingCache.response);
+        if (context.cacheHit === null || context.pendingCaches.length > 0) this.governor.success(governanceHost);
+        for (const pending of context.pendingCaches) this.cache.put(pending.key, pending.response);
         records.push(...valid.map((record, index) => ({record, rank: context.rankOffset + index + 1,
           identifiers: context.identifiers === null ? [] : context.identifiers[index],
           rawIdentifiers: context.rawIdentifiers === null ? null : context.rawIdentifiers[index],
@@ -221,7 +233,10 @@ export class LiteratureSearchService {
           stopReason = 'reported_end';
           break;
         }
-        if (coverage.nextPage === null) { stopReason = 'continuation_unavailable'; break; }
+        if (coverage.nextPage === null) {
+          stopReason = source === 'pubmed' && context.rankOffset + valid.length >= 10_000 ? 'provider_limit' : 'continuation_unavailable';
+          break;
+        }
         if (page + 1 === pageBudget) { if (pageBudget < request.maxPages) stopReason = 'provider_limit'; break; }
         if (source === 'semantic_scholar' && coverage.nextPage.kind === 'offset' && coverage.nextPage.value + request.limit > 1000) {
           stopReason = 'provider_limit';
@@ -232,7 +247,8 @@ export class LiteratureSearchService {
         if (error instanceof LiteratureRequestAuditError) throw error;
         this.lifetime.signal.throwIfAborted();
         signal?.throwIfAborted();
-        const rateLimited = error instanceof ProviderError && error.status === 429;
+        const rateLimited = error instanceof ProviderError && error.status === 429 || error instanceof SearchProviderError &&
+          (error.kind === 'account_rate_limited' || error.kind === 'key_rate_limited');
         const invalidPayload = error instanceof SyntaxError || error instanceof z.ZodError || error instanceof Error &&
           (error.message === 'literature_provider_response_invalid' || error.message === 'research_doi_invalid' ||
             /^research_(?:arxiv|pmid|europe_pmc)_identifier_invalid$/u.test(error.message));
@@ -241,8 +257,9 @@ export class LiteratureSearchService {
           coverage: {state: 'failed', apiHitCount: null, validatedPages: 0, nextPage: null}});
         return {records, source: {source, status: records.length > 0 ? 'partial' : providerSignal.aborted ? 'timeout' : rateLimited ? 'rate_limited' : 'error',
           returnedCount: records.length, errorCode: providerSignal.aborted ? 'literature_provider_timeout' : rateLimited ? 'literature_provider_rate_limited' :
-            error instanceof LiteratureProviderAdmissionError ? error.code : invalidPayload ? 'literature_provider_response_invalid' : 'literature_provider_error',
-          retryAfterMs: error instanceof ProviderError || error instanceof LiteratureProviderAdmissionError ? error.retryAfterMs : null,
+            error instanceof LiteratureProviderAdmissionError || error instanceof RocDomainError ? error.code :
+            error instanceof SearchProviderError ? academicErrorCode(error) : invalidPayload ? 'literature_provider_response_invalid' : 'literature_provider_error',
+          retryAfterMs: error instanceof ProviderError || error instanceof SearchProviderError || error instanceof LiteratureProviderAdmissionError ? error.retryAfterMs : null,
           requests: receipts, pages, governance: this.governor.observe(context.host), stopReason: 'failed',
           coverage: {...coverage, state: 'failed', nextPage: position}}};
       } finally { context.release?.(); context.release = null; }
@@ -279,9 +296,11 @@ export class LiteratureSearchService {
         return source === 'crossref' ? this.searchCrossref(query, limit, position.value, dates) :
           source === 'semantic_scholar' ? this.searchSemanticScholar(query, limit, position.value, dates) : this.searchArxiv(query, limit, position.value, dates);
       case 'pubmed':
+        if (position.kind !== 'offset') throw new Error('literature_provider_response_invalid');
+        return this.searchPubmed(query, limit, position.value, dates);
       case 'europe_pmc':
         if (position.kind !== 'cursor') throw new Error('literature_provider_response_invalid');
-        return this.searchEuropePmc(query, limit, source, position.value, dates);
+        return this.searchEuropePmc(query, limit, position.value, dates);
     }
   }
 
@@ -419,6 +438,7 @@ export class LiteratureSearchService {
     context.release = null;
     context.cacheHit = null;
     context.pendingCache = null;
+    context.pendingCaches = [];
     context.fetchedAt = null;
     context.host = arxivAbstractHost;
     const abstractUrl = `https://${arxivAbstractHost}/abs/${identifier}`;
@@ -426,7 +446,8 @@ export class LiteratureSearchService {
     try {
       html = await this.readResponse(abstractUrl, 'text/html');
     } catch (error) {
-      if (!(error instanceof ProviderError) || error.status !== 404) throw error;
+      if (!(error instanceof ProviderError && error.status === 404) &&
+          !(error instanceof SearchProviderError && error.httpStatus === 404)) throw error;
       this.observeCoverage(0, 0, null);
       return [];
     }
@@ -465,19 +486,31 @@ export class LiteratureSearchService {
     return records;
   }
 
-  private async searchEuropePmc(query: string, limit: number, source: 'pubmed' | 'europe_pmc', cursor: string, dates: LiteratureDateRange): Promise<ResearchLiterature[]> {
-    const medQuery = source === 'pubmed' ? `(${query}) AND SRC:MED` : query;
-    const url = literatureDateFilterUrl(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(medQuery)}&format=json&pageSize=${limit}&cursorMark=${encodeURIComponent(cursor)}`, source, dates);
+  private async searchPubmed(query: string, limit: number, offset: number, dates: LiteratureDateRange): Promise<ResearchLiterature[]> {
+    if (offset >= 10_000) throw new Error('literature_provider_response_invalid');
+    const size = Math.min(limit, 10_000 - offset);
+    const url = literatureDateFilterUrl(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmode=json&retmax=${size}&retstart=${offset}&sort=relevance`, 'pubmed', dates);
+    const payload = parsePubmedSearch(await this.getJson(url), offset, size);
+    const records = payload.ids.length === 0 ? [] : parsePubmedArticles(await this.readResponse(
+      `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=${payload.ids.join(',')}&retmode=xml`,
+      'application/xml, text/xml'), payload.ids, this.providerTimestamp());
+    const next = offset + payload.ids.length;
+    this.observeCoverage(payload.count, records.length, next < Math.min(payload.count, 10_000) ? {kind: 'offset', value: next} : null);
+    return records;
+  }
+
+  private async searchEuropePmc(query: string, limit: number, cursor: string, dates: LiteratureDateRange): Promise<ResearchLiterature[]> {
+    const source = 'europe_pmc' as const;
+    const url = literatureDateFilterUrl(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}&format=json&pageSize=${limit}&cursorMark=${encodeURIComponent(cursor)}`, source, dates);
     const payload = europePmcSearchPayload.parse(await this.getJson(url));
     this.observeCoverage(payload.hitCount ?? null, payload.resultList.result.length,
       payload.nextCursorMark === undefined ? null : {kind: 'cursor', value: payload.nextCursorMark});
     const timestamp = this.providerTimestamp();
     return payload.resultList.result.map((item) => {
-      if (source === 'pubmed' && item.source !== 'MED') throw new Error('literature_provider_response_invalid');
       return {
         id: `${source}:${item.source}:${item.id}`,
         source,
-        externalId: source === 'pubmed' ? item.id : `${item.source}:${item.id}`,
+        externalId: `${item.source}:${item.id}`,
         doi: optionalResearchDoi(item.doi),
         title: item.title,
         authors: item.authorString === undefined ? [] : item.authorString.split(',').map((author) => author.trim()).filter(Boolean),
@@ -520,9 +553,14 @@ export class LiteratureSearchService {
     for (let attempt = 0; ; attempt += 1) {
       context.signal.throwIfAborted();
       try {
+        // A PubMed page performs ESearch then EFetch. Never hold the host lock while
+        // acquiring it for the second request; both responses are cached after validation.
+        context.release?.();
+        context.release = null;
         context.release = await this.governor.acquire(context.host, context.signal);
         const response = await this.readAttempt(url, accept, context);
         context.pendingCache = {key, response};
+        context.pendingCaches.push(context.pendingCache);
         context.fetchedAt = response.fetchedAt;
         return response.body;
       }
@@ -533,6 +571,7 @@ export class LiteratureSearchService {
           if (this.failedResponses.size >= 128) this.failedResponses.delete(this.failedResponses.keys().next().value!);
           this.failedResponses.set(key, {expiresAt: Date.now() + 60_000, status: error.status});
         }
+        if (this.academicProviders && academicProviderForSource(context.source) !== null) throw error;
         if (!(error instanceof ProviderError) || (error.status !== 429 && error.status < 500) || attempt >= 2) throw error;
         // Preserve the actual HTTP failure when the host is deferred; a new admission
         // attempt would replace it with a generic cooldown and lose the rate-limit status.
@@ -584,43 +623,64 @@ export class LiteratureSearchService {
     context.receipts.push(receipt);
     context.audit?.('started', receipt);
     const {signal} = context;
+    const providerId = this.academicProviders ? academicProviderForSource(context.source) : null;
     try {
-      const response = await this.fetchImpl(url, {method: 'GET', headers: { accept }, signal, redirect: 'error'});
-      receipt.status = response.status;
-      this.governor.responseLimits(context.host, response.headers);
-      if (!response.ok) {
-        const header = response.headers.get('retry-after');
-        const seconds = header === null ? NaN : Number(header);
-        const retryAfterMs = header === null ? null : Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(header) - Date.now());
-        await response.body?.cancel();
-        receipt.retryAfterMs = retryAfterMs !== null && Number.isFinite(retryAfterMs) ? retryAfterMs : null;
-        throw new ProviderError(response.status, receipt.retryAfterMs);
-      }
-      if (response.body === null) throw new Error('literature_provider_body_missing');
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          signal.throwIfAborted();
-          const next = await reader.read();
-          if (next.done) break;
-          size += next.value.byteLength;
-          const maxBytes = context.host === researchProviderHosts.acl || context.host === researchProviderHosts.cvf ? 16 * 1024 * 1024 : 4 * 1024 * 1024;
-          if (size > maxBytes) throw new Error('literature_provider_response_too_large');
-          chunks.push(next.value);
+      const consume = async (response: Response, operationSignal: AbortSignal): Promise<CachedLiteratureResponse> => {
+        receipt.status = response.status;
+        this.governor.responseLimits(context.host, response.headers);
+        if (!response.ok) {
+          const header = response.headers.get('retry-after');
+          const seconds = header === null ? NaN : Number(header);
+          const retryAfterMs = header === null ? null : Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(header) - Date.now());
+          receipt.retryAfterMs = retryAfterMs !== null && Number.isFinite(retryAfterMs) ? retryAfterMs : null;
+          if (providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
+          await response.body?.cancel();
+          throw new ProviderError(response.status, receipt.retryAfterMs);
         }
-      } finally { await reader.cancel(); }
-      const bytes = Buffer.concat(chunks);
-      receipt.responseHash = createHash('sha256').update(bytes).digest('hex');
-      return {body: bytes.toString('utf8'), fetchedAt: new Date().toISOString(), responseHash: receipt.responseHash};
+        if (response.body === null) throw new Error('literature_provider_body_missing');
+        const reader = response.body.getReader();
+        const cancel = () => { void reader.cancel().catch(() => undefined); };
+        operationSignal.addEventListener('abort', cancel, {once: true});
+        const chunks: Uint8Array[] = [];
+        let size = 0;
+        try {
+          while (true) {
+            operationSignal.throwIfAborted();
+            const next = await reader.read();
+            operationSignal.throwIfAborted();
+            if (next.done) break;
+            size += next.value.byteLength;
+            const maxBytes = context.host === researchProviderHosts.acl || context.host === researchProviderHosts.cvf ? 16 * 1024 * 1024 : 4 * 1024 * 1024;
+            if (size > maxBytes) throw new Error('literature_provider_response_too_large');
+            chunks.push(next.value);
+          }
+        } finally {
+          operationSignal.removeEventListener('abort', cancel);
+          cancel();
+          reader.releaseLock();
+        }
+        const bytes = Buffer.concat(chunks);
+        receipt.responseHash = createHash('sha256').update(bytes).digest('hex');
+        return {body: bytes.toString('utf8'), fetchedAt: new Date().toISOString(), responseHash: receipt.responseHash};
+      };
+      if (providerId !== null && this.academicProviders) {
+        let runId: string | undefined;
+        try { runId = literatureContext().runId; } catch { /* Standalone metadata callers have no Agent run. */ }
+        return await this.academicProviders.execute({providerId, url, accept, requestType: context.requestType,
+          fetchImpl: this.fetchImpl}, consume, {signal, runId});
+      }
+      return await consume(await this.fetchImpl(url, {method: 'GET', headers: {accept}, signal, redirect: 'error'}), signal);
     } catch (error) {
-      if (!signal.aborted || signal.reason instanceof Error && signal.reason.name === 'TimeoutError') {
+      const credentialFailure = error instanceof RocDomainError || error instanceof SearchProviderError &&
+        error.kind !== 'provider_unavailable' && error.kind !== 'network_timeout';
+      if (!credentialFailure && (!signal.aborted || signal.reason instanceof Error && signal.reason.name === 'TimeoutError')) {
         this.governor.failure(context.host, error instanceof ProviderError ? error.retryAfterMs : null);
       }
       receipt.errorCode = signal.aborted ? this.lifetime.signal.aborted ? 'literature_provider_shutdown' :
         signal.reason instanceof Error && signal.reason.name === 'TimeoutError' ? 'literature_provider_timeout' : 'literature_provider_cancelled' :
-        error instanceof ProviderError ? `literature_provider_http_${error.status}` : 'literature_provider_transport_error';
+        error instanceof ProviderError ? `literature_provider_http_${error.status}` :
+        error instanceof SearchProviderError ? academicErrorCode(error) :
+        error instanceof RocDomainError ? error.code : 'literature_provider_transport_error';
       throw error;
     } finally {
       receipt.endedAt = new Date().toISOString();
@@ -631,7 +691,11 @@ export class LiteratureSearchService {
 
 function initialPage(source: typeof literatureSourcePriority[number]): LiteraturePagePosition {
   return source === 'openalex' ? {kind: 'page', value: 1} :
-    source === 'pubmed' || source === 'europe_pmc' ? {kind: 'cursor', value: '*'} : {kind: 'offset', value: 0};
+    source === 'europe_pmc' ? {kind: 'cursor', value: '*'} : {kind: 'offset', value: 0};
+}
+
+function academicErrorCode(error: SearchProviderError): string {
+  return error.httpStatus !== null ? `literature_provider_http_${error.httpStatus}` : `search_${error.kind}`;
 }
 
 class ProviderError extends Error {

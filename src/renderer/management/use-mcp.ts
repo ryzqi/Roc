@@ -15,7 +15,6 @@ import { notifySettingsChanged, useSettingsRevision } from '../shared/settings-e
 import { projectMcpRows, type McpRow } from '../shared/mcp-state';
 import {
   deleteMcpServer,
-  ensureExaPreset,
   getMcpConfig,
   listMcpServers,
   setMcpApprovalMode,
@@ -45,8 +44,7 @@ import { draftFromServer, emptyMcpDraft, toServerConfig, validateMcpDraft, type 
  *
  * ## `preset` is not editable
  *
- * It marks the built-in Exa server and is preserved from the existing record on save (see
- * `toServerConfig`); the preset button only materialises it.
+ * Existing preset metadata is preserved when editing stored server records.
  */
 
 export type McpStore = {
@@ -79,7 +77,6 @@ export type McpStore = {
     results: Record<string, McpServerTestResult>;
     run: (serverId: string) => Promise<boolean>;
   };
-  preset: { pending: boolean; error: string | null; run: () => Promise<boolean> };
   preview: AgentCapabilityPreview | null;
   previewStatus: AsyncStatus;
   previewError: string | null;
@@ -153,7 +150,6 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
   const [togglePending, setTogglePending] = useState(false);
   const [removePending, setRemovePending] = useState(false);
   const [testPending, setTestPending] = useState(false);
-  const [presetPending, setPresetPending] = useState(false);
   const [testResults, setTestResults] = useState<Record<string, McpServerTestResult>>({});
   const mutationLock = useRef(false);
   const baseline = useRef<McpDraft | null>(null);
@@ -168,7 +164,7 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
     session.active = true;
     return () => { session.active = false; };
   }, [client]);
-  const busy = pending || togglePending || removePending || testPending || presetPending || approvalPending;
+  const busy = pending || togglePending || removePending || testPending || approvalPending;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(baseline.current);
 
   const refreshResource = useCallback(() => {
@@ -219,7 +215,7 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
     setPreview(null);
     setPreviewError(null);
     setPreviewStatus('loading');
-    if (status !== 'ready' || enabledSkillIds === null || togglePending || pending || removePending || presetPending || approvalPending) return;
+    if (status !== 'ready' || enabledSkillIds === null || togglePending || pending || removePending || approvalPending) return;
     setPreviewDataKey(previewKey);
     void (async () => {
       try {
@@ -253,7 +249,7 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
       cancelled = true;
     };
     // The serialized key tracks authored values without depending on fresh array identities.
-  }, [client, previewKey, previewNonce, status, togglePending, pending, removePending, presetPending, approvalPending]);
+  }, [client, previewKey, previewNonce, status, togglePending, pending, removePending, approvalPending]);
 
   const reloadPreview = useCallback(() => {
     setPreview(null);
@@ -447,37 +443,6 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
     [client, reload]
   );
 
-  const preset = useCallback(async (): Promise<boolean> => {
-    if (mutationLock.current || dirty) return false;
-    mutationLock.current = true;
-    const session = lifecycle.current;
-    setPresetPending(true);
-    setMutationError(null);
-    try {
-      const result = await ensureExaPreset(client);
-      if (!session.active) return false;
-      if (!result.ok) {
-        setMutationError(result.error.message);
-        return false;
-      }
-      setEditingId(result.data.id);
-      const next = draftFromServer(result.data);
-      baseline.current = next;
-      setDraftState(next);
-      // `settings.get()` carries `mcpServers`, so a consumer's cached configuration is stale now.
-      notifySettingsChanged();
-      return true;
-    } catch (caught) {
-      if (session.active) setMutationError(errorMessage(caught));
-      return false;
-    } finally {
-      if (session.active) {
-        mutationLock.current = false;
-        setPresetPending(false);
-      }
-    }
-  }, [client, dirty]);
-
   const approvalMode = useCallback(async (mode: McpServersConfig['approvalMode']): Promise<boolean> => {
     if (mutationLock.current) return false;
     mutationLock.current = true;
@@ -502,7 +467,7 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
   }, [client]);
 
   const previewCurrent = status === 'ready' && previewDataKey === previewKey
-    && !togglePending && !pending && !removePending && !presetPending && !approvalPending;
+    && !togglePending && !pending && !removePending && !approvalPending;
   const previewStatus: AsyncStatus = enabledSkillIds === null ? 'idle'
     : status === 'error' ? 'error' : !previewCurrent ? 'loading' : loadedPreviewStatus;
   const preview = previewCurrent && previewStatus === 'ready' ? previewData : null;
@@ -536,7 +501,6 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
       remove: { pending: removePending, error: mutationError, run: remove },
       toggle: { pending: togglePending, error: mutationError, run: toggle },
       test: { pending: testPending, error: mutationError, results: testResults, run: test },
-      preset: { pending: presetPending, error: mutationError, run: preset },
       preview,
       previewStatus,
       previewError: status === 'error' ? error : previewError,
@@ -572,8 +536,6 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
       testPending,
       testResults,
       test,
-      presetPending,
-      preset,
       preview,
       previewStatus,
       previewError,

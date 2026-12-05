@@ -160,6 +160,7 @@ test('every section id in the normative order is addressable', () => {
       'default-model',
       'rag',
       'literature',
+      'search',
       'sandbox',
       'guardrail',
       'app',

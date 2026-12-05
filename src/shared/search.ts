@@ -69,6 +69,8 @@ export const searchProviderMetadataSchema = z.object({
   name: z.string(),
   description: z.string(),
   capabilities: z.array(z.enum(['search', 'read', 'news', 'academic', 'paper_acquisition'])),
+  availability: z.enum(['ready', 'planned']),
+  acceptsContactEmail: z.boolean(),
   requiresApiKey: z.boolean(),
   anonymousAccess: z.enum(['none', 'limited', 'public', 'self_hosted']),
   supportsMultipleKeys: z.boolean(),
@@ -113,6 +115,7 @@ export const searchCredentialRequestSchema = z.object({
 }).strict();
 export const searchCredentialEnableRequestSchema = searchCredentialRequestSchema.extend({enabled: z.boolean()});
 export const searchCredentialRenameRequestSchema = searchCredentialRequestSchema.extend({label: labelSchema});
+export const searchCredentialPriorityRequestSchema = searchCredentialRequestSchema.extend({priority: z.number().int().min(0).max(1000)});
 export const searchCredentialSavedSchema = z.object({
   saved: z.literal(true), credential: searchPublicCredentialSchema
 }).strict();

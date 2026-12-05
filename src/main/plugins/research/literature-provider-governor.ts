@@ -7,7 +7,7 @@ export const arxivAbstractHost = 'arxiv.org';
 export const researchProviderHosts = {
   openalex: 'api.openalex.org', crossref: 'api.crossref.org',
   semantic_scholar: 'api.semanticscholar.org', arxiv: 'export.arxiv.org',
-  pubmed: 'www.ebi.ac.uk', europe_pmc: 'www.ebi.ac.uk', datacite: 'api.datacite.org', huggingface: 'huggingface.co', openreview: 'api2.openreview.net',
+  pubmed: 'eutils.ncbi.nlm.nih.gov', europe_pmc: 'www.ebi.ac.uk', datacite: 'api.datacite.org', huggingface: 'huggingface.co', openreview: 'api2.openreview.net',
   acl: 'raw.githubusercontent.com', dblp: 'dblp.org', cvf: 'openaccess.thecvf.com', unpaywall: 'api.unpaywall.org'
 } as const;
 export type ResearchMetadataProvider = keyof typeof researchProviderHosts;

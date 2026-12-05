@@ -104,6 +104,7 @@ export const rocApi: RocPreloadApi = {
     removeCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsRemove, ...args),
     enableCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsEnable, ...args),
     renameCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsRename, ...args),
+    prioritizeCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsPrioritize, ...args),
     testCredential: (...args) => ipcRenderer.invoke(ipcChannels.searchCredentialsTest, ...args),
     testProvider: (...args) => ipcRenderer.invoke(ipcChannels.searchProvidersTest, ...args),
     recoverProvider: (...args) => ipcRenderer.invoke(ipcChannels.searchProvidersRecover, ...args),
@@ -114,7 +115,6 @@ export const rocApi: RocPreloadApi = {
   },
   mcp: {
     listServers: (...args) => ipcRenderer.invoke(ipcChannels.mcpListServers, ...args),
-    ensureExaPreset: (...args) => ipcRenderer.invoke(ipcChannels.mcpEnsureExaPreset, ...args),
     upsertServer: (...args) => ipcRenderer.invoke(ipcChannels.mcpUpsertServer, ...args),
     setServerEnabled: (...args) => ipcRenderer.invoke(ipcChannels.mcpSetServerEnabled, ...args),
     deleteServer: (...args) => ipcRenderer.invoke(ipcChannels.mcpDeleteServer, ...args),

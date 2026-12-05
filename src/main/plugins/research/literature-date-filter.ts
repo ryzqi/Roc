@@ -44,6 +44,11 @@ export function literatureDateFilterUrl(
       break;
     }
     case 'pubmed':
+      // NCBI ESearch publication-date bounds; preserve the original term and offset.
+      filtered.searchParams.set('datetype', 'pdat');
+      filtered.searchParams.set('mindate', (dates.from ?? '0001-01-01').replaceAll('-', '/'));
+      filtered.searchParams.set('maxdate', (dates.to ?? '9999-12-31').replaceAll('-', '/'));
+      break;
     case 'europe_pmc':
       // FIRST_PDATE is the first electronic/print publication date, not index/update time.
       // https://europepmc.org/searchsyntax

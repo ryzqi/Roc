@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
   searchCredentialAddRequestSchema, searchCredentialEnableRequestSchema, searchCredentialRenameRequestSchema,
-  searchCredentialRequestSchema, type SearchCredentialConfig, type SearchProviderId, type SearchSettingsSnapshot
+  searchCredentialRequestSchema, searchCredentialPriorityRequestSchema, type SearchCredentialConfig, type SearchProviderId, type SearchSettingsSnapshot
 } from '../../../../shared/search';
 import { RocDomainError, logWarn } from '../../errors';
 import { getProviderMetadata, providerCatalog } from '../catalog/provider-catalog';
@@ -91,6 +91,13 @@ export class SearchCredentialService {
     const request = requireRequest(searchCredentialRenameRequestSchema, input);
     return this.modify(request.providerId, request.credentialId, credentials => {
       requireCredential(credentials, request.credentialId).label = request.label;
+    });
+  }
+
+  async prioritize(input: z.infer<typeof searchCredentialPriorityRequestSchema>) {
+    const request = requireRequest(searchCredentialPriorityRequestSchema, input);
+    return this.modify(request.providerId, request.credentialId, credentials => {
+      requireCredential(credentials, request.credentialId).priority = request.priority;
     });
   }
 

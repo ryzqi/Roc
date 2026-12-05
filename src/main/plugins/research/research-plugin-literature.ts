@@ -88,7 +88,7 @@ export async function registerResearchLiterature(
   lifecycle.ownBackgroundServices([{shutdown: async () => {unsubscribeKnowledge(); unsubscribeSources();}}, acquisition]);
   const pdfAcquisition = new LiteraturePdfAcquisition(researchRepository, researchRepository.library,
     new PdfDownloadService(options.resourceRoot), production.notifyWorkspacePathStructureChanged, providerGovernor,
-    {getSettings: () => readAcquisitionSettings(context),
+    {getSettings: () => readAcquisitionSettings(context), resolver: {academicProviders: options.academicProviders},
       recordPublication: (job, file) => deletionRepository.recordPublication(job, file),
       onProviderError: provider => context.logger.warn('Literature PDF source provider failed.', {provider})});
   const acquisitionWiki = new ResearchLiteratureAcquisitionWiki(researchRepository.wiki, researchRepository.paperCards);

@@ -62,8 +62,3 @@ export function setMcpApprovalMode(
 ): Promise<IpcLikeResult<McpServersConfig>> {
   return client.api.mcp.setApprovalMode({ approvalMode });
 }
-
-/** Materialises the Exa preset server (safe to call repeatedly: it upserts by id). */
-export function ensureExaPreset(client: RocClient): Promise<IpcLikeResult<McpServerConfig>> {
-  return client.api.mcp.ensureExaPreset();
-}
