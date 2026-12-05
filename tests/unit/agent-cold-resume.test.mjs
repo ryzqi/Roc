@@ -106,6 +106,7 @@ test('cold resume preserves frozen inputs and unknown usage', {timeout:20000}, a
     assert.equal(afterCalls.length,2);
     assert.deepEqual(afterCalls.find(row=>row.call_id===beforeCalls[0].call_id),{...beforeCalls[0],state:'unknown'});
     assert.equal(afterCalls.find(row=>row.call_id!==beforeCalls[0].call_id).state,'settled');
+    await reopened.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
     await assert.rejects(reopened.runtime.resumeRun({kind:'checkpoint',runId:started.runId,threadId:started.threadId}),/not_interrupted/);
     assert.equal(requests,1);
     await logs.flush();
@@ -365,9 +366,11 @@ for (const decision of [
     const firstWait=nextEvent('agent.chat.run-event');
     const started=await fixture.runtime.startRun({input:'Review gate transport',mode:'chat',enabledCapabilities:{mcpServers:[],skills:[]}});
     await firstWait;
+    await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
     const secondWait=nextEvent('agent.chat.run-event');
     await fixture.runtime.resumeRun({kind:'approval',runId:started.runId,threadId:started.threadId,interruptId:'gate',decisions:[decision]});
     await secondWait;
+    await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
     assert.deepEqual(received[1].gate,{decisions:[decision]});
     const done=nextEvent('agent.run.completed');
     await fixture.runtime.resumeRun({kind:'question',runId:started.runId,threadId:started.threadId,interruptId:'question',answer:'Yes'});
@@ -478,6 +481,7 @@ test('network retry preserves an unconsumed approval resume and continues the sa
     const started=await fixture.runtime.startRun({input:'Present a review gate once.',mode:'chat',
       enabledCapabilities:{mcpServers:[],skills:[]}});
     await interrupted.promise;
+    await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
     await fixture.runtime.resumeRun({kind:'approval',runId:started.runId,threadId:started.threadId,
       interruptId:'network-gate',decisions:[decision]});
     await completed.promise;
@@ -600,6 +604,7 @@ test('declarative subagent sees only scoped tools and resumes approval without i
     assert.equal(requests.length, 2);
     const [approval] = new api.RocSqliteCheckpointer(fixture.db).readPendingInterrupts(started.threadId);
     assert.ok(approval);
+    await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
     await fixture.runtime.resumeRun({kind: 'approval', ...started, interruptId: approval.interruptId,
       decisions: [{type: 'approve'}]});
     assert.equal((await done).assistantMessage, 'Delegation complete.');

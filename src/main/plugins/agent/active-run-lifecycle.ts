@@ -30,7 +30,7 @@ export class AgentActiveRunLifecycle {
   private shutdownPromise: Promise<void> | null = null;
 
   constructor(
-    private readonly onPendingRunRejected: (error: unknown, runId: string) => void,
+    private readonly onPendingRunRejected: (error: unknown, runId: string) => void | Promise<void>,
     private readonly activity: ResourceActivity = mainResourceActivity
   ) {}
 
@@ -46,6 +46,14 @@ export class AgentActiveRunLifecycle {
 
   isActive(runId: string): boolean {
     return this.activeRuns.has(runId);
+  }
+
+  hasPendingRun(runId: string): boolean {
+    return this.pendingRuns.has(runId);
+  }
+
+  abort(runId: string, reason: unknown): void {
+    this.abortControllers.get(runId)?.abort(reason);
   }
 
   async cancel(runId: string): Promise<ActiveRunCancellation | null> {
@@ -108,21 +116,26 @@ export class AgentActiveRunLifecycle {
 
   trackPendingRun(runId: string, pendingRun: Promise<void>): void {
     if (this.shuttingDown) {
-      void pendingRun.catch((error: unknown) => this.onPendingRunRejected(error, runId));
+      void pendingRun.catch((error: unknown) => this.reportPendingFailure(error, runId));
       return;
     }
     if (this.pendingRuns.has(runId)) {
       throw new Error('agent_pending_run_already_tracked');
     }
-    this.pendingRuns.set(runId, pendingRun);
+    // Recovery owns the same pending slot. Resume/cancel/shutdown must also wait
+    // for it, and a failure in the recovery boundary must not escape as a rejection.
+    const observed = pendingRun.catch((error: unknown) => this.reportPendingFailure(error, runId))
+      .finally(() => this.removePendingRun(runId, observed));
+    this.pendingRuns.set(runId, observed);
     this.pendingReleases.set(runId, this.activity.begin('agent'));
-    void pendingRun.then(
-      () => this.removePendingRun(runId, pendingRun),
-      (error: unknown) => {
-        this.removePendingRun(runId, pendingRun);
-        this.onPendingRunRejected(error, runId);
-      }
-    );
+  }
+
+  private async reportPendingFailure(error: unknown, runId: string): Promise<void> {
+    try {
+      await this.onPendingRunRejected(error, runId);
+    } catch {
+      // The runtime records recovery failures itself; this is the final async boundary.
+    }
   }
 
   schedule(run: () => void): void {

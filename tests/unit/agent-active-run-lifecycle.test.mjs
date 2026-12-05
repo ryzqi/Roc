@@ -114,3 +114,24 @@ test('shutdown waits for rejected pending runs without rejecting its own cleanup
   assert.equal(failures[0].runId, 'run');
   assert.match(failures[0].error.message, /pending_run_failed/);
 });
+
+test('pending failure recovery remains tracked and its own rejection cannot escape', async () => {
+  const activity = createActivity();
+  const entered = Promise.withResolvers();
+  const recover = Promise.withResolvers();
+  const lifecycle = new AgentActiveRunLifecycle(async () => {
+    entered.resolve();
+    await recover.promise;
+    throw new Error('recovery_failed');
+  }, activity);
+  activate(lifecycle);
+  lifecycle.trackPendingRun('run', Promise.reject(new Error('execution_failed')));
+  await entered.promise;
+  assert.equal(activity.active, 1);
+  assert.equal(lifecycle.hasPendingRun('run'), true);
+  recover.resolve();
+  await assert.doesNotReject(lifecycle.cancel('run'));
+  assert.equal(lifecycle.hasPendingRun('run'), false);
+  await lifecycle.shutdown();
+  assert.equal(activity.active, 0);
+});

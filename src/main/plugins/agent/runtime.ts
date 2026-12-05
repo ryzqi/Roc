@@ -213,12 +213,7 @@ export class AgentPluginRuntime {
   constructor(private readonly options: AgentPluginRuntimeOptions) {
     if (options.executionGrantBroker === undefined) throw new Error('execution_grant_broker_required');
     this.pluginId = options.pluginId === undefined ? '@roc/plugin-agent' : options.pluginId;
-    this.activeRunLifecycle = new AgentActiveRunLifecycle((error, runId) => {
-      this.reportNotificationFailure('agent_pending_run_rejected', error, {
-        runId,
-        notificationType: 'detached_run_execution'
-      });
-    });
+    this.activeRunLifecycle = new AgentActiveRunLifecycle((error, runId) => this.handlePendingRunRejected(error, runId));
   }
 
   getStatus(): AgentRuntimeStatus {
@@ -510,30 +505,19 @@ export class AgentPluginRuntime {
         telemetry: telemetry.snapshot()
       });
     } catch (error) {
-      this.revokeExecutionGrantsBestEffort(input.runId);
-      this.runTelemetry.delete(input.runId);
-      this.activeRunLifecycle.finish(input.runId);
+      this.finishRunLifecycle(input.runId);
       throw error;
     }
+    this.finishRunLifecycle(input.runId);
     const cancelled: Extract<ChatRunEvent, { type: 'run_cancelled' }> = {
       type: 'run_cancelled', runId: terminal.run.id, threadId: terminal.run.threadId, reason: 'user_cancelled'
     };
-    logAgentRunEvent(this.options.logger, cancelled);
-    this.revokeExecutionGrantsBestEffort(input.runId);
-    this.runTelemetry.delete(input.runId);
-    this.activeRunLifecycle.finish(input.runId);
+    await this.afterTerminal(input.runId, 'terminal_log', () => logAgentRunEvent(this.options.logger, cancelled));
     // A cancellation is not a pilot failure: the breaker only opens on exhaustion or real failures.
-    this.options.pilot?.recordOutcome({ runId: input.runId, status: 'cancelled', errorCode: null });
-    const cancellationReport = await this.options.repository.taskContracts.verify(input.runId, this.createTaskVerificationContext({
-      response: null,
-      workspacePath: snapshot.workspace?.path ?? null,
-      researchProjectId: snapshot.researchProjectId ?? null
-    }), ['Run cancelled before all acceptance checks completed.']);
-    this.options.repository.taskContracts.saveHandoff(input.runId, {
-      reason: 'cancelled',
-      checkpointPresent: this.options.repository.hasCheckpoint(input.runId)
+    await this.afterTerminal(input.runId, 'pilot_outcome', () => {
+      this.options.pilot?.recordOutcome({ runId: input.runId, status: 'cancelled', errorCode: null });
     });
-    await this.publishTaskAcceptance(cancellationReport);
+    await this.saveTerminalHandoff(input.runId, 'cancelled', 'Run cancelled before all acceptance checks completed.');
     void this.publish('agent.run.cancelled', {
       runId: terminal.run.id,
       threadId: terminal.run.threadId,
@@ -557,6 +541,7 @@ export class AgentPluginRuntime {
   async resumeRun(request: ChatResumeRunRequest): Promise<ChatResumeRunResult> {
     if (this.effectReconciliations.has(request.runId)) throw new Error('agent_effect_reconciliation_in_progress');
     if (this.resumePreparations.has(request.runId)) throw new Error('chat_resume_in_progress');
+    if (this.activeRunLifecycle.hasPendingRun(request.runId)) throw new Error('agent_run_execution_settling');
     this.resumePreparations.add(request.runId);
     try {
       return await withLogContext({ runId: request.runId, threadId: request.threadId,
@@ -937,6 +922,7 @@ export class AgentPluginRuntime {
 
   async shutdown(): Promise<void> {
     await this.activeRunLifecycle.shutdown();
+    this.runTelemetry.clear();
   }
 
   async completeRun(input: {
@@ -987,13 +973,16 @@ export class AgentPluginRuntime {
       taskAcceptance,
       workspaceHash: workspaceIdentity === null ? null : workspaceIdentity.hash
     });
-    logAgentRunEvent(this.options.logger, completedRunEvent);
-    this.revokeExecutionGrantsBestEffort(input.runId);
+    this.finishRunLifecycle(input.runId);
+    await this.afterTerminal(input.runId, 'terminal_log', () => logAgentRunEvent(this.options.logger, completedRunEvent));
     const run = terminal.run;
-    this.activeRunLifecycle.finish(input.runId);
-    this.options.pilot?.recordOutcome({ runId: input.runId, status: 'completed', errorCode: null });
+    await this.afterTerminal(input.runId, 'pilot_outcome', () => {
+      this.options.pilot?.recordOutcome({ runId: input.runId, status: 'completed', errorCode: null });
+    });
     if (terminal.acceptanceEvent !== null && terminal.acceptanceRunEvent?.type === 'task_acceptance') {
-      await this.publishTaskAcceptance(terminal.acceptanceRunEvent.report, terminal.acceptanceEvent, terminal.acceptanceRunEvent);
+      const {acceptanceEvent, acceptanceRunEvent} = terminal;
+      await this.afterTerminal(input.runId, 'task_acceptance', () =>
+        this.publishTaskAcceptance(acceptanceRunEvent.report, acceptanceEvent, acceptanceRunEvent));
     }
     const completedPayload: {
       runId: string;
@@ -1307,7 +1296,6 @@ export class AgentPluginRuntime {
           modelId: input.modelId,
           workspacePath: input.request.workspacePath
         });
-        this.runTelemetry.delete(input.runId);
         await this.emitSessionEndBestEffort({
           runId: input.runId,
           threadId: input.threadId,
@@ -1405,6 +1393,79 @@ export class AgentPluginRuntime {
     }
   }
 
+  private finishRunLifecycle(runId: string): void {
+    try {
+      this.activeRunLifecycle.finish(runId);
+    } finally {
+      this.runTelemetry.delete(runId);
+      this.revokeExecutionGrantsBestEffort(runId);
+    }
+  }
+
+  private async afterTerminal(runId: string, stage: string, operation: () => void | Promise<void>): Promise<void> {
+    await bestEffort(operation, error => this.reportNotificationFailure('agent_terminal_followup_failed', error, {
+      runId, notificationType: stage
+    }));
+  }
+
+  private async saveTerminalHandoff(runId: string, reason: 'failed' | 'cancelled', blockedBy: string): Promise<void> {
+    await this.afterTerminal(runId, 'task_verification', async () => {
+      const snapshot = this.options.repository.getRunExecutionSnapshot(runId);
+      await this.options.repository.taskContracts.verify(runId, this.createTaskVerificationContext({
+        response: null, workspacePath: snapshot.workspace?.path ?? null,
+        researchProjectId: snapshot.researchProjectId ?? null
+      }), [blockedBy]);
+    });
+    await this.afterTerminal(runId, 'task_handoff', () => {
+      this.options.repository.taskContracts.saveHandoff(runId, {
+        reason, checkpointPresent: this.options.repository.hasCheckpoint(runId)
+      });
+    });
+    await this.afterTerminal(runId, 'task_acceptance', async () => {
+      const report = this.options.repository.taskContracts.readReport(runId);
+      if (report !== null) await this.publishTaskAcceptance(report);
+    });
+  }
+
+  private async handlePendingRunRejected(error: unknown, runId: string): Promise<void> {
+    this.reportNotificationFailure('agent_pending_run_rejected', error, {runId, notificationType: 'detached_run_execution'});
+    // Cancellation and shutdown already own the stop and its durable transition.
+    if (!this.activeRunLifecycle.isActive(runId)) return;
+    this.activeRunLifecycle.abort(runId, error);
+    try {
+      const run = this.options.repository.getRun(runId);
+      if (['completed', 'failed', 'cancelled', 'interrupted'].includes(run.status)) return;
+      const snapshot = this.options.repository.getRunExecutionSnapshot(runId);
+      const telemetry = this.getOrCreateRunTelemetry(run, snapshot);
+      const failure = toRunFailure(error);
+      const endedAt = new Date().toISOString();
+      const uncertain = this.options.repository.requiresEffectReconciliation(runId) ||
+        unwrapMiddlewareError(error) instanceof ToolEffectReconciliationRequiredError;
+      telemetry.markTerminal({status: uncertain ? 'interrupted' : 'failed',
+        durationMs: calculateAgentRunTelemetryDurationMs(run.startedAt, endedAt),
+        errorCode: failure.code, retryable: false, cancelSource: null});
+      const terminal = {runId, endedAt, code: failure.code, error: failure.message, retryable: false,
+        providerId: snapshot.model.providerId, modelId: snapshot.model.modelId, telemetry: telemetry.snapshot()};
+      if (uncertain) this.options.repository.interruptRunForEffectsAtomically(terminal);
+      else this.options.repository.failRunAtomically(terminal);
+      this.finishRunLifecycle(runId);
+      if (!uncertain) await this.saveTerminalHandoff(runId, 'failed', `Run failed: ${failure.code}`);
+      await this.publish('agent.run.failed', {runId, threadId: run.threadId,
+        providerId: terminal.providerId, modelId: terminal.modelId,
+        code: failure.code, error: failure.message, retryable: false});
+      await this.publishChatRunEventBestEffort({type: 'run_failed', runId, threadId: run.threadId,
+        code: failure.code, message: failure.message, retryable: false}, false);
+    } catch (recoveryError) {
+      // If storage is unavailable the nonterminal row remains startup recovery
+      // evidence. Never continue executing or invent a successful durable stop.
+      this.reportNotificationFailure('agent_pending_run_recovery_failed', recoveryError, {
+        runId, notificationType: 'detached_run_recovery'
+      });
+    } finally {
+      this.finishRunLifecycle(runId);
+    }
+  }
+
   private async interruptRunForEffects(input: ExecuteRunInput, telemetry: AgentRunTelemetryAccumulator): Promise<void> {
     const endedAt = new Date().toISOString();
     const code = 'agent_tool_effect_reconciliation_required';
@@ -1416,13 +1477,8 @@ export class AgentPluginRuntime {
       runId: input.runId, providerId: input.providerId, modelId: input.modelId,
       code, error: message, retryable: false, endedAt, telemetry: telemetry.snapshot()
     });
-    try {
-      this.activeRunLifecycle.finish(input.runId);
-    } finally {
-      this.runTelemetry.delete(input.runId);
-    }
-    this.revokeExecutionGrantsBestEffort(input.runId);
-    await this.publishTaskAcceptance(acceptance.report, acceptance.event);
+    this.finishRunLifecycle(input.runId);
+    await this.afterTerminal(input.runId, 'task_acceptance', () => this.publishTaskAcceptance(acceptance.report, acceptance.event));
     await this.emitSessionEndBestEffort({runId: input.runId, threadId: input.threadId,
       request: input.request, signal: input.abortSignal, status: 'failed', error: message});
     await this.publish('agent.run.failed', {runId: input.runId, threadId: input.threadId,
@@ -1456,6 +1512,7 @@ export class AgentPluginRuntime {
       suggestion: input.failure.suggestion,
       telemetry: input.telemetry.snapshot()
     });
+    this.finishRunLifecycle(input.input.runId);
     const failed: Extract<ChatRunEvent, { type: 'run_failed' }> = {
       type: 'run_failed',
       runId: input.input.runId,
@@ -1466,22 +1523,11 @@ export class AgentPluginRuntime {
       retryable: input.failure.retryable,
       suggestion: input.failure.suggestion
     };
-    logAgentRunEvent(this.options.logger, failed);
-    this.revokeExecutionGrantsBestEffort(input.input.runId);
-    this.options.pilot?.recordOutcome({ runId: input.input.runId, status: 'failed', errorCode: input.failure.code });
-    const snapshot = this.options.repository.getRunExecutionSnapshot(input.input.runId);
-    const failureReport = await this.options.repository.taskContracts.verify(input.input.runId, this.createTaskVerificationContext({
-      response: null,
-      workspacePath: snapshot.workspace?.path ?? null,
-      researchProjectId: snapshot.researchProjectId ?? null
-    }), [`Run failed: ${input.failure.code}`]);
-    this.options.repository.taskContracts.saveHandoff(input.input.runId, {
-      reason: 'failed',
-      checkpointPresent: this.options.repository.hasCheckpoint(input.input.runId)
+    await this.afterTerminal(input.input.runId, 'terminal_log', () => logAgentRunEvent(this.options.logger, failed));
+    await this.afterTerminal(input.input.runId, 'pilot_outcome', () => {
+      this.options.pilot?.recordOutcome({ runId: input.input.runId, status: 'failed', errorCode: input.failure.code });
     });
-    await this.publishTaskAcceptance(failureReport);
-    this.runTelemetry.delete(input.input.runId);
-    this.activeRunLifecycle.finish(input.input.runId);
+    await this.saveTerminalHandoff(input.input.runId, 'failed', `Run failed: ${input.failure.code}`);
     await this.emitSessionEndBestEffort({
       runId: input.input.runId,
       threadId: input.input.threadId,

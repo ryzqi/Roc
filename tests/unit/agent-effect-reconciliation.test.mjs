@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import Database from 'better-sqlite3';
 import {ChatOpenAI} from '@langchain/openai';
+import {setTimeout as delay} from 'node:timers/promises';
 
 let directory, api;
 const usage = {callCount: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0};
@@ -56,6 +57,94 @@ function open(file, executor, serviceFactory, beforeResumeModel) {
     await runtime.shutdown(); if (db.open) db.close();
   }};
 }
+
+test('failed run releases memory before verification and still publishes when verification fails', {timeout: 5000}, async () => {
+  const fixture = open(':memory:', {execute() { throw new Error('permanent_failure'); }});
+  const verifying = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const notified = Promise.withResolvers();
+  fixture.repository.taskContracts.verify = async () => {
+    verifying.resolve(); await release.promise; throw new Error('verifier_unavailable');
+  };
+  fixture.eventBus.subscribe('agent.run.failed', () => notified.resolve());
+  try {
+    const started = await fixture.runtime.startRun({input: 'Fail safely.', mode: 'chat', taskSource: 'workbench'});
+    await verifying.promise;
+    assert.equal(fixture.repository.getRun(started.runId).status, 'failed');
+    assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+    assert.equal(fixture.runtime.runTelemetry.has(started.runId), false);
+    release.resolve();
+    await notified.promise;
+    assert.equal(fixture.repository.taskContracts.readHandoff(started.runId).reason, 'failed');
+  } finally { release.resolve(); await fixture.close(); }
+});
+
+test('unexpected execution rejection terminates the run and releases lifecycle ownership', {timeout: 5000}, async () => {
+  const fixture = open(':memory:', {execute() { assert.fail('must not dispatch'); }});
+  fixture.runtime.executeRunInContext = async () => { throw new Error('unexpected_execution_failure'); };
+  try {
+    const started = await fixture.runtime.startRun({input: 'Fail before dispatch.', mode: 'chat', taskSource: 'workbench'});
+    for (let i = 0; i < 100 && fixture.repository.getRun(started.runId).status !== 'failed'; i++) await delay(5);
+    assert.equal(fixture.repository.getRun(started.runId).status, 'failed');
+    assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+    assert.equal(fixture.runtime.runTelemetry.has(started.runId), false);
+    assert.equal(fixture.repository.taskContracts.readHandoff(started.runId).reason, 'failed');
+  } finally { await fixture.close(); }
+});
+
+test('completion survives postcommit pilot failure and releases telemetry', {timeout: 5000}, async () => {
+  const fixture = open(':memory:', {execute() {
+    fixture.runtime.options.pilot = {recordOutcome() { throw new Error('pilot_unavailable'); }};
+    return {events: (async function* () {})(), outcome: Promise.resolve({status: 'completed', finalMessage: 'Done.',
+      finalResponse: 'Done.', summarySource: {successfulToolNames: []}, usage})};
+  }});
+  let notified = false;
+  fixture.eventBus.subscribe('agent.run.completed', () => { notified = true; });
+  try {
+    const started = await fixture.runtime.startRun({input: 'Complete safely.', mode: 'chat', taskSource: 'workbench'});
+    for (let i = 0; i < 100 && !notified; i++) await delay(5);
+    assert.equal(fixture.repository.getRun(started.runId).status, 'completed');
+    assert.equal(fixture.runtime.runTelemetry.has(started.runId), false);
+    assert.equal(notified, true);
+  } finally { await fixture.close(); }
+});
+
+test('cancellation stays committed when task verification fails', {timeout: 5000}, async () => {
+  const entered = Promise.withResolvers();
+  const fixture = open(':memory:', {execute(input) {
+    entered.resolve();
+    const outcome = new Promise((_resolve, reject) => input.abortSignal.addEventListener('abort', () => reject(input.abortSignal.reason), {once: true}));
+    void outcome.catch(() => {});
+    return {events: (async function* () { await outcome; })(), outcome};
+  }});
+  fixture.repository.taskContracts.verify = async () => { throw new Error('verifier_unavailable'); };
+  try {
+    const started = await fixture.runtime.startRun({input: 'Cancel safely.', mode: 'chat', taskSource: 'workbench'});
+    await entered.promise;
+    assert.equal((await fixture.runtime.cancelRun(started)).cancelled, true);
+    assert.equal(fixture.repository.getRun(started.runId).status, 'cancelled');
+    assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+    assert.equal(fixture.runtime.runTelemetry.has(started.runId), false);
+    assert.equal(fixture.repository.taskContracts.readHandoff(started.runId).reason, 'cancelled');
+  } finally { await fixture.close(); }
+});
+
+test('unavailable failure persistence releases memory and leaves startup recovery evidence', {timeout: 5000}, async () => {
+  const entered = Promise.withResolvers();
+  const fixture = open(':memory:', {execute() { assert.fail('must not dispatch'); }});
+  fixture.runtime.executeRunInContext = async () => { entered.resolve(); throw new Error('unexpected_failure'); };
+  fixture.repository.failRunAtomically = () => { throw new Error('database unavailable'); };
+  try {
+    const started = await fixture.runtime.startRun({input: 'Preserve recovery evidence.', mode: 'chat', taskSource: 'workbench'});
+    await entered.promise;
+    await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
+    assert.equal(fixture.repository.getRun(started.runId).status, 'running');
+    assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+    assert.equal(fixture.runtime.runTelemetry.has(started.runId), false);
+    fixture.repository.reconcileStartupRuns();
+    assert.equal(fixture.repository.getRun(started.runId).status, 'interrupted');
+  } finally { await fixture.close(); }
+});
 
 async function crashedRun() {
   const root = await mkdtemp(join(directory, 'case-'));
@@ -185,6 +274,7 @@ test('resume preparation excludes reconciliation and another resume before model
     continueResume.resolve();
     await pending;
     await completed.promise;
+    await reopened.runtime.activeRunLifecycle.pendingRuns.get(f.started.runId);
     assert.equal(executions, 1);
     await assert.rejects(reopened.runtime.resumeRun({kind: 'checkpoint', ...f.started}), /run_not_interrupted/);
   } finally {
@@ -250,6 +340,7 @@ for (const returnedSuccess of [false, true]) {
       assert.equal(fixture.repository.getRun(started.runId).status, 'interrupted');
       assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
       assert.equal(fixture.repository.taskContracts.readHandoff(started.runId).reason, 'effect_reconciliation');
+      await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
       await assert.rejects(fixture.runtime.resumeRun({kind: 'checkpoint', ...started}), /checkpoint_resume_unavailable/);
       const before = await stat(join(workspace, 'result.txt'));
       assert.equal((await fixture.runtime.reconcileRunEffects(started)).canResume, true);
@@ -274,4 +365,52 @@ test('terminal runs can reconcile old UNKNOWN effects without reopening executio
       assert.equal(fixture.repository.taskContracts.readHandoff(f.started.runId).pendingEffects.length, 0);
     } finally { await fixture.close(); await rm(f.root, {recursive: true, force: true}); }
   }
+});
+
+test('resume refuses a settling execution before dispatch and succeeds after its notifications settle', {timeout: 15000}, async () => {
+  const root = await mkdtemp(join(directory, 'live-race-'));
+  const workspace = join(root, 'workspace');
+  await mkdir(workspace);
+  const notified = Promise.withResolvers();
+  const releaseNotification = Promise.withResolvers();
+  const completed = Promise.withResolvers();
+  let executions = 0;
+  const fixture = open(join(root, 'agent.db'), {async execute({run}) {
+    executions++;
+    if (executions > 1) {
+      fixture.ledger.consumeCorrections(run.id, fixture.ledger.pendingCorrections(run.id)
+        .map(item => `roc-correction:${item.submission_id}`));
+      return {events: (async function* () {})(), outcome: Promise.resolve({status: 'completed', finalMessage: 'Done.',
+        finalResponse: 'Done.', summarySource: {successfulToolNames: ['write_file']}, usage})};
+    }
+    const operation = {runId: run.id, threadId: run.threadId, executionPath: 'main', checkpointId: 'checkpoint',
+      toolCallId: 'write-once', toolName: 'write_file', canonicalToolIdentity: 'builtin:write_file', toolVersion: 'v1',
+      args: {file_path: '/result.txt', content: 'once'}, effectClass: 'workspace_mutation', reconcileStrategy: 'retry_safe'};
+    const {lease} = fixture.store.beginOperation(operation);
+    fixture.store.markStarted(lease);
+    const context = api.createCapabilityOperationContext({...lease,
+      recordReceipt: receipt => fixture.store.recordReceipt(lease, receipt)});
+    const backend = new api.AtomicFilesystemBackend({rootDir: workspace, virtualMode: true});
+    await api.runWithCapabilityOperationContext(context, () => backend.write('/result.txt', 'once'));
+    fixture.store.finishUnknown(lease, new Error('response lost'));
+    throw new Error('response lost');
+  }});
+  fixture.eventBus.subscribe('agent.run.failed', async () => {
+    notified.resolve(); await releaseNotification.promise;
+  });
+  fixture.eventBus.subscribe('agent.run.completed', () => completed.resolve());
+  try {
+    const started = await fixture.runtime.startRun({input: 'Write once.', mode: 'chat', taskSource: 'workbench', workspacePath: workspace});
+    await notified.promise;
+    assert.equal((await fixture.runtime.reconcileRunEffects(started)).canResume, true);
+    await assert.rejects(fixture.runtime.resumeRun({kind: 'checkpoint', ...started}), /agent_run_execution_settling/);
+    assert.equal(executions, 1);
+    assert.equal(fixture.repository.getRun(started.runId).status, 'interrupted');
+    assert.equal(fixture.runtime.getActiveRun({threadId: started.threadId}), null);
+    releaseNotification.resolve();
+    await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
+    await fixture.runtime.resumeRun({kind: 'checkpoint', ...started});
+    await completed.promise;
+    assert.equal(executions, 2);
+  } finally { releaseNotification.resolve(); await fixture.close(); await rm(root, {recursive: true, force: true}); }
 });
