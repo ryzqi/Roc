@@ -89,10 +89,17 @@ export class DatabasePool {
   }
 
   closeAll(): void {
-    for (const connection of this.connections.values()) {
-      connection.close();
+    const failures: unknown[] = [];
+    for (const [id, connection] of this.connections) {
+      try {
+        connection.close();
+        this.connections.delete(id);
+      } catch (error) {
+        if (!connection.open) this.connections.delete(id);
+        failures.push(error);
+      }
     }
-    this.connections.clear();
+    if (failures.length > 0) throw new AggregateError(failures, 'database_pool_close_failed');
   }
 
   /** Release unpinned SQLite page/statement caches without closing connections or changing WAL. */

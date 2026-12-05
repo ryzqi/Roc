@@ -48,12 +48,19 @@ export class PluginLoader {
         });
         const baseContext = this.options.createContext(plugin, capabilities);
         const subscriptions = new Set<() => void>();
-        this.cleanups.set(plugin.manifest.id, () => { for (const unsubscribe of subscriptions) unsubscribe(); subscriptions.clear(); });
+        this.cleanups.set(plugin.manifest.id, () => {
+          const failures: unknown[] = [];
+          for (const unsubscribe of [...subscriptions]) {
+            try { unsubscribe(); } catch (error) { failures.push(error); }
+          }
+          subscriptions.clear();
+          if (failures.length > 0) throw new AggregateError(failures, 'plugin_subscription_cleanup_failed');
+        });
         const eventBus: RocEventBus = {
           publish: event => baseContext.eventBus.publish(event),
           subscribe: (type, handler) => {
             const unsubscribe = baseContext.eventBus.subscribe(type, handler);
-            const release = () => { unsubscribe(); subscriptions.delete(release); };
+            const release = () => { try { unsubscribe(); } finally { subscriptions.delete(release); } };
             subscriptions.add(release);
             return release;
           }
@@ -66,10 +73,11 @@ export class PluginLoader {
         this.initializedPluginIds.delete(plugin.manifest.id);
         const index = this.initializedPlugins.indexOf(plugin);
         if (index !== -1) this.initializedPlugins.splice(index, 1);
-        let failure: unknown = error;
-        try { await plugin.shutdown(); } catch (cleanupError) { failure = new AggregateError([error, cleanupError], 'plugin_initialization_cleanup_failed'); }
-        this.dispose(plugin);
-        await this.recordFailure(plugin, failure);
+        const failures: unknown[] = [error];
+        try { await plugin.shutdown(); } catch (cleanupError) { failures.push(cleanupError); }
+        try { this.dispose(plugin); } catch (cleanupError) { failures.push(cleanupError); }
+        await this.recordFailure(plugin, failures.length === 1 ? error :
+          new AggregateError(failures, 'plugin_initialization_cleanup_failed', {cause: error}));
       }
     }
   }
@@ -78,7 +86,7 @@ export class PluginLoader {
     const failures: unknown[] = [];
     for (const plugin of [...this.initializedPlugins].reverse()) {
       try { await plugin.shutdown(); } catch (error) { failures.push(error); }
-      finally { this.dispose(plugin); }
+      try { this.dispose(plugin); } catch (error) { failures.push(error); }
     }
     this.initializedPlugins.length = 0;
     this.initializedPluginIds.clear();
@@ -86,10 +94,13 @@ export class PluginLoader {
   }
 
   private dispose(plugin: RocPlugin): void {
-    this.cleanups.get(plugin.manifest.id)?.();
+    const cleanup = this.cleanups.get(plugin.manifest.id);
     this.cleanups.delete(plugin.manifest.id);
-    this.options.capabilities.unregister(plugin.manifest.id);
     this.initializedPluginIds.delete(plugin.manifest.id);
+    const failures: unknown[] = [];
+    try { cleanup?.(); } catch (error) { failures.push(error); }
+    try { this.options.capabilities.unregister(plugin.manifest.id); } catch (error) { failures.push(error); }
+    if (failures.length > 0) throw new AggregateError(failures, 'plugin_dispose_failed');
   }
 
   getStatus(): PluginLoaderStatus {
@@ -115,7 +126,7 @@ export class PluginLoader {
     const reason = error instanceof Error ? error.message : String(error);
     if (plugin.manifest.required) {
       this.status.plugins[plugin.manifest.id] = { status: 'unhealthy', reason };
-      throw new Error(`required_plugin_failed:${plugin.manifest.id}: ${reason}`);
+      throw new Error(`required_plugin_failed:${plugin.manifest.id}: ${reason}`, {cause: error});
     }
     this.status.plugins[plugin.manifest.id] = { status: 'degraded', reason };
   }

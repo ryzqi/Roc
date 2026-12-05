@@ -137,11 +137,22 @@ export class KernelRuntime {
       await loader.load(this.options.createPlugins(databasePool));
       this.started = true;
     } catch (error) {
-      if (databasePoolToClose !== null) {
-        databasePoolToClose.closeAll();
+      const failures: unknown[] = [error];
+      const infrastructure = this.infrastructure;
+      // Roll back while plugin database references are still valid. Every
+      // resource gets a cleanup attempt, including when an earlier one fails.
+      const cleanups = [
+        () => infrastructure?.loader.shutdown(),
+        () => infrastructure?.maintenanceService.stopAndWait(),
+        () => databasePoolToClose?.closeAll(),
+        () => maintenanceLease.release()
+      ];
+      for (const cleanup of cleanups) {
+        try { await cleanup(); } catch (cleanupError) { failures.push(cleanupError); }
       }
       this.infrastructure = null;
-      maintenanceLease.release();
+      this.started = false;
+      if (failures.length > 1) throw new AggregateError(failures, 'kernel_startup_rollback_failed', {cause: error});
       throw error;
     }
   }
