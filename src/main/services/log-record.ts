@@ -1,3 +1,4 @@
+import { redactErrorText } from './error-redaction';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PinoLogLevel } from '../infrastructure/pino-backend';
 
@@ -56,15 +57,8 @@ export function captureLogContext(): <T>(action: () => T) => T {
 
 const redacted = '[REDACTED]';
 const sensitiveKey = /^(?:(?:.*(?:apikey|password|secret|credential)|(?:access|refresh|auth|bearer|session|id|csrf)?token)s?|authorization|proxyauthorization|cookies?|setcookie|(?:request|response)?headers|(?:request|response)body|env|environment|argv|prompt|messages|content|(?:tool|raw)?(?:input|output)|stdout|stderr|privatekey)$/iu;
-const secretAssignment = /(["']?\b(?:[\w-]*(?:api[_-]?key|private[_-]?key|password|secret|credential|token)|authorization|(?:set[_-]?)?cookie)["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^,;\r\n}\]]+)/giu;
-
 function redactLogText(value: string): string {
-  return value.slice(0, 8192)
-    .replace(/-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\r\n]*PRIVATE KEY-----|$)/gu, redacted)
-    .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/giu, redacted)
-    .replace(/\b(?:sk-|nvapi-|gh[pousr]_|github_pat_|xox[baprs]-)[\w.-]+/gu, redacted)
-    .replace(/(\w+:\/\/)[^\s/@]+:[^\s/@]+@/gu, '$1[REDACTED]@')
-    .replace(secretAssignment, '$1[REDACTED]');
+  return redactErrorText(value.slice(0, 8192));
 }
 
 function sanitize(value: unknown, budget: { entries: number; chars: number }, ancestors: WeakSet<object>, depth = 0): unknown {

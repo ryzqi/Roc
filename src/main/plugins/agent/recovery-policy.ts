@@ -1,5 +1,5 @@
 import type { RunFailure } from '../../services/deep-agent/types';
-import { classifyFailure, type StructuredFailure } from '../../services/deep-agent/structured-failure';
+import { classifyFailure, type RetryStrategy, type StructuredFailure } from '../../services/deep-agent/structured-failure';
 import type { RetryTelemetry } from '../../services/deep-agent/retry-telemetry';
 
 const maxRecoveryMs = 10 * 60 * 1000;
@@ -16,6 +16,10 @@ export type RecoveryDecision =
       action: 'fail';
       reason: 'non_transient' | 'attempts_exhausted' | 'time_exhausted';
       finalFailure: StructuredFailure;
+    }
+  | {
+      action: 'reconcile';
+      finalFailure: StructuredFailure;
     };
 
 export function toRecoveryDecision(input: {
@@ -24,10 +28,16 @@ export function toRecoveryDecision(input: {
   firstFailureAtMs: number;
   nowMs: number;
   telemetry?: RetryTelemetry;
+  strategy?: RetryStrategy;
 }): RecoveryDecision {
-  const structured = classifyFailure(input.failure);
+  const structured = classifyFailure(input.failure, input.strategy);
 
-  if (!structured.retryable || structured.retryStrategy === undefined) {
+  if (structured.recoveryAction === 'reconcile') {
+    return { action: 'reconcile', finalFailure: structured };
+  }
+
+  if (!structured.retryable || structured.retryStrategy === undefined || structured.retryCondition === undefined ||
+      !structured.retryStrategy.conditions.has(structured.retryCondition)) {
     return {
       action: 'fail',
       reason: 'non_transient',
@@ -53,7 +63,10 @@ export function toRecoveryDecision(input: {
     };
   }
 
-  const delayMs = calculateBackoffMs(input.attempt, strategy.baseDelayMs);
+  const delayMs = Math.max(calculateBackoffMs(input.attempt, strategy.baseDelayMs), structured.retryAfterMs ?? 0);
+  if (input.nowMs + delayMs >= input.firstFailureAtMs + maxRecoveryMs) {
+    return { action: 'fail', reason: 'time_exhausted', finalFailure: structured };
+  }
 
   // 记录遥测
   if (input.telemetry) {

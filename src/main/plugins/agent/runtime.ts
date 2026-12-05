@@ -1375,7 +1375,11 @@ export class AgentPluginRuntime {
           });
           continue;
         }
-        await this.failRun({ input, failure, telemetry });
+        if (decision.action === 'reconcile') {
+          await this.interruptRunForEffects(input, telemetry);
+          return;
+        }
+        await this.failRun({ input, failure: decision.finalFailure, telemetry });
         return;
       }
     }

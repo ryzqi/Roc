@@ -1,165 +1,59 @@
-import { isRetryableProviderHttpStatus, readHttpStatusFromMessage } from '../provider-request-retry';
-import { isRecord } from '../../../shared/records';
-import type { RunFailure } from './types';
+import type { RocFailure } from '../failure';
 import { toRunFailure } from './error-mapping';
 
-export type FailureCategory = 'user' | 'provider' | 'system' | 'network';
-
+export type { FailureCategory } from '../failure';
+export type RetryCondition = 'http_408' | 'http_425' | 'http_429' | 'http_5xx' | 'network' | 'timeout' | 'stream_interrupted';
 export type RetryStrategy = {
   maxAttempts: number;
   baseDelayMs: number;
-  conditions: ReadonlySet<'http_408' | 'http_425' | 'http_429' | 'http_5xx' | 'network' | 'timeout' | 'stream_interrupted'>;
+  conditions: ReadonlySet<RetryCondition>;
   useCheckpointResume: boolean;
 };
-
-export type StructuredFailure = RunFailure & {
-  category: FailureCategory;
+export type StructuredFailure = RocFailure & {
+  retryCondition?: RetryCondition;
   retryStrategy?: RetryStrategy;
-  diagnostic?: {
-    toolName?: string;
-    schemaPath?: string;
-    badKeys?: string[];
-    httpStatus?: number;
-    providerId?: string;
-    modelId?: string;
-  };
   telemetryTags: Record<string, string>;
   timestamp: number;
 };
 
-export function classifyFailure(error: unknown): StructuredFailure {
-  const baseFailure = isRunFailure(error) ? error : toRunFailure(error);
-  const timestamp = Date.now();
-
-  // Provider HTTP 错误
-  if (baseFailure.code === 'provider_http_error') {
-    const status = readHttpStatusFromMessage(baseFailure.message);
-    const retryable = status !== null && isRetryableProviderHttpStatus(status);
-    const condition = status === 429 ? 'http_429' : status === 408 ? 'http_408' : status === 425 ? 'http_425' : 'http_5xx';
-    return {
-      ...baseFailure,
-      retryable,
-      category: 'provider',
-      ...(retryable
-        ? {
-            retryStrategy: {
-              maxAttempts: status === 429 ? 3 : 5,
-              baseDelayMs: status === 429 ? 2000 : 500,
-              conditions: new Set([condition]),
-              useCheckpointResume: false
-            }
-          }
-        : {}),
-      diagnostic: {
-        ...baseFailure.diagnostic,
-        httpStatus: status ?? undefined
-      },
-      telemetryTags: {
-        layer: 'provider',
-        subsystem: 'http',
-        status: status?.toString() ?? 'unknown'
-      },
-      timestamp
-    };
-  }
-
-  // Stream 中断错误(需要 checkpoint 恢复)
-  if (baseFailure.code === 'provider_stream_terminated' || baseFailure.code === 'provider_stream_idle') {
-    return {
-      ...baseFailure,
-      category: 'network',
-      retryStrategy: {
-        maxAttempts: 3,
-        baseDelayMs: 1000,
-        conditions: new Set(['stream_interrupted']),
-        useCheckpointResume: true
-      },
-      telemetryTags: {
-        layer: 'provider',
-        subsystem: 'stream',
-        recovery_mode: 'checkpoint'
-      },
-      timestamp
-    };
-  }
-
-  // 工具 schema 错误
-  if (baseFailure.code === 'tool_input_schema_invalid') {
-    return {
-      ...baseFailure,
-      category: 'user',
-      diagnostic: baseFailure.diagnostic,
-      telemetryTags: {
-        layer: 'tool',
-        subsystem: 'validation',
-        tool_name: (baseFailure.diagnostic as { toolName?: string })?.toolName ?? 'unknown'
-      },
-      timestamp
-    };
-  }
-
-  // 系统内部错误
-  if (
-    baseFailure.code?.startsWith('agent_checkpoint_') ||
-    baseFailure.code === 'context_window_exceeded' ||
-    baseFailure.code === 'context_contract_required_data_lost'
-  ) {
-    return {
-      ...baseFailure,
-      category: 'system',
-      telemetryTags: {
-        layer: 'system',
-        subsystem: baseFailure.code?.startsWith('agent_checkpoint_') ? 'checkpoint' : 'context'
-      },
-      timestamp
-    };
-  }
-
-  // 网络错误
-  if (baseFailure.code === 'provider_network_error' || baseFailure.code === 'provider_request_timeout') {
-    return {
-      ...baseFailure,
-      category: 'network',
-      retryStrategy: {
-        maxAttempts: 5,
-        baseDelayMs: 500,
-        conditions: new Set(['network', 'timeout']),
-        useCheckpointResume: false
-      },
-      telemetryTags: {
-        layer: 'provider',
-        subsystem: 'network'
-      },
-      timestamp
-    };
-  }
-
-  // Web 工具错误
-  if (baseFailure.code?.startsWith('web_read_') || baseFailure.code?.startsWith('web_search_')) {
-    return {
-      ...baseFailure,
-      category: baseFailure.retryable ? 'network' : 'user',
-      telemetryTags: {
-        layer: 'tool',
-        subsystem: 'web'
-      },
-      timestamp
-    };
-  }
-
-  // 默认分类
+export function classifyFailure(error: unknown, strategy?: RetryStrategy): StructuredFailure {
+  const failure = toRunFailure(error);
+  const retryCondition = readRetryCondition(failure);
+  const canRetry = failure.retryable && (failure.recoveryAction === 'retry' || failure.recoveryAction === 'checkpoint_resume');
+  const http = failure.httpStatus;
+  const stream = retryCondition === 'stream_interrupted';
+  // Only transient provider failures have a run recovery strategy; interrupted streams resume checkpoints.
+  const retryStrategy: RetryStrategy | undefined = !canRetry || retryCondition === undefined ? undefined : strategy ?? {
+    maxAttempts: http === 429 || stream ? 3 : 5,
+    baseDelayMs: http === 429 ? 2000 : stream ? 1000 : 500,
+    conditions: new Set([retryCondition]),
+    useCheckpointResume: stream
+  };
+  const subsystem = failure.category === 'checkpoint' ? 'checkpoint' :
+    failure.code.startsWith('context_') ? 'context' :
+    failure.code === 'tool_input_schema_invalid' ? 'validation' :
+    failure.code.startsWith('web_') ? 'web' :
+    stream ? 'stream' : http !== undefined ? 'http' : failure.category;
   return {
-    ...baseFailure,
-    category: 'system',
-    telemetryTags: { layer: 'unknown', subsystem: 'unknown' },
-    timestamp
+    ...failure,
+    ...(retryCondition === undefined ? {} : { retryCondition }),
+    ...(retryStrategy === undefined ? {} : { retryStrategy }),
+    telemetryTags: { layer: failure.code.startsWith('web_') || failure.code.startsWith('tool_') ? 'tool' : failure.category,
+      subsystem,
+      ...(http === undefined ? {} : { status: String(http) }),
+      ...(stream ? { recovery_mode: 'checkpoint' } : {}) },
+    timestamp: Date.now()
   };
 }
 
-function isRunFailure(value: unknown): value is RunFailure {
-  return isRecord(value) &&
-    typeof value.code === 'string' &&
-    typeof value.message === 'string' &&
-    typeof value.retryable === 'boolean';
+export function readRetryCondition(failure: RocFailure): RetryCondition | undefined {
+  if (failure.code === 'provider_http_error') {
+    const status = failure.httpStatus;
+    return status === 408 ? 'http_408' : status === 425 ? 'http_425' : status === 429 ? 'http_429' :
+      status !== undefined && status >= 500 && status <= 599 ? 'http_5xx' : undefined;
+  }
+  if (failure.code === 'provider_stream_terminated' || failure.code === 'provider_stream_idle') return 'stream_interrupted';
+  if (failure.code === 'provider_request_timeout') return 'timeout';
+  if (failure.code === 'provider_network_error') return 'network';
+  return undefined;
 }
-

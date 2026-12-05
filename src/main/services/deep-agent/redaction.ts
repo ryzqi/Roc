@@ -1,14 +1,7 @@
 import * as recordUtils from './record-utils';
 
-export function redact(value: string): string {
-  return value
-    .replace(/Authorization\s*:\s*Bearer\s+[A-Za-z0-9._~+/=-]+/gi, '[REDACTED]')
-    .replace(/Authorization\s*:\s*[^,\n;]+/gi, '[REDACTED]')
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, '[REDACTED]')
-    .replace(/nvapi-[A-Za-z0-9._-]+/gi, '[REDACTED]')
-    .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9._-]+/gi, '[REDACTED]')
-    .replace(/(api[_-]?key|token|password|credential)(\s*[:=]\s*)[^\s,;]+/gi, '$1$2[REDACTED]');
-}
+export { redactErrorText as redact } from '../error-redaction';
+import { redactErrorText as redact } from '../error-redaction';
 
 /** 标记「JSON 里没有对应表示」的值，对象属性遇到它就整个键丢弃。 */
 const noJsonRepresentation = Symbol('noJsonRepresentation');

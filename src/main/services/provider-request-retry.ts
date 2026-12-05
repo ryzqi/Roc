@@ -182,7 +182,25 @@ export function classifyProviderRequestFailure(error: unknown): ProviderRequestF
 }
 
 export function isRetryableProviderHttpStatus(status: number): boolean {
-  return status === 408 || status === 425 || status === 429 || status >= 500;
+  return status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
+}
+
+/** Provider SDK errors may expose Fetch Headers or a plain response header map. */
+export function readProviderRetryAfterMs(error: unknown, nowMs = Date.now()): number | null {
+  if (!isRecord(error)) return null;
+  const response = isRecord(error.response) ? error.response : undefined;
+  const headers = error.headers ?? response?.headers;
+  if (!isRecord(headers)) return null;
+  const value: unknown = typeof headers.get === 'function' ? headers.get('retry-after') :
+    headers['retry-after'] ?? headers['Retry-After'];
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = String(value).trim();
+  if (/^\d+(?:\.\d+)?$/u.test(text)) {
+    const duration = Number(text) * 1000;
+    return Number.isFinite(duration) ? duration : null;
+  }
+  const date = Date.parse(text);
+  return Number.isFinite(date) ? Math.max(0, date - nowMs) : null;
 }
 
 export function readHttpStatusFromMessage(message: string): number | null {

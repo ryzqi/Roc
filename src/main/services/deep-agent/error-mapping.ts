@@ -6,7 +6,9 @@ import {
   providerRequestTimeoutMessage
 } from '../provider-request-retry';
 import { redact } from './redaction';
-import type { RunFailure } from './types';
+import { normalizeFailure, type FailureDetails, type RocFailure } from '../failure';
+import { isRecord } from '../../../shared/records';
+import { readProviderRetryAfterMs } from '../provider-request-retry';
 
 const KNOWN_TRIGGER_KEYS = new Set(['type', 'description', 'cronExpression', 'nextRunAt']);
 const KNOWN_PROPOSE_TOP_LEVEL_KEYS = new Set(['goal', 'trigger', 'workspacePath']);
@@ -14,13 +16,43 @@ const PROPOSE_TOOL_NAME = 'propose_background_task';
 const PROPOSE_SCHEMA_SUGGESTION =
   'propose_background_task 模型只填写 goal 和 trigger；workspacePath、allowedActions、forbiddenActions、notificationPolicy、enabledCapabilities 由 runtime 设置。';
 
-export function toRunFailure(error: unknown): RunFailure {
+export function toRunFailure(error: unknown): RocFailure {
+  const chain = errorChain(error);
+  // Unknown effects dominate a nested provider/storage error: retrying can repeat a write.
+  const effect = chain.find(item => errorCode(item).startsWith('agent_tool_effect_'));
+  const fault = effect ?? chain.find(item => readInfrastructureFailure(item) !== null);
+  const domain = chain.find(item => item instanceof RocDomainError) as RocDomainError | undefined;
+  const failure = fault === undefined ? readRunFailure(domain ?? error) : readInfrastructureFailure(fault)!;
+  if (domain !== undefined) {
+    failure.domainCategory = domain.category;
+    failure.suggestion = domain.userAction ?? failure.suggestion;
+  }
+  if (failure.code === 'provider_http_error') {
+    failure.httpStatus ??= readHttpStatusFromMessage(failure.message) ?? undefined;
+    failure.retryable = failure.retryable && failure.httpStatus !== undefined && isRetryableProviderHttpStatus(failure.httpStatus);
+  }
+  const causes = chain.filter(item => item !== error).map(item => ({
+    code: errorCode(item) || undefined,
+    message: typeof item.message === 'string' ? item.message : 'Unknown cause'
+  }));
+  return normalizeFailure({ ...failure,
+    ...(causes.length === 0 ? {} : { causes, causeCode: causes.find(cause => cause.code !== undefined)?.code ?? failure.causeCode }),
+    ...(failure.retryAfterMs === undefined ? { retryAfterMs: readProviderRetryAfterMs(error) ?? undefined } : {})
+  });
+}
+
+function readRunFailure(error: unknown): FailureDetails {
   if (error instanceof RocDomainError) {
     return {
       code: error.code,
       message: redact(error.message),
-      retryable: error.retryable
+      retryable: error.retryable,
+      domainCategory: error.category,
+      suggestion: error.userAction
     };
+  }
+  if (isRecord(error) && typeof error.code === 'string' && typeof error.message === 'string' && typeof error.retryable === 'boolean') {
+    return { ...error } as FailureDetails;
   }
   if (error instanceof Error) {
     if (/^(run_harness_revision_changed|tool_call_loop_detected|agent_run_missing_conclusion)$/.test(error.message)) {
@@ -51,7 +83,8 @@ export function toRunFailure(error: unknown): RunFailure {
     return {
       code: 'provider_http_error',
       message: `Provider 返回 HTTP ${classification.status}。`,
-      retryable: isRetryableProviderHttpStatus(classification.status)
+      retryable: isRetryableProviderHttpStatus(classification.status),
+      httpStatus: classification.status
     };
   }
   if (error instanceof Error) {
@@ -84,19 +117,19 @@ export function toRunFailure(error: unknown): RunFailure {
       };
     }
     return {
-      code: 'provider_execution_failed',
+      code: 'internal_error',
       message: redact(error.message),
       retryable: false
     };
   }
   return {
-    code: 'provider_execution_failed',
-    message: 'Provider 执行失败。',
+    code: 'internal_error',
+    message: '运行发生内部错误。',
     retryable: false
   };
 }
 
-function readContextCapacityFailure(error: Error): RunFailure | null {
+function readContextCapacityFailure(error: Error): FailureDetails | null {
   if (error.message === 'context_contract_required_data_lost') {
     return {
       code: 'context_contract_required_data_lost',
@@ -128,7 +161,7 @@ function readContextCapacityFailure(error: Error): RunFailure | null {
   return null;
 }
 
-function readGraphRecursionFailure(error: Error): RunFailure | null {
+function readGraphRecursionFailure(error: Error): FailureDetails | null {
   // LangChain decorates the error with a non-typed `lc_error_code`; read it through one narrow
   // typed view instead of Reflect, so the shape is declared where it is used.
   const langChainError = error as Error & { lc_error_code?: unknown };
@@ -142,7 +175,7 @@ function readGraphRecursionFailure(error: Error): RunFailure | null {
   };
 }
 
-function readToolFailure(error: Error): RunFailure | null {
+function readToolFailure(error: Error): FailureDetails | null {
   const message = redact(error.message);
   const toolSchemaFailure = readToolSchemaFailure(message);
   if (toolSchemaFailure !== null) {
@@ -243,7 +276,7 @@ function readToolFailure(error: Error): RunFailure | null {
   return null;
 }
 
-function readToolSchemaFailure(message: string): RunFailure | null {
+function readToolSchemaFailure(message: string): FailureDetails | null {
   if (!message.startsWith('Error invoking tool ')) {
     return null;
   }
@@ -254,7 +287,7 @@ function readToolSchemaFailure(message: string): RunFailure | null {
   const toolName = readInvokedToolName(message);
   const schemaPath = readSchemaPath(message);
   const badKeys = readBadKeys(message);
-  const failure: RunFailure = {
+  const failure: FailureDetails = {
     code: 'tool_input_schema_invalid',
     diagnostic: {
       toolName,
@@ -262,7 +295,7 @@ function readToolSchemaFailure(message: string): RunFailure | null {
       badKeys
     },
     message: `任务工具参数不符合 schema：${toolName} 的输入不符合工具契约。`,
-    retryable: true
+    retryable: false
   };
   if (toolName === PROPOSE_TOOL_NAME) {
     failure.suggestion = PROPOSE_SCHEMA_SUGGESTION;
@@ -339,4 +372,50 @@ function readTopLevelObjectKeys(objectText: string): string[] {
     }
   }
   return keys;
+}
+
+/** Bounded traversal handles middleware wrappers, AggregateError and circular causes. */
+function errorChain(error: unknown): Record<string, unknown>[] {
+  const result: Record<string, unknown>[] = [];
+  const pending = [error];
+  const seen = new Set<unknown>();
+  while (pending.length > 0 && result.length < 8) {
+    const item = pending.shift();
+    if (!isRecord(item) || seen.has(item)) continue;
+    seen.add(item);
+    result.push(item);
+    if (item.cause !== undefined) pending.push(item.cause);
+    if (item instanceof AggregateError) pending.push(...item.errors.slice(0, 8));
+  }
+  return result;
+}
+
+function errorCode(error: Record<string, unknown>): string {
+  if (typeof error.code === 'string') return error.code;
+  if (typeof error.message !== 'string') return '';
+  return /^(SQLITE_[A-Z_]+|agent_(?:tool_effect|checkpoint)_[a-z_]+)(?=[:\s]|$)/u.exec(error.message)?.[1] ?? '';
+}
+
+function readInfrastructureFailure(error: Record<string, unknown>): FailureDetails | null {
+  const code = errorCode(error);
+  const message = typeof error.message === 'string' ? error.message : code;
+  if (code.startsWith('agent_tool_effect_')) return { code, message, retryable: false, causeCode: code };
+  if (code.startsWith('agent_checkpoint_')) return { code, message, retryable: false, causeCode: code,
+    suggestion: '请检查本地检查点与日志，确认数据完整后再继续。' };
+  if (code.startsWith('SQLITE_')) {
+    const busy = /^SQLITE_(BUSY|LOCKED)(_|$)/u.test(code);
+    const corrupt = /^SQLITE_(CORRUPT|NOTADB)(_|$)/u.test(code);
+    return { code: busy ? 'storage_busy' : corrupt ? 'storage_corrupt' : 'storage_io_error', message,
+      category: 'storage', retryable: busy, causeCode: code,
+      suggestion: busy ? '数据库忙。请等待当前操作结束后重试；系统不会自动重放整个运行。' :
+        '请检查磁盘空间、文件权限和本地日志；保留原始数据后修复存储。' };
+  }
+  if (/^(ENOSPC|EDQUOT|EIO|EROFS|EACCES|EPERM|EMFILE|ENFILE)$/u.test(code)) {
+    return { code: 'storage_io_error', message, category: 'storage', retryable: false, causeCode: code,
+      suggestion: '请检查磁盘空间、文件权限和本地日志。' };
+  }
+  if (/^process_|^agent_worker_|^research_worker_/u.test(code)) {
+    return { code, message, category: 'process', retryable: false, causeCode: code };
+  }
+  return null;
 }

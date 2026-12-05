@@ -1,3 +1,4 @@
+import { redactErrorText } from './error-redaction';
 import type { DefaultModelState, IpcResult, RocError, RocErrorCategory } from '../../shared/types';
 import { getLogContext, type LogEvent, type LogEventContext } from './log-record';
 import type { LogService } from './log-service';
@@ -18,8 +19,9 @@ export class RocDomainError extends Error {
     category: RocErrorCategory;
     retryable: boolean;
     userAction?: string;
+    cause?: unknown;
   }) {
-    super(input.message);
+    super(input.message, { cause: input.cause });
     this.name = 'RocDomainError';
     this.code = input.code;
     this.category = input.category;
@@ -83,16 +85,16 @@ export function toRocError(error: unknown, context: ErrorContext = {}): RocError
       eventName: 'app.operation.domain_error',
       error: {
         code: error.code,
-        message: error.message,
+        message: redactErrorText(error.message),
         category: error.category
       }
     });
     return {
       code: error.code,
-      message: error.message,
+      message: redactErrorText(error.message),
       category: error.category,
       retryable: error.retryable,
-      userAction: error.userAction
+      userAction: error.userAction === undefined ? undefined : redactErrorText(error.userAction)
     };
   }
 

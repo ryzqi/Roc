@@ -3,17 +3,7 @@ import type { AnySubAgent, ExecuteResponse } from 'deepagents';
 import type { ShellExecutionResult } from '../../../shared/types';
 import type { ExecutionGrantProfile } from './execution-grant-broker';
 
-export type RunFailure = {
-  code: string;
-  diagnostic?: {
-    badKeys?: string[];
-    schemaPath?: string;
-    toolName?: string;
-  };
-  message: string;
-  retryable: boolean;
-  suggestion?: string;
-};
+export type { RocFailure as RunFailure } from '../failure';
 
 export type RuntimeSubagent = AnySubAgent;
 
