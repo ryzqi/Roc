@@ -88,6 +88,80 @@ test('segments rove focus, skip disabled choices, wrap and reverse in RTL',async
   assert.equal(await radios.locator('[tabindex="0"]').count(),1);
 });
 
+test('segments paint one capsule through hover, press, switching and reversal', async () => {
+  await page.evaluate(() => {
+    window.originalSelectionAnimate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = window.originalSelectionAnimate.call(this, frames, options);
+      if (this instanceof HTMLElement && this.dataset.selectionId) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      return animation;
+    };
+  });
+  const singleCapsule = async (group, progress = 0) => {
+    const painted = await group.evaluate((element, progress) => {
+      for (const animation of element.getAnimations({subtree: true})) {
+        if (animation.effect.target?.dataset.selectionId) {
+          animation.currentTime = Number(animation.effect.getTiming().duration) * progress;
+        } else animation.finish();
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d');
+      return Array.from(element.querySelectorAll('*'), node => {
+        const style = getComputedStyle(node);
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = style.backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return {label: node.getAttribute('aria-label'), className: node.className,
+          alpha: context.getImageData(0, 0, 1, 1).data[3], background: style.backgroundColor, shadow: style.boxShadow};
+      }).filter(node => node.alpha > 0 || node.shadow !== 'none');
+    }, progress);
+    assert.equal(painted.length, 1,
+      `only the moving selection may paint a capsule: ${JSON.stringify(painted)}`);
+  };
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(theme => {document.documentElement.dataset.theme = theme;}, theme);
+      for (const reducedMotion of ['no-preference', 'reduce']) {
+        await page.emulateMedia({reducedMotion});
+        for (const testId of ['choice-segments', 'choice-form-segments']) {
+          await mount();
+          const group = page.getByTestId(testId);
+          const first = group.getByRole('radio', {name: 'Alpha'}), last = group.getByRole('radio', {name: 'Gamma'});
+          await last.hover();
+          await singleCapsule(group);
+          await page.mouse.down();
+          await singleCapsule(group);
+          await page.mouse.up();
+          await expect(last).toHaveAttribute('aria-checked', 'true');
+          for (const progress of [0, .5, .65, .75]) await singleCapsule(group, progress);
+          if (process.env.ROC_UI_AUDIT_DIR) await page.screenshot({path:
+            join(process.env.ROC_UI_AUDIT_DIR, `${testId}-${theme}-${reducedMotion}.png`)});
+          await first.click();
+          await expect(first).toHaveAttribute('aria-checked', 'true');
+          await singleCapsule(group, .5);
+          await page.keyboard.press('End');
+          await expect(last).toBeFocused();
+          await expect(last).toHaveAttribute('aria-checked', 'true');
+          await singleCapsule(group, 1);
+          await expect(last).toHaveCSS('outline-style', 'solid');
+        }
+      }
+    }
+  } finally {
+    await page.mouse.up();
+    await page.evaluate(() => {
+      Element.prototype.animate = window.originalSelectionAnimate;
+      for (const animation of document.getAnimations()) animation.finish();
+      delete window.originalSelectionAnimate;
+    });
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+  }
+});
+
 test('segmented targets retain their height when a narrow group needs a horizontal scrollbar',async()=>{
   for (const theme of ['light','dark']) {
     for (const size of ['compact','default']) {

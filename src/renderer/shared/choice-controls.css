@@ -28,12 +28,15 @@
   gap: var(--space-1);
   padding-inline: var(--space-2);
   border-radius: var(--r-chip);
+  color: var(--ink-secondary);
   white-space: nowrap;
   line-height: 1.5;
 }
 .ui-choice-indicator { inset: 0; z-index: -1; border-radius: inherit; background: var(--overlay-active); }
 .ui-choice-count { font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .ui-segmented-option[aria-checked='true'] { color: var(--ink-primary); }
+/* The moving indicator owns the capsule; pointer feedback must not paint another. */
+.ui-segmented-option:enabled:is(:hover, :active) { color: var(--ink-primary); }
 .ui-select-trigger {
   display: inline-flex;
   align-items: center;
@@ -75,8 +78,8 @@
 .ui-select-option small, .ui-select-group, .ui-select-empty { color: var(--ink-muted); font-size: var(--font-meta-size); }
 .ui-select-group, .ui-select-empty { padding: var(--space-2); }
 .ui-select-option[aria-selected='true'] { background: var(--overlay-active); }
-:is(.ui-segmented-option, .ui-select-trigger, .ui-select-option, .ui-disclosure-trigger):enabled:hover { background: var(--overlay-hover); }
-:is(.ui-segmented-option, .ui-select-trigger, .ui-select-option, .ui-disclosure-trigger):enabled:active { background: var(--overlay-active); }
+:is(.ui-select-trigger, .ui-select-option, .ui-disclosure-trigger):enabled:hover { background: var(--overlay-hover); }
+:is(.ui-select-trigger, .ui-select-option, .ui-disclosure-trigger):enabled:active { background: var(--overlay-active); }
 :is(.ui-segmented-option, .ui-select-trigger, .ui-select-option, .ui-disclosure-trigger):disabled { opacity: .4; cursor: default; }
 :is(.ui-segmented-option, .ui-select-trigger, .ui-select-option, .ui-disclosure-trigger):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .ui-disclosure { min-inline-size: 0; contain: layout style; }
