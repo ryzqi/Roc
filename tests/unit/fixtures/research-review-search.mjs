@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../../fixtures/academic-transport.mjs';
 /** Offline HTTP fixtures exercise the actual provider, ledger and repositories. */
 import {setTimeout as delay} from 'node:timers/promises';
 import {createResearchFixture} from './research-test-kit.mjs';
@@ -24,7 +25,7 @@ export function createReviewSearchFixture(api,{maxPages=2,fetch,queries,screenin
   f.search=new api.LiteratureSearchService(async(url,init)=>{
     f.calls.push({url,init});
     return fetch===undefined?Response.json(reviewSearchPayloadFixture(Number(new URL(url).searchParams.get('page')))):fetch(url,init);
-  },reviewProviderGovernorFixture(api));
+  },reviewProviderGovernorFixture(api), anonymousAcademicTransport);
   f.imports=new api.LiteratureImportService(f.db,f.repository.library,f.search,reviewBibliographyPreparationFixture,async()=>{throw new Error('unexpected_library_mutation');},()=>f.time);
   f.reviews=new api.ResearchReviewSearchService(f.db,f.repository,f.imports,error=>f.errors.push(error),
     (taskId,projectId)=>f.events.push({taskId,projectId}),()=>f.time);

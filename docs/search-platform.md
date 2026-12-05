@@ -34,11 +34,15 @@ OpenAlex、Crossref、arXiv、Semantic Scholar、PubMed / NCBI、Europe PMC 保�
 
 Key 调度支持轮询、故障切换与优先级。401 隔离当前 Key；只有上游明确的 Key 级限流才允许立即换 Key。未知范围的 429 保守按账户冷却，402 / Tavily 432 暂停账户额度组，5xx 与网络问题切换服务。优先使用 `Retry-After`，再使用退避；连续三次可重试服务故障触发 60 秒熔断，恢复时只允许一次探测。Key 与服务状态分离，取消不会把健康 Key 标成失效。
 
-Search Platform 负责重试、冷却和降级，Agent 通用网络重试中间件不会再次重放 `web_search` / `web_read`。学术请求保留已有 FIFO / 页预算治理，使用共享传输时关闭重复重试。NCBI Key 仅发送给 NCBI，OpenAlex 使用认证头，凭据不会进入来源 URL、缓存键或领域回执。
+Search Platform 负责重试、冷却和降级，Agent 通用网络重试中间件不会再次重放 `web_search` / `web_read`。学术请求保留已有 FIFO / 页预算治理，六个纳管学术来源必须注入共享传输，不存在绕过凭据、预算或健康状态的旧直连入口，也不进行重复重试。未纳管的领域来源仍由文献服务处理。NCBI Key 仅发送给 NCBI，OpenAlex 使用认证头，凭据不会进入来源 URL、缓存键或领域回执。
 
 ## 内容、缓存与诊断
 
-Direct Reader 复用公开网络层：校验 DNS 公网地址、固定解析结果、逐次重定向校验、限制响应体与超时，并传播取消。HTML 本地提取，PDF 使用随包的 pdfjs。读取结果包含来源、Provider、时间、SHA-256、内容类型、告警和 `untrusted: true`。Provider 不支持旧读取参数时明确报告，Jina 专属参数不会静默落到 Direct Reader。
+Direct Reader 与论文下载共用公网地址判定：校验 DNS 公网地址、固定解析结果、逐次重定向校验、限制响应体与超时，并传播取消。HTML 本地提取，PDF 使用随包的 pdfjs。读取结果包含来源、Provider、时间、SHA-256、内容类型、告警和 `untrusted: true`。
+
+`web_read` 仅接受 `url`、`responseMode`（`markdown` / `html` / `text`）、`timeoutSeconds`、`noCache`、`cacheToleranceSeconds`、`targetSelector` 和 `removeSelector`。旧 `content` 别名及 Jina 专属参数已删除，严格校验会在联网、预留预算前拒绝它们。选择器等合法参数若当前 Provider 不支持，则明确降级到支持该参数的服务；Jina 使用固定免费档位和 Token 上限。
+
+MCP 仅接收显式的自定义服务配置，不再提供搜索预设、自动创建 Exa Hosted 服务或保存 `preset` 字段。含旧 `preset` 的配置（包括 `null`）会明确报错，须手动删除该字段；不自动迁移、忽略或改写原文件。
 
 搜索结果保留原 URL、Provider 与原始排名，按规范化 URL 去重，RRF 只使用排名，不比较上游分数。正常搜索依次选择一个 Provider，RRF 模块也可用于明确组织的多列表融合。普通搜索缓存 15 分钟、新闻 5 分钟、失败 30 秒；网页读取 24 小时。学术缓存由文献服务按领域与项目作用域管理。配置修订改变会使相关缓存失效。
 

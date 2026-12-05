@@ -79,6 +79,12 @@ export { ResearchExportSourceService } from '../../../src/main/plugins/research/
 export {serializePublicExportScientificReview} from '../../../src/main/plugins/research/export-scientific-review';
 export { ResearchExportService } from '../../../src/main/plugins/research/export-service';
 export { LiteratureSearchService } from '../../../src/main/plugins/research/literature-service';
+export {AcademicProviderTransport} from '../../../src/main/services/search/providers/academic/academic-provider-transport';
+export {ProviderExecutor} from '../../../src/main/services/search/providers/provider-executor';
+export {KeyHealthStore} from '../../../src/main/services/search/credentials/key-health-store';
+export {ProviderKeyScheduler} from '../../../src/main/services/search/credentials/key-scheduler';
+export {QuotaManager} from '../../../src/main/services/search/quota/quota-manager';
+export {createDefaultSearchConfig} from '../../../src/main/services/search/config/search-config-defaults';
 export {ScholarlyRelationsService} from '../../../src/main/plugins/research/scholarly-relations-service';
 export {ScholarlyRelationsRepository} from '../../../src/main/plugins/research/scholarly-relations-repository';
 export {readScholarlyMaterial, scholarlyEndpoint} from '../../../src/main/plugins/research/scholarly-provider-adapters';

@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
 import {choiceByLabel, chooseOption} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
@@ -109,7 +110,7 @@ async function scene() {
       id: `Reply${String(after === null ? index : 50).padStart(2, '0')}`, replyto: 'Paper1',
       invitations: ['Synthetic.org/2026/-/Comment'], content: {comment: {value: `Synthetic comment ${after === null ? index : 50}`}}}));
     return Response.json({notes, count: 50});
-  }, f.governor);
+  }, f.governor, anonymousAcademicTransport);
   f.observations = new api.OpenReviewRepository(f.db, f.repository);
   f.service = new api.OpenReviewService(f.observations, f.transport, () => time);
   f.scholarly = new api.ScholarlyRelationsRepository(f.db, f.repository);

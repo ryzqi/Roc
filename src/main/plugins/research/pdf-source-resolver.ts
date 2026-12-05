@@ -53,7 +53,7 @@ export type PdfResolverDependencies = {
   maxResponseBytes?: number;
   timeoutMs?: number;
   governor?: LiteratureProviderGovernor;
-  academicProviders?: AcademicProviderTransport;
+  academicProviders: Pick<AcademicProviderTransport, 'execute'>;
   onProviderError?: (provider: PdfSourceCandidate['provider'], error: unknown) => void;
   versionPreference?: PdfVersionPreference;
   onResolution?: (evidence: PdfResolutionEvidence) => void;
@@ -276,7 +276,7 @@ function candidatePreference(candidate: PdfSourceCandidate, preference: PdfVersi
 }
 
 /** Resolve only provider-designated PDF locations. Provider failures are isolated so one API outage does not hide other open copies. */
-export async function resolvePdfSources(input: PdfSourceInput, signal: AbortSignal, deps: PdfResolverDependencies = {}): Promise<PdfSourceCandidate[]> {
+export async function resolvePdfSources(input: PdfSourceInput, signal: AbortSignal, deps: PdfResolverDependencies): Promise<PdfSourceCandidate[]> {
   const doi = optionalIdentifier(input.doi, normalizeResearchDoi);
   const arxivValue = optionalIdentifier(input.arxivId, value => normalizeResearchArxiv(value).id);
   const openAlexId = optionalIdentifier(input.openAlexId, normalizeOpenAlexId);
@@ -338,13 +338,13 @@ export async function resolvePdfSources(input: PdfSourceInput, signal: AbortSign
         deps.governor?.responseLimits(host, response.headers);
         if (!response.ok) {
           retryAfter = retryAfterMs(response.headers.get('retry-after'));
-          if (deps.academicProviders && providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
+          if (providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
           await response.body?.cancel().catch(() => undefined);
           throw Object.assign(new Error(`research_pdf_provider_http_${response.status}`), {status: response.status, retryAfterMs: retryAfter});
         }
         return readJson(response, maxResponseBytes, operationSignal);
       };
-      if (deps.academicProviders && providerId !== null) {
+      if (providerId !== null) {
         let runId: string | undefined;
         try { runId = literatureContext().runId; } catch { /* Background acquisition has no Agent run. */ }
         return await deps.academicProviders.execute({providerId, url: url.href, accept: 'application/json', requestType: 'paper_acquisition',

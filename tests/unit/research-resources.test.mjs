@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
@@ -29,7 +30,7 @@ function scene(fetch, policy = {}) {
   f.transport = new api.LiteratureSearchService(async (url, init) => {
     f.calls.push({url, init});
     return fetch === undefined ? Response.json(payload()) : fetch(url, init);
-  }, f.governor);
+  }, f.governor, anonymousAcademicTransport);
   f.resources = new api.ResearchResourceRepository(f.db, f.repository);
   f.service = new api.ResearchResourceService(f.resources, f.transport, () => timestamp);
   f.request = {projectId: f.project.id, requestId: 'synthetic-resource', doi};

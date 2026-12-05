@@ -16,7 +16,7 @@ const schema = z.object({success: z.literal(true), data: z.object({markdown: z.s
 
 function validate(input: WebReadRequest): WebReadRequest {
   const parsed = webReadRequestSchema.safeParse(input);
-  if (!parsed.success || (parsed.data.responseMode !== undefined && !['markdown', 'content'].includes(parsed.data.responseMode)) ||
+  if (!parsed.success || (parsed.data.responseMode !== undefined && parsed.data.responseMode !== 'markdown') ||
       Object.entries(input).some(([key, value]) => value !== undefined && !fields.has(key))) {
     throw new ReadTargetError('unsupported_request');
   }

@@ -27,7 +27,7 @@ import type {ResearchTaskContext} from '../../../shared/schemas/research-task-fa
 import { createRunSubagents } from '../../services/deep-agent/subagents';
 import { PreviewStore } from '../../services/forge-guardrails';
 import { defaultSettings } from '../../services/config/defaults';
-import type { WebReadExecutionRequest, WebReadRequest, WebReadResponse } from '../../services/web-read-service';
+import type { WebReadExecutionRequest, WebReadRequest, WebReadResponse } from '../../services/web-read-contract';
 import { webReadResponseSchema } from '../../services/web-read-result-schema';
 import { webReadToolSchema } from '../../services/web-read-request-schema';
 import { searchRequestSchema, type SearchRequest } from '../../../shared/search-request';

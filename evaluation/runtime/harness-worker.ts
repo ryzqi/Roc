@@ -23,7 +23,7 @@ import { createWorkspacePlugin } from '../../src/main/plugins/workspace';
 import { createMcpPlugin } from '../../src/main/plugins/mcp';
 import { createMcpClientAdapter } from '../../src/main/plugins/mcp/mcp-client-adapter';
 import { readMcpToolContractMetadata } from '../../src/main/plugins/mcp/mcp-tool-contract';
-import { createRuntimeToolsPlugin } from '../../src/main/plugins/runtime-tools';
+import { runtimeToolsManifest } from '../../src/main/plugins/runtime-tools';
 import { createShellExecutionService } from '../../src/main/plugins/runtime-tools/shell-adapter';
 import { FileService } from '../../src/main/services/file-service';
 import { WorkspaceService } from '../../src/main/services/workspace-service';
@@ -187,14 +187,13 @@ class FaultCheckpointer extends RocSqliteCheckpointer {
 }
 const checkpointer = new FaultCheckpointer(db);
 if (input.tools.includes('run_trusted_host_command')) {
-  const plugin = createRuntimeToolsPlugin();
   const shell = createShellExecutionService({ workspaceService, rtkService: new RtkService(paths) });
   for (const name of ['shell.approveTrustedHost', 'shell.executeAgent']) {
-    const descriptor = plugin.manifest.capabilities.find(item => item.name === name);
+    const descriptor = runtimeToolsManifest.capabilities.find(item => item.name === name);
     if (!descriptor) throw new Error('harness_shell_descriptor_missing');
-    capabilities.declare(plugin.manifest.id, descriptor);
+    capabilities.declare(runtimeToolsManifest.id, descriptor);
     if (name === 'shell.approveTrustedHost') {
-      capabilities.register(plugin.manifest.id, descriptor, async value => {
+      capabilities.register(runtimeToolsManifest.id, descriptor, async value => {
         const { binding } = value as { binding: ExecutionGrantBinding };
         send({ type: 'trusted-approval', binding });
         const decision = z.object({ type: z.literal('trusted-decision'), approved: z.literal(true) }).parse(await receive());
@@ -205,7 +204,7 @@ if (input.tools.includes('run_trusted_host_command')) {
         return { confirmed: decision.approved, approvalReference };
       });
     } else {
-      capabilities.register(plugin.manifest.id, descriptor, async value => {
+      capabilities.register(runtimeToolsManifest.id, descriptor, async value => {
         const request = value as { grantId: string; binding: ExecutionGrantBinding; signal?: AbortSignal };
         const grant = broker.consume(request.grantId, request.binding);
         return await shell.executeGrantedAgentAsync({ command: request.binding.command, signal: request.signal, grant });
@@ -217,7 +216,7 @@ const mcpAdapter = createMcpClientAdapter();
 const mcpState = join(root, 'mcp-state');
 const mcpServers: McpServerSnapshot[] = input.mcp ? [{
   id: 'harness', name: 'Controlled local transport', enabled: true, transport: 'stdio',
-  preset: false, riskLevel: 'medium', allowedTools: ['probe'], status: 'ready', tools: 1,
+  riskLevel: 'medium', allowedTools: ['probe'], status: 'ready', tools: 1,
   command: `${JSON.stringify(realpathSync(process.execPath))} ${JSON.stringify(join(root, 'harness-worker.mjs'))} --harness-mcp-server ${input.fault} ${JSON.stringify(mcpState)}`
 }] : [];
 if (input.mcp) {

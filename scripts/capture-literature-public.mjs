@@ -25,14 +25,23 @@ const write = async (name, value) => writeFile(join(output, name), JSON.stringif
 await mkdir(output, {recursive: false, mode: 0o700});
 await write('protocol.json', {...corpus, corpusHash: hash(corpus), mode, startedAt: new Date().toISOString(),
   limitsNote: 'Unlabeled OA arXiv seed set; collection-local ACL/CVF; no closed/scanned-PDF representativeness claim.'});
-const bundle = entry => importTypeScriptModule(entry, {platform: 'node', tempDir: '.runtime/tmp'});
+const runtime = await importTypeScriptModule('scripts/lib/literature-capture-runtime.ts', {platform: 'node', tempDir: '.runtime/tmp'});
+const {SearchPlatform, SecretService} = runtime;
+const paths = {configDir: join(output, 'config'), secretsDir: join(output, 'secrets')};
+await mkdir(paths.configDir, {mode: 0o700});
+await mkdir(paths.secretsDir, {mode: 0o700});
+// This public capture owns an isolated profile and cannot read or store account credentials.
+const secrets = new SecretService(paths, {
+  async isEncryptionAvailable() {return false;},
+  async encryptString() {throw new Error('public_capture_credentials_disabled');},
+  async decryptString() {throw new Error('public_capture_credentials_disabled');}
+});
+const platform = new SearchPlatform(paths, secrets);
+await platform.initialize();
+try {
 if (mode === '--search') {
-  const {LiteratureSearchService} = await bundle('src/main/plugins/research/literature-service.ts');
-  const {literatureSearchPoolBodySchema} = await bundle('src/shared/schemas/literature-search-pool.ts');
-  const {prepareLiteratureJudgmentPacket} = await bundle('src/main/plugins/research/literature-retrieval-evaluation.ts');
-  const {fuseLiterature} = await bundle('src/main/plugins/research/literature-fusion.ts');
-  // Use the service's own governor so bundled admission errors share class identity.
-  const search = new LiteratureSearchService(globalThis.fetch);
+  const {LiteratureSearchService, literatureSearchPoolBodySchema, prepareLiteratureJudgmentPacket, fuseLiterature} = runtime;
+  const search = new LiteratureSearchService(globalThis.fetch, undefined, platform.academicProviders);
   const captures = {schemaVersion: 1, corpusId: corpus.corpusId, minimumTopics: 7, queries: []};
   const coverage = [];
   try {
@@ -59,11 +68,8 @@ if (mode === '--search') {
     await write('coverage.json', {corpusId: corpus.corpusId, note: 'Missing seeds are inspection leads, not relevance judgments or recall estimates.', queries: coverage});
   } finally {await search.shutdown();}
 } else {
-  const {createLiteratureProviderGovernor} = await bundle('src/main/plugins/research/literature-provider-governor.ts');
+  const {createLiteratureProviderGovernor, resolvePdfSources, PdfDownloadService, evaluateLiteratureAcquisition} = runtime;
   const governor = createLiteratureProviderGovernor();
-  const {resolvePdfSources} = await bundle('src/main/plugins/research/pdf-source-resolver.ts');
-  const {PdfDownloadService} = await bundle('src/main/plugins/research/pdf-download-service.ts');
-  const {evaluateLiteratureAcquisition} = await bundle('src/main/plugins/research/literature-acquisition-evaluation.ts');
   const {getDocument} = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const papers = corpus.topics.flatMap(topic => topic.papers.map(paper => ({...paper, topicId: topic.id})));
   if (new Set(papers.map(paper => paper.id)).size !== papers.length) throw new Error('duplicate_paper_id');
@@ -78,7 +84,8 @@ if (mode === '--search') {
     const signal = AbortSignal.timeout(90000);
     let candidates = [], receipt = null, inspection = null;
     try {
-      const options = {governor, unpaywallEmail: process.env.ROC_UNPAYWALL_EMAIL ?? null,
+      const options = {governor, academicProviders: platform.academicProviders,
+        unpaywallEmail: process.env.ROC_UNPAYWALL_EMAIL ?? null,
         onProviderError: (provider, error) => failures.push({provider, code: /^research_[a-z0-9_]+$/u.test(error.message) ? error.message : 'provider_unavailable'})};
       candidates = await resolvePdfSources({arxivId: paper.arxivId}, signal, options);
       const acquire = candidates => downloader.acquire({jobId: paper.id, generation: 'public-benchmark', libraryItemId: paper.id,
@@ -122,3 +129,4 @@ if (mode === '--search') {
   await write('evidence.json', evidence);
   await write('report.json', evaluateLiteratureAcquisition(evidence));
 }
+} finally {await platform.shutdown();}

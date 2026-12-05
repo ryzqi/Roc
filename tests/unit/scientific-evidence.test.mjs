@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -106,7 +107,7 @@ test('raw value support cannot establish an expanded claim, inference or cross-c
 test('every unselected candidate is validated, including self-hashed metadata and persisted citation projections', async () => {
   const f = await scientificSearchFixture(api);
   const transport = new api.LiteratureSearchService(async () => Response.json({message:{DOI:f.metadata.doi,
-    reference:[{DOI:'10.1234/original-reference'}]}}));
+    reference:[{DOI:'10.1234/original-reference'}]}}), undefined, anonymousAcademicTransport);
   const service = new api.ScholarlyRelationsService(f.scholarly, transport, () => '2026-11-17T00:00:00.000Z');
   try {
     const item = f.repository.library.get(f.document.libraryItemId);

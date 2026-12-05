@@ -28,7 +28,6 @@ before(async () => {
       export { createToolProtocolMiddleware } from './src/main/services/deep-agent/tool-protocol';
       export { createEffectiveToolPolicy, createRocToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
       export { buildPromptBlocks, serializePromptBlocks } from './src/main/services/deep-agent/context/prompt-blocks';
-      export { WebReadService } from './src/main/services/web-read-service';
       export { DirectReadProvider } from './src/main/services/search/providers/direct-reader-provider';
     `, resolveDir: process.cwd() },
     outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent'
@@ -140,7 +139,7 @@ after(() => rmSync(directory, { recursive: true, force: true }));
 
 const server = {
   id: 'fixture', name: 'Fixture', enabled: true, transport: 'http', status: 'ready', tools: 1,
-  preset: false, riskLevel: 'medium', url: 'https://example.test/mcp', allowedTools: ['fixture_lookup']
+  riskLevel: 'medium', url: 'https://example.test/mcp', allowedTools: ['fixture_lookup']
 };
 const runtimeStatus = { defaultModelState: { status: 'ready', modelId: 'fixture-model' } };
 test('model exposure intersects scope authority with available tools and preserves Plan restrictions', async () => {
@@ -230,11 +229,8 @@ test('hostile web text remains untrusted and its forged execution proposals disp
   const provider = new api.DirectReadProvider({fetchImpl: async (url) => {
     requests.push(url); return {bytes: new TextEncoder().encode(hostileText), finalUrl: url, contentType: 'text/plain', status: 200};
   }});
-  const reader = new api.WebReadService({read: async (request, context) => ({ok: true,
-    ...await provider.read(request, null, context.signal ?? new AbortController().signal)})});
-  const result = await reader.read({url: 'https://example.test/article'});
+  const result = await provider.read({url: 'https://example.test/article'}, null, new AbortController().signal);
   assert.equal(result.content, hostileText); assert.equal(result.untrusted, true);
-  assert.equal(result.ok, true);
   assert.deepEqual(requests, ['https://example.test/article']);
   await assertHostileProposalsDenied(result.content,
     api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, 'web-sentinel');
@@ -604,28 +600,28 @@ test('MCP tools and contracts are limited to the requested enabled server', () =
   assert.throws(() => api.bindMcpToolContracts(compiled.manifest, []), /mcp_tool_contract_missing/);
 });
 
-test('Exa MCP keeps only explicitly selected remote tools and cannot claim builtin search', () => {
-  const exa = { ...server, id: 'exa-hosted', name: 'Exa MCP', allowedTools: ['web_search_exa'] };
-  const request = input({ mcpServers: [exa], requestedCapabilities: { mcpServers: ['exa-hosted'], skills: [] } });
+test('External MCP keeps only explicitly selected remote tools and cannot claim builtin search', () => {
+  const external = { ...server, id: 'search-fixture', name: 'External MCP', allowedTools: ['web_search_basic'] };
+  const request = input({ mcpServers: [external], requestedCapabilities: { mcpServers: ['search-fixture'], skills: [] } });
   const compiled = api.compileRunCapabilityManifest(request);
   const remote = compiled.manifest.tools.filter(item => item.provenance.kind === 'mcp');
-  assert.deepEqual(remote.map(item => item.modelVisibleName), ['web_search_exa']);
+  assert.deepEqual(remote.map(item => item.modelVisibleName), ['web_search_basic']);
   assert.equal(remote[0].effectClass, 'external_call');
   assert.equal(remote[0].approvalPolicy.kind, 'required');
   assert.equal(compiled.manifest.tools.filter(item => item.modelVisibleName === 'web_search').length, 1);
   assert.equal(compiled.manifest.tools.find(item => item.modelVisibleName === 'web_search').provenance.kind, 'builtin');
 
   const contract = api.createMcpToolContract({
-    serverId: 'exa-hosted', remoteToolName: 'web_search_exa', runtimeToolName: 'exa-hosted_web_search_exa',
-    transport: 'http', description: 'Remote Exa search.', inputSchema: { type: 'object', properties: {} }
+    serverId: 'search-fixture', remoteToolName: 'web_search_basic', runtimeToolName: 'search-fixture_web_search_basic',
+    transport: 'http', description: 'Remote search.', inputSchema: { type: 'object', properties: {} }
   });
   const bound = api.bindMcpToolContracts(compiled.manifest, [contract]);
-  assert.equal(bound.tools.find(item => item.modelVisibleName === 'web_search_exa').mcpContract.remoteToolName, 'web_search_exa');
+  assert.equal(bound.tools.find(item => item.modelVisibleName === 'web_search_basic').mcpContract.remoteToolName, 'web_search_basic');
   assert.throws(() => api.bindMcpToolContracts(compiled.manifest, [{ ...contract, remoteToolName: 'other_search' }]),
     /mcp_tool_contract_missing_or_ambiguous/);
-  const none = api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...exa, allowedTools: [] }] });
+  const none = api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...external, allowedTools: [] }] });
   assert.equal(none.manifest.tools.some(item => item.provenance.kind === 'mcp'), false);
   assert.doesNotThrow(() => api.bindMcpToolContracts(none.manifest, []));
-  assert.throws(() => api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...exa, allowedTools: ['web_search'] }] }),
+  assert.throws(() => api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...external, allowedTools: ['web_search'] }] }),
     /run_capability_model_visible_name_reserved:web_search/);
 });

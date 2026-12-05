@@ -13,7 +13,7 @@ import { mcpServerEditorFieldsSchema } from '../../shared/schemas/ipc-mcp-skills
  * (F24):
  *
  *  - **No `args` / `env` / `headers`.** `mcpServerConfigSchema` is
- *    `{id, name, enabled, transport, preset, riskLevel, url?, command?, allowedTools[]}` — a
+ *    `{id, name, enabled, transport, riskLevel, url?, command?, allowedTools[]}` — a
  *    stdio server is a single `command` string and an http/sse server is a single `url`.
  *  - **No per-server approval mode.** `approvalMode` is one value for the whole MCP config
  *    (`mcp.setApprovalMode`), not a per-server field.
@@ -143,17 +143,15 @@ export function issueFor(issues: readonly McpDraftIssue[], field: McpDraftIssue[
 /**
  * Draft → config.
  *
- * `preset` is retained from stored server metadata (`upsertServer` replaces the whole server).
  * The field for the other transport is cleared, because leaving a stale
  * `url` on a stdio server is how a config ends up with two contradictory addresses.
  */
-export function toServerConfig(draft: McpDraft, existing: McpServerConfig | null): McpServerConfig {
+export function toServerConfig(draft: McpDraft): McpServerConfig {
   const base = {
     id: draft.id.trim(),
     name: draft.name.trim(),
     enabled: draft.enabled,
     transport: draft.transport,
-    preset: existing?.preset ?? false,
     riskLevel: draft.riskLevel,
     allowedTools: linesToList(draft.allowedToolsText)
   };

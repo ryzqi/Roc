@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
 import {choiceByLabel, chooseOption} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
@@ -115,7 +116,7 @@ function scene() {
         relatedIdentifierType: 'DOI', relationType: 'IsSupplementTo', relationTypeInformation: 'Exact provider annotation'})),
       ...f.metadataFields
     }}});
-  });
+  }, undefined, anonymousAcademicTransport);
   f.resources = new api.ResearchResourceRepository(f.db, f.repository);
   f.scholarly = new api.ScholarlyRelationsRepository(f.db, f.repository);
   f.service = new api.ResearchResourceService(f.resources, f.transport, () => time);

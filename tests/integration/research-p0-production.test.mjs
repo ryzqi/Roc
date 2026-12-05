@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {unknownExperiment, captureResearchArtifactVersions} from '../unit/fixtures/research-test-kit.mjs';
 import {syntheticExportPublicationReview} from '../fixtures/research-export-publication.mjs';
 import {zenodoProviderFixture} from '../fixtures/zenodo-provider.mjs';
@@ -34,7 +35,7 @@ test('literature monitors schedule governed reads with native sender, stable ale
     assert.equal(new Headers(init.headers).has('authorization'), false);
     return Response.json({message: {'total-results': 1, items: [{DOI: '10.1234/native-monitor',
       title: ['Synthetic native monitor'], author: [{family: 'Synthetic'}]}]}});
-  });
+  }, undefined, anonymousAcademicTransport);
   const imports = new api.LiteratureImportService(f.db, f.repository.library, transport, {
     prepareRecord() {throw new Error('unexpected_import');}, prepareDoi() {throw new Error('unexpected_import');}
   }, () => {throw new Error('unexpected_import');});
@@ -113,7 +114,7 @@ test('public OpenReview Note and Edit observations retain native SQLite identity
       signatures: ['~Synthetic1'], note: {id: 'Paper1', content: {title: {value: 'Synthetic revised title'}}}
     }]});
     assert.equal(url, api.openReviewEndpoint(query)); return Response.json({notes, count: 50});
-  });
+  }, undefined, anonymousAcademicTransport);
   const service = new api.OpenReviewService(repository, transport);
   for (const descriptor of api.researchOpenReviewCapabilities) registry.declare('native-fixture', descriptor);
   api.registerResearchOpenReviewCapabilities({pluginId: 'native-fixture', capabilities: registry}, service, repository);
@@ -171,7 +172,7 @@ test('reviewed HF downloads deliver verified files with native sender identity, 
   const transport = new api.LiteratureSearchService(async () => Response.json({
     id: identity.repo, sha: identity.revision, private: false, gated: false, disabled: false,
     cardData: {license: 'other', license_name: 'Synthetic native-only verification fixture'}, siblings
-  }), governor);
+  }), governor, anonymousAcademicTransport);
   const metadata = new api.HuggingFaceService(observations, transport);
   const downloads = new api.HuggingFaceDownloadRepository(f.db, observations);
   let calls = 0;
@@ -257,7 +258,7 @@ test('Hugging Face revision observations survive native SQLite reopen with exact
     assert.equal(init.redirect, 'error'); assert.equal(new Headers(init.headers).has('authorization'), false);
     return Response.json({id: identity.repo, sha: identity.revision, private: false, gated: false,
       cardData: {license: 'other', license_name: 'Synthetic observation', license_link: 'LICENSE'}, siblings: files});
-  });
+  }, undefined, anonymousAcademicTransport);
   const service = new api.HuggingFaceService(repository, transport);
   for (const descriptor of api.researchHuggingFaceCapabilities) registry.declare('native-fixture', descriptor);
   api.registerResearchHuggingFaceCapabilities({pluginId: 'native-fixture', capabilities: registry}, service, repository);
@@ -318,7 +319,7 @@ test('DataCite observations survive native SQLite reopen with exact request, met
         relationType: 'IsSupplementTo'
       }))
     }}});
-  });
+  }, undefined, anonymousAcademicTransport);
   const service = new api.ResearchResourceService(repository, transport);
   for (const descriptor of api.researchResourceCapabilities) registry.declare('native-fixture', descriptor);
   api.registerResearchResourceCapabilities({pluginId: 'native-fixture', capabilities: registry}, service, repository);
@@ -613,7 +614,7 @@ test('explicit resource association binds a real TypeScript execution and surviv
       doi: '10.1234/native-association', state: 'findable', types: {resourceTypeGeneral: 'Dataset'},
       titles: [{title: 'Synthetic metadata for real execution association'}]
     }
-  }}));
+  }}), undefined, anonymousAcademicTransport);
   const service = new api.ResearchResourceService(resources, transport);
   const associations = new api.ResearchResourceAssociationRepository(f.db, f.repository, resources);
   const registry = new api.CapabilityRegistry();
@@ -1112,7 +1113,7 @@ ${source.replace('  const rows =', `
         authorships: [{author: {display_name: 'Roc fixture'}}], publication_year: 2026,
         abstract_inverted_index: {Synthetic: [0], group: [1, 7], A: [2], mean: [3, 9], is: [4, 10], '2.': [5], B: [8], '4.': [11]}
       }]});
-    }), library, async () => {});
+    }, undefined, anonymousAcademicTransport), library, async () => {});
   const capabilities = {invoke(name, input) {
     switch (name) {
       case 'research.literature.search': return imports.search(input);
@@ -2478,7 +2479,7 @@ test('MCP timeout after a local external write requires a matching receipt and r
     const adapter = api.createMcpClientAdapter();
     const receiptsPath = join(root, 'receipts.jsonl');
     const server = {id: 'receipt', name: 'Local receipt fixture', enabled: true,
-      transport: 'stdio', preset: false, riskLevel: 'medium',
+      transport: 'stdio', riskLevel: 'medium',
       command: `"${process.execPath}" "${await realpath('tests/fixtures/mcp/receipt-server.mjs')}" "${receiptsPath}"`,
       allowedTools: ['write', 'query'], status: 'ready', tools: 2};
     try {

@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
@@ -178,7 +179,7 @@ test('disk restart preserves dispatched ledger as interrupted and does not autom
     const path=join(directory,'research.sqlite');await f.db.backup(path);await f.reviews.shutdown();
     db=new Database(path);db.pragma('foreign_keys = ON');
     const repository=new api.ResearchRepository(db,f.tasks,()=>f.time);
-    let newRequests=0;search=new api.LiteratureSearchService(async()=>{newRequests++;throw new Error('restart_must_not_dispatch');},governor());
+    let newRequests=0;search=new api.LiteratureSearchService(async()=>{newRequests++;throw new Error('restart_must_not_dispatch');},governor(), anonymousAcademicTransport);
     imports=new api.LiteratureImportService(db,repository.library,search,prepare,async()=>{},()=>f.time);imports.recover();
     review=new api.ResearchReviewSearchService(db,repository,imports,error=>f.errors.push(error),()=>{},()=>f.time);review.recover();
     const interrupted=review.get({projectId:f.project.id,reviewSearchId:run.snapshot.id});

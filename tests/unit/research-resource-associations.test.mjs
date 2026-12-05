@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
@@ -21,7 +22,7 @@ async function scene(ok = true) {
   f.transport = new api.LiteratureSearchService(async () => ok ? Response.json({data: {
     id: '10.1234/resource', type: 'dois', attributes: {doi: '10.1234/resource', state: 'findable',
       types: {resourceTypeGeneral: 'Dataset'}, titles: [{title: 'Synthetic resource'}]}
-  }}) : new Response(null, {status: 404}));
+  }}) : new Response(null, {status: 404}), undefined, anonymousAcademicTransport);
   f.service = new api.ResearchResourceService(f.resources, f.transport, () => timestamp);
   f.resource = await f.service.capture({projectId: f.project.id, requestId: 'capture', doi: '10.1234/resource'});
   f.associations = new api.ResearchResourceAssociationRepository(f.db, f.repository, f.resources, () => timestamp);

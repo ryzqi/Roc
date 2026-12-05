@@ -25,7 +25,6 @@ export class McpService {
       transport: server.transport,
       status: 'not_connected',
       tools: server.allowedTools.length,
-      preset: server.preset,
       riskLevel: server.riskLevel,
       url: server.url,
       command: server.command,

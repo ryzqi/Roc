@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {choiceByLabel, chooseOption, choiceOptions} from './fixtures/choose-option.mjs';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,7 +111,7 @@ function scene() {
       ]}});
     }
     return Response.json({offset, ...(offset === 0 ? {next: 1} : {}), data: [{citedPaper: {paperId: 's2-native'}}]});
-  }, governor);
+  }, governor, anonymousAcademicTransport);
   f.snapshots = new api.ScholarlyRelationsRepository(f.db, f.repository);
   f.service = new api.ScholarlyRelationsService(f.snapshots, f.transport, () => time);
   f.request = id => ({projectId: f.project.id, itemId: f.item.id, expectedRevision: f.item.revision, requestId: id,

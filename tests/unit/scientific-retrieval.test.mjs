@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {writeFile,readFile,mkdir} from 'node:fs/promises';
@@ -11,7 +12,7 @@ after(()=>api?.dispose());
 test('six channels retain raw cells, complete equations, figure captions and saved citation source receipts',async()=>{
   const f=await scientificSearchFixture(api);
   const transport=new api.LiteratureSearchService(async()=>Response.json({message:{DOI:f.metadata.doi,
-    reference:[{DOI:'10.1234/original-reference'}]}}));
+    reference:[{DOI:'10.1234/original-reference'}]}}), undefined, anonymousAcademicTransport);
   const service=new api.ScholarlyRelationsService(f.scholarly,transport,()=> '2026-11-17T00:00:00.000Z');
   try {
     const item=f.repository.library.get(f.document.libraryItemId);

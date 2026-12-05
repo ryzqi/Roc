@@ -17,6 +17,7 @@ await build({stdin: {contents: `
   export * from './src/main/services/search/quota/quota-manager';
   export * from './src/main/services/search/config/search-config-defaults';
   export * from './src/main/plugins/research/literature-service';
+  export * from './src/main/plugins/research/literature-search-ledger';
   export * from './src/main/plugins/research/literature-pubmed';
   export * from './src/main/plugins/research/literature-provider-governor';
   export * from './src/main/plugins/research/pdf-source-resolver';
@@ -180,6 +181,38 @@ test('mismatched origins and supplied credentials fail before dispatch or secret
   assert.equal(f.calls.length, 0);
   assert.equal(f.reads.length, 0);
   assert.equal(f.used('ncbi'), 0);
+});
+
+test('academic endpoint extensions reject malformed DOI paths and extra resource segments', async t => {
+  const f = await fixture(t);
+  for (const [providerId, path] of [
+    ['openalex', '/works/http://doi.org/10.1234%2Fpaper'],
+    ['openalex', '/works/https://example.org/10.1234%2Fpaper'],
+    ['openalex', '/works/https://doi.org/10.1234%2Fpaper/references'],
+    ['openalex', '/works/W1/references'],
+    ['semantic_scholar', '/graph/v1/paper/DOI:10.1234%2Fpaper/references/extra'],
+    ['semantic_scholar', '/graph/v1/paper/DOI:10.1234%2Fpaper/unknown']
+  ]) {
+    const origin = providerId === 'openalex' ? 'https://api.openalex.org' : 'https://api.semanticscholar.org';
+    await assert.rejects(() => f.transport.execute({providerId, url: `${origin}${path}`,
+      accept: 'application/json', requestType: 'academic'}, response => response.text()), {kind: 'invalid_request'});
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.reads.length, 0);
+  assert.equal(f.quota.records().length, 0);
+});
+
+test('ledger callback failures survive shared dispatch without becoming provider failures', async t => {
+  for (const failedPhase of ['started', 'finished']) {
+    const f = await fixture(t);
+    const failure = new api.LiteratureRequestAuditError(new Error('fixture ledger unavailable'));
+    await assert.rejects(() => f.service.searchDetailed({query: 'audit failure', sources: ['openalex'], limit: 1},
+      undefined, phase => { if (phase === failedPhase) throw failure; }), error => error === failure);
+    assert.equal(f.calls.length, failedPhase === 'started' ? 0 : 1);
+    const state = f.health.providerSnapshot('openalex', f.config.providers.openalex);
+    assert.equal(state.health, 'healthy');
+    assert.equal(state.credentials[0].lastFailureCode, null);
+  }
 });
 
 test('upstream success echoes cannot enter a metadata cache or evidence output', async t => {

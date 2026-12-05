@@ -310,7 +310,7 @@ export function useMcp(client: RocClient, enabledSkillIds: readonly string[] | n
     setPending(true);
     setMutationError(null);
     try {
-      const result = await upsertMcpServer(client, toServerConfig(draft, existing));
+      const result = await upsertMcpServer(client, toServerConfig(draft));
       if (!session.active) return false;
       if (!result.ok) {
         setMutationError(result.error.message);

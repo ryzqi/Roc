@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
@@ -28,8 +29,8 @@ const stream = (...chunks) => ({async *[Symbol.asyncIterator]() {for (const chun
 
 test('arXiv identifiers preserve explicit versions and omit an invented v0 suffix', async () => {
   const signal = new AbortController().signal;
-  const unversioned = await resolver.resolvePdfSources({arxivId: '2301.01234'}, signal, {fetch: async () => {throw new Error('unexpected_fetch');}});
-  const versioned = await resolver.resolvePdfSources({arxivId: '2301.01234v2'}, signal, {fetch: async () => {throw new Error('unexpected_fetch');}});
+  const unversioned = await resolver.resolvePdfSources({arxivId: '2301.01234'}, signal, {academicProviders: anonymousAcademicTransport, fetch: async () => {throw new Error('unexpected_fetch');}});
+  const versioned = await resolver.resolvePdfSources({arxivId: '2301.01234v2'}, signal, {academicProviders: anonymousAcademicTransport, fetch: async () => {throw new Error('unexpected_fetch');}});
   assert.equal(unversioned[0].url, 'https://arxiv.org/pdf/2301.01234');
   assert.equal(unversioned[0].version, null);
   assert.equal(versioned[0].url, 'https://arxiv.org/pdf/2301.01234v2');
@@ -38,7 +39,7 @@ test('arXiv identifiers preserve explicit versions and omit an invented v0 suffi
 
 test('resolver accepts only identity-matched, provider-designated OpenAlex PDF locations', async () => {
   const requests = [];
-  const sources = await resolver.resolvePdfSources({doi: '10.5555/fixture'}, new AbortController().signal, {
+  const sources = await resolver.resolvePdfSources({doi: '10.5555/fixture'}, new AbortController().signal, {academicProviders: anonymousAcademicTransport,
     fetch: async url => {
       requests.push(url);
       if (url.hostname === 'api.openalex.org') return Response.json({
@@ -56,7 +57,7 @@ test('resolver accepts only identity-matched, provider-designated OpenAlex PDF l
 });
 
 test('Europe PMC resolves open PMCID records without scraping landing pages', async () => {
-  const sources = await resolver.resolvePdfSources({pmcid: 'PMC1234'}, new AbortController().signal, {
+  const sources = await resolver.resolvePdfSources({pmcid: 'PMC1234'}, new AbortController().signal, {academicProviders: anonymousAcademicTransport,
     fetch: async () => Response.json({resultList: {result: [{pmcid: 'PMC1234', isOpenAccess: 'Y', license: 'CC BY',
       fullTextUrlList: {fullTextUrl: [{documentStyle: 'html', url: 'https://pmc.example/article'},
         {documentStyle: 'pdf', url: 'https://pmc.example/article.pdf'}]}}]}})
@@ -371,7 +372,7 @@ test('download Retry-After reaches the acquisition retry outcome without reducin
   })});
   try {
     const worker = new acquisition.LiteraturePdfAcquisition({getProject: () => ({workspacePath: f.workspace})},
-      {get: () => ({metadata: {publishedYear: 2024}})}, f.service, () => {}, {}, {now: () => 1000, random: () => 0});
+      {get: () => ({metadata: {publishedYear: 2024}})}, f.service, () => {}, {}, {resolver: {academicProviders: anonymousAcademicTransport}, now: () => 1000, random: () => 0});
     const job = {stage: 'download', projectId: 'project', libraryItemId: 'paper', id: 'job', generation: 'g',
       title: 'Paper', attempts: 0, source: {version: 1, candidates: [candidate(`https://scheduler-${randomUUID()}.example/paper.pdf`)]}};
     const result = await worker.process(job, new AbortController().signal, () => {});
@@ -417,7 +418,7 @@ test('a versioned arXiv record keeps its PDF revision when grouped under DOI met
 test('an import-stage retry never invokes the PDF downloader again', async () => {
   let downloads = 0;
   const worker = new acquisition.LiteraturePdfAcquisition({getProject: () => ({workspacePath: '/tmp/project'})},
-    {get: () => ({metadata: {publishedYear: 2024}})}, {acquire: async () => {downloads++;}}, () => {}, {});
+    {get: () => ({metadata: {publishedYear: 2024}})}, {acquire: async () => {downloads++;}}, () => {}, {}, {resolver: {academicProviders: anonymousAcademicTransport}});
   const result = await worker.process({stage: 'import', projectId: 'project', libraryItemId: 'paper', id: 'job', generation: 'g',
     title: 'Paper', attempts: 0, source: null}, new AbortController().signal, () => {});
   assert.deepEqual(result, {stage: 'import', status: 'blocked', errorCode: 'research_document_import_not_configured'});
@@ -431,14 +432,14 @@ test('provider outages retry transiently while a validated empty result is unava
     getIdentifiers: () => ({records: [], nextOffset: null})};
   const governor = {acquire: async () => () => {}, responseLimits() {}, success() {}, failure() {}};
   const failed = new acquisition.LiteraturePdfAcquisition(research, library, {}, () => {}, governor, {
-    resolver: {fetch: async () => {throw new Error('provider_offline');}}, now: () => 1000, random: () => 0
+    resolver: {academicProviders: anonymousAcademicTransport, fetch: async () => {throw new Error('provider_offline');}}, now: () => 1000, random: () => 0
   });
   const transient = await failed.process({...common, stage: 'resolve', attempts: 0}, new AbortController().signal, () => {});
   assert.equal(transient.status, 'queued');
   assert.equal(transient.errorCode, 'research_pdf_provider_unavailable');
   assert.equal(transient.nextRetryAt, new Date(31_000).toISOString());
   const limited = new acquisition.LiteraturePdfAcquisition(research, library, {}, () => {}, governor, {
-    resolver: {fetch: async () => new Response('', {status: 429, headers: {'retry-after': '120'}})}, now: () => 1000, random: () => 0
+    resolver: {academicProviders: anonymousAcademicTransport, fetch: async () => new Response('', {status: 429, headers: {'retry-after': '120'}})}, now: () => 1000, random: () => 0
   });
   const delayed = await limited.process({...common, stage: 'resolve', attempts: 0}, new AbortController().signal, () => {});
   assert.equal(delayed.nextRetryAt, new Date(121_000).toISOString());
@@ -447,7 +448,7 @@ test('provider outages retry transiently while a validated empty result is unava
   assert.equal(exhausted.errorCode, 'research_pdf_provider_unavailable');
 
   const empty = new acquisition.LiteraturePdfAcquisition(research, library, {}, () => {}, governor, {
-    resolver: {fetch: async () => Response.json({})}
+    resolver: {academicProviders: anonymousAcademicTransport, fetch: async () => Response.json({})}
   });
   const unavailable = await empty.process({...common, stage: 'resolve', attempts: 0}, new AbortController().signal, () => {});
   assert.equal(unavailable.status, 'unavailable');
@@ -457,7 +458,7 @@ test('provider outages retry transiently while a validated empty result is unava
 test('domain PDF identities and opt-in Unpaywall preserve identity, version and privacy', async () => {
   const signal = new AbortController().signal;
   const official = await resolver.resolvePdfSources({aclId: '2025.acl-long.1',
-    cvfId: 'content/CVPR2025/html/A_CVPR_2025_paper.html'}, signal);
+    cvfId: 'content/CVPR2025/html/A_CVPR_2025_paper.html'}, signal, {academicProviders: anonymousAcademicTransport});
   assert.deepEqual(official.map(value => value.provider), ['acl', 'cvf']);
   assert.equal(official[0].version, 'publishedVersion');
   let calls = 0;
@@ -470,13 +471,13 @@ test('domain PDF identities and opt-in Unpaywall preserve identity, version and 
       {url_for_pdf: 'http://127.0.0.1/private'}, {url: 'https://repository.example/landing'}]});
   };
   const options = {fetch, onlyDoiFallback: true};
-  assert.deepEqual(await resolver.resolvePdfSources({doi: '10.5555/paper'}, signal, options), []);
+  assert.deepEqual(await resolver.resolvePdfSources({doi: '10.5555/paper'}, signal, {academicProviders: anonymousAcademicTransport, ...options}), []);
   assert.equal(calls, 0);
-  const result = await resolver.resolvePdfSources({doi: '10.5555/paper'}, signal, {...options, unpaywallEmail: 'contact@example.org'});
+  const result = await resolver.resolvePdfSources({doi: '10.5555/paper'}, signal, {academicProviders: anonymousAcademicTransport, ...options, unpaywallEmail: 'contact@example.org'});
   assert.equal(result.length, 1); assert.equal(result[0].license, 'cc-by');
   assert.equal(result[0].provider, 'unpaywall'); assert.equal(result[0].version, 'acceptedVersion');
   let error;
-  await resolver.resolvePdfSources({doi: '10.5555/paper'}, signal, {...options, unpaywallEmail: 'contact@example.org',
+  await resolver.resolvePdfSources({doi: '10.5555/paper'}, signal, {academicProviders: anonymousAcademicTransport, ...options, unpaywallEmail: 'contact@example.org',
     fetch: async () => {throw new Error('URL contains contact@example.org');}, onProviderError: (_, value) => {error = value;}});
   assert.equal(error.message, 'research_unpaywall_unavailable');
   assert.equal(JSON.stringify(error).includes('contact@'), false);
@@ -493,7 +494,7 @@ test('download fallback survives task handoff, never loops and defers transient 
     acquire: async () => {throw Object.assign(new Error(failureCode), {provider: 'openalex', category: 'permanent'});}
   }, () => {}, governor, {now: () => 1000, random: () => 0,
     getSettings: () => ({versionPreference: 'published', unpaywallEmail: 'contact@example.org'}),
-    resolver: {fetch: async () => {
+    resolver: {academicProviders: anonymousAcademicTransport, fetch: async () => {
       lookups++;
       return limited ? new Response('', {status: 429, headers: {'retry-after': '120'}}) :
         Response.json({doi: '10.5555/paper', is_oa: true, best_oa_location: {url_for_pdf: 'https://repo.example/fallback'}});
@@ -517,15 +518,25 @@ test('download fallback survives task handoff, never loops and defers transient 
   assert.equal(lookups, previousLookups);
 });
 
-test('URL and public address checks reject unsafe or special-use endpoints', () => {
+test('PDF URL checks reject unsafe endpoints', () => {
   for (const value of ['http://example.org/paper.pdf', 'https://user:pass@example.org/paper.pdf',
     'https://example.org:444/paper.pdf', 'https://example.org./paper.pdf']) {
     assert.throws(() => downloader.requirePdfUrl(value), /research_pdf_(?:url_invalid|url_rejected)/u);
   }
-  for (const address of ['0.0.0.0', '127.0.0.1', '169.254.1.2', '192.168.1.1', '224.0.0.1',
-    '::1', 'fe80::1', 'fc00::1', '2001:db8::1', '::ffff:127.0.0.1']) {
-    assert.equal(downloader.isPublicPdfAddress(address), false, address);
-  }
-  assert.equal(downloader.isPublicPdfAddress('93.184.216.34'), true);
-  assert.equal(downloader.isPublicPdfAddress('2606:4700:4700::1111'), true);
+});
+
+test('PDF download uses the shared address policy before opening a response stream', async () => {
+  let requests = 0;
+  const f = await setupDownload({
+    lookup: async hostname => [{address: hostname, family: hostname.includes(':') ? 6 : 4}],
+    request: async () => {requests++; assert.fail('unsafe DNS must prevent the PDF request');}
+  });
+  try {
+    for (const address of ['192.0.0.1', '192.0.2.1', '192.88.99.1', '::ffff:8.8.8.8',
+      '0000:0000:0000:0000:0000:ffff:0808:0808', '2001:01ff:0000:0000:0000:0000:0000:0001', '3fff:fff::1']) {
+      const host = address.includes(':') ? `[${address}]` : address;
+      await assert.rejects(f.acquire({candidates: [candidate(`https://${host}/paper.pdf`)]}), /research_pdf_address_rejected/u, address);
+    }
+    assert.equal(requests, 0);
+  } finally {await f.dispose();}
 });

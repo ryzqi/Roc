@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, realpath, readFile, writeFile, rm, mkdir} from 'node:fs/promises';
@@ -48,7 +49,7 @@ async function fixture({embedding = true, empty = false, mismatch = false} = {})
     request: async () => {downloads++; return {status: 200, headers: {'content-length': String(bytes.length)},
       body: {async *[Symbol.asyncIterator]() {yield bytes;}}, cancel() {}};}});
   const pipeline = new LiteraturePdfAcquisition(f.repository, f.repository.library, downloader, () => {}, undefined,
-    {resolver: {fetch: async () => Response.json({})}});
+    {resolver: {academicProviders: anonymousAcademicTransport, fetch: async () => Response.json({})}});
   await pipeline.initialize(); pipeline.configureDocumentPipeline(async () => documents);
   let job = {id: 'fixture-job', generation: 'fixture-generation', projectId: f.project.id, libraryItemId: item.id,
     title: metadata.title, stage: 'resolve', status: 'running', attempts: 0, nextRetryAt: null, documentId: null,

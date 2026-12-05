@@ -21,7 +21,7 @@ import type { CapabilityDescriptor, CapabilitySchema, RocPlugin } from '../../ke
 import type { WorkspaceService } from '../../services/workspace-service';
 import { type ExecutionGrantBroker, assertConsumedExecutionGrant, type ExecutionGrantBinding } from '../../services/deep-agent/execution-grant-broker';
 import { MacOsIsolatedEnvironment, type ExecutionEnvironment, type IsolationProfile } from '../../services/execution-environment';
-import { WebReadService, type WebReadExecutionRequest } from '../../services/web-read-service';
+import type { WebReadExecutionRequest } from '../../services/web-read-contract';
 import { RocPaths } from '../../services/paths';
 import { RtkService } from '../../services/rtk-service';
 import { webReadResponseSchema } from '../../services/web-read-result-schema';
@@ -80,6 +80,17 @@ const runtimeToolsCapabilityDescriptors = [
   descriptor('web.search', webSearchExecutionSchema, searchResponseSchema)
 ] as const satisfies readonly CapabilityDescriptor[];
 
+export const runtimeToolsManifest: RocPlugin['manifest'] = {
+  id: pluginId,
+  version: '1.0.0',
+  displayName: 'Runtime Tools',
+  description: 'Roc runtime tools plugin.',
+  required: true,
+  order: 70,
+  dependencies: [],
+  capabilities: runtimeToolsCapabilityDescriptors
+};
+
 export type RuntimeToolsPluginOptions = {
   rootDir?: string;
   workspacePath?: string;
@@ -98,21 +109,12 @@ export type RuntimeToolsPluginOptions = {
     profile: IsolationProfile;
     workspaceIdentity: { dev: string; ino: string };
   }) => ExecutionEnvironment;
-  searchPlatform?: Pick<SearchPlatform, 'search' | 'read' | 'registerAcademicSearch'>;
+  searchPlatform: Pick<SearchPlatform, 'search' | 'read' | 'registerAcademicSearch'>;
 };
 
-export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}): RocPlugin {
+export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions): RocPlugin {
   return {
-    manifest: {
-      id: pluginId,
-      version: '1.0.0',
-      displayName: 'Runtime Tools',
-      description: 'Roc runtime tools plugin.',
-      required: true,
-      order: 70,
-      dependencies: [],
-      capabilities: runtimeToolsCapabilityDescriptors
-    },
+    manifest: runtimeToolsManifest,
     initialize: async (context) => {
       const paths = new RocPaths(options.rootDir);
       paths.ensureTree();
@@ -123,8 +125,7 @@ export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}
         rtkService,
         commandExecutor: options.commandExecutor
       });
-      const webReadService = new WebReadService(options.searchPlatform);
-      options.searchPlatform?.registerAcademicSearch(createAcademicSearch(context.capabilities));
+      options.searchPlatform.registerAcademicSearch(createAcademicSearch(context.capabilities));
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[0], async () => rtkService.getStatus());
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[1], async (input) =>
         shellService.executeAsync({ ...(input as { command: string; cwd?: string }), source: 'terminal' })
@@ -229,14 +230,12 @@ export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}
           dispose();
         }
       });
-      context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[5], async (input) =>
-        webReadService.read(input as WebReadExecutionRequest)
-      );
+      context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[5], async (input) => {
+        const {runId, signal, ...request} = input as WebReadExecutionRequest;
+        return options.searchPlatform.read(request, {runId, signal});
+      });
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[6], async (input) => {
         const {runId, projectId, signal, ...request} = input as z.infer<typeof webSearchExecutionSchema>;
-        if (!options.searchPlatform) return {ok: false, query: request.query, intent: request.intent, results: [],
-          providersUsed: [], cacheHit: false, warnings: [], error: {code: 'search_configuration_unavailable',
-            message: '搜索服务未初始化。', providers: [], retryable: false, suggestion: '请重新启动应用。'}};
         return options.searchPlatform.search(request, {runId, projectId, signal});
       });
     },

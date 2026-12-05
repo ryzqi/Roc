@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import assert from 'node:assert/strict';
 import {createResearchTestRoleTools, withResearchTestWorker, captureResearchArtifactVersions} from './fixtures/research-test-kit.mjs';
 import { after, before, test } from 'node:test';
@@ -25,7 +26,7 @@ async function confirm(f) {
 }
 
 function importer(f, fetchImpl) {
-  const search = new api.LiteratureSearchService(fetchImpl);
+  const search = new api.LiteratureSearchService(fetchImpl, undefined, anonymousAcademicTransport);
   const service = new api.LiteratureImportService(f.db, f.repository.library, search, {},
     async () => { assert.fail('search cannot mutate the library'); });
   return {service, search};

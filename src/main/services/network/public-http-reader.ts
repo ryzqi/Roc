@@ -4,6 +4,7 @@ import https, {Agent, request} from 'node:https';
 import {isIP} from 'node:net';
 import type {Duplex} from 'node:stream';
 import {ReadTargetError} from '../search/errors/read-errors';
+import {isPublicNetworkAddress} from './public-network-address';
 
 export type PublicReadOptions = {signal?: AbortSignal; form?: URLSearchParams; timeoutMs?: number; maxBytes?: number};
 export type PublicReadResponse = {bytes: Uint8Array; finalUrl: string; contentType: string | null; status: number};
@@ -22,21 +23,6 @@ export function publicHttpUrl(raw: string): URL {
   return url;
 }
 
-function publicAddress(address: string): boolean {
-  if (isIP(address) === 4) {
-    const [a, b, c] = address.split('.').map(Number);
-    return a !== 0 && a !== 10 && a !== 127 && a < 224 &&
-      !(a === 100 && b >= 64 && b <= 127) && !(a === 169 && b === 254) &&
-      !(a === 172 && b >= 16 && b <= 31) && !(a === 192 && (b === 168 || b === 0 || b === 2)) &&
-      !(a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) && !(a === 203 && b === 0 && c === 113);
-  }
-  const lower = address.toLowerCase();
-  const [first, second = ''] = lower.split(':');
-  return isIP(lower) === 6 && /^[23]/u.test(lower) &&
-    !(first === '2001' && parseInt(second || '0', 16) < 0x200) &&
-    !(first === '2001' && parseInt(second, 16) === 0xdb8) && first !== '2002' && first !== '3fff';
-}
-
 function resolveAddresses(hostname: string, signal: AbortSignal): Promise<LookupAddress[]> {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
@@ -50,7 +36,7 @@ function resolveAddresses(hostname: string, signal: AbortSignal): Promise<Lookup
 
 async function publicAddresses(url: URL, signal: AbortSignal): Promise<LookupAddress[]> {
   const addresses = await resolveAddresses(url.hostname.replace(/^\[|\]$/gu, ''), signal);
-  if (addresses.length === 0 || addresses.some(row => !publicAddress(row.address)))
+  if (addresses.length === 0 || addresses.some(row => !isPublicNetworkAddress(row.address)))
     throw new ReadTargetError('unsafe_address', {terminal: true});
   signal.throwIfAborted();
   return addresses;

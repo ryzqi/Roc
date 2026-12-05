@@ -63,16 +63,20 @@ test('runtime registry uses one SearchPlatform for fallback, cache, usage and ha
   await platform.shutdown();
 });
 
-test('runtime registry returns structured unavailable service without rejecting the tool invocation', async t => {
-  const {CapabilityRegistry, createRuntimeToolsPlugin, root} = await fixture(t);
+test('runtime registry returns provider unavailability without rejecting the tool invocation', async t => {
+  const {CapabilityRegistry, createRuntimeToolsPlugin, SearchPlatform, root, paths, secrets} = await fixture(t);
+  const platform = new SearchPlatform(paths, secrets, {providers: new Map()});
+  await platform.initialize();
+  try {
   const capabilities = new CapabilityRegistry();
-  const plugin = createRuntimeToolsPlugin({rootDir: root});
+  const plugin = createRuntimeToolsPlugin({rootDir: root, searchPlatform: platform});
   for (const descriptor of plugin.manifest.capabilities) capabilities.declare(plugin.manifest.id, descriptor);
   await plugin.initialize({capabilities});
   const response = await capabilities.invoke('web.search', {query: 'example'});
   assert.equal(response.ok, false);
-  assert.equal(response.error.code, 'search_configuration_unavailable');
+  assert.equal(response.error.code, 'search_providers_unavailable');
   assert.equal(response.error.retryable, false);
+  } finally { await platform.shutdown(); }
 });
 
 test('web.read runtime uses shared platform fallback and returns nonfatal unavailable results', async t => {

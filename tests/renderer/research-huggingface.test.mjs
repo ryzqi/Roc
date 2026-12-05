@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {openReaderInspector, openReaderResources} from './fixtures/reader-inspector.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -105,7 +106,7 @@ async function scene(metadataFields = {}) {
     if (f.errorStatus) return new Response('', {status: f.errorStatus});
     return Response.json({id: identity.repo, sha: identity.revision, private: false, gated: false, disabled: false,
       cardData: {license: 'other', license_name: 'Synthetic test-only license', license_link: 'https://example.org/test-license'}, siblings, ...metadataFields});
-  }, f.governor);
+  }, f.governor, anonymousAcademicTransport);
   f.observations = new api.HuggingFaceRepository(f.db, f.repository);
   f.metadataService = new api.HuggingFaceService(f.observations, f.transport, () => time);
   f.downloads = new api.HuggingFaceDownloadRepository(f.db, f.observations);

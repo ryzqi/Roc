@@ -29,6 +29,18 @@ function fixture(behavior, validator) {
  return {router, calls, validated, config, advance: ms => {now += ms;}};
 }
 
+test('obsolete read aliases and provider-specific fields are terminal before DNS, quota or fallback', async () => {
+ const f = fixture();
+ for (const patch of [{responseMode: 'content'}, {responseMode: 'frontmatter'}, {responseMode: 'readerlm-v2'},
+  {withIframe: true}, {engine: 'browser'}, {markdown: {headingStyle: 'atx'}}, {maxTokens: 1000}, {preset: 'reader'}]) {
+  const result = await f.router.read({...request, ...patch});
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, 'web_read_invalid_request');
+ }
+ assert.deepEqual(f.calls, []);
+ assert.deepEqual(f.validated, []);
+});
+
 test('Direct goes first; cache avoids dispatch but revalidates target and config revision', async () => {
  const f = fixture(); f.config.providers.direct.priority = 1000;
  const first = await f.router.read(request); assert.equal(first.ok, true); assert.equal(first.provider, 'direct');
@@ -40,13 +52,13 @@ test('Direct goes first; cache avoids dispatch but revalidates target and config
  f.advance(86400001); await f.router.read(request); assert.equal(f.calls.length, 5);
 });
 
-test('target failure and unsupported rich options fall back without losing requested parameters', async () => {
+test('target failure and unsupported selectors fall back without losing requested parameters', async () => {
  const f = fixture((id, input) => {
   if (id === 'direct') throw new api.ReadTargetError('unsupported_request');
   if (id === 'firecrawl') throw new api.ReadTargetError('target_http_error', {httpStatus: 403});
-  assert.deepEqual(input.withIframe, 'quoted'); return value(id);
+  assert.deepEqual(input.targetSelector, ['main', 'article']); return value(id);
  });
- const result = await f.router.read({...request, withIframe: 'quoted'});
+ const result = await f.router.read({...request, targetSelector: ['main', 'article']});
  assert.equal(result.ok, true); assert.equal(result.provider, 'jina'); assert.equal(result.warnings.length, 1);
  assert.deepEqual(f.calls.map(item => item.id), ['direct', 'firecrawl', 'jina']);
 });
@@ -91,10 +103,10 @@ test('cancelled reads never fall back or return a recoverable failure', async ()
  assert.equal(f.calls.length, 1);
 });
 
-test('read cache clones, separates rich options and bounds its memory', () => {
+test('read cache clones, separates selectors and bounds its memory', () => {
  let now = 0; const cache = new api.ReadCache(() => now, 2000);
  const hash = api.readRequestHash(request), response = {ok: true, ...value()};
- assert.notEqual(hash, api.readRequestHash({...request, withIframe: true}));
+ assert.notEqual(hash, api.readRequestHash({...request, targetSelector: 'article'}));
  cache.set(hash, 1, response);
  cache.get(hash, 1, request).content = 'mutated'; assert.equal(cache.get(hash, 1, request).content, 'Page');
  assert.equal(cache.get(hash, 2, request), null); assert.equal(cache.get(hash, 1, {...request, cacheToleranceSeconds: 0}), null);

@@ -15,7 +15,7 @@ function validateRequest(request: WebReadRequest): WebReadRequest {
   publicHttpUrl(parsed.data.url);
   // Even false/empty advanced options are explicit requests; only a capable adapter may accept them.
   if (Object.entries(request).some(([key, value]) => value !== undefined && !supportedFields.has(key)) ||
-    !['content', 'markdown', 'text', 'html'].includes(parsed.data.responseMode ?? 'markdown'))
+    !['markdown', 'text', 'html'].includes(parsed.data.responseMode ?? 'markdown'))
     throw new ReadTargetError('unsupported_request');
   return parsed.data;
 }

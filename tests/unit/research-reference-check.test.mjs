@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -24,7 +25,7 @@ test('real governed provider adapter retains hashes/cache/unknown retraction and
     urls.push(url);
     return Response.json(url.includes('crossref') ? {message:{DOI:input.doi,title:['Wrong title'],author:[{given:'Jane',family:'Smith'}],published:{'date-parts':[[2024]]}}} :
       {id:'https://openalex.org/W123',doi:input.doi,title:input.title,authorships:[{author:{display_name:'Jane Smith'}}],publication_year:2024});
-  });
+  }, undefined, anonymousAcademicTransport);
   try {
     const service = new ReferenceCheckService(repository, providers);
     const report = referenceCheckReportSchema.parse(await service.check({projectId:'project',ids:['paper']}));
@@ -41,7 +42,7 @@ test('real governed provider adapter retains hashes/cache/unknown retraction and
 });
 
 test('missing DOI, provider failure and caller cancellation do not become passed checks', async () => {
-  const providers = new LiteratureSearchService(async () => new Response('missing',{status:404}));
+  const providers = new LiteratureSearchService(async () => new Response('missing',{status:404}), undefined, anonymousAcademicTransport);
   try {
     const service=new ReferenceCheckService(repository,providers);
     const result=await service.check({projectId:'project',ids:['paper']});
@@ -59,7 +60,7 @@ test('optional title lookup returns bounded review candidates and never confirms
   const providers=new LiteratureSearchService(async url=>{
     urls.push(url);
     return Response.json(url.includes('crossref') ? {message:{items:Array.from({length:4},()=>({DOI:input.doi,title:[input.title],author:[{given:'Jane',family:'Smith'}],published:{'date-parts':[[2024]]}}))}} : {results:[]});
-  });
+  }, undefined, anonymousAcademicTransport);
   try {
     const service=new ReferenceCheckService({...repository,library:{get:()=>({...item,metadata:{doi:null},bibliography:{...item.bibliography,doi:null}})}},providers);
     const request={projectId:'project',ids:['paper']};

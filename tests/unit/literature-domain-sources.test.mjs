@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -66,7 +67,7 @@ test('DBLP normalizes single-author responses and rejects anti-bot HTML instead 
 
 test('real search service paginates collection matches from one audited cached snapshot', async () => {
   let calls = 0;
-  const service = new LiteratureSearchService(async () => {calls++; return new Response(acl);});
+  const service = new LiteratureSearchService(async () => {calls++; return new Response(acl);}, undefined, anonymousAcademicTransport);
   try {
     const result = await service.searchDetailed({query: 'agent', sources: ['acl'], collections: {acl: '2025.acl'}, limit: 1, maxPages: 2});
     assert.equal(calls, 1);
@@ -80,7 +81,7 @@ test('real search service paginates collection matches from one audited cached s
 
 test('failure cache suppresses repeated missing endpoints and retains failure status', async () => {
   let calls = 0;
-  const service = new LiteratureSearchService(async () => {calls++; return new Response('', {status: 404});});
+  const service = new LiteratureSearchService(async () => {calls++; return new Response('', {status: 404});}, undefined, anonymousAcademicTransport);
   try {
     const request = {query: 'agent', sources: ['dblp']};
     const first = await service.searchDetailed(request);

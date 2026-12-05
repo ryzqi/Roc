@@ -40,7 +40,7 @@ test('Firecrawl scrape sends only a bounded basic profile to its fixed API origi
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE_READER_KEY/);
 });
 
-test('unsupported rich options never silently degrade or spend credits', async () => {
+test('removed options are rejected before network or credit use', async () => {
   let calls = 0;
   const firecrawl = new FirecrawlReadProvider({validateTarget, fetchImpl: async () => {calls++; throw new Error('unexpected');}});
   const jina = new JinaReadProvider({validateTarget, fetchImpl: async () => {calls++; throw new Error('unexpected');}});
@@ -50,30 +50,31 @@ test('unsupported rich options never silently degrade or spend credits', async (
   }
   for (const option of [{responseMode: 'readerlm-v2'}, {withGeneratedAlt: true}, {retainLinks: 'gpt-oss'},
     {engine: 'cf-browser-rendering'}, {preset: 'research'}, {maxTokens: 10001}]) {
-    assert.throws(() => jina.estimateUsage({...request, ...option}), {code: 'unsupported_free_request'});
-    await assert.rejects(jina.read({...request, ...option}, credential, signal), {code: 'unsupported_free_request'});
+    assert.throws(() => jina.estimateUsage({...request, ...option}), {code: 'unsupported_request'});
+    await assert.rejects(jina.read({...request, ...option}, credential, signal), {code: 'unsupported_request'});
   }
   assert.equal(calls, 0);
 });
 
-test('Jina preserves supported options and enforces a server token budget', async () => {
+test('Jina maps portable options and fixes its free token budget', async () => {
   let captured;
   const provider = new JinaReadProvider({validateTarget, fetchImpl: async (url, init) => {
     captured = {url, init}; return json({code: 200, data: {content: 'Hello', usage: {tokens: 3}}});
   }});
   assert.equal(provider.estimateUsage(request), 10000);
-  const result = await provider.read({...request, targetSelector: ['main', 'article'], withIframe: 'quoted',
-    removeOverlay: false, doNotTrack: true, markdown: {headingStyle: 'atx'}, maxTokens: 1000}, credential, signal);
+  const result = await provider.read({...request, targetSelector: ['main', 'article'], removeSelector: 'nav',
+    responseMode: 'text', timeoutSeconds: 10, noCache: true, cacheToleranceSeconds: 60}, credential, signal);
   assert.equal(captured.url, 'https://r.jina.ai/');
   assert.deepEqual(JSON.parse(captured.init.body), request);
   const headers = captured.init.headers;
   assert.equal(headers.get('x-token-budget'), '10000');
-  assert.equal(headers.get('x-max-tokens'), '1000');
+  assert.equal(headers.get('x-max-tokens'), '10000');
   assert.equal(headers.get('x-target-selector'), 'main, article');
-  assert.equal(headers.get('x-with-iframe'), 'quoted');
-  assert.equal(headers.get('x-remove-overlay'), 'false');
-  assert.equal(headers.get('dnt'), '1');
-  assert.equal(headers.get('x-md-heading-style'), 'atx');
+  assert.equal(headers.get('x-remove-selector'), 'nav');
+  assert.equal(headers.get('x-respond-with'), 'text');
+  assert.equal(headers.get('x-timeout'), '10');
+  assert.equal(headers.get('x-no-cache'), 'true');
+  assert.equal(headers.get('x-cache-tolerance'), '60');
   assert.equal(result.actualUsage, 3);
 });
 

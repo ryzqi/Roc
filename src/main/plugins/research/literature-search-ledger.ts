@@ -4,9 +4,14 @@ import type { LiteratureSearchInput, LiteratureSearchResult, literatureSearchStr
 import type {z} from 'zod';
 import type { LiteratureExecutionContext } from '../../services/literature-context';
 import type { LiteratureRequestAudit } from './literature-service';
+import {RocDomainError} from '../../services/errors';
 
-export class LiteratureRequestAuditError extends Error {
-  constructor(cause: unknown) { super('literature_request_audit_failed', {cause}); }
+export class LiteratureRequestAuditError extends RocDomainError {
+  constructor(cause: unknown) {
+    super({code: 'literature_request_audit_failed', message: 'literature_request_audit_failed',
+      category: 'internal', retryable: false});
+    this.cause = cause;
+  }
 }
 
 /** Execution/transport history survives candidate expiry, cancellation and process restart. */

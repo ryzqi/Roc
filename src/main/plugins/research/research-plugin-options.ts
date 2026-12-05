@@ -34,7 +34,7 @@ export type ResearchPluginOptions = {
   roleExecutor: ResearchRoleExecutor;
   modelFactory: Pick<LangChainModelFactory, 'createDefaultChatModel' | 'defaultChatModelStamp'>;
   literatureFetch?: ConstructorParameters<typeof LiteratureSearchService>[0];
-  academicProviders?: AcademicProviderTransport;
+  academicProviders: Pick<AcademicProviderTransport, 'execute'>;
   zoteroFetch?: ConstructorParameters<typeof ZoteroAdapter>[0];
   embeddingFetch?: ConstructorParameters<typeof OpenAICompatibleEmbeddingClient>[0];
 };

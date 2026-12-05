@@ -270,16 +270,16 @@ test('the id pattern is stricter than the schema on purpose (it lands in tool na
   assert.match(mcp.issueFor(mcp.validateMcpDraft({ ...draft, id: '' }), 'id'), /不能为空/);
 });
 
-test('draft → config keeps preset, clears the other transport field, and splits tool lines', () => {
+test('draft → config clears the other transport field and splits tool lines', () => {
   const existing = {
-    id: 'exa-hosted',
-    name: 'Exa Hosted MCP',
+    id: 'search-fixture',
+    name: 'External search',
     enabled: false,
     transport: 'http',
-    preset: true,
+
     riskLevel: 'medium',
-    url: 'https://mcp.exa.ai/mcp',
-    allowedTools: ['web_search_exa']
+    url: 'https://mcp.example.test/search',
+    allowedTools: ['web_search_basic']
   };
   const stdioDraft = {
     ...mcp.draftFromServer(existing),
@@ -287,14 +287,12 @@ test('draft → config keeps preset, clears the other transport field, and split
     command: '/usr/bin/server',
     allowedToolsText: 'a\n\nb\n'
   };
-  const config = mcp.toServerConfig(stdioDraft, existing);
-  assert.equal(config.preset, true);
+  const config = mcp.toServerConfig(stdioDraft);
   assert.equal(config.command, '/usr/bin/server');
   assert.equal(config.url, undefined);
   assert.deepEqual(config.allowedTools, ['a', 'b']);
 
-  const httpConfig = mcp.toServerConfig({ ...stdioDraft, transport: 'http', url: 'https://x.test/mcp' }, null);
-  assert.equal(httpConfig.preset, false);
+  const httpConfig = mcp.toServerConfig({ ...stdioDraft, transport: 'http', url: 'https://x.test/mcp' });
   assert.equal(httpConfig.command, undefined);
   assert.equal(httpConfig.url, 'https://x.test/mcp');
 
@@ -313,14 +311,14 @@ test('per-server tool names come from the capability preview manifest, not from 
     manifest: {
       tools: [
         { provenance: { kind: 'builtin', source: 'roc' }, modelVisibleName: 'read_file', riskLevel: 'low', approvalPolicy: { kind: 'none' }, executionScopes: ['main'], effectClass: 'none' },
-        { provenance: { kind: 'mcp', serverId: 'exa-hosted' }, modelVisibleName: 'web_search_exa', riskLevel: 'medium', approvalPolicy: { kind: 'required' }, executionScopes: ['main'], effectClass: 'external_call' },
+        { provenance: { kind: 'mcp', serverId: 'search-fixture' }, modelVisibleName: 'web_search_basic', riskLevel: 'medium', approvalPolicy: { kind: 'required' }, executionScopes: ['main'], effectClass: 'external_call' },
         { provenance: { kind: 'mcp', serverId: 'other' }, modelVisibleName: 'other_tool', riskLevel: 'high', approvalPolicy: { kind: 'required' }, executionScopes: ['main'], effectClass: 'external_call' }
       ],
       skippedCapabilities: [{ id: 'ghost', type: 'mcp_server', reason: 'disabled' }]
     }
   };
-  const tools = mcp.manifestToolsForServer(preview, 'exa-hosted');
-  assert.deepEqual(tools.map((tool) => tool.name), ['web_search_exa']);
+  const tools = mcp.manifestToolsForServer(preview, 'search-fixture');
+  assert.deepEqual(tools.map((tool) => tool.name), ['web_search_basic']);
   assert.equal(tools[0].approval, 'required');
   assert.deepEqual(mcp.builtInTools(preview), ['read_file']);
   assert.deepEqual(mcp.skippedCapabilities(preview), [{ id: 'ghost', type: 'MCP 服务', reason: '未启用' }]);

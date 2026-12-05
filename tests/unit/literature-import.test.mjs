@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -249,7 +250,7 @@ test('source completion arrives before a slower sibling while final source order
   const service = new api.LiteratureSearchService(async url => {
     if (url.includes('crossref')) {await slow; return new Response('invalid', {status: 200});}
     return new Response(JSON.stringify({results: [{id: 'W123', title: 'Early observed paper'}]}));
-  });
+  }, undefined, anonymousAcademicTransport);
   const received = [];
   let finished = false;
   const pending = service.searchDetailed({query: 'early', sources: ['crossref', 'openalex'], limit: 30},
@@ -319,7 +320,7 @@ test('native date filters survive actual provider pagination and are recorded in
         default: return Response.json({hitCount: 2, ...(page === 1 ? {nextCursorMark: 'second'} : {}),
           resultList: {result: [{id: `${page}`, source: 'MED', title: `Paper ${page}`, pubYear: '2025'}]}});
       }
-    }, governanceFixture().governor);
+    }, governanceFixture().governor, anonymousAcademicTransport);
     try {
       const result = await search.searchDetailed({query: 'agent OR memory', sources: [source], limit: 1, maxPages: 2,
         dateFrom: '2024-11-19', dateTo: '2026-11-19', yearFrom: 2025});
@@ -362,7 +363,7 @@ test('Agent planner is read-only and actual search persists routed sources, date
     return Response.json({data: [{paperId: 'unrelated', title: 'Geology', year: 2025},
       {paperId: 'relevant', title: 'LLM Agent Memory', abstract: 'LLM Agent Memory', year: 2025},
       {paperId: 'old', title: 'LLM Agent Memory', year: 2020}, {paperId: 'unknown', title: 'LLM Agent Memory'}]});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   const f = setup({search});
   try {
     let invocations = 0;
@@ -485,7 +486,7 @@ test('Retry-After survives durable acquisition completion and repository recover
       initialize: async () => {}, acquire: async () => {
         throw Object.assign(new Error('research_pdf_http_retryable'), {retryAfterMs: 120000, provider: 'openalex'});
       }
-    }, () => {}, {}, {now: () => now, random: () => 0});
+    }, () => {}, {}, {resolver: {academicProviders: anonymousAcademicTransport}, now: () => now, random: () => 0});
     const outcome = await worker.process(job, new AbortController().signal, () => jobs.requireCurrent(job));
     assert.equal(outcome.nextRetryAt, new Date(now + 120000).toISOString());
     assert.equal(jobs.complete(job, outcome), true);
@@ -718,7 +719,7 @@ test('provider outcomes distinguish partial, empty, rate limiting and invalid re
     if (url.includes('openalex')) return new Response(JSON.stringify({ results: [] }), { status: 200 });
     if (url.includes('crossref')) return new Response('rate limit', { status: 429, headers: { 'retry-after': '2' } });
     return new Response('broken', { status: 200 });
-  });
+  }, undefined, anonymousAcademicTransport);
   const result = await service.searchDetailed({ query: 'x', sources: ['openalex', 'crossref', 'semantic_scholar'], limit: 5 });
   assert.equal(result.status, 'partial');
   assert.deepEqual(result.sources.map((s) => [s.source, s.status]),
@@ -739,7 +740,7 @@ test('every Provider rejects missing result containers and invented paper identi
   for (const [source, valid, invalid, empty] of cases) {
     for (const [payload, expectedStatus] of [[valid, 'complete'], [invalid, 'failed'], [{error: 'bad query'}, 'failed'], [empty, 'complete']]) {
       const service = new api.LiteratureSearchService(async url => source === 'pubmed' && url.includes('efetch.fcgi')
-        ? new Response(pubmedXml(['123'])) : Response.json(payload));
+        ? new Response(pubmedXml(['123'])) : Response.json(payload), undefined, anonymousAcademicTransport);
       const result = await service.searchDetailed({query: 'located', sources: [source], limit: 5});
       assert.equal(result.status, expectedStatus, `${source}: ${JSON.stringify(payload)}`);
       if (expectedStatus === 'failed') {
@@ -751,7 +752,7 @@ test('every Provider rejects missing result containers and invented paper identi
     }
   }
   let openAlexUrl;
-  await new api.LiteratureSearchService(async url => { openAlexUrl = new URL(url); return Response.json({results: []}); })
+  await new api.LiteratureSearchService(async url => { openAlexUrl = new URL(url); return Response.json({results: []}); }, undefined, anonymousAcademicTransport)
     .searchDetailed({query: 'paging contract', sources: ['openalex'], limit: 7});
   assert.equal(openAlexUrl.searchParams.get('per_page'), '7');
   assert.equal(openAlexUrl.searchParams.has('per-page'), false);
@@ -770,7 +771,7 @@ test('arXiv parses located Atom records and DOI but refuses error feeds and inva
     [feed(paper).replace('</feed>', ''), 'failed', 0],
     ['<feed/>', 'failed', 0]
   ]) {
-    const result = await new api.LiteratureSearchService(async () => new Response(xml))
+    const result = await new api.LiteratureSearchService(async () => new Response(xml), undefined, anonymousAcademicTransport)
       .searchDetailed({query: 'located', sources: ['arxiv'], limit: 5});
     assert.equal(result.status, expectedStatus);
     assert.equal(result.records.length, count);
@@ -791,7 +792,7 @@ test('arXiv exact lookup uses id_list, retains the requested version and applies
       <id>http://arxiv.org/abs/2611.34841v2</id><title>Exact paper</title>
       <summary>Abstract</summary><published>2026-11-25T00:00:00Z</published>
       <author><name>Author</name></author></entry></feed>`);
-  });
+  }, undefined, anonymousAcademicTransport);
   try {
     const input = {query: 'id:2611.34841v2', sources: ['arxiv'], limit: 10, maxPages: 3};
     const result = await search.searchDetailed(input);
@@ -824,7 +825,7 @@ test('arXiv abstract fallback enters the audited search and candidate import wor
     if (url.hostname === 'export.arxiv.org') return new Response(missingArxivFeed);
     assert.equal(raw, 'https://arxiv.org/abs/2611.34841');
     return new Response(arxivAbstractHtml);
-  });
+  }, undefined, anonymousAcademicTransport);
   const f = setup({search});
   try {
     const input = {query: 'https://arxiv.org/abs/2611.34841', sources: ['arxiv']};
@@ -852,7 +853,7 @@ test('arXiv exact lookup rejects other versions and distinguishes missing papers
   ]) {
     const search = new api.LiteratureSearchService(async raw => new URL(raw).hostname === 'export.arxiv.org'
       ? new Response(missingArxivFeed, {status: apiStatus, headers: {'retry-after': '60'}})
-      : new Response(arxivAbstractHtml, {status: pageStatus}));
+      : new Response(arxivAbstractHtml, {status: pageStatus}), undefined, anonymousAcademicTransport);
     try {
       const result = await search.searchDetailed({query, sources: ['arxiv']});
       assert.equal(result.sources[0].status, expected);
@@ -861,26 +862,30 @@ test('arXiv exact lookup rejects other versions and distinguishes missing papers
   }
 });
 
-test('Provider request receipts persist exact query, page, retries, response hashes and transport failures', async () => {
+test('Provider request receipts persist exact queries and separate explicit recovery from failed requests', async () => {
   let attempts = 0;
   const body = JSON.stringify({message: {items: [{DOI: '10.1234/receipt', title: ['Receipt paper']}]}});
   const service = new api.LiteratureSearchService(async (_url, init) => {
     assert.equal(init.method, 'GET');
     attempts++;
     return attempts === 1 ? new Response('rate limited', {status: 429, headers: {'retry-after': '0'}}) : new Response(body);
-  });
+  }, undefined, anonymousAcademicTransport);
   const f = setup({search: service});
   try {
-    const result = await f.run(() => f.service.search({query: 'exact query', sources: ['crossref'], limit: 5, yearFrom: 2020}));
+    const request = {query: 'exact query', sources: ['crossref'], limit: 5, yearFrom: 2020};
+    const failed = await f.run(() => f.service.search(request));
+    assert.deepEqual(failed.sources[0].requests.map(receipt => [receipt.attempt, receipt.status]), [[1, 429]]);
+    assert.equal(failed.sources[0].requests[0].retryAfterMs, 0);
+    assert.equal(failed.sources[0].errorCode, 'literature_provider_rate_limited');
+    assert.equal(attempts, 1, 'managed providers must not be replayed by the literature retry loop');
+    const result = await f.run(() => f.service.search(request));
     const requests = result.sources[0].requests;
     assert.equal(result.schemaVersion, 14);
-    assert.equal(requests.length, 2);
-    assert.deepEqual(requests.map(request => [request.attempt, request.status]), [[1, 429], [2, 200]]);
-    assert.equal(requests[0].retryAfterMs, 0);
-    assert.equal(requests[0].errorCode, 'literature_provider_http_429');
-    assert.equal(requests[1].responseHash, createHash('sha256').update(body).digest('hex'));
-    assert.equal(requests[1].errorCode, null);
-    const url = new URL(requests[1].url);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests.map(request => [request.attempt, request.status]), [[1, 200]]);
+    assert.equal(requests[0].responseHash, createHash('sha256').update(body).digest('hex'));
+    assert.equal(requests[0].errorCode, null);
+    const url = new URL(requests[0].url);
     assert.equal(url.searchParams.get('query'), 'exact query');
     assert.equal(url.searchParams.get('offset'), '0');
     assert.equal(url.searchParams.get('rows'), '5');
@@ -888,17 +893,18 @@ test('Provider request receipts persist exact query, page, retries, response has
       Number.isFinite(Date.parse(request.endedAt))));
     const reread = f.run(() => f.service.readSearch({searchId: result.searchId, offset: 0, limit: 10}));
     assert.deepEqual(reread.sources, result.sources);
+    assert.deepEqual(f.run(() => f.service.readSearch({searchId: failed.searchId})).sources, failed.sources);
     const storedRequest = JSON.parse(f.db.prepare('SELECT request_json FROM research_literature_searches WHERE id=?')
       .pluck().get(result.searchId));
     assert.equal(storedRequest.yearFrom, 2020);
   } finally { f.close(); }
-  const invalid = await new api.LiteratureSearchService(async () => Response.json({error: 'invalid response'}))
+  const invalid = await new api.LiteratureSearchService(async () => Response.json({error: 'invalid response'}), undefined, anonymousAcademicTransport)
     .searchDetailed({query: 'error payload', sources: ['openalex'], limit: 5});
   assert.equal(invalid.sources[0].errorCode, 'literature_provider_response_invalid');
   assert.equal(invalid.sources[0].requests[0].status, 200);
   assert.ok(invalid.sources[0].requests[0].responseHash);
   assert.equal(invalid.sources[0].requests[0].errorCode, null, 'HTTP receipt must not pretend payload validation was a transport error');
-  const networkFailure = await new api.LiteratureSearchService(async () => { throw new Error('offline fixture'); })
+  const networkFailure = await new api.LiteratureSearchService(async () => { throw new Error('offline fixture'); }, undefined, anonymousAcademicTransport)
     .searchDetailed({query: 'network error', sources: ['openalex'], limit: 5});
   assert.equal(networkFailure.status, 'failed');
   assert.equal(networkFailure.sources[0].requests[0].status, null);
@@ -913,7 +919,7 @@ test('concurrent Provider responses cannot attach their request receipts to anot
       return Response.json({message: {items: [{DOI: '10.1234/shared', title: ['Shared paper']}]}});
     }
     return Response.json({results: [{id: 'W1', doi: '10.1234/shared', title: 'Shared paper'}]});
-  });
+  }, undefined, anonymousAcademicTransport);
   const result = await service.searchDetailed({query: 'shared', sources: ['openalex', 'crossref'], limit: 5});
   assert.equal(result.status, 'complete');
   assert.deepEqual(result.sources.map(source => source.source), ['crossref', 'openalex']);
@@ -951,7 +957,7 @@ test('cached searches retain original timestamps and hashes under the trusted pr
   const search = new api.LiteratureSearchService(async () => {
     calls++;
     return Response.json({message: {items: [{DOI: '10.1234/cache', title: ['Cached paper']}]}});
-  });
+  }, undefined, anonymousAcademicTransport);
   const f = setup({search});
   try {
     const request = {query: 'cache scope', sources: ['crossref'], limit: 5, projectId: 'untrusted-input-project'};
@@ -987,7 +993,7 @@ test('failed payloads do not enter cache and service shutdown aborts work and re
     signal = init.signal;
     startedResolve();
     return late;
-  });
+  }, undefined, anonymousAcademicTransport);
   const request = {query: 'cache failure', sources: ['openalex'], limit: 5, projectId: 'project'};
   assert.equal((await search.searchDetailed(request)).status, 'failed');
   assert.equal((await search.searchDetailed(request)).status, 'complete');
@@ -1017,7 +1023,7 @@ test('plugin shutdown interrupts the actual parent stage before closing search a
     return new Promise((_resolve, reject) => {
       init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true});
     });
-  });
+  }, undefined, anonymousAcademicTransport);
   let roleFinished = false;
   const runtime = new api.ResearchStageRuntime(f.repository, {}, {
     async prepare() { return {providerId: 'fixture', modelId: 'fixture', async execute({signal}) {
@@ -1057,7 +1063,7 @@ test('concurrent searches share one host connection and cancellation removes que
     startedResolve();
     if (calls === 1) await finish;
     return Response.json({message: {items: []}});
-  });
+  }, undefined, anonymousAcademicTransport);
   const request = {query: 'host admission', sources: ['crossref'], limit: 5};
   const first = search.searchDetailed(request);
   await started;
@@ -1093,7 +1099,7 @@ test('host quota counts actual retries, permits cached reads and refuses dispatc
   const search = new api.LiteratureSearchService(async () => {
     calls++;
     return Response.json({results: [{id: 'W1', title: 'Quota paper'}]});
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   const request = {query: 'quota', sources: ['openalex'], limit: 5};
   try {
     const first = await search.searchDetailed(request);
@@ -1116,7 +1122,7 @@ test('host quota counts actual retries, permits cached reads and refuses dispatc
   } finally { await search.shutdown(); }
 });
 
-test('Retry-After and response rate headers constrain later searches across projects without extending allowance', async () => {
+test('managed failures are not retried and response rate headers constrain later searches across projects', async () => {
   const g = governanceFixture();
   let calls = 0;
   const starts = [];
@@ -1125,12 +1131,14 @@ test('Retry-After and response rate headers constrain later searches across proj
     calls++;
     return calls === 1 ? new Response('rate limited', {status: 429, headers: {'retry-after': '0'}}) :
       Response.json({message: {items: []}}, {headers: {'x-rate-limit-limit': '1', 'x-rate-limit-interval': '2s'}});
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   try {
     const first = await search.searchDetailed({query: 'retry', sources: ['crossref'], limit: 5, projectId: 'project_a'});
-    assert.deepEqual(first.sources[0].requests.map(receipt => receipt.status), [429, 200]);
-    assert.equal(first.sources[0].governance.remainingRequests, 298);
-    assert.equal(first.sources[0].governance.minIntervalMs, 2000);
+    assert.deepEqual(first.sources[0].requests.map(receipt => receipt.status), [429]);
+    assert.equal(first.sources[0].governance.remainingRequests, 299);
+    const recovered = await search.searchDetailed({query: 'explicit recovery', sources: ['crossref'], limit: 5, projectId: 'project_a'});
+    assert.equal(recovered.sources[0].governance.remainingRequests, 298);
+    assert.equal(recovered.sources[0].governance.minIntervalMs, 2000);
     await search.searchDetailed({query: 'different project', sources: ['crossref'], limit: 5, projectId: 'project_b'});
     assert.equal(starts[1] - starts[0], 1000);
     assert.equal(starts[2] - starts[1], 2000);
@@ -1152,7 +1160,7 @@ test('invalid HTTP200 payloads open host cooldown and a validated recovery probe
   const search = new api.LiteratureSearchService(async () => {
     calls++;
     return valid ? Response.json({data: []}) : Response.json({error: 'schema changed'});
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   const request = {query: 'payload health', sources: ['semantic_scholar'], limit: 5};
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -1182,7 +1190,7 @@ test('NCBI PubMed and Europe PMC retain independent host quotas', async () => {
     hosts.push(new URL(url).hostname);
     return url.includes('eutils.ncbi.nlm.nih.gov') ? Response.json(pubmedSearch([])) :
       url.includes('europepmc') ? Response.json({resultList: {result: []}}) : Response.json({results: []});
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   try {
     await search.searchDetailed({query: 'shared endpoint', sources: ['pubmed'], limit: 5});
     const independent = await search.searchDetailed({query: 'independent endpoint', sources: ['europe_pmc', 'openalex'], limit: 5});
@@ -1207,7 +1215,7 @@ test('cached responses cannot clear failures and caller cancellation cannot pois
       return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true}));
     }
     return bad ? Response.json({error: 'bad payload'}) : Response.json({message: {items: []}});
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   const warm = {query: 'warm health', sources: ['crossref'], limit: 5};
   try {
     await search.searchDetailed(warm);
@@ -1237,7 +1245,7 @@ test('owned search cancellation preserves dispatch receipts and scope before a c
   const search = new api.LiteratureSearchService(async (_url, init) => {
     startedResolve();
     return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true}));
-  });
+  }, undefined, anonymousAcademicTransport);
   const f = setup({search});
   const controller = new AbortController();
   const pending = f.run(() => f.service.search({query: 'cancelled original query', sources: ['crossref'], limit: 5}),
@@ -1279,7 +1287,7 @@ test('audit persistence failures stop dispatch or publication and retain unknown
     const search = new api.LiteratureSearchService(async () => {
       calls++;
       return Response.json({message: {items: []}});
-    });
+    }, undefined, anonymousAcademicTransport);
     const f = setup({search});
     try {
       const trigger = phase === 'started' ? `BEFORE INSERT ON research_literature_request_receipts` :
@@ -1334,7 +1342,7 @@ test('restart marks dispatched receipts unknown without inventing completion and
 });
 
 test('candidate expiry removes only the preview and preserves the linked execution and original request hash', async () => {
-  const search = new api.LiteratureSearchService(async () => Response.json({message: {items: []}}));
+  const search = new api.LiteratureSearchService(async () => Response.json({message: {items: []}}), undefined, anonymousAcademicTransport);
   const f = setup({search});
   try {
     const first = await f.run(() => f.service.search({query: 'retained retrieval', sources: ['crossref'], limit: 5}));
@@ -1359,7 +1367,7 @@ test('import shutdown drains every source receipt before closing an interrupted 
     if (calls === 2) startedResolve();
     if (url.includes('openalex')) return late;
     return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true}));
-  });
+  }, undefined, anonymousAcademicTransport);
   const f = setup({search});
   const pending = f.run(() => f.service.search({query: 'shutdown receipts', sources: ['crossref', 'openalex'], limit: 5}));
   const rejection = assert.rejects(pending, /literature_service_closed/u);
@@ -1396,7 +1404,7 @@ test('Provider coverage preserves declared hit counts and continuations without 
   };
   for (const [source, payload] of Object.entries(payloads)) {
     const result = await new api.LiteratureSearchService(async url => source === 'pubmed' && url.includes('efetch.fcgi')
-      ? new Response(pubmedXml(['1'], 'Coverage paper')) : Response.json(payload), governanceFixture().governor)
+      ? new Response(pubmedXml(['1'], 'Coverage paper')) : Response.json(payload), governanceFixture().governor, anonymousAcademicTransport)
       .searchDetailed({query: 'coverage', sources: [source], limit: 1});
     assert.equal(result.sources[0].coverage.apiHitCount, 12);
     assert.equal(result.sources[0].coverage.validatedPages, 1);
@@ -1409,7 +1417,7 @@ test('Provider coverage preserves declared hit counts and continuations without 
   const xml = `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
     <opensearch:totalResults>12</opensearch:totalResults><entry><id>http://arxiv.org/abs/2601.00001v1</id>
     <title>Coverage paper</title><summary>Abstract</summary><published>2026-01-01T00:00:00Z</published><author><name>Author</name></author></entry></feed>`;
-  const arxiv = await new api.LiteratureSearchService(async () => new Response(xml))
+  const arxiv = await new api.LiteratureSearchService(async () => new Response(xml), undefined, anonymousAcademicTransport)
     .searchDetailed({query: 'coverage', sources: ['arxiv'], limit: 1});
   assert.deepEqual(arxiv.sources[0].coverage, {apiHitCount: 12, validatedPages: 1, state: 'limited', nextPage: {kind: 'offset', value: 1}});
 });
@@ -1423,7 +1431,7 @@ test('missing hit metadata remains unknown while invalid counts and oversized pa
     [{meta: {count: 12}, results: []}, 'failed', 'failed'],
     [{results: [{id: 'W1', title: 'One'}, {id: 'W2', title: 'Two'}]}, 'failed', 'failed']
   ]) {
-    const result = await new api.LiteratureSearchService(async () => Response.json(payload))
+    const result = await new api.LiteratureSearchService(async () => Response.json(payload), undefined, anonymousAcademicTransport)
       .searchDetailed({query: 'coverage shape', sources: ['openalex'], limit: 1});
     assert.equal(result.status, status);
     assert.equal(result.sources[0].coverage.state, state);
@@ -1441,7 +1449,7 @@ test('missing hit metadata remains unknown while invalid counts and oversized pa
 
 test('cached and persisted coverage retains the reported API count and original opaque cursor', async () => {
   const search = new api.LiteratureSearchService(async () => Response.json({hitCount: 500,
-    nextCursorMark: 'original+cursor/=', resultList: {result: [{id: 'PMC1', source: 'PMC', title: 'Cached coverage'}]}}));
+    nextCursorMark: 'original+cursor/=', resultList: {result: [{id: 'PMC1', source: 'PMC', title: 'Cached coverage'}]}}), undefined, anonymousAcademicTransport);
   const f = setup({search});
   try {
     const request = {query: 'cached continuation', sources: ['europe_pmc'], limit: 1};
@@ -1467,7 +1475,7 @@ test('bounded search fetches later pages and preserves exact source ranks and ev
       [{DOI: '10.1234/page-a', title: ['First']}, {DOI: '10.1234/page-a', title: ['Repeated first']}]:
       [{DOI: '10.1234/page-b', title: ['Second distinct']}, {DOI: '10.1234/page-c', title: ['Third distinct']}];
     return Response.json({message: {'total-results': 4, items}});
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   const f = setup({search});
   try {
     const result = await f.run(() => f.service.search({query: 'paged ranks', sources: ['crossref'], limit: 2, maxPages: 2}));
@@ -1489,7 +1497,7 @@ test('OpenAlex page cap keeps the query and page size frozen and reports the unc
     urls.push(new URL(url));
     const page = Number(urls.at(-1).searchParams.get('page'));
     return Response.json({meta: {count: 20}, results: [{id: `W${page}`, title: `Page ${page}`}]});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   try {
     const result = await search.searchDetailed({query: 'frozen + query/字段', sources: ['openalex'], limit: 1, maxPages: 3});
     assert.deepEqual(urls.map(url => url.searchParams.get('page')), ['1', '2', '3']);
@@ -1510,7 +1518,7 @@ test('Semantic Scholar offset gaps preserve actual ranks and cannot establish co
     offsets.push(offset);
     return Response.json({total: 10, ...(offset === 0 ? {next: 8} : {}),
       data: [{paperId: `S${offset}`, title: `Rank ${offset + 1}`}, {paperId: `S${offset + 1}`, title: `Rank ${offset + 2}`}]});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   try {
     const result = await search.searchDetailed({query: 'offset gap', sources: ['semantic_scholar'], limit: 2, maxPages: 3});
     assert.deepEqual(offsets, [0, 8]);
@@ -1529,7 +1537,7 @@ test('Semantic Scholar stops before dispatching a page that exceeds its 1000-res
   const search = new api.LiteratureSearchService(async () => {
     calls++;
     return Response.json({total: 3000, next: 999, data: [{paperId: 'S1', title: 'Capped paper'}]});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   try {
     const result = await search.searchDetailed({query: 'provider cap', sources: ['semantic_scholar'], limit: 2, maxPages: 3});
     assert.equal(calls, 1);
@@ -1547,7 +1555,7 @@ test('EBI opaque cursors retain exact bytes and the original query and host acro
       urls.push(new URL(url));
       return Response.json({hitCount: 2, ...(urls.length === 1 ? {nextCursorMark: cursor} : {}),
         resultList: {result: [{id: `${urls.length}`, source: 'PMC', title: 'Cursor paper'}]}});
-    }, governanceFixture().governor);
+    }, governanceFixture().governor, anonymousAcademicTransport);
     try {
       const query = 'query + term/字段';
       const result = await search.searchDetailed({query, sources: [source], limit: 1, maxPages: 3});
@@ -1573,7 +1581,7 @@ test('arXiv offsets preserve ranks and every page obeys the three-second host sp
     return new Response(`<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
       <opensearch:totalResults>2</opensearch:totalResults><entry><id>http://arxiv.org/abs/2601.0000${offset + 1}v1</id>
       <title>Page ${offset + 1}</title><summary>Abstract</summary><published>2026-01-01T00:00:00Z</published><author><name>Author</name></author></entry></feed>`);
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   try {
     const result = await search.searchDetailed({query: 'frozen query', sources: ['arxiv'], limit: 1, maxPages: 3});
     assert.deepEqual(urls.map(url => url.searchParams.get('start')), ['0', '1']);
@@ -1584,7 +1592,7 @@ test('arXiv offsets preserve ranks and every page obeys the three-second host sp
   } finally { await search.shutdown(); }
 });
 
-test('per-page cache provenance keeps original ranks while retries create separate durable receipts', async () => {
+test('per-page cache provenance keeps original ranks while explicit recovery creates a new durable receipt', async () => {
   const g = governanceFixture();
   let calls = 0, secondPageAttempts = 0;
   const search = new api.LiteratureSearchService(async url => {
@@ -1592,7 +1600,7 @@ test('per-page cache provenance keeps original ranks while retries create separa
     const offset = Number(new URL(url).searchParams.get('offset'));
     if (offset === 1 && ++secondPageAttempts === 1) return new Response('retry later', {status: 429, headers: {'Retry-After': '0'}});
     return Response.json({message: {'total-results': 2, items: [{DOI: `10.1234/cache-page-${offset}`, title: [`Page ${offset}`]}]}});
-  }, g.governor);
+  }, g.governor, anonymousAcademicTransport);
   const f = setup({search});
   try {
     const request = {query: 'page cache', sources: ['crossref'], limit: 1};
@@ -1601,12 +1609,19 @@ test('per-page cache provenance keeps original ranks while retries create separa
     assert.deepEqual(extended.sources[0].pages.map(page => page.cache.state), ['hit', 'miss']);
     assert.deepEqual(extended.sources[0].pages[0].cache,
       {state: 'hit', fetchedAt: first.candidates[0].origins[0].retrievedAt, responseHash: first.sources[0].requests[0].responseHash});
-    assert.deepEqual(extended.sources[0].requests.map(receipt => [receipt.attempt, receipt.status]), [[1, 429], [2, 200]]);
+    assert.deepEqual(extended.sources[0].requests.map(receipt => [receipt.attempt, receipt.status]), [[1, 429]]);
     assert.equal(extended.sources[0].pages[1].rankOffset, 1);
-    assert.equal(extended.sources[0].governance.remainingRequests, 297);
+    assert.equal(extended.sources[0].governance.remainingRequests, 298);
+    assert.equal(extended.status, 'partial');
     const stored = f.run(() => f.service.readSearch({searchId: extended.searchId}));
     assert.deepEqual(stored.sources, extended.sources);
-    assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_literature_request_receipts WHERE execution_id=?').pluck().get(extended.executionId), 2);
+    assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_literature_request_receipts WHERE execution_id=?').pluck().get(extended.executionId), 1);
+    const recovered = await f.run(() => f.service.search({...request, maxPages: 2}));
+    assert.deepEqual(recovered.sources[0].pages.map(page => page.cache.state), ['hit', 'miss']);
+    assert.deepEqual(recovered.sources[0].requests.map(receipt => [receipt.attempt, receipt.status]), [[1, 200]]);
+    assert.equal(recovered.sources[0].pages[1].rankOffset, 1);
+    assert.equal(recovered.sources[0].governance.remainingRequests, 297);
+    assert.equal(f.db.prepare('SELECT COUNT(*) FROM research_literature_request_receipts WHERE execution_id=?').pluck().get(recovered.executionId), 1);
     const hit = await f.run(() => f.service.search({...request, maxPages: 2}));
     assert.deepEqual(hit.sources[0].pages.map(page => page.cache.state), ['hit', 'hit']);
     assert.deepEqual(hit.sources[0].requests, []);
@@ -1621,7 +1636,7 @@ test('later-page HTTP or schema failure retains validated candidates and publish
       calls++;
       return calls === 1 ? Response.json({message: {'total-results': 2, items: [{DOI: '10.1234/partial-page', title: ['Retained page']}]}}) :
         kind === 'http' ? new Response('unavailable', {status: 403}) : Response.json({message: {items: [{title: ['No DOI']}] }});
-    }, governanceFixture().governor);
+    }, governanceFixture().governor, anonymousAcademicTransport);
     const f = setup({search});
     try {
       const result = await f.run(() => f.service.search({query: `partial ${kind}`, sources: ['crossref'], limit: 1, maxPages: 3}));
@@ -1635,7 +1650,7 @@ test('later-page HTTP or schema failure retains validated candidates and publish
       assert.equal(source.coverage.apiHitCount, 2);
       assert.deepEqual(source.coverage.nextPage, {kind: 'offset', value: 1});
       assert.equal(source.pages[1].coverage.state, 'failed');
-      assert.equal(source.errorCode, kind === 'schema' ? 'literature_provider_response_invalid' : 'literature_provider_error');
+      assert.equal(source.errorCode, kind === 'schema' ? 'literature_provider_response_invalid' : 'literature_provider_http_403');
       assert.deepEqual(source.requests.map(receipt => receipt.status), [200, kind === 'http' ? 403 : 200]);
       assert.ok(source.requests[0].responseHash !== null);
       if (kind === 'schema') assert.ok(source.requests[1].responseHash !== null);
@@ -1657,7 +1672,7 @@ test('repeated cursors and backward or overlapping offsets fail before another p
           {hitCount: 20, nextCursorMark: calls === 1 ? (next === '*' ? '*' : 'cursor-a') : next,
             resultList: {result: [{id: `${calls}`, source: 'PMC', title: 'Cursor'}]}} :
           {total: 20, next: calls === 1 && next === 0 ? 2 : next, data: [{paperId: `S${calls}a`, title: 'One'}, {paperId: `S${calls}b`, title: 'Two'}]});
-      }, governanceFixture().governor);
+      }, governanceFixture().governor, anonymousAcademicTransport);
       try {
         const result = await search.searchDetailed({query: 'bad continuation', sources: [source], limit: 2, maxPages: 3});
         assert.equal(result.sources[0].stopReason, 'failed');
@@ -1691,7 +1706,7 @@ test('cancellation between pages or during a later page stops dispatch and retai
         };
       }
       return response;
-    }, g.governor);
+    }, g.governor, anonymousAcademicTransport);
     const f = setup({search});
     const pending = f.run(() => f.service.search({query: `cancel ${when}`, sources: ['crossref'], limit: 1, maxPages: 3}), {signal: controller.signal});
     const rejected = assert.rejects(pending, /paging_cancelled/u);
@@ -1734,7 +1749,7 @@ test('Europe PMC namespaces remain distinct while MED records and PubMed share t
     if (url.includes('efetch.fcgi')) return new Response(pubmedXml(['123'], 'MED article'));
     return Response.json({resultList: {result:
       [{id: '123', source: 'MED', title: 'MED article'}, {id: '123', source: 'PMC', title: 'Different PMC record'}]}});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   try {
     const result = await search.searchDetailed({query: 'namespace', sources: ['pubmed', 'europe_pmc'], limit: 5});
     const candidates = api.fuseLiterature(result.records);
@@ -1804,7 +1819,7 @@ test('PubMed search rejects a foreign Europe PMC payload before caching or candi
   const search = new api.LiteratureSearchService(async () => {
     calls++;
     return Response.json({resultList: {result: [{source: 'PMC', id: '123', title: 'Wrong PubMed namespace'}]}});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   try {
     for (let index = 0; index < 2; index++) {
       const result = await search.searchDetailed({query: 'non MED', sources: ['pubmed'], limit: 1});
@@ -2070,7 +2085,7 @@ test('OpenAlex PMID observations bridge PubMed, retain raw fields on cache hits 
     if (url.includes('esearch.fcgi')) return Response.json(pubmedSearch(['123']));
     if (url.includes('efetch.fcgi')) return new Response(pubmedXml(['123'], 'PubMed observation'));
     return Response.json({meta: {count: 1}, results: [{id: 'https://openalex.org/W1', title: 'Observed IDs', ids: raw}]});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   const f = setup({search, prepare: async metadata => ({metadata,
     bibliography: {...api.bibliographyFromRecord(metadata, new Set()), csl: {type: 'article-journal', title: metadata.title}}})});
   try {
@@ -2124,7 +2139,7 @@ test('Semantic ArXiv observations bridge direct records without claiming fetched
     return new Response(`<feed><totalResults>1</totalResults><entry><id>http://arxiv.org/abs/2601.00001v2</id>
       <title>Direct revision</title><summary>Direct abstract</summary><published>2026-01-01T00:00:00Z</published>
       <author><name>Author</name></author></entry></feed>`);
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   try {
     const result = await search.searchDetailed({query: 'Semantic IDs', sources: ['semantic_scholar', 'arxiv'], limit: 5});
     const paper = api.fuseLiterature(result.records)[0];
@@ -2148,7 +2163,7 @@ test('invalid known external identifiers fail before cache admission; unknown ke
       calls++;
       return Response.json(source === 'openalex' ? {results: [{id: 'W1', title: 'Invalid', ids: raw}]} :
         {data: [{paperId: 'S1', title: 'Invalid', externalIds: raw}]});
-    }, governanceFixture({failureThreshold: 10}).governor);
+    }, governanceFixture({failureThreshold: 10}).governor, anonymousAcademicTransport);
     try {
       const request = {query: 'invalid identifiers', sources: [source], limit: 5};
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -2283,7 +2298,7 @@ test('model previews omit raw identifier dictionaries while scoped snapshots kee
 test('identifier persistence failure rolls back the candidate import and exposes no success-shaped item', async () => {
   const search = new api.LiteratureSearchService(async () => Response.json({
     results: [{id: 'W1', title: 'Rollback IDs', ids: {pmid: '123'}}]
-  }), governanceFixture().governor);
+  }), governanceFixture().governor, anonymousAcademicTransport);
   const f = setup({search});
   try {
     f.db.exec(`CREATE TRIGGER reject_identifier BEFORE INSERT ON research_library_provider_identifiers
@@ -2313,7 +2328,7 @@ test('candidate review retains declared copy scope, updates and retraction obser
       {message: {items: [{DOI: '10.1234/review', title: ['Review paper'], type: 'journal-article',
         license: [{URL: 'https://example.test/accepted-license', 'content-version': 'am'}],
         'update-to': [{DOI: '10.1234/target', type: 'correction', label: 'Correction', source: 'publisher'}]}]}});
-  }, governanceFixture().governor);
+  }, governanceFixture().governor, anonymousAcademicTransport);
   const f = setup({search});
   try {
     const request = {query: 'review metadata', sources: ['openalex', 'crossref'], limit: 5};
@@ -2357,7 +2372,7 @@ test('false and absent retraction flags stay distinct; invalid review metadata n
   for (const [flag, expected] of [[false, 'not_reported'], [undefined, 'unknown']]) {
     const search = new api.LiteratureSearchService(async () => Response.json({
       results: [{id: 'W1', title: 'Status', is_retracted: flag}]
-    }), governanceFixture().governor);
+    }), governanceFixture().governor, anonymousAcademicTransport);
     try {
       const result = await search.searchDetailed({query: 'status', sources: ['openalex'], limit: 5});
       assert.equal(result.records[0].review.retraction.status, expected);
@@ -2368,7 +2383,7 @@ test('false and absent retraction flags stay distinct; invalid review metadata n
     let calls = 0;
     const search = new api.LiteratureSearchService(async () => {calls++; return Response.json({
       results: [{id: 'W1', title: 'Invalid', ...invalid}]
-    });}, governanceFixture({failureThreshold: 10}).governor);
+    });}, governanceFixture({failureThreshold: 10}).governor, anonymousAcademicTransport);
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         const result = await search.searchDetailed({query: 'invalid review', sources: ['openalex'], limit: 5});

@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {choiceByLabel, chooseOption, choiceValue, choiceOptions} from './fixtures/choose-option.mjs';
 import {after, afterEach, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,7 +121,7 @@ function scene() {
       });
       return Response.json({message: {'total-results': f.ids.length,
         items: f.ids.map(id => ({DOI: `10.1234/${id}`, title: [`Synthetic ${id}`], author: [{given: 'Synthetic', family: 'Author'}]}))}});
-    }, governor);
+    }, governor, anonymousAcademicTransport);
     f.transports.push(value); return value;
   };
   f.imports = new api.LiteratureImportService(f.db, f.repository.library,

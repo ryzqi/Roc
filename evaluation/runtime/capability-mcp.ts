@@ -62,7 +62,7 @@ export function createCapabilityMcpServer(environment: unknown): McpServerSnapsh
   if (/["\r\n]/u.test(node)) throw new Error('capability_mcp_node_command_invalid');
   return {
     id: capabilityMcpServerId, name: 'Evaluation public records', enabled: true,
-    transport: 'stdio', preset: false, riskLevel: 'low', status: 'not_connected', tools: 1,
+    transport: 'stdio', riskLevel: 'low', status: 'not_connected', tools: 1,
     allowedTools: [capabilityMcpToolName],
     command: `"${node}" application-worker.mjs --capability-mcp-peer`
   };

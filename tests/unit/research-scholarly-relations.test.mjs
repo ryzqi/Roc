@@ -1,5 +1,8 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import Database from 'better-sqlite3';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 
@@ -15,7 +18,7 @@ const cr = () => ({message: {DOI: doi, reference: [{DOI: '10.1234/reference'}, {
     'is-supplement-to': [{id: 'synthetic', 'id-type': 'uri', 'asserted-by': 'object'}]},
   'update-to': [{DOI: '10.1234/original', type: 'correction', updated: {'date-parts': [[2026, 11, 6]]}}]}});
 const s2 = (offset = 0) => ({offset, data: [{citedPaper: {paperId: 'synthetic-paper', externalIds: {DOI: '10.1234/s2-reference'}}}]});
-function scene(fetch, governorPolicy = {}) {
+async function scene(fetch, governorPolicy = {}) {
   const f = createResearchFixture(api, 'reading');
   const metadata = {id: 'scholarly-fixture', source: 'local', externalId: 'scholarly-fixture', doi,
     title: 'Synthetic scholarly source', authors: ['Synthetic Author'], abstract: null, publishedYear: 2026,
@@ -30,25 +33,39 @@ function scene(fetch, governorPolicy = {}) {
     ['api.openalex.org', 'api.crossref.org', 'api.semanticscholar.org'].map(host => [host, policy])),
   () => clock, async (ms, signal) => {signal.throwIfAborted(); clock += ms;});
   f.advance = ms => {clock += ms;};
+  const root = await mkdtemp(join(tmpdir(), 'roc-scholarly-search-'));
+  f.config = api.createDefaultSearchConfig();
+  f.health = new api.KeyHealthStore(() => clock);
+  f.quota = new api.QuotaManager(root, () => clock);
+  await f.quota.initialize();
+  const config = {get: async () => structuredClone(f.config)};
+  const readSecret = async () => {throw new Error('anonymous_fixture_has_no_credentials');};
+  const executor = new api.ProviderExecutor({config, credentials: {read: readSecret, readForTest: readSecret},
+    health: f.health, scheduler: new api.ProviderKeyScheduler(f.health), quota: f.quota, registry: new Map(),
+    now: () => clock, wait: async (ms, signal) => {signal.throwIfAborted(); clock += ms;}});
+  const academicProviders = new api.AcademicProviderTransport(executor, config);
   f.calls = [];
   f.transport = new api.LiteratureSearchService(async (url, init) => {
     f.calls.push({url, init});
     if (fetch !== undefined) return fetch(url, init);
     const host = new URL(url).host;
     return Response.json(host === 'api.openalex.org' ? oa() : host === 'api.crossref.org' ? cr() : s2());
-  }, f.governor);
+  }, f.governor, academicProviders);
   f.snapshots = new api.ScholarlyRelationsRepository(f.db, f.repository);
   f.service = new api.ScholarlyRelationsService(f.snapshots, f.transport, () => timestamp);
   f.request = {projectId: f.project.id, itemId: f.item.id, expectedRevision: f.item.revision,
     requestId: 'synthetic-scholarly', sources: ['openalex', 'crossref', 'semantic_scholar'], offset: 0, limit: 2};
   f.read = (snapshot, source, offset = 0, limit = 100) => f.snapshots.read({
     projectId: f.project.id, itemId: f.item.id, snapshotId: snapshot.id, source, offset, limit});
-  f.dispose = async () => {await f.service.shutdown(); await f.transport.shutdown(); f.close();};
+  f.dispose = async () => {
+    try {await f.service.shutdown(); await f.transport.shutdown(); await f.close();}
+    finally {await rm(root, {recursive: true, force: true});}
+  };
   return f;
 }
 
 test('three provider observations preserve direction, exact type, identity, unknown references and immutable history', async () => {
-  const f = scene();
+  const f = await scene();
   try {
     const library = f.repository.library.get(f.item.id);
     const workflow = f.repository.getWorkflow(f.project.id);
@@ -102,7 +119,7 @@ test('optional Crossref fields and S2 unavailable identities remain explicit wit
 });
 
 test('S2 pages remain individually source-bound and report the actual continuation', async () => {
-  const f = scene(async url => {
+  const f = await scene(async url => {
     const offset = Number(new URL(url).searchParams.get('offset'));
     return Response.json({...s2(offset), ...(offset === 0 ? {next: 1} : {})});
   });
@@ -128,7 +145,7 @@ test('provider schema/identity/pagination changes fail before caching and keep s
   ];
   for (const [source, invalid] of failures) {
     let valid = false;
-    const f = scene(async () => Response.json(valid ? source === 'openalex' ? oa() : source === 'crossref' ? cr() : s2() : invalid));
+    const f = await scene(async () => Response.json(valid ? source === 'openalex' ? oa() : source === 'crossref' ? cr() : s2() : invalid));
     try {
       const failed = await f.service.capture({...f.request, sources: [source]});
       assert.equal(failed.status, 'failed', source);
@@ -144,39 +161,43 @@ test('provider schema/identity/pagination changes fail before caching and keep s
 });
 
 test('partial source failure retains successful relations and actual HTTP attempts', async () => {
-  const f = scene(async url => new URL(url).host === 'api.crossref.org'
+  const f = await scene(async url => new URL(url).host === 'api.crossref.org'
     ? new Response('synthetic unavailable', {status: 503}) : Response.json(oa()));
   try {
     const saved = await f.service.capture({...f.request, sources: ['openalex', 'crossref']});
     assert.equal(saved.status, 'partial'); assert.equal(f.read(saved, 'openalex').total, 1);
     assert.equal(saved.sources[1].errorCode, 'literature_provider_http_503');
-    assert.equal(saved.sources[1].requests.length, 3); assert.equal(saved.sources[1].responseHash, null);
+    assert.equal(saved.sources[1].requests.length, 1); assert.equal(saved.sources[1].responseHash, null);
+    assert.equal(f.calls.length, 2, 'shared transport does not repeat a billed request after 503');
     assert.equal(saved.sources[1].retraction, 'unknown');
   } finally {await f.dispose();}
 });
 
 test('429 records failure and permits recovery only after shared cooldown', async () => {
   let calls = 0;
-  const f = scene(async () => ++calls === 1 ? new Response('', {status: 429, headers: {'retry-after': '2'}}) : Response.json(oa()));
+  const f = await scene(async () => ++calls === 1 ? new Response('', {status: 429, headers: {'retry-after': '2'}}) : Response.json(oa()));
   try {
     const limited = await f.service.capture({...f.request, sources: ['openalex']});
     assert.equal(limited.status, 'failed'); assert.equal(calls, 1);
     assert.equal(limited.sources[0].errorCode, 'literature_provider_http_429');
     assert.equal(limited.sources[0].requests[0].retryAfterMs, 2000);
     const cooling = await f.service.capture({...f.request, sources: ['openalex'], requestId: 'during-cooldown'});
-    assert.equal(cooling.sources[0].errorCode, 'literature_provider_cooldown');
+    assert.equal(cooling.sources[0].errorCode, 'search_provider_cooldown');
     assert.equal(cooling.sources[0].requests.length, 0); assert.equal(calls, 1);
-    assert.equal(f.governor.observe('api.openalex.org').remainingRequests, 299);
+    assert.equal(f.quota.records().length, 1, 'account cooldown cannot reserve another request');
+    assert.equal(f.health.providerSnapshot('openalex', f.config.providers.openalex).health, 'cooldown');
     f.advance(2000);
     const saved = await f.service.capture({...f.request, sources: ['openalex'], requestId: 'recovered'});
     assert.equal(saved.status, 'complete'); assert.equal(calls, 2);
+    assert.equal(f.health.providerSnapshot('openalex', f.config.providers.openalex).health, 'healthy');
+    assert.equal(f.quota.records().length, 2);
     assert.deepEqual(saved.sources[0].requests.map(request => request.status), [200]);
   } finally {await f.dispose();}
 });
 
 test('stream response size is enforced, cancelled, not cached, and failure stays visible', async () => {
   let cancelled = false;
-  const f = scene(async () => new Response(new ReadableStream({
+  const f = await scene(async () => new Response(new ReadableStream({
     start(controller) {controller.enqueue(new Uint8Array(4 * 1024 * 1024 + 1));},
     cancel() {cancelled = true;}
   })));
@@ -190,7 +211,7 @@ test('stream response size is enforced, cancelled, not cached, and failure stays
 });
 
 test('transport timeout gives a failed source receipt and ordinary transport failures are not retried', async () => {
-  const f = scene(async (_url, {signal}) => new Promise((_resolve, reject) =>
+  const f = await scene(async (_url, {signal}) => new Promise((_resolve, reject) =>
     signal.addEventListener('abort', () => reject(signal.reason), {once: true})));
   try {
     const result = await f.transport.readProviderJson({source: 'openalex', url: api.scholarlyEndpoint('openalex', doi, 0, 2),
@@ -198,15 +219,16 @@ test('transport timeout gives a failed source receipt and ordinary transport fai
     assert.equal(result.status, 'error'); assert.equal(result.errorCode, 'literature_provider_timeout');
     assert.equal(result.requests.length, 1); assert.equal(result.requests[0].errorCode, 'literature_provider_timeout');
   } finally {await f.dispose();}
-  const failed = scene(async () => {throw new Error('synthetic network error');});
+  const failed = await scene(async () => {throw new Error('synthetic network error');});
   try {
     const result = await failed.service.capture({...failed.request, sources: ['openalex']});
-    assert.equal(result.sources[0].errorCode, 'literature_provider_transport_error'); assert.equal(failed.calls.length, 1);
+    assert.equal(result.sources[0].errorCode, 'search_provider_unavailable'); assert.equal(failed.calls.length, 1);
+    assert.equal(result.sources[0].requests[0].errorCode, 'literature_provider_transport_error');
   } finally {await failed.dispose();}
 });
 
 test('request conflicts, missing DOI, wrong scope and revision are rejected before any network request', async () => {
-  const f = scene();
+  const f = await scene();
   try {
     await assert.rejects(f.service.capture({...f.request, expectedRevision: 99}), /research_library_revision_conflict/);
     f.db.prepare('DELETE FROM research_library_projects WHERE item_id=?').run(f.item.id);
@@ -228,7 +250,7 @@ test('late results refuse changed library revision, archived project or unlinked
     let proceed, ready;
     const started = new Promise(resolve => {ready = resolve;});
     const response = new Promise(resolve => {proceed = resolve;});
-    const f = scene(async () => {ready(); await response; return Response.json(oa());});
+    const f = await scene(async () => {ready(); await response; return Response.json(oa());});
     try {
       const capture = f.service.capture({...f.request, sources: ['openalex']});
       await started;
@@ -247,7 +269,7 @@ test('pending duplicate replays one query; cancellation and shutdown fence ignor
     let proceed, ready;
     const started = new Promise(resolve => {ready = resolve;});
     const response = new Promise(resolve => {proceed = resolve;});
-    const f = scene(async () => {ready(); await response; return Response.json(oa());});
+    const f = await scene(async () => {ready(); await response; return Response.json(oa());});
     try {
       const request = {...f.request, sources: ['openalex']};
       const capture = f.service.capture(request);
@@ -272,7 +294,7 @@ test('pending duplicate replays one query; cancellation and shutdown fence ignor
 });
 
 test('exact saved request replays after source revision drift and snapshot corruption fails integrity checks', async () => {
-  const f = scene();
+  const f = await scene();
   try {
     const saved = await f.service.capture(f.request);
     f.repository.library.setCitationKey(f.item.id, f.item.revision, 'changed2026');
@@ -285,7 +307,7 @@ test('exact saved request replays after source revision drift and snapshot corru
 });
 
 test('foreign project reads and canonically rehashed mismatched storage identities cannot expose another snapshot', async () => {
-  const f = scene();
+  const f = await scene();
   try {
     const saved = await f.service.capture(f.request);
     const other = f.repository.createProject({title: 'Other synthetic project', description: 'Different scope', workspacePath: '/synthetic/other-project'});
@@ -301,7 +323,7 @@ test('foreign project reads and canonically rehashed mismatched storage identiti
 });
 
 test('declared IPC and capability path uses strict contracts with paged source results', async () => {
-  const f = scene();
+  const f = await scene();
   const registry = new api.CapabilityRegistry();
   try {
     for (const descriptor of api.researchScholarlyCapabilities) registry.declare('synthetic', descriptor);
@@ -318,7 +340,7 @@ test('declared IPC and capability path uses strict contracts with paged source r
 });
 
 test('shared host quota refuses another cache miss and cache is isolated by project', async () => {
-  const f = scene(undefined, {maxRequests: 1});
+  const f = await scene(undefined, {maxRequests: 1});
   try {
     const url = api.scholarlyEndpoint('openalex', doi, 0, 2);
     const validate = value => api.readScholarlyMaterial('openalex', doi, 0, 2, value);
@@ -335,7 +357,7 @@ test('shared host quota refuses another cache miss and cache is isolated by proj
 test('mapped collection size failures occur before shared caching rather than silently truncating', async () => {
   const payload = {message: {DOI: doi, reference: Array.from({length: 10000}, (_, index) => ({DOI: `10.1234/ref-${index}`})),
     relation: {'is-version-of': [{id: '10.1234/version', 'id-type': 'doi', 'asserted-by': 'subject'}]}}};
-  const f = scene(async () => Response.json(payload));
+  const f = await scene(async () => Response.json(payload));
   try {
     const request = {...f.request, sources: ['crossref']};
     const first = await f.service.capture(request);

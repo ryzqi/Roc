@@ -69,19 +69,23 @@ test('Direct excludes preferred sections inside hidden containers and emits nest
   assert(!result.content.includes('Hidden template'));assert(!result.content.includes('Navigation'));
 });
 
-test('Direct validates requests before quota or network, and explicitly rejects every unsupported rich parameter', async () => {
+test('Direct rejects removed fields before quota or network and delegates supported selectors', async () => {
   let calls = 0;
   const provider = new DirectReadProvider({fetchImpl: async () => {calls++; return bytesResponse('unused');}});
-  const unsupported = {waitForSelector: 'main', targetSelector: 'main', removeSelector: 'nav', keepImgDataUrl: false,
+  for (const patch of [{targetSelector: 'main'}, {removeSelector: 'nav'}]) {
+    assert.throws(() => provider.estimateUsage({...request, ...patch}), {code: 'unsupported_request'});
+    await assert.rejects(provider.read({...request, ...patch}, null, freshSignal()), {code: 'unsupported_request'});
+  }
+  const removed = {waitForSelector: 'main', keepImgDataUrl: false,
     robotsTxt: '*', doNotTrack: true, withGeneratedAlt: false, withImagesSummary: false, withLinksSummary: false,
     retainLinks: 'none', retainImages: 'none', retainMedia: 'none', preset: 'reader', withIframe: false,
     withShadowDom: false, engine: 'curl', locale: 'zh-CN', referer: 'https://example.org/', maxTokens: 500,
     assertStatusCode: 200, respondTiming: 'html', base: 'final', removeOverlay: false, detachInvisibles: false,
     markdownChunking: 'h1', markdown: {headingStyle: 'atx'}};
-  for (const patch of [...Object.entries(unsupported).map(([key, value]) => ({[key]: value})),
-    {responseMode: 'frontmatter'}, {responseMode: 'readerlm-v2'}]) {
-    assert.throws(() => provider.estimateUsage({...request, ...patch}), error => error.code === 'unsupported_request');
-    await assert.rejects(provider.read({...request, ...patch}, null, freshSignal()), error => error.code === 'unsupported_request');
+  for (const patch of [...Object.entries(removed).map(([key, value]) => ({[key]: value})),
+    {responseMode: 'content'}, {responseMode: 'frontmatter'}, {responseMode: 'readerlm-v2'}]) {
+    assert.throws(() => provider.estimateUsage({...request, ...patch}), {code: 'invalid_request'});
+    await assert.rejects(provider.read({...request, ...patch}, null, freshSignal()), {code: 'invalid_request', terminal: true});
   }
   for (const patch of [{url: 'http://example.org/'}, {url: 'https://user:synthetic@example.org/'}, {timeoutSeconds: 0}, {unknown: true}])
     await assert.rejects(provider.read({...request, ...patch}, null, freshSignal()));

@@ -46,7 +46,6 @@ export function AuthorizationSection({ store }: { store: SettingsStore }): React
                 {snapshot === null ? '运行状态不可用' : snapshot.status === 'ready' ? '已连接' : snapshot.status === 'error' ? '连接错误' : '未连接'}
               </span>
               {server.riskLevel === undefined ? null : <span className="text-ink-muted text-[length:var(--font-micro-size)]">风险：{server.riskLevel}</span>}
-              {server.preset !== true ? null : <span className="text-ink-muted">预置</span>}
             </div>
             {issue === null ? null : <FormNote tone="warn" testId={`settings-mcp-error-${server.id}`}>{issue}</FormNote>}
             {server.allowedTools.length === 0 ? null : (

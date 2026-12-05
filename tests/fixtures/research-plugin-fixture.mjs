@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from './academic-transport.mjs';
 import { build } from 'esbuild';
 import Database from 'better-sqlite3';
 import { mkdtemp, readFile, rm, mkdir, cp } from 'node:fs/promises';
@@ -110,7 +111,7 @@ export async function createResearchPluginFixture(api, { root, observe = false, 
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? value.bind(target) : value;
   } }) : db;
-  const plugin = api.createResearchPlugin({
+  const plugin = api.createResearchPlugin({academicProviders: anonymousAcademicTransport,
     resourceRoot: join(directory, 'resources'), diagnosticsRoot: join(directory, 'diagnostics'),
     pythonRoot: join(directory, 'research-python'),
     executionGrantBroker: new api.ExecutionGrantBroker(agentDb), tasks,

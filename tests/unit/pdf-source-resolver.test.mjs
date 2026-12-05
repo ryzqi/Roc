@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -24,7 +25,7 @@ for (const [provider, payload] of [
   }}]}}]
 ]) {
   test(`${provider} accepts an identity-matched, explicitly declared PDF without a PDF-shaped URL`, async () => {
-    const candidates = await resolvePdfSources({doi}, signal(), {fetch: fetchProviders({[provider]: payload})});
+    const candidates = await resolvePdfSources({doi}, signal(), {academicProviders: anonymousAcademicTransport, fetch: fetchProviders({[provider]: payload})});
     assert.deepEqual(candidates.map(candidate => candidate.url), ['https://repository.example/download/123']);
     assert.equal(candidates[0].doi, doi);
   });
@@ -46,10 +47,10 @@ test('all explicit OA locations are retained; landing pages, unsafe URLs and ide
       ...rejected.map(pdf_url => ({pdf_url, is_oa: true}))
     ]
   });
-  const sources = await resolvePdfSources({doi}, signal(), {fetch: fetchProviders({'api.openalex.org': work})});
+  const sources = await resolvePdfSources({doi}, signal(), {academicProviders: anonymousAcademicTransport, fetch: fetchProviders({'api.openalex.org': work})});
   assert.deepEqual(sources.map(source => source.url), ['https://repo.example/primary', 'https://repo.example/accepted']);
   assert.equal(sources[1].license, 'cc-by');
-  const mismatch = await resolvePdfSources({doi}, signal(), {fetch: fetchProviders({
+  const mismatch = await resolvePdfSources({doi}, signal(), {academicProviders: anonymousAcademicTransport, fetch: fetchProviders({
     'api.openalex.org': {...work, doi: '10.5555/different'}
   })});
   assert.deepEqual(mismatch, []);
@@ -60,7 +61,7 @@ test('version preference is deterministic and preserves an explicitly pinned arX
     locations: [{pdf_url: 'https://repo.example/accepted', is_oa: true, version: 'acceptedVersion'}]});
   for (const preference of ['balanced', 'preprint', 'published']) {
     let evidence;
-    const sources = await resolvePdfSources({doi, arxivId: '2501.01234v2'}, signal(), {
+    const sources = await resolvePdfSources({doi, arxivId: '2501.01234v2'}, signal(), {academicProviders: anonymousAcademicTransport,
       fetch: fetchProviders({'api.openalex.org': payload}), versionPreference: preference, onResolution: value => {evidence = value;}
     });
     assert.equal(sources[0].provider, preference === 'published' ? 'openalex' : 'arxiv');
@@ -74,7 +75,7 @@ test('version preference is deterministic and preserves an explicitly pinned arX
 
 test('provider rate limits retain bounded Retry-After while another provider can still supply a PDF', async () => {
   const failures = [];
-  const sources = await resolvePdfSources({doi}, signal(), {
+  const sources = await resolvePdfSources({doi}, signal(), {academicProviders: anonymousAcademicTransport,
     fetch: async url => url.hostname === 'api.openalex.org' ? new Response('', {status: 429, headers: {'retry-after': '120'}}) :
       url.hostname === 'api.semanticscholar.org' ? Response.json({externalIds: {DOI: doi}, openAccessPdf: {url: 'https://repo.example/download'}}) : Response.json({}),
     onProviderError: (provider, error) => failures.push({provider, retryAfterMs: error.retryAfterMs})

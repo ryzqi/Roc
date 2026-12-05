@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -37,7 +38,7 @@ async function scene(fetchImpl, metadata = {}) {
   f.transport = new api.LiteratureSearchService(async () => Response.json({
     id: identity.repo, sha: identity.revision, private: false, gated: false, disabled: false,
     cardData: {license: 'other', license_name: 'Synthetic test-only data'}, siblings, ...metadata
-  }), f.governor);
+  }), f.governor, anonymousAcademicTransport);
   f.metadataService = new api.HuggingFaceService(f.observations, f.transport);
   f.observed = await f.metadataService.capture({projectId: f.project.id, requestId: 'observation', ...identity});
   f.downloads = new api.HuggingFaceDownloadRepository(f.db, f.observations);

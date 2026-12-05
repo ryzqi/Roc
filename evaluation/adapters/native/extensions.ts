@@ -80,7 +80,7 @@ if(r.method==='tools/list')return send(r.id,{tools:[{name:'evidence',description
 if(r.method==='tools/call'){appendFileSync(process.argv[2],JSON.stringify({call:r.params.name,pid:process.pid})+'\\n');return send(r.id,{content:[{type:'text',text:r.params.arguments.large?'x'.repeat(150000):'source:42'}]});}
 if(r.method==='ping')return send(r.id,{});console.log(JSON.stringify({jsonrpc:'2.0',id:r.id,error:{code:-32601,message:'Unsupported fixture method'}}));});`);
   const adapter = createMcpClientAdapter();
-  const server = { id: 'fixture', name: 'Fixture', enabled: true, transport: 'stdio' as const, command: `"${process.execPath}" "${script}" "${receipts}"`, preset: false, riskLevel: 'low' as const, allowedTools: ['evidence'] };
+  const server = { id: 'fixture', name: 'Fixture', enabled: true, transport: 'stdio' as const, command: `"${process.execPath}" "${script}" "${receipts}"`, riskLevel: 'low' as const, allowedTools: ['evidence'] };
   const signal = new AbortController().signal;
   const first = await adapter.loadTools('run-a', [server], signal);
   const second = await adapter.loadTools('run-b', [server], signal);

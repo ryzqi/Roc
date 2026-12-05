@@ -46,7 +46,7 @@ function fixtureServer(receiptPath, initializeDelayMs = 0) {
     name: 'Local fixture',
     enabled: true,
     transport: 'stdio',
-    preset: false,
+
     riskLevel: 'medium',
     command: `"${process.execPath}" "${resolve('tests/fixtures/mcp/receipt-server.mjs')}" "${receiptPath}" "${initializeDelayMs}"`,
     allowedTools: ['query'],
@@ -66,7 +66,7 @@ test('connected MCP tools outlive initialization timeout but still obey run canc
   try {
     const receiptPath = join(dir, 'receipts.jsonl');
     const tools = await adapter.loadTools('run', [{id: 'receipt', name: 'Local fixture', enabled: true,
-      transport: 'stdio', preset: false, riskLevel: 'medium',
+      transport: 'stdio', riskLevel: 'medium',
       command: `"${process.execPath}" "${resolve('tests/fixtures/mcp/receipt-server.mjs')}" "${receiptPath}"`,
       allowedTools: ['query'], status: 'ready', tools: 1}], run.signal);
     const query = tools.find(tool => tool.name === 'receipt_query');
@@ -84,7 +84,7 @@ test('connected MCP tools outlive initialization timeout but still obey run canc
   }
 });
 
-test('explicit Exa MCP selection retains search and unrelated tools without a builtin alias', async () => {
+test('explicit External MCP selection retains search and unrelated tools without a builtin alias', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'roc-mcp-explicit-search-'));
   const adapter = createMcpClientAdapter();
   const run = new AbortController();
@@ -92,24 +92,24 @@ test('explicit Exa MCP selection retains search and unrelated tools without a bu
     const receiptPath = join(dir, 'receipts.jsonl');
     const fixture = fixtureServer(receiptPath);
     const server = {
-      ...fixture, id: 'exa-hosted', name: 'Explicit Exa fixture', preset: true,
+      ...fixture, id: 'search-fixture', name: 'Explicit search fixture',
       command: `${fixture.command} search`,
-      allowedTools: ['web_search_exa', 'query', 'web_search_advanced_exa'], tools: 3
+      allowedTools: ['web_search_basic', 'query', 'web_search_advanced'], tools: 3
     };
     const tools = await adapter.loadTools('explicit-search', [server], run.signal);
     assert.deepEqual(tools.map(tool => tool.name), [
-      'exa-hosted_query', 'exa-hosted_web_search_advanced_exa', 'exa-hosted_web_search_exa'
+      'search-fixture_query', 'search-fixture_web_search_advanced', 'search-fixture_web_search_basic'
     ]);
     assert.equal(tools.some(tool => tool.name === 'web_search' || tool.name.endsWith('_write')), false);
     for (const tool of tools) {
       assert.match(tool.description, /enabled external MCP tool/);
       assert.equal(tool.metadata.mcpContract.runtimeToolName, tool.name);
-      assert.equal(tool.metadata.mcpContract.remoteToolName, tool.name.slice('exa-hosted_'.length));
+      assert.equal(tool.metadata.mcpContract.remoteToolName, tool.name.slice('search-fixture_'.length));
       await tool.invoke({requestId: tool.name});
     }
     const receipts = readFileSync(receiptPath, 'utf8').trim().split('\n').map(JSON.parse);
     assert.deepEqual(receipts.filter(receipt => receipt.requestId).map(receipt => receipt.event),
-      ['query', 'web_search_advanced_exa', 'web_search_exa']);
+      ['query', 'web_search_advanced', 'web_search_basic']);
     assert.deepEqual(await adapter.loadTools('unselected-search', [{...server, allowedTools: []}], run.signal), []);
   } finally {
     await adapter.close();

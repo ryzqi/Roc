@@ -17,31 +17,14 @@ const responseSchema = z.object({code: z.number().optional(), data: z.object({
     totalTokens: z.number().nonnegative().optional()}).optional()
 })});
 const headersByField: Partial<Record<keyof WebReadRequest, string>> = {
-  noCache: 'X-No-Cache', cacheToleranceSeconds: 'X-Cache-Tolerance', waitForSelector: 'X-Wait-For-Selector',
-  targetSelector: 'X-Target-Selector', removeSelector: 'X-Remove-Selector', keepImgDataUrl: 'X-Keep-Img-Data-Url',
-  robotsTxt: 'X-Robots-Txt', withGeneratedAlt: 'X-With-Generated-Alt', withImagesSummary: 'X-With-Images-Summary',
-  withLinksSummary: 'X-With-Links-Summary', retainLinks: 'X-Retain-Links', retainImages: 'X-Retain-Images',
-  retainMedia: 'X-Retain-Media', withIframe: 'X-With-Iframe', withShadowDom: 'X-With-Shadow-Dom',
-  engine: 'X-Engine', locale: 'X-Locale', referer: 'X-Referer', assertStatusCode: 'X-Assert-Status-Code',
-  respondTiming: 'X-Respond-Timing', base: 'X-Base', removeOverlay: 'X-Remove-Overlay',
-  detachInvisibles: 'X-Detach-Invisibles', markdownChunking: 'X-Markdown-Chunking'
-};
-const markdownHeaders: Record<keyof NonNullable<WebReadRequest['markdown']>, string> = {
-  headingStyle: 'X-Md-Heading-Style', hr: 'X-Md-Hr', bulletListMarker: 'X-Md-Bullet-List-Marker',
-  emDelimiter: 'X-Md-Em-Delimiter', strongDelimiter: 'X-Md-Strong-Delimiter', linkStyle: 'X-Md-Link-Style',
-  linkReferenceStyle: 'X-Md-Link-Reference-Style'
+  noCache: 'X-No-Cache', cacheToleranceSeconds: 'X-Cache-Tolerance',
+  targetSelector: 'X-Target-Selector', removeSelector: 'X-Remove-Selector'
 };
 
 function validate(input: WebReadRequest): WebReadRequest {
   const parsed = webReadRequestSchema.safeParse(input);
   if (!parsed.success) throw new ReadTargetError('unsupported_request');
-  const request = parsed.data;
-  if (request.responseMode === 'readerlm-v2' || request.withGeneratedAlt || request.retainLinks === 'gpt-oss' ||
-      request.withLinksSummary === 'gpt-oss' || request.engine === 'cf-browser-rendering' || request.preset !== undefined ||
-      (request.maxTokens !== undefined && request.maxTokens > TOKEN_BUDGET)) {
-    throw new ReadTargetError('unsupported_free_request');
-  }
-  return request;
+  return parsed.data;
 }
 
 export class JinaReadProvider implements ReadProvider {
@@ -57,15 +40,11 @@ export class JinaReadProvider implements ReadProvider {
     if (credential && (!credential.plaintext.trim() || /[\r\n]/.test(credential.plaintext))) throw new SearchProviderError('invalid_key');
     const headers: Record<string, string> = {'X-Respond-With': request.responseMode ?? 'markdown',
       'X-Timeout': String(request.timeoutSeconds ?? 20), 'X-Token-Budget': String(TOKEN_BUDGET),
-      'X-Max-Tokens': String(request.maxTokens ?? TOKEN_BUDGET)};
+      'X-Max-Tokens': String(TOKEN_BUDGET)};
     for (const [field, name] of Object.entries(headersByField)) {
       const value = request[field as keyof WebReadRequest];
       if (value !== undefined) headers[name] = Array.isArray(value) ? value.join(', ') : String(value);
     }
-    for (const [field, value] of Object.entries(request.markdown ?? {})) {
-      if (value !== undefined) headers[markdownHeaders[field as keyof typeof markdownHeaders]] = value;
-    }
-    if (request.doNotTrack !== undefined) headers.DNT = request.doNotTrack ? '1' : '0';
     if (credential) headers.Authorization = `Bearer ${credential.plaintext}`;
     const raw = await postProviderJson({providerId: this.id, url: 'https://r.jina.ai/',
       body: {url: request.url}, headers, signal, timeoutMs: (request.timeoutSeconds ?? 20) * 1000,

@@ -108,9 +108,9 @@ export class LiteraturePdfAcquisition {
 
   constructor(private readonly research: ResearchRepository, private readonly library: ResearchLibraryRepository,
     private readonly downloader: PdfDownloadService, private readonly notifyWorkspaceChanged: WorkspacePathStructureChangeNotifier,
-    governor: LiteratureProviderGovernor, dependencies: {resolver?: PdfResolverDependencies;
+    governor: LiteratureProviderGovernor, dependencies: {resolver: PdfResolverDependencies;
       getSettings?: () => LiteratureAcquisitionSettings;
-      onProviderError?: (provider: string, error: unknown) => void; recordPublication?: (job: AcquisitionClaim, file: PdfPublication) => void; now?: () => number; random?: () => number} = {}) {
+      onProviderError?: (provider: string, error: unknown) => void; recordPublication?: (job: AcquisitionClaim, file: PdfPublication) => void; now?: () => number; random?: () => number}) {
     this.resolverDependencies = {...dependencies.resolver, governor,
       onProviderError: (provider, error) => dependencies.onProviderError?.(provider, error)};
     this.now = dependencies.now ?? Date.now;

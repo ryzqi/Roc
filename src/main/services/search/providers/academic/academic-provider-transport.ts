@@ -14,11 +14,11 @@ export type AcademicRequest = {
 };
 
 const endpoints: Record<AcademicProviderId, {origins: readonly string[]; path: RegExp; probe: string; accept: string}> = {
-  openalex: {origins: ['https://api.openalex.org'], path: /^\/works(?:\/[^/]+)?\/?$/u,
+  openalex: {origins: ['https://api.openalex.org'], path: /^\/works(?:\/(?:[^/]+|https:\/\/doi\.org\/[^/]+))?\/?$/u,
     probe: 'https://api.openalex.org/works?search=Roc&per_page=1', accept: 'application/json'},
   crossref: {origins: ['https://api.crossref.org'], path: /^\/works(?:\/[^/]+)?\/?$/u,
     probe: 'https://api.crossref.org/works?query=Roc&rows=1', accept: 'application/json'},
-  semantic_scholar: {origins: ['https://api.semanticscholar.org'], path: /^\/graph\/v1\/paper\/[^/]+$/u,
+  semantic_scholar: {origins: ['https://api.semanticscholar.org'], path: /^\/graph\/v1\/paper\/[^/]+(?:\/references)?$/u,
     probe: 'https://api.semanticscholar.org/graph/v1/paper/search?query=Roc&limit=1&fields=title', accept: 'application/json'},
   ncbi: {origins: ['https://eutils.ncbi.nlm.nih.gov'], path: /^\/entrez\/eutils\/(?:esearch|efetch)\.fcgi$/u,
     probe: 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=Roc&retmode=json&retmax=1', accept: 'application/json'},

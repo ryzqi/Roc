@@ -3,12 +3,12 @@ import {constants} from 'node:fs';
 import {lstat, link, mkdir, open, realpath, rm, rmdir, unlink, writeFile} from 'node:fs/promises';
 import {lookup} from 'node:dns/promises';
 import type {LookupAddress} from 'node:dns';
-import {isIP} from 'node:net';
 import {request as httpsRequest} from 'node:https';
 import type {IncomingHttpHeaders, IncomingMessage} from 'node:http';
 import {join, posix} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ToolResourceCoordinator} from '../../services/deep-agent/tool-resource-coordinator';
+import {isPublicNetworkAddress} from '../../services/network/public-network-address';
 import type {PaperAcquisitionReceipt} from '../../../shared/schemas/literature-acquisition';
 import {createResearchDirectory, researchWorkspace} from './research-files';
 import {maximumDocumentBytes} from './document-files';
@@ -73,69 +73,6 @@ function failurePriority(error: PdfDownloadFailure): number {
   if (/^research_pdf_(?:http_retryable|download_timeout|transport_failed)$/u.test(error.message)) return 3;
   if (error.message === 'research_pdf_restricted') return 2;
   return 1;
-}
-
-function ipv4Number(address: string): number | null {
-  const parts = address.split('.').map(Number);
-  if (parts.length !== 4 || parts.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return null;
-  return (((parts[0]! * 256 + parts[1]!) * 256 + parts[2]!) * 256 + parts[3]!) >>> 0;
-}
-function inV4(address: string, base: string, maskBits: number): boolean {
-  const value = ipv4Number(address), network = ipv4Number(base);
-  if (value === null || network === null) return true;
-  const mask = maskBits === 0 ? 0 : (0xffffffff << (32 - maskBits)) >>> 0;
-  return (value & mask) === (network & mask);
-}
-
-/** Rejects private, loopback, link-local, multicast and special-use DNS answers. */
-export function isPublicPdfAddress(address: string): boolean {
-  const family = isIP(address);
-  if (family === 4) return ![
-    ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
-    ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
-    ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]
-  ].some(([base, bits]) => inV4(address, base as string, bits as number));
-  if (family !== 6) return false;
-  const words = ipv6Words(address);
-  if (words === null) return false;
-  if (words.slice(0, 5).every(value => value === 0) && words[5] === 0xffff) {
-    return isPublicPdfAddress(`${words[6]! >> 8}.${words[6]! & 255}.${words[7]! >> 8}.${words[7]! & 255}`);
-  }
-  const value = words.reduce((result, word) => (result << 16n) | BigInt(word), 0n);
-  const inPrefix = (base: bigint, bits: number): boolean => (value >> BigInt(128 - bits)) === (base >> BigInt(128 - bits));
-  // Accept global unicast only. Exclude IETF special-use, 6to4 and the
-  // documentation range, including equivalent compressed/expanded spellings.
-  const globalUnicast = inPrefix(0x20000000000000000000000000000000n, 3);
-  const special2001 = inPrefix(0x20010000000000000000000000000000n, 23);
-  return globalUnicast && !special2001 && !inPrefix(0x20020000000000000000000000000000n, 16) &&
-    !inPrefix(0x20010db8000000000000000000000000n, 32) &&
-    !inPrefix(0x3fff0000000000000000000000000000n, 20);
-}
-
-function ipv6Words(address: string): number[] | null {
-  let normalized = address.toLowerCase().split('%')[0];
-  if (normalized === undefined || isIP(normalized) !== 6) return null;
-  const dotted = /(?:^|:)(\d+\.\d+\.\d+\.\d+)$/u.exec(normalized);
-  if (dotted !== null) {
-    const v4 = ipv4Number(dotted[1]!);
-    if (v4 === null) return null;
-    const replacement = `${(v4 >>> 16).toString(16)}:${(v4 & 0xffff).toString(16)}`;
-    normalized = normalized.slice(0, normalized.length - dotted[1]!.length) + replacement;
-  }
-  const halves = normalized.split('::');
-  if (halves.length > 2) return null;
-  const parseHalf = (part: string): number[] | null => {
-    if (part === '') return [];
-    const values = part.split(':');
-    if (values.some(value => !/^[\da-f]{1,4}$/u.test(value))) return null;
-    return values.map(value => Number.parseInt(value, 16));
-  };
-  const left = parseHalf(halves[0]!);
-  const right = parseHalf(halves[1] ?? '');
-  if (left === null || right === null) return null;
-  const missing = 8 - left.length - right.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
-  return [...left, ...Array.from({length: missing}, () => 0), ...right];
 }
 
 export function requirePdfUrl(value: string | URL): URL {
@@ -430,7 +367,7 @@ export class PdfDownloadService {
         const hostname = current.hostname.startsWith('[') && current.hostname.endsWith(']') ? current.hostname.slice(1, -1) : current.hostname;
         const addresses = await withAbort(this.dns(hostname), dnsTimeout);
         requestSignal.throwIfAborted();
-        if (addresses.length === 0 || addresses.some(value => !isPublicPdfAddress(value.address))) throw new Error('research_pdf_address_rejected');
+        if (addresses.length === 0 || addresses.some(value => !isPublicNetworkAddress(value.address))) throw new Error('research_pdf_address_rejected');
         const address = addresses[0]!;
         const release = await coordinator.acquire([{kind: 'network', key: `literature-pdf:${current.hostname}`, access: 'write'}], requestSignal);
         try {

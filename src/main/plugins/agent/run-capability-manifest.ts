@@ -150,7 +150,7 @@ export function compileRunCapabilityManifest(input: {
     skills: compileManifestSkills(manifestSkills),
     mcpServers: input.mcpServers.filter(server => resolvedMcpServers.includes(server.id)).map(server =>
       mcpServerConfigSchema.parse({ id: server.id, name: server.name, enabled: server.enabled, transport: server.transport,
-        preset: server.preset, riskLevel: server.riskLevel, url: server.url, command: server.command, allowedTools: server.allowedTools })),
+        riskLevel: server.riskLevel, url: server.url, command: server.command, allowedTools: server.allowedTools })),
     untrustedContextPolicy: 'external_content_reference_only' as const
   };
 

@@ -193,7 +193,7 @@ function serverConfig(manifest) {
   requireEvidence(manifest?.mcpServers?.length === 1, 'capability_mcp_server_missing');
   const server = manifest.mcpServers[0], executable = realpathSync(process.execPath);
   requireEvidence(equal(server, { id: serverId, name: 'Evaluation public records', enabled: true,
-    transport: 'stdio', preset: false, riskLevel: 'low',
+    transport: 'stdio', riskLevel: 'low',
     command: `"${executable}" application-worker.mjs --capability-mcp-peer`, allowedTools: [toolName] })
     && equal(manifest.requestedCapabilities.mcpServers, [serverId])
     && equal(manifest.resolvedCapabilities.mcpServers, [serverId]), 'capability_mcp_server_contract_invalid');

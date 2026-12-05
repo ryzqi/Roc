@@ -285,7 +285,6 @@ try {
         name: 'P9 Stdio Fixture',
         enabled: false,
         transport: 'stdio',
-        preset: false,
         riskLevel: 'low',
         command,
         allowedTools: ['p9_fixture_tool']
@@ -299,7 +298,6 @@ try {
         name: 'P9 缺命令',
         enabled: false,
         transport: 'stdio',
-        preset: false,
         riskLevel: 'low',
         allowedTools: []
       });
@@ -909,7 +907,6 @@ try {
         name: 'P9 Stdio Fixture',
         enabled: true,
         transport: 'stdio',
-        preset: false,
         riskLevel: 'low',
         command,
         allowedTools: ['p9_fixture_tool']
@@ -919,10 +916,12 @@ try {
   );
 
   await page.click('[data-testid="mgmt-mcp-create"]');
-  await page.click('[data-testid="mgmt-mcp-preset"]');
+  assertCheck('3 MCP', '新建服务使用自定义配置',
+    await page.getByTestId('mgmt-mcp-custom').isVisible());
+  await page.getByTestId('mgmt-mcp-custom').click();
   await page.waitForSelector('[data-testid="mgmt-mcp-editor"]', { timeout: 20_000 });
-  await page.click('[data-testid="mgmt-mcp-back"]');
-  await page.waitForSelector('[data-testid="mgmt-mcp-server-exa-hosted"]', { timeout: 20_000 });
+  await page.getByTestId('mgmt-mcp-back').click();
+  await page.waitForSelector('[data-testid="mgmt-mcp-create"]', { timeout: 20_000 });
   const approvalLine = await text('mgmt-mcp-approval-mode');
   assertCheck('3 MCP', '审批模式在抽屉里只读显示并可跳到设置中心', approvalLine.includes('审批') || approvalLine.includes('自动'), approvalLine.slice(0, 60));
   const openSettingsButton = (await page.locator('[data-testid="mgmt-mcp-open-settings"]').count()) === 1;

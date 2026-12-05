@@ -26,7 +26,6 @@ import type { SearchEvent } from './observability/search-events';
 import {AcademicProviderTransport, academicProviderIds} from './providers/academic/academic-provider-transport';
 
 type TestResult = z.infer<typeof searchCredentialTestResultSchema>;
-export type ProviderTester = (credentialId: string | null, signal: AbortSignal) => Promise<TestResult>;
 export type AcademicSearch = (request: SearchRequest, context: ProviderExecutionContext) => Promise<SearchResponse>;
 
 /** Main-process owner of search configuration, credentials and shared reliability state. */
@@ -44,7 +43,6 @@ export class SearchPlatform {
   private readonly readRouter: ReadRouter;
   private readonly router: SearchRouter;
   private academicSearch?: AcademicSearch;
-  private readonly testers = new Map<SearchProviderId, ProviderTester>();
 
   constructor(paths: Pick<RocPaths, 'configDir'>, secrets: SecretService,
     options: {fetchImpl?: typeof fetch; providers?: ReadonlyMap<SearchProviderId, SearchProvider>;
@@ -114,14 +112,8 @@ export class SearchPlatform {
     })};
   }
 
-  registerTester(providerId: SearchProviderId, tester: ProviderTester): void {
-    this.testers.set(providerId, tester);
-  }
-
   async test(providerId: SearchProviderId, credentialId: string | null): Promise<TestResult> {
-    const tester = this.testers.get(providerId);
     const signal = AbortSignal.timeout(20_000);
-    if (tester) return tester(credentialId, signal);
     if (this.providers.has(providerId) || this.readProviders.has(providerId) ||
         (academicProviderIds as readonly string[]).includes(providerId)) return this.executor.test(providerId, credentialId, {signal});
     return {ok: false, code: 'search_test_unavailable', message: '此服务暂不支持连接测试。',

@@ -183,7 +183,7 @@ test('MCP action Escape closes only the open row menu before the management draw
   for (const focusAction of [false, true]) {
     await page.evaluate(() => {
       window.mount([], [{id: 'mcp-a', name: 'Local service', enabled: false, transport: 'stdio',
-        preset: false, riskLevel: 'low', command: 'local-tool', allowedTools: []}]);
+        riskLevel: 'low', command: 'local-tool', allowedTools: []}]);
       window.showLayout();
     });
     const drawer = page.getByTestId('management-panel');

@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 
 const receiptsPath = process.argv[2];
 const initializeDelayMs = Math.max(0, Number(process.argv[3] ?? 0));
-const searchTools = process.argv[4] === 'search' ? ['web_search_exa', 'web_search_advanced_exa'] : [];
+const searchTools = process.argv[4] === 'search' ? ['web_search_basic', 'web_search_advanced'] : [];
 const send = (id, result) => process.stdout.write(`${JSON.stringify({jsonrpc: '2.0', id, result})}\n`);
 const record = value => appendFileSync(receiptsPath, `${JSON.stringify(value)}\n`);
 record({event: 'started', pid: process.pid});

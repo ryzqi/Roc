@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
@@ -27,7 +28,7 @@ function scene(fetch, policy = {}) {
   f.calls = [];
   f.transport = new api.LiteratureSearchService(async (url, init) => {
     f.calls.push({url, init}); return fetch === undefined ? Response.json(payload()) : fetch(url, init);
-  }, f.governor);
+  }, f.governor, anonymousAcademicTransport);
   f.hf = new api.HuggingFaceRepository(f.db, f.repository);
   f.service = new api.HuggingFaceService(f.hf, f.transport, () => timestamp);
   f.request = {projectId: f.project.id, requestId: 'synthetic-hf', ...identity};

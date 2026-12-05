@@ -67,7 +67,7 @@ export class LiteratureSearchService {
   private readonly failedResponses = new Map<string, {expiresAt: number; status: number}>();
 
   constructor(private readonly fetchImpl: FetchLike = fetch, private readonly governor: LiteratureProviderGovernor = createLiteratureProviderGovernor(),
-    private readonly academicProviders?: AcademicProviderTransport) {}
+    private readonly academicProviders: Pick<AcademicProviderTransport, 'execute'>) {}
 
   private readonly requests = new AsyncLocalStorage<ProviderContext>();
 
@@ -139,7 +139,6 @@ export class LiteratureSearchService {
         error instanceof SearchProviderError ? academicErrorCode(error) :
         error instanceof RocDomainError ? error.code :
         invalid ? 'literature_provider_response_invalid' :
-        error instanceof Error && error.message === 'literature_provider_response_too_large' ? error.message :
         'literature_provider_transport_error';
       return {...receipt(), status: 'error', value: null, errorCode,
         retryAfterMs: error instanceof ProviderError || error instanceof SearchProviderError || error instanceof LiteratureProviderAdmissionError ? error.retryAfterMs : null};
@@ -571,7 +570,7 @@ export class LiteratureSearchService {
           if (this.failedResponses.size >= 128) this.failedResponses.delete(this.failedResponses.keys().next().value!);
           this.failedResponses.set(key, {expiresAt: Date.now() + 60_000, status: error.status});
         }
-        if (this.academicProviders && academicProviderForSource(context.source) !== null) throw error;
+        if (academicProviderForSource(context.source) !== null) throw error;
         if (!(error instanceof ProviderError) || (error.status !== 429 && error.status < 500) || attempt >= 2) throw error;
         // Preserve the actual HTTP failure when the host is deferred; a new admission
         // attempt would replace it with a generic cooldown and lose the rate-limit status.
@@ -618,73 +617,91 @@ export class LiteratureSearchService {
   }
 
   private async readAttempt(url: string, accept: string, context: ProviderContext): Promise<CachedLiteratureResponse> {
-    const receipt: ProviderContext['receipts'][number] = {attempt: context.receipts.length + 1, method: 'GET', url,
-      startedAt: new Date().toISOString(), endedAt: null, status: null, retryAfterMs: null, responseHash: null, errorCode: null};
-    context.receipts.push(receipt);
-    context.audit?.('started', receipt);
+    type Receipt = ProviderContext['receipts'][number];
+    let activeReceipt: Receipt | null = null;
     const {signal} = context;
-    const providerId = this.academicProviders ? academicProviderForSource(context.source) : null;
+    const providerId = academicProviderForSource(context.source);
+    const finish = (receipt: Receipt, error?: unknown) => {
+      if (receipt.endedAt !== null) return;
+      if (error !== undefined) receipt.errorCode = signal.aborted ? this.lifetime.signal.aborted ? 'literature_provider_shutdown' :
+        signal.reason instanceof Error && signal.reason.name === 'TimeoutError' ? 'literature_provider_timeout' : 'literature_provider_cancelled' :
+        error instanceof ProviderError ? `literature_provider_http_${error.status}` :
+        error instanceof SearchProviderError ? academicErrorCode(error) :
+        error instanceof RocDomainError ? error.code : 'literature_provider_transport_error';
+      receipt.endedAt = new Date().toISOString();
+      context.audit?.('finished', receipt);
+    };
+    const fetchAttempt: FetchLike = async (target, init) => {
+      // Admission failures have no HTTP attempt. Keep only the original, unauthenticated
+      // URL in evidence, even when the platform injects a key into the outgoing URL.
+      const receipt: Receipt = {attempt: context.receipts.length + 1, method: 'GET', url,
+        startedAt: new Date().toISOString(), endedAt: null, status: null, retryAfterMs: null, responseHash: null, errorCode: null};
+      activeReceipt = receipt;
+      context.receipts.push(receipt);
+      context.audit?.('started', receipt);
+      try { return await this.fetchImpl(target, init); }
+      catch (error) { finish(receipt, error); throw error; }
+    };
     try {
       const consume = async (response: Response, operationSignal: AbortSignal): Promise<CachedLiteratureResponse> => {
-        receipt.status = response.status;
-        this.governor.responseLimits(context.host, response.headers);
-        if (!response.ok) {
-          const header = response.headers.get('retry-after');
-          const seconds = header === null ? NaN : Number(header);
-          const retryAfterMs = header === null ? null : Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(header) - Date.now());
-          receipt.retryAfterMs = retryAfterMs !== null && Number.isFinite(retryAfterMs) ? retryAfterMs : null;
-          if (providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
-          await response.body?.cancel();
-          throw new ProviderError(response.status, receipt.retryAfterMs);
-        }
-        if (response.body === null) throw new Error('literature_provider_body_missing');
-        const reader = response.body.getReader();
-        const cancel = () => { void reader.cancel().catch(() => undefined); };
-        operationSignal.addEventListener('abort', cancel, {once: true});
-        const chunks: Uint8Array[] = [];
-        let size = 0;
+        const receipt = activeReceipt;
+        if (receipt === null) throw new Error('literature_provider_receipt_missing');
         try {
-          while (true) {
-            operationSignal.throwIfAborted();
-            const next = await reader.read();
-            operationSignal.throwIfAborted();
-            if (next.done) break;
-            size += next.value.byteLength;
-            const maxBytes = context.host === researchProviderHosts.acl || context.host === researchProviderHosts.cvf ? 16 * 1024 * 1024 : 4 * 1024 * 1024;
-            if (size > maxBytes) throw new Error('literature_provider_response_too_large');
-            chunks.push(next.value);
+          receipt.status = response.status;
+          this.governor.responseLimits(context.host, response.headers);
+          if (!response.ok) {
+            const header = response.headers.get('retry-after');
+            const seconds = header === null ? NaN : Number(header);
+            const retryAfterMs = header === null ? null : Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(header) - Date.now());
+            receipt.retryAfterMs = retryAfterMs !== null && Number.isFinite(retryAfterMs) ? retryAfterMs : null;
+            if (providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
+            await response.body?.cancel();
+            throw new ProviderError(response.status, receipt.retryAfterMs);
           }
-        } finally {
-          operationSignal.removeEventListener('abort', cancel);
-          cancel();
-          reader.releaseLock();
-        }
-        const bytes = Buffer.concat(chunks);
-        receipt.responseHash = createHash('sha256').update(bytes).digest('hex');
-        return {body: bytes.toString('utf8'), fetchedAt: new Date().toISOString(), responseHash: receipt.responseHash};
+          if (response.body === null) throw new Error('literature_provider_body_missing');
+          const reader = response.body.getReader();
+          const cancel = () => { void reader.cancel().catch(() => undefined); };
+          operationSignal.addEventListener('abort', cancel, {once: true});
+          const chunks: Uint8Array[] = [];
+          let size = 0;
+          try {
+            while (true) {
+              operationSignal.throwIfAborted();
+              const next = await reader.read();
+              operationSignal.throwIfAborted();
+              if (next.done) break;
+              size += next.value.byteLength;
+              const maxBytes = context.host === researchProviderHosts.acl || context.host === researchProviderHosts.cvf ? 16 * 1024 * 1024 : 4 * 1024 * 1024;
+              if (size > maxBytes) throw new RocDomainError({code: 'literature_provider_response_too_large',
+                message: '文献服务响应超过读取上限。', category: 'validation', retryable: false});
+              chunks.push(next.value);
+            }
+          } finally {
+            operationSignal.removeEventListener('abort', cancel);
+            cancel();
+            reader.releaseLock();
+          }
+          const bytes = Buffer.concat(chunks);
+          receipt.responseHash = createHash('sha256').update(bytes).digest('hex');
+          return {body: bytes.toString('utf8'), fetchedAt: new Date().toISOString(), responseHash: receipt.responseHash};
+        } catch (error) { finish(receipt, error); throw error; }
+        finally { finish(receipt); }
       };
-      if (providerId !== null && this.academicProviders) {
+      if (providerId !== null) {
         let runId: string | undefined;
         try { runId = literatureContext().runId; } catch { /* Standalone metadata callers have no Agent run. */ }
         return await this.academicProviders.execute({providerId, url, accept, requestType: context.requestType,
-          fetchImpl: this.fetchImpl}, consume, {signal, runId});
+          fetchImpl: fetchAttempt}, consume, {signal, runId});
       }
-      return await consume(await this.fetchImpl(url, {method: 'GET', headers: {accept}, signal, redirect: 'error'}), signal);
+      return await consume(await fetchAttempt(url, {method: 'GET', headers: {accept}, signal, redirect: 'error'}), signal);
     } catch (error) {
       const credentialFailure = error instanceof RocDomainError || error instanceof SearchProviderError &&
         error.kind !== 'provider_unavailable' && error.kind !== 'network_timeout';
       if (!credentialFailure && (!signal.aborted || signal.reason instanceof Error && signal.reason.name === 'TimeoutError')) {
         this.governor.failure(context.host, error instanceof ProviderError ? error.retryAfterMs : null);
       }
-      receipt.errorCode = signal.aborted ? this.lifetime.signal.aborted ? 'literature_provider_shutdown' :
-        signal.reason instanceof Error && signal.reason.name === 'TimeoutError' ? 'literature_provider_timeout' : 'literature_provider_cancelled' :
-        error instanceof ProviderError ? `literature_provider_http_${error.status}` :
-        error instanceof SearchProviderError ? academicErrorCode(error) :
-        error instanceof RocDomainError ? error.code : 'literature_provider_transport_error';
+      if (activeReceipt !== null) finish(activeReceipt, error);
       throw error;
-    } finally {
-      receipt.endedAt = new Date().toISOString();
-      context.audit?.('finished', receipt);
     }
   }
 }

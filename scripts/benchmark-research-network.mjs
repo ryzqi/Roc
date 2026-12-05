@@ -6,6 +6,7 @@ import { resolve, dirname } from 'node:path';
 import { cpus, totalmem } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay, setImmediate as nextTurn } from 'node:timers/promises';
+import {anonymousAcademicTransport} from '../tests/fixtures/academic-transport.mjs';
 const compiled = await build({stdin: {contents: `export {LiteratureSearchService} from './src/main/plugins/research/literature-service';
 export {LiteratureProviderGovernor, researchProviderHosts} from './src/main/plugins/research/literature-provider-governor';`, resolveDir: process.cwd()},
   bundle: true, format: 'esm', platform: 'node', target: 'node22', write: false, logLevel: 'silent'});
@@ -21,7 +22,7 @@ function fixture(fetcher, overrides = {}) {
   const service = new LiteratureSearchService(async (url, init) => {
     dispatches.push({host: new URL(url).host, policyTime: now, wallStartMs: performance.now()});
     await delay(protocol.fetchLatencyMs, undefined, {signal: init.signal}); return fetcher(url, init);
-  }, governor);
+  }, governor, anonymousAcademicTransport);
   const read = (id, source = 'crossref', signal, projectId = 'project-a') => service.readProviderJson({source,
     url: `https://${researchProviderHosts[source]}/fixture?id=${id}`, projectId, timeoutMs: 10000}, payload => {
     if (payload.ok !== true) throw new Error('literature_provider_response_invalid'); return payload;
@@ -49,15 +50,16 @@ for (let sample = 0; sample < protocol.samples; sample++) {
   let attempts = 0;
   const retry = fixture(() => ++attempts === 1 ? new Response('limited', {status: 429, headers: {'retry-after': '2'}}) : Response.json({ok: true}));
   try {
-    rows.push(await measured('429-retry', async () => {const receipt = await retry.read('retry'); assert.deepEqual(receipt.requests.map(r => r.status), [429, 200]);
-      assert.equal(receipt.governance.state, 'healthy'); assert.equal(retry.dispatches[1].policyTime - retry.dispatches[0].policyTime, 2000);
+    rows.push(await measured('429-no-retry', async () => {const receipt = await retry.read('retry'); assert.deepEqual(receipt.requests.map(r => r.status), [429]);
+      assert.equal(receipt.errorCode, 'literature_provider_http_429'); assert.equal(retry.dispatches.length, 1);
       return {receipt, dispatches: retry.dispatches, policyWaits: retry.waits};}));
   } finally {await retry.service.shutdown();}
   attempts = 0;
   const failure = fixture(() => ++attempts <= 2 ? new Response('failure', {status: 500}) : Response.json({ok: true}));
   try {
-    rows.push(await measured('500-retry', async () => {const receipt = await failure.read('retry'); assert.deepEqual(receipt.requests.map(r => r.status), [500, 500, 200]);
-      assert.equal(receipt.governance.state, 'healthy'); return {receipt, dispatches: failure.dispatches, policyWaits: failure.waits};}));
+    rows.push(await measured('500-no-retry', async () => {const receipt = await failure.read('retry'); assert.deepEqual(receipt.requests.map(r => r.status), [500]);
+      assert.equal(receipt.status, 'error'); assert.equal(failure.dispatches.length, 1);
+      return {receipt, dispatches: failure.dispatches, policyWaits: failure.waits};}));
   } finally {await failure.service.shutdown();}
   let valid = false;
   const health = fixture(() => Response.json(valid ? {ok: true} : {error: 'invalid'}));
@@ -95,5 +97,5 @@ const paths = ['scripts/benchmark-research-network.mjs', 'src/main/plugins/resea
 const report = {contractVersion: 1, protocol, protocolSha256: createHash('sha256').update(JSON.stringify(protocol)).digest('hex'), timings, samples,
   sourceHashes: Object.fromEntries(await Promise.all(paths.map(async path => [path, createHash('sha256').update(await readFile(path)).digest('hex')]))),
   hardware: {cpu: cpus()[0].model, memoryBytes: totalmem(), node: process.version, platform: process.platform, arch: process.arch},
-  limits: 'Production service/governor/cache; scripted in-process fetch, no sockets or provider calls. Policy waits use virtual time; fetch latency, built-in 250/500ms retry delays and cancellation use real wall time. Five samples give descriptive maxima, not Internet throughput. Shutdown regression also covers active provider work in literature-import.test.mjs.'};
+  limits: 'Production literature service/governor/cache with an explicit anonymous domain transport fixture; shared search scheduling is covered separately. Scripted in-process fetch, no sockets or provider calls. Policy waits use virtual time; fetch latency and cancellation use real wall time. Five samples give descriptive maxima, not Internet throughput. Shutdown regression also covers active provider work in literature-import.test.mjs.'};
 const output = resolve(process.argv[2] ?? '.artifacts/research-optimization/network-current.json'); await mkdir(dirname(output), {recursive: true}); await writeFile(output, JSON.stringify(report, null, 2)+'\n');

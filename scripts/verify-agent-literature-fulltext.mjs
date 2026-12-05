@@ -44,6 +44,7 @@ import {modelPackManifest} from './src/main/plugins/research/model-catalog';
 import {normalizeResearchBibliography} from './src/main/plugins/research/bibliography';
 import {ResearchLibraryService} from './src/main/plugins/research/library-service';
 import {LiteratureSearchService} from './src/main/plugins/research/literature-service';
+import {anonymousAcademicTransport} from './tests/fixtures/academic-transport.mjs';
 import {LiteratureImportService} from './src/main/plugins/research/literature-import-service';
 import {LiteratureAcquisitionService} from './src/main/plugins/research/literature-acquisition-service';
 import {LiteratureAcquisitionRepository} from './src/main/plugins/research/literature-acquisition-repository';
@@ -191,7 +192,7 @@ async function createRuntimeFixture(root, options = {}) {
     }
   }, root, null, null, scientific);
   cleanup.push(() => documents.shutdown());
-  const governor = createLiteratureProviderGovernor(), search = new LiteratureSearchService(providerFetch, governor);
+  const governor = createLiteratureProviderGovernor(), search = new LiteratureSearchService(providerFetch, governor, anonymousAcademicTransport);
   cleanup.push(() => search.shutdown());
   const library = new ResearchLibraryService(repo.library, {normalizeBibliography}, root, providerFetch);
   cleanup.push(() => library.shutdown());
@@ -218,7 +219,8 @@ async function createRuntimeFixture(root, options = {}) {
       request.once('error', reject); request.end();
     });
   }});
-  const pipeline = new LiteraturePdfAcquisition(repo, repo.library, downloader, () => {}, governor, {resolver: {fetch: providerFetch}});
+  const pipeline = new LiteraturePdfAcquisition(repo, repo.library, downloader, () => {}, governor,
+    {resolver: {fetch: providerFetch, academicProviders: anonymousAcademicTransport}});
   await pipeline.initialize(); pipeline.configureDocumentPipeline(async () => documents);
   const wiki = new ResearchLiteratureAcquisitionWiki(repo.wiki, repo.paperCards);
   pipeline.configureWikiPipeline(new LiteratureWikiAcquisition(wiki, acquisitionRepository).process);

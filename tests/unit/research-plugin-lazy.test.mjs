@@ -1,3 +1,4 @@
+import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, symlink, unlink, writeFile, access } from 'node:fs/promises';
@@ -213,7 +214,7 @@ test('PDF storage initialization shares concurrent work and retries after a sani
     calls++;
     return calls === 1 ? new Promise((_resolve, reject) => {rejectInitialization = reject;}) : Promise.resolve();
   }};
-  const worker = new pdfAcquisition.LiteraturePdfAcquisition({}, {}, downloader, () => {}, undefined);
+  const worker = new pdfAcquisition.LiteraturePdfAcquisition({}, {}, downloader, () => {}, undefined, {resolver: {academicProviders: anonymousAcademicTransport}});
   assert.equal(calls, 0);
   const first = worker.initialize(), second = worker.initialize();
   assert.equal(first, second);
@@ -289,7 +290,7 @@ for (const invalidation of ['cancel', 'generation']) test(`PDF initialization fe
     initialize: () => new Promise(resolve => {releaseInitialization = resolve; startedInitialization();}),
     libraryWorkspace: async () => {workspaceCalls++; return '/synthetic-workspace';},
     acquire: async () => {downloads++; throw new Error('unexpected_download');}
-  }, () => {}, undefined);
+  }, () => {}, undefined, {resolver: {academicProviders: anonymousAcademicTransport}});
   const processing = worker.process({stage: 'download', projectId: null, id: 'job', generation: 'generation',
     libraryItemId: 'paper', title: 'Fixture', source: null, attempts: 0}, controller.signal, () => {
     controller.signal.throwIfAborted();
@@ -355,7 +356,7 @@ test('startup cleans a persisted download partial before recovering its receipt 
     id: 'synthetic/startup', sha: 'a'.repeat(40), private: false, gated: false, disabled: false,
     cardData: { license: 'mit' },
     siblings: [{ rfilename: 'fixture.txt', size: 1, blobId: 'b'.repeat(40) }]
-  }));
+  }), undefined, anonymousAcademicTransport);
   let metadata;
   try {
     const p = project(f);
