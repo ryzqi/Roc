@@ -127,10 +127,15 @@ function expectedAssets(manifest, directory) {
 function matchingAsset(release, expected) {
   const asset = release.assets.find((entry) => entry.name === expected.name);
   if (asset === undefined) return false;
-  if (asset.state !== 'uploaded' || asset.size !== expected.size || asset.digest !== `sha256:${expected.sha256}`) {
+  verifyAsset(asset, expected);
+  return true;
+}
+
+function verifyAsset(asset, expected) {
+  if (asset.name !== expected.name || asset.state !== 'uploaded' || asset.size !== expected.size
+    || asset.digest !== `sha256:${expected.sha256}`) {
     throw new Error(`Release asset ${expected.name} is incomplete or has a different SHA-256; inspect the draft before retrying.`);
   }
-  return true;
 }
 
 function writeMetadata(directory, manifest) {
@@ -164,8 +169,7 @@ export async function archiveMacApp({ appPath, directory, plan, run = command, e
 export async function publishMacRelease({ plan, directory, run, prepareArchive }) {
   const { commit, tag } = plan;
   const encodedTag = encodeURIComponent(tag);
-  const gh = (args) => run('gh', [...args, '--repo', plan.repository]);
-  const api = (path) => JSON.parse(run('gh', ['api', `repos/${plan.repository}/${path}`]));
+  const api = (path, ...args) => JSON.parse(run('gh', ['api', `repos/${plan.repository}/${path}`, ...args]));
   const lookup = (path) => {
     try {
       return api(path);
@@ -225,24 +229,31 @@ export async function publishMacRelease({ plan, directory, run, prepareArchive }
   manifest ??= await prepareArchive();
   const notesPath = writeMetadata(directory, manifest);
   if (release === null) {
-    gh([
-      'release', 'create', tag, '--target', commit, '--title', `Roc ${tag.slice(1)}`,
-      '--notes-file', notesPath, '--draft', `--prerelease=${plan.prerelease}`, '--latest=false'
-    ]);
-    release = findDraft();
-    if (release === null) throw new Error(`GitHub did not return the new draft for ${tag}.`);
+    // Use the creation response directly. A new draft may be absent from the release list.
+    release = api('releases', '--method', 'POST',
+      '-f', `tag_name=${tag}`, '-f', `target_commitish=${commit}`,
+      '-f', `name=Roc ${tag.slice(1)}`, '-F', `body=@${notesPath}`,
+      '-F', 'draft=true', '-F', `prerelease=${plan.prerelease}`, '-f', 'make_latest=false');
   } else {
-    gh(['release', 'edit', tag, '--notes-file', notesPath]);
+    release = api(`releases/${release.id}`, '--method', 'PATCH', '-F', `body=@${notesPath}`);
   }
   const releasePath = `releases/${release.id}`;
+  const uploadUrl = new URL(release.upload_url.replace(/\{\?name,label\}$/, ''));
+  if (!release.draft || release.tag_name !== tag || !Number.isSafeInteger(release.id)
+    || uploadUrl.origin !== 'https://uploads.github.com'
+    || uploadUrl.pathname.toLowerCase() !== `/repos/${plan.repository}/${releasePath}/assets`.toLowerCase()) {
+    throw new Error(`GitHub returned an invalid draft or upload URL for ${tag}.`);
+  }
   for (const asset of expectedAssets(manifest, directory)) {
     if (matchingAsset(release, asset)) continue;
-    gh(['release', 'upload', tag, asset.path]);
-    release = api(releasePath);
-    if (!matchingAsset(release, asset)) throw new Error(`Upload did not produce release asset ${asset.name}.`);
+    uploadUrl.searchParams.set('name', asset.name);
+    const uploaded = JSON.parse(run('gh', [
+      'api', uploadUrl.href, '--method', 'POST', '--header', 'Content-Type: application/octet-stream', '--input', asset.path
+    ]));
+    verifyAsset(uploaded, asset);
   }
-  gh(['release', 'edit', tag, '--draft=false', `--prerelease=${plan.prerelease}`, `--latest=${!plan.prerelease}`]);
-  release = api(releasePath);
+  release = api(releasePath, '--method', 'PATCH',
+    '-F', 'draft=false', '-F', `prerelease=${plan.prerelease}`, '-f', `make_latest=${!plan.prerelease}`);
   if (release.draft || release.prerelease !== plan.prerelease || !expectedAssets(manifest, directory).every((asset) => matchingAsset(release, asset))) {
     throw new Error(`Release ${tag} did not finish publishing.`);
   }
