@@ -21,7 +21,7 @@ export const researchSubmissionRecordSchema = z.strictObject({
   status: z.enum(['preparing', 'ready', 'failed', 'interrupted']), files: researchExportFileSchema.array(), archive: researchExportFileSchema.nullable(),
   preflight: researchSubmissionPreflightSchema.nullable(), manualReviewRequired: z.boolean(),
   journalChecks: z.strictObject({ruleId: id, status: z.enum(['pass', 'fail', 'manual'])}).array(),
-  error: z.string().nullable(), createdAt: z.string().datetime(), endedAt: z.string().datetime().nullable()
+  error: z.string().nullable(), createdAt: z.iso.datetime(), endedAt: z.iso.datetime().nullable()
 });
 export const researchSubmissionReceiptSchema = z.strictObject({record: researchSubmissionRecordSchema, recordHash: hash});
 export const researchSubmissionListResultSchema = z.strictObject({items: researchSubmissionReceiptSchema.array(), total: z.number().int().nonnegative()});
@@ -31,7 +31,7 @@ export const researchSubmissionDeliverSchema = researchSubmissionGetSchema.exten
   manualReviewNote: z.string().trim().min(1).max(4000).nullable()
 });
 export const researchSubmissionDeliverySchema = z.strictObject({
-  submissionId: id, projectId: id, destinationPath: z.string(), sha256: hash, size: z.number().int().positive(), createdAt: z.string().datetime()
+  submissionId: id, projectId: id, destinationPath: z.string(), sha256: hash, size: z.number().int().positive(), createdAt: z.iso.datetime()
 });
 export type ResearchSubmissionPrepare = z.infer<typeof researchSubmissionPrepareSchema>;
 export type ResearchSubmissionGet = z.infer<typeof researchSubmissionGetSchema>;

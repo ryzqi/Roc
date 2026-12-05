@@ -60,6 +60,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       // taking over its paint; independent panes continue without cancellation.
       for (const other of flights) {
         if (!root.contains(other.root) && !other.root.contains(root)) continue;
+        // ROC-005: Rebase interrupted paint between capture roots using their current viewport origins; observer sizes omit those positions.
         const from = other.root.getBoundingClientRect(), to = root.getBoundingClientRect();
         for (const [id, rect] of other.sample()) interrupted.set(id, {...rect, left: rect.left + from.left - to.left, top: rect.top + from.top - to.top});
         other.stop(); other.commit();
@@ -70,6 +71,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       const animations: Animation[] = [];
       let transition: NativeTransition | undefined;
       let finished = false;
+      // ROC-005: Freeze the transformed border-box size before capture as the synchronous resize baseline; observer delivery comes later.
       let bounds = root.getBoundingClientRect();
       const before = capture.read();
       let after = new Map<string, ListPart>();
@@ -102,6 +104,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
         }
       };
       const observer = new ResizeObserver(() => {
+        // ROC-005: Compare the captured viewport border box, including ancestor transforms; observer box sizes use untransformed layout coordinates.
         const next = root.getBoundingClientRect();
         // Content may change height during an update; only externally imposed
         // geometry changes after the synchronous commit cancel the capture.
@@ -128,6 +131,7 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
         });
         void transition.ready.then(() => {
           if (finished) return;
+          // ROC-005: The scoped root retains its old size until ready; sample the actual transformed destination before re-enabling resize cancellation.
           bounds = root.getBoundingClientRect();
           observer.observe(root);
           const all = new Set([...before.keys(), ...after.keys()]);

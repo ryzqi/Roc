@@ -49,7 +49,7 @@ export const researchCitationCoverageBodySchema = z.strictObject({
 });
 export const researchCitationCoverageInspectionSchema = z.strictObject({
   status: z.enum(['current', 'stale']), report: researchCitationCoverageBodySchema,
-  reportHash: hash, readAt: z.string().datetime()
+  reportHash: hash, readAt: z.iso.datetime()
 });
 export type ResearchCitationCoverageRequest = z.infer<typeof researchCitationCoverageRequestSchema>;
 export type ResearchCitationCoverageBody = z.infer<typeof researchCitationCoverageBodySchema>;

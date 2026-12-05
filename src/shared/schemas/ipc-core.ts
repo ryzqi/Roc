@@ -362,7 +362,7 @@ export const backgroundTaskTriggerSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('once'),
       description: z.string().trim().min(1),
-      nextRunAt: z.string().datetime({ offset: true })
+      nextRunAt: z.iso.datetime({ offset: true })
     })
     .strict(),
   z
@@ -370,7 +370,7 @@ export const backgroundTaskTriggerSchema = z.discriminatedUnion('type', [
       type: z.literal('cron'),
       description: z.string().trim().min(1),
       cronExpression: z.string().trim().min(1),
-      nextRunAt: z.string().datetime({ offset: true })
+      nextRunAt: z.iso.datetime({ offset: true })
     })
     .strict()
 ]);
@@ -404,7 +404,7 @@ export const backgroundTaskPreviewRequestSchema = z
 
 export const backgroundTaskPreviewSchema = backgroundTaskPreviewRequestSchema.extend({
   scheduled: z.boolean(),
-  nextRunAt: z.string().datetime({ offset: true }).nullable(),
+  nextRunAt: z.iso.datetime({ offset: true }).nullable(),
   cronExpression: z.string().nullable(),
   riskLevel: backgroundTaskRiskSchema,
   requiresConfirmation: z.boolean(),
@@ -421,7 +421,7 @@ export const backgroundTaskSchema = z
     scheduled: z.boolean(),
     triggerType: z.enum(['manual', 'once', 'cron']),
     triggerDescription: z.string().trim().min(1),
-    nextRunAt: z.string().datetime({ offset: true }).nullable(),
+    nextRunAt: z.iso.datetime({ offset: true }).nullable(),
     cronExpression: z.string().nullable(),
     workspacePath: z.string().trim().min(1),
     allowedActions: z.array(z.string().trim().min(1)),
@@ -430,11 +430,11 @@ export const backgroundTaskSchema = z
     notificationPolicy: z.literal('failures_and_confirmations'),
     riskLevel: backgroundTaskRiskSchema,
     requiresConfirmation: z.boolean(),
-    lastRunAt: z.string().datetime({ offset: true }).nullable(),
+    lastRunAt: z.iso.datetime({ offset: true }).nullable(),
     lastRunStatus: z.enum(['success', 'failed', 'cancelled']).nullable(),
     runCount: z.number().int().min(0),
-    createdAt: z.string().datetime({ offset: true }),
-    updatedAt: z.string().datetime({ offset: true }),
+    createdAt: z.iso.datetime({ offset: true }),
+    updatedAt: z.iso.datetime({ offset: true }),
     enabledCapabilities: enabledCapabilitiesSchema.nullable()
   })
   .strict();

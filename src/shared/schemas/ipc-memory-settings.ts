@@ -394,7 +394,7 @@ export const providerConnectionOptionsSchema = z
     timeoutMs: z.number().int().positive().optional(),
     defaultHeaders: z.record(z.string(), z.string()).optional(),
     organization: z.string().min(1).optional(),
-    endpointOverride: z.string().url().optional()
+    endpointOverride: z.url().optional()
   })
   .strict();
 

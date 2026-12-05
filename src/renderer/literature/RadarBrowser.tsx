@@ -23,6 +23,7 @@ export default function RadarBrowser({client,source,active,projectId,writable,on
     pending.current=false;
     if(mounted.current){activity.current?.(false);setBusy(false);}
   };
+  // ROC-005: The native browser needs current viewport coordinates on scroll and IPC commands; observer sizes omit that position.
   const bounds=()=>{const rect=area.current?.getBoundingClientRect();return{x:Math.max(0,Math.round(rect?.x??0)),y:Math.max(0,Math.round(rect?.y??0)),width:Math.max(0,Math.floor(rect?.width??0)),height:Math.max(0,Math.floor(rect?.height??0))};};
   const command=async(action:'open'|'bounds'|'hide'|'back'|'reload'|'inspect'):Promise<void>=>{
     const interaction=action==='back'||action==='reload'||action==='inspect';

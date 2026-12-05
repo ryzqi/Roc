@@ -145,7 +145,7 @@ before(async () => {
   await writeFile(join(directory, 'main.cjs'), `
     const {app, BrowserWindow} = require('electron');
     app.setPath('userData', ${JSON.stringify(join(directory, 'data'))});
-    app.whenReady().then(() => new BrowserWindow({show: false, width: 1100, height: 800})
+    app.whenReady().then(() => new BrowserWindow({show: true, useContentSize: true, width: 1100, height: 800})
       .loadFile(${JSON.stringify(join(directory, 'index.html'))}));
   `);
   app = await _electron.launch({executablePath: electronPath, args: [join(directory, 'main.cjs')]});
@@ -586,6 +586,22 @@ test('task categories retain background drafts and block switching during same-e
   await expect(page.getByTestId('mgmt-task-draft-goal')).toHaveValue('Edited task A');
 });
 
+async function assertSearchIconClearance(tab, theme, width) {
+  const geometry = await page.getByTestId('mgmt-' + tab + '-search').evaluate(input => {
+    const icon = input.parentElement.querySelector('svg').getBoundingClientRect();
+    const field = input.getBoundingClientRect();
+    const style = getComputedStyle(input);
+    return {
+      start: style.paddingInlineStart,
+      end: style.paddingInlineEnd,
+      gap: field.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) - icon.right
+    };
+  });
+  assert.equal(geometry.start, '40px', `${tab} search must retain its icon inset`);
+  assert.equal(geometry.end, '12px', `${tab} search must retain its trailing padding`);
+  assert.ok(geometry.gap >= 8, `${tab} search text must clear its icon by 8px, got ${geometry.gap}px (${theme}, ${width}px)`);
+}
+
 test('management content is readable in both themes at desktop and drawer widths', async () => {
   await mkdir(artifacts, {recursive: true});
   await page.evaluate(backgrounds => {window.mount(backgrounds); window.showLayout();}, [
@@ -595,21 +611,22 @@ test('management content is readable in both themes at desktop and drawer widths
   ]);
   const audits = [];
   for (const theme of ['light', 'dark']) {
+    await app.evaluate(({nativeTheme}, theme) => {nativeTheme.themeSource = theme;}, theme);
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
-    for (const width of [1100, 480]) {
-      await page.setViewportSize({width, height: 800});
+    for (const [width, height] of [[1100, 800], [1099, 640], [880, 640], [480, 800]]) {
+      await app.evaluate(({BrowserWindow}, {width, height}) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        window.setContentSize(width, height);
+        window.show();
+        window.focus();
+      }, {width, height});
+      await page.waitForFunction(({width, height}) => innerWidth === width && innerHeight === height, {width, height});
       for (const tab of ['memory', 'skills', 'mcp', 'tasks']) {
         await page.getByTestId('mgmt-tab-' + tab).click();
         if (tab === 'tasks') await page.getByTestId('mgmt-task-category-overview').click();
         await page.getByTestId(tab === 'tasks' ? 'mgmt-task-center' : 'mgmt-' + tab).waitFor();
         if (tab === 'skills' || tab === 'mcp') {
-          const gap = await page.getByTestId('mgmt-' + tab + '-search').evaluate(input => {
-            const icon = input.parentElement.querySelector('svg').getBoundingClientRect();
-            const field = input.getBoundingClientRect();
-            const style = getComputedStyle(input);
-            return field.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) - icon.right;
-          });
-          assert.ok(gap >= 8, `${tab} search text must clear its icon by 8px, got ${gap}px (${theme}, ${width}px)`);
+          await assertSearchIconClearance(tab, theme, width);
         }
         if (tab === 'skills') {
           await page.getByTestId('mgmt-skills-search').fill('no-match');
@@ -624,7 +641,7 @@ test('management content is readable in both themes at desktop and drawer widths
           height: element.getBoundingClientRect().height
         }));
         assert.equal(layout.overflow, false, tab + ' must fit the available width');
-        assert.ok(layout.height > 550, tab + ' must keep most of the drawer for content');
+        assert.ok(layout.height > height * 0.7, tab + ' must keep most of the drawer for content');
         const audit = await page.evaluate('(' + clipAudit + ')({root: ".management-surface", viewport: true})');
         assert.equal(audit.cut, 0, JSON.stringify(audit));
         audits.push({theme, width, tab, ...audit});
@@ -643,6 +660,7 @@ test('management content is readable in both themes at desktop and drawer widths
           for (const category of ['background', 'research', 'python']) {
             await page.getByTestId('mgmt-task-category-' + category).click();
             if (category === 'background') {
+              await assertSearchIconClearance('tasks', theme, width);
               await page.getByTestId('mgmt-task-select-a').click();
               await page.getByTestId('mgmt-task-edit-a').hover();
               await expect(page.getByTestId('mgmt-task-a')).toContainText('1,234');

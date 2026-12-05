@@ -80,11 +80,6 @@ test('over-long paths are rejected', () => {
   assert.equal(paths.checkRelativePath('a'.repeat(1025)).reason, 'too_long');
 });
 
-test('isSafeRelativePath agrees with checkRelativePath', () => {
-  assert.equal(paths.isSafeRelativePath('src/a.ts'), true);
-  assert.equal(paths.isSafeRelativePath('../a.ts'), false);
-});
-
 test('joinRelative and parentRelative round-trip', () => {
   assert.equal(paths.joinRelative('', 'a.txt'), 'a.txt');
   assert.equal(paths.joinRelative('src', 'a.ts'), 'src/a.ts');

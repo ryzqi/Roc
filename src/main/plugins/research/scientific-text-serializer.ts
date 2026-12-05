@@ -131,9 +131,6 @@ export function serializeTable(ir: PaperIRV2, table: Table, selectedRows?: reado
     `Rows:\n${content}`, `Footnotes:\n${table.data.footnotes.join('\n')}`
   ].join('\n')};
 }
-export function serializeTableRows(ir: PaperIRV2, table: Table, rows: readonly number[]): Serialization {
-  return serializeTable(ir, table, rows);
-}
 export function serializeFigure(ir: PaperIRV2, figure: Figure, plan?: ContentPlan): Serialization {
   const block = ir.blocks.find(b => b.blockId === figure.blockId)!;
   const sources = captions(ir, figure.data, plan);

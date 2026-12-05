@@ -40,7 +40,7 @@ export const researchConsistencyCalculationSchema = z.strictObject({
 });
 export const researchConsistencySnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), id, version: z.number().int().positive(),
-  request: researchConsistencySaveSchema, actor: researchRelationReviewerSchema, recordedAt: z.string().datetime(),
+  request: researchConsistencySaveSchema, actor: researchRelationReviewerSchema, recordedAt: z.iso.datetime(),
   material: z.array(z.strictObject({
     claim: researchClaimSchema, evidence: researchEvidenceSchema,
     result: researchExperimentResultReceiptSchema, calculation: researchConsistencyCalculationSchema
@@ -70,10 +70,10 @@ export const researchConsistencyReportSchema = z.strictObject({
 });
 export const researchConsistencyInspectionSchema = z.strictObject({
   status: z.enum(['current', 'stale']), report: researchConsistencyReportSchema,
-  reportHash: hash, readAt: z.string().datetime()
+  reportHash: hash, readAt: z.iso.datetime()
 });
 export const researchConsistencyHeadSchema = z.strictObject({
-  reviewId: id, reviewHash: hash, version: z.number().int().positive(), recordedAt: z.string().datetime()
+  reviewId: id, reviewHash: hash, version: z.number().int().positive(), recordedAt: z.iso.datetime()
 });
 export type ResearchConsistencySave = z.infer<typeof researchConsistencySaveSchema>;
 export type ResearchConsistencyBinding = z.infer<typeof researchConsistencyBindingSchema>;

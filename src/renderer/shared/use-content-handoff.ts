@@ -108,6 +108,7 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
       let skip = false;
       let cleaned = false;
       let observer: ResizeObserver | undefined;
+      // ROC-005: Freeze the transformed border-box baseline before capture; the initial observer notification arrives after this synchronous boundary.
       let bounds = region.getBoundingClientRect();
       const isReduced = current.current.reduced;
       const setMotion = (nextDirection: Direction, nextDuration: number, origin: Presentation | null): void => {
@@ -149,6 +150,7 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
           const origin = {opacity: outgoing.opacity, transform: outgoing.transform};
           flushSync(update);
           if (pending()) { owner.cancel(); return true; }
+          // ROC-005: Refresh transformed bounds immediately after an accepted retarget so its later resize notification is not mistaken for external sizing.
           bounds = region.getBoundingClientRect();
           setMotion(nextDirection, nextDuration, origin);
           for (const animation of region.getAnimations({subtree: true})) {
@@ -162,6 +164,7 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
         }
       };
       observer = new ResizeObserver(() => {
+        // ROC-005: Compare the current transformed viewport border box with the capture baseline; observer box sizes exclude ancestor transforms.
         const next = region.getBoundingClientRect();
         if (next.width !== bounds.width || next.height !== bounds.height) owner.stopVisuals();
       });
@@ -174,6 +177,7 @@ export function useContentHandoff({active, scopeKey, regionRef}: {
         if (cancelled || !valid()) { skip = true; transition?.skipTransition(); return; }
         applied = true;
         flushSync(change);
+        // ROC-005: Accept this commit's transformed border-box size before observer delivery, preserving cancellation for later external layout changes.
         bounds = region.getBoundingClientRect();
         if (cancelled || pending()) { skip = true; transition?.skipTransition(); }
       };

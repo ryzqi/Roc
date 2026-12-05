@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {setImmediate as nextTurn} from 'node:timers/promises';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
-const {MacOSHostService} = await importTypeScriptModule('src/main/macos-host-service.ts');
-const {createDiagnosticsLifecycleAdapter} = await importTypeScriptModule('src/main/plugins/diagnostics/lifecycle-adapter.ts');
+const {MacOSHostService} = await importTypeScriptModule('src/main/macos-host-service.ts', {platform: 'node'});
+const {createDiagnosticsLifecycleAdapter} = await importTypeScriptModule('src/main/plugins/diagnostics/lifecycle-adapter.ts', {platform: 'node'});
 const backgroundTasks = {total: 0, running: 0, pendingConfirmation: 0, failed: 0, nextRunAt: null};
 const summary = (backgroundPaused = false) => ({
   residentEnabled: true, backgroundPaused, backgroundTasks, nextRunAt: null, updatedAt: '2026-11-12T00:00:00Z'

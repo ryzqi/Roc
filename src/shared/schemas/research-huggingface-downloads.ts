@@ -16,11 +16,11 @@ export const hfDownloadCancelSchema = hfDownloadReadSchema;
 export const hfDownloadCancelResultSchema = z.strictObject({cancelled: z.boolean()});
 export const hfDownloadedFileSchema = z.strictObject({
   source: hfFileSchema, storageName: z.string().regex(/^file-\d{1,2}$/u), sha256: hash,
-  verifiedAt: z.string().datetime()
+  verifiedAt: z.iso.datetime()
 });
 export const hfDownloadRequestReceiptSchema = z.strictObject({
   filePath: hfFilePathSchema, host: z.string().min(1).max(253),
-  startedAt: z.string().datetime(), endedAt: z.string().datetime().nullable(),
+  startedAt: z.iso.datetime(), endedAt: z.iso.datetime().nullable(),
   status: z.number().int().min(100).max(599).nullable(), retryAfterMs: z.number().nonnegative().nullable(),
   errorCode: z.string().min(1).max(256).nullable()
 });
@@ -29,8 +29,8 @@ export const hfDownloadReceiptSchema = z.strictObject({
   observation: hfSummarySchema, selectedFiles: z.array(hfFileSchema).min(1).max(20),
   authorization: z.literal('human_reviewed_download'), actor: researchRelationReviewerSchema,
   state: z.enum(['running', 'completed', 'failed', 'cancelled', 'interrupted']),
-  revision: z.number().int().positive(), createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
-  finishedAt: z.string().datetime().nullable(), errorCode: z.string().min(1).max(256).nullable(),
+  revision: z.number().int().positive(), createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(), errorCode: z.string().min(1).max(256).nullable(),
   lastRecordedTransferredBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), verifiedBytes: bytes,
   files: z.array(hfDownloadedFileSchema).max(20), requests: z.array(hfDownloadRequestReceiptSchema).max(360),
   contentHash: hash

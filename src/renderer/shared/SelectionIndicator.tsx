@@ -125,6 +125,7 @@ export function SelectionIndicator({layoutId, className, testId}: {
     let group = selections.get(scope);
     if (group === undefined) { group = new Map(); selections.set(scope, group); }
     let selection = group.get(layoutId);
+    // ROC-005: Preserve the currently painted capsule before settling or reparenting it; observer sizes omit in-flight transforms and viewport position.
     const previous = selection?.before ?? (selection?.element.isConnected ? selection.element.getBoundingClientRect() : null);
     const sameViewport = selection?.viewport[0] === window.innerWidth && selection.viewport[1] === window.innerHeight;
     if (selection === undefined) {
@@ -134,6 +135,7 @@ export function SelectionIndicator({layoutId, className, testId}: {
         viewport: [window.innerWidth, window.innerHeight],
         observer: new ResizeObserver(() => {
           // Responsive changes are immediate, including resizing a split pane.
+          // ROC-005: Compare the scope's transformed viewport border box with its committed baseline; observer box sizes are untransformed.
           const bounds = scope.getBoundingClientRect();
           if (next.animation !== null && (element.offsetWidth !== next.size[0] || element.offsetHeight !== next.size[1] ||
             bounds.width !== next.size[2] || bounds.height !== next.size[3])) settle(next);
@@ -154,7 +156,9 @@ export function SelectionIndicator({layoutId, className, testId}: {
     if (reduced) element.dataset.motionReduced = 'true';
     else delete element.dataset.motionReduced;
     owner.append(element);
+    // ROC-005: Pair the reparented capsule's final viewport endpoint with its old paint in this layout commit; an observer callback would arrive later.
     const after = element.getBoundingClientRect();
+    // ROC-005: Record the scope's transformed border-box baseline for resize cancellation; observer sizes use a different, untransformed coordinate box.
     const bounds = scope.getBoundingClientRect();
     selection.size = [element.offsetWidth, element.offsetHeight, bounds.width, bounds.height];
     selection.observer.disconnect();
@@ -174,6 +178,7 @@ export function SelectionIndicator({layoutId, className, testId}: {
       if (current.owner !== owner) return;
       // React calls the layout cleanup before detaching the old host. Keep the
       // current painted rectangle, including any unfinished stretch, for takeover.
+      // ROC-005: Capture before host removal so a reversal inherits the live animated viewport rectangle, which observer box sizes do not retain.
       current.before = current.element.getBoundingClientRect();
       current.owner = null;
       current.observer.disconnect();

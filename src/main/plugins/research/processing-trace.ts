@@ -32,15 +32,15 @@ const ovisPageTiming = z.object({
   generationTokens: z.number().int().positive(), peakMlxMemoryBytes: bytes, rssSampledPeakBytes: bytes
 });
 export const ovisPageMeasurementSchema = ovisPageTiming.extend({
-  inferenceStartedAt: z.string().datetime(), seconds, processPid: z.number().int().positive(),
+  inferenceStartedAt: z.iso.datetime(), seconds, processPid: z.number().int().positive(),
   rssStartBytes: bytes, rssEndBytes: bytes, processLifetimePeakRssStartBytes: bytes, processLifetimePeakRssBytes: bytes,
   cpuUserMicros: z.number().int().nonnegative(), cpuSystemMicros: z.number().int().nonnegative()
 });
 export const processingStageEventSchema = z.object({
   schemaVersion: z.literal(1), context: processingTraceContextSchema,
-  stage: z.enum(stages), spanId: z.string().uuid(), state: z.enum(['started', 'ready', 'failed']),
+  stage: z.enum(stages), spanId: z.uuid(), state: z.enum(['started', 'ready', 'failed']),
   page: z.number().int().positive().nullable(),
-  startedAt: z.string().datetime(), finishedAt: z.string().datetime().nullable(),
+  startedAt: z.iso.datetime(), finishedAt: z.iso.datetime().nullable(),
   durationMs: z.number().nonnegative().nullable(), activeDurationMs: z.number().nonnegative().nullable(),
   inputCount: count, outputCount: count, unit: z.enum(['bytes', 'pages', 'blocks', 'chunks', 'vectors', 'sections', 'model_calls']).nullable(),
   failureCode: z.string().regex(/^(?:research_|wiki_|embedding_)[a-z0-9_]{1,180}$/u).nullable(),

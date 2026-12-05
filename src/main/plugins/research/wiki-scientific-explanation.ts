@@ -15,7 +15,6 @@ export const wikiSemanticReviewSchema = z.object({reviews: z.array(z.object({
   sectionId: wikiSectionInputSchema.shape.id, statementIndex: z.number().int().min(0).max(7),
   support: z.enum(['supported', 'unsupported', 'uncertain'])
 }).strict()).max(24)}).strict();
-export type WikiSemanticReview = z.infer<typeof wikiSemanticReviewSchema>['reviews'][number];
 const labels = {source_statement: '原文陈述', paraphrase: '综合解释', comparison: '条件对齐比较', inference: '模型推断'};
 
 const evidence = (entry: ScientificWikiEntry): ScientificSource[] => entry.kind === 'object' ? [] : [

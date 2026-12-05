@@ -79,7 +79,7 @@ async function runMcpServer(): Promise<void> {
       audit({ event: 'wire', direction: 'in', raw, pid: process.pid });
       if (request.id === undefined) continue;
       if (request.method === 'initialize') {
-        const params = z.object({ protocolVersion: z.string() }).passthrough().parse(request.params);
+        const params = z.object({ protocolVersion: z.string() }).loose().parse(request.params);
         sendRpc(request.id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} },
           serverInfo: { name: 'roc-harness-local-transport', version: '1' } });
       } else if (request.method === 'tools/list') {

@@ -173,8 +173,7 @@ diagnosis; its passing result establishes only that selected scope. There is no
 controlled-model holdout or `release` profile.
 
 Canonical commands are `pnpm evaluate run`, `pnpm evaluate run --profile full`
-and `pnpm evaluate run --task CASE_ID`; `pnpm harness:bench` remains the same
-CLI's compatibility alias. Trial scheduling defaults to concurrency=2 and can
+and `pnpm evaluate run --task CASE_ID`. Trial scheduling defaults to concurrency=2 and can
 be set to 1–8, with separate trial workspaces/databases and frozen executionPolicy.
 The run retains a durable plan, sequenced journal, lifecycle states, scoped host
 budget/usage, grade artifacts and evidence seal. Controlled receipts exercise

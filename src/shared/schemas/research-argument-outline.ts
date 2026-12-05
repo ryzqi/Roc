@@ -24,7 +24,7 @@ export const researchArgumentOutlineReceiptSchema = z.strictObject({
   snapshot: z.strictObject({schemaVersion: z.literal(1), id, version: z.number().int().positive(),
     request: researchArgumentOutlineSaveSchema, requestHash: hash,
     claims: z.strictObject({claimId: id, expectedClaimHash: hash}).array().min(1).max(20000), materialHash: hash,
-    actor: researchRelationReviewerSchema, recordedAt: z.string().datetime()}), snapshotHash: hash
+    actor: researchRelationReviewerSchema, recordedAt: z.iso.datetime()}), snapshotHash: hash
 });
 export const researchArgumentOutlineInspectSchema = scope;
 export const researchArgumentOutlineInspectionSchema = scope.extend({

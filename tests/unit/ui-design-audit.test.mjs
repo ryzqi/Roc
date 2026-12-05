@@ -64,7 +64,70 @@ test('warning-only structure and geometry findings do not fail the audit', async
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /ROC-004/);
     assert.match(result.stdout, /ROC-005/);
+    assert.match(result.stdout, /shell\/Overlay\.tsx[\s\S]*ROC-005/);
+    assert.match(result.stdout, /use-library-row-motion\.ts[\s\S]*ROC-005/);
     assert.doesNotMatch(result.stdout, /ROC-003/);
     assert.doesNotMatch(result.stdout, /ROC-002/);
+  });
+});
+
+test('ROC-005 accepts a reason only for the immediately following measurement line', async () => {
+  await withRendererFixture(async renderer => {
+    await writeFile(join(renderer, 'Measured.ts'), [
+      '// ROC-005: Capture both viewport endpoints before the layout commit; size observers run later.',
+      'const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();',
+    ].join('\n'));
+    const explained = audit(renderer);
+    assert.equal(explained.status, 0, explained.stdout + explained.stderr);
+    assert.match(explained.stdout, /0 errors, 0 warnings/);
+
+    await writeFile(join(renderer, 'Measured.ts'), [
+      '// ROC-005: Capture the source viewport endpoint before committing the destination.',
+      'source.getBoundingClientRect();',
+      'target.getBoundingClientRect();',
+    ].join('\n'));
+    const unreviewed = audit(renderer);
+    assert.equal(unreviewed.status, 0, unreviewed.stdout + unreviewed.stderr);
+    assert.match(unreviewed.stdout, /Line 3 \[WARN\] \(ROC-005/);
+    assert.match(unreviewed.stdout, /0 errors, 1 warnings/);
+  });
+});
+
+test('ROC-005 rejects empty and detached reasons instead of exempting a file', async () => {
+  await withRendererFixture(async renderer => {
+    await writeFile(join(renderer, 'Invalid.ts'), [
+      '// ROC-005:   ',
+      'source.getBoundingClientRect();',
+      '// ROC-005: This file uses animation measurements.',
+      'const unrelated = true;',
+      'target.getBoundingClientRect();',
+    ].join('\n'));
+    const result = audit(renderer);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /Line 2 \[WARN\] \(ROC-005/);
+    assert.match(result.stdout, /Line 3 \[WARN\] \(ROC-005/);
+    assert.match(result.stdout, /Line 5 \[WARN\] \(ROC-005/);
+  });
+});
+
+test('ROC-005 associates multiline calls with reasons before their starting line', async () => {
+  await withRendererFixture(async renderer => {
+    await writeFile(join(renderer, 'Multiline.ts'), [
+      'const bounds = source.getBoundingClientRect',
+      '  ();',
+    ].join('\n'));
+    const unexplained = audit(renderer);
+    assert.equal(unexplained.status, 0, unexplained.stdout + unexplained.stderr);
+    assert.match(unexplained.stdout, /Line 1 \[WARN\] \(ROC-005/);
+    assert.match(unexplained.stdout, /0 errors, 1 warnings/);
+
+    await writeFile(join(renderer, 'Multiline.ts'), [
+      '// ROC-005: Capture the current viewport endpoint before committing layout.',
+      'const bounds = source.getBoundingClientRect',
+      '  ();',
+    ].join('\n'));
+    const explained = audit(renderer);
+    assert.equal(explained.status, 0, explained.stdout + explained.stderr);
+    assert.match(explained.stdout, /0 errors, 0 warnings/);
   });
 });

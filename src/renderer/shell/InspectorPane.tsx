@@ -44,6 +44,7 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
     open: open && overlay, onOpenChange: value => {if (!value) onClose();},
     strategy: 'fixed', placement: 'left-start', whileElementsMounted: autoUpdate,
     middleware: [size({apply({elements}) {
+      // ROC-005: Size the portal to the anchor's current rendered border box within Floating UI's placement pass.
       const rect = anchorRef.current?.getBoundingClientRect();
       if (rect === undefined) return;
       elements.floating.style.width = `${Math.min(340, rect.width)}px`;
@@ -67,11 +68,13 @@ export function InspectorPane({open: requestedOpen, overlay, anchorRef, returnFo
     setReference({
       contextElement: anchor,
       getBoundingClientRect: () => {
+        // ROC-005: Floating UI requests a live virtual anchor at the canvas edge; cached sizes omit its viewport position.
         const rect = anchor.getBoundingClientRect();
         return new DOMRect(rect.right, rect.top, 0, rect.height);
       }
     });
     const update = (): void => {
+      // ROC-005: Scroll and resize updates need the anchor's current viewport position as well as size for drawer placement.
       const {x, y, width, height} = anchor.getBoundingClientRect();
       setBounds(current => current?.x === x && current.y === y && current.width === width && current.height === height
         ? current : {x, y, width, height});

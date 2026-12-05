@@ -96,7 +96,7 @@ const observedSchema = z.strictObject({
   manifest: jsonObject, datasetManifest: datasetSchema, qasperQualification: qualificationSchema, selection: selectionSchema
 });
 export const developmentPlanSchema = z.strictObject({
-  schemaVersion: z.literal(1), kind: z.literal('roc-development-plan'), createdAt: z.string().datetime(),
+  schemaVersion: z.literal(1), kind: z.literal('roc-development-plan'), createdAt: z.iso.datetime(),
   spec: developmentSpecSchema, specHash: digest, datasetManifest: datasetSchema,
   qasperQualification: qualificationSchema, selection: selectionSchema, trialOrder: trialOrderSchema,
   manifest: jsonObject,

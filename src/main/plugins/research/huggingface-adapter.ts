@@ -9,7 +9,7 @@ const text = z.string().min(1).max(8192);
 const payloadSchema = z.object({
   id: text, sha: hfRevisionSchema, private: z.boolean().nullish(),
   gated: z.union([z.literal(false), z.enum(['auto', 'manual'])]).nullish(),
-  disabled: z.boolean().nullish(), lastModified: z.string().datetime().nullish(),
+  disabled: z.boolean().nullish(), lastModified: z.iso.datetime().nullish(),
   cardData: z.object({
     license: z.union([text, z.array(text).max(64)]).nullish(), license_name: text.nullish(), license_link: text.nullish()
   }).nullish(),

@@ -12,4 +12,3 @@ export const searchRequestSchema = z.object({
   language: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/).optional()
 }).strict();
 export type SearchRequest = z.infer<typeof searchRequestSchema>;
-export type SearchRequestInput = z.input<typeof searchRequestSchema>;

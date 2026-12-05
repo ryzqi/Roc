@@ -1,11 +1,7 @@
 import type { BackgroundTask, BackgroundTaskPreviewRequest, BackgroundTaskTrigger, ScheduledTaskRun } from '../../shared/types';
-import { taskStatusLabels } from '../tasks/task-model';
 
 /**
  * Background-task projections (P9/T9.4).
- *
- * Type-only imports plus `taskStatusLabels` from P6's task model — the management tab and the
- * board render the same statuses, so the label table is shared rather than copied.
  *
  * Two rules the phase text is right about and that the code has to keep:
  *
@@ -215,12 +211,6 @@ export function schedulerStatusWord(scheduler: { running: boolean } | null): str
     return '状态未知';
   }
   return scheduler.running ? '运行中' : '已停止';
-}
-
-export function taskSummaryLine(task: BackgroundTask): string {
-  const status = taskStatusLabels[task.status];
-  const next = task.nextRunAt === null ? '无下次运行' : `下次 ${task.nextRunAt}`;
-  return `${status}，${task.triggerDescription}，${next}，已运行 ${task.runCount} 次`;
 }
 
 /** The status text for a scheduled run row (real history, never a frontend-generated list). */

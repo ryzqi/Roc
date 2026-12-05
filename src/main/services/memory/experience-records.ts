@@ -40,7 +40,7 @@ const adoptionSchema = z.object({
 }).strict();
 
 const invalidationSchema = z.object({
-  expiresAt: z.string().datetime().nullable(),
+  expiresAt: z.iso.datetime().nullable(),
   invalidWhen: z.string().min(1).max(300).nullable()
 }).strict();
 

@@ -22,7 +22,7 @@ export const scholarlyRelationSchema = z.strictObject({
 });
 const sourceSummary = z.strictObject({
   source: scholarlyProviderSchema, status: z.enum(['ok', 'error']),
-  endpoint: z.string().url(), fetchedAt: z.string().datetime().nullable(), responseHash: hash.nullable(),
+  endpoint: z.url(), fetchedAt: z.iso.datetime().nullable(), responseHash: hash.nullable(),
   cache: z.enum(['hit', 'miss']), errorCode: id.nullable(), retryAfterMs: z.number().nonnegative().nullable(),
   requests: z.array(literatureProviderRequestSchema).max(3),
   governance: literatureProviderGovernanceSchema,
@@ -33,7 +33,7 @@ const sourceSummary = z.strictObject({
 });
 export const scholarlySnapshotSummarySchema = z.strictObject({
   id, projectId: id, itemId: id, doi: id, itemRevision: z.number().int().positive(),
-  request: scholarlyCaptureSchema, queriedAt: z.string().datetime(),
+  request: scholarlyCaptureSchema, queriedAt: z.iso.datetime(),
   status: z.enum(['complete', 'partial', 'failed']), sources: z.array(sourceSummary).min(1).max(3),
   contentHash: hash
 });

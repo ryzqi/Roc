@@ -81,14 +81,14 @@ const locatorSchema = z.object({
   }).optional(),
   locations: z.array(z.record(z.string(), z.unknown())).max(1000)
 }).strict();
-const irObject = z.object({ id, blockId: id, sourceLocator: locatorSchema }).passthrough();
+const irObject = z.object({ id, blockId: id, sourceLocator: locatorSchema }).loose();
 const irSchema = z.object({
   schemaVersion: z.literal(2), version: z.literal('roc-paper-ir/2.2'),
   identity: sourceIdentitySchema,
   metadata: z.object({
     title: z.string().nullable(), authors: z.array(z.string()),
     doi: z.string().nullable(), year: z.number().int().nullable()
-  }).passthrough(),
+  }).loose(),
   blocks: z.array(irObject.extend({ text: z.string().max(4 * 1024 * 1024) })).max(100000),
   tables: z.array(irObject.extend({
     cells: z.array(irObject.extend({
@@ -99,7 +99,7 @@ const irSchema = z.object({
   figures: z.array(irObject).max(10000),
   equations: z.array(irObject).max(10000),
   algorithms: z.array(irObject.extend({ text: z.string().max(4 * 1024 * 1024) })).max(10000)
-}).passthrough();
+}).loose();
 const wikiReference = z.discriminatedUnion('kind', [
   ...['fact', 'entity', 'relation'].map(kind => z.strictObject({
     kind: z.literal(kind), source: z.strictObject({ documentId: id, generationId: id }), id
@@ -130,11 +130,11 @@ const sectionSchema = z.object({
     unresolvedQuestions: z.array(z.string().max(500)).max(10),
     statements: z.array(statementSchema).min(1).max(8)
   }).strict().optional()
-}).passthrough();
+}).loose();
 const revisionSchema = z.object({
   pageId: id, revision, sections: z.array(sectionSchema).max(100),
   reason: z.enum(['compile', 'human', 'assistant', 'rollback'])
-}).passthrough();
+}).loose();
 
 // Reference facts are evaluator-owned. Runtime capture accepts none of these fields.
 // Accepted variants belong only to a closed engineering fixture, never to quality grading.
@@ -171,7 +171,7 @@ const humanJudgmentsSchema = z.strictObject({
   })).max(1000)
 });
 const annotationSchema = z.strictObject({
-  reviewer: id, reviewedAt: z.string().datetime(), contentHash: digest,
+  reviewer: id, reviewedAt: z.iso.datetime(), contentHash: digest,
   judgmentHash: digest, judgments: humanJudgmentsSchema
 });
 export const generatedWikiHumanReviewSchema = z.strictObject({

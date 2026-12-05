@@ -54,11 +54,6 @@ export function formatYear(year: number | null): string {
   return year === null ? '—' : String(year);
 }
 
-/** Citation count is nullable in the contract; null means "the source did not report it". */
-export function formatCitationCount(count: number | null): string {
-  return count === null ? '引用数未知' : `被引 ${count}`;
-}
-
 /**
  * Venue, read out of the bibliography entry's free-form fields.
  *

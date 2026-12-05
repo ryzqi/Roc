@@ -60,7 +60,7 @@ export const scientificCandidateObjectSchema = z.discriminatedUnion('kind', [
   z.object({kind: z.literal('figure'), data: paperVisualSchema}).strict(),
   z.object({kind: z.literal('algorithm'), stepIds: z.array(id)}).strict(),
   z.object({kind: z.literal('citation'), snapshotId: id, contentHash: hash,
-    queriedAt: z.string().datetime(), source: scholarlyProviderSchema, relation: scholarlyRelationSchema}).strict()
+    queriedAt: z.iso.datetime(), source: scholarlyProviderSchema, relation: scholarlyRelationSchema}).strict()
 ]);
 export const scientificCandidateSchema = z.object({
   id, generationId: id, documentId: id, paperId: id, objectId: id, chunkId: id.nullable(),

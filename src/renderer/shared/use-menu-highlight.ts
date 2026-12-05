@@ -58,6 +58,7 @@ export function useMenuHighlight({surfaceRef, present, open, reduced}: {
     };
     const move = (next: HTMLElement | null, animate = true): void => {
       if (next === owner) return;
+      // ROC-005: Sample the painted highlight before cancelling its animation; observer sizes cannot recover its current transform or viewport position.
       const before = highlight.isConnected ? highlight.getBoundingClientRect() : null;
       settle();
       owner?.removeAttribute('data-menu-highlight-target');
@@ -65,6 +66,7 @@ export function useMenuHighlight({surfaceRef, present, open, reduced}: {
       if (next === null) { highlight.remove(); return; }
       paint();
       next.append(highlight);
+      // ROC-005: Measure the reparented highlight's final viewport endpoint in this input event so FLIP starts from the previous painted rectangle.
       const after = highlight.getBoundingClientRect();
       if (!animate || before === null || after.width === 0 || after.height === 0) return;
       const reducedNow = preference.current;

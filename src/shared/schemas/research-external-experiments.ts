@@ -18,7 +18,7 @@ export const researchExternalExperimentCreateSchema=z.strictObject({
   new Set(value.expectedFiles.map(item=>item.path)).size===value.expectedFiles.length,'research_external_experiment_duplicate');
 export const researchExternalExperimentContractSchema=z.strictObject({
   snapshot:z.strictObject({schemaVersion:z.literal(1),id,request:researchExternalExperimentCreateSchema,requestHash:hash,
-    actor:researchRelationReviewerSchema,recordedAt:z.string().datetime()}),snapshotHash:hash
+    actor:researchRelationReviewerSchema,recordedAt:z.iso.datetime()}),snapshotHash:hash
 });
 export const researchExternalExperimentBindSchema=scope.extend({expectedRecordHash:hash,requestId:id,provider:id,externalId:id});
 export const researchExternalExperimentReportSchema=z.strictObject({schemaVersion:z.literal(1),contractId:id,contractHash:hash,externalId:id,
@@ -33,11 +33,11 @@ export const researchExternalExperimentResultSchema=z.strictObject({
     contractHash:hash,provider:id,externalId:id,report:researchExternalExperimentReportSchema,
     original:z.strictObject({sha256:hash,size:z.number().int().positive()}),
     files:externalFile.extend({size:z.number().int().nonnegative()}).array().max(20),
-    verification:z.literal(externalReportVerification),actor:researchRelationReviewerSchema,recordedAt:z.string().datetime()}),snapshotHash:hash
+    verification:z.literal(externalReportVerification),actor:researchRelationReviewerSchema,recordedAt:z.iso.datetime()}),snapshotHash:hash
 });
 export const researchExternalExperimentRecordSchema=z.strictObject({
   contract:researchExternalExperimentContractSchema,
-  binding:z.strictObject({request:researchExternalExperimentBindSchema,actor:researchRelationReviewerSchema,recordedAt:z.string().datetime()}).nullable(),
+  binding:z.strictObject({request:researchExternalExperimentBindSchema,actor:researchRelationReviewerSchema,recordedAt:z.iso.datetime()}).nullable(),
   status:z.enum(['unbound','waiting','reported']),sourceCurrent:z.boolean(),latestResult:researchExternalExperimentResultRefSchema.nullable(),
   resultCount:z.number().int().nonnegative(),recordHash:hash
 });

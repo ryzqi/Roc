@@ -285,7 +285,7 @@ export function McpSection({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="搜索服务…"
-                className={formInputClass}
+                className={`${formInputClass} ps-10`}
                 data-testid="mgmt-mcp-search"
               />
             </label>

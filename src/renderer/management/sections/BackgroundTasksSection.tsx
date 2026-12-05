@@ -126,7 +126,7 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
             <DesktopIcon glyph={Search} />
             <span className="sr-only">搜索后台任务</span>
             <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-              placeholder="搜索任务目标或触发描述" className={formInputClass} data-testid="mgmt-tasks-search" />
+              placeholder="搜索任务目标或触发描述" className={`${formInputClass} ps-10`} data-testid="mgmt-tasks-search" />
           </label>
           <label>
             <span className="sr-only">任务状态</span>

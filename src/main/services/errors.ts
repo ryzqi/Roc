@@ -1,4 +1,4 @@
-import type { IpcResult, RocError, RocErrorCategory } from '../../shared/types';
+import type { DefaultModelState, IpcResult, RocError, RocErrorCategory } from '../../shared/types';
 import { getLogContext, type LogEvent, type LogEventContext } from './log-record';
 import type { LogService } from './log-service';
 
@@ -26,6 +26,16 @@ export class RocDomainError extends Error {
     this.retryable = input.retryable;
     this.userAction = input.userAction;
   }
+}
+
+export function createDefaultModelError(state: DefaultModelState): RocDomainError {
+  return new RocDomainError({
+    code: state.status === 'missing' ? 'default_model_missing' : 'default_model_invalid',
+    message: state.reason,
+    category: 'validation',
+    retryable: false,
+    userAction: '请在设置页选择一个已启用 provider 下的已启用模型。'
+  });
 }
 
 export type ErrorContext = {

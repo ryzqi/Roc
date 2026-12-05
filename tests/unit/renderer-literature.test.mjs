@@ -118,8 +118,6 @@ test('formatAuthorList degrades honestly', () => {
 test('null metadata is rendered as absent, not as a guess', () => {
   assert.equal(format.formatYear(null), '—');
   assert.equal(format.formatYear(2024), '2024');
-  assert.equal(format.formatCitationCount(null), '引用数未知');
-  assert.equal(format.formatCitationCount(0), '被引 0');
   assert.equal(format.formatDoi(null), null);
   assert.equal(format.formatDoi('   '), null);
   assert.equal(format.formatDoi('10.1038/nature12373'), '10.1038/nature12373');

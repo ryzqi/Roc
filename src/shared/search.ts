@@ -33,7 +33,6 @@ export const searchProviderPolicySchema = z.object({
   contactEmail: z.union([z.literal(''), z.email().max(254)]),
   endpoint: z.url().max(2048).nullable()
 }).strict();
-export type SearchProviderPolicy = z.infer<typeof searchProviderPolicySchema>;
 export const searchProviderConfigSchema = searchProviderPolicySchema.extend({
   quotaGroup: z.string().regex(/^[a-z_]+:default$/),
   credentials: z.array(searchCredentialConfigSchema).max(32)

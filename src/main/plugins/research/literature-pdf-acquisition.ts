@@ -13,7 +13,7 @@ import type {ResearchDocument} from './document-repository';
 import type {ResearchDocumentService} from './document-service';
 import {inspectResearchFile, readResearchFile, researchAbsolutePath, researchContentHash, researchWorkspace} from './research-files';
 
-const candidateSchema = z.object({url: z.string().url().max(4096), provider: z.enum(['arxiv', 'openalex', 'semantic_scholar', 'europe_pmc', 'openreview', 'acl', 'cvf', 'unpaywall', 'cool_papers']),
+const candidateSchema = z.object({url: z.url().max(4096), provider: z.enum(['arxiv', 'openalex', 'semantic_scholar', 'europe_pmc', 'openreview', 'acl', 'cvf', 'unpaywall', 'cool_papers']),
   version: z.string().nullable(), license: z.string().nullable(), doi: z.string().nullable(), arxivId: z.string().nullable(),
   openAlexId: z.string().nullable()}).strict();
 const persistedSourcesSchema = z.object({version: z.literal(1), candidates: z.array(candidateSchema).max(100),

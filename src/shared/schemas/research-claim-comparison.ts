@@ -29,5 +29,4 @@ export const claimComparisonSchema = z.object({
   suggestedRelation: z.literal('contradicts').nullable(),
   reviewStatus: z.literal('unreviewed')
 }).strict();
-export type ScientificExperiment = z.infer<typeof scientificExperimentSchema>;
 export type ClaimComparison = z.infer<typeof claimComparisonSchema>;

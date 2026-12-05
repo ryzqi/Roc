@@ -21,15 +21,15 @@ export const hfFileSchema = z.strictObject({
 const metadataFields = z.strictObject({
   ...hfIdentitySchema.shape,
   private: z.boolean().nullable(), gated: z.union([z.literal(false), z.enum(['auto', 'manual'])]).nullable(),
-  disabled: z.boolean().nullable(), lastModified: z.string().datetime().nullable(),
+  disabled: z.boolean().nullable(), lastModified: z.iso.datetime().nullable(),
   license: z.union([text, z.array(text).max(64)]).nullable(), licenseName: text.nullable(), licenseLink: text.nullable(),
   files: z.array(hfFileSchema).max(10000)
 });
 export const hfMetadataSchema = metadataFields.refine(value => new Set(value.files.map(file => file.path)).size === value.files.length);
 const body = {
   id, projectId: id, request: hfCaptureSchema, provider: z.literal('huggingface'),
-  contract: z.literal('hf-revision-info-blobs-v1'), queriedAt: z.string().datetime(), endpoint: z.string().url(),
-  fetchedAt: z.string().datetime().nullable(), responseHash: sha256.nullable(), cache: z.enum(['hit', 'miss']),
+  contract: z.literal('hf-revision-info-blobs-v1'), queriedAt: z.iso.datetime(), endpoint: z.url(),
+  fetchedAt: z.iso.datetime().nullable(), responseHash: sha256.nullable(), cache: z.enum(['hit', 'miss']),
   requests: z.array(literatureProviderRequestSchema).max(3), governance: literatureProviderGovernanceSchema,
   retryAfterMs: z.number().nonnegative().nullable(), contentHash: sha256
 };

@@ -212,8 +212,9 @@ export function useComposerController({
     const list = suggestionsRef.current;
     const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!list || !selected) return;
-    // Scroll only the suggestions, keeping the composer and transcript in place.
+    // ROC-005: Read the selected row after keyboard navigation; size observers cannot track its scrolled position.
     const row = selected.getBoundingClientRect();
+    // ROC-005: Compare the current list viewport so only suggestions scroll, leaving the composer and transcript in place.
     const bounds = list.getBoundingClientRect();
     const top = bounds.top + list.clientTop;
     const bottom = bounds.bottom - list.clientTop;

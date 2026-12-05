@@ -11,7 +11,7 @@ Read eval-engineering for the general method. Project paths below are relative t
 
 ## Sources and reusable boundaries
 
-- `evaluation/README.md`: canonical `pnpm evaluate` lifecycle, four registry tracks, profiles, budgets, safe unsealed resume, failure taxonomy and evidence audit commands. `pnpm harness:bench` is the same CLI's compatibility alias.
+- `evaluation/README.md`: canonical `pnpm evaluate` lifecycle, four registry tracks, profiles, budgets, safe unsealed resume, failure taxonomy and evidence audit commands.
 - `evaluation/runtime/harness-worker.ts` and `evaluation/lib/harness.mjs`: actual production graph runs, precise crash-boundary exits, original-run recovery, controller-released approval decisions and isolated native process groups.
 - `evaluation/lib/harness-verifier.mjs`: independent read-only SQLite, raw file bytes, ordered transport evidence and per-criterion harness gate; imports no production verifier helpers.
 - `evaluation/runtime/application-worker.ts`: actual AgentPluginRuntime/DeepAgentExecutor, checkpoint/database, stdio model bridge, isolation probes and production capability calls.

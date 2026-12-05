@@ -2,7 +2,7 @@ import {
   CompositeBackend,
   FilesystemBackend,
   StoreBackend,
-  type AnyBackendProtocol,
+  type BackendProtocolV2,
   type EditResult,
   type FileDownloadResponse,
   type FileUploadResponse,
@@ -37,7 +37,8 @@ const WORKSPACE_MEMORY_REQUIRED_ERROR = 'No workspace selected; select a workspa
 
 export type RocCompositeBackend = {
   readonly routePrefixes: string[];
-} & AnyBackendProtocol;
+  downloadFiles(paths: string[]): Promise<FileDownloadResponse[]>;
+} & BackendProtocolV2;
 
 class RocRouteRejectingFilesystemBackend {
   readonly id = 'roc-route-rejecting-filesystem';
@@ -269,7 +270,7 @@ export function createBackend(input: RocBackendInput): {
   const workspaceSlots = slots.filter((slot) => slot.scope === 'workspace');
   const globalKindByKey = new Map(globalSlots.map((slot) => [slot.storeKey, slot.kind]));
   const workspaceKindByKey = new Map(workspaceSlots.map((slot) => [slot.storeKey, slot.kind]));
-  const routes: Record<string, AnyBackendProtocol> = {
+  const routes: Record<string, BackendProtocolV2> = {
     [SKILLS_ROUTE]: skillsBackend,
     [MEMORY_GLOBAL_ROUTE]: new RocStoreMemoryBackend(
       new StoreBackend({ store: input.store, namespace: ['roc', 'memory', 'global'] }),

@@ -20,12 +20,18 @@ type Owner = {identity: string; stop: () => void; discard: () => void;
 let documentOwner: Owner | null = null;
 const parts: Part[] = ['frame', 'body', 'title'];
 const visible = (element: HTMLElement | null | undefined): element is HTMLElement =>
-  !!element?.isConnected && element.getClientRects().length > 0 && element.getBoundingClientRect().width > 0;
-const rect = (element: HTMLElement | null | undefined): DOMRect | undefined => visible(element) ? element.getBoundingClientRect() : undefined;
+  rect(element) !== undefined;
+function rect(element: HTMLElement | null | undefined): DOMRect | undefined {
+  if (!element?.isConnected || element.getClientRects().length === 0) return undefined;
+  // ROC-005: Capture shared-navigation endpoints and clipping in transformed viewport coordinates; observer sizes omit their origin and painted scale.
+  const bounds = element.getBoundingClientRect();
+  return bounds.width > 0 ? bounds : undefined;
+}
 function titleWords(title: HTMLElement | null | undefined): Map<string, Word> {
   const bounds = rect(title), result = new Map<string, Word>();
   if (!bounds || !title) return result;
   for (const element of title.querySelectorAll<HTMLElement>('[data-navigation-word]')) {
+    // ROC-005: Match complete glyph runs to the title's current viewport clip before capture; observer sizes cannot establish word position or wrapping.
     const word = element.getBoundingClientRect();
     // A word split by overflow-wrap, or clipped by ellipsis, remains in the
     // title capture. Only complete visible words can keep a single glyph run.

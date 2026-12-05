@@ -257,7 +257,8 @@ const labelBySection = {
 test('settings restores the recent section and domain only after a guarded navigation succeeds', async () => {
   await page.evaluate(() => window.mount());
   await page.getByTestId('activity-settings').click();
-  await clickSection('app');
+  // Persisted navigation is committed with the content handoff before closing.
+  await selectSection('app');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings-modal-panel')).toHaveCount(0);
   await page.evaluate(() => window.mount([], false, true));

@@ -50,6 +50,7 @@ export function SegmentedControl<T extends string>({
         button?.focus({preventScroll: true});
         if (group && button) {
           // Reveal the focused choice without moving an enclosing reader or form.
+          // ROC-005: Compare focused-choice and scroller viewport edges during keyboard input; observer sizes cannot provide current horizontal visibility.
           const bounds = group.getBoundingClientRect(), choice = button.getBoundingClientRect();
           const left = bounds.left + group.clientLeft, right = left + group.clientWidth;
           const delta = choice.left < left ? choice.left - left : choice.right > right ? choice.right - right : 0;

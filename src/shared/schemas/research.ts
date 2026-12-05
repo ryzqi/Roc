@@ -259,7 +259,7 @@ export const researchEmbeddingConfigSaveRequestSchema = z
   .object({
     id: z.string().min(1),
     name: z.string().trim().min(1),
-    baseUrl: z.string().url(),
+    baseUrl: z.url(),
     model: z.string().trim().min(1),
     /**
      * `null` = 「不知道，请探测」（P10）。

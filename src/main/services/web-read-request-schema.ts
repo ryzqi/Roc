@@ -7,7 +7,7 @@ const selectorTextSchema = z.string().trim().min(1).max(4096).refine(value => !/
 const selectorSchema = z.union([selectorTextSchema, z.array(selectorTextSchema).min(1).max(32)]);
 
 export const webReadRequestSchema = z.object({
-  url: z.string().url().max(8192),
+  url: z.url().max(8192),
   responseMode: z.enum(responseModeValues).optional(),
   timeoutSeconds: z.number().int().min(1).max(180).optional(),
   noCache: z.boolean().optional(),

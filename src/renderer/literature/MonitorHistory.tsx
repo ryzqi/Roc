@@ -45,13 +45,6 @@ function MonitorRawSource({source}: {source: MonitorSource}): React.JSX.Element 
   </DisclosurePanel>;
 
 }
-export function MonitorCheckView({check}: {check: MonitorCheck}): React.JSX.Element {
-  const [open, setOpen] = useState(false);
-  return <DisclosurePanel open={open} onOpenChange={setOpen} className="py-2" testId="literature-monitor-check"
-    summary={<span>{monitorStatus[check.status]} / 新增提醒 {check.alertCount} / {check.startedAt}</span>}>
-    {open ? <MonitorCheckDetail check={check}/> : null}
-  </DisclosurePanel>;
-}
 function MonitorCheckDetail({check}: {check: MonitorCheck}): React.JSX.Element {
   const selected = useViewSelected();
   return <><dl className="break-all space-y-1 py-2"><dt>检查 ID</dt><dd>{check.id}</dd><dt>触发</dt><dd>{check.trigger === 'manual' ? '手动' : '计划'}</dd>

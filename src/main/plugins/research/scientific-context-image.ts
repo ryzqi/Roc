@@ -12,15 +12,6 @@ const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 export type ScientificVisualAsset = {image: ScientificContextImage; bytes: Buffer; assertCurrent: () => void};
 type ImageSelector = (paper: Parameters<ScientificContextImageReader>[0], objectId: string) => Promise<ImageFile | null>;
 
-/** Existing context callers receive receipts only; model input stays in the main process. */
-export function scientificContextImageReader(select: ImageSelector): ScientificContextImageReader {
-  const read = scientificVisualAssetReader(select);
-  return async (...args) => {
-    const result = await read(...args);
-    return {image: result.asset?.image ?? null, reason: result.reason};
-  };
-}
-
 /** The caller selects the owner's immutable output directory, never a caller-supplied path. */
 export function scientificVisualAssetReader(select: ImageSelector):
   (...args: Parameters<ScientificContextImageReader>) => Promise<{asset: ScientificVisualAsset | null; reason: string | null}> {

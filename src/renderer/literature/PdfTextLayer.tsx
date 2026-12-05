@@ -24,12 +24,14 @@ export default function PdfTextLayer({pdf,page,viewport,ratio,disabled,query,hig
   const capture=():void=>{
     const selection=window.getSelection(),container=element.current;if(!container||!selection||selection.isCollapsed||!selection.rangeCount)return;
     const range=selection.getRangeAt(0);if(!container.contains(range.commonAncestorContainer))return;
+    // ROC-005: Normalize viewport selection rectangles against the page's current scrolled bounds at selection time.
     const bounds=container.getBoundingClientRect();if(!bounds.width||!bounds.height)return;
     const rects=[...range.getClientRects()].flatMap(rect=>{
       const left=Math.max(0,Math.min(1,(rect.left-bounds.left)/bounds.width)),top=Math.max(0,Math.min(1,(rect.top-bounds.top)/bounds.height));
       const width=Math.min(1-left,rect.width/bounds.width),height=Math.min(1-top,rect.height/bounds.height);
       return width>0&&height>0?[[left,top,width,height] as [number,number,number,number]]:[];
     });
+    // ROC-005: Position commands at the current text selection; ResizeObserver cannot observe a Range.
     const selectionBounds=range.getBoundingClientRect();
     onSelection({text:selection.toString(),rects,anchor:{x:selectionBounds.left,y:Math.max(12,selectionBounds.top-48)}});
   };

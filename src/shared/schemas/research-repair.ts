@@ -17,7 +17,7 @@ export const researchRepairStartSchema = z.strictObject({
 export const researchRepairReceiptSchema = z.strictObject({
   repairId: id, projectId: id, source: researchImpactSourceSchema, reportHash: hash,
   targetArtifactIds: uniqueIds, stages: researchStageSchema.array(), actor: researchRelationReviewerSchema,
-  createdAt: z.string().datetime(), workflow: researchWorkflowSnapshotSchema
+  createdAt: z.iso.datetime(), workflow: researchWorkflowSnapshotSchema
 });
 export type ResearchRepairStart = z.infer<typeof researchRepairStartSchema>;
 export type ResearchRepairReceipt = z.infer<typeof researchRepairReceiptSchema>;

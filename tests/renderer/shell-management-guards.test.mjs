@@ -223,6 +223,25 @@ async function openTask(view = 'library') {
   await content().fill('当前任务尚未保存的事实');
 }
 
+test('keyboard skip link clears the native titlebar and focuses the canvas', async () => {
+  await page.evaluate(() => mount());
+  await page.getByTestId('shell-assistant-content').waitFor();
+  for (const testId of ['titlebar-toggle-assistant', 'titlebar-toggle-sidebar']) {
+    const toggle = page.getByTestId(testId);
+    if (await toggle.getAttribute('aria-pressed') === 'true') await toggle.click();
+  }
+  await expect(page.getByTestId('canvas-column')).not.toHaveAttribute('inert');
+  const skip = page.getByTestId('skip-to-canvas');
+  await skip.focus();
+  await expect(skip).toBeFocused();
+  const bounds = await skip.boundingBox();
+  const titlebar = await page.getByTestId('titlebar').boundingBox();
+  assert.ok(bounds && titlebar && bounds.y >= titlebar.y + titlebar.height + 4,
+    'the focused skip link must leave the titlebar and its native controls clear');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('canvas-column')).toBeFocused();
+});
+
 test('project management stays reachable from every view without opening the assistant or sidebar', async () => {
   for (const view of ['overview', 'library', 'writing', 'runs']) {
     await page.evaluate(view => mount(view), view);

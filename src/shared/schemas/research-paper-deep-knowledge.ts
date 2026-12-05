@@ -51,4 +51,3 @@ export const paperDeepKnowledgeSchema = z.object({
 export type PaperDeepSelection = z.infer<typeof paperDeepSelectionSchema>;
 export type PaperDeepKnowledgeRequest = z.infer<typeof paperDeepKnowledgeRequestSchema>;
 export type PaperDeepKnowledge = z.infer<typeof paperDeepKnowledgeSchema>;
-export type PaperDeepExtraction = z.infer<typeof paperDeepExtractionSchema>;

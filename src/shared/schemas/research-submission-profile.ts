@@ -16,7 +16,7 @@ export const researchSubmissionProfileSaveSchema = z.strictObject({
 }).refine(value => (value.profileId === null) === (value.parent === null), 'research_submission_profile_parent_required');
 export const researchSubmissionProfileReceiptSchema = z.strictObject({
   snapshot: z.strictObject({schemaVersion: z.literal(1), id, profileId: id, version: z.number().int().positive(),
-    request: researchSubmissionProfileSaveSchema, requestHash: hash, actor: researchRelationReviewerSchema, recordedAt: z.string().datetime()}), snapshotHash: hash
+    request: researchSubmissionProfileSaveSchema, requestHash: hash, actor: researchRelationReviewerSchema, recordedAt: z.iso.datetime()}), snapshotHash: hash
 });
 export const researchSubmissionProfileGetSchema = z.strictObject({projectId: id, versionId: id, expectedHash: hash});
 export const researchSubmissionProfileListSchema = z.strictObject({projectId: id, offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(100)});

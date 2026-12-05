@@ -143,7 +143,7 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
           Visible only while focused. */}
       <a
         href="#roc-main"
-        className="sr-only rounded-control border-[0.5px] border-line-default bg-surface-raised px-3 py-1 text-ink-primary focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50"
+        className="no-drag sr-only rounded-control border-[0.5px] border-line-default bg-surface-raised px-3 py-1 text-ink-primary focus:not-sr-only focus:absolute focus:left-3 focus:top-12 focus:z-50"
         data-testid="skip-to-canvas"
       >
         跳到内容

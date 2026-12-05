@@ -51,7 +51,7 @@ export const monitorProviderMaterialSchema = z.strictObject({
 export const monitorSourceSchema = z.strictObject({
   source: id, status: z.enum(['ok', 'partial', 'error']), errorCode: z.string().nullable(),
   retryAfterMs: z.number().nonnegative().nullable(),
-  endpoint: z.string().url().nullable(), executionId: id.nullable(), fetchedAt: date.nullable(),
+  endpoint: z.url().nullable(), executionId: id.nullable(), fetchedAt: date.nullable(),
   responseHash: hash.nullable(), cache: z.enum(['hit', 'miss']).nullable(),
   requests: z.array(literatureProviderRequestSchema), governance: literatureProviderGovernanceSchema,
   search: literatureSearchResultSchema.nullable(), material: monitorProviderMaterialSchema.nullable()

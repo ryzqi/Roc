@@ -60,10 +60,6 @@ export function checkRelativePath(path: string): PathCheck {
   return { ok: true };
 }
 
-export function isSafeRelativePath(path: string): boolean {
-  return checkRelativePath(path).ok;
-}
-
 export function pathRejectionMessage(reason: PathRejection): string {
   if (reason === 'absolute') {
     return '文件路径必须是工作目录内的相对路径。';

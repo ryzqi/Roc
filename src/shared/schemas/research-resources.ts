@@ -24,12 +24,12 @@ export const resourceMetadataSchema = z.strictObject({
   relatedIdentifiers: z.array(resourceRelationSchema).max(10000).nullable()
 });
 const receipt = {
-  fetchedAt: z.string().datetime().nullable(), responseHash: hash.nullable(), cache: z.enum(['hit', 'miss']),
+  fetchedAt: z.iso.datetime().nullable(), responseHash: hash.nullable(), cache: z.enum(['hit', 'miss']),
   requests: z.array(literatureProviderRequestSchema).max(3), governance: literatureProviderGovernanceSchema
 };
 const body = {
   id, projectId: id, request: resourceCaptureSchema, provider: z.literal('datacite'),
-  contract: z.literal('datacite-jsonapi-v2/schema-4.7'), queriedAt: z.string().datetime(), endpoint: z.string().url(),
+  contract: z.literal('datacite-jsonapi-v2/schema-4.7'), queriedAt: z.iso.datetime(), endpoint: z.url(),
   ...receipt, retryAfterMs: z.number().nonnegative().nullable(), contentHash: hash
 };
 export const resourceObservationSchema = z.discriminatedUnion('status', [

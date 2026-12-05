@@ -19,6 +19,7 @@ function restoreDisclosure(node: HTMLDetailsElement, open: boolean): void {
   node.open = open;
   // Saved state resumes at its final geometry; an opening transition would
   // otherwise move the ancestor's scroll anchor after its offset was restored.
+  // ROC-005: Flush the restored disclosure layout while transitions are disabled, before restoring its ancestor's scroll offset.
   node.getBoundingClientRect();
   delete node.dataset.readingRestoring;
 }

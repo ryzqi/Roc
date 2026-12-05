@@ -75,8 +75,7 @@ Development run accepts no model, task, profile, budget or experiment overrides 
 Fixture completion and offline checks establish engineering behavior; model quality requires independently reviewed data and matched runs.
 New suite holdout and release profiles select separate source-isolated splits and require independently verified family/cluster quotas.
 Source imports retain pinned originals and explicit mappings in controller-only storage; local hashes do not authenticate upstream origin.
-Cleanup previews exact targets and hashes. Applying a saved preview rejects changed/active targets and retains original QASPER archives.
-pnpm harness:bench remains an alias of this CLI.`;
+Cleanup previews exact targets and hashes. Applying a saved preview rejects changed/active targets and retains original QASPER archives.`;
 try {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     suite: { type: 'string' }, profile: { type: 'string' },

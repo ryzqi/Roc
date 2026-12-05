@@ -88,7 +88,9 @@ export function useLibraryKeyboardNav({literature, scope, focusKey, items, entry
         // away. Correct the physical boundary once while navigation owns focus.
         const scroller = row.closest<HTMLElement>('.library-virtual-list');
         if (scroller !== null) {
+          // ROC-005: Measure the fractional viewport edge at focus handoff; ResizeObserver has no viewport position.
           const viewport = scroller.getBoundingClientRect();
+          // ROC-005: Measure the mounted row in the same frame to correct clipping before moving keyboard focus.
           const bounds = row.getBoundingClientRect();
           if (bounds.top < viewport.top) scroller.scrollTop += Math.floor(bounds.top - viewport.top);
           else if (bounds.bottom > viewport.bottom) scroller.scrollTop += Math.ceil(bounds.bottom - viewport.bottom);

@@ -1,8 +1,6 @@
 import type {
   AutoMemoryAuditAction,
-  AutoMemoryAuditRecord,
   AutoMemoryCandidateType,
-  AutoMemoryConfidence,
   MemoryFileMeta,
   MemoryFileWriteOutcome,
   MemoryKind,
@@ -31,13 +29,6 @@ import type {
  *  3. **Content round-trips verbatim** (no frontmatter is added around it), and `charCount`
  *     counts **code points** (`[...content].length`), which is why the capacity bar must not
  *     use `String.length` (an emoji would count twice).
- *
- * ## Why the structured view is a projection and nothing more
- *
- * `memory.entries.search` / `memory.entry.remember` exist in the plugin but are **not** in
- * `ipc-registry.ts` (B25), so there is no renderer-side memory record to read or write. The
- * outline below is therefore derived from the *editor text* on every render: it can never
- * disagree with what would be saved, and it is not a second copy of any entity.
  */
 
 /* ------------------------------------------------------------------ */
@@ -109,10 +100,6 @@ export function memorySlotKey(scope: MemoryScope, kind: MemoryKind): string {
   return `${scope}:${kind}`;
 }
 
-export function findSlot(scope: MemoryScope, kind: MemoryKind): MemorySlot | null {
-  return MEMORY_SLOTS.find((slot) => slot.scope === scope && slot.kind === kind) ?? null;
-}
-
 /**
  * Why a slot is not usable.
  *
@@ -136,27 +123,6 @@ export function slotUnavailableReason(meta: MemoryFileMeta | null, slot: MemoryS
 /* ------------------------------------------------------------------ */
 /* Capacity                                                            */
 /* ------------------------------------------------------------------ */
-
-export type CapacityState = 'ok' | 'near' | 'over';
-
-/** Ratio is `null` when the backend reports no limit (it always does today). */
-export function capacityRatio(meta: MemoryFileMeta | null): number | null {
-  if (meta === null || meta.charLimit <= 0) {
-    return null;
-  }
-  return meta.charCount / meta.charLimit;
-}
-
-export function capacityState(meta: MemoryFileMeta | null): CapacityState {
-  const ratio = capacityRatio(meta);
-  if (ratio === null) {
-    return 'ok';
-  }
-  if (ratio > 1) {
-    return 'over';
-  }
-  return ratio >= 0.9 ? 'near' : 'ok';
-}
 
 /**
  * Code-point count, matching the backend's accounting.
@@ -225,48 +191,6 @@ export function describeWriteOutcome(outcome: MemoryFileWriteOutcome): WriteOutc
 }
 
 /* ------------------------------------------------------------------ */
-/* Markdown outline (a projection of the editor text)                   */
-/* ------------------------------------------------------------------ */
-
-export type MemoryOutlineEntry = {
-  /** 1-based heading level. */
-  level: number;
-  title: string;
-  /** 1-based line number of the heading. */
-  line: number;
-  /** Character offset of the heading's line start, for selecting it in the textarea. */
-  offset: number;
-};
-
-/**
- * ATX headings only (`#` … `######`), skipping fenced code blocks so a `# comment` inside a
- * shell snippet does not become an outline entry. Derived, never stored.
- */
-export function outlineFromMarkdown(text: string): MemoryOutlineEntry[] {
-  const entries: MemoryOutlineEntry[] = [];
-  let offset = 0;
-  let insideFence = false;
-  const lines = text.split('\n');
-  lines.forEach((line, index) => {
-    const trimmed = line.trimStart();
-    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
-      insideFence = !insideFence;
-      offset += line.length + 1;
-      return;
-    }
-    if (!insideFence) {
-      const match = /^(#{1,6})\s+(.*)$/u.exec(line);
-      if (match !== null) {
-        const [, hashes = '', title = ''] = match;
-        entries.push({ level: hashes.length, title: title.trim(), line: index + 1, offset });
-      }
-    }
-    offset += line.length + 1;
-  });
-  return entries;
-}
-
-/* ------------------------------------------------------------------ */
 /* Auto-memory audit (the only structured memory view the IPC exposes)  */
 /* ------------------------------------------------------------------ */
 
@@ -288,16 +212,6 @@ export const autoMemoryTypeLabels: Readonly<Record<AutoMemoryCandidateType, stri
   verification: '验证',
   transient_task_result: '一次性任务结果'
 };
-
-export const autoMemoryConfidenceLabels: Readonly<Record<AutoMemoryConfidence, string>> = {
-  high: '高',
-  medium: '中',
-  low: '低'
-};
-
-export function auditRecordLine(record: AutoMemoryAuditRecord): string {
-  return `${autoMemoryActionLabels[record.action]}，${autoMemoryTypeLabels[record.type]}，${autoMemoryConfidenceLabels[record.confidence]}，${record.summary}`;
-}
 
 /* ------------------------------------------------------------------ */
 /* Snapshot preview consistency                                        */

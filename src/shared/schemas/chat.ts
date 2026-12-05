@@ -226,7 +226,7 @@ export const chatRunEventSchema = z.discriminatedUnion('type', [
       inputTokens: z.number().optional(),
       capacityTokens: z.number().optional(),
       estimated: z.boolean().optional(),
-      cycleId: z.string().uuid().optional(),
+      cycleId: z.uuid().optional(),
       record: contextCompactionRecordSchema.optional(),
       contractAudit: contextContractAuditSchema.optional()
     })

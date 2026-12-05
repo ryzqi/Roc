@@ -69,6 +69,7 @@ export const LibraryPaperRow = memo(function LibraryPaperRow({
         if (actions.navigate(item.id, event.key)) {event.preventDefault(); return;}
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault();
+          // ROC-005: Anchor the keyboard context menu to the current row after scrolling, without waiting for a resize notification.
           const bounds = event.currentTarget.getBoundingClientRect();
           actions.menu(item, event.currentTarget, {x: bounds.left, y: bounds.bottom});
           return;

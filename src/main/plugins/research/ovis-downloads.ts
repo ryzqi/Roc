@@ -14,7 +14,7 @@ const lockSchema = z.strictObject({schemaVersion: z.literal(1),
     system: z.literal('Darwin'), machine: z.literal('arm64'), minimumMacOS: z.literal('15.0')}),
   requirementsSha256: digest, bytes: z.number().int().positive(),
   wheels: z.array(z.strictObject({name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/u), version: z.string().min(1),
-    filename, url: z.string().url(), size: z.number().int().positive().max(512 * 1024 ** 2), sha256: digest})).length(67)
+    filename, url: z.url(), size: z.number().int().positive().max(512 * 1024 ** 2), sha256: digest})).length(67)
 });
 const pinned = lockSchema.parse(wheelLock);
 

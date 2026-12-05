@@ -476,26 +476,28 @@ test('timeouts and cancellation after dispatch remain unknown; cancellation befo
   assert.equal(other.budget.snapshot().requests, 0);
 });
 
-test('known provider usage/event behavior remains exact; unknown defaults are explicit and legacy totals require opt-in', async () => {
+test('known provider usage/event behavior remains exact and unknown totals remain explicit', async () => {
   const events = []; let calls = 0;
-  const legacy = { model: 'model', temperature: 0, ...validateProviderOptions({ maxInputBytes: 1024, requestTimeoutMs: 1000, taskTimeoutMs: 5000 }) };
-  const oldBody = { ...body, max_tokens: 4096 };
-  const provider = createProvider(legacy, event => events.push(event), { complete: async () => {
+  const binding = { model: 'model', temperature: 0, ...validateProviderOptions({ maxInputBytes: 1024, requestTimeoutMs: 1000, taskTimeoutMs: 5000 }) };
+  const requestBody = { ...body, max_tokens: 4096 };
+  const provider = createProvider(binding, event => events.push(event), { complete: async () => {
     assert.equal(events.at(-1).type, 'provider_admitted');
     calls++;
     return response({ prompt_tokens: 10, completion_tokens: 10 });
   } });
-  await provider.complete(oldBody, signal());
-  await provider.complete(oldBody, signal());
+  await provider.complete(requestBody, signal());
+  await provider.complete(requestBody, signal());
   assert.equal(calls, 2);
   assert.deepEqual(provider.snapshot(), { requests: 2, inputTokens: 20, outputTokens: 20 });
-  await assert.rejects(provider.complete({ ...oldBody, model: 'wrong' }, signal()), /binding_changed/);
-  await assert.rejects(provider.complete({ ...oldBody, messages: [{ role: 'user', content: 'x'.repeat(1024) }] }, signal()), /input_limit/);
+  await assert.rejects(provider.complete({ ...requestBody, model: 'wrong' }, signal()), /binding_changed/);
+  await assert.rejects(provider.complete({ ...requestBody, messages: [{ role: 'user', content: 'x'.repeat(1024) }] }, signal()), /input_limit/);
   assert.equal(calls, 2);
-  assert.ok(estimateChatInputTokens(oldBody) >= Buffer.byteLength(JSON.stringify(oldBody)));
+  assert.ok(estimateChatInputTokens(requestBody) >= Buffer.byteLength(JSON.stringify(requestBody)));
   const failing = makeProvider({}, async () => { throw new Error('sensitive'); }).provider;
   await assert.rejects(failing.complete(body, signal()), /transport_failed/);
   assert.deepEqual(failing.snapshot(), { requests: 1, inputTokens: null, outputTokens: null });
-  assert.deepEqual(failing.snapshot({ legacy: true }), { requests: 1, inputTokens: 0, outputTokens: 0 });
-  assert.equal(failing.snapshot({ includeBudget: true, legacy: true }).usageState, 'unknown');
+  const unknown = failing.snapshot({ includeBudget: true });
+  assert.equal(unknown.usageState, 'unknown');
+  assert.equal(unknown.inputTokens, null);
+  assert.equal(unknown.outputTokens, null);
 });

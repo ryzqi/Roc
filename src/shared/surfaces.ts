@@ -1,7 +1,7 @@
 /**
  * Shared surface classification for the renderer, native menu and verification tools.
- * Canvas destinations and management sections derive from this table; legacy URL
- * migration belongs only to renderer/app/routes.ts.
+ * Business destinations and management sections derive from this table; the shell's
+ * URL contract lives in renderer/app/routes.ts.
  */
 export type Surface = {
   readonly id: string;
@@ -52,15 +52,10 @@ export const drawerSectionIds: readonly DrawerSectionId[] = idsWhere(
 ) as readonly DrawerSectionId[];
 
 export const canvasViewIdSet: ReadonlySet<string> = new Set(canvasViewIds);
-export const canvasTabIdSet: ReadonlySet<string> = new Set(canvasTabIds);
 export const drawerSectionIdSet: ReadonlySet<string> = new Set(drawerSectionIds);
 
 export function isCanvasViewId(value: string): value is CanvasViewId {
   return canvasViewIdSet.has(value);
-}
-
-export function isCanvasTabId(value: string): value is CanvasTabId {
-  return canvasTabIdSet.has(value);
 }
 
 export function isDrawerSectionId(value: string): value is DrawerSectionId {
@@ -70,12 +65,6 @@ export function isDrawerSectionId(value: string): value is DrawerSectionId {
 const surfaceById: ReadonlyMap<string, SurfaceRecord> = new Map(
   SURFACES.map(surface => [surface.id, surface])
 );
-
-export function surfaceFor(id: SurfaceId): SurfaceRecord {
-  const surface = surfaceById.get(id);
-  if (surface === undefined) throw new Error(`surface_unknown:${id}`);
-  return surface;
-}
 
 /** Domains with IPC/storage contracts but no standalone UI (ADR 0024). */
 export type ParkedCapability = {

@@ -46,12 +46,12 @@ export const researchResponseMatrixReceiptSchema = z.strictObject({
   snapshot: z.strictObject({
     schemaVersion: z.literal(1), id, version: z.number().int().positive(),
     request: researchResponseMatrixSaveSchema, actor: researchRelationReviewerSchema,
-    recordedAt: z.string().datetime(), material: researchResponseMatrixMaterialSchema
+    recordedAt: z.iso.datetime(), material: researchResponseMatrixMaterialSchema
   }),
   snapshotHash: hash
 });
 export const researchResponseMatrixHeadSchema = z.strictObject({
-  reviewId: id, reviewHash: hash, version: z.number().int().positive(), recordedAt: z.string().datetime()
+  reviewId: id, reviewHash: hash, version: z.number().int().positive(), recordedAt: z.iso.datetime()
 });
 export const researchResponseMatrixInspectSchema = z.strictObject({
   projectId: id, artifactId: id, expectedHash: hash.nullable()

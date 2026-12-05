@@ -58,7 +58,7 @@ export async function searchDomainSource(
       '@total': z.string().regex(/^\d+$/u),
       hit: z.array(z.object({info: z.object({
         key: z.string().min(1), title: z.string().min(1), year: z.string().regex(/^\d{4}$/u).optional(),
-        doi: z.string().optional(), url: z.string().url(), authors: z.object({author: z.union([author, z.array(author)])}).optional()
+        doi: z.string().optional(), url: z.url(), authors: z.object({author: z.union([author, z.array(author)])}).optional()
       })})).max(limit).optional()
     })})}).parse(JSON.parse(await read(url.href, 'application/json')));
     const total = Number(payload.result.hits['@total']);

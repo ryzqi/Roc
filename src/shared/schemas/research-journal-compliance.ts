@@ -27,7 +27,7 @@ export const researchJournalRuleSchema = z.discriminatedUnion('kind', [
 export const researchJournalProfileSchema = z.strictObject({
   journal: id, articleType: id, submissionStage: id, version: id,
   revisionDate: z.iso.date(), dateAuthority: z.enum(['official', 'human_transcription']),
-  retrievedAt: z.string().datetime(), rules: researchJournalRuleSchema.array().min(1).max(200)
+  retrievedAt: z.iso.datetime(), rules: researchJournalRuleSchema.array().min(1).max(200)
 }).refine(profile => new Set(profile.rules.map(rule => rule.id)).size === profile.rules.length,
   'research_journal_duplicate_rule');
 export const researchJournalSelectionSchema = z.strictObject({
@@ -63,12 +63,12 @@ export const researchJournalReceiptSchema = z.strictObject({
   snapshot: z.strictObject({
     schemaVersion: z.literal(1), id, version: z.number().int().positive(),
     request: researchJournalSaveSchema, actor: researchRelationReviewerSchema,
-    recordedAt: z.string().datetime(), material: researchJournalMaterialSchema,
+    recordedAt: z.iso.datetime(), material: researchJournalMaterialSchema,
     checks: researchJournalCheckSchema.array()
   }), snapshotHash: hash
 });
 export const researchJournalHeadSchema = z.strictObject({
-  reviewId: id, reviewHash: hash, version: z.number().int().positive(), recordedAt: z.string().datetime()
+  reviewId: id, reviewHash: hash, version: z.number().int().positive(), recordedAt: z.iso.datetime()
 });
 export const researchJournalInspectSchema = z.strictObject({
   projectId: id, artifactId: id, selection: researchJournalSelectionSchema.nullable(), expectedHash: hash.nullable()

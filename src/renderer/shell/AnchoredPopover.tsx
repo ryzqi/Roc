@@ -102,8 +102,10 @@ export function AnchoredPopover({
 
   const collisionBoundary = (reference: Element | {contextElement?: Element}): DOMRect | undefined => {
     const trigger = reference instanceof Element ? reference : reference.contextElement;
+    // ROC-005: Floating UI needs the current pane's viewport collision boundary after scrolling, not just observer sizes.
     const inline = inlineBoundarySelector ? trigger?.closest(inlineBoundarySelector)?.getBoundingClientRect() : undefined;
     const panel = dialogRoot?.current;
+    // ROC-005: Intersect the dialog's current viewport clip with the inline boundary during this placement calculation.
     const rect = panel?.getBoundingClientRect();
     const border = panel ? getComputedStyle(panel) : undefined;
     const dialog = rect && border ? {

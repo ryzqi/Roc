@@ -36,7 +36,7 @@ export const researchFigureConsistencyMaterialSchema = z.strictObject({
 export const researchFigureConsistencyReceiptSchema = z.strictObject({
   snapshot: z.strictObject({
     schemaVersion: z.literal(1), id, version: z.number().int().positive(), request: researchFigureConsistencySaveSchema,
-    actor: researchRelationReviewerSchema, recordedAt: z.string().datetime(), material: researchFigureConsistencyMaterialSchema
+    actor: researchRelationReviewerSchema, recordedAt: z.iso.datetime(), material: researchFigureConsistencyMaterialSchema
   }), snapshotHash: hash
 });
 export const researchFigureConsistencyInspectSchema = z.strictObject({
@@ -44,7 +44,7 @@ export const researchFigureConsistencyInspectSchema = z.strictObject({
   page: z.strictObject({markName: name.nullable(), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(200)})
 });
 export const researchFigureConsistencyInspectionSchema = z.strictObject({
-  status: z.enum(['current', 'stale']), reportHash: hash, readAt: z.string().datetime(),
+  status: z.enum(['current', 'stale']), reportHash: hash, readAt: z.iso.datetime(),
   report: z.strictObject({
     projectId: id, artifactId: id, artifactVersion: hash,
     figure: researchFigurePublicationSchema, trace: researchFigureConsistencyMaterialSchema.shape.trace,

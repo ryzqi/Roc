@@ -69,9 +69,11 @@ function settle(current: RunningSurface, open: boolean): void {
 function visibleItems(surface: HTMLElement): HTMLElement[] {
   return Array.from(surface.querySelectorAll<HTMLElement>(itemSelector)).filter(item => {
     if (item.getClientRects().length === 0) return false;
+    // ROC-005: Capture each item's painted viewport bounds to stagger only visible content in this transition.
     const rect = item.getBoundingClientRect();
     let left = rect.left, right = rect.right, top = rect.top, bottom = rect.bottom;
     for (let ancestor = item.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      // ROC-005: Intersect the current transformed ancestor clips with the item; size observations omit viewport offsets.
       const style = getComputedStyle(ancestor), bounds = ancestor.getBoundingClientRect();
       if (style.overflowX !== 'visible') { left = Math.max(left, bounds.left); right = Math.min(right, bounds.right); }
       if (style.overflowY !== 'visible') { top = Math.max(top, bounds.top); bottom = Math.min(bottom, bounds.bottom); }
@@ -105,8 +107,10 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
   useLayoutEffect(() => {
     const frame = frameRef.current, surface = surfaceRef.current;
     if (!mounted || !visible || frame === null || surface === null) return;
+    // ROC-005: Capture the destination in the layout commit before starting or taking over the surface animation.
     const destination = surface.getBoundingClientRect();
     if (destination.width <= 0 || destination.height <= 0) return;
+    // ROC-005: Capture the trigger's viewport endpoint in the same frame, including scroll and transforms.
     const reference = referenceRef.current, referenceRect = reference?.getBoundingClientRect();
     const source: Rect = anchor !== undefined ? {left: anchor.x, top: anchor.y, width: 1, height: 1}
       : referenceRect && referenceRect.width > 0 && referenceRect.height > 0 ? referenceRect
@@ -154,6 +158,7 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     }
     current.destination = destination;
     if (phase === 'initial') return;
+    // ROC-005: Resume from the currently painted frame before cancelling its active transform animation.
     const opening = phase === 'open', firstOpen = current.phase === 'initial', measured = frame.getBoundingClientRect();
     // The outer position and dimensions have just changed in this commit.
     // Recover the prior viewport frame before replacing its local transform.
@@ -239,7 +244,11 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     if (!mounted || !visible || surface === null) return;
     const staticLayout = (): void => {
       const current = running.current;
-      if (current) { settle(current, openRef.current); current.destination = surface.getBoundingClientRect(); }
+      if (current) {
+        settle(current, openRef.current);
+        // ROC-005: After settling transforms, refresh the viewport endpoint for subsequent open/close transitions.
+        current.destination = surface.getBoundingClientRect();
+      }
     };
     const scroll = (event: Event): void => {
       const target = event.target;
@@ -250,6 +259,7 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     const observer = new ResizeObserver(entries => {
       let resized = false;
       for (const entry of entries) {
+        // ROC-005: Compare rendered border-box sizes with the initial viewport snapshot, including transforms absent from observer boxes.
         const previous = sizes.get(entry.target), rect = entry.target.getBoundingClientRect();
         // Selecting an option can change the trigger's label in the same
         // closing commit. The exit already targets that real trigger rectangle.
@@ -261,6 +271,7 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     });
     for (const element of [surface, reference, reference?.parentElement]) {
       if (element) {
+        // ROC-005: Seed rendered border-box sizes before the observer's first delivery so an intervening resize can settle motion.
         const rect = element.getBoundingClientRect();
         sizes.set(element, [rect.width, rect.height]);
         observer.observe(element);

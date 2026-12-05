@@ -15,7 +15,7 @@ export const researchCitationReviewSaveSchema = z.strictObject({
 export const researchCitationReviewSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), id, version: z.number().int().positive(),
   request: researchCitationReviewSaveSchema, requestHash: hash,
-  actor: researchRelationReviewerSchema, recordedAt: z.string().datetime(),
+  actor: researchRelationReviewerSchema, recordedAt: z.iso.datetime(),
   material: z.strictObject({
     manuscriptHash: hash, artifactVersion: hash, claim: researchClaimSchema,
     claimHash: hash, source: researchInspectedEvidenceSchema, sourceDigest: hash
@@ -26,7 +26,7 @@ export const researchCitationReviewReceiptSchema = z.strictObject({
 });
 export const researchCitationReviewHeadSchema = z.strictObject({
   reviewId: id, reviewHash: hash, claimId: id, evidenceId: id, version: z.number().int().positive(),
-  directness: researchCitationReviewSaveSchema.shape.directness, recordedAt: z.string().datetime()
+  directness: researchCitationReviewSaveSchema.shape.directness, recordedAt: z.iso.datetime()
 });
 export const researchCitationReviewHistorySchema = z.strictObject({
   projectId: id, artifactId: id, claimId: id, evidenceId: id,

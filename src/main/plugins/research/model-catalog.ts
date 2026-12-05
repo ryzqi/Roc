@@ -18,7 +18,7 @@ const modelAssetSchema = z.object({
   file: z.string().min(1),
   bytes: z.number().int().positive(),
   sha256: sha256Schema,
-  url: z.string().url().refine((value) => value.startsWith('https://')),
+  url: z.url().refine((value) => value.startsWith('https://')),
   license: z.literal('Apache-2.0'),
   sourceRevision: revisionSchema
 }).strict();

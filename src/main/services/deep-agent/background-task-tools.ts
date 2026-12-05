@@ -22,14 +22,14 @@ const manualTriggerSchema = z.strictObject({
 const onceTriggerSchema = z.strictObject({
   type: z.literal('once').describe('触发类型：manual / once / cron。'),
   description: z.string().min(1).describe('展示给用户的触发说明，单句中文。'),
-  nextRunAt: z.string().datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
+  nextRunAt: z.iso.datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
 });
 
 const cronTriggerSchema = z.strictObject({
   type: z.literal('cron').describe('触发类型：manual / once / cron。'),
   description: z.string().min(1).describe('展示给用户的触发说明，单句中文。'),
   cronExpression: z.string().min(1).describe('五段 cron，按本机时区执行，例如 50 21 * * *。'),
-  nextRunAt: z.string().datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
+  nextRunAt: z.iso.datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
 });
 
 const triggerSchema = z
@@ -44,14 +44,14 @@ const modelManualTriggerSchema = z.strictObject({
 const modelOnceTriggerSchema = z.strictObject({
   type: z.literal('once').describe('触发类型：manual / once / cron。'),
   description: z.string().min(1).optional().describe('展示给用户的触发说明，单句中文；可省略，由 runtime 补齐。'),
-  nextRunAt: z.string().datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
+  nextRunAt: z.iso.datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
 });
 
 const modelCronTriggerSchema = z.strictObject({
   type: z.literal('cron').describe('触发类型：manual / once / cron。'),
   description: z.string().min(1).optional().describe('展示给用户的触发说明，单句中文；可省略，由 runtime 补齐。'),
   cronExpression: z.string().min(1).describe('五段 cron，按本机时区执行，例如 50 21 * * *。'),
-  nextRunAt: z.string().datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
+  nextRunAt: z.iso.datetime().describe('UTC ISO 时间戳（含 T 与 Z），调度器下次触发时间。')
 });
 
 const modelTriggerSchema = z

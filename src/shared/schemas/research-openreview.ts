@@ -46,8 +46,8 @@ export const openReviewPageSchema = z.strictObject({
 });
 const body = {
   id, projectId: id, request: openReviewCaptureSchema, provider: z.literal('openreview'),
-  contract: z.literal('openreview-api2-public-notes-edits-v1'), queriedAt: z.string().datetime(), endpoint: z.string().url(),
-  fetchedAt: z.string().datetime().nullable(), responseHash: sha256.nullable(), cache: z.enum(['hit', 'miss']),
+  contract: z.literal('openreview-api2-public-notes-edits-v1'), queriedAt: z.iso.datetime(), endpoint: z.url(),
+  fetchedAt: z.iso.datetime().nullable(), responseHash: sha256.nullable(), cache: z.enum(['hit', 'miss']),
   requests: z.array(literatureProviderRequestSchema).max(3), governance: literatureProviderGovernanceSchema,
   retryAfterMs: z.number().nonnegative().nullable(), contentHash: sha256
 };

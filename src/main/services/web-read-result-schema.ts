@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { WebReadResponse, WebReadResult } from './web-read-contract';
 
 export const webReadResultSchema = z.object({
-  content: z.string().min(1).max(2 * 1024 * 1024), source: z.string().url().max(8192),
-  provider: z.string().min(1).max(64), fetchedAt: z.string().datetime(),
+  content: z.string().min(1).max(2 * 1024 * 1024), source: z.url().max(8192),
+  provider: z.string().min(1).max(64), fetchedAt: z.iso.datetime(),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/), contentType: z.string().min(1).max(200),
   untrusted: z.literal(true), warnings: z.array(z.string().max(500)).max(32)
 }).strict() satisfies z.ZodType<WebReadResult>;

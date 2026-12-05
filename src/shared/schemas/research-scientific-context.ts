@@ -63,4 +63,3 @@ export type ScientificContextResult = z.infer<typeof scientificContextResultSche
 export type ScientificContextEvidence = z.infer<typeof scientificContextEvidenceSchema>;
 export type ScientificContextPassage = z.infer<typeof scientificContextPassageSchema>;
 export type ScientificContextImage = z.infer<typeof scientificContextImageSchema>;
-export type ScientificContextBudget = z.infer<typeof scientificContextBudgetSchema>;

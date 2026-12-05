@@ -28,6 +28,7 @@ export function changeWorkspaceLayout(change: () => void): void {
     region.closest('[data-motion-reduced="true"], [data-reduce-motion="true"], [data-reduced-motion="true"]') !== null;
   const previous = owners.get(region);
   previous?.commit();
+  // ROC-005: Pair the canvas's current viewport endpoint with the upcoming layout commit; observer sizes cannot locate the interrupted capture.
   const before = region.getBoundingClientRect();
   const style = previous ? getComputedStyle(region, '::view-transition-new(root)') : null;
   const matrix = style ? new DOMMatrixReadOnly(style.transform) : null;
@@ -64,6 +65,7 @@ export function changeWorkspaceLayout(change: () => void): void {
   const owner: Owner = {cancel, commit, discard: () => { applied = true; }, rect: before};
   const observer = new ResizeObserver(() => {
     if (!applied) return;
+    // ROC-005: Compare the transformed viewport border box against the committed capture; observer box sizes omit transforms and use layout coordinates.
     const bounds = region.getBoundingClientRect();
     if (bounds.width !== owner.rect.width || bounds.height !== owner.rect.height) cancel();
   });
@@ -83,6 +85,7 @@ export function changeWorkspaceLayout(change: () => void): void {
     transition = region.startViewTransition(() => {
       // Superseding a capture still commits its logical action immediately.
       commit();
+      // ROC-005: Read the destination immediately after the layout commit to derive its FLIP offset and scale before the native capture continues.
       owner.rect = region.getBoundingClientRect();
       if (cleaned || width !== window.innerWidth || height !== window.innerHeight) { cancel(); return; }
       region.style.setProperty('--workspace-reflow-x', `${x - owner.rect.left}px`);

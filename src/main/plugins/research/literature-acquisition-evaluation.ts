@@ -26,8 +26,6 @@ export const literatureAcquisitionEvaluationSchema = z.object({
   environment: z.enum(['public_network', 'engineering_fixture', 'application_export']),
   samples: z.array(sample).min(1)
 }).strict();
-export type LiteratureAcquisitionEvaluation = z.infer<typeof literatureAcquisitionEvaluationSchema>;
-
 /** Keep failed/unknown papers in the frozen denominator and expose unmeasured stages. */
 export function evaluateLiteratureAcquisition(input: unknown) {
   const corpus = literatureAcquisitionEvaluationSchema.parse(input);

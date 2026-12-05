@@ -185,6 +185,7 @@ export function useLibraryListActions({literature, scope, isCurrent, onReadItem,
       // External file drags can report no relatedTarget while crossing a child.
       // Only the list boundary ends the drop affordance.
       if (event.relatedTarget === null) {
+        // ROC-005: Compare this drag event's viewport coordinates with the live drop boundary, including intervening scrolling.
         const bounds = event.currentTarget.getBoundingClientRect();
         if (event.clientX >= bounds.left && event.clientX < bounds.right &&
           event.clientY >= bounds.top && event.clientY < bounds.bottom) return;

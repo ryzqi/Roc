@@ -79,6 +79,7 @@ LEGACY_TOKEN_PATTERN = re.compile(
 HEX_COLOR_PATTERN = re.compile(r"(?<![\w-])#[0-9a-fA-F]{3,8}\b")
 DETAILS_PATTERN = re.compile(r"<details\b")
 RECT_PATTERN = re.compile(r"getBoundingClientRect\s*\(")
+RECT_REASON_PATTERN = re.compile(r"^\s*//\s*ROC-005:\s*(\S.*?)?\s*$")
 
 
 def violation(rule_id, name, severity, line, message, snippet=None):
@@ -145,7 +146,7 @@ def has_outer_components_layer(content):
     return False
 
 
-def audit_file(file_path: Path, renderer_root: Path):
+def audit_file(file_path: Path):
     violations = []
     try:
         content = file_path.read_text(encoding="utf-8")
@@ -203,15 +204,34 @@ def audit_file(file_path: Path, renderer_root: Path):
             ))
 
     if suffix in {".tsx", ".ts"}:
-        relative = file_path.relative_to(renderer_root)
-        excluded = "shell" in relative.parts or file_path.name == "use-library-row-motion.ts"
-        if not excluded:
-            for match in RECT_PATTERN.finditer(content):
-                line = line_for_offset(content, match.start())
+        # Match the whole source so a newline before "(" does not hide a call.
+        measurements_by_line = {}
+        for match in RECT_PATTERN.finditer(content):
+            line = line_for_offset(content, match.start())
+            measurements_by_line[line] = measurements_by_line.get(line, 0) + 1
+        # Reasons belong to the immediately following measurement line, never a
+        # file or directory. Reviewers still check why an observer is insufficient.
+        for index, source_line in enumerate(lines):
+            reason = RECT_REASON_PATTERN.fullmatch(source_line)
+            if reason:
+                following = lines[index + 1] if index + 1 < len(lines) else ""
+                if not reason.group(1) or following.lstrip().startswith("//") or index + 2 not in measurements_by_line:
+                    violations.append(violation(
+                        "ROC-005", "无效的同步测量理由", "WARNING", index + 1,
+                        "ROC-005 注释须写明同步测量原因，且紧邻下一行的几何读取。",
+                        source_line
+                    ))
+                continue
+            if source_line.lstrip().startswith("//"):
+                continue
+            previous = RECT_REASON_PATTERN.fullmatch(lines[index - 1]) if index > 0 else None
+            if previous and previous.group(1):
+                continue
+            for _ in range(measurements_by_line.get(index + 1, 0)):
                 violations.append(violation(
-                    "ROC-005", "手写 DOM 几何读取", "WARNING", line,
-                    "优先使用 ResizeObserver、共享测量 Hook 或布局容器；确需同步测量时说明原因。",
-                    lines[line - 1] if line <= len(lines) else None
+                    "ROC-005", "手写 DOM 几何读取", "WARNING", index + 1,
+                    "优先使用 ResizeObserver 或共享测量；确需同步测量时在上一行用 // ROC-005: 写明原因。",
+                    source_line
                 ))
 
     return violations
@@ -230,9 +250,7 @@ def main():
             print("不支持的源码文件类型：" + str(target_path), file=sys.stderr)
             return 2
         files_to_check = [target_path]
-        renderer_root = target_path.parent
     else:
-        renderer_root = target_path
         files_to_check = []
         scan_errors = []
 
@@ -261,7 +279,7 @@ def main():
     total_errors = 0
     total_warnings = 0
     for file_path in files_to_check:
-        results = audit_file(file_path, renderer_root)
+        results = audit_file(file_path)
         if not results:
             continue
         try:

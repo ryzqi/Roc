@@ -117,7 +117,7 @@ export function SkillsSection({ store: skills }: { store: SkillsStore }): React.
         <label className="management-search">
           <DesktopIcon glyph={Search} />
           <span className="sr-only">搜索已安装技能</span>
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索技能名称或用途…" className={formInputClass} data-testid="mgmt-skills-search" />
+          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索技能名称或用途…" className={`${formInputClass} ps-10`} data-testid="mgmt-skills-search" />
         </label>
         <ListMotion regionRef={motionRoot} scope="skills" ids={visibleSkills.map(skill => skill.id)}>
         {skills.status === 'loading' && skills.skills.length === 0 ? null :

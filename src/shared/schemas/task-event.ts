@@ -5,7 +5,7 @@ import { hitlRequestSchema, hitlResumeDecisionSchema } from './hitl';
 import { taskAcceptanceSchema } from './task-acceptance';
 
 const identifierSchema = z.string().trim().min(1);
-const timestampSchema = z.string().datetime({ offset: true });
+const timestampSchema = z.iso.datetime({ offset: true });
 const jsonObjectSchema = z.record(z.string(), z.json());
 
 export const chatPersistedAttachmentSchema = z

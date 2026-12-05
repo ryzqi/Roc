@@ -57,7 +57,7 @@ function recordedFactory(factory: WikiFactory, calls: RecordedCall[]): WikiFacto
         get(target, property, receiver): unknown {
           if (property !== 'withStructuredOutput') return Reflect.get(target, property, receiver) as unknown;
           return (schema: unknown, structuredOptions: unknown): CapturableRunnable => {
-            const parsedOptions = z.object({name: callNameSchema}).passthrough().parse(structuredOptions);
+            const parsedOptions = z.object({name: callNameSchema}).loose().parse(structuredOptions);
             if (!(schema instanceof z.ZodType)) throw new Error('generated_wiki_capture_schema_invalid');
             const schemaJson = serialize(z.toJSONSchema(schema));
             const runnable = Reflect.apply(target.withStructuredOutput, target, [schema, structuredOptions]) as CapturableRunnable;

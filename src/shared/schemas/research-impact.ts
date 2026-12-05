@@ -21,7 +21,6 @@ export const researchImpactReportSchema = researchImpactInspectSchema.extend({
     reasons: researchImpactReasonSchema.array().min(1)}).array(),
   preservedArtifactIds: id.array(), stale: z.boolean()
 });
-export type ResearchImpactSource = z.infer<typeof researchImpactSourceSchema>;
 export type ResearchImpactInspect = z.infer<typeof researchImpactInspectSchema>;
 export type ResearchImpactReason = z.infer<typeof researchImpactReasonSchema>;
 export type ResearchImpactReport = z.infer<typeof researchImpactReportSchema>;

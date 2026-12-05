@@ -50,10 +50,10 @@ const executionGrantBindingSchema = z.object({
   cwd: z.string().trim().min(1).optional(),
   manifest: runCapabilityManifestSchema,
   allowedCommands: z.array(z.string().trim().min(1)).optional(),
-  approvalReference: z.string().uuid().optional()
+  approvalReference: z.uuid().optional()
 }).strict() satisfies z.ZodType<ExecutionGrantBinding>;
 const executeAgentRequestSchema = z.object({
-  grantId: z.string().uuid(),
+  grantId: z.uuid(),
   binding: executionGrantBindingSchema,
   signal: z.custom<AbortSignal>().optional()
 }).strict();
@@ -63,7 +63,7 @@ const approveTrustedHostRequestSchema = z.object({
 }).strict();
 const approveTrustedHostResultSchema = z.object({
   confirmed: z.boolean(),
-  approvalReference: z.string().uuid().optional()
+  approvalReference: z.uuid().optional()
 }).strict();
 const webSearchExecutionSchema = searchRequestSchema.extend({
   runId: z.string().min(1).max(128).optional(), projectId: z.string().min(1).nullable().optional(),

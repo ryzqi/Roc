@@ -43,6 +43,7 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
     reset();
     const result = new Map<string, ListPart>();
     const apply: (() => void)[] = [];
+    // ROC-005: Snapshot the root's viewport origin and clipping edges for this capture; observer sizes cannot locate scrolled or transformed paint.
     const bounds = root.getBoundingClientRect();
     const rootStyle = getComputedStyle(root);
     // A scoped transition can retain the old root height during its update.
@@ -57,12 +58,14 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
     const relative = (r: DOMRect): MotionRect => ({left: r.left - bounds.left, top: r.top - bounds.top, width: r.width, height: r.height});
     const visibleRows = new Set<string>();
     for (const row of root.querySelectorAll<HTMLElement>(selector)) {
+      // ROC-005: Resolve visible rows and their viewport endpoints before capture writes; observer sizes do not describe current clipping or position.
       const rect = row.getBoundingClientRect(), id = typeof attribute === 'string' ? row.getAttribute(attribute) : attribute(row);
       if (id === null || visibleRows.has(id) || !rect.width || !rect.height || !visible(rect)) continue;
       visibleRows.add(id);
       const rowRect = relative(rect);
       const visit = (node: StyledElement, path: string): void => {
-        const box = node.getBoundingClientRect();
+        // ROC-005: Sample each descendant's transformed viewport endpoint in the same capture pass, reusing the row rectangle already measured above.
+        const box = node === row ? rect : node.getBoundingClientRect();
         // A disclosure can contain hundreds of mounted rows. Bound descendants,
         // not just the top-level row, to the visible capture area.
         if (!box.width || !box.height || !visible(box) || !node.checkVisibility({visibilityProperty: true, opacityProperty: true})) return;
@@ -97,7 +100,10 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
           // word runs; its line clamp remains owned by the real parent.
           if (node.getClientRects().length !== 1) return;
           for (let parent = node.parentElement; parent && parent !== root; parent = parent.parentElement) {
-            const parentStyle = getComputedStyle(parent), clip = parent.getBoundingClientRect();
+            const parentStyle = getComputedStyle(parent);
+            if (parentStyle.overflowX === 'visible' && parentStyle.overflowY === 'visible') continue;
+            // ROC-005: Reject glyphs clipped by this ancestor's current viewport edges; observer sizes provide neither its position nor transformed bounds.
+            const clip = parent.getBoundingClientRect();
             if ((parentStyle.overflowX !== 'visible' && (box.left < clip.left - .5 || box.right > clip.right + .5)) ||
               (parentStyle.overflowY !== 'visible' && (box.top < clip.top - .5 || box.bottom > clip.bottom + .5))) return;
           }

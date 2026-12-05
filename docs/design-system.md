@@ -264,6 +264,7 @@ Agent 区分草稿、已受理、执行中、等待批准、已完成、失败�
 
 - 静态与构建：`pnpm typecheck`、相关 renderer 测试、`pnpm check:renderer-chunks`，确认重模块仍懒加载。
 - 设计规则：运行 `pnpm audit:design` 扫描 renderer；单独目录用 `pnpm python scripts/ui-audit/audit-design-rules.py <目录>`，并人工复核误报及未覆盖规则。审计脚本、来源摘要与 MIT 许可固定在 `scripts/ui-audit/`，干净检出不依赖本机 Skill 安装。
+- 同步几何测量：优先使用布局容器、`ResizeObserver` 或共享测量逻辑。必须读取当前帧的视口位置、动画端点或文本 Range 时，在调用的紧邻上一行写 `// ROC-005: <具体原因>`，说明为何异步尺寸观察不足。标注只覆盖下一行，空理由或脱离调用的标注仍报警；不按文件名或目录豁免，复核时检查重复测量和读写交错。
 - 动效规则：运行 `pnpm audit:motion`；单个文件或目录用 `node scripts/ui-audit/audit-motion-rules.mjs <路径>`。静态类检查与状态/中断运行回归分别记录，不以类计数推导体验或帧稳定性。
 - 每部分在本机 macOS Electron 窗口审阅实际画面。覆盖 880 × 640、1099/1100px 分界和宽窗，系统浅色与深色、聚焦与失焦、Retina 2×。核对文字基线、换行、遮挡、红绿灯、空白处拖拽与双击缩放、控件命中、滚轮、IME、键盘和焦点返回。
 - 裁切：在透明 Electron 窗口执行仓库内 `scripts/ui-audit/clip-audit.js`，传 `{ viewport: true }`；默认、hover、展开及动效最终落点均要求 `cut === 0`，`hidden` 人工复核。脚本只覆盖阴影，不替代焦点边界与实际截图检查。

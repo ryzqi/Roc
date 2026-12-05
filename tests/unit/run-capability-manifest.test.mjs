@@ -22,6 +22,7 @@ before(async () => {
     stdin: { contents: `
       export * from './src/main/plugins/agent/run-capability-manifest';
       export * from './src/main/plugins/agent/capability-preview';
+      export { wrapIpc } from './src/main/services/errors';
       export * from './src/main/plugins/mcp/mcp-tool-contract';
       export * from './src/main/plugins/mcp/mcp-bounded-fetch';
       export { createLangChainTool, createMcpOutputValidator } from './src/main/plugins/mcp/mcp-client-adapter';
@@ -297,6 +298,26 @@ test('hostile MCP result stays tool data and forged follow-up effects are not di
   assert.equal(result.type, 'tool'); assert.equal(reads, 1);
   const manifest = api.bindMcpToolContracts(api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, [contract]);
   await assertHostileProposalsDenied(JSON.stringify(result.content), manifest, 'mcp-result-sentinel');
+});
+
+test('previews report unavailable default models as actionable validation errors across IPC', async () => {
+  for (const [status, reason] of [
+    ['missing', '尚未设置默认模型。'],
+    ['invalid', '默认模型已停用。']
+  ]) {
+    const request = {...input(), runtimeStatus: {defaultModelState: {
+      status, reason, modelId: status === 'missing' ? null : 'disabled-model', providerId: null
+    }}};
+    for (const preview of [api.buildAgentCapabilityPreview, api.buildDeepAgentConfigPreview]) {
+      const result = await api.wrapIpc(() => preview(request));
+      assert.equal(result.ok, false);
+      assert.equal(result.error.code, `default_model_${status}`);
+      assert.equal(result.error.category, 'validation');
+      assert.equal(result.error.message, reason);
+      assert.equal(result.error.retryable, false);
+      assert.match(result.error.userAction, /设置/u);
+    }
+  }
 });
 
 test('capability previews and runtime compile the same manifest and approval policies', () => {

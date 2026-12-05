@@ -18,7 +18,7 @@ export const researchFeedbackItemSchema = z.strictObject({
 });
 export const researchFeedbackSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), id, projectId: id, artifactId: id, artifactVersion: hash, manuscriptHash: hash, claimsHash: hash,
-  request: researchFeedbackImportSchema, actor: researchRelationReviewerSchema, recordedAt: z.string().datetime(),
+  request: researchFeedbackImportSchema, actor: researchRelationReviewerSchema, recordedAt: z.iso.datetime(),
   source: z.strictObject({path: researchExperimentPathSchema, kind: z.enum(['docx', 'pdf']), sha256: hash, size: z.number().int().positive()}),
   items: researchFeedbackItemSchema.array().max(500), issues: z.string().array().max(100)
 });

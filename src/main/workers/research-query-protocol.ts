@@ -24,7 +24,7 @@ export const researchQueryDatabaseSchema = z.object({
 }).strict();
 export type ResearchQueryDatabase = z.infer<typeof researchQueryDatabaseSchema>;
 
-const requestId = z.string().uuid();
+const requestId = z.uuid();
 const bytes = z.instanceof(Uint8Array);
 const deadline = z.number().int().positive();
 const snapshot = z.object({ dataVersion: z.number().int(), schema: z.number().int() }).strict();

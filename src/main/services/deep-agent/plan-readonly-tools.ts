@@ -1,5 +1,4 @@
 import { SystemMessage } from '@langchain/core/messages';
-import type { FileDownloadResponse } from 'deepagents';
 import { createMiddleware } from 'langchain';
 import { z } from 'zod';
 import type { RocCompositeBackend } from './backend';
@@ -41,22 +40,10 @@ export function createRocPlanReadOnlyMemoryMiddleware(input: {
   });
 }
 
-function readBackendMethod<TArgs extends unknown[], TResult>(
-  backend: RocCompositeBackend,
-  name: string
-): (...args: TArgs) => Promise<TResult> {
-  const method = Reflect.get(backend, name);
-  if (typeof method !== 'function') {
-    throw new Error(`plan_readonly_backend_method_missing:${name}`);
-  }
-  return async (...args) => await method.apply(backend, args) as TResult;
-}
-
 async function readMemorySource(backend: RocCompositeBackend, source: string): Promise<string | null> {
-  const downloadFiles = readBackendMethod<[string[]], FileDownloadResponse[]>(backend, 'downloadFiles');
-  const results = await downloadFiles([source]);
+  const results = await backend.downloadFiles([source]);
   const first = results[0];
-  if (first === undefined || first.error !== undefined || first.content === null) {
+  if (first === undefined || first.error !== null || first.content === null) {
     return null;
   }
   return new TextDecoder().decode(first.content);

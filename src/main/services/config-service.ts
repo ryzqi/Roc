@@ -11,7 +11,7 @@ import type {
   SettingsSaveRequest
 } from '../../shared/types';
 import { parseProviderModelKey } from '../../shared/provider-model-key';
-import { RocDomainError } from './errors';
+import { createDefaultModelError, RocDomainError } from './errors';
 import type { RocPaths } from './paths';
 import { requireText } from './validation';
 import { defaultMcpConfig, defaultPermissions, defaultProviders, defaultSettings, defaultShortcuts } from './config/defaults';
@@ -266,13 +266,7 @@ export class ConfigService {
   }
 
   createDefaultModelError(state = this.getDefaultModelState()): RocDomainError {
-    return new RocDomainError({
-      code: state.status === 'missing' ? 'default_model_missing' : 'default_model_invalid',
-      message: state.reason,
-      category: 'validation',
-      retryable: false,
-      userAction: '请在设置页选择一个已启用 provider 下的已启用模型。'
-    });
+    return createDefaultModelError(state);
   }
 
   private ensureSettingsDocument(): void {

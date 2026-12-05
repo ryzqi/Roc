@@ -11,7 +11,7 @@ import { postProviderJson } from './provider-http';
 
 const fields = new Set(['url', 'responseMode', 'timeoutSeconds', 'noCache', 'cacheToleranceSeconds', 'targetSelector', 'removeSelector']);
 const schema = z.object({success: z.literal(true), data: z.object({markdown: z.string().min(1),
-  metadata: z.object({creditsUsed: z.number().nonnegative().optional(), statusCode: z.number().int().optional(), sourceURL: z.string().optional()}).passthrough().optional()}),
+  metadata: z.object({creditsUsed: z.number().nonnegative().optional(), statusCode: z.number().int().optional(), sourceURL: z.string().optional()}).loose().optional()}),
   creditsUsed: z.number().nonnegative().optional()});
 
 function validate(input: WebReadRequest): WebReadRequest {

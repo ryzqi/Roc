@@ -24,5 +24,4 @@ export const paperParseQualitySchema = z.object({
   (!value.pages.some(page => page.status === 'failed') || value.status === 'failed') &&
   (value.status !== 'good' || value.pages.every(page => page.status === 'good')),
   'research_quality_status_invalid');
-export type PageParseQuality = z.infer<typeof pageParseQualitySchema>;
 export type PaperParseQuality = z.infer<typeof paperParseQualitySchema>;

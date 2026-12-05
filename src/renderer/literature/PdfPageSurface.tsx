@@ -19,6 +19,7 @@ export function PdfPageSurface({
                 if (skipClick.current) {skipClick.current = false; return;}
                 if (selecting || !window.getSelection()?.isCollapsed) return;
                 if (currentPaint === null || failure !== null) return;
+                // ROC-005: Convert this click's viewport position to PDF page coordinates after any scrolling.
                 const rect = event.currentTarget.getBoundingClientRect();
                 const x = event.clientX - rect.left, y = event.clientY - rect.top;
                 const matches = currentPaint.locations.filter(location => location.region !== null &&
@@ -34,6 +35,7 @@ export function PdfPageSurface({
               onPointerDown={event => {
                 if (!selecting || currentPaint === null || event.button !== 0) return;
                 event.preventDefault();
+                // ROC-005: Capture the canvas origin for this pointer gesture; a size observer cannot supply its viewport position.
                 const rect = event.currentTarget.getBoundingClientRect();
                 drag.current = {paintKey: overlayKey, pointerId: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top};
                 event.currentTarget.setPointerCapture(event.pointerId);
@@ -41,6 +43,7 @@ export function PdfPageSurface({
               onPointerMove={event => {
                 const start = drag.current, overlay = dragOverlayRef.current;
                 if (!selecting || start?.paintKey !== overlayKey || start.pointerId !== event.pointerId || overlay === null) return;
+                // ROC-005: Pointer capture can continue outside the canvas or after scrolling; clamp against its current viewport bounds.
                 const rect = event.currentTarget.getBoundingClientRect();
                 const x = Math.min(rect.width, Math.max(0, event.clientX - rect.left));
                 const y = Math.min(rect.height, Math.max(0, event.clientY - rect.top));
@@ -51,6 +54,7 @@ export function PdfPageSurface({
               onPointerUp={event => {
                 const start = drag.current;
                 if (!selecting || currentPaint === null || frame?.kind !== 'pdf' || start?.paintKey !== overlayKey || start.pointerId !== event.pointerId) return;
+                // ROC-005: Commit the PDF annotation using the pointer-up canvas position and rendered size in the same frame.
                 const rect = event.currentTarget.getBoundingClientRect(), viewport = currentPaint.viewport;
                 const x = Math.min(rect.width, Math.max(0, event.clientX - rect.left));
                 const y = Math.min(rect.height, Math.max(0, event.clientY - rect.top));

@@ -285,6 +285,7 @@ export function FileTreeView({
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault();
           const anchor = rowRefs.current.get(row.entry.relativePath) ?? treeRef.current;
+          // ROC-005: Keyboard context menus need the row's current viewport position; resize entries do not include scroll offsets.
           const bounds = anchor?.getBoundingClientRect();
           void showFileMenu(row.entry.relativePath, bounds ? { x: Math.round(bounds.left), y: Math.round(bounds.bottom) } : undefined);
           return;

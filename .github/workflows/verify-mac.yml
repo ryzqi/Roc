@@ -33,8 +33,8 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify semantic Token migration is idempotent
-        run: node scripts/migrations/migrate-renderer-semantic-tokens.mjs
+      - name: Verify renderer foundation contracts
+        run: node scripts/check-renderer-foundations.mjs
 
       - name: Audit renderer design and motion contracts
         run: pnpm audit:design && pnpm audit:motion
@@ -43,7 +43,7 @@ jobs:
         run: pnpm exec electron-vite build && pnpm check:renderer-chunks
 
       - name: Test renderer, design audit and motion contracts
-        run: pnpm test:renderer && node --test tests/unit/ui-design-audit.test.mjs tests/unit/ui-audit.test.mjs tests/unit/motion-contract.test.mjs
+        run: pnpm test:renderer && node --test tests/unit/ui-design-audit.test.mjs tests/unit/ui-audit.test.mjs tests/unit/renderer-foundations.test.mjs tests/unit/motion-contract.test.mjs
 
       - name: Test Agent runtime event queue and shutdown lifecycle
         run: node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs

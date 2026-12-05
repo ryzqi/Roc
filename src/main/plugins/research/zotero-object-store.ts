@@ -12,7 +12,7 @@ type Row = {item_id: string; object_version: number; item_hash: string};
 const creatorsSchema = z.array(z.object({
   creatorType: z.string().min(1), name: z.string().trim().min(1).optional(),
   firstName: z.string().trim().optional(), lastName: z.string().trim().optional()
-}).passthrough().refine(creator => creator.name !== undefined || Boolean(creator.firstName || creator.lastName)));
+}).loose().refine(creator => creator.name !== undefined || Boolean(creator.firstName || creator.lastName)));
 
 export function freezeZoteroObject(preview: ZoteroPreview, key: string): ZoteroFrozenObject {
   const item = preview.sourcePage.records.find(record => record.key === key);

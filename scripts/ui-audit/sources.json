@@ -25,13 +25,14 @@
       "upstreamRevision": null,
       "skillVersion": "1.0.0",
       "snapshotDate": "2026-11-23",
-      "sha256": "50a563513cbe167c643b96aaa5e1ed48ac18236067f6561f2284741d5804f042",
+      "sha256": "a408f17b861b6d7cc3d7fb6f3dbee9c814765601955d79272945e9304d11b69e",
       "license": "MIT",
       "licenseFile": "b-end-design-system.LICENSE",
       "licenseSha256": "a19cb7a56b3f76c9febb48f4c92ad347a24f37599cae09dac04f12d3ac017e6d",
       "modifications": [
         "Adapt the snapshot to Roc renderer contracts: block deprecated semantic token aliases, unlayered business CSS and inline TSX HEX colors; warn about excessive native details and manual geometry reads. Retain applicable DS rules and omit generic maskClosable and financial-table rules that do not match Roc components.",
-        "Return exit 1 for ERROR findings and exit 2 for invalid or unreadable input; warning-only findings remain exit 0. Cover source snapshots and current behavior in tests/unit/ui-audit.test.mjs and tests/unit/ui-design-audit.test.mjs."
+        "Return exit 1 for ERROR findings and exit 2 for invalid or unreadable input; warning-only findings remain exit 0. Cover source snapshots and current behavior in tests/unit/ui-audit.test.mjs and tests/unit/ui-design-audit.test.mjs.",
+        "Require a concrete ROC-005 reason immediately before each necessary synchronous geometry call's starting line; preserve full-source matching for multiline calls, warn on empty or detached reasons and remove directory/file exemptions. Cover reviewed and unreviewed measurements in tests/unit/ui-design-audit.test.mjs."
       ],
       "sourceSha256": "2e4164efc076d16ecc4b02a1289f85ca7950d05d934b62338b8e629484b207e5"
     }

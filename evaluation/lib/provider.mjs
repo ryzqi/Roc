@@ -40,12 +40,10 @@ export function createProvider(config, record, { complete, budget, now, estimate
   controller.assertPricing(binding.providerId, binding.model);
   return {
     budget: controller,
-    snapshot({ includeBudget = false, legacy = false } = {}) {
+    snapshot({ includeBudget = false } = {}) {
       const snapshot = controller.snapshot();
-      // Explicit compatibility only: legacy subtotals hide unknown usage and cannot prove totals.
       return includeBudget ? snapshot : { requests: snapshot.requests,
-        inputTokens: legacy ? snapshot.knownInputTokens ?? 0 : snapshot.inputTokens,
-        outputTokens: legacy ? snapshot.knownOutputTokens ?? 0 : snapshot.outputTokens };
+        inputTokens: snapshot.inputTokens, outputTokens: snapshot.outputTokens };
     },
     async complete(body, signal, { trialId = 'unscoped', requestId = randomUUID(), purpose, modelCallId } = {}) {
       const serialized = JSON.stringify(body), request = JSON.parse(serialized);

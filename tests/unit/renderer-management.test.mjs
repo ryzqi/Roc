@@ -18,8 +18,7 @@ import * as esbuild from 'esbuild';
  *   - a **cron** trigger carries `nextRunAt` too, so the form must collect a first fire time;
  *   - `mcpServerConfigSchema` has no args/env, so a stdio server is one command string.
  *
- * The four model modules import only types (plus the shared task-status label table), so esbuild
- * yields a dependency-free bundle.
+ * The four model modules import only types, so esbuild yields a dependency-free bundle.
  */
 
 let memory;
@@ -27,6 +26,10 @@ let skill;
 let mcp;
 let task;
 let tempDir;
+
+function memorySlot(scope, kind) {
+  return memory.MEMORY_SLOTS.find((slot) => slot.scope === scope && slot.kind === kind) ?? null;
+}
 
 before(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'roc-management-models-'));
@@ -66,24 +69,22 @@ test('the five backend slots are listed, and workspace/user is not one of them',
     memory.MEMORY_SLOTS.map((slot) => memory.memorySlotKey(slot.scope, slot.kind)),
     ['global:user', 'global:agents', 'global:memory', 'workspace:agents', 'workspace:memory']
   );
-  assert.equal(memory.findSlot('workspace', 'user'), null);
-  assert.equal(memory.findSlot('global', 'agents').virtualPath, '/memory/global/AGENTS.md');
-  assert.equal(memory.findSlot('workspace', 'memory').requiresWorkspace, true);
+  assert.equal(memorySlot('workspace', 'user'), null);
+  assert.equal(memorySlot('global', 'agents').virtualPath, '/memory/global/AGENTS.md');
+  assert.equal(memorySlot('workspace', 'memory').requiresWorkspace, true);
 });
 
 test('capacity uses code points, not UTF-16 units', () => {
   assert.equal(memory.codePointCount('a😀b'), 3);
   assert.equal('a😀b'.length, 4);
   const meta = { scope: 'global', kind: 'user', exists: true, charCount: 3, charLimit: 10, absolutePath: '/memory/global/USER.md', effective: true, updatedAt: null };
-  assert.equal(memory.capacityRatio(meta), 0.3);
-  assert.equal(memory.capacityState(meta), 'ok');
-  assert.equal(memory.capacityState({ ...meta, charCount: 9 }), 'near');
-  assert.equal(memory.capacityState({ ...meta, charCount: 11 }), 'over');
-  assert.equal(memory.capacityState(null), 'ok');
+  assert.equal(memory.capacityLabel(meta), '3 / 10 字符（30%）');
+  assert.equal(memory.capacityLabel(meta, memory.codePointCount('a😀')), '2 / 10 字符（20%）');
+  assert.equal(memory.capacityLabel(null), '容量未知');
 });
 
 test('a slot the backend did not report is distinguishable from an empty one', () => {
-  const slot = memory.findSlot('workspace', 'agents');
+  const slot = memorySlot('workspace', 'agents');
   assert.equal(memory.slotUnavailableReason(null, slot), '后端没有返回这个槽位。');
   // An ineffective workspace slot now means "no working directory is bound", so the reason must be
   // actionable (bind one) rather than describing a permanent wiring gap — B26 is fixed.
@@ -96,7 +97,7 @@ test('a slot the backend did not report is distinguishable from an empty one', (
   assert.equal(
     memory.slotUnavailableReason(
       { scope: 'global', kind: 'user', exists: true, charCount: 0, charLimit: 20000, absolutePath: '/memory/global/USER.md', effective: true, updatedAt: null },
-      memory.findSlot('global', 'user')
+      memorySlot('global', 'user')
     ),
     null
   );
@@ -131,27 +132,11 @@ test('a refused write is a domain outcome and carries the scan findings', () => 
   assert.match(saved.message, /已写入 \/memory\/global\/USER\.md/);
 });
 
-test('the outline is a projection of the text: ATX headings only, fences skipped', () => {
-  const text = ['# 标题', '正文', '```sh', '# 注释不是标题', '```', '## 二级', '#### 四级'].join('\n');
-  const outline = memory.outlineFromMarkdown(text);
-  assert.deepEqual(
-    outline.map((entry) => [entry.level, entry.title, entry.line]),
-    [
-      [1, '标题', 1],
-      [2, '二级', 6],
-      [4, '四级', 7]
-    ]
-  );
-  // The offset points at the heading's line start, so the editor can select it.
-  assert.equal(text.slice(outline[1].offset, outline[1].offset + 5), '## 二级');
-  assert.deepEqual(memory.outlineFromMarkdown('没有标题'), []);
-});
-
 test('the snapshot preview is matched by virtual path, and the assist prompt asks for a draft', () => {
-  const slot = memory.findSlot('global', 'user');
+  const slot = memorySlot('global', 'user');
   const preview = '# DeepAgents Memory Preview\n\n## /memory/global/USER.md\n\n- 用中文回答';
   assert.equal(memory.snapshotIncludesSlot(preview, slot), true);
-  assert.equal(memory.snapshotIncludesSlot(preview, memory.findSlot('global', 'memory')), false);
+  assert.equal(memory.snapshotIncludesSlot(preview, memorySlot('global', 'memory')), false);
 
   const prompt = memory.buildMemoryAssistPrompt(slot, '- 用中文回答');
   assert.match(prompt, /\/memory\/global\/USER\.md/);
@@ -167,22 +152,6 @@ test('every auto-memory audit action and candidate type has a label', () => {
   for (const type of ['user_preference', 'workspace_fact', 'decision', 'pitfall', 'verification', 'transient_task_result']) {
     assert.equal(typeof memory.autoMemoryTypeLabels[type], 'string');
   }
-  assert.match(
-    memory.auditRecordLine({
-      id: 'a1',
-      createdAt: '2026-10-16T00:00:00.000Z',
-      action: 'duplicate_skipped',
-      type: 'user_preference',
-      confidence: 'high',
-      key: 'k',
-      summary: '重复的偏好',
-      sourceRunId: 'r1',
-      reason: 'duplicate',
-      workspacePath: null,
-      targetPath: null
-    }),
-    /重复，跳过，用户偏好，高，重复的偏好/
-  );
 });
 
 /* ------------------------------------------------------------------ */
@@ -403,42 +372,10 @@ test('an ISO instant round-trips through the datetime-local field', () => {
   assert.equal(task.toLocalDateTimeInput('not a date'), '');
 });
 
-test('the list row and the run history row are rendered from backend fields', () => {
-  const recorded = {
-    id: 't1',
-    threadId: 'th1',
-    runId: 'r1',
-    goal: '每天检查构建',
-    status: 'paused',
-    scheduled: true,
-    triggerType: 'cron',
-    triggerDescription: '每天 09:00',
-    nextRunAt: '2026-10-17T01:00:00.000Z',
-    cronExpression: '0 9 * * *',
-    workspacePath: '/ws',
-    allowedActions: [],
-    forbiddenActions: [],
-    failurePolicy: 'pause_and_report',
-    notificationPolicy: 'failures_and_confirmations',
-    riskLevel: 'low',
-    requiresConfirmation: false,
-    lastRunAt: null,
-    lastRunStatus: null,
-    runCount: 3,
-    createdAt: '2026-10-01T00:00:00.000Z',
-    updatedAt: '2026-10-01T00:00:00.000Z',
-    enabledCapabilities: null
-  };
-  const line = task.taskSummaryLine(recorded);
-  assert.match(line, /已暂停/);
-  assert.match(line, /每天 09:00/);
-  assert.match(line, /2026-10-17T01:00:00\.000Z/);
-  assert.match(line, /已运行 3 次/);
-
+test('the run history row is rendered from backend fields', () => {
   assert.match(
     task.scheduledRunLine({ id: 'r', backgroundTaskId: 't1', taskRunId: null, scheduledAt: '2026-10-16T01:00:00.000Z', triggeredAt: null, status: 'skipped', skipReason: '上一轮还在跑' }),
     /已跳过，2026-10-16T01:00:00\.000Z，上一轮还在跑/
   );
   assert.match(task.scheduledRunStatusLabels.fired, /已触发/);
-  assert.equal(task.taskSummaryLine({ ...recorded, nextRunAt: null }).includes('无下次运行'), true);
 });

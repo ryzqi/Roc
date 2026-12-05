@@ -17,7 +17,6 @@ export const SETTINGS_DOMAINS: readonly SettingsDomain[] = [
   { id: 'advanced', label: '高级与扩展', description: 'Hooks、试点和备份', sectionIds: ['backup', 'pilot', 'hooks'], keywords: ['高级', '扩展', 'Hooks', '试点', '备份'] }
 ];
 
-export const SETTINGS_DOMAIN_BY_ID = new Map(SETTINGS_DOMAINS.map(domain => [domain.id, domain]));
 export const SETTINGS_SECTION_BY_ID = new Map(SETTINGS_SECTIONS.map(section => [section.id, section]));
 
 export function domainForSection(id: SettingsSectionId): SettingsDomain {

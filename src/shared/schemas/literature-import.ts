@@ -88,7 +88,7 @@ export const literatureRankingSchema = z.object({
   sourceWeights: z.array(z.object({source: literatureNetworkSourceSchema, weight: z.literal(1)}).strict())
 }).strict();
 export const literatureProviderRequestSchema = z.object({
-  attempt: z.number().int().positive(), method: z.literal('GET'), url: z.string().url(),
+  attempt: z.number().int().positive(), method: z.literal('GET'), url: z.url(),
   startedAt: z.string(), endedAt: z.string().nullable(),
   status: z.number().int().min(100).max(599).nullable(), retryAfterMs: z.number().nonnegative().nullable(),
   responseHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable(), errorCode: z.string().nullable()
@@ -125,7 +125,7 @@ export const literatureSearchResultSchema = z.object({
     coverage: literatureProviderCoverageSchema,
     stopReason: z.enum(['reported_end', 'page_limit', 'provider_limit', 'continuation_unavailable', 'failed']),
     pages: z.array(z.object({
-      position: literaturePagePositionSchema, rankOffset: z.number().int().nonnegative(), url: z.string().url(),
+      position: literaturePagePositionSchema, rankOffset: z.number().int().nonnegative(), url: z.url(),
       returnedCount: z.number().int().nonnegative(), cache: literatureCacheObservationSchema,
       coverage: literatureProviderCoverageSchema
     }).strict())

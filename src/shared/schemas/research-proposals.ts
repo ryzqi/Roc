@@ -71,10 +71,10 @@ export const researchProposalOriginSchema = z.strictObject({
 });
 export const researchProposalSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), id, request: researchProposalCreateSchema, requestHash: hash,
-  origin: researchProposalOriginSchema, materialHash: hash, recordedAt: z.string().datetime()
+  origin: researchProposalOriginSchema, materialHash: hash, recordedAt: z.iso.datetime()
 });
 export const researchProposalRejectionSchema = z.strictObject({
-  request: researchProposalRejectSchema, actor: researchRelationReviewerSchema, recordedAt: z.string().datetime()
+  request: researchProposalRejectSchema, actor: researchRelationReviewerSchema, recordedAt: z.iso.datetime()
 });
 export const researchProposalInspectionSchema = z.strictObject({
   snapshot: researchProposalSnapshotSchema, snapshotHash: hash,
@@ -90,6 +90,5 @@ export type ResearchProposalGet = z.infer<typeof researchProposalGetSchema>;
 export type ResearchProposalList = z.infer<typeof researchProposalListSchema>;
 export type ResearchProposalReject = z.infer<typeof researchProposalRejectSchema>;
 export type ResearchProposalOrigin = z.infer<typeof researchProposalOriginSchema>;
-export type ResearchProposalSnapshot = z.infer<typeof researchProposalSnapshotSchema>;
 export type ResearchProposalInspection = z.infer<typeof researchProposalInspectionSchema>;
 export type ResearchProposalListResult = z.infer<typeof researchProposalListResultSchema>;

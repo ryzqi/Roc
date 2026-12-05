@@ -190,7 +190,7 @@ function validateRasterHeader(bytes: Buffer, frame: OvisSourceBinding['frame']):
 const nativeEvidenceSchema = z.object({text: z.string(), items: z.array(z.object({
   page: z.number().int().positive(), text: z.string(),
   pdfQuad: z.array(z.tuple([z.number(), z.number()])).length(4).nullable()
-}).passthrough()).max(researchDocumentLimits.maxBlocks)}).strict();
+}).loose()).max(researchDocumentLimits.maxBlocks)}).strict();
 
 async function readCapturedNative(output: string, asset: Asset, page: number, signal: AbortSignal) {
   const native = nativeEvidenceSchema.parse(JSON.parse((await readCapturedAsset(output, asset, signal)).toString('utf8')));

@@ -17,7 +17,7 @@ export const resourceAssociationSaveSchema = z.strictObject({
 export const resourceAssociationSchema = z.strictObject({
   id, projectId: id, request: resourceAssociationSaveSchema,
   verification: z.literal('user_declared_context'), actor: researchRelationReviewerSchema,
-  resourceTitle: text, targetTitle: text, createdAt: z.string().datetime(), contentHash: hash
+  resourceTitle: text, targetTitle: text, createdAt: z.iso.datetime(), contentHash: hash
 });
 export const resourceAssociationReadSchema = z.strictObject({projectId: id, associationId: id});
 export const resourceAssociationResultSchema = z.strictObject({

@@ -10,6 +10,7 @@ import type {
   WorkflowHint
 } from '../../../shared/types';
 import { DEEP_AGENT_BUILT_IN_TOOLS } from '../../services/deep-agent/types';
+import { createDefaultModelError } from '../../services/errors';
 import { compileRunCapabilityManifest } from './run-capability-manifest';
 
 export function buildAgentCapabilityPreview(input: {
@@ -29,7 +30,7 @@ export function buildAgentCapabilityPreview(input: {
 }): AgentCapabilityPreview {
   const defaultModelState = input.runtimeStatus.defaultModelState;
   if (defaultModelState.status !== 'ready' || defaultModelState.modelId === null) {
-    throw new Error('default_model_missing');
+    throw createDefaultModelError(defaultModelState);
   }
 
   const compiled = compileRunCapabilityManifest(input);
@@ -54,7 +55,7 @@ export function buildDeepAgentConfigPreview(input: {
 }): DeepAgentConfigPreview {
   const defaultModelState = input.runtimeStatus.defaultModelState;
   if (defaultModelState.status !== 'ready' || defaultModelState.modelId === null) {
-    throw new Error('default_model_missing');
+    throw createDefaultModelError(defaultModelState);
   }
 
   const compiled = compileRunCapabilityManifest({
