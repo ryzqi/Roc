@@ -502,8 +502,43 @@ test('MCP contracts bind into and rehash the frozen manifest', () => {
     /mcp_tool_contract_drift:fixture_lookup/
   );
   assert.equal(api.isRunCapabilityManifestIntegrityValid(bound), true);
-  assert.throws(() => api.bindMcpToolContracts(compiled.manifest, []), /mcp_tool_contract_missing_or_ambiguous/);
+  assert.throws(() => api.bindMcpToolContracts(compiled.manifest, []), { code: 'mcp_tool_contract_missing' });
   assert.throws(() => api.bindMcpToolContracts(compiled.manifest, [{ ...contract, runtimeToolName: 'wrong' }]), /mcp_tool_contract_runtime_name_invalid/);
+});
+
+test('missing configured MCP tools produce actionable IPC errors and bind after discovery is corrected', async () => {
+  const exa = {
+    ...server, id: 'exa-hosted', name: 'Exa Hosted MCP',
+    allowedTools: ['web_search_exa', 'web_search_advanced_exa']
+  };
+  const compiled = api.compileRunCapabilityManifest(input({
+    mcpServers: [exa], requestedCapabilities: { mcpServers: [exa.id], skills: [] }
+  })).manifest;
+  const contract = api.createMcpToolContract({
+    serverId: exa.id, remoteToolName: 'web_search_exa', runtimeToolName: 'exa-hosted_web_search_exa',
+    transport: 'http', description: 'Search.', inputSchema: { type: 'object', properties: {} }
+  });
+  const before = structuredClone(compiled);
+  const failure = await api.wrapIpc(() => api.bindMcpToolContracts(compiled, [contract]));
+  assert.equal(failure.ok, false);
+  assert.equal(failure.error.code, 'mcp_tool_contract_missing');
+  assert.equal(failure.error.category, 'validation');
+  assert.equal(failure.error.retryable, false);
+  assert.match(failure.error.message, /Exa Hosted MCP/u);
+  assert.match(failure.error.message, /web_search_advanced_exa/u);
+  assert.match(failure.error.userAction, /URL/u);
+  assert.match(failure.error.userAction, /允许工具/u);
+  assert.deepEqual(compiled, before);
+
+  const advanced = api.createMcpToolContract({
+    serverId: exa.id, remoteToolName: 'web_search_advanced_exa', runtimeToolName: 'exa-hosted_web_search_advanced_exa',
+    transport: 'http', description: 'Advanced search.', inputSchema: { type: 'object', properties: {} }
+  });
+  const success = await api.wrapIpc(() => api.bindMcpToolContracts(compiled, [contract, advanced]));
+  assert.equal(success.ok, true);
+  assert.equal(api.isRunCapabilityManifestIntegrityValid(success.data), true);
+  assert.deepEqual(success.data.tools.filter(tool => tool.provenance.kind === 'mcp')
+    .map(tool => tool.mcpContract.remoteToolName).sort(), [...exa.allowedTools].sort());
 });
 
 test('MCP structured outputs are validated against the frozen schema', async () => {
@@ -652,7 +687,7 @@ test('MCP tools and contracts are limited to the requested enabled server', () =
   assert.deepEqual(compiled.manifest.tools.filter(tool => tool.provenance.kind === 'mcp').map(tool => tool.provenance.serverId), ['fixture']);
   const {contract} = makeMcpTool();
   assert.doesNotThrow(() => api.bindMcpToolContracts(compiled.manifest, [contract]));
-  assert.throws(() => api.bindMcpToolContracts(compiled.manifest, []), /mcp_tool_contract_missing/);
+  assert.throws(() => api.bindMcpToolContracts(compiled.manifest, []), { code: 'mcp_tool_contract_missing' });
 });
 
 test('External MCP keeps only explicitly selected remote tools and cannot claim builtin search', () => {
@@ -673,7 +708,7 @@ test('External MCP keeps only explicitly selected remote tools and cannot claim 
   const bound = api.bindMcpToolContracts(compiled.manifest, [contract]);
   assert.equal(bound.tools.find(item => item.modelVisibleName === 'web_search_basic').mcpContract.remoteToolName, 'web_search_basic');
   assert.throws(() => api.bindMcpToolContracts(compiled.manifest, [{ ...contract, remoteToolName: 'other_search' }]),
-    /mcp_tool_contract_missing_or_ambiguous/);
+    { code: 'mcp_tool_contract_missing' });
   const none = api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...external, allowedTools: [] }] });
   assert.equal(none.manifest.tools.some(item => item.provenance.kind === 'mcp'), false);
   assert.doesNotThrow(() => api.bindMcpToolContracts(none.manifest, []));
