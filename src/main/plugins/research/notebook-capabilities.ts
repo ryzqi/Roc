@@ -1,10 +1,9 @@
-import type { z } from 'zod';
 import {
   researchNotebookFileRequestSchema, researchNotebookImportRequestSchema, researchNotebookGetRequestSchema,
   researchNotebookListRequestSchema, researchNotebookPreviewSchema, researchNotebookImportedSchema,
   researchNotebookListResultSchema
 } from '../../../shared/schemas/research-notebooks';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchNotebookRepository } from './notebook-repository';
 
 const capabilities = {
@@ -23,6 +22,6 @@ export function registerResearchNotebookCapabilities(context: RocPluginContext, 
   register(capabilities.get, request => repository.get(request));
   register(capabilities.list, request => repository.list(request));
 }
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }

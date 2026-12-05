@@ -1,14 +1,13 @@
 import {dialog} from 'electron';
 import {writeFile} from 'node:fs/promises';
-import type {z} from 'zod';
-import type {CapabilityDescriptor,RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema,RocPluginContext} from '../../kernel/types';
 import {RocDomainError} from '../../services/errors';
 import type {ReadingRepository} from './reading-repository';
 import type {ReadingDiscoveryService} from './reading-discovery';
 import type {RadarService} from './radar-service';
 import type {ReadingTranslationService} from './reading-translation';
 import {readingDiscoveryRequestSchema,readingDiscoveryResultSchema,radarCapturePageSchema,radarArticleMarkSchema,radarArticleSchema,radarArticlesRequestSchema,radarArticlesSchema,radarFeedSaveSchema,radarFeedSchema,radarFeedsSchema,radarImportResultSchema,radarImportSchema,radarRecommendSchema,radarRecommendationsSchema,radarRefreshSchema,readingEmptySchema,readingExportResultSchema,readingHighlightListSchema,readingHighlightSaveSchema,readingHighlightSchema,readingHighlightsSchema,readingNoteExportSchema,readingNoteDeleteSchema,readingNoteSaveSchema,readingNoteSchema,readingNotesSchema,readingScopeSchema,readingTranslateSchema,readingTranslationSchema,translationSettingsSchema} from '../../../shared/schemas/research-reading';
-const descriptor = <I,O>(name:string,inputSchema:z.ZodType<I>,outputSchema:z.ZodType<O>): CapabilityDescriptor<I,O> => ({name,version:'1.0.0',inputSchema,outputSchema});
+const descriptor = <I,O>(name:string,inputSchema:CapabilitySchema<I>,outputSchema:CapabilitySchema<O>): CapabilityDescriptor<I,O> => ({name,version:'1.0.0',inputSchema,outputSchema});
 const capabilities = {
   discoverReadingRelations:descriptor('research.reading.discoverReadingRelations',readingDiscoveryRequestSchema,readingDiscoveryResultSchema),
   captureRadarPage:descriptor('research.reading.captureRadarPage',radarCapturePageSchema,radarArticleSchema),

@@ -1,7 +1,6 @@
-import type { z } from 'zod';
 import { researchProductionInputContentSchema, researchProductionInputReadSchema, researchProductionInputRequestSchema,
   researchProductionInputSchema } from '../../../shared/schemas/research-production-inputs';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchProductionInputService } from './production-input-service';
 import {researchProductionReviewRequestSchema, researchProductionReviewReadSchema} from '../../../shared/schemas/research-production-review';
 import {RocDomainError} from '../../services/errors';
@@ -63,6 +62,6 @@ async function reviewBoundary<T>(readValue: () => Promise<T>): Promise<T> {
   }
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }

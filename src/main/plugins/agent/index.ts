@@ -48,7 +48,7 @@ import {
   chatStartRunRequestSchema,
   chatStartRunResultSchema
 } from '../../../shared/schemas/chat';
-import type { CapabilityDescriptor, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPlugin, RocPluginContext } from '../../kernel/types';
 import { ContextArtifactStore } from '../../services/deep-agent/context/context-artifact-store';
 import { RocSqliteCheckpointer } from '../../services/deep-agent/sqlite-checkpointer';
 import { RunUsageLedger } from '../../services/deep-agent/run-usage-ledger';
@@ -508,8 +508,8 @@ function baseDescriptor(name: BaseAgentCapabilityName): CapabilityDescriptor {
 
 function descriptor<TName extends string, TInput, TOutput>(
   name: TName,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> & { readonly name: TName } {
   return {
     name,

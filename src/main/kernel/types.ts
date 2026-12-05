@@ -1,17 +1,19 @@
 import type { CapabilityOperationContext } from './capability-operation-context';
 import type { Database } from 'better-sqlite3';
-import type { z } from 'zod';
 
 export type RocPluginHealth =
   | { status: 'healthy' }
   | { status: 'degraded'; reason: string }
   | { status: 'unhealthy'; reason: string };
 
+// The registry calls the original schema parser and compares schema identity.
+export type CapabilitySchema<T> = { readonly parse: (value: unknown) => T };
+
 export type CapabilityDescriptor<TInput = unknown, TOutput = unknown> = {
   readonly name: string;
   readonly version: string;
-  readonly inputSchema: z.ZodType<TInput>;
-  readonly outputSchema: z.ZodType<TOutput>;
+  readonly inputSchema: CapabilitySchema<TInput>;
+  readonly outputSchema: CapabilitySchema<TOutput>;
   /** Handler records its receipt immediately before its first effect, after readonly validation. */
   readonly effectReceipt?: 'handler';
 };

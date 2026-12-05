@@ -11,7 +11,7 @@ import type {
   MemorySearchResult,
   MemoryStatus
 } from '../../../shared/types';
-import type { CapabilityDescriptor, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
 import { defaultSettings } from '../../services/config/defaults';
 import { AutoMemoryWriter, isAgentRunCompletedPayload } from '../../services/memory/auto-memory-writer';
 import { AutoMemoryAuditRepository } from '../../services/memory/auto-memory-audit-repository';
@@ -311,8 +311,8 @@ function registerMemoryCapabilities(
 
 function descriptor<TInput, TOutput>(
   name: string,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> {
   return {
     name,

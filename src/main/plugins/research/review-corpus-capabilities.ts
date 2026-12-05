@@ -1,9 +1,8 @@
-import type {z} from 'zod';
 import {
   researchReviewCorpusCreateSchema, researchReviewCorpusInspectionSchema, researchReviewCorpusGetSchema,
   researchReviewCorpusListSchema, researchReviewCorpusHitRequestSchema, researchReviewCorpusHitResultSchema
 } from '../../../shared/schemas/research-review-corpus';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {requireResearchHuman} from '../../services/research-human-context';
 import {throwSystematicReviewError} from './systematic-review-capabilities';
 import type {ResearchReviewCorpusRepository} from './review-corpus-repository';
@@ -26,6 +25,6 @@ export function registerResearchReviewCorpusCapabilities(context: RocPluginConte
   register(capabilities.list, request => repository.list(request));
   register(capabilities.hit, request => repository.getHit(request));
 }
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }

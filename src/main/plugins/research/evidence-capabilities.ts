@@ -1,6 +1,5 @@
 import {researchWikiReadSchema, researchWikiSnapshotSchema} from '../../../shared/schemas/research-wiki';
 import {claimComparisonRequestSchema, claimComparisonSchema} from '../../../shared/schemas/research-claim-comparison';
-import type { z } from 'zod';
 
 import {
   researchClaimCreateRequestSchema,
@@ -12,7 +11,7 @@ import {
   researchEvidenceListRequestSchema,
   researchEvidenceSchema
 } from '../../../shared/schemas/research-evidence';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import { RocDomainError } from '../../services/errors';
 import type { ResearchEvidenceRepository } from './evidence-repository';
 import {researchEvidenceInspectionSchema, researchEvidenceInspectRequestSchema} from '../../../shared/schemas/research-evidence-source';
@@ -180,6 +179,6 @@ function throwSourceReplacementError(error: Error): never {
   throw error;
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }

@@ -3,7 +3,7 @@ import { researchExportDeliverySchema, researchExportExecutionSchema, researchEx
   researchExportListRequestSchema, researchExportPrepareRequestSchema, researchExportPublishRequestSchema, researchExportReadRequestSchema,
   researchExportSourceRequestSchema, researchExportWriteRequestSchema, researchExportInputsRequestSchema } from '../../../shared/schemas/research-exports';
 import {researchExportInputsSchema} from '../../../shared/schemas/research-export-publication';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchExportRepository } from './export-repository';
 import type { ResearchExportService } from './export-service';
 
@@ -39,6 +39,6 @@ export function registerResearchExportCapabilities(context: RocPluginContext, re
   });
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }

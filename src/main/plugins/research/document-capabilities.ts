@@ -5,7 +5,7 @@ import {
   researchDocumentStartParseRequestSchema, researchDocumentBatchParseRequestSchema, researchDocumentBatchParseSchema,
   researchDocumentRunSchema, researchDocumentSchema, researchDocumentSourceRequestSchema
 } from '../../../shared/schemas/research-documents';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import { RocDomainError } from '../../services/errors';
 import type { ResearchDocumentRepository } from './document-repository';
 import type { ResearchDocumentService } from './document-service';
@@ -127,7 +127,7 @@ export function registerResearchDocumentCapabilities(context: RocPluginContext, 
   }));
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }
 

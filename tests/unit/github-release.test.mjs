@@ -16,20 +16,64 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 const fakeGh = `#!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 const args = process.argv.slice(2);
 const path = process.env.ROC_RELEASE_TEST_STATE;
 const state = JSON.parse(readFileSync(path, 'utf8'));
 appendFileSync(process.env.ROC_RELEASE_TEST_LOG, JSON.stringify(args) + '\\n');
 const value = (flag) => args[args.indexOf(flag) + 1];
+const field = (name) => args.find(arg => arg.startsWith(name + '='))?.slice(name.length + 1);
+const notes = () => readFileSync(field('body').slice(1), 'utf8');
 function fail(message) { console.error(message); process.exit(1); }
 function save() { writeFileSync(path, JSON.stringify(state)); }
+function respond(data) { console.log(JSON.stringify(data)); }
 if (args[0] === 'api') {
   if (state.apiError) fail('gh: injected authentication failure (HTTP 401)');
   const endpoint = args[1];
+  const method = args.includes('--method') ? value('--method') : 'GET';
   const ref = decodeURIComponent(endpoint.split('/').pop());
-  if (endpoint.includes('/commits/')) {
+  if (method === 'POST' && endpoint === 'repos/release-test/Roc/releases') {
+    if (state.release) fail('gh: release already exists (HTTP 422)');
+    if (field('draft') !== 'true' || field('make_latest') !== 'false') fail('expected a draft');
+    state.tag = field('tag_name');
+    state.release = {
+      id: 42, tag_name: state.tag, target_commitish: field('target_commitish'),
+      draft: true, prerelease: field('prerelease') === 'true', body: notes(), assets: [],
+      upload_url: 'https://uploads.github.com/repos/release-test/Roc/releases/42/assets{?name,label}',
+      html_url: 'https://github.com/release-test/Roc/releases/tag/' + state.tag
+    };
+    save();
+    respond(state.release);
+  } else if (method === 'POST' && endpoint.startsWith('https://uploads.github.com/')) {
+    if (!state.release?.draft) fail('gh: immutable published release (HTTP 409)');
+    const url = new URL(endpoint);
+    if (url.pathname !== '/repos/release-test/Roc/releases/42/assets') fail('wrong release ID');
+    const name = url.searchParams.get('name');
+    if (state.failUploadSuffix && name.endsWith(state.failUploadSuffix)) {
+      fail('gh: injected upload failure (HTTP 503)');
+    }
+    if (state.release.assets.some(asset => asset.name === name)) fail('gh: asset already exists (HTTP 422)');
+    const bytes = readFileSync(value('--input'));
+    const asset = {
+      name, size: bytes.length, state: 'uploaded',
+      digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex')
+    };
+    state.release.assets.push(asset);
+    save();
+    respond(asset);
+  } else if (method === 'PATCH' && endpoint === 'repos/release-test/Roc/releases/' + state.release?.id) {
+    if (!state.release.draft) fail('gh: immutable published release (HTTP 409)');
+    if (field('body') !== undefined) state.release.body = notes();
+    if (field('draft') === 'false') {
+      state.tagCommit ??= state.release.target_commitish;
+      state.release.draft = false;
+      state.release.prerelease = field('prerelease') === 'true';
+      state.release.latest = field('make_latest') === 'true';
+    }
+    save();
+    respond(state.release);
+  } else if (method !== 'GET') fail('Unexpected API write: ' + args.join(' '));
+  else if (endpoint.includes('/commits/')) {
     if (ref === state.commit) console.log(JSON.stringify({ sha: state.commit }));
     else fail('gh: No commit found for SHA: ' + ref + ' (HTTP 422)');
   } else if (endpoint.includes('/git/ref/tags/') && ref === state.tag && state.tagCommit) {
@@ -42,45 +86,15 @@ if (args[0] === 'api') {
     console.log(JSON.stringify(state.release));
   } else if (endpoint.endsWith('/releases?per_page=100')) {
     if (!args.includes('--paginate') || !args.includes('--jq')) fail('draft lookup must check all pages');
-    if (state.release?.draft && value('--jq').includes(JSON.stringify(state.release.tag_name))) console.log(state.release.id);
+    if (!state.hideDraftFromList && state.release?.draft
+      && value('--jq').includes(JSON.stringify(state.release.tag_name))) console.log(state.release.id);
   } else if (endpoint.endsWith('/releases/' + state.release?.id)) {
     console.log(JSON.stringify(state.release));
   } else fail('gh: Not Found (HTTP 404)');
-} else if (args[0] === 'release' && args[1] === 'create') {
-  if (state.release) fail('gh: release already exists (HTTP 422)');
-  state.tag = args[2];
-  state.release = {
-    id: 42, tag_name: state.tag, target_commitish: value('--target'),
-    draft: true, prerelease: args.includes('--prerelease=true'),
-    body: readFileSync(value('--notes-file'), 'utf8'), assets: [],
-    html_url: 'https://github.com/release-test/Roc/releases/tag/' + state.tag
-  };
-  save();
-} else if (args[0] === 'release' && args[1] === 'upload') {
-  if (!state.release?.draft) fail('gh: immutable published release (HTTP 409)');
-  const name = basename(args[3]);
-  if (state.failUploadSuffix && name.endsWith(state.failUploadSuffix)) {
-    fail('gh: injected upload failure (HTTP 503)');
-  }
-  if (state.release.assets.some(asset => asset.name === name)) fail('gh: asset already exists (HTTP 422)');
-  const bytes = readFileSync(args[3]);
-  state.release.assets.push({
-    name, size: bytes.length, state: 'uploaded',
-    digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex')
-  });
-  save();
-} else if (args[0] === 'release' && args[1] === 'edit') {
-  if (!state.release?.draft) fail('gh: immutable published release (HTTP 409)');
-  if (args.includes('--notes-file')) state.release.body = readFileSync(value('--notes-file'), 'utf8');
-  if (args.includes('--draft=false')) {
-    state.tagCommit ??= state.release.target_commitish;
-    state.release.draft = false;
-    state.release.prerelease = args.includes('--prerelease=true');
-    state.release.latest = args.includes('--latest=true');
-  }
-  save();
 } else fail('Unexpected gh command: ' + args.join(' '));
 `;
+
+const isUpload = (args) => args[1].startsWith('https://uploads.github.com/');
 
 const fakePnpm = `#!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -197,8 +211,9 @@ test('version labels keep snapshots and tagged beta releases as prereleases', ()
   assert.throws(() => createReleasePlan({ ...base, tag: 'v0.2.0' }), /must match/);
 });
 
-test('a push without a preview tag builds once and publishes through the draft ID', async t => {
+test('a push publishes through the creation response even when the new draft is absent from the release list', async t => {
   const f = fixture(t, { native: false });
+  f.update({ hideDraftFromList: true });
   const result = await publishFixture(f);
   assert.equal(f.state().packageRuns, 1);
   assert.equal(f.state().tagCommit, f.commit);
@@ -207,6 +222,8 @@ test('a push without a preview tag builds once and publishes through the draft I
   assert.equal(f.state().release.assets.length, 3);
   assert.ok(f.calls().some(args => args[1] === `repos/release-test/Roc/git/ref/tags/${result.tag}`));
   assert.ok(f.calls().some(args => args[1] === 'repos/release-test/Roc/releases/42'));
+  assert.equal(f.calls().filter(args => args[1] === 'repos/release-test/Roc/releases?per_page=100').length, 1);
+  assert.equal(f.calls().filter(isUpload).length, 3);
   assert.ok(!f.calls().some(args => args[1] === `repos/release-test/Roc/commits/${result.tag}`));
 });
 
@@ -221,7 +238,7 @@ test('draft retry finds the unpublished release and uploads only missing assets'
   await publishFixture(f);
   assert.equal(f.state().packageRuns, 1);
   assert.equal(f.state().release.draft, false);
-  assert.equal(f.calls().filter(args => args[1] === 'upload').length, 1);
+  assert.equal(f.calls().filter(isUpload).length, 1);
 });
 
 test('an annotated version tag must point to the exact checked-out commit', async t => {
@@ -264,12 +281,11 @@ test('publishes a verified ZIP and preserves application executable mode and sym
   assert.equal(statSync(executable).mode & 0o111, 0o111);
   assert.equal(readlinkSync(join(extracted, 'Roc.app', 'Contents', 'Resources', 'probe-link.txt')), 'probe.txt');
   checked('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(extracted, 'Roc.app')]);
-  const writes = f.calls().filter((args) => args[0] === 'release');
-  assert.equal(writes[0][1], 'create');
-  assert.ok(writes[0].includes('--draft'));
-  assert.equal(writes.at(-1)[1], 'edit');
-  assert.ok(writes.at(-1).includes('--draft=false'));
-  assert.ok(writes.every((args) => !args.includes('--clobber')));
+  const writes = f.calls().filter((args) => args.includes('--method'));
+  assert.equal(writes[0][1], 'repos/release-test/Roc/releases');
+  assert.ok(writes[0].includes('POST') && writes[0].includes('draft=true'));
+  assert.equal(writes.at(-1)[1], 'repos/release-test/Roc/releases/42');
+  assert.ok(writes.at(-1).includes('PATCH') && writes.at(-1).includes('draft=false'));
 });
 
 test('repeated publication reuses a complete immutable release without building or writing', macOnly, (t) => {
@@ -279,7 +295,7 @@ test('repeated publication reuses a complete immutable release without building 
   const result = success(f.run());
   assert.equal(result.reused, true);
   assert.equal(f.state().packageRuns, 1);
-  assert.ok(f.calls().every((args) => args[0] === 'api'));
+  assert.ok(f.calls().every((args) => !args.includes('--method')));
 });
 
 test('failed metadata upload keeps a draft and retry resumes without rebuilding the ZIP', macOnly, (t) => {
@@ -297,7 +313,7 @@ test('failed metadata upload keeps a draft and retry resumes without rebuilding 
   assert.equal(f.state().release.draft, false);
   assert.equal(f.state().packageRuns, 1);
   assert.equal(f.state().release.assets[0].digest, zipDigest);
-  assert.equal(f.calls().filter((args) => args[1] === 'upload').length, 1);
+  assert.equal(f.calls().filter(isUpload).length, 1);
 });
 
 test('failed ZIP upload leaves an empty draft that can rebuild and retry', macOnly, (t) => {
@@ -318,7 +334,7 @@ test('authentication failure and remote tag conflict stop before building or wri
   assert.match(f.run().stderr, /HTTP 401/);
   assert.equal(f.state().packageRuns, 0);
   assert.equal(f.state().release, null);
-  assert.ok(f.calls().every((args) => args[0] === 'api'));
+  assert.ok(f.calls().every((args) => !args.includes('--method')));
   f.update({ apiError: false, tag: 'v0.1.0', tagCommit: 'b'.repeat(40) });
   assert.match(f.run('--tag', 'v0.1.0').stderr, /different commit/);
   assert.equal(f.state().packageRuns, 0);
@@ -374,5 +390,5 @@ test('corrupted existing assets and packaging failures never publish an incomple
   f.clearCalls();
   assert.match(f.run().stderr, /different SHA-256/);
   assert.equal(f.state().release.draft, true);
-  assert.ok(f.calls().every((args) => args[0] === 'api'));
+  assert.ok(f.calls().every((args) => !args.includes('--method')));
 });

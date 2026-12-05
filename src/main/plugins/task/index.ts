@@ -22,7 +22,7 @@ import type {
   TaskMessageHistoryRequest,
   TaskUpdateEvent
 } from '../../../shared/types';
-import type { CapabilityDescriptor, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
 import type { AgentTaskHistoryContract } from '../agent/agent-task-history-contract';
 import {
   readAgentRunStartedPayload,
@@ -344,8 +344,8 @@ async function publishTaskUpdated(context: RocPluginContext, payload: TaskUpdate
 
 function descriptor<TName extends string, TInput, TOutput>(
   name: TName,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> & { readonly name: TName } {
   return {
     name,

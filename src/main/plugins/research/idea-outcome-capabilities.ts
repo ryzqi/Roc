@@ -1,9 +1,8 @@
-import type {z} from 'zod';
 import {
   researchIdeaOutcomeSaveSchema, researchIdeaOutcomeGetSchema, researchIdeaOutcomeHistorySchema,
   researchIdeaOutcomeReceiptSchema, researchIdeaOutcomeHistoryResultSchema
 } from '../../../shared/schemas/research-idea-outcomes';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {RocDomainError} from '../../services/errors';
 import type {ResearchIdeaOutcomeRepository} from './idea-outcome-repository';
 import type {ResearchIdeaOutcomeService} from './idea-outcome-service';
@@ -71,6 +70,6 @@ const errors: Record<string, {message: string; category: RocErrorCategory}> = {
   research_result_snapshot_invalid: {category: 'degraded', message: '结果回执校验失败。'},
   research_experiment_snapshot_changed: {category: 'conflict', message: '实际实验文件已变化，无法复核结果评估。'}
 };
-function descriptor<I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> {
+function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }

@@ -5,7 +5,7 @@ import { researchExperimentFileContentSchema, researchExperimentFileRequestSchem
 import { researchFigureEnvironmentRequestSchema, researchFigureRendererEnvironmentSchema, researchFigureIdRequestSchema,
   researchFigureListRequestSchema, researchFigurePublicationSchema, researchFigurePublishRequestSchema, researchFigureRunSchema,
   researchFigureSourceRequestSchema, researchFigureStartRequestSchema } from '../../../shared/schemas/research-figures';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchFigureRepository } from './figure-repository';
 import type { ResearchFigureService } from './figure-service';
 
@@ -56,6 +56,6 @@ export function registerResearchFigureCapabilities(context: RocPluginContext, re
   });
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }

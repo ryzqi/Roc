@@ -1,11 +1,10 @@
-import type {z} from 'zod';
 import {
   researchReviewFullTextDecisionSaveSchema,researchReviewFullTextDecisionInspectionSchema,researchReviewFullTextDecisionHistorySchema,
   researchReviewFullTextSuggestionCreateSchema,researchReviewFullTextSuggestionInspectionSchema,researchReviewFullTextSuggestionListSchema,
   researchReviewFullTextPhaseGetSchema,researchReviewFullTextFrozenPhaseSchema,researchReviewFullTextFreezeRequestSchema,
   researchReviewFullTextArbitrationSaveSchema,researchReviewFullTextArbitrationInspectionSchema,researchReviewFullTextArbitrationHistorySchema
 } from '../../../shared/schemas/research-review-fulltext-screening';
-import type {CapabilityDescriptor,RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema,RocPluginContext} from '../../kernel/types';
 import {requireResearchHuman} from '../../services/research-human-context';
 import {throwSystematicReviewError} from './systematic-review-capabilities';
 import type {ResearchReviewFullTextScreening} from './review-fulltext-screening';
@@ -49,6 +48,6 @@ export function registerResearchReviewFullTextScreeningCapabilities(context:RocP
     }catch(error){throwSystematicReviewError(error);}
   });
 }
-function descriptor<TInput,TOutput>(name:string,inputSchema:z.ZodType<TInput>,outputSchema:z.ZodType<TOutput>):CapabilityDescriptor<TInput,TOutput> {
+function descriptor<TInput,TOutput>(name:string,inputSchema:CapabilitySchema<TInput>,outputSchema:CapabilitySchema<TOutput>):CapabilityDescriptor<TInput,TOutput> {
   return {name,version:'1.0.0',inputSchema,outputSchema};
 }

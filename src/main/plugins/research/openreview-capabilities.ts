@@ -1,5 +1,4 @@
-import type {z} from 'zod';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {
   openReviewCaptureSchema, openReviewCancelSchema, openReviewCancelResultSchema, openReviewSummarySchema,
   openReviewHistorySchema, openReviewHistoryResultSchema, openReviewReadSchema, openReviewReadResultSchema
@@ -8,7 +7,7 @@ import {RocDomainError} from '../../services/errors';
 import type {OpenReviewService} from './openreview-service';
 import type {OpenReviewRepository} from './openreview-repository';
 
-function descriptor<I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> {
+function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }
 const capabilities = {

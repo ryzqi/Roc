@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {
   monitorSaveSchema, monitorSchema, monitorReadSchema, monitorControlSchema, monitorCheckRequestSchema,
   monitorCheckSchema, monitorCancelSchema, monitorCancelResultSchema, monitorListSchema, monitorListResultSchema,
@@ -10,7 +10,7 @@ import type {ResearchMonitorService} from './monitor-service';
 import type {ResearchMonitorRepository} from './monitor-repository';
 import {RocDomainError} from '../../services/errors';
 
-function descriptor<I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> {
+function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }
 const capabilities = {

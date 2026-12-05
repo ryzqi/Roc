@@ -1,6 +1,5 @@
-import type {z} from 'zod';
 import * as s from '../../../shared/schemas/research-wiki-pages';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {RocDomainError} from '../../services/errors';
 import type {ResearchWikiRepository} from './wiki-repository';
 import type {ResearchPaperCards} from './paper-card-service';
@@ -9,7 +8,7 @@ import {getCapabilityAbortSignal} from '../../kernel/capability-cancellation';
 import {scientificKnowledgeSearchSchema, scientificKnowledgeSearchResultSchema} from '../../../shared/schemas/research-scientific-knowledge-search';
 import type {ScientificExtractionService} from './scientific-extraction-service';
 
-const descriptor = <I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> =>
+const descriptor = <I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> =>
   ({name: `research.wiki.${name}`, version: '1.0.0', inputSchema, outputSchema});
 const capabilities = {
   search: descriptor('search', s.wikiSearchSchema, s.wikiSearchResultSchema),

@@ -1,11 +1,10 @@
-import type {z} from 'zod';
 import {researchManuscriptSyncInspectSchema, researchManuscriptSyncAttachSchema, researchManuscriptSyncApplySchema,
   researchManuscriptSyncInspectionSchema, type ResearchManuscriptSyncInspection} from '../../../shared/schemas/research-manuscript-sync';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import type {ResearchManuscriptSyncService} from './manuscript-sync-service';
 import {RocDomainError} from '../../services/errors';
 
-function descriptor<I>(name: string, inputSchema: z.ZodType<I>): CapabilityDescriptor<I, ResearchManuscriptSyncInspection> {
+function descriptor<I>(name: string, inputSchema: CapabilitySchema<I>): CapabilityDescriptor<I, ResearchManuscriptSyncInspection> {
   return {name: `research.manuscriptSync.${name}`, version: '1.0.0', inputSchema, outputSchema: researchManuscriptSyncInspectionSchema};
 }
 const capabilities = {

@@ -13,7 +13,7 @@ import type {
   ShellExecutionResult
 } from '../../../shared/types';
 import type { RTKBinaryManager } from '../../../rtk-integration';
-import type { CapabilityDescriptor, RocPlugin } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPlugin } from '../../kernel/types';
 import type { WorkspaceService } from '../../services/workspace-service';
 import { type ExecutionGrantBroker, assertConsumedExecutionGrant, type ExecutionGrantBinding } from '../../services/deep-agent/execution-grant-broker';
 import { MacOsIsolatedEnvironment, type ExecutionEnvironment, type IsolationProfile } from '../../services/execution-environment';
@@ -250,8 +250,8 @@ async function confirmShell(
 
 function descriptor<TInput, TOutput>(
   name: string,
-  inputSchema: z.ZodType<TInput>,
-  outputSchema: z.ZodType<TOutput>
+  inputSchema: CapabilitySchema<TInput>,
+  outputSchema: CapabilitySchema<TOutput>
 ): CapabilityDescriptor<TInput, TOutput> {
   return {
     name,

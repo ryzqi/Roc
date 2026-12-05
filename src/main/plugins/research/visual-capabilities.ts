@@ -1,12 +1,11 @@
-import type {z} from 'zod';
-import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
 import {getCapabilityAbortSignal} from '../../kernel/capability-cancellation';
 import {visualProjectSchema, visualConfigSchema, visualSaveConfigSchema, visualIndexRequestSchema,
   visualIndexResultSchema, visualSearchRequestSchema, visualSearchResultSchema,
   visualInspectModelSchema, visualModelSchema} from '../../../shared/schemas/research-visual-retrieval';
 import type {VisualIndexService} from './visual-index-service';
 
-function descriptor<I, O>(name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>): CapabilityDescriptor<I, O> {
+function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
   return {name, version: '1.0.0', inputSchema, outputSchema};
 }
 const capabilities = {

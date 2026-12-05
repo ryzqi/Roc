@@ -1,4 +1,3 @@
-import type { z } from 'zod';
 
 import {
   researchExportBundleRequestSchema,
@@ -7,7 +6,7 @@ import {
   researchManuscriptSaveRequestSchema,
   researchManuscriptSchema
 } from '../../../shared/schemas/research-evidence';
-import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
 import type { ResearchManuscriptRepository } from './manuscript-repository';
 
 const capabilities = {
@@ -27,6 +26,6 @@ export function registerResearchManuscriptCapabilities(context: RocPluginContext
   register(capabilities.exportBundle, (request) => repository.exportBundle(request));
 }
 
-function descriptor<TInput, TOutput>(name: string, inputSchema: z.ZodType<TInput>, outputSchema: z.ZodType<TOutput>): CapabilityDescriptor<TInput, TOutput> {
+function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
   return { name, version: '1.0.0', inputSchema, outputSchema };
 }
