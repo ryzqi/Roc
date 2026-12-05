@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ShellExecutionRequest, ShellExecutionResult, TaskEvent } from '../../shared/types';
@@ -15,6 +15,7 @@ import {
 } from './shell-execution-helpers';
 import type { WorkspaceService } from './workspace-service';
 import { terminateProcessTreeWithRetry } from './process-tree';
+import { ShellOutputArtifact, describeShellArtifactError } from './shell-output-artifact';
 
 type ExecutedShellCommand = {
   stdout: string;
@@ -24,6 +25,7 @@ type ExecutedShellCommand = {
   bypassReason?: ShellExecutionResult['bypassReason'];
   truncated?: boolean;
   teePath?: string;
+  artifactError?: string;
 };
 
 const maxOutputBytes = 64 * 1024;
@@ -71,7 +73,8 @@ export class ShellExecutionService {
       usedRtk: cappedExecution.usedRtk,
       bypassReason: cappedExecution.bypassReason,
       truncated: cappedExecution.truncated,
-      ...(cappedExecution.teePath === undefined ? {} : { teePath: cappedExecution.teePath })
+      ...(cappedExecution.teePath === undefined ? {} : { teePath: cappedExecution.teePath }),
+      ...(cappedExecution.artifactError === undefined ? {} : { artifactError: cappedExecution.artifactError })
     };
   }
 
@@ -94,7 +97,8 @@ export class ShellExecutionService {
       usedRtk: cappedExecution.usedRtk,
       bypassReason: cappedExecution.bypassReason,
       truncated: cappedExecution.truncated,
-      ...(cappedExecution.teePath === undefined ? {} : { teePath: cappedExecution.teePath })
+      ...(cappedExecution.teePath === undefined ? {} : { teePath: cappedExecution.teePath }),
+      ...(cappedExecution.artifactError === undefined ? {} : { artifactError: cappedExecution.artifactError })
     };
   }
 
@@ -251,7 +255,6 @@ export class ShellExecutionService {
     limits?: { maxOutputBytes: number; maxDurationMs: number; captureArtifact: boolean }
   ): Promise<Omit<ExecutedShellCommand, 'usedRtk' | 'bypassReason'>> {
     const outputLimit = limits?.maxOutputBytes ?? maxOutputBytes;
-    const artifactLimit = 1024 * 1024;
     const maxDurationMs = limits?.maxDurationMs ?? shellDeadlineMs;
     if (!Number.isInteger(outputLimit) || outputLimit <= 0 || outputLimit > 1024 * 1024) {
       throw new Error('shell_execution_output_limit_invalid');
@@ -261,52 +264,36 @@ export class ShellExecutionService {
     }
     const metadata = this.rtkService.getExecutionMetadata();
     const captureArtifact = limits?.captureArtifact ?? true;
-    if (captureArtifact) mkdirSync(metadata.teeDir, { recursive: true });
-    const artifactPath = captureArtifact ? join(metadata.teeDir, `shell-${Date.now()}-${randomUUID()}.log`) : undefined;
-    const artifact = artifactPath === undefined ? null : createWriteStream(artifactPath, { encoding: 'utf8' });
     return new Promise((resolve, reject) => {
-      let stdout: Buffer = Buffer.alloc(0);
-      let stderr: Buffer = Buffer.alloc(0);
-      let stdoutTruncated = false;
-      let stderrTruncated = false;
-      let settled = false;
-      let capturedOutputBytes = 0;
-      let artifactBytes = 0;
-      let artifactTruncated = false;
-      const append = (current: Buffer, chunk: Buffer | string): { value: Buffer; truncated: boolean } => {
-        const remainingBytes = Math.max(0, outputLimit - capturedOutputBytes);
-        const result = appendBounded(current, chunk, current.byteLength + remainingBytes);
-        capturedOutputBytes += result.value.byteLength - current.byteLength;
-        return result;
-      };
-      const appendArtifact = (stream: 'STDOUT' | 'STDERR', chunk: Buffer | string): void => {
-        if (artifact === null || artifactTruncated) return;
-        const output = Buffer.concat([Buffer.from(`${stream}\n`), Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]);
-        const remaining = artifactLimit - artifactBytes;
-        if (remaining <= 0) {
-          artifactTruncated = true;
-          return;
-        }
-        const slice = output.subarray(0, remaining);
-        artifact.write(slice);
-        artifactBytes += slice.length;
-        if (slice.length < output.length) artifactTruncated = true;
-      };
+      // Spawn before opening the auxiliary file so a synchronous spawn failure
+      // cannot strand an artifact stream.
       const child = spawn(file, args, {
         cwd,
         env: buildShellEnvironment(extraEnv, inheritEnvironment),
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe']
       });
+      const artifact = captureArtifact ? new ShellOutputArtifact(metadata.teeDir) : null;
+      let stdout: Buffer = Buffer.alloc(0);
+      let stderr: Buffer = Buffer.alloc(0);
+      let stdoutTruncated = false;
+      let stderrTruncated = false;
+      let settled = false;
+      let capturedOutputBytes = 0;
+      const append = (current: Buffer, chunk: Buffer | string): { value: Buffer; truncated: boolean } => {
+        const remainingBytes = Math.max(0, outputLimit - capturedOutputBytes);
+        const result = appendBounded(current, chunk, current.byteLength + remainingBytes);
+        capturedOutputBytes += result.value.byteLength - current.byteLength;
+        return result;
+      };
       const cleanup = () => {
         clearTimeout(deadline);
         signal?.removeEventListener('abort', abort);
       };
-      const finishArtifact = (truncated: boolean) => {
-        if (artifact === null || artifactPath === undefined) return;
-        artifact.end(() => {
-          if (!truncated && !artifactTruncated) rmSync(artifactPath, { force: true });
-        });
+      const complete = (result: Omit<ExecutedShellCommand, 'usedRtk' | 'bypassReason'>, keep: boolean) => {
+        void (artifact?.finish(keep) ?? Promise.resolve({})).then(
+          metadata => resolve({ ...result, ...metadata }), reject
+        );
       };
       const terminate = async (message: string): Promise<Error> => {
         try {
@@ -321,7 +308,7 @@ export class ShellExecutionService {
         settled = true;
         cleanup();
         const failure = await terminate(message);
-        finishArtifact(false);
+        await artifact?.finish(false);
         reject(failure);
       };
       const abort = () => { void stopWithError('shell_execution_aborted'); };
@@ -330,7 +317,7 @@ export class ShellExecutionService {
         if (settled) {
           return;
         }
-        appendArtifact('STDOUT', chunk);
+        artifact?.append('STDOUT', chunk);
         const result = append(stdout, chunk);
         stdout = result.value;
         stdoutTruncated = stdoutTruncated || result.truncated;
@@ -339,7 +326,7 @@ export class ShellExecutionService {
         if (settled) {
           return;
         }
-        appendArtifact('STDERR', chunk);
+        artifact?.append('STDERR', chunk);
         const result = append(stderr, chunk);
         stderr = result.value;
         stderrTruncated = stderrTruncated || result.truncated;
@@ -350,9 +337,13 @@ export class ShellExecutionService {
         }
         settled = true;
         cleanup();
-        finishArtifact(false);
         const stderrText = stderr.toString('utf8');
-        resolve({ stdout: stdout.toString('utf8'), stderr: `${stderrText}${stderrText.length === 0 ? '' : '\n'}${error.message}`, exitCode: 1 });
+        complete({
+          stdout: stdout.toString('utf8'),
+          stderr: `${stderrText}${stderrText.length === 0 ? '' : '\n'}${error.message}`,
+          exitCode: 1,
+          truncated: stdoutTruncated || stderrTruncated
+        }, false);
       });
       child.on('close', (code) => {
         if (settled) {
@@ -360,15 +351,13 @@ export class ShellExecutionService {
         }
         settled = true;
         cleanup();
-        const truncated = stdoutTruncated || stderrTruncated || artifactTruncated;
-        finishArtifact(truncated);
-        resolve({
+        const truncated = stdoutTruncated || stderrTruncated || artifact?.truncated === true;
+        complete({
           stdout: stdout.toString('utf8'),
           stderr: stderr.toString('utf8'),
           exitCode: code === null ? 1 : code,
-          truncated,
-          ...(truncated && artifactPath !== undefined ? { teePath: artifactPath } : {})
-        });
+          truncated
+        }, truncated);
       });
       if (signal?.aborted) {
         abort();
@@ -385,19 +374,26 @@ export class ShellExecutionService {
       return execution;
     }
     if (!stdout.truncated && !stderr.truncated) {
-      return { ...execution, truncated: false };
+      return { ...execution, truncated: execution.truncated === true };
     }
     const metadata = this.rtkService.getExecutionMetadata();
-    mkdirSync(metadata.teeDir, { recursive: true });
     const teePath = join(metadata.teeDir, `shell-${Date.now()}-${randomUUID()}.log`);
-    writeFileSync(teePath, `STDOUT\n${execution.stdout}\nSTDERR\n${execution.stderr}`, 'utf8');
-    return {
+    const capped = {
       ...execution,
       stdout: stdout.value,
       stderr: stderr.value,
-      truncated: true,
-      teePath
+      truncated: true
     };
+    // A failed asynchronous capture cannot be recreated from already capped text.
+    if (execution.artifactError !== undefined) return capped;
+    try {
+      mkdirSync(metadata.teeDir, { recursive: true });
+      writeFileSync(teePath, `STDOUT\n${execution.stdout}\nSTDERR\n${execution.stderr}`, 'utf8');
+      return { ...capped, teePath };
+    } catch (error) {
+      try { rmSync(teePath, { force: true }); } catch { /* Preserve the original persistence diagnostic. */ }
+      return { ...capped, artifactError: describeShellArtifactError(error) };
+    }
   }
 
   private resolveCwd(request: ShellExecutionRequest): string {
@@ -466,7 +462,7 @@ function capText(value: string, maxBytes: number): { value: string; truncated: b
     return { value, truncated: false };
   }
   return {
-    value: `${buffer.subarray(0, maxBytes).toString('utf8')}\n[truncated; full output: tee artifact]`,
+    value: buffer.subarray(0, maxBytes).toString('utf8'),
     truncated: true
   };
 }

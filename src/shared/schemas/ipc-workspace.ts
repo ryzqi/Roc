@@ -320,6 +320,7 @@ export const shellExecutionResultSchema = z
     truncated: z.boolean().optional(),
     rtkVersion: z.string().optional(),
     teePath: z.string().optional(),
+    artifactError: z.string().max(512).optional(),
     bypassReason: rtkBypassReasonSchema.optional()
   })
   .strict();

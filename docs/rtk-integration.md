@@ -37,6 +37,12 @@ resources/rtk-binaries/darwin-arm64/LICENSE
 - `src/main/plugins/runtime-tools/index.ts`：消费授权，选择隔离或主机执行环境。
 - `src/main/services/shell-execution-service.ts`：主机命令执行、运行环境与输出上限。
 
+## Shell 输出产物
+
+`ShellExecutionService` 的异步终端执行共享 stdout/stderr 内存上限，并将辅助输出文件限制为 1 MiB。输出被截断时，结果保留 `truncated:true`；只有文件成功写入并关闭后才返回 `teePath`。无需保留的文件在命令结果返回前清理。
+
+创建、写入、关闭或清理辅助文件失败时，结果通过可选的 `artifactError` 返回有长度限制、已脱敏的诊断，保留命令的退出码和已捕获输出。失败文件不会作为 `teePath` 返回。经授权的 Agent 主机命令不启用该辅助捕获。
+
 ## 调试
 
 验证 Apple Silicon binary：
