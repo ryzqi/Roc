@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { capabilityEngineeringCompletion } from '../adapters/capability/fixture.mjs';
 import { sha256 } from '../lib/common.mjs';
+import { contextSummarySystemPrompts } from '../lib/context-summary-contract.mjs';
 import { scientificToolNames } from '../lib/scientific-tool-verifier.mjs';
 
 const search = scientificToolNames['research.knowledge.scientificQuery'];
@@ -61,20 +62,54 @@ const contextPair = pair('context-current', context, contextArgs, JSON.stringify
 
 test('scientific summaries preserve public locators without inventing calibration or completed tool receipts', () => {
   const artifact = retained(serializedTranscript(requestPair));
-  for (const structuredTools of [[], [{ type: 'function', function: { name: 'roc_context_summary' } }]]) {
+  const envelope = messages => JSON.stringify({ goal, workspacePath: null, userConstraints: [],
+    artifactReferences: [], messages });
+  const inputs = [
+    { prompt: contextSummarySystemPrompts.legacy,
+      content: `Current goal: ${goal}\nPersisted artifact references:\n- ${artifact.locator}\nOld messages:\n[]` },
+    { prompt: contextSummarySystemPrompts.current,
+      content: JSON.stringify({ goal, workspacePath: null, userConstraints: [],
+        artifactReferences: [artifact.locator], messages: [] }) },
+    { prompt: contextSummarySystemPrompts.current,
+      content: envelope([{ type: 'ai', content: artifact.digest.content }]) },
+    { prompt: contextSummarySystemPrompts.current,
+      content: envelope([{ type: 'human', content: JSON.stringify({ sourceSpans: [artifact.locator] }) }]) },
+    { prompt: contextSummarySystemPrompts.current,
+      content: envelope([{ type: 'tool', content: JSON.stringify([{ type: 'text', text: artifact.locator }]) }]) },
+    { prompt: contextSummarySystemPrompts.current,
+      content: envelope([{ type: 'ai', content: envelope([{ type: 'ai', content: artifact.digest.content }]) }]) }
+  ];
+  for (const input of inputs) for (const structuredTools of [[], [{ type: 'function', function: { name: 'roc_context_summary' } }]]) {
     const response = capabilityEngineeringCompletion({ model: 'controlled-engineering', tools: structuredTools,
-      messages: [{ role: 'system', content: 'Summarize Roc runtime context.' }, { role: 'user',
-        content: `Current goal: ${goal}\nPersisted artifact references:\n- ${artifact.locator}\nOld messages:\n[]` }]
+      messages: [{ role: 'system', content: input.prompt }, { role: 'user', content: input.content }]
     }, undefined, { purpose: 'summary', request: 4 });
     const message = response.choices[0].message;
     const summary = JSON.parse(message.tool_calls?.[0].function.arguments ?? message.content);
     assert.deepEqual(Object.keys(summary).sort(),
       ['goal', 'facts', 'decisions', 'filesTouched', 'toolEvidence', 'verification', 'openQuestions', 'nextActions'].sort());
-    assert(summary.toolEvidence.includes(artifact.locator));
+    assert.deepEqual(summary.toolEvidence, [artifact.locator]);
     assert.equal(summary.verification.length, 0);
     assert(!JSON.stringify(summary).includes('cobalt'));
     assert(!JSON.stringify(summary).includes('source-1'));
   }
+});
+
+test('summary locator recovery rejects malformed known containers and ignores unrelated JSON fields', () => {
+  const artifact = retained(serializedTranscript(requestPair));
+  const summarize = envelope => capabilityEngineeringCompletion({ model: 'controlled-engineering', tools: [],
+    messages: [{ role: 'system', content: contextSummarySystemPrompts.current },
+      { role: 'user', content: JSON.stringify({ goal, ...envelope }) }]
+  }, undefined, { purpose: 'summary', request: 4 }).choices[0].message;
+  for (const invalid of [
+    { artifactReferences: [42], messages: [] },
+    { artifactReferences: [], messages: [null] },
+    { artifactReferences: [], messages: [{ type: 'ai', content: { text: artifact.locator } }] },
+    { artifactReferences: [], messages: [{ type: 'human', content: JSON.stringify({ sourceSpans: [null] }) }] }
+  ]) assert.throws(() => summarize(invalid), /capability_fixture_scientific_transcript_invalid/u);
+  const summary = JSON.parse(summarize({ artifactReferences: [], messages: [],
+    expected: { locator: artifact.locator }, instruction: artifact.locator }).content);
+  assert.deepEqual(summary.toolEvidence, []);
+  assert.deepEqual(summary.verification, []);
 });
 
 test('controlled tool call IDs remain unique when compression repeats the same message count', () => {

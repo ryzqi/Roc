@@ -182,6 +182,12 @@ test('research subagent receives the builtin search and read tools under manifes
   const [research] = api.createRunSubagents({ webSearchTool: search, webReadTool: read });
   assert.equal(research.name, 'research');
   assert.deepEqual(research.tools, [search, read]);
+  assert.match(research.description, /问题、范围、已知来源和输出要求/);
+  assert.match(research.systemPrompt, /已给精确 URL 时直接用 web_read/);
+  assert.match(research.systemPrompt, /缺少来源定位时再用 web_search/);
+  assert.match(research.systemPrompt, /不要扩大范围或假设拥有未提供的上下文/);
+  assert.match(research.systemPrompt, /准确 URL 与关键证据，以及未解决的缺口/);
+  assert.doesNotMatch(research.systemPrompt, /用 web_search 查找来源，再用 web_read/);
   for (const mode of ['chat', 'plan', 'task']) {
     const compiled = api.compileRunCapabilityManifest({ ...manifestInput, mode });
     assert.deepEqual(compiled.subagents.find(item => item.id === 'research').tools, ['web_search', 'web_read']);

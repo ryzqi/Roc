@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { fileInventory, hash, sha256 } from './common.mjs';
 import { applicationManifest } from './application-manifest.mjs';
+import { isContextSummarySystemPrompt } from './context-summary-contract.mjs';
 
 export const applicationContract = Object.freeze({
   schemaVersion: 2,
@@ -317,7 +318,7 @@ function modelMessageBinding(call, request) {
 function summaryRequest(request) {
   const tools = request.body.tools ?? [];
   return request.body.messages[0]?.role === 'system'
-    && textContent(request.body.messages[0].content) === 'Summarize Roc runtime context.'
+    && isContextSummarySystemPrompt(textContent(request.body.messages[0].content))
     && (tools.length === 1 && tools[0].type === 'function' && tools[0].function?.name === 'roc_context_summary'
       || tools.length === 0 && request.body.response_format?.type === 'json_schema'
         && request.body.response_format.json_schema?.name === 'roc_context_summary');

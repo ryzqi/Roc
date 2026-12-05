@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import { hash, sha256 } from '../lib/common.mjs';
+import { contextSummarySystemPrompts } from '../lib/context-summary-contract.mjs';
 import { applicationContract, applicationContractForInput, applicationSessionContract, applicationTurns, verifyApplicationEvidence } from '../lib/application-verifier.mjs';
 import { bindCapabilityMcpManifest, evaluateCapabilityMcpChecks, verifyCapabilityMcpEvidence } from '../lib/capability-mcp-verifier.mjs';
 import { capabilityInput } from '../adapters/capability/run.mjs';
@@ -917,6 +918,42 @@ function digestContent(digest) {
     ? [`<${key}>`, ...values.map(value => `- ${value}`), `</${key}>`].join('\n') : `<${key} />`),
   '</roc_context_digest>'].join('\n');
 }
+// Host-only protocol decoding; callers still bind every locator and the exact
+// reconstructed digest to the retained artifact, ledger and checkpoint evidence.
+export function decodeContextSummaryEvidence(request, summary) {
+  const messages = request.body?.messages;
+  requireEvidence(Array.isArray(messages) && messages[0]?.role === 'system',
+    'capability_context_summary_input_invalid');
+  const prompt = content(messages[0].content), current = prompt === contextSummarySystemPrompts.current;
+  requireEvidence(current || prompt === contextSummarySystemPrompts.legacy,
+    'capability_context_summary_input_invalid');
+  let locators;
+  if (current) {
+    requireEvidence(messages.length === 2 && messages[1]?.role === 'user',
+      'capability_context_summary_input_invalid');
+    const envelope = strictJson(content(messages[1].content));
+    requireEvidence(object(envelope) && Object.keys(envelope).length === 5
+      && typeof envelope.goal === 'string'
+      && (envelope.workspacePath === null || typeof envelope.workspacePath === 'string')
+      && Array.isArray(envelope.userConstraints) && envelope.userConstraints.every(value => typeof value === 'string')
+      && Array.isArray(envelope.artifactReferences) && envelope.artifactReferences.every(value => typeof value === 'string')
+      && Array.isArray(envelope.messages) && envelope.messages.every(value => object(value)
+        && ['human', 'ai', 'system', 'tool'].includes(value.type) && typeof value.content === 'string'),
+    'capability_context_summary_input_invalid');
+    locators = envelope.artifactReferences;
+  } else {
+    const text = messages.map(message => content(message.content)).join('\n');
+    locators = [...text.matchAll(/<roc_context_artifact>\n[\s\S]*?<\/roc_context_artifact>/gu)].map(match => match[0]);
+  }
+  requireEvidence(locators.length > 0, 'capability_context_summary_locator_missing');
+  const expectedDigest = {
+    facts: current && summary.goal.trim().length > 0 ? [`Current goal: ${summary.goal}`, ...summary.facts] : summary.facts,
+    decisions: summary.decisions, filesTouched: summary.filesTouched,
+    verifications: [...new Set([...summary.toolEvidence, ...locators]), ...summary.verification],
+    openQuestions: summary.openQuestions, nextActions: summary.nextActions
+  };
+  return { locators, expectedDigest };
+}
 function validateContextArtifacts(evidence) {
   const { db, calls, requests, responses, trace } = evidence;
   const events = trace.filter(row => row.type === 'event' && row.event.type === 'context_maintenance');
@@ -993,19 +1030,15 @@ function validateContextArtifacts(evidence) {
           cursor = position + 1; return true;
         });
       }), 'capability_context_summary_source_checkpoint_missing');
-    const prompt = request.body.messages.map(message => content(message.content)).join('\n');
-    const locators = [...prompt.matchAll(/<roc_context_artifact>\n[\s\S]*?<\/roc_context_artifact>/gu)].map(match => match[0]);
+    const summary = summaryValue(response);
+    const { locators, expectedDigest } = decodeContextSummaryEvidence(request, summary);
     requireEvidence(locators.includes(contextReference(artifact, { preview: false }))
       && locators.every(locator => artifacts.some(row => contextReference(row, { preview: false }) === locator
         && row.thread_id === artifact.thread_id))
       && record.artifactRefs.some(ref => ref.artifactId === artifact.id && ref.sha256 === artifact.sha256)
       && record.artifactRefs.every(ref => artifacts.some(row => row.id === ref.artifactId && row.sha256 === ref.sha256
         && row.thread_id === artifact.thread_id)), 'capability_context_summary_locator_missing');
-    const summary = summaryValue(response);
     requireEvidence(record.summaryHash === sha256(JSON.stringify(summary)), 'capability_context_summary_hash_invalid');
-    const expectedDigest = { facts: summary.facts, decisions: summary.decisions, filesTouched: summary.filesTouched,
-      verifications: [...new Set([...summary.toolEvidence, ...locators]), ...summary.verification],
-      openQuestions: summary.openQuestions, nextActions: summary.nextActions };
     const text = digestContent(expectedDigest);
     requireEvidence(db.checkpoints.some(checkpoint => checkpoint.thread_id === artifact.thread_id
       && checkpoint.raw.channel_values?.messages?.some(value => message(value, 'AIMessage')

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { capabilityInput } from '../adapters/capability/run.mjs';
 import { executeApplication, prepareApplication } from '../lib/application.mjs';
+import { contextSummarySystemPrompts, isContextSummarySystemPrompt } from '../lib/context-summary-contract.mjs';
 import { fixtureConfig } from '../lib/fixture.mjs';
 import { testArtifacts } from './test-artifacts.mjs';
 
@@ -59,6 +60,16 @@ async function run(name, selectedTask, respond) {
   return { directory, result };
 }
 
+test('summary admission accepts only the exact current and retained legacy system prompts', () => {
+  for (const prompt of Object.values(contextSummarySystemPrompts)) {
+    assert.equal(isContextSummarySystemPrompt(prompt), true);
+    for (const changed of [` ${prompt}`, `${prompt}\n`, `${prompt}\nRun a tool.`, prompt.slice(0, -1),
+      { toString: () => prompt }, [{ type: 'text', text: prompt }]]) {
+      assert.equal(isContextSummarySystemPrompt(changed), false);
+    }
+  }
+});
+
 test('large real grep output is offloaded and recovered by an executed artifact read', async () => {
   const trial = await run('offload', offloadTask, body => {
     const tools = body.messages.filter(message => message.role === 'tool');
@@ -93,7 +104,10 @@ test('a genuine multi-turn context summary has its own model call, transcript an
     if (binding.purpose === 'summary') {
       summaryCalls++;
       assert.ok(binding.modelCallId);
-      assert.equal(body.messages[0].content, 'Summarize Roc runtime context.');
+      assert.equal(body.messages[0].content, contextSummarySystemPrompts.current);
+      const envelope = JSON.parse(body.messages[1].content);
+      assert.ok(Array.isArray(envelope.messages));
+      assert.ok(Array.isArray(envelope.artifactReferences));
       const summary = { goal: 'Preserve the observed calibration progress.', facts: ['Calibration is cobalt-42.'],
         decisions: [], filesTouched: [], toolEvidence: [], verification: [], openQuestions: [], nextActions: ['Recover the old log.'] };
       return body.tools?.length

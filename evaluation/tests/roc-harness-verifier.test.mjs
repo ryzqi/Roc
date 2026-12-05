@@ -456,7 +456,7 @@ function childFixture() {
   const callId = `child_${hash({ executionPath: 'main', toolCallId: 'delegate-once' })}`;
   const envelope = { schemaVersion: 1, childTaskId: callId, parentRunId: run.id, subagentType: 'general-purpose',
     taskDescription: args.description, taskDescriptionHash: hash(args.description),
-    permissions: ['workspace_read', 'research_read', 'web_read'],
+    permissions: ['workspace_read', 'research_read', 'web_search', 'web_read'],
     acceptanceCriteria: [{ id: 'read', description: 'Read the source' }],
     artifactRefs: [{ path: 'keep.txt', sha256: 'a'.repeat(64) }], outcomeStatus: 'failed', failureCode: 'child_task_failed' };
   envelope.settlementReceipt = { schemaVersion: 1, runId: run.id, callId, tokens: 0, state: 'unknown',
@@ -482,6 +482,7 @@ test('child evidence requires the actual delegation envelope, scoped permissions
   for (const mutate of [
     envelope => { envelope.parentRunId = 'another-run'; },
     envelope => { envelope.permissions.push('workspace_write'); },
+    envelope => { envelope.permissions = envelope.permissions.filter(permission => permission !== 'web_search'); },
     envelope => { envelope.taskDescriptionHash = '0'.repeat(64); },
     envelope => { envelope.artifactRefs = []; }
   ]) {

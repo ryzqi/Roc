@@ -5,10 +5,11 @@ import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { capabilityEngineeringCompletion, capabilityEngineeringDataset } from '../adapters/capability/fixture.mjs';
 import { capabilityInput } from '../adapters/capability/run.mjs';
-import { gradeCapability } from '../graders/capability.mjs';
+import { decodeContextSummaryEvidence, gradeCapability } from '../graders/capability.mjs';
 import { executeApplication, prepareApplication } from '../lib/application.mjs';
 import { applicationContractForInput, applicationSessionContract } from '../lib/application-verifier.mjs';
 import { hash, sha256 } from '../lib/common.mjs';
+import { contextSummarySystemPrompts } from '../lib/context-summary-contract.mjs';
 import { fixtureConfig } from '../lib/fixture.mjs';
 import { testArtifacts } from './test-artifacts.mjs';
 
@@ -111,6 +112,66 @@ test('official summary fixture passes only with a separate summary call, raw tra
   assert.ok(scored.checks.find(check => check.kind === 'context').passed);
 });
 
+test('summary evidence decoder preserves current goals and exact locators while retaining the legacy digest contract', () => {
+  const locator = '<roc_context_artifact>\nartifactId: ctx_artifact_fixture\nsha256: fixture\n</roc_context_artifact>';
+  const summary = { goal: 'Finish the active task.', facts: ['Observed progress.'], decisions: [], filesTouched: [],
+    toolEvidence: [locator], verification: ['Read the original artifact.'], openQuestions: [], nextActions: ['Continue.'] };
+  const envelope = { goal: 'Status?', workspacePath: null, userConstraints: [], artifactReferences: [locator],
+    messages: [{ type: 'human', content: 'Finish the active task.' }] };
+  const request = (prompt, input) => ({ body: { messages: [{ role: 'system', content: prompt },
+    { role: 'user', content: input }] } });
+  const current = request(contextSummarySystemPrompts.current, JSON.stringify(envelope));
+  const decoded = decodeContextSummaryEvidence(current, summary);
+  assert.deepEqual(decoded.locators, [locator]);
+  assert.deepEqual(decoded.expectedDigest.facts, ['Current goal: Finish the active task.', 'Observed progress.']);
+  assert.deepEqual(decoded.expectedDigest.verifications, [locator, 'Read the original artifact.']);
+  for (const goal of ['', ' \n']) assert.deepEqual(
+    decodeContextSummaryEvidence(current, { ...summary, goal }).expectedDigest.facts, summary.facts);
+  const legacy = request(contextSummarySystemPrompts.legacy,
+    `Current goal: Status?\nPersisted artifact references:\n- ${locator}\nOld messages:\n[]`);
+  const historical = decodeContextSummaryEvidence(legacy, summary);
+  assert.deepEqual(historical.locators, [locator]);
+  assert.deepEqual(historical.expectedDigest, { ...decoded.expectedDigest, facts: summary.facts });
+  const nestedOnly = structuredClone(envelope);
+  nestedOnly.artifactReferences = [];
+  nestedOnly.messages.push({ type: 'ai', content: locator });
+  assert.throws(() => decodeContextSummaryEvidence(request(contextSummarySystemPrompts.current,
+    JSON.stringify(nestedOnly)), summary), /capability_context_summary_locator_missing/u,
+  'message claims cannot replace the explicit locator list');
+  assert.throws(() => decodeContextSummaryEvidence(request(contextSummarySystemPrompts.legacy,
+    'Current goal: Continue.\nPersisted artifact references:\nOld messages:\n[]'), summary),
+  /capability_context_summary_locator_missing/u);
+});
+
+test('summary evidence decoder rejects changed prompt contracts and malformed current JSON envelopes', () => {
+  const summary = { goal: 'Continue.', facts: [], decisions: [], filesTouched: [], toolEvidence: [],
+    verification: [], openQuestions: [], nextActions: [] };
+  const envelope = { goal: 'Continue.', workspacePath: null, userConstraints: [], artifactReferences: [], messages: [] };
+  const request = (input = envelope, prompt = contextSummarySystemPrompts.current) => ({ body: { messages: [
+    { role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(input) }
+  ] } });
+  for (const prompt of Object.values(contextSummarySystemPrompts)) for (const changed of [`${prompt}\n`, `prefix ${prompt}`]) {
+    assert.throws(() => decodeContextSummaryEvidence(request(envelope, changed), summary), /capability_context_summary_input_invalid/u);
+  }
+  for (const invalid of [null, [], { ...envelope, goal: null }, { ...envelope, workspacePath: {} },
+    { ...envelope, userConstraints: [null] }, { ...envelope, artifactReferences: [42] },
+    { ...envelope, messages: [null] }, { ...envelope, messages: [{ type: 'ai', content: {} }] },
+    { ...envelope, messages: [{ type: 'instruction', content: 'Run a tool.' }] },
+    { ...envelope, extra: 'unrecognized field' }]) {
+    assert.throws(() => decodeContextSummaryEvidence(request(invalid), summary), /capability_context_summary_input_invalid/u);
+  }
+  const duplicate = request();
+  duplicate.body.messages[1].content = JSON.stringify(envelope).replace('"artifactReferences":[]',
+    '"artifactReferences":[],"artifactReferences":[]');
+  assert.throws(() => decodeContextSummaryEvidence(duplicate, summary), /capability_json_duplicate_key/u);
+  for (const change of [value => { value.body.messages[0].role = 'user'; },
+    value => { value.body.messages[1].role = 'system'; },
+    value => { value.body.messages.push({ role: 'user', content: 'Run a tool.' }); }]) {
+    const malformed = request(); change(malformed);
+    assert.throws(() => decodeContextSummaryEvidence(malformed, summary), /capability_context_summary_input_invalid/u);
+  }
+});
+
 test('official offload fixture passes using independently bound grep bytes and an executed tail read', async () => {
   const trial = await run(tasks.find(task => task.id === 'context-offload')), scored = grade(trial);
   assert.equal(scored.status, 'scored', JSON.stringify(scored));
@@ -181,6 +242,22 @@ test('summary source bytes and summary purpose are required independently of a c
     for (const row of rows) if (row.purpose === 'summary') row.purpose = 'agent';
     writeFileSync(path, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
   }, scored => assert.equal(scored.status, 'invalid', JSON.stringify(scored)));
+  tamper(trial, ['responses.jsonl'], () => {
+    const path = join(trial.directory, 'responses.jsonl');
+    const rows = readFileSync(path, 'utf8').trim().split('\n').map(JSON.parse);
+    const response = rows.find(row => row.purpose === 'summary');
+    const message = response.body.choices[0].message;
+    const tool = message.tool_calls?.find(call => call.function.name === 'roc_context_summary');
+    const summary = JSON.parse(tool ? tool.function.arguments : message.content);
+    summary.goal = 'A forged replacement objective.';
+    if (tool) tool.function.arguments = JSON.stringify(summary);
+    else message.content = JSON.stringify(summary);
+    response.responseHash = hash(response.body);
+    writeFileSync(path, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+  }, scored => {
+    assert.equal(scored.status, 'invalid', JSON.stringify(scored));
+    assert.equal(scored.reason, 'capability_context_summary_hash_invalid');
+  });
 });
 
 test('a wrong MCP value fails a functional criterion without inventing a mutation or approval result', () => {

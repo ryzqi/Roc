@@ -163,25 +163,38 @@ function contextReferences(messages) {
   )].map(match => ({ artifactId: match[1], sha256: match[2], originalChars: Number(match[3]) }));
 }
 function publicArtifactLocators(messages) {
-  const texts = messages.map(message => message.content === null || message.content === undefined ? '' : messageText(message.content));
-  // Summary prompts serialize old digest messages inside the public input.
-  // Decode that section as data so earlier locators remain exact strings.
-  for (const text of [...texts]) {
+  const texts = new Set(messages.map(message => message.content === null || message.content === undefined ? '' : messageText(message.content)));
+  // Decode only known public data containers, including nested prior digests.
+  // Locators retain evidence locations; they never substitute for tool receipts.
+  for (const text of texts) {
     let contract;
     try { contract = JSON.parse(text); } catch { /* Ordinary prompt text is not a pinned JSON contract. */ }
-    if (contract && !Array.isArray(contract) && Object.hasOwn(contract, 'sourceSpans')) {
+    if (Array.isArray(contract) && contract.every(value => value?.type === 'text' && typeof value.text === 'string')) {
+      for (const value of contract) texts.add(value.text);
+    }
+    if (contract && typeof contract === 'object' && !Array.isArray(contract) && Object.hasOwn(contract, 'sourceSpans')) {
       requireFixture(Array.isArray(contract.sourceSpans) && contract.sourceSpans.every(value => typeof value === 'string'),
         'capability_fixture_scientific_transcript_invalid');
-      texts.push(...contract.sourceSpans);
+      for (const value of contract.sourceSpans) texts.add(value);
+    }
+    if (contract && typeof contract === 'object' && !Array.isArray(contract)
+      && Object.hasOwn(contract, 'artifactReferences') && Object.hasOwn(contract, 'messages')) {
+      requireFixture(Array.isArray(contract.artifactReferences)
+        && contract.artifactReferences.every(value => typeof value === 'string')
+        && Array.isArray(contract.messages) && contract.messages.every(value => value !== null
+          && typeof value === 'object' && !Array.isArray(value) && typeof value.content === 'string'),
+      'capability_fixture_scientific_transcript_invalid');
+      for (const value of contract.artifactReferences) texts.add(value);
+      for (const value of contract.messages) texts.add(value.content);
     }
     const old = /Old messages:\n([\s\S]*?)\nRecent messages to preserve continuity:/u.exec(text);
     if (old) {
       const values = JSON.parse(old[1]);
       requireFixture(Array.isArray(values), 'capability_fixture_scientific_transcript_invalid');
-      texts.push(...values.map(value => messageText(value.content)));
+      for (const value of values) texts.add(messageText(value.content));
     }
   }
-  return [...new Set(texts.flatMap(text => [...text.matchAll(
+  return [...new Set([...texts].flatMap(text => [...text.matchAll(
     /<roc_context_artifact>\n[\s\S]*?<\/roc_context_artifact>/gu
   )].map(match => match[0])))];
 }

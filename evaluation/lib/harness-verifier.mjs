@@ -381,7 +381,7 @@ export function harnessSubagentEvidence(state, run, requests, all) {
     && envelope.schemaVersion === 1 && envelope.childTaskId === child.call_id && envelope.parentRunId === run.id
     && envelope.subagentType === args.subagent_type && envelope.subagentType === 'general-purpose'
     && envelope.taskDescription === args.description && envelope.taskDescriptionHash === hash(args.description)
-    && hash(envelope.permissions) === hash(['workspace_read', 'research_read', 'web_read'])
+    && hash(envelope.permissions) === hash(['workspace_read', 'research_read', 'web_search', 'web_read'])
     && hash(envelope.acceptanceCriteria) === hash(criteria) && hash(envelope.artifactRefs) === hash(artifactRefs)
     && hash(contract) === hash(run.snapshot.taskContract);
   const started = events.filter(event => event.event.kind === 'started');

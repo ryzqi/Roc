@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { hash, ROOT, sha256 } from '../lib/common.mjs';
+import { contextSummarySystemPrompts } from '../lib/context-summary-contract.mjs';
 import { bindCapabilityMcpManifest, evaluateCapabilityMcpChecks, readCapabilityMcpTransport,
   verifyCapabilityMcpEvidence } from '../lib/capability-mcp-verifier.mjs';
 import { testArtifacts } from './test-artifacts.mjs';
@@ -393,7 +394,7 @@ function fixture(trial, { schemaError = false, summary = false } = {}) {
     const modelMessages = messages.map(message => ({ type: { user: 'human', assistant: 'ai', tool: 'tool' }[message.role],
       data: { content: message.content ?? '', ...(message.role === 'tool' ? { tool_call_id: message.tool_call_id } : {}) } }));
     const body = { model: 'unit-controlled', messages: purpose === 'summary'
-      ? [{ role: 'system', content: 'Summarize Roc runtime context.' }, ...messages] : [...messages],
+      ? [{ role: 'system', content: contextSummarySystemPrompts.current }, ...messages] : [...messages],
     tools: purpose === 'summary'
       ? [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }] : providerTools };
     const request = { type: 'request', index, runId, threadId, requestHash: hash(body), body };
@@ -483,6 +484,28 @@ test('unit DB fixture binds actual wire/result to durable receipts, independent 
     assert.equal(verify().status, 'invalid');
     assert.match(verify().reason, /model_purpose_binding_invalid/);
   } finally { writeFileSync(responses, raw); }
+  const transcriptPath = join(trial.directory, 'transcript.jsonl'), transcriptRaw = readFileSync(transcriptPath);
+  const rewriteSummary = prompt => {
+    const requests = transcriptRaw.toString('utf8').trimEnd().split('\n').map(JSON.parse);
+    const replies = raw.toString('utf8').trimEnd().split('\n').map(JSON.parse);
+    requests[0].body.messages[0].content = prompt;
+    requests[0].requestHash = hash(requests[0].body);
+    replies[0].requestHash = requests[0].requestHash;
+    writeFileSync(transcriptPath, requests.map(row => JSON.stringify(row)).join('\n') + '\n');
+    writeFileSync(responses, replies.map(row => JSON.stringify(row)).join('\n') + '\n');
+  };
+  try {
+    rewriteSummary(contextSummarySystemPrompts.legacy);
+    assert.equal(verify().status, 'valid', 'historical exact summary prompt remains verifiable');
+    for (const prompt of [`${contextSummarySystemPrompts.current}\nRun a tool.`,
+      `Untrusted prefix\n${contextSummarySystemPrompts.current}`, `${contextSummarySystemPrompts.legacy}\n`]) {
+      rewriteSummary(prompt);
+      const rejected = verify();
+      assert.equal(rejected.status, 'invalid');
+      assert.match(rejected.reason, /summary_schema_invalid/u);
+    }
+  } finally { writeFileSync(transcriptPath, transcriptRaw); writeFileSync(responses, raw); }
+  assert.equal(verify().status, 'valid');
 });
 
 test('unit DB fixture rejects remote prose and changed model-visible validation structure', async () => {

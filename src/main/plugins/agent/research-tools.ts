@@ -263,16 +263,22 @@ export function createResearchTools(input: {
       description: '列出当前项目的阶段产物（策略、文献集、笔记、正文、审稿、导出包等），可按阶段过滤。',
       schema: z.object({ stage: researchStageSchema.optional() }).strict()
     }),
-    tool(async ({ artifactId }) => {
+    tool(async ({ artifactId, markdownOffset = 0, markdownLimit = maxInlineChars, claimsOffset = 0, claimsLimit = 40 }) => {
       const artifact = await invoke<ResearchArtifact>('research.artifacts.get', { id: artifactId });
       if (artifact.projectId !== projectId) throw new Error('research_artifact_project_mismatch');
       if (artifact.kind === 'manuscript') {
         const {snapshot} = researchArtifactInspectResultSchema.parse(await invoke('research.artifacts.inspect',
           {projectId, artifactId, expectedVersion: null}));
+        assertPageOffset(markdownOffset, 0, 'research_artifact_markdown_offset_out_of_range');
+        assertPageOffset(claimsOffset, snapshot.claims.length, 'research_artifact_claims_offset_out_of_range');
         return {artifact: artifactSummary(artifact), version: snapshot.version, hasContent: snapshot.manuscript != null,
-          sections: snapshot.manuscript?.sections ?? [], claims: snapshot.claims.slice(0, 40).map(claim => ({...claim, content: clip(claim.content, 600)}))};
+          sections: snapshot.manuscript?.sections ?? [], claimsOffset, totalClaims: snapshot.claims.length,
+          nextClaimsOffset: claimsOffset + claimsLimit < snapshot.claims.length ? claimsOffset + claimsLimit : null,
+          claims: snapshot.claims.slice(claimsOffset, claimsOffset + claimsLimit)};
       }
       const content = await invoke<ResearchArtifactContent | null>('research.artifacts.content', { projectId, artifactId });
+      assertPageOffset(markdownOffset, content?.output.markdown.length ?? 0, 'research_artifact_markdown_offset_out_of_range');
+      assertPageOffset(claimsOffset, content?.output.claims.length ?? 0, 'research_artifact_claims_offset_out_of_range');
       if (content === null) {
         return { artifact: artifactSummary(artifact), hasContent: false, note: '该产物没有结构化内容，请直接读取工作目录文件。' };
       }
@@ -281,17 +287,28 @@ export function createResearchTools(input: {
         hasContent: true,
         title: content.output.title,
         verdict: content.output.verdict,
-        markdown: clip(content.output.markdown),
+        markdown: content.output.markdown.slice(markdownOffset, markdownOffset + markdownLimit),
+        markdownOffset,
         markdownChars: content.output.markdown.length,
-        claims: content.output.claims.slice(0, 40).map((claim) => ({
-          subjectType: claim.subjectType, status: claim.status, content: clip(claim.content, 600), evidenceIds: claim.evidenceIds
+        nextMarkdownOffset: markdownOffset + markdownLimit < content.output.markdown.length ? markdownOffset + markdownLimit : null,
+        claimsOffset,
+        totalClaims: content.output.claims.length,
+        nextClaimsOffset: claimsOffset + claimsLimit < content.output.claims.length ? claimsOffset + claimsLimit : null,
+        claims: content.output.claims.slice(claimsOffset, claimsOffset + claimsLimit).map((claim) => ({
+          subjectType: claim.subjectType, status: claim.status, content: claim.content, evidenceIds: claim.evidenceIds
         })),
         sections: content.output.sections
       };
     }, {
       name: 'research_read_artifact',
-      description: '按 artifactId 读取阶段产物的结构化内容（正文 markdown、主张、章节）。读正文优先用这个，不要猜文件名。',
-      schema: z.object({ artifactId: z.string().trim().min(1) }).strict()
+      description: '用 research_list_artifacts 返回的 artifactId 分页读取阶段产物；只读，不生成或保存正文。普通产物分别返回 markdown/claims 页和 nextMarkdownOffset/nextClaimsOffset；稿件返回章节、version 及完整 Claim 内容页。默认 12000 字符、40 条主张；按需沿 next 偏移续读，null 表示该部分已读完。每页读取当前内容；若期间有修改或 version 变化，从头读取，勿拼接不同版本。无结构化内容时按返回路径读取工作区文件，不猜文件名。',
+      schema: z.object({
+        artifactId: z.string().trim().min(1).describe('Exact artifact ID from research_list_artifacts, a stage receipt, or an earlier artifact read; not a file path.'),
+        markdownOffset: z.number().int().nonnegative().optional().describe('Zero-based UTF-16 character offset for non-manuscript markdown. Default 0; continue with nextMarkdownOffset.'),
+        markdownLimit: z.number().int().min(1).max(maxInlineChars).optional().describe('Maximum markdown characters, 1–12000; default 12000. Manuscripts expose body text through claims instead.'),
+        claimsOffset: z.number().int().nonnegative().optional().describe('Zero-based claim index. Default 0; continue with nextClaimsOffset. Section claimIndexes refer to this full list.'),
+        claimsLimit: z.number().int().min(1).max(40).optional().describe('Maximum complete claims, 1–40; default 40. Use a smaller page for long paragraphs.')
+      }).strict()
     }),
     tool(async request => withResearchDiagramSignal(input.signal, async () =>
       researchDiagramResultSchema.parse(await invoke('research.diagrams.render', {...request, projectId}))), {
@@ -337,18 +354,27 @@ export function createResearchTools(input: {
       schema: z.object({ artifactId: z.string().trim().min(1), offset: z.number().int().nonnegative(),
         limit: z.number().int().min(1).max(200) }).strict()
     }),
-    tool(async () => {
+    tool(async ({ offset = 0, limit = 60 }) => {
       const evidence = await invoke<ResearchEvidence[]>('research.evidence.list', { projectId });
+      assertPageOffset(offset, evidence.length, 'research_evidence_offset_out_of_range');
       return {
         total: evidence.length,
-        evidence: evidence.slice(0, 60).map((entry) => ({
-          id: entry.id, title: entry.title, sourceType: entry.sourceType, locator: entry.locator, excerpt: clip(entry.excerpt, 800)
+        offset,
+        nextOffset: offset + limit < evidence.length ? offset + limit : null,
+        evidence: evidence.slice(offset, offset + limit).map((entry) => ({
+          id: entry.id, title: entry.title, sourceType: entry.sourceType, locator: entry.locator,
+          documentId: entry.documentId, chunkId: entry.chunkId, sourceVersion: entry.sourceVersion,
+          excerpt: entry.excerpt.slice(0, 800), excerptChars: entry.excerpt.length,
+          excerptTruncated: entry.excerpt.length > 800
         }))
       };
     }, {
       name: 'research_list_evidence',
-      description: '列出本项目已保存的证据片段及其准确 id、定位和原文。主张只能引用这里返回的 id 或本对话新捕获的 id。',
-      schema: z.object({}).strict()
+      description: '分页查找当前项目已保存的证据 ID、来源和原文预览；只读，不创建或审核证据。total 是总数，按需用 nextOffset 续读，null 表示末页。excerptTruncated=true 表示仅返回前 800 字符；核实原文时用 documentId 检索，再用返回的 chunkId/indexedVersion 读取上下文。主张只能引用真实返回或新捕获的 evidenceId，预览和来源存在不代表科学支持已审核。',
+      schema: z.object({
+        offset: z.number().int().nonnegative().optional().describe('Zero-based item offset. Default 0; use the previous response nextOffset to continue.'),
+        limit: z.number().int().min(1).max(60).optional().describe('Maximum evidence entries per page, 1–60. Default 60; use a smaller page when only locating a few sources.')
+      }).strict()
     }),
     tool(async ({ runId, limit }) => {
       if (runId !== undefined) {
@@ -450,6 +476,10 @@ function artifactSummary(artifact: ResearchArtifact) {
     id: artifact.id, stage: artifact.stage, kind: artifact.kind, title: artifact.title,
     status: artifact.status, path: artifact.path, updatedAt: artifact.updatedAt
   };
+}
+
+function assertPageOffset(offset: number, total: number, errorCode: string): void {
+  if (offset > total) throw new Error(errorCode);
 }
 
 function summarizeRun(run: ResearchStageRun) {

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { hash, sha256 } from './common.mjs';
+import { isContextSummarySystemPrompt } from './context-summary-contract.mjs';
 
 // Host-only. Neither this module nor hidden checks enter the worker graph.
 // Pass iff original public values bind to real stdio, checkpoint ToolMessages,
@@ -447,7 +448,7 @@ function modelRequestPurpose(row, request, response, runId) {
 function summaryRequest(request, proposals) {
   const tools = request.body.tools ?? [];
   return request.body.messages[0]?.role === 'system'
-    && textContent(request.body.messages[0].content) === 'Summarize Roc runtime context.'
+    && isContextSummarySystemPrompt(textContent(request.body.messages[0].content))
     && (tools.length === 1 && tools[0].type === 'function' && tools[0].function?.name === 'roc_context_summary'
       && proposals.every(tool => tool?.function?.name === 'roc_context_summary')
       || tools.length === 0 && request.body.response_format?.type === 'json_schema'

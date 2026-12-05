@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
-import { HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { ChatOpenAI } from '@langchain/openai';
 import { tool } from '@langchain/core/tools';
 import { createDeepAgent } from 'deepagents';
@@ -134,6 +134,40 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
   assert.equal(observed.length, 4);
   assert.ok(sizes[1].every((count, index) => count < sizes[0][index]));
   t.diagnostic(`Visible declarations per round (full → routed): ${sizes[0]} → ${sizes[1]}`);
+});
+
+test('focused routes retain discovery prerequisites and live corrections retain the active task capabilities', () => {
+  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+  for (const query of ['撰写方法章节', '核对论文里的表格']) {
+    const selected = policy.selectModelTools([new HumanMessage(query)]);
+    for (const name of ['research_overview', 'research_list_artifacts', 'research_read_artifact']) {
+      assert.ok(selected.has(name), `${query}: missing prerequisite ${name}`);
+    }
+  }
+  for (const id of ['roc-run-input:run:correction', 'roc-correction:legacy']) {
+    const messages = [
+      new HumanMessage('撰写方法章节'),
+      new AIMessage({ content: '', tool_calls: [{ id: 'prepare', name: 'research_prepare_writing_context', args: {} }] }),
+      new ToolMessage({ tool_call_id: 'prepare', name: 'research_prepare_writing_context', content: 'Ready' }),
+      new HumanMessage({ id, content: '找几篇关于 Agent 的论文' })
+    ];
+    assert.deepEqual(policy.selectModelTools(messages), policy.allowedTools);
+  }
+});
+
+test('contextual questions and requests to read acquired papers never lose research tools', () => {
+  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+  for (const query of [
+    'Explain Figure 2', 'Explain Fig. 2', 'Explain this result', 'What are the previous findings?',
+    '解释图 2', '解释表二',
+    '解释这些结论', '解释刚才的结果', '找出文献中的证据', '搜索已入库论文', '搜索论文并总结结论'
+  ]) {
+    assert.deepEqual(policy.selectModelTools([new HumanMessage(query)]), policy.allowedTools, query);
+  }
+  assert.ok(!policy.selectModelTools([new HumanMessage('解释什么是平均值')]).has('research_search_literature'));
+  assert.ok(!policy.selectModelTools([new HumanMessage('找几篇关于 Agent 的论文')]).has('research_run_stage'));
 });
 after(() => rmSync(directory, { recursive: true, force: true }));
 

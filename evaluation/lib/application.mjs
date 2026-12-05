@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 import { ROOT, contained, fail, fileInventory, hash, sha256, writeJson } from './common.mjs';
 import { applicationManifest } from './application-manifest.mjs';
+import { isContextSummarySystemPrompt } from './context-summary-contract.mjs';
 import { bindCapabilityMcpManifest, verifyCapabilityMcpEvidence } from './capability-mcp-verifier.mjs';
 import { applicationContextWindow, applicationContract, applicationSessionContract, applicationTurns, verifyApplicationEvidence } from './application-verifier.mjs';
 import { verifyRagApplication } from '../adapters/rag/verification.mjs';
@@ -229,7 +230,7 @@ export async function executeApplication({ artifact, input, directory, config, c
         const validTools = Array.isArray(tools) && tools.every(t => t?.type === 'function' && typeof t.function?.name === 'string'
           && t.function.parameters && typeof t.function.parameters === 'object' && !Array.isArray(t.function.parameters));
         const summaryPrompt = message.body.messages?.[0]?.role === 'system'
-          && message.body.messages[0].content === 'Summarize Roc runtime context.';
+          && isContextSummarySystemPrompt(message.body.messages[0].content);
         const validSummaryTools = validTools && summaryPrompt && (tools.length === 1 && tools[0].function.name === 'roc_context_summary'
           || tools.length === 0 && message.body.response_format?.type === 'json_schema'
             && message.body.response_format.json_schema?.name === 'roc_context_summary');

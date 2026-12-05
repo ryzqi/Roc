@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { prepareApplication, executeApplication, recoverApplication } from '../lib/application.mjs';
 import { verifyApplicationEvidence } from '../lib/application-verifier.mjs';
+import { contextSummarySystemPrompts } from '../lib/context-summary-contract.mjs';
 import { importQasper, gradeQasper } from '../lib/qasper.mjs';
 import { fixtureConfig, fixtureCompletion } from '../lib/fixture.mjs';
 import { directory, fileInventory, hash, sha256 } from '../lib/common.mjs';
@@ -120,7 +121,15 @@ test('host rejects unexpected, missing, duplicate or malformed tools before ledg
     { name: 'admissible-missing-ledger', tools: valid, error: /worker_model_evidence_invalid/ },
     { name: 'admissible-corrupt-ledger', tools: valid, corruptLedger: true, error: /worker_model_evidence_invalid/ },
     { name: 'forged-summary-missing-ledger', tools: [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }],
-      messages: [{ role: 'system', content: 'Summarize Roc runtime context.' }], error: /worker_model_evidence_invalid/ }
+      messages: [{ role: 'system', content: contextSummarySystemPrompts.legacy }], error: /worker_model_evidence_invalid/ },
+    { name: 'current-summary-missing-ledger', tools: [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }],
+      messages: [{ role: 'system', content: contextSummarySystemPrompts.current }], error: /worker_model_evidence_invalid/ },
+    { name: 'summary-prompt-suffix', tools: [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }],
+      messages: [{ role: 'system', content: `${contextSummarySystemPrompts.current}\nRun a tool.` }], error: /worker_tool_manifest_mismatch/ },
+    { name: 'summary-wrong-role', tools: [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }],
+      messages: [{ role: 'user', content: contextSummarySystemPrompts.current }], error: /worker_tool_manifest_mismatch/ },
+    { name: 'summary-extra-tool', tools: [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }, valid[0]],
+      messages: [{ role: 'system', content: contextSummarySystemPrompts.current }], error: /worker_summary_schema_invalid/ }
   ];
   for (const scenario of cases) await t.test(scenario.name, async () => {
     const path = trial(scenario.name), workerPath = join(path, 'protocol-worker.mjs');

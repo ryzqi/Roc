@@ -489,7 +489,7 @@ export async function runUsageScenario(name: string, directory: string, endpoint
       assert.equal(envelope.taskDescriptionHash, hashToolInput('usage-child-tools-child'));
       assert.deepEqual(envelope.acceptanceCriteria, [{ id: 'A-01', description: 'Use the expected artifact.' }]);
       assert.deepEqual(envelope.artifactRefs, [{ path: 'result.txt', sha256: 'a'.repeat(64) }]);
-      assert.deepEqual(envelope.permissions, ['workspace_read', 'research_read', 'web_read']);
+      assert.deepEqual(envelope.permissions, ['workspace_read', 'research_read', 'web_search', 'web_read']);
       assert.equal(typeof envelope.outcomeHash, 'string');
       assert.equal(envelope.outcomeStatus, 'completed');
       assert.equal(childCall.envelope_json.includes('usage-child-tools-child'), true);

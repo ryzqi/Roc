@@ -1,0 +1,150 @@
+import {after, before, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createResearchFixture, loadResearchTestApi, unknownExperiment} from './fixtures/research-test-kit.mjs';
+
+let api;
+before(async () => {api = await loadResearchTestApi();});
+after(() => api?.dispose());
+
+function connect(invoke, projectId = 'project', signal = new AbortController().signal) {
+  const tools = api.createResearchTools({projectId, signal, capabilities: {invoke},
+    dispatchStage: async () => assert.fail('unexpected stage dispatch'),
+    dispatchReviewQuery: async () => assert.fail('unexpected review dispatch')});
+  return name => tools.find(tool => tool.name === name);
+}
+
+async function modelRead(tool, args) {
+  const message = await tool.invoke({type: 'tool_call', id: 'read-page', name: tool.name, args});
+  return JSON.parse(message.content);
+}
+
+test('evidence continuation reaches every saved ID and identifies truncated previews with retrievable source IDs', async () => {
+  const evidence = Array.from({length: 125}, (_, index) => ({id: `evidence-${index}`, title: `Source ${index}`,
+    sourceType: 'file', documentId: `document-${index}`, chunkId: `chunk-${index}`, sourceVersion: 'parse-3',
+    locator: `page:${index + 1}`, excerpt: index === 0 ? 'Exact original text '.repeat(100) : `Excerpt ${index}`}));
+  const read = connect(async (name, request) => {
+    assert.equal(name, 'research.evidence.list'); assert.deepEqual(request, {projectId: 'project'});
+    return evidence;
+  })('research_list_evidence');
+  let page = await modelRead(read, {});
+  assert.equal(page.evidence.length, 60); assert.equal(page.total, evidence.length);
+  assert.equal(page.evidence[0].excerpt, evidence[0].excerpt.slice(0, 800));
+  assert.equal(page.evidence[0].excerptChars, evidence[0].excerpt.length);
+  assert.equal(page.evidence[0].excerptTruncated, true);
+  assert.equal(page.evidence[1].excerptTruncated, false);
+  assert.equal(page.evidence[0].documentId, evidence[0].documentId);
+  assert.equal(page.evidence[0].chunkId, evidence[0].chunkId);
+  assert.equal(page.evidence[0].sourceVersion, evidence[0].sourceVersion);
+  const ids = page.evidence.map(entry => entry.id);
+  while (page.nextOffset !== null) {
+    const offset = page.nextOffset;
+    page = await modelRead(read, {offset});
+    assert.equal(page.offset, offset); assert.equal(page.total, evidence.length);
+    ids.push(...page.evidence.map(entry => entry.id));
+  }
+  assert.deepEqual(ids, evidence.map(entry => entry.id));
+  assert.deepEqual((await read.invoke({offset: 61, limit: 2})).evidence.map(entry => entry.id), ['evidence-61', 'evidence-62']);
+  const end = await read.invoke({offset: evidence.length});
+  assert.deepEqual(end.evidence, []); assert.equal(end.nextOffset, null);
+  await assert.rejects(read.invoke({offset: evidence.length + 1}), /research_evidence_offset_out_of_range/u);
+  for (const args of [{offset: -1}, {offset: 0.5}, {limit: 0}, {limit: 61}, {projectId: 'other'}]) {
+    await assert.rejects(read.invoke(args));
+  }
+});
+
+test('independent markdown and claim pages reconstruct complete artifact content beyond all former truncation limits', async () => {
+  const artifact = {id: 'notes', projectId: 'project', kind: 'reading_notes', stage: 'reading', title: 'Notes',
+    status: 'draft', path: 'notes.md', updatedAt: '2026-11-03T00:00:00.000Z'};
+  const output = {title: 'Recorded notes', verdict: 'uncertain', markdown: '# Notes\n' + '中😀 source text\n'.repeat(2000),
+    claims: Array.from({length: 43}, (_, index) => ({subjectType: 'claim', status: 'hypothesis',
+      content: `Claim ${index}: ` + 'Long source comparison. '.repeat(40), evidenceIds: []})),
+    sections: [{title: 'Late claim', claimIndexes: [42]}]};
+  const read = connect(async (name, request) => {
+    if (name === 'research.artifacts.get') {assert.deepEqual(request, {id: artifact.id}); return artifact;}
+    assert.equal(name, 'research.artifacts.content');
+    assert.deepEqual(request, {projectId: 'project', artifactId: artifact.id});
+    return {output};
+  })('research_read_artifact');
+  let page = await modelRead(read, {artifactId: artifact.id});
+  assert.equal(page.markdown.length, 12000); assert.equal(page.claims.length, 40);
+  assert.equal(page.title, output.title); assert.deepEqual(page.sections, output.sections);
+  assert.equal(page.claims[0].content, output.claims[0].content);
+  let markdown = page.markdown;
+  const claims = [...page.claims];
+  while (page.nextMarkdownOffset !== null || page.nextClaimsOffset !== null) {
+    page = await modelRead(read, {artifactId: artifact.id,
+      markdownOffset: page.nextMarkdownOffset ?? page.markdownChars,
+      claimsOffset: page.nextClaimsOffset ?? page.totalClaims});
+    markdown += page.markdown; claims.push(...page.claims);
+  }
+  assert.equal(markdown, output.markdown); assert.deepEqual(claims, output.claims);
+  const small = await read.invoke({artifactId: artifact.id, markdownOffset: 3, markdownLimit: 7, claimsOffset: 42, claimsLimit: 1});
+  assert.equal(small.markdown, output.markdown.slice(3, 10)); assert.equal(small.nextMarkdownOffset, 10);
+  assert.deepEqual(small.claims, [output.claims[42]]); assert.equal(small.nextClaimsOffset, null);
+  const end = await read.invoke({artifactId: artifact.id, markdownOffset: output.markdown.length, claimsOffset: output.claims.length});
+  assert.equal(end.markdown, ''); assert.deepEqual(end.claims, []);
+  assert.equal(end.nextMarkdownOffset, null); assert.equal(end.nextClaimsOffset, null);
+  await assert.rejects(read.invoke({artifactId: artifact.id, markdownOffset: output.markdown.length + 1}), /research_artifact_markdown_offset_out_of_range/u);
+  await assert.rejects(read.invoke({artifactId: artifact.id, claimsOffset: output.claims.length + 1}), /research_artifact_claims_offset_out_of_range/u);
+  for (const args of [{markdownOffset: -1}, {markdownLimit: 12001}, {claimsOffset: 0.5}, {claimsLimit: 0}, {claimsLimit: 41}, {projectId: 'other'}]) {
+    await assert.rejects(read.invoke({artifactId: artifact.id, ...args}));
+  }
+});
+
+test('manuscript pages preserve inspected versions, full claims and sections without changing stored content', async () => {
+  const f = createResearchFixture(api, 'writing');
+  try {
+    const artifact = f.repository.createArtifact({projectId: f.project.id, stage: 'writing', kind: 'manuscript', title: 'Draft', path: null});
+    f.repository.knowledge.upsertFromSource({id: 'pagination-source', projectId: f.project.id,
+      sourceType: 'file', sourceId: 'measurements.md', title: 'Recorded measurements', content: 'Recorded comparison.',
+      chunks: [{content: 'Recorded comparison.', locator: 'block:0'}], embeddingPolicy: 'none'});
+    const source = f.repository.evidence.capture({projectId: f.project.id, chunkId: 'pagination-source:chunk:0'});
+    const claimIds = [];
+    for (let index = 0; index < 43; index++) {
+      const claim = f.repository.evidence.createClaim({projectId: f.project.id, artifactId: artifact.id, subjectType: 'paragraph',
+        content: `Paragraph ${index}: ` + 'Unreviewed comparison. '.repeat(40), status: 'supported', evidenceIds: [source.id], experiment: unknownExperiment});
+      claimIds.push(claim.id);
+    }
+    const sections = [{title: 'Pending review', claimIds}];
+    f.repository.manuscripts.saveManuscript({artifactId: artifact.id, sections});
+    await f.idle();
+    const inspection = f.repository.inspectArtifact({projectId: f.project.id, artifactId: artifact.id, expectedVersion: null});
+    const before = f.db.prepare('SELECT total_changes() AS count').get().count;
+    const read = connect(async (name, request) => {
+      if (name === 'research.artifacts.get') return f.repository.getArtifact(request.id);
+      assert.equal(name, 'research.artifacts.inspect');
+      assert.deepEqual(request, {projectId: f.project.id, artifactId: artifact.id, expectedVersion: null});
+      return f.repository.inspectArtifact(request);
+    }, f.project.id)('research_read_artifact');
+    const first = await modelRead(read, {artifactId: artifact.id});
+    const last = await modelRead(read, {artifactId: artifact.id, claimsOffset: first.nextClaimsOffset});
+    assert.equal(first.hasContent, true); assert.equal(first.version, inspection.snapshot.version);
+    assert.equal(last.version, first.version); assert.equal(first.totalClaims, 43); assert.equal(last.nextClaimsOffset, null);
+    assert.deepEqual(first.sections, sections);
+    assert.deepEqual([...first.claims, ...last.claims], inspection.snapshot.claims);
+    const end = await read.invoke({artifactId: artifact.id, claimsOffset: 43});
+    assert.deepEqual(end.claims, []); assert.equal(end.nextClaimsOffset, null);
+    await assert.rejects(read.invoke({artifactId: artifact.id, claimsOffset: 44}), /research_artifact_claims_offset_out_of_range/u);
+    await assert.rejects(read.invoke({artifactId: artifact.id, markdownOffset: 1}), /research_artifact_markdown_offset_out_of_range/u);
+    assert.equal(f.db.prepare('SELECT total_changes() AS count').get().count, before);
+  } finally {await f.close();}
+});
+
+test('empty content remains explicit and pagination retains project and cancellation guards', async () => {
+  const artifact = {id: 'empty', projectId: 'project', kind: 'reading_notes', path: 'empty.md'};
+  let calls = 0;
+  const read = connect(async name => {calls++; return name === 'research.artifacts.get' ? artifact : null;})('research_read_artifact');
+  const empty = await read.invoke({artifactId: artifact.id});
+  assert.equal(empty.hasContent, false); assert.equal(empty.artifact.path, artifact.path);
+  await assert.rejects(read.invoke({artifactId: artifact.id, claimsOffset: 1}), /research_artifact_claims_offset_out_of_range/u);
+  artifact.projectId = 'other'; calls = 0;
+  await assert.rejects(read.invoke({artifactId: artifact.id}), /research_artifact_project_mismatch/u);
+  assert.equal(calls, 1);
+  const controller = new AbortController();
+  const cancelled = connect(async () => {assert.fail('aborted tool dispatched');}, 'project', controller.signal)('research_list_evidence');
+  controller.abort(new Error('cancel-before-read'));
+  await assert.rejects(cancelled.invoke({offset: 1}), /cancel-before-read/u);
+  const delayed = new AbortController();
+  const late = connect(async () => {delayed.abort(new Error('cancel-during-read')); return [];}, 'project', delayed.signal)('research_list_evidence');
+  await assert.rejects(late.invoke({}), /cancel-during-read/u);
+});

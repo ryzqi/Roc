@@ -4,9 +4,11 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 ## 模型可见工具
 
-[工具暴露中间件](../src/main/services/deep-agent/model-tool-exposure.ts)在每次模型调用前，用冻结的 manifest 筛选框架与 Roc 注册的工具，并按实际工具名刷新系统提示和能力指引。[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)只在持有所需科研入口工具的主代理运行中启用。它识别直接问答、发现、导入、证据核验、写作和阶段操作，缩小该次调用的科研工具集。含糊或复合请求、工具返回错误后及固定窄范围的任务沿用原授权范围。Plan Mode 与子代理遵守各自的作用域。
+[工具暴露中间件](../src/main/services/deep-agent/model-tool-exposure.ts)在每次模型调用前，用冻结的 manifest 筛选框架与 Roc 注册的工具，并按实际工具名刷新系统提示和能力指引。[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)只在持有所需科研入口工具的主代理运行中启用。它识别直接问答、发现、导入、证据核验、写作和阶段操作，缩小该次调用的科研工具集。写作和证据核验保留项目概览、产物列表与读取入口，以取得后续工具需要的准确 ID。含糊或复合请求、依赖上下文的解释、运行中纠正或追加输入、工具返回错误后及固定窄范围的任务沿用原授权范围。Plan Mode 与子代理遵守各自的作用域。
 
 工具路由只影响模型可见声明。执行仍由冻结权限、准入和审批管控。从模型文本恢复工具提案时使用相同路由。运行用量事件记录工具名和 schema 哈希，用于核对当次上下文估算和调用事实。提示块、工具描述和参数以 [prompt-blocks.ts](../src/main/services/deep-agent/context/prompt-blocks.ts) 及各工具声明为准。
+
+工具声明说明使用时机、结果含义和副作用；参数描述给出 ID 的来源、默认值、范围与续读方式。描述必须与实际校验和返回字段一致。写作上下文的 `contextId` 来自准备工具，检查工具只核验已保存正文；记忆与会话搜索返回的片段仍需按当前任务核实，不能作为新的授权。
 
 MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说明、远程 schema 注释和扩展字段留在模型提示之外，原始合同用于身份校验与执行。互联网搜索由内置 `web_search` 提供，网页读取由 `web_read` 提供，两者通过[搜索平台](search-platform.md)管理供应商、凭据、预算与降级。MCP 不再自动安装 Exa 搜索预设；已有用户配置继续按普通 MCP 管理。详情见 [MCP adapter](../src/main/plugins/mcp/mcp-client-adapter.ts) 和[合同](../src/main/plugins/mcp/mcp-tool-contract.ts)。
 
@@ -15,10 +17,20 @@ MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说�
 | 找新论文 | `research_search_literature` 查候选，获授权后用 `research_add_literature` 收录 |
 | 阅读已入库正文 | `research_search_knowledge` 搜索，`research_read_knowledge_context` 补上下文，按需用 `research_capture_evidence` 捕获证据 |
 | 核对表格、公式、图片与引文 | `research_search_scientific_knowledge` → `research_read_scientific_context` → `research_validate_scientific_evidence` |
-| 写作与查证 | `research_prepare_writing_context` → 编辑实际源文件 → `research_check_draft_grounding` |
+| 写作与查证 | `research_list_artifacts` 定位稿件 → `research_prepare_writing_context` → 编辑实际源文件 → `research_check_draft_grounding`；来源变化时用 `research_review_writing_impact` |
 | 看导入进度 | `research_get_literature_import` 核对元数据，`research_get_literature_processing` 核对逐篇处理状态 |
 
 Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和全文处理就绪由[入库合同](research-literature-acquisition.md)分别定义。
+
+检索子代理接收明确的问题、范围、已知来源和输出要求。已有准确 URL 时直接读取，缺少定位时再搜索；返回结论、来源、关键证据与未解决的缺口。搜索摘要不能替代原文核验。
+
+## 提示与上下文恢复
+
+系统提示按稳定性分块，工具指引与当轮声明一致。工作区路径作为 JSON 字符串引用，引用文件与 Skill 路径转义后放入各自数据边界；记忆指引区分已配置的注入来源与可访问位置。
+
+[压缩摘要](../src/main/services/deep-agent/context/context-summary.ts)将摘要规则放入系统消息，历史消息、工具输出与先前摘要放入带角色和调用标识的 JSON 数据。摘要保留任务目标、用户修正、约束、授权来源、待决审批、实际验证和下一步；目标沿现有 digest 的 `facts` 字段传递。恢复时结合原始证据核对状态，摘要本身不能证明操作成功或已获批准。
+
+校验或永久错误需要修正输入或方法；明确的瞬态失败按工具重试限制处理。副作用结果未知时先核对状态或回执，避免重复提交。
 
 ## 命令与文件操作
 
@@ -49,12 +61,14 @@ MCP 客户端按运行归属。释放时先通知在途初始化取消，等待�
 
 文件通过 `/workspace/`、`/memory/` 和 `/skills/` 虚拟路径访问。文本 `read_file` 按零起始行偏移分页，`grep` 按字面子串匹配，`edit_file` 按精确字符串替换。错误后应重新读取或缩小输入。有副作用的调用响应丢失时，先检查状态或回执。工具字段见[文件能力声明](../src/main/services/deep-agent/framework-capability-middleware.ts)。
 
+`research_list_evidence` 按 `offset`/`limit` 分页，默认每页 60 条，用 `nextOffset` 续读。摘录预览最多 800 字符，并返回原长度、截断标记和来源定位。`research_read_artifact` 分别按 `markdownOffset`/`markdownLimit` 与 `claimsOffset`/`claimsLimit` 分页，默认 12000 个 UTF-16 字符和 40 条完整主张；下一偏移为 `null` 时对应部分读完。稿件保留现有 `version` 和章节结构，以完整主张提供正文。各页读取当前内容，修改后须重新读取，不能把不同版本拼为完整证据。越界偏移返回错误。
+
 Roc 关闭框架的消息落盘，通过[上下文压缩管线](../src/main/services/deep-agent/context/context-compaction-pipeline.ts)为大结果生成带作用域与 SHA-256 的引用。`read_context_artifact` 使用同一引用中的 `artifactId` 和 `sha256`，按 UTF-16 字符偏移和返回的 `nextOffset` 续读。UI 预览与模型恢复分别维护，见 [ADR 0027](adr/0027-retain-roc-context-compaction.md) 和[投影实现](../src/main/services/deep-agent/tool-output-projection.ts)。
 
 ## 回归与评测
 
 ```sh
-node --test tests/unit/context-prompt-policy.test.mjs tests/unit/run-capability-manifest.test.mjs tests/unit/run-usage-observer.test.mjs tests/unit/context-compaction-pipeline.test.mjs
+node --test tests/unit/context-prompt-policy.test.mjs tests/unit/context-summary.test.mjs tests/unit/run-capability-manifest.test.mjs tests/unit/run-usage-observer.test.mjs tests/unit/context-compaction-pipeline.test.mjs
 node --test evaluation/tests/tool-choice.test.mjs
 ```
 

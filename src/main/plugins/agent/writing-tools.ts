@@ -11,6 +11,14 @@ export const WRITING_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
     executionScopes: ['main', 'subagent'] as ResearchToolDescriptor['executionScopes']}))
 ];
 
+const artifactId = prepareWritingContextRequestSchema.shape.artifactId
+  .describe('Exact manuscript artifact ID from research_list_artifacts or research_read_artifact; not a file path.');
+const writingInspectionSchema = writingContextRequestSchema.omit({projectId: true}).extend({
+  artifactId,
+  contextId: writingContextRequestSchema.shape.contextId
+    .describe('Exact contextId returned by research_prepare_writing_context for this artifact; may come from an earlier conversation.')
+});
+
 export function createWritingTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry}): StructuredToolInterface[] {
   const invoke = async (name: string, request: {artifactId: string}): Promise<unknown> => {
     input.signal.throwIfAborted();
@@ -26,15 +34,20 @@ export function createWritingTools(input: {projectId: string; signal: AbortSigna
   };
   return [tool(async request => bound(writingContextResultSchema.parse(await invoke('prepareContext', request)), request), {
     name: 'research_prepare_writing_context',
-    description: '正文生成前为指定章节准备持久写作依据：Wiki导航、准确原文、事实、Evidence、已审核Claim、反面证据和缺口。contextId可跨会话使用；incomplete不得冒充ready或自动确认科学支持。',
-    schema: prepareWritingContextRequestSchema.omit({projectId: true})
+    description: '为现有稿件的指定章节准备并保存写作依据。先用 research_list_artifacts 定位 artifactId；返回 contextId、原文来源、Evidence、已审核 Claim、反面证据和缺口。不生成或保存正文。contextId 可跨会话用于核验或影响分析；incomplete 表示依据有缺口，ready 也不替代科学支持审核。',
+    schema: prepareWritingContextRequestSchema.omit({projectId: true}).extend({
+      artifactId,
+      sectionTitle: prepareWritingContextRequestSchema.shape.sectionTitle.describe('Title of the manuscript section being written or revised.'),
+      sectionGoal: prepareWritingContextRequestSchema.shape.sectionGoal.describe('Specific question or argument this section must address, including relevant comparison conditions.'),
+      documentIds: prepareWritingContextRequestSchema.shape.documentIds.describe('Optional document IDs from local knowledge search. Omit for the full authorized corpus; do not use literature candidate IDs or citation keys.')
+    })
   }), tool(async request => bound(writingGroundingResultSchema.parse(await invoke('checkGrounding', request)), request), {
     name: 'research_check_draft_grounding',
-    description: '核验已存稿件与持久写作上下文，返回可定位到章节、段落、Claim的来源、数字、单位、条件和人工审核问题。检查不代替正式保存/导出闸门。',
-    schema: writingContextRequestSchema.omit({projectId: true})
+    description: '正文保存后，用同一 artifactId 和准备写作时返回的 contextId 核验来源、数字、单位、条件及人工审核问题。只读已存稿件，不含未保存编辑；返回章节、段落和 Claim 定位。incomplete 必须报告具体缺口，检查不代替保存、科学审核或导出闸门。',
+    schema: writingInspectionSchema
   }), tool(async request => bound(writingImpactResultSchema.parse(await invoke('reviewImpact', request)), request), {
     name: 'research_review_writing_impact',
-    description: '读取来源、Wiki、Evidence、Claim和稿件变化的影响范围，提出需要复核的章节。只读分析，不改写人工正文或历史修订。',
-    schema: writingContextRequestSchema.omit({projectId: true})
+    description: '来源或稿件变化后，用同一 artifactId/contextId 比较当前状态与持久写作依据，定位受影响章节。只读，不改写正文或历史修订。changed 表示依据已变化；按 impacts 和 requiresHumanRevision 决定复核范围，current 不等于科学结论已审核。',
+    schema: writingInspectionSchema
   })];
 }
