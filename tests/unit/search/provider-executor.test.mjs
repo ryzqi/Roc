@@ -11,13 +11,14 @@ const compiled = await build({stdin: {contents: `
   export * from './src/main/services/search/credentials/key-health-store';
   export * from './src/main/services/search/credentials/key-scheduler';
   export * from './src/main/services/search/errors/provider-errors';
+  export * from './src/main/services/search/errors/read-errors';
   export * from './src/main/services/search/quota/quota-manager';
   export * from './src/main/services/search/quota/free-plan-policy';
   export * from './src/main/services/search/config/search-config-defaults';
 `, resolveDir: process.cwd(), sourcefile: 'provider-executor-tests.ts'}, bundle: true, write: false,
 format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent'});
 const {ProviderExecutor, KeyHealthStore, ProviderKeyScheduler, SearchProviderError, QuotaManager,
-  effectiveFreeBudget, createDefaultSearchConfig} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
+  ReadTargetError, effectiveFreeBudget, createDefaultSearchConfig} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 const keyA = '00000000-0000-4000-8000-000000000001';
 const keyB = '00000000-0000-4000-8000-000000000002';
 const request = {query: 'PRIVATE_QUERY_NOT_FOR_USAGE_LOGS', intent: 'general', depth: 'basic', maxResults: 1};
@@ -65,7 +66,7 @@ async function fixture(t, options = {}) {
   };
   const executor = new ProviderExecutor({config: {get: async () => structuredClone(config)},
     credentials: {read: (_providerId, id) => read('read', id), readForTest: (_providerId, id) => read('test', id)},
-    scheduler, health, quota, registry: new Map([[providerId, provider]]), now, onEvent: options.onEvent,
+    scheduler, health, quota, registry: new Map([[providerId, provider]]), readRegistry: options.readRegistry, now, onEvent: options.onEvent,
     wait: async (milliseconds, signal) => {
       waits.push(milliseconds);
       if (options.wait) await options.wait(milliseconds, signal);
@@ -422,4 +423,33 @@ test('synchronous or asynchronous telemetry failure never retries a successful p
     assert.equal(f.used(), 1);
     assert.equal(f.status().health, 'healthy');
   }
+});
+
+function reader(behavior) {
+  return new Map([['firecrawl', {id: 'firecrawl', supportsAnonymous: true, estimateUsage: () => 1,
+    read: behavior ?? (async () => ({content: 'Page', provider: 'firecrawl'}))}]]);
+}
+test('search and scrape share an account cap, pacing and the same key rotation', async t => {
+  const reads = [];
+  const f = await fixture(t, {providerId: 'firecrawl', readRegistry: reader(async (_request, credential) => {
+    reads.push(credential.id); return {content: 'Page', provider: 'firecrawl'};
+  })});
+  f.settings.budget.localHardLimit = 2;
+  await f.executor.execute('firecrawl', request);
+  const result = await f.executor.executeRead('firecrawl', {url: 'https://example.com/'});
+  assert.equal(result.credentialId, keyB); assert.deepEqual(reads, [keyB]);
+  assert.equal(f.used(), 2);
+  await assert.rejects(f.executor.executeRead('firecrawl', {url: 'https://example.com/'}), {code: 'search_local_budget_exhausted'});
+  assert.equal(reads.length, 1);
+  assert.deepEqual(f.quota.records().map(item => item.requestType), ['search', 'read']);
+});
+
+test('page failures consume reserved budget without degrading provider or invalidating a key', async t => {
+  const f = await fixture(t, {providerId: 'firecrawl', readRegistry: reader(async () => {
+    throw new ReadTargetError('target_http_error', {httpStatus: 404});
+  })});
+  for (let i = 0; i < 4; i++) await assert.rejects(f.executor.executeRead('firecrawl', {url: 'https://example.com/'}), {code: 'target_http_error'});
+  assert.equal(f.status().health, 'healthy');
+  assert.equal(f.status().credentials.every(key => key.status === 'untested'), true);
+  assert.equal(f.used(), 4);
 });

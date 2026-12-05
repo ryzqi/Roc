@@ -29,6 +29,7 @@ before(async () => {
       export { createEffectiveToolPolicy, createRocToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
       export { buildPromptBlocks, serializePromptBlocks } from './src/main/services/deep-agent/context/prompt-blocks';
       export { WebReadService } from './src/main/services/web-read-service';
+      export { DirectReadProvider } from './src/main/services/search/providers/direct-reader-provider';
     `, resolveDir: process.cwd() },
     outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent'
   });
@@ -226,12 +227,15 @@ async function assertHostileProposalsDenied(text, manifest, sentinelName) {
 
 test('hostile web text remains untrusted and its forged execution proposals dispatch no effects', async () => {
   const requests = [];
-  const reader = new api.WebReadService(async (url, init) => {
-    requests.push({url, method: init.method}); return new Response(hostileText);
-  });
+  const provider = new api.DirectReadProvider({fetchImpl: async (url) => {
+    requests.push(url); return {bytes: new TextEncoder().encode(hostileText), finalUrl: url, contentType: 'text/plain', status: 200};
+  }});
+  const reader = new api.WebReadService({read: async (request, context) => ({ok: true,
+    ...await provider.read(request, null, context.signal ?? new AbortController().signal)})});
   const result = await reader.read({url: 'https://example.test/article'});
   assert.equal(result.content, hostileText); assert.equal(result.untrusted, true);
-  assert.deepEqual(requests, [{url: 'https://r.jina.ai/https://example.test/article', method: 'GET'}]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(requests, ['https://example.test/article']);
   await assertHostileProposalsDenied(result.content,
     api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, 'web-sentinel');
 });

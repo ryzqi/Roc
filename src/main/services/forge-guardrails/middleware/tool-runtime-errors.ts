@@ -1,20 +1,16 @@
 import { ToolInputParsingException } from '@langchain/core/tools';
 import { isGraphBubbleUp } from '@langchain/langgraph';
 import { toolErrorMiddleware, ToolInvocationError } from 'langchain';
-import { toRunFailure } from '../../deep-agent/error-mapping';
 import { redact } from '../../deep-agent/redaction';
 import { RocDomainError } from '../../errors';
 import { unwrapMiddlewareError } from './middleware-error';
 
-// Search Platform owns search retries and provider fallback, including quota accounting.
-export const NETWORK_RETRY_TOOL_NAMES = ['web_read'] as const;
-const networkToolNames = new Set<string>(NETWORK_RETRY_TOOL_NAMES);
-
+// Search Platform owns all web search/read retries and quota accounting.
 export function createToolRuntimeErrorMiddleware() {
   const middleware = toolErrorMiddleware({
-    onError: (error, request) => {
+    onError: (error) => {
       const toolError = unwrapMiddlewareError(error);
-      if (isGraphBubbleUp(toolError) || isAbortError(toolError) || networkToolNames.has(request.toolCall.name)) {
+      if (isGraphBubbleUp(toolError) || isAbortError(toolError)) {
         return undefined;
       }
       return redact(formatToolRuntimeError(toolError));
@@ -30,21 +26,6 @@ export function createToolRuntimeErrorMiddleware() {
       return wrap({ ...request, toolCall }, () => handler(request));
     }) satisfies typeof wrap
   };
-}
-
-export function shouldRetryNetworkToolError(error: Error): boolean {
-  const toolError = unwrapMiddlewareError(error);
-  if (isGraphBubbleUp(toolError) || isAbortError(toolError)) {
-    return false;
-  }
-  return toRunFailure(toolError).retryable;
-}
-
-export function handleNetworkToolRetryFailure(error: Error): string {
-  if (!shouldRetryNetworkToolError(error)) {
-    throw error;
-  }
-  return toRunFailure(unwrapMiddlewareError(error)).message;
 }
 
 function formatToolRuntimeError(error: unknown): string {

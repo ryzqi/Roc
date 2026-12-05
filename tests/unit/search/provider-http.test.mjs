@@ -23,7 +23,7 @@ test('JSON transport uses only the fixed endpoint and refuses redirect credentia
   };
   assert.deepEqual(await postProviderJson({...base(), headers: {Authorization: 'Bearer fixture-key'}, fetchImpl}), {success: true});
   for (const url of ['http://api.firecrawl.dev/v2/search', `${endpoint}?token=fixture-key`,
-    'https://api.firecrawl.dev.evil.test/v2/search', 'https://api.firecrawl.dev/v2/scrape',
+    'https://api.firecrawl.dev.evil.test/v2/search', 'https://api.firecrawl.dev/v2/crawl',
     'https://api.tavily.com/search', 'https://127.0.0.1/v2/search']) {
     await assert.rejects(postProviderJson({...base(), url, fetchImpl}), failure('invalid_request'));
   }

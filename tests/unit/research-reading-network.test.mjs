@@ -15,7 +15,7 @@ import {build} from 'esbuild';
 
 const publicIp='93.184.216.34',nextIp='93.184.216.35';
 const proxyKeys=['http_proxy','HTTP_PROXY','https_proxy','HTTPS_PROXY','no_proxy','NO_PROXY','NODE_USE_ENV_PROXY'];
-let directory,api,key,cert;
+let directory,api,publicApi,key,cert;
 before(async()=>{
  directory=mkdtempSync(join(tmpdir(),'roc-reading-network-'));
  const config=join(directory,'certificate.conf');
@@ -27,6 +27,10 @@ before(async()=>{
  await build({entryPoints:['src/main/plugins/research/reading-network.ts'],outfile,bundle:true,
    format:'esm',platform:'node',packages:'external',logLevel:'silent'});
  api=await import(outfile);
+ const publicFile=join(directory,'public-network.mjs');
+ await build({entryPoints:['src/main/services/network/public-http-reader.ts'],outfile:publicFile,bundle:true,
+   format:'esm',platform:'node',packages:'external',logLevel:'silent'});
+ publicApi=await import(publicFile);
 });
 after(()=>{if(directory)rmSync(directory,{recursive:true,force:true});});
 
@@ -197,4 +201,55 @@ test('reading cancellation stops pending DNS and closes an unfinished CONNECT tu
  await Promise.race([assert.rejects(()=>connecting,error=>error===reason),
    delay(500).then(()=>{throw new Error('Cancellation waited for CONNECT establishment');})]);
  await Promise.race([closed.promise,delay(500).then(()=>{throw new Error('Cancelled CONNECT socket was retained');})]);
+});
+
+test('shared binary reader preserves bytes, content type, status and final URL through public redirects',async t=>{
+ const bytes=Buffer.from([0,255,1,254,2]);
+ const f=await network(t,(req,res)=>{
+   if(req.url==='/first'){res.writeHead(302,{Location:'https://next.example/document'});res.end();return;}
+   res.writeHead(200,{'Content-Type':'application/pdf'});res.end(bytes);
+ });
+ const value=await publicApi.fetchPublicBytes('https://reading.example/first');
+ assert.deepEqual(Buffer.from(value.bytes),bytes);
+ assert.equal(value.contentType,'application/pdf');assert.equal(value.status,200);
+ assert.equal(value.finalUrl,'https://next.example/document');
+ assert.deepEqual(f.connects,['reading.example:443','next.example:443']);
+});
+
+test('public target validation rejects reserved addresses and mixed DNS without dispatching a request',async t=>{
+ const f=await network(t,(_req,res)=>res.end('unused'));
+ for(const address of ['0.0.0.0','100.64.0.1','169.254.169.254','172.16.0.1','192.0.0.1','192.0.2.1',
+   '198.18.0.1','198.51.100.1','203.0.113.1','224.0.0.1','::1','::ffff:127.0.0.1','2001:db8::1','2001:0db8::1',
+   '2001::1','2002:7f00:1::1','3fff::1','fc00::1','fe80::1']){
+   const host=isIP(address)===6?`[${address}]`:address;
+   await assert.rejects(publicApi.validatePublicTarget(`https://${host}/`),e=>e.code==='unsafe_address'&&e.terminal);
+ }
+ for(const url of ['http://reading.example/','https://reading.example:8443/','https://user:secret@reading.example/',
+   'https://reading.example/\nsecret','https://mixed.example/'])
+   await assert.rejects(publicApi.validatePublicTarget(url),e=>e.terminal&&!e.message.includes('secret'));
+ assert.equal((await publicApi.validatePublicTarget('https://reading.example/')).hostname,'reading.example');
+ assert.equal(f.requests.length,0);
+});
+
+test('binary reader enforces streaming and declared lengths, encoding and safe target HTTP errors',async t=>{
+ await network(t,(req,res)=>{
+   if(req.url==='/declared'){res.writeHead(200,{'Content-Length':'6'});res.end('123456');return;}
+   if(req.url==='/encoded'){res.writeHead(200,{'Content-Encoding':'gzip'});res.end('12345');return;}
+   if(req.url==='/error'){res.writeHead(401);res.end('upstream-secret');return;}
+   res.writeHead(200,{'Transfer-Encoding':'chunked'});res.write('123');res.end('456');
+ });
+ for(const path of ['declared','stream'])await assert.rejects(
+   publicApi.fetchPublicBytes(`https://reading.example/${path}`,{maxBytes:5}),e=>e.code==='content_too_large'&&!e.terminal);
+ await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/encoded'),e=>e.code==='unsupported_encoding');
+ await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/error'),e=>
+   e.code==='target_http_error'&&e.httpStatus===401&&!e.terminal&&!e.message.includes('secret'));
+});
+
+test('shared validation and byte reader preserve caller cancellation and classify their own deadline',async t=>{
+ const f=await network(t,()=>{});
+ const controller=new AbortController(),reason=new DOMException('caller stopped','AbortError');controller.abort(reason);
+ await assert.rejects(publicApi.validatePublicTarget('https://reading.example/',controller.signal),e=>e===reason);
+ await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/',{signal:controller.signal}),e=>e===reason);
+ assert.equal(f.requests.length,0);
+ await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/',{timeoutMs:25}),e=>e.code==='target_timeout'&&!e.terminal);
 });

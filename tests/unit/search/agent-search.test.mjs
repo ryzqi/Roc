@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { tool } from '@langchain/core/tools';
-import { createAgent, toolRetryMiddleware } from 'langchain';
+import { createAgent } from 'langchain';
 import { z } from 'zod';
 import { testArtifacts } from '../../../evaluation/tests/test-artifacts.mjs';
 
@@ -13,7 +13,7 @@ const directory = testArtifacts('agent-search');
 const outfile = join(directory, 'api.mjs');
 await build({
   stdin: { contents: `
-    export { createWebSearchTool } from './src/main/plugins/agent/run-harness';
+    export { createWebSearchTool, createWebReadTool } from './src/main/plugins/agent/run-harness';
     export { compileRunCapabilityManifest } from './src/main/plugins/agent/run-capability-manifest';
     export { createRunSubagents } from './src/main/services/deep-agent/subagents';
     export { literatureContext } from './src/main/services/literature-context';
@@ -107,8 +107,6 @@ test('actual agent graph continues to another tool and a final answer after all 
     api.createToolProtocolMiddleware({
       policy: api.createEffectiveToolPolicy(manifest, 'main', 'run'), boundToolNames: tools.map(item => item.name)
     }),
-    toolRetryMiddleware({ maxRetries: 2, tools: [...api.NETWORK_RETRY_TOOL_NAMES], initialDelayMs: 0, jitter: false,
-      retryOn: api.shouldRetryNetworkToolError, onFailure: api.handleNetworkToolRetryFailure }),
     api.createToolRuntimeErrorMiddleware()
   ] });
   const result = await agent.invoke({ messages: [new HumanMessage('Search, then use available local evidence.')] });
@@ -196,4 +194,21 @@ test('research subagent receives the builtin search and read tools under manifes
     assert.equal(compiled.toolCards.find(item => item.name === 'web_search').untrustedContext, true);
     assert.equal(compiled.interruptOn.web_search, undefined);
   }
+});
+
+test('built-in web_read returns service failure as data and binds trusted run cancellation', async () => {
+  let calls = 0;
+  const controller = new AbortController();
+  const read = api.createWebReadTool({runId: 'trusted-read-run', signal: controller.signal,
+    capabilities: {invoke: async (name, request) => {
+      calls++; assert.equal(name, 'web.read'); assert.equal(request.runId, 'trusted-read-run');
+      assert.equal(request.signal, controller.signal);
+      return {ok: false, error: {code: 'web_read_providers_unavailable', message: 'Unavailable',
+        providers: [], retryable: false, suggestion: 'Use existing evidence.'}};
+    }}});
+  const result = JSON.parse(await read.invoke({url: 'https://example.com/'}));
+  assert.equal(result.ok, false); assert.equal(calls, 1);
+  controller.abort();
+  await assert.rejects(read.invoke({url: 'https://example.com/'}), {name: 'AbortError'});
+  assert.equal(calls, 1);
 });

@@ -15,6 +15,7 @@ type ProviderJsonRequest = {
   providerId: SearchProviderId;
   url: string;
   body: Record<string, unknown>;
+  timeoutMs?: number;
   headers?: HeadersInit;
   signal: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -69,10 +70,15 @@ async function readResponse(response: Response, signal: AbortSignal): Promise<st
 /** Fixed provider origins only. This layer never retries a potentially billed request. */
 export async function postProviderJson(input: ProviderJsonRequest): Promise<unknown> {
   input.signal.throwIfAborted();
-  if (SEARCH_ENDPOINTS[input.providerId] !== input.url) throw new SearchProviderError('invalid_request');
+  const validEndpoint = SEARCH_ENDPOINTS[input.providerId] === input.url ||
+    (input.providerId === 'firecrawl' && input.url === 'https://api.firecrawl.dev/v2/scrape') ||
+    (input.providerId === 'jina' && input.url === 'https://r.jina.ai/');
+  if (!validEndpoint) throw new SearchProviderError('invalid_request');
+  const timeoutMs = input.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 180_000) throw new SearchProviderError('invalid_request');
 
   const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(new DOMException('Request timed out', 'TimeoutError')), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => timeout.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
   const signal = AbortSignal.any([input.signal, timeout.signal]);
   try {
     const headers = new Headers(input.headers);

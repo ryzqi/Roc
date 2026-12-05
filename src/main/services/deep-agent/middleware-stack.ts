@@ -1,5 +1,4 @@
 import type { createDeepAgent } from 'deepagents';
-import { toolRetryMiddleware } from 'langchain';
 
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode, RunExecutionSnapshot } from '../../../shared/types';
@@ -13,10 +12,7 @@ import {
   createModelOutputIntegrityMiddleware,
   createRescueParsingMiddleware,
   createToolResolutionMiddleware,
-  createToolRuntimeErrorMiddleware,
-  NETWORK_RETRY_TOOL_NAMES,
-  handleNetworkToolRetryFailure,
-  shouldRetryNetworkToolError
+  createToolRuntimeErrorMiddleware
 } from '../forge-guardrails';
 import type { RescueToolCandidate } from '../forge-guardrails';
 import type { RocCompositeBackend } from './backend';
@@ -275,19 +271,6 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     create: (context) => createRescueParsingMiddleware({
       availableTools: context.knownToolCandidates,
       selectToolNames: context.toolPolicy.selectModelTools
-    })
-  },
-  {
-    name: 'toolRetryMiddleware',
-    scopes: ALL_SCOPES,
-    modes: ALL_MODES,
-    create: () => toolRetryMiddleware({
-      maxRetries: 2,
-      // Only legacy readers use agent retries; web_search handles recovery in Search Platform.
-      tools: [...NETWORK_RETRY_TOOL_NAMES],
-      onFailure: handleNetworkToolRetryFailure,
-      retryOn: shouldRetryNetworkToolError,
-      backoffFactor: 1.5
     })
   },
   {

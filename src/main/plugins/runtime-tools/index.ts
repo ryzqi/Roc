@@ -21,9 +21,10 @@ import type { CapabilityDescriptor, CapabilitySchema, RocPlugin } from '../../ke
 import type { WorkspaceService } from '../../services/workspace-service';
 import { type ExecutionGrantBroker, assertConsumedExecutionGrant, type ExecutionGrantBinding } from '../../services/deep-agent/execution-grant-broker';
 import { MacOsIsolatedEnvironment, type ExecutionEnvironment, type IsolationProfile } from '../../services/execution-environment';
-import { WebReadService, type WebReadExecutionRequest, type WebReadResult } from '../../services/web-read-service';
+import { WebReadService, type WebReadExecutionRequest } from '../../services/web-read-service';
 import { RocPaths } from '../../services/paths';
 import { RtkService } from '../../services/rtk-service';
+import { webReadResponseSchema } from '../../services/web-read-result-schema';
 import { webReadExecutionRequestSchema } from '../../services/web-read-request-schema';
 import {
   createShellExecutionService,
@@ -64,14 +65,6 @@ const approveTrustedHostResultSchema = z.object({
   confirmed: z.boolean(),
   approvalReference: z.string().uuid().optional()
 }).strict();
-const webReadResultSchema = z.object({
-  content: z.string().min(1),
-  source: z.string().url(),
-  proxy: z.literal('https://r.jina.ai/'),
-  fetchedAt: z.string().min(1),
-  contentHash: z.string().regex(/^[a-f0-9]{64}$/u),
-  untrusted: z.literal(true)
-}) satisfies z.ZodType<WebReadResult>;
 const webSearchExecutionSchema = searchRequestSchema.extend({
   runId: z.string().min(1).max(128).optional(), projectId: z.string().min(1).nullable().optional(),
   signal: z.instanceof(AbortSignal).optional()
@@ -83,7 +76,7 @@ const runtimeToolsCapabilityDescriptors = [
   descriptor('shell.confirm', shellConfirmationRequestSchema, shellConfirmationResultSchema),
   descriptor('shell.approveTrustedHost', approveTrustedHostRequestSchema, approveTrustedHostResultSchema),
   descriptor('shell.executeAgent', executeAgentRequestSchema, shellExecutionResultSchema),
-  descriptor('web.read', webReadExecutionRequestSchema, webReadResultSchema),
+  descriptor('web.read', webReadExecutionRequestSchema, webReadResponseSchema),
   descriptor('web.search', webSearchExecutionSchema, searchResponseSchema)
 ] as const satisfies readonly CapabilityDescriptor[];
 
@@ -105,8 +98,7 @@ export type RuntimeToolsPluginOptions = {
     profile: IsolationProfile;
     workspaceIdentity: { dev: string; ino: string };
   }) => ExecutionEnvironment;
-  fetchImpl?: ConstructorParameters<typeof WebReadService>[0];
-  searchPlatform?: Pick<SearchPlatform, 'search' | 'registerAcademicSearch'>;
+  searchPlatform?: Pick<SearchPlatform, 'search' | 'read' | 'registerAcademicSearch'>;
 };
 
 export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}): RocPlugin {
@@ -131,7 +123,7 @@ export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions = {}
         rtkService,
         commandExecutor: options.commandExecutor
       });
-      const webReadService = new WebReadService(options.fetchImpl);
+      const webReadService = new WebReadService(options.searchPlatform);
       options.searchPlatform?.registerAcademicSearch(createAcademicSearch(context.capabilities));
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[0], async () => rtkService.getStatus());
       context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[1], async (input) =>

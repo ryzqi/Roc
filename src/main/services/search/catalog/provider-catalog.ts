@@ -44,7 +44,7 @@ const catalog: SearchProviderMetadata[] = [
     rateLimitScope: 'account', quotaScope: 'account', freeRequestProfile: 'reader_only',
     freePlan: {description: '免费 Token 可能为一次性赠送且限非商业用途；默认关闭，使用前核对官方政策。',
       quotaUnit: 'tokens', noCreditCard: true, reset: 'none', policyUrl: 'https://jina.ai/reader/', verifiedAt: null},
-    credentialTest: {estimatedUsage: 10000, unit: 'tokens', description: '一次读取，预留最多 10,000 tokens；不自动验证。'}}),
+    credentialTest: {estimatedUsage: 10000, unit: 'tokens', description: '一次读取，预留 10,000 tokens，并发送服务端 Token 上限；不自动验证。'}}),
   metadata({id: 'openalex', name: 'OpenAlex', description: '学术作品、作者与引用关系', capabilities: ['academic'],
     maxActiveKeys: 1, defaultPriority: 10, keyPortalUrl: 'https://openalex.org/settings/api',
     docsUrl: 'https://developers.openalex.org/', quotaScope: 'account', rateLimitScope: 'account',

@@ -13,9 +13,21 @@ import { isSearchCancellation, SearchProviderError } from '../errors/provider-er
 import { searchEventSchema, type SearchEvent } from '../observability/search-events';
 import { effectiveFreeBudget } from '../quota/free-plan-policy';
 import type { QuotaManager, UsageReservation } from '../quota/quota-manager';
-import type { ProviderExecutionContext, ProviderSearchResult, SearchProvider } from './provider-contract';
+import type { ProviderCredential, ProviderExecutionContext, ProviderSearchResult, SearchProvider } from './provider-contract';
+import type { WebReadRequest } from '../../web-read-contract';
+import { webReadRequestSchema } from '../../web-read-request-schema';
+import type { ProviderReadResult, ReadProvider } from './read-contract';
+import { ReadTargetError } from '../errors/read-errors';
 
 export type ProviderExecutionResult = ProviderSearchResult & {credentialId: string | null};
+export type OperationValue<T> = {value: T; actualUsage?: number; resultCount?: number};
+type Operation<T> = {
+  providerId: SearchProviderId; supportsAnonymous: boolean;
+  requestType: 'search' | 'read' | 'academic' | 'paper_acquisition';
+  estimateUsage: () => number;
+  invoke: (credential: ProviderCredential | null, signal: AbortSignal) => Promise<OperationValue<T>>;
+};
+export type DomainOperation<T> = Operation<T> & {requestType: 'academic' | 'paper_acquisition'};
 type CredentialTestResult = z.infer<typeof searchCredentialTestResultSchema>;
 type EventContext = Pick<SearchEvent, 'requestId' | 'queryHash' | 'runId'>;
 export type ProviderExecutorOptions = {
@@ -25,6 +37,7 @@ export type ProviderExecutorOptions = {
   health: KeyHealthStore;
   quota: QuotaManager;
   registry: ReadonlyMap<SearchProviderId, SearchProvider>;
+  readRegistry?: ReadonlyMap<SearchProviderId, ReadProvider>;
   onEvent?: (event: SearchEvent) => void | Promise<void>;
   now?: () => number;
   wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -45,33 +58,73 @@ export class ProviderExecutor {
     }
   }
 
-  execute(providerId: SearchProviderId, input: SearchRequest, context: ProviderExecutionContext = {}): Promise<ProviderExecutionResult> {
+  async execute(providerId: SearchProviderId, input: SearchRequest, context: ProviderExecutionContext = {}): Promise<ProviderExecutionResult> {
+    const request = this.request(input);
+    const result = await this.executeGeneric(this.searchOperation(this.provider(providerId), request),
+      {...context, queryHash: context.queryHash ?? createHash('sha256').update(request.query).digest('hex')});
+    return {...result.value, credentialId: result.credentialId};
+  }
+
+  async executeRead(providerId: SearchProviderId, input: WebReadRequest,
+    context: ProviderExecutionContext = {}): Promise<ProviderReadResult & {credentialId: string | null}> {
+    const result = await this.executeGeneric(this.readOperation(providerId, input),
+      {...context, queryHash: context.queryHash ?? createHash('sha256').update(input.url).digest('hex')});
+    return {...result.value, credentialId: result.credentialId};
+  }
+
+  /** Main-only domain seam; credentials are injected only into the actual HTTP attempt. */
+  executeOperation<T>(operation: DomainOperation<T>, context: ProviderExecutionContext = {}) {
+    return this.executeGeneric(operation, context);
+  }
+
+  private executeGeneric<T>(operation: Operation<T>, context: ProviderExecutionContext): Promise<OperationValue<T> & {credentialId: string | null}> {
     const signal = context.signal ?? new AbortController().signal;
-    return this.serial(providerId, signal, async () => {
-      const request = this.request(input);
-      const events = this.eventContext(request, context);
-      const provider = this.provider(providerId);
+    return this.serial(operation.providerId, signal, async () => {
+      this.estimate(operation); // Unsupported options fail before credential or budget state is changed.
+      const events = this.eventContext(operation.requestType, context);
       const excluded = new Set<string>();
       let previousFailure: SearchProviderError | null = null;
       while (true) {
-        await this.pace(providerId, signal);
-        const config = (await this.options.config.get()).providers[providerId];
+        await this.pace(operation.providerId, signal);
+        const config = (await this.options.config.get()).providers[operation.providerId];
         requireNotAborted(signal);
         await this.options.health.flush();
         if (!config.enabled) throw executionError('search_provider_disabled', '此搜索服务已停用。');
-        const lease = this.select(provider, config, excluded);
-        if (lease === null) throw previousFailure ?? this.unavailable(providerId, config);
+        const lease = this.select(operation, config, excluded);
+        if (lease === null) throw previousFailure ?? this.unavailable(operation.providerId, config);
         try {
-          return await this.attempt(provider, config, request, lease, signal, context, events, false);
+          return await this.attempt(operation, config, lease, signal, context, events, false);
         } catch (error) {
           if (!(error instanceof SearchProviderError) || lease.credentialId === null ||
               (error.kind !== 'invalid_key' && error.kind !== 'key_rate_limited')) throw error;
-          // Only a definite credential-scoped failure authorizes another key attempt.
           excluded.add(lease.credentialId);
           previousFailure = error;
         }
       }
     });
+  }
+
+  private searchOperation(provider: SearchProvider, request: SearchRequest): Operation<ProviderSearchResult> {
+    return {providerId: provider.id, supportsAnonymous: provider.supportsAnonymous, requestType: 'search',
+      estimateUsage: () => provider.estimateUsage(request), invoke: async (credential, signal) => {
+        const value = await provider.search(request, credential, signal);
+        if (value.providerId !== provider.id) throw new SearchProviderError('provider_unavailable');
+        return {value, actualUsage: value.actualUsage, resultCount: value.items.length};
+      }};
+  }
+
+  private readOperation(providerId: SearchProviderId, input: WebReadRequest): Operation<ProviderReadResult> {
+    const provider = this.options.readRegistry?.get(providerId);
+    if (!provider || provider.id !== providerId) throw executionError('search_provider_not_registered', '此读取服务尚未接入。');
+    const parsed = webReadRequestSchema.safeParse(input);
+    if (!parsed.success) throw new ReadTargetError('unsupported_request');
+    const request = parsed.data;
+    return {providerId, supportsAnonymous: provider.supportsAnonymous, requestType: 'read',
+      estimateUsage: () => provider.estimateUsage(request), invoke: async (credential, signal) => {
+        const value = await provider.read(request, credential, signal);
+        if (value.provider !== providerId) throw new SearchProviderError('provider_unavailable');
+        return {value, actualUsage: value.actualUsage, resultCount: value.content.trim() ? 1 : 0};
+      }};
   }
 
   /** One explicit test only; never enumerates and tests all saved credentials. */
@@ -93,10 +146,11 @@ export class ProviderExecutor {
     let estimatedUsage = metadata.credentialTest.estimatedUsage;
     try {
       await this.serial(providerId, signal, async () => {
-        const provider = this.provider(providerId);
-        const request = this.request({query: 'Roc connection test', intent: 'general', depth: 'basic', maxResults: 1});
-        const events = this.eventContext(request, context);
-        estimatedUsage = this.estimate(provider, request);
+        const operation: Operation<unknown> = this.options.registry.has(providerId)
+          ? this.searchOperation(this.provider(providerId), this.request({query: 'Roc connection test', intent: 'general', depth: 'basic', maxResults: 1}))
+          : this.readOperation(providerId, {url: 'https://example.com/', responseMode: 'markdown'});
+        const events = this.eventContext('credential_test', context);
+        estimatedUsage = this.estimate(operation);
         await this.pace(providerId, signal);
         const config = (await this.options.config.get()).providers[providerId];
         requireNotAborted(signal);
@@ -110,10 +164,10 @@ export class ProviderExecutor {
           if (chosen !== null && !config.credentials.some(key => key.id === chosen)) {
             throw executionError('search_credential_missing', '搜索凭据不存在。');
           }
-          lease = chosen !== null || provider.supportsAnonymous ? this.options.health.acquireAccountProbe({providerId,
+          lease = chosen !== null || operation.supportsAnonymous ? this.options.health.acquireAccountProbe({providerId,
             quotaGroup: config.quotaGroup, credentialId: chosen}) : null;
         } else if (credentialId === null) {
-          lease = this.select(provider, {...config, enabled: true}, new Set());
+          lease = this.select(operation, {...config, enabled: true}, new Set());
         } else {
           if (!config.credentials.some(key => key.id === credentialId)) {
             throw executionError('search_credential_missing', '搜索凭据不存在。');
@@ -121,7 +175,7 @@ export class ProviderExecutor {
           lease = this.options.health.acquireTest({providerId, quotaGroup: config.quotaGroup, credentialId});
         }
         if (lease === null) throw this.unavailable(providerId, config);
-        await this.attempt(provider, config, request, lease, signal, context, events, true);
+        await this.attempt(operation, config, lease, signal, context, events, true);
       });
       return {ok: true, code: 'ok', message: '连接测试成功。', estimatedUsage, unit: metadata.credentialTest.unit};
     } catch (error) {
@@ -132,9 +186,9 @@ export class ProviderExecutor {
     }
   }
 
-  private async attempt(provider: SearchProvider, config: SearchProviderConfig, request: SearchRequest,
+  private async attempt<T>(operation: Operation<T>, config: SearchProviderConfig,
     lease: KeyLease, signal: AbortSignal, context: ProviderExecutionContext, events: EventContext,
-    testing: boolean): Promise<ProviderExecutionResult> {
+    testing: boolean): Promise<OperationValue<T> & {credentialId: string | null}> {
     let plaintext: string | null = null;
     let reservation: UsageReservation | null = null;
     let dispatched = false;
@@ -145,12 +199,12 @@ export class ProviderExecutor {
     let attemptEvent: Partial<SearchEvent> = {success: false, code: 'search_execution_failed'};
     try {
       await this.options.health.flush();
-      this.emit(events, {type: 'search.credential.selected', providerId: provider.id, credentialId: lease.credentialId});
-      const budget = effectiveFreeBudget(provider.id, config.budget);
+      this.emit(events, {type: 'search.credential.selected', providerId: operation.providerId, credentialId: lease.credentialId});
+      const budget = effectiveFreeBudget(operation.providerId, config.budget);
       if (lease.credentialId !== null) {
         try {
-          plaintext = await (testing ? this.options.credentials.readForTest(provider.id, lease.credentialId)
-            : this.options.credentials.read(provider.id, lease.credentialId));
+          plaintext = await (testing ? this.options.credentials.readForTest(operation.providerId, lease.credentialId)
+            : this.options.credentials.read(operation.providerId, lease.credentialId));
         } catch (error) {
           if (isSearchCancellation(error, signal)) throw cancellation();
           // A missing or damaged ciphertext affects this key only. Do not echo vault errors.
@@ -159,22 +213,21 @@ export class ProviderExecutor {
       }
       requireNotAborted(signal);
       await this.options.health.flush();
-      reservation = await this.options.quota.reserve({providerId: provider.id, quotaGroup: config.quotaGroup,
-        credentialId: lease.credentialId, requestType: testing ? 'credential_test' : 'search',
-        estimatedUsage: this.estimate(provider, request), budget, runId: context.runId ?? null});
+      reservation = await this.options.quota.reserve({providerId: operation.providerId, quotaGroup: config.quotaGroup,
+        credentialId: lease.credentialId, requestType: testing ? 'credential_test' : operation.requestType,
+        estimatedUsage: this.estimate(operation), budget, runId: context.runId ?? null});
       requireNotAborted(signal);
       await this.options.health.flush();
       await this.options.quota.markDispatched(reservation.id);
       dispatched = true;
       requireNotAborted(signal);
       dispatchTime = this.now();
-      this.lastDispatch.set(provider.id, dispatchTime);
+      this.lastDispatch.set(operation.providerId, dispatchTime);
       calledProvider = true;
-      const result = await provider.search(request, lease.credentialId === null ? null :
+      const result = await operation.invoke(lease.credentialId === null ? null :
         {id: lease.credentialId, plaintext: plaintext!}, signal);
       requireNotAborted(signal);
-      if (result.providerId !== provider.id || (result.actualUsage !== undefined &&
-          (!Number.isFinite(result.actualUsage) || result.actualUsage < 0))) {
+      if (result.actualUsage !== undefined && (!Number.isFinite(result.actualUsage) || result.actualUsage < 0)) {
         throw new SearchProviderError('provider_unavailable');
       }
       actualUsage = result.actualUsage;
@@ -186,11 +239,11 @@ export class ProviderExecutor {
       }
       this.options.health.recordSuccess(lease);
       await this.options.health.flush();
-      attemptEvent = {success: true, resultCount: result.items.length};
+      attemptEvent = {success: true, resultCount: result.resultCount ?? 0};
       return {...result, credentialId: lease.credentialId};
     } catch (error) {
       const cancelled = isSearchCancellation(error, signal);
-      const safe = error instanceof SearchProviderError ? error : calledProvider && !(error instanceof RocDomainError)
+      const safe = error instanceof SearchProviderError || error instanceof ReadTargetError ? error : calledProvider && !(error instanceof RocDomainError)
         ? classifyProviderTransportError(error) : safeError(error);
       const parsedCode = searchEventSchema.shape.code.safeParse(safe instanceof SearchProviderError ? safe.kind : safe.code);
       attemptEvent = {success: false, code: cancelled ? 'cancelled' : parsedCode.success ? parsedCode.data : 'search_execution_failed',
@@ -213,30 +266,30 @@ export class ProviderExecutor {
       else this.options.health.cancel(lease);
       await this.options.health.flush();
       if (safe instanceof SearchProviderError && safe.kind === 'invalid_key') {
-        this.emit(events, {type: 'search.credential.invalid', providerId: provider.id, credentialId: lease.credentialId,
+        this.emit(events, {type: 'search.credential.invalid', providerId: operation.providerId, credentialId: lease.credentialId,
           code: safe.kind});
       }
       if ((safe instanceof SearchProviderError && safe.kind === 'account_quota_exhausted') ||
           (safe instanceof RocDomainError && safe.code === 'search_local_budget_exhausted')) {
-        this.emit(events, {type: 'search.quota.exhausted', providerId: provider.id, credentialId: lease.credentialId,
+        this.emit(events, {type: 'search.quota.exhausted', providerId: operation.providerId, credentialId: lease.credentialId,
           code: safe instanceof SearchProviderError ? safe.kind : 'search_local_budget_exhausted'});
       }
       throw safe;
     } finally {
       plaintext = null;
       if (calledProvider) this.emit(events, {type: attemptEvent.success ? 'search.provider.succeeded' : 'search.provider.failed',
-        providerId: provider.id, credentialId: lease.credentialId, dispatched: true,
+        providerId: operation.providerId, credentialId: lease.credentialId, dispatched: true,
         latencyMs: Math.max(0, this.now() - dispatchTime), usage: actualUsage ?? reservation?.estimatedUsage ?? 0,
         usageUnit: config.budget.unit, ...attemptEvent});
     }
   }
 
-  private eventContext(request: SearchRequest, context: ProviderExecutionContext): EventContext {
+  private eventContext(identity: string, context: ProviderExecutionContext): EventContext {
     const requestId = searchEventSchema.shape.requestId.safeParse(context.requestId);
     const queryHash = searchEventSchema.shape.queryHash.safeParse(context.queryHash);
     const runId = searchEventSchema.shape.runId.safeParse(context.runId);
     return {requestId: requestId.success ? requestId.data : randomUUID(),
-      queryHash: queryHash.success ? queryHash.data : createHash('sha256').update(request.query).digest('hex'),
+      queryHash: queryHash.success ? queryHash.data : createHash('sha256').update(identity).digest('hex'),
       ...(runId.success && runId.data !== undefined ? {runId: runId.data} : {})};
   }
 
@@ -250,11 +303,11 @@ export class ProviderExecutor {
     } catch { /* Telemetry failures cannot change dispatch, accounting or provider recovery. */ }
   }
 
-  private select(provider: SearchProvider, config: SearchProviderConfig, excluded: ReadonlySet<string>): KeyLease | null {
+  private select(operation: Pick<Operation<unknown>, 'providerId' | 'supportsAnonymous'>, config: SearchProviderConfig, excluded: ReadonlySet<string>): KeyLease | null {
     if (config.credentials.some(key => key.enabled)) {
-      return this.options.scheduler.select(provider.id, config, {excludedCredentialIds: excluded})?.lease ?? null;
+      return this.options.scheduler.select(operation.providerId, config, {excludedCredentialIds: excluded})?.lease ?? null;
     }
-    return provider.supportsAnonymous ? this.options.health.acquire({providerId: provider.id,
+    return operation.supportsAnonymous ? this.options.health.acquire({providerId: operation.providerId,
       quotaGroup: config.quotaGroup, credentialId: null}) : null;
   }
 
@@ -280,8 +333,8 @@ export class ProviderExecutor {
     return parsed.data;
   }
 
-  private estimate(provider: SearchProvider, request: SearchRequest): number {
-    const estimate = provider.estimateUsage(request);
+  private estimate(operation: Pick<Operation<unknown>, 'estimateUsage'>): number {
+    const estimate = operation.estimateUsage();
     if (!Number.isFinite(estimate) || estimate < 0) throw new SearchProviderError('invalid_request');
     return estimate;
   }
@@ -323,8 +376,8 @@ export class ProviderExecutor {
 function executionError(code: string, message: string): RocDomainError {
   return new RocDomainError({code, message, category: 'validation', retryable: false});
 }
-function safeError(error: unknown): SearchProviderError | RocDomainError {
-  return error instanceof SearchProviderError || error instanceof RocDomainError ? error :
+function safeError(error: unknown): SearchProviderError | RocDomainError | ReadTargetError {
+  return error instanceof SearchProviderError || error instanceof RocDomainError || error instanceof ReadTargetError ? error :
     executionError('search_execution_failed', '搜索请求无法完成。');
 }
 function cancellation(): DOMException { return new DOMException('搜索请求已取消。', 'AbortError'); }

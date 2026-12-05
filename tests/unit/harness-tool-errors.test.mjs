@@ -6,7 +6,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { tool, ToolInputParsingException } from '@langchain/core/tools';
 import { GraphBubbleUp, GraphInterrupt } from '@langchain/langgraph';
-import { createAgent, MiddlewareError, ToolInvocationError, toolRetryMiddleware } from 'langchain';
+import { createAgent, MiddlewareError, ToolInvocationError } from 'langchain';
 import { z } from 'zod';
 import { testArtifacts } from '../../evaluation/tests/test-artifacts.mjs';
 
@@ -208,59 +208,21 @@ test('graph control flow and existing cancellation forms propagate unchanged', a
       for (const middleware of [runtime, resolution]) {
         await assert.rejects(middleware.wrapToolCall(request(), rejectWith(error)), actual => actual === error);
       }
-      assert.equal(api.shouldRetryNetworkToolError(error), false);
-      assert.throws(() => api.handleNetworkToolRetryFailure(error), actual => actual === error);
     }
   }
 });
 
-test('legacy reader failures retain retry ownership, attempts and redacted exhaustion feedback', async () => {
-  assert.deepEqual(api.NETWORK_RETRY_TOOL_NAMES, ['web_read']);
-  const retry = toolRetryMiddleware({ maxRetries: 2, tools: [...api.NETWORK_RETRY_TOOL_NAMES], initialDelayMs: 0, jitter: false,
-    retryOn: api.shouldRetryNetworkToolError, onFailure: api.handleNetworkToolRetryFailure });
-  for (const name of api.NETWORK_RETRY_TOOL_NAMES) {
+for (const name of ['web_search', 'web_read']) {
+  test(`${name} exceptions become redacted tool feedback without agent-level retries`, async () => {
     let attempts = 0;
-    const error = wrapped(new TypeError('fetch failed Authorization: Bearer fixture-network'));
-    await assert.rejects(runtime.wrapToolCall(request(name), rejectWith(error)), actual => actual === error);
-    const result = await retry.wrapToolCall(request(name), input => runtime.wrapToolCall(input, async () => {
-      attempts++; throw error;
-    }));
-    assert.equal(attempts, 3);
+    const result = await runtime.wrapToolCall(request(name), async () => {
+      attempts++;
+      throw wrapped(new TypeError('fetch failed Authorization: Bearer fixture-search-secret'));
+    });
+    assert.equal(attempts, 1);
     assert.equal(result.status, 'error');
+    assert.equal(result.name, name);
     assert.match(result.content, /\[REDACTED\]/);
-    assert.doesNotMatch(result.content, /fixture-network/);
-
-    attempts = 0;
-    const success = new ToolMessage({ content: 'found', tool_call_id: 'call-1', status: 'success' });
-    assert.equal(await retry.wrapToolCall(request(name), input => runtime.wrapToolCall(input, async () => {
-      if (++attempts < 3) throw error;
-      return success;
-    })), success);
-    assert.equal(attempts, 3);
-
-    for (const failure of [Object.assign(new Error('unauthorized'), { status: 401 }),
-      new ToolInputParsingException('Expected query'), new Error('Cancel requested'), new GraphBubbleUp('bubble')]) {
-      attempts = 0;
-      const nonRetryable = wrapped(failure);
-      await assert.rejects(retry.wrapToolCall(request(name), input => runtime.wrapToolCall(input, async () => {
-        attempts++; throw nonRetryable;
-      })), actual => actual === nonRetryable);
-      assert.equal(attempts, 1);
-    }
-  }
-});
-
-test('search exceptions become redacted tool feedback without agent-level network retries', async () => {
-  const retry = toolRetryMiddleware({ maxRetries: 2, tools: [...api.NETWORK_RETRY_TOOL_NAMES], initialDelayMs: 0, jitter: false,
-    retryOn: api.shouldRetryNetworkToolError, onFailure: api.handleNetworkToolRetryFailure });
-  let attempts = 0;
-  const result = await retry.wrapToolCall(request('web_search'), input => runtime.wrapToolCall(input, async () => {
-    attempts++;
-    throw wrapped(new TypeError('fetch failed Authorization: Bearer fixture-search-secret'));
-  }));
-  assert.equal(attempts, 1);
-  assert.equal(result.status, 'error');
-  assert.equal(result.name, 'web_search');
-  assert.match(result.content, /\[REDACTED\]/);
-  assert.doesNotMatch(result.content, /fixture-search-secret/);
-});
+    assert.doesNotMatch(result.content, /fixture-search-secret/);
+  });
+}

@@ -74,3 +74,29 @@ test('runtime registry returns structured unavailable service without rejecting 
   assert.equal(response.error.code, 'search_configuration_unavailable');
   assert.equal(response.error.retryable, false);
 });
+
+test('web.read runtime uses shared platform fallback and returns nonfatal unavailable results', async t => {
+  const {CapabilityRegistry, createRuntimeToolsPlugin, SearchPlatform, root, paths, secrets} = await fixture(t);
+  const requests = [];
+  const platform = new SearchPlatform(paths, secrets, {validateTarget: async url => new URL(url),
+    readProviders: new Map([['direct', {id: 'direct', supportsAnonymous: true, estimateUsage: () => 1,
+      read: async () => {throw new Error('target unavailable');}}], ['firecrawl', {id: 'firecrawl', supportsAnonymous: true,
+      estimateUsage: () => 1, read: async (request, _credential, signal) => {
+        requests.push({request, signal});
+        return {content: 'Page', source: request.url, provider: 'firecrawl', untrusted: true, warnings: [],
+          contentHash: '0'.repeat(64), contentType: 'text/markdown', fetchedAt: new Date().toISOString()};
+      }}]])});
+  await platform.initialize();
+  const capabilities = new CapabilityRegistry();
+  const plugin = createRuntimeToolsPlugin({rootDir: root, searchPlatform: platform});
+  for (const descriptor of plugin.manifest.capabilities) capabilities.declare(plugin.manifest.id, descriptor);
+  await plugin.initialize({capabilities});
+  const controller = new AbortController();
+  const result = await capabilities.invoke('web.read', {url: 'https://example.com/', runId: 'run-read', signal: controller.signal});
+  assert.equal(result.ok, false, 'invalid hash is rejected without rejecting the tool call');
+  assert.equal(result.error.code, 'web_read_providers_unavailable');
+  assert.equal(requests.length, 1); assert.equal(requests[0].signal, controller.signal);
+  assert.equal(platform.quota.records().every(item => item.runId === 'run-read'), true);
+  assert.equal(platform.quota.records().filter(item => item.providerId === 'firecrawl')[0].estimatedUsage, 1);
+  await platform.shutdown();
+});
