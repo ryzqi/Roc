@@ -21,14 +21,13 @@ import type {
   SkillFileTreeRequest,
   SkillImportRequest
 } from '../../../shared/types';
-import type { CapabilityDescriptor, CapabilitySchema, RocPlugin } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPlugin } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { BuiltinSkillsService } from '../../services/builtin-skills/service';
 import { RocPaths } from '../../services/paths';
 import { SkillService } from '../../services/skill-service';
 
 const pluginId = '@roc/plugin-skills';
-const capabilityVersion = '1.0.0';
-
 /** Kernel event published after a bundled install or an upstream sync changed the skill list. */
 export const builtinSkillsUpdatedEventType = 'skills.builtin.updated';
 
@@ -160,18 +159,5 @@ export function createSkillsPlugin(options: SkillsPluginOptions = {}): RocPlugin
       builtinSkills = null;
     },
     healthCheck: async () => ({ status: 'healthy' })
-  };
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
   };
 }

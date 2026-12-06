@@ -3,7 +3,7 @@ import runtimePin from '../../resources/research-runtime/python-tools.lock.json'
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, realpath, mkdir, cp, symlink, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, mkdir, cp, symlink, writeFile, readFile, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
@@ -73,16 +73,17 @@ test('actual ._pth starts site hooks despite -I -S, and host preflight refuses b
   } finally { await f.dispose(); }
 });
 
-test('existing uv 0.13.9 environments remain discoverable after updating the installer pin', async () => {
+for (const version of ['0.13.9', '0.13.10']) {
+test(`existing uv ${version} environments are rejected without rewriting their configuration`, async () => {
   const f = await fixture();
   try {
-    const config = f.config.replace(`uv = ${runtimePin.uv.version}`, 'uv = 0.13.9');
+    const config = f.config.replace(`uv = ${runtimePin.uv.version}`, `uv = ${version}`);
     await writeFile(join(f.environment, 'pyvenv.cfg'), config);
-    const controls = await discoverPythonEnvironmentControls(f.executable, signal());
-    assert.deepEqual(controls.controls, [{path: join(f.environment, 'pyvenv.cfg'),
-      sha256: createHash('sha256').update(config).digest('hex')}]);
+    await assert.rejects(discoverPythonEnvironmentControls(f.executable, signal()), /research_python_venv_manager_unsupported/u);
+    assert.equal(await readFile(join(f.environment, 'pyvenv.cfg'), 'utf8'), config);
   } finally { await f.dispose(); }
 });
+}
 
 test('venv controls refuse system packages, duplicate keys, missing home, wrong home and unsupported version', async () => {
   const f = await fixture();

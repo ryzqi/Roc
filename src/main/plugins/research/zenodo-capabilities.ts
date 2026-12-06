@@ -1,11 +1,9 @@
 import {zenodoInputsRequestSchema, zenodoInputsSchema, zenodoPrepareSchema, zenodoPreparedSchema, zenodoReadSchema,
   zenodoListSchema, zenodoListResultSchema} from '../../../shared/schemas/research-zenodo';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type {ZenodoPreparationService} from './zenodo-preparation';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   inputs: descriptor('research.zenodo.inputs', zenodoInputsRequestSchema, zenodoInputsSchema),
   prepare: descriptor('research.zenodo.prepare', zenodoPrepareSchema, zenodoPreparedSchema),

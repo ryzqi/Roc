@@ -22,7 +22,8 @@ import type {
   TaskMessageHistoryRequest,
   TaskUpdateEvent
 } from '../../../shared/types';
-import type { CapabilityDescriptor, CapabilitySchema, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { AgentTaskHistoryContract } from '../agent/agent-task-history-contract';
 import {
   readAgentRunStartedPayload,
@@ -42,7 +43,6 @@ import { TaskRepository } from './task-repository';
 import { ThreadDeletionJournal } from './thread-deletion-journal';
 
 const pluginId = '@roc/plugin-task';
-const capabilityVersion = '1.0.0';
 const idInputSchema = z.object({
   id: z.string()
 });
@@ -340,17 +340,4 @@ async function publishTaskUpdated(context: RocPluginContext, payload: TaskUpdate
     payload,
     createdAt: new Date().toISOString()
   });
-}
-
-function descriptor<TName extends string, TInput, TOutput>(
-  name: TName,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> & { readonly name: TName } {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
-  };
 }

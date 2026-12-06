@@ -9,7 +9,7 @@ import { downloadVerified, fileSha256 } from '../../../../scripts/research/downl
 import { extractToolArchive } from '../../../../scripts/research/archive-utils';
 import { researchContentHash } from './research-files';
 import { runPythonInstallerProcess } from './python-installer-process';
-import { currentPythonRuntimeSpecHash, supportedPythonRuntimePin, type PythonRuntimePin } from './python-runtime-pins';
+import { assertCurrentPythonRuntimeSpec, currentPythonRuntimeSpecHash } from './python-runtime-pins';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const entrySchema = z.discriminatedUnion('type', [
@@ -17,10 +17,9 @@ const entrySchema = z.discriminatedUnion('type', [
   z.strictObject({ path: z.string(), type: z.literal('directory'), mode: z.number().int() }),
   z.strictObject({ path: z.string(), type: z.literal('symlink'), target: z.string() })
 ]);
-const receiptSchemaFor = (runtimePin: PythonRuntimePin) => z.strictObject({ schemaVersion: z.literal(2), specHash: digest,
-  prefix: z.string(), version: z.literal(runtimePin.python.version), build: z.literal(Object.values(runtimePin.python.downloads)[0].build),
+const receiptSchema = z.strictObject({ schemaVersion: z.literal(2), specHash: digest,
+  prefix: z.string(), version: z.literal(pin.python.version), build: z.literal(Object.values(pin.python.downloads)[0].build),
   entries: z.array(entrySchema).min(1).max(100_000) });
-const receiptSchema = receiptSchemaFor(pin);
 const specHash = currentPythonRuntimeSpecHash;
 const prepareQueues = new Map<string, Promise<void>>();
 
@@ -32,9 +31,8 @@ export type ManagedPythonRuntime = {
 export type PythonRuntimePhase = 'downloading_runtime' | 'verifying';
 type ProcessRun = typeof runPythonInstallerProcess;
 const receiptName = `python-${pin.python.version}.json`;
-// Runtime upgrades publish beside older attempts. Existing venvs and frozen
-// experiment snapshots still refer to their original absolute Python prefix.
-// A version-only pointer cannot distinguish updated uv or CPython build bytes.
+// Only a publication of the current full pin can be reused. A version-only
+// pointer cannot distinguish updated uv or CPython build bytes.
 const publishedReceiptName = `python-${pin.python.version}-${specHash}.json`;
 const attemptIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
@@ -43,17 +41,17 @@ function cleanupUnproven(error: unknown): boolean {
     'research_process_supervision_failed', 'research_process_completion_failed'].includes(String(error.code));
 }
 
-function runtimeLayout(root: string, runtimePin: PythonRuntimePin = pin): Omit<ManagedPythonRuntime, 'receiptHash'> {
-  const managedPythonRoot = join(root, 'python'), prefix = join(managedPythonRoot, runtimePin.python.key);
-  return { root, uv: join(root, 'tools', `uv-${runtimePin.uv.version}`, 'uv'), uvHash: runtimePin.uv.binarySha256,
-    version: runtimePin.python.version, pythonKey: runtimePin.python.key, executable: join(prefix, runtimePin.python.executable.path),
-    prefix, managedPythonRoot, cache: join(root, 'cache'), jobs: join(root, 'jobs'), specHash: researchContentHash(JSON.stringify(runtimePin)) };
+function runtimeLayout(root: string): Omit<ManagedPythonRuntime, 'receiptHash'> {
+  const managedPythonRoot = join(root, 'python'), prefix = join(managedPythonRoot, pin.python.key);
+  return { root, uv: join(root, 'tools', `uv-${pin.uv.version}`, 'uv'), uvHash: pin.uv.binarySha256,
+    version: pin.python.version, pythonKey: pin.python.key, executable: join(prefix, pin.python.executable.path),
+    prefix, managedPythonRoot, cache: join(root, 'cache'), jobs: join(root, 'jobs'), specHash };
 }
 
-async function verifyUv(uv: string, runtimePin: PythonRuntimePin = pin): Promise<void> {
+async function verifyUv(uv: string): Promise<void> {
   const stat = await lstat(uv);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size !== runtimePin.uv.binarySize
-    || await fileSha256(uv) !== runtimePin.uv.binarySha256) throw new Error('research_python_uv_integrity_failed');
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size !== pin.uv.binarySize
+    || await fileSha256(uv) !== pin.uv.binarySha256) throw new Error('research_python_uv_integrity_failed');
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -124,19 +122,19 @@ async function readRuntimeReceipt(attempt: string, version: string): Promise<Buf
   return bytes;
 }
 
-async function verifyRuntime(attempt: string, runtimePin: PythonRuntimePin, signal: AbortSignal): Promise<ManagedPythonRuntime> {
-  const value = runtimeLayout(attempt, runtimePin), { uv, prefix, executable } = value;
+async function verifyRuntime(attempt: string, signal: AbortSignal): Promise<ManagedPythonRuntime> {
+  const value = runtimeLayout(attempt), { uv, prefix, executable } = value;
   for (const path of [attempt, value.managedPythonRoot, prefix, value.cache, value.jobs,
-    join(attempt, 'tools'), join(attempt, 'tools', `uv-${runtimePin.uv.version}`)]) {
+    join(attempt, 'tools'), join(attempt, 'tools', `uv-${pin.uv.version}`)]) {
     if (!(await lstat(path)).isDirectory() || await realpath(path) !== path) {
       throw new Error('research_python_runtime_directory_invalid');
     }
   }
-  await verifyUv(uv, runtimePin);
-  const receiptBytes = await readRuntimeReceipt(attempt, runtimePin.python.version);
-  const receipt = receiptSchemaFor(runtimePin).parse(JSON.parse(receiptBytes.toString('utf8')));
+  await verifyUv(uv);
+  const receiptBytes = await readRuntimeReceipt(attempt, pin.python.version);
+  const receipt = receiptSchema.parse(JSON.parse(receiptBytes.toString('utf8')));
   if (receipt.specHash !== value.specHash || receipt.prefix !== prefix
-    || await fileSha256(executable) !== runtimePin.python.executable.sha256
+    || await fileSha256(executable) !== pin.python.executable.sha256
     || JSON.stringify(await inventory(prefix, signal)) !== JSON.stringify(receipt.entries)) {
     throw new Error('research_python_runtime_integrity_failed');
   }
@@ -149,8 +147,7 @@ export class ResearchPythonRuntimeStore {
   constructor(private readonly rootPath: string, private readonly run: ProcessRun = runPythonInstallerProcess,
     private readonly download: typeof downloadVerified = downloadVerified) {}
 
-  /** Reuse only an already published, supported runtime selected by an existing
-   * venv. Historical runtimes are never acquired or installed by this path. */
+  /** Reuse only an already published current runtime selected by an existing venv. */
   async forExistingInterpreter(version: string, selectedExecutable: string, signal: AbortSignal): Promise<ManagedPythonRuntime> {
     signal.throwIfAborted();
     if (version !== pin.python.version) throw new Error('research_python_runtime_version_unavailable');
@@ -163,17 +160,16 @@ export class ResearchPythonRuntimeStore {
     const attempt = join(root, 'attempts', parts[1]!);
     const bytes = await readRuntimeReceipt(attempt, version);
     const savedSpecHash = digest.parse(JSON.parse(bytes.toString('utf8')).specHash);
-    const runtimePin = supportedPythonRuntimePin(savedSpecHash);
-    if (version !== runtimePin.python.version || executable !== runtimeLayout(attempt, runtimePin).executable) {
+    assertCurrentPythonRuntimeSpec(savedSpecHash);
+    if (executable !== runtimeLayout(attempt).executable) {
       throw new Error('research_python_venv_runtime_mismatch');
     }
     const target = `attempts/${parts[1]}/python-${version}.json`;
-    const currentPointer = join(root, `python-${version}-${savedSpecHash}.json`);
-    const pointer = await exists(currentPointer) ? currentPointer : join(root, `python-${version}.json`);
+    const pointer = join(root, publishedReceiptName);
     if (!(await lstat(pointer)).isSymbolicLink() || await readlink(pointer) !== target) {
       throw new Error('research_python_runtime_receipt_invalid');
     }
-    const verified = await verifyRuntime(attempt, runtimePin, signal);
+    const verified = await verifyRuntime(attempt, signal);
     if (await readlink(pointer) !== target || !bytes.equals(await readRuntimeReceipt(attempt, version))) {
       throw new Error('research_python_runtime_changed');
     }
@@ -208,7 +204,7 @@ export class ResearchPythonRuntimeStore {
     const publishedPath = join(root, publishedReceiptName);
     const verify = async (attempt: string): Promise<ManagedPythonRuntime> => {
       phase('verifying');
-      return await verifyRuntime(attempt, pin, signal);
+      return await verifyRuntime(attempt, signal);
     };
     const published = async (): Promise<ManagedPythonRuntime> => {
       if (!(await lstat(publishedPath)).isSymbolicLink()) throw new Error('research_python_runtime_receipt_invalid');

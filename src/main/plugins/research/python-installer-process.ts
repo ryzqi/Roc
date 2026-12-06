@@ -3,7 +3,8 @@ import { createReadStream } from 'node:fs';
 import { lstat, opendir, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { currentPythonRuntimeSpecHash, supportedPythonRuntimePin, type PythonRuntimePin } from './python-runtime-pins';
+import pin from '../../../../resources/research-runtime/python-tools.lock.json';
+import { assertCurrentPythonRuntimeSpec, currentPythonRuntimeSpecHash } from './python-runtime-pins';
 import { acquireResearchUtility } from './process-runner';
 import { ResearchProcessError, runSupervisedResearchProcess, type ProcessSupervisionResult } from './process-supervision';
 
@@ -136,7 +137,7 @@ function requiredFlags(flags: Set<string>, required: readonly string[]): void {
 }
 
 async function validateArguments(request: PythonInstallerProcessRequest, command: string, managed: string, cache: string, cwd: string,
-  python: string | undefined, pin: PythonRuntimePin): Promise<{ operation: InstallerOperation; args: string[] }> {
+  python: string | undefined): Promise<{ operation: InstallerOperation; args: string[] }> {
   const args = [...request.args];
   if (args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) throw new Error('research_python_installer_arguments_invalid');
   if (command === python) {
@@ -220,8 +221,7 @@ async function installerProfile(command: string, python: string | undefined, rea
 export async function runPythonInstallerProcess(request: PythonInstallerProcessRequest): Promise<ProcessSupervisionResult> {
   if (request.network !== 'none' && request.network !== 'registry') throw new Error('research_python_installer_network_invalid');
   if (request.signal?.aborted) throw new ResearchProcessError('research_process_cancelled');
-  const specHash = request.runtimeSpecHash ?? currentPythonRuntimeSpecHash;
-  const pin = supportedPythonRuntimePin(specHash);
+  assertCurrentPythonRuntimeSpec(request.runtimeSpecHash ?? currentPythonRuntimeSpecHash);
   const managed = await directory(request.managedPythonRoot), root = dirname(managed), cwd = await directory(request.cwd);
   if (request.managedPythonRoot !== managed) throw new Error('research_python_installer_directory_invalid');
   const cache = await directory(join(root, 'cache'));
@@ -229,10 +229,7 @@ export async function runPythonInstallerProcess(request: PythonInstallerProcessR
   const python = request.pythonExecutable === undefined ? undefined : await verifyExecutable(request.pythonExecutable, expectedPython, pin.python.executable);
   const command = request.command === request.pythonExecutable && python !== undefined ? python
     : await verifyExecutable(request.command, join(root, 'tools', `uv-${pin.uv.version}`, 'uv'), { size: pin.uv.binarySize, sha256: pin.uv.binarySha256 });
-  const { operation, args } = await validateArguments(request, command, managed, cache, cwd, python, pin);
-  if (specHash !== currentPythonRuntimeSpecHash && (operation === 'install' || operation === 'venv')) {
-    throw new Error('research_python_installer_legacy_install_unsupported');
-  }
+  const { operation, args } = await validateArguments(request, command, managed, cache, cwd, python);
   if (operation === 'venv') await assertEmptyVenv(cwd);
   const writable = await Promise.all(request.writablePaths.map(directory));
   if (new Set(writable).size !== writable.length || writable.some(path =>

@@ -347,7 +347,15 @@ function applyAssistantBlock(state: ChatRunState, block: ChatAssistantBlock): Ch
 function appendReasoningBlock(
   blocks: readonly ChatRunActivityBlock[],
   block: Extract<ChatAssistantBlock, { kind: 'reasoning' }>
-): ChatRunActivityBlock[] {
+): ChatRunActivityBlock[];
+function appendReasoningBlock(
+  blocks: readonly ChatRunSubagentBlock[],
+  block: Extract<ChatAssistantBlock, { kind: 'reasoning' }>
+): ChatRunSubagentBlock[];
+function appendReasoningBlock(
+  blocks: readonly (ChatRunActivityBlock | ChatRunSubagentBlock)[],
+  block: Extract<ChatAssistantBlock, { kind: 'reasoning' }>
+): (ChatRunActivityBlock | ChatRunSubagentBlock)[] {
   if (typeof block.text !== 'string') {
     return [...blocks];
   }
@@ -375,7 +383,15 @@ function appendReasoningBlock(
 function applyToolBlock(
   blocks: readonly ChatRunActivityBlock[],
   block: Extract<ChatAssistantBlock, { kind: 'tool_call' }>
-): ChatRunActivityBlock[] {
+): ChatRunActivityBlock[];
+function applyToolBlock(
+  blocks: readonly ChatRunSubagentBlock[],
+  block: Extract<ChatAssistantBlock, { kind: 'tool_call' }>
+): ChatRunSubagentBlock[];
+function applyToolBlock(
+  blocks: readonly (ChatRunActivityBlock | ChatRunSubagentBlock)[],
+  block: Extract<ChatAssistantBlock, { kind: 'tool_call' }>
+): (ChatRunActivityBlock | ChatRunSubagentBlock)[] {
   const existing = blocks.find((item): item is Extract<ChatRunActivityBlock, { kind: 'tool_call' }> => item.kind === 'tool_call' && item.id === block.blockId);
   const nextBlock: Extract<ChatRunActivityBlock, { kind: 'tool_call' }> = {
     id: block.blockId,
@@ -469,7 +485,7 @@ function applySubagentEvent(node: ChatRunSubagentNode, payload: SubagentEventPay
     return {
       ...node,
       status: node.status === 'started' ? 'running' : node.status,
-      blocks: appendSubagentToolBlock(node.blocks, payload.block)
+      blocks: applyToolBlock(node.blocks, payload.block)
     };
   }
   if (payload.kind === 'async_status') {
@@ -521,58 +537,7 @@ function appendSubagentAssistantBlock(
     return blocks.map((item) => (item === existing ? { ...item, content: `${item.content}${block.text}` } : item));
   }
   if (block.kind === 'reasoning') {
-    return appendSubagentReasoningBlock(blocks, block);
+    return appendReasoningBlock(blocks, block);
   }
-  return appendSubagentToolBlock(blocks, block);
-}
-
-function appendSubagentReasoningBlock(
-  blocks: readonly ChatRunSubagentBlock[],
-  block: Extract<ChatAssistantBlock, { kind: 'reasoning' }>
-): ChatRunSubagentBlock[] {
-  if (typeof block.text !== 'string') {
-    return [...blocks];
-  }
-  const existing = blocks.find((item): item is Extract<ChatRunSubagentBlock, { kind: 'reasoning' }> => item.kind === 'reasoning' && item.id === block.blockId);
-  if (existing === undefined) {
-    return [
-      ...blocks,
-      {
-        id: block.blockId,
-        kind: 'reasoning',
-        content: block.text
-      }
-    ];
-  }
-  return blocks.map((item) => (item === existing ? { ...item, content: `${item.content}${block.text}` } : item));
-}
-
-function appendSubagentToolBlock(
-  blocks: readonly ChatRunSubagentBlock[],
-  block: Extract<ChatAssistantBlock, { kind: 'tool_call' }>
-): ChatRunSubagentBlock[] {
-  const existing = blocks.find((item): item is Extract<ChatRunSubagentBlock, { kind: 'tool_call' }> => item.kind === 'tool_call' && item.id === block.blockId);
-  const nextBlock: Extract<ChatRunSubagentBlock, { kind: 'tool_call' }> = {
-    id: block.blockId,
-    kind: 'tool_call',
-    callId: block.callId,
-    name: block.name,
-    status: block.phase,
-    input: existing === undefined ? null : existing.input,
-    output: existing === undefined ? null : existing.output,
-    error: existing === undefined ? null : existing.error
-  };
-  if ('input' in block) {
-    nextBlock.input = block.input;
-  }
-  if ('output' in block) {
-    nextBlock.output = block.output;
-  }
-  if ('error' in block) {
-    nextBlock.error = block.error;
-  }
-  if (existing === undefined) {
-    return [...blocks, nextBlock];
-  }
-  return blocks.map((item) => (item === existing ? nextBlock : item));
+  return applyToolBlock(blocks, block);
 }

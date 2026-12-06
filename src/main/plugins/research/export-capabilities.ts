@@ -3,7 +3,8 @@ import { researchExportDeliverySchema, researchExportExecutionSchema, researchEx
   researchExportListRequestSchema, researchExportPrepareRequestSchema, researchExportPublishRequestSchema, researchExportReadRequestSchema,
   researchExportSourceRequestSchema, researchExportWriteRequestSchema, researchExportInputsRequestSchema } from '../../../shared/schemas/research-exports';
 import {researchExportInputsSchema} from '../../../shared/schemas/research-export-publication';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchExportRepository } from './export-repository';
 import type { ResearchExportService } from './export-service';
 
@@ -37,8 +38,4 @@ export function registerResearchExportCapabilities(context: RocPluginContext, re
     return new Response(new Uint8Array(bytes), { headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store',
       'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'", 'content-disposition': 'inline; filename="paper.pdf"' } });
   });
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

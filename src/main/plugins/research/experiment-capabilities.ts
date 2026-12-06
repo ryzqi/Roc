@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { researchExperimentEnvironmentRequestSchema, researchExperimentEnvironmentSchema, researchExperimentEvidenceRequestSchema,
   researchExperimentExecutionSchema, researchExperimentFileContentSchema, researchExperimentFileRequestSchema, researchExperimentIdRequestSchema,
   researchExperimentListRequestSchema, researchExperimentSourceRequestSchema, researchExperimentStartRequestSchema } from '../../../shared/schemas/research-experiments';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchExperimentRepository } from './experiment-repository';
 import type { ResearchExperimentService } from './experiment-service';
 
@@ -41,8 +42,4 @@ export function registerResearchExperimentCapabilities(context: RocPluginContext
       'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
       'content-disposition': `${mediaType === undefined ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(basename(file.path))}` } });
   });
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

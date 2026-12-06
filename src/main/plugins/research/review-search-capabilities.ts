@@ -3,7 +3,8 @@ import {
   researchReviewSearchInspectionSchema, researchReviewSearchPoolRequestSchema, researchReviewSearchPoolResultSchema,
   researchReviewSearchCancelSchema, researchReviewOwnedSearchInspectionSchema
 } from '../../../shared/schemas/research-review-search';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {requireResearchHuman} from '../../services/research-human-context';
 import type {ResearchReviewSearchService} from './review-search-service';
 import {throwSystematicReviewError} from './systematic-review-capabilities';
@@ -59,7 +60,4 @@ export function registerResearchReviewSearchCapabilities(context: RocPluginConte
   register(capabilities.get, request => service.get(request));
   register(capabilities.list, request => service.list(request));
   register(capabilities.pool, request => service.readPool(request));
-}
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
 }

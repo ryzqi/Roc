@@ -86,8 +86,8 @@ export async function prepareProjectPythonEnvironment(input: Input, dependencies
     const existingLock = hadLock ? await readResearchFile(workspace, 'uv.lock', 4 * 1024 ** 2) : null;
     const store = dependencies.store ?? new ResearchPythonRuntimeStore(input.rootPath);
     const existed = await present(venv);
-    // Existing project venvs keep the published interpreter that their frozen
-    // receipts reference. The store validates its exact supported pin/inventory.
+    // Existing project venvs must reference a published runtime for the current
+    // pin. Refuse older environments without rewriting their controls or files.
     const resolveRuntime = () => existed
       ? store.forExistingInterpreter(version, join(venv, 'bin/python'), signal)
       : store.prepare(version, projectId, signal, onPhase);

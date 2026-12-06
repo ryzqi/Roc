@@ -5,7 +5,8 @@ import {
   researchDocumentStartParseRequestSchema, researchDocumentBatchParseRequestSchema, researchDocumentBatchParseSchema,
   researchDocumentRunSchema, researchDocumentSchema, researchDocumentSourceRequestSchema
 } from '../../../shared/schemas/research-documents';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { RocDomainError } from '../../services/errors';
 import type { ResearchDocumentRepository } from './document-repository';
 import type { ResearchDocumentService } from './document-service';
@@ -125,10 +126,6 @@ export function registerResearchDocumentCapabilities(context: RocPluginContext, 
   register(capabilities.asset, async (input) => new Response(new Uint8Array(await service.asset(input)), {
     headers: { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
   }));
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }
 
 const documentReadFailures: Record<string, {code: string; message: string; category: 'permission' | 'conflict' | 'not_found' | 'degraded'}> = {

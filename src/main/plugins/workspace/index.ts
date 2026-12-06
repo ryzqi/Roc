@@ -49,7 +49,8 @@ import type {
   FileNameSearchRequest,
   WorkspaceSelectRequest
 } from '../../../shared/types';
-import type { CapabilityDescriptor, CapabilitySchema, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type {ResearchProjectWorkspaceContract} from '../research/research-project-workspace-contract';
 import { FileService, type FileRecoveryPointDatabase } from '../../services/file-service';
 import { GitService } from '../../services/git-service';
@@ -70,7 +71,6 @@ import {
 } from './terminal-capabilities';
 
 const pluginId = '@roc/plugin-workspace';
-const capabilityVersion = '1.0.0';
 export const workspaceChangedEventType = 'workspace.changed';
 
 const relativePathRequestSchema = z.object({
@@ -272,18 +272,5 @@ function createFileDatabaseAdapter(context: RocPluginContext): FileRecoveryPoint
     get db() {
       return context.database.getConnection();
     }
-  };
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
   };
 }

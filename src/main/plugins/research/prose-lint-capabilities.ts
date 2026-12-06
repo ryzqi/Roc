@@ -1,6 +1,7 @@
 
 import { researchProseLintReportSchema, researchProseLintRequestSchema, researchTexLintRequestSchema } from '../../../shared/schemas/research-prose';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { RocDomainError } from '../../services/errors';
 import type { ResearchProseLintService } from './prose-lint-service';
 
@@ -21,10 +22,6 @@ export function registerResearchProseCapabilities(context: RocPluginContext, pro
       return await prose.lint(capabilities.lint.inputSchema.parse(input));
     } catch (error) { throw mapProseLintError(error); }
   });
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }
 
 /**

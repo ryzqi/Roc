@@ -1,4 +1,5 @@
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {
   openReviewCaptureSchema, openReviewCancelSchema, openReviewCancelResultSchema, openReviewSummarySchema,
   openReviewHistorySchema, openReviewHistoryResultSchema, openReviewReadSchema, openReviewReadResultSchema
@@ -7,9 +8,6 @@ import {RocDomainError} from '../../services/errors';
 import type {OpenReviewService} from './openreview-service';
 import type {OpenReviewRepository} from './openreview-repository';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   capture: descriptor('research.openreview.capture', openReviewCaptureSchema, openReviewSummarySchema),
   cancel: descriptor('research.openreview.cancel', openReviewCancelSchema, openReviewCancelResultSchema),

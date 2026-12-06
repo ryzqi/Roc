@@ -1,4 +1,5 @@
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {
   hfDownloadStartSchema, hfDownloadReceiptSchema, hfDownloadCancelSchema, hfDownloadCancelResultSchema,
   hfDownloadReadSchema, hfDownloadHistorySchema, hfDownloadHistoryResultSchema
@@ -6,9 +7,6 @@ import {
 import {RocDomainError} from '../../services/errors';
 import type {HuggingFaceDownloadService} from './huggingface-download-service';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   start: descriptor('research.huggingfaceDownloads.start', hfDownloadStartSchema, hfDownloadReceiptSchema),
   cancel: descriptor('research.huggingfaceDownloads.cancel', hfDownloadCancelSchema, hfDownloadCancelResultSchema),

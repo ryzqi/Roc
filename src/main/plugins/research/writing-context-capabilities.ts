@@ -1,12 +1,10 @@
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {getCapabilityAbortSignal} from '../../kernel/capability-cancellation';
 import {prepareWritingContextRequestSchema, writingContextRequestSchema, writingContextResultSchema,
   writingGroundingResultSchema, writingImpactResultSchema} from '../../../shared/schemas/research-writing-context';
 import type {WritingContextService} from './writing-context-service';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   prepare: descriptor('research.writing.prepareContext', prepareWritingContextRequestSchema, writingContextResultSchema),
   check: descriptor('research.writing.checkGrounding', writingContextRequestSchema, writingGroundingResultSchema),

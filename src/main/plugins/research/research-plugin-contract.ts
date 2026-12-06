@@ -28,7 +28,6 @@ import { literatureImportCapabilities } from './literature-import-capabilities';
 import {literatureAcquisitionCapabilities} from './literature-acquisition-capabilities';
 import { z } from 'zod';
 import { researchArtifactCreateRequestSchema, researchArtifactIdRequestSchema, researchArtifactListRequestSchema, researchArtifactSchema, researchArtifactUpdateRequestSchema, researchProjectCreateRequestSchema, researchProjectIdRequestSchema, researchProjectListRequestSchema, researchProjectSchema, researchProjectUpdateRequestSchema, researchEmbeddingConfigSaveRequestSchema, researchEmbeddingConfigSchema, researchKnowledgeDocumentSchema, researchKnowledgeDocumentUpsertRequestSchema, researchKnowledgeSearchRequestSchema, researchKnowledgeSearchResultSchema, researchStageRoleProfileSchema, researchStageRoleRequestSchema, researchStageSchema, researchProvenanceCreateRequestSchema, researchProvenanceSchema, researchProvenanceListRequestSchema, researchWorkflowSnapshotSchema, researchWorkflowEventSchema, researchWorkflowEventsRequestSchema, researchWorkflowTransitionRequestSchema } from '../../../shared/schemas/research';
-import type { CapabilityDescriptor, CapabilitySchema } from '../../kernel/types';
 import { zoteroCapabilities } from './zotero-capabilities';
 import { researchProductionCapabilities } from './production-capabilities';
 import { researchProseCapabilities } from './prose-lint-capabilities';
@@ -84,8 +83,8 @@ import {researchExternalExperimentCapabilities} from './external-experiment-capa
 import { researchRunCapabilities } from './run-capabilities';
 import { researchArtifactInspectorCapability, researchGateReviewCapability } from './artifact-inspector-capability';
 import type { RocPluginManifest } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 export const pluginId = '@roc/plugin-research';
-const capabilityVersion = '1.0.0';
 const emptyInputSchema = z.object({}).strict();
 
 export const workbenchCapabilities = {
@@ -172,12 +171,4 @@ export function createResearchPluginManifest(): RocPluginManifest {
       dependencies: ['@roc/plugin-agent', '@roc/plugin-workspace'],
       capabilities: [researchDiagramCapability, referenceCheckCapability, ...researchReadingCapabilities, ...taskFactCapabilities, researchStorageCapability, researchArtifactInspectorCapability, researchGateReviewCapability, ...researchTaskCapabilities, ...researchCapabilityDescriptors, ...Object.values(lifecycleCapabilities), ...researchEvidenceCapabilities, ...researchWikiCapabilities, ...researchManuscriptCapabilities, ...researchIdeaCapabilities, ...researchIdeaPlanCapabilities, ...researchIdeaOutcomeCapabilities, ...researchRunCapabilities, ...researchProductionCapabilities, ...researchLibraryCapabilities, ...researchScholarlyCapabilities, ...researchResourceCapabilities, ...researchOpenReviewCapabilities, ...researchMonitorCapabilities, ...researchZenodoCapabilities, ...researchZenodoPublicationCapabilities, ...researchHuggingFaceCapabilities, ...researchHuggingFaceDownloadCapabilities, ...researchResourceAssociationCapabilities, ...researchDocumentCapabilities, ...researchDocumentImportBatchCapabilities, ...researchSystematicReviewCapabilities, ...researchReviewSearchCapabilities, ...researchOwnedReviewSearchCapabilities, ...researchReviewCorpusCapabilities, ...researchReviewDeduplicationCapabilities, ...researchReviewScreeningCapabilities, ...researchReviewFullTextCapabilities, ...researchReviewFullTextScreeningCapabilities, ...researchReviewExtractionCapabilities, ...researchReviewQualityCapabilities, ...researchReviewStudiesCapabilities, researchReviewReportCapability, ...researchIndexCapabilities, ...researchExperimentCapabilities, ...researchPythonEnvironmentCapabilities, ...researchNotebookCapabilities, ...researchExperimentResultCapabilities, ...researchFigureCapabilities, ...researchExportCapabilities, ...researchProductionInputCapabilities, ...researchProseCapabilities, researchCitationCoverageCapability, ...researchCitationReviewCapabilities, ...researchConsistencyCapabilities, ...researchFigureConsistencyCapabilities, ...researchResponseMatrixCapabilities, ...researchJournalComplianceCapabilities, ...researchVisualCapabilities, figureUnderstandingCapability]
     };
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: capabilityVersion, inputSchema, outputSchema };
 }

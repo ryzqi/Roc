@@ -5,7 +5,8 @@ import {
   researchIndexFilesRequestSchema, researchIndexJobsRequestSchema, researchIndexJobSchema, researchIndexProjectRequestSchema,
   researchIndexSettingsSaveSchema, researchIndexSourceRequestSchema, researchIndexStatusSchema
 } from '../../../shared/schemas/research-index';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { RocDomainError } from '../../services/errors';
 import { documentMediaTypes } from './document-files';
 import type { ResearchIndexRepository } from './index-repository';
@@ -48,8 +49,4 @@ export function registerResearchIndexCapabilities(context: RocPluginContext, rep
     return new Response(new Uint8Array(source.bytes), { headers: { 'content-type': mediaType, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
       'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(basename(source.path))}` } });
   });
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

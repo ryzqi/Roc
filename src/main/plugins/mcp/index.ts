@@ -15,15 +15,14 @@ import type {
   McpServerConfig,
   McpServersConfig
 } from '../../../shared/types';
-import type { CapabilityDescriptor, CapabilitySchema, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPlugin, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { defaultMcpConfig } from '../../services/config/defaults';
 import { McpService, type McpConfigService } from '../../services/mcp-service';
 import { createMcpClientAdapter, type McpClientAdapter } from './mcp-client-adapter';
 import { readMcpToolContractMetadata } from './mcp-tool-contract';
 
 const pluginId = '@roc/plugin-mcp';
-const capabilityVersion = '1.0.0';
-
 const emptyInputSchema = z.object({});
 const idInputSchema = z.object({
   id: z.string()
@@ -124,18 +123,5 @@ function cloneDefaultMcpConfig(): McpServersConfig {
     schemaVersion: defaultMcpConfig.schemaVersion,
     approvalMode: defaultMcpConfig.approvalMode,
     servers: [...defaultMcpConfig.servers]
-  };
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
   };
 }

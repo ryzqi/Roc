@@ -2,7 +2,8 @@ import {
   researchCitationReviewSaveSchema, researchCitationReviewReceiptSchema,
   researchCitationReviewHistorySchema, researchCitationReviewHistoryResultSchema
 } from '../../../shared/schemas/research-citation-reviews';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {RocDomainError} from '../../services/errors';
 import type {RocErrorCategory} from '../../../shared/types';
 import type {ResearchCitationReviewRepository} from './citation-review-repository';
@@ -57,6 +58,3 @@ const errors: Record<string, {message: string; category: RocErrorCategory}> = {
   research_claim_not_found: {message: '正文主张不存在。', category: 'not_found'},
   research_evidence_not_found: {message: '引用证据不存在。', category: 'not_found'}
 };
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}

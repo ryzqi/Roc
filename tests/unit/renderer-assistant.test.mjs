@@ -102,6 +102,72 @@ test('checkpoint availability follows the latest valid acceptance and survives s
   }), /chat_task_acceptance_run_mismatch/u);
 });
 
+function activityReducer(path, blocks) {
+  const identity = {subagentId: 'child', parentSubagentId: null, name: 'scout', depth: 1,
+    path: ['scout'], execution: 'sync', taskInput: null};
+  let state = {...chatState.createEmptyChatRunState(), runId: 'run-1', status: 'running',
+    ...(path === 'main' ? {activityBlocks: blocks} : {subagents: [
+      {identity, status: 'started', summary: null, error: null, blocks, children: []}
+    ]})};
+  const readBlocks = () => path === 'main' ? state.activityBlocks : state.subagents[0].blocks;
+  return block => {
+    const previous = readBlocks(), snapshot = structuredClone(previous);
+    previous.forEach(Object.freeze);
+    Object.freeze(previous);
+    const event = path === 'main' ? {type: 'assistant_block', runId: 'run-1', block}
+      : {type: 'subagent_event', runId: 'run-1', sequence: 1, identity,
+        event: {kind: path === 'subagent-tool' ? 'tool_call' : 'assistant_block', block}};
+    state = chatState.applyChatRunEvent(state, event);
+    assert.deepEqual(previous, snapshot, `${path} must retain its previous value`);
+    assert.notStrictEqual(readBlocks(), previous, `${path} must copy the block array`);
+    if (path !== 'main') assert.equal(state.subagents[0].status, 'running');
+    return readBlocks();
+  };
+}
+
+test('main and subagent reasoning preserve order, first-match identity and immutable updates', () => {
+  for (const path of ['main', 'subagent-assistant']) {
+    const tool = {id: 'shared', kind: 'tool_call', callId: 'call', name: 'tool', status: 'start', input: null, output: null, error: null};
+    const first = {id: 'shared', kind: 'reasoning', content: 'first'};
+    const second = {...first, content: 'second'};
+    const reduce = activityReducer(path, [tool, first, second]);
+    const updated = reduce({kind: 'reasoning', blockId: 'shared', phase: 'delta', text: ' delta'});
+    assert.deepEqual(updated, [tool, {...first, content: 'first delta'}, second]);
+    assert.strictEqual(updated[0], tool);
+    assert.notStrictEqual(updated[1], first);
+    assert.strictEqual(updated[2], second);
+    const appended = reduce({kind: 'reasoning', blockId: 'new', phase: 'delta', text: 'new reasoning'});
+    assert.deepEqual(appended.at(-1), {id: 'new', kind: 'reasoning', content: 'new reasoning'});
+    assert.ok(updated.every((block, index) => appended[index] === block));
+    const malformed = reduce({kind: 'reasoning', blockId: 'shared', phase: 'delta', text: undefined});
+    assert.deepEqual(malformed, appended);
+    assert.ok(appended.every((block, index) => malformed[index] === block));
+  }
+});
+
+test('main and both subagent tool paths preserve partial fields and distinguish explicit undefined', () => {
+  for (const path of ['main', 'subagent-assistant', 'subagent-tool']) {
+    const reasoning = {id: 'tool', kind: 'reasoning', content: 'keep'};
+    const reduce = activityReducer(path, [reasoning]);
+    const block = {kind: 'tool_call', blockId: 'tool', callId: 'first-call', name: 'first-name', phase: 'start'};
+    const started = reduce(block);
+    assert.deepEqual(started, [reasoning, {id: 'tool', kind: 'tool_call', callId: 'first-call', name: 'first-name',
+      status: 'start', input: null, output: null, error: null}]);
+    assert.strictEqual(started[0], reasoning);
+    const progress = reduce({...block, phase: 'progress', input: {query: 'q'}, output: 'partial', error: 'retry'});
+    const ended = reduce({...block, phase: 'end', callId: 'latest-call', name: 'latest-name'});
+    assert.deepEqual(ended, [reasoning, {...progress[1], status: 'end', callId: 'latest-call', name: 'latest-name'}]);
+    const cleared = reduce({...block, phase: 'error', input: undefined, output: undefined, error: undefined});
+    assert.deepEqual(cleared[1], {...started[1], status: 'error', input: undefined, output: undefined, error: undefined});
+    assert.strictEqual(cleared[0], reasoning);
+    const first = started[1], duplicate = {...first, callId: 'duplicate'};
+    const matching = activityReducer(path, [reasoning, first, duplicate])({...block, phase: 'end'});
+    assert.deepEqual(matching, [reasoning, {...first, status: 'end'}, duplicate]);
+    assert.notStrictEqual(matching[1], first);
+    assert.strictEqual(matching[2], duplicate);
+  }
+});
+
 /* ------------------------------------------------------------------ */
 /* Live vs wrapped run events                                          */
 /* ------------------------------------------------------------------ */

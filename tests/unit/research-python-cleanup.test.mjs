@@ -4,6 +4,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {mkdtemp, mkdir, readFile, realpath, rename, rm, stat, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import pin from '../../resources/research-runtime/python-tools.lock.json' with {type: 'json'};
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 
 let api;
@@ -27,7 +28,7 @@ async function fixture({receipt = true} = {}) {
   await writeFile(join(base, 'lib/python3.14/encodings/__init__.py'), '# fixture encodings\n');
   await symlink(executable, selectedExecutable);
   await writeFile(join(venv, 'lib/python3.14/site-packages/fixture.py'), '# accepted code\n');
-  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${base}/bin\ninclude-system-site-packages = false\nimplementation = CPython\nuv = 0.13.10\nversion_info = 3.14.10\n`);
+  await writeFile(join(venv, 'pyvenv.cfg'), `home = ${base}/bin\ninclude-system-site-packages = false\nimplementation = CPython\nuv = ${pin.uv.version}\nversion_info = ${pin.python.version}\n`);
   await writeFile(join(venv, '.gitignore'), '*');
   await writeFile(join(venv, '.lock'), '');
   await writeFile(join(venv, 'CACHEDIR.TAG'), 'Signature: 8a477f597d28d172789f06886806bc55');

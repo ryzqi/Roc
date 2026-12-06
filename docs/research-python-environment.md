@@ -1,6 +1,6 @@
 # Python 环境自动准备、预检与执行
 
-Python 统一使用 CPython 3.14.10 和 uv 0.13.10，支持项目绑定的环境、真实隔离探针、文件实验与冻结 Notebook 执行。版本跟随项目依赖共同支持的稳定版本；当前 OCR 的 cp314 wheel 和运行时合同要求 3.14.10，因此不另装 3.15。应用和开发脚本均以[运行时清单](../resources/research-runtime/python-tools.lock.json)为准。项目管理显示进度、取消、重试和历史回执，不要求用户选择解释器或手写初始锁文件。统一实验生命周期见[科研实验运行](research-experiments.md)。
+Python 统一使用 CPython 3.14.10 和 uv 0.13.13，支持项目绑定的环境、真实隔离探针、文件实验与冻结 Notebook 执行。版本跟随项目依赖共同支持的稳定版本；当前 OCR 的 cp314 wheel 和运行时合同要求 3.14.10，因此不另装 3.15。应用和开发脚本均以[运行时清单](../resources/research-runtime/python-tools.lock.json)为准。项目管理显示进度、取消、重试和历史回执，不要求用户选择解释器或手写初始锁文件。统一实验生命周期见[科研实验运行](research-experiments.md)。
 
 ## 准备、状态与项目绑定
 
@@ -8,7 +8,7 @@ Python 统一使用 CPython 3.14.10 和 uv 0.13.10，支持项目绑定的环境
 
 准备使用 Roc 私有 `research-python` 根目录的固定 uv 与 CPython 下载缓存。发布清单记录版本、来源、字节大小和 SHA-256，并核验 arm64 可执行文件。项目未指定版本时固定为 Python 3.14.10；已有 `.python-version` 也必须指定这一精确版本，并与 `requires-python` 相符，不匹配时明确失败，不改写声明或下载其他版本。主进程不扫描 PATH、Homebrew 或用户全局 Python。
 
-每次首次运行时安装使用 `attempts/<UUID>` 独立目录，并记录 owner。CPython 安装后的绝对路径保持不变；完整代码清单、固定二进制及真实隔离探针均通过后，原子发布指向该目录回执的符号链接。不同进程竞争发布时只接受一个已验证运行时，失败者只清理自己创建的目录。没有旧固定目录或旧回执的兼容读取。
+每次首次运行时安装使用 `attempts/<UUID>` 独立目录，并记录 owner。CPython 安装后的绝对路径保持不变；完整代码清单、固定二进制及真实隔离探针均通过后，原子发布指向该目录回执的符号链接。不同进程竞争发布时只接受一个已验证运行时，失败者只清理自己创建的目录。只接受当前完整 pin 的 `specHash` 发布指针，没有旧固定目录、仅含 Python 版本的发布指针或历史 pin 的兼容读取。
 
 主进程被 SIGKILL 时，未发布 attempt 不会成为成功缓存，也不会阻止新 attempt 重试。无法证明进程树已经退出的目录保留 owner 记录，不凭 PID 消失判断可以删除，不自动接管或清理未知/仍活动的树。正常失败和取消在确认子进程回收后清理本次目录；完整共享 runtime/cache 持久保留。
 
@@ -22,7 +22,7 @@ Python 统一使用 CPython 3.14.10 和 uv 0.13.10，支持项目绑定的环境
 
 支持 macOS arm64 的独立 CPython 3.14 正式版及使用它的标准 venv。所选路径必须位于 `bin`，名称为 `python`、`python3` 或 `python3.14`；真实目标必须为 `bin/python3.14`。预检核验 thin arm64 Mach-O 可执行文件及 SHA-256。
 
-主进程在启动解释器前检查所选和基础环境的 `bin`、`lib`，拒绝 `._pth` 和不支持的链接布局。标准 venv 必须有有界、普通的 `pyvenv.cfg`，声明正确的基础 `home`、3.14 版本及 `include-system-site-packages = false`。重复、缺失或未实现的配置项失败。基础环境和 `bin` 下的额外 `pyvenv.cfg` 不受支持。
+主进程在启动解释器前检查所选和基础环境的 `bin`、`lib`，拒绝 `._pth` 和不支持的链接布局。标准 venv 必须有有界、普通的 `pyvenv.cfg`，声明当前 uv 版本、正确的基础 `home`、3.14 版本及 `include-system-site-packages = false`。重复、缺失或未实现的配置项失败。基础环境和 `bin` 下的额外 `pyvenv.cfg` 不受支持。
 
 选择的环境及基础环境的 `bin`、`lib` 都是显式代码根。代码根可能包含该环境自己的数据；项目目录和凭证目录没有因此获得读取权限。代码目录不能通过链接扩展到未声明目录。
 
@@ -35,6 +35,8 @@ Python 统一使用 CPython 3.14.10 和 uv 0.13.10，支持项目绑定的环境
 成功回执保存三个项目文件的 path/size/SHA-256，以及 managed runtime、实际解释器、metadataHash 和完整 codeHash。执行冻结这三个文件，普通运行不调用 uv、不联网、不安装依赖。当前合同不解码旧环境回执，也没有旧选择 API 别名。
 
 探针通过 `importlib.metadata.distributions(path=[明确的 site-packages])` 读取完整包集合，不导入第三方源码。拒绝 `direct_url.json`、`.pth`、`.egg-link`、`.egg` 和 `.egg-info`。uv 自身的解释器查询会加载 site，因此准备器在调用它前额外检查已有 venv 的启动钩子、链接及代码身份。
+
+旧 uv 创建的 `.venv` 或引用历史 runtime pin 的环境明确拒绝，不自动改写配置。升级时保留源码和三个项目声明/锁文件，确认旧环境归属后移除 `.venv`，再用当前工具重新准备；已有锁不兼容时明确报错。历史环境及实验回执保留供审计，不能作为当前环境可用的证明。
 
 失败仅回收本次排他创建且身份未变化的临时文件与目录；已有用户环境保留。下载暂存和 job 目录在进程退出后清理，已验证的共享 runtime/cache 是长期缓存。
 

@@ -17,7 +17,8 @@ import type {
   ShellExecutionResult
 } from '../../../shared/types';
 import type { RTKBinaryManager } from '../../../rtk-integration';
-import type { CapabilityDescriptor, CapabilitySchema, RocPlugin } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPlugin } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { WorkspaceService } from '../../services/workspace-service';
 import { type ExecutionGrantBroker, assertConsumedExecutionGrant, type ExecutionGrantBinding } from '../../services/deep-agent/execution-grant-broker';
 import { MacOsIsolatedEnvironment, type ExecutionEnvironment, type IsolationProfile } from '../../services/execution-environment';
@@ -32,8 +33,6 @@ import {
 } from './shell-adapter';
 
 const pluginId = '@roc/plugin-runtime-tools';
-const capabilityVersion = '1.0.0';
-
 const emptyInputSchema = z.object({});
 const shellExecutionRequestSchema = z.object({
   command: z.string().trim().min(1).max(16384),
@@ -254,18 +253,5 @@ async function confirmShell(
   return {
     confirmed: false,
     response: 1
-  };
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
   };
 }

@@ -1,5 +1,6 @@
 import {z} from 'zod';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {
   monitorSaveSchema, monitorSchema, monitorReadSchema, monitorControlSchema, monitorCheckRequestSchema,
   monitorCheckSchema, monitorCancelSchema, monitorCancelResultSchema, monitorListSchema, monitorListResultSchema,
@@ -10,9 +11,6 @@ import type {ResearchMonitorService} from './monitor-service';
 import type {ResearchMonitorRepository} from './monitor-repository';
 import {RocDomainError} from '../../services/errors';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   save: descriptor('research.monitors.save', monitorSaveSchema, monitorSchema),
   control: descriptor('research.monitors.control', monitorControlSchema, monitorSchema),

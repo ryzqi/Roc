@@ -29,7 +29,8 @@ import type {
   SchedulerStatus,
   TaskSnapshot
 } from '../../../shared/types';
-import type { CapabilityDescriptor, CapabilitySchema, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPlugin, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { requireText } from '../../services/validation';
 import { RocPaths } from '../../services/paths';
 import { createDiagnosticsLifecycleAdapter, type DiagnosticsLifecycleAdapter, type DiagnosticsLifecycleScheduler } from './lifecycle-adapter';
@@ -41,8 +42,6 @@ import {
 import { pruneDiagnosticPackages } from './retention';
 
 const pluginId = '@roc/plugin-diagnostics';
-const capabilityVersion = '1.0.0';
-
 const emptyInputSchema = z.object({});
 const diagnosticsCapabilityDescriptors = [
   descriptor('diagnostics.samplePerformance', performanceSampleRequestSchema, performanceSampleSchema),
@@ -348,17 +347,4 @@ function redactText(value: string): string {
     .replace(/sk-[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/(Authorization:\s*)[^\n",]+/gi, '$1[REDACTED]')
     .replace(/("(?:apiKey|api_key|token|password|credentialRef|cookie)"\s*:\s*")[^"]+(")/gi, '$1[REDACTED]$2');
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
-  };
 }

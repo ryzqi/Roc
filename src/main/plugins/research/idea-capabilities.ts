@@ -7,7 +7,8 @@ import {
   researchIdeaPromoteRequestSchema,
   researchIdeaPromotionSchema
 } from '../../../shared/schemas/research-ideas';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchIdeaRepository } from './idea-repository';
 
 const capabilities = {
@@ -31,8 +32,4 @@ export function registerResearchIdeaCapabilities(context: RocPluginContext, repo
     afterPromote(result.project.id);
     return result;
   });
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

@@ -1,4 +1,5 @@
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {
   scholarlyCaptureSchema, scholarlyCancelSchema, scholarlyCancelResultSchema, scholarlySnapshotSummarySchema,
   scholarlyHistorySchema, scholarlyHistoryResultSchema, scholarlyReadSchema, scholarlyReadResultSchema
@@ -7,9 +8,6 @@ import {RocDomainError} from '../../services/errors';
 import type {ScholarlyRelationsService} from './scholarly-relations-service';
 import type {ScholarlyRelationsRepository} from './scholarly-relations-repository';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   capture: descriptor('research.scholarly.capture', scholarlyCaptureSchema, scholarlySnapshotSummarySchema),
   cancel: descriptor('research.scholarly.cancel', scholarlyCancelSchema, scholarlyCancelResultSchema),

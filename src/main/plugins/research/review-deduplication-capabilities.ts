@@ -2,7 +2,8 @@ import {
   researchReviewDuplicateSaveSchema, researchReviewDuplicateInspectionSchema, researchReviewDuplicateHistorySchema,
   researchReviewDeduplicationGetSchema, researchReviewDeduplicationFreezeSchema, researchReviewDeduplicationInspectionSchema
 } from '../../../shared/schemas/research-review-deduplication';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {requireResearchHuman} from '../../services/research-human-context';
 import {throwSystematicReviewError} from './systematic-review-capabilities';
 import type {ResearchReviewDeduplicationRepository} from './review-deduplication-repository';
@@ -25,7 +26,4 @@ export function registerResearchReviewDeduplicationCapabilities(context: RocPlug
   register(capabilities.history, request => repository.history(request));
   register(capabilities.get, request => repository.get(request));
   register(capabilities.freeze, request => repository.freeze(request, requireResearchHuman('research.reviewDeduplication.freeze', request.projectId)));
-}
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
 }

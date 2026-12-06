@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 import { appStatusSchema } from '../../../shared/schemas/ipc-core';
 import type { AppStatus } from '../../../shared/types';
-import type { CapabilityDescriptor, CapabilitySchema, RocPlugin } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPlugin } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 
 const pluginId = '@roc/plugin-app';
-const capabilityVersion = '1.0.0';
 const emptyInputSchema = z.object({});
 
 const appCapabilityDescriptors = [
@@ -33,18 +33,5 @@ export function createAppPlugin(options: AppPluginOptions): RocPlugin {
     },
     shutdown: async () => {},
     healthCheck: async () => ({ status: 'healthy' })
-  };
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
   };
 }

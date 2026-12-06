@@ -2,7 +2,8 @@ import {
   researchPythonEnvironmentPrepareSchema, researchPythonEnvironmentGetSchema, researchPythonEnvironmentListSchema,
   researchPythonEnvironmentReceiptSchema, researchPythonEnvironmentStatusSchema, researchPythonEnvironmentOperationSchema, researchPythonEnvironmentCancelSchema
 } from '../../../shared/schemas/research-python-environments';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchPythonEnvironmentRepository } from './python-environment-repository';
 import type { ResearchPythonEnvironmentService } from './python-environment-service';
 
@@ -25,7 +26,4 @@ export function registerResearchPythonEnvironmentCapabilities(context: RocPlugin
   register(capabilities.cancel, request => service.cancel(request));
   register(capabilities.get, request => repository.get(request));
   register(capabilities.list, request => service.list(request));
-}
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

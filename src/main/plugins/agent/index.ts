@@ -48,7 +48,8 @@ import {
   chatStartRunRequestSchema,
   chatStartRunResultSchema
 } from '../../../shared/schemas/chat';
-import type { CapabilityDescriptor, CapabilitySchema, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPlugin, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { ContextArtifactStore } from '../../services/deep-agent/context/context-artifact-store';
 import { RocSqliteCheckpointer } from '../../services/deep-agent/sqlite-checkpointer';
 import { RunUsageLedger } from '../../services/deep-agent/run-usage-ledger';
@@ -74,8 +75,6 @@ import type { ResearchProof } from '../../services/deep-agent/task-contract-stor
 import type { ResearchTaskRepository } from '../research/research-task-repository';
 
 const pluginId = '@roc/plugin-agent';
-const capabilityVersion = '1.0.0';
-
 const emptyInputSchema = z.object({}).strict();
 
 const baseAgentCapabilityDescriptors = [
@@ -504,19 +503,6 @@ function baseDescriptor(name: BaseAgentCapabilityName): CapabilityDescriptor {
     throw new Error(`agent_capability_descriptor_missing:${name}`);
   }
   return found;
-}
-
-function descriptor<TName extends string, TInput, TOutput>(
-  name: TName,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> & { readonly name: TName } {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
-  };
 }
 
 function blockedModelHandle(): { providerId: string; modelId: string } {

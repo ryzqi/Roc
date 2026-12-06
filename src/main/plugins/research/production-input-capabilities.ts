@@ -1,6 +1,7 @@
 import { researchProductionInputContentSchema, researchProductionInputReadSchema, researchProductionInputRequestSchema,
   researchProductionInputSchema } from '../../../shared/schemas/research-production-inputs';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchProductionInputService } from './production-input-service';
 import {researchProductionReviewRequestSchema, researchProductionReviewReadSchema} from '../../../shared/schemas/research-production-review';
 import {RocDomainError} from '../../services/errors';
@@ -60,8 +61,4 @@ async function reviewBoundary<T>(readValue: () => Promise<T>): Promise<T> {
     if (detail === undefined) throw error;
     throw new RocDomainError({code, ...detail, retryable: false});
   }
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

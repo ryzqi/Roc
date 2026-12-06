@@ -2,15 +2,13 @@ import {
   researchConsistencySaveSchema, researchConsistencyReceiptSchema, researchConsistencyHistorySchema,
   researchConsistencyHistoryResultSchema, researchConsistencyInspectSchema, researchConsistencyInspectionSchema
 } from '../../../shared/schemas/research-consistency';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {RocDomainError} from '../../services/errors';
 import type {RocErrorCategory} from '../../../shared/types';
 import type {ResearchConsistencyService} from './consistency-service';
 import type {ResearchConsistencyRepository} from './consistency-repository';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   save: descriptor('research.consistency.save', researchConsistencySaveSchema, researchConsistencyReceiptSchema),
   history: descriptor('research.consistency.history', researchConsistencyHistorySchema, researchConsistencyHistoryResultSchema),

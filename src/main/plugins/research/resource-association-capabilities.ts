@@ -1,4 +1,5 @@
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {RocDomainError} from '../../services/errors';
 import type {RocErrorCategory} from '../../../shared/types';
 import {
@@ -7,9 +8,6 @@ import {
 } from '../../../shared/schemas/research-resource-associations';
 import type {ResearchResourceAssociationRepository} from './resource-association-repository';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   save: descriptor('research.resourceAssociations.save', resourceAssociationSaveSchema, resourceAssociationResultSchema),
   read: descriptor('research.resourceAssociations.read', resourceAssociationReadSchema, resourceAssociationResultSchema),

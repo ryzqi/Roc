@@ -6,7 +6,8 @@ import {
   researchManuscriptSaveRequestSchema,
   researchManuscriptSchema
 } from '../../../shared/schemas/research-evidence';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchManuscriptRepository } from './manuscript-repository';
 
 const capabilities = {
@@ -24,8 +25,4 @@ export function registerResearchManuscriptCapabilities(context: RocPluginContext
   register(capabilities.saveManuscript, (request) => repository.saveManuscript(request));
   register(capabilities.getManuscript, (request) => repository.getManuscript(request.artifactId));
   register(capabilities.exportBundle, (request) => repository.exportBundle(request));
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

@@ -4,7 +4,8 @@ import {researchExperimentResultReviewSchema,researchExperimentResultGetSchema,r
 import {researchExperimentResultEvidenceCaptureSchema,researchExperimentResultEvidenceGetSchema,
   researchExperimentResultEvidenceTraceSchema} from '../../../shared/schemas/research-experiment-results';
 import {researchEvidenceSchema} from '../../../shared/schemas/research-evidence';
-import type {CapabilityDescriptor, CapabilitySchema,RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type {ResearchExperimentResultService} from './experiment-result-service';
 import type {ResearchExperimentResultRepository} from './experiment-result-repository';
 import {RocDomainError} from '../../services/errors';
@@ -92,7 +93,4 @@ async function resultBoundary<T>(action:()=>T|Promise<T>):Promise<T> {
     if(detail===undefined)throw error;
     throw new RocDomainError({code,...detail,retryable:false});
   }
-}
-function descriptor<I,O>(name:string,inputSchema:CapabilitySchema<I>,outputSchema:CapabilitySchema<O>):CapabilityDescriptor<I,O> {
-  return {name,version:'1.0.0',inputSchema,outputSchema};
 }

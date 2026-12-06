@@ -11,7 +11,8 @@ import type {
   MemorySearchResult,
   MemoryStatus
 } from '../../../shared/types';
-import type { CapabilityDescriptor, CapabilitySchema, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, EventSubscription, RocPlugin, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { defaultSettings } from '../../services/config/defaults';
 import { AutoMemoryWriter, isAgentRunCompletedPayload } from '../../services/memory/auto-memory-writer';
 import { AutoMemoryAuditRepository } from '../../services/memory/auto-memory-audit-repository';
@@ -24,8 +25,6 @@ import {
 } from './memory-store-repository';
 
 const pluginId = '@roc/plugin-memory';
-const capabilityVersion = '1.0.0';
-
 const memoryScopeSchema = z.enum(['global', 'workspace']) satisfies z.ZodType<MemoryScope>;
 const memoryKindSchema = z.enum(['user', 'agents', 'memory']) satisfies z.ZodType<MemoryKind>;
 
@@ -307,17 +306,4 @@ function registerMemoryCapabilities(
   context.capabilities.register(pluginId, memoryCapabilityDescriptors[5], async (input) =>
     autoMemoryWriter.recordCandidate(input as MemoryRememberRequest)
   );
-}
-
-function descriptor<TInput, TOutput>(
-  name: string,
-  inputSchema: CapabilitySchema<TInput>,
-  outputSchema: CapabilitySchema<TOutput>
-): CapabilityDescriptor<TInput, TOutput> {
-  return {
-    name,
-    version: capabilityVersion,
-    inputSchema,
-    outputSchema
-  };
 }

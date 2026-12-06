@@ -2,7 +2,8 @@ import {
   researchIdeaPlanSaveSchema, researchIdeaPlanGetSchema, researchIdeaPlanHistorySchema,
   researchIdeaPlanFreezeRequestSchema, researchIdeaPlanInspectionSchema, researchIdeaPlanHistoryResultSchema
 } from '../../../shared/schemas/research-idea-plans';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {RocDomainError} from '../../services/errors';
 import type {ResearchIdeaPlanRepository} from './idea-plan-repository';
 import type {RocErrorCategory} from '../../../shared/types';
@@ -57,7 +58,3 @@ const errors: Record<string, {message: string; category: RocErrorCategory}> = {
   research_evidence_integrity_invalid: {category: 'degraded', message: '计划引用的证据校验失败。'},
   research_evidence_reference_superseded: {category: 'conflict', message: '计划引用的证据已失效，需要重新核查。'}
 };
-
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}

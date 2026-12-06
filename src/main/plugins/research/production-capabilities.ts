@@ -11,7 +11,8 @@ import {
   researchModelsSelectRequestSchema, researchModelsDownloadRequestSchema, researchModelsImportRequestSchema,
   researchModelsRemoveRequestSchema
 } from '../../../shared/schemas/research-production';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { RocDomainError } from '../../services/errors';
 import type { ResearchTemplateService } from './template-service';
 import type { ResearchToolchain } from './toolchain';
@@ -81,10 +82,6 @@ export function registerResearchProductionCapabilities(context: RocPluginContext
     const bytes = await templates.pdf(input);
     return new Response(new Uint8Array(bytes), { headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store' } });
   });
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }
 
 const MODEL_ERROR_MESSAGES: Readonly<Record<string, { message: string; category: RocDomainError['category']; retryable: boolean }>> = {

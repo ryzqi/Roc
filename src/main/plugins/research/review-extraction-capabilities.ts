@@ -2,7 +2,8 @@ import {
   researchReviewExtractionSaveSchema,researchReviewExtractionInspectionSchema,
   researchReviewExtractionGetSchema,researchReviewExtractionHistorySchema,researchReviewExtractionListSchema
 } from '../../../shared/schemas/research-review-extraction';
-import type {CapabilityDescriptor, CapabilitySchema,RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {requireResearchHuman} from '../../services/research-human-context';
 import {throwSystematicReviewError} from './systematic-review-capabilities';
 import type {ResearchReviewExtractionRepository} from './review-extraction-repository';
@@ -23,7 +24,4 @@ export function registerResearchReviewExtractionCapabilities(context:RocPluginCo
   register(capabilities.get,request=>repository.get(request));
   register(capabilities.list,request=>repository.list(request));
   register(capabilities.history,request=>repository.history(request));
-}
-function descriptor<TInput,TOutput>(name:string,inputSchema:CapabilitySchema<TInput>,outputSchema:CapabilitySchema<TOutput>):CapabilityDescriptor<TInput,TOutput> {
-  return {name,version:'1.0.0',inputSchema,outputSchema};
 }

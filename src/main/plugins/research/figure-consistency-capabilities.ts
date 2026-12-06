@@ -2,15 +2,13 @@ import {
   researchFigureConsistencySaveSchema, researchFigureConsistencyReceiptSchema, researchFigureConsistencyHistorySchema,
   researchFigureConsistencyHistoryResultSchema, researchFigureConsistencyInspectSchema, researchFigureConsistencyInspectionSchema
 } from '../../../shared/schemas/research-figure-consistency';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {RocDomainError} from '../../services/errors';
 import type {ResearchFigureConsistencyService} from './figure-consistency-service';
 import type {ResearchFigureConsistencyRepository} from './figure-consistency-repository';
 import {consistencyErrors} from './consistency-capabilities';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   save: descriptor('research.figureConsistency.save', researchFigureConsistencySaveSchema, researchFigureConsistencyReceiptSchema),
   history: descriptor('research.figureConsistency.history', researchFigureConsistencyHistorySchema, researchFigureConsistencyHistoryResultSchema),

@@ -160,13 +160,13 @@
     "minimumMacOS": "15.0"
   },
   "uv": {
-    "version": "0.13.10",
-    "url": "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-apple-darwin.tar.gz",
-    "size": 14700626,
-    "sha256": "e419bf07533bdbf48795fc793601c834dd79db57a8c49ce8e25cfe3a8639958d",
+    "version": "0.13.13",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz",
+    "size": 14775736,
+    "sha256": "9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5",
     "member": "uv-aarch64-apple-darwin/uv",
-    "binarySize": 28604656,
-    "binarySha256": "4ff271e49765b1d8ed72cfbf720401941efccac6b2997ce87bb05ee790312ab3"
+    "binarySize": 28753664,
+    "binarySha256": "e3884223f0cef50c8691167411c9607bc9f4dbf62f936a783abc8a5a250cde80"
   },
   "conversion": {
     "quantize": true,

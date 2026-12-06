@@ -3,7 +3,8 @@ import {
   researchNotebookListRequestSchema, researchNotebookPreviewSchema, researchNotebookImportedSchema,
   researchNotebookListResultSchema
 } from '../../../shared/schemas/research-notebooks';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchNotebookRepository } from './notebook-repository';
 
 const capabilities = {
@@ -21,7 +22,4 @@ export function registerResearchNotebookCapabilities(context: RocPluginContext, 
   register(capabilities.import, request => repository.import(request));
   register(capabilities.get, request => repository.get(request));
   register(capabilities.list, request => repository.list(request));
-}
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

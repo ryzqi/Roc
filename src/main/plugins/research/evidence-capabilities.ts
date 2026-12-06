@@ -11,7 +11,8 @@ import {
   researchEvidenceListRequestSchema,
   researchEvidenceSchema
 } from '../../../shared/schemas/research-evidence';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import { RocDomainError } from '../../services/errors';
 import type { ResearchEvidenceRepository } from './evidence-repository';
 import {researchEvidenceInspectionSchema, researchEvidenceInspectRequestSchema} from '../../../shared/schemas/research-evidence-source';
@@ -177,8 +178,4 @@ function throwSourceReplacementError(error: Error): never {
     throw new RocDomainError({code, message: '保存的来源或替代记录校验失败。', category: 'degraded', retryable: false});
   }
   throw error;
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }

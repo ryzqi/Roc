@@ -2,15 +2,13 @@ import {
   researchJournalSaveSchema, researchJournalReceiptSchema, researchJournalInspectSchema,
   researchJournalInspectionSchema, researchJournalHistorySchema, researchJournalHistoryResultSchema
 } from '../../../shared/schemas/research-journal-compliance';
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {CapabilityDescriptor, RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {RocDomainError} from '../../services/errors';
 import type {RocErrorCategory} from '../../../shared/types';
 import type {ResearchJournalComplianceService} from './journal-compliance-service';
 import type {ResearchJournalComplianceRepository} from './journal-compliance-repository';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   save: descriptor('research.journalCompliance.save', researchJournalSaveSchema, researchJournalReceiptSchema),
   inspect: descriptor('research.journalCompliance.inspect', researchJournalInspectSchema, researchJournalInspectionSchema),

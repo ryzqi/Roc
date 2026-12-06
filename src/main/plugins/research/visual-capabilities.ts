@@ -1,13 +1,11 @@
-import type {CapabilityDescriptor, CapabilitySchema, RocPluginContext} from '../../kernel/types';
+import type {RocPluginContext} from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import {getCapabilityAbortSignal} from '../../kernel/capability-cancellation';
 import {visualProjectSchema, visualConfigSchema, visualSaveConfigSchema, visualIndexRequestSchema,
   visualIndexResultSchema, visualSearchRequestSchema, visualSearchResultSchema,
   visualInspectModelSchema, visualModelSchema} from '../../../shared/schemas/research-visual-retrieval';
 import type {VisualIndexService} from './visual-index-service';
 
-function descriptor<I, O>(name: string, inputSchema: CapabilitySchema<I>, outputSchema: CapabilitySchema<O>): CapabilityDescriptor<I, O> {
-  return {name, version: '1.0.0', inputSchema, outputSchema};
-}
 const capabilities = {
   config: descriptor('research.visual.config', visualProjectSchema, visualConfigSchema),
   inspectModel: descriptor('research.visual.inspectModel', visualInspectModelSchema, visualModelSchema),

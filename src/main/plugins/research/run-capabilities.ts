@@ -3,7 +3,8 @@ import {
   researchStagePolicySchema, researchStageRunIdRequestSchema, researchStageRunRetryRequestSchema,
   researchStageRunSchema, researchStageRunStartRequestSchema, researchStageRunsRequestSchema, researchReviewCycleSchema
 } from '../../../shared/schemas/research-runs';
-import type { CapabilityDescriptor, CapabilitySchema, RocPluginContext } from '../../kernel/types';
+import type { CapabilityDescriptor, RocPluginContext } from '../../kernel/types';
+import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
 import type { ResearchRunRepository } from './run-repository';
 import type { ResearchStageRuntime } from './stage-runtime';
 import type { ResearchReviewRepository } from './review-repository';
@@ -41,8 +42,4 @@ export function registerResearchRunCapabilities(context: RocPluginContext, repos
   register(capabilities.cancel, (request) => runtime.cancel(request));
   register(capabilities.retry, (request) => runtime.retry(request));
   register(capabilities.content, (request) => repository.getArtifactContent(request.projectId, request.artifactId));
-}
-
-function descriptor<TInput, TOutput>(name: string, inputSchema: CapabilitySchema<TInput>, outputSchema: CapabilitySchema<TOutput>): CapabilityDescriptor<TInput, TOutput> {
-  return { name, version: '1.0.0', inputSchema, outputSchema };
 }
