@@ -4,7 +4,8 @@ import { readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'n
 import { after, before, test } from 'node:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HumanMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import { Tiktoken } from 'js-tiktoken/lite';
 import * as esbuild from 'esbuild';
 
 const contextCapacitySource = 'src/main/services/deep-agent/context/context-capacity.ts';
@@ -156,6 +157,96 @@ test('cached text counts stay exact while message framing remains estimated', as
   assert.equal(messageCount.estimated, true);
   assert.ok(messageCount.tokens > 8);
   assert.equal(instance.wasEstimated(), true);
+});
+
+test('repeated long histories reuse token counts across usage and compaction checks', async (t) => {
+  const encode = t.mock.method(Tiktoken.prototype, 'encode');
+  const instance = counter();
+  const messages = Array.from({ length: 256 }, (_, index) => new HumanMessage({
+    id: `history-${index}`,
+    content: `Observation ${index}: preserve evidence, uncertainty, and reproducible results.`
+  }));
+  const expected = await instance.countMessages(messages);
+  const initialCalls = encode.mock.callCount();
+  assert.equal(initialCalls, messages.length);
+
+  assert.deepEqual(await instance.countMessages(messages), expected);
+  assert.deepEqual(await instance.countMessages([...messages]), expected);
+  assert.equal(encode.mock.callCount(), initialCalls, 'unchanged history must not be tokenized again');
+
+  const appended = new HumanMessage({ id: 'next-turn', content: 'Now compare the measurements.' });
+  const next = await instance.countMessages([...messages, appended]);
+  assert.ok(next.tokens > expected.tokens);
+  assert.equal(encode.mock.callCount(), initialCalls + 1, 'only the appended message needs tokenization');
+});
+
+test('cached message counts reflect nested tool and message edits', async () => {
+  const instance = counter();
+  const messages = [
+    new AIMessage({ id: 'assistant', content: 'Checking evidence.', additional_kwargs: { note: 'initial' },
+      tool_calls: [{ id: 'call-1', name: 'search', args: { query: 'initial' } }] }),
+    new ToolMessage({ id: 'tool', content: [{ type: 'text', text: 'Initial result.' }],
+      tool_call_id: 'call-1', name: 'search', status: 'success' })
+  ];
+  const edits = [
+    () => { messages[0].content = 'Updated evidence and a longer explanation.'; },
+    () => { messages[0].tool_calls[0].args.query = 'expanded multilingual evidence 中文'; },
+    () => { messages[0].additional_kwargs.note = 'changed metadata with extra details'; },
+    () => { messages[0].invalid_tool_calls = [{ name: 'search', args: '{', error: 'invalid input' }]; },
+    () => { messages[1].content[0].text = 'Changed tool result with additional observations.'; },
+    () => { messages[1].tool_call_id = 'different-call'; messages[1].name = 'read_evidence'; },
+    () => { messages[1].status = 'error'; messages[1].id = 'updated-tool-result'; }
+  ];
+  await instance.countMessages(messages);
+  for (const edit of edits) {
+    edit();
+    assert.deepEqual(await instance.countMessages(messages), await counter().countMessages(messages));
+  }
+});
+
+test('message projection failures do not leave unhandled tokenization promises', async (t) => {
+  const instance = counter();
+  await instance.countText('Load tokenizer before checking concurrent failures.');
+  t.mock.method(Tiktoken.prototype, 'encode', () => { throw new Error('tokenization_failed'); });
+  const additional = {};
+  additional.self = additional;
+  await assert.rejects(instance.countMessages([
+    new HumanMessage('An uncached message before the invalid projection.'),
+    new HumanMessage({ content: 'Invalid metadata.', additional_kwargs: additional })
+  ]), /circular/iu);
+  await new Promise(resolve => setImmediate(resolve));
+});
+
+test('text caching bounds retained bytes and counts concurrent duplicate entries once', async (t) => {
+  const encode = t.mock.method(Tiktoken.prototype, 'encode', () => [1]);
+  const instance = counter();
+  const body = `${'文'.repeat(Math.floor((128 * 1024 - 4) / 3))}x`;
+  const text = (index) => `${String(index).padStart(4, '0')}${body}`;
+  assert.equal(Buffer.byteLength(text(0), 'utf8'), 128 * 1024);
+  await Promise.all(Array.from({ length: 80 }, () => instance.countText(text(0))));
+  for (let index = 1; index < 64; index++) await instance.countText(text(index));
+  const calls = encode.mock.callCount();
+  await instance.countText(text(0));
+  assert.equal(encode.mock.callCount(), calls, 'duplicates must not consume the retained-byte budget');
+  await instance.countText(text(64));
+  await instance.countText(text(0));
+  assert.equal(encode.mock.callCount(), calls + 2, 'the oldest entry is evicted after 8 MiB of text');
+
+  const oversized = `${text(65)}x`;
+  await instance.countText(oversized);
+  await instance.countText(oversized);
+  assert.equal(encode.mock.callCount(), calls + 4, 'oversized individual texts must remain uncached');
+});
+
+test('text caching also bounds the number of small entries', async (t) => {
+  const encode = t.mock.method(Tiktoken.prototype, 'encode', () => [1]);
+  const instance = counter();
+  for (let index = 0; index <= 1024; index++) await instance.countText(`entry-${index}`);
+  const calls = encode.mock.callCount();
+  await instance.countText('entry-1024');
+  assert.equal(encode.mock.callCount(), calls);
+  await instance.countText('entry-0');
+  assert.equal(encode.mock.callCount(), calls + 1);
 });
 
 test('unknown models and non-official providers use conservative byte estimates', async () => {

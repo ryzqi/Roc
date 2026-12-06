@@ -43,6 +43,9 @@ const MIN_RESERVED_OUTPUT_TOKENS = 256;
 const MIN_SAFETY_MARGIN_TOKENS = 128;
 const BASE_SYSTEM_TOOL_OVERHEAD_TOKENS = 128;
 const MAX_SUMMARY_INPUT_TOKENS = 16_384;
+const MAX_CACHED_TEXTS = 1024;
+const MAX_CACHED_TEXT_BYTES = 8 * 1024 * 1024;
+const MAX_CACHE_ENTRY_BYTES = 128 * 1024;
 
 const profileCache = new WeakMap<ContextTokenCounter, Map<string, ContextCapacityProfile>>();
 const rankLoaders: Record<TokenizerEncodingName, RanksLoader> = {
@@ -76,11 +79,12 @@ export function createContextTokenCounter(input: { modelId: string; providerType
   const officialOpenAI = input.providerType === 'openai_compatible' &&
     (input.baseUrl === null || new URL(input.baseUrl).origin === 'https://api.openai.com');
   let estimated = false;
-  const cache = new Map<string, ContextTokenCount>();
+  const cache = new Map<string, { count: ContextTokenCount; bytes: number }>();
+  let cachedTextBytes = 0;
   let encoding: Promise<Tokenizer | null> | null = null;
   const countText = async (text: string): Promise<ContextTokenCount> => {
     const cached = cache.get(text);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) return cached.count;
     let count: ContextTokenCount;
     if (officialOpenAI) {
       const loading = encoding ??= loadTokenizer(input.modelId);
@@ -98,17 +102,27 @@ export function createContextTokenCounter(input: { modelId: string; providerType
     }
     estimated ||= count.estimated;
     // Bound cached text independently of conversation length. Exact bytes invalidate changed schemas.
-    if (Buffer.byteLength(text, 'utf8') <= 131072) {
-      if (cache.size >= 64) cache.delete(cache.keys().next().value!);
-      cache.set(text, count);
+    // A byte budget retains longer histories without raising the former 64 × 128 KiB text ceiling.
+    // Concurrent calls can have cached this text while the tokenizer was loading.
+    const bytes = Buffer.byteLength(text, 'utf8');
+    if (bytes <= MAX_CACHE_ENTRY_BYTES && !cache.has(text)) {
+      while (cache.size >= MAX_CACHED_TEXTS || cachedTextBytes + bytes > MAX_CACHED_TEXT_BYTES) {
+        const oldest = cache.entries().next().value!;
+        cachedTextBytes -= oldest[1].bytes;
+        cache.delete(oldest[0]);
+      }
+      cache.set(text, { count, bytes });
+      cachedTextBytes += bytes;
     }
     return count;
   };
 
   return {
     countMessages: async (messages) => {
-      const counts = await Promise.all(
-        messages.map(async (message) => {
+      let tokens = messages.length * 8;
+      const pending: Promise<ContextTokenCount>[] = [];
+      try {
+        for (const message of messages) {
           const content = JSON.stringify({
             additional_kwargs: message.additional_kwargs,
             content: message.content,
@@ -120,14 +134,20 @@ export function createContextTokenCounter(input: { modelId: string; providerType
             tool_status: ToolMessage.isInstance(message) ? message.status : undefined,
             type: message.type
           });
-          return await countText(content);
-        })
-      );
+          const cached = cache.get(content);
+          // Cached counts are synchronous; only cache misses need asynchronous counting.
+          if (cached !== undefined) tokens += cached.count.tokens;
+          else pending.push(countText(content));
+        }
+      } catch (error) {
+        // Observe projection failures together with any already-started tokenizer promises.
+        pending.push(Promise.reject(error));
+      }
+      for (const count of await Promise.all(pending)) tokens += count.tokens;
       estimated = true;
-      const messageFramingTokens = messages.length * 8;
       return {
         estimated: true, // Message framing and JSON projection remain estimates even with an exact text tokenizer.
-        tokens: counts.reduce((total, count) => total + count.tokens, messageFramingTokens)
+        tokens
       };
     },
     countText,
