@@ -5,6 +5,7 @@ import {join, resolve} from 'node:path';
 import electronPath from 'electron';
 import {_electron, expect} from './fixtures/electron.mjs';
 import {build} from 'esbuild';
+import {asyncProperty, fc} from '../property-support.mjs';
 
 let directory;
 
@@ -44,7 +45,7 @@ before(async () => {
           configService:{getSettings:()=>({startup:{openAtLogin:false},globalHotkey:null})},
           runtime:{async publishEvent(){},reclaimTransientMemory(){return {}; }},
           async start(){
-            if(globalThis.startupDelayed) await new Promise(resolve=>setTimeout(resolve,250));
+            if(globalThis.startupDelay) await new Promise(resolve=>setTimeout(resolve,globalThis.startupDelay));
             globalThis.startupReady=true;
           },
           startDatabaseMaintenance(){},subscribeEvent(){},async shutdown(){},
@@ -93,30 +94,40 @@ after(() => {
   if (directory) rmSync(directory, {recursive: true, force: true});
 });
 
+let launchSequence = 0;
+async function assertFirstRequests(delay) {
+  const sequence = launchSequence++;
+  const main = join(directory, `launch-${sequence}.cjs`);
+  writeFileSync(main, `const {app}=require('electron');
+      app.setPath('userData',${JSON.stringify(join(directory, `data-${sequence}`))});
+      globalThis.startupErrors=[];
+      globalThis.startupDelay=${delay};
+      import('./dist/main/index.mjs');`);
+  const env = {...process.env, ROC_DATA_ROOT: join(directory, `data-${sequence}/roc`)};
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  const application = await _electron.launch({executablePath: electronPath, args: [main], env});
+  try {
+    const page = await application.firstWindow();
+    await expect(page.locator('#result')).not.toHaveText('');
+    const result = await page.evaluate(() => window.firstRequests);
+    assert.equal(result.error, undefined, result.error);
+    assert.deepEqual(result.results.map(item => item.ok), [true, true], JSON.stringify(result));
+    assert.equal(result.results[0].data.appName, 'Roc');
+    assert.equal(typeof result.results[1].data.maximized, 'boolean');
+    assert.deepEqual(await application.evaluate(() => globalThis.startupErrors), []);
+    await expect.poll(() => application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
+  } finally {
+    await application.close();
+  }
+}
+
 for (const delayed of [false, true]) {
   test(`first renderer IPC calls succeed with ${delayed ? 'delayed' : 'immediate'} kernel startup`, {timeout: 15_000}, async () => {
-    const main = join(directory, `launch-${delayed}.cjs`);
-    writeFileSync(main, `const {app}=require('electron');
-      app.setPath('userData',${JSON.stringify(join(directory, `data-${delayed}`))});
-      globalThis.startupErrors=[];
-      globalThis.startupDelayed=${delayed};
-      import('./dist/main/index.mjs');`);
-    const env = {...process.env, ROC_DATA_ROOT: join(directory, `data-${delayed}/roc`)};
-    delete env.ELECTRON_RUN_AS_NODE;
-    delete env.ELECTRON_RENDERER_URL;
-    const application = await _electron.launch({executablePath: electronPath, args: [main], env});
-    try {
-      const page = await application.firstWindow();
-      await expect(page.locator('#result')).not.toHaveText('');
-      const result = await page.evaluate(() => window.firstRequests);
-      assert.equal(result.error, undefined, result.error);
-      assert.deepEqual(result.results.map(item => item.ok), [true, true], JSON.stringify(result));
-      assert.equal(result.results[0].data.appName, 'Roc');
-      assert.equal(typeof result.results[1].data.maximized, 'boolean');
-      assert.deepEqual(await application.evaluate(() => globalThis.startupErrors), []);
-      await expect.poll(() => application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
-    } finally {
-      await application.close();
-    }
+    await assertFirstRequests(delayed ? 250 : 0);
   });
 }
+
+asyncProperty(['8ed3d2a'], 'first document IPC always sees initialized kernel and registered handlers despite startup latency',
+  [fc.integer({min: 0, max: 500})], assertFirstRequests,
+  {numRuns: 6, timeout: 120_000, examples: [[0], [250]]});

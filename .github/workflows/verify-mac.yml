@@ -79,6 +79,9 @@ jobs:
           node scripts/research/prepare.ts --arch arm64 --output .runtime/research-toolchain/darwin-arm64
           node scripts/research/manifest.ts --root .runtime/research-toolchain/darwin-arm64
 
+      - name: Test historical bug properties
+        run: pnpm test:property
+
       - name: Package and smoke-test Roc.app (no Release writes)
         # The configured "-" identity uses no certificate. Run the custom
         # signing hook on PRs to finalize the toolchain manifest and app seal.

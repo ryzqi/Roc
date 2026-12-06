@@ -113,6 +113,9 @@ export function ChatTranscriptPanel({
   const previousEpochRef = useRef(windowEpoch);
   const previousJumpRequest = useRef({threadId, windowEpoch, request: jumpToLatestRequest});
   const submissionJumpPending = useRef(false);
+  const latestResizeFollow = useRef<{
+    threadId: string | null; windowEpoch: number; prependRevision: number; trimRevision: number;
+  } | null>(null);
   const disclosure = useRef({threadId, windowEpoch, messages: new Map<string, MessageDisclosure>()});
   if (disclosure.current.threadId !== threadId || disclosure.current.windowEpoch !== windowEpoch) {
     disclosure.current = {threadId, windowEpoch, messages: new Map()};
@@ -165,13 +168,14 @@ export function ChatTranscriptPanel({
   const handleScrollBottomClick = useCallback((): void => {
     if (loadingLatest) return;
     manualScrollPending.current = false;
+    latestResizeFollow.current = {threadId, windowEpoch, prependRevision, trimRevision};
     setFollowOutput(true);
     if (tailTrimmed) {
       void onJumpToLatest();
       return;
     }
     virtuosoRef.current?.scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
-  }, [loadingLatest, onJumpToLatest, tailTrimmed]);
+  }, [loadingLatest, onJumpToLatest, prependRevision, tailTrimmed, threadId, trimRevision, windowEpoch]);
 
   useEffect(() => {
     const previous = previousJumpRequest.current;
@@ -202,6 +206,17 @@ export function ChatTranscriptPanel({
   const setScrollerRef = useCallback((scroller: HTMLElement | Window | null): void => {
     scrollerRef.current = scroller instanceof HTMLElement ? scroller : null;
   }, []);
+
+  const handleTotalListHeightChanged = useCallback((): void => {
+    // Lazy Markdown can resize a turn after Virtuoso's short follow-output
+    // measurement window. Extend an explicit latest jump only within its owned
+    // window; prepends and retention trims keep Virtuoso's history anchor.
+    const owner = latestResizeFollow.current;
+    if (!followOutput || manualScrollPending.current || tailTrimmed || owner === null
+      || owner.threadId !== threadId || owner.windowEpoch !== windowEpoch
+      || owner.prependRevision !== prependRevision || owner.trimRevision !== trimRevision) return;
+    virtuosoRef.current?.scrollToIndex({index: 'LAST', align: 'end', behavior: 'auto'});
+  }, [followOutput, prependRevision, tailTrimmed, threadId, trimRevision, windowEpoch]);
 
   useEffect(() => () => {
     if (manualScrollTimer.current !== null) window.clearTimeout(manualScrollTimer.current);
@@ -272,6 +287,7 @@ export function ChatTranscriptPanel({
         // Only native input suspends following, not transient resize notices
         // while Virtuoso measures a retained history window.
         followOutput={followOutput ? 'auto' : false}
+        totalListHeightChanged={handleTotalListHeightChanged}
         onScrollCapture={event => {
           const scroller = event.currentTarget;
           // A paused scrollbar drag can resume without another pointerdown.

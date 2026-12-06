@@ -1,0 +1,1761 @@
+{
+  "schemaVersion": 1,
+  "historyHead": "b20d9cd0936d1bd0d5cfdfb99ae80d6610156f09",
+  "scope": "All 107 identifiable non-merge repair commits reachable from the inventory HEAD, selected from subjects and explicit repair bodies. Merge duplicates and two false-positive fixed-sample/baseline subjects were excluded. This inventory does not prove that unlabelled feature or performance commits contain no repairs. Cross-subsystem commits map to multiple generated contracts; notes state retained-example, successor and external-boundary limitations.",
+  "bugs": [
+    {
+      "commit": "e1a910e",
+      "subject": "fix(agent): remove total run execution timeout",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Absolute run age never imposes a total execution deadline; only elapsed time since the first failure consumes the bounded recovery duration.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-agent.test.mjs",
+          "name": "runs remain active across generated hour-scale clock advances until completion, cancellation or shutdown"
+        },
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "recovery duration is measured from the first failure at any absolute run age"
+        }
+      ]
+    },
+    {
+      "commit": "97b5f8a",
+      "subject": "fix(shell): isolate output artifact failures",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Artifact creation, streaming, closing and directory failures preserve actual shell output and exit status, bounded capture and existing files while reporting the independent artifact failure.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-services.test.mjs",
+          "name": "artifact stream faults preserve generated child output, exit code and bounded capture without leaked files"
+        },
+        {
+          "file": "tests/unit/properties/core-services.test.mjs",
+          "name": "an unavailable artifact directory never suppresses a generated shell result or overwrites the blocking file"
+        }
+      ],
+      "notes": "Generated child processes and injected artifact I/O faults exercise production ShellExecutionService and the IPC result schema. Cleanup errors themselves remain covered by existing example tests."
+    },
+    {
+      "commit": "d182c7d",
+      "subject": "fix(agent): contain scheduled execution failures",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Scheduled synchronous and asynchronous execution failures keep pending ownership through recovery, release runtime memory after recovery and retain restart-recoverable evidence when durable failure reporting also fails.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-agent.test.mjs",
+          "name": "scheduled transition and execution faults release memory while retaining recoverable rows if storage also fails"
+        },
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "scheduled sync and async failures retain their pending slot until recovery settles"
+        }
+      ]
+    },
+    {
+      "commit": "b1d1a37",
+      "subject": "fix(kernel): roll back plugins after startup failure",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Any plugin initialization or health-check failure attempts all acquired cleanup in reverse order, keeps original and cleanup causes, and leaves startup retryable; database closure retries only failed connections.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "kernel startup faults roll back all acquired resources in reverse order and allow retry"
+        },
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "database pool retries only failed connections after attempting every close"
+        }
+      ],
+      "notes": "The production kernel and database pool run against generated plugin/resource doubles so acquisition, failure and rollback order are controllable."
+    },
+    {
+      "commit": "a79943a",
+      "subject": "fix(agent): clean terminal lifecycle before follow-up work",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Completed, failed and cancelled runs persist terminal state and release active ownership, telemetry and interrupt state before delayed or failing terminal followups can settle.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-agent.test.mjs",
+          "name": "failed and cancelled runs release ownership before generated verification delays and faults settle"
+        },
+        {
+          "file": "tests/unit/properties/core-agent.test.mjs",
+          "name": "completion commits and releases telemetry before fallible pilot followups for generated answers"
+        },
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "shutdown aborts every run and clears interrupts before joining work in any settlement order"
+        }
+      ]
+    },
+    {
+      "commit": "7d94522",
+      "subject": "fix(agent): release unstarted effect reservations with fenced leases",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Pre-dispatch failures do not invoke external effects and release unstarted reservations for retry; stale or dispatched leases cannot abandon or complete a newer operation, including after restart.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-agent.test.mjs",
+          "name": "pre-dispatch reservation faults never invoke generated external calls and remain retryable after restart"
+        },
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "unstarted reservations can be abandoned repeatedly while stale and dispatched leases stay fenced"
+        }
+      ]
+    },
+    {
+      "commit": "932ebec",
+      "subject": "fix(agent): reconcile uncertain effects during live runs",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Uncertain live effects interrupt both successful and failing executions, retain evidence against deletion, fence reconciliation by generation, and permit receipt-based replay or retry without repeating an applied filesystem write.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-agent.test.mjs",
+          "name": "live uncertain writes interrupt both successful and failing executions then reconcile by evidence without rewriting"
+        },
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "uncertain effects preserve evidence and require a fenced reconciliation before replay or retry"
+        }
+      ],
+      "notes": "Uses the real runtime, SQLite effect store, reconciliation and atomic filesystem backend with generated executor outcomes and an injected uncertain dispatch acknowledgement. Renderer diagnostics and every tool-specific reconciliation strategy are outside this property group."
+    },
+    {
+      "commit": "fcbbd51",
+      "subject": "修复错误",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Missing selected MCP contracts fail with actionable server/tool-specific validation details without mutating the compiled manifest; complete generated discovery binds a manifest with valid integrity.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "missing generated MCP contracts give actionable immutable failures and bind after discovery"
+        }
+      ]
+    },
+    {
+      "commit": "e4ca711",
+      "subject": "修复阴影错误",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "A segmented selection paints exactly one capsule throughout pointer press, selection switching and animation progress.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "segmented choices paint one capsule for generated switching and animation progress"
+        }
+      ]
+    },
+    {
+      "commit": "04fd486",
+      "subject": "refactor: remove obsolete code and fix audit warnings",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "The supported foundation checker validates complete token and standalone-font contracts; geometry-comment reasons apply only to adjacent source lines. Focused skip navigation clears the actual native titlebar across viewport/theme/text metrics and moves keyboard focus to the canvas. V2 memory downloads with error:null become immutable plan context; failed downloads stay absent and invalid default models retain typed validation errors. Renderer audit and accessibility contracts also remain enforced.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/plan-and-ipc.test.mjs",
+          "name": "plan memory accepts V2 null-error downloads, excludes failures, and snapshots once"
+        },
+        {
+          "file": "tests/unit/properties/plan-and-ipc.test.mjs",
+          "name": "both preview entry points preserve typed default-model validation failures"
+        },
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "foundation guard accepts reordered declarations and rejects each missing token or misplaced font"
+        },
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "geometry audit reasons apply to one adjacent source line with real newline locations"
+        },
+        {
+          "file": "tests/renderer/properties/historical-structure.test.mjs",
+          "name": "focused skip navigation clears the real titlebar across viewport theme and text metrics and reaches the canvas"
+        }
+      ],
+      "notes": "Foundation/audit properties execute the supported successor scripts; the historical one-off migration is retired. Skip navigation runs the actual shell/chrome/canvas in Electron. Generated Plan Mode memory and capability-preview properties cover the runtime portions; other motion-source audit variants retain their separate existing regressions. The broad refactor spans runtime memory, typed preview failures, geometry audit findings and keyboard skip links. Each behavior maps to properties in its current subsystem; removal of unused code is not itself a runtime property."
+    },
+    {
+      "commit": "5637f2f",
+      "subject": "修复bug",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Ready index status compares the content hash of the selected scientific source, excluding non-indexed references, and status reads have no parse or write effects.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-documents.test.mjs",
+          "name": "stored PDFs announce availability before parsing and ready status hashes only indexed source spans"
+        }
+      ]
+    },
+    {
+      "commit": "726c3be",
+      "subject": "fix: upload macOS assets using the release creation response",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "A release is published only after its creation response supplies the validated upload endpoint and every uploaded asset verifies; published retries retain immutable bytes.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/release.test.mjs",
+          "name": "snapshot identity binds version, full commit and prerelease policy"
+        },
+        {
+          "file": "tests/unit/properties/release.test.mjs",
+          "name": "creation response publishes only fully verified assets and retry reuses immutable bytes"
+        }
+      ]
+    },
+    {
+      "commit": "a9bbe66",
+      "subject": "fix: make the macOS build typecheck complete within runner memory",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "Dynamic IPC dispatch preserves strict registered result envelopes after the type representation is flattened. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/plan-and-ipc.test.mjs",
+          "name": "dynamic IPC dispatch preserves strict error envelopes across every registered channel"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "The generated runtime contract does not establish a compiler memory upper bound. pnpm build runs the current locked TypeScript compiler; runner resource ceilings require environment-specific measurement. Runs the installed compiler over actual application sources and generated positive/negative consumers. This verifies compile compatibility, not a maximum compiler-memory budget."
+    },
+    {
+      "commit": "48da634",
+      "subject": "fix: unblock macOS preview packaging on main pushes",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "Preview release publication preserves validated identities, upload origin checks and immutable successful retries. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/release.test.mjs",
+          "name": "creation response publishes only fully verified assets and retry reuses immutable bytes"
+        },
+        {
+          "file": "tests/unit/properties/release.test.mjs",
+          "name": "wrong upload origins and corrupt asset receipts never publish a draft"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Release behavior is exercised through the production orchestrator with an injected GitHub boundary. Current compiler compatibility is checked by pnpm build. Runs the installed compiler over actual application sources and generated positive/negative consumers. This verifies compile compatibility, not a maximum compiler-memory budget."
+    },
+    {
+      "commit": "7f99e69",
+      "subject": "fix: unify application logging and correlate runtime events",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Concurrent and detached application, agent and SQL logs retain their originating trace/request/run/thread correlation in one JSONL stream and recursively remove private payloads without traversing cycles forever.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-services.test.mjs",
+          "name": "concurrent and detached logs retain their generated correlations while recursively redacting private payloads"
+        }
+      ],
+      "notes": "Covers the shared JSONL backend, AsyncLocalStorage and captured context, agent event logging and SQL instrumentation. Electron renderer/worker transport bridges and command-line log consumers retain their existing examples."
+    },
+    {
+      "commit": "1a46cb4",
+      "subject": "修复图标不对齐",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Status dot and progress glyph centers coincide with their badge mark across inherited font metrics and badge modes.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "status marks stay centered across badge modes and inherited text sizes"
+        }
+      ]
+    },
+    {
+      "commit": "3db51d7",
+      "subject": "修复图标和文字重叠",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Management search text keeps positive clearance from its absolute icon in either writing direction.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "search icons retain text clearance and composite fields own exactly one focus ring"
+        }
+      ]
+    },
+    {
+      "commit": "8b40c1b",
+      "subject": "修复索引报错",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Semantic source identity selects the same nonempty blocks during enrichment and index publication, including documents with textless figures.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "semantic source digests survive any number of textless figures through cache publication"
+        }
+      ]
+    },
+    {
+      "commit": "4e6f4d9",
+      "subject": "fix(motion): settle overlapping captures and preserve pending input",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Native captures settle every overlapping ancestor/descendant owner while independent siblings coexist; deferred logical callbacks commit exactly once. Reading snapshots preserve pending disclosures, delayed content restores disclosure before scroll, and batched metadata updates compose.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-state.test.mjs",
+          "name": "capture claims settle exactly the active ancestor and descendant owners"
+        },
+        {
+          "file": "tests/unit/properties/renderer-state.test.mjs",
+          "name": "reading snapshots prefer pending logical disclosure input until its registration is released"
+        },
+        {
+          "file": "tests/renderer/properties/historical-structure.test.mjs",
+          "name": "native sibling captures coexist while every generated ancestor takeover settles overlapping scopes before capture"
+        },
+        {
+          "file": "tests/renderer/properties/historical-structure.test.mjs",
+          "name": "taking over a deferred native callback commits each generated logical handoff exactly once"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "late reading content restores generated disclosure subsets before the saved scroll without taking focus"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "batched metadata-mode functional inputs compose in reducer order"
+        }
+      ],
+      "notes": "Generated runtime coverage includes real ListMotion/shared-navigation/content-handoff/workspace-layout native capture interactions and deferred callbacks. Snapshot animation clocks are deliberately paused to expose overlap; live trusted controls are checked after releasing those snapshots. Artifact-reader-specific and keyboard-scroll handoff variants retain existing example regressions rather than new generated checks."
+    },
+    {
+      "commit": "897b573",
+      "subject": "修复翻译功能",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Explicit translation channels preserve exact generated source text, chunk boundaries and target language through both network and model paths.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-contracts.test.mjs",
+          "name": "translation channels preserve every generated source chunk and the explicit target"
+        }
+      ],
+      "notes": "Uses controlled Google/model responses and actual production translation routing; it makes no external translation quality or network availability claim. Renderer behavior is handled by the renderer properties."
+    },
+    {
+      "commit": "46822f6",
+      "subject": "修复 Cool Papers 入库后已保存的 PDF 无法阅读",
+      "area": "research",
+      "status": "covered",
+      "invariant": "A saved source PDF is readable and its library membership change is announced before a parse result exists.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-documents.test.mjs",
+          "name": "stored PDFs announce availability before parsing and ready status hashes only indexed source spans"
+        }
+      ]
+    },
+    {
+      "commit": "0ef451d",
+      "subject": "修复报错",
+      "area": "research",
+      "status": "covered",
+      "invariant": "TypeScript and Python inventory validation ignore only unrecorded regular .DS_Store files; directories, symlinks and other unrecorded payloads remain invalid.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-lifecycle.test.mjs",
+          "name": "Python verification accepts only unrecorded regular Finder files and consumes each generated trusted handoff exactly once"
+        },
+        {
+          "file": "tests/unit/properties/research-ovis.test.mjs",
+          "name": "Ovis inventories tolerate only unrecorded regular Finder metadata and lightweight status never authorizes changed model bytes"
+        }
+      ]
+    },
+    {
+      "commit": "7c43701",
+      "subject": "fix(research): restrict parser access and bound raster decoding",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Independent raster budgets and header checks reject oversized decoding, and production child sandboxes grant only the source or explicit operation artifacts while denying siblings and source writes.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-contracts.test.mjs",
+          "name": "raster admission agrees with independent pixel and document budgets"
+        },
+        {
+          "file": "tests/unit/properties/research-contracts.test.mjs",
+          "name": "oversized generated image headers reject before native decoding"
+        },
+        {
+          "file": "tests/unit/properties/research-ovis.test.mjs",
+          "name": "generated Ovis stage handoffs bind selected source pages and reject forged paths, hashes or dimensions before inference"
+        },
+        {
+          "file": "tests/unit/properties/research-sandbox.test.mjs",
+          "name": "generated document workers grant only their operation inputs and deny sibling reads and source writes in the actual sandbox"
+        }
+      ]
+    },
+    {
+      "commit": "a0fd4d2",
+      "subject": "fix(research): transport parsed results with bounded artifact receipts",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Parsed content crosses the result boundary as a bounded artifact receipt whose path, identity, source and bytes must still match before consumption.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-contracts.test.mjs",
+          "name": "bounded parse receipts round-trip generated content and reject identity or byte substitution"
+        }
+      ]
+    },
+    {
+      "commit": "456d584",
+      "subject": "fix(research): isolate document capture and metadata decoding",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Source capture handoffs bind generated page selection, source identity and raster frames before inference; metadata decoding occurs in the real isolated subprocess with hash and cancellation fences.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-ovis.test.mjs",
+          "name": "generated Ovis stage handoffs bind selected source pages and reject forged paths, hashes or dimensions before inference"
+        },
+        {
+          "file": "tests/unit/properties/research-sandbox.test.mjs",
+          "name": "generated PDF metadata is decoded through the real subprocess with hash and cancellation fences before publication"
+        }
+      ],
+      "notes": "Actual Electron subprocess PDF metadata decoding and real Seatbelt policy are exercised. Source preparation/finish and immutable publication use real PDF capture with controlled OCR; full MLX/Ovis model inference is not exercised."
+    },
+    {
+      "commit": "bdf452e",
+      "subject": "fix(renderer): type both element and coordinate menu anchors",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Both coordinate and element popover anchor forms produce visible bounded menus after theme changes. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "both popover anchors stay inside the current theme gutter after theme switches"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Real Electron placement exercises current runtime behavior. The generated compiler integration also accepts coordinate/element/trigger consumers and rejects missing or invalid anchors with the locked TypeScript compiler."
+    },
+    {
+      "commit": "5526e80",
+      "subject": "fix(renderer): restore focus after nested dialogs close together",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Nested dialog Escape closes only its top owner, and simultaneous closure returns focus to the original opener.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "nested dialogs give Escape to the top owner and simultaneous close restores the original opener"
+        }
+      ]
+    },
+    {
+      "commit": "d8806ae",
+      "subject": "fix(test): restore newline escape in renderer design audit fixture",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "A generated audit fixture uses actual newline boundaries and reports geometry findings at the corresponding source line.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "geometry audit reasons apply to one adjacent source line with real newline locations"
+        }
+      ],
+      "notes": "The historical fix repaired an escaped-newline test fixture. This property executes the current checker against generated real newline fixtures."
+    },
+    {
+      "commit": "c24bdd8",
+      "subject": "fix(renderer): pause hidden inspector portals and cover clean canvas eviction",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Inactive inspector portals cannot own visibility or interaction. Generated canvas navigation keeps every dirty host mounted with draft identity while limiting inactive clean hosts to one and evicting clean overview hosts.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-structure.test.mjs",
+          "name": "canvas navigation evicts only excess clean hosts while every generated dirty draft keeps its mounted identity"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "hidden inspector portals stop being visible or interactive and can reopen on selection"
+        }
+      ]
+    },
+    {
+      "commit": "06f0339",
+      "subject": "fix(renderer): resolve popover gutters against the current theme",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Popover bounds use the currently selected theme gutter, including a theme switch while the menu is open. Actual model menus respect assistant pane bounds; inline toolbar/manual/proposal surfaces remain within viewport and current theme shadow gutters through generated live resizes and arbitrary anchors.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-popover-consumers.test.mjs",
+          "name": "the real model picker stays within its assistant pane and theme shadow gutter through generated live resizes"
+        },
+        {
+          "file": "tests/renderer/properties/historical-popover-consumers.test.mjs",
+          "name": "the real inline toolbar and edit previews remain inside generated viewport and theme gutters at arbitrary selection anchors"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "both popover anchors stay inside the current theme gutter after theme switches"
+        }
+      ]
+    },
+    {
+      "commit": "041d663",
+      "subject": "fix: restore Paper IR validator import and remove unused list bindings",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Scientific project publication invokes the restored Paper IR artifact validator before activating a generated immutable index generation. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-documents.test.mjs",
+          "name": "project publication binds each generated IR generation and retains failed worker input only while exit is unproven"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Generated real index publication reaches the restored runtime validator import. The generated full-application compiler property also rejects unused renderer bindings. Runs the installed compiler over actual application sources and generated positive/negative consumers. This verifies compile compatibility, not a maximum compiler-memory budget."
+    },
+    {
+      "commit": "05f8460",
+      "subject": "fix(ui): correct deprecated token declaration check",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "The design audit rejects deprecated CSS variable declarations and references with valid space, tab or newline separators.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "design audit rejects deprecated declarations as well as variable references"
+        }
+      ],
+      "notes": "Static executable audit property. Includes the retained generated counterexample [{token:\"--line\",declaration:true},\"\\n\"] that exposed and now guards a multiline declaration scanning gap fixed in this change."
+    },
+    {
+      "commit": "7db594a",
+      "subject": "fix(ui): correct token invariant regular expressions",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Foundation checks accept complete reordered declarations with valid whitespace and reject missing declarations hidden in comments.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "foundation guard accepts reordered declarations and rejects each missing token or misplaced font"
+        }
+      ],
+      "notes": "Static executable property against scripts/check-renderer-foundations.mjs. The original one-off migration script was removed by 04fd486; this guards the supported successor contract and does not claim to test the retired transformation."
+    },
+    {
+      "commit": "372327d",
+      "subject": "fix(ui): enforce complete token and font theme invariants",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "The active foundation checker requires every foundation token and semantic theme alias plus a standalone mono-font theme.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "foundation guard accepts reordered declarations and rejects each missing token or misplaced font"
+        }
+      ],
+      "notes": "Static executable successor-checker property; the historical migration script is retired. No migration transformation coverage is claimed."
+    },
+    {
+      "commit": "acf9bd2",
+      "subject": "fix(ui): keep font declarations in standalone Tailwind theme",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "The mono font declaration remains in a standalone Tailwind theme and is rejected when moved to an inline theme.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "foundation guard accepts reordered declarations and rejects each missing token or misplaced font"
+        }
+      ],
+      "notes": "Static executable successor-checker property; exercises the current standalone-font theme requirement. The historical migration script is retired."
+    },
+    {
+      "commit": "74007ce",
+      "subject": "fix(ui): restore complete renderer foundation tokens",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Complete generated foundation tokens and semantic aliases pass; removing any required declaration fails.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "foundation guard accepts reordered declarations and rejects each missing token or misplaced font"
+        }
+      ],
+      "notes": "Static executable successor-checker property; validates required declarations rather than the removed migration rewrite."
+    },
+    {
+      "commit": "165db1e",
+      "subject": "fix(renderer): avoid stale layout cache synchronization",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Layout cache writes preserve each project scope through project switches, batched resizes and cancellation.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "layout cache writes survive project switches and cancelled resize sessions"
+        }
+      ]
+    },
+    {
+      "commit": "e07fa86",
+      "subject": "修复",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Scientific publication and visual generation callbacks bind one immutable generation identity across generated source content and failure paths. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-documents.test.mjs",
+          "name": "project publication binds each generated IR generation and retains failed worker input only while exit is unproven"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Historical change primarily repairs TypeScript closure narrowing. This generated runtime property guards the current publication contract but does not detect the original compiler error; the generated full-application compiler property and pnpm typecheck provide complementary compiler validation. Runs the installed compiler over actual application sources and generated positive/negative consumers. This verifies compile compatibility, not a maximum compiler-memory budget."
+    },
+    {
+      "commit": "7fd03e7",
+      "subject": "fix(mcp): keep releasing sessions visible until cleanup completes",
+      "area": "core",
+      "status": "covered",
+      "invariant": "An MCP release in progress remains visible to adapter shutdown until initialization and client/process cleanup settle, for generated overlapping release/close orders.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-services.test.mjs",
+          "name": "MCP shutdown joins pending initialization and earlier releases for generated cleanup orders"
+        }
+      ]
+    },
+    {
+      "commit": "9a37e5b",
+      "subject": "fix(mcp): correct session lifecycle test and template literals",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Generated discovered MCP server identities produce literal runtime tool names and matching contracts that dispatch real child-server calls. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-services.test.mjs",
+          "name": "discovered MCP names and contracts preserve generated server identity through actual calls"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Generated identities exercise real MCP child-server calls; generated compiler consumers compile the actual application, including the originally repaired template literal syntax."
+    },
+    {
+      "commit": "3774b14",
+      "subject": "fix(mcp): drain in-flight client initialization on release",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Releasing or closing an MCP adapter joins in-flight client initialization and all earlier releases; close is terminal and idempotent and fixture child processes eventually exit.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-services.test.mjs",
+          "name": "MCP shutdown joins pending initialization and earlier releases for generated cleanup orders"
+        }
+      ],
+      "notes": "Uses real stdio MCP child fixtures with generated initialization delays and cleanup orders; no network service is required."
+    },
+    {
+      "commit": "ef7ffce",
+      "subject": "fix(research): isolate shared parse waiter lifecycle",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Each shared parse waiter owns its cancellation and current-destination check without cancelling another waiter or the shared owner.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-documents.test.mjs",
+          "name": "generated shared-parse waiters own cancellation and recheck their destination without stopping the owner"
+        }
+      ]
+    },
+    {
+      "commit": "48cdd01",
+      "subject": "fix(agent): preserve queued events on stream failure",
+      "area": "core",
+      "status": "covered",
+      "invariant": "An event queue emits exactly the accepted ordered prefix before exposing explicit failure or capacity overflow, then releases queued accounting and rejects later pushes.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "event queue drains the accepted prefix before reporting explicit failure or overflow"
+        }
+      ]
+    },
+    {
+      "commit": "2b56021",
+      "subject": "fix(agent): clear pending interrupts before shutdown wait",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Shutdown clears every active run interrupt before waiting for unfinished work, independent of generated rejection and settlement order.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "shutdown aborts every run and clears interrupts before joining work in any settlement order"
+        }
+      ]
+    },
+    {
+      "commit": "2d6b6b9",
+      "subject": "fix(agent): abort active runs during runtime shutdown",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Shutdown aborts every active execution before joining any pending execution, and concurrent shutdown calls share one terminal cleanup promise.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "shutdown aborts every run and clears interrupts before joining work in any settlement order"
+        }
+      ]
+    },
+    {
+      "commit": "fac2d72",
+      "subject": "fix: retain one semantic enrichment schema validation",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Semantic enrichment returns one schema-validated result whose digest matches the selected source blocks through publication.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "semantic source digests survive any number of textless figures through cache publication"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Generated values exercise the corrected production return path and its schema/publication contract. Runtime evidence alone does not establish the historical type-level compatibility; the generated full-application compiler property provides complementary type validation."
+    },
+    {
+      "commit": "16325d5",
+      "subject": "fix: preserve scientific generation narrowing in publish callback",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Scientific publication callbacks retain a stable narrowed generation identity rather than reading a nullable mutable variable later. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-documents.test.mjs",
+          "name": "project publication binds each generated IR generation and retains failed worker input only while exit is unproven"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Historical fix repairs TypeScript narrowing in a callback. The generated runtime publication property is adjacent contract protection and would not detect that original compiler error; the generated full-application compiler property and pnpm typecheck provide complementary compiler validation. Runs the installed compiler over actual application sources and generated positive/negative consumers. This verifies compile compatibility, not a maximum compiler-memory budget."
+    },
+    {
+      "commit": "bbc8e76",
+      "subject": "fix: type validated paper IR buffer",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Validated IR serialization and artifact comparison preserve exact generated Unicode bytes, hashes and immutable historical files. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "validated Paper IR serialization round-trips generated Unicode bytes without mutating historical artifacts"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Historical fix changes only the Buffer<ArrayBufferLike> annotation. Runtime generated serialization/tamper properties guard the current buffer contract and would not detect the original compiler error; the generated full-application compiler property and pnpm typecheck provide complementary compiler validation. Runs the installed compiler over actual application sources and generated positive/negative consumers. This verifies compile compatibility, not a maximum compiler-memory budget."
+    },
+    {
+      "commit": "591d5f4",
+      "subject": "fix: type paper IR serialization buffer",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Serialized IR buffers retain exact bytes and hashes across concurrent publication, later generations and tamper detection. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "validated Paper IR serialization round-trips generated Unicode bytes without mutating historical artifacts"
+        },
+        {
+          "file": "tests/integration/properties/compiler-contracts.test.mjs",
+          "name": "generated typed consumers and the complete application compile with the locked project configuration"
+        }
+      ],
+      "notes": "Historical fix changes only the serialization Buffer<ArrayBufferLike> annotation. Runtime generated serialization/tamper properties guard the current buffer contract and would not detect the original compiler error; the generated full-application compiler property and pnpm typecheck provide complementary compiler validation. Runs the installed compiler over actual application sources and generated positive/negative consumers. This verifies compile compatibility, not a maximum compiler-memory budget."
+    },
+    {
+      "commit": "3757740",
+      "subject": "fix: reuse artifact locators during summary compaction",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Summary reduction preserves each persisted artifact locator exactly while removing old history groups, keeps the caller transcript unchanged and retains artifact references in the compacted result.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-services.test.mjs",
+          "name": "summary reduction preserves every persisted artifact locator after removing generated history groups"
+        }
+      ],
+      "notes": "Exercises the production compaction pipeline with a deterministic generated token budget, in-memory artifact persistence and a controllable summarizer; no model/network call is involved."
+    },
+    {
+      "commit": "4d5ea75",
+      "subject": "修复错误",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Tool-schema normalization accepts generated Zod 3 and Zod 4 object contracts, preserves scalar types and optional/required fields and emits serializable JSON Schema without internal Zod definitions. Resource knowledge actions preserve the selected library item and use the hydrated document id ahead of a job fallback; unbound project scope disables navigation. Knowledge job listing follows project/library/current-parse scope; truncated cards never publish; responses within the extended card deadline publish and timeout failures retain the prior snapshot.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "tool schema normalization interoperates with generated Zod 3 and Zod 4 object contracts"
+        },
+        {
+          "file": "tests/unit/properties/research-contracts.test.mjs",
+          "name": "generated cited paper-card output cannot publish when the provider truncates it"
+        },
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "knowledge job filters follow generated project links and the selected current parse"
+        },
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "generated paper-card responses inside the extended deadline publish while deadline failures preserve the previous snapshot"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "resource knowledge actions preserve the current item and prefer hydrated document scope over the job fallback"
+        }
+      ],
+      "notes": "Core Zod interop portion only; research properties cover other repairs in this broad historical commit. Generated real ResourceStatus inspector interaction covers UI knowledge-action scoping. Knowledge-job backend scoping and paper-card truncation are covered by the research subsystem ledger. Deadline behavior is checked with generated simulated model latency via the actual AbortSignal deadline selection, with real SQLite card publication. Agent schema normalization and renderer scoping are covered by other subsystem properties."
+    },
+    {
+      "commit": "8146d01",
+      "subject": "Fix literature row action hover surface to match background",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "A library row action surface matches the row/background blend in selected and hovered states.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "library hover and selection have one row fill and actions blend into that fill"
+        }
+      ]
+    },
+    {
+      "commit": "47e0f25",
+      "subject": "fix(literature): unify row hover and selection highlights",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Library titles paint no independent button background and each row has a single hover/selection fill.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "library hover and selection have one row fill and actions blend into that fill"
+        }
+      ]
+    },
+    {
+      "commit": "515557f",
+      "subject": "fix: unify rich-text note scrolling in reader inspector",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Long rich notes scroll only their containing note detail instead of a nested editor scroller.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "rich notes have one scroll owner and selected PDF overlays keep transparent glyphs"
+        }
+      ]
+    },
+    {
+      "commit": "8f1bd50",
+      "subject": "fix(renderer): unify knowledge search field focus ring",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Knowledge query composite fields draw the focused outline on the wrapper with no second input outline.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "search icons retain text clearance and composite fields own exactly one focus ring"
+        }
+      ]
+    },
+    {
+      "commit": "a09d63e",
+      "subject": "fix(agent): align shell command policies with execution profiles",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Shell policy treats file mutations as executable command positions rather than quoted mentions, respects explicit preauthorization and reports the selected execution profile on rejection.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "shell policy classifies command positions and reports the matching execution profile"
+        }
+      ],
+      "notes": "Generated tests cover policy evaluation and profile diagnostics. OS sandbox execution and host authorization flows remain in their existing integration/example checks."
+    },
+    {
+      "commit": "09f02f0",
+      "subject": "修复 PDF 文字选中时的重影",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Selected PDF text retains transparent foreground glyphs with a visible selection background.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "rich notes have one scroll owner and selected PDF overlays keep transparent glyphs"
+        }
+      ]
+    },
+    {
+      "commit": "45f64b6",
+      "subject": "fix(evaluation): recognize model-delivered QASPER text blocks",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "QASPER evidence counts as read only after the complete original evidence text reaches the model in a delivered tool message.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/evaluation-evidence.test.mjs",
+          "name": "QASPER evidence is read only after complete text reaches the model as a tool message"
+        }
+      ]
+    },
+    {
+      "commit": "ae86cb7",
+      "subject": "fix(agent): preserve scientific compound words in usage receipts",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Credential redaction preserves generated scientific hyphen compounds while removing standalone credentials across delimiter and credential-prefix variants.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "credential redaction preserves scientific compound words and removes standalone credentials"
+        }
+      ]
+    },
+    {
+      "commit": "8f04376",
+      "subject": "fix(evaluation): align independent checks with trusted tool contracts",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "Independent MCP scoring credits only successful correlated calls whose original key and value match exactly.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/evaluation-evidence.test.mjs",
+          "name": "MCP verifier counts only successful correlated calls with exact original values"
+        }
+      ]
+    },
+    {
+      "commit": "60e29c8",
+      "subject": "fix(research): declare batch import capabilities before startup",
+      "area": "research",
+      "status": "covered",
+      "invariant": "The startup manifest declares every batch document import operation with strict schemas before lazy service initialization.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-contracts.test.mjs",
+          "name": "startup manifest exposes all batch operations with schemas that validate generated requests"
+        }
+      ]
+    },
+    {
+      "commit": "8ed3d2a",
+      "subject": "修复问题",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Every first-document IPC request sees a started kernel and registered request handlers, regardless of generated startup delay.",
+      "properties": [
+        {
+          "file": "tests/renderer/startup-ipc.test.mjs",
+          "name": "first document IPC always sees initialized kernel and registered handlers despite startup latency"
+        }
+      ]
+    },
+    {
+      "commit": "20b7e43",
+      "subject": "Fix exact arXiv paper imports",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Every supported official exact arXiv identifier or URL form resolves to the same canonical versioned paper identity while unrelated forms are rejected.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-contracts.test.mjs",
+          "name": "all official exact arXiv forms resolve to the same canonical versioned identifier"
+        }
+      ]
+    },
+    {
+      "commit": "554b0af",
+      "subject": "fix(reading): restore Hugging Face papers subscriptions",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Hugging Face paper subscription aliases refresh into canonical versioned article identities while retaining user read/import state and preserving state on failed refresh.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "Hugging Face alias refreshes keep canonical article identity and generated read/import state"
+        }
+      ]
+    },
+    {
+      "commit": "cf73540",
+      "subject": "Fix duplicate literature search focus ring",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Library search composite fields draw exactly one focused outline.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "search icons retain text clearance and composite fields own exactly one focus ring"
+        }
+      ]
+    },
+    {
+      "commit": "b1992ba",
+      "subject": "fix(database): validate historical executions and preserve failed migrations",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Invalid historical execution snapshots are rejected before migration backup or source-byte changes; injected backup and transactional migration failures preserve original source bytes, schema/journal state and unrelated completed backups.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "invalid historical executions refuse migration before any backup or source-byte changes"
+        },
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "backup and transactional migration faults preserve source bytes and unrelated complete backups"
+        }
+      ],
+      "notes": "Uses real SQLite historical fixtures with generated invalid snapshots and backup/DDL fault injection; injected methods are restored after every case."
+    },
+    {
+      "commit": "ab872e4",
+      "subject": "fix(release): bind TeX cache to pinned source and sign PR packages",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "TeX cache CRCs and selected bytes remain bound to the pinned source; nested tool signatures precede the refreshed manifest and outer app seal.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/tex-cache.test.mjs",
+          "name": "TeX cache repairs generated CRC corruption and binds selected bytes to the source archive"
+        },
+        {
+          "file": "tests/integration/properties/native-tools.test.mjs",
+          "name": "nested tools are signed before the refreshed manifest and outer app seal"
+        }
+      ]
+    },
+    {
+      "commit": "9bb65e0",
+      "subject": "修复数据库问题",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Legacy scientific generation envelopes retain exact artifact references for history while strict Paper IR decoding rejects obsolete content as current authority.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "legacy generation envelopes retain their exact artifact owners and reject forged metadata"
+        }
+      ]
+    },
+    {
+      "commit": "23e56cd",
+      "subject": "fix(database): auto-migrate verified research schemas before startup",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Verified supported historical research schemas migrate exactly once while preserving generated table content, full-text matches, foreign keys and database integrity, and retaining a usable backup.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "verified historical schemas migrate once while preserving generated research content and index matches"
+        }
+      ],
+      "notes": "Generated supported historical schema versions 71 through 78 use the same verified schema fixture toolkit as existing migrations tests."
+    },
+    {
+      "commit": "d226a02",
+      "subject": "Fix macOS release TeX verification and add PR package gate",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "TeX cache corruption is repaired from verified source bytes, and release publication validates asset receipts before completing.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/release.test.mjs",
+          "name": "creation response publishes only fully verified assets and retry reuses immutable bytes"
+        },
+        {
+          "file": "tests/unit/properties/release.test.mjs",
+          "name": "wrong upload origins and corrupt asset receipts never publish a draft"
+        },
+        {
+          "file": "tests/unit/properties/tex-cache.test.mjs",
+          "name": "TeX cache repairs generated CRC corruption and binds selected bytes to the source archive"
+        }
+      ]
+    },
+    {
+      "commit": "65fe263",
+      "subject": "fix(agent): align research tool prompts and guard reserved tool names",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Every currently registered research model-visible tool name is reserved against external MCP impersonation whether or not a research project is selected. Partial research manifests mention only authorized tools; current successor guidance preserves import, evidence and approval boundaries, while hostile skill/file names round-trip inside their original reference nodes.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "every registered research tool name is reserved against external MCP impersonation"
+        },
+        {
+          "file": "tests/unit/properties/prompt-policy.test.mjs",
+          "name": "partial research manifests mention only authorized tools while preserving import and evidence boundaries"
+        },
+        {
+          "file": "tests/unit/properties/prompt-policy.test.mjs",
+          "name": "hostile skill identifiers and file paths round-trip as text without adding reference nodes"
+        }
+      ],
+      "notes": "Covers registry-derived name reservation, generated prompt selection/trust boundaries, and independent XML parsing of hostile reference data. Current concise successor policy delegates per-tool details to tool descriptions instead of reproducing removed wording."
+    },
+    {
+      "commit": "8ee2b3d",
+      "subject": "fix(research): validate numeric Wiki statements after Chinese text",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Numeric scientific explanations following Chinese text must match each recorded quantity and its own unit.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-scientific.test.mjs",
+          "name": "Chinese-prefixed numeric explanations bind every generated quantity to its own recorded unit"
+        }
+      ]
+    },
+    {
+      "commit": "3b8acb7",
+      "subject": "修复内存泄漏",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Stream validation retains only bounded count summaries while forwarding all deltas; final outcome assembly is chunk-boundary independent, releases consumed fragments and rejects overflow without corrupting accepted text. Composer drafts retain project/thread identity through remounts, migration and stale acknowledgements. Count and aggregate image-byte limits reject growth without eviction; reducing or deleting drafts recovers capacity, and only successful matching project/global thread deletion removes drafts. Ovis payload leases, Python verification handoffs, page streams, metadata reads, completed download owners and settled stage cleanup release transient ownership instead of retaining payload or error graphs.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "stream summaries retain only counts while every generated text delta is emitted"
+        },
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "outcome collector releases consumed fragments and reconstructs arbitrary chunk boundaries"
+        },
+        {
+          "file": "tests/unit/properties/core-runtime.test.mjs",
+          "name": "outcome capacity rejects overflow without corrupting previously accepted generated content"
+        },
+        {
+          "file": "tests/unit/properties/renderer-composer.test.mjs",
+          "name": "composer count capacity rejects growth without evicting drafts and deletion or migration recovers capacity"
+        },
+        {
+          "file": "tests/unit/properties/renderer-composer.test.mjs",
+          "name": "composer aggregate byte capacity counts image payload and preview while rejected growth keeps original identity"
+        },
+        {
+          "file": "tests/unit/properties/renderer-composer.test.mjs",
+          "name": "successful project and global thread deletion release exactly matching drafts while failed deletes preserve them"
+        },
+        {
+          "file": "tests/unit/properties/research-lifecycle.test.mjs",
+          "name": "Python verification accepts only unrecorded regular Finder files and consumes each generated trusted handoff exactly once"
+        },
+        {
+          "file": "tests/unit/properties/research-lifecycle.test.mjs",
+          "name": "generated Ovis page streams await each consumer and release page arrays and owned staging after success or failure"
+        },
+        {
+          "file": "tests/unit/properties/research-lifecycle.test.mjs",
+          "name": "generated model status and identity reads use metadata without acquiring payload leases"
+        },
+        {
+          "file": "tests/unit/properties/research-lifecycle.test.mjs",
+          "name": "generated failed download owners discard error objects and job identities while durable rows retain explicit failure"
+        },
+        {
+          "file": "tests/unit/properties/research-lifecycle.test.mjs",
+          "name": "settled generated stage cleanup failures live in durable task status and release all transient task bookkeeping"
+        },
+        {
+          "file": "tests/unit/properties/research-ovis.test.mjs",
+          "name": "Ovis inventories tolerate only unrecorded regular Finder metadata and lightweight status never authorizes changed model bytes"
+        },
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "composer drafts retain scope identity through remounts migration and stale send acknowledgements"
+        }
+      ],
+      "notes": "Generated chunk boundaries exposed and now retain the minimal HOOK/newline/ANSWER delimiter defect, fixed by carrying post-hook whitespace stripping across chunks. Covers composer scope, acknowledgement identity, count/byte budgets and scoped deletion with generated operations against production stores/hooks. Additional research properties exercise OCR streams, worker cleanup and model-store retention. Generated ownership and bounded-retention contracts are checked directly, including real Python handoff validation; no nondeterministic heap-size assertion is used. Source capture uses controlled OCR; core stream/outcome and renderer draft portions are handled by other subsystem properties."
+    },
+    {
+      "commit": "29ece5b",
+      "subject": "fix(ocr): tolerate removed uv temporary directories during install audit",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Package inventory auditing tolerates generated uv temporary directories disappearing between stat and realpath without accepting or deleting unrelated payload.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-runtime.test.mjs",
+          "name": "package inventory audit tolerates generated uv temporary directories disappearing between stat and realpath"
+        }
+      ]
+    },
+    {
+      "commit": "c2557f8",
+      "subject": "fix(ocr): audit upstream zero-order formula identities",
+      "area": "tooling",
+      "status": "retired",
+      "invariant": "The retired order-zero auditor required one exact nonignored formula annotation before reporting the upstream truthiness error without altering frozen metrics.",
+      "properties": [],
+      "notes": "scripts/research/audit-ovis-zero-order.py was deleted in d4417da46d61c23b5ffdc82179aa56b04ff58b17. No current equivalent implements the same order-zero audit; current structural replay is not claimed as replacement coverage.",
+      "retiredIn": "d4417da46d61c23b5ffdc82179aa56b04ff58b17"
+    },
+    {
+      "commit": "8cde865",
+      "subject": "fix(ocr): retain failed pages in structural replay audits",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "Structural replay retains every failed page and its original evidence, continues later pages, and never rewrites the input report or claims scientific quality.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/structural-replay.test.mjs",
+          "name": "structural replay retains invalid pages and original evidence while continuing later pages"
+        }
+      ]
+    },
+    {
+      "commit": "9420508",
+      "subject": "fix(research): validate immutable Ovis project artifacts",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Immutable Ovis index generations revalidate captured images, evidence and manifests before publication and cache reads, preserving the previous index after substitution.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-ovis.test.mjs",
+          "name": "immutable Ovis project generations refuse generated evidence substitutions and preserve the last published index"
+        }
+      ],
+      "notes": "Uses actual PDF capture, service/repository publication and immutable artifact reads with controlled OCR; no model-quality claim."
+    },
+    {
+      "commit": "77f9461",
+      "subject": "fix(research): retain index inputs until worker exit is proven",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Index job input and output directories remain owned while nested process errors cannot prove worker exit, and are removed after ordinary proven failure.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-documents.test.mjs",
+          "name": "project publication binds each generated IR generation and retains failed worker input only while exit is unproven"
+        }
+      ]
+    },
+    {
+      "commit": "7502620",
+      "subject": "fix(research): validate Ovis downstream retrieval eligibility",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Object retrieval excludes every disabled generated table, figure and equation chunk while preserving eligible candidates.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-scientific.test.mjs",
+          "name": "generated object-channel eligibility excludes every disabled table, figure and equation chunk"
+        }
+      ],
+      "notes": "Calls the actual object-channel router using generated eligibility over captured scientific search snapshots; this directly covers the repaired retrieval gate."
+    },
+    {
+      "commit": "232149b",
+      "subject": "fix(ocr): retain model reservations across host crashes",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Durable use reservations survive same-boot crash markers, remain until the final holder releases and allow stale markers to be recovered only after a different boot.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-runtime.test.mjs",
+          "name": "durable Ovis use reservations remain until the final generated holder releases and same-boot crash markers block reuse"
+        }
+      ],
+      "notes": "Generated boot identifiers and durable filesystem crash markers model the crash/reboot boundary; the property does not reboot the host."
+    },
+    {
+      "commit": "ed4e7d0",
+      "subject": "fix(download): await range workers before cancelling owned staging",
+      "area": "research",
+      "status": "covered",
+      "invariant": "A failed parallel range download cannot settle while another generated retry worker still owns staging, and successful verified output equals the exact generated bytes.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-runtime.test.mjs",
+          "name": "failed generated range downloads await every retry worker before exposing failure and verified downloads preserve exact bytes"
+        }
+      ]
+    },
+    {
+      "commit": "c99076c",
+      "subject": "fix(ocr): resolve backend images against locked corpus root",
+      "area": "tooling",
+      "status": "retired",
+      "invariant": "The retired backend scorer resolved image inputs against the locked corpus source root.",
+      "properties": [],
+      "notes": "evaluation/ovis-evaluator/score_backend_v2.py was deleted in d4417da46d61c23b5ffdc82179aa56b04ff58b17. The removed scorer has no executable target at the inventory HEAD.",
+      "retiredIn": "d4417da46d61c23b5ffdc82179aa56b04ff58b17"
+    },
+    {
+      "commit": "1557605",
+      "subject": "fix(research): isolate Metal compiler cache for Ovis worker",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Actual generated Metal kernels compile and execute only with the scoped compiler cache grant; extension issuance and lock exceptions cannot escape to other writable paths.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-metal.test.mjs",
+          "name": "generated Metal kernels execute inside their scoped compiler cache while other writable paths cannot receive extensions"
+        },
+        {
+          "file": "tests/unit/properties/research-metal.test.mjs",
+          "name": "generated Metal compiler lock exceptions stay inside the owned cache and ordinary jobs cannot request them"
+        }
+      ],
+      "notes": "Verified locally with an actual Objective-C Metal executable, generated kernels, native GPU execution and production Seatbelt process supervision; requires macOS, Xcode command line tools and a Metal device."
+    },
+    {
+      "commit": "4022b8e",
+      "subject": "fix(python): recover runtime installation after host death",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Python runtime retry attempts clean only owned attempt directories and reject malformed or escaping publication pointers while preserving live and unknown owners.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-runtime.test.mjs",
+          "name": "managed Python retries remove only their own generated attempts and reject escaping publication pointers"
+        }
+      ],
+      "notes": "Uses actual runtime-store retry and filesystem ownership/pointer paths with a controlled failing downloader; no successful network runtime installation or host kill is claimed."
+    },
+    {
+      "commit": "b312744",
+      "subject": "fix(runtime): serialize Darwin computation group setup",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "Concurrent Darwin process-guard launches preserve each child output and actual status without computation-group setup interference.",
+      "properties": [
+        {
+          "file": "tests/integration/properties/native-tools.test.mjs",
+          "name": "parallel native launches retain each child output and actual exit status"
+        }
+      ]
+    },
+    {
+      "commit": "1ce49a5",
+      "subject": "fix(literature): settle disclosures before restoring reading position",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Generated disclosure subsets settle before the reading scroll snapshot is restored when content arrives late, without taking external focus.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "late reading content restores generated disclosure subsets before the saved scroll without taking focus"
+        }
+      ]
+    },
+    {
+      "commit": "9d7c3d1",
+      "subject": "fix(assistant): align accepted submissions after transcript layout",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Accepted transcript requests reach the bottom after asynchronous measurement; later native wheel input restores manual-history ownership.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "accepted submissions align after asynchronous transcript measurement and later wheel input owns history"
+        }
+      ],
+      "notes": "Retains counterexamples [60,344,521,60,539] and [60,344,553,90,503]. Runtime checks include cold lazy-Markdown height changes beyond Virtuoso's short follow window, complete visibility of the final word and typing cursor, native jump-button clicks, subsequent output following, and native history-position preservation within 2px. The bottom-distance oracle uses the existing 4px component/library contract. The discovered late-measurement correction extends only an explicit latest jump within its thread, epoch and prepend/trim revisions; unchanged existing anchor regressions protect history-window changes."
+    },
+    {
+      "commit": "8862ac6",
+      "subject": "fix(literature): preserve manual scrolling during list positioning",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Native manual scrolling survives selection-positioning retries and selected-item replacement; virtual row eviction retains list keyboard ownership.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "native wheel takeover outlasts virtual-list positioning and replacement measurement retries"
+        },
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "evicting a focused virtual row retains keyboard ownership and Home End navigation"
+        }
+      ]
+    },
+    {
+      "commit": "97febdb",
+      "subject": "fix(reader): disclose actionable failures without losing detail focus",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Actionable receipt failures disclose once, new processing generations disclose again, and late document hydration preserves selected-detail focus.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "pipeline read failures open once and new processing generations preserve selected detail focus"
+        }
+      ]
+    },
+    {
+      "commit": "ad235c6",
+      "subject": "fix(assistant): retain disclosures through virtual row remounts",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Disclosure state survives virtual remounts, manual collapse survives repeated failure snapshots, and retained state is bounded to current messages.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-state.test.mjs",
+          "name": "retained disclosure state is bounded to current messages and retry edges are rearmed"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "new failure edges disclose once while manual collapse and focus survive virtual remounts"
+        }
+      ]
+    },
+    {
+      "commit": "3f6e0a1",
+      "subject": "fix(runtime): reject cancelled file scans before constructing streams",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Cancellation during generated native file scans closes the file descriptor, preserves abort or I/O error identity and produces no uncaught read-stream error.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-runtime.test.mjs",
+          "name": "cancellation after generated native-file stat closes the descriptor without an uncaught stream error"
+        }
+      ]
+    },
+    {
+      "commit": "319f5c0",
+      "subject": "fix(assistant): preserve reply handoff and internal bottom following",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Terminal replies remain complete during partial persistence and transfer once to authoritative history; internal accepted submission following yields to later native scrolling.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-state.test.mjs",
+          "name": "terminal replies remain complete through every partial persistence prefix and transfer once"
+        },
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "accepted submissions align after asynchronous transcript measurement and later wheel input owns history"
+        }
+      ],
+      "notes": "The generated accepted-submission branch retains [60,344,521,60,539] and [60,344,553,90,503], verifies final text and typing-cursor visibility after late lazy-Markdown measurement, preserves native history positions within 2px, and uses a real jump-button click followed by another streamed update to prove following resumes. The bottom-distance tolerance matches the existing 4px contract; the discovered late-resize correction does not change that threshold and is scoped to explicit latest ownership of the current thread, epoch and prepend/trim revisions."
+    },
+    {
+      "commit": "135c68b",
+      "subject": "fix(ui): keep short viewport dialogs and navigation reachable",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Short windows retain reachable project results, settings fields, save actions and nested confirmation controls without document overflow.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "short settings windows expose their fields save actions and nested confirmation controls"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "short project navigation scrolls search away and reaches the last generated result"
+        }
+      ]
+    },
+    {
+      "commit": "8b7c8dc",
+      "subject": "fix(terminal): validate project sessions against research storage",
+      "area": "core",
+      "status": "covered",
+      "invariant": "Retained terminal sessions revalidate project existence and workspace ownership against research storage after each generated project mutation before permitting session actions.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/core-storage.test.mjs",
+          "name": "retained terminal sessions recheck research ownership after every generated project mutation"
+        }
+      ],
+      "notes": "Runs the actual workspace plugin and research ownership contract against SQLite. The PTY is a controllable stub; native PTY behavior is not generated."
+    },
+    {
+      "commit": "022f2c4",
+      "subject": "fix(settings): preserve confirmation Escape ownership and refine form layout",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Confirmation Escape belongs to the top dialog and preserves the parent/editor input; settings navigation cannot discard unsaved editor text implicitly.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "every settings domain route guards unsent editor text and pending writes keep the editor mounted"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "nested dialogs give Escape to the top owner and simultaneous close restores the original opener"
+        }
+      ]
+    },
+    {
+      "commit": "f7db984",
+      "subject": "fix(assistant): project approval transitions immediately while hidden",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Hidden run approval, resume, failure and retry transitions flush buffered text immediately, preserving multiple pending interrupts and rejecting duplicate sequence wrappers.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "hidden runs flush buffered text at approval and retry transitions while rejecting duplicate wrappers"
+        }
+      ]
+    },
+    {
+      "commit": "786a08b",
+      "subject": "fix(assistant): reveal new tool failures without stealing focus",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "A new tool-failure edge discloses once without stealing focus, manual collapse persists until the next edge, and state survives virtual remounts.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-state.test.mjs",
+          "name": "retained disclosure state is bounded to current messages and retry edges are rearmed"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "new failure edges disclose once while manual collapse and focus survive virtual remounts"
+        }
+      ]
+    },
+    {
+      "commit": "42c3a78",
+      "subject": "fix(literature): consume import requests across hub remounts",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "The literature-store owner consumes each monotonic import request once across consumer remounts, and a stale acknowledgement cannot erase a newer request.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "import intent is consumed once and stale acknowledgements cannot erase a newer request"
+        }
+      ],
+      "notes": "Runs the production useLiteratureStore owner hook with the current acknowledgement consumer contract. The full LiteratureHubView is not mounted in this generated property."
+    },
+    {
+      "commit": "afa250b",
+      "subject": "fix(ui-audit): make refactor checks reproducible from a clean checkout",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "The checked-in Python audit executes reproducibly on generated sources, rejects deprecated tokens and assigns documented geometry checks to real source lines.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "geometry audit reasons apply to one adjacent source line with real newline locations"
+        },
+        {
+          "file": "tests/unit/properties/renderer-foundations.test.mjs",
+          "name": "design audit rejects deprecated declarations as well as variable references"
+        }
+      ],
+      "notes": "Static executable audit properties cover Python checker invocation and diagnostics. Vendored hashes/licenses and the motion checker retain their separate existing unit regressions."
+    },
+    {
+      "commit": "b54eaec",
+      "subject": "fix(research): bind submission supplements to copied files",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Copied supplement files retain their generated logical identities bound to actual bytes and hashes, without disclosing private paths in published reports.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-scientific.test.mjs",
+          "name": "copied supplemental files retain generated logical identities bound to actual bytes without publishing private paths"
+        }
+      ],
+      "notes": "Calls the actual preflight policy against generated copied file bytes and mappings; external journal policies are synthetic fixtures."
+    },
+    {
+      "commit": "e46a5cf",
+      "subject": "fix(python): prepare project environments automatically",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Automatic Python preparation records an explicit system operation, retries generated failures and performs no probing or installation during read-only status/list calls.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-runtime.test.mjs",
+          "name": "automatic Python preparation is explicit, records a system actor and retries generated failures without probing on reads"
+        }
+      ],
+      "notes": "Uses actual automatic-preparation service/repository control flow with a generated failing runtime preparer. Successful network runtime download, venv creation and package installation are not exercised by this property."
+    },
+    {
+      "commit": "402742a",
+      "subject": "fix(latex): include inputenc in the offline TeX bundle",
+      "area": "tooling",
+      "status": "covered",
+      "invariant": "The offline pinned TeX bundle compiles UTF-8 inputenc documents across supported classes and sizes into readable PDFs.",
+      "properties": [
+        {
+          "file": "tests/integration/properties/native-tools.test.mjs",
+          "name": "offline Tectonic compiles UTF-8 inputenc across document classes and font sizes"
+        }
+      ]
+    },
+    {
+      "commit": "3ca1e75",
+      "subject": "fix(reading): support revision-checked note deletion",
+      "area": "research",
+      "status": "covered",
+      "invariant": "Reading note deletion is fenced by project ownership and the exact generated revision and cannot revive an already deleted draft.",
+      "properties": [
+        {
+          "file": "tests/unit/properties/research-repositories.test.mjs",
+          "name": "note deletion is fenced by every generated revision and cannot revive an erased draft"
+        }
+      ]
+    },
+    {
+      "commit": "75405a3",
+      "subject": "fix(ui): keep project navigation reachable at high zoom",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "At short/high-zoom viewport heights, project search scrolls with the navigation and the final generated project result remains reachable.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "short project navigation scrolls search away and reaches the last generated result"
+        }
+      ]
+    },
+    {
+      "commit": "0a14048",
+      "subject": "fix(ui): retain keyboard focus when virtual rows leave view",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "When a focused virtual library row leaves the mounted range, focus moves to the list owner and Home/End/Enter remain operational.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "evicting a focused virtual row retains keyboard ownership and Home End navigation"
+        }
+      ]
+    },
+    {
+      "commit": "1d6865c",
+      "subject": "fix(ui): complete desktop page design audit",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Responsive layout changes at the actual 1100/1440 breakpoints and preserves minimum inline canvas room; occluded panes are inert and publish inactive view state. Empty library classifications explain their state, and tall initial virtual transcripts settle at their latest content. Approval controls intersect all requested action policies, preserve strict edit payloads, suppress pending/readonly submissions and require explicit native activation. Discovery search/import operations share a synchronous latch and release it after returned or thrown failures. Timeline disclosures respect header/outside ownership, ignore composition Escape, restore trigger focus on Escape, reserve the token shadow gutter and scroll long records within viewport bounds. Both actual inspector shells remain mounted while registered editor operations are pending and reject backdrop dismissal. Settings search retains native input keys while filtered compact navigation exposes no false selected section and supports keyboard activation. Actual model menus respect assistant pane bounds; inline toolbar/manual/proposal surfaces remain within viewport and current theme shadow gutters through generated live resizes and arbitrary anchors. Project fields validate dirty values on blur at trimmed length boundaries and recover from errors; short-window action footers remain visible outside the scrolling form and submit trimmed values via the native form owner.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-action-guards.test.mjs",
+          "name": "approval choices require every action policy and pending or readonly cards never emit a decision"
+        },
+        {
+          "file": "tests/renderer/properties/historical-action-guards.test.mjs",
+          "name": "approval docks ignore implicit shortcut decisions and commit only the explicitly focused native button"
+        },
+        {
+          "file": "tests/renderer/properties/historical-action-guards.test.mjs",
+          "name": "Discovery search and import share a same-turn latch and every rejected or thrown operation releases it"
+        },
+        {
+          "file": "tests/renderer/properties/historical-action-guards.test.mjs",
+          "name": "timeline dismissal respects header ownership composition and Escape returns focus to its disclosure"
+        },
+        {
+          "file": "tests/renderer/properties/historical-action-guards.test.mjs",
+          "name": "timeline drawers reserve their full shadow gutter and scroll long execution records within the viewport height"
+        },
+        {
+          "file": "tests/renderer/properties/historical-action-guards.test.mjs",
+          "name": "both artifact inspectors reject backdrop dismissal and remain mounted through every pending close attempt"
+        },
+        {
+          "file": "tests/renderer/properties/historical-action-guards.test.mjs",
+          "name": "settings search keeps native editing keys while compact filtered navigation never selects a hidden section"
+        },
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "an empty generated entry-type filter explains the empty classification instead of leaving a blank list"
+        },
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "tall initial transcript messages settle at their latest content after virtual measurement"
+        },
+        {
+          "file": "tests/renderer/properties/historical-popover-consumers.test.mjs",
+          "name": "the real model picker stays within its assistant pane and theme shadow gutter through generated live resizes"
+        },
+        {
+          "file": "tests/renderer/properties/historical-popover-consumers.test.mjs",
+          "name": "the real inline toolbar and edit previews remain inside generated viewport and theme gutters at arbitrary selection anchors"
+        },
+        {
+          "file": "tests/renderer/properties/historical-project-form.test.mjs",
+          "name": "project fields validate changed values on blur at generated trim boundaries and clear recovered errors"
+        },
+        {
+          "file": "tests/renderer/properties/historical-project-form.test.mjs",
+          "name": "project footer remains visible outside the scrolling form in generated short windows and submits trimmed values through its native form owner"
+        },
+        {
+          "file": "tests/renderer/properties/historical-structure.test.mjs",
+          "name": "occluded workspace drawers and assistant panes publish inactive views and leave only their owner interactive"
+        },
+        {
+          "file": "tests/renderer/properties/historical-ui.test.mjs",
+          "name": "responsive layout changes at 1100 and 1440 while leaving the minimum canvas room inline"
+        }
+      ],
+      "notes": "Generated coverage maps the named behavioral branches of this broad 66-file audit commit. Inspector properties exercise the real boundary/activity-to-shell guard contract with controlled registered operations; backend persistence remains covered by its own regressions. Current compact Settings navigation uses native tabs, so the historical select invariant is verified through its supported successor. Remaining page-specific visual constraints (disabled hover styling, compact control hit sizes, error-color token substitutions, portal/overview presentation and busy-state cosmetics) are not claimed by these properties. Actual ModelPicker, InlineCommandBar and ProjectFormDialog consumers run in Electron; the form footer is clicked through its native external-form association."
+    },
+    {
+      "commit": "969b039",
+      "subject": "fix(settings): lock domain navigation during editor writes",
+      "area": "renderer",
+      "status": "covered",
+      "invariant": "Wide domain buttons and compact section routes guard unsent editor text, and pending editor writes disable navigation and retain the editor through Escape and failure.",
+      "properties": [
+        {
+          "file": "tests/renderer/properties/historical-lifecycles.test.mjs",
+          "name": "every settings domain route guards unsent editor text and pending writes keep the editor mounted"
+        }
+      ]
+    }
+  ]
+}

@@ -20,14 +20,22 @@ export function createOutcomeTextCollector(hookDisplayTexts: readonly string[]):
   };
   let pendingPrefix = '';
   let prefixResolved = false;
+  let trimHookWhitespace = false;
 
   const consumePrefix = (): void => {
     while (pendingPrefix.length > 0) {
+      if (trimHookWhitespace) {
+        pendingPrefix = pendingPrefix.trimStart();
+        // A hook delimiter can arrive in a later stream chunk.
+        if (pendingPrefix.length === 0) return;
+        trimHookWhitespace = false;
+      }
       const matchingHookText = [...hookDisplayTexts]
         .sort((left, right) => right.length - left.length)
         .find((text) => pendingPrefix.startsWith(text));
       if (matchingHookText !== undefined) {
-        pendingPrefix = pendingPrefix.slice(matchingHookText.length).trimStart();
+        pendingPrefix = pendingPrefix.slice(matchingHookText.length);
+        trimHookWhitespace = true;
         continue;
       }
       if (hookDisplayTexts.some((text) => text.startsWith(pendingPrefix))) {

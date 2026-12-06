@@ -167,13 +167,19 @@ def audit_file(file_path: Path):
                     ))
 
     if suffix in {".tsx", ".css"}:
-        for index, line in enumerate(lines, start=1):
-            if LEGACY_TOKEN_PATTERN.search(line):
-                violations.append(violation(
-                    "ROC-001", "废弃语义 Token", "ERROR", index,
-                    "发现旧 Tailwind Token 类或 CSS 变量；迁移到显式语义 Token。",
-                    line
-                ))
+        # CSS permits whitespace, including newlines, before a declaration's
+        # colon. Scan the source as a whole so split legacy aliases cannot evade
+        # the check, then preserve one diagnostic per source line.
+        legacy_lines = set()
+        for match in LEGACY_TOKEN_PATTERN.finditer(content):
+            leading = len(match.group()) - len(match.group().lstrip(";{ \t\r\n"))
+            legacy_lines.add(content.count("\n", 0, match.start() + leading) + 1)
+        for index in sorted(legacy_lines):
+            violations.append(violation(
+                "ROC-001", "废弃语义 Token", "ERROR", index,
+                "发现旧 Tailwind Token 类或 CSS 变量；迁移到显式语义 Token。",
+                lines[index - 1]
+            ))
 
     is_global_style = any(
         file_path.parts[index:index + 2] == ("renderer", "styles")
