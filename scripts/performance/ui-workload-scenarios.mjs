@@ -82,9 +82,11 @@ export async function runUiWorkloads({app, page, report, save, sustainedStream =
     });
     await page.getByTestId('portal-card-open-project-performance-0').click();
     await page.getByTestId('activity-nav-library').click();
+    await page.getByTestId('literature-hub').waitFor({state: 'visible'});
     await closeContext();
     const library = page.locator('#literature-navigation');
-    if (!await library.isVisible()) await page.getByTestId('literature-toggle-navigation').click();
+    // A fresh profile opens the browsing list. Its reader-only toggle does not
+    // exist while browsing; wait for the context drawer handoff to reveal it.
     await library.waitFor({state: 'visible'});
     for (const count of uiWorkloadFixture.literature) {
       await record(`literature-${count}`, async () => {
@@ -126,6 +128,12 @@ export async function runUiWorkloads({app, page, report, save, sustainedStream =
         });
         assert.equal(loadedCount.replaceAll(',', ''),
           `已加载 ${count} / ${count} 条`, 'all_library_pages_loaded');
+        // The counter reflects the store before deferred rows and the lazy
+        // virtualizer commit. Exercise End against the complete rendered data.
+        await page.waitForFunction(count => {
+          const scroller = document.querySelector('#literature-navigation .library-virtual-list');
+          return scroller !== null && Math.abs(scroller.scrollHeight - count * 64) <= 1;
+        }, count);
         const body = library.getByTestId('literature-list-body');
         await body.focus();
         await page.keyboard.press('End');

@@ -11,26 +11,25 @@ export const searchNormalizationLimits = {
   projectionCharacters: 32_768, queryCharacters: 4_000, cacheEntries, cacheBytes
 } as const;
 
+type PhoneticProjection = {full: string; initials?: string};
 type Projection = {
   folded: string;
   canonical: string;
   compact: string;
-  phonetic?: {full: string; initials: string};
+  phonetic?: PhoneticProjection;
 };
-type CacheEntry = {projection: Projection; bytes: number};
+type CacheEntry = {projection: Projection; bytes: number; phoneticKey?: string};
+type SharedPhonetic = {key: string; projection: PhoneticProjection; references: number; bytes: number};
 
 /** Content-keyed projections never cache permissions, document identities or search results. */
 class ProjectionCache {
   private readonly entries = new Map<string, CacheEntry>();
+  private readonly phonetics = new Map<string, SharedPhonetic>();
   private bytes = 0;
 
   get(text: string): Projection {
-    const cached = this.entries.get(text);
-    if (cached) {
-      this.entries.delete(text);
-      this.entries.set(text, cached);
-      return cached.projection;
-    }
+    const cached = this.cached(text);
+    if (cached) return cached;
     const folded = fold(text);
     const canonical = han.test(folded) ? simplify(folded) : folded;
     const projection: Projection = {folded, canonical, compact: compact(canonical)};
@@ -39,34 +38,79 @@ class ProjectionCache {
     return projection;
   }
 
-  phonetic(text: string, projection: Projection): NonNullable<Projection['phonetic']> {
-    if (projection.phonetic) return projection.phonetic;
+  phonetic(text: string, projection: Projection, pattern: keyof PhoneticProjection): string {
+    const cached = projection.phonetic?.[pattern];
+    if (cached !== undefined) return cached;
     const options = {toneType: 'none', type: 'array', nonZh: 'consecutive', v: true} as const;
-    projection.phonetic = {
-      full: compact(pinyin(projection.canonical, options).join('')),
-      initials: compact(pinyin(projection.canonical, {...options, pattern: 'first'}).join(''))
+    // Decimal digits are literal barriers, never part of a phonetic query or
+    // the pinned pinyin dictionary. Reuse equal-width numeric variants within
+    // the same LRU budget. Keep the entire string and every character position:
+    // pinyin's probability-based segmentation can change even across JSON
+    // punctuation, so independently converting Chinese fragments is not safe.
+    const template = projection.canonical.replace(/[1-9]/gu, '0');
+    // Share only the transliteration, not a second source projection. Aliases
+    // live until their final source is evicted and count toward the same byte
+    // budget, so distinct titles retain the original whole-document capacity.
+    projection.phonetic ??= this.phonetics.get(template)?.projection ?? {
+      full: compact(pinyin(template, options).join(''))
     };
-    this.store(text, projection);
-    return projection.phonetic;
+    if (pattern === 'initials' && projection.phonetic.initials === undefined) {
+      projection.phonetic.initials = compact(pinyin(template, {...options, pattern: 'first'}).join(''));
+    }
+    this.store(text, projection, template);
+    return projection.phonetic[pattern]!;
   }
 
-  private store(text: string, projection: Projection): void {
-    const previous = this.entries.get(text);
-    if (previous) {
-      this.bytes -= previous.bytes;
-      this.entries.delete(text);
-    }
+  private cached(text: string): Projection | undefined {
+    const cached = this.entries.get(text);
+    if (!cached) return undefined;
+    this.entries.delete(text);
+    this.entries.set(text, cached);
+    return cached.projection;
+  }
+
+  private store(text: string, projection: Projection, phoneticKey?: string): void {
+    this.remove(text);
     // JS strings use up to two bytes per code unit. Include keys and every retained projection.
-    const size = 2 * (text.length + projection.folded.length + projection.canonical.length +
-      projection.compact.length + (projection.phonetic?.full.length ?? 0) + (projection.phonetic?.initials.length ?? 0));
-    if (size > cacheBytes) return;
-    this.entries.set(text, {projection, bytes: size});
-    this.bytes += size;
+    const size = 2 * (text.length + projection.folded.length + projection.canonical.length + projection.compact.length);
+    const shared = phoneticKey === undefined ? undefined : this.phonetics.get(phoneticKey);
+    const phoneticSize = phoneticKey === undefined ? 0
+      : 2 * (phoneticKey.length + projection.phonetic!.full.length + (projection.phonetic!.initials?.length ?? 0));
+    if (shared) {
+      // Initials are added lazily to the shared object. Charge them once even
+      // when another retained source already references that object.
+      this.bytes += phoneticSize - shared.bytes;
+      shared.bytes = phoneticSize;
+    }
+    if (size + phoneticSize <= cacheBytes) {
+      this.entries.set(text, {projection, bytes: size, phoneticKey: shared?.key ?? phoneticKey});
+      this.bytes += size;
+      if (phoneticKey !== undefined) {
+        if (shared) shared.references++;
+        else {
+          this.phonetics.set(phoneticKey, {key: phoneticKey, projection: projection.phonetic!, references: 1, bytes: phoneticSize});
+          this.bytes += phoneticSize;
+        }
+      }
+    }
     while (this.entries.size > cacheEntries || this.bytes > cacheBytes) {
       const oldest = this.entries.keys().next().value as string | undefined;
       if (oldest === undefined) break;
-      this.bytes -= this.entries.get(oldest)!.bytes;
-      this.entries.delete(oldest);
+      this.remove(oldest);
+    }
+  }
+
+  private remove(text: string): void {
+    const entry = this.entries.get(text);
+    if (!entry) return;
+    this.entries.delete(text);
+    this.bytes -= entry.bytes;
+    if (entry.phoneticKey !== undefined) {
+      const shared = this.phonetics.get(entry.phoneticKey)!;
+      if (--shared.references === 0) {
+        this.phonetics.delete(entry.phoneticKey);
+        this.bytes -= shared.bytes;
+      }
     }
   }
 }
@@ -116,10 +160,9 @@ function projectionScore(text: string, needle: Projection, allowPhonetic: boolea
   if (needle.compact && source.compact.includes(needle.compact)) return 2;
   const phonetic = allowPhonetic ? phoneticQuery(needle.canonical) : null;
   if (phonetic === null || !han.test(source.canonical)) return 0;
-  const romanized = projections.phonetic(text, source);
-  if (romanized.full.includes(phonetic)) return 1;
+  if (projections.phonetic(text, source, 'full').includes(phonetic)) return 1;
   // Initials are useful for short abbreviations, but a single letter would match almost everything.
-  return phonetic.length <= 8 && romanized.initials.includes(phonetic) ? 1 : 0;
+  return phonetic.length <= 8 && projections.phonetic(text, source, 'initials').includes(phonetic) ? 1 : 0;
 }
 
 /** Preserve OR-term retrieval while trying an entire spaced pinyin/compound query first. */

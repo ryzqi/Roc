@@ -37,6 +37,12 @@ function readJsonColumn(value: string): JsonColumn {
   catch { throw new Error('research_library_storage_invalid'); }
 }
 
+function libraryItem(row: LibraryRow, projectIds: string[]): LibraryItem {
+  return researchLibraryItemSchema.parse({id: row.id, metadata: readJsonColumn(row.metadata_json), bibliography: readJsonColumn(row.bibliography_json),
+    sources: readJsonColumn(row.sources_json), revision: row.revision, archived: row.archived === 1, createdAt: row.created_at, updatedAt: row.updated_at,
+    projectIds});
+}
+
 export class ResearchLibraryRepository {
   onChanged?: (items: LibraryItem[], changeKind: 'import' | 'link' | 'archive' | 'citation_key') => void;
 
@@ -62,10 +68,23 @@ export class ResearchLibraryRepository {
   get(id: string): LibraryItem {
     const row = this.db.prepare('SELECT * FROM research_library WHERE id = ?').get(id) as LibraryRow | undefined;
     if (row === undefined) throw new Error('research_library_item_not_found');
-    return researchLibraryItemSchema.parse({ id: row.id, metadata: readJsonColumn(row.metadata_json), bibliography: readJsonColumn(row.bibliography_json),
-      sources: readJsonColumn(row.sources_json), revision: row.revision, archived: row.archived === 1, createdAt: row.created_at, updatedAt: row.updated_at,
-      projectIds: this.db.prepare('SELECT project_id FROM research_library_projects WHERE item_id = ? ORDER BY project_id').all(id)
-        .map((entry) => (entry as { project_id: string }).project_id) });
+    return libraryItem(row, this.db.prepare('SELECT project_id FROM research_library_projects WHERE item_id = ? ORDER BY project_id').all(id)
+      .map((entry) => (entry as { project_id: string }).project_id));
+  }
+
+  /** Hydrate one result set without preparing two additional statements per item. */
+  private itemsFromRows(rows: LibraryRow[]): LibraryItem[] {
+    if (rows.length === 0) return [];
+    const links = this.db.prepare(`SELECT item_id,project_id FROM research_library_projects
+      WHERE item_id IN (SELECT value FROM json_each(?)) ORDER BY item_id,project_id`)
+      .all(JSON.stringify(rows.map(row => row.id))) as Array<{item_id: string; project_id: string}>;
+    const projects = new Map<string, string[]>();
+    for (const link of links) {
+      const ids = projects.get(link.item_id);
+      if (ids) ids.push(link.project_id);
+      else projects.set(link.item_id, [link.project_id]);
+    }
+    return rows.map(row => libraryItem(row, projects.get(row.id) ?? []));
   }
 
   getIdentifiers(input: z.infer<typeof literatureReadIdentifiersSchema>): z.infer<typeof literatureIdentifierRecordsResultSchema> {
@@ -110,13 +129,13 @@ export class ResearchLibraryRepository {
     const query = `%${request.query.trim().replace(/[\\%_]/gu, '\\$&')}%`;
     // 搜索同时看元数据与**引用键**：用户最常见的动作是从模板/旧稿里复制一个 `\cite{smith2020}`
     // 里的键，然后想知道库里是哪一篇。只看 metadata_json 时这类搜索永远零命中。
-    return (this.db.prepare(`SELECT l.id FROM research_library l WHERE (? = 1 OR archived = 0)
+    return this.itemsFromRows(this.db.prepare(`SELECT l.* FROM research_library l WHERE (? = 1 OR archived = 0)
       AND (? IS NULL OR EXISTS (SELECT 1 FROM research_library_projects p WHERE p.item_id = l.id AND p.project_id = ?))
       AND (metadata_json LIKE ? ESCAPE '\\' OR json_extract(bibliography_json, '$.citationKey') LIKE ? ESCAPE '\\'
         OR roc_search_match(metadata_json, ?) > 0 OR roc_search_match(json_extract(bibliography_json, '$.citationKey'), ?) > 0)
       ORDER BY updated_at DESC, id LIMIT ?`)
       .all(request.includeArchived ? 1 : 0, request.projectId, request.projectId, query, query,
-        request.query.trim(), request.query.trim(), request.limit) as Array<{ id: string }>).map((row) => this.get(row.id));
+        request.query.trim(), request.query.trim(), request.limit) as LibraryRow[]);
   }
 
   /** Each page and its total share one read transaction; subsequent pages see live changes. */
@@ -131,15 +150,15 @@ export class ResearchLibraryRepository {
       request.query.trim(), request.query.trim()];
     return this.db.transaction(() => {
       const total = this.db.prepare(`SELECT COUNT(*) FROM research_library l WHERE ${filter}`).pluck().get(...args) as number;
-      const rows = this.db.prepare(`SELECT l.id,l.updated_at FROM research_library l WHERE ${filter}
+      const rows = this.db.prepare(`SELECT l.* FROM research_library l WHERE ${filter}
         ${request.cursor === null ? '' : 'AND (l.updated_at < ? OR (l.updated_at = ? AND l.id > ?))'}
         ORDER BY l.updated_at DESC,l.id ASC LIMIT ?`).all(...args,
           ...(request.cursor === null ? [] : [request.cursor.updatedAt, request.cursor.updatedAt, request.cursor.id]),
-          request.limit + 1) as Array<{id: string; updated_at: string}>;
+          request.limit + 1) as LibraryRow[];
       const hasMore = rows.length > request.limit;
       const page = rows.slice(0, request.limit);
       const last = page.at(-1);
-      return {items: page.map(row => this.get(row.id)), total, hasMore,
+      return {items: this.itemsFromRows(page), total, hasMore,
         nextCursor: hasMore && last !== undefined ? {updatedAt: last.updated_at, id: last.id} : null};
     })();
   }

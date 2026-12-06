@@ -18,6 +18,33 @@ function entries(count, prefix = 'Paged paper') {
 }
 const request = projectId => ({projectId, query: '', includeArchived: false, limit: 200, cursor: null});
 
+test('list hydration uses a bounded number of SQL statements and preserves every project association', async () => {
+  const f = createResearchFixture(api);
+  try {
+    const imported = f.repository.library.import(entries(40), f.project.id, {flush: false, notify: false}).items;
+    const other = f.repository.createProject({title: 'Other association', description: '', workspacePath: '/tmp/roc-other-association'});
+    f.db.prepare('INSERT INTO research_library_projects(item_id,project_id) VALUES (?,?)').run(imported[0].id, other.id);
+    const expected = imported.map(item => f.repository.library.get(item.id)).sort((a, b) => a.id.localeCompare(b.id));
+    const prepare = f.db.prepare;
+    let statements = 0;
+    f.db.prepare = function (...args) {statements++; return prepare.apply(this, args);};
+    try {
+      const page = f.repository.library.listPage(request(f.project.id));
+      assert.deepEqual(page.items, expected);
+      assert.equal(page.total, expected.length);
+      assert.ok(statements <= 4, `one page prepared ${statements} statements for ${expected.length} items`);
+      statements = 0;
+      assert.deepEqual(f.repository.library.list(request(f.project.id)), expected);
+      assert.ok(statements <= 3, `legacy list prepared ${statements} statements for ${expected.length} items`);
+    } finally {f.db.prepare = prepare;}
+    f.db.prepare('DELETE FROM research_library_projects WHERE item_id=? AND project_id=?').run(imported[0].id, other.id);
+    assert.deepEqual(f.repository.library.listPage(request(f.project.id)).items.find(item => item.id === imported[0].id).projectIds,
+      [f.project.id], 'association changes must be visible on the next read');
+    f.db.prepare('UPDATE research_library SET metadata_json=? WHERE id=?').run('{invalid', imported[0].id);
+    assert.throws(() => f.repository.library.listPage(request(f.project.id)), /research_library_storage_invalid/);
+  } finally {await f.close();}
+});
+
 test('library keyset pages traverse more than 200 rows with tied timestamps and preserve the legacy contract', async () => {
   const f = createResearchFixture(api);
   try {

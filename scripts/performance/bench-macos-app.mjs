@@ -80,10 +80,11 @@ try {
       assert.ok(firstPaintMs !== null, 'first_paint_missing');
       await page.locator('[data-testid^="portal-card-open-"]').first().click();
       const inputStartedAt = performance.now();
-      await page.evaluate(() => {
-        const url = new URL(location.href); url.searchParams.set('assistant', '1');
-        history.pushState({}, '', url); dispatchEvent(new PopStateEvent('popstate'));
-      });
+      // Project navigation commits after its handoff. A synthetic popstate before
+      // that commit would cancel navigation and normalize the portal's assistant away.
+      const assistantToggle = page.getByTestId('titlebar-toggle-assistant');
+      await assistantToggle.waitFor();
+      if (await assistantToggle.getAttribute('aria-pressed') !== 'true') await assistantToggle.click();
       await page.getByTestId('assistant-composer-input').waitFor();
       const inputReadyMs = performance.now() - inputStartedAt;
       let historyReadyMs = 0;
