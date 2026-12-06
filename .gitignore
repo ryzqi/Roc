@@ -54,12 +54,7 @@ CLAUDE.md
 .planning/
 .codex/
 .vitest/
-.agents/*
-!.agents/skills/
-.agents/skills/*
-!.agents/skills/roc-world/
-.agents/skills/roc-world/*
-!.agents/skills/roc-world/SKILL.md
+.agents/
 
 # Local evaluation data, private state and evidence
 /evaluation/datasets/*

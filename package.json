@@ -15,7 +15,7 @@
   "scripts": {
     "postinstall": "node scripts/prepare-native.mjs",
     "dev": "node scripts/dev-electron.mjs",
-    "build": "pnpm check:skills && pnpm typecheck && electron-vite build && pnpm check:renderer-chunks",
+    "build": "pnpm check:skills && pnpm check:renderer-boundaries && pnpm typecheck && electron-vite build && pnpm check:renderer-chunks",
     "check:skills": "node scripts/check-research-skills.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "evaluate": "node evaluation/lib/cli.mjs",
@@ -73,7 +73,8 @@
     "verify:arm64-only": "node scripts/verify-arm64-only.mjs",
     "verify:paths": "node scripts/verify-paths.mjs",
     "sync:builtin-skills": "node scripts/sync-builtin-skills.mjs",
-    "sync:ripgrep": "node scripts/fetch-ripgrep.mjs"
+    "sync:ripgrep": "node scripts/fetch-ripgrep.mjs",
+    "check:renderer-boundaries": "node scripts/check-renderer-boundaries.mjs"
   },
   "dependencies": {
     "@langchain/anthropic": "1.6.6",

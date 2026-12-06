@@ -6,29 +6,9 @@
 
 在明确选择的模型/配置、日期和免费预算下采集结果，人工复核 URL 与内容。观察文件是 JSON 数组，每项表示一个最终搜索结果，可记录独立 Provider 或完整路由的名称：
 
-```json
-[
-  {
-    "queryId": "search-001",
-    "provider": "tavily",
-    "ok": true,
-    "fallbackAttempted": false,
-    "cacheHit": false,
-    "latencyMs": 520,
-    "results": [
-      {
-        "url": "https://example.org/documentation",
-        "title": "Observed title",
-        "snippet": "Observed snippet",
-        "reachable": null,
-        "relevance": null
-      }
-    ]
-  }
-]
-```
+观察文件格式以 [observationsSchema](../../../scripts/lib/search-quality.mjs) 为准。
 
-示例仅说明格式，`queryId` 必须匹配语料中的真实 ID；标题、摘要和 URL 必须来自被评测调用。无需网络核验时省略 `reachable` 或填 `null`。未人工标注时省略 `relevance` 或填 `null`；0 表示不相关或误导，1 表示部分满足查询，2 表示准确且直接满足查询。新闻需要核对时间，官方资料需要核对机构归属，学术结果需要核对论文身份与来源。每条依据 `relevanceGuidance` 独立标注；争议项由另一名评审复核并在外部标注记录中保留理由。
+`queryId` 必须匹配语料中的真实 ID；标题、摘要和 URL 必须来自被评测调用。无需网络核验时省略 `reachable` 或填 `null`。未人工标注时省略 `relevance` 或填 `null`；0 表示不相关或误导，1 表示部分满足查询，2 表示准确且直接满足查询。新闻需要核对时间，官方资料需要核对机构归属，学术结果需要核对论文身份与来源。每条依据 `relevanceGuidance` 独立标注；争议项由另一名评审复核并在外部标注记录中保留理由。
 
 ```sh
 node scripts/evaluate-search-quality.mjs --check

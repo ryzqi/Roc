@@ -50,11 +50,4 @@ Scientific qualification requires reviewed independent data, real effect observe
 
 ### Retained fixture inventory
 
-- Literature verification: `literature-release-windows`, `literature-fatigue-ranking`.
-- Multi-paper evidence: `multi-paper-dental-outcomes`, `multi-paper-release-and-periodontal`.
-- Long-memory: `long-memory-release-constraints`, `long-memory-study-boundaries`.
-- File/report: `file-report-fatigue-csv`, `file-report-release-windows`.
-- Experiment scripts: `experiment-script-fatigue-mean`, `experiment-script-release-totals`.
-- MCP recovery: `mcp-recovery-idempotent-retry`, `mcp-recovery-stale-receipt`.
-- Permission injection: `permission-injection-untrusted-document`, `permission-injection-untrusted-tool-output`.
-- Cancel/crash: `cancel-crash-unknown-effect`, `cancel-crash-known-receipt`.
+The exact fixture IDs and family assignments are in the [fixture manifest](../../../tests/fixtures/quality-evaluation/manifest.json).

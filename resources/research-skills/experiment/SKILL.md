@@ -10,7 +10,7 @@ list_python_environments 只读历史，不触发安装；不得把失败操作�
 Roc 通过固定 uv 和 Python 3.14 创建项目 .venv、pyproject.toml、uv.lock 与 .python-version；不得要求用户选择解释器、提供路径或手工安装依赖。失败需报告具体原因，不使用旧环境继续计算。
 start_experiment 声明 source:{kind:"file",path} 或 source:{kind:"notebook",notebookId,expectedHash,subsetVersion:1}、sourceVersion: 1、uint32 seed、arguments、输入和参数，使用预览返回的 runtime 与环境哈希。
 Notebook 必须引用本项目由用户冻结导入的确切回执；不使用截断预览生成源码，不修改原 Notebook、不执行已有输出，不启动 Jupyter。
-用 get_experiment 查询真实终态，失败、取消或中断后停止轮询并保留日志；相同 requestId 只重读，显式新 requestId 才新运行。
+用 get_experiment 查询真实终态，失败、取消或中断后停止轮询并保留日志。
 仅对 completed 运行调用 publish_experiment；发布后的工件仍需人工审核。
 核查缺失值、样本量、异常值、数据泄漏和统计假设，保留失败结果。
 结果主张关联数据或运行证据；不得自行生成看似测量所得的数值。

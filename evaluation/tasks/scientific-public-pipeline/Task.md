@@ -29,10 +29,7 @@ indexer or source-copy generator.
 
 ## Production path and controlled dependencies
 
-`evaluation/runtime/scientific-public-pipeline.ts` assembles the actual
-`ResearchDocumentService`, `ResearchRepository`, `ScientificLibraryIndexService`,
-`ResearchKnowledgeJobs`, `ResearchPaperCards`,
-`ResearchLiteratureAcquisitionWiki` and Wiki/Evidence repositories.
+The production service composition is defined by the [runtime](../../runtime/scientific-public-pipeline.ts).
 
 1. Import each selected original locked PDF into a fresh isolated project and
    library via `documents.import`, with provided deterministic bibliography.
@@ -63,12 +60,7 @@ indexer or source-copy generator.
 7. Back up the actual SQLite state and launch the restart phase in a second
    fresh Node process using the same state and original files.
 
-The Embedding client uses an in-process controlled transport, with configuration
-`controlled-public-pipeline`, revision 1, model `sha256-vector4/1`, dimensions 4.
-For SHA256 bytes `b` of the complete actual request text, the raw vector is
-`[1, 1+b[0]/255, 1+b[1]/255, 1+b[2]/255]`. Production normalization, caching,
-batching, jobs and index publication remain active. These vectors measure
-engineering behavior, not semantic retrieval quality.
+The in-process controlled Embedding transport is defined by the [runtime](../../runtime/scientific-public-pipeline.ts). Production normalization, caching, batching, jobs and index publication remain active. These vectors measure engineering behavior, not semantic retrieval quality.
 
 Paper Card derivation is explicitly `extractorVersion:controlled-source-copy/1`,
 `promptVersion:source-copy-without-model/1`, `modelRevision:null`,
@@ -120,38 +112,7 @@ Recheck:
 - Original process execution/input/output receipts and different process
   identities; no restart import/parser work.
 
-Artifacts are retained under a new run directory:
-
-```text
-invocation.json
-code/                         # captured relevant source/Task/dependency bytes
-runtime/pipeline.mjs
-runtime/metafile.json
-sources-after.json
-scenarios/<scenario>/
-  initial-request.json
-  restart-request.json
-  initial/
-    research.sqlite
-    parser-results/<paperId>.json
-    observation.json
-    stdout.txt
-    stderr.txt
-    execution.json
-  restart/
-    research.sqlite
-    observation.json
-    stdout.txt
-    stderr.txt
-    execution.json
-  state/
-    research.sqlite
-    agent.sqlite
-    library/
-    workspace/
-report.json
-seal.json
-```
+The [controller](../../adapters/scientific-public-pipeline.mjs) defines the new run directory and retained artifact paths; its [verifier](../../adapters/scientific-public-pipeline.mjs) reopens those original files.
 
 A failed execution also retains `failure.json` and whatever raw evidence was
 captured. Seals detect drift; they are not signatures. The verifier requires

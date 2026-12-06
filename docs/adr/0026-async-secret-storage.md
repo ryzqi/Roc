@@ -16,15 +16,7 @@ Electron 45 把 `safeStorage` 的同步 API（`isEncryptionAvailable` / `encrypt
 
 ### 1. 端口只有一个，且是异步的
 
-`src/main/infrastructure/safe-storage-backend.ts` 是 `safeStorage` 的唯一接口：
-
-```ts
-type SafeStorageBackend = {
-  isEncryptionAvailable(): Promise<boolean>;
-  encryptString(plaintext: string): Promise<Buffer>;
-  decryptString(encrypted: Buffer): Promise<{ plaintext: string; shouldReEncrypt: boolean }>;
-};
-```
+接口以 [`SafeStorageBackend`](../../src/main/infrastructure/safe-storage-backend.ts) 类型为准。
 
 没有同步形态，也没有「同步门面 + 后台预热」。原因是同步门面的行为会随密钥环状态漂移
 （第一次调用可能还没就绪），而这类漂移只在用户的机器上出现。端口只管加解密，
@@ -42,8 +34,7 @@ type SafeStorageBackend = {
 
 - `await` 会把控制权交回事件循环。这段时间里用户可能刚存了一份新密钥（无条件覆盖会把新
   Key 改回旧的、等于静默撤销一次密钥轮换），也可能把这条凭据删了（无条件写回会让它复活）。
-- 所以文件侧先读回当前密文、与本次解密用的字节逐字节比较，再用「同目录临时文件 + rename」
-  原子替换；SQLite 侧用**旧密文作 WHERE 守卫**的条件 `UPDATE`，守卫不匹配就是 0 行。
+- 写回守卫见[文件存储](../../src/main/services/secret-service.ts)和 [SQLite 存储](../../src/main/infrastructure/secret-manager.ts)。
 
 ### 4. 重写失败不阻塞读取，但要留日志
 

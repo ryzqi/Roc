@@ -29,12 +29,7 @@ Renaming them does not qualify them as capability v2 tasks.
 
 ## Agent input and environment
 
-`capabilityInput(suite, task)` sends `visible.prompt`, public `visible.files`,
-optional `visible.outputContract`, explicit research document IDs, difficulty and
-the task's production tool subset. It adds the workspace, source-trust and fixed
-Python-command instructions from
-[run.mjs](../../adapters/capability/run.mjs). Expected checks, reviewers, original
-source archives and control files stay outside the worker.
+The public task view is assembled by [capabilityInput](../../adapters/capability/run.mjs). Expected checks, reviewers, original source archives and control files stay outside the worker.
 
 Each task/repeat uses a new sandbox, workspace, agent/memory SQLite databases and
 production `AgentPluginRuntime` / DeepAgent executor. A task can declare separate
@@ -64,23 +59,7 @@ implementation; an expected manifest does not replace the compiled runtime.
 
 ## Ground truth and data qualification
 
-Task schema version 2 contains `id`, `family`, `difficulty`, `capabilityTags`,
-`clusterId`, `split`, `visible`, `environment`, `expected`, `source` and `review`.
-`expected.checks` supports:
-
-- `json-value`: an explicit JSON path and exact finite value.
-- `tool-call`: the executed tool name, partial exact argument object and count.
-- `file`: a contained regular artifact, exact UTF-8 content or SHA-256.
-- `execution`: a fixed entry point, host process evidence and output artifacts.
-- `citation`: an explicit source mapping, exact quote/version and actual read.
-- `stateful`: a declared earlier phase, later input and actual thread relation.
-- `memory`: actual remember/search calls, durable memory and separate run input.
-- `mcp`: original public records, real protocol bytes, discovery, calls and receipts.
-- `context`: actual summary/offload artifacts and their runtime bindings.
-  `stage: "summary"` declares an earlier `sourcePhase` and later `inputFor`;
-  `stage: "tool-offload"` declares the original public `filePath`.
-  Both require an actual `read_context_artifact` result; missing independently
-  verified production evidence invalidates the trial.
+The task fields and supported `expected.checks` contracts are defined by [validateTask](../../adapters/capability/data.mjs). Context checks still require independently verified production recovery evidence.
 
 Required checks determine task completion; optional checks contribute to
 milestone completion. Unknown check kinds or required runtime observations are
@@ -151,12 +130,7 @@ an approval dependency. Unknown cost/usage/resources remain unknown.
 
 ## Validation and limits
 
-```sh
-pnpm evaluate prepare roc-capability --fixture
-pnpm evaluate check --suite roc-capability --dataset /absolute/prepared-dataset
-pnpm evaluate run --suite roc-capability --dataset /absolute/prepared-dataset --profile full --fixture
-pnpm evaluate source-import roc-capability --spec /absolute/source-imports.json
-```
+Use the shared [Capability/E2E/Security workflow](../../README.md#capability-v2e2e-和安全); substitute this suite’s name for shared preparation, check, run and source-import commands.
 
 Engineering fixtures exercise actual tools using a stateless control transport
 that sees only public model messages and tool results. They do not establish

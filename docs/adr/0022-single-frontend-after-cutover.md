@@ -6,13 +6,11 @@ Renderer 只有 `src/renderer/` 一套实现，入口为 `AppShell` 与项目门
 
 前端切换采用入口、目录与测试同步变更，避免代码和检查分别绑定两套界面。后端 IPC 合同独立维护；前端通过受限 preload API 使用能力。
 
-界面偏好统一经过 `ui-state.ts`，使用 `roc.ui.` 命名空间；路由、偏好字段、测试命名与懒加载边界由[工作台合同](../research-workbench.md)维护。
-
-`roc.ui.settings.section` 只保存最近成功进入的设置分区 ID。读取时按现有分区表校验，
-未知值回到「模型与服务」；草稿守卫拒绝切换时不写入。它不包含设置值、密钥或草稿，
-不复制设置浮层的 URL 开关；重置本地界面偏好会一并移除。
-
-首次项目引导嵌在工作台内，最多三步，不阻断使用。`roc.ui.onboarding.dismissed` 仅以 `v1` 表示用户已关闭此版引导，不包含项目 ID、业务进度、资料内容或任务状态。帮助入口经现有导航守卫回到工作台，并在当前窗口重新展示引导；重新展示不清除关闭偏好。重置本地界面偏好会恢复引导。所有引导按钮只打开现有入口，不自动创建或执行业务任务。
+偏好字段由 [ui-state.ts](../../src/renderer/app/ui-state.ts) 定义，存储边界由
+[renderer boundary lint](../../scripts/check-renderer-boundaries.mjs) 和
+[重置回归测试](../../tests/unit/renderer-ui-state-contract.test.mjs) 检查。
+设置分区恢复见 [SettingsModal](../../src/renderer/settings/SettingsModal.tsx)，
+首次引导和导航守卫见 [panel-controller](../../src/renderer/app/panel-controller.ts)。
 
 ## 理由与代价
 

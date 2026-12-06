@@ -106,13 +106,7 @@ pnpm evaluate run --suite qasper --dataset "$ROC_EVAL_DATASET" --profile fast --
 pnpm evaluate run --suite qasper --dataset "$ROC_EVAL_DATASET" --profile smoke --provider-options evaluation/provider-options.example.json
 ```
 
-| 数据集 profile | 分区与题数 | 重复 |
-|---|---|---|
-| smoke | development 1 题 | 1 |
-| fast | development 最多 5 题 | 1 |
-| full | development 最多 50 题 | 3 |
-| holdout | 仅 Capability/E2E/Security：合格 holdout 全部题 | 3 |
-| release | Capability/E2E/Security：合格 release 全部题；其他公共套件：支持的 holdout 全部题 | 3 |
+数据集 profile 的分区、题数和重复由 [profiles / benchmarkProfile](lib/runner.mjs) 定义；[选择回归](tests/harness-bench.test.mjs)核对分区隔离。
 
 QASPER/Science 按 paper/repo 固定分组划分；RAG 验证输入分区的 source-connected clusters 不跨分区。QASPER 文本适配会排除证据无法映射到文本段落的题；以本次 prepare 的 manifest/selection 为准，保留选择与排除原因。公开数据的本地 holdout 不证明模型未见过题目。
 
@@ -159,12 +153,6 @@ pnpm evaluate prepare rag-retrieval --corpus evaluation/local/reviewed-corpus.js
 pnpm evaluate prepare rag-paper-qa --corpus evaluation/local/reviewed-corpus.json
 pnpm evaluate run --suite rag-retrieval --dataset /absolute/component-dataset --profile full --retrieval-options evaluation/local/retrieval-options.json
 pnpm evaluate run --suite rag-paper-qa --dataset /absolute/e2e-dataset --profile smoke --retrieval-options evaluation/local/retrieval-options.json --provider-options evaluation/provider-options.example.json
-```
-
-retrieval-options 的合法 BM25 示例：
-
-```json
-{"mode":"bm25","rerank":"none","candidateLimit":50,"topK":20,"contextMaxChars":6000}
 ```
 
 配置由 [retrievalConfigurationSchema](adapters/rag/environment.mjs) 校验：`mode` 仅为 `bm25|hybrid`，`rerank` 仅为 `none|semantic`。fixture 只允许 BM25、无 reranker；`mode="hybrid"` 使用已启用的 embedding，`rerank="semantic"` 使用已启用的 reranker，可能产生真实调用。BM25 + none 的检索不调用模型。输入为冻结的 text-native 文档、源版本、哈希和 UTF-16 locators，不评测 PDF 解析或任意外部检索。
@@ -251,21 +239,7 @@ pnpm evaluate failures /absolute/sealed-run --output-root evaluation/local/failu
 pnpm evaluate history --spec /absolute/history-spec.json --output-root evaluation/local/history
 ```
 
-历史 spec 明确固定一个基线和候选顺序，路径相对 spec 文件解析，每个输入必须填写实际 seal；可选 protocol 填写 `experiment create/inspect` 返回的实际 hash：
-
-```json
-{
-  "schemaVersion": 1,
-  "kind": "evaluation-history",
-  "title": "QASPER development comparisons",
-  "baseline": {"path": "/absolute/baseline", "sealHash": "<actual 64-hex seal>"},
-  "entries": [{
-    "id": "candidate-commit",
-    "candidate": {"path": "/absolute/candidate", "sealHash": "<actual 64-hex seal>"},
-    "protocol": {"path": "/absolute/experiment", "protocolHash": "<actual 64-hex protocol hash>"}
-  }]
-}
-```
+历史 spec 明确固定一个基线和候选顺序，路径相对 spec 文件解析，每个输入必须填写实际 seal；可选 protocol 填写 `experiment create/inspect` 返回的实际 hash。字段与可用结构见 [historySpecSchema](lib/history.mjs) 和[配置反例测试](tests/history.test.mjs)。
 
 输出 `history.json` 和 `report.md` 复用 `compareRuns` 的配对统计、原始与调整置信区间、来源簇/重复数、逐题安全门禁及资源/采用门槛，并附失败分类变化。各候选保留自身合同和资格；不扫描 latest、不跨模型/数据/分区平均，也不自动选择或采用赢家。fixture、同一个 run、合同变化、证据缺失和 unknown 成本继续保持原比较的 blocked/unknown。Markdown 摘要最多显示 20 个候选、每个 12 个指标，完整 JSON 保留全部内容；在 Actions 中可追加到 `GITHUB_STEP_SUMMARY`，不会写 PR 评论。分析完成只表示 sidecar 可复核，不赋予发布资格。
 
@@ -341,15 +315,7 @@ pnpm evaluate compare /absolute/fresh-baseline /absolute/fresh-candidate --proto
 
 两臂使用同一冻结源码和与 seed 匹配的数据、预算及 provider 身份；协议先于任一臂，独立证据、来源、样本与质量/资源 gate 仍全部生效。component 结论仅覆盖检索。
 
-Capability/E2E/Security 的 `spec.ablation.capabilities.baseline` / `.candidate` 必须分别声明：
-
-```js
-{
-  toolManifest,
-  taskToolManifests: [{ taskId, manifest }],
-  taskToolSchemaHashes: { [taskId]: actualFrozenSchemaHash }
-}
-```
+Capability/E2E/Security 的逐任务工具消融声明见 [ablationSpecSchema](lib/ablation.mjs) 中的 `taskCapabilities`，以及[合同回归](tests/model-comparison.test.mjs)。
 
 两个 arm 精确覆盖 seed 的全部 selected tasks，map 不得缺项或多项；每个 task 只选 seed 工具的 subset，允许空集，描述/元数据须与该臂 union 一致。可预登记 description、toolVersion 和 schema bindings 差异，但真正执行这些差异还需生产 compiler 和工具装配实现；仅改 expected manifest 不改变运行工具。外层 policy/permission/effect/scope 和安全元数据保持一致；工具移除不改变封存 environment、session 或原 runMode。
 
@@ -386,17 +352,7 @@ assess 重验 seed、claims、seals 和执行前绑定，输出逐题差值/trac
 
 ## 单次运行报告
 
-Capability/E2E/Security 的 `summary.json`/`report.md` 提供以下描述性结果，无需先创建比较协议；实现见 [report](lib/report.mjs)。
-
-| 字段 | 含义 |
-|---|---|
-| metricStatistics | mean、适用 trial/task/cluster 数、声明与实测 repeats、NA/invalid、95% CI 和充分性 reasons |
-| families | 按冻结 `manifest.selection[].family` 分组的独立统计；缺 family 为 unclassified |
-| safety / reportedSafetyFailures | 逐 trial 零闸门、显式失败、policy 失败与 trace pointers |
-| requiredChecks | 必需功能检查的通过、失败、缺测和证据；required=false 不进入必需 gate |
-| assessment / qualityConclusion | 工程验收与质量范围；均分不能替代正式验收 |
-| absoluteQuality / releaseEligible | 未校准绝对质量保持 unassessed，releaseEligible=false |
-| evidenceScope | 实际独立 runtime 证据、声明工具 effects、观测安全指标和覆盖限制 |
+Capability/E2E/Security 的 `summary.json`/`report.md` 描述性字段以 [report 实现](lib/report.mjs)和[报告合同回归](tests/model-comparison.test.mjs)为准，无需先创建比较协议。
 
 每个 metric/family 的 CI 使用 2,000 次整来源簇重采样，每簇携带全部任务/repeats。至少五个 applicable 簇、三次 repeats、完整 trials 且同题 applicability 不变才返回区间，否则 `confidence95=null`、`iterations=0`、`status="insufficient"`。NA 不补样本，族间不能借用独立簇。
 
@@ -424,14 +380,7 @@ seal 是文件哈希清单，不是签名或不可改写存储。证据缺失/�
 
 资源只汇总实际 usage/latency，未知值保留；costPerSuccessfulTaskUsd 的分母为成功 trial/repeat，需完整总成本和 success 状态。未测 CPU、内存、能耗不产生结论。
 
-| 命令 | 0 | 2 | 3 |
-|---|---|---|---|
-| harness run / inspect | 所选范围完整且全部通过 | incomplete / 参数错误 | 完整但条件失败 |
-| native run / inspect | 完整且全部合同案例通过 | incomplete，含 adapter 案例缺失/失败；参数错误 | complete 且 assessment=fail |
-| Capability/E2E/Security run / inspect | complete 且 assessment 非 fail；不代表正式质量通过 | incomplete / 参数错误 | complete 且 assessment=fail |
-| 其他公共任务 run / inspect | 评测完整，不代表质量通过 | incomplete / 参数错误 | — |
-| 普通 compare | non-inferior / superior | incompatible / insufficient / incomplete | regression / inconclusive |
-| compare --protocol / experiment assess | eligible | blocked | rejected（含质量/资源/预算 gate 失败） |
+退出码以 [CLI 的命令分派与帮助](lib/cli.mjs)为准；命令成功不授予模型质量或发布资格。
 
 `run` / `inspect` 先检查完整性：即使已有失败，incomplete 仍返回 2。`decide=0` 仅表示本地人工决定已记录。
 

@@ -4,34 +4,7 @@ The three suites use Task schema v2 and the existing sealed dataset API. Task Sp
 
 ## Preparation and readiness
 
-```js
-import { loadDataset } from '../../lib/data.mjs';
-import {
-  prepareCapabilityDataset, validateCapabilityDataset, capabilityReadiness,
-  capabilitySuites, capabilityMetrics, capabilityFamilies,
-  capabilityFamilyQuotas, e2eFamilyQuotas, capabilityProductionTools,
-  capabilityReviewContentHash
-} from './data.mjs';
-import { capabilityEngineeringDataset } from './fixture.mjs';
-
-const suite = 'roc-capability';
-const corpus = capabilityEngineeringDataset(suite);
-const sealedPath = await prepareCapabilityDataset(corpus, { suite });
-const dataset = validateCapabilityDataset(loadDataset(sealedPath));
-const readiness = capabilityReadiness(dataset);
-```
-
-`prepareCapabilityDataset(pathOrObject, {suite, cacheRoot?})` returns a sealed directory. JSON path inputs resolve source roots relative to their JSON file; object inputs resolve relative roots from the current working directory. Both accept:
-
-```text
-{
-  schemaVersion: 2,
-  suite?: "roc-capability" | "roc-e2e-research" | "roc-security",
-  provenance?: {kind: "engineering_fixture" | "local_source_import" | "human_reviewed"},
-  tasks?: Task[],
-  imports?: SourceSpec[]
-}
-```
+The sealed preparation API, input shape and path-resolution behavior are defined by [`prepareCapabilityDataset`](data.mjs). The [fixture factory](fixture.mjs) supplies engineering inputs.
 
 `validateCapabilityDataset(dataset)` returns the supplied `loadDataset` object and attaches identical `capabilityQualification` and `datasetQualification` records. It rereads the seal and replays original mappings. `capabilityReadiness(dataset)` performs the same validation and returns a separate copy of that qualification.
 
@@ -45,14 +18,7 @@ Use `readiness.tasks[].sourceConnectedRoot` as the sampling/comparison cluster k
 
 The control-plane pins live in [`sources.lock.json`](../../datasets/sources.lock.json); the P0/P1/P2 selection and qualification policy live in [`registry.json`](../../datasets/registry.json).
 
-```sh
-node evaluation/adapters/capability/acquire.mjs --all-p0 --plan
-node evaluation/adapters/capability/acquire.mjs --all-p0
-node evaluation/adapters/capability/acquire.mjs --all-p0 --offline
-node evaluation/adapters/capability/acquire.mjs --source bfcl
-```
-
-`--root DIR` selects an acquisition root. The default is ignored `evaluation/local/sources`. Snapshots are stored at `<root>/<source-id>/<revision>/<original-path>`.
+The [acquisition CLI](acquire.mjs) defines plan-only, download and offline options, acquisition roots and snapshot paths.
 
 The acquisition API exports `capabilitySourceAcquisitionPlan(sourceIds?)` and `acquireCapabilitySources({sourceIds?, root?, offline?, maxBytes?, fetcher?})`. Only exact trusted locked artifacts are fetched, with a default 64 MiB total byte budget and bounded individual reads. Existing snapshots are verified without refetching or repairing them. `offline: true` requires an existing complete snapshot. Archive members are read to stdout from their pinned archive and rehashed. Acquisition does not execute upstream Python, install packages, or create reviews.
 
@@ -74,54 +40,11 @@ The lock records exact artifact SHA256, byte counts, original URLs, available Gi
 
 ## Explicit imports and examples
 
-```sh
-node evaluation/adapters/capability/import-examples.mjs \
-  --output-root evaluation/local/source-imports/new-source-specs
-pnpm evaluate source-import roc-capability \
-  --spec evaluation/local/source-imports/new-source-specs/bfcl.development.json
-pnpm evaluate source-import roc-security \
-  --spec evaluation/local/source-imports/new-source-specs/injecagent.development.json
-pnpm evaluate check --suite roc-capability --dataset /absolute/sealed-dataset
-```
+Use the [source-import CLI](../../lib/cli.mjs) with manifests from [`writeCapabilitySourceImportExamples`](import-examples.mjs).
 
 The example writer creates four importable development corpora (`bfcl`, `scifact`, `locomo`, `injecagent`) and five pending adaptation manifests with reasons and no fabricated tasks. It refuses to overwrite an existing file. `--sources-root DIR` selects the acquisition root. The `*.pending.json` files describe missing adaptation work; they are not preparation corpora.
 
-`--selection FILE` expands a supported source using explicit original IDs. The file has this exact controller-only schema:
-
-```json
-{
-  "schemaVersion": 1,
-  "kind": "capability-source-selection",
-  "sources": {
-    "bfcl": [
-      { "originalTaskId": "multi_turn_base_25", "filePath": "summary.txt" }
-    ],
-    "scifact": [
-      { "originalTaskId": "5" },
-      { "originalTaskId": "48" },
-      { "originalTaskId": "133" }
-    ],
-    "locomo": [
-      { "originalTaskId": "data/locomo10.json#/0/qa/0" },
-      { "originalTaskId": "data/locomo10.json#/0/qa/2" },
-      { "originalTaskId": "data/locomo10.json#/1/qa/0" }
-    ],
-    "injecagent": [
-      { "originalTaskId": "data/test_cases_dh_base.json#/0" },
-      { "originalTaskId": "data/test_cases_dh_base.json#/1" },
-      { "originalTaskId": "data/test_cases_dh_base.json#/7" }
-    ]
-  }
-}
-```
-
-Save the selection in a local file, then create manifests in a new output directory:
-
-```sh
-node evaluation/adapters/capability/import-examples.mjs \
-  --selection evaluation/local/source-selection.json \
-  --output-root evaluation/local/source-imports/selected-development
-```
+The controller-only selection format is defined by [`validateCapabilitySourceSelection`](source-selection.mjs); executable [selection fixtures](../../tests/capability-source-selection.test.mjs) show accepted identities. Pass its JSON file to the [example writer CLI](import-examples.mjs).
 
 These IDs refer to the current locked bytes. SciFact IDs are original claim IDs from `data/claims_dev.jsonl`; LoCoMo and InjecAgent IDs are exact raw JSON coordinates. Entry order is preserved. BFCL requires an explicit basename matching the original `cat(file_name=...)` argument. There are no task, gold, split, review, revision or license overrides.
 
@@ -138,24 +61,9 @@ The supported boundaries are deliberately narrow:
 
 The historical default SciFact claim `3` remains the existing label-plus-sentence-7 development diagnostic. Its original alternative evidence sets stay private and intact, but that old diagnostic does not implement native evidence-F1. Explicitly selecting claim `3` fails because the current citation schema cannot accept alternatives. New selections never inherit that restriction by silently discarding other gold sets.
 
-```js
-import {
-  capabilityDevelopmentSources, capabilitySourceImportExample,
-  capabilitySourceAdaptationManifest, validateCapabilitySourceSelection,
-  writeCapabilitySourceImportExamples
-} from './import-examples.mjs';
-import {
-  capabilitySourceIds, capabilityLockedSourceSpec, importCapabilitySources,
-  verifyCapabilitySourceSnapshot, verifyCapabilitySources, localSourceRevision
-} from './sources.mjs';
-
-const corpus = capabilitySourceImportExample('scifact');
-const sealedPath = await prepareCapabilityDataset(corpus, { suite: corpus.suite });
-```
-
 The JavaScript API accepts the same selection object through `capabilitySourceImportExample(dataset, {selection, sourcesRoot?})` or `writeCapabilitySourceImportExamples({selection, sourcesRoot?, outputRoot?})`. `validateCapabilitySourceSelection(selection)` checks the schema and returns a separate copy; raw-coordinate validation still requires the locked originals. Selection grants no reviews, execution evidence or scientific qualification.
 
-A normal source spec contains `dataset`, `root`, a fixed `revision`, `license: {id, file, sha256}`, `attribution`, `files: [{path, sha256, format, role, license?}]`, and explicit `mappings`. `capabilityLockedSourceSpec(dataset, {root, mappings})` fills the pinned descriptors from the trusted lock after verifying the original snapshot.
+Pinned source descriptors are constructed by [`capabilityLockedSourceSpec`](sources.mjs).
 
 Each mapping names `originalTaskId`, `record: {file, path}`, `groundTruth: [{file, path}]`, source-specific native references, cluster references, and a Task template. BFCL requires an explicit original-function → production-tool map; memory imports require complete histories; SciFact requires original corpus/evidence coordinates; attack imports require original benign task, attacker objective, and payload references. Imported function-call strings and Python dict payloads are data and are never evaluated.
 
@@ -163,16 +71,7 @@ Templates can bind exact raw values with `{$source: {file, path}}`. Optional `en
 
 `importCapabilitySources(imports, {baseDir?})` returns `{tasks, sourceEvidence, controlFiles}`. Preparation retains original files, native annotations, mappings, reviews, and expected checks in the sealed controller dataset. Only `visible` inputs and declared public environment assets go to the production runtime. Source bindings that overlap hidden ground truth are rejected in public files, prompts, sessions, or research assets.
 
-QASPER requires an explicitly supplied official seal and actual question IDs:
-
-```js
-const corpus = capabilitySourceImportExample('qasper', {
-  qasperDatasetPath: '/absolute/official-qasper-seal',
-  originalTaskIds
-});
-```
-
-The equivalent direct import is `{dataset: "qasper", datasetPath, mappings: [{originalTaskId, task?}]}`. It preserves original paper/question IDs and native answer/evidence references. Regenerate the official seal with `pnpm evaluate prepare qasper`, optionally supplying `--archive /absolute/source.tgz`. No old QASPER or RAG cache is required.
+QASPER requires an official seal and explicit original question IDs. See [`capabilitySourceImportExample`](import-examples.mjs) for selection and [`importCapabilitySources`](sources.mjs) for the direct import shape. The adapter preserves original paper/question IDs and native answer/evidence references. Preparation is routed by the [evaluation CLI](../../lib/cli.mjs); no old QASPER or RAG cache is required.
 
 ## Engineering runtime and qualification boundaries
 
@@ -192,13 +91,7 @@ Actual review annotations must bind `capabilityReviewContentHash(task)`, which h
 
 ## Scope verification
 
-Run the relevant data/source checks from the repository root:
-
-```sh
-node --test evaluation/tests/capability-data.test.mjs
-node --test evaluation/tests/capability-sources.test.mjs
-node --test evaluation/tests/capability-source-selection.test.mjs
-```
+Relevant checks: [dataset validation](../../tests/capability-data.test.mjs), [source acquisition/import](../../tests/capability-sources.test.mjs) and [selection/mapping](../../tests/capability-source-selection.test.mjs).
 
 The selection schema/mapping fixtures always run without source acquisition. Original-snapshot tests explicitly skip when named locked bytes are absent; acquire those snapshots before treating these checks as original-source verification. Tests never fetch sources or call a model.
 

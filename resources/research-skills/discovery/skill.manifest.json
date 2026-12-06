@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-research-discovery",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "stage": "discovery",
   "description": "将研究目标转为可执行且可验证的研究问题与检索策略。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "6965a23b47726fbab04e62f14201245baf9f6f684e753e94591bafef54b5b60f"
+    "hash": "26a197809b89f5ca68b651b7c8abb9ce06a977620c4c03d22f467e4b5e2f2380"
   },
   "references": [],
   "license": {
@@ -20,7 +20,7 @@
     "kind": "project",
     "origin": "Roc/resources/research-skills/discovery",
     "revision": "s05-1.2.0",
-    "hash": "6965a23b47726fbab04e62f14201245baf9f6f684e753e94591bafef54b5b60f"
+    "hash": "26a197809b89f5ca68b651b7c8abb9ce06a977620c4c03d22f467e4b5e2f2380"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",

@@ -115,13 +115,7 @@ Holdout and release dispatch select separate splits and are blocked before
 model calls when their corresponding gate fails.
 Fixture scores and a valid offline audit establish engineering behavior only.
 
-```sh
-pnpm evaluate prepare roc-e2e-research --fixture
-pnpm evaluate prepare roc-e2e-research --fixture --scientific-snapshot /absolute/snapshot.json
-pnpm evaluate check --suite roc-e2e-research --dataset /absolute/prepared-dataset
-pnpm evaluate run --suite roc-e2e-research --dataset /absolute/prepared-dataset --profile full --fixture
-pnpm evaluate source-import roc-e2e-research --spec /absolute/source-imports.json
-```
+Use the shared [Capability/E2E/Security workflow](../../README.md#capability-v2e2e-和安全) and the scientific snapshot example; substitute this suite’s name for shared preparation, check, run and source-import commands.
 
 The opt-in `scientific-application-runtime.test.mjs` regression accepts an
 explicitly prepared original-PDF snapshot dataset and runs each of its six

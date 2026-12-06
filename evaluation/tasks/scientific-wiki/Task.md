@@ -22,13 +22,7 @@ Update scenarios must declare affected and unaffected sections in advance. Use a
 
 ## Implemented public component boundary
 
-[Runtime](../../runtime/public-scientific-wiki.ts) exercises production Knowledge,
-Evidence and Wiki repositories in disposable SQLite databases using locked QASPER text
-sources. It captures the first 50 chunks per paper, compiles source/topic pages, retains a
-declared assistant source-copy probe and explicitly invalidates one Evidence per paper.
-[Host scorer](../../adapters/scientific-public/wiki.mjs) independently checks original
-UTF-16 text intervals, source/parse identities, persisted excerpts, queued/ready jobs,
-unchanged sections and immutable revisions. No Paper Card or model generation occurs.
+The [runtime](../../runtime/public-scientific-wiki.ts) exercises production Knowledge, Evidence and Wiki repositories in disposable SQLite databases using locked QASPER text sources. The [host scorer](../../adapters/scientific-public/wiki.mjs) independently checks persistence and source-copy evidence. No Paper Card or model generation occurs.
 
 The component report retains page/citation counts, source-copy validity, byte-exact copy rates and explicitly affected stale sections. Source-copy validity permits the production section boundary's whitespace trim and budget-limited source prefix; exact-copy rate preserves those differences. These metrics do not establish scientific support for a fact, original-PDF locator correctness or asynchronous reparse/supersession behavior. Fact Coverage and generated Citation Validity remain null unless independently measured under their full contracts; source-copy outputs keep `scientificBaselineReady:false`. Readable raw databases, sources and revisions are required to reverify any retained report.
 

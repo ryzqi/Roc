@@ -120,7 +120,7 @@ databases and removes only the case-created temporary root. The test API bundle
 is disposed. No existing project or default `~/.roc` data participates.
 
 Relevant world knowledge is
-[Roc evaluation boundaries](../../../.agents/skills/roc-world/SKILL.md):
+[Roc evaluation boundaries](../../README.md):
 production components remain distinct from Agent/E2E evidence, fixture runs
 cannot qualify model quality, unknown usage is null, and human review needs
 independent reviewers and adjudication.

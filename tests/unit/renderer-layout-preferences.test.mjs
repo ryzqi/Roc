@@ -30,6 +30,33 @@ test('malformed preferences and unavailable storage fall back without throwing',
   assert.doesNotThrow(() => ui.writeWorkspaceLayout('a', 'research', ui.defaultWorkspaceLayout('research')));
   assert.deepEqual(ui.readWorkspaceLayout('a', 'research'), ui.defaultWorkspaceLayout('research'));
 });
+test('writes retain only supported presentation fields and normalize values like reads', () => {
+  const input = {sidebarWidth: 1, assistantWidth: Number.POSITIVE_INFINITY, collapsed: false, unrelated: 1n};
+  input.circular = input;
+  Object.freeze(input);
+
+  assert.doesNotThrow(() => ui.writeWorkspaceLayout('a', 'research', input));
+  const records = JSON.parse(values.get(ui.uiStateKeys.workspaceLayouts));
+  assert.deepEqual(records['["a","research"]'], {sidebarWidth: 200, assistantWidth: 344, collapsed: false});
+  assert.deepEqual(Object.keys(records['["a","research"]']).sort(), ['assistantWidth', 'collapsed', 'sidebarWidth']);
+  assert.deepEqual(ui.readWorkspaceLayout('a', 'research'), {sidebarWidth: 200, assistantWidth: 344, collapsed: false});
+  assert.equal(input.circular, input);
+
+  ui.writeWorkspaceLayout('bounds', 'review', {sidebarWidth: 999, assistantWidth: 999, collapsed: false});
+  assert.deepEqual(ui.readWorkspaceLayout('bounds', 'review'), {sidebarWidth: 340, assistantWidth: 520, collapsed: false});
+  ui.writeWorkspaceLayout('lower-bounds', 'writing', {sidebarWidth: 1, assistantWidth: 1, collapsed: true});
+  assert.deepEqual(ui.readWorkspaceLayout('lower-bounds', 'writing'), {sidebarWidth: 200, assistantWidth: 280, collapsed: true});
+});
+test('writes tolerate null, arrays, primitives, and missing presentation values per mode', () => {
+  for (const mode of ['research', 'writing', 'review']) {
+    for (const value of [null, [], 'invalid', 42, undefined]) {
+      assert.doesNotThrow(() => ui.writeWorkspaceLayout('a', mode, value));
+      assert.deepEqual(ui.readWorkspaceLayout('a', mode), ui.defaultWorkspaceLayout(mode));
+    }
+    ui.writeWorkspaceLayout('a', mode, {});
+    assert.deepEqual(ui.readWorkspaceLayout('a', mode), ui.defaultWorkspaceLayout(mode));
+  }
+});
 test('layout history retains only the sixty most recently written presentation scopes', () => {
   for (let i = 0; i < 60; i++) ui.writeWorkspaceLayout(String(i), 'research', {sidebarWidth: 260, assistantWidth: 400, collapsed: false});
   ui.writeWorkspaceLayout('0', 'research', {sidebarWidth: 300, assistantWidth: 420, collapsed: false});

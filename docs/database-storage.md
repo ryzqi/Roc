@@ -59,7 +59,7 @@ node scripts/database/verify-research-migration.mjs --migration <迁移目录>
 迁移收据绑定来源数据根、数据库路径及内容哈希，不能把隔离副本的收据用于另一真实数据根。
 正式更换必须在获授权的目标数据根重新准备候选、验证数据、执行隔离启动验证，再以该根发布。
 发布会原子替换该根的 Research 数据库；来源、Agent 引用或构建改变后需重新准备和验证。
-将原应用、来源快照、备份与迁移收据保存在临时目录之外，发布后按[打包启动排查规则](../AGENTS.md#packaged-macos-startup-troubleshooting)
+将原应用、来源快照、备份与迁移收据保存在临时目录之外，发布后
 用实际应用和真实数据根冷启动，核对已有项目、文献和文档。
 
 离线验收入口 `node scripts/verify-research-schema-migration.mjs <全新输出目录>`

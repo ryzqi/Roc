@@ -12,20 +12,11 @@ Normal runs have `evidence: "production-component"`; explicit fixture runs have 
 
 ## Exact input and relevant conditions
 
-Import a `schemaVersion: 1`, `modality: "text-native"` corpus through:
-
-```sh
-pnpm evaluate prepare rag-retrieval --corpus evaluation/local/reviewed-corpus.json
-pnpm evaluate run --suite rag-retrieval --dataset /absolute/prepared-dataset --profile full --concurrency 2 --retrieval-options evaluation/local/retrieval-options.json
-```
+Import a `schemaVersion: 1`, `modality: "text-native"` corpus through the [evaluation CLI](../../lib/cli.mjs); see the shared [RAG workflow](../../README.md#生产-rag).
 
 Use the directory actually returned by prepare. `--fixture` prepare/run is a separate engineering path. The frozen corpus includes document/project IDs, sourceId/version/URI/license/parserVersion, current-version flags, raw content and SHA-256, and ordered UTF-16 blocks. Tasks provide `visible: {question,documentIds}` and evaluator-only `expected: {answerability,answers,evidence,evidenceChains}` with source/hash/parser-bound evidence locators and relevance 1–3.
 
-For each task, the host calls `research.knowledge.search` exactly once with:
-
-```text
-{query: task.visible.question, projectId: frozen project, limit: 20, embeddingConfigId: null}
-```
+The host makes one `research.knowledge.search` call per task using [`componentRequest`](../../adapters/rag/run.mjs).
 
 The production wrapper applies the separately frozen retrievalConfig. Defaults: mode=bm25, rerank=none, candidateLimit=50, topK=20, contextMaxChars=6000. Allowed ranges are candidateLimit 50–200, topK 1–20 and contextMaxChars 200–8000; embeddingConfigId selects an existing configured identity when needed. Retrieval settings, provider identities, capability manifest and actual component schema hash are retained. There is no model-written answer or later human turn.
 
@@ -41,14 +32,7 @@ Shutdown closes the host component, saves the detached `runtime.transportReceipt
 
 ## Independent verification and grading
 
-The component `ragContract` is version 1 with these hash-bound descriptors:
-
-```text
-runtime: roc-research-repository-embedding-service
-sourceMapping: source-version-sha256-parser-utf16-v1
-toolBoundary: host-component-request-bound-to-capability-receipt-v1
-verification: sqlite-source-ranking-context-transport-v1
-```
+The component uses the hash-bound [`ragRetrievalContract`](../../adapters/rag/evidence.mjs); its request-to-capability binding differs from the E2E checkpoint contract.
 
 `verifyRagComponent` independently reads raw SQLite source/chunk/version state, frozen component request and schema, capability receipts and hash-bound ranking artifacts. It checks project scope, current-source boundaries, source/parser/UTF-16 mapping, candidate/hit consistency, immutable index and host cleanup. It does not claim checkpoint or ToolMessage verification. The trial retains `component-schema.json`, `component-result.json`, `component-cleanup.json`, index snapshots, `rag-artifacts/`, `rag-receipts.json`, `reranker-transport-receipts.json` and `rag-verification.json`; verified trials bind `{status:"verified",contractHash,evidenceHash}` to the byte SHA-256 of the verification file.
 

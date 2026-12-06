@@ -59,9 +59,8 @@
 | disclosure | 工具栏使用锚定浮层；独立披露用 `DisclosurePanel` / `DetailsMotion`，相邻内容用 `FlowMotion` | 真实布局一次提交，以共享像素衔接；虚拟行同样不插值高度，原生 details 保留键盘、ref 和读屏语义 |
 
 `motionTransitions` 与 `getMotionTransition` / `getMotionVariants` 是唯一 JS 时序入口；
-CSS 毫秒与 Motion 秒值由[合同检查](../../tests/unit/motion-contract.test.mjs)对应，运行时不解析 CSS。微交互 90ms、快速 150ms、浮层进入 200ms、
-模态双向 360ms、抽屉双向 300ms、通常退出 130ms、锚定菜单双向 280ms、选中指示 280ms、内容交接 300ms；图标 140ms、数字 180ms、
-独立短卡片展开 280ms、错误 240ms。键盘触发的空间过渡缩短 20%，不延迟状态或锁定输入。CSS 展开使用
+CSS 毫秒与 Motion 秒值由[合同检查](../../tests/unit/motion-contract.test.mjs)对应，运行时不解析 CSS。
+事件时长见 [`motionDurationSeconds`](../../src/renderer/shared/motion.ts)。键盘触发的空间过渡缩短 20%，不延迟状态或锁定输入。CSS 展开使用
 `--ease-apple-out`（`.32,.72,0,1`），内部重排使用 `--ease-rearrange`。不保留废弃动效别名。弹簧使用 duration 与 bounce:0，避免物理
 弹簧尾部超出预算。遮罩沿用所属 modal/drawer 的同一进退时序。
 
@@ -244,7 +243,7 @@ Zotero 暂停与当前题录收录/取消保留独立锁，取消请求等待最
 
 `pnpm audit:motion` 检查静态 JSX 类及 CSS transition/transition-property/keyframes，并拒绝解析失败；CSS 解析复用现有 Vite 的 PostCSS，不新增依赖。它不能证明动态 WAAPI/Motion、CSS 变量最终值、跨模块类计算、焦点或画面连续性，仍须真实运行验收。
 
-现有 macOS PR 工作流执行全量动效审计、渲染层回归及审计器/共享时序合同测试，阻止静态违规或检查器回归进入主分支。
+CI 入口见 [macOS PR 工作流](../../.github/workflows/verify-mac.yml)。
 
 共享状态组件只处理文字、图标、可访问属性和短反馈，不持有业务服务、权限判断、请求身份或编辑草稿。失败原因和授权内容常驻可达；技术版本、请求 ID 与完整原值进入明确的诊断或来源入口。
 

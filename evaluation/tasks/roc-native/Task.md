@@ -35,7 +35,7 @@ The count 94 is a deliberate current contract. If the native suite changes, revi
 
 ## Adapter inventory and limits
 
-[scenarios.mjs](../../adapters/native/scenarios.mjs) supplies 48 synthetic tasks; additional cases exercise crash recovery, usage, context, memory/Skill pinning, effects, isolation, optimizer/release plumbing and the S01 contract.
+The [scenario definitions](../../adapters/native/scenarios.mjs) and [native inventory](../../adapters/native/inventory.mjs) are the authoritative case inventory.
 
 Each run saves [inventory](../../adapters/native/inventory.mjs), per-case trajectories, SQLite databases, synthetic workspaces and a machine-readable report under `evaluation/.runtime/native/`. Source drift invalidates the run. Failure classes are infra / provider / policy / effect / state / verifier / agent. Fixed token usage and fixture quality scores are transport evidence, not model resource or scientific-quality measurements.
 

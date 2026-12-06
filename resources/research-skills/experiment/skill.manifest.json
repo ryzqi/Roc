@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-experiment-provenance",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "stage": "experiment",
   "description": "设计可复现实验并记录数据、参数、环境及结果来源。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "9e58df9ff4f01bb0155b586ea4606f182d1b9a7960cde1ead7570285c17a815a"
+    "hash": "0813f722fb8b15504ffa24c2ff6b318368bdd470496a2281e0ec4d89ba4d2738"
   },
   "references": [],
   "license": {
@@ -20,7 +20,7 @@
     "kind": "project",
     "origin": "Roc/resources/research-skills/experiment",
     "revision": "s05-1.2.0",
-    "hash": "9e58df9ff4f01bb0155b586ea4606f182d1b9a7960cde1ead7570285c17a815a"
+    "hash": "0813f722fb8b15504ffa24c2ff6b318368bdd470496a2281e0ec4d89ba4d2738"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",

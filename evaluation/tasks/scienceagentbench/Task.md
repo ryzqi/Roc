@@ -10,7 +10,7 @@ Exercise the actual Roc tool loop on operator-prepared scientific instructions a
 
 ## Agent input and conditions
 
-`scienceInput(task)` inserts metadata task_inst and domain_knowledge, asks the agent to read /workspace with Roc tools, write /workspace/solution.py, run exactly `python solution.py`, and produce declared outputs. Python's cwd is the actual local workspace; scripts use relative paths. No network, subprocesses or package installation. The final model text is retained but does not determine scientific correctness. No later human turn.
+The exact agent prompt and Python invocation are defined by [`scienceInput`](../../lib/science.mjs). No network, subprocesses or package installation. The final model text is retained but does not determine scientific correctness. No later human turn.
 
 Real AgentPluginRuntime/DeepAgent executor in task mode with workbench source; ls/read_file/write_file/edit_file/run_shell_command. Model exposure is filtered by the scope manifest; the host requires exactly these five tools before dispatch and retains their actual schema in tool-schema.json. Schema drift within or between trials invalidates the run. The production ExecutionGrantBroker issues and consumes a command/cwd-bound grant. Python executes through the local sandbox callback. Each repeat has a fresh worker, project, thread, database and workspace. No external tools, browser, retrieval or prior memory. Roc's configured model is read through an isolated, read-only host; credentials never enter the worker or Python process.
 

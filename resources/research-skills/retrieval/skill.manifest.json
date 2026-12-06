@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-literature-retrieval",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "stage": "retrieval",
   "description": "多源查找文献并建立可追溯的证据集。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "ad1a7f5c2b705acb25ccf9e8e203592b2c90c239ce2a5635b36a8f056182813c"
+    "hash": "7e61cfcd9c324e22058bf13b708a7130788ef241f665df968a970262dc2de8fc"
   },
   "references": [],
   "license": {
@@ -20,7 +20,7 @@
     "kind": "project",
     "origin": "Roc/resources/research-skills/retrieval",
     "revision": "s05-1.2.0",
-    "hash": "ad1a7f5c2b705acb25ccf9e8e203592b2c90c239ce2a5635b36a8f056182813c"
+    "hash": "7e61cfcd9c324e22058bf13b708a7130788ef241f665df968a970262dc2de8fc"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",

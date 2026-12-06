@@ -42,6 +42,19 @@ test('discovery refuses an untyped search proposal before creating an artifact',
   } finally { f.close(); }
 });
 
+test('an initial typed search plan preserves a positive revision supplied by the caller', () => {
+  const f = createResearchFixture(api, 'discovery');
+  try {
+    const searchPlan = {...researchSearchPlanFixture(f.run.instruction, [query]), version: 7};
+    const completed = withResearchTestWorker(api, f.repository, f.run.id, f.project.id,
+      workerRunId => f.repository.runs.complete(workerRunId, f.project.id, {...output, searchPlan}));
+    assert.equal(completed.status, 'completed');
+    assert.equal(completed.outputArtifactIds.length, 1);
+    const saved = f.repository.runs.getArtifactContent(f.project.id, completed.outputArtifactIds[0]);
+    assert.equal(saved.output.searchPlan.version, 7);
+  } finally { f.close(); }
+});
+
 test('original research question cannot be replaced by the model or smuggled into another stage', () => {
   const f = createResearchFixture(api, 'discovery');
   try {

@@ -19,16 +19,7 @@ Freeze parser/model/settings and region matching from [scientific-parser](../sci
 
 Before implementing/running TEDS and formula normalization, independently review their algorithms against the actual annotated cases. An empty category, missing gold, malformed reference or unsupported scorer is an incomplete baseline with explicit reason. Existing table HTML, `structure/matched` and formula region payloads must not be silently recast as independently indexed scientific objects.
 
-Implemented agent-reviewed Draft scoring preserves cell whitespace and merged spans, checks
-gold HTML/cell equivalence, and freezes custom `public-ordered-tree-v1` TEDS and conservative
-`latex-nfc-v1`. It is not official leaderboard TEDS or symbolic LaTeX equivalence; human
-review against genuine annotations remains pending. Full-PDF table rows retain
-normalized reference/prediction trees, node counts, final distance and normalization
-denominator under the frozen custom tree contract. Missing or rejected predictions have
-no invented distance and retain their gold denominator; unsupported TEDS size retains both
-trees and an explicit null score with a reason. Figure scoring checks declared asset path/page/hash linkage after
-source-region matching, not crop-image content correspondence. Independent caption locators
-are absent, so caption quality remains null. Rich-only objects are retained without invented order.
+Implemented scoring and intermediate artifacts are defined by [scientificPdfScoringContract](../../lib/scientific-pdf-scoring.mjs). Its custom TEDS and conservative LaTeX matching are not official leaderboard TEDS or symbolic equivalence; independent human review against genuine annotations remains required. Figure checks establish declared asset path/page/hash linkage after source-region matching, not crop-image content correspondence. Independent caption locators are absent, so caption quality remains null.
 
 ## Artifacts and completion
 

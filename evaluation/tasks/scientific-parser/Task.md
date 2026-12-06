@@ -27,14 +27,7 @@ The adapter must convert actual CropBox/rotation/raster coordinates to the gold 
 
 Score native, scanned, mixed and all eight categories separately. Do not omit failed pages to improve means; distinguish invalid trials from measured extraction errors. Gold is independent of current block IDs; matching preserves both identities.
 
-Implemented Draft tooling freezes `whitespace-v1` WER, which is not linguistic Chinese
-segmentation and still needs human review for acceptance. It scores NFC CER without whitespace
-collapse, maximum same-class matches and all gold order pairs; retains float CropBox conversions,
-per-category/parse-mode aggregates, failures and NA denominators. Published-block transcripts
-use two LF between actual output blocks; native sidecars and rich-only regions do not replace them.
-Gold mode requires full corpus qualification and exact source-cohort identity; observation mode
-verifies actual receipts/geometry without gold or scores. Isolated receipts have no parseId and
-cannot satisfy captured-parse gold. See the [corpus guide](../../corpora/scientific-rag/README.md#独立观测与评分入口) for the CLI and the adapter for unsupported cases.
+Implemented scoring versions and transcript assembly are defined by [scientificPdfScoringContract](../../lib/scientific-pdf-scoring.mjs) and the [PDF adapter](../../adapters/scientific-pdf.mjs). The current whitespace WER is not linguistic Chinese segmentation and still needs human acceptance review. Native sidecars and rich-only regions do not replace published-block transcripts. Gold mode requires full corpus qualification and exact source-cohort identity; observation mode has no gold or scores. Isolated receipts have no parseId and cannot satisfy captured-parse gold. See the [corpus guide](../../corpora/scientific-rag/README.md#独立观测与评分入口) for the CLI and unsupported cases.
 
 ## Artifacts and gate
 

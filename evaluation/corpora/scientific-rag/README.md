@@ -36,12 +36,7 @@ pnpm evaluation:scientific-rag:check --corpus /absolute/corpus/manifest.json --o
 
 新建语料使用 manifest `schemaVersion: 2`。原 v1 仍供历史记录复评分，不会因此取得 v2 冻结基线资格。v2 在既有 PDF、结构标注、问题字节 hash 之外增加 `baseline`：
 
-```json
-{
-  "source": { "path": "baseline/source.json", "sha256": "<sha256 of file bytes>" },
-  "configuration": { "path": "baseline/configuration.json", "sha256": "<sha256 of file bytes>" }
-}
-```
+`baseline` 的精确结构见 [scientificManifestSchema](../../lib/scientific-rag-corpus.mjs)。
 
 `source.json` 使用现有 `evaluation/lib/common.mjs` 的 `sourceIdentity()` 输出：Git commit、dirty、文件路径/hash 清单、清单 sourceHash、pnpm lockfileHash、Node/OS/arch。checker 核验清单内部一致性与锁文件绑定；这不是签名，也不会重新取得历史源码。执行端仍需核对运行源码与冻结快照，保留原 checkout 或可重建版本。
 
@@ -63,7 +58,7 @@ v2 问题显式保存 `schemaVersion: 2`、`answerability`、`requiredConditions
 
 每篇独立 JSON，使用 [scientificAnnotationSchema](../../lib/scientific-rag-corpus.mjs)。manifest 的 annotationHash 固定文件字节。不要把当前 Parser 的输出自动复制为人工 Ground Truth。
 
-字段为 schemaVersion=1、annotationVersion=scientific-gold-v1、paperId/sourceHash、parseRef、coordinateSystem、pages、blocks、expectedSections/Tables/Figures/Equations/Citations 和 review。pages 覆盖全部真实页数，保存人工 transcript；blocks 保存独立 gold ID、page、kind、text、readingOrder 和 bbox。所有 block/object ID 建议加 paperId 前缀。
+pages 覆盖全部真实页数，保存人工 transcript；gold ID 独立于生产 parse。所有 block/object ID 建议加 paperId 前缀。
 
 gold bbox 使用 `TOPLEFT_NORMALIZED`：按原 PDF 页旋转后的 CropBox 可见范围归一化 `[x0,y0,x1,y1]`，每个数在0–1之间；评测适配器须从生产坐标合同转换，不能通过字符索引猜坐标。query 的 start/end 是 gold block.text 中的 UTF-16 偏移。gold 是独立参考，与生产 parse locators 不混用。基于已有 parse 标注时 parseRef 固定 parseId/parseHash/parserFingerprint；直接对 PDF 标注用 null。
 
@@ -83,7 +78,7 @@ review 的规则及内容 digest 与 [结构标注](#人工结构标注) 相同�
 
 ### v2 条件与拒答
 
-v2 manifest 中每题还必须包含 `schemaVersion: 2`、`answerability` 和 `requiredConditions`。既有字段对应方案中的 question_id/question/paper_ids/expected_answer/expected_evidence/required_objects/reviewer_decisions；继续复用 id/query/targetPaperIds/expectedAnswer/expectedEvidenceSpans/各类 target IDs/review，不建立重复真相。
+v2 问题字段以 [scientificQueryV2Schema](../../lib/scientific-rag-corpus.mjs) 为准；沿用既有问题身份与审核记录，不建立并行真相。
 
 `answerability` 取 `answerable`、`insufficient_evidence`、`conditions_not_comparable`，必须与既有 answerable 布尔值一致。`requiredConditions` 显式列出各论文实验条件：id、paperId、field、status、value、evidenceSpanIds。field 包括 dataset、dataset_version、split、metric、baseline、unit、training_budget、inference_budget、hardware、random_seed、repetitions、uncertainty、other。
 

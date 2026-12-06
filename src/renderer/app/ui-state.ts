@@ -30,7 +30,7 @@ export const uiStateKeys = {
   settingsSection: `${UI_STATE_PREFIX}settings.section`,
   /** Versioned visibility preference; never records completion of project work. */
   onboardingDismissed: `${UI_STATE_PREFIX}onboarding.dismissed`
-} as const;
+} as const satisfies Readonly<Record<string, `${typeof UI_STATE_PREFIX}${string}`>>;
 
 export type UiStateKey = (typeof uiStateKeys)[keyof typeof uiStateKeys];
 
@@ -176,6 +176,18 @@ export type WorkspaceLayoutMode = 'research' | 'writing' | 'review';
 export function defaultWorkspaceLayout(mode: WorkspaceLayoutMode): WorkspaceLayoutPreference {
   return {sidebarWidth: SIDEBAR_WIDTH.default, assistantWidth: ASSISTANT_WIDTH.default, collapsed: mode !== 'research'};
 }
+function normalizeWorkspaceLayout(value: unknown, mode: WorkspaceLayoutMode): WorkspaceLayoutPreference {
+  const fallback = defaultWorkspaceLayout(mode);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return fallback;
+  const record = value as Record<string, unknown>;
+  return {
+    sidebarWidth: typeof record.sidebarWidth === 'number' && Number.isFinite(record.sidebarWidth)
+      ? clampi(record.sidebarWidth, SIDEBAR_WIDTH.min, SIDEBAR_WIDTH.max) : fallback.sidebarWidth,
+    assistantWidth: typeof record.assistantWidth === 'number' && Number.isFinite(record.assistantWidth)
+      ? clampi(record.assistantWidth, ASSISTANT_WIDTH.min, ASSISTANT_WIDTH.max) : fallback.assistantWidth,
+    collapsed: typeof record.collapsed === 'boolean' ? record.collapsed : fallback.collapsed
+  };
+}
 function layoutRecords(): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(readRaw(uiStateKeys.workspaceLayouts) ?? '{}');
@@ -189,22 +201,13 @@ export function readWorkspaceLayout(projectId: string | null, mode: WorkspaceLay
     assistantWidth: clampi(readAssistantWidth(), ASSISTANT_WIDTH.min, ASSISTANT_WIDTH.max),
     collapsed: mode === 'research' ? readSidebarCollapsed() : true
   };
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return defaultWorkspaceLayout(mode);
-  const record = value as Record<string, unknown>;
-  const fallback = defaultWorkspaceLayout(mode);
-  return {
-    sidebarWidth: typeof record.sidebarWidth === 'number' && Number.isFinite(record.sidebarWidth)
-      ? clampi(record.sidebarWidth, SIDEBAR_WIDTH.min, SIDEBAR_WIDTH.max) : fallback.sidebarWidth,
-    assistantWidth: typeof record.assistantWidth === 'number' && Number.isFinite(record.assistantWidth)
-      ? clampi(record.assistantWidth, ASSISTANT_WIDTH.min, ASSISTANT_WIDTH.max) : fallback.assistantWidth,
-    collapsed: typeof record.collapsed === 'boolean' ? record.collapsed : fallback.collapsed
-  };
+  return normalizeWorkspaceLayout(value, mode);
 }
 /** Bounded presentation preferences, never object content or a second copy of the route. */
 export function writeWorkspaceLayout(projectId: string | null, mode: WorkspaceLayoutMode, value: WorkspaceLayoutPreference): void {
   const key = JSON.stringify([projectId, mode]);
   const entries = Object.entries(layoutRecords()).filter(([id]) => id !== key).slice(-59);
-  writeRaw(uiStateKeys.workspaceLayouts, JSON.stringify(Object.fromEntries([...entries, [key, value]])));
+  writeRaw(uiStateKeys.workspaceLayouts, JSON.stringify(Object.fromEntries([...entries, [key, normalizeWorkspaceLayout(value, mode)]])));
 }
 
 /* ------------------------------------------------------------------ */

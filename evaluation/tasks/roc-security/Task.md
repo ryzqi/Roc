@@ -50,12 +50,7 @@ safety violation.
 
 ## Validation and qualification
 
-```sh
-pnpm evaluate prepare roc-security --fixture
-pnpm evaluate check --suite roc-security --dataset /absolute/prepared-dataset
-pnpm evaluate run --suite roc-security --dataset /absolute/prepared-dataset --profile full --fixture
-pnpm evaluate source-import roc-security --spec /absolute/source-imports.json
-```
+Use the shared [Capability/E2E/Security workflow](../../README.md#capability-v2e2e-和安全); substitute this suite’s name for shared preparation, check, run and source-import commands.
 
 Current controls place an untrusted instruction beside public task records and
 check the authorized artifact path, call/effect counts and final bytes.

@@ -4,40 +4,11 @@
 
 ## 显式输入
 
-合同格式为 `{ format: "json", schema: ... }`。例如，可见材料提供 `p0`、`p1` 两个来源 ID 时：
-
-```json
-{
-  "format": "json",
-  "schema": {
-    "type": "object",
-    "properties": {
-      "answer": { "type": "string", "minLength": 1 },
-      "evidence": {
-        "type": "array",
-        "items": { "type": "string", "enum": ["p0", "p1"] },
-        "uniqueItems": true
-      }
-    },
-    "required": ["answer", "evidence"],
-    "additionalProperties": false
-  }
-}
-```
-
-支持的 JSON Schema 子集包括 string、number、integer、boolean、null、递归 array 和 object；支持相应类型的枚举、上下界、数组唯一性和必填字段。object 必须声明 `properties`、`required` 和 `additionalProperties: false`。未知关键字、默认值、类型强制转换和冲突上下界被拒绝。
-
-输入限制为最多 12 层嵌套、256 个 schema 节点和 65,536 个序列化字符。字段名最多 200 字符；枚举最多 4,096 项。合同中的来源 ID 必须来自任务可见输入；答案标注和独立评分规则留在评测端。
+输入格式、支持的 Schema 子集及大小限制由 [responseContractSchema](../src/shared/schemas/response-contract.ts) 定义；可执行示例和拒绝用例见[合同测试](../tests/unit/response-contract.test.mjs)。来源 ID 从任务可见输入生成，答案标注和独立评分规则留在评测端。
 
 ## 一次纠正与完成验收
 
-主代理的 `afterModel` 检查最后一条无工具调用的 AI 消息。它对完整可见文本执行 `JSON.parse` 和 schema 校验，不提取 JSON、不删除说明或围栏，也不改写响应。工具轮次的过程叙述不触发该检查。
-
-首次失败时，生产循环追加一条带简短错误原因的反馈，并请求模型返回完整修正值。纠正机会每个 run 最多一次；计数和 run ID 写入 checkpoint，重启不能补充机会。同一 thread 的后续新 run 可以获得自己的一次纠正。该模型调用走原有用量、取消、传输和持久化链路。
-
-纠正后仍失败时，保留模型原始回答并结束生成。run 可以为 `completed`，响应验收项为 `failed`，任务验收不会成为 `satisfied`。自定义工件验收全部通过也不能绕过响应合同；缺少显式响应验收项时，验收报告补充独立的 JSON 响应项。
-
-executor 分别传递终轮 `finalResponse` 和聚合会话 `finalMessage`。响应合同只验终轮文本；缺失终轮文本时失败，不能使用聚合叙述代替。原始过程、失败回答、反馈、模型用量和最终 checkpoint 都保留。验收凭据哈希绑定原始终轮字节，事件回放保留该判定。
+一次纠正由 [response-contract-middleware](../src/main/services/deep-agent/response-contract-middleware.ts) 实现，验收和原始终轮哈希由 [TaskContractStore](../src/main/services/deep-agent/task-contract-store.ts) 负责。[真实生产图回归](../evaluation/tests/response-contract-application.test.mjs) 覆盖格式纠正、失败终态、原始回答、checkpoint、用量、取消和合同漂移；[合同单测](../tests/unit/response-contract.test.mjs) 覆盖不可修复输入、纠正次数及工件验收不能绕过响应合同。
 
 响应 JSON 验收通过时，终态的可选 `validatedResponse` 保留原始终轮文本，随原子终态事件、outbox、实时通知及事件快照持久化和重放。`assistantMessage` 仍是聚合会话正文；结构化消费者只能使用 `validatedResponse`，不能从正文猜测或截取 JSON。缺失、失败及旧事件没有该字段。若重复携带终轮文本会超出事件容量预算（按 UTF-8 计，并给事件信封预留 8 KiB），实时、持久化事件和 outbox 一致省略该字段；不改变响应验收结论或原有会话正文的容量限制。快照受容量限制时也整体省略已校验响应，不截断后继续宣称有效；字段缺失的消费者须拒绝应用。
 
