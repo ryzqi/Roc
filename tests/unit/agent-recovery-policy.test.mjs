@@ -68,18 +68,30 @@ test('HTTP 503 retries as a server failure', () => {
   assert.equal(decide(runFailure('provider_http_error', 'Provider returned HTTP 503', true)).action, 'recover');
 });
 
-test('run deadline rejects a retry that cannot finish before the whole-run limit', () => {
+test('recovery window starts at the first failure even after hours of execution', () => {
   const decision = toRecoveryDecision({
     failure: runFailure('provider_network_error', 'fetch failed', true),
     attempt: 1,
-    firstFailureAtMs: 100,
-    nowMs: 200,
-    runDeadlineAtMs: 250
+    firstFailureAtMs: 2 * 60 * 60 * 1000,
+    nowMs: 2 * 60 * 60 * 1000 + 100
   });
 
-  assert.equal(decision.action, 'fail');
-  assert.equal(decision.reason, 'time_exhausted');
+  assert.equal(decision.action, 'recover');
 });
+
+for (const elapsedMs of [10 * 60 * 1000, 10 * 60 * 1000 - 1]) {
+  test(`recovery window still bounds retries after ${elapsedMs}ms of recovery`, () => {
+    const decision = toRecoveryDecision({
+      failure: runFailure('provider_network_error', 'fetch failed', true),
+      attempt: 1,
+      firstFailureAtMs: 100,
+      nowMs: 100 + elapsedMs
+    });
+
+    assert.equal(decision.action, 'fail');
+    assert.equal(decision.reason, 'time_exhausted');
+  });
+}
 
 test('cumulative retry wait has its own budget', () => {
   const decision = toRecoveryDecision({

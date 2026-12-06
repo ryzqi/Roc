@@ -28,7 +28,6 @@ export function toRecoveryDecision(input: {
   attempt: number;
   firstFailureAtMs: number;
   nowMs: number;
-  runDeadlineAtMs?: number;
   retryWaitedMs?: number;
   retryWaitBudgetMs?: number;
   telemetry?: RetryTelemetry;
@@ -59,8 +58,7 @@ export function toRecoveryDecision(input: {
     };
   }
 
-  if (input.nowMs - input.firstFailureAtMs >= maxRecoveryMs ||
-      (input.runDeadlineAtMs !== undefined && input.nowMs >= input.runDeadlineAtMs)) {
+  if (input.nowMs - input.firstFailureAtMs >= maxRecoveryMs) {
     return {
       action: 'fail',
       reason: 'time_exhausted',
@@ -72,8 +70,7 @@ export function toRecoveryDecision(input: {
   if ((input.retryWaitedMs ?? 0) + delayMs > (input.retryWaitBudgetMs ?? maxRetryWaitMs)) {
     return { action: 'fail', reason: 'wait_exhausted', finalFailure: structured };
   }
-  if (input.nowMs + delayMs >= input.firstFailureAtMs + maxRecoveryMs ||
-      (input.runDeadlineAtMs !== undefined && input.nowMs + delayMs >= input.runDeadlineAtMs)) {
+  if (input.nowMs + delayMs >= input.firstFailureAtMs + maxRecoveryMs) {
     return { action: 'fail', reason: 'time_exhausted', finalFailure: structured };
   }
 

@@ -145,6 +145,69 @@ function waitForCompletion(fixture) {
   fixture.eventBus.subscribe('agent.run.failed',event=>terminal.reject(new Error(JSON.stringify(event.payload))));
   return terminal.promise;
 }
+
+for (const action of ['complete', 'cancel', 'shutdown']) {
+  test(`run remains active beyond an hour and can ${action}`, {timeout:5000}, async t => {
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const fixture = open(':memory:', async () => assert.fail('controlled executor must not call a model'), {
+      execute(input) {
+        input.abortSignal.addEventListener('abort', () => release.resolve(), {once:true});
+        entered.resolve(input.abortSignal);
+        return {
+          events: (async function* () {
+            await release.promise;
+            input.abortSignal.throwIfAborted();
+          })(),
+          outcome: release.promise.then(() => ({
+            status:'completed', finalMessage:'Long run completed.',
+            summarySource:{successfulToolNames:[]},
+            usage:{callCount:0,inputTokens:0,outputTokens:0,totalTokens:0,cacheReadTokens:0,cacheCreationTokens:0}
+          }))
+        };
+      }
+    });
+    const failures = [];
+    fixture.eventBus.subscribe('agent.run.failed', event => failures.push(event.payload));
+    t.mock.timers.enable({apis:['Date', 'setTimeout'], now:Date.now()});
+    try {
+      const started = await fixture.runtime.startRun({input:'Keep working until finished.',mode:'chat',
+        enabledCapabilities:{mcpServers:[],skills:[]}});
+      t.mock.timers.tick(0);
+      const signal = await entered.promise;
+      const pending = fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
+      assert.ok(pending);
+
+      t.mock.timers.tick(2 * 60 * 60 * 1000);
+      assert.equal(signal.aborted, false, 'elapsed run time must not cancel execution');
+      assert.equal(fixture.runtime.activeRunLifecycle.isActive(started.runId), true);
+      assert.equal(fixture.repository.getRun(started.runId).status, 'running');
+
+      if (action === 'complete') {
+        const completed = waitForCompletion(fixture);
+        release.resolve();
+        assert.equal((await completed).assistantMessage, 'Long run completed.');
+        await pending;
+        assert.equal(fixture.repository.getRun(started.runId).status, 'completed');
+        assert.equal(signal.aborted, false);
+      } else if (action === 'cancel') {
+        assert.equal((await fixture.runtime.cancelRun({runId:started.runId})).cancelled, true);
+        assert.equal(signal.aborted, true);
+        assert.equal(fixture.repository.getRun(started.runId).status, 'cancelled');
+      } else {
+        await fixture.runtime.shutdown();
+        assert.equal(signal.aborted, true);
+        assert.equal(signal.reason.message, 'agent_runtime_shutdown');
+      }
+      assert.equal(fixture.runtime.activeRunLifecycle.isActive(started.runId), false);
+      assert.deepEqual(failures, []);
+    } finally {
+      release.resolve();
+      await fixture.close();
+    }
+  });
+}
+
 function readRootCheckpoint(db) {
   const row=db.prepare("SELECT checkpoint_blob FROM langgraph_checkpoints WHERE checkpoint_ns='' ORDER BY checkpoint_id DESC LIMIT 1").get();
   return JSON.parse(row.checkpoint_blob.toString()).channel_values;
