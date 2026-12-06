@@ -17,6 +17,7 @@
 | 网络请求治理 | `pnpm research:network-bench <新报告.json>` | 注入响应下的缓存、退避、限流和取消；不访问真实服务 |
 | 管理存储盘点 | `pnpm research:storage-bench <新报告.json>` | 隔离生成目录的扫描、计数及只读行为；不测真实用户库 |
 | 上下文 token 计数 | `node scripts/performance/bench-context-counting.mjs <新报告.json> [基线提交]` | 默认基线 HEAD；同进程交替对比基线与工作区计数源码，使用真实分词器，覆盖 32/128/256/512 条重复历史、追加、修改、首次计数与字节估算；每场景 10 轮并断言输出一致 |
+| 科学证据上下文组装 | `node scripts/performance/bench-scientific-context.mjs <新报告.json> [基线提交]` | 默认基线 HEAD；在真实隔离夹具的内存 IR 中增加 0/1,000/10,000/50,000 个合成段落，同进程交替对比组装源码，每规模 7 轮并断言完整结果一致 |
 | macOS UI 启动与历史加载 | `node scripts/performance/bench-macos-app.mjs <新报告.json> --samples 5 --idle-minutes 0` | 0/1,000/10,000 条合成用户消息，各启动 5 次；1440×900 实际 CSS 视口；主壳、首次绘制、助手输入与历史就绪，进程内存、CDP JS heap/DOM |
 | macOS 可见 / 隐藏长期空闲 | `ROC_PERF_IDLE_VISIBILITY=both node scripts/performance/bench-macos-app.mjs <新报告.json> --samples 5 --idle-minutes 30` | 先可见 30 分钟，再原生隐藏窗口 30 分钟；各采样 0/5/30 分钟，记录真实窗口状态、Renderer 转发状态、heap/DOM、进程内存与主进程 CPU |
 | UI 大规模交互 | `node scripts/performance/bench-ui-workloads.mjs <新报告.json> --samples 5` | 已构建普通 production 应用独立运行 5 轮，每轮覆盖 7 场景；真实应用与 IPC：100 项目搜索；100/2,000/10,000 文献逐页加载后滚动；20 次画布切换；500/5,000 历史消息上接收本地 SSE 500/5,000 个流式增量 |
@@ -30,6 +31,8 @@
 各脚本内的协议定义规模、样本数、分位数算法和阈值。SQLite 新连接只重置连接缓存，不清除操作系统缓存；少量 nearest-rank 样本中的 P95 可能就是最大值。进程 RSS 可能包含导入、数据生成及前序样本，数据库文件大小不等于瞬时 WAL 或 APFS 独占占用。
 
 上下文计数基准包含消息序列化和缓存查询，预热模型分词器后计时；首次计数场景每轮创建新 counter，其余场景复用 counter。只从基线提交读取 `context-capacity.ts`，两组使用当前依赖。报告保留每轮 token 总量、耗时、源码摘要和 P50 加速比。512 条场景可能超过模型窗口，代表压缩前检查；结果不代表网络请求、模型推理或整个应用的加速。缓存最多保留 8 MiB UTF-8 文本、1,024 项，单项不超过 128 KiB；超出限制仍可能重新分词，文本预算不等于进程内存上限。
+
+科学证据上下文基准计时公共 `assembleScientificContext` 调用，包含候选校验、内容策略、来源信息、预算、token 计数和结果校验。表格两侧的合成段落交替具有实验条件、局限和结果角色；大规模场景用于压力测试，不代表真实论文分布。夹具构建、源码编译、解析、索引、快照文件校验、检索、图片解码与模型调用不在计时内。只从基线提交读取 `scientific-context-assembler.ts`，两组使用当前依赖；每规模先预热一次，报告保留原始样本、完整结果摘要和 P50 比值，不能外推整个应用的加速。
 
 PDF 原生提取事件、解析发布和 Electron 首次绘制是不同计时边界。解析版本以[运行时合同](../resources/research-runtime/README.md)为准。扫描件、混合 PDF、真实模型缓存与阅读器帧率需要各自的样本和运行。
 

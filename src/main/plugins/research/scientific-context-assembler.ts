@@ -52,22 +52,32 @@ function expansions(paper: ScientificSearchPaper, candidates: ScientificCandidat
       add(role, value.text.slice(start, end), {...value.sourceLocator, textSpan: {start, end}});
     }
   };
-  const original = ir.blocks.find(b => b.blockId === first.sourceLocator?.blockId)!;
-  const sameSection = (b: Block) => original && b.sectionIds.at(-1) === original.sectionIds.at(-1);
-  const nearby = ir.blocks.filter(b => b.kind === 'paragraph' && sameSection(b) && contentPlan.get(b.blockId)?.include);
-  const nearest = (items: Block[], count = 2) => items
-    .map(b => ({b, distance: Math.abs(ir.blocks.indexOf(b) - ir.blocks.indexOf(original))}))
-    .sort((a, b) => a.distance - b.distance || ir.blocks.indexOf(a.b) - ir.blocks.indexOf(b.b))
-    .slice(0, count).map(row => row.b);
+  const originalIndex = ir.blocks.findIndex(b => b.blockId === first.sourceLocator?.blockId);
+  const original = ir.blocks[originalIndex];
+  const nearby = (b: Block) => b.kind === 'paragraph' && original !== undefined &&
+    b.sectionIds.at(-1) === original.sectionIds.at(-1) && contentPlan.get(b.blockId)?.include === true;
+  const nearest = (matches: (b: Block) => boolean, count = 2): Block[] => {
+    const selected: Block[] = [];
+    // Visit in distance order, with the earlier source first on ties. Stop once enough qualify.
+    for (let distance = 0; originalIndex - distance >= 0 || originalIndex + distance < ir.blocks.length; distance++) {
+      const before = ir.blocks[originalIndex - distance];
+      if (before && matches(before)) selected.push(before);
+      if (selected.length === count) break;
+      const after = distance ? ir.blocks[originalIndex + distance] : undefined;
+      if (after && matches(after)) selected.push(after);
+      if (selected.length === count) break;
+    }
+    return selected;
+  };
   const needsConditions = plan.intents.some(intent => ['comparison', 'cross_paper', 'experiment', 'results'].includes(intent));
   if (needsConditions) {
     // Conditions often live in a separate experimental section; only source-backed role labels qualify.
-    const conditions = ir.blocks.filter(b => b.kind === 'paragraph' && b.semantic.roles.some(role =>
-      ['dataset', 'metric', 'experimental_setup'].includes(role.role)));
+    const conditions = (b: Block) => b.kind === 'paragraph' && b.semantic.roles.some(role =>
+      ['dataset', 'metric', 'experimental_setup'].includes(role.role));
     for (const setup of nearest(conditions, 3)) block(setup, 'experimental_setup');
   }
   if (plan.intents.includes('limitations')) {
-    for (const limitation of nearest(ir.blocks.filter(b => b.semantic.roles.some(role => role.role === 'limitation')), 2)) {
+    for (const limitation of nearest(b => b.semantic.roles.some(role => role.role === 'limitation'), 2)) {
       block(limitation, 'explanation');
     }
   }
@@ -107,10 +117,10 @@ function expansions(paper: ScientificSearchPaper, candidates: ScientificCandidat
       const continuation = chunks.find(value => value.objectId === table.id && value.chunkType === 'table');
       for (const source of continuation?.sources ?? []) add('adjacent', source.text, source.locator);
     }
-    for (const setup of nearest(nearby.filter(b => b.semantic.roles.some(r =>
-      ['method', 'dataset', 'metric', 'experimental_setup'].includes(r.role))))) block(setup, 'experimental_setup');
-    for (const explanation of nearest(nearby.filter(b => !b.semantic.roles.some(r =>
-      ['method', 'dataset', 'metric', 'experimental_setup'].includes(r.role))))) block(explanation, 'explanation');
+    for (const setup of nearest(b => nearby(b) && b.semantic.roles.some(r =>
+      ['method', 'dataset', 'metric', 'experimental_setup'].includes(r.role)))) block(setup, 'experimental_setup');
+    for (const explanation of nearest(b => nearby(b) && !b.semantic.roles.some(r =>
+      ['method', 'dataset', 'metric', 'experimental_setup'].includes(r.role)))) block(explanation, 'explanation');
   } else if (first.object.kind === 'equation') {
     const evidence = (value: {blockId: string; text: string; textSpan: {start: number; end: number}},
       role: ScientificContextPassage['role']) => {
