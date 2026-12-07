@@ -62,7 +62,9 @@ asyncProperty(['97b5f8a'], 'artifact stream faults preserve generated child outp
   const service = new api.ShellExecutionService({}, {getExecutionMetadata: () => ({teeDir})}, {});
   const stdout = value.repeat(Math.ceil(size / value.length)).slice(0, size);
   const stderr = `diagnostic:${value}`;
-  const writes = [`process.stdout.write(${JSON.stringify(stdout)})`, `process.stderr.write(${JSON.stringify(stderr)})`];
+  // Generate the same large output in the child rather than exceeding per-argument OS limits.
+  const writes = [`process.stdout.write(${JSON.stringify(value)}.repeat(${Math.ceil(size / value.length)}).slice(0,${size}))`,
+    `process.stderr.write(${JSON.stringify(stderr)})`];
   if (stderrFirst) writes.reverse();
   try {
     const result = await service.execFileAsync(process.execPath, ['-e', `${writes.join(';')};process.exitCode=${exitCode}`], root);

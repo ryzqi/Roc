@@ -48,11 +48,17 @@ jobs:
       - name: Test persisted schema and historical content recovery
         run: node --test tests/unit/database-schema.test.mjs tests/unit/database-migrations.test.mjs tests/unit/research-schema-migration.test.mjs tests/unit/research-paper-card-versions.test.mjs tests/unit/research-scientific-generations.test.mjs
 
+      - name: Test retention, restore and document publication invariants
+        run: node --test tests/unit/database-retention.test.mjs tests/unit/database-restore-preflight.test.mjs tests/unit/research-paper-ir-hotpaths.test.mjs
+
+      - name: Test release footprint measurement
+        run: python3 -B -m unittest discover -s scripts/performance -p test_release_footprint.py
+
       - name: Test preload capability isolation
         run: node --test tests/unit/preload-boundary.test.mjs
 
       - name: Test Agent runtime event queue and shutdown lifecycle
-        run: node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs
+        run: node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs tests/unit/agent-cold-resume.test.mjs tests/unit/renderer-transcript-cache.test.mjs tests/unit/persisted-thread-history.test.mjs
 
       - name: Test structured responses and framework capability boundaries
         run: node --test tests/unit/response-contract.test.mjs tests/unit/framework-capability-middleware.test.mjs evaluation/tests/response-contract-application.test.mjs

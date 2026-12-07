@@ -7,6 +7,7 @@ const defaultMaxBytes = 8 * 1024 * 1024;
 const defaultMaxEventBytes = 1 * 1024 * 1024;
 const defaultCoalesceDelayMs = 16;
 export const chatRunEventQueueMaxCoalescedChars = 8_192;
+type QueuedEvent = { event: ChatRunEvent; bytes: number; lastCodeUnit: number };
 
 export function createChatRunEventQueue(input: {
   coalesceDelayMs?: number;
@@ -44,8 +45,7 @@ export function createChatRunEventQueue(input: {
     throw new Error('chat_run_event_queue_coalesce_delay_invalid');
   }
 
-  const events: ChatRunEvent[] = [];
-  const eventBytes: number[] = [];
+  const events: QueuedEvent[] = [];
   let nextEventIndex = 0;
   let queuedBytes = 0;
   let highWaterMark = 0;
@@ -73,7 +73,6 @@ export function createChatRunEventQueue(input: {
       }
       if (nextEventIndex > 0) {
         events.splice(0, nextEventIndex);
-        eventBytes.splice(0, nextEventIndex);
         nextEventIndex = 0;
       }
       if (event.type === 'run_usage') {
@@ -81,22 +80,20 @@ export function createChatRunEventQueue(input: {
         if (queuedUsageIndex >= nextEventIndex) removeQueuedEvent(queuedUsageIndex);
       }
       const lastIndex = events.length - 1;
-      const last = lastIndex < nextEventIndex ? undefined : events[lastIndex];
-      const coalesced = last === undefined ? null : coalesceTextDelta(last, event, maxCoalescedChars);
-      if (coalesced !== null) {
-        const coalescedBytes = serializedBytes(coalesced);
-        if (coalescedBytes === null || coalescedBytes > maxEventBytes) {
-          queue.fail(new Error('chat_run_event_queue_event_too_large'));
-          return false;
-        }
-        const previousBytes = eventBytes[lastIndex] ?? 0;
-        if (queuedBytes - previousBytes + coalescedBytes > maxBytes) {
+      const last = events[lastIndex];
+      const text = event.type === 'assistant_block' && event.block.kind !== 'tool_call' ? event.block.text : undefined;
+      const incoming: QueuedEvent = { event, bytes, lastCodeUnit: text?.charCodeAt(text.length - 1) ?? NaN };
+      const coalesced = last === undefined ? null : coalesceTextDelta(last, incoming, maxCoalescedChars);
+      // Coalescing is optional. If the combined event is too large, enqueue
+      // this individually validated event under the normal count/byte limits.
+      if (last !== undefined && coalesced !== null && coalesced.bytes <= maxEventBytes) {
+        const nextBytes = queuedBytes - last.bytes + coalesced.bytes;
+        if (nextBytes > maxBytes) {
           queue.fail(new Error('chat_run_event_queue_byte_overflow'));
           return false;
         }
         events[lastIndex] = coalesced;
-        eventBytes[lastIndex] = coalescedBytes;
-        queuedBytes += coalescedBytes - previousBytes;
+        queuedBytes = nextBytes;
         highWaterBytes = Math.max(highWaterBytes, queuedBytes);
         if (waiting.length > 0) scheduleDelayedDelivery();
         return true;
@@ -109,8 +106,7 @@ export function createChatRunEventQueue(input: {
         queue.fail(new Error('chat_run_event_queue_byte_overflow'));
         return false;
       }
-      events.push(event);
-      eventBytes.push(bytes);
+      events.push(incoming);
       queuedBytes += bytes;
       highWaterMark = Math.max(highWaterMark, events.length - nextEventIndex);
       highWaterBytes = Math.max(highWaterBytes, queuedBytes);
@@ -158,10 +154,8 @@ export function createChatRunEventQueue(input: {
   };
 
   function removeQueuedEvent(index: number): void {
-    const removedBytes = eventBytes[index] ?? 0;
-    events.splice(index, 1);
-    eventBytes.splice(index, 1);
-    queuedBytes -= removedBytes;
+    const [removed] = events.splice(index, 1);
+    queuedBytes -= removed.bytes;
   }
 
   function scheduleDelayedDelivery(): void {
@@ -202,16 +196,15 @@ export function createChatRunEventQueue(input: {
   }
 
   function takeNextEvent(): IteratorResult<ChatRunEvent> {
-    const event = events[nextEventIndex];
-    if (event === undefined) throw new Error('chat_run_event_queue_empty');
-    queuedBytes -= eventBytes[nextEventIndex] ?? 0;
+    const entry = events[nextEventIndex];
+    if (entry === undefined) throw new Error('chat_run_event_queue_empty');
+    queuedBytes -= entry.bytes;
     nextEventIndex += 1;
     if (nextEventIndex === events.length) {
       events.length = 0;
-      eventBytes.length = 0;
       nextEventIndex = 0;
     }
-    return { done: false, value: event };
+    return { done: false, value: entry.event };
   }
 
   return queue;
@@ -225,14 +218,9 @@ function serializeEvent(event: ChatRunEvent): string | null {
   }
 }
 
-function serializedBytes(event: ChatRunEvent): number | null {
-  const serialized = serializeEvent(event);
-  return serialized === null ? null : Buffer.byteLength(serialized, 'utf8');
-}
-
-function findQueuedUsageIndex(events: readonly ChatRunEvent[], from: number, runId: string): number {
+function findQueuedUsageIndex(events: readonly QueuedEvent[], from: number, runId: string): number {
   for (let index = events.length - 1; index >= from; index -= 1) {
-    const event = events[index];
+    const event = events[index]?.event;
     if (event?.type === 'run_usage' && event.runId === runId) return index;
   }
   return -1;
@@ -242,7 +230,8 @@ function isCoalescibleTextDelta(event: ChatRunEvent): boolean {
   return event.type === 'assistant_block' && (event.block.kind === 'text' || event.block.kind === 'reasoning') && event.block.phase === 'delta';
 }
 
-function coalesceTextDelta(left: ChatRunEvent, right: ChatRunEvent, maxCoalescedChars: number): ChatRunEvent | null {
+function coalesceTextDelta(previous: QueuedEvent, incoming: QueuedEvent, maxCoalescedChars: number): QueuedEvent | null {
+  const left = previous.event, right = incoming.event;
   if (
     left.type === 'assistant_block' &&
     right.type === 'assistant_block' &&
@@ -256,13 +245,15 @@ function coalesceTextDelta(left: ChatRunEvent, right: ChatRunEvent, maxCoalesced
     typeof right.block.text === 'string' &&
     left.block.text.length + right.block.text.length <= maxCoalescedChars
   ) {
-    return {
-      ...left,
-      block: {
-        ...left.block,
-        text: left.block.text + right.block.text
-      }
-    };
+    // Only the appended string changes the left event's JSON representation.
+    // At a split surrogate pair two 6-byte JSON escapes become one 4-byte UTF-8 scalar.
+    const first = right.block.text.charCodeAt(0);
+    const joinedSurrogate = first >= 0xDC00 && first <= 0xDFFF &&
+      previous.lastCodeUnit >= 0xD800 && previous.lastCodeUnit <= 0xDBFF;
+    const byteGrowth = Buffer.byteLength(JSON.stringify(right.block.text), 'utf8') - 2 - (joinedSurrogate ? 8 : 0);
+    return { bytes: previous.bytes + byteGrowth,
+      lastCodeUnit: right.block.text.length === 0 ? previous.lastCodeUnit : incoming.lastCodeUnit,
+      event: { ...left, block: { ...left.block, text: left.block.text + right.block.text } } };
   }
   return null;
 }

@@ -1,15 +1,16 @@
-import {link, unlink, writeFile} from 'node:fs/promises';
+import {link, open, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {paperIrArtifactSchema, paperIrV2Version, type PaperIRArtifact, type PaperIRV2} from '../../../shared/schemas/research-paper-ir-v2';
-import {createResearchDirectory, readResearchFile, researchContentHash, researchRelativePath} from './research-files';
+import {createResearchDirectory, inspectResearchFile, readResearchFile, researchContentHash, researchRelativePath} from './research-files';
 import {paperIRObjects, validatePaperIR} from './paper-ir-validation';
 
 const maxIRBytes = 128 * 1024 * 1024;
 
-function artifactForValidatedIR(ir: PaperIRV2, bytes: Buffer<ArrayBufferLike> = Buffer.from(JSON.stringify(ir))): PaperIRArtifact {
+function artifactForValidatedIR(ir: PaperIRV2, bytes: string | Buffer<ArrayBufferLike> = JSON.stringify(ir)): PaperIRArtifact {
+  const size = typeof bytes === 'string' ? Buffer.byteLength(bytes) : bytes.length;
+  if (size > maxIRBytes) throw new Error('research_paper_ir_too_large');
   const sha256 = researchContentHash(bytes);
-  if (bytes.length > maxIRBytes) throw new Error('research_paper_ir_too_large');
   const scope = researchContentHash(`${ir.identity.documentId}\n${ir.identity.parseId}`);
   const objectBlocks = new Set([...ir.tables, ...ir.figures, ...ir.equations].map(o => o.blockId));
   const indexedBlocksHash = researchContentHash(JSON.stringify(ir.blocks.filter(b => b.text.trim() || objectBlocks.has(b.blockId))
@@ -18,7 +19,7 @@ function artifactForValidatedIR(ir: PaperIRV2, bytes: Buffer<ArrayBufferLike> = 
     version: paperIrV2Version,
     path: `paper-ir/${scope}/${ir.identity.parseHash}/${sha256}.json`,
     sha256,
-    size: bytes.length,
+    size,
     identity: structuredClone(ir.identity),
     metadata: structuredClone(ir.metadata),
     indexedBlocksHash,
@@ -40,31 +41,44 @@ export function assertPaperIRArtifact(input: PaperIRArtifact, ir: PaperIRV2): vo
   assertArtifactMatchesValidatedIR(paperIrArtifactSchema.parse(input), validatePaperIR(ir));
 }
 
+// The expected hash comes from validated canonical bytes, so matching length + digest proves the
+// existing file has the same content without materializing and parsing a second object graph.
+async function publishedIRMatches(root: string, receipt: PaperIRArtifact): Promise<boolean> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const file = await inspectResearchFile(root, receipt.path, maxIRBytes);
+      if (file.bytes !== receipt.size || file.sha256 !== receipt.sha256) throw new Error('research_paper_ir_artifact_changed');
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      // An overlapping publisher can unlink its staging hard link while we hash the immutable inode,
+      // changing ctime but not the content. Retry one stable read; never accept a moving target.
+      if (attempt === 0 && error instanceof Error && error.message === 'research_file_changed_during_read') continue;
+      throw error;
+    }
+  }
+}
+
 /** The owning library/index catalog selects a receipt. No mutable "latest" file or history overwrite. */
 export class PaperIRRepository {
   constructor(private readonly root: string) {}
 
   async publish(input: PaperIRV2): Promise<PaperIRArtifact> {
-    const ir = validatePaperIR(input), bytes = Buffer.from(JSON.stringify(ir)), receipt = artifactForValidatedIR(ir, bytes);
+    const ir = validatePaperIR(input), json = JSON.stringify(ir), receipt = artifactForValidatedIR(ir, json);
     const path = researchRelativePath(receipt.path), slash = path.lastIndexOf('/');
     const dir = await createResearchDirectory(this.root, path.slice(0, slash));
+    if (await publishedIRMatches(this.root, receipt)) return receipt;
     const target = join(dir, path.slice(slash + 1)), temporary = join(dir, `.staging-${randomUUID()}`);
-    await writeFile(temporary, bytes, {flag: 'wx', mode: 0o600});
+    // Acquire ownership before cleanup; a failed/partial write must not strand a staging file.
+    const file = await open(temporary, 'wx', 0o600);
     try {
-      // Hard-link publication is atomic and exclusive on POSIX; rename could overwrite history.
-      let created = false;
-      try {
-        await link(temporary, target);
-        created = true;
-      } catch (error) {
+      try {await file.writeFile(json);} finally {await file.close();}
+      try {await link(temporary, target);}
+      catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if (!await publishedIRMatches(this.root, receipt)) throw new Error('research_paper_ir_artifact_changed');
       }
-      // A successful link publishes the exact bytes just written. Only an existing content-addressed
-      // target needs read-back verification (including concurrent publishers and prior corruption).
-      if (!created) await this.read(receipt);
-    } finally {
-      await unlink(temporary);
-    }
+    } finally {await unlink(temporary);}
     return receipt;
   }
 

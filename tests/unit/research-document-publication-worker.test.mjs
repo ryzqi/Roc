@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile} from 'node:fs/promises';
+import {realpath, mkdir, open, mkdtemp, readFile, rename, rm, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {crc32, deflateSync} from 'node:zlib';
 import {setImmediate as tick} from 'node:timers/promises';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
@@ -17,7 +19,7 @@ before(async () => {
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const html = '<h1>Publication</h1><p>Verified source text.</p><table><tr><th>Method</th><th>Score</th></tr><tr><td>Original</td><td>42</td></tr></table>';
 async function fixture(work, content = html) {
-  const root = await mkdtemp('/private/tmp/roc-publication-worker-');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-publication-worker-')));
   try {
     const sourcePath = join(root, 'source.html'), parseOutputDir = join(root, 'parse'), outputDir = join(root, 'collect');
     await writeFile(sourcePath, content); await mkdir(outputDir);
@@ -40,6 +42,41 @@ test('independent collector preserves stored content and coordinates without tra
     assert.ok(!encoded.includes('nativeTextItems'));
     assert.ok(!encoded.includes('coordinateFrameContractVersion'));
     assert.ok(Buffer.byteLength(JSON.stringify(receipt)) < 2048);
+  });
+});
+
+test('publication hashes a PNG with one bounded file buffer and retains the header across short reads', async t => {
+  await fixture(async ({input, parsed}) => {
+    const side = process.env.ROC_PAPER_IR_BENCH === '1' ? 4000 : 1024;
+    const chunk = (name, data) => {
+      const head = Buffer.alloc(8), tail = Buffer.alloc(4);
+      head.writeUInt32BE(data.length); head.write(name, 4); tail.writeUInt32BE(crc32(data, crc32(head.subarray(4))));
+      return [head, data, tail];
+    };
+    const header = Buffer.alloc(13); header.writeUInt32BE(side); header.writeUInt32BE(side, 4);
+    header[8] = 8; header[9] = 6;
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), ...chunk('IHDR', header),
+      ...chunk('IDAT', deflateSync(Buffer.alloc(side * (side * 4 + 1)), {level: 0})), ...chunk('IEND', Buffer.alloc(0))]);
+    const expected = {id: 'asset_0', kind: 'page', page: 1, size: png.length, sha256: hash(png)};
+    parsed.assets = [{kind: 'page', page: 1, path: 'page.png'}];
+    const asset = join(input.parseOutputDir, 'page.png'); await writeFile(asset, png);
+    const file = await open(asset), prototype = Object.getPrototypeOf(file), read = prototype.read;
+    await file.close();
+    let maxReadBuffer = 0;
+    const probe = t.mock.method(prototype, 'read', function (buffer, offset, length, position) {
+      maxReadBuffer = Math.max(maxReadBuffer, buffer.length);
+      return read.call(this, buffer, offset, position < 8 ? Math.min(length, 3) : length, position);
+    });
+    try {
+      const {data} = await files.collectDocumentContent(input.projectRoot, input.parseOutputDir, parsed);
+      assert.deepEqual(data.content.assets, [expected]);
+      if (process.env.ROC_PAPER_IR_BENCH === '1') console.log(JSON.stringify({assetBytes: png.length, maxReadBuffer}));
+      assert.ok(maxReadBuffer <= 1024 * 1024, `largest file read buffer: ${maxReadBuffer}`);
+      await writeFile(join(input.parseOutputDir, 'short.png'), png.subarray(0, 7));
+      parsed.assets.push({kind: 'page', page: 1, path: 'short.png'});
+      await assert.rejects(files.collectDocumentContent(input.projectRoot, input.parseOutputDir, parsed),
+        /research_document_asset_format_invalid/);
+    } finally {probe.mock.restore();}
   });
 });
 

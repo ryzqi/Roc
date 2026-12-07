@@ -12,12 +12,13 @@ export function paperIRObjects(ir: PaperIRV2) {
 }
 /** Verify internal source bindings even when reading an artifact without its original parse in memory. */
 export function validatePaperIR(input: unknown): PaperIRV2 {
-  const ir = paperIrV2Schema.parse(input), objects = paperIRObjects(ir), ids = new Set(objects.map(o => o.id));
+  const ir = paperIrV2Schema.parse(input), objects = paperIRObjects(ir);
+  const objectsById = new Map(objects.map(object => [object.id, object]));
   const raw = ir.blocks.map(b => ({id: b.blockId, text: b.text, kind: b.kind, locator: b.sourceLocator.rawLocator,
     locations: b.sourceLocator.locations, reading: b.reading}));
   const blocks = new Map(raw.map(b => [b.id, b]));
   const fail = (): never => {throw new Error('research_paper_ir_binding_invalid');};
-  if (ids.size !== objects.length || blocks.size !== raw.length) fail();
+  if (objectsById.size !== objects.length || blocks.size !== raw.length) fail();
   assertPaperStructure(ir.structure, raw);
   assertDocumentReadingLinks(raw);
   const objectId = (kind: string, originalId: string) => paperObjectId(kind, ir.identity.parseId, originalId);
@@ -27,7 +28,7 @@ export function validatePaperIR(input: unknown): PaperIRV2 {
         l.knowledgeDocumentId !== ir.identity.knowledgeDocumentId || l.sourceHash !== ir.identity.sourceHash ||
         l.parseHash !== ir.identity.parseHash || l.parserFingerprint !== ir.identity.parserFingerprint ||
         l.rawLocator !== b.locator || l.parentBlockId !== b.id || objectId && l.objectId !== objectId ||
-        !l.objectId || !ids.has(l.objectId) ||
+        !l.objectId || !objectsById.has(l.objectId) ||
         l.textSpan && (l.textSpan.end > b.text.length || l.textSpan.start >= l.textSpan.end)) fail();
   };
   for (const o of objects) {
@@ -38,14 +39,16 @@ export function validatePaperIR(input: unknown): PaperIRV2 {
   const cellIds = new Set(ir.tables.flatMap(t => t.cells.map(c => c.id)));
   for (const o of objects) if (!cellIds.has(o.id) &&
       !same(o.sourceLocator.locations, blocks.get(o.blockId)!.locations)) fail();
+  const annotations = new Map(ir.structure.blocks.map(a => [a.blockId, a]));
   for (const b of ir.blocks) {
-    const annotation = ir.structure.blocks.find(a => a.blockId === b.blockId)!;
+    const annotation = annotations.get(b.blockId)!;
     if (b.id !== objectId('block', b.blockId) || b.originalId !== b.blockId ||
         !same(b.sectionIds, annotation.sectionIds.map(id => objectId('section', id))) ||
         !same(b.semantic, annotation.semantic) || b.sourceLocator.textSpan) fail();
   }
+  const sections = new Map(ir.structure.sections.map(s => [s.id, s]));
   for (const s of ir.sections) {
-    const source = ir.structure.sections.find(v => v.id === s.originalId);
+    const source = sections.get(s.originalId);
     if (!source || s.id !== objectId('section', source.id) || s.blockId !== source.blockId ||
         s.title !== source.title || s.level !== source.level || s.category !== source.category ||
         s.parentId !== (source.parentId === null ? null : objectId('section', source.parentId)) ||
@@ -71,7 +74,10 @@ export function validatePaperIR(input: unknown): PaperIRV2 {
   for (const f of ir.figures) if (f.id !== objectId('figure', f.blockId) ||
       !same(f.sourceLocator.locations, blocks.get(f.blockId)!.locations)) fail();
   visuals.forEach(assertPaperVisualBlock);
-  assertPaperVisualEvidence(raw.map(b => ({...b, visual: visuals.find(v => v.id === b.id)?.visual})));
+  if (visuals.length) {
+    const visualByBlock = new Map(visuals.map(v => [v.id, v.visual]));
+    assertPaperVisualEvidence(raw.map(b => ({...b, visual: visualByBlock.get(b.id)})));
+  }
   for (const e of ir.equations) {
     const b = blocks.get(e.blockId)!;
     if (e.id !== objectId('equation', b.id) || !same(e.sourceLocator.locations, b.locations)) fail();
@@ -106,13 +112,12 @@ export function validatePaperIR(input: unknown): PaperIRV2 {
   for (const c of ir.citations) if (c.targetIds.some(id => !referenceIds.has(id)) ||
     c.status === 'linked' && (!c.targetIds.length || c.unresolvedTargets.length)) fail();
   if (new Set(ir.relations.map(r => r.id)).size !== ir.relations.length) fail();
-  const objectsById = new Map(objects.map(object => [object.id, object]));
   for (const r of ir.relations) {
     checkLocator(r.sourceLocator);
     const source = objectsById.get(r.sourceLocator.objectId!);
     if (!source || source.blockId !== r.sourceLocator.blockId ||
         !same(source.sourceLocator.locations, r.sourceLocator.locations)) fail();
-    if (!ids.has(r.fromId) || !ids.has(r.toId) || r.fromId === r.toId) fail();
+    if (!objectsById.has(r.fromId) || !objectsById.has(r.toId) || r.fromId === r.toId) fail();
     if (r.id !== objectId('relation', `${r.type}:${r.fromId}:${r.toId}:${r.sourceLocator.textSpan?.start ?? ''}`)) fail();
   }
   return ir;

@@ -55,6 +55,8 @@ export class PinoJsonlBackend {
   }>();
   private failed = false;
   private closed = false;
+  private acceptedBytes = 0;
+  private writtenBytes = 0;
   private readonly onError: () => void;
   private readonly onDrop: () => void;
 
@@ -94,7 +96,13 @@ export class PinoJsonlBackend {
 
     this.onError = options.onError;
     this.onDrop = options.onDrop;
-    const stream = new CountingDestination(this.destination, options.onWrite, this.onDrop);
+    // SonicBoom's public 'write' event counts bytes actually written, whereas
+    // 'drain' can leave up to minLength bytes buffered behind an in-flight write.
+    this.destination.on('write', (bytes: number) => { this.writtenBytes += bytes; });
+    const stream = new CountingDestination(this.destination, line => {
+      this.acceptedBytes += Buffer.byteLength(line);
+      options.onWrite?.(line);
+    }, this.onDrop);
     this.logger = pino(
       {
         base: null,
@@ -124,6 +132,16 @@ export class PinoJsonlBackend {
 
   async flush(): Promise<void> {
     if (this.failed || this.destination.destroyed) return;
+    const target = this.acceptedBytes;
+    await this.flushDestination();
+    if (this.writtenBytes >= target) return;
+    // A drain below the batching threshold needs one explicit tail flush.
+    // Capture the target on entry; later appends cannot prolong this barrier.
+    await this.flushDestination();
+    if (this.writtenBytes < target) throw new Error('pino_flush_incomplete');
+  }
+
+  private async flushDestination(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       try {
         this.logger.flush((error) => {

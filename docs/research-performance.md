@@ -21,6 +21,7 @@
 | Skill 文件预览 | `node scripts/performance/bench-skill-file-preview.mjs <新报告.json> [基线提交]` | 8/64 MiB 文本的默认 64 KiB 预览；每规模 5 对交替独立进程，验证完整返回值，记录实际读取量、耗时与读取边界的 RSS / ArrayBuffers |
 | 文件名查询排序 | `node scripts/performance/bench-file-name-ranking.mjs <新报告.json> [基线提交]` | 真实隔离目录建立 20,000 项快照后，每场景 20 对交替查询；覆盖默认 20、稀疏命中、大结果窗、无命中和空查询，核对完整输出 |
 | 数据库备份 / 恢复哈希 | `node scripts/performance/bench-database-backup-hashing.mjs <新报告.json> [基线提交]` | 256 MiB 合成文件，5 对交替独立进程；调用生产 SHA helper，验证完整摘要，记录缓冲区、RSS / ArrayBuffers、耗时与预定 timer 的等待 |
+| 历史保留清理 | `node scripts/performance/bench-database-retention.mjs <基线提交> [归档 run 数] [样本对数]` | 相同内存 SQLite 夹具交替调用生产清理函数，核对删除计数和活动 run；不测冷盘、启动耗时或全应用内存 |
 | macOS UI 启动与历史加载 | `node scripts/performance/bench-macos-app.mjs <新报告.json> --samples 5 --idle-minutes 0` | 0/1,000/10,000 条合成用户消息，各启动 5 次；1440×900 实际 CSS 视口；主壳、首次绘制、助手输入与历史就绪，进程内存、CDP JS heap/DOM |
 | macOS 可见 / 隐藏长期空闲 | `ROC_PERF_IDLE_VISIBILITY=both node scripts/performance/bench-macos-app.mjs <新报告.json> --samples 5 --idle-minutes 30` | 先可见 30 分钟，再原生隐藏窗口 30 分钟；各采样 0/5/30 分钟，记录真实窗口状态、Renderer 转发状态、heap/DOM、进程内存与主进程 CPU |
 | UI 大规模交互 | `node scripts/performance/bench-ui-workloads.mjs <新报告.json> --samples 5` | 已构建普通 production 应用独立运行 5 轮，每轮覆盖 7 场景；真实应用与 IPC：100 项目搜索；100/2,000/10,000 文献逐页加载后滚动；20 次画布切换；500/5,000 历史消息上接收本地 SSE 500/5,000 个流式增量 |

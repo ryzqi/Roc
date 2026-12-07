@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync
 } from 'node:fs';
@@ -34,7 +36,30 @@ type DatabaseMaintenanceLeaseInput = {
 
 export function acquireDatabaseMaintenanceLease(input: DatabaseMaintenanceLeaseInput): DatabaseMaintenanceLease {
   mkdirSync(input.rootDir, { recursive: true });
-  return acquireWithAtMostOneStaleRetry(input, 0);
+  const lease = acquireWithAtMostOneStaleRetry(input, 0);
+  try {
+    requireNoInterruptedRestore(input.rootDir);
+    return lease;
+  } catch (error) {
+    try { lease.release(); } catch (releaseError) {
+      throw new AggregateError([error, releaseError], 'database_maintenance_preflight_failed');
+    }
+    throw error;
+  }
+}
+
+// A restore swaps two directories. If the process stops between those operations,
+// the absent live path must not be interpreted as a user's first launch.
+function requireNoInterruptedRestore(rootDir: string): void {
+  if (existsSync(join(rootDir, 'data'))) return;
+  const names = readdirSync(rootDir, { withFileTypes: true });
+  const dirs = new Set(names.filter(entry => entry.isDirectory()).map(entry => entry.name));
+  for (const name of dirs) {
+    const generation = /^data\.rollback-([A-Za-z0-9._-]+)$/u.exec(name)?.[1];
+    if (generation && dirs.has(`.restore-${generation}.staging`)) {
+      throw new Error(`database_restore_interrupted:${generation}`);
+    }
+  }
 }
 
 function acquireWithAtMostOneStaleRetry(

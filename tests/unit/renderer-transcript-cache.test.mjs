@@ -22,6 +22,29 @@ function event(threadId = 'thread') {
   return { id: 'event', threadId, runId: 'past', sequence: 1, type: 'message', payload: { role: 'user', content: 'history' }, createdAt: '2026-07-10T00:00:00.000Z' };
 }
 
+test('durable sequence survives clock rollback between the first delta and the saved answer', () => {
+  const prompt = event();
+  const delta = {...prompt, id: 'delta', sequence: 2, type: 'assistant_block',
+    payload: {kind: 'text', blockId: 'text', phase: 'delta', text: 'partial'}};
+  const final = {...prompt, id: 'final', sequence: 3, createdAt: '2026-07-09T23:59:59.000Z',
+    payload: {role: 'assistant', content: 'complete answer'}};
+  const events = [final, delta, prompt]; // input order is not a substitute for the log cursor
+  const input = {events, liveRun: null, pendingUserInput: null, threadId: 'thread'};
+  for (const project of [transcript.projectChatTranscript, transcript.createChatTranscriptProjector()]) {
+    assert.deepEqual(project(input).map(({role, content}) => [role, content]),
+      [['user', 'history'], ['assistant', 'complete answer']]);
+  }
+  assert.deepEqual(events.map(row => row.id), ['final', 'delta', 'event']);
+});
+
+test('history that has no complete durable sequence still uses stable timestamp order', () => {
+  const late = {...event(), id: 'late', sequence: undefined};
+  const early = {...event(), id: 'early', runId: 'early', createdAt: '2026-07-09T00:00:00.000Z'};
+  const messages = transcript.projectChatTranscript({events: [late, early], liveRun: null,
+    pendingUserInput: null, threadId: 'thread'});
+  assert.deepEqual(messages.map(message => message.key), ['user-early', 'user-past']);
+});
+
 test('unchanged inputs reuse the result and live deltas retain historical objects', () => {
   const project = transcript.createChatTranscriptProjector();
   const input = { events: [event()], liveRun: { ...runState.createEmptyChatRunState(), threadId: 'thread', runId: 'live', status: 'running', assistantMessage: 'a' }, pendingUserInput: null, threadId: 'thread' };

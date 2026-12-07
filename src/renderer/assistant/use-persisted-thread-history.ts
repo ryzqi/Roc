@@ -55,7 +55,9 @@ export function usePersistedThreadHistory(input: {
   scope?: object;
 }): PersistedThreadHistory {
   const generationRef = useRef(0);
-  const latestSignalRef = useRef<string | null>(input.latestPersistedThreadEventId);
+  const catchUpGeneration = useRef<number | null>(null);
+  // Distinct change tokens also cover A → B → A while an IPC request is pending.
+  const latestSignalRef = useRef({id: input.latestPersistedThreadEventId});
   const stateRef = useRef<HistoryState>(emptyHistoryState(input.threadId));
   const [state, setState] = useState<HistoryState>(() => stateRef.current);
 
@@ -64,10 +66,28 @@ export function usePersistedThreadHistory(input: {
     setState(next);
   }, []);
 
+  // A new run can start before the previous read finishes. Keep one reader per
+  // history window and recheck at its newest cursor if any signal arrived meanwhile.
+  const catchUp = useCallback(async (threadId: string, generation: number): Promise<void> => {
+    if (generationRef.current !== generation || catchUpGeneration.current === generation) return;
+    catchUpGeneration.current = generation;
+    try {
+      let signal: typeof latestSignalRef.current;
+      do {
+        signal = latestSignalRef.current;
+        await loadAfterPages(input.client, threadId, generation, generationRef, stateRef, replaceState);
+      } while (generationRef.current === generation && latestSignalRef.current !== signal);
+    } catch (error) {
+      if (generationRef.current === generation) replaceState({...stateRef.current, error: errorMessage(error)});
+    } finally {
+      if (catchUpGeneration.current === generation) catchUpGeneration.current = null;
+    }
+  }, [input.client, replaceState]);
+
   useEffect(() => {
     generationRef.current += 1;
     const generation = generationRef.current;
-    const initialSignal = input.latestPersistedThreadEventId;
+    const initialSignal = {id: input.latestPersistedThreadEventId};
     latestSignalRef.current = initialSignal;
     const threadId = input.threadId;
     if (threadId === null) {
@@ -95,13 +115,7 @@ export function usePersistedThreadHistory(input: {
           error: null
         });
         if (latestSignalRef.current !== initialSignal) {
-          void loadAfterPages(input.client, threadId, generation, generationRef, stateRef, replaceState).catch(
-            (error: unknown) => {
-              if (generationRef.current === generation) {
-                replaceState({ ...stateRef.current, error: errorMessage(error) });
-              }
-            }
-          );
+          void catchUp(threadId, generation);
         }
       })
       .catch((error: unknown) => {
@@ -115,27 +129,19 @@ export function usePersistedThreadHistory(input: {
         });
       });
     return () => { generationRef.current += 1; };
-  }, [input.client, input.threadId, input.scope, replaceState]);
+  }, [input.client, input.threadId, input.scope, replaceState, catchUp]);
 
   useEffect(() => {
-    if (latestSignalRef.current === input.latestPersistedThreadEventId) {
+    if (latestSignalRef.current.id === input.latestPersistedThreadEventId) {
       return;
     }
-    latestSignalRef.current = input.latestPersistedThreadEventId;
+    latestSignalRef.current = {id: input.latestPersistedThreadEventId};
     const threadId = input.threadId;
     if (threadId === null || stateRef.current.threadId !== threadId || stateRef.current.loadingInitial || stateRef.current.loadingLatest) {
       return;
     }
-    const generation = generationRef.current;
-    void loadAfterPages(input.client, threadId, generation, generationRef, stateRef, replaceState).catch(
-      (error: unknown) => {
-        if (generationRef.current !== generation) {
-          return;
-        }
-        replaceState({ ...stateRef.current, error: errorMessage(error) });
-      }
-    );
-  }, [input.client, input.latestPersistedThreadEventId, input.threadId, replaceState]);
+    void catchUp(threadId, generationRef.current);
+  }, [input.latestPersistedThreadEventId, input.threadId, catchUp]);
 
   const loadOlder = useCallback(async (): Promise<void> => {
     const current = stateRef.current;
@@ -216,7 +222,7 @@ export function usePersistedThreadHistory(input: {
         error: null
       });
       if (latestSignalRef.current !== initialSignal) {
-        await loadAfterPages(input.client, threadId, generation, generationRef, stateRef, replaceState);
+        await catchUp(threadId, generation);
       }
     } catch (error) {
       if (generationRef.current !== generation) {
@@ -224,7 +230,7 @@ export function usePersistedThreadHistory(input: {
       }
       replaceState({ ...stateRef.current, loadingInitial: false, loadingLatest: false, error: errorMessage(error) });
     }
-  }, [input.client, replaceState]);
+  }, [input.client, replaceState, catchUp]);
 
   return { ...state, loadOlder, reloadLatest };
 }
@@ -238,22 +244,26 @@ async function loadAfterPages(
   replaceState: (state: HistoryState) => void
 ): Promise<void> {
   let newest = stateRef.current.events.at(-1);
-  if (newest === undefined) {
-    return;
-  }
   let hasMoreAfter = true;
   while (hasMoreAfter) {
     const page = await requestPage(client, {
       threadId,
       limit: historyPageLimit,
-      cursor: { direction: 'after', sequence: newest.sequence }
+      // "after 0" is not a valid IPC cursor. For a previously empty thread
+      // request the current tail again, retaining its older-page availability.
+      cursor: newest === undefined ? null : { direction: 'after', sequence: newest.sequence }
     });
     if (generationRef.current !== generation) {
       return;
     }
     validatePersistedPage(page, threadId);
     const pageNewest = page.items.at(-1);
-    if (pageNewest !== undefined && pageNewest.sequence <= newest.sequence) {
+    if (pageNewest === undefined) {
+      if (page.hasMoreAfter) throw new Error('task_history_after_page_empty_with_more');
+      if (stateRef.current.error !== null) replaceState({...stateRef.current, error: null});
+      return;
+    }
+    if (newest !== undefined && pageNewest.sequence <= newest.sequence) {
       throw new Error('task_history_after_cursor_not_advanced');
     }
     const merged = mergePersistedEvents(stateRef.current.events, page.items);
@@ -262,16 +272,13 @@ async function loadAfterPages(
       ...stateRef.current,
       events: retained.events,
       trimRevision: retained.dropped > 0 ? stateRef.current.trimRevision + 1 : stateRef.current.trimRevision,
-      hasMoreBefore: stateRef.current.hasMoreBefore || retained.dropped > 0,
+      hasMoreBefore: stateRef.current.hasMoreBefore || retained.dropped > 0 || (newest === undefined && page.hasMoreBefore),
       tailTrimmed: page.hasMoreAfter ? stateRef.current.tailTrimmed : false,
       error: null
     });
     hasMoreAfter = page.hasMoreAfter;
     if (!hasMoreAfter) {
       return;
-    }
-    if (pageNewest === undefined) {
-      throw new Error('task_history_after_page_empty_with_more');
     }
     newest = pageNewest;
   }

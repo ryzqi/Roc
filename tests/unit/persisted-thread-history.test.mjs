@@ -4,6 +4,8 @@ import { after, before, test } from 'node:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as esbuild from 'esbuild';
+import {act, createElement} from 'react';
+import {createRoot} from 'react-dom/client';
 
 const source = 'src/renderer/assistant/use-persisted-thread-history.ts';
 let directory;
@@ -49,6 +51,48 @@ function page(items, options = {}) {
     hasMoreAfter: options.hasMoreAfter ?? false
   };
 }
+
+test('the mounted history hook recovers an empty thread and bounds a stalled burst to one reader plus a trailing read', async (t) => {
+  // The component returns null. React owns effects and commit ordering; this host does
+  // not emulate layout or IPC. Native presentation is covered in renderer/lifecycles.
+  const oldWindow = globalThis.window, oldAct = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.window = {HTMLIFrameElement: class {}};
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot({nodeType: 1, nodeName: 'DIV', tagName: 'DIV', addEventListener() {},
+    ownerDocument: {nodeType: 9, addEventListener() {}}, namespaceURI: 'http://www.w3.org/1999/xhtml'});
+  t.after(async () => {
+    try { await act(() => root.unmount()); } finally {
+      if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
+      if (oldAct === undefined) delete globalThis.IS_REACT_ACT_ENVIRONMENT; else globalThis.IS_REACT_ACT_ENVIRONMENT = oldAct;
+    }
+  });
+  const cursors = [], pending = [];
+  const client = {api: {tasks: {getThreadMessages: ({cursor}) => new Promise(resolve => {
+    cursors.push(cursor);
+    pending.push(resolve);
+  })}}};
+  let history;
+  function Harness({signal}) {
+    history = api.usePersistedThreadHistory({client, threadId: 'thread', latestPersistedThreadEventId: signal});
+    return null;
+  }
+  const signal = id => act(() => root.render(createElement(Harness, {signal: id})));
+  const finish = (sequences, options) => act(async () => {
+    assert.ok(pending.length > 0, 'expected a history IPC request');
+    pending.shift()({ok: true, data: page(sequences.map(n => event('e' + n, n)), options)});
+  });
+  await signal(null);
+  await finish([]);
+  await signal('first');
+  await finish([7], {hasMoreBefore: true});
+  assert.equal(history.hasMoreBefore, true);
+  for (let i = 0; i < 100; i++) await signal(i === 99 ? 'run-0' : 'run-' + i);
+  assert.equal(pending.length, 1);
+  await finish([8]);
+  await finish([9]);
+  assert.deepEqual(cursors, [null, null, {direction: 'after', sequence: 7}, {direction: 'after', sequence: 8}]);
+  assert.deepEqual(history.events.map(row => row.sequence), [7, 8, 9]);
+});
 
 test('history retention keeps the requested edge and rejects invalid limits', () => {
   const events = [event('e1', 1), event('e2', 2), event('e3', 3), event('e4', 4)];

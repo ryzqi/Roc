@@ -116,7 +116,7 @@ test('cold resume preserves frozen inputs and unknown usage', {timeout:20000}, a
     assert.ok(names.indexOf('agent.run.started') < names.indexOf('agent.checkpoint.resume'));
     assert.ok(names.indexOf('agent.checkpoint.resume') < names.indexOf('agent.model.completed'));
     assert.ok(names.includes('agent.checkpoint.read'));
-    assert.ok(names.indexOf('agent.model.completed') < names.indexOf('agent.run.completed'));
+    assert.ok(names.indexOf('agent.model.completed') < names.indexOf('agent.run.completed'), names.join(', '));
     assert.ok(runLogs.every(event => event.threadId === started.threadId));
     assert.doesNotMatch(jsonl, /Return exactly resumed/u);
   } finally {
@@ -443,8 +443,8 @@ for (const decision of [
 });
 
 
-test('reopened pending approval is discoverable and replayable before any resume', {timeout:10000}, async()=>{
-  const file=join(directory,'pending-approval.db');
+for (const action of ['resume', 'cancel']) test(`reopened pending approval is discoverable and can ${action}`, {timeout:10000}, async()=>{
+  const file=join(directory,`pending-approval-${action}.db`);
   const payload={kind:'approval',request:{actionRequests:[{name:'research_approve_gate',args:{stage:'discovery'}}],
     reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject']}]}};
   const interrupts=[{interruptId:'cold-gate',payload}];
@@ -476,16 +476,79 @@ test('reopened pending approval is discoverable and replayable before any resume
     const replay=await reopened.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
     assert.ok(JSON.stringify(replay).includes('cold-gate'));
     assert.equal(executions,0);
+    const decision = {kind:'approval',runId:started.runId,threadId:started.threadId,
+      interruptId:'cold-gate',decisions:[{type:'approve'}]};
+    if (action === 'cancel') {
+      const stopping = reopened.runtime.cancelRun(started);
+      const repeat = reopened.runtime.cancelRun(started);
+      await assert.rejects(reopened.runtime.resumeRun(decision), /execution_settling/);
+      const stops = await Promise.all([stopping, repeat]);
+      assert.deepEqual(stops.map(stop => stop.cancelled), [true, false]);
+      assert.equal(reopened.runtime.getActiveRun({threadId:started.threadId}), null);
+      assert.equal(reopened.repository.getRun(started.runId).status, 'cancelled');
+      assert.equal(reopened.repository.taskContracts.readHandoff(started.runId).reason, 'cancelled');
+      const after = await reopened.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
+      assert.equal(after.events.filter(item => item.event.type === 'run_cancelled').length, 1);
+      assert.equal(executions, 0, 'stopping a restored approval must not start the model');
+      return;
+    }
     const completed=new Promise((resolve,reject)=>{
       reopened.eventBus.subscribe('agent.run.completed',resolve);
       reopened.eventBus.subscribe('agent.run.failed',event=>reject(new Error(JSON.stringify(event.payload))));
     });
-    await reopened.runtime.resumeRun({kind:'approval',runId:started.runId,threadId:started.threadId,
-      interruptId:'cold-gate',decisions:[{type:'approve'}]});
+    const resuming = reopened.runtime.resumeRun(decision);
+    await assert.rejects(reopened.runtime.cancelRun(started), /chat_resume_in_progress/);
+    await resuming;
     await completed;
     assert.equal(executions,1);
     assert.equal(reopened.runtime.getActiveRun({threadId:started.threadId}),null);
   } finally {if(first.db.open)await first.close();if(reopened)await reopened.close();}
+});
+
+test('a stop during asynchronous acceptance owns the only durable terminal outcome', {timeout:5000}, async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const fixture = open(':memory:', async () => assert.fail('controlled executor must not call the model'), {
+    execute() { return {events:(async function*(){})(), outcome:Promise.resolve({status:'completed',
+      finalMessage:'Model finished.',summarySource:{successfulToolNames:[]},
+      usage:{callCount:0,inputTokens:0,outputTokens:0,totalTokens:0,cacheReadTokens:0,cacheCreationTokens:0}})}; }
+  });
+  const contracts = fixture.repository.taskContracts;
+  const evaluate = contracts.evaluate.bind(contracts);
+  contracts.evaluate = async (...args) => { entered.resolve(); await release.promise; return evaluate(...args); };
+  try {
+    const started = await fixture.runtime.startRun({input:'Check before publishing.', mode:'chat', enabledCapabilities:{mcpServers:[],skills:[]}});
+    await entered.promise;
+    const cancellation = fixture.runtime.cancelRun(started);
+    release.resolve();
+    assert.equal((await cancellation).cancelled, true);
+    assert.equal(fixture.repository.getRun(started.runId).status, 'cancelled');
+    const replay = await fixture.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
+    assert.deepEqual(replay.events.map(item => item.event.type).filter(type =>
+      ['run_failed','run_cancelled','run_completed'].includes(type)), ['run_cancelled']);
+    const telemetry = fixture.repository.getRunTelemetry(started.runId);
+    assert.equal(telemetry.terminal.status, 'cancelled');
+    assert.equal(telemetry.trace.spans.find(span => span.operation === 'run')?.status, 'cancelled');
+    assert.ok(!fixture.repository.listSessionMessages({threadId:started.threadId,limit:10}).some(message => message.role === 'assistant'));
+  } finally { release.resolve(); await fixture.close(); }
+});
+
+test('a rolled-back completion cannot leave a successful trace or assistant message', {timeout:10000}, async () => {
+  const fixture = open(':memory:', async () => streamedResponse('A finished response.'));
+  fixture.db.exec(`CREATE TEMP TRIGGER reject_completion BEFORE INSERT ON agent_outbox
+    WHEN NEW.event_type = 'run_completed' BEGIN SELECT RAISE(ABORT, 'injected_completion_failure'); END`);
+  try {
+    const failed = new Promise(resolve => fixture.eventBus.subscribe('agent.run.failed', resolve));
+    const started = await fixture.runtime.startRun({input:'Test transactional finalization.',mode:'chat',
+      enabledCapabilities:{mcpServers:[],skills:[]}});
+    await failed;
+    assert.equal(fixture.repository.getRun(started.runId).status, 'failed');
+    const telemetry = fixture.repository.getRunTelemetry(started.runId);
+    assert.equal(telemetry.terminal.status, 'failed');
+    assert.equal(telemetry.trace.spans.find(span => span.operation === 'run')?.status, 'failed');
+    assert.ok(!fixture.repository.listSessionMessages({threadId:started.threadId,limit:10}).some(message => message.role === 'assistant'));
+    const replay = await fixture.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
+    assert.ok(!replay.events.some(item => item.event.type === 'run_completed'));
+  } finally { await fixture.close(); }
 });
 
 test('network retry preserves an unconsumed approval resume and continues the same checkpoint', {timeout:10000}, async()=>{

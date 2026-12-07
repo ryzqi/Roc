@@ -47,6 +47,11 @@ export class AgentActiveRunLifecycle {
     return this.activeRuns.has(runId);
   }
 
+  /** Stop owns the run until its pending execution settles and durable cleanup finishes. */
+  isStopping(runId: string): boolean {
+    return !this.activeRuns.has(runId) && this.abortControllers.has(runId);
+  }
+
   hasPendingRun(runId: string): boolean {
     return this.pendingRuns.has(runId);
   }

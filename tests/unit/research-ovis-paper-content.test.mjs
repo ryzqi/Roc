@@ -1,7 +1,8 @@
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, rm, writeFile, symlink, rename, access} from 'node:fs/promises';
+import {realpath, mkdtemp, readFile, rm, writeFile, symlink, rename, access} from 'node:fs/promises';
 import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {PDFDocument, StandardFonts} from 'pdf-lib';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -32,7 +33,7 @@ const raw = JSON.stringify([
   block('reference_content', '[1] Original author. Original paper.', [50, 850, 950, 900])
 ]);
 async function fixture(operation, rawOutput = raw, pages = [2]) {
-  const root = await mkdtemp('/private/tmp/roc-ovis-content-test-');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-ovis-content-test-')));
   try {
     const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
     for (let i = 1; i <= 3; i++) pdf.addPage([500, 700]).drawText(`Actual PDF page ${i}`, {x: 30, y: 600, font});

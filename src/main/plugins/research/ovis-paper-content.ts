@@ -10,7 +10,7 @@ import {paperVisualVersion, assertPaperVisualEvidence, type PaperVisual} from '.
 import type {PaperStructure} from '../../../shared/schemas/research-paper-structure';
 import {researchDocumentCoordinateFrameSchema, type ResearchDocumentCoordinateFrame} from '../../../shared/schemas/research-document-coordinates';
 import {adaptOvisPage, type OvisAdaptedPage} from './ovis-document-adapter';
-import {readResearchFile, researchContentHash} from './research-files';
+import {inspectResearchFile, readResearchFile, researchContentHash} from './research-files';
 import {attachPaperTables} from './pdf-table-extractor';
 import {attachPaperEquations} from './pdf-equation-extractor';
 import {attachPaperVisuals} from './pdf-caption-linker';
@@ -88,26 +88,33 @@ export async function readOvisPaperContent(input: {
         page.page !== manifest.selectedPages[index] || page.page > manifest.pageCount ||
         index > 0 && page.page <= manifest.pages[index - 1]!.page)) throw new Error('research_ovis_source_binding_invalid');
   let totalBytes = bytes.length;
-  const read = async (entry: z.infer<typeof asset>, path: string, limit: number): Promise<Buffer> => {
+  const account = (entry: z.infer<typeof asset>, path: string, limit: number): void => {
     input.signal.throwIfAborted();
     if (entry.path !== path || entry.bytes > limit) throw new Error('research_ovis_artifact_asset_invalid');
     totalBytes += entry.bytes;
     if (totalBytes > limits.maxTotalAssetBytes) throw new Error('research_document_asset_limit');
-    const value = await readResearchFile(root, path, limit);
+  };
+  const readEvidence = async (entry: z.infer<typeof asset>, path: string): Promise<Buffer> => {
+    account(entry, path, limits.maxArtifactBytes);
+    const value = await readResearchFile(root, path, limits.maxArtifactBytes);
     input.signal.throwIfAborted();
     if (value.length !== entry.bytes || researchContentHash(value) !== entry.sha256) throw new Error('research_ovis_artifact_changed');
     return value;
   };
-  const png = (data: Buffer, width: number, height: number): void => {
-    if (data.length < 33 || data.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
-        data.readUInt32BE(8) !== 13 || data.toString('ascii', 12, 16) !== 'IHDR' ||
-        data.readUInt32BE(16) !== width || data.readUInt32BE(20) !== height) throw new Error('research_ovis_artifact_image_invalid');
+  const header = Buffer.allocUnsafe(33);
+  const verifyPng = async (entry: z.infer<typeof asset>, path: string, width: number, height: number): Promise<void> => {
+    account(entry, path, limits.maxAssetBytes);
+    const result = await inspectResearchFile(root, path, limits.maxAssetBytes, input.signal, header);
+    if (result.bytes !== entry.bytes || result.sha256 !== entry.sha256) throw new Error('research_ovis_artifact_changed');
+    if (result.bytes < header.length || header.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
+        header.readUInt32BE(8) !== 13 || header.toString('ascii', 12, 16) !== 'IHDR' ||
+        header.readUInt32BE(16) !== width || header.readUInt32BE(20) !== height) throw new Error('research_ovis_artifact_image_invalid');
   };
   const pages: OvisAdaptedPage[] = [], blocks: Block[] = [], assets: OvisPaperContent['assets'] = [];
   const qualityInputs: QualityPage[] = [];
   let sourceKind: 'pdf' | 'image' | undefined;
   for (const entry of manifest.pages) {
-    const evidenceBytes = await read(entry.evidence, `evidence/page-${entry.page}.json`, limits.maxArtifactBytes);
+    const evidenceBytes = await readEvidence(entry.evidence, `evidence/page-${entry.page}.json`);
     const evidence = evidenceSchema.parse(JSON.parse(evidenceBytes.toString('utf8'))), frame = evidence.frame;
     if (sourceKind !== undefined && sourceKind !== frame.kind || frame.page !== entry.page ||
         evidence.native.items.some(item => item.page !== entry.page) ||
@@ -121,7 +128,7 @@ export async function readOvisPaperContent(input: {
       width: frame.width, height: frame.height},
     {sourceHash: input.sourceHash, inputImageSha256: entry.image.sha256, frame, model});
     pages.push(page);
-    png(await read(entry.image, `pages/page-${entry.page}.png`, limits.maxAssetBytes), frame.width, frame.height);
+    await verifyPng(entry.image, `pages/page-${entry.page}.png`, frame.width, frame.height);
     assets.push({path: entry.image.path, kind: 'page', page: entry.page});
     const visual = page.blocks.filter(block => block.kind === 'figure' || block.kind === 'table');
     if (visual.length !== entry.crops.length) throw new Error('research_ovis_artifact_crop_invalid');
@@ -131,7 +138,7 @@ export async function readOvisPaperContent(input: {
       if (crop.blockId !== block.id || !crop.rasterBox.every((value, i) => value === expected[i])) {
         throw new Error('research_ovis_artifact_crop_invalid');
       }
-      png(await read(crop, `regions/${block.id}.png`, limits.maxAssetBytes), expected[2]! - expected[0]!, expected[3]! - expected[1]!);
+      await verifyPng(crop, `regions/${block.id}.png`, expected[2]! - expected[0]!, expected[3]! - expected[1]!);
       assets.push({path: crop.path, kind: block.kind as 'figure' | 'table', page: entry.page});
     }
     const rawBlocks: Block[] = page.blocks.map(block => ({id: block.id, kind: block.kind,

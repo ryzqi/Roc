@@ -473,15 +473,19 @@ export class AgentPluginRuntime {
   }
 
   async cancelRun(input: { runId: string }): Promise<ChatCancelRunResult> {
-    if (!this.activeRunLifecycle.isActive(input.runId)) {
-      return {
-        runId: input.runId,
-        cancelled: false
-      };
-    }
-    const run = this.options.repository.getRun(input.runId);
+    if (this.resumePreparations.has(input.runId)) throw new Error('chat_resume_in_progress');
+    const live = this.activeRunLifecycle.isActive(input.runId);
+    if (this.activeRunLifecycle.isStopping(input.runId)) return { runId: input.runId, cancelled: false };
+    const run = this.options.repository.findRun(input.runId);
+    if (run === null || (!live && run.status !== 'waiting_user')) return { runId: input.runId, cancelled: false };
     const snapshot = this.options.repository.getRunExecutionSnapshot(input.runId);
     const telemetry = this.getOrCreateRunTelemetry(run, snapshot);
+    if (!live) {
+      // Startup restores the durable approval, not an executor. Claim it before
+      // the first await so repeated stops share the same terminal transition.
+      this.activeRunLifecycle.activate({ runId: run.id, threadId: run.threadId,
+        request: createChatStartRunRequestFromSnapshot(snapshot, run), abortController: new AbortController() });
+    }
     const cancellation = await this.activeRunLifecycle.cancel(input.runId);
     if (cancellation === null) {
       return {
@@ -542,7 +546,9 @@ export class AgentPluginRuntime {
   async resumeRun(request: ChatResumeRunRequest): Promise<ChatResumeRunResult> {
     if (this.effectReconciliations.has(request.runId)) throw new Error('agent_effect_reconciliation_in_progress');
     if (this.resumePreparations.has(request.runId)) throw new Error('chat_resume_in_progress');
-    if (this.activeRunLifecycle.hasPendingRun(request.runId)) throw new Error('agent_run_execution_settling');
+    if (this.activeRunLifecycle.hasPendingRun(request.runId) || this.activeRunLifecycle.isStopping(request.runId)) {
+      throw new Error('agent_run_execution_settling');
+    }
     this.resumePreparations.add(request.runId);
     try {
       return await withLogContext({ runId: request.runId, threadId: request.threadId,
@@ -926,7 +932,7 @@ export class AgentPluginRuntime {
     this.runTelemetry.clear();
   }
 
-  async completeRun(input: {
+  private async completeRun(input: {
     runId: string;
     assistantMessage: string;
     finalResponse?: string | null;
@@ -935,7 +941,8 @@ export class AgentPluginRuntime {
     endedAt: string;
     providerId: string;
     modelId: string;
-    telemetry: AgentRunTelemetryV1;
+    abortSignal: AbortSignal;
+    telemetry: AgentRunTelemetryAccumulator;
     workspacePath: ChatStartRunRequest['workspacePath'];
   }): Promise<{ run: TaskRun; message: SessionMessageEntry; event: TaskEvent }> {
     const workspaceIdentity = resolveRuntimeWorkspaceIdentity(input.workspacePath === undefined ? null : input.workspacePath);
@@ -947,6 +954,9 @@ export class AgentPluginRuntime {
       workspacePath: snapshot.workspace?.path ?? (input.workspacePath === undefined ? null : input.workspacePath),
       researchProjectId: snapshot.researchProjectId ?? null
     }));
+    // Verification can yield to a user stop or host shutdown. Do not close
+    // telemetry spans or commit a completion after that side has claimed the run.
+    input.abortSignal.throwIfAborted();
     const completedRunEvent: Extract<ChatRunEvent, { type: 'run_completed' }> = {
       type: 'run_completed', runId: currentRun.id, threadId: currentRun.threadId,
       providerId: input.providerId, modelId: input.modelId, createdAt: currentRun.startedAt,
@@ -970,7 +980,8 @@ export class AgentPluginRuntime {
       runId: input.runId,
       runStartedAt: currentRun.startedAt,
       summary: input.summary,
-      telemetry: input.telemetry,
+      telemetry: input.telemetry.terminalSnapshot({ status: 'completed', durationMs: input.durationMs,
+        errorCode: null, retryable: null, cancelSource: null }),
       taskAcceptance,
       workspaceHash: workspaceIdentity === null ? null : workspaceIdentity.hash
     });
@@ -1269,14 +1280,6 @@ export class AgentPluginRuntime {
         }
         const endedAt = new Date().toISOString();
         const terminalDurationMs = calculateAgentRunTelemetryDurationMs(input.run.startedAt, endedAt);
-        telemetry.markTerminal({
-          status: 'completed',
-          durationMs: terminalDurationMs,
-          errorCode: null,
-          retryable: null,
-          cancelSource: null
-        });
-
         const retrySummary = retryTelemetry.summarize();
         if (retrySummary.totalRetries > 0) {
           this.options.logger?.event({
@@ -1287,6 +1290,7 @@ export class AgentPluginRuntime {
 
         await this.completeRun({
           runId: input.runId,
+          abortSignal: input.abortSignal,
           assistantMessage: execution.finalMessage,
           finalResponse: execution.finalResponse,
           summary: buildCompletionSummary({
@@ -1297,7 +1301,7 @@ export class AgentPluginRuntime {
           durationMs: terminalDurationMs,
           endedAt,
           providerId: input.providerId,
-          telemetry: telemetry.snapshot(),
+          telemetry,
           modelId: input.modelId,
           workspacePath: input.request.workspacePath
         });
@@ -1324,7 +1328,6 @@ export class AgentPluginRuntime {
           // turn on the same checkpoint; the prior human interrupt is already settled.
           resumePayload = undefined;
           resumeFromCheckpoint = true;
-          telemetry.continueAfterPendingInput();
           continue;
         }
         const failure = toRunFailure(error);

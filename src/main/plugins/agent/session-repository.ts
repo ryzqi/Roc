@@ -356,12 +356,15 @@ export class AgentSessionRepository {
     return taskRun;
   }
 
-  getRun(id: string): TaskRun {
+  findRun(id: string): TaskRun | null {
     const row = this.db.prepare('SELECT * FROM agent_runs WHERE id = ?').get(id) as TaskRunRow | undefined;
-    if (row === undefined) {
-      throw new Error('task_run_not_found');
-    }
-    return mapTaskRun(row);
+    return row === undefined ? null : mapTaskRun(row);
+  }
+
+  getRun(id: string): TaskRun {
+    const run = this.findRun(id);
+    if (run === null) throw new Error('task_run_not_found');
+    return run;
   }
 
   findWaitingUserRun(threadId: string): TaskRun | null {
