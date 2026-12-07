@@ -307,19 +307,28 @@ export class FileService {
     }
 
     const candidates: FileNameSearchCandidate[] = [];
+    // Large windows cost less with one full sort; this path retains at most two result windows.
+    const useBoundedRanking = maxResults < snapshot.entries.length / 2;
+    let matched = 0;
     for (const entry of snapshot.entries) {
       const basenameHit = this.isSubsequenceMatch(normalizedQuery, entry.normalizedName);
       if (!basenameHit && !this.isSubsequenceMatch(normalizedQuery, entry.normalizedPath)) {
         continue;
       }
-      candidates.push({ name: entry.name, relativePath: entry.relativePath, basenameHit });
+      const candidate = { name: entry.name, relativePath: entry.relativePath, basenameHit, ordinal: matched++ };
+      if (useBoundedRanking) {
+        retainFileNameSearchCandidate(candidates, candidate, maxResults);
+      } else {
+        candidates.push(candidate);
+      }
     }
     candidates.sort(compareFileNameSearchCandidates);
 
     return {
       query,
-      matches: candidates.slice(0, maxResults).map(({ name, relativePath }) => ({ name, relativePath })),
-      truncated: snapshot.truncated || candidates.length > maxResults
+      matches: (useBoundedRanking ? candidates : candidates.slice(0, maxResults))
+        .map(({ name, relativePath }) => ({ name, relativePath })),
+      truncated: snapshot.truncated || matched > maxResults
     };
   }
 
@@ -893,7 +902,38 @@ type FileNameSearchCandidate = {
   name: string;
   relativePath: string;
   basenameHit: boolean;
+  ordinal: number;
 };
+
+/** A max-heap keeps only the best requested results; the root is the worst retained match. */
+function retainFileNameSearchCandidate(
+  heap: FileNameSearchCandidate[],
+  candidate: FileNameSearchCandidate,
+  limit: number
+): void {
+  let index = heap.length;
+  if (index < limit) {
+    heap.push(candidate);
+    while (index > 0) {
+      const parent = (index - 1) >>> 1;
+      if (compareFileNameSearchCandidates(heap[parent]!, candidate) >= 0) break;
+      heap[index] = heap[parent]!;
+      index = parent;
+    }
+    heap[index] = candidate;
+    return;
+  }
+  if (compareFileNameSearchCandidates(candidate, heap[0]!) >= 0) return;
+  index = 0;
+  while (index * 2 + 1 < heap.length) {
+    let child = index * 2 + 1;
+    if (child + 1 < heap.length && compareFileNameSearchCandidates(heap[child + 1]!, heap[child]!) > 0) child += 1;
+    if (compareFileNameSearchCandidates(candidate, heap[child]!) >= 0) break;
+    heap[index] = heap[child]!;
+    index = child;
+  }
+  heap[index] = candidate;
+}
 
 function compareFileNameSearchCandidates(left: FileNameSearchCandidate, right: FileNameSearchCandidate): number {
   if (left.basenameHit !== right.basenameHit) {
@@ -902,5 +942,6 @@ function compareFileNameSearchCandidates(left: FileNameSearchCandidate, right: F
   if (left.relativePath.length !== right.relativePath.length) {
     return left.relativePath.length - right.relativePath.length;
   }
-  return left.relativePath.localeCompare(right.relativePath);
+  // Stable full-sort order also applies to distinct Unicode paths collating equally.
+  return left.relativePath.localeCompare(right.relativePath) || left.ordinal - right.ordinal;
 }

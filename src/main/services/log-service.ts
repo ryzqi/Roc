@@ -145,13 +145,18 @@ export class LogService {
     this.append({ level: 'error', message, error: { code: 'error', message: error.message, stack: error.stack }, ...context });
   }
 
-  flush(): Promise<void> {
-    if (this.backend === null) return Promise.resolve();
-    this.drain ??= this.flushQueued(this.backend).finally(() => {
-      this.drain = null;
-      if (this.queue.length > 0) this.scheduleFlush();
-    });
-    return this.drain;
+  async flush(): Promise<void> {
+    const backend = this.backend;
+    if (backend === null) return;
+    do {
+      this.drain ??= this.flushQueued(backend).finally(() => {
+        this.drain = null;
+        if (this.queue.length > 0) this.scheduleFlush();
+      });
+      await this.drain;
+      // An append may race the previous drain's final empty check. Also wait
+      // for a drain another flush caller started before this one resumed.
+    } while (this.drain !== null || this.queue.length > 0);
   }
 
   close(): Promise<void> {

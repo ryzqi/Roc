@@ -113,15 +113,17 @@ test('Agent cancellation remains busy through pending cleanup; waiting-user meta
 test('scheduled Agent work and failed Research/capability calls balance activity on every exit', async () => {
   const activity = new ResourceActivity(), pending = deferred(), failures = [];
   const lifecycle = new AgentActiveRunLifecycle(error => failures.push(error), activity);
-  lifecycle.schedule(() => lifecycle.trackPendingRun('run', pending.promise));
+  lifecycle.schedule('run', () => pending.promise);
   assert.equal(activity.busy, true);
   await pause(10);
   assert.equal(activity.snapshot().total, 1);
-  pending.reject(new Error('provider_failed'));
+  const failure = new Error('provider_failed');
+  pending.reject(failure);
   await lifecycle.shutdown();
   assert.equal(activity.busy, false);
   assert.equal(failures.length, 1);
-  lifecycle.schedule(() => assert.fail('shutdown must remove task-created timer'));
+  assert.equal(failures[0], failure);
+  lifecycle.schedule('after-shutdown', () => assert.fail('shutdown must remove task-created timer'));
   await lifecycle.shutdown();
   assert.equal(activity.busy, false);
   const session = new ResearchJobSession('closed', activity);

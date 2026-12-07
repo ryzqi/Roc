@@ -1,4 +1,4 @@
-import {after, before} from 'node:test';
+import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -353,3 +353,28 @@ asyncProperty(['1d6865c'], 'tall initial transcript messages settle at their lat
     element.scrollHeight-element.clientHeight-element.scrollTop)).toBeLessThanOrEqual(3);
   assert.ok(await page.getByTestId('assistant-transcript').evaluate(element=>element.scrollHeight>element.clientHeight));
 }, {numRuns:15});
+
+test('fractional transcript rows preserve end alignment after preceding rows are virtualized', async () => {
+  await page.setViewportSize({width:1000,height:700});
+  try {
+    for (const zoom of [1, 0.8, 1.25]) {
+      await page.evaluate(value => {document.getElementById('root').style.zoom=String(value);}, zoom);
+      for (let mountIndex=0; mountIndex<3; mountIndex++) {
+        await mount('transcript',{count:7,lines:30,width:280,height:325});
+        const scroller=page.getByTestId('assistant-transcript');
+        await expect(scroller).toContainText('Generated initial line 29');
+        // The six preceding 93.5px rows must have become padding before checking
+        // the bottom. An early assertion can pass before the rounding drift appears.
+        await expect(scroller.locator('[data-index]')).toHaveCount(1);
+        await settledTop('[data-testid="assistant-transcript"]');
+        await expect.poll(()=>scroller.evaluate(element=>
+          element.scrollHeight-element.clientHeight-element.scrollTop)).toBeLessThanOrEqual(3);
+        const sizeError=await scroller.locator('[data-index]').evaluate(row=>
+          Math.abs(Number(row.dataset.knownSize)-row.getBoundingClientRect().height/(row.parentElement.currentCSSZoom??1)));
+        assert.ok(sizeError<=1/64, `Measured transcript row differs from its layout by ${sizeError}px at zoom ${zoom}`);
+      }
+    }
+  } finally {
+    await page.evaluate(()=>{document.getElementById('root').style.zoom='';});
+  }
+});

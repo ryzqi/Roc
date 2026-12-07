@@ -1,8 +1,11 @@
 import {
+  closeSync,
   cpSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -27,6 +30,7 @@ import { requireText } from './validation';
 const skillListLimit = 200;
 const skillIgnoredDirectories = new Set(['.git']);
 const skillPreviewBytes = 64 * 1024;
+const skillBinaryProbeBytes = 4096;
 const skillImageMediaTypes = new Map<string, string>([
   ['.png', 'image/png'],
   ['.jpg', 'image/jpeg'],
@@ -211,9 +215,9 @@ export class SkillService {
         userAction: '请提供正整数 maxBytes。'
       });
     }
-    const buffer = readFileSync(target);
     const mediaType = this.skillImageMediaTypeForPath(relativePath);
     if (mediaType !== null) {
+      const buffer = readFileSync(target);
       return {
         id: skillId,
         relativePath,
@@ -224,6 +228,7 @@ export class SkillService {
         sizeBytes: buffer.byteLength
       };
     }
+    const buffer = this.readFilePrefix(target, Math.min(targetStat.size, Math.max(maxBytes, skillBinaryProbeBytes)));
     if (this.isSkillBinaryBuffer(buffer)) {
       return {
         id: skillId,
@@ -231,7 +236,7 @@ export class SkillService {
         kind: 'binary',
         content: '',
         truncated: false,
-        sizeBytes: buffer.byteLength
+        sizeBytes: targetStat.size
       };
     }
     return {
@@ -239,8 +244,8 @@ export class SkillService {
       relativePath,
       kind: 'text',
       content: buffer.subarray(0, maxBytes).toString('utf8'),
-      truncated: buffer.byteLength > maxBytes,
-      sizeBytes: buffer.byteLength
+      truncated: targetStat.size > maxBytes,
+      sizeBytes: targetStat.size
     };
   }
 
@@ -377,6 +382,24 @@ export class SkillService {
   }
 
   private isSkillBinaryBuffer(buffer: Buffer): boolean {
-    return buffer.subarray(0, 4096).includes(0);
+    return buffer.subarray(0, skillBinaryProbeBytes).includes(0);
+  }
+
+  private readFilePrefix(path: string, byteLimit: number): Buffer {
+    const fd = openSync(path, 'r');
+    try {
+      // Text previews retain only their prefix; binary detection still samples
+      // the first 4 KiB when the requested preview is smaller.
+      const buffer = Buffer.alloc(byteLimit);
+      let offset = 0;
+      while (offset < byteLimit) {
+        const bytesRead = readSync(fd, buffer, offset, byteLimit - offset, offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      return buffer.subarray(0, offset);
+    } finally {
+      closeSync(fd);
+    }
   }
 }

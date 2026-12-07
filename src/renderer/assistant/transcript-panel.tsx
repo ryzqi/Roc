@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import * as motion from 'motion/react-m';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
-import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
+import { Virtuoso, type SizeFunction, type VirtuosoHandle } from 'react-virtuoso';
 import type { ChatResumeDecision } from '../../shared/types';
 import { getMotionVariants } from '../shared/motion';
 import { useEffectiveReducedMotion } from '../shared/motion-preference';
@@ -58,6 +58,14 @@ export type ChatTranscriptPanelProps = {
 export type TranscriptVirtuosoWindow = {
   firstItemIndex: number;
   initialTopMostItemIndex?: number;
+};
+
+// Virtuoso 4.18 rounds each row to whole pixels. Keep subpixels so replacing
+// preceding rows with padding preserves their height and the reading position.
+const measureTranscriptItem: SizeFunction = (element, field) => {
+  const size = element.getBoundingClientRect()[field === 'offsetHeight' ? 'height' : 'width'];
+  const zoom = element.parentElement?.currentCSSZoom ?? 1;
+  return zoom === 1 ? size : Math.round(size / zoom * 64) / 64;
 };
 
 export function buildTranscriptVirtuosoWindow(input: {
@@ -283,6 +291,7 @@ export function ChatTranscriptPanel({
           ? undefined
           : {index: initialWindowRef.current.initialTopMostItemIndex, align: 'end'}}
         computeItemKey={(_index, message) => message.key}
+        itemSize={measureTranscriptItem}
         increaseViewportBy={240}
         // Only native input suspends following, not transient resize notices
         // while Virtuoso measures a retained history window.

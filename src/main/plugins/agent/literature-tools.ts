@@ -7,7 +7,6 @@ import { literatureAddSchema, literatureCancelImportSchema, literatureGetImportT
 import {planLiteratureQueries} from '../research/literature-query-planner';
 import {changePaperAcquisitionToolSchema, listPaperAcquisitionToolSchema, listPaperAcquisitionResultSchema,
   paperAcquisitionJobSchema} from '../../../shared/schemas/literature-acquisition';
-import {researchQueryIdSchema} from '../../../shared/schemas/research-search-plan';
 import type { RocCapabilityRegistry } from '../../kernel/types';
 import { withLiteratureContext, assertLiteratureActive, type LiteratureExecutionContext } from '../../services/literature-context';
 
@@ -32,7 +31,9 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
         const {id: _id, ...parameters} = query;
         return search(parameters, queryId);
       }, {name: names.search, description: '执行本阶段已批准检索计划中的 queryId 对应的固定查询。先用 read_artifact 查看 search_strategy 的固定计划。不能修改查询、来源、年份、条数或页数；计划变更后旧运行拒绝执行。返回候选和实际逐页回执，未加入文献库。',
-        schema: z.object({queryId: researchQueryIdSchema}).strict()});
+        // Role tools reuse this schema to reject unapproved IDs before reserving an external effect.
+        schema: z.object({queryId: z.enum(strategy.plan.queries.map(query => query.id),
+          {error: 'research_search_query_id_invalid'})}).strict()});
   return [
     searchTool,
     tool(async (input) => {

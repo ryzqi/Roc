@@ -18,6 +18,9 @@
 | 管理存储盘点 | `pnpm research:storage-bench <新报告.json>` | 隔离生成目录的扫描、计数及只读行为；不测真实用户库 |
 | 上下文 token 计数 | `node scripts/performance/bench-context-counting.mjs <新报告.json> [基线提交]` | 默认基线 HEAD；同进程交替对比基线与工作区计数源码，使用真实分词器，覆盖 32/128/256/512 条重复历史、追加、修改、首次计数与字节估算；每场景 10 轮并断言输出一致 |
 | 科学证据上下文组装 | `node scripts/performance/bench-scientific-context.mjs <新报告.json> [基线提交]` | 默认基线 HEAD；在真实隔离夹具的内存 IR 中增加 0/1,000/10,000/50,000 个合成段落，同进程交替对比组装源码，每规模 7 轮并断言完整结果一致 |
+| Skill 文件预览 | `node scripts/performance/bench-skill-file-preview.mjs <新报告.json> [基线提交]` | 8/64 MiB 文本的默认 64 KiB 预览；每规模 5 对交替独立进程，验证完整返回值，记录实际读取量、耗时与读取边界的 RSS / ArrayBuffers |
+| 文件名查询排序 | `node scripts/performance/bench-file-name-ranking.mjs <新报告.json> [基线提交]` | 真实隔离目录建立 20,000 项快照后，每场景 20 对交替查询；覆盖默认 20、稀疏命中、大结果窗、无命中和空查询，核对完整输出 |
+| 数据库备份 / 恢复哈希 | `node scripts/performance/bench-database-backup-hashing.mjs <新报告.json> [基线提交]` | 256 MiB 合成文件，5 对交替独立进程；调用生产 SHA helper，验证完整摘要，记录缓冲区、RSS / ArrayBuffers、耗时与预定 timer 的等待 |
 | macOS UI 启动与历史加载 | `node scripts/performance/bench-macos-app.mjs <新报告.json> --samples 5 --idle-minutes 0` | 0/1,000/10,000 条合成用户消息，各启动 5 次；1440×900 实际 CSS 视口；主壳、首次绘制、助手输入与历史就绪，进程内存、CDP JS heap/DOM |
 | macOS 可见 / 隐藏长期空闲 | `ROC_PERF_IDLE_VISIBILITY=both node scripts/performance/bench-macos-app.mjs <新报告.json> --samples 5 --idle-minutes 30` | 先可见 30 分钟，再原生隐藏窗口 30 分钟；各采样 0/5/30 分钟，记录真实窗口状态、Renderer 转发状态、heap/DOM、进程内存与主进程 CPU |
 | UI 大规模交互 | `node scripts/performance/bench-ui-workloads.mjs <新报告.json> --samples 5` | 已构建普通 production 应用独立运行 5 轮，每轮覆盖 7 场景；真实应用与 IPC：100 项目搜索；100/2,000/10,000 文献逐页加载后滚动；20 次画布切换；500/5,000 历史消息上接收本地 SSE 500/5,000 个流式增量 |
@@ -29,6 +32,10 @@
 | React 渲染热区 / Renderer IPC | `node scripts/performance/bench-react-profiler.mjs <新报告.json> --samples 5` | 专用 profiling 构建，完整 UI 大规模交互独立运行 5 轮；10 个静态 React 边界与 preload invoke 精确计数；不与普通构建的耗时混用 |
 
 各脚本内的协议定义规模、样本数、分位数算法和阈值。SQLite 新连接只重置连接缓存，不清除操作系统缓存；少量 nearest-rank 样本中的 P95 可能就是最大值。进程 RSS 可能包含导入、数据生成及前序样本，数据库文件大小不等于瞬时 WAL 或 APFS 独占占用。
+
+文件预览、文件名排序与数据库哈希的基线参数默认 `HEAD`，只替换对应生产模块的基线源码，两组都使用当前依赖与其他模块。预览保留前 `min(文件大小, max(maxBytes, 4096))` 字节，默认 `maxBytes` 为 64 KiB；4096 字节用于二进制检测，图片沿用完整 base64 返回合同。文件名查询在小结果窗保留最佳候选，保持 basename 优先、路径长度、localeCompare 和稳定相等次序；快照本身仍最多保留 20,000 项。数据库哈希逐次复用 1 MiB 缓冲区并在成功 / 失败时关闭文件；恢复仍先按 manifest 顺序完成全部校验，再创建 staging 和移动原数据。缓冲区上限不等于整个进程的内存上限。
+
+上述三个基准使用预写文件与暖文件系统缓存，未测冷盘、整个应用的端到端吞吐、安装体积或用户满意度。读取边界的内存观察有采样开销，RSS 与 ArrayBuffers 不可相加。每个命令都要求新的报告路径，保留原始样本、源码与依赖锁身份及输出一致性，不能用单个组件的倍数代替整体提升。
 
 上下文计数基准包含消息序列化和缓存查询，预热模型分词器后计时；首次计数场景每轮创建新 counter，其余场景复用 counter。只从基线提交读取 `context-capacity.ts`，两组使用当前依赖。报告保留每轮 token 总量、耗时、源码摘要和 P50 加速比。512 条场景可能超过模型窗口，代表压缩前检查；结果不代表网络请求、模型推理或整个应用的加速。缓存最多保留 8 MiB UTF-8 文本、1,024 项，单项不超过 128 KiB；超出限制仍可能重新分词，文本预算不等于进程内存上限。
 

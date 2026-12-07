@@ -446,7 +446,7 @@ test('short shared confirmation reveals its complete actions and preserves cance
   }
 });
 
-async function clickSection(section) {
+async function clickSection(section, afterRequest) {
   if (await page.getByTestId('settings-section-pills').count()) {
     const tab = page.getByTestId('settings-section-' + section);
     await assertScrollableControlVisible(tab);
@@ -457,8 +457,80 @@ async function clickSection(section) {
   const button = page.getByTestId('settings-section-' + section);
   await button.waitFor({state: 'visible'});
   await button.click();
+  // A regression can pause here until native capture starts, before the clear.
+  await afterRequest?.();
+  // Section commit restores tab focus; let it finish before fill's separate
+  // select/Delete steps. Dirty transient editors may require confirmation.
+  const outcome = await page.waitForFunction(section => {
+    if (document.querySelector('[data-testid="settings-editor-discard-panel"]')) return 'guarded';
+    return document.querySelector(`[data-testid="settings-section-${section}"]`)?.getAttribute('aria-selected') === 'true'
+      ? 'selected' : false;
+  }, section);
+  const navigation = await outcome.jsonValue();
+  await outcome.dispose();
+  // The caller must resolve the confirmation before interacting behind it.
+  if (navigation === 'guarded') return;
   await page.getByTestId('settings-search').fill('');
+  await expect(page.getByTestId('settings-search')).toHaveValue('');
 }
+
+test('section helper settles delayed navigation before clearing search and resizing', async () => {
+  await page.setViewportSize({width: 900, height: 850});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.evaluate(() => window.mount());
+  await page.getByTestId('activity-settings').click();
+  await page.getByTestId('settings-section-models-body').waitFor();
+  await page.evaluate(() => {
+    const nativeTransition = Element.prototype.startViewTransition;
+    const search = document.querySelector('[data-testid="settings-search"]');
+    let release;
+    let fallback;
+    let held = false;
+    window.earlySearchFocus = 0;
+    window.delayedSettingsCommits = 0;
+    window.settingsCaptureStarted = false;
+    const onFocus = () => {
+      if (!release) return;
+      window.earlySearchFocus++;
+      // Fill selects in the renderer, then dispatches Delete from the driver.
+      queueMicrotask(() => release?.());
+    };
+    search.addEventListener('focus', onFocus);
+    Element.prototype.startViewTransition = function(update) {
+      if (held || !this.matches('.settings-form-slot')) return nativeTransition.call(this, update);
+      held = true;
+      return nativeTransition.call(this, () => new Promise(resolve => {
+        window.settingsCaptureStarted = true;
+        release = () => {
+          release = null;
+          clearTimeout(fallback);
+          window.delayedSettingsCommits++;
+          resolve(update());
+        };
+        fallback = setTimeout(() => release?.(), 250);
+      }));
+    };
+    window.restoreSettingsTransition = () => {
+      release?.();
+      clearTimeout(fallback);
+      search.removeEventListener('focus', onFocus);
+      Element.prototype.startViewTransition = nativeTransition;
+    };
+  });
+  try {
+    await clickSection('backup', () => page.waitForFunction(() => window.settingsCaptureStarted));
+    await page.setViewportSize({width: 640, height: 850});
+    await selectSection('models');
+    assert.equal(await page.getByTestId('settings-search').inputValue(), '');
+    assert.deepEqual(await page.evaluate(() => ({commits: window.delayedSettingsCommits,
+      earlyFocus: window.earlySearchFocus})), {commits: 1, earlyFocus: 0});
+  } finally {
+    await page.evaluate(() => window.restoreSettingsTransition());
+    await page.evaluate(() => window.mount());
+    await page.setViewportSize({width: 900, height: 700});
+  }
+});
+
 async function selectSection(section) {
   // Native resize delivery can follow setViewportSize; wait for the requested
   // viewport as well as React's matching navigation before choosing a control.

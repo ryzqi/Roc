@@ -89,7 +89,12 @@ test('human approval freezes visible plan content and retrieval tools select onl
     assert.equal(tools.some(tool => tool.name === 'search_literature_plan'), false);
     assert.deepEqual(Object.keys(tool.schema.shape), ['queryId']);
     await assert.rejects(tool.invoke({queryId: 'unapproved'}), /research_search_query_id_invalid/u);
+    assert.equal(http.length, 0);
+    assert.equal(f.agentDb.prepare('SELECT COUNT(*) FROM agent_tool_effects').pluck().get(), 0,
+      'invalid query IDs must be rejected before reserving a worker effect');
     await assert.rejects(tool.invoke({queryId: 'query-1', query: 'changed query'}));
+    assert.equal(f.agentDb.prepare('SELECT COUNT(*) FROM agent_tool_effects').pluck().get(), 0,
+      'invalid tool input must not leave an unresolved effect that blocks valid retrieval');
     assert.equal(http.length, 0);
     const result = await tool.invoke({queryId: 'query-1'});
     assert.equal(http.length, 2);

@@ -206,6 +206,74 @@ test('preserves ignored directories, symlink exclusion, Unicode, ranking, and to
   assert.deepEqual(names(await service.searchByName({ query: '分析' })), [['分析-report.md', '目录/分析-report.md']]);
 });
 
+test('broad queries retain only the requested result window for final ranking', async () => {
+  const root = createWorkspace('bounded-query-ranking');
+  const { service } = createFileService(root);
+  service.visitFiles = async (_root, visit) => {
+    for (let index = 0; index < 20_000; index += 1) {
+      if (await visit(join(root, `file-${String(index).padStart(5, '0')}.md`))) return true;
+    }
+    return false;
+  };
+  await service.searchByName({ query: '', maxResults: 1 });
+  const sort = Array.prototype.sort;
+  let largestRankingWindow = 0;
+  Array.prototype.sort = function (...args) {
+    if (this.length && typeof this[0]?.basenameHit === 'boolean') {
+      largestRankingWindow = Math.max(largestRankingWindow, this.length);
+    }
+    return sort.apply(this, args);
+  };
+  let result;
+  try {
+    result = await service.searchByName({ query: 'file', maxResults: 20 });
+  } finally {
+    Array.prototype.sort = sort;
+  }
+  assert.deepEqual(result.matches.map(item => item.relativePath),
+    Array.from({length: 20}, (_, index) => `file-${String(index).padStart(5, '0')}.md`));
+  assert.equal(result.truncated, true);
+  assert.ok(largestRankingWindow <= 20,
+    `final ranking retained ${largestRankingWindow} candidates for 20 requested results`);
+});
+
+test('bounded query ranking matches stable full-sort order, limits, and truncation', async () => {
+  const root = createWorkspace('query-ranking-equivalence');
+  const { service } = createFileService(root);
+  const paths = ['z/é.md', 'z/e\u0301.md', 'z/a\u0301\u0327.md', 'z/a\u0327\u0301.md', 'report/other.md', '深层/分析-report.md',
+    'report.md', 'REPORT.md', 'nested/report.md', 'long-directory/rpt.md'];
+  assert.equal(paths[2].length, paths[3].length);
+  assert.equal(paths[2].localeCompare(paths[3]), 0, 'fixture includes an exact ranking tie at the result boundary');
+  let state = 0x731a;
+  for (let index = 0; index < 600; index += 1) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    paths.push(`${'dir/'.repeat(state % 5)}${state % 3 === 0 ? 'other' : 'report'}-${state.toString(36)}.md`);
+  }
+  service.visitFiles = async (_root, visit) => {
+    for (const path of paths) if (await visit(join(root, path))) return true;
+    return false;
+  };
+  const subsequence = (query, value) => {
+    let cursor = 0;
+    for (const character of value.toLowerCase()) if (character === query[cursor]) cursor += 1;
+    return cursor === query.length;
+  };
+  for (const query of ['rpt', 'report', 'dir', 'md', 'z/', '分析', 'absent']) {
+    const ranked = paths.map(relativePath => ({relativePath, name: relativePath.split('/').at(-1)}))
+      .map(entry => ({...entry, basenameHit: subsequence(query, entry.name)}))
+      .filter(entry => entry.basenameHit || subsequence(query, entry.relativePath))
+      .sort((left, right) => Number(right.basenameHit) - Number(left.basenameHit) ||
+        left.relativePath.length - right.relativePath.length || left.relativePath.localeCompare(right.relativePath));
+    for (const maxResults of [1, 2, 3, 20, 100, Math.floor(paths.length / 2) - 1,
+      Math.ceil(paths.length / 2), Math.ceil(paths.length / 2) + 1, paths.length, paths.length + 1]) {
+      const result = await service.searchByName({query, maxResults});
+      assert.deepEqual(result.matches, ranked.slice(0, maxResults).map(({name, relativePath}) => ({name, relativePath})),
+        `${query}, limit ${maxResults}`);
+      assert.equal(result.truncated, ranked.length > maxResults, `${query}, limit ${maxResults}`);
+    }
+  }
+});
+
 test('an empty query preserves traversal order and reports truncation at the result limit', async () => {
   const root = createWorkspace('empty-query');
   const { service } = createFileService(root);

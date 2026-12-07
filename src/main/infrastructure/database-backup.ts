@@ -9,6 +9,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import Database from 'better-sqlite3';
@@ -114,7 +115,7 @@ export async function restoreRocDatabaseBackup(input: {
   if (resolve(manifest.backupDir) !== backupDir) {
     throw new Error('database_backup_manifest_path_mismatch');
   }
-  const restoreEntries = validateRestoreManifest(backupDir, manifest);
+  const restoreEntries = await validateRestoreManifest(backupDir, manifest);
   const currentDataDir = join(rootDir, 'data');
   const stagingRootDir = join(rootDir, `.restore-${input.generationId}.staging`);
   const stagingDataDir = join(stagingRootDir, 'data');
@@ -194,7 +195,7 @@ async function backupManagedDatabase(
   return {
     dbName: definition.dbName,
     fileName: definition.backupFileName,
-    sha256: sha256File(targetPath),
+    sha256: await sha256File(targetPath),
     schemaVersion: readRequiredSchemaVersion(db, definition.dbName),
     sizeBytes: statSync(targetPath).size
   };
@@ -261,11 +262,14 @@ function assertCompleteManifest(databases: readonly RocDatabaseBackupManifest['d
   }
 }
 
-function validateRestoreManifest(
+async function validateRestoreManifest(
   backupDir: string,
   manifest: RocDatabaseBackupManifest
-): Array<{ definition: ManagedDatabaseDefinition; sourcePath: string }> {
-  return manifest.databases.map((database) => {
+): Promise<Array<{ definition: ManagedDatabaseDefinition; sourcePath: string }>> {
+  const entries: Array<{ definition: ManagedDatabaseDefinition; sourcePath: string }> = [];
+  // Validate every file in manifest order before creating staging data or moving
+  // the current generation. Keep only one database hash buffer live at a time.
+  for (const database of manifest.databases) {
     const definition = managedDatabaseDefinitions.find((item) => item.dbName === database.dbName);
     if (definition === undefined) {
       throw new Error('database_backup_manifest_invalid');
@@ -278,7 +282,7 @@ function validateRestoreManifest(
     if (statSync(sourcePath).size !== database.sizeBytes) {
       throw new Error('database_backup_size_mismatch');
     }
-    if (sha256File(sourcePath) !== database.sha256) {
+    if (await sha256File(sourcePath) !== database.sha256) {
       throw new Error('database_backup_hash_mismatch');
     }
     const sourceDb = new Database(sourcePath, { readonly: true, fileMustExist: true });
@@ -289,8 +293,9 @@ function validateRestoreManifest(
     } finally {
       sourceDb.close();
     }
-    return { definition, sourcePath };
-  });
+    entries.push({ definition, sourcePath });
+  }
+  return entries;
 }
 
 function verifyStagingDatabases(pool: DatabasePool, now: () => string): void {
@@ -336,8 +341,22 @@ function isManagedDbName(value: string): value is RocLogicalDatabaseName {
   return managedDatabaseDefinitions.some((database) => database.dbName === value);
 }
 
-function sha256File(path: string): string {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+async function sha256File(path: string): Promise<string> {
+  const file = await open(path, 'r');
+  try {
+    const hash = createHash('sha256');
+    // Reuse a fixed buffer; backups can be much larger than available JS memory.
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    while (true) {
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
+      if (bytesRead === 0) {
+        return hash.digest('hex');
+      }
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await file.close();
+  }
 }
 
 function assertInsideRoot(rootDir: string, filePath: string): void {

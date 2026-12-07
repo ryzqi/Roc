@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -211,6 +212,42 @@ test('application logger retains concurrent writes during rotation and close flu
     assert.ok(events.some((event) => event.message === 'rotation-trigger'));
     for (let index = 0; index < 50; index += 1) assert.ok(events.some((event) => event.message === `concurrent-${index}`));
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('flush persists records appended while an earlier drain is settling', async () => {
+  const root = await temporaryRoot();
+  const logger = new LogService({ logsDir: root });
+  logger.initialize();
+  // Control the I/O completion boundary without replacing the public append/flush path.
+  const backend = logger.backend;
+  const flush = backend.flush.bind(backend);
+  let injected = false;
+  let lateFlush;
+  backend.flush = async () => {
+    await flush();
+    if (!injected) {
+      injected = true;
+      // Cross flushBatch and flushQueued continuations, before drain.finally.
+      queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => {
+        logger.info('late record');
+        lateFlush = Promise.all([logger.flush(), logger.flush()]);
+      })));
+    }
+  };
+  try {
+    logger.info('first record');
+    await logger.flush();
+    assert.ok(lateFlush, 'the record must be appended before the earlier drain settles');
+    await lateFlush;
+    // Read synchronously so the scheduled background flush cannot hide a missing barrier.
+    const events = readFileSync(join(root, 'app.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+    assert.deepEqual(events.map(event => event.message), ['first record', 'late record']);
+    assert.equal(logger.getHealth().queued, 0);
+    assert.equal(logger.getHealth().written, 2);
+  } finally {
+    await logger.close();
     await rm(root, { recursive: true, force: true });
   }
 });

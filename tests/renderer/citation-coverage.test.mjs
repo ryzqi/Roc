@@ -13,7 +13,7 @@ import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
 let api, directory, app, page, active;
 const fixtures = [], errors = [], calls = [];
-const artifacts = join(process.cwd(), '.artifacts/research-optimization/citation-coverage-ui');
+const artifacts = join(process.env.ROC_GATE_ARTIFACT_ROOT ?? join(process.cwd(), '.artifacts/research-optimization'), 'citation-coverage-ui');
 before(async () => {
   api = await loadResearchTestApi();
   directory = mkdtempSync(join(tmpdir(), 'roc-citation-coverage-ui-'));
@@ -410,8 +410,14 @@ test('late coverage from a previous project cannot appear in the newly selected 
 
 test('long citation source and native disclosures fit both narrow themes with reduced motion', async () => {
   await scene({long: true}); await openCoverage();
-  await page.getByTestId('artifact-citation-paragraph-0-0').locator('summary').click();
+  const delayedBefore = await page.evaluate(() => {
+    window.delayNextContentHandoff = true;
+    return window.delayedContentHandoffs;
+  });
+  // The helper owns the single open request; .open commits after native capture.
   await openReview();
+  assert.equal(await page.evaluate(() => window.delayedContentHandoffs), delayedBefore + 1);
+  assert.equal(await page.getByTestId('artifact-citation-paragraph-0-0').evaluate(element => element.open), true);
   await chooseOption(choiceByLabel(editor(), '引用直接性', {exact: true}), 'indirect');
   await editor().getByRole('textbox', {name: '引用直接性审核理由'}).fill('完整原文与当前段落存在推断差距，需要逐项说明。'.repeat(30));
   const auditSource = readFileSync(join(process.cwd(), 'scripts/ui-audit/clip-audit.js'), 'utf8');
