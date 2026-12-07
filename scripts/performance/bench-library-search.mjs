@@ -32,7 +32,8 @@ report.baseline = {gitSha: baseline, sourceHashes: Object.fromEntries(files.map(
 report.measurement = {
   latency: 'performance.now() around the synchronous production listPage call, including count, filtering, validation and project associations',
   samples: '5 paired rounds per scenario; execution order alternates; one untimed paired warmup per scenario',
-  cold: 'The first paired phonetic read per dataset is recorded separately, before warmup',
+  cold: 'First read of each filter is recorded separately; shared phonetic projections may already be warm from other filters',
+  continuation: 'Second keyset page for zhuyili uses the actual first-page cursor and the production 200-row limit',
   parity: 'Every warmup and timed pair compares full items, associations, totals, hasMore and nextCursor',
   statements: 'Calls to Database.prepare during the measured repository call',
   speedup: 'before P50 / after P50', percentile: 'nearest rank'
@@ -42,11 +43,11 @@ report.limitations = [
   'Only the two named production modules come from the baseline commit; other code and dependencies use the current working tree and lockfile.',
   'Numeric-variant titles share Chinese text and vary decimal IDs/title suffixes. The distinct-title control also varies Chinese text; neither represents all real libraries.',
   'Both variants read byte-identical database snapshots. Projection caches persist across queries and datasets within each module instance.',
-  'Empty-query continuation is measured separately; query scenarios measure the first page and exact total, not loading every page.',
+  'Empty and pinyin continuation scenarios measure the next 200-row page, not loading every page or rendering it.',
   'Five rounds describe this machine and fixture. Component gains do not establish an application-wide speedup.'
 ];
 report.status = 'incomplete';
-report.coldPhonetic = [];
+report.firstReads = [];
 
 function seed(f, api, {kind, size}) {
   const metadata = {id: 'seed', source: 'local', externalId: 'seed', doi: null,
@@ -115,27 +116,38 @@ try {
       ];
       for (const scenario of scenarios) {
         const id = `${dataset.kind}-${dataset.size}-${scenario.id}`;
-        const runPair = order => {
+        const runPair = (order, pageRequest) => {
           const results = {}, row = {};
           for (const variant of order) {
             const count = prepares[variant], started = performance.now();
-            results[variant] = instances[variant].listPage(scenario.request);
+            results[variant] = instances[variant].listPage(pageRequest);
             row[`${variant}Ms`] = performance.now() - started;
             row[`${variant}Statements`] = prepares[variant] - count;
           }
           assert.deepEqual(results.after, results.before, `${id}: full page parity`);
-          assert.equal(results.after.total, scenario.request.query === 'unmatched' ? 0 : dataset.size, `${id}: total`);
-          return {row, output: {total: results.after.total, items: results.after.items.length,
+          assert.equal(results.after.total, pageRequest.query === 'unmatched' ? 0 : dataset.size, `${id}: total`);
+          return {row, cursor: results.after.nextCursor, output: {total: results.after.total, items: results.after.items.length,
             hasMore: results.after.hasMore, pageSha256: sha256(JSON.stringify(results.after))}};
         };
-        const warmup = runPair(variants);
-        if (scenario.id === 'zhuyili') report.coldPhonetic.push({id, ...warmup.row, ...warmup.output});
-        const rows = [];
-        for (let round = 0; round < samples; round++) rows.push(runPair(round % 2 === 0 ? variants : [...variants].reverse()).row);
-        const summary = summarizeRows(rows), speedupP50 = summary.beforeMs.p50 / summary.afterMs.p50;
-        report.scenarios.push({id, samples: rows, output: warmup.output, summary, speedupP50});
-        saveReport(outputPath, report);
-        console.log(`${id}: ${summary.beforeMs.p50.toFixed(2)} / ${summary.afterMs.p50.toFixed(2)} ms; ${speedupP50.toFixed(2)}x`);
+        const record = (scenarioId, pageRequest, warmup) => {
+          const rows = [];
+          for (let round = 0; round < samples; round++) {
+            rows.push(runPair(round % 2 === 0 ? variants : [...variants].reverse(), pageRequest).row);
+          }
+          const summary = summarizeRows(rows), speedupP50 = summary.beforeMs.p50 / summary.afterMs.p50;
+          report.scenarios.push({id: scenarioId, samples: rows, output: warmup.output, summary, speedupP50});
+          saveReport(outputPath, report);
+          console.log(`${scenarioId}: ${summary.beforeMs.p50.toFixed(2)} / ${summary.afterMs.p50.toFixed(2)} ms; ${speedupP50.toFixed(2)}x`);
+        };
+        const warmup = runPair(variants, scenario.request);
+        if (scenario.request.cursor === null && scenario.request.query !== '') {
+          report.firstReads.push({id, ...warmup.row, ...warmup.output});
+        }
+        record(id, scenario.request, warmup);
+        if (scenario.id === 'zhuyili' && warmup.cursor !== null) {
+          const next = {...scenario.request, cursor: warmup.cursor};
+          record(`${id}-continuation`, next, runPair(variants, next));
+        }
       }
     } finally {
       if (clone) {

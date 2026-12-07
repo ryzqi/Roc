@@ -23,6 +23,12 @@ export type BibliographyEntry = z.infer<typeof researchBibliographyEntrySchema>;
 type LibraryRow = { id: string; identity_key: string; metadata_json: string; bibliography_json: string; sources_json: string;
   revision: number; archived: number; created_at: string; updated_at: string };
 
+type LibrarySearchKey = Pick<LibraryRow, 'id' | 'updated_at'>;
+type LibrarySearchSnapshot = {filterKey: string; version: string; keys: LibrarySearchKey[] | null};
+const maxSearchSnapshotRows = 10_000;
+const maxSearchSnapshotKeyUnits = 1_000_000;
+const asciiSearchKey = /^[\x20-\x7e]+$/u;
+
 /** 库里的 JSON 列：先按结构收窄，形状由各处的 zod schema 决定。 */
 type JsonColumn = string | number | boolean | null | JsonColumn[] | { [key: string]: JsonColumn };
 
@@ -44,6 +50,7 @@ function libraryItem(row: LibraryRow, projectIds: string[]): LibraryItem {
 }
 
 export class ResearchLibraryRepository {
+  private searchSnapshot: LibrarySearchSnapshot | undefined;
   onChanged?: (items: LibraryItem[], changeKind: 'import' | 'link' | 'archive' | 'citation_key') => void;
 
   constructor(private readonly db: Database, private readonly research: ResearchRepository, private readonly now: () => string) {
@@ -140,27 +147,75 @@ export class ResearchLibraryRepository {
 
   /** Each page and its total share one read transaction; subsequent pages see live changes. */
   listPage(request: ResearchLibraryListPageRequest): ResearchLibraryPage {
-    if (request.projectId !== null) this.research.getProject(request.projectId);
-    const query = `%${request.query.trim().replace(/[\\%_]/gu, '\\$&')}%`;
+    const text = request.query.trim();
+    const query = `%${text.replace(/[\\%_]/gu, '\\$&')}%`;
     const filter = `(? = 1 OR l.archived = 0)
       AND (? IS NULL OR EXISTS (SELECT 1 FROM research_library_projects p WHERE p.item_id = l.id AND p.project_id = ?))
       AND (l.metadata_json LIKE ? ESCAPE '\\' OR json_extract(l.bibliography_json, '$.citationKey') LIKE ? ESCAPE '\\'
         OR roc_search_match(l.metadata_json, ?) > 0 OR roc_search_match(json_extract(l.bibliography_json, '$.citationKey'), ?) > 0)`;
-    const args = [request.includeArchived ? 1 : 0, request.projectId, request.projectId, query, query,
-      request.query.trim(), request.query.trim()];
+    const args = [request.includeArchived ? 1 : 0, request.projectId, request.projectId, query, query, text, text];
+    // An outer transaction may see writes that will roll back without a second change-token increment.
+    const useSnapshot = text.length > 0 && !this.db.inTransaction &&
+      (request.cursor === null || asciiSearchKey.test(request.cursor.updatedAt) && asciiSearchKey.test(request.cursor.id));
     return this.db.transaction(() => {
+      if (request.projectId !== null) this.research.getProject(request.projectId);
+      const keys = useSnapshot ? this.matchingKeys(request, text, filter, args) : null;
+      if (keys !== null) {
+        const start = request.cursor === null ? 0 : startAfterSearchCursor(keys, request.cursor);
+        const end = start + request.limit + 1;
+        const slice = keys.slice(start, end);
+        const rows = slice.length === 0 ? [] : this.db.prepare(`SELECT l.* FROM json_each(?) p
+          JOIN research_library l ON l.id=p.value ORDER BY p.key`).all(JSON.stringify(slice.map(key => key.id))) as LibraryRow[];
+        return this.buildPage(rows, keys.length, request.limit);
+      }
       const total = this.db.prepare(`SELECT COUNT(*) FROM research_library l WHERE ${filter}`).pluck().get(...args) as number;
       const rows = this.db.prepare(`SELECT l.* FROM research_library l WHERE ${filter}
         ${request.cursor === null ? '' : 'AND (l.updated_at < ? OR (l.updated_at = ? AND l.id > ?))'}
         ORDER BY l.updated_at DESC,l.id ASC LIMIT ?`).all(...args,
           ...(request.cursor === null ? [] : [request.cursor.updatedAt, request.cursor.updatedAt, request.cursor.id]),
           request.limit + 1) as LibraryRow[];
-      const hasMore = rows.length > request.limit;
-      const page = rows.slice(0, request.limit);
-      const last = page.at(-1);
-      return {items: this.itemsFromRows(page), total, hasMore,
-        nextCursor: hasMore && last !== undefined ? {updatedAt: last.updated_at, id: last.id} : null};
+      return this.buildPage(rows, total, request.limit);
     })();
+  }
+
+  private matchingKeys(request: ResearchLibraryListPageRequest, text: string, filter: string,
+    args: Array<string | number | null>): LibrarySearchKey[] | null {
+    // Reading main.sqlite_schema pins the same SQLite snapshot used to hydrate the page.
+    // data_version is per connection and covers other writers; total_changes covers this one.
+    const { changes, dataVersion, schemaVersion } = this.db.prepare(`SELECT total_changes() AS changes,
+      (SELECT data_version FROM pragma_data_version) AS dataVersion,
+      (SELECT schema_version FROM pragma_schema_version) AS schemaVersion FROM main.sqlite_schema LIMIT 1`)
+      .get() as { changes: number; dataVersion: number; schemaVersion: number };
+    const version = `${dataVersion}:${schemaVersion}:${changes}`;
+    const filterKey = JSON.stringify([request.projectId, request.includeArchived, text]);
+    const previous = this.searchSnapshot;
+    if (previous?.version === version && previous.filterKey === filterKey) return previous.keys;
+    this.searchSnapshot = undefined;
+    const keys: LibrarySearchKey[] = [];
+    let units = 0;
+    for (const key of this.db.prepare(`SELECT l.id,l.updated_at FROM research_library l WHERE ${filter}
+      ORDER BY l.updated_at DESC,l.id ASC LIMIT ?`).iterate(...args, maxSearchSnapshotRows + 1) as Iterable<LibrarySearchKey>) {
+      // ASCII has the same BINARY order in SQLite and JS. Legacy/unusual keys and oversized
+      // searches use the original SQL path, never a partial snapshot or an approximate total.
+      if (keys.length === maxSearchSnapshotRows ||
+          typeof key.id !== 'string' || typeof key.updated_at !== 'string' ||
+          !asciiSearchKey.test(key.id) || !asciiSearchKey.test(key.updated_at) ||
+          (units += key.id.length + key.updated_at.length) > maxSearchSnapshotKeyUnits) {
+        this.searchSnapshot = {filterKey, version, keys: null};
+        return null;
+      }
+      keys.push(key);
+    }
+    this.searchSnapshot = {filterKey, version, keys};
+    return keys;
+  }
+
+  private buildPage(rows: LibraryRow[], total: number, limit: number): ResearchLibraryPage {
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {items: this.itemsFromRows(page), total, hasMore,
+      nextCursor: hasMore && last !== undefined ? {updatedAt: last.updated_at, id: last.id} : null};
   }
 
   import(entries: readonly { metadata: ResearchLiterature; bibliography: BibliographyEntry; providerRecord?: ResearchLiterature;
@@ -407,4 +462,16 @@ function sameMetadata(left: ResearchLiterature, right: ResearchLiterature): bool
   const { importedAt: _leftImported, updatedAt: _leftUpdated, ...leftContent } = left;
   const { importedAt: _rightImported, updatedAt: _rightUpdated, ...rightContent } = right;
   return JSON.stringify(leftContent) === JSON.stringify(rightContent);
+}
+
+/** Find the first key strictly after the cursor, even when its row was removed. */
+function startAfterSearchCursor(keys: LibrarySearchKey[], cursor: NonNullable<ResearchLibraryListPageRequest['cursor']>): number {
+  let start = 0, end = keys.length;
+  while (start < end) {
+    const mid = start + Math.floor((end - start) / 2);
+    const key = keys[mid]!;
+    if (key.updated_at < cursor.updatedAt || (key.updated_at === cursor.updatedAt && key.id > cursor.id)) end = mid;
+    else start = mid + 1;
+  }
+  return start;
 }

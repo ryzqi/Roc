@@ -11,6 +11,7 @@
 | 范围 | 命令 | 测量边界 |
 | --- | --- | --- |
 | SQLite FTS / 精确向量检索 | `pnpm research:retrieval-bench <新报告.json>` | 隔离合成 chunk 与向量的吞吐，包含项目过滤；不测 embedding 质量 |
+| 文献库搜索与翻页 | `node scripts/performance/bench-library-search.mjs <新报告.json> [基线提交]` | 真实 SQLite、200 条生产分页大小；首读、稳定快照的重复查询和拼音续页分开报告，每场景交替配对并校验完整结果；不测 IPC 或屏幕渲染 |
 | PDF 原生解析 / 页面代理复用 | `node scripts/benchmark-pdf-document-parser.mjs <新报告.json>` | 原生文本长文档、单页、取消与页面生命周期；缺模型路径不构成 OCR 吞吐测量 |
 | 图谱邻域 | `pnpm research:graph-bench <新报告.json>` | 已记录关系与共享证据的邻域展开、分页；不测力导向布局 |
 | 原生进程准入 | `pnpm research:admission-bench <新报告.json>` | macOS 原生探针的排队、容量、取消与清理；不测计算引擎吞吐 |

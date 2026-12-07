@@ -1,6 +1,10 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import Database from 'better-sqlite3';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 
 let api;
@@ -157,4 +161,104 @@ test('1200-record read-time phonetic search has bounded local cost with exact to
     assert.ok(elapsed < 10_000, `1200-record tolerant query took ${elapsed.toFixed(1)}ms`);
     t.diagnostic(`1200 original library records; page/count cold=${cold.toFixed(1)}ms, warm=${warmSecond.toFixed(1)}/${warmThird.toFixed(1)}ms, total=${elapsed.toFixed(1)}ms`);
   } finally {await f.close();}
+});
+
+test('warm queries and keyset pages do not rerun tolerant matching; committed and rolled-back writes stay correct', async () => {
+  const f = createResearchFixture(api);
+  try {
+    const imported = f.repository.library.import(entries(15, '注意力機制'), f.project.id, {flush: false, notify: false}).items;
+    const query = {...request(f.project.id), query: 'zhuyili', limit: 5};
+    const library = f.repository.library;
+    const first = library.listPage(query);
+    assert.equal(first.total, 15);
+    const prepare = f.db.prepare;
+    let matchingScans = 0;
+    f.db.prepare = function (sql) {
+      if (sql.includes('roc_search_match')) matchingScans++;
+      return prepare.call(this, sql);
+    };
+    try {
+      const next = library.listPage({...query, cursor: first.nextCursor});
+      assert.deepEqual(library.listPage(query), first);
+      assert.equal(next.total, 15);
+      assert.equal(matchingScans, 0);
+      const archived = first.items.at(-1);
+      library.archive(archived.id, archived.revision, true);
+      const continued = library.listPage({...query, cursor: first.nextCursor});
+      assert.deepEqual(continued.items, next.items, 'an archived cursor row remains a valid position');
+      assert.equal(continued.total, 14);
+      const rollback = new Error('fixture rollback');
+      assert.throws(f.db.transaction(() => {
+        f.db.prepare('DELETE FROM research_library_projects WHERE project_id=?').run(f.project.id);
+        assert.equal(library.listPage(query).total, 0);
+        throw rollback;
+      }), error => error === rollback);
+      assert.equal(library.listPage(query).total, 14, 'uncommitted results must never become the shared snapshot');
+      f.db.prepare('UPDATE research_library SET archived=1 WHERE id=?').run(imported.find(p => p.id !== archived.id).id);
+      assert.equal(library.listPage(query).total, 13);
+      assert.equal(library.listPage({...query, includeArchived: true}).total, 15);
+    } finally { f.db.prepare = prepare; }
+  } finally { await f.close(); }
+});
+
+test('a WAL commit between version validation and hydration is visible only on the next page read', async () => {
+  const f = createResearchFixture(api);
+  const root = mkdtempSync(join(tmpdir(), 'roc-library-snapshot-'));
+  const path = join(root, 'research.sqlite');
+  let reader, writer;
+  try {
+    f.repository.library.import(entries(5, '注意力機制'), f.project.id, {flush: false, notify: false});
+    await f.db.backup(path);
+    reader = new Database(path);
+    assert.equal(reader.pragma('journal_mode = WAL', {simple: true}), 'wal');
+    writer = new Database(path);
+    const library = new f.repository.library.constructor(reader, f.repository, () => '2026-11-03T00:00:00.000Z');
+    const query = {...request(null), query: 'zhuyili', limit: 3};
+    const before = library.listPage(query);
+    const prepare = reader.prepare;
+    let committed = false;
+    reader.prepare = function (sql) {
+      if (sql.includes('FROM json_each(?) p') && !committed) {
+        writer.prepare('UPDATE research_library SET archived=1 WHERE id=?').run(before.items[0].id);
+        committed = true;
+      }
+      return prepare.call(this, sql);
+    };
+    try { assert.deepEqual(library.listPage(query), before); }
+    finally { reader.prepare = prepare; }
+    assert.equal(committed, true);
+    const after = library.listPage(query);
+    assert.equal(after.total, 4);
+    assert.deepEqual(after.items.slice(0, 2), before.items.slice(1));
+  } finally {
+    writer?.close();
+    reader?.close();
+    rmSync(root, {recursive: true, force: true});
+    await f.close();
+  }
+});
+
+test('overflow and non-ASCII ordering fall back without dropping matches or the cursor', async () => {
+  const f = createResearchFixture(api);
+  try {
+    const [paper] = f.repository.library.import(entries(1, 'Overflow fixture'), null, {flush: false, notify: false}).items;
+    f.db.prepare(`WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i+1 FROM n WHERE i<10000)
+      INSERT INTO research_library
+      SELECT printf('overflow_%06d', n.i), printf('overflow-identity:%06d', n.i), metadata_json, bibliography_json,
+        sources_json, revision, archived, created_at, updated_at FROM n, research_library WHERE id=?`).run(paper.id);
+    const library = f.repository.library;
+    const query = {...request(null), query: 'Overflow fixture', limit: 2};
+    const first = library.listPage(query);
+    assert.equal(first.total, 10_001);
+    assert.deepEqual(first.items.map(item => item.id), ['overflow_000001', 'overflow_000002']);
+    const next = library.listPage({...query, cursor: first.nextCursor});
+    assert.equal(next.total, 10_001);
+    assert.deepEqual(next.items.map(item => item.id), ['overflow_000003', 'overflow_000004']);
+    f.db.prepare("DELETE FROM research_library WHERE id LIKE 'overflow_%' AND id NOT IN ('overflow_000001', 'overflow_000002')").run();
+    f.db.prepare("UPDATE research_library SET id='文献' WHERE id='overflow_000002'").run();
+    const changed = library.listPage({...query, cursor: {updatedAt: next.items[0].updatedAt, id: 'overflow_000001'}});
+    assert.equal(changed.total, 3);
+    assert.deepEqual(changed.items.map(item => item.id), [paper.id, '文献']);
+    assert.deepEqual(library.listPage({...query, cursor: {updatedAt: changed.items[0].updatedAt, id: '文献'}}).items, []);
+  } finally { await f.close(); }
 });
