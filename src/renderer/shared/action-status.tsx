@@ -66,7 +66,7 @@ export function ActionStatus({
         : null;
   const statusRole = state === 'error' ? 'alert' : state === 'idle' ? undefined : 'status';
   const content = <>
-    {icon === undefined && statusIcon !== null ? <IconTransition identity={state} className="mt-0.5" enter={state === 'success'}>{statusIcon}</IconTransition> : icon}
+    {icon === undefined && statusIcon !== null ? <IconTransition identity={state} className="ui-icon-first-line" enter={state === 'success'}>{statusIcon}</IconTransition> : icon}
     <span className="min-w-0 break-words">{children}</span>
   </>;
 

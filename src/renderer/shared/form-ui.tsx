@@ -138,8 +138,8 @@ export function Field({
       {issue === undefined || issue === null ? null : (
         <span className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
           <ErrorMotion inline errorId={issue} contentClassName="flex min-w-0 items-start gap-1">
-            <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
-            {issue}
+            <DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" />
+            <span className="min-w-0">{issue}</span>
           </ErrorMotion>
         </span>
       )}
@@ -165,7 +165,7 @@ function FieldFeedback({id, description, issue}: {id: string; description?: stri
     {issue === undefined || issue === null ? null : (
       <span id={`${id}-issue`} className="flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" role="alert">
         <ErrorMotion inline errorId={issue} contentClassName="flex min-w-0 items-start gap-1">
-          <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />{issue}
+          <DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" /><span className="min-w-0">{issue}</span>
         </ErrorMotion>
       </span>
     )}
@@ -425,9 +425,9 @@ export function FormNote({
       role={tone === 'warn' ? 'note' : undefined}
     >
       {tone === 'warn' ? (
-        <DesktopIcon glyph={AlertTriangle} className="mt-0.5 shrink-0" />
+        <DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" />
       ) : (
-        <DesktopIcon glyph={InfoCircle} className="mt-0.5 shrink-0" />
+        <DesktopIcon glyph={InfoCircle} className="ui-icon-first-line" />
       )}
       <span className="min-w-0">{children}</span>
     </p>

@@ -66,6 +66,7 @@
 .memory-editor { display: grid; min-width: 0; gap: var(--space-3); }
 .memory-editor textarea { min-height: 240px; resize: vertical; font-family: var(--font-mono); font-size: var(--font-code-size); line-height: 1.7; }
 .memory-editor-actions, .memory-unsaved-note, .memory-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.memory-unsaved-note { flex-wrap: nowrap; align-items: start; }
 .memory-editor-actions > span, .memory-unsaved-note { color: var(--ink-muted); }
 .memory-editor-actions > button:last-child, .memory-tools button:last-child, .memory-search-results button { margin-inline-start: auto; }
 .memory-inline { display: inline-flex; align-items: center; gap: var(--space-2); }

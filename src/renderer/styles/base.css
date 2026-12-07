@@ -298,3 +298,10 @@ svg.reicon {
   vertical-align: middle;
   pointer-events: none;
 }
+
+/* Center the 24px slot on the first text line, including when its text wraps.
+   Only the transparent slot margins overlap adjacent lines; artwork stays 18px. */
+.ui-icon-first-line {
+  flex: none;
+  margin-block: calc((1lh - 24px) / 2);
+}

@@ -121,7 +121,6 @@
 .knowledge-section-body { margin-block: 16px; line-height: 1.8; font-size: var(--font-read-size); }
 .knowledge-auxiliary { margin-top: 16px; padding-top: 8px; }
 .knowledge-auxiliary > summary { cursor: default; padding-block: 8px; font-size: var(--font-meta-size); color: var(--ink-muted); }
-.knowledge-auxiliary > summary > svg { display: inline; margin-inline-end: 4px; }
 .knowledge-evidence-row { padding: 16px 0; }
 .knowledge-evidence-row > * + * { margin-top: 8px; }
 .knowledge-evidence-row > p:first-child { font-weight: var(--font-weight-medium); }

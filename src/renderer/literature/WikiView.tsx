@@ -237,8 +237,8 @@ export function WikiView({
           {neighbors.total === 0 ? null : (
             <DetailsMotion className="knowledge-auxiliary">
               <summary>
-                <DesktopIcon glyph={Link2} />
-                共享证据的概念（{neighbors.total}）
+                <span className="inline-flex items-center gap-1"><DesktopIcon glyph={Link2} />
+                  <span>共享证据的概念（{neighbors.total}）</span></span>
               </summary>
               <ul className="flex flex-col gap-1" data-testid="wiki-backlinks">
                 {neighbors.links.map((link) => (
@@ -269,8 +269,8 @@ export function WikiView({
           {projection.timeline.length === 0 ? null : (
             <DetailsMotion className="knowledge-auxiliary">
               <summary>
-                <DesktopIcon glyph={CalendarDate} />
-                引用文献年份
+                <span className="inline-flex items-center gap-1"><DesktopIcon glyph={CalendarDate} />
+                  <span>引用文献年份</span></span>
               </summary>
               <ol className="flex flex-wrap items-center gap-2" data-testid="wiki-timeline">
                 {slice(projection.timeline, 'years').map((entry) => (

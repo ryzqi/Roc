@@ -51,11 +51,11 @@ type PageListRowProps = Omit<ComponentPropsWithRef<'button'>, 'title' | 'childre
 export function PageListRow({title, description, leading, trailing, className = '', type = 'button', ...props}: PageListRowProps): React.JSX.Element {
   return <button {...props} type={type}
     className={`flex min-h-12 w-full min-w-0 items-start gap-3 rounded-control px-3 py-3 text-left enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] aria-[current=true]:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring disabled:cursor-default disabled:opacity-50 ${className}`}>
-    {leading === undefined ? null : <span aria-hidden="true" className="mt-0.5 shrink-0 text-ink-muted">{leading}</span>}
+    {leading === undefined ? null : <span aria-hidden="true" className="ui-icon-first-line inline-flex text-ink-muted">{leading}</span>}
     <span className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
       <span className="text-ink-primary">{title}</span>
       {description === undefined ? null : <span className="text-[length:var(--font-meta-size)] text-ink-muted">{description}</span>}
     </span>
-    {trailing === undefined ? null : <span className="shrink-0 text-[length:var(--font-meta-size)] text-ink-muted">{trailing}</span>}
+    {trailing === undefined ? null : <span className="ui-icon-first-line inline-flex text-ink-muted">{trailing}</span>}
   </button>;
 }

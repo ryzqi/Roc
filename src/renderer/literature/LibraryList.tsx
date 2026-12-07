@@ -182,7 +182,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
       </div></LibraryPresence> : null}
       </AnimatePresence>
       {feedbackError === null || feedbackError === undefined ? null : <LibraryPresence key={feedbackError} event="error"><p role="alert" className="library-feedback-error">
-        <DesktopIcon glyph={AlertCircle}/><span>{feedbackError}</span>
+        <DesktopIcon glyph={AlertCircle} className="ui-icon-first-line"/><span className="min-w-0">{feedbackError}</span>
       </p></LibraryPresence>}
       {literature.loadMoreError ? <p role="alert" className="library-feedback-error">{literature.loadMoreError}</p> : null}
       {literature.error && (literature.status === 'ready' || items.length > 0)

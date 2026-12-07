@@ -664,7 +664,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                     : `工作区文件可检索 ${status.counts.ready.toLocaleString()} 个${busy ? '，索引处理中' : status.counts.failed > 0 ? `，${status.counts.failed.toLocaleString()} 个失败` : ''}`}
             </ActionStatus>
             <FeedbackMotion>{literature.assistant.error ? <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-ask-error">{literature.assistant.error}</ActionStatus> : null}</FeedbackMotion>
-            {result?.degradation.length ? <ActionStatus state="idle" role="status" className="rag-feedback" testId="rag-degraded" icon={<DesktopIcon glyph={AlertCircle} />}>
+            {result?.degradation.length ? <ActionStatus state="idle" role="status" className="rag-feedback" testId="rag-degraded" icon={<DesktopIcon glyph={AlertCircle} className="ui-icon-first-line" />}>
               部分检索能力未完成，请结合来源核验结果。<DetailsMotion><summary>查看原因</summary>{result.degradation.join('、')}</DetailsMotion>
             </ActionStatus> : null}
             <FeedbackMotion>{searchError === null ? null : <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-search-error">{searchError}</ActionStatus>}</FeedbackMotion>

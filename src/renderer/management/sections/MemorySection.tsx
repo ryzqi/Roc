@@ -119,8 +119,8 @@ export function MemorySection({ scope, store: files }: { scope: ManagementScope;
             </div>
           ) : (
             <>
-              {dirty ? <div className="memory-unsaved-note" role="status"><DesktopIcon glyph={AlertTriangle} />此分类有未保存的修改，正在展示已保存的内容。</div> : null}
-              {(files.content ?? '').trim().length === 0 ? <div className="memory-empty" data-testid="mgmt-memory-empty"><DesktopIcon glyph={FileText} /><h4>尚无{files.selected.label}</h4></div> :
+              {dirty ? <div className="memory-unsaved-note" role="status"><DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" /><span className="min-w-0">此分类有未保存的修改，正在展示已保存的内容。</span></div> : null}
+              {(files.content ?? '').trim().length === 0 ? <div className="memory-empty" data-testid="mgmt-memory-empty"><DesktopIcon glyph={FileText} className="ui-icon-first-line" /><h4>尚无{files.selected.label}</h4></div> :
                 <div className="memory-reading" data-testid="mgmt-memory-reading"><LazyBoundary fallback={<FormNote>正在排版记忆…</FormNote>}><MarkdownView text={files.content ?? ''} /></LazyBoundary></div>}
               {selectedMeta?.updatedAt == null ? null : <p className="memory-updated">最近更新于 {formatBeijingDateTime(selectedMeta.updatedAt)}</p>}
             </>

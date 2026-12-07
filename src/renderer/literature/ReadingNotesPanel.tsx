@@ -185,7 +185,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
           <ReadingNoteEditor key={`${draft.id}:${session}:${draft.archived}`} markdown={draft.markdown} editable={writable&&!draft.archived&&operation!=='reload'&&operation!=='delete'}
             titles={(list.data??[]).filter(note=>!note.archived&&note.id!==draft.id).map(note=>note.title)}
             onChange={markdown=>{if(writable)setDraft(current=>current?{...current,markdown}:current);}} onLink={link}/>
-          {backlinks.length?<DetailsMotion className="reading-disclosure reading-note-backlinks"><summary><DesktopIcon glyph={Link2}/>反向链接 {backlinks.length}</summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></DetailsMotion>:null}
+          {backlinks.length?<DetailsMotion className="reading-disclosure reading-note-backlinks"><summary><span className="inline-flex items-center gap-2"><DesktopIcon glyph={Link2}/><span>反向链接 {backlinks.length}</span></span></summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></DetailsMotion>:null}
         </>}
       </div>
     </div>

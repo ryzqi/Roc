@@ -7,13 +7,13 @@
   .overview-current-task {
     background: var(--surface-raised);
     border-radius: var(--r-card);
+    font-size: var(--font-read-size);
+    line-height: 1.5;
   }
 
   .overview-task-title {
     display: block;
-    font-size: var(--font-read-size);
     font-weight: var(--font-weight-medium);
-    line-height: 1.5;
   }
 
   .overview-task-facts {

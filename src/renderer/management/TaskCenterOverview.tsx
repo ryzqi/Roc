@@ -52,7 +52,7 @@ export function TaskCenterOverview({center, onOpen, disabled = false, testIdPref
         <h4 className="flex items-center gap-2 text-ink-primary"><span>{group.label}</span><span className="text-ink-muted tabular-nums">{center.partial ? '已加载 ' : ''}<AnimatedCount value={rows.length}/> 项</span></h4>
         <ul className="task-center-list">{rows.map(row => <li key={row.key} data-motion-row={row.key}>
             <button type="button" className="task-center-row" data-testid={`${testIdPrefix}-task-open-${row.key}`} disabled={disabled} onClick={() => onOpen(row)}>
-              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><DesktopIcon glyph={ArrowUpRight} className="management-row-action shrink-0 text-ink-muted"/></span>
+              <span className="task-center-row-title"><span className="min-w-0 break-words text-ink-primary">{row.title}</span><DesktopIcon glyph={ArrowUpRight} className="ui-icon-first-line management-row-action text-ink-muted"/></span>
               <span className="task-center-row-meta"><span>{TASK_CENTER_SOURCE_LABELS[row.source]}</span><span>{row.status}</span><time dateTime={row.updatedAt} className="tabular-nums">{formatBeijingDateTime(row.updatedAt)}</time></span>
             </button>
           </li>)}</ul>

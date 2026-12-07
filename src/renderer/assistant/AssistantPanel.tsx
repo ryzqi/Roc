@@ -438,9 +438,9 @@ export function AssistantPanel({
 
       {pendingApprovals.length > 0 ? <HitlApprovalDock pendingItems={pendingApprovals} pending={session.sending || session.cancelling} onDecide={onApprovalDecision}
         onOpenArtifact={onOpenArtifact} onReadGateContext={onReadGateContext} /> : waitingUser ? (
-        <p className="shrink-0 border-t-[0.5px] border-line-default px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="assistant-waiting-note">
-          <DesktopIcon glyph={AlertTriangle} className="mr-1 inline" />
-          等待你的回答。
+        <p className="flex shrink-0 items-start gap-1 border-t-[0.5px] border-line-default px-3 py-1 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="assistant-waiting-note">
+          <DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" />
+          <span className="min-w-0">等待你的回答。</span>
         </p>
       ) : null}
 
@@ -529,11 +529,11 @@ export function AssistantPanel({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="shrink-0 px-3 pb-2 text-left text-accent-ink text-[length:var(--font-micro-size)]"
+          className="flex shrink-0 items-start gap-1 px-3 pb-2 text-left text-accent-ink text-[length:var(--font-micro-size)]"
           data-testid="assistant-open-settings-hint"
         >
-          <DesktopIcon glyph={Settings2} className="mr-1 inline" />
-          打开设置检查 provider 与模型
+          <DesktopIcon glyph={Settings2} className="ui-icon-first-line" />
+          <span className="min-w-0">打开设置检查 provider 与模型</span>
         </button>
       ) : null}
     </div>

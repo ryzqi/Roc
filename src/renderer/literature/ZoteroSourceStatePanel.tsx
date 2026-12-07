@@ -58,7 +58,7 @@ export function ZoteroSourceStatePanel({client, projectId, collectionKey, origin
       </DetailsMotion>
     </div>}
     {[stored.error, observe.error].map((error, index) => error === null ? null : <p key={index} role="alert"
-      className="flex items-start gap-1 text-[var(--st-warn)]"><DesktopIcon glyph={AlertTriangle} className="shrink-0" />
+      className="flex items-start gap-1 text-[var(--st-warn)]"><DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" />
       <span className="min-w-0 break-words">{error}</span></p>)}
   </section>;
 }

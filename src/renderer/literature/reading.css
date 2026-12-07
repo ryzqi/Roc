@@ -105,7 +105,6 @@
 .reading-note-options select { max-width: 100%; }
 .reading-note-options > .reading-toolbar { align-items: end; }
 .reading-note-options label { flex: 1 1 200px; flex-direction: column; align-items: stretch; }
-.reading-note-backlinks summary svg { display: inline; margin-inline-end: 8px; }
 .reading-notes-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: auto; padding: 24px; color: var(--ink-muted); text-align: center; }
 .reading-notes-empty h3 { font-size: var(--font-h3-size); color: var(--ink-primary); font-weight: var(--font-weight-semibold); }
 .reading-editor { min-height: 240px; flex: 1; }

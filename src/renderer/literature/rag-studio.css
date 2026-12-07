@@ -24,7 +24,6 @@
 .rag-availability { margin-top: 4px; font-size: var(--font-meta-size); font-variant-numeric: tabular-nums; }
 .rag-source-unavailable { padding: 4px 8px; color: var(--ink-muted); font-size: var(--font-meta-size); }
 .rag-feedback { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; margin-top: 8px; font-size: var(--font-meta-size); }
-.rag-feedback svg { flex-shrink: 0; align-self: flex-start; margin-top: 4px; }
 .rag-body { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-wrap: anywhere; padding: 16px 32px 32px; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .rag-results-layout { position: relative; display: grid; min-height: 0; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr); }
 .rag-results-layout[data-has-evidence='true'] { grid-template-columns: minmax(0, 7fr) minmax(240px, 3fr); }

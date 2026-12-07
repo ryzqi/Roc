@@ -39,7 +39,7 @@ export function ErrorBar({ error, onDismiss }: ErrorBarProps): React.JSX.Element
     >
       <div className="min-w-0 flex-1">
         <ActionStatus state="error" announce={false} className="text-ink-primary"
-          icon={blocked ? <DesktopIcon glyph={Forbidden} className="mt-0.5 shrink-0 text-[var(--st-warn)]" /> : undefined}>
+          icon={blocked ? <DesktopIcon glyph={Forbidden} className="ui-icon-first-line text-[var(--st-warn)]" /> : undefined}>
           {error.message}
         </ActionStatus>
         {error.code === undefined || error.code === null ? null : (

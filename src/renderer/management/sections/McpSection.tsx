@@ -375,11 +375,11 @@ export function McpSection({
                         >
                           {issue ? (
                             <DesktopIcon glyph={AlertTriangle}
-                              className="mt-1 shrink-0"
+                              className="ui-icon-first-line"
                             />
                           ) : checked ? (
                             <DesktopIcon glyph={Check}
-                              className="mt-1 shrink-0"
+                              className="ui-icon-first-line"
                             />
                           ) : null}
                           <span className="line-clamp-2 break-words">

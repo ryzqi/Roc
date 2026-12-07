@@ -60,8 +60,8 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
       </ActionButton>}
     </div>
     {hasConflicts || retracted || updates.length > 0 ? <p className="mt-2 flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-meta-size)]">
-      <DesktopIcon glyph={TriangleWarning} className="mt-1 shrink-0" />
-      {retracted ? '来源标记已撤稿，请核对来源。' : hasConflicts ? '来源信息存在冲突，请核对后收录。' : '有更正/更新关系，请核对对象。'}
+      <DesktopIcon glyph={TriangleWarning} className="ui-icon-first-line" />
+      <span className="min-w-0">{retracted ? '来源标记已撤稿，请核对来源。' : hasConflicts ? '来源信息存在冲突，请核对后收录。' : '有更正/更新关系，请核对对象。'}</span>
     </p> : null}
     {compact ? null : <DetailsMotion className="mt-2 text-[length:var(--font-meta-size)]">
       <summary className="min-h-7 cursor-default py-1 text-ink-muted hover:text-ink-primary" data-testid="literature-candidate-review-toggle">核对来源与冲突</summary>

@@ -558,7 +558,7 @@ function ImportReceipt({job}: {job: ZoteroImportJob}): React.JSX.Element | null 
 
 function Failure({message}: {message: string}): React.JSX.Element {
   return <ActionStatus state="error" className="text-[length:var(--font-meta-size)] text-[var(--st-warn)]"
-    icon={<DesktopIcon glyph={AlertTriangle} className="mt-1 shrink-0" />}>
+    icon={<DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" />}>
     {message}
   </ActionStatus>;
 }

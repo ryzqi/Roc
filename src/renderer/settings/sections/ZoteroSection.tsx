@@ -49,7 +49,7 @@ export function ZoteroSection({client}: {client: RocClient}): React.JSX.Element 
       </p> : connection?.status === 'invalid_response' ? <p className="text-[length:var(--font-meta-size)] text-ink-muted" data-testid="settings-zotero-help">
         Zotero 返回的数据无效，请检查客户端。
       </p> : null}
-      {resource.error === null ? null : <p role="alert" className="flex items-start gap-1 text-[length:var(--font-meta-size)] text-[var(--st-warn)]" data-testid="settings-zotero-error"><DesktopIcon glyph={AlertTriangle} />{resource.error}</p>}
+      {resource.error === null ? null : <p role="alert" className="flex items-start gap-1 text-[length:var(--font-meta-size)] text-[var(--st-warn)]" data-testid="settings-zotero-error"><DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" /><span className="min-w-0">{resource.error}</span></p>}
     </section>
   );
 }

@@ -453,7 +453,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                 className="mt-2 flex items-start gap-2 px-2 py-2 text-[var(--st-bad)] text-[length:var(--font-meta-size)]"
               >
                 <ErrorMotion inline errorId={store.save.error}>
-                  <DesktopIcon glyph={AlertTriangle} className="mt-1 shrink-0" />
+                  <DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" />
                   <span className="min-w-0">{store.save.error}</span>
                 </ErrorMotion>
               </p>
@@ -471,7 +471,7 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                     key={`${issue.path}:${issue.message}`}
                     className="flex items-start gap-2 text-[var(--st-warn)] text-[length:var(--font-meta-size)]"
                   >
-                    <DesktopIcon glyph={AlertTriangle} className="mt-1 shrink-0" />
+                    <DesktopIcon glyph={AlertTriangle} className="ui-icon-first-line" />
                     <span className="min-w-0">
                       {section === null ? (
                         <span className="mr-1 font-mono text-[length:var(--font-micro-size)]">{issue.path}</span>
