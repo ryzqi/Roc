@@ -63,14 +63,21 @@ test('provider retry classification keeps transient and terminal error categorie
   }
   assert.deepEqual(classifyProviderRequestFailure(new TypeError('request timed out')), { kind: 'timeout' });
   assert.deepEqual(classifyProviderRequestFailure(new TypeError('fetch failed')), { kind: 'network' });
+  assert.deepEqual(classifyProviderRequestFailure(Object.assign(new Error('closed'), {code: 'ECONNRESET'})), {kind: 'network'});
+  assert.deepEqual(classifyProviderRequestFailure(Object.assign(new Error('write failed'), {code: 'EPIPE'})), {kind: 'network'});
+  assert.deepEqual(classifyProviderRequestFailure(new TypeError('terminated', {
+    cause: Object.assign(new Error('other side closed'), {code: 'UND_ERR_SOCKET'})
+  })), {kind: 'network'});
+  assert.deepEqual(classifyProviderRequestFailure(new DOMException('', 'TimeoutError')), {kind: 'timeout'});
   assert.deepEqual(classifyProviderRequestFailure(new DOMException('cancelled', 'AbortError')), { kind: 'abort' });
   assert.deepEqual(classifyProviderRequestFailure(new ProviderStreamIdleError()), { kind: 'stream_idle' });
   assert.deepEqual(classifyProviderRequestFailure(new ProviderStreamTerminatedError()), { kind: 'stream_terminated' });
   assert.deepEqual(classifyProviderRequestFailure(new Error('unexpected failure')), { kind: 'other' });
 });
 
-test('provider retries use four total attempts with exact 1/2/4 second backoff and per-attempt metrics', async (t) => {
+test('provider retries use four total attempts with exponential jitter and per-attempt metrics', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(Math, 'random', () => 0.5);
   const metrics = createMetrics();
   const failures = [httpError(503), new TypeError('fetch failed'), new TypeError('request timed out')];
   let calls = 0;
@@ -85,7 +92,7 @@ test('provider retries use four total attempts with exact 1/2/4 second backoff a
 
   await nextImmediate();
   assert.equal(calls, 1);
-  for (const [delayMs, expectedCalls] of [[1_000, 2], [2_000, 3], [4_000, 4]]) {
+  for (const [delayMs, expectedCalls] of [[1_500, 2], [3_000, 3], [6_000, 4]]) {
     t.mock.timers.tick(delayMs - 1);
     await nextImmediate();
     assert.equal(calls, expectedCalls - 1);
@@ -106,6 +113,7 @@ test('provider retries use four total attempts with exact 1/2/4 second backoff a
 
 test('provider probes retry empty responses four times and record every terminal failure', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(Math, 'random', () => 0.5);
   const metrics = createMetrics();
   const service = new ProviderRuntimeService(
     {
@@ -128,7 +136,7 @@ test('provider probes retry empty responses four times and record every terminal
   await nextImmediate();
   const totalAttempts = () => metrics.counters.filter(({ name }) => name === 'provider.request.total');
   assert.equal(totalAttempts().length, 1);
-  for (const [delayMs, expectedCalls] of [[1_000, 2], [2_000, 3], [4_000, 4]]) {
+  for (const [delayMs, expectedCalls] of [[1_500, 2], [3_000, 3], [6_000, 4]]) {
     t.mock.timers.tick(delayMs - 1);
     await nextImmediate();
     assert.equal(totalAttempts().length, expectedCalls - 1);
@@ -209,4 +217,52 @@ test('non-Error rejections keep their original value', async () => {
     actual = error;
   }
   assert.equal(actual, rejection);
+});
+
+test('Retry-After is a minimum delay and cancellation interrupts that wait', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(Math, 'random', () => 0.5);
+  let calls = 0;
+  const result = executeWithProviderRequestRetry(async () => {
+    if (++calls === 1) throw Object.assign(httpError(429), {headers: new Headers({'Retry-After': '5'})});
+    return 'ready';
+  });
+  await nextImmediate();
+  t.mock.timers.tick(3_500);
+  await nextImmediate();
+  t.mock.timers.tick(1_499);
+  await nextImmediate();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(1);
+  await nextImmediate();
+  assert.equal(await result, 'ready');
+
+  const controller = new AbortController();
+  const reason = new Error('caller stopped');
+  const cancelled = executeWithProviderRequestRetry(async () => {
+    throw Object.assign(httpError(503), {headers: {'retry-after': '60'}});
+  }, {signal: controller.signal});
+  const rejected = assert.rejects(cancelled, error => error === reason);
+  await nextImmediate();
+  controller.abort(reason);
+  await rejected;
+});
+
+test('composed retry owners share one budget rather than multiplying network attempts', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(Math, 'random', () => 0.5);
+  let calls = 0;
+  const original = httpError(503);
+  const result = executeWithProviderRequestRetry(() => executeWithProviderRequestRetry(async () => {
+    calls++;
+    throw original;
+  }));
+  const rejected = assert.rejects(result, error => error === original);
+  await nextImmediate();
+  for (const delay of [1_500, 3_000, 6_000]) {
+    t.mock.timers.tick(delay);
+    await nextImmediate();
+  }
+  await rejected;
+  assert.equal(calls, 4);
 });

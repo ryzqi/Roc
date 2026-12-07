@@ -310,6 +310,64 @@ test('download failures retain safe provider and Retry-After across candidate ag
   } finally {await f.dispose();}
 });
 
+test('408 and 425 defer to durable retries once per stage and clean response bodies and staging', async () => {
+  for (const status of [408, 425]) {
+    let now = 1000, requests = 0, cancelled = 0;
+    const f = await setupDownload({now: () => now, request: async () => {
+      requests++;
+      return {status, headers: {'retry-after': '120'}, body: stream(), cancel() {cancelled++;}};
+    }});
+    try {
+      const worker = new acquisition.LiteraturePdfAcquisition({getProject: () => ({workspacePath: f.workspace})},
+        {get: () => ({metadata: {publishedYear: 2024}})}, f.service, () => {}, {},
+        {resolver: {academicProviders: anonymousAcademicTransport}, now: () => now, random: () => 0.5});
+      let job = {stage: 'download', projectId: 'project', libraryItemId: 'paper', id: 'job', generation: 'g',
+        title: 'Paper', attempts: 0, source: {version: 1, candidates: [candidate(`https://transient-${randomUUID()}.example/paper.pdf`)]}};
+      for (let attempts = 0; attempts < 4; attempts++) {
+        const result = await worker.process({...job, attempts}, new AbortController().signal, () => {});
+        assert.equal(result.status, attempts < 3 ? 'queued' : 'failed');
+        assert.equal(result.errorCode, 'research_pdf_http_retryable');
+        assert.equal(result.source.lastFailure.category, 'temporary');
+        const delay = Math.max(120000, 30000 * 2 ** attempts + 2500);
+        if (attempts < 3) assert.equal(result.nextRetryAt, new Date(now + delay).toISOString());
+        else assert.equal(result.nextRetryAt, undefined);
+        assert.equal(requests, attempts + 1, 'the persistent scheduler owns the next attempt');
+        assert.equal(cancelled, attempts + 1);
+        assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+        job = {...job, source: result.source};
+        now += delay;
+      }
+    } finally {await f.dispose();}
+  }
+});
+
+test('durable download cancellation preserves its reason and removes partial files without retrying', async () => {
+  const controller = new AbortController(), reason = new Error('durable_download_cancelled');
+  let requests = 0, cancelled = 0;
+  const f = await setupDownload({request: async () => {
+    requests++;
+    return {status: 200, headers: {}, body: {async *[Symbol.asyncIterator]() {
+      yield pdf.subarray(0, 120);
+      controller.abort(reason);
+      yield pdf.subarray(120);
+    }}, cancel() {cancelled++;}};
+  }});
+  try {
+    const worker = new acquisition.LiteraturePdfAcquisition({getProject: () => ({workspacePath: f.workspace})},
+      {get: () => ({metadata: {publishedYear: 2024}})}, f.service, () => {}, {},
+      {resolver: {academicProviders: anonymousAcademicTransport, retryRequests: true}});
+    await assert.rejects(worker.process({stage: 'download', projectId: 'project', libraryItemId: 'paper', id: 'job', generation: 'g',
+      title: 'Paper', attempts: 0, source: {version: 1, candidates: [candidate(`https://cancel-${randomUUID()}.example/paper.pdf`)]}},
+    controller.signal, () => {}), error => error === reason);
+    assert.equal(requests, 1);
+    assert.equal(cancelled, 1);
+    assert.deepEqual(await readdir(join(f.root, 'literature-pdf')), []);
+    assert.deepEqual(await readdir(join(f.workspace, 'papers', '2024')), []);
+    await assert.rejects(worker.process({stage: 'download', attempts: 1}, controller.signal, () => {}), error => error === reason);
+    assert.equal(requests, 1, 'an aborted retry must never dispatch');
+  } finally {await f.dispose();}
+});
+
 test('Retry-After from a redirected 503 defers queued papers sharing that host across downloader instances', async () => {
   let now = Date.parse('2026-11-19T00:00:00Z'), requests = 0, releaseResponse;
   const host = `cooldown-${randomUUID()}.example`;
@@ -438,12 +496,19 @@ test('provider outages retry transiently while a validated empty result is unava
   assert.equal(transient.status, 'queued');
   assert.equal(transient.errorCode, 'research_pdf_provider_unavailable');
   assert.equal(transient.nextRetryAt, new Date(31_000).toISOString());
+  let providerRequests = 0;
   const limited = new acquisition.LiteraturePdfAcquisition(research, library, {}, () => {}, governor, {
-    resolver: {academicProviders: anonymousAcademicTransport, fetch: async () => new Response('', {status: 429, headers: {'retry-after': '120'}})}, now: () => 1000, random: () => 0
+    resolver: {academicProviders: anonymousAcademicTransport, fetch: async () => {
+      providerRequests++; return new Response('', {status: 429, headers: {'retry-after': '120'}});
+    }}, now: () => 1000, random: () => 0
   });
   const delayed = await limited.process({...common, stage: 'resolve', attempts: 0}, new AbortController().signal, () => {});
   assert.equal(delayed.nextRetryAt, new Date(121_000).toISOString());
-  const exhausted = await failed.process({...common, stage: 'resolve', attempts: 2}, new AbortController().signal, () => {});
+  assert.equal(providerRequests, 3, 'one request per provider; durable retries must not nest transport retries');
+  const lastRetry = await failed.process({...common, stage: 'resolve', attempts: 2}, new AbortController().signal, () => {});
+  assert.equal(lastRetry.status, 'queued');
+  assert.equal(lastRetry.nextRetryAt, new Date(121_000).toISOString());
+  const exhausted = await failed.process({...common, stage: 'resolve', attempts: 3}, new AbortController().signal, () => {});
   assert.equal(exhausted.status, 'failed');
   assert.equal(exhausted.errorCode, 'research_pdf_provider_unavailable');
 

@@ -7,7 +7,7 @@ import tls from 'node:tls';
 import {connect,isIP} from 'node:net';
 import {syncBuiltinESMExports} from 'node:module';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -23,16 +23,51 @@ before(async()=>{
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-config',config,
    '-keyout',join(directory,'key.pem'),'-out',join(directory,'cert.pem')],{stdio:'ignore'});
  key=readFileSync(join(directory,'key.pem'));cert=readFileSync(join(directory,'cert.pem'));
+ symlinkSync(join(process.cwd(),'node_modules'),join(directory,'node_modules'),'dir');
  const outfile=join(directory,'network.mjs');
- await build({entryPoints:['src/main/plugins/research/reading-network.ts'],outfile,bundle:true,
+ // The public reader and Executor must share one module graph, including the retry scope.
+ await build({stdin:{contents:`
+   export * from './src/main/plugins/research/reading-network';
+   export * from './src/main/services/network/public-http-reader';
+   export * from './src/main/services/search/providers/provider-executor';
+   export * from './src/main/services/search/providers/direct-reader-provider';
+   export * from './src/main/services/search/credentials/key-health-store';
+   export * from './src/main/services/search/credentials/key-scheduler';
+   export * from './src/main/services/search/quota/quota-manager';
+   export * from './src/main/services/search/config/search-config-defaults';
+ `,resolveDir:process.cwd()},outfile,bundle:true,
    format:'esm',platform:'node',packages:'external',logLevel:'silent'});
  api=await import(outfile);
- const publicFile=join(directory,'public-network.mjs');
- await build({entryPoints:['src/main/services/network/public-http-reader.ts'],outfile:publicFile,bundle:true,
-   format:'esm',platform:'node',packages:'external',logLevel:'silent'});
- publicApi=await import(publicFile);
+ publicApi=api;
 });
 after(()=>{if(directory)rmSync(directory,{recursive:true,force:true});});
+
+function retryTimers(t){
+ const waits=[],schedule=globalThis.setTimeout;
+ t.mock.method(Math,'random',()=>0.5);
+ // Keep HTTPS, TLS and their deadlines real; only advance the retry waits.
+ t.mock.method(globalThis,'setTimeout',(callback,milliseconds,...args)=>{
+   if(milliseconds>=1000){waits.push(milliseconds);return schedule(callback,1,...args);}
+   return schedule(callback,milliseconds,...args);
+ });
+ return waits;
+}
+
+function accountedReader(t,limit=100){
+ const storage=mkdtempSync(join(directory,'accounted-'));
+ let timestamp=Date.parse('2026-12-07T00:00:00Z');const now=()=>timestamp;
+ const config=api.createDefaultSearchConfig(),settings=config.providers.direct;
+ settings.enabled=true;settings.budget.localHardLimit=limit;
+ const quota=new api.QuotaManager(storage,now);quota.initialize();
+ const health=new api.KeyHealthStore(now,storage);health.initialize(config);
+ const waits=[],events=[];
+ const executor=new api.ProviderExecutor({config:{get:async()=>structuredClone(config)},
+   credentials:{read:async()=>assert.fail('Direct must remain anonymous'),readForTest:async()=>assert.fail('No credential test')},
+   health,quota,scheduler:new api.ProviderKeyScheduler(health),registry:new Map(),
+   readRegistry:new Map([['direct',new api.DirectReadProvider()]]),now,random:()=>0.5,
+   wait:async milliseconds=>{waits.push(milliseconds);timestamp+=milliseconds;},onEvent:event=>events.push(event)});
+ return {executor,quota,health,settings,waits,events,storage};
+}
 
 async function network(t,handler){
  const connects=[],direct=[],requests=[],sockets=new Set();
@@ -127,6 +162,7 @@ test('proxied reading requests verify the original hostname against the server c
  await assert.rejects(()=>api.fetchReadingText('https://untrusted.example/feed'),
    error=>error.code==='ERR_TLS_CERT_ALTNAME_INVALID');
  assert.equal(f.requests.length,0);
+ assert.equal(f.connects.length,1,'certificate configuration failures must not retry');
 });
 
 test('reading follows public GET redirects, limits responses, and never forwards a translation form',async t=>{
@@ -163,6 +199,7 @@ test('proxy bypass honors NO_PROXY on the original hostname while direct TLS sta
 });
 
 test('reading deadline reports a timeout and caller cancellation preserves its original reason',async t=>{
+ retryTimers(t);
  let started;
  const entered=()=>new Promise(resolve=>{started=resolve;});
  await network(t,()=>started());
@@ -232,24 +269,173 @@ test('public target validation rejects reserved addresses and mixed DNS without 
 });
 
 test('binary reader enforces streaming and declared lengths, encoding and safe target HTTP errors',async t=>{
- await network(t,(req,res)=>{
+ const f=await network(t,(req,res)=>{
    if(req.url==='/declared'){res.writeHead(200,{'Content-Length':'6'});res.end('123456');return;}
    if(req.url==='/encoded'){res.writeHead(200,{'Content-Encoding':'gzip'});res.end('12345');return;}
    if(req.url==='/error'){res.writeHead(401);res.end('upstream-secret');return;}
    res.writeHead(200,{'Transfer-Encoding':'chunked'});res.write('123');res.end('456');
  });
  for(const path of ['declared','stream'])await assert.rejects(
-   publicApi.fetchPublicBytes(`https://reading.example/${path}`,{maxBytes:5}),e=>e.code==='content_too_large'&&!e.terminal);
- await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/encoded'),e=>e.code==='unsupported_encoding');
+   publicApi.fetchPublicBytes(`https://reading.example/${path}`,{maxBytes:5}),e=>e.code==='content_too_large'&&e.terminal&&!e.retryable);
+ await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/encoded'),e=>e.code==='unsupported_encoding'&&e.terminal&&!e.retryable);
  await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/error'),e=>
    e.code==='target_http_error'&&e.httpStatus===401&&!e.terminal&&!e.message.includes('secret'));
+ assert.equal(f.requests.length,4,'size, encoding and authentication failures each dispatch once');
 });
 
 test('shared validation and byte reader preserve caller cancellation and classify their own deadline',async t=>{
- const f=await network(t,()=>{});
+ const waits=retryTimers(t);
+ const deadlines=[];
+ t.mock.method(AbortSignal,'timeout',milliseconds=>{
+   const controller=new AbortController();deadlines.push({milliseconds,controller});return controller.signal;
+ });
+ const f=await network(t,()=>{
+   // Expire this attempt only after real CONNECT/TLS reaches the HTTPS origin.
+   assert.equal(deadlines.length,f.requests.length,'each request allocates its own deadline');
+   const {controller}=deadlines[f.requests.length-1];
+   assert.equal(controller.signal.aborted,false);
+   controller.abort(new DOMException('The operation was aborted due to timeout','TimeoutError'));
+ });
  const controller=new AbortController(),reason=new DOMException('caller stopped','AbortError');controller.abort(reason);
  await assert.rejects(publicApi.validatePublicTarget('https://reading.example/',controller.signal),e=>e===reason);
  await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/',{signal:controller.signal}),e=>e===reason);
  assert.equal(f.requests.length,0);
+ assert.equal(deadlines.length,0,'pre-aborted callers never allocate a deadline');
  await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/',{timeoutMs:25}),e=>e.code==='target_timeout'&&!e.terminal);
+ assert.equal(f.requests.length,4,'every standalone retry gets a fresh per-attempt deadline');
+ assert.deepEqual(deadlines.map(deadline=>deadline.milliseconds),[25,25,25,25]);
+ assert.equal(new Set(deadlines.map(({controller})=>controller.signal)).size,4);
+ assert.ok(deadlines.every(({controller})=>controller.signal.aborted));
+ assert.deepEqual(waits,[1500,3000,6000]);
+});
+
+test('standalone HTTPS retries transient statuses four times with exponential jitter and revalidates DNS',async t=>{
+ const waits=retryTimers(t);
+ const f=await network(t,(req,res)=>{res.writeHead(Number(req.url.slice(1)));res.end('private upstream detail');});
+ for(const status of [408,425,429,500,503,599]){
+   const before=f.requests.length,dnsBefore=f.lookup.mock.callCount();
+   await assert.rejects(publicApi.fetchPublicBytes(`https://reading.example/${status}`),error=>
+     error.code==='target_http_error'&&error.httpStatus===status&&error.retryable&&!error.message.includes('private'));
+   assert.equal(f.requests.length-before,4,`HTTP ${status}`);
+   assert.equal(f.lookup.mock.callCount()-dnsBefore,4,'validate public addresses again before every attempt');
+ }
+ assert.deepEqual(waits,Array(6).fill([1500,3000,6000]).flat());
+});
+
+test('standalone reading replays a translation form only to its validated original endpoint',async t=>{
+ const waits=retryTimers(t);let attempts=0;
+ const f=await network(t,(_req,res)=>{
+   if(++attempts<4){res.writeHead(503);res.end();return;}
+   res.end('translated');
+ });
+ assert.equal(await api.fetchReadingText('https://reading.example/translate',{
+   form:new URLSearchParams({q:'A & B'})
+ }),'translated');
+ assert.deepEqual(waits,[1500,3000,6000]);
+ assert.equal(f.requests.length,4);
+ assert.ok(f.requests.every(row=>row.url==='/translate'&&row.method==='POST'&&row.body==='q=A+%26+B'));
+});
+
+test('standalone reader honors numeric and HTTP-date Retry-After and preserves safe final metadata',async t=>{
+ const waits=retryTimers(t),now=Date.parse('2026-12-07T00:00:00Z');
+ t.mock.method(Date,'now',()=>now);
+ const attempts=new Map();
+ const f=await network(t,(req,res)=>{
+   const count=(attempts.get(req.url)??0)+1;attempts.set(req.url,count);
+   if(count===1||req.url==='/persistent'){
+     res.writeHead(429,{'Retry-After':req.url==='/date'?new Date(now+120_000).toUTCString():'12',
+       'X-Private-Diagnostic':'must-not-escape'});res.end('must-not-escape');return;
+   }
+   res.end('available');
+ });
+ for(const [path,expected] of [['numeric',12_000],['date',120_000]]){
+   const start=waits.length;
+   assert.equal(Buffer.from((await publicApi.fetchPublicBytes(`https://reading.example/${path}`)).bytes).toString(),'available');
+   assert.equal(waits.slice(start).reduce((sum,ms)=>sum+ms,0),expected);
+ }
+ await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/persistent'),error=>{
+   assert.equal(error.httpStatus,429);assert.equal(error.retryAfterMs,12_000);
+   assert.deepEqual(error.headers,{'retry-after':'12'});
+   assert.doesNotMatch(`${error.stack}${JSON.stringify(error)}`,/must-not-escape/);return true;
+ });
+ assert.equal(f.requests.length,8);
+});
+
+test('standalone reader retries opaque DNS and partial body socket failures before returning any bytes',async t=>{
+ const waits=retryTimers(t);let attempts=0;
+ const f=await network(t,(_req,res)=>{
+   if(++attempts<3){res.writeHead(200,{'Content-Length':'100'});res.write('partial');setImmediate(()=>res.destroy());return;}
+   res.end('complete');
+ });
+ let dnsAttempts=0;
+ f.lookup.mock.mockImplementation(async()=>{
+   if(++dnsAttempts===1)throw Object.assign(new Error('opaque'),{code:'EAI_AGAIN'});
+   return [{address:publicIp,family:4}];
+ });
+ const value=await publicApi.fetchPublicBytes('https://reading.example/stream');
+ assert.equal(Buffer.from(value.bytes).toString(),'complete','discard incomplete buffered bodies');
+ assert.equal(f.requests.length,3);assert.equal(dnsAttempts,4);
+ assert.deepEqual(waits,[1500,3000,6000]);
+});
+
+test('a retried reader rejects newly private DNS before another request and permanent statuses never retry',async t=>{
+ const waits=retryTimers(t);
+ const f=await network(t,(req,res)=>{
+   if(req.url==='/rebind'){
+     f.addresses.set('reading.example',[{address:'127.0.0.1',family:4}]);res.writeHead(503);
+   }else res.writeHead(Number(req.url.slice(1)));
+   res.end();
+ });
+ await assert.rejects(publicApi.fetchPublicBytes('https://reading.example/rebind'),error=>error.code==='unsafe_address'&&error.terminal);
+ assert.equal(f.requests.length,1);assert.deepEqual(waits,[1500]);
+ f.addresses.set('reading.example',[{address:publicIp,family:4}]);
+ for(const status of [400,401,403,404])await assert.rejects(
+   publicApi.fetchPublicBytes(`https://reading.example/${status}`),error=>error.httpStatus===status&&!error.retryable);
+ assert.equal(f.requests.length,5);assert.deepEqual(waits,[1500]);
+});
+
+test('caller cancellation during backoff preserves its reason and prevents the next DNS or HTTPS request',async t=>{
+ const f=await network(t,(_req,res)=>{res.writeHead(503);res.end();});
+ const scheduled=Promise.withResolvers(),schedule=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',(callback,milliseconds,...args)=>{
+   const timer=schedule(callback,milliseconds,...args);
+   if(milliseconds>=1000)scheduled.resolve();return timer;
+ });
+ const caller=new AbortController(),reason=new Error('caller stopped during retry');
+ const pending=publicApi.fetchPublicBytes('https://reading.example/',{signal:caller.signal});
+ const rejected=assert.rejects(pending,error=>error===reason);
+ await scheduled.promise;caller.abort(reason);await rejected;
+ assert.equal(f.requests.length,1);assert.equal(f.lookup.mock.callCount(),1);
+});
+
+test('Executor is the sole retry owner around the real public reader, with four reservations and target-safe health',async t=>{
+ const innerWaits=retryTimers(t),f=accountedReader(t),failuresBeforeDispatch=[];
+ const n=await network(t,(_req,res)=>{
+   const count=n.requests.length,records=f.quota.records();
+   assert.equal(records.length,count,'reserve a distinct budget entry before every HTTPS request');
+   assert.equal(records.filter(row=>row.state==='completed').length,count-1);
+   failuresBeforeDispatch.push(JSON.parse(readFileSync(join(f.storage,'search-health.json'),'utf8'))
+     .accounts.find(row=>row.providerId==='direct').state.failures);
+   res.writeHead(503,{'Retry-After':'12'});res.end();
+ });
+ await assert.rejects(f.executor.executeRead('direct',{url:'https://reading.example/'},{runId:'run_public_retry'}),
+   error=>error.httpStatus===503&&error.retryAfterMs===12_000);
+ assert.equal(n.requests.length,4,'the nested helper must not multiply four attempts into sixteen');
+ assert.deepEqual(innerWaits,[],'Executor owns every retry wait');
+ assert.deepEqual(f.waits,[12_000,12_000,12_000]);
+ assert.equal(f.quota.records().length,4);
+ assert.ok(f.quota.records().every(row=>row.state==='completed'&&row.runId==='run_public_retry'));
+ assert.equal(f.quota.snapshot('direct',f.settings.quotaGroup,f.settings.budget).estimatedUsed,4);
+ assert.deepEqual(failuresBeforeDispatch,[0,0,0,0],'target failures must not poison provider health');
+ assert.equal(f.events.filter(event=>event.dispatched).length,4);
+ assert.notEqual(f.health.providerSnapshot('direct',f.settings).health,'cooldown');
+});
+
+test('a local budget stops nested public reads before an unreserved retry can reach HTTPS',async t=>{
+ const innerWaits=retryTimers(t),f=accountedReader(t,2);
+ const n=await network(t,(_req,res)=>{res.writeHead(503);res.end();});
+ await assert.rejects(f.executor.executeRead('direct',{url:'https://reading.example/'}),{code:'search_local_budget_exhausted'});
+ assert.equal(n.requests.length,2);assert.equal(f.quota.records().length,2);
+ assert.deepEqual(innerWaits,[]);
+ assert.equal(f.quota.snapshot('direct',f.settings.quotaGroup,f.settings.budget).estimatedUsed,2);
 });

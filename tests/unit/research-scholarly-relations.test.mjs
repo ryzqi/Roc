@@ -167,31 +167,27 @@ test('partial source failure retains successful relations and actual HTTP attemp
     const saved = await f.service.capture({...f.request, sources: ['openalex', 'crossref']});
     assert.equal(saved.status, 'partial'); assert.equal(f.read(saved, 'openalex').total, 1);
     assert.equal(saved.sources[1].errorCode, 'literature_provider_http_503');
-    assert.equal(saved.sources[1].requests.length, 1); assert.equal(saved.sources[1].responseHash, null);
-    assert.equal(f.calls.length, 2, 'shared transport does not repeat a billed request after 503');
+    assert.equal(saved.sources[1].requests.length, 4); assert.equal(saved.sources[1].responseHash, null);
+    assert.equal(f.calls.length, 5, 'each retry appears in both the source receipts and the shared quota ledger');
+    assert.equal(f.quota.records().filter(record => record.providerId === 'crossref').length, 4);
     assert.equal(saved.sources[1].retraction, 'unknown');
   } finally {await f.dispose();}
 });
 
-test('429 records failure and permits recovery only after shared cooldown', async () => {
+test('429 records each retry receipt and recovers after the shared cooldown', async () => {
   let calls = 0;
   const f = await scene(async () => ++calls === 1 ? new Response('', {status: 429, headers: {'retry-after': '2'}}) : Response.json(oa()));
   try {
     const limited = await f.service.capture({...f.request, sources: ['openalex']});
-    assert.equal(limited.status, 'failed'); assert.equal(calls, 1);
-    assert.equal(limited.sources[0].errorCode, 'literature_provider_http_429');
+    assert.equal(limited.status, 'complete'); assert.equal(calls, 2);
+    assert.equal(limited.sources[0].errorCode, null);
     assert.equal(limited.sources[0].requests[0].retryAfterMs, 2000);
-    const cooling = await f.service.capture({...f.request, sources: ['openalex'], requestId: 'during-cooldown'});
-    assert.equal(cooling.sources[0].errorCode, 'search_provider_cooldown');
-    assert.equal(cooling.sources[0].requests.length, 0); assert.equal(calls, 1);
-    assert.equal(f.quota.records().length, 1, 'account cooldown cannot reserve another request');
-    assert.equal(f.health.providerSnapshot('openalex', f.config.providers.openalex).health, 'cooldown');
-    f.advance(2000);
+    assert.deepEqual(limited.sources[0].requests.map(request => request.status), [429, 200]);
     const saved = await f.service.capture({...f.request, sources: ['openalex'], requestId: 'recovered'});
     assert.equal(saved.status, 'complete'); assert.equal(calls, 2);
     assert.equal(f.health.providerSnapshot('openalex', f.config.providers.openalex).health, 'healthy');
     assert.equal(f.quota.records().length, 2);
-    assert.deepEqual(saved.sources[0].requests.map(request => request.status), [200]);
+    assert.deepEqual(saved.sources[0].requests, []);
   } finally {await f.dispose();}
 });
 
@@ -210,7 +206,7 @@ test('stream response size is enforced, cancelled, not cached, and failure stays
   } finally {await f.dispose();}
 });
 
-test('transport timeout gives a failed source receipt and ordinary transport failures are not retried', async () => {
+test('overall transport deadline stops retries and network failures keep four source receipts', async () => {
   const f = await scene(async (_url, {signal}) => new Promise((_resolve, reject) =>
     signal.addEventListener('abort', () => reject(signal.reason), {once: true})));
   try {
@@ -222,7 +218,9 @@ test('transport timeout gives a failed source receipt and ordinary transport fai
   const failed = await scene(async () => {throw new Error('synthetic network error');});
   try {
     const result = await failed.service.capture({...failed.request, sources: ['openalex']});
-    assert.equal(result.sources[0].errorCode, 'search_provider_unavailable'); assert.equal(failed.calls.length, 1);
+    assert.equal(result.sources[0].errorCode, 'search_provider_unavailable'); assert.equal(failed.calls.length, 4);
+    assert.equal(result.sources[0].requests.length, 4);
+    assert.equal(failed.quota.records().length, 4);
     assert.equal(result.sources[0].requests[0].errorCode, 'literature_provider_transport_error');
   } finally {await failed.dispose();}
 });

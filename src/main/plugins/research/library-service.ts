@@ -13,6 +13,7 @@ import { betterBibtexKey } from './cite-key';
 import { openAlexWorkUrl, readOpenAlexRetraction, unknownRetraction } from './retraction-check';
 import type { BibliographyEntry, ResearchLibraryRepository } from './library-repository';
 import type { ResearchToolchain } from './toolchain';
+import {ResearchHttpError, readResearchResponseBytes, retryResearchRequest} from './research-request-retry';
 
 type LibraryTools = Pick<ResearchToolchain, 'readBibliography' | 'normalizeBibliography' | 'writeBibliography'>;
 type ImportResult = z.infer<typeof researchLibraryImportResultSchema>;
@@ -93,25 +94,19 @@ export class ResearchLibraryService {
   async prepareDoi(inputDoi: string, projectId: string | null, signal?: AbortSignal): Promise<{ metadata: ResearchLiterature; bibliography: BibliographyEntry }> {
     const doi = normalizeResearchDoi(inputDoi);
     return await this.job(async (root, directory, signal) => {
-      const response = await this.fetchImpl(`https://doi.org/${encodeURIComponent(doi)}`, {
-        headers: { accept: 'application/vnd.citationstyles.csl+json', 'user-agent': 'Roc-research/0.1' }, signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
-      });
-      if (!response.ok) throw new Error(`research_doi_http_${response.status}`);
-      if (response.body === null) throw new Error('research_doi_response_invalid');
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          const next = await reader.read();
-          if (next.done) break;
-          size += next.value.byteLength;
-          if (size > 4 * 1024 * 1024) throw new Error('research_doi_response_too_large');
-          chunks.push(next.value);
+      const bytes = await retryResearchRequest(async attemptSignal => {
+        const response = await this.fetchImpl(`https://doi.org/${encodeURIComponent(doi)}`, {
+          headers: { accept: 'application/vnd.citationstyles.csl+json', 'user-agent': 'Roc-research/0.1' }, signal: attemptSignal
+        });
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new ResearchHttpError(response.status, response.headers, `research_doi_http_${response.status}`);
         }
-      } finally { await reader.cancel(); }
+        return readResearchResponseBytes(response, attemptSignal, {maxBytes: 4 * 1024 * 1024,
+          missingBody: 'research_doi_response_invalid', tooLarge: 'research_doi_response_too_large'});
+      }, {signal, timeoutMs: 30_000});
       let csl: unknown;
-      try { csl = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+      try { csl = JSON.parse(bytes.toString('utf8')); }
       catch (cause) { throw new Error('research_doi_response_invalid', { cause }); }
       if (typeof csl !== 'object' || csl === null || Array.isArray(csl) || !('DOI' in csl) || typeof csl.DOI !== 'string'
           || normalizeResearchDoi(csl.DOI) !== doi) throw new Error('research_doi_response_mismatch');
@@ -144,41 +139,64 @@ export class ResearchLibraryService {
   /**
    * 撤稿核查：**联网动作**，不进离线工具链，不写库、不改条目。
    *
-   * 每个 DOI 打一次 OpenAlex；并发上限 4（≤50 条），响应上限 1 MiB，超时 30 s。
+   * 每个 DOI 独立读取 OpenAlex；并发上限 4（≤50 条），响应上限 1 MiB，每次尝试超时 30 s。
    * 任何单条失败都落成 `unknown`（带 `detail`），**不把失败当安全**。
    * 结论带 `checkedAt`：它是「核查时点的快照」，不是永久事实。
    */
-  async checkRetractions(request: z.infer<typeof researchLibraryRetractionRequestSchema>): Promise<z.infer<typeof researchLibraryRetractionResultSchema>> {
+  async checkRetractions(request: z.infer<typeof researchLibraryRetractionRequestSchema>, parentSignal?: AbortSignal): Promise<z.infer<typeof researchLibraryRetractionResultSchema>> {
+    if (this.closed) throw new Error('research_library_closed');
     if (new Set(request.ids).size !== request.ids.length) throw new Error('research_library_selection_duplicate');
     const items = request.ids.map((id) => this.repository.get(id));
-    const results: z.infer<typeof researchLibraryRetractionSchema>[] = [];
-    for (let start = 0; start < items.length; start += 4) {
-      const batch = items.slice(start, start + 4);
-      results.push(...await Promise.all(batch.map((item) => this.checkRetraction(item))));
-    }
-    return { results };
+    const controller = new AbortController();
+    const signal = parentSignal === undefined ? controller.signal : AbortSignal.any([controller.signal, parentSignal]);
+    const task = {controller, promise: Promise.resolve<unknown>(undefined)};
+    this.active.add(task);
+    const pending = (async () => {
+      const results: z.infer<typeof researchLibraryRetractionSchema>[] = [];
+      for (let start = 0; start < items.length; start += 4) {
+        signal.throwIfAborted();
+        const batch = items.slice(start, start + 4);
+        results.push(...await Promise.all(batch.map((item) => this.checkRetraction(item, signal))));
+      }
+      signal.throwIfAborted();
+      return { results };
+    })();
+    task.promise = pending;
+    try { return await pending; }
+    finally { this.active.delete(task); }
   }
 
-  private async checkRetraction(item: ReturnType<ResearchLibraryRepository['get']>): Promise<z.infer<typeof researchLibraryRetractionSchema>> {
+  private async checkRetraction(item: ReturnType<ResearchLibraryRepository['get']>, signal: AbortSignal): Promise<z.infer<typeof researchLibraryRetractionSchema>> {
     const doi = item.bibliography.doi ?? item.metadata.doi;
     const checkedAt = new Date().toISOString();
     const base = { id: item.id, citationKey: item.bibliography.citationKey, doi, checkedSource: 'openalex' as const, checkedAt };
     if (doi === null) return { ...base, status: 'unknown', detail: 'doi_missing' };
     try {
-      const response = await this.fetchImpl(openAlexWorkUrl(doi), {
-        headers: { accept: 'application/json', 'user-agent': 'Roc-research/0.1' }, signal: AbortSignal.timeout(30_000)
-      });
+      const {response, bytes} = await retryResearchRequest(async attemptSignal => {
+        const response = await this.fetchImpl(openAlexWorkUrl(doi), {
+          headers: { accept: 'application/json', 'user-agent': 'Roc-research/0.1' }, signal: attemptSignal
+        });
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          if (response.status === 404) return {response, bytes: Buffer.alloc(0)};
+          throw new ResearchHttpError(response.status, response.headers, `openalex_http_${response.status}`);
+        }
+        const bytes = await readResearchResponseBytes(response, attemptSignal, {maxBytes: 1024 * 1024,
+          missingBody: 'openalex_payload_invalid', tooLarge: 'openalex_payload_invalid'});
+        return {response, bytes};
+      }, {signal, timeoutMs: 30_000});
       // 404 是「OpenAlex 没有这条 work」，与网络失败分开写：用户能据此判断是标识符问题还是网络问题。
       if (response.status === 404) return { ...base, status: 'unknown', detail: 'openalex_not_found' };
-      if (!response.ok) return { ...base, status: 'unknown', detail: `openalex_http_${response.status}` };
-      const text = (await response.text()).slice(0, 1024 * 1024);
       let payload: unknown;
-      try { payload = JSON.parse(text); }
+      try { payload = JSON.parse(bytes.toString('utf8')); }
       catch { return unknownRetraction({ id: item.id, citationKey: item.bibliography.citationKey, doi, detail: 'openalex_payload_invalid', checkedAt }); }
       const read = readOpenAlexRetraction(payload);
       return { ...base, status: read.status, detail: read.detail };
     } catch (error) {
-      const detail = error instanceof Error && error.name === 'TimeoutError' ? 'openalex_timeout' : 'openalex_unreachable';
+      signal.throwIfAborted();
+      const detail = error instanceof ResearchHttpError ? `openalex_http_${error.status}` :
+        error instanceof Error && error.name === 'TimeoutError' ? 'openalex_timeout' :
+        error instanceof Error && error.message === 'openalex_payload_invalid' ? 'openalex_payload_invalid' : 'openalex_unreachable';
       return { ...base, status: 'unknown', detail };
     }
   }

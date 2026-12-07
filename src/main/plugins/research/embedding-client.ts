@@ -1,8 +1,21 @@
 import { OpenAIEmbeddings } from '@langchain/openai';
 import type { ResearchEmbeddingConfig } from '../../../shared/types';
+import {
+  classifyProviderRequestFailure,
+  executeWithProviderRequestRetry,
+  isRetryableProviderHttpStatus
+} from '../../services/provider-request-retry';
 import { vectorToBlob } from './embedding-vectors';
 
 export type EmbeddingFetch = (input: string, init: RequestInit) => Promise<Response>;
+
+type EmbeddingRequest = {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+  texts: readonly string[];
+  signal?: AbortSignal;
+};
 
 export class OpenAICompatibleEmbeddingClient {
   constructor(private readonly fetchImpl: EmbeddingFetch = (input, init) => fetch(input, init),
@@ -60,19 +73,29 @@ export class OpenAICompatibleEmbeddingClient {
     return rows;
   }
 
-  private async requestVectors(input: {
-    baseUrl: string;
-    model: string;
-    apiKey: string;
-    texts: readonly string[];
-    signal?: AbortSignal;
-  }): Promise<number[][]> {
+  private async requestVectors(input: EmbeddingRequest): Promise<number[][]> {
+    try {
+      return await executeWithProviderRequestRetry(() => this.requestVectorsOnce(input), {
+        signal: input.signal,
+        shouldRetry: isRetryableEmbeddingFailure,
+        randomize: true,
+        maxTimeoutMs: 8_000
+      });
+    } catch (error) {
+      // Keep the embedding caller's original cancellation reason.
+      input.signal?.throwIfAborted();
+      throw error;
+    }
+  }
+
+  private async requestVectorsOnce(input: EmbeddingRequest): Promise<number[][]> {
     const baseUrl = input.baseUrl.replace(/\/+$/u, '');
     const endpoint = baseUrl.endsWith('/embeddings') ? baseUrl : `${baseUrl}/embeddings`;
     const deadline = AbortSignal.timeout(this.requestTimeoutMs);
     const signal = input.signal === undefined ? deadline : AbortSignal.any([input.signal, deadline]);
     signal.throwIfAborted();
     let transportFailure: { error: unknown } | undefined;
+    let httpFailure: Error | undefined;
     const embeddings = new ValidatedOpenAIEmbeddings({
       model: input.model,
       apiKey: input.apiKey,
@@ -94,7 +117,11 @@ export class OpenAICompatibleEmbeddingClient {
               signal
             });
             if (!response.ok) {
-              throw new Error(await readProviderError(response, signal));
+              const cause = {status: response.status, headers: response.headers};
+              // Optional error details must not turn a known HTTP failure into a body timeout.
+              httpFailure = new Error(`embedding_provider_http_${response.status}`, {cause});
+              httpFailure = new Error(await readProviderError(response, signal), {cause});
+              throw httpFailure;
             }
             // Compatible providers can return JSON with a plain-text content type.
             return new Response(boundResponseBody(response, signal, 32 * 1024 * 1024), {
@@ -113,12 +140,22 @@ export class OpenAICompatibleEmbeddingClient {
       return vectors;
     } catch (error) {
       input.signal?.throwIfAborted();
+      if (httpFailure !== undefined) throw httpFailure;
       if (deadline.aborted) throw new Error('embedding_provider_timeout');
       if (transportFailure !== undefined) throw transportFailure.error;
       if (error instanceof SyntaxError) throw new Error('embedding_provider_response_invalid');
       throw error;
     }
   }
+}
+
+function isRetryableEmbeddingFailure(error: unknown): boolean {
+  if (error instanceof Error) {
+    const status = /^embedding_provider_http_(\d{3})$/u.exec(error.message);
+    if (status !== null) return isRetryableProviderHttpStatus(Number(status[1]));
+  }
+  const failure = classifyProviderRequestFailure(error);
+  return failure.kind === 'network' || failure.kind === 'timeout';
 }
 
 class ValidatedOpenAIEmbeddings extends OpenAIEmbeddings {

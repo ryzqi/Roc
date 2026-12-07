@@ -25,7 +25,7 @@ export const resourceMetadataSchema = z.strictObject({
 });
 const receipt = {
   fetchedAt: z.iso.datetime().nullable(), responseHash: hash.nullable(), cache: z.enum(['hit', 'miss']),
-  requests: z.array(literatureProviderRequestSchema).max(3), governance: literatureProviderGovernanceSchema
+  requests: z.array(literatureProviderRequestSchema).max(4), governance: literatureProviderGovernanceSchema
 };
 const body = {
   id, projectId: id, request: resourceCaptureSchema, provider: z.literal('datacite'),

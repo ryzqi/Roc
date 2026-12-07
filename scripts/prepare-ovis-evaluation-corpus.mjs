@@ -8,7 +8,7 @@ import https from 'node:https';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { setTimeout as delay } from 'node:timers/promises';
+import { HttpReadError, retryNetworkRead } from './lib/network-read-retry.mjs';
 
 const ROOT = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const LOCAL = 'evaluation/local/sources/ovis-ocr';
@@ -74,54 +74,68 @@ function trustedUrl(input) {
   return url;
 }
 
-function requestBytes(input, limit, signal, hops = 0) {
-  const url = trustedUrl(input);
-  requireValue(hops <= 8, 'redirect_limit');
+function requestOnce(url, limit, signal) {
+  signal.throwIfAborted();
   return new Promise((resolveRequest, reject) => {
-    const request = https.get(url, { signal, headers: {
+    let request, response, settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      response?.destroy();
+      request?.destroy();
+      if (error) reject(error); else resolveRequest(value);
+    };
+    const onAbort = () => finish(signal.reason);
+    const incomplete = () => finish(Object.assign(new Error('ovis_corpus_response_aborted'), {code: 'ERR_STREAM_PREMATURE_CLOSE'}));
+    request = https.get(url, { signal, headers: {
       'User-Agent': 'Roc-Ovis-evaluation-acquisition/1', 'Accept-Encoding': 'identity'
-    } }, response => {
+    } }, incoming => {
+      response = incoming;
+      response.on('error', error => finish(error));
+      if (settled) {response.destroy(); return;}
+      response.on('aborted', incomplete);
+      response.on('close', () => {if (!response.complete && !settled) incomplete();});
       const status = response.statusCode ?? 0;
       if ([301, 302, 303, 307, 308].includes(status)) {
         const location = response.headers.location;
-        response.resume();
-        if (!location) { reject(new Error('ovis_corpus_redirect_missing')); return; }
-        try { resolveRequest(requestBytes(new URL(location, url).href, limit, signal, hops + 1)); }
-        catch (error) { reject(error); }
+        if (!location) {finish(new Error('ovis_corpus_redirect_missing')); return;}
+        try {finish(null, {redirect: trustedUrl(new URL(location, url).href)});}
+        catch (error) {finish(error);}
         return;
       }
       if (status !== 200) {
-        response.resume();
-        reject(Object.assign(new Error(`ovis_corpus_http_${status}`), { retryable: status === 429 || status >= 500 }));
+        finish(new HttpReadError(status, response.headers, `ovis_corpus_http_${status}`));
         return;
       }
       const chunks = [];
       let count = 0;
       response.on('data', chunk => {
         count += chunk.length;
-        if (count > limit) { response.destroy(new Error('ovis_corpus_response_too_large')); return; }
+        if (count > limit) {finish(new Error('ovis_corpus_response_too_large')); return;}
         chunks.push(chunk);
       });
-      response.on('end', () => resolveRequest({ bytes: Buffer.concat(chunks), headers: response.headers }));
-      response.on('error', reject);
-      response.on('aborted', () => reject(Object.assign(new Error('ovis_corpus_response_aborted'), { retryable: true })));
+      response.on('end', () => {
+        if (response.complete === false) {incomplete(); return;}
+        finish(null, {bytes: Buffer.concat(chunks), headers: response.headers});
+      });
     });
-    request.on('error', reject);
+    request.on('error', error => finish(error));
+    signal.addEventListener('abort', onAbort, {once: true});
+    if (signal.aborted) onAbort();
   });
 }
 
-async function download(url, limit, signal) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    signal.throwIfAborted();
-    try { return await requestBytes(url, limit, AbortSignal.any([signal, AbortSignal.timeout(90_000)])); }
-    catch (error) {
-      const retryable = error.retryable ?? ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNREFUSED', 'ABORT_ERR'].includes(error.code);
-      if (!retryable || signal.aborted || attempt === 2) throw error;
-      console.error(`Retry ${attempt + 1}/2: ${new URL(url).pathname}`);
-      await delay((attempt + 1) * 2000, undefined, { signal });
+export async function download(url, limit, signal) {
+  return retryNetworkRead(async attemptSignal => {
+    let target = trustedUrl(url);
+    for (let hops = 0; hops <= 8; hops++) {
+      const result = await requestOnce(target, limit, attemptSignal);
+      if (!result.redirect) return result;
+      target = result.redirect;
     }
-  }
-  throw new Error('ovis_corpus_download_failed');
+    throw new Error('ovis_corpus_redirect_limit');
+  }, {signal, timeoutMs: 90_000});
 }
 
 function validateTreeRow(row) {

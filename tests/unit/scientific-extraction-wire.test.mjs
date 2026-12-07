@@ -32,8 +32,8 @@ async function wire(operation, mode = 'valid', type = 'openai_compatible') {
     const request = JSON.parse(body);
     requests.push(request);
     res.setHeader('Content-Type', 'application/json');
-    if (request.response_format || mode === 'http-error') {
-      res.statusCode = 500;
+    if (request.response_format || mode.startsWith('http-error')) {
+      res.statusCode = mode === 'http-error-terminal' ? 400 : 500;
       res.end(JSON.stringify({error: {message: 'fixture_json_schema_unsupported', type: 'server_error'}}));
       return;
     }
@@ -240,12 +240,24 @@ test('compatible wire success cannot authorize a changed original table value', 
   }, 'wrong-source');
 });
 
-test('compatible HTTP failures remain failures with one request and no fallback or publication', async () => {
+test('compatible transient HTTP failures exhaust four attempts without fallback or publication', async t => {
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) =>
+    schedule(callback, delay >= 1000 && delay <= 8000 ? 0 : delay, ...args));
+  await wire(async ({session, batch, f, requests}) => {
+    await assert.rejects(() => extraction.extractScientificEntities(session, batch, f.ir,
+      AbortSignal.timeout(5000)), /fixture_json_schema_unsupported/u);
+    assert.equal(requests.length, 4);
+    for (const request of requests) assert.deepEqual(request, requests[0]);
+  }, 'http-error');
+});
+
+test('compatible terminal HTTP failures send one request without fallback or publication', async () => {
   await wire(async ({session, batch, f, requests}) => {
     await assert.rejects(() => extraction.extractScientificEntities(session, batch, f.ir,
       AbortSignal.timeout(5000)), /fixture_json_schema_unsupported/u);
     assert.equal(requests.length, 1);
-  }, 'http-error');
+  }, 'http-error-terminal');
 });
 
 test('actual Fact HTTP parameters use compact references with every inline constraint and exact original ranges', async () => {

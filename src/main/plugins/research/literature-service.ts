@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import { XMLParser } from 'fast-xml-parser';
 import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import { z } from 'zod';
@@ -31,6 +30,7 @@ import {SearchProviderError} from '../../services/search/errors/provider-errors'
 import {RocDomainError} from '../../services/errors';
 import {literatureContext} from '../../services/literature-context';
 import {parsePubmedSearch, parsePubmedArticles} from './literature-pubmed';
+import {isRetryableResearchRequestFailure, ResearchHttpError, retryResearchRequest} from './research-request-retry';
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 type SourceOutcome = LiteratureSearchResult['sources'][number];
@@ -48,7 +48,7 @@ type SearchOutcome = {
 export type LiteratureRequestAudit = (phase: 'started' | 'finished', source: LiteratureSearchResult['sources'][number]['source'],
   receipt: LiteratureSearchResult['sources'][number]['requests'][number]) => void;
 type SourceCompleted = (outcome: {source: SourceOutcome; records: RankedLiteratureRecord[]}) => void;
-type ProviderContext = {signal: AbortSignal; receipts: LiteratureSearchResult['sources'][number]['requests']; projectId: string | null;
+type ProviderContext = {signal: AbortSignal; timeoutMs: number; receipts: LiteratureSearchResult['sources'][number]['requests']; projectId: string | null;
   cacheHit: CachedLiteratureResponse | null; pendingCache: {key: string; response: CachedLiteratureResponse} | null;
   pendingCaches: Array<{key: string; response: CachedLiteratureResponse}>;
   source: ResearchMetadataProvider; requestType: 'academic' | 'paper_acquisition';
@@ -106,9 +106,9 @@ export class LiteratureSearchService {
     const host = researchProviderHosts[request.source];
     if (new URL(request.url).host !== host) throw new Error('literature_provider_url_invalid');
     const providerSignal = AbortSignal.any([this.lifetime.signal, ...(signal === undefined ? [] : [signal]),
-      AbortSignal.timeout(request.timeoutMs)]);
+      ...(academicProviderForSource(request.source) === null ? [] : [AbortSignal.timeout(request.timeoutMs)])]);
     const context: ProviderContext = {
-      signal: providerSignal, receipts: [], projectId: request.projectId, host, audit: undefined,
+      signal: providerSignal, timeoutMs: request.timeoutMs, receipts: [], projectId: request.projectId, host, audit: undefined,
       source: request.source, requestType: 'paper_acquisition', pendingCaches: [],
       cacheHit: null, pendingCache: null, fetchedAt: null, release: null, coverage: null,
       position: {kind: 'offset', value: 0}, rankOffset: 0, url: null, visited: new Set(),
@@ -133,7 +133,7 @@ export class LiteratureSearchService {
         (error.message === 'literature_provider_response_invalid' || error.message === 'research_doi_invalid' ||
           error.message.startsWith('scholarly_provider_'));
       if (invalid) this.governor.failure(host, null);
-      const errorCode = providerSignal.aborted ? 'literature_provider_timeout' :
+      const errorCode = providerSignal.aborted || error instanceof Error && error.name === 'TimeoutError' ? 'literature_provider_timeout' :
         error instanceof LiteratureProviderAdmissionError ? error.code :
         error instanceof ProviderError ? `literature_provider_http_${error.status}` :
         error instanceof SearchProviderError ? academicErrorCode(error) :
@@ -189,7 +189,8 @@ export class LiteratureSearchService {
 
   private async executeSource(request: LiteratureSearchInput, source: typeof literatureSourcePriority[number], deadline: AbortSignal,
     signal: AbortSignal | undefined, audit: LiteratureRequestAudit | undefined): Promise<{source: SourceOutcome; records: RankedLiteratureRecord[]}> {
-    const providerSignal = AbortSignal.any([deadline, AbortSignal.timeout(source === 'acl' || source === 'cvf' ? 45_000 : 15_000)]);
+    const timeoutMs = source === 'acl' || source === 'cvf' ? 45_000 : 15_000;
+    const providerSignal = academicProviderForSource(source) === null ? deadline : AbortSignal.any([deadline, AbortSignal.timeout(timeoutMs)]);
     const host = researchProviderHosts[source];
     let position = initialPage(source);
     const receipts: ProviderContext['receipts'] = [];
@@ -204,7 +205,7 @@ export class LiteratureSearchService {
     const pageBudget = this.governor.pageBudget(host, request.maxPages);
     for (let page = 0; page < pageBudget; page++) {
       const rankOffset = position.kind === 'page' ? (position.value - 1) * request.limit : position.kind === 'offset' ? position.value : records.length;
-      const context: ProviderContext = {signal: providerSignal, receipts, projectId: request.projectId ?? null, host,
+      const context: ProviderContext = {signal: providerSignal, timeoutMs, receipts, projectId: request.projectId ?? null, host,
         source, requestType: 'academic', pendingCaches: [],
         audit: audit === undefined ? undefined : (phase, receipt) => audit(phase, source, receipt),
         cacheHit: null, pendingCache: null, fetchedAt: null, release: null, coverage: null, position, rankOffset, url: null, visited,
@@ -254,8 +255,9 @@ export class LiteratureSearchService {
         if (invalidPayload) this.governor.failure(context.host, null);
         if (context.url !== null) pages.push({position, rankOffset: context.rankOffset, url: context.url, returnedCount: 0, cache: pageCache(context),
           coverage: {state: 'failed', apiHitCount: null, validatedPages: 0, nextPage: null}});
-        return {records, source: {source, status: records.length > 0 ? 'partial' : providerSignal.aborted ? 'timeout' : rateLimited ? 'rate_limited' : 'error',
-          returnedCount: records.length, errorCode: providerSignal.aborted ? 'literature_provider_timeout' : rateLimited ? 'literature_provider_rate_limited' :
+        const timedOut = providerSignal.aborted || error instanceof Error && error.name === 'TimeoutError';
+        return {records, source: {source, status: records.length > 0 ? 'partial' : timedOut ? 'timeout' : rateLimited ? 'rate_limited' : 'error',
+          returnedCount: records.length, errorCode: timedOut ? 'literature_provider_timeout' : rateLimited ? 'literature_provider_rate_limited' :
             error instanceof LiteratureProviderAdmissionError || error instanceof RocDomainError ? error.code :
             error instanceof SearchProviderError ? academicErrorCode(error) : invalidPayload ? 'literature_provider_response_invalid' : 'literature_provider_error',
           retryAfterMs: error instanceof ProviderError || error instanceof SearchProviderError || error instanceof LiteratureProviderAdmissionError ? error.retryAfterMs : null,
@@ -549,35 +551,45 @@ export class LiteratureSearchService {
     const failed = this.failedResponses.get(key);
     if (failed !== undefined && failed.expiresAt > Date.now()) throw new ProviderError(failed.status, failed.expiresAt - Date.now());
     this.failedResponses.delete(key);
-    for (let attempt = 0; ; attempt += 1) {
-      context.signal.throwIfAborted();
+    const attempt = async (signal: AbortSignal) => {
+      signal.throwIfAborted();
+      let release: (() => void) | null = null;
+      const releaseAttempt = () => {
+        const held = release;
+        release = null;
+        held?.();
+        if (context.release === held) context.release = null;
+      };
       try {
         // A PubMed page performs ESearch then EFetch. Never hold the host lock while
         // acquiring it for the second request; both responses are cached after validation.
         context.release?.();
         context.release = null;
-        context.release = await this.governor.acquire(context.host, context.signal);
-        const response = await this.readAttempt(url, accept, context);
+        release = await this.governor.acquire(context.host, signal);
+        signal.throwIfAborted();
+        context.release = release;
+        signal.addEventListener('abort', releaseAttempt, {once: true});
+        const response = await this.readAttempt(url, accept, context, signal);
+        signal.throwIfAborted();
         context.pendingCache = {key, response};
         context.pendingCaches.push(context.pendingCache);
         context.fetchedAt = response.fetchedAt;
         return response.body;
       }
       catch (error) {
-        context.release?.();
-        context.release = null;
+        releaseAttempt();
         if (error instanceof ProviderError && [403, 404, 410].includes(error.status)) {
           if (this.failedResponses.size >= 128) this.failedResponses.delete(this.failedResponses.keys().next().value!);
           this.failedResponses.set(key, {expiresAt: Date.now() + 60_000, status: error.status});
         }
-        if (academicProviderForSource(context.source) !== null) throw error;
-        if (!(error instanceof ProviderError) || (error.status !== 429 && error.status < 500) || attempt >= 2) throw error;
-        // Preserve the actual HTTP failure when the host is deferred; a new admission
-        // attempt would replace it with a generic cooldown and lose the rate-limit status.
-        if (this.governor.observe(context.host).state === 'cooldown') throw error;
-        if (error.retryAfterMs === null) await delay(250 * 2 ** attempt, undefined, {signal: context.signal});
-      }
-    }
+        throw error;
+      } finally { signal.removeEventListener('abort', releaseAttempt); }
+    };
+    // The academic transport owns its scheduler and retry budget already.
+    if (academicProviderForSource(context.source) !== null) return attempt(context.signal);
+    return retryResearchRequest(attempt, {signal: context.signal, timeoutMs: context.timeoutMs,
+      shouldRetry: error => !(error instanceof LiteratureRequestAuditError) &&
+        this.governor.observe(context.host).state !== 'cooldown' && isRetryableResearchRequestFailure(error)});
   }
 
   private providerTimestamp(): string {
@@ -616,15 +628,14 @@ export class LiteratureSearchService {
         apiHitCount === null ? 'unknown' : 'reported_end'};
   }
 
-  private async readAttempt(url: string, accept: string, context: ProviderContext): Promise<CachedLiteratureResponse> {
+  private async readAttempt(url: string, accept: string, context: ProviderContext, signal: AbortSignal): Promise<CachedLiteratureResponse> {
     type Receipt = ProviderContext['receipts'][number];
     let activeReceipt: Receipt | null = null;
-    const {signal} = context;
     const providerId = academicProviderForSource(context.source);
-    const finish = (receipt: Receipt, error?: unknown) => {
+    const finish = (receipt: Receipt, error?: unknown, operationSignal = signal) => {
       if (receipt.endedAt !== null) return;
-      if (error !== undefined) receipt.errorCode = signal.aborted ? this.lifetime.signal.aborted ? 'literature_provider_shutdown' :
-        signal.reason instanceof Error && signal.reason.name === 'TimeoutError' ? 'literature_provider_timeout' : 'literature_provider_cancelled' :
+      if (error !== undefined) receipt.errorCode = operationSignal.aborted ? this.lifetime.signal.aborted ? 'literature_provider_shutdown' :
+        operationSignal.reason instanceof Error && operationSignal.reason.name === 'TimeoutError' ? 'literature_provider_timeout' : 'literature_provider_cancelled' :
         error instanceof ProviderError ? `literature_provider_http_${error.status}` :
         error instanceof SearchProviderError ? academicErrorCode(error) :
         error instanceof RocDomainError ? error.code : 'literature_provider_transport_error';
@@ -639,14 +650,34 @@ export class LiteratureSearchService {
       activeReceipt = receipt;
       context.receipts.push(receipt);
       context.audit?.('started', receipt);
-      try { return await this.fetchImpl(target, init); }
-      catch (error) { finish(receipt, error); throw error; }
+      const operationSignal = init?.signal ?? signal;
+      try {
+        operationSignal.throwIfAborted();
+        // The academic transport retains ownership of its in-flight request lifecycle.
+        if (providerId !== null) return await this.fetchImpl(target, init);
+        return await new Promise<Response>((resolve, reject) => {
+          const abort = () => reject(operationSignal.reason);
+          operationSignal.addEventListener('abort', abort, {once: true});
+          const cleanup = () => operationSignal.removeEventListener('abort', abort);
+          Promise.resolve().then(() => {operationSignal.throwIfAborted(); return this.fetchImpl(target, init);}).then(response => {
+            cleanup();
+            if (operationSignal.aborted) {
+              void response.body?.cancel().catch(() => undefined);
+              reject(operationSignal.reason);
+            } else resolve(response);
+          }, error => {cleanup(); reject(error);});
+        });
+      } catch (error) { finish(receipt, error, operationSignal); throw error; }
     };
     try {
       const consume = async (response: Response, operationSignal: AbortSignal): Promise<CachedLiteratureResponse> => {
         const receipt = activeReceipt;
         if (receipt === null) throw new Error('literature_provider_receipt_missing');
         try {
+          if (operationSignal.aborted) {
+            void response.body?.cancel().catch(() => undefined);
+            operationSignal.throwIfAborted();
+          }
           receipt.status = response.status;
           this.governor.responseLimits(context.host, response.headers);
           if (!response.ok) {
@@ -655,8 +686,8 @@ export class LiteratureSearchService {
             const retryAfterMs = header === null ? null : Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(header) - Date.now());
             receipt.retryAfterMs = retryAfterMs !== null && Number.isFinite(retryAfterMs) ? retryAfterMs : null;
             if (providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
-            await response.body?.cancel();
-            throw new ProviderError(response.status, receipt.retryAfterMs);
+            void response.body?.cancel().catch(() => undefined);
+            throw new ProviderError(response.status, receipt.retryAfterMs, response.headers);
           }
           if (response.body === null) throw new Error('literature_provider_body_missing');
           const reader = response.body.getReader();
@@ -684,7 +715,7 @@ export class LiteratureSearchService {
           const bytes = Buffer.concat(chunks);
           receipt.responseHash = createHash('sha256').update(bytes).digest('hex');
           return {body: bytes.toString('utf8'), fetchedAt: new Date().toISOString(), responseHash: receipt.responseHash};
-        } catch (error) { finish(receipt, error); throw error; }
+        } catch (error) { finish(receipt, error, operationSignal); throw error; }
         finally { finish(receipt); }
       };
       if (providerId !== null) {
@@ -715,8 +746,8 @@ function academicErrorCode(error: SearchProviderError): string {
   return error.httpStatus !== null ? `literature_provider_http_${error.httpStatus}` : `search_${error.kind}`;
 }
 
-class ProviderError extends Error {
-  constructor(readonly status: number, readonly retryAfterMs: number | null) { super(`literature_provider_http_${status}`); }
+class ProviderError extends ResearchHttpError {
+  constructor(status: number, readonly retryAfterMs: number | null, headers = new Headers()) { super(status, headers, `literature_provider_http_${status}`); }
 }
 
 function matchesArxivLookup(requested: string, actual: string | null): boolean {

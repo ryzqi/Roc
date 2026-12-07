@@ -87,16 +87,20 @@ test('router makes one free-profile request, normalizes/deduplicates results and
   assert.doesNotMatch(JSON.stringify(f.events), /PRIVATE_QUERY|SENSITIVE_API_KEY/);
 });
 
-test('provider timeouts fall back once without trying another key or repeating the failed request', async t => {
+test('provider timeouts exhaust four accounted attempts on one key before one provider fallback', async t => {
   const f = await fixture(t, {behavior: {tavily: () => {throw new SearchProviderError('network_timeout');}}});
   const result = await f.router.search(request);
   assert.equal(result.ok, true);
-  assert.deepEqual(f.calls.map(call => call.providerId), ['tavily', 'firecrawl']);
+  assert.deepEqual(f.calls.map(call => call.providerId), [...Array(4).fill('tavily'), 'firecrawl']);
+  assert.equal(new Set(f.calls.slice(0, 4).map(call => call.credentialId)).size, 1);
   assert.deepEqual(result.providersUsed, ['firecrawl']);
-  assert.equal(f.usage('tavily').estimatedUsed, 1);
+  assert.equal(f.usage('tavily').estimatedUsed, 4);
   assert.equal(f.usage('firecrawl').estimatedUsed, 2);
   assert.equal(f.events.filter(event => event.type === 'search.provider.fallback').length, 1);
-  assert.equal(f.telemetry.snapshot().providers.find(value => value.providerId === 'tavily').failureCount, 1);
+  assert.equal(f.telemetry.snapshot().providers.find(value => value.providerId === 'tavily').failureCount, 4);
+  const records = f.quota.records().filter(record => record.providerId === 'tavily');
+  assert.equal(records.length, 4);
+  assert.equal(records.every(record => record.completedAt !== null && record.success === false), true);
 });
 
 test('invalid credentials recover inside executor while router does not change provider', async t => {
@@ -126,10 +130,13 @@ test('account quota exhaustion stops sibling keys and safely falls back through 
   assert.equal(f.status('tavily').credentials.every(key => key.status === 'quota_exhausted'), true);
 });
 
-test('account rate limit does not rotate keys, while local budget rejection sends no request', async t => {
+test('account rate limit retries one key before fallback, while local budget rejection sends no request', async t => {
   const f = await fixture(t, {behavior: {tavily: () => {throw new SearchProviderError('account_rate_limited', {retryAfterMs: 60_000});}}});
   assert.equal((await f.router.search(request)).ok, true);
-  assert.deepEqual(f.calls.map(call => call.providerId), ['tavily', 'firecrawl']);
+  assert.deepEqual(f.calls.map(call => call.providerId), [...Array(4).fill('tavily'), 'firecrawl']);
+  assert.equal(new Set(f.calls.slice(0, 4).map(call => call.credentialId)).size, 1);
+  assert.equal(f.usage('tavily').estimatedUsed, 4);
+  assert.equal(f.events.filter(event => event.type === 'search.provider.fallback').length, 1);
   assert.equal(f.status('tavily').credentials.every(key => key.status === 'cooldown'), true);
   const limited = await fixture(t);
   limited.config.providers.tavily.budget.localHardLimit = 0;

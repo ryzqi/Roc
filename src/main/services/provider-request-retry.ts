@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import pRetry from 'p-retry';
 import { isRecord } from '../../shared/records';
 import { RocDomainError } from './errors';
@@ -30,6 +31,8 @@ type RetryOptions = {
   metricsService?: MetricsService;
   signal?: AbortSignal;
   shouldRetry?: (error: unknown) => boolean;
+  randomize?: boolean;
+  maxTimeoutMs?: number;
 };
 
 export type ProviderRequestFailureClassification =
@@ -62,10 +65,19 @@ export type ProviderRequestFailureClassification =
 // A plain Error wrapper lets Roc apply its retry policy to TypeErrors and non-Error rejections.
 class ProviderAttemptError extends Error {}
 
+// A probe can invoke a retrying model. The outer owner retains the single budget.
+const requestRetryScope = new AsyncLocalStorage<boolean>();
+
 export async function executeWithProviderRequestRetry<T>(
   operation: () => Promise<T>,
   options: RetryOptions = {}
 ): Promise<T> {
+  if (requestRetryScope.getStore() === true) {
+    options.signal?.throwIfAborted();
+    const result = await operation();
+    options.signal?.throwIfAborted();
+    return result;
+  }
   const shouldRetry = options.shouldRetry ?? isRetryableProviderRequestFailure;
   const startedAtMs = Date.now();
   let successfulAttempt = 0;
@@ -80,7 +92,7 @@ export async function executeWithProviderRequestRetry<T>(
         });
 
         try {
-          return await operation();
+          return await requestRetryScope.run(true, operation);
         } catch (error) {
           throw new ProviderAttemptError('Provider request failed.', { cause: error });
         }
@@ -89,8 +101,8 @@ export async function executeWithProviderRequestRetry<T>(
         retries: 3,
         factor: 2,
         minTimeout: 1_000,
-        maxTimeout: 4_000,
-        randomize: false,
+        maxTimeout: options.maxTimeoutMs ?? 8_000,
+        randomize: options.randomize ?? true,
         signal: options.signal,
         onFailedAttempt: ({ error, attemptNumber }) => {
           const classification = classifyProviderRequestFailure(error.cause);
@@ -100,7 +112,13 @@ export async function executeWithProviderRequestRetry<T>(
             kind: classification.kind
           });
         },
-        shouldRetry: ({ error }) => shouldRetry(error.cause)
+        shouldRetry: async ({ error, retryDelay }) => {
+          if (!shouldRetry(error.cause)) return false;
+          const retryAfterMs = readProviderRetryAfterMs(error.cause) ?? 0;
+          // p-retry waits retryDelay after this callback; wait only the remainder.
+          await waitForRetry(Math.max(0, retryAfterMs - retryDelay), options.signal);
+          return true;
+        }
       }
     );
 
@@ -110,10 +128,72 @@ export async function executeWithProviderRequestRetry<T>(
     });
     return result;
   } catch (error) {
-    if (options.signal?.aborted === true) {
-      throw new DOMException('The operation was aborted.', 'AbortError');
-    }
+    options.signal?.throwIfAborted();
     throw error instanceof ProviderAttemptError ? error.cause : error;
+  }
+}
+
+function waitForRetry(delayMs: number, signal: AbortSignal | undefined): Promise<void> {
+  signal?.throwIfAborted();
+  if (delayMs === 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    let remaining = delayMs;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const chunk = Math.min(remaining, 2 ** 31 - 1);
+      timer = setTimeout(() => {
+        remaining -= chunk;
+        if (remaining > 0) {schedule(); return;}
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, chunk);
+    };
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', onAbort, {once: true});
+    schedule();
+  });
+}
+
+/** Only restart a stream before its first chunk; emitted text/tool deltas are final. */
+export async function* streamWithProviderRequestRetry<T>(
+  createSource: () => AsyncIterable<T>,
+  options: Pick<RetryOptions, 'signal'> = {}
+): AsyncGenerator<T> {
+  let iterator: AsyncIterator<T> | undefined;
+  const close = () => {
+    const cleanup = iterator?.return?.();
+    if (cleanup !== undefined) void cleanup.catch(() => undefined);
+    iterator = undefined;
+  };
+  try {
+    const first = await executeWithProviderRequestRetry(async () => {
+      iterator = createSource()[Symbol.asyncIterator]();
+      try {
+        return await iterator.next();
+      } catch (error) {
+        close();
+        throw error;
+      }
+    }, {
+      signal: options.signal,
+      shouldRetry: error => {
+        const kind = classifyProviderRequestFailure(error).kind;
+        return isRetryableProviderRequestFailure(error) || kind === 'stream_idle' || kind === 'stream_terminated';
+      }
+    });
+    if (first.done) return;
+    yield first.value;
+    while (iterator !== undefined) {
+      options.signal?.throwIfAborted();
+      const next = await iterator.next();
+      if (next.done) return;
+      yield next.value;
+    }
+  } finally {
+    close();
   }
 }
 
@@ -187,6 +267,13 @@ export function isRetryableProviderHttpStatus(status: number): boolean {
 
 /** Provider SDK errors may expose Fetch Headers or a plain response header map. */
 export function readProviderRetryAfterMs(error: unknown, nowMs = Date.now()): number | null {
+  const visited = new Set<unknown>();
+  while (isRecord(error) && !visited.has(error)) {
+    visited.add(error);
+    const response = isRecord(error.response) ? error.response : undefined;
+    if (error.headers !== undefined || response?.headers !== undefined) break;
+    error = error.cause;
+  }
   if (!isRecord(error)) return null;
   const response = isRecord(error.response) ? error.response : undefined;
   const headers = error.headers ?? response?.headers;
@@ -219,13 +306,14 @@ function readOptionalHttpStatus(value: unknown): number | null {
 }
 
 function isTimeoutError(error: Error): boolean {
-  return /timeout|timed out/i.test(error.message);
+  return error.name === 'TimeoutError' || /timeout|timed out/i.test(error.message);
 }
 
 function isNetworkError(error: Error): boolean {
   return (
     /connection error/i.test(error.message) ||
     /fetch failed|network|socket|econn|enotfound|eai_again/i.test(error.message) ||
+    isNetworkCause(error) ||
     isNetworkCause(error.cause)
   );
 }
@@ -243,7 +331,7 @@ function isNetworkCause(cause: unknown): boolean {
     return false;
   }
   const code = cause.code;
-  if (typeof code === 'string' && /^(ECONN|ENET|EHOST|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)/iu.test(code)) {
+  if (typeof code === 'string' && /^(ECONN|ENET|EHOST|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE|UND_ERR_(?:CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT|SOCKET)$)/iu.test(code)) {
     return true;
   }
   return typeof cause.message === 'string' && /connection error|fetch failed|network|socket|econn|enotfound|eai_again/iu.test(cause.message);

@@ -7,11 +7,56 @@ after(()=>api.dispose?.());
 const config={id:'fixture',name:'fixture',baseUrl:'https://fixture.invalid/v1',model:'fixture',dimensions:3,enabled:true};
 const input={config,apiKey:'fixture-key',texts:['first document','second document']};
 
-test('embedding request deadline covers headers and stalled response bodies without exposing provider input',{timeout:500},async()=>{
-  const client=new api.OpenAICompatibleEmbeddingClient(async()=>new Response(new ReadableStream({
-    start(controller){controller.enqueue(new TextEncoder().encode('{"data":'));}
-  })),20);
-  await assert.rejects(()=>client.embed(input),error=>error instanceof Error && error.message==='embedding_provider_timeout');
+for (const stalledAt of ['headers', 'body']) {
+  test(`embedding retries a stalled ${stalledAt} with a fresh deadline for every attempt`, { timeout: 1_000 }, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.mock.method(Math, 'random', () => 0);
+    const abortedAttempts = [];
+    let cancelledBodies = 0;
+    const client = new api.OpenAICompatibleEmbeddingClient(async (_url, request) => {
+      const aborted = new Promise(resolve => {
+        request.signal.addEventListener('abort', () => resolve(request.signal.reason), { once: true });
+      });
+      abortedAttempts.push(aborted);
+      if (stalledAt === 'headers') return await aborted.then(reason => { throw reason; });
+      return new Response(new ReadableStream({
+        start(controller) { controller.enqueue(new TextEncoder().encode('{"data":')); },
+        cancel() { cancelledBodies++; }
+      }));
+    }, 20);
+    const failure = assert.rejects(client.embed(input), { message: 'embedding_provider_timeout' });
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(abortedAttempts.length, attempt + 1);
+      await abortedAttempts[attempt];
+      await new Promise(resolve => setImmediate(resolve));
+      if (attempt < 3) t.mock.timers.tick(1_000 * 2 ** attempt);
+    }
+    await failure;
+    if (stalledAt === 'body') assert.equal(cancelledBodies, 4);
+  });
+}
+
+test('embedding retains terminal HTTP 400 when the optional error body times out', {timeout: 1_000}, async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(Math, 'random', () => 0);
+  const attempts = [];
+  let cancelledBodies = 0;
+  const client = new api.OpenAICompatibleEmbeddingClient(async (_url, request) => {
+    attempts.push(new Promise(resolve => request.signal.addEventListener('abort', resolve, {once: true})));
+    return new Response(new ReadableStream({cancel() {cancelledBodies++;}}), {status: 400});
+  }, 20);
+  const result = client.embed(input).then(value => ({value}), error => ({error}));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+    if (attempts[attempt]) await attempts[attempt];
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(8_000);
+  }
+  const outcome = await result;
+  assert.equal(attempts.length, 1, 'a known bad request must not become a retryable body timeout');
+  assert.equal(outcome.error?.message, 'embedding_provider_http_400');
+  assert.equal(cancelledBodies, 1);
 });
 
 test('external cancellation preserves caller reason and does not wait for the provider deadline',{timeout:500},async()=>{
@@ -22,20 +67,18 @@ test('external cancellation preserves caller reason and does not wait for the pr
   await assert.rejects(()=>client.embed({...input,signal:controller.signal}),error=>error===reason);
 });
 
-test('embedding header deadline is explicit and external cancellation is never retried',{timeout:500},async()=>{
-  for(const external of [false,true]) {
-    const controller=new AbortController(),reason=new Error('external-request-cancelled');
-    let calls=0;
-    const client=new api.OpenAICompatibleEmbeddingClient(async(_url,init)=>{
-      calls++;
-      return await new Promise((_resolve,reject)=>{
-        init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true});
-        if(external)controller.abort(reason);
-      });
-    },external?5000:20);
-    await assert.rejects(()=>client.embed({...input,...(external?{signal:controller.signal}:{})}),error=>external?error===reason:error.message==='embedding_provider_timeout');
-    assert.equal(calls,1);
-  }
+test('external cancellation of embedding headers is never retried',{timeout:500},async()=>{
+  const controller=new AbortController(),reason=new Error('external-request-cancelled');
+  let calls=0;
+  const client=new api.OpenAICompatibleEmbeddingClient(async(_url,init)=>{
+    calls++;
+    return await new Promise((_resolve,reject)=>{
+      init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true});
+      controller.abort(reason);
+    });
+  },5000);
+  await assert.rejects(()=>client.embed({...input,signal:controller.signal}),error=>error===reason);
+  assert.equal(calls,1);
 });
 
 test('bounded provider budget accepts a slow successful response and does not retry it',async()=>{

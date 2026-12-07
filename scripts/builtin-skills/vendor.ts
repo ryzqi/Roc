@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fetchBytes, withScriptSignal } from '../lib/network-read-retry.mjs';
 
 import { createTarGz, extractTarGz } from '../../src/main/services/builtin-skills/archive';
 import {
@@ -38,7 +39,12 @@ type Options = {
   fromDir: string | null;
 };
 
-export async function main(argv: readonly string[], repoRoot: string): Promise<void> {
+export async function main(argv: readonly string[], repoRoot: string, signal?: AbortSignal): Promise<void> {
+  await withScriptSignal(activeSignal => vendor(argv, repoRoot, activeSignal), signal);
+}
+
+async function vendor(argv: readonly string[], repoRoot: string, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
   const outputRoot = join(resolve(repoRoot), 'resources', 'builtin-skills');
   const options = parseOptions(argv);
   const specs = defaultBuiltinSkillSources.filter(
@@ -53,13 +59,15 @@ export async function main(argv: readonly string[], repoRoot: string): Promise<v
     ? readBuiltinSkillsCatalog(outputRoot).sources : [];
   const catalogSources = new Map(existing.map(source => [source.id, source]));
   for (const spec of specs) {
-    const commit = await resolveCommit(spec, options);
+    signal.throwIfAborted();
+    const commit = await resolveCommit(spec, options, signal);
     const tempRoot = mkdtempSync(join(tmpdir(), `roc-builtin-${spec.id}-`));
     try {
       const checkout = options.fromDir === null ? join(tempRoot, 'checkout') : resolve(options.fromDir);
       if (options.fromDir === null) {
-        await downloadRepository(spec, commit, checkout);
+        await downloadRepository(spec, commit, checkout, signal);
       }
+      signal.throwIfAborted();
       const skillIds = discoverSkillIds(checkout, spec);
       if (skillIds.length === 0) {
         throw new Error(`No SKILL.md found for ${spec.id} under ${spec.skillRoot || '.'}`);
@@ -119,51 +127,27 @@ function parseOptions(argv: readonly string[]): Options {
   return { sourceIds, commit, fromDir };
 }
 
-async function resolveCommit(spec: BuiltinSkillSourceSpec, options: Options): Promise<string> {
+async function resolveCommit(spec: BuiltinSkillSourceSpec, options: Options, signal: AbortSignal): Promise<string> {
   if (options.commit !== null) {
     return options.commit;
   }
-  const response = await fetchWithRetry(builtinSkillsCommitUrl(spec), {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'roc-builtin-skills-vendor' }
+  const bytes = await fetchBytes(builtinSkillsCommitUrl(spec), {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'roc-builtin-skills-vendor' }, signal
   });
-  if (!response.ok) {
-    throw new Error(`Commit request failed for ${spec.id}: ${response.status}`);
-  }
-  const payload = (await response.json()) as { sha?: unknown };
-  if (typeof payload.sha !== 'string') {
+  const payload: unknown = JSON.parse(bytes.toString('utf8'));
+  if (typeof payload !== 'object' || payload === null || !('sha' in payload) || typeof payload.sha !== 'string') {
     throw new Error(`Commit response invalid for ${spec.id}`);
   }
   return payload.sha;
 }
 
-async function downloadRepository(spec: BuiltinSkillSourceSpec, commit: string, destination: string): Promise<void> {
-  const response = await fetchWithRetry(builtinSkillsArchiveUrl(spec, commit), {
-    headers: { 'User-Agent': 'roc-builtin-skills-vendor' }
+async function downloadRepository(spec: BuiltinSkillSourceSpec, commit: string, destination: string, signal: AbortSignal): Promise<void> {
+  const archive = await fetchBytes(builtinSkillsArchiveUrl(spec, commit), {
+    headers: { 'User-Agent': 'roc-builtin-skills-vendor' }, signal
   });
-  if (!response.ok) {
-    throw new Error(`Archive request failed for ${spec.id}: ${response.status}`);
-  }
-  const archive = Buffer.from(await response.arrayBuffer());
+  signal.throwIfAborted();
   await extractTarGz(archive, destination, {
     stripTopLevel: true,
     filter: builtinSkillsArchiveFilter(spec)
   });
-}
-
-async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
-  let lastError: unknown = null;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    try {
-      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(5 * 60 * 1000) });
-      if (response.status >= 500 || response.status === 429) {
-        lastError = new Error(`HTTP ${response.status}`);
-      } else {
-        return response;
-      }
-    } catch (error) {
-      lastError = error;
-    }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 1500 * (attempt + 1)));
-  }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }

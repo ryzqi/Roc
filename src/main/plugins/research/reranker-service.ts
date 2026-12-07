@@ -2,6 +2,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import type {RocPluginContext} from '../../kernel/types';
 import {rerankerSettingsSchema, rerankerSaveSchema, type RerankerSave, type RerankerReceipt} from '../../../shared/schemas/research-reranker';
+import {ResearchHttpError, readResearchResponseBytes, retryResearchRequest} from './research-request-retry';
 
 const storageKey = 'research.reranker';
 const storedSchema = rerankerSettingsSchema.extend({secretKey: z.string()});
@@ -53,19 +54,24 @@ export class ResearchRerankerService {
     if (config === null) return {scores: null, receipt: receipt('config_missing')};
     if (!config.enabled) return {scores: null, receipt: receipt('disabled')};
     if (documents.length === 0) return {scores: [], receipt: receipt('succeeded')};
-    const timeout = AbortSignal.timeout(config.timeoutMs);
-    const signal = AbortSignal.any([external, timeout]);
     try {
       const apiKey = await this.context.secrets.get(config.secretKey);
       assertConfig();
       if (apiKey === null) return {scores: null, receipt: receipt('config_missing')};
-      signal.throwIfAborted();
-      const response = await this.fetchImpl(config.endpoint, {method: 'POST', signal,
-        headers: {authorization: `Bearer ${apiKey}`, 'content-type': 'application/json'},
-        body: JSON.stringify({model: config.model, query, documents, top_n: documents.length})});
-      if (!response.ok) { await response.body?.cancel(); throw new Error(`reranker_http_${response.status}`); }
-      const {results} = responseSchema.parse(await response.json());
-      signal.throwIfAborted();
+      const bytes = await retryResearchRequest(async signal => {
+        assertConfig();
+        const response = await this.fetchImpl(config.endpoint, {method: 'POST', signal,
+          headers: {authorization: `Bearer ${apiKey}`, 'content-type': 'application/json'},
+          body: JSON.stringify({model: config.model, query, documents, top_n: documents.length})});
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new ResearchHttpError(response.status, response.headers, `reranker_http_${response.status}`);
+        }
+        return readResearchResponseBytes(response, signal, {maxBytes: 4 * 1024 * 1024,
+          missingBody: 'reranker_response_invalid', tooLarge: 'reranker_response_too_large'});
+      }, {signal: external, timeoutMs: config.timeoutMs});
+      const {results} = responseSchema.parse(JSON.parse(bytes.toString('utf8')));
+      external.throwIfAborted();
       assertConfig();
       const scores = new Array<number>(documents.length);
       if (results.length !== documents.length) throw new Error('reranker_count_mismatch');
@@ -74,10 +80,10 @@ export class ResearchRerankerService {
         scores[row.index] = row.relevance_score;
       }
       return {scores, receipt: receipt('succeeded')};
-    } catch {
+    } catch (error) {
       external.throwIfAborted();
       assertConfig();
-      const status = timeout.aborted ? 'timeout' : 'failed';
+      const status = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'failed';
       this.context.logger.warn('Semantic reranker fell back to RRF.', {status, model: config.model});
       return {scores: null, receipt: receipt(status)};
     }

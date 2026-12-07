@@ -186,7 +186,7 @@ test('transport failure makes one attempt and oversized streamed JSON cannot ent
   } finally {await huge.dispose();}
 });
 
-test('timeout includes admission and never fabricates resource metadata', async () => {
+test('each timeout includes admission and four failed attempts never fabricate resource metadata', async () => {
   const f = scene(async (_url, init) => new Promise((_resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true});
   }));
@@ -194,7 +194,9 @@ test('timeout includes admission and never fabricates resource metadata', async 
     const result = await f.transport.readProviderJson({source: 'datacite', url: api.dataciteEndpoint(doi),
       projectId: f.project.id, timeoutMs: 20}, value => api.readDataCiteMetadata(doi, value));
     assert.equal(result.status, 'error'); assert.equal(result.value, null); assert.equal(result.errorCode, 'literature_provider_timeout');
-    assert.equal(result.requests.length, 1);
+    assert.equal(result.requests.length, 4); assert.equal(f.calls.length, 4);
+    assert.deepEqual(result.requests.map(request => request.attempt), [1, 2, 3, 4]);
+    assert.ok(result.requests.every(request => request.endedAt !== null && request.errorCode === 'literature_provider_timeout'));
   } finally {await f.dispose();}
 });
 

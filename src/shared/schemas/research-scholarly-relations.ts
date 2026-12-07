@@ -24,7 +24,7 @@ const sourceSummary = z.strictObject({
   source: scholarlyProviderSchema, status: z.enum(['ok', 'error']),
   endpoint: z.url(), fetchedAt: z.iso.datetime().nullable(), responseHash: hash.nullable(),
   cache: z.enum(['hit', 'miss']), errorCode: id.nullable(), retryAfterMs: z.number().nonnegative().nullable(),
-  requests: z.array(literatureProviderRequestSchema).max(3),
+  requests: z.array(literatureProviderRequestSchema).max(4),
   governance: literatureProviderGovernanceSchema,
   relationCount: z.number().int().nonnegative(), unmappedReferences: z.number().int().nonnegative().nullable(),
   referencesReported: z.boolean().nullable(), relationsReported: z.boolean().nullable(), updatesReported: z.boolean().nullable(),

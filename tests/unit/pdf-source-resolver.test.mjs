@@ -83,3 +83,83 @@ test('provider rate limits retain bounded Retry-After while another provider can
   assert.deepEqual(failures, [{provider: 'openalex', retryAfterMs: 120000}]);
   assert.equal(sources[0].provider, 'semantic_scholar');
 });
+
+const immediate = () => new Promise(resolve => setImmediate(resolve));
+async function flush() {for (let step = 0; step < 10; step++) await immediate();}
+const openPmc = () => Response.json({resultList: {result: [{pmcid: 'PMC1234', isOpenAccess: 'Y'}]}});
+
+test('standalone PDF discovery retries transient HTTP, network and timeout failures with one four-attempt budget', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(Math, 'random', () => 0.5);
+  for (const failure of [408, 425, 429, 503, 'network', 'timeout']) {
+    let calls = 0, cancelled = 0;
+    const result = resolvePdfSources({pmcid: 'PMC1234'}, signal(), {academicProviders: anonymousAcademicTransport,
+      fetch: async () => {
+        if (++calls === 4) return openPmc();
+        if (failure === 'network') throw new TypeError('fetch failed');
+        if (failure === 'timeout') throw new DOMException('request timed out', 'TimeoutError');
+        return new Response(new ReadableStream({cancel() {cancelled++;}}), {status: failure});
+      }});
+    await flush(); assert.equal(calls, 1);
+    for (const [index, delayMs] of [1500, 3000, 6000].entries()) {
+      t.mock.timers.tick(delayMs - 1); await flush(); assert.equal(calls, index + 1);
+      t.mock.timers.tick(1); await flush(); assert.equal(calls, index + 2);
+    }
+    assert.equal((await result)[0].url, 'https://pmc.ncbi.nlm.nih.gov/articles/PMC1234/pdf/');
+    assert.equal(cancelled, typeof failure === 'number' ? 3 : 0);
+  }
+});
+
+test('PDF discovery Retry-After and cancellation preserve provider fallback and caller ownership', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse('2026-12-07T00:00:00Z')});
+  t.mock.method(Math, 'random', () => 0.5);
+  let calls = 0;
+  const result = resolvePdfSources({pmcid: 'PMC1234'}, signal(), {academicProviders: anonymousAcademicTransport, fetch: async () =>
+    ++calls === 1 ? new Response('', {status: 429, headers: {'retry-after': new Date(Date.now() + 5000).toUTCString()}}) : openPmc()});
+  await flush();
+  t.mock.timers.tick(3500); await flush();
+  t.mock.timers.tick(1499); await flush(); assert.equal(calls, 1);
+  t.mock.timers.tick(1); assert.equal((await result).length, 1); assert.equal(calls, 2);
+
+  let stoppedCalls = 0;
+  const controller = new AbortController(), reason = new Error('caller stopped');
+  const stopped = resolvePdfSources({pmcid: 'PMC1234'}, controller.signal, {academicProviders: anonymousAcademicTransport,
+    fetch: async () => {stoppedCalls++; return new Response('', {status: 503, headers: {'retry-after': '120'}});}});
+  const rejected = assert.rejects(stopped, error => error === reason);
+  await flush(); controller.abort(reason); await rejected;
+  t.mock.timers.tick(120000); await flush(); assert.equal(stoppedCalls, 1);
+});
+
+test('stalled PDF metadata bodies time out per attempt and terminal payloads never retry', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(Math, 'random', () => 0.5);
+  let calls = 0, cancelled = 0;
+  const result = resolvePdfSources({pmcid: 'PMC1234'}, signal(), {academicProviders: anonymousAcademicTransport, timeoutMs: 100,
+    fetch: async () => ++calls === 1 ? new Response(new ReadableStream({cancel() {cancelled++;}})) : openPmc()});
+  await flush(); t.mock.timers.tick(100); await flush();
+  assert.equal(cancelled, 1); assert.equal(calls, 1);
+  t.mock.timers.tick(1500); assert.equal((await result).length, 1); assert.equal(calls, 2);
+  for (const makeResponse of [() => new Response('{invalid'), () => new Response('', {status: 403}),
+    () => new Response('x'.repeat(20))]) {
+    let invalidCalls = 0;
+    const sources = await resolvePdfSources({pmcid: 'PMC1234'}, signal(), {academicProviders: anonymousAcademicTransport, maxResponseBytes: 10,
+      fetch: async () => {invalidCalls++; return makeResponse();}});
+    assert.deepEqual(sources, []); assert.equal(invalidCalls, 1);
+  }
+});
+
+test('Unpaywall reads retry before sanitizing their final failure and never expose contact email', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(Math, 'random', () => 0.5);
+  const failures = [];
+  let calls = 0;
+  const result = resolvePdfSources({doi}, signal(), {academicProviders: anonymousAcademicTransport, onlyDoiFallback: true,
+    retryRequests: true, unpaywallEmail: 'private-contact@example.org',
+    onProviderError: (provider, error) => failures.push({provider, error}),
+    fetch: async () => {calls++; return new Response('', {status: 503, headers: {'retry-after': '0'}});}});
+  await flush();
+  for (const delayMs of [1500, 3000, 6000]) {t.mock.timers.tick(delayMs); await flush();}
+  assert.deepEqual(await result, []); assert.equal(calls, 4); assert.equal(failures.length, 1);
+  assert.equal(failures[0].error.message, 'research_unpaywall_unavailable');
+  assert.doesNotMatch(JSON.stringify(failures), /private-contact|https:/);
+});

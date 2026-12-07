@@ -8,6 +8,7 @@ import {
   type ZoteroScope
 } from '../../../shared/schemas/research-zotero';
 import type {ZoteroObjectRead} from '../../../shared/schemas/research-zotero-source-state';
+import {ResearchHttpError, readResearchResponseBytes, retryResearchRequest} from './research-request-retry';
 
 type ZoteroFetch = (url: string, init: RequestInit) => Promise<Response>;
 const base = 'http://127.0.0.1:23119/api/';
@@ -167,56 +168,47 @@ export class ZoteroAdapter {
   private async read(path: string, serverId: string | null, parentSignal?: AbortSignal, accept404 = false): Promise<{
     status: number; serverId: string; schemaVersion: number; headers: Headers; text: string; hash: string; fetchedAt: string
   }> {
-    const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(10_000),
+    const signal = AbortSignal.any([this.lifetime.signal,
       ...(parentSignal === undefined ? [] : [parentSignal])]);
-    const abortedCode = (): string =>
-      this.lifetime.signal.aborted || parentSignal?.aborted ? 'zotero_cancelled' : 'zotero_timeout';
     const url = new URL(path, base);
     if (url.origin !== new URL(base).origin || !url.pathname.startsWith('/api/')) throw new Error('zotero_url_invalid');
-    let response: Response;
     try {
-      response = await this.fetchImpl(url.href, {method: 'GET', redirect: 'manual', signal,
-        headers: {Accept: 'application/json', 'Zotero-API-Version': '3',
-          ...(serverId === null ? {} : {'Zotero-Server-ID': serverId})}});
-    } catch (cause) {
-      throw new Error(signal.aborted ? abortedCode() : 'zotero_unreachable', {cause});
-    }
-    try {
-      if (signal.aborted) throw new Error(abortedCode());
-      if (response.status === 403) throw new Error('zotero_api_disabled');
-      if (response.status === 412) throw new Error('zotero_server_changed');
-      if (response.status === 501) throw new Error('zotero_api_unsupported');
-      if (response.status !== 200 && !(accept404 && response.status === 404)) throw new Error(`zotero_http_${response.status}`);
-      if (response.headers.get('Zotero-API-Version') !== '3' || response.headers.get('Zotero-Server-ID') === null) {
-        throw new Error('zotero_api_unsupported');
-      }
-      const identity = zoteroServerIdSchema.safeParse(response.headers.get('Zotero-Server-ID'));
-      if (!identity.success) throw new Error('zotero_response_invalid');
-      const observedId = identity.data;
-      if (serverId !== null && serverId !== observedId) throw new Error('zotero_server_changed');
-      const schemaVersion = integer(response.headers.get('Zotero-Schema-Version'));
-      if (response.body === null) throw new Error('zotero_response_invalid');
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          const next = await reader.read();
-          if (next.done) break;
-          size += next.value.byteLength;
-          if (size > 8 * 1024 * 1024) throw new Error('zotero_response_too_large');
-          chunks.push(next.value);
+      return await retryResearchRequest(async attemptSignal => {
+        const response = await this.fetchImpl(url.href, {method: 'GET', redirect: 'manual', signal: attemptSignal,
+          headers: {Accept: 'application/json', 'Zotero-API-Version': '3',
+            ...(serverId === null ? {} : {'Zotero-Server-ID': serverId})}});
+        try {
+          attemptSignal.throwIfAborted();
+          if (response.status !== 200 && !(accept404 && response.status === 404)) {
+            throw new ResearchHttpError(response.status, response.headers, `zotero_http_${response.status}`);
+          }
+          if (response.headers.get('Zotero-API-Version') !== '3' || response.headers.get('Zotero-Server-ID') === null) {
+            throw new Error('zotero_api_unsupported');
+          }
+          const identity = zoteroServerIdSchema.safeParse(response.headers.get('Zotero-Server-ID'));
+          if (!identity.success) throw new Error('zotero_response_invalid');
+          const observedId = identity.data;
+          if (serverId !== null && serverId !== observedId) throw new Error('zotero_server_changed');
+          const schemaVersion = integer(response.headers.get('Zotero-Schema-Version'));
+          const bytes = await readResearchResponseBytes(response, attemptSignal, {maxBytes: 8 * 1024 * 1024,
+            missingBody: 'zotero_response_invalid', tooLarge: 'zotero_response_too_large'});
+          return {status: response.status, serverId: observedId, schemaVersion, headers: response.headers, text: bytes.toString('utf8'),
+            hash: createHash('sha256').update(bytes).digest('hex'), fetchedAt: this.now()};
+        } finally {
+          if (response.body !== null && !response.body.locked) void response.body.cancel().catch(() => undefined);
         }
-      } finally { await reader.cancel(); }
-      if (signal.aborted) throw new Error(abortedCode());
-      const bytes = Buffer.concat(chunks);
-      return {status: response.status, serverId: observedId, schemaVersion, headers: response.headers, text: bytes.toString('utf8'),
-        hash: createHash('sha256').update(bytes).digest('hex'), fetchedAt: this.now()};
+      }, {signal, timeoutMs: 10_000});
     } catch (cause) {
-      if (signal.aborted) throw new Error(abortedCode(), {cause});
+      if (signal.aborted) throw new Error('zotero_cancelled', {cause});
+      if (cause instanceof ResearchHttpError) {
+        if (cause.status === 403) throw new Error('zotero_api_disabled');
+        if (cause.status === 412) throw new Error('zotero_server_changed');
+        if (cause.status === 501) throw new Error('zotero_api_unsupported');
+        throw cause;
+      }
+      if (cause instanceof Error && cause.name === 'TimeoutError') throw new Error('zotero_timeout', {cause});
+      if (!(cause instanceof Error) || !cause.message.startsWith('zotero_')) throw new Error('zotero_unreachable', {cause});
       throw cause;
-    } finally {
-      if (response.body !== null && !response.body.locked) await response.body.cancel();
     }
   }
 }

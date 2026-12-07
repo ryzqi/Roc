@@ -32,7 +32,8 @@ export const hfDownloadReceiptSchema = z.strictObject({
   revision: z.number().int().positive(), createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(), errorCode: z.string().min(1).max(256).nullable(),
   lastRecordedTransferredBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), verifiedBytes: bytes,
-  files: z.array(hfDownloadedFileSchema).max(20), requests: z.array(hfDownloadRequestReceiptSchema).max(360),
+  // 20 files, at most 6 redirect hops per file, and 4 attempts per hop.
+  files: z.array(hfDownloadedFileSchema).max(20), requests: z.array(hfDownloadRequestReceiptSchema).max(480),
   contentHash: hash
 });
 export const hfDownloadHistorySchema = z.strictObject({

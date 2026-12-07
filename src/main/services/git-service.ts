@@ -217,6 +217,8 @@ export class GitService {
             userAction: '请先为当前分支配置远端后再 push。'
           });
         }
+        // A failed push can already have updated the remote or run user hooks.
+        // Keep this mutation single-attempt; its outcome must be checked before another push.
         const output = await this.runGit(workspace.path, ['push'], { signal });
         return {
           workspacePath: workspace.path,

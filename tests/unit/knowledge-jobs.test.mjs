@@ -219,7 +219,7 @@ test('embedding publication rejects a title or section changed while the provide
   }finally{f.close();}
 });
 
-test('the library outbox runs two independent jobs and retries only transient provider failures', async () => {
+test('the library outbox runs two independent jobs without replaying exhausted provider requests', async () => {
   const f = createResearchFixture(api, 'reading');
   try {
     const {knowledge, knowledgeJobs: jobs} = f.repository;
@@ -244,10 +244,48 @@ test('the library outbox runs two independent jobs and retries only transient pr
     });
     await jobs.idle();
     assert.equal(peak, 2);
-    assert.equal(calls.get('first'), 2);
+    assert.equal(calls.get('first'), 1);
     assert.equal(calls.get('second'), 1);
-    assert.equal(jobs.get('first').status, 'ready');
+    assert.equal(jobs.get('first').status, 'failed');
     assert.equal(jobs.get('second').status, 'failed');
     assert.equal(jobs.get('third').status, 'ready');
   } finally {await f.close();}
+});
+
+test('durable embedding jobs share the client budget of an initial request and three retries', async t => {
+  const module = await importTypeScriptModule('src/main/plugins/research/embedding-client.ts', {platform: 'node'});
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(Math, 'random', () => 0);
+  const f = createResearchFixture(api, 'reading');
+  let calls = 0;
+  const client = new module.OpenAICompatibleEmbeddingClient(async () => {
+    calls++;
+    return new Response(null, {status: 504});
+  });
+  const config = {id: 'fixture', name: 'fixture', baseUrl: 'https://fixture.invalid/v1',
+    model: 'fixture', dimensions: 2, enabled: true};
+  try {
+    const {knowledge, knowledgeJobs: jobs} = f.repository;
+    knowledge.upsertFromSource(input);
+    jobs.enqueue(input.id);
+    jobs.start(async (_id, signal, requireCurrent) => {
+      requireCurrent();
+      await client.embed({config, apiKey: 'fixture-key', texts: ['old'], signal});
+      return {configId: config.id, revision: 1};
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls, 1);
+    for (const delayMs of [1_000, 2_000, 4_000]) {
+      t.mock.timers.tick(delayMs);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.equal(calls, 4);
+    t.mock.timers.tick(20_000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls, 4, 'an exhausted request must not restart the whole indexing job');
+    assert.equal(jobs.get(input.id).status, 'failed');
+    await jobs.idle();
+    assert.equal(jobs.get(input.id).attempts, 1, 'job claims are distinct from network attempts');
+    assert.equal(f.db.prepare('SELECT count(*) FROM research_knowledge_embeddings').pluck().get(), 0);
+  } finally {await f.repository.knowledgeJobs.shutdown(); await f.close();}
 });

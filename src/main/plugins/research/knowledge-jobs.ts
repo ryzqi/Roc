@@ -1,5 +1,4 @@
 import {randomUUID} from 'node:crypto';
-import {setTimeout as delay} from 'node:timers/promises';
 import {logWarn} from '../../services/errors';
 import type {Database} from 'better-sqlite3';
 import {knowledgeJobSchema, type KnowledgeJob, type KnowledgeJobsLiteratureScope} from '../../../shared/schemas/research-knowledge-jobs';
@@ -8,7 +7,6 @@ import {mainResourceActivity, type ResourceActivity} from '../../services/resour
 
 type ActiveJob = {controller: AbortController; settled: Promise<void>};
 const maximumConcurrentJobs = 2;
-const retryableProviderError = /^embedding_provider_(?:http_(?:429|502|503|504)|timeout)$/u;
 
 type Processor = (documentId: string, signal: AbortSignal, requireCurrent: () => void) => Promise<ResearchEmbeddingReceipt>;
 
@@ -160,19 +158,10 @@ export class ResearchKnowledgeJobs {
       let status: KnowledgeJob['status'] = 'ready';
       let error: string | null = null;
       try {
-        let receipt: ResearchEmbeddingReceipt;
-        for (let attempt = 0;; attempt++) {
-          requireCurrent();
-          try {
-            receipt = await processor(job.document_id, signal, requireCurrent);
-            break;
-          } catch (failure) {
-            if (attempt >= 2 || !(failure instanceof Error) || !retryableProviderError.test(failure.message)) throw failure;
-            await delay(1000 * 2 ** attempt, undefined, {signal});
-            this.db.prepare(`UPDATE research_knowledge_jobs SET attempts=attempts+1
-              WHERE document_id=? AND generation=? AND status='running'`).run(job.document_id, job.generation);
-          }
-        }
+        requireCurrent();
+        // Network clients own their retry budget; replaying the job would repeat
+        // exhausted requests and already completed extraction/indexing work.
+        const receipt = await processor(job.document_id, signal, requireCurrent);
         if (receipt === null) {
           status = 'blocked';
           error = '未配置可用的嵌入模型，请在检索设置中配置后重试。';

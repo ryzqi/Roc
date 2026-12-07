@@ -30,7 +30,7 @@ const body = {
   id, projectId: id, request: hfCaptureSchema, provider: z.literal('huggingface'),
   contract: z.literal('hf-revision-info-blobs-v1'), queriedAt: z.iso.datetime(), endpoint: z.url(),
   fetchedAt: z.iso.datetime().nullable(), responseHash: sha256.nullable(), cache: z.enum(['hit', 'miss']),
-  requests: z.array(literatureProviderRequestSchema).max(3), governance: literatureProviderGovernanceSchema,
+  requests: z.array(literatureProviderRequestSchema).max(4), governance: literatureProviderGovernanceSchema,
   retryAfterMs: z.number().nonnegative().nullable(), contentHash: sha256
 };
 export const hfObservationSchema = z.discriminatedUnion('status', [

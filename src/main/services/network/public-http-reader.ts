@@ -4,6 +4,8 @@ import https, {Agent, request} from 'node:https';
 import {isIP} from 'node:net';
 import type {Duplex} from 'node:stream';
 import {ReadTargetError} from '../search/errors/read-errors';
+import {classifyProviderTransportError} from '../search/errors/error-classifier';
+import {executeWithProviderRequestRetry, readProviderRetryAfterMs} from '../provider-request-retry';
 import {isPublicNetworkAddress} from './public-network-address';
 
 export type PublicReadOptions = {signal?: AbortSignal; form?: URLSearchParams; timeoutMs?: number; maxBytes?: number};
@@ -55,7 +57,7 @@ export async function validatePublicTarget(raw: string, callerSignal?: AbortSign
     if (callerSignal?.aborted) throw callerSignal.reason;
     if (signal.aborted) throw new ReadTargetError('target_timeout');
     if (error instanceof ReadTargetError) throw error;
-    throw new ReadTargetError('target_unavailable');
+    throw new ReadTargetError('target_unavailable', {retryable: classifyProviderTransportError(error).retryable});
   }
 }
 
@@ -84,9 +86,19 @@ export async function fetchPublicBytes(raw: string, options: PublicReadOptions =
     !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 180_000)
     throw new ReadTargetError('invalid_read_limits', {terminal: true});
   options.signal?.throwIfAborted();
+  const body = options.form?.toString();
+  // ProviderExecutor establishes the same scope around its accounted retry loop.
+  // Standalone reading retries here; an executor-owned read performs one HTTP attempt.
+  return executeWithProviderRequestRetry(() => fetchPublicBytesAttempt(raw, options, maxBytes, timeoutMs, body), {
+    signal: options.signal,
+    shouldRetry: error => error instanceof ReadTargetError ? error.retryable : classifyProviderTransportError(error).retryable
+  });
+}
+
+async function fetchPublicBytesAttempt(raw: string, options: PublicReadOptions, maxBytes: number,
+  timeoutMs: number, body: string | undefined): Promise<PublicReadResponse> {
   const signal = options.signal === undefined ? AbortSignal.timeout(timeoutMs)
     : AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]);
-  const body = options.form?.toString();
   try {
     let url = publicHttpUrl(raw);
     for (let redirects = 0; redirects <= 4; redirects++) {
@@ -119,19 +131,21 @@ export async function fetchPublicBytes(raw: string, options: PublicReadOptions =
               return;
             }
             if (status < 200 || status >= 300) {
-              res.resume(); reject(new ReadTargetError('target_http_error', {httpStatus: status})); return;
+              res.resume(); reject(new ReadTargetError('target_http_error', {
+                httpStatus: status, retryAfterMs: readProviderRetryAfterMs({headers: res.headers})
+              })); return;
             }
             if (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity') {
-              res.destroy(); reject(new ReadTargetError('unsupported_encoding')); return;
+              res.destroy(); reject(new ReadTargetError('unsupported_encoding', {terminal: true})); return;
             }
             const declaredLength = Number(res.headers['content-length']);
             if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-              res.destroy(); reject(new ReadTargetError('content_too_large')); return;
+              res.destroy(); reject(new ReadTargetError('content_too_large', {terminal: true})); return;
             }
             const chunks: Buffer[] = []; let size = 0;
             res.on('data', (chunk: Buffer) => {
               size += chunk.length;
-              if (size > maxBytes) res.destroy(new ReadTargetError('content_too_large'));
+              if (size > maxBytes) res.destroy(new ReadTargetError('content_too_large', {terminal: true}));
               else chunks.push(chunk);
             });
             res.on('error', reject);

@@ -199,15 +199,40 @@ test('redirect depth and HTTP retries are bounded; rejected HTTP response does n
     const result = await redirect.terminal(redirect.start());
     assert.equal(result.errorCode, 'research_hf_download_redirect_limit'); assert.equal(redirect.calls.length, 6);
   } finally {await redirect.dispose();}
-  for (const status of [403, 404, 429, 503]) {
+  for (const status of [403, 404]) {
     const f = await scene(() => new Response('untrusted error bytes', {status, headers: {'retry-after': '0'}}));
     try {
       const result = await f.terminal(f.start()); assert.equal(result.errorCode, `research_hf_download_http_${status}`);
-      assert.equal(f.calls.length, status === 429 || status === 503 ? 3 : 1);
+      assert.equal(f.calls.length, 1);
       assert.equal(result.lastRecordedTransferredBytes, 0);
       assert.equal(result.requests.every(request => request.status === status && request.endedAt !== null), true);
     } finally {await f.dispose();}
   }
+});
+
+test('four failed download attempts persist all receipts and remove partial files', async t => {
+  const f = await scene(() => new Response('untrusted error bytes', {status: 503, headers: {'retry-after': '0'}}));
+  try {
+    t.mock.timers.enable({apis: ['setTimeout']});
+    t.mock.method(Math, 'random', () => 0.5);
+    const started = f.start({timeoutMs: 120000});
+    const waitFor = async predicate => {
+      for (let step = 0; step < 1000 && !predicate(); step++) await new Promise(resolve => setImmediate(resolve));
+      assert.ok(predicate());
+    };
+    await waitFor(() => f.read(started).requests.at(-1)?.endedAt);
+    for (const [index, delayMs] of [1500, 3000, 6000].entries()) {
+      t.mock.timers.tick(delayMs);
+      await waitFor(() => f.calls.length === index + 2 && f.read(started).requests.at(-1)?.endedAt);
+    }
+    await waitFor(() => f.read(started).state !== 'running');
+    const result = f.read(started);
+    assert.equal(result.errorCode, 'research_hf_download_http_503');
+    assert.equal(result.requests.length, 4);
+    assert.equal(result.lastRecordedTransferredBytes, 0);
+    assert.ok(result.requests.every(request => request.status === 503 && request.endedAt));
+    assert.deepEqual(await readdir(f.directory(result)), []);
+  } finally {await f.dispose();}
 });
 
 test('transport failure after partial stream never retries bytes and never includes sensitive error text', async () => {

@@ -2,6 +2,7 @@ import { resolveNvidiaBaseUrl } from '../../shared/provider-defaults';
 import type { ProviderConfig, ProviderModelOptions } from '../../shared/types';
 import { RocDomainError } from './errors';
 import { buildNvidiaModelKwargs, type ModelFactoryLogService } from './langchain-provider-options';
+import {executeWithProviderRequestRetry, isRetryableProviderHttpStatus} from './provider-request-retry';
 
 type NvidiaProbeInput = {
   provider: ProviderConfig;
@@ -16,6 +17,10 @@ type NvidiaProbeInput = {
 type JsonObject = Record<string, unknown>;
 
 export async function probeNvidiaTtfb(input: NvidiaProbeInput): Promise<{ latencyMs: number }> {
+  return await executeWithProviderRequestRetry(() => probeNvidiaTtfbOnce(input), {signal: input.options?.signal});
+}
+
+async function probeNvidiaTtfbOnce(input: NvidiaProbeInput): Promise<{ latencyMs: number }> {
   if (input.provider.type !== 'nvidia') {
     throw new RocDomainError({
       code: 'provider_type_unsupported',
@@ -56,12 +61,15 @@ export async function probeNvidiaTtfb(input: NvidiaProbeInput): Promise<{ latenc
       signal: linkedSignal
     });
     if (!response.ok) {
-      const text = (await response.text()).slice(0, 300);
+      // Error details are optional; a failed body read must retain the known HTTP status.
+      const text = (await response.text().catch(() => '')).slice(0, 300);
+      probeOptions.signal?.throwIfAborted();
       throw new RocDomainError({
         code: 'provider_http_error',
         message: `Provider 请求失败：HTTP ${response.status}${text.length > 0 ? ` ${text}` : ''}`,
         category: 'external',
-        retryable: response.status >= 500 || response.status === 429,
+        retryable: isRetryableProviderHttpStatus(response.status),
+        cause: {status: response.status, headers: response.headers},
         userAction: '请检查 Provider endpoint、凭据、模型名称和服务状态后重试。'
       });
     }

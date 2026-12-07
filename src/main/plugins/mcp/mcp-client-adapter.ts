@@ -13,12 +13,15 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { z } from 'zod';
 
 import { AbortableSemaphore } from '../../services/abortable-semaphore';
+import { isRetryableProviderHttpStatus } from '../../services/provider-request-retry';
 import type { McpToolContractV1 } from '../../../shared/types/agent';
 import type { McpServerConfig } from '../../../shared/types';
 import {
   DEFAULT_MCP_MAX_INBOUND_MESSAGE_BYTES,
-  createBoundedMcpFetch
+  createBoundedMcpFetch,
+  McpTransportMessageTooLargeError
 } from './mcp-bounded-fetch';
+import { executeWithMcpReadRetry, McpHttpReadError } from './mcp-request-retry';
 import { createMcpToolContract, projectMcpModelSchema } from './mcp-tool-contract';
 
 const MCP_INITIALIZATION_TIMEOUT_MS = 15_000;
@@ -44,6 +47,12 @@ type ClientSession = {
 type HttpResponseTracker = {
   lastStatus: number | null;
   sizeLimitExceeded: boolean;
+  connecting: boolean;
+  failure: unknown;
+};
+type McpConnection = {
+  client: InstanceType<typeof Client>;
+  tracker?: HttpResponseTracker;
 };
 
 export function createMcpClientAdapter(): McpClientAdapter {
@@ -87,7 +96,7 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
       const tools: StructuredToolInterface[] = [];
       for (const server of enabledServers) {
         signal.throwIfAborted();
-        const connected = await this.connectServer(server, signal);
+        const { connected, result } = await this.discoverServerTools(server, signal);
         // release()/close() can run while connect() is still pending. Do not publish a
         // client into a session that has already been retired.
         if (signal.aborted || this.sessions.get(runId) !== session) {
@@ -100,11 +109,6 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
           throw new Error('mcp_session_released');
         }
         session.clients.set(server.id, connected.client);
-        const result = await connected.client.listTools({}, {
-          cacheMode: 'bypass',
-          signal: connected.signal,
-          timeout: MCP_INITIALIZATION_TIMEOUT_MS
-        });
         signal.throwIfAborted();
         if (this.sessions.get(runId) !== session) throw new Error('mcp_session_released');
         const allowed = selectAllowedRemoteTools(server, result.tools);
@@ -202,10 +206,54 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
     return semaphore;
   }
 
-  private async connectServer(server: McpServerConfig, parentSignal: AbortSignal): Promise<{
-    client: InstanceType<typeof Client>;
-    signal: AbortSignal;
+  private async discoverServerTools(server: McpServerConfig, signal: AbortSignal): Promise<{
+    connected: McpConnection;
+    result: Awaited<ReturnType<InstanceType<typeof Client>['listTools']>>;
   }> {
+    const discover = async (connected: McpConnection, retryRead: boolean) => {
+      try {
+        const read = () => this.listServerTools(connected, signal);
+        const result = await (retryRead ? executeWithMcpReadRetry(read, signal) : read());
+        signal.throwIfAborted();
+        return { connected, result };
+      } catch (error) {
+        try {
+          await connected.client.close();
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], 'mcp_load_cleanup_failed');
+        }
+        throw error;
+      }
+    };
+    if (server.transport === 'stdio') {
+      // Do not replay an arbitrary configured command. Only the established
+      // session's tools/list read can be retried.
+      return discover(await this.connectServer(server, signal), true);
+    }
+    // One budget for connection + discovery. Each failed attempt closes its
+    // client before a fresh transport is created; no nested retry multiplication.
+    return executeWithMcpReadRetry(async () => discover(await this.connectServer(server, signal), false), signal);
+  }
+
+  private async listServerTools(connected: McpConnection, parentSignal: AbortSignal) {
+    const timeoutSignal = AbortSignal.timeout(MCP_INITIALIZATION_TIMEOUT_MS);
+    const signal = AbortSignal.any([parentSignal, timeoutSignal]);
+    if (connected.tracker !== undefined) {
+      connected.tracker.connecting = false;
+      connected.tracker.failure = null;
+    }
+    try {
+      return await connected.client.listTools({}, {
+        cacheMode: 'bypass', signal, timeout: MCP_INITIALIZATION_TIMEOUT_MS
+      });
+    } catch (error) {
+      parentSignal.throwIfAborted();
+      if (timeoutSignal.aborted) throw new Error('mcp_discovery_timeout', { cause: error });
+      throw mcpTransportFailure(error, connected.tracker);
+    }
+  }
+
+  private async connectServer(server: McpServerConfig, parentSignal: AbortSignal): Promise<McpConnection> {
     const timeoutSignal = AbortSignal.timeout(MCP_INITIALIZATION_TIMEOUT_MS);
     const signal = AbortSignal.any([parentSignal, timeoutSignal]);
     try {
@@ -214,14 +262,12 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
       }
       if (server.url === undefined) throw new Error('mcp_url_missing');
       if (server.transport === 'sse') {
-        return await this.connectTransport(signal, this.createSseTransport(server.url, {
-          lastStatus: null,
-          sizeLimitExceeded: false
-        }), 'legacy');
+        const tracker = createHttpResponseTracker();
+        return await this.connectTransport(signal, this.createSseTransport(server.url, tracker), 'legacy', tracker);
       }
       return await this.connectHttpWithFallback(server.url, signal);
     } catch (error) {
-      if (parentSignal.aborted) throw new Error('mcp_initialization_aborted', { cause: error });
+      parentSignal.throwIfAborted();
       if (timeoutSignal.aborted) throw new Error('mcp_initialization_timeout', { cause: error });
       throw error;
     }
@@ -230,43 +276,60 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
   private async connectHttpWithFallback(
     url: string,
     signal: AbortSignal
-  ): Promise<{ client: InstanceType<typeof Client>; signal: AbortSignal }> {
-    const tracker: HttpResponseTracker = { lastStatus: null, sizeLimitExceeded: false };
+  ): Promise<McpConnection> {
+    const tracker = createHttpResponseTracker();
     try {
-      return await this.connectTransport(signal, this.createHttpTransport(url, tracker), 'auto');
+      return await this.connectTransport(signal, this.createHttpTransport(url, tracker), 'auto', tracker);
     } catch (error) {
       if (tracker.sizeLimitExceeded || !isHttpSseFallbackStatus(tracker.lastStatus)) throw error;
       const fallbackUrls = createSseFallbackUrls(url);
       let lastError: unknown = error;
       for (const fallbackUrl of fallbackUrls) {
-        const fallbackTracker: HttpResponseTracker = { lastStatus: null, sizeLimitExceeded: false };
+        const fallbackTracker = createHttpResponseTracker();
         try {
-          return await this.connectTransport(signal, this.createSseTransport(fallbackUrl, fallbackTracker), 'legacy');
+          return await this.connectTransport(signal, this.createSseTransport(fallbackUrl, fallbackTracker), 'legacy', fallbackTracker);
         } catch (fallbackError) {
           lastError = fallbackError;
           if (fallbackTracker.sizeLimitExceeded || !isHttpSseFallbackStatus(fallbackTracker.lastStatus)) break;
         }
       }
-      throw new AggregateError([error, lastError], 'mcp_http_sse_fallback_failed');
+      throw new AggregateError([error, lastError], 'mcp_http_sse_fallback_failed', { cause: lastError });
     }
   }
 
   private async connectTransport(
     signal: AbortSignal,
     transport: McpTransport,
-    versionNegotiation: 'auto' | 'legacy'
-  ): Promise<{ client: InstanceType<typeof Client>; signal: AbortSignal }> {
+    versionNegotiation: 'auto' | 'legacy',
+    tracker?: HttpResponseTracker
+  ): Promise<McpConnection> {
     const client = new Client(
       { name: '@roc/mcp-client', version: '1.0.0' },
-      { versionNegotiation: { mode: versionNegotiation } }
+      { versionNegotiation: { mode: versionNegotiation, probe: { maxRetries: 0 } } }
     );
+    // SDK negotiation does not forward connect's signal to the initial probe,
+    // and closing a legacy SSE stream may leave start() pending. Abort both the
+    // transport and our wait for connection, preserving the caller's reason.
+    let onAbort: (() => void) | undefined;
     try {
-      await client.connect(transport, { signal, timeout: MCP_INITIALIZATION_TIMEOUT_MS });
-      return { client, signal };
+      signal.throwIfAborted();
+      await new Promise<void>((resolve, reject) => {
+        onAbort = () => {
+          void transport.close().catch(() => undefined);
+          reject(signal.reason);
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        void client.connect(transport, { signal, timeout: MCP_INITIALIZATION_TIMEOUT_MS }).then(resolve, reject);
+      });
+      signal.throwIfAborted();
+      return { client, tracker };
     } catch (error) {
+      const failure = mcpTransportFailure(error, tracker);
       await client.close().catch(() => undefined);
       await transport.close().catch(() => undefined);
-      throw error;
+      throw failure;
+    } finally {
+      if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
     }
   }
 
@@ -299,20 +362,54 @@ class BoundedMcpClientAdapter implements McpClientAdapter {
   private createSseTransport(url: string, tracker: HttpResponseTracker): McpTransport {
     // Compatibility for configured pre-2025-03-26 servers; HTTP connections use
     // StreamableHTTPClientTransport above. Their SSE endpoints cannot be converted locally.
-    return new SSEClientTransport(parseMcpUrl(url), {
+    const transport = new SSEClientTransport(parseMcpUrl(url), {
       fetch: this.createTrackedFetch(url, tracker)
     });
+    // Legacy EventSource reconnects on its own. Retire the failed transport so
+    // the adapter's safe discovery policy owns the only retry budget.
+    transport.onerror = (error) => {
+      tracker.failure ??= error;
+      void transport.close().catch(() => undefined);
+    };
+    return transport;
   }
 
   private createTrackedFetch(serverUrl: string, tracker: HttpResponseTracker): typeof fetch {
-    return createBoundedMcpFetch({
+    const boundedFetch = createBoundedMcpFetch({
       maxMessageBytes: DEFAULT_MCP_MAX_INBOUND_MESSAGE_BYTES,
       onLimitExceeded: () => { tracker.sizeLimitExceeded = true; },
       onResponse: (requestUrl, status) => {
         if (isSameEndpoint(requestUrl, serverUrl)) tracker.lastStatus = status;
       }
     });
+    // This fetch is shared by tools/call. It must always send exactly once.
+    return async (input, init) => {
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      const foreground = tracker.connecting || method.toUpperCase() === 'POST';
+      try {
+        const response = await boundedFetch(input, init);
+        if (isRetryableProviderHttpStatus(response.status)) {
+          const error = new McpHttpReadError(response.status, response.headers.get('retry-after'));
+          await response.body?.cancel().catch(() => undefined);
+          throw error;
+        }
+        return response;
+      } catch (error) {
+        // Background GET streams must not supply stale status/hints to a read.
+        if (foreground) tracker.failure = error;
+        throw error;
+      }
+    };
   }
+}
+
+function createHttpResponseTracker(): HttpResponseTracker {
+  return { lastStatus: null, sizeLimitExceeded: false, connecting: true, failure: null };
+}
+
+function mcpTransportFailure(error: unknown, tracker?: HttpResponseTracker): unknown {
+  if (tracker?.sizeLimitExceeded) return new McpTransportMessageTooLargeError(DEFAULT_MCP_MAX_INBOUND_MESSAGE_BYTES);
+  return tracker?.failure ?? error;
 }
 
 export function createLangChainTool(input: {
@@ -353,6 +450,8 @@ export function createLangChainTool(input: {
       const signal = combineSignals(combineSignals(input.runSignal, config?.signal), timeoutSignal);
       const release = await input.semaphore.acquire(signal);
       try {
+        // Unsafe: a lost response can hide a completed write. Remote readOnlyHint
+        // or idempotentHint annotations never authorize replay or bypass approval.
         const result = await input.client.callTool(
           { name: input.remoteTool.name, arguments: argumentsObject },
           {

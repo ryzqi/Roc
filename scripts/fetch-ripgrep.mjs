@@ -4,9 +4,10 @@ import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { fetchBytes, withScriptSignal } from './lib/network-read-retry.mjs';
 
 /*
  * Node 的 fetch 不读 `HTTP(S)_PROXY`，只有 `NODE_USE_ENV_PROXY=1` 才让内置的 undici 用代理——
@@ -14,13 +15,6 @@ import { parseArgs } from 'node:util';
  * 否则下载会以 `UND_ERR_CONNECT_TIMEOUT` 失败，看起来像 GitHub 挂了。
  */
 const proxyEnvNames = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY', 'http_proxy', 'HTTP_PROXY'];
-if (process.env.NODE_USE_ENV_PROXY !== '1' && proxyEnvNames.some((name) => (process.env[name] ?? '').length > 0)) {
-  const reexec = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
-    stdio: 'inherit',
-    env: { ...process.env, NODE_USE_ENV_PROXY: '1' }
-  });
-  process.exit(reexec.status ?? 1);
-}
 
 /**
  * 重新拉取随包分发的 ripgrep 二进制。
@@ -49,36 +43,11 @@ function sha256(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
 
-const DOWNLOAD_ATTEMPTS = 5;
-
 /**
- * 取资产并重试。
- *
- * 为什么不是一次 `fetch`：GitHub 的 release 资产偶尔在 TLS 层直接断连（`UND_ERR_SOCKET`），
- * 这在“一次性脚本、失败就重跑”的人眼里只是噪音，但在打包/升级流程里是必须自己处理的抖动。
- * 只对网络错误重试；HTTP 状态码不重试——404/403 重试也还是 404/403。
+ * Only GET + complete body may retry. Checksums, extraction and installation run once below.
  */
-async function download(url) {
-  let lastError;
-  for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
-    try {
-      const response = await fetch(url, { redirect: 'follow' });
-      if (!response.ok) {
-        throw new Error(`ripgrep_download_failed:${response.status}:${url}`);
-      }
-      return Buffer.from(await response.arrayBuffer());
-    } catch (error) {
-      if (error instanceof Error && error.message.startsWith('ripgrep_download_failed:')) {
-        throw error;
-      }
-      lastError = error;
-      if (attempt < DOWNLOAD_ATTEMPTS) {
-        console.warn(`ripgrep download attempt ${attempt}/${DOWNLOAD_ATTEMPTS} failed, retrying: ${error instanceof Error ? error.message : String(error)}`);
-        await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
-      }
-    }
-  }
-  throw new Error(`ripgrep_download_failed:network:${url}:${lastError instanceof Error ? lastError.message : String(lastError)}`);
+export function download(url, signal) {
+  return fetchBytes(url, {signal});
 }
 
 function extractBinary(archivePath, tempDir, binaryName) {
@@ -92,8 +61,9 @@ function extractBinary(archivePath, tempDir, binaryName) {
   return readFileSync(entries[0]);
 }
 
-async function syncArchitecture(arch, entry) {
-  const archive = await download(entry.url);
+export async function syncArchitecture(arch, entry, destinationRoot = outputRoot, signal) {
+  const archive = await download(entry.url, signal);
+  signal?.throwIfAborted();
   const archiveDigest = sha256(archive);
   if (archiveDigest !== entry.archiveSha256) {
     throw new Error(`ripgrep_archive_sha256_mismatch:${arch}:${archiveDigest}`);
@@ -111,7 +81,7 @@ async function syncArchitecture(arch, entry) {
     if (binaryDigest !== entry.binarySha256) {
       throw new Error(`ripgrep_binary_sha256_mismatch:${arch}:${binaryDigest}`);
     }
-    const destination = join(outputRoot, entry.platformDir, 'rg');
+    const destination = join(destinationRoot, entry.platformDir, 'rg');
     writeFileSync(destination, binary);
     chmodSync(destination, 0o755);
     console.log(`ripgrep ${arch} -> ${destination} (${binary.byteLength} bytes, sha256 ${binaryDigest})`);
@@ -128,17 +98,24 @@ function readLock() {
   }
 }
 
-const { values } = parseArgs({ options: { arch: { type: 'string' } } });
-const lock = readLock();
-const targets = values.arch === undefined ? Object.entries(lock.architectures) : [[values.arch, lock.architectures[values.arch]]];
-if (targets.length === 0 || targets.some(([, entry]) => entry === undefined)) {
-  throw new Error(`ripgrep_arch_unknown:${values.arch ?? ''}`);
+export async function main(argv = process.argv.slice(2)) {
+  if (process.env.NODE_USE_ENV_PROXY !== '1' && proxyEnvNames.some((name) => (process.env[name] ?? '').length > 0)) {
+    const reexec = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...argv], {
+      stdio: 'inherit', env: {...process.env, NODE_USE_ENV_PROXY: '1'}
+    });
+    process.exitCode = reexec.status ?? 1;
+    return;
+  }
+  const {values} = parseArgs({args: argv, options: {arch: {type: 'string'}}});
+  const lock = readLock();
+  const targets = values.arch === undefined ? Object.entries(lock.architectures) : [[values.arch, lock.architectures[values.arch]]];
+  if (targets.length === 0 || targets.some(([, entry]) => entry === undefined)) throw new Error(`ripgrep_arch_unknown:${values.arch ?? ''}`);
+  if (!existsSync(outputRoot)) throw new Error(`ripgrep_output_missing:${outputRoot}`);
+  await withScriptSignal(async signal => {
+    for (const [arch, entry] of targets) await syncArchitecture(arch, entry, outputRoot, signal);
+  });
 }
 
-if (!existsSync(outputRoot)) {
-  throw new Error(`ripgrep_output_missing:${outputRoot}`);
-}
-
-for (const [arch, entry] of targets) {
-  await syncArchitecture(arch, entry);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
 }

@@ -2,6 +2,7 @@ import {XMLParser} from 'fast-xml-parser';
 import {isWellFormedXml} from '../../infrastructure/xml-validation';
 import {grobidFieldsSchema, scholarlyParserLimits, type GrobidFields} from '../../../shared/schemas/research-scholarly-parser';
 import type {ScholarlyParserAdapter} from './scholarly-parser-adapter';
+import {ResearchHttpError, readResearchResponseBytes, retryResearchRequest} from './research-request-retry';
 
 type Node = {name: string; attributes: Record<string, string>; children: Node[]; value: string};
 const invalid = (): never => {throw new Error('research_grobid_output_invalid');};
@@ -108,7 +109,7 @@ export function parseGrobidTei(xml: string): {fields: GrobidFields; warnings: st
   return {fields: grobidFieldsSchema.parse(fields), warnings: [...warnings]};
 }
 
-/** One explicit local service request; consolidation is disabled to avoid secondary external lookups. */
+/** Read-only local PDF extraction; consolidation is disabled to avoid secondary external lookups. */
 export class GrobidAdapter implements ScholarlyParserAdapter {
   readonly identity: string;
   private readonly endpoint: URL;
@@ -123,29 +124,28 @@ export class GrobidAdapter implements ScholarlyParserAdapter {
   }
   async parse(pdf: Uint8Array, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
-    const body = new FormData();
-    body.append('input', new Blob([Uint8Array.from(pdf)], {type: 'application/pdf'}), 'source.pdf');
-    for (const [key, value] of Object.entries({consolidateHeader: '0', consolidateCitations: '0', consolidateFunders: '0',
-      includeRawCitations: '1', generateIDs: '1'})) body.append(key, value);
-    for (const name of ['head', 'ref', 'biblStruct', 'persName', 'figure', 'formula', 'p']) body.append('teiCoordinates', name);
-    let response: Response;
-    try {response = await this.fetcher(this.endpoint, {method: 'POST', body, signal, redirect: 'error', headers: {Accept: 'application/xml'}});}
-    catch {signal.throwIfAborted(); throw new Error('research_grobid_unavailable');}
-    if (response.status === 204 || !response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw new Error(response.status === 204 ? 'research_grobid_empty' : 'research_grobid_http_failed');
-    }
-    if (!response.body) throw new Error('research_grobid_empty');
-    const reader = response.body.getReader(), parts: Uint8Array[] = []; let size = 0;
+    let bytes: Buffer;
     try {
-      for (;;) {
-        signal.throwIfAborted(); const {done, value} = await reader.read();
-        if (done) break; size += value.byteLength;
-        if (size > scholarlyParserLimits.maxTeiBytes) throw new Error('research_grobid_response_too_large');
-        parts.push(value);
-      }
-    } finally {await reader.cancel().catch(() => {}); reader.releaseLock();}
-    if (!size) throw new Error('research_grobid_empty');
-    return new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(parts));
+      bytes = await retryResearchRequest(async attemptSignal => {
+        const body = new FormData();
+        body.append('input', new Blob([Uint8Array.from(pdf)], {type: 'application/pdf'}), 'source.pdf');
+        for (const [key, value] of Object.entries({consolidateHeader: '0', consolidateCitations: '0', consolidateFunders: '0',
+          includeRawCitations: '1', generateIDs: '1'})) body.append(key, value);
+        for (const name of ['head', 'ref', 'biblStruct', 'persName', 'figure', 'formula', 'p']) body.append('teiCoordinates', name);
+        const response = await this.fetcher(this.endpoint, {method: 'POST', body, signal: attemptSignal, redirect: 'error', headers: {Accept: 'application/xml'}});
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new ResearchHttpError(response.status, response.headers, 'research_grobid_http_failed');
+        }
+        return readResearchResponseBytes(response, attemptSignal, {maxBytes: scholarlyParserLimits.maxTeiBytes,
+          missingBody: 'research_grobid_empty', tooLarge: 'research_grobid_response_too_large'});
+      }, {signal, timeoutMs: 30_000});
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof Error && error.message.startsWith('research_grobid_')) throw error;
+      throw new Error('research_grobid_unavailable');
+    }
+    if (!bytes.length) throw new Error('research_grobid_empty');
+    return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
   }
 }

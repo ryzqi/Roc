@@ -6,6 +6,8 @@ import {type AcademicProviderTransport, type AcademicProviderId, classifyAcademi
 import {SearchProviderError} from '../../services/search/errors/provider-errors';
 import {RocDomainError} from '../../services/errors';
 import {literatureContext} from '../../services/literature-context';
+import {classifyProviderRequestFailure, executeWithProviderRequestRetry, isRetryableProviderHttpStatus} from '../../services/provider-request-retry';
+import {classifyProviderTransportError} from '../../services/search/errors/error-classifier';
 
 export type PdfSourceCandidate = {
   url: string;
@@ -55,6 +57,8 @@ export type PdfResolverDependencies = {
   governor?: LiteratureProviderGovernor;
   academicProviders: Pick<AcademicProviderTransport, 'execute'>;
   onProviderError?: (provider: PdfSourceCandidate['provider'], error: unknown) => void;
+  /** Error-reporting callers historically schedule durable retries. Opt in explicitly to request retries there. */
+  retryRequests?: boolean;
   versionPreference?: PdfVersionPreference;
   onResolution?: (evidence: PdfResolutionEvidence) => void;
   unpaywallEmail?: string | null;
@@ -72,6 +76,24 @@ const defaultResponseLimit = 1024 * 1024;
 const defaultTimeoutMs = 10_000;
 const openAlexIdPattern = /^W\d{1,12}$/u;
 const semanticScholarIdPattern = /^(?:[\da-f]{40}|CorpusId:\d+)$/iu;
+
+/** Retain sanitized classification/accounting, while the resolver owns transient retries. */
+class PdfProviderAttemptError extends SearchProviderError {
+  readonly requestRetryable: boolean;
+  readonly headers: Headers;
+  constructor(error: SearchProviderError) {
+    super(error.kind, {...(error.httpStatus === null ? {} : {httpStatus: error.httpStatus}),
+      retryAfterMs: error.retryAfterMs, upstreamCode: error.upstreamCode, retryable: false});
+    this.requestRetryable = error.retryable;
+    this.headers = new Headers(error.retryAfterMs === null ? {} : {'retry-after': String(error.retryAfterMs / 1000)});
+  }
+}
+
+function singleAcademicAttempt(error: unknown): SearchProviderError {
+  const safe = classifyProviderTransportError(error);
+  // Credential recovery belongs to ProviderExecutor and consumes the same dispatch bound below.
+  return safe.kind === 'invalid_key' || safe.kind === 'key_rate_limited' ? safe : new PdfProviderAttemptError(safe);
+}
 
 function optionalIdentifier(value: string | null | undefined, normalize: (value: string) => string): string | null {
   if (value === null || value === undefined) return null;
@@ -149,7 +171,7 @@ async function readJson(response: Response, maxBytes: number, signal: AbortSigna
   try {
     while (true) {
       signal.throwIfAborted();
-      const {done, value} = await reader.read();
+      const {done, value} = await withResolverAbort(reader.read(), signal);
       signal.throwIfAborted();
       if (done) break;
       total += value.byteLength;
@@ -157,13 +179,23 @@ async function readJson(response: Response, maxBytes: number, signal: AbortSigna
       chunks.push(value);
     }
   } catch (error) {
-    await reader.cancel(error).catch(() => undefined);
+    cancel();
     throw error;
   } finally {
     signal.removeEventListener('abort', cancel);
     reader.releaseLock();
   }
   return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks.map(chunk => Buffer.from(chunk)))));
+}
+
+function withResolverAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {signal.removeEventListener('abort', abort); reject(signal.reason);};
+    signal.addEventListener('abort', abort, {once: true});
+    if (signal.aborted) abort();
+    promise.then(value => {signal.removeEventListener('abort', abort); resolve(value);},
+      error => {signal.removeEventListener('abort', abort); reject(error);});
+  });
 }
 
 function validateOpenAlexResponse(payload: unknown, doi: string | null, requestedId: string | null): {
@@ -327,43 +359,75 @@ export async function resolvePdfSources(input: PdfSourceInput, signal: AbortSign
     const providerId: AcademicProviderId | null = host === researchProviderHosts.openalex ? 'openalex' :
       host === researchProviderHosts.semantic_scholar ? 'semantic_scholar' :
       host === researchProviderHosts.europe_pmc ? 'europe_pmc' : null;
-    let release: (() => void) | undefined;
-    let failed = false;
-    let retryAfter: number | null = null;
-    try {
-      release = await deps.governor?.acquire(host, signal);
-      const timeout = AbortSignal.timeout(timeoutMs);
-      const requestSignal = AbortSignal.any([signal, timeout]);
-      const consume = async (response: Response, operationSignal: AbortSignal) => {
-        deps.governor?.responseLimits(host, response.headers);
-        if (!response.ok) {
-          retryAfter = retryAfterMs(response.headers.get('retry-after'));
-          if (providerId !== null) throw await classifyAcademicResponse(providerId, response, operationSignal);
-          await response.body?.cancel().catch(() => undefined);
-          throw Object.assign(new Error(`research_pdf_provider_http_${response.status}`), {status: response.status, retryAfterMs: retryAfter});
-        }
-        return readJson(response, maxResponseBytes, operationSignal);
+    const retryRequests = deps.retryRequests ?? (deps.onProviderError === undefined);
+    let requests = 0;
+    const attempt = async (): Promise<unknown> => {
+      let release: (() => void) | undefined;
+      let failed = false;
+      let retryAfter: number | null = null;
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(new DOMException('PDF provider request timed out.', 'TimeoutError')), timeoutMs);
+      const requestSignal = AbortSignal.any([signal, timeout.signal]);
+      const fetchResponse = async (target: URL, init?: RequestInit): Promise<Response> => {
+        const fetchSignal = init?.signal ?? requestSignal;
+        const pending = fetcher(target, init).then(response => {
+          if (fetchSignal.aborted) {void response.body?.cancel().catch(() => undefined); fetchSignal.throwIfAborted();}
+          return response;
+        });
+        return withResolverAbort(pending, fetchSignal);
       };
-      if (providerId !== null) {
-        let runId: string | undefined;
-        try { runId = literatureContext().runId; } catch { /* Background acquisition has no Agent run. */ }
-        return await deps.academicProviders.execute({providerId, url: url.href, accept: 'application/json', requestType: 'paper_acquisition',
-          fetchImpl: (target, init) => fetcher(new URL(target), init)}, consume, {signal: requestSignal, runId});
+      try {
+        release = await deps.governor?.acquire(host, requestSignal);
+        const consume = async (response: Response, operationSignal: AbortSignal) => {
+          deps.governor?.responseLimits(host, response.headers);
+          if (!response.ok) {
+            retryAfter = retryAfterMs(response.headers.get('retry-after'));
+            if (providerId !== null) throw singleAcademicAttempt(await classifyAcademicResponse(providerId, response, operationSignal));
+            void response.body?.cancel().catch(() => undefined);
+            throw Object.assign(new Error(`research_pdf_provider_http_${response.status}`), {status: response.status, retryAfterMs: retryAfter,
+              headers: new Headers(retryAfter === null ? {} : {'retry-after': String(retryAfter / 1000)})});
+          }
+          try {return await readJson(response, maxResponseBytes, operationSignal);}
+          catch (error) {throw providerId === null ? error : singleAcademicAttempt(error);}
+        };
+        if (providerId !== null) {
+          let runId: string | undefined;
+          try { runId = literatureContext().runId; } catch { /* Background acquisition has no Agent run. */ }
+          return await deps.academicProviders.execute({providerId, url: url.href, accept: 'application/json', requestType: 'paper_acquisition',
+            fetchImpl: async (target, init) => {
+              // Key rotation and local retries together never dispatch more than four times.
+              if (requests >= 4) throw new PdfProviderAttemptError(new SearchProviderError('provider_unavailable'));
+              requests++;
+              try {return await fetchResponse(new URL(target), init);}
+              catch (error) {throw singleAcademicAttempt(error);}
+            }}, consume, {signal: requestSignal, runId});
+        }
+        requests++;
+        return await consume(await fetchResponse(url, {method: 'GET', headers: {accept: 'application/json', 'user-agent': 'Roc-PdfResolver/1.0'},
+          redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: requestSignal}), requestSignal);
+      } catch (error) {
+        failed = true;
+        const credentialFailure = error instanceof RocDomainError || error instanceof SearchProviderError &&
+          error.kind !== 'provider_unavailable' && error.kind !== 'network_timeout' && error.kind !== 'account_rate_limited';
+        if (!credentialFailure && !signal.aborted && release !== undefined) deps.governor?.failure(host, retryAfter);
+        if (signal.aborted) throw signal.reason;
+        if (timeout.signal.aborted || error instanceof Error && error.name === 'TimeoutError') throw new Error('research_pdf_provider_timeout');
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        if (!failed) deps.governor?.success(host);
+        release?.();
       }
-      return await consume(await fetcher(url, {method: 'GET', headers: {accept: 'application/json', 'user-agent': 'Roc-PdfResolver/1.0'},
-        redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: requestSignal}), requestSignal);
-    } catch (error) {
-      failed = true;
-      const credentialFailure = error instanceof RocDomainError || error instanceof SearchProviderError &&
-        error.kind !== 'provider_unavailable' && error.kind !== 'network_timeout';
-      if (!credentialFailure && !signal.aborted && release !== undefined) deps.governor?.failure(host, retryAfter);
-      if (signal.aborted) throw signal.reason;
-      if (error instanceof Error && error.name === 'TimeoutError') throw new Error('research_pdf_provider_timeout', {cause: error});
-      throw error;
-    } finally {
-      if (!failed) deps.governor?.success(host);
-      release?.();
-    }
+    };
+    if (!retryRequests) return attempt();
+    return executeWithProviderRequestRetry(attempt, {signal, shouldRetry: error => {
+      if (requests >= 4) return false;
+      if (error instanceof PdfProviderAttemptError) return error.requestRetryable;
+      if (error instanceof SearchProviderError) return false;
+      const failure = classifyProviderRequestFailure(error);
+      return failure.kind === 'http' ? isRetryableProviderHttpStatus(failure.status) :
+        failure.kind === 'network' || failure.kind === 'timeout';
+    }});
   };
 
   const openAlexRequestedId = openAlexId;

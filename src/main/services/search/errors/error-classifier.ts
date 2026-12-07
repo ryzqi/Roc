@@ -1,4 +1,5 @@
 import type { SearchProviderId } from '../../../../shared/search';
+import { classifyProviderRequestFailure } from '../../provider-request-retry';
 import { SearchProviderError, type ProviderErrorKind } from './provider-errors';
 
 /** Never shorten the provider's Retry-After, including values longer than local backoff. */
@@ -35,6 +36,8 @@ export function classifyProviderHttpError(input: {
     kind = input.rateLimitScope === 'key' ? 'key_rate_limited' : 'account_rate_limited';
   } else if (input.status === 408 || input.status === 504) {
     kind = 'network_timeout';
+  } else if (input.status === 425) {
+    kind = 'provider_unavailable';
   } else if (input.status >= 400 && input.status < 500) {
     kind = 'invalid_request';
   } else {
@@ -46,7 +49,22 @@ export function classifyProviderHttpError(input: {
 
 export function classifyProviderTransportError(error: unknown): SearchProviderError {
   if (error instanceof SearchProviderError) return error;
-  const timeout = error instanceof Error && (error.name === 'TimeoutError' ||
-    ('code' in error && (error.code === 'ETIMEDOUT' || error.code === 'UND_ERR_CONNECT_TIMEOUT')));
-  return new SearchProviderError(timeout ? 'network_timeout' : 'provider_unavailable');
+  const failure = classifyProviderRequestFailure(error);
+  // Node/Undici can provide a code without a descriptive message, including on a cause.
+  const code = transportCode(error);
+  const timeout = failure.kind === 'timeout' || (failure.kind !== 'abort' &&
+    (error instanceof Error && error.name === 'TimeoutError' || /^(?:ETIMEDOUT|ESOCKETTIMEDOUT|UND_ERR_(?:CONNECT|HEADERS|BODY)_TIMEOUT)$/u.test(code)));
+  const network = failure.kind === 'network' || (failure.kind !== 'abort' &&
+    /^(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|ENETUNREACH|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE|UND_ERR_SOCKET)$/u.test(code));
+  return new SearchProviderError(timeout ? 'network_timeout' : 'provider_unavailable', {
+    retryable: timeout || network
+  });
+}
+
+function transportCode(error: unknown): string {
+  if (!(error instanceof Error)) return '';
+  const code: unknown = Reflect.get(error, 'code');
+  if (typeof code === 'string') return code;
+  const cause: unknown = error.cause;
+  return cause !== null && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string' ? cause.code : '';
 }

@@ -382,16 +382,16 @@ test('an explicit DOI takes precedence over arXiv lookup without forging an arXi
 });
 
 test('offline, missing preparation and mismatched arXiv DOI responses preserve the observed ID without inventing a DOI', async () => {
-  for (const options of [
-    {fetcher: async () => new Response('', {status: 503})},
-    {fetcher: async () => Response.json({DOI: '10.48550/arxiv.2601.09999', title: 'Wrong preprint', type: 'journal-article'})},
-    {metadataPreparation: false}
+  for (const [options, expectedRequests] of [
+    [{fetcher: async () => new Response('', {status: 503})}, 4],
+    [{fetcher: async () => Response.json({DOI: '10.48550/arxiv.2601.09999', title: 'Wrong preprint', type: 'journal-article'})}, 1],
+    [{metadataPreparation: false}, 0]
   ]) {
     const f = await fixture(options);
     try {
       const bytes = await pdfBytes({custom: {ArxivID: 'hep-TH/9901001v2'}});
       const document = await f.importPdf(bytes), item = f.repository.library.get(document.libraryItemId);
-      assert.equal(f.requests.length, options.metadataPreparation === false ? 0 : 1);
+      assert.equal(f.requests.length, expectedRequests);
       if (f.requests.length) {
         assert.equal(decodeURIComponent(new URL(f.requests[0].url).pathname.slice(1)), '10.48550/arxiv.hep-th/9901001');
       }

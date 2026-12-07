@@ -11,6 +11,7 @@ const compiled = await build({stdin: {contents: `
   export * from './src/main/services/search/credentials/key-health-store';
   export * from './src/main/services/search/credentials/key-scheduler';
   export * from './src/main/services/search/errors/provider-errors';
+  export * from './src/main/services/search/errors/error-classifier';
   export * from './src/main/services/search/errors/read-errors';
   export * from './src/main/services/search/quota/quota-manager';
   export * from './src/main/services/search/quota/free-plan-policy';
@@ -18,7 +19,7 @@ const compiled = await build({stdin: {contents: `
 `, resolveDir: process.cwd(), sourcefile: 'provider-executor-tests.ts'}, bundle: true, write: false,
 format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent'});
 const {ProviderExecutor, KeyHealthStore, ProviderKeyScheduler, SearchProviderError, QuotaManager,
-  ReadTargetError, effectiveFreeBudget, createDefaultSearchConfig} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
+  ReadTargetError, classifyProviderHttpError, effectiveFreeBudget, createDefaultSearchConfig} = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 const keyA = '00000000-0000-4000-8000-000000000001';
 const keyB = '00000000-0000-4000-8000-000000000002';
 const request = {query: 'PRIVATE_QUERY_NOT_FOR_USAGE_LOGS', intent: 'general', depth: 'basic', maxResults: 1};
@@ -67,6 +68,7 @@ async function fixture(t, options = {}) {
   const executor = new ProviderExecutor({config: {get: async () => structuredClone(config)},
     credentials: {read: (_providerId, id) => read('read', id), readForTest: (_providerId, id) => read('test', id)},
     scheduler, health, quota, registry: new Map([[providerId, provider]]), readRegistry: options.readRegistry, now, onEvent: options.onEvent,
+    random: options.random,
     wait: async (milliseconds, signal) => {
       waits.push(milliseconds);
       if (options.wait) await options.wait(milliseconds, signal);
@@ -90,7 +92,85 @@ test('ten requests rotate two keys, obey account pacing and persist no secret or
   assert.doesNotMatch(JSON.stringify(results), /SENSITIVE_API_KEY/);
 });
 
-test('401 invalid key and explicitly key-scoped 429 each allow one different key', async t => {
+test('transient retries re-read one credential, reserve every attempt and honor the circuit before attempt four', async t => {
+  const events = [], failuresBeforeDispatch = [];
+  let f;
+  f = await fixture(t, {durable: true, random: () => 0.5, onEvent: event => events.push(event), behavior: async (_call, count) => {
+    const persisted = JSON.parse(await readFile(join(f.directory, 'search-health.json'), 'utf8'));
+    failuresBeforeDispatch.push(persisted.accounts.find(account => account.providerId === 'tavily').state.failures);
+    const records = f.quota.records();
+    assert.equal(records.length, count, 'the new attempt has its own reservation before calling the provider');
+    assert.ok(records.filter(record => record.state === 'completed').length === count - 1);
+    if (count <= 3) throw classifyProviderHttpError({providerId: 'tavily', status: 503});
+    return {providerId: 'tavily', items: [], warnings: []};
+  }});
+  const result = await f.executor.execute('tavily', request, {requestId: 'retry_1', runId: 'run_retry'});
+  assert.equal(result.credentialId, keyA);
+  assert.deepEqual(f.calls.map(call => call.credential.id), [keyA, keyA, keyA, keyA]);
+  assert.deepEqual(f.reads, Array(4).fill({mode: 'read', id: keyA}));
+  assert.deepEqual(f.waits, [1500, 3000, 60_000], 'jittered backoff cannot bypass the existing circuit cooldown');
+  assert.equal(f.used(), 4);
+  assert.equal(f.quota.records().length, 4);
+  assert.ok(f.quota.records().every(record => record.state === 'completed' && record.runId === 'run_retry'));
+  assert.deepEqual(events.filter(event => event.dispatched).map(event => event.success), [false, false, false, true]);
+  assert.equal(f.status().health, 'healthy');
+  assert.deepEqual(failuresBeforeDispatch, [0, 1, 2, 3], 'each failed attempt is durable before the next dispatch');
+  assert.doesNotMatch(JSON.stringify([events, f.quota.records()]), /SENSITIVE_API_KEY|PRIVATE_QUERY/);
+});
+
+test('an unsent credential failure does not consume a network retry attempt', async t => {
+  const f = await fixture(t, {random: () => 0, read: (_mode, id) => {
+    if (id === keyA) throw new Error('PRIVATE_DECRYPT_FAILURE');
+    return 'SENSITIVE_API_KEY_B';
+  }, behavior: (_call, count) => {
+    if (count < 4) throw classifyProviderHttpError({providerId: 'tavily', status: 503});
+    return {providerId: 'tavily', items: [], warnings: []};
+  }});
+  assert.equal((await f.executor.execute('tavily', request)).credentialId, keyB);
+  assert.equal(f.calls.length, 4);
+  assert.equal(f.reads.length, 5);
+  assert.equal(f.quota.records().length, 4);
+  assert.equal(f.used(), 4);
+  assert.equal(f.status().credentials[0].status, 'invalid');
+});
+
+test('transient failures stop after first plus three attempts and keep all uncertain charges', async t => {
+  for (const status of [408, 425, 429, 500, 599]) {
+    const f = await fixture(t, {random: () => 0, behavior: () => {
+      throw classifyProviderHttpError({providerId: 'tavily', status});
+    }});
+    await assert.rejects(f.executor.execute('tavily', request), error => error.httpStatus === status);
+    assert.equal(f.calls.length, 4, `HTTP ${status}`);
+    assert.equal(f.used(), 4);
+    assert.equal(f.quota.records().length, 4);
+    assert.ok(f.calls.every(call => call.credential.id === keyA));
+  }
+});
+
+test('a retry cannot reserve or send beyond the remaining local budget', async t => {
+  const f = await fixture(t, {random: () => 0, behavior: () => {
+    throw classifyProviderHttpError({providerId: 'tavily', status: 503});
+  }});
+  f.settings.budget.localHardLimit = 2;
+  await assert.rejects(f.executor.execute('tavily', request), {code: 'search_local_budget_exhausted'});
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.used(), 2);
+  assert.equal(f.quota.records().length, 2);
+});
+
+test('cancellation during retry backoff never reads or reserves a second attempt', async t => {
+  const controller = new AbortController();
+  const f = await fixture(t, {random: () => 0, wait: () => controller.abort(), behavior: () => {
+    throw classifyProviderHttpError({providerId: 'tavily', status: 503});
+  }});
+  await assert.rejects(f.executor.execute('tavily', request, {signal: controller.signal}), {name: 'AbortError'});
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.reads.length, 1);
+  assert.equal(f.quota.records().length, 1);
+  assert.equal(f.used(), 1);
+});
+
+test('401 key recovery and explicitly key-scoped 429 can use a different key', async t => {
   for (const kind of ['invalid_key', 'key_rate_limited']) {
     const f = await fixture(t, {behavior: (call, count) => {
       if (count === 1) throw new SearchProviderError(kind, {retryAfterMs: 10_000});
@@ -104,26 +184,79 @@ test('401 invalid key and explicitly key-scoped 429 each allow one different key
   }
 });
 
+test('key-scoped rate limits still allow three retries when no alternative key remains', async t => {
+  for (const keys of [[keyA], [keyA, keyB]]) {
+    const f = await fixture(t, {random: () => 0, behavior: () => {
+      throw classifyProviderHttpError({providerId: 'tavily', status: 429, rateLimitScope: 'key', retryAfter: '12'});
+    }});
+    f.settings.credentials = f.settings.credentials.filter(key => keys.includes(key.id));
+    await assert.rejects(f.executor.execute('tavily', request), {kind: 'key_rate_limited'});
+    assert.equal(f.calls.length, 4);
+    assert.equal(f.reads.length, 4);
+    assert.equal(f.used(), 4);
+    assert.deepEqual(f.waits, [12_000, 12_000, 12_000]);
+    assert.deepEqual(f.calls.map(call => call.credential.id), keys.length === 1 ? [keyA, keyA, keyA, keyA] : [keyA, keyB, keyB, keyB]);
+  }
+});
+
 test('account 429 blocks every key and another request sends nothing during cooldown', async t => {
   const f = await fixture(t, {behavior: () => { throw new SearchProviderError('account_rate_limited', {retryAfterMs: 60_000}); }});
   await assert.rejects(f.executor.execute('tavily', request), error => error.kind === 'account_rate_limited');
   await assert.rejects(f.executor.execute('tavily', request), error => error.code === 'search_provider_cooldown');
-  assert.equal(f.calls.length, 1);
-  assert.equal(f.used(), 1);
+  assert.equal(f.calls.length, 4);
+  assert.equal(f.used(), 4);
   assert.equal(f.status().credentials.every(key => key.status === 'cooldown'), true);
 });
 
-test('quota exhaustion, timeout, 403 and provider failures never try another key', async t => {
+test('quota exhaustion, 403 and malformed provider failures stop; timeouts retry the same key', async t => {
   for (const kind of ['account_quota_exhausted', 'network_timeout', 'provider_forbidden', 'provider_unavailable']) {
     const f = await fixture(t, {behavior: () => { throw new SearchProviderError(kind); }});
     await assert.rejects(f.executor.execute('tavily', request), error => error.kind === kind);
-    assert.equal(f.calls.length, 1);
-    assert.equal(f.used(), 1);
+    const attempts = kind === 'network_timeout' ? 4 : 1;
+    assert.equal(f.calls.length, attempts);
+    assert.equal(f.used(), attempts);
+    assert.ok(f.calls.every(call => call.credential.id === keyA));
     if (kind === 'account_quota_exhausted') {
       await assert.rejects(f.executor.execute('tavily', request), error => error.kind === kind);
       assert.equal(f.calls.length, 1);
     }
   }
+});
+
+test('Retry-After dates and long limits are not capped by the jittered local backoff', async t => {
+  for (const retryAfter of ['172800', 'Mon, 07 Dec 2026 00:00:00 GMT', '2147484']) {
+    const f = await fixture(t, {random: () => 0.75, behavior: (_call, count) => {
+      if (count === 1) throw classifyProviderHttpError({providerId: 'tavily', status: 429, retryAfter,
+        now: Date.parse('2026-12-05T00:00:00Z')});
+      return {providerId: 'tavily', items: [], warnings: []};
+    }});
+    await f.executor.execute('tavily', request);
+    assert.equal(f.calls.length, 2);
+    assert.equal(f.waits.reduce((sum, wait) => sum + wait, 0), retryAfter === '2147484' ? 2_147_484_000 : 172_800_000);
+    assert.ok(f.waits.every(wait => wait <= 2_147_483_647), 'Node timer overflow must not shorten the limit');
+  }
+});
+
+test('configuration disabled during backoff prevents another credential read or reservation', async t => {
+  for (const disable of [f => {f.settings.enabled = false;}, f => {f.settings.credentials[0].enabled = false;}]) {
+    let f;
+    f = await fixture(t, {wait: () => disable(f), behavior: () => {
+      throw classifyProviderHttpError({providerId: 'tavily', status: 503});
+    }});
+    await assert.rejects(f.executor.execute('tavily', request));
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.reads.length, 1);
+    assert.equal(f.quota.records().length, 1);
+  }
+});
+
+test('accounting failures after transient dispatch prevent a second request', async t => {
+  const f = await fixture(t, {behavior: () => {throw classifyProviderHttpError({providerId: 'tavily', status: 503});}});
+  f.quota.complete = async () => {throw new Error('PRIVATE_ACCOUNTING_FAILURE');};
+  await assert.rejects(f.executor.execute('tavily', request), {code: 'search_execution_failed'});
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.waits.length, 0);
+  assert.equal(f.used(), 1);
 });
 
 test('damaged ciphertext affects only its key, does not reserve quota and never leaks its error', async t => {
@@ -255,6 +388,20 @@ test('provider test selects exactly one key and returns safe diagnostics without
   assert.doesNotMatch(JSON.stringify(result), /SENSITIVE_API_KEY/);
 });
 
+test('manual credential tests retry transient failures on only the selected key with full accounting', async t => {
+  const f = await fixture(t, {random: () => 0, behavior: (_call, count) => {
+    if (count < 4) throw classifyProviderHttpError({providerId: 'tavily', status: 503});
+    return {providerId: 'tavily', items: [], warnings: []};
+  }});
+  f.settings.enabled = false;
+  f.settings.credentials[1].enabled = false;
+  assert.equal((await f.executor.test('tavily', keyB)).ok, true);
+  assert.deepEqual(f.reads, Array(4).fill({mode: 'test', id: keyB}));
+  assert.equal(f.used(), 4);
+  assert.ok(f.quota.records().every(record => record.requestType === 'credential_test' && record.state === 'completed'));
+  assert.equal(f.status().credentials[1].lastFailureCode, null);
+});
+
 test('anonymous access requires an explicit capability and never bypasses unhealthy enabled keys', async t => {
   const publicProvider = await fixture(t, {anonymous: true, supportsAnonymous: true});
   assert.equal((await publicProvider.executor.execute('tavily', request)).credentialId, null);
@@ -382,6 +529,17 @@ test('cancelled manual recovery remains quota exhausted and does not rotate', as
   const restarted = new KeyHealthStore(Date.now, f.directory);
   restarted.initialize(f.config);
   assert.equal(restarted.providerSnapshot('tavily', f.settings).health, 'quota_exhausted');
+});
+
+test('a transient failure on an exhausted account recovery cannot authorize extra probes', async t => {
+  const f = await fixture(t, {behavior: () => {throw classifyProviderHttpError({providerId: 'tavily', status: 503});}});
+  f.health.recordFailure(f.health.acquire({providerId: 'tavily', quotaGroup: f.settings.quotaGroup, credentialId: keyA}),
+    new SearchProviderError('account_quota_exhausted'));
+  assert.equal((await f.executor.recoverAccount('tavily', keyA)).code, 'provider_unavailable');
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.used(), 1);
+  assert.equal(f.status().health, 'quota_exhausted');
+  assert.equal(f.waits.length, 0);
 });
 
 test('executor events identify attempts without queries or secrets and count dispatched failures once', async t => {

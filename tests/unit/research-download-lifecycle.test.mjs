@@ -36,9 +36,15 @@ const httpFailures = [
   [416, 'research_download_http_status']
 ];
 for (const [status, code] of httpFailures) {
-  test(`probe preserves HTTP ${status}, closes the response and creates no target`, async () => {
+  test(`probe preserves HTTP ${status}, closes the response and creates no target`, async t => {
+    t.mock.method(Math, 'random', () => 0.5);
+    const schedule = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) =>
+      schedule(callback, [1500, 3000, 6000].includes(delay) ? 0 : delay, ...args));
     const closed = deferred();
+    let requests = 0;
     const f = await scene((request, response) => {
+      requests++;
       assert.equal(request.headers.range, 'bytes=0-0');
       response.on('close', closed.resolve);
       // Keep the body open so closure must come from the downloader.
@@ -49,6 +55,7 @@ for (const [status, code] of httpFailures) {
         message: `${code}:${status}`, code, statusCode: status
       });
       await expectClosed(closed);
+      assert.equal(requests, status === 429 || status === 503 ? 4 : 1);
       assert.deepEqual(await readdir(f.root), []);
     } finally {await f.close();}
   });
@@ -113,7 +120,7 @@ for (const [status, code] of httpFailures) {
       await assert.rejects(api.downloadRanges({url: f.url, size: 2, etag}, f.target, {
         workers: 1, attempts: 2, delay: async () => {delays++; await expectClosed(closed.at(-1));}
       }), {message: `${code}:${status}`, code, statusCode: status});
-      const retryable = status !== 401 && status !== 403 && status !== 404;
+      const retryable = status === 429 || status === 503;
       assert.equal(requests, retryable ? 2 : 1);
       assert.equal(delays, retryable ? 1 : 0);
       await Promise.all(closed.map(expectClosed));

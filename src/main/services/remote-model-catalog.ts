@@ -1,4 +1,5 @@
 import { RocDomainError } from './errors';
+import { executeWithProviderRequestRetry, isRetryableProviderHttpStatus } from './provider-request-retry';
 
 /**
  * 「这个端点上到底有哪些模型」 (P10)。
@@ -130,6 +131,7 @@ function readEntries(payload: unknown): RemoteModelEntry[] | null {
 export async function listRemoteModels(input: {
   endpoint: string;
   apiKey: string | null;
+  signal?: AbortSignal;
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<RemoteModelListResult> {
   const endpoint = trimSlashes(input.endpoint.trim());
@@ -163,50 +165,63 @@ export async function listRemoteModels(input: {
   // 连接失败分支包成「无法连接 https://…」——后者会让用户去查网络。
   const target = requireModelListUrl(url);
   const startedAt = Date.now();
-  let response: Response;
-  try {
-    // pi-lens-ignore: ts-ssrf — 已由 requireModelListUrl 校验过协议与凭据
-    response = await fetchImpl(target, {
-      method: 'GET',
-      headers,
-      signal: AbortSignal.timeout(requestTimeoutMs)
-    });
-  } catch (error) {
-    throw new RocDomainError({
-      code: 'remote_model_list_unreachable',
-      message: `无法连接 ${url}：${error instanceof Error ? error.message : String(error)}`,
-      category: 'external',
-      retryable: true,
-      userAction: '检查端点地址、网络与本地服务是否在运行。'
-    });
-  }
-
-  if (!response.ok) {
-    const detail = (await response.text().catch(() => '')).slice(0, 200);
-    throw new RocDomainError({
-      code: 'remote_model_list_http_error',
-      message: `读取模型列表失败：HTTP ${response.status}${detail.length > 0 ? ` ${detail}` : ''}`,
-      category: 'external',
-      retryable: response.status >= 500 || response.status === 429,
-      userAction:
-        response.status === 401 || response.status === 403
-          ? '端点可达，但凭据被拒绝：请先保存 API Key 再拉取。'
-          : '确认接入地址是否需要带 /v1 这类前缀。'
-    });
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new RocDomainError({
-      code: 'remote_model_list_malformed',
-      message: `${url} 返回的不是 JSON。`,
-      category: 'external',
-      retryable: false,
-      userAction: '确认该地址是 OpenAI-compatible 的 /models 接口。'
-    });
-  }
+  const payload = await executeWithProviderRequestRetry(async () => {
+    input.signal?.throwIfAborted();
+    const deadline = AbortSignal.timeout(requestTimeoutMs);
+    const signal = input.signal === undefined ? deadline : AbortSignal.any([input.signal, deadline]);
+    let response: Response;
+    try {
+      // pi-lens-ignore: ts-ssrf — 已由 requireModelListUrl 校验过协议与凭据
+      response = await fetchImpl(target, {method: 'GET', headers, signal});
+    } catch (error) {
+      input.signal?.throwIfAborted();
+      throw new RocDomainError({
+        code: 'remote_model_list_unreachable',
+        message: `无法连接 ${url}：${error instanceof Error ? error.message : String(error)}`,
+        category: 'external', retryable: true, cause: error,
+        userAction: '检查端点地址、网络与本地服务是否在运行。'
+      });
+    }
+    try {
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => '')).slice(0, 200);
+        throw new RocDomainError({
+          code: 'remote_model_list_http_error',
+          message: `读取模型列表失败：HTTP ${response.status}${detail.length > 0 ? ` ${detail}` : ''}`,
+          category: 'external', retryable: isRetryableProviderHttpStatus(response.status),
+          cause: {status: response.status, headers: response.headers},
+          userAction: response.status === 401 || response.status === 403
+            ? '端点可达，但凭据被拒绝：请先保存 API Key 再拉取。'
+            : '确认接入地址是否需要带 /v1 这类前缀。'
+        });
+      }
+      try {
+        return await response.json() as unknown;
+      } catch (error) {
+        input.signal?.throwIfAborted();
+        if (!(error instanceof SyntaxError)) {
+          throw new RocDomainError({
+            code: 'remote_model_list_unreachable',
+            message: `无法读取 ${url}：${error instanceof Error ? error.message : String(error)}`,
+            category: 'external', retryable: true, cause: error,
+            userAction: '检查端点地址、网络与本地服务是否在运行。'
+          });
+        }
+        throw new RocDomainError({
+          code: 'remote_model_list_malformed',
+          message: `${url} 返回的不是 JSON。`,
+          category: 'external', retryable: false,
+          userAction: '确认该地址是 OpenAI-compatible 的 /models 接口。'
+        });
+      }
+    } finally {
+      await response.body?.cancel().catch(() => undefined);
+    }
+  }, {
+    signal: input.signal,
+    shouldRetry: error => error instanceof RocDomainError && error.retryable &&
+      (error.code === 'remote_model_list_unreachable' || error.code === 'remote_model_list_http_error')
+  });
   const models = readEntries(payload);
   if (models === null) {
     throw new RocDomainError({

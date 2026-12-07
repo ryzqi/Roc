@@ -1,3 +1,5 @@
+import { isRetryableProviderHttpStatus } from '../../provider-request-retry';
+
 export const providerErrorKinds = [
   'invalid_key', 'key_rate_limited', 'account_rate_limited', 'account_quota_exhausted',
   'provider_forbidden', 'provider_unavailable', 'network_timeout', 'invalid_request'
@@ -23,7 +25,7 @@ export class SearchProviderError extends Error {
   readonly retryable: boolean;
 
   constructor(readonly kind: ProviderErrorKind, options: {
-    httpStatus?: number; retryAfterMs?: number | null; upstreamCode?: string | null;
+    httpStatus?: number; retryAfterMs?: number | null; upstreamCode?: string | null; retryable?: boolean;
   } = {}) {
     super(messages[kind]);
     this.name = 'SearchProviderError';
@@ -33,8 +35,10 @@ export class SearchProviderError extends Error {
     // Numeric provider error codes carry useful diagnostics without echoing arbitrary response text.
     this.upstreamCode = options.upstreamCode !== undefined && options.upstreamCode !== null &&
       /^\d{3,8}$/.test(options.upstreamCode) ? options.upstreamCode : null;
-    this.retryable = kind === 'key_rate_limited' || kind === 'account_rate_limited' ||
-      kind === 'provider_unavailable' || kind === 'network_timeout';
+    // Malformed responses and unknown exceptions are not evidence of a transient transport failure.
+    this.retryable = options.retryable ?? (kind === 'key_rate_limited' || kind === 'account_rate_limited' ||
+      kind === 'network_timeout' || (kind === 'provider_unavailable' && this.httpStatus !== null &&
+        isRetryableProviderHttpStatus(this.httpStatus)));
   }
 }
 

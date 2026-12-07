@@ -6,6 +6,7 @@ import type {AcquisitionStep} from './literature-acquisition-service';
 import type {ResearchRepository} from './repository';
 import type {ResearchLibraryRepository} from './library-repository';
 import type {WorkspacePathStructureChangeNotifier} from '../../services/workspace-path-structure-event';
+import {executeWithProviderRequestRetry} from '../../services/provider-request-retry';
 import {normalizeResearchArxiv, normalizeResearchDoi, normalizeResearchPmid} from './literature-identity';
 import {resolvePdfSources, type PdfResolverDependencies, type PdfSourceCandidate, type PdfSourceInput} from './pdf-source-resolver';
 import {type PdfDownloadService, pdfFailureRetryAfterMs, type PdfPublication} from './pdf-download-service';
@@ -18,7 +19,7 @@ const candidateSchema = z.object({url: z.url().max(4096), provider: z.enum(['arx
   openAlexId: z.string().nullable()}).strict();
 const persistedSourcesSchema = z.object({version: z.literal(1), candidates: z.array(candidateSchema).max(100),
   doiFallbackComplete: z.boolean().optional(), lastFailure: paperAcquisitionFailureSchema.optional()}).strict();
-const maximumAttempts = 3;
+const maximumAttempts = 4;
 
 function normalized<T>(value: string | null | undefined, convert: (value: string) => T): T | null {
   if (value === null || value === undefined || value.trim() === '') return null;
@@ -125,7 +126,7 @@ export class LiteraturePdfAcquisition {
   private readonly getSettings: (() => LiteratureAcquisitionSettings) | undefined;
 
   private resolverOptions(): PdfResolverDependencies {
-    return {...this.resolverDependencies, ...this.getSettings?.()};
+    return {...this.resolverDependencies, ...this.getSettings?.(), retryRequests: false};
   }
 
   initialize(): Promise<void> {
@@ -163,6 +164,13 @@ export class LiteraturePdfAcquisition {
         ? {stage: 'wiki', status: 'blocked', errorCode: 'research_literature_wiki_pipeline_not_configured', documentId: job.documentId}
         : await this.wikiProcessor(job, signal, requireCurrent);
     }
+    // Each durable claim owns one transient attempt, including nested native transports.
+    // The repository schedules the remaining three attempts and persists Retry-After.
+    return await executeWithProviderRequestRetry(() => this.acquirePdf(job, signal, requireCurrent),
+      {signal, shouldRetry: () => false});
+  };
+
+  private async acquirePdf(job: AcquisitionClaim, signal: AbortSignal, requireCurrent: () => void): Promise<AcquisitionOutcome> {
     let workspacePath: string;
     try {workspacePath = await this.workspacePath(job, signal, requireCurrent);}
     catch (error) {
@@ -269,7 +277,7 @@ export class LiteraturePdfAcquisition {
       if (code === 'research_pdf_existing_file_conflict') return {status: 'blocked', errorCode: code, source: parsed.data};
       return this.transient('download', code, job, parsed.data, pdfFailureRetryAfterMs(error));
     }
-  };
+  }
 
   private async importPdf(job: AcquisitionClaim, signal: AbortSignal, requireCurrent: () => void): Promise<AcquisitionOutcome> {
     const getDocuments = this.documentService;
@@ -354,9 +362,8 @@ export class LiteraturePdfAcquisition {
       return {stage: 'index', status: 'blocked', errorCode: 'research_fulltext_index_blocked', documentId: document.id};
     }
     if (knowledge?.status === 'failed') {
-      if (job.attempts >= 1) return {stage: 'index', status: 'failed', errorCode: 'research_fulltext_index_failed', documentId: document.id};
-      this.research.knowledgeJobs.retry(knowledge.documentId, knowledge.generation);
-      return pending('research_fulltext_index_retrying');
+      // The indexing client has exhausted its request budget; only an explicit retry may start another run.
+      return {stage: 'index', status: 'failed', errorCode: 'research_fulltext_index_failed', documentId: document.id};
     }
     if (knowledge === null) {
       if (job.attempts >= 1) return {stage: 'index', status: 'failed', errorCode: 'research_fulltext_index_missing', documentId: document.id};

@@ -5,13 +5,19 @@ import {projectResearchPublicValue} from './export-public-projection';
 import {zenodoRemoteSnapshotSchema, type ZenodoRemoteSnapshot} from '../../../shared/schemas/research-zenodo-remote';
 import {sealZenodo} from './zenodo-preparation';
 import {setTimeout as delay} from 'node:timers/promises';
+import {classifyProviderRequestFailure, executeWithProviderRequestRetry, isRetryableProviderHttpStatus,
+  readProviderRetryAfterMs} from '../../services/provider-request-retry';
 
 export const zenodoOrigins = {sandbox: 'https://sandbox.zenodo.org', production: 'https://zenodo.org'} as const;
 type Environment = keyof typeof zenodoOrigins;
 export type ZenodoFetch = (url: string, init: RequestInit & {duplex?: 'half'}) => Promise<Response>;
 export class ZenodoTransportError extends Error {
+  readonly headers: Headers;
   constructor(readonly code: string, readonly attempted: boolean, readonly status: number | null = null,
-    readonly retryAfterMs: number | null = null) {super(code);}
+    readonly retryAfterMs: number | null = null, readonly retryable = false) {
+    super(code);
+    this.headers = new Headers(retryAfterMs === null ? {} : {'retry-after': String(retryAfterMs / 1000)});
+  }
 }
 const deposition = z.object({id: z.number().int().positive(), owner: z.number().int().positive(), modified: z.iso.datetime({offset: true}),
   state: z.enum(['inprogress', 'done', 'error']), submitted: z.boolean(), metadata: z.record(z.string(), z.json()),
@@ -73,60 +79,91 @@ export class ZenodoTransport {
     if (upload && (!Number.isInteger(uploadSize) || uploadSize < 0 || uploadSize > 512 * 1024 * 1024)) {
       throw new ZenodoTransportError('research_zenodo_upload_limit', false);
     }
+    if (signal.aborted) throw new ZenodoTransportError('research_zenodo_transport_unknown', false);
     const host = url.hostname, token = await this.credential(environment);
-    const combined = AbortSignal.any([signal, AbortSignal.timeout(upload ? 180000 : 30000)]);
-    let release: (() => void) | null = null, attempted = false;
-    try {
-      release = await this.governor.acquire(host, combined);
-      combined.throwIfAborted(); attempted = true;
-      const headers: Record<string, string> = {authorization: `Bearer ${token}`, accept: 'application/json'};
-      if (!upload && body !== undefined) headers['content-type'] = 'application/json';
-      if (upload) {
-        headers['content-type'] = 'application/octet-stream';
-        headers['content-length'] = String(uploadSize);
-      }
-      const response = await this.fetch(url.href, {method, headers, redirect: 'error', signal: combined,
-        ...(body === undefined ? {} : {body}), ...(upload ? {duplex: 'half' as const} : {})});
-      if (response.status !== expected) {
-        const retry = response.headers.get('retry-after');
-        const seconds = retry === null ? NaN : Number(retry);
-        const date = retry === null ? NaN : Date.parse(retry);
-        const retryAfterMs = Number.isFinite(seconds) ? Math.max(0, seconds * 1000) :
-          Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
-        await response.body?.cancel();
-        throw new ZenodoTransportError(`research_zenodo_http_${response.status}`, true, response.status, retryAfterMs);
-      }
-      const bytes: Uint8Array[] = []; let size = 0;
-      if (response.body === null) throw new ZenodoTransportError('research_zenodo_response_missing', true);
-      const reader = response.body.getReader();
-      const abort = () => {void reader.cancel().catch(() => {});};
-      combined.addEventListener('abort', abort, {once: true});
+    let attempted = false;
+    const attempt = async () => {
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(new DOMException('Zenodo request timed out.', 'TimeoutError')), upload ? 180000 : 30000);
+      const combined = AbortSignal.any([signal, timeout.signal]);
+      let release: (() => void) | null = null, dispatched = false, response: Response | null = null;
       try {
-        while (true) {
-          combined.throwIfAborted();
-          const result = await reader.read(); if (result.done) break;
-          size += result.value.byteLength;
-          if (size > 4 * 1024 * 1024) {await reader.cancel(); throw new ZenodoTransportError('research_zenodo_response_limit', true);}
-          bytes.push(result.value);
+        release = await this.governor.acquire(host, combined);
+        combined.throwIfAborted(); attempted = true; dispatched = true;
+        const headers: Record<string, string> = {authorization: `Bearer ${token}`, accept: 'application/json'};
+        if (!upload && body !== undefined) headers['content-type'] = 'application/json';
+        if (upload) {
+          headers['content-type'] = 'application/octet-stream';
+          headers['content-length'] = String(uploadSize);
         }
-        combined.throwIfAborted();
+        const pending = this.fetch(url.href, {method, headers, redirect: 'error', signal: combined,
+          ...(body === undefined ? {} : {body}), ...(upload ? {duplex: 'half' as const} : {})}).then(value => {
+          if (combined.aborted) {void value.body?.cancel().catch(() => undefined); combined.throwIfAborted();}
+          return value;
+        });
+        response = await withAbort(pending, combined);
+        if (response.status !== expected) {
+          const retryAfterMs = readProviderRetryAfterMs({headers: response.headers});
+          throw new ZenodoTransportError(`research_zenodo_http_${response.status}`, true, response.status, retryAfterMs,
+            isRetryableProviderHttpStatus(response.status));
+        }
+        const bytes: Uint8Array[] = []; let size = 0;
+        if (response.body === null) throw new ZenodoTransportError('research_zenodo_response_missing', true);
+        const reader = response.body.getReader();
+        const abort = () => {void reader.cancel().catch(() => undefined);};
+        combined.addEventListener('abort', abort, {once: true});
+        try {
+          while (true) {
+            combined.throwIfAborted();
+            const result = await withAbort(reader.read(), combined); if (result.done) break;
+            size += result.value.byteLength;
+            if (size > 4 * 1024 * 1024) throw new ZenodoTransportError('research_zenodo_response_limit', true);
+            bytes.push(result.value);
+          }
+          combined.throwIfAborted();
+        } finally {
+          combined.removeEventListener('abort', abort);
+          abort();
+          reader.releaseLock();
+        }
+        let value: unknown;
+        try {
+          const text = new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(bytes));
+          if (text.includes(token)) throw new Error('credential_in_response');
+          value = JSON.parse(text);
+        }
+        catch {throw new ZenodoTransportError('research_zenodo_response_invalid', true);}
+        this.governor.success(host); return value;
+      } catch (error) {
+        if (error instanceof LiteratureProviderAdmissionError) throw new ZenodoTransportError(error.code, attempted, null, error.retryAfterMs);
+        if (dispatched && !signal.aborted) this.governor.failure(host, error instanceof ZenodoTransportError ? error.retryAfterMs : null);
+        if (error instanceof ZenodoTransportError) throw error;
+        const failure = classifyProviderRequestFailure(error);
+        throw new ZenodoTransportError('research_zenodo_transport_unknown', attempted, null, null,
+          !signal.aborted && (timeout.signal.aborted || failure.kind === 'network' || failure.kind === 'timeout'));
       } finally {
-        combined.removeEventListener('abort', abort);
-        reader.releaseLock();
+        if (response?.body !== null && response?.body !== undefined && !response.body.locked) void response.body.cancel().catch(() => undefined);
+        clearTimeout(timer); release?.();
       }
-      let value: unknown;
-      try {
-        const text = new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(bytes));
-        if (text.includes(token)) throw new Error('credential_in_response');
-        value = JSON.parse(text);
-      }
-      catch {throw new ZenodoTransportError('research_zenodo_response_invalid', true);}
-      this.governor.success(host); return value;
+    };
+    // POST has uncertain side effects. Streams are consumed once; publication reconciles before reopening them.
+    const replayable = method === 'GET' || method === 'PUT' && (body === undefined || typeof body === 'string' || body instanceof Blob);
+    try {
+      return await executeWithProviderRequestRetry(attempt, {signal,
+        shouldRetry: error => replayable && error instanceof ZenodoTransportError && error.retryable});
     } catch (error) {
-      if (error instanceof LiteratureProviderAdmissionError) throw new ZenodoTransportError(error.code, false, null, error.retryAfterMs);
-      if (attempted) this.governor.failure(host, error instanceof ZenodoTransportError ? error.retryAfterMs : null);
       if (error instanceof ZenodoTransportError) throw error;
       throw new ZenodoTransportError('research_zenodo_transport_unknown', attempted);
-    } finally {release?.();}
+    }
   }
+}
+
+function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {signal.removeEventListener('abort', abort); reject(signal.reason);};
+    signal.addEventListener('abort', abort, {once: true});
+    if (signal.aborted) abort();
+    promise.then(value => {signal.removeEventListener('abort', abort); resolve(value);},
+      error => {signal.removeEventListener('abort', abort); reject(error);});
+  });
 }

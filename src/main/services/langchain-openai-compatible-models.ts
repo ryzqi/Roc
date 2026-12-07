@@ -23,6 +23,7 @@ import { isLangChainTool } from '@langchain/core/utils/function_calling';
 import {
   ChatOpenAI,
   ChatOpenAICompletions,
+  ChatOpenAIResponses,
   type ChatOpenAICallOptions,
   type ChatOpenAIFields
 } from '@langchain/openai';
@@ -38,9 +39,11 @@ import {
   stripProviderReasoningDelta
 } from './openai-stream-normalization';
 import {
+  executeWithProviderRequestRetry,
   providerRequestTimeoutMs,
   ProviderStreamIdleError,
-  ProviderStreamTerminatedError
+  ProviderStreamTerminatedError,
+  streamWithProviderRequestRetry
 } from './provider-request-retry';
 import {
   sanitizeOpenAiCompatibleTools,
@@ -51,16 +54,27 @@ import {
 const EMPTY_TOOL_CONTENT_PLACEHOLDER = 'Task completed';
 
 export class ReasoningAwareChatOpenAI extends ChatOpenAI {
+  constructor(fields: ChatOpenAIFields & {completions?: ChatOpenAICompletions} = {}) {
+    super({
+      ...fields,
+      completions: fields.completions ?? new RetryingChatOpenAICompletions(fields),
+      responses: fields.responses ?? new RetryingChatOpenAIResponses(fields)
+    });
+  }
+
   override async _generate(
     messages: BaseMessage[],
     options: this['ParsedCallOptions'],
     runManager?: CallbackManagerForLLMRun
   ): Promise<ChatResult> {
-    return await super._generate(
+    const generate = () => super._generate(
       stripRawReasoningContentBlocks(messages),
       this.sanitizeToolOptions(options),
       runManager
     );
+    // Streaming owns retries until its first delta, including invoke() in streaming mode.
+    if (this.invocationParams(options).stream) return await generate();
+    return await executeWithProviderRequestRetry(generate, {signal: options.signal});
   }
 
   async *_streamChatModelEvents(
@@ -77,6 +91,17 @@ export class ReasoningAwareChatOpenAI extends ChatOpenAI {
   }
 
   override async *_streamResponseChunks(
+    messages: BaseMessage[],
+    options: this['ParsedCallOptions'],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatGenerationChunk> {
+    yield* streamWithProviderRequestRetry(
+      () => this.streamResponseChunksOnce(messages, options, runManager),
+      {signal: options.signal}
+    );
+  }
+
+  private async *streamResponseChunksOnce(
     messages: BaseMessage[],
     options: this['ParsedCallOptions'],
     runManager?: CallbackManagerForLLMRun
@@ -414,7 +439,35 @@ export class LlamaCppCompatibleChatOpenAI extends ReasoningAwareChatOpenAI {
   }
 }
 
-class NvidiaCompatibleChatOpenAICompletions extends ChatOpenAICompletions {
+// ChatOpenAI delegates streaming invoke() to its API instance, bypassing
+// the outer model's stream override. Cover that path without duplicating aggregation.
+class RetryingChatOpenAICompletions extends ChatOpenAICompletions {
+  override async *_streamResponseChunks(
+    messages: BaseMessage[],
+    options: this['ParsedCallOptions'],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatGenerationChunk> {
+    yield* streamWithProviderRequestRetry(
+      () => super._streamResponseChunks(messages, options, runManager),
+      {signal: options.signal}
+    );
+  }
+}
+
+class RetryingChatOpenAIResponses extends ChatOpenAIResponses {
+  override async *_streamResponseChunks(
+    messages: BaseMessage[],
+    options: this['ParsedCallOptions'],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatGenerationChunk> {
+    yield* streamWithProviderRequestRetry(
+      () => super._streamResponseChunks(messages, options, runManager),
+      {signal: options.signal}
+    );
+  }
+}
+
+class NvidiaCompatibleChatOpenAICompletions extends RetryingChatOpenAICompletions {
   private readonly nvidiaProviderOptions: ProviderModelOptions;
 
   constructor(fields?: ChatOpenAIFields, providerOptions?: ProviderModelOptions) {
@@ -434,7 +487,7 @@ class NvidiaCompatibleChatOpenAICompletions extends ChatOpenAICompletions {
   }
 }
 
-class LlamaCppCompatibleChatOpenAICompletions extends ChatOpenAICompletions {
+class LlamaCppCompatibleChatOpenAICompletions extends RetryingChatOpenAICompletions {
   override invocationParams(
     options?: this['ParsedCallOptions'],
     extra?: { streaming?: boolean }

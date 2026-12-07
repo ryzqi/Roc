@@ -152,14 +152,17 @@ test('429 preserves receipts and shared cooldown refuses new requests until retr
   } finally {await f.dispose();}
 });
 
-test('timeout and transport failure retain error receipts with no fabricated metadata', async () => {
+test('per-attempt timeouts exhaust four receipts and unknown transport failures stop without fabricated metadata', async () => {
   const timed = scene(async (_url, init) => new Promise((_resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true});
   }));
   try {
     const result = await timed.transport.readProviderJson({source: 'huggingface', url: api.huggingFaceEndpoint(identity),
       projectId: timed.project.id, timeoutMs: 20}, value => api.readHuggingFaceMetadata(identity, value));
-    assert.equal(result.errorCode, 'literature_provider_timeout'); assert.equal(result.value, null); assert.equal(result.requests.length, 1);
+    assert.equal(result.errorCode, 'literature_provider_timeout'); assert.equal(result.value, null);
+    assert.equal(result.requests.length, 4); assert.equal(timed.calls.length, 4);
+    assert.deepEqual(result.requests.map(request => request.attempt), [1, 2, 3, 4]);
+    assert.ok(result.requests.every(request => request.endedAt !== null && request.errorCode === 'literature_provider_timeout'));
   } finally {await timed.dispose();}
   const failed = scene(async () => {throw new Error('synthetic-offline');});
   try {

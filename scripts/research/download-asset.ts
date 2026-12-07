@@ -6,8 +6,10 @@ import https from 'node:https';
 import { basename, join } from 'node:path';
 import type { IncomingMessage } from 'node:http';
 import { decodeJsonOrNull } from '../lib/decode-json.ts';
+import { classifyProviderRequestFailure, executeWithProviderRequestRetry, isRetryableProviderHttpStatus,
+  readProviderRetryAfterMs } from '../../src/main/services/provider-request-retry.ts';
 
-/** 构建期下载：保留分块断点，校验资源身份与最终 SHA-256。 */
+/** 构建及运行期下载：保留分块断点，校验资源身份与最终 SHA-256。 */
 
 const HEADERS = {
   'User-Agent': 'Tectonic/0.17.0',
@@ -18,7 +20,7 @@ const TIMEOUT_MS = 45_000;
 const COPY_CHUNK = 1024 * 1024;
 const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024;
 const DEFAULT_WORKERS = 4;
-const DEFAULT_ATTEMPTS = 36;
+const DEFAULT_ATTEMPTS = 4;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export type RemoteFile = {
@@ -46,7 +48,7 @@ class DownloadHttpError extends Error {
   readonly code: string;
   readonly statusCode: number;
 
-  constructor(statusCode: number) {
+  constructor(statusCode: number, readonly headers: http.IncomingHttpHeaders) {
     const code = statusCode === 401 || statusCode === 403 ? 'research_download_access_denied'
       : statusCode === 404 ? 'research_download_missing'
       : statusCode === 429 ? 'research_download_rate_limited'
@@ -62,7 +64,7 @@ function requirePartialResponse(response: IncomingMessage, rangeError: string): 
   if (status === 206) return;
   // A full response still violates Range/If-Range; never treat it as a download.
   if (status === 200) fail(rangeError);
-  throw new DownloadHttpError(status);
+  throw new DownloadHttpError(status, response.headers);
 }
 
 function applyProxy(): void {
@@ -119,20 +121,25 @@ function throwIfAborted(signal?: AbortSignal): void {
 }
 
 function isRetryable(error: unknown): boolean {
-  if (!(error instanceof Error)) return true;
-  return !error.message.startsWith('research_download_cancelled')
-    && !error.message.startsWith('research_download_access_denied')
-    && !error.message.startsWith('research_download_missing')
-    && !error.message.startsWith('research_download_source_changed')
-    && !error.message.startsWith('research_download_chunk_size_invalid')
-    && !error.message.startsWith('research_download_cache_symlink')
-    && !error.message.startsWith('research_download_options_invalid');
+  if (error instanceof DownloadHttpError) return isRetryableProviderHttpStatus(error.statusCode);
+  // Incomplete ranges can resume only after the original source identity is checked again.
+  if (error instanceof Error && Reflect.get(error, 'code') === 'research_download_incomplete') return true;
+  const failure = classifyProviderRequestFailure(error);
+  return failure.kind === 'network' || failure.kind === 'timeout';
 }
 
-async function delayAttempt(attempt: number, signal?: AbortSignal): Promise<void> {
+async function delayAttempt(attempt: number, signal?: AbortSignal, error?: unknown): Promise<void> {
   throwIfAborted(signal);
+  const backoff = Math.min(8_000, 2 ** attempt * 1_000 * (1 + Math.random()));
+  const duration = Math.max(backoff, readProviderRetryAfterMs(error) ?? 0);
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(finish, Math.min(2 ** attempt, 10) * 1000);
+    // Node truncates overflowing delays to 1 ms; a large Retry-After must still wait.
+    let remaining = duration;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const chunk = Math.min(2_147_483_647, remaining);
+      timer = setTimeout(() => {remaining -= chunk; finish();}, chunk);
+    };
     const cleanup = () => signal?.removeEventListener('abort', onAbort);
     const onAbort = () => {
       clearTimeout(timer);
@@ -140,10 +147,12 @@ async function delayAttempt(attempt: number, signal?: AbortSignal): Promise<void
       reject(downloadAbortError());
     };
     function finish(): void {
+      if (remaining > 0) {schedule(); return;}
       cleanup();
       resolve();
     }
     signal?.addEventListener('abort', onAbort, { once: true });
+    schedule();
     if (signal?.aborted) onAbort();
   });
 }
@@ -266,6 +275,12 @@ export async function fileSha256(path: string, signal?: AbortSignal): Promise<st
 }
 
 export async function probe(url: string, signal?: AbortSignal): Promise<RemoteFile> {
+  try {
+    return await executeWithProviderRequestRetry(() => probeOnce(url, signal), {signal, shouldRetry: isRetryable});
+  } catch (error) {throwIfAborted(signal); throw error;}
+}
+
+async function probeOnce(url: string, signal?: AbortSignal): Promise<RemoteFile> {
   throwIfAborted(signal);
   const response = await rangeRequest(url, { Range: 'bytes=0-0' }, 0, signal);
   try {
@@ -308,7 +323,7 @@ async function fetchChunk(
   index: number,
   chunkSize: number,
   attempts: number,
-  delay: (attempt: number) => Promise<void>,
+  delay: (attempt: number, error: unknown) => Promise<void>,
   signal?: AbortSignal
 ): Promise<void> {
   throwIfAborted(signal);
@@ -325,6 +340,7 @@ async function fetchChunk(
     const headers: Record<string, string> = { Range: `bytes=${start}-${end}` };
     if (remote.etag !== null) headers['If-Range'] = remote.etag;
     let response: IncomingMessage | undefined;
+    let failure: unknown;
     try {
       response = await rangeRequest(remote.url, headers, 0, signal);
       requirePartialResponse(response, 'research_download_source_changed');
@@ -352,6 +368,7 @@ async function fetchChunk(
       }
       return;
     } catch (error) {
+      failure = error;
       if (!isRetryable(error) || attempt + 1 === attempts) {
         if (!isRetryable(error) || error instanceof DownloadHttpError) throw error;
         throw Object.assign(new Error(`research_download_chunk_incomplete:${index}`), { cause: error });
@@ -360,7 +377,7 @@ async function fetchChunk(
       response?.resume();
       response?.destroy();
     }
-    await delay(attempt);
+    await delay(attempt, failure);
   }
 }
 
@@ -412,7 +429,7 @@ export async function downloadRanges(
   const chunkSize = options.chunkSize ?? DEFAULT_CHUNK_SIZE;
   const workers = options.workers ?? DEFAULT_WORKERS;
   const attempts = options.attempts ?? DEFAULT_ATTEMPTS;
-  const delay = options.delay ?? ((attempt) => delayAttempt(attempt, signal));
+  const delay = options.delay ?? ((attempt: number, error: unknown) => delayAttempt(attempt, signal, error));
   if (remote.size < 1 || chunkSize < 1 || workers < 1 || attempts < 1) fail('research_download_options_invalid');
   const targetInfo = await pathInfo(target);
   if (targetInfo !== null) fail('research_download_target_exists');

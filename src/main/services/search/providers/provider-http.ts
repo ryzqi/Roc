@@ -67,7 +67,7 @@ async function readResponse(response: Response, signal: AbortSignal): Promise<st
   }
 }
 
-/** Fixed provider origins only. This layer never retries a potentially billed request. */
+/** Fixed provider origins, one attempt only. ProviderExecutor owns retries and per-attempt accounting. */
 export async function postProviderJson(input: ProviderJsonRequest): Promise<unknown> {
   input.signal.throwIfAborted();
   const validEndpoint = SEARCH_ENDPOINTS[input.providerId] === input.url ||

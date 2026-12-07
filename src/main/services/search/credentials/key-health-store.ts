@@ -97,6 +97,19 @@ export class KeyHealthStore {
     return this.acquireLease(context, true);
   }
 
+  /** A retry waits out existing limits; it cannot reset a circuit or authorize a quota probe. */
+  retryDelay(context: KeyContext): number | null {
+    this.requireReady();
+    const states = [this.account(context), ...(context.credentialId === null ? [] : [this.key(context.credentialId)])];
+    let delay = 0;
+    for (const state of states) {
+      if (state.status === 'invalid' || state.status === 'blocked' || state.status === 'quota_exhausted' ||
+          state.probeOwner !== null || !Number.isFinite(state.cooldownUntil)) return null;
+      if (state.status === 'cooldown') delay = Math.max(delay, state.cooldownUntil - this.now());
+    }
+    return delay;
+  }
+
   /** User-confirmed upstream recovery grants exactly one probe, without resetting local usage. */
   acquireAccountProbe(context: KeyContext): KeyLease | null {
     this.requireReady();

@@ -26,6 +26,7 @@ before(async () => {
     export { LiteratureAcquisitionRepository } from './src/main/plugins/research/literature-acquisition-repository';
     export { LiteratureAcquisitionService } from './src/main/plugins/research/literature-acquisition-service';
     export { LiteraturePdfAcquisition } from './src/main/plugins/research/literature-pdf-acquisition';
+    export { executeWithProviderRequestRetry } from './src/main/services/provider-request-retry';
     export { LiteratureSearchService, bibliographyFromRecord } from './src/main/plugins/research/literature-service';
     export { normalizeResearchArxiv, normalizeResearchPmid, literatureIdentity } from './src/main/plugins/research/literature-identity';
     export { fuseLiterature, literatureRanking } from './src/main/plugins/research/literature-fusion';
@@ -501,6 +502,67 @@ test('Retry-After survives durable acquisition completion and repository recover
     assert.equal(resumed.stage, 'download');
     assert.deepEqual(resumed.source, job.source);
   } finally {f.close();}
+});
+
+test('resolve and download exhaust exactly four durable claims across recovery without nested request retries', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.parse(timestamp)});
+  for (const stage of ['resolve', 'download']) {
+    const f = setup({withAcquisition: true});
+    let now = Date.parse(timestamp), dispatched = 0;
+    t.mock.timers.setTime(now);
+    try {
+      const {entry} = await candidate(f);
+      const imported = await f.run(() => f.service.add({requestId: `four-claims-${stage}`, entries: [entry], ingestionPolicy: 'fulltext_auto'}));
+      let jobs = new api.LiteratureAcquisitionRepository(f.db, () => new Date(now).toISOString());
+      if (stage === 'download') {
+        jobs.complete(jobs.claim(), {stage: 'download', status: 'queued', source: {version: 1, candidates: [{
+          url: 'https://repo.example/paper.pdf', provider: 'openalex', version: null, license: null,
+          doi: null, arxivId: null, openAlexId: null
+        }]}});
+      }
+      const library = {get: () => ({metadata: {source: 'europe_pmc', externalId: 'PMC:PMC1234', publishedYear: 2024}, sources: []}),
+        getIdentifiers: () => ({records: [], nextOffset: null})};
+      const worker = new api.LiteraturePdfAcquisition(f.repo, library, {initialize: async () => {},
+        acquire: async ({signal}) => api.executeWithProviderRequestRetry(async () => {
+          dispatched++;
+          throw Object.assign(new Error('research_pdf_http_retryable'), {status: 503, retryAfterMs: 120000,
+            headers: new Headers({'retry-after': '120'})});
+        }, {signal})}, () => {}, {acquire: async () => () => {}, responseLimits() {}, success() {}, failure() {}},
+      {resolver: {academicProviders: anonymousAcademicTransport, retryRequests: true, fetch: async () => {
+        dispatched++; return new Response(null, {status: 503, headers: {'retry-after': new Date(now + 120000).toUTCString()}});
+      }}, now: () => now, random: () => 0.5});
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const job = jobs.claim();
+        assert.ok(job, `${stage} claim ${attempt + 1} must remain eligible`);
+        assert.equal(job.stage, stage);
+        assert.equal(job.attempts, attempt);
+        const outcome = await worker.process(job, new AbortController().signal, () => jobs.requireCurrent(job));
+        assert.equal(dispatched, attempt + 1, 'one durable claim must never dispatch four local attempts');
+        assert.equal(outcome.status, attempt < 3 ? 'queued' : 'failed');
+        assert.equal(jobs.complete(job, outcome), true);
+        jobs = new api.LiteratureAcquisitionRepository(f.db, () => new Date(now).toISOString());
+        jobs.recover();
+        if (attempt < 3) {
+          const delay = Math.max(120000, 30000 * 2 ** attempt + 2500);
+          assert.equal(outcome.nextRetryAt, new Date(now + delay).toISOString());
+          assert.equal(jobs.nextRetryAt(), outcome.nextRetryAt);
+          now += delay - 1;
+          assert.equal(jobs.claim(), null, 'recovery must preserve both Retry-After and jitter');
+          now++;
+          t.mock.timers.setTime(now);
+        } else {
+          assert.equal(outcome.nextRetryAt, undefined);
+          assert.equal(jobs.nextRetryAt(), null);
+        }
+      }
+      assert.equal(jobs.claim(), null);
+      assert.equal(dispatched, 4);
+      const [stored] = f.run(() => f.acquisition.list({projectId: f.project.id, operationId: imported.operationId, offset: 0, limit: 20})).jobs;
+      assert.equal(stored.status, 'failed');
+      assert.equal(stored.attempts, 4);
+      assert.equal(stored.nextRetryAt, null);
+    } finally {f.close();}
+  }
 });
 
 test('manual PDF replacement is scoped, generation-fenced and returns to verified publication without deleting old receipts', async () => {

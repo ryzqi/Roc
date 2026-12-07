@@ -64,6 +64,7 @@ export class ZenodoPublicationService {
     return this.attempt(operation, async cursor => {
       await this.currentPreparation(cursor);
       cursor.mutation = 'create';
+      // One POST only: a lost response must be resolved by the durable marker query.
       const raw = await this.transport.request(operation.environment, 'deposit/depositions', 'POST', 201, cursor.signal,
         JSON.stringify({metadata: {...preparation.request.metadata,
           related_identifiers: [{identifier: operation.marker, relation: 'isAlternateIdentifier'}]}}));
@@ -145,6 +146,7 @@ export class ZenodoPublicationService {
         preparation.contentHash !== approval.request.expectedPreparationHash) throw new Error('research_zenodo_publication_review_changed');
       this.update(cursor, {status: 'publish_requested', error: null});
       cursor.mutation = 'publish';
+      // Never retry the publication operation; refresh reconciles an uncertain POST.
       const raw = await this.transport.request(operation.environment, `deposit/depositions/${cursor.current.remoteId}/actions/publish`,
         'POST', 202, cursor.signal);
       const remote = readZenodoDeposition(raw, operation.environment);
@@ -211,6 +213,8 @@ export class ZenodoPublicationService {
       if (bucket === null) throw new Error('research_zenodo_bucket_required');
       await this.currentPreparation(cursor);
       this.update(cursor, {status: 'uploading', error: null});
+      // Each factory invocation verifies and opens fresh bytes. An uncertain streamed PUT
+      // remains upload_unknown until resume observes the remote files before sending again.
       const raw = await this.upload(preparation, file.name, cursor.signal, async (stream, size) => {
         await this.currentPreparation(cursor);
         cursor.mutation = 'upload';

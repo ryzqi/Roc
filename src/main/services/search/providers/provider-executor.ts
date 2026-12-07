@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { searchCredentialTestResultSchema, type SearchProviderConfig, type SearchProviderId } from '../../../../shared/search';
 import { searchRequestSchema, type SearchRequest } from '../../../../shared/search-request';
 import { RocDomainError } from '../../errors';
+import { executeWithProviderRequestRetry } from '../../provider-request-retry';
 import { getProviderMetadata } from '../catalog/provider-catalog';
 import type { SearchConfigService } from '../config/search-config-service';
 import type { SearchCredentialService } from '../credentials/credential-service';
@@ -41,9 +42,10 @@ export type ProviderExecutorOptions = {
   onEvent?: (event: SearchEvent) => void | Promise<void>;
   now?: () => number;
   wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  random?: () => number;
 };
 
-/** Owns dispatch and same-provider key recovery. Cross-provider fallback belongs to the router. */
+/** Owns budgeted attempts, transient retries and key recovery. Cross-provider fallback belongs to the router. */
 export class ProviderExecutor {
   private readonly tails = new Map<SearchProviderId, Promise<void>>();
   private readonly lastDispatch = new Map<SearchProviderId, number>();
@@ -85,29 +87,98 @@ export class ProviderExecutor {
 
   private executeGeneric<T>(operation: Operation<T>, context: ProviderExecutionContext): Promise<OperationValue<T> & {credentialId: string | null}> {
     const signal = context.signal ?? new AbortController().signal;
-    return this.serial(operation.providerId, signal, async () => {
-      this.estimate(operation); // Unsupported options fail before credential or budget state is changed.
-      const events = this.eventContext(operation.requestType, context);
-      const excluded = new Set<string>();
-      let previousFailure: SearchProviderError | null = null;
-      while (true) {
-        await this.pace(operation.providerId, signal);
-        const config = (await this.options.config.get()).providers[operation.providerId];
-        requireNotAborted(signal);
-        await this.options.health.flush();
-        if (!config.enabled) throw executionError('search_provider_disabled', '此搜索服务已停用。');
-        const lease = this.select(operation, config, excluded);
-        if (lease === null) throw previousFailure ?? this.unavailable(operation.providerId, config);
-        try {
-          return await this.attempt(operation, config, lease, signal, context, events, false);
-        } catch (error) {
-          if (!(error instanceof SearchProviderError) || lease.credentialId === null ||
-              (error.kind !== 'invalid_key' && error.kind !== 'key_rate_limited')) throw error;
+    return this.serial(operation.providerId, signal, () => this.executeAttempts(operation, context, signal));
+  }
+
+  private async executeAttempts<T>(operation: Operation<T>, context: ProviderExecutionContext, signal: AbortSignal,
+    test?: {credentialId: string | null; recovering: boolean}): Promise<OperationValue<T> & {credentialId: string | null}> {
+    try {
+      // Establish the shared scope so nested transports run once. Only the loop below may
+      // retry: every dispatch must acquire a fresh lease, credential and budget reservation.
+      return await executeWithProviderRequestRetry(() => this.executeAccountedAttempts(operation, context, signal, test),
+        {signal, shouldRetry: () => false});
+    } catch (error) {
+      if (isSearchCancellation(error, signal)) throw cancellation();
+      throw error;
+    }
+  }
+
+  private async executeAccountedAttempts<T>(operation: Operation<T>, context: ProviderExecutionContext, signal: AbortSignal,
+    test?: {credentialId: string | null; recovering: boolean}): Promise<OperationValue<T> & {credentialId: string | null}> {
+    this.estimate(operation); // Unsupported options fail before credential or budget state is changed.
+    const events = this.eventContext(test ? 'credential_test' : operation.requestType, context);
+    const excluded = new Set<string>();
+    let previousFailure: SearchProviderError | ReadTargetError | null = null;
+    let pinned: {credentialId: string | null; preferAlternative: boolean} | null = null;
+    let attempts = 0;
+    while (true) {
+      await this.pace(operation.providerId, signal);
+      const config = (await this.options.config.get()).providers[operation.providerId];
+      requireNotAborted(signal);
+      await this.options.health.flush();
+      if (!test && !config.enabled) throw executionError('search_provider_disabled', '此搜索服务已停用。');
+      const lease: KeyLease | null = pinned !== null ?
+        (pinned.preferAlternative ? this.select(operation, config, excluded) : null) ??
+          this.reacquire(operation, config, pinned.credentialId, test !== undefined) :
+        test ? this.selectTest(operation, config, test) : this.select(operation, config, excluded);
+      if (lease === null) throw previousFailure ?? this.unavailable(operation.providerId, config);
+      try {
+        // Each attempt owns a fresh credential read, reservation, dispatch, completion and event.
+        return await this.attempt(operation, config, lease, signal, context, events, test !== undefined, () => {attempts++;});
+      } catch (error) {
+        if (isSearchCancellation(error, signal)) throw cancellation();
+        if (!(error instanceof SearchProviderError || error instanceof ReadTargetError) || attempts >= 4) throw error;
+        previousFailure = error;
+        if (!test && error instanceof SearchProviderError && lease.credentialId !== null && error.kind === 'invalid_key') {
           excluded.add(lease.credentialId);
-          previousFailure = error;
+          pinned = null;
+          continue; // Existing key recovery never repeats a known invalid credential.
         }
+        if (!error.retryable || lease.accountProbe) throw error;
+        const cooldown = this.options.health.retryDelay(lease);
+        if (cooldown === null) throw error;
+        const backoff = Math.min(8000, 1000 * 2 ** (attempts - 1) * (1 + (this.options.random ?? Math.random)()));
+        const deadline = this.now() + Math.max(backoff, cooldown, error.retryAfterMs ?? 0);
+        if (!Number.isFinite(deadline)) throw error;
+        // Chunk long Retry-After values so Node's timer overflow cannot shorten the provider's limit.
+        while (deadline > this.now()) {
+          await this.wait(Math.min(2_147_483_647, deadline - this.now()), signal);
+          requireNotAborted(signal);
+        }
+        const preferAlternative = !test && error instanceof SearchProviderError && error.kind === 'key_rate_limited';
+        if (preferAlternative && lease.credentialId !== null) excluded.add(lease.credentialId);
+        pinned = {credentialId: lease.credentialId, preferAlternative};
       }
-    });
+    }
+  }
+
+  private reacquire(operation: Pick<Operation<unknown>, 'providerId' | 'supportsAnonymous'>,
+    config: SearchProviderConfig, credentialId: string | null, testing: boolean): KeyLease | null {
+    if (credentialId !== null && !config.credentials.some(key => key.id === credentialId && (testing || key.enabled))) return null;
+    if (credentialId === null && (!operation.supportsAnonymous || config.credentials.some(key => key.enabled))) return null;
+    const owner = {providerId: operation.providerId, quotaGroup: config.quotaGroup, credentialId};
+    return testing ? this.options.health.acquireTest(owner) : this.options.health.acquire(owner);
+  }
+
+  private selectTest(operation: Pick<Operation<unknown>, 'providerId' | 'supportsAnonymous'>, config: SearchProviderConfig,
+    test: {credentialId: string | null; recovering: boolean}): KeyLease | null {
+    const {providerId} = operation;
+    if (test.recovering) {
+      const enabled = config.credentials.filter(key => key.enabled);
+      const chosen = test.credentialId ?? (config.rotation === 'priority'
+        ? [...enabled].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))[0]?.id
+        : enabled[0]?.id) ?? null;
+      if (chosen !== null && !config.credentials.some(key => key.id === chosen)) {
+        throw executionError('search_credential_missing', '搜索凭据不存在。');
+      }
+      return chosen !== null || operation.supportsAnonymous ? this.options.health.acquireAccountProbe({providerId,
+        quotaGroup: config.quotaGroup, credentialId: chosen}) : null;
+    }
+    if (test.credentialId === null) return this.select(operation, {...config, enabled: true}, new Set());
+    if (!config.credentials.some(key => key.id === test.credentialId)) {
+      throw executionError('search_credential_missing', '搜索凭据不存在。');
+    }
+    return this.options.health.acquireTest({providerId, quotaGroup: config.quotaGroup, credentialId: test.credentialId});
   }
 
   private searchOperation(provider: SearchProvider, request: SearchRequest): Operation<ProviderSearchResult> {
@@ -156,33 +227,8 @@ export class ProviderExecutor {
           ? this.searchOperation(this.provider(providerId), this.request({query: 'Roc connection test', intent: 'general', depth: 'basic', maxResults: 1}))
           : this.readOperation(providerId, {url: 'https://example.com/', responseMode: 'markdown'}));
         if (operation.providerId !== providerId) throw new SearchProviderError('invalid_request');
-        const events = this.eventContext('credential_test', context);
         estimatedUsage = this.estimate(operation);
-        await this.pace(providerId, signal);
-        const config = (await this.options.config.get()).providers[providerId];
-        requireNotAborted(signal);
-        await this.options.health.flush();
-        let lease: KeyLease | null;
-        if (recovering) {
-          const enabled = config.credentials.filter(key => key.enabled);
-          const chosen = credentialId ?? (config.rotation === 'priority'
-            ? [...enabled].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))[0]?.id
-            : enabled[0]?.id) ?? null;
-          if (chosen !== null && !config.credentials.some(key => key.id === chosen)) {
-            throw executionError('search_credential_missing', '搜索凭据不存在。');
-          }
-          lease = chosen !== null || operation.supportsAnonymous ? this.options.health.acquireAccountProbe({providerId,
-            quotaGroup: config.quotaGroup, credentialId: chosen}) : null;
-        } else if (credentialId === null) {
-          lease = this.select(operation, {...config, enabled: true}, new Set());
-        } else {
-          if (!config.credentials.some(key => key.id === credentialId)) {
-            throw executionError('search_credential_missing', '搜索凭据不存在。');
-          }
-          lease = this.options.health.acquireTest({providerId, quotaGroup: config.quotaGroup, credentialId});
-        }
-        if (lease === null) throw this.unavailable(providerId, config);
-        await this.attempt(operation, config, lease, signal, context, events, true);
+        await this.executeAttempts(operation, context, signal, {credentialId, recovering});
       });
       return {ok: true, code: 'ok', message: '连接测试成功。', estimatedUsage, unit: metadata.credentialTest.unit};
     } catch (error) {
@@ -195,7 +241,7 @@ export class ProviderExecutor {
 
   private async attempt<T>(operation: Operation<T>, config: SearchProviderConfig,
     lease: KeyLease, signal: AbortSignal, context: ProviderExecutionContext, events: EventContext,
-    testing: boolean): Promise<OperationValue<T> & {credentialId: string | null}> {
+    testing: boolean, onDispatch: () => void): Promise<OperationValue<T> & {credentialId: string | null}> {
     let plaintext: string | null = null;
     let reservation: UsageReservation | null = null;
     let dispatched = false;
@@ -231,6 +277,7 @@ export class ProviderExecutor {
       dispatchTime = this.now();
       this.lastDispatch.set(operation.providerId, dispatchTime);
       calledProvider = true;
+      onDispatch();
       const result = await operation.invoke(lease.credentialId === null ? null :
         {id: lease.credentialId, plaintext: plaintext!}, signal);
       requireNotAborted(signal);

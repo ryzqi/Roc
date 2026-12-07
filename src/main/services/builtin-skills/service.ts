@@ -9,6 +9,11 @@ import type {
   BuiltinSkillsStatus
 } from '../../../shared/types';
 import {
+  classifyProviderRequestFailure,
+  executeWithProviderRequestRetry,
+  isRetryableProviderHttpStatus
+} from '../provider-request-retry';
+import {
   builtinSkillsArchiveFilter,
   builtinSkillsArchiveUrl,
   builtinSkillsCommitUrl,
@@ -99,6 +104,7 @@ export class BuiltinSkillsService {
   private updating = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private initialTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly shutdownController = new AbortController();
   private stopped = false;
 
   constructor(private readonly options: BuiltinSkillsServiceOptions) {
@@ -170,6 +176,7 @@ export class BuiltinSkillsService {
 
   shutdown(): void {
     this.stopped = true;
+    this.shutdownController.abort(new Error('builtin_skills_shutdown'));
     this.clearTimer();
   }
 
@@ -177,8 +184,8 @@ export class BuiltinSkillsService {
     return this.updating;
   }
 
-  async check(request: BuiltinSkillsCheckRequest = {}): Promise<BuiltinSkillsCheckResult> {
-    return await this.runCheck({ force: request.force === true });
+  async check(request: BuiltinSkillsCheckRequest = {}, signal?: AbortSignal): Promise<BuiltinSkillsCheckResult> {
+    return await this.runCheck({ force: request.force === true, signal });
   }
 
   /** Installs the bundled snapshot for one source (the explicit consent path for licensed content). */
@@ -199,7 +206,10 @@ export class BuiltinSkillsService {
     return this.status();
   }
 
-  private async runCheck(input: { force: boolean }): Promise<BuiltinSkillsCheckResult> {
+  private async runCheck(input: { force: boolean; signal?: AbortSignal }): Promise<BuiltinSkillsCheckResult> {
+    const signal = input.signal === undefined ? this.shutdownController.signal :
+      AbortSignal.any([input.signal, this.shutdownController.signal]);
+    signal.throwIfAborted();
     if (this.updating) {
       return { ...this.status(), changed: false, errors: ['builtin_skills_update_in_progress'] };
     }
@@ -210,15 +220,17 @@ export class BuiltinSkillsService {
     try {
       this.state.lastCheckedAt = new Date().toISOString();
       for (const spec of this.specs) {
+        signal.throwIfAborted();
         const sourceState = this.sourceState(spec.id);
         const installedOrAuto = sourceState.installedCommit !== null || spec.autoInstall;
         if (!installedOrAuto) {
           continue;
         }
         try {
-          const result = await this.checkSource(spec, input.force);
+          const result = await this.checkSource(spec, input.force, signal);
           changed = changed || result;
         } catch (error) {
+          signal.throwIfAborted();
           const message = errorMessage(error);
           errors.push(`${spec.id}: ${message}`);
           sourceState.lastError = message;
@@ -234,7 +246,7 @@ export class BuiltinSkillsService {
     return { ...this.status(), changed, errors };
   }
 
-  private async checkSource(spec: BuiltinSkillSourceSpec, force: boolean): Promise<boolean> {
+  private async checkSource(spec: BuiltinSkillSourceSpec, force: boolean, signal: AbortSignal): Promise<boolean> {
     const sourceState = this.sourceState(spec.id);
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
@@ -243,51 +255,52 @@ export class BuiltinSkillsService {
     if (!force && sourceState.etag !== null) {
       headers['If-None-Match'] = sourceState.etag;
     }
-    const response = await this.fetchImpl()(builtinSkillsCommitUrl(spec), {
-      headers,
-      signal: AbortSignal.timeout(requestTimeoutMs)
-    });
-    if (response.status === 304) {
+    const response = await this.download(builtinSkillsCommitUrl(spec), {
+      headers, timeoutMs: requestTimeoutMs, failurePrefix: 'github_commit_request_failed', allowNotModified: true
+    }, signal);
+    if (response.body === null) {
       sourceState.lastError = null;
       return false;
     }
-    if (!response.ok) {
-      throw new Error(`github_commit_request_failed:${response.status}`);
+    // JSON/schema validation is terminal and outside the GET + full-body attempt.
+    let payload: unknown;
+    try {
+      payload = JSON.parse(Buffer.from(response.body).toString('utf8'));
+    } catch {
+      throw new Error('github_commit_response_invalid');
     }
-    const payload = (await response.json()) as { sha?: unknown };
-    const commit = typeof payload.sha === 'string' ? payload.sha : null;
+    const commit = typeof payload === 'object' && payload !== null && 'sha' in payload &&
+      typeof payload.sha === 'string' && payload.sha.length > 0 ? payload.sha : null;
     if (commit === null) {
       throw new Error('github_commit_response_invalid');
     }
     const changed = commit !== sourceState.installedCommit;
     if (changed && this.bundledCommit(spec) === commit) {
-      await this.installFromBundle(spec, commit);
+      await this.installFromBundle(spec, commit, signal);
     } else if (changed) {
-      await this.installFromRemote(spec, commit);
+      await this.installFromRemote(spec, commit, signal);
     }
-    sourceState.etag = response.headers.get('etag');
+    sourceState.etag = response.etag;
     sourceState.lastError = null;
     return changed;
   }
 
-  private async installFromRemote(spec: BuiltinSkillSourceSpec, commit: string): Promise<void> {
+  private async installFromRemote(spec: BuiltinSkillSourceSpec, commit: string, signal: AbortSignal): Promise<void> {
     const tempRoot = join(this.options.skillsDir, `.builtin-download-${spec.id}-${process.pid}-${Date.now()}`);
     rmSync(tempRoot, { recursive: true, force: true });
     mkdirSync(tempRoot, { recursive: true });
     try {
-      const response = await this.fetchImpl()(builtinSkillsArchiveUrl(spec, commit), {
-        headers: { 'User-Agent': userAgent },
-        signal: AbortSignal.timeout(archiveTimeoutMs)
-      });
-      if (!response.ok) {
-        throw new Error(`github_archive_request_failed:${response.status}`);
-      }
-      const archive = Buffer.from(await response.arrayBuffer());
+      const response = await this.download(builtinSkillsArchiveUrl(spec, commit), {
+        headers: { 'User-Agent': userAgent }, timeoutMs: archiveTimeoutMs, failurePrefix: 'github_archive_request_failed'
+      }, signal);
+      if (response.body === null) throw new Error('github_archive_response_invalid');
+      const archive = Buffer.from(response.body);
       const repoRoot = join(tempRoot, 'repo');
       await extractTarGz(archive, repoRoot, {
         filter: builtinSkillsArchiveFilter(spec),
         stripTopLevel: true
       });
+      signal.throwIfAborted();
       const skillIds = discoverSkillIds(repoRoot, spec);
       if (skillIds.length === 0) {
         throw new Error('builtin_skills_upstream_layout_changed');
@@ -316,9 +329,10 @@ export class BuiltinSkillsService {
     }
   }
 
-  private async installFromBundle(spec: BuiltinSkillSourceSpec, bundledCommit: string): Promise<void> {
+  private async installFromBundle(spec: BuiltinSkillSourceSpec, bundledCommit: string, signal?: AbortSignal): Promise<void> {
     const snapshotDir = await this.extractBundledSnapshot(spec);
     try {
+      signal?.throwIfAborted();
       const result = installBuiltinSnapshot({
         skillsDir: this.options.skillsDir,
         snapshotDir,
@@ -441,6 +455,7 @@ export class BuiltinSkillsService {
 
   private scheduleDailyCheck(): void {
     this.clearTimer();
+    if (this.stopped) return;
     const interval = this.options.intervalMs ?? defaultCheckIntervalMs;
     this.timer = setInterval(() => {
       if (!this.state.autoUpdate) {
@@ -472,6 +487,64 @@ export class BuiltinSkillsService {
   private fetchImpl(): typeof fetch {
     return this.options.fetchImpl ?? globalThis.fetch;
   }
+
+  private download(url: string, input: {
+    headers: Record<string, string>;
+    timeoutMs: number;
+    failurePrefix: string;
+    allowNotModified?: boolean;
+  }, signal: AbortSignal): Promise<{ body: ArrayBuffer | null; etag: string | null }> {
+    // Only the idempotent GET and complete body are retried. Extraction and
+    // installation run once, after a successful download and validation.
+    return executeWithProviderRequestRetry(async () => {
+      signal.throwIfAborted();
+      const controller = new AbortController();
+      const attemptSignal = AbortSignal.any([signal, controller.signal]);
+      const timer = setTimeout(() => {
+        controller.abort(new DOMException('builtin_skills_download_timeout', 'TimeoutError'));
+      }, input.timeoutMs);
+      timer.unref?.();
+      let response: Response | undefined;
+      try {
+        response = await this.fetchImpl()(url, { method: 'GET', headers: input.headers, signal: attemptSignal });
+        attemptSignal.throwIfAborted();
+        if (response.status === 304 && input.allowNotModified) return { body: null, etag: null };
+        if (!response.ok) {
+          throw new BuiltinSkillsHttpError(input.failurePrefix, response.status, response.headers.get('retry-after'));
+        }
+        const body = await response.arrayBuffer();
+        attemptSignal.throwIfAborted();
+        return { body, etag: response.headers.get('etag') };
+      } catch (error) {
+        signal.throwIfAborted();
+        if (controller.signal.aborted) throw controller.signal.reason;
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        controller.abort();
+        await response?.body?.cancel().catch(() => undefined);
+      }
+    }, { signal, shouldRetry: isRetryableBuiltinDownloadFailure });
+  }
+}
+
+class BuiltinSkillsHttpError extends Error {
+  readonly headers: { 'retry-after': string } | undefined;
+
+  constructor(prefix: string, readonly status: number, retryAfter: string | null) {
+    super(`${prefix}:${status}`);
+    this.headers = retryAfter === null ? undefined : { 'retry-after': retryAfter };
+  }
+}
+
+function isRetryableBuiltinDownloadFailure(error: unknown): boolean {
+  const classification = classifyProviderRequestFailure(error);
+  if (classification.kind === 'abort' || error instanceof SyntaxError) return false;
+  if (classification.kind === 'http') return isRetryableProviderHttpStatus(classification.status);
+  if (classification.kind === 'network' || classification.kind === 'timeout') return true;
+  // Node fetch can report a connection lost during body consumption this way.
+  return (error instanceof TypeError && error.message === 'terminated') ||
+    (error instanceof DOMException && error.name === 'TimeoutError');
 }
 
 function readBundledSpecs(bundledRoot: string): readonly BuiltinSkillSourceSpec[] | null {

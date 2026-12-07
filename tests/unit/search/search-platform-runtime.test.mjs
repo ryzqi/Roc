@@ -30,6 +30,8 @@ async function fixture(t) {
 test('runtime registry uses one SearchPlatform for fallback, cache, usage and hash-only telemetry', async t => {
   const {CapabilityRegistry, createRuntimeToolsPlugin, SearchPlatform, root, paths, secrets} = await fixture(t);
   const requests = []; const events = [];
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
   const platform = new SearchPlatform(paths, secrets, {onEvent: event => events.push(event), fetchImpl: async (url, init) => {
     requests.push({url: String(url), init});
     if (String(url).includes('tavily')) return new Response('{}', {status: 503});
@@ -37,6 +39,7 @@ test('runtime registry uses one SearchPlatform for fallback, cache, usage and ha
       url: 'https://example.com/reference?utm_source=fixture', description: 'Useful content'}]}}),
     {headers: {'content-type': 'application/json'}});
   }});
+  t.mock.method(platform.executor, 'wait', async ms => {time += ms;});
   await platform.initialize();
   const capabilities = new CapabilityRegistry();
   const plugin = createRuntimeToolsPlugin({rootDir: root, searchPlatform: platform});
@@ -47,14 +50,15 @@ test('runtime registry uses one SearchPlatform for fallback, cache, usage and ha
   assert.equal(response.ok, true);
   assert.equal(response.results[0].provider, 'firecrawl');
   assert.equal(response.results[0].untrusted, true);
-  assert.deepEqual(requests.map(item => item.url), ['https://api.tavily.com/search', 'https://api.firecrawl.dev/v2/search']);
+  assert.deepEqual(requests.map(item => item.url), [...Array(4).fill('https://api.tavily.com/search'), 'https://api.firecrawl.dev/v2/search']);
   assert.equal((await capabilities.invoke('web.search', request)).cacheHit, true);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 5);
   const usage = await platform.usage();
-  assert.equal(usage.providers.find(item => item.providerId === 'tavily').estimatedUsed, 1);
+  assert.equal(usage.providers.find(item => item.providerId === 'tavily').estimatedUsed, 4);
   assert.equal(usage.providers.find(item => item.providerId === 'firecrawl').estimatedUsed, 2);
   assert(events.some(event => event.type === 'search.provider.fallback'));
   assert(events.some(event => event.type === 'search.cache.hit'));
+  assert.equal(events.filter(event => event.type === 'search.provider.failed' && event.providerId === 'tavily').length, 4);
   assert.equal(JSON.stringify(events).includes(request.query), false);
   const metrics = platform.metrics();
   assert.equal(metrics.requestCount, 2);

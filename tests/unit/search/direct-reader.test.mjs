@@ -55,7 +55,8 @@ test('Direct honors explicit text and HTML modes, decodes declared text encoding
     ['binary', 'image/png', 'unsupported_content'], ['', 'text/plain', 'content_empty'],
     ['<html><body><script>onlyScript()</script></body></html>', 'text/html', 'content_empty']]) {
     const reader = new DirectReadProvider({fetchImpl: async () => bytesResponse(body, type)});
-    await assert.rejects(reader.read(request, null, freshSignal()), error => error.code === code && !error.terminal);
+    await assert.rejects(reader.read(request, null, freshSignal()), error => error.code === code &&
+      error.terminal === (code === 'unsupported_encoding'));
   }
 });
 

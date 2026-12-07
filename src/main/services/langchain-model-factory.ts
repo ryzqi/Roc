@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import type { CallbackManagerForLLMRun } from '@langchain/core/callbacks/manager';
+import type { ChatModelStreamEvent } from '@langchain/core/language_models/event';
+import { HumanMessage, SystemMessage, type BaseMessage } from '@langchain/core/messages';
+import type { ChatGenerationChunk, ChatResult } from '@langchain/core/outputs';
 import { ChatAnthropic, type ChatAnthropicInput } from '@langchain/anthropic';
 import type { ChatOpenAIFields } from '@langchain/openai';
 import { DEFAULT_CONTEXT_WINDOW_TOKENS, resolveNvidiaBaseUrl } from '../../shared/provider-defaults';
@@ -25,7 +28,7 @@ import {
   resolveStreamUsage,
   type ModelFactoryLogService
 } from './langchain-provider-options';
-import { providerRequestTimeoutMs } from './provider-request-retry';
+import { executeWithProviderRequestRetry, providerRequestTimeoutMs, streamWithProviderRequestRetry } from './provider-request-retry';
 import type { SecretService } from './secret-service';
 import { sanitizeAnthropicCompatibleTools } from './provider-tool-json-schema';
 
@@ -563,6 +566,38 @@ export class LangChainModelFactory {
 }
 
 class ProviderCompatibleChatAnthropic extends ChatAnthropic {
+  override async _generate(
+    messages: BaseMessage[],
+    options: this['ParsedCallOptions'],
+    runManager?: CallbackManagerForLLMRun
+  ): Promise<ChatResult> {
+    const generate = () => super._generate(messages, options, runManager);
+    if (this.invocationParams(options).stream) return await generate();
+    return await executeWithProviderRequestRetry(generate, {signal: options.signal});
+  }
+
+  override async *_streamResponseChunks(
+    messages: BaseMessage[],
+    options: this['ParsedCallOptions'],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatGenerationChunk> {
+    yield* streamWithProviderRequestRetry(
+      () => super._streamResponseChunks(messages, options, runManager),
+      {signal: options.signal}
+    );
+  }
+
+  override async *_streamChatModelEvents(
+    messages: BaseMessage[],
+    options: this['ParsedCallOptions'],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatModelStreamEvent> {
+    yield* streamWithProviderRequestRetry(
+      () => super._streamChatModelEvents(messages, options, runManager),
+      {signal: options.signal}
+    );
+  }
+
   override formatStructuredToolToAnthropic(
     tools: Parameters<ChatAnthropic['formatStructuredToolToAnthropic']>[0],
     fields?: Parameters<ChatAnthropic['formatStructuredToolToAnthropic']>[1]

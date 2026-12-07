@@ -373,7 +373,7 @@ test('transport rejects redirects token query credential echoes invalid buckets 
   assert.equal(cancelled, true);
 });
 
-test('429 cooldown and bounded admission send no automatic retry and report safe HTTP error codes', async () => {
+test('POST 429 is never replayed; cooldown and bounded admission report safe HTTP error codes', async () => {
   let calls = 0, now = Date.now();
   const policy = new api.LiteratureProviderGovernor({'sandbox.zenodo.org': {
     minIntervalMs: 1000, maxRequests: 300, windowMs: 3600000, failureThreshold: 3, cooldownMs: 60000
@@ -381,7 +381,7 @@ test('429 cooldown and bounded admission send no automatic retry and report safe
   const transport = new api.ZenodoTransport({get: async () => token}, async () => {
     calls++; return new Response('private provider body', {status: 429, headers: {'retry-after': '120'}});
   }, policy);
-  await assert.rejects(transport.request('sandbox', 'deposit/depositions', 'GET', 200, signal()), /http_429/);
+  await assert.rejects(transport.request('sandbox', 'deposit/depositions', 'POST', 201, signal()), /http_429/);
   assert.equal(calls, 1);
   await tick(); assert.equal(calls, 1);
   const before = now;
@@ -390,7 +390,7 @@ test('429 cooldown and bounded admission send no automatic retry and report safe
   assert.equal(now, before); assert.equal(calls, 1);
   assert.equal(policy.observe('sandbox.zenodo.org').remainingRequests, 299);
   now += 120000;
-  await assert.rejects(transport.request('sandbox', 'deposit/depositions', 'GET', 200, signal()), /http_429/);
+  await assert.rejects(transport.request('sandbox', 'deposit/depositions', 'POST', 201, signal()), /http_429/);
   assert.equal(calls, 2);
   const capped = new api.LiteratureProviderGovernor({'sandbox.zenodo.org': {
     minIntervalMs: 1, maxRequests: 1, windowMs: 3600000, failureThreshold: 3, cooldownMs: 60000

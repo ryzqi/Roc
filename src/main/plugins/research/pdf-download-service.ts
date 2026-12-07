@@ -9,6 +9,7 @@ import {join, posix} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ToolResourceCoordinator} from '../../services/deep-agent/tool-resource-coordinator';
 import {isPublicNetworkAddress} from '../../services/network/public-network-address';
+import {isRetryableProviderHttpStatus} from '../../services/provider-request-retry';
 import type {PaperAcquisitionReceipt} from '../../../shared/schemas/literature-acquisition';
 import {createResearchDirectory, researchWorkspace} from './research-files';
 import {maximumDocumentBytes} from './document-files';
@@ -406,7 +407,8 @@ export class PdfDownloadService {
               continue;
             }
             if (response.status !== 200) {
-              const transient = response.status === 429 || response.status >= 500 && response.status <= 599;
+              // The durable acquisition stage owns retries; do not nest another request loop here.
+              const transient = isRetryableProviderHttpStatus(response.status);
               const wait = transient ? retryAfter(responseHeader(response, 'retry-after'), this.now()) : null;
               if (wait !== null && wait > 0) setHostDeadline(hostCooldownUntil, current.hostname,
                 Math.max(hostCooldownUntil.get(current.hostname)?.until ?? 0, this.now() + wait), this.now());

@@ -3,6 +3,7 @@ import {fetchPublicBytes, publicHttpUrl} from '../../network/public-http-reader'
 import type {WebReadRequest} from '../../web-read-contract';
 import {webReadRequestSchema} from '../../web-read-request-schema';
 import {ReadTargetError} from '../errors/read-errors';
+import {classifyProviderTransportError} from '../errors/error-classifier';
 import type {ProviderCredential} from './provider-contract';
 import type {ReadProvider, ProviderReadResult} from './read-contract';
 import {boundedDirectText, htmlToDirectContent, type DirectContent} from './direct-content';
@@ -23,7 +24,7 @@ function validateRequest(request: WebReadRequest): WebReadRequest {
 function decodeText(bytes: Uint8Array, contentType: string | null): string {
   const encoding = /charset\s*=\s*["']?([^\s;"']+)/iu.exec(contentType ?? '')?.[1] ?? 'utf-8';
   try {return new TextDecoder(encoding, {fatal: true}).decode(bytes);}
-  catch {throw new ReadTargetError('unsupported_encoding');}
+  catch {throw new ReadTargetError('unsupported_encoding', {terminal: true});}
 }
 
 export class DirectReadProvider implements ReadProvider {
@@ -43,7 +44,7 @@ export class DirectReadProvider implements ReadProvider {
     try {
       const response = await this.fetchImpl(valid.url, {signal, timeoutMs, maxBytes: 8_000_000});
       signal.throwIfAborted();
-      if (response.bytes.byteLength > 8_000_000) throw new ReadTargetError('content_too_large');
+      if (response.bytes.byteLength > 8_000_000) throw new ReadTargetError('content_too_large', {terminal: true});
       const source = publicHttpUrl(response.finalUrl).href;
       const mime = response.contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
       const pdf = mime === 'application/pdf' || Buffer.from(response.bytes.subarray(0, 5)).toString() === '%PDF-';
@@ -72,7 +73,7 @@ export class DirectReadProvider implements ReadProvider {
       if (callerSignal.aborted) throw callerSignal.reason;
       if (signal.aborted) throw new ReadTargetError('target_timeout');
       if (error instanceof ReadTargetError) throw error;
-      throw new ReadTargetError('target_unavailable');
+      throw new ReadTargetError('target_unavailable', {retryable: classifyProviderTransportError(error).retryable});
     }
   }
 }

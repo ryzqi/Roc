@@ -172,17 +172,32 @@ test('selected manual PDF wins over an older ready document and publishes beside
   } finally {await f.close();}
 });
 
-test('failed embeddings have bounded retries while a manual index retry preserves the parse', async () => {
+test('failed embeddings terminate acquisition without replay while an explicit index retry preserves the parse', async () => {
   const f = await fixture();
   try {
-    f.provider(async () => {throw new Error('embedding_provider_http_503');});
+    let providerCalls = 0;
+    f.provider(async () => {providerCalls++; throw new Error('embedding_provider_http_503');});
     await f.acquire(); await f.run(); await f.run(); f.startJobs(); await f.repository.knowledgeJobs.idle();
-    const parseId = f.repository.documents.get(f.job().documentId).currentParseId;
-    assert.equal((await f.run()).status, 'queued'); await f.repository.knowledgeJobs.idle();
-    assert.equal((await f.run()).status, 'failed');
+    const documentId = f.job().documentId, parseId = f.repository.documents.get(documentId).currentParseId;
+    const knowledge = f.repository.knowledgeJobs.get(`document:${parseId}`), exhaustedCalls = providerCalls;
+    assert.equal(knowledge.status, 'failed');
+    assert.ok(exhaustedCalls > 0);
+    for (const stage of ['index', 'wiki']) {
+      assert.deepEqual(await f.run({stage, attempts: 0}), {
+        stage: 'index', status: 'failed', errorCode: 'research_fulltext_index_failed', documentId
+      });
+      await f.repository.knowledgeJobs.idle();
+      assert.equal(providerCalls, exhaustedCalls, 'acquisition polling must not grant an exhausted client another request budget');
+      assert.deepEqual(f.repository.knowledgeJobs.get(knowledge.documentId), knowledge);
+    }
     f.provider(async texts => texts.map(() => [3, 4, 0]));
-    assert.equal((await f.run({attempts: 0})).status, 'queued'); await f.repository.knowledgeJobs.idle();
-    assert.equal((await f.run()).stage, 'wiki'); assert.equal(f.parses(), 1);
+    f.repository.knowledgeJobs.retry(knowledge.documentId, knowledge.generation);
+    await f.repository.knowledgeJobs.idle();
+    const retried = f.repository.knowledgeJobs.get(knowledge.documentId);
+    assert.equal(retried.status, 'ready');
+    assert.equal(retried.attempts, knowledge.attempts + 1, 'only the explicit index retry may start a new worker run');
+    assert.equal((await f.run({stage: 'index', attempts: 0})).stage, 'wiki');
+    assert.equal(f.parses(), 1); assert.equal(f.downloads(), 1);
     assert.equal(f.repository.documents.get(f.job().documentId).currentParseId, parseId);
   } finally {await f.close();}
 });

@@ -66,14 +66,14 @@ async function fixture(t, behavior = response) {
   const executor = new api.ProviderExecutor({config: {get: async () => structuredClone(config)},
     credentials: {read: async id => {reads.push(id); return secret(id);}, readForTest: async id => secret(id)},
     health, scheduler: new api.ProviderKeyScheduler(health), quota, registry: new Map(), now,
-    wait: async ms => {time += ms;}, onEvent: event => events.push(event)});
+    wait: async ms => {time += ms;}, random: () => 0, onEvent: event => events.push(event)});
   const transport = new api.AcademicProviderTransport(executor, {get: async () => structuredClone(config)}, fetchImpl);
   const policies = Object.fromEntries([...Object.values(api.researchProviderHosts), 'arxiv.org'].map(host => [host,
     {minIntervalMs: 0, maxRequests: 1000, windowMs: 3600000, failureThreshold: 3, cooldownMs: 60000}]));
   const governor = new api.LiteratureProviderGovernor(policies, now, async ms => {time += ms;});
   const service = new api.LiteratureSearchService(fetchImpl, governor, transport);
   t.after(() => service.shutdown());
-  return {root, config, health, quota, executor, transport, service, calls, reads, events,
+  return {root, config, health, quota, executor, transport, service, calls, reads, events, advance: ms => {time += ms;},
     used: id => quota.snapshot(id, config.providers[id].quotaGroup, config.providers[id].budget).estimatedUsed};
 }
 
@@ -106,14 +106,17 @@ test('academic keys are injected only at their official HTTP boundary and never 
   assert.equal(med.openAccessUrl, null);
 });
 
-test('platform-owned 429 and 503 never receive the legacy literature retry loop', async t => {
+test('platform-owned 429 and 503 use four accounted attempts without a legacy retry multiplier', async t => {
   for (const status of [429, 503]) {
     const f = await fixture(t, url => new URL(url).host === 'api.openalex.org'
       ? new Response('upstream failure', {status, headers: {'retry-after': '2'}}) : response(url));
     const result = await f.service.searchDetailed({query: 'error', sources: ['openalex', 'crossref'], limit: 1});
     assert.equal(result.status, 'partial');
-    assert.equal(f.calls.filter(call => new URL(call.url).host === 'api.openalex.org').length, 1);
-    assert.equal(result.sources.find(source => source.source === 'openalex').requests.length, 1);
+    assert.equal(f.calls.filter(call => new URL(call.url).host === 'api.openalex.org').length, 4);
+    assert.equal(result.sources.find(source => source.source === 'openalex').requests.length, 4);
+    assert.equal(f.quota.records().filter(record => record.providerId === 'openalex').length, 4);
+    assert.equal(f.used('openalex'), 0.004);
+    assert.equal(f.events.filter(event => event.providerId === 'openalex' && event.dispatched).length, 4);
     assert.equal(result.records.length, 1);
   }
 });
@@ -282,8 +285,9 @@ test('failed PubMed EFetch preserves prior pages and does not cache an incomplet
   const first = await f.service.searchDetailed(request);
   assert.equal(first.status, 'partial');
   assert.equal(first.records.length, 1);
-  assert.equal(first.sources[0].requests.length, 4);
+  assert.equal(first.sources[0].requests.length, 7);
   fail = false;
+  f.advance(60_000);
   // A failed host gets one recovery page, and a cache hit must not reset its health.
   const cachedProbe = await f.service.searchDetailed(request);
   assert.equal(cachedProbe.sources[0].requests.length, 0);
@@ -296,7 +300,7 @@ test('failed PubMed EFetch preserves prior pages and does not cache an incomplet
   assert.equal(recovered.sources[0].requests.length, 2);
   assert.equal(recovered.sources[0].pages[0].cache.state, 'hit');
   assert.equal(recovered.sources[0].pages[1].cache.state, 'miss');
-  assert.equal(f.used('ncbi'), 7);
+  assert.equal(f.used('ncbi'), 10);
 });
 
 test('canceling an academic response body releases the stream without a health penalty', async t => {

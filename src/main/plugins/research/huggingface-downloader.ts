@@ -2,8 +2,9 @@ import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {open, rename, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
-import {setTimeout as delay} from 'node:timers/promises';
 import type {z} from 'zod';
+import {classifyProviderRequestFailure, executeWithProviderRequestRetry, isRetryableProviderHttpStatus,
+  readProviderRetryAfterMs} from '../../services/provider-request-retry';
 import type {hfFileSchema, HfIdentity} from '../../../shared/schemas/research-huggingface';
 import type {HfDownloadReceipt, HfDownloadRequestReceipt} from '../../../shared/schemas/research-huggingface-downloads';
 import type {LiteratureProviderGovernor} from './literature-provider-governor';
@@ -81,17 +82,18 @@ export class HuggingFaceDownloader {
       progress.receipt.verifiedBytes += written;
       progress.save();
     } finally {
-      if (!closed) await handle.close();
-      await removeHuggingFacePartial(partial);
+      try {if (!closed) await handle.close();}
+      finally {await removeHuggingFacePartial(partial);}
     }
   }
 
   private async transfer(initialUrl: string, filePath: string, progress: HfDownloadProgress, signal: AbortSignal,
     requireScope: () => void, write: (chunk: Uint8Array) => Promise<void>, expectedSize: number): Promise<void> {
     let url = requireHuggingFaceDownloadUrl(initialUrl);
+    let receivedBytes = false;
     for (let redirects = 0; ; redirects++) {
       let redirected: URL | null = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      await executeWithProviderRequestRetry(async () => {
         signal.throwIfAborted(); requireScope();
         const release = await this.governor.acquire('huggingface.co', signal);
         const receipt: HfDownloadRequestReceipt = {filePath, host: url.hostname, startedAt: this.now(), endedAt: null,
@@ -100,8 +102,12 @@ export class HuggingFaceDownloader {
         let response: Response | null = null;
         try {
           progress.save();
-          response = await this.fetchImpl(url.toString(), {method: 'GET', redirect: 'manual', credentials: 'omit',
-            headers: {'accept-encoding': 'identity'}, signal});
+          const pending = this.fetchImpl(url.toString(), {method: 'GET', redirect: 'manual', credentials: 'omit',
+            headers: {'accept-encoding': 'identity'}, signal}).then(value => {
+            if (signal.aborted) {void value.body?.cancel().catch(() => undefined); signal.throwIfAborted();}
+            return value;
+          });
+          response = await withDownloadAbort(pending, signal);
           signal.throwIfAborted();
           receipt.status = response.status;
           this.governor.responseLimits('huggingface.co', response.headers);
@@ -110,19 +116,13 @@ export class HuggingFaceDownloader {
             const location = response.headers.get('location');
             if (location === null) throw new Error('research_hf_download_redirect_rejected');
             redirected = requireHuggingFaceDownloadUrl(new URL(location, url).toString());
-            break;
+            return;
           }
           if (response.status !== 200) {
-            const header = response.headers.get('retry-after');
-            if (header !== null) {
-              const seconds = Number(header);
-              const value = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.parse(this.now());
-              if (Number.isFinite(value)) receipt.retryAfterMs = Math.max(0, value);
-            }
+            receipt.retryAfterMs = readProviderRetryAfterMs({headers: response.headers}, Date.parse(this.now()));
             receipt.errorCode = `research_hf_download_http_${response.status}`;
-            this.governor.failure('huggingface.co', receipt.retryAfterMs);
-            if ((response.status === 429 || response.status >= 500) && attempt < 2) continue;
-            throw new Error(receipt.errorCode);
+            throw Object.assign(new Error(receipt.errorCode), {status: response.status,
+              headers: new Headers(receipt.retryAfterMs === null ? {} : {'retry-after': String(receipt.retryAfterMs / 1000)})});
           }
           const length = response.headers.get('content-length');
           const encoding = response.headers.get('content-encoding');
@@ -134,15 +134,21 @@ export class HuggingFaceDownloader {
           progress.save();
           if (response.body !== null) {
             const reader = response.body.getReader();
+            const cancel = () => {void reader.cancel().catch(() => undefined);};
+            signal.addEventListener('abort', cancel, {once: true});
             try {
               for (;;) {
                 signal.throwIfAborted();
-                const chunk = await reader.read();
+                const chunk = await withDownloadAbort(reader.read(), signal);
                 signal.throwIfAborted();
                 if (chunk.done) break;
+                if (chunk.value.byteLength > 0) receivedBytes = true;
                 await write(chunk.value);
               }
-            } finally {await reader.cancel(); reader.releaseLock();}
+            } finally {
+              signal.removeEventListener('abort', cancel);
+              cancel(); reader.releaseLock();
+            }
           }
           this.governor.success('huggingface.co');
           return;
@@ -150,21 +156,35 @@ export class HuggingFaceDownloader {
           const code = error instanceof Error ? error.message : '';
           receipt.errorCode = code.startsWith('research_hf_download_') && /^research_hf_download_[a-z0-9_]+$/u.test(code)
             ? code : signal.aborted ? 'research_hf_download_aborted' : 'research_hf_download_transport_failed';
+          if (!signal.aborted) this.governor.failure('huggingface.co', receipt.retryAfterMs);
           throw error;
         } finally {
           receipt.endedAt = this.now();
           // Parsing in repository creates new objects; replace the receipt by index on save.
           const position = progress.receipt.requests.length - 1;
           progress.receipt.requests[position] = receipt;
-          try {if (response?.body !== null && response?.body !== undefined && !response.body.locked) await response.body.cancel();}
+          try {if (response?.body !== null && response?.body !== undefined && !response.body.locked) void response.body.cancel().catch(() => undefined);}
           finally {try {progress.save();} finally {release();}}
-          if (receipt.status !== null && (receipt.status === 429 || receipt.status >= 500) && receipt.retryAfterMs === null && attempt < 2) {
-            await delay(250 * 2 ** attempt, undefined, {signal});
-          }
         }
-      }
-      if (redirected === null) throw new Error('research_hf_download_redirect_rejected');
+      }, {signal, shouldRetry: error => {
+        // Observed bytes count against the approved transfer budget, including failed files.
+        if (receivedBytes) return false;
+        const failure = classifyProviderRequestFailure(error);
+        return failure.kind === 'http' ? isRetryableProviderHttpStatus(failure.status) :
+          failure.kind === 'network' || failure.kind === 'timeout';
+      }});
+      if (redirected === null) return;
       url = redirected;
     }
   }
+}
+
+function withDownloadAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {signal.removeEventListener('abort', abort); reject(signal.reason);};
+    signal.addEventListener('abort', abort, {once: true});
+    if (signal.aborted) abort();
+    promise.then(value => {signal.removeEventListener('abort', abort); resolve(value);},
+      error => {signal.removeEventListener('abort', abort); reject(error);});
+  });
 }
