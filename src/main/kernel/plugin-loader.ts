@@ -114,7 +114,11 @@ export class PluginLoader {
       const index = this.ownedPlugins.indexOf(ownership);
       if (index !== -1) this.ownedPlugins.splice(index, 1);
     }
-    if (failures.length > 0) throw new AggregateError(failures, 'plugin_dispose_failed');
+    if (failures.length > 0) {
+      throw Object.assign(new AggregateError(failures, 'plugin_dispose_failed'), {
+        code: 'plugin_dispose_failed', resource: plugin.manifest.id
+      });
+    }
   }
 
   private assertActive(ownership: PluginOwnership): void {

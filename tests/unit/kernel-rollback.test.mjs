@@ -85,7 +85,12 @@ test('plugin shutdown attempts every subscription and plugin even when disposal 
     context.eventBus.subscribe(`${name}-1`, () => {});
     context.eventBus.subscribe(`${name}-2`, () => {});
   }, async () => { order.push(name); })));
-  await assert.rejects(loader.shutdown(), error => causes(error).some(item => item.message === 'unsubscribe_failed'));
+  await assert.rejects(loader.shutdown(), error => {
+    const evidence = causes(error);
+    assert.ok(evidence.some(item => item.message === 'unsubscribe_failed'));
+    assert.ok(evidence.some(item => item.code === 'plugin_dispose_failed' && item.resource === '@roc/plugin-b'));
+    return true;
+  });
   assert.deepEqual(order, ['b', 'a']);
   assert.deepEqual(unsubscribed, ['b-1', 'b-2', 'a-1', 'a-2']);
   await loader.shutdown();

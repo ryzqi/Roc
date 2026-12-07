@@ -30,12 +30,16 @@ before(async () => {
           const order = [];
           const first = new Error('fixture_runtime_stop_failed');
           const second = new Error('fixture_search_flush_failed');
-          kernel.runtime.shutdown = async () => { order.push('runtime'); throw first; };
+          const deadline = Object.assign(new Error('shutdown_deadline_exceeded:@roc/plugin-research'),
+            {code:'shutdown_deadline_exceeded',resource:'@roc/plugin-research'});
+          const failed = new AggregateError([deadline], 'fixture_plugin_stop_failed', {cause: deadline});
+          const runtimeFailure = new AggregateError([first, failed], 'fixture_kernel_stop_failed');
+          kernel.runtime.shutdown = async () => { order.push('runtime'); throw runtimeFailure; };
           kernel.searchPlatform.shutdown = async () => { order.push('search'); throw second; };
           const shutdown = kernel.shutdown();
           assert.strictEqual(kernel.shutdown(), shutdown);
           await assert.rejects(shutdown, error => {
-            assert.deepEqual(error.errors, [first, second]);
+            assert.deepEqual(error.errors, [runtimeFailure, second]);
             return true;
           });
           assert.deepEqual(order, ['runtime', 'search']);
@@ -105,8 +109,12 @@ test('runtime shutdown failure still flushes search and preserves both failures 
   const {events} = await run('shutdown-failure', 0);
   assert.deepEqual(events.filter(event => event.eventName === 'app.shutdown.failed')
     .map(event => [event.metadata.phase, event.error.message]), [
-    ['runtime', 'fixture_runtime_stop_failed'], ['search_health', 'fixture_search_flush_failed']
+    ['runtime', 'fixture_kernel_stop_failed'], ['search_health', 'fixture_search_flush_failed']
   ]);
+  const runtime = events.find(event => event.eventName === 'app.shutdown.failed' && event.metadata.phase === 'runtime');
+  assert.deepEqual(runtime.metadata.causes.filter(cause => cause.code === 'shutdown_deadline_exceeded'),
+    [{message:'shutdown_deadline_exceeded:@roc/plugin-research', code:'shutdown_deadline_exceeded', resource:'@roc/plugin-research'}]);
+  assert.ok(runtime.metadata.causes.some(cause => cause.message === 'fixture_runtime_stop_failed'));
   assert.ok(events.every(event => event.eventName !== 'app.shutdown.completed'));
 });
 

@@ -1,13 +1,49 @@
-import {lstatSync, realpathSync} from 'node:fs';
+import {constants, lstatSync, realpathSync} from 'node:fs';
+import {open} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import type {ScientificContextImage} from '../../../shared/schemas/research-scientific-context';
-import {readResearchFile, researchContentHash} from './research-files';
+import {inspectResearchFile, readResearchFile, researchContentHash, researchPath} from './research-files';
 import type {ScientificContextImageReader} from './scientific-context-assembler';
 
 type ImageFile = {storage: 'library' | 'project'; root: string; path: string;
   assetId: string | null; sha256: string | null; size: number | null};
 const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const maxImageBytes = 64 * 1024 * 1024;
+const headerBytes = 33;
+
+function pngDimensions(header: Buffer) {
+  if (header.length < headerBytes || !header.subarray(0, 8).equals(signature) ||
+    header.readUInt32BE(8) !== 13 || header.toString('ascii', 12, 16) !== 'IHDR') return null;
+  const width = header.readUInt32BE(16), height = header.readUInt32BE(20);
+  return width && height ? {width, height} : null;
+}
+function allowed(size: NonNullable<ReturnType<typeof pngDimensions>>, limit: number): boolean {
+  return size.width <= limit && size.height <= limit && size.width * size.height <= 32_000_000;
+}
+function checkReceipt(file: ImageFile, sha256: string, bytes: number): void {
+  if ((file.sha256 !== null && sha256 !== file.sha256) || (file.size !== null && bytes !== file.size)) {
+    throw new Error('research_scientific_context_image_changed');
+  }
+}
+
+/** A hint only: never accept or reject a file on an unverified header. */
+async function readHeader(file: ImageFile, signal: AbortSignal): Promise<Buffer> {
+  const fd = await open(await researchPath(file.root, file.path),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!(await fd.stat()).isFile()) throw new Error('research_scientific_context_image_changed');
+    const header = Buffer.allocUnsafe(headerBytes);
+    let used = 0;
+    while (used < header.length) {
+      signal.throwIfAborted();
+      const {bytesRead} = await fd.read(header, used, header.length - used, used);
+      if (!bytesRead) break;
+      used += bytesRead;
+    }
+    return header.subarray(0, used);
+  } finally {await fd.close();}
+}
 
 export type ScientificVisualAsset = {image: ScientificContextImage; bytes: Buffer; assertCurrent: () => void};
 type ImageSelector = (paper: Parameters<ScientificContextImageReader>[0], objectId: string) => Promise<ImageFile | null>;
@@ -39,19 +75,31 @@ export function scientificVisualAssetReader(select: ImageSelector):
       signal.throwIfAborted();
       if (!isDeepStrictEqual(before, stamp())) throw new Error('research_scientific_context_image_changed');
     };
-    const bytes = await readResearchFile(file.root, file.path, 64 * 1024 * 1024);
+    if (before.size > maxImageBytes) throw new Error('research_file_size_invalid');
+    // Small assets already fit the inspector's 1 MiB block. On larger assets a
+    // 33-byte lookahead avoids materializing a crop that cannot be used.
+    if (before.size > 1024 * 1024) {
+      const hint = await readHeader(file, signal), size = pngDimensions(hint);
+      if (!size || !allowed(size, maxDimension)) {
+        const header = Buffer.alloc(headerBytes);
+        const receipt = await inspectResearchFile(file.root, file.path, maxImageBytes, signal, header);
+        checkReceipt(file, receipt.sha256, receipt.bytes);
+        assertCurrent();
+        if (!hint.equals(header.subarray(0, Math.min(receipt.bytes, headerBytes)))) {
+          throw new Error('research_scientific_context_image_changed');
+        }
+        if (!size) throw new Error('research_scientific_context_image_invalid');
+        return {asset: null, reason: 'image_dimension_budget_exceeded'};
+      }
+    }
+    const bytes = await readResearchFile(file.root, file.path, maxImageBytes);
     signal.throwIfAborted();
     const sha256 = researchContentHash(bytes);
-    if (file.sha256 !== null && sha256 !== file.sha256 || file.size !== null && bytes.length !== file.size) {
-      throw new Error('research_scientific_context_image_changed');
-    }
-    if (bytes.length < 33 || !bytes.subarray(0, 8).equals(signature) ||
-      bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') {
-      throw new Error('research_scientific_context_image_invalid');
-    }
-    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
-    if (!width || !height) throw new Error('research_scientific_context_image_invalid');
-    if (width > maxDimension || height > maxDimension || width * height > 32_000_000) {
+    checkReceipt(file, sha256, bytes.length);
+    const size = pngDimensions(bytes);
+    if (!size) throw new Error('research_scientific_context_image_invalid');
+    const {width, height} = size;
+    if (!allowed(size, maxDimension)) {
       return {asset: null, reason: 'image_dimension_budget_exceeded'};
     }
     const {loadImage} = await import('@napi-rs/canvas');
@@ -61,7 +109,8 @@ export function scientificVisualAssetReader(select: ImageSelector):
     if (decoded.width !== width || decoded.height !== height) {
       throw new Error('research_scientific_context_image_invalid');
     }
-    if (researchContentHash(await readResearchFile(file.root, file.path, 64 * 1024 * 1024)) !== sha256) {
+    const verified = await inspectResearchFile(file.root, file.path, maxImageBytes, signal);
+    if (verified.sha256 !== sha256 || verified.bytes !== bytes.length) {
       throw new Error('research_scientific_context_image_changed');
     }
     signal.throwIfAborted();

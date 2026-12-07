@@ -34,6 +34,8 @@ jobs:
           run_install: false
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Install pinned developer uv
+        run: bash .github/scripts/install-developer-uv.sh
       - name: Run deterministic evaluation and readiness audit
         run: pnpm evaluation:ci --output-root "$ROC_EVAL_CI_ROOT"
       - name: Retain engineering evidence

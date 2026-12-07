@@ -15,6 +15,7 @@ import { CapabilityRegistry } from '../../src/main/kernel/capability-registry';
 import { EventBus } from '../../src/main/kernel/event-bus';
 import type { CapabilityOperationReceipt } from '../../src/main/kernel/capability-operation-context';
 import { AgentPluginRuntime, agentChatRunEventType } from '../../src/main/plugins/agent/runtime';
+import { settledHarnessTerminal } from './harness-settlement';
 import { AgentSessionRepository } from '../../src/main/plugins/agent/session-repository';
 import { AgentRunEventLog } from '../../src/main/plugins/agent/run-event-log';
 import { createAgentDeepAgentExecutor } from '../../src/main/plugins/agent/deep-agent-executor';
@@ -351,7 +352,7 @@ function publish(value: Terminal): void {
 }
 function terminal(): Promise<Terminal> {
   const value = pending.shift();
-  return value ? Promise.resolve(value) : new Promise(resolve => { waiter = resolve; });
+  return settledHarnessTerminal(value ? Promise.resolve(value) : new Promise<Terminal>(resolve => { waiter = resolve; }));
 }
 const eventBus = new EventBus({ error: (message, metadata) => send({ type: 'bus-error', message, metadata }) });
 eventBus.subscribe<{ type: string; runId: string }>(agentChatRunEventType, event => {

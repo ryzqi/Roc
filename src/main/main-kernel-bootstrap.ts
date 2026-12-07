@@ -84,6 +84,24 @@ export type MainKernelBootstrap = {
   ): EventSubscription;
 };
 
+/** Keep leaf failures visible through nested plugin/kernel AggregateErrors, without logging arbitrary objects. */
+function summarizeShutdownCauses(root: unknown): Array<{message: string; code?: string; resource?: string}> {
+  const pending: unknown[] = [root];
+  const visited = new Set<Error>();
+  const causes: Array<{message: string; code?: string; resource?: string}> = [];
+  for (let index = 0; index < pending.length && index < 16; index++) {
+    const value = pending[index];
+    if (!(value instanceof Error) || visited.has(value)) continue;
+    visited.add(value);
+    const code = 'code' in value && typeof value.code === 'string' ? value.code.slice(0, 128) : undefined;
+    const resource = 'resource' in value && typeof value.resource === 'string' ? value.resource.slice(0, 160) : undefined;
+    causes.push({message: value.message.slice(0, 512), code, resource});
+    if (value instanceof AggregateError) pending.push(...value.errors.slice(0, 8));
+    if (value.cause instanceof Error) pending.push(value.cause);
+  }
+  return causes;
+}
+
 export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): MainKernelBootstrap {
   const paths = new RocPaths(options.dataRoot);
   const pluginDataDir = join(paths.root, 'plugin-data');
@@ -220,7 +238,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
         } else {
           for (const {phase, error} of failures) {
             logService.error('Application shutdown phase failed.', toLogError(error), {
-              service: 'main', eventName: 'app.shutdown.failed', metadata: {phase}
+              service: 'main', eventName: 'app.shutdown.failed', metadata: {phase, causes: summarizeShutdownCauses(error)}
             });
           }
         }

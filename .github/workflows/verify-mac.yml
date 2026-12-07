@@ -37,17 +37,7 @@ jobs:
         run: node scripts/check-renderer-foundations.mjs && pnpm check:renderer-boundaries
 
       - name: Install pinned developer uv
-        run: |
-          lock="$GITHUB_WORKSPACE/resources/research-runtime/python-tools.lock.json"
-          dir="$RUNNER_TEMP/roc-developer-uv"
-          mkdir -p "$dir"
-          url="$(node -p 'require(process.argv[1]).uv.url' "$lock")"
-          curl --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 120 "$url" -o "$dir/uv.tar.gz"
-          (cd "$dir"; printf '%s  uv.tar.gz\n' "$(node -p 'require(process.argv[1]).uv.sha256' "$lock")" | shasum -a 256 -c -)
-          tar -xOzf "$dir/uv.tar.gz" "$(node -p 'require(process.argv[1]).uv.member' "$lock")" > "$dir/uv"
-          (cd "$dir"; printf '%s  uv\n' "$(node -p 'require(process.argv[1]).uv.binarySha256' "$lock")" | shasum -a 256 -c -)
-          chmod 0755 "$dir/uv"
-          printf '%s\n' "$dir" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-developer-uv.sh
 
       - name: Audit renderer design and motion contracts
         run: pnpm audit:design && pnpm audit:motion

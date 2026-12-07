@@ -35,6 +35,7 @@ writeFileSync(join(workspaceRoot, 'nested', 'probe.txt'), 'ROC_FILE_PREVIEW_OK',
 const bibtexPath = join(workspaceRoot, 'probe.bib');
 writeFileSync(bibtexPath, '@article{wasmProbe, title={Packaged parser}, author={Lovelace, Ada}, year={1843}}\n');
 const errors = [];
+let shutdownEvidence = null;
 const startedAt = performance.now();
 let application;
 
@@ -469,7 +470,10 @@ try {
   application = undefined;
   const appLog = appEvents();
   const shutdownFailures = appLog.filter(event => event.eventName === 'app.shutdown.failed')
-    .map(({ error, metadata }) => ({ error, phase: metadata?.phase }));
+    .map(({ error, metadata }) => ({ error, phase: metadata?.phase, causes: metadata?.causes }));
+  shutdownEvidence = { exitCode: child.exitCode, signal: child.signalCode,
+    completed: appLog.some(event => event.eventName === 'app.shutdown.completed'), failures: shutdownFailures,
+    workerExits: workerEvents(appLog).filter(event => event.eventName === 'research.query_worker.exit').length };
   assert.equal(child.signalCode, null, `Roc terminated by signal: ${child.signalCode}`);
   assert.equal(child.exitCode, 0, `Roc did not shut down successfully: ${JSON.stringify(shutdownFailures)}`);
   const shutdownIndex = appLog.findIndex(event => event.eventName === 'app.shutdown.completed');
@@ -499,6 +503,7 @@ try {
     checkedAt: new Date().toISOString(),
     appPath,
     error: error instanceof Error ? error.message : String(error),
+    shutdown: shutdownEvidence,
     errors
   };
   writeFileSync(join(artifactDir, 'result.json'), `${JSON.stringify(failure, null, 2)}\n`, 'utf8');
