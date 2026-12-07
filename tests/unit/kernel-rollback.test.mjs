@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {access, mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 const options = {platform: 'node', external: ['better-sqlite3', 'pino'], tempDir: resolve('.runtime/tmp')};
-const [{KernelRuntime}, {PluginLoader}, {CapabilityRegistry}, {DatabasePool}] = await Promise.all([
+const [{KernelRuntime}, {PluginLoader}, {CapabilityRegistry}, {DatabasePool}, {acquireDatabaseMaintenanceLease}] = await Promise.all([
   importTypeScriptModule('src/main/kernel/kernel-runtime.ts', options),
   importTypeScriptModule('src/main/kernel/plugin-loader.ts', options),
   importTypeScriptModule('src/main/kernel/capability-registry.ts', options),
-  importTypeScriptModule('src/main/infrastructure/database-pool.ts', options)
+  importTypeScriptModule('src/main/infrastructure/database-pool.ts', options),
+  importTypeScriptModule('src/main/infrastructure/database-maintenance-lease.ts', options)
 ]);
 
 function plugin(name, order, initialize, shutdown, healthCheck = async () => ({status: 'healthy'})) {
@@ -37,7 +38,7 @@ for (const failureStage of ['initialize', 'healthCheck']) {
         pool = databasePool;
         if (!fail) return [];
         const close = pool.closeAll.bind(pool);
-        pool.closeAll = () => { order.push('database'); close(); throw closeError; };
+        pool.closeAll = () => { order.push('database'); if (fail) throw closeError; close(); };
         const stop = runtime.infrastructure.maintenanceService.stopAndWait.bind(runtime.infrastructure.maintenanceService);
         runtime.infrastructure.maintenanceService.stopAndWait = async () => { order.push('maintenance'); await stop(); };
         return ['a', 'b', 'c'].map((name, index) => plugin(name, index, async context => {
@@ -61,8 +62,13 @@ for (const failureStage of ['initialize', 'healthCheck']) {
       await bus.publish({type: 'test', source: 'test', payload: {}, createdAt: new Date().toISOString()});
       assert.equal(subscriptions, 0);
       assert.deepEqual(runtime.getStatus(), {started: false, plugins: {}});
+      assert.throws(() => acquireDatabaseMaintenanceLease({rootDir: root, owner: {kind: 'cli', pid: process.pid}}),
+        /database_maintenance_locked/u, 'an incomplete pool close cannot let another owner in');
+      await assert.rejects(runtime.start(), /kernel_runtime_cleanup_pending/u);
       fail = false;
-      await runtime.start(); // The failed attempt must release its maintenance lease.
+      await runtime.shutdown();
+      assert.deepEqual(order, ['c', 'b', 'a', 'maintenance', 'database', 'database']);
+      await runtime.start();
       assert.equal(runtime.getStatus().started, true);
     } finally { await runtime.shutdown().catch(() => {}); await rm(root, {recursive: true, force: true}); }
   });
@@ -97,4 +103,34 @@ test('database pool attempts remaining closes and retains a failed connection fo
   fail = false;
   pool.closeAll();
   assert.deepEqual(order, ['first', 'second', 'first']);
+});
+
+test('a failed maintenance stop retains the database and the lease until an explicit retry succeeds', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'roc-kernel-stop-retry-'));
+  const order = [];
+  let pool;
+  const runtime = new KernelRuntime({rootDir: root, safeStorage: {},
+    logService: {createPluginLogger: () => ({info() {}, warn() {}, error() {}})},
+    createPlugins(db) {pool = db; return [];}
+  });
+  try {
+    await runtime.start();
+    const core = pool.getCoreConnection();
+    const service = runtime.infrastructure.maintenanceService, stop = service.stopAndWait.bind(service);
+    service.stopAndWait = async () => {
+      order.push('maintenance');
+      if (order.length === 1) throw new Error('fixture_stop_rejected');
+      await stop();
+    };
+    const close = pool.closeAll.bind(pool);
+    pool.closeAll = () => {order.push('database'); close();};
+    await assert.rejects(runtime.shutdown(), error => causes(error).some(reason => reason.message === 'fixture_stop_rejected'));
+    assert.equal(core.open, true);
+    await access(join(root, '.database-maintenance.lock'));
+    await runtime.shutdown();
+    assert.equal(core.open, false);
+    assert.deepEqual(order, ['maintenance','maintenance','database']);
+    const exclusive = acquireDatabaseMaintenanceLease({rootDir: root, owner: {kind: 'cli', pid: process.pid}});
+    exclusive.release();
+  } finally { await runtime.shutdown().catch(() => {}); await rm(root,{recursive:true,force:true}); }
 });

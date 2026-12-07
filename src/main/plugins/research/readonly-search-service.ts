@@ -52,6 +52,9 @@ export class ResearchReadonlySearchService {
       throw error;
     }
     signal?.throwIfAborted();
+    // A reply can already be queued when shutdown closes the Worker client.
+    // Fence both that reply and the main-process fallback after the await.
+    if (this.closed) throw new Error('research_query_closed');
     this.verifyDatabase();
     if (result === null) return this.knowledge.searchKnowledge(input);
     // Async isolation is a new freshness boundary. Never use only a cached

@@ -75,3 +75,28 @@ test('source-built readonly Worker and Main share tolerant lexical results, boun
     await client?.shutdown(); db.close(); await rm(directory,{recursive:true,force:true});
   }
 });
+
+test('closing readonly search rejects an already-settled Worker reply before main-process fallback', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'roc-query-close-fence-'));
+  const db = new Database(join(directory, 'research.sqlite'));
+  const now = () => '2026-11-24T00:00:00.000Z';
+  try {
+    let resolve, fallbackCalls = 0;
+    const knowledge = {searchKnowledge() {fallbackCalls++; return {hits:[]};}};
+    const service = new api.ResearchReadonlySearchService(db, knowledge, {workerUrl, now});
+    service.shouldIsolate = () => true;
+    service.client = {
+      search: () => new Promise(done => {resolve = done;}),
+      shutdown: async () => {}
+    };
+    const pending = service.search({request:{query:'needle', projectId:null,limit:10,candidateLimit:50,
+      rerank:'none',embeddingConfigId:null},vector:null});
+    const rejected = assert.rejects(pending, /research_query_closed/u);
+    // The Worker can settle before shutdown but its continuation runs
+    // afterward. This continuation must not start another database query.
+    resolve(null);
+    await service.shutdown();
+    await rejected;
+    assert.equal(fallbackCalls, 0);
+  } finally { db.close(); await rm(directory, {recursive:true,force:true}); }
+});

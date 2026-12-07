@@ -92,7 +92,9 @@ export class KernelRuntime {
     });
     this.ownership = {
       maintenanceLease, databasePool: null,
-      maintenanceStop: new ShutdownTask(), databaseClose: new ShutdownTask(), leaseRelease: new ShutdownTask()
+      maintenanceStop: new ShutdownTask({ retryAfterFailure: true }),
+      databaseClose: new ShutdownTask({ retryAfterFailure: true }),
+      leaseRelease: new ShutdownTask({ retryAfterFailure: true })
     };
     const logger = this.options.logService;
     try {

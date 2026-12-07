@@ -139,8 +139,34 @@ function handleExistingLease(
   if (staleRetryCount >= 1) {
     throw new Error('database_maintenance_locked');
   }
-  rmSync(path);
-  return acquireWithAtMostOneStaleRetry(input, staleRetryCount + 1);
+
+  // All reclaimers serialize the final token check and unlink. A contender
+  // that saw the same dead PID must not delete a new live owner's lock file.
+  const gate = `${path}.reclaim`;
+  let descriptor: number;
+  try { descriptor = openSync(gate, 'wx'); }
+  catch (error) {
+    if (isNodeErrorCode(error, 'EEXIST')) throw new Error('database_maintenance_locked');
+    throw error;
+  }
+  let replacement: DatabaseMaintenanceLease | null = null;
+  let reclaimError: unknown;
+  try {
+    closeSync(descriptor);
+    if (readLeaseRecord(path).token !== existing.token) throw new Error('database_maintenance_locked');
+    rmSync(path);
+    replacement = acquireWithAtMostOneStaleRetry(input, staleRetryCount + 1);
+  } catch (error) { reclaimError = error; }
+  try { rmSync(gate); }
+  catch (error) {
+    const failures = [error];
+    if (reclaimError !== undefined) failures.unshift(reclaimError);
+    // Do not return or orphan a lease acquired by an unsuccessful reclamation.
+    try { replacement?.release(); } catch (releaseError) { failures.push(releaseError); }
+    throw new AggregateError(failures, 'database_maintenance_reclaim_cleanup_failed');
+  }
+  if (replacement === null) throw reclaimError;
+  return replacement;
 }
 
 function readLeaseRecord(path: string): DatabaseMaintenanceLeaseRecord {

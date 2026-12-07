@@ -27,10 +27,12 @@ export class ShutdownDeadline {
   }
 }
 
-/** Keeps ownership across a deadline and retries only a rejected cleanup. */
+/** A deadline does not abandon work. Retry only cleanup operations explicitly safe to repeat. */
 export class ShutdownTask {
   private pending: Promise<void> | null = null;
   private complete = false;
+
+  constructor(private readonly policy: {retryAfterFailure?: boolean} = {}) {}
 
   isComplete(): boolean { return this.complete; }
 
@@ -41,10 +43,9 @@ export class ShutdownTask {
         this.complete = true;
         this.pending = null;
       }, error => {
-        // The action has settled, even when it reported a cleanup failure. Do
-        // not invoke a plugin shutdown hook twice after its work may have run;
-        // the caller still receives the error for aggregation.
-        this.complete = true;
+        // Plugin hooks may not be replayable. Resource owners with idempotent
+        // teardown keep ownership and retry after a rejected attempt.
+        this.complete = !this.policy.retryAfterFailure;
         this.pending = null;
         throw error;
       });
