@@ -343,7 +343,6 @@ export class ResearchEmbeddingService {
     this.closed = true;
     for (const task of this.tasks) task.controller.abort();
     await Promise.allSettled([...this.tasks].map((task) => task.promise));
-    await this.readonlyQueries?.shutdown();
   }
 
   private async task<T>(configId: string | null, external: AbortSignal | undefined, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {

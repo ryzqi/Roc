@@ -46,8 +46,9 @@ test('source-built readonly Worker and Main share tolerant lexical results, boun
     knowledge.upsertFromSource(source);
     knowledge.upsertFromSource({...source,id:'foreign-tolerant',projectId:'b'});
     const file = statSync(path,{bigint:true});
+    const lifecycle = [];
     client = new api.ResearchQueryClient({database:{path,device:String(file.dev),inode:String(file.ino),
-      schema:Number(db.pragma('schema_version',{simple:true}))},workerUrl,now,idleMs:10_000});
+      schema:Number(db.pragma('schema_version',{simple:true}))},workerUrl,now,idleMs:10_000,onEvent: event => lifecycle.push(event)});
     const beforeChanges = Number(db.prepare('SELECT total_changes()').pluck().get());
     const started = performance.now();
     for (const query of ['multiagent', '注意力机制', 'zhu yi li', 'chongqing']) {
@@ -63,6 +64,13 @@ test('source-built readonly Worker and Main share tolerant lexical results, boun
     const elapsed = performance.now() - started;
     assert.ok(elapsed < 10_000, `1202-source Main/Worker tolerance took ${elapsed.toFixed(1)}ms`);
     t.diagnostic(`1202 original sources; four current-source Main/readonly Worker pairs: ${elapsed.toFixed(1)}ms`);
+    await client.shutdown();
+    assert.deepEqual(client.snapshot(), {workers:0,active:null,queued:0,queuedBytes:0,starts:1,exits:1});
+    const exitEvents = lifecycle.filter(event => event.type === 'exit');
+    assert.equal(exitEvents.length, 1);
+    assert.equal(exitEvents[0].expectedExit, true);
+    await client.shutdown();
+    assert.equal(client.snapshot().exits, 1);
   } finally {
     await client?.shutdown(); db.close(); await rm(directory,{recursive:true,force:true});
   }

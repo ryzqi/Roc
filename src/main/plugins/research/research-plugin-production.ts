@@ -118,6 +118,7 @@ export function registerResearchProduction(
         durationMs: queryMs, metadata: { workerRequestId, ...details } });
     }
   });
+  lifecycle.own('readonlyQueries', readonlyQueries);
   const researchEmbeddings = new ResearchEmbeddingService(researchRepository.knowledge, embeddingClient, context, reranker, readonlyQueries);
   lifecycle.own('embeddings', researchEmbeddings);
   researchRepository.wiki.configureSearch(researchEmbeddings);

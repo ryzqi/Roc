@@ -15,20 +15,21 @@ type ProviderDomain = keyof typeof providerShutdownOwners | 'diagram' | 'reading
 /** One owner for eager services, lazy providers and the plugin's startup/shutdown fence. */
 export class ResearchPluginLifecycle {
   private readonly providers: ResearchCapabilityProvider<unknown>[] = [];
-  private readonly services: RootServices = {
+  private readonly services: RootServices & {readonlyQueries: ShutdownService} = {
     monitors: null, zenodo: null, literature: null, scholarly: null, resources: null,
     openreview: null, huggingface: null, huggingfaceDownloads: null, zotero: null,
     literatureImports: null, productionInputs: null, exports: null, figures: null,
     experiments: null, pythonEnvironments: null, indexer: null, embeddings: null,
-    stageRuntime: null, reviewSearch: null, templates: null, documents: null, library: null, prose: null
+    stageRuntime: null, reviewSearch: null, templates: null, documents: null, library: null, prose: null, readonlyQueries: null
   };
   private backgroundServices: readonly ShutdownService[] = [];
   private readonly auxiliaryServices = new Map<'reading' | 'diagram', ShutdownService>();
   private initialized = false;
   private closing = false;
   private initializePending: Promise<void> | null = null;
+  private shutdownPending: Promise<void> | null = null;
 
-  own<T extends NonNullable<ShutdownService>>(name: keyof RootServices, service: T): T {
+  own<T extends NonNullable<ShutdownService>>(name: keyof ResearchPluginLifecycle['services'], service: T): T {
     if (this.services[name] !== null) throw new Error('research_service_already_owned');
     this.services[name] = service;
     return service;
@@ -74,13 +75,24 @@ export class ResearchPluginLifecycle {
     return this.initializePending;
   }
 
-  async shutdown(): Promise<void> {
+  shutdown(): Promise<void> {
+    if (this.closing) return this.shutdownPending ?? Promise.resolve();
     this.closing = true;
+    this.shutdownPending = Promise.resolve().then(() => this.stopOwnedServices())
+      .finally(() => { this.shutdownPending = null; });
+    return this.shutdownPending;
+  }
+
+  private async stopOwnedServices(): Promise<void> {
     const errors: unknown[] = [];
     try { await this.initializePending; } catch { /* The loader retains the initialization failure. */ }
     // Abort the parent synchronously before closing providers can reject pending tools.
-    const parentShutdown = this.services.stageRuntime?.shutdown();
-    const stopped = await Promise.allSettled([parentShutdown, ...this.providers.map(provider => provider.close())]);
+    const parentShutdown = Promise.resolve().then(() => this.services.stageRuntime?.shutdown());
+    // The idle/reusable Worker belongs to the plugin, not to embedding tasks.
+    // Retire it even if an unrelated provider or background owner is slow.
+    const queryShutdown = Promise.resolve().then(() => this.services.readonlyQueries?.shutdown());
+    const stopped = await Promise.allSettled([parentShutdown, queryShutdown,
+      ...this.providers.map(provider => Promise.resolve().then(() => provider.close()))]);
     errors.push(...stopped.flatMap(result => result.status === 'rejected' ? [result.reason] : []));
     try {
       await shutdownResearchServices([
@@ -96,7 +108,7 @@ export class ResearchPluginLifecycle {
       this.backgroundServices = [];
       this.auxiliaryServices.clear();
       this.providers.length = 0;
-      for (const name of Object.keys(this.services) as Array<keyof RootServices>) this.services[name] = null;
+      for (const name of Object.keys(this.services) as Array<keyof ResearchPluginLifecycle['services']>) this.services[name] = null;
     }
     if (errors.length > 0) throw new AggregateError(errors, 'research_shutdown_failed');
   }

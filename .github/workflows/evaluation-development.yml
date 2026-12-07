@@ -36,8 +36,9 @@ jobs:
       ROC_EVAL_DAILY_PLAN_SHA256: ${{ vars.ROC_EVAL_DAILY_PLAN_SHA256 }}
       ROC_EVAL_WEEKLY_PLAN_PATH: ${{ vars.ROC_EVAL_WEEKLY_PLAN_PATH }}
       ROC_EVAL_WEEKLY_PLAN_SHA256: ${{ vars.ROC_EVAL_WEEKLY_PLAN_SHA256 }}
-      ROC_EVAL_DEVELOPMENT_ROOT: ${{ runner.temp }}/roc-development-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      - name: Select isolated evaluation output
+        run: printf '%s=%s/roc-development-%s-%s\n' ROC_EVAL_DEVELOPMENT_ROOT "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -52,7 +53,7 @@ jobs:
       - name: Validate approved plan and run development evaluation
         run: node evaluation/lib/development-workflow.mjs
       - name: Retain verified development evidence
-        if: always()
+        if: always() && env.ROC_EVAL_DEVELOPMENT_ROOT != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: roc-qasper-development-${{ github.run_id }}-${{ github.run_attempt }}

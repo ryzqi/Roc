@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { basename, join, resolve } from 'node:path';
 import { _electron as electron, expect } from '@playwright/test';
 import { projectRoot } from './lib/project-paths.mjs';
+import { closeBenchmarkElectron } from './performance/electron-lifecycle.mjs';
 
 if (process.platform !== 'darwin') {
   throw new Error('smoke:mac requires macOS.');
@@ -200,8 +201,9 @@ try {
   assert.deepEqual(researchWorker.hits, researchWorker.secondHits);
   assert.equal(researchWorker.ranking.inputHash, researchWorker.secondRanking.inputHash);
   const queriesCompletedAt = Date.now();
-  const workerEvents = () => readFileSync(join(runRoot, 'data/logs/app.jsonl'), 'utf8').trim().split('\n')
-    .map(line => JSON.parse(line))
+  const appEvents = () => readFileSync(join(runRoot, 'data/logs/app.jsonl'), 'utf8').trim().split('\n')
+    .map(line => JSON.parse(line));
+  const workerEvents = (events = appEvents()) => events
     .filter(row => row.pluginId === '@roc/plugin-research' && row.eventName?.startsWith('research.query_worker.'))
     .map(({ eventName, timestamp, metadata }) => ({ ...metadata, eventName, timestamp }));
   const workerFile = await application.evaluate(({ app }) => {
@@ -462,9 +464,19 @@ try {
 
   // Graceful shutdown flushes the shared log after the Worker exits.
   const closeStartedAt = Date.now();
-  await application.close();
+  const child = application.process();
+  await closeBenchmarkElectron(application);
   application = undefined;
-  const events = workerEvents();
+  const appLog = appEvents();
+  const shutdownFailures = appLog.filter(event => event.eventName === 'app.shutdown.failed')
+    .map(({ error, metadata }) => ({ error, phase: metadata?.phase }));
+  assert.equal(child.signalCode, null, `Roc terminated by signal: ${child.signalCode}`);
+  assert.equal(child.exitCode, 0, `Roc did not shut down successfully: ${JSON.stringify(shutdownFailures)}`);
+  const shutdownIndex = appLog.findIndex(event => event.eventName === 'app.shutdown.completed');
+  assert.ok(shutdownIndex !== -1, 'Roc exited without durable shutdown evidence');
+  const events = workerEvents(appLog);
+  assert.equal(workerEvents(appLog.slice(shutdownIndex + 1)).filter(event => event.eventName === 'research.query_worker.exit').length, 0,
+    'Readonly query worker must exit before shutdown completes');
   const starts = events.filter(event => event.eventName === 'research.query_worker.spawn');
   const exits = events.filter(event => event.eventName === 'research.query_worker.exit');
   assert.equal(starts.length, Number(!diagnosticRollback), JSON.stringify(events));
@@ -493,7 +505,10 @@ try {
   throw error;
 } finally {
   try {
-    if (application !== undefined) await application.close();
+    if (application !== undefined) {
+      try { await closeBenchmarkElectron(application); }
+      catch (error) { console.error('Failed to clean the owned smoke-test process.', error); }
+    }
   } finally {
     const appLogPath = join(runRoot, 'data/logs/app.jsonl');
     if (existsSync(appLogPath)) {

@@ -61,6 +61,8 @@ test('workflow keeps main-only opt-in protected runner execution separate from P
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /cancel-in-progress: false/);
   assert.match(workflow, /node evaluation\/lib\/development-workflow\.mjs/);
+  assert.doesNotMatch(workflow, /\$\{\{\s*runner\.temp/u, 'job-time env cannot reference the runner context');
+  assert.match(workflow, /ROC_EVAL_DEVELOPMENT_ROOT "\$RUNNER_TEMP" "\$GITHUB_RUN_ID" "\$GITHUB_RUN_ATTEMPT" >> "\$GITHUB_ENV"/u);
   assert.match(workflow, /path: \$\{\{ env\.ROC_EVAL_DEVELOPMENT_ROOT \}\}\/artifacts\//);
   assert.match(workflow, /include-hidden-files: true/);
   for (const cadence of Object.values(developmentSchedules)) assert.equal(workflow.includes(`cron: '${cadence}'`), true);

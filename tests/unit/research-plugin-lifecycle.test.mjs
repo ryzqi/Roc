@@ -108,3 +108,27 @@ test('failed startup keeps its original error and owns partial eager services fo
   await lifecycle.shutdown();
   assert.equal(stops, 1);
 });
+
+test('the query Worker retires after the parent is signalled, without waiting for unrelated teardown', async () => {
+  const lifecycle = new api.ResearchPluginLifecycle(), steps = [];
+  let releaseParent;
+  const slowParent = new Promise(resolve => { releaseParent = resolve; });
+  await lifecycle.initialize(async () => {
+    lifecycle.own('stageRuntime', {shutdown: async () => { steps.push('abort'); await slowParent; }});
+    lifecycle.own('readonlyQueries', {shutdown: async () => { steps.push('worker'); }});
+    lifecycle.own('embeddings', {shutdown: async () => { steps.push('embeddings'); }});
+  });
+  let complete = false;
+  const pending = lifecycle.shutdown();
+  const close = pending.then(() => { complete = true; });
+  assert.strictEqual(lifecycle.shutdown(), pending);
+  try {
+    await turn();
+    assert.deepEqual(steps, ['abort', 'worker']);
+    assert.equal(complete, false);
+  } finally {
+    releaseParent();
+    await close;
+  }
+  assert.deepEqual(steps, ['abort', 'worker', 'embeddings']);
+});

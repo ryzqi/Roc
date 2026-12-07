@@ -24,6 +24,8 @@ git push origin v0.1.0
 
 面向 `main` 的 PR 触发 [Verify macOS arm64 package](../.github/workflows/verify-mac.yml)。该工作流使用只读权限，检查运行事件、Agent 关闭、MCP 会话、共享解析等待、发布脚本和 TeX 归档，再打包并运行 `Roc.app` smoke。合并到 `main` 后会触发预发布构建，文档提交也会触发。预发布是否就绪以该提交的发布工作流和附件为准。
 
+打包 smoke 必须同时观察到 Roc 进程正常退出、日志中的 `app.shutdown.completed`，以及只读查询 Worker 在这条记录之前退出。退出码或关闭记录缺失都阻止发布；不要以增加等待时间或跳过断言替代修复。研发验收所需的 `uv` 从仓库的 Python 工具锁安装，先校验归档和可执行文件，再运行 UI 审计。
+
 ## 本地入口与产物
 
 本机发布和 CI 共用 [.node-version](../.node-version) 指定的 Node.js 补丁版本和 [package.json](../package.json) 中的 pnpm 版本。工作流中的外部 Action 固定到发布标签对应的完整提交 SHA。

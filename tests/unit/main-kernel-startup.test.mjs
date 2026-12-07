@@ -2,26 +2,23 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
 
-test('failed kernel startup flushes application logs before immediate process exit', async () => {
+let root, entry;
+before(async () => {
   await mkdir(join(process.cwd(), '.runtime'), { recursive: true });
-  const root = await mkdtemp(join(process.cwd(), '.runtime/startup-regression-'));
-  try {
-    const entry = join(root, 'startup.mjs');
-    await build({
-      stdin: {
-        contents: `
-          import { createMainKernelBootstrap } from './src/main/main-kernel-bootstrap';
-          const kernel = createMainKernelBootstrap({
-            dataRoot: process.argv[2],
-            safeStorage: {},
-            plugins: []
-          });
-          kernel.runtime.start = async () => {
-            throw new Error('fixture_startup_failure');
-          };
+  root = await mkdtemp(join(process.cwd(), '.runtime/startup-regression-'));
+  entry = join(root, 'startup.mjs');
+  await build({
+    stdin: {
+      contents: `
+        import assert from 'node:assert/strict';
+        import { createMainKernelBootstrap } from './src/main/main-kernel-bootstrap';
+        const [dataRoot, mode] = process.argv.slice(2);
+        const kernel = createMainKernelBootstrap({ dataRoot, safeStorage: {}, plugins: [] });
+        if (mode === 'startup-failure') {
+          kernel.runtime.start = async () => { throw new Error('fixture_startup_failure'); };
           try {
             await kernel.start();
             process.exit(0);
@@ -29,35 +26,92 @@ test('failed kernel startup flushes application logs before immediate process ex
             console.error(error.message);
             process.exit(42);
           }
-        `,
-        resolveDir: process.cwd()
-      },
-      outfile: entry,
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      packages: 'external',
-      loader: { '.c': 'text' },
-      plugins: [{
-        name: 'unused-electron-dialog',
-        setup(build) {
-          build.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }));
-          build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-            contents: 'export const dialog = { showOpenDialog() { throw new Error("unexpected_dialog"); } };'
-          }));
+        } else if (mode === 'shutdown-failure') {
+          const order = [];
+          const first = new Error('fixture_runtime_stop_failed');
+          const second = new Error('fixture_search_flush_failed');
+          kernel.runtime.shutdown = async () => { order.push('runtime'); throw first; };
+          kernel.searchPlatform.shutdown = async () => { order.push('search'); throw second; };
+          const shutdown = kernel.shutdown();
+          assert.strictEqual(kernel.shutdown(), shutdown);
+          await assert.rejects(shutdown, error => {
+            assert.deepEqual(error.errors, [first, second]);
+            return true;
+          });
+          assert.deepEqual(order, ['runtime', 'search']);
+          process.exit(0);
+        } else if (mode === 'quit-during-preparation') {
+          let release;
+          let runtimeStarts = 0, runtimeStops = 0, searchStops = 0;
+          kernel.searchPlatform.initialize = () => new Promise(resolve => { release = resolve; });
+          kernel.runtime.start = async () => { runtimeStarts++; };
+          kernel.runtime.shutdown = async () => { runtimeStops++; };
+          kernel.searchPlatform.shutdown = async () => { searchStops++; };
+          const accepted = kernel.start();
+          assert.strictEqual(kernel.start(), accepted);
+          const rejected = assert.rejects(accepted, /main_kernel_startup_cancelled/);
+          const shutdown = kernel.shutdown();
+          await new Promise(resolve => setImmediate(resolve));
+          assert.equal(runtimeStarts + runtimeStops + searchStops, 0);
+          release();
+          await Promise.all([shutdown, rejected]);
+          assert.equal(runtimeStarts, 0);
+          assert.equal(runtimeStops, 1);
+          assert.equal(searchStops, 1);
+          await assert.rejects(kernel.start(), /main_kernel_startup_cancelled/);
+          process.exit(0);
         }
-      }],
-      logLevel: 'silent'
-    });
-    const dataRoot = join(root, 'data');
-    const result = spawnSync(process.execPath, [entry, dataRoot], { encoding: 'utf8', timeout: 15000 });
-    assert.equal(result.error, undefined);
-    assert.doesNotMatch(result.stderr, /sonic boom is not ready yet/u);
-    assert.equal(result.status, 42, result.stderr);
-    assert.match(result.stderr, /fixture_startup_failure/u);
-    const events = (await readFile(join(dataRoot, 'logs/app.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
-    assert.ok(events.some(event => event.level === 'error' && event.error?.message === 'fixture_startup_failure'));
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+        throw new Error('unknown fixture mode');
+      `,
+      resolveDir: process.cwd()
+    },
+    outfile: entry,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    packages: 'external',
+    loader: { '.c': 'text' },
+    plugins: [{
+      name: 'unused-electron-dialog',
+      setup(build) {
+        build.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }));
+        build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
+          contents: 'export const dialog = { showOpenDialog() { throw new Error("unexpected_dialog"); } };'
+        }));
+      }
+    }],
+    logLevel: 'silent'
+  });
+});
+after(async () => { if (root) await rm(root, { recursive: true, force: true }); });
+
+async function run(mode, status) {
+  const dataRoot = join(root, mode);
+  const result = spawnSync(process.execPath, [entry, dataRoot, mode], { encoding: 'utf8', timeout: 15000 });
+  assert.equal(result.error, undefined);
+  assert.doesNotMatch(result.stderr, /sonic boom is not ready yet/u);
+  assert.equal(result.status, status, result.stderr);
+  const events = (await readFile(join(dataRoot, 'logs/app.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+  return {result, events};
+}
+
+test('failed kernel startup flushes application logs before immediate process exit', async () => {
+  const {result, events} = await run('startup-failure', 42);
+  assert.match(result.stderr, /fixture_startup_failure/u);
+  assert.ok(events.some(event => event.level === 'error' && event.error?.message === 'fixture_startup_failure'));
+});
+
+test('runtime shutdown failure still flushes search and preserves both failures in the durable log', async () => {
+  const {events} = await run('shutdown-failure', 0);
+  assert.deepEqual(events.filter(event => event.eventName === 'app.shutdown.failed')
+    .map(event => [event.metadata.phase, event.error.message]), [
+    ['runtime', 'fixture_runtime_stop_failed'], ['search_health', 'fixture_search_flush_failed']
+  ]);
+  assert.ok(events.every(event => event.eventName !== 'app.shutdown.completed'));
+});
+
+test('quit during search preparation joins it without starting a late kernel', async () => {
+  const {events} = await run('quit-during-preparation', 0);
+  assert.equal(events.filter(event => event.eventName === 'app.shutdown.completed').length, 1);
+  assert.ok(events.every(event => event.eventName !== 'app.shutdown.failed'));
 });

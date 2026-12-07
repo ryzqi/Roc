@@ -156,6 +156,16 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
     safeStorage: options.safeStorage
   });
 
+  let preparing: Promise<void> | null = null;
+  let starting: Promise<void> | null = null;
+  let stopping: Promise<void> | null = null;
+  let searchStop: Promise<void> | null = null;
+  const stopSearch = () => searchStop ??= Promise.resolve().then(() => searchPlatform.shutdown());
+  const closeLog = () => {
+    setLogService(null);
+    return logService.close();
+  };
+
   return {
     paths,
     runtime,
@@ -167,31 +177,57 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
     searchPlatform,
     providerRuntimeService,
     performanceObserverService,
-    async start() {
-      try {
-        paths.ensureTree();
-        await searchPlatform.initialize();
-        await runtime.start();
-      } catch (error) {
-        logService.error('Application startup failed.', toLogError(error), { service: 'main' });
-        setLogService(null);
-        // Electron exits immediately after this rejection. Drain and close the
-        // application destination even when its asynchronous open is still pending.
-        await logService.close();
-        throw error;
-      }
+    start() {
+      if (stopping !== null) return Promise.reject(new Error('main_kernel_startup_cancelled'));
+      starting ??= (async () => {
+        try {
+          // Record the preparation promise before the first asynchronous continuation.
+          preparing = Promise.resolve().then(() => searchPlatform.initialize());
+          await preparing;
+          if (stopping !== null) throw new Error('main_kernel_startup_cancelled');
+          await runtime.start();
+          if (stopping !== null) throw new Error('main_kernel_startup_cancelled');
+        } catch (error) {
+          // A concurrent quit owns cleanup. Otherwise write the genuine startup
+          // failure before Electron can perform its immediate unsuccessful exit.
+          if (stopping !== null) throw error;
+          logService.error('Application startup failed.', toLogError(error), { service: 'main' });
+          const failures: unknown[] = [error];
+          try { await stopSearch(); } catch (cleanupError) { failures.push(cleanupError); }
+          try { await closeLog(); } catch (cleanupError) { failures.push(cleanupError); }
+          if (failures.length > 1) throw new AggregateError(failures, 'main_kernel_startup_failed', {cause: error});
+          throw error;
+        }
+      })();
+      return starting;
     },
     startDatabaseMaintenance() {
       runtime.startDatabaseMaintenance();
     },
-    async shutdown() {
-      try {
-        await runtime.shutdown();
-        await searchPlatform.shutdown();
-      } finally {
-        setLogService(null);
-        await logService.close();
-      }
+    shutdown() {
+      stopping ??= Promise.resolve().then(async () => {
+        const failures: Array<{phase: string; error: unknown}> = [];
+        const attempt = async (phase: string, action: () => Promise<void>) => {
+          try { await action(); } catch (error) { failures.push({phase, error}); }
+        };
+        // Only the pre-kernel preparation is joined here. KernelRuntime owns
+        // joining (and bounding) any migration/startup work that already began.
+        if (preparing !== null) await attempt('prepare_search', () => preparing!);
+        await attempt('runtime', () => runtime.shutdown());
+        await attempt('search_health', stopSearch);
+        if (failures.length === 0) {
+          logService.info('Application shutdown complete.', {service: 'main', eventName: 'app.shutdown.completed'});
+        } else {
+          for (const {phase, error} of failures) {
+            logService.error('Application shutdown phase failed.', toLogError(error), {
+              service: 'main', eventName: 'app.shutdown.failed', metadata: {phase}
+            });
+          }
+        }
+        await attempt('log', closeLog);
+        if (failures.length > 0) throw new AggregateError(failures.map(failure => failure.error), 'main_kernel_shutdown_failed');
+      });
+      return stopping;
     },
     syncSettingsSnapshot(request) {
       void request;

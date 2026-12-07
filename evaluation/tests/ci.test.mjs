@@ -202,6 +202,8 @@ test('the CI plan and workflow restrict execution and uploads to the engineering
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /pnpm install --frozen-lockfile/);
   assert.match(workflow, /if: always\(\)/);
+  assert.doesNotMatch(workflow, /\$\{\{\s*runner\.temp/u, 'job-time env cannot reference the runner context');
+  assert.match(workflow, /ROC_EVAL_CI_ROOT "\$RUNNER_TEMP" "\$GITHUB_RUN_ID" "\$GITHUB_RUN_ATTEMPT" >> "\$GITHUB_ENV"/u);
   assert.match(workflow, /path: \$\{\{ env\.ROC_EVAL_CI_ROOT \}\}\/artifacts\//);
   assert.match(workflow, /retention-days: 14/);
   assert.equal(workflow.includes('pull_request_target'), false);

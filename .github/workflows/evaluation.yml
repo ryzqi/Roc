@@ -20,9 +20,9 @@ jobs:
   engineering:
     runs-on: macos-15
     timeout-minutes: 45
-    env:
-      ROC_EVAL_CI_ROOT: ${{ runner.temp }}/roc-evaluation-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      - name: Select isolated evaluation output
+        run: printf '%s=%s/roc-evaluation-%s-%s\n' ROC_EVAL_CI_ROOT "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -37,7 +37,7 @@ jobs:
       - name: Run deterministic evaluation and readiness audit
         run: pnpm evaluation:ci --output-root "$ROC_EVAL_CI_ROOT"
       - name: Retain engineering evidence
-        if: always()
+        if: always() && env.ROC_EVAL_CI_ROOT != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: roc-engineering-evaluation-${{ github.run_id }}-${{ github.run_attempt }}

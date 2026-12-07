@@ -90,6 +90,7 @@ applyChromiumRuntimeFlags(app.commandLine);
 
 let mainWindow: BrowserWindow | null = null;
 let activeKernel: MainKernelBootstrap | null = null;
+let startingKernel: MainKernelBootstrap | null = null;
 let powerResumeBound = false;
 let screenBoundsBound = false;
 let systemAppearanceBound = false;
@@ -166,40 +167,41 @@ const hostService = new MacOSHostService({
 
 const ownsSingleInstanceLock = hostService.initializeProcessIdentity();
 
+function stopApplication(kernel: MainKernelBootstrap, exitCode: 0 | 1): void {
+  if (appShutdownInProgress !== null) return;
+  resourceBudget?.stop();
+  resourceBudget = null;
+  activeKernel = null;
+  startingKernel = null;
+  pdfPreviewKernel = null;
+  appShutdownInProgress = Promise.resolve()
+    .then(() => kernel.shutdown())
+    .then(() => exitCode, (error: unknown) => {
+      console.error(error);
+      return 1;
+    })
+    .then(status => {
+      appShutdownComplete = true;
+      appShutdownInProgress = null;
+      app.exit(status);
+    });
+}
+
 // The renderer may veto beforeunload. Retain the kernel until all windows close.
 app.on('will-quit', (event) => {
-  if (appShutdownComplete) {
-    return;
-  }
+  if (appShutdownComplete) return;
   if (appShutdownInProgress !== null) {
     event.preventDefault();
     return;
   }
-  const kernel = activeKernel;
-  resourceBudget?.stop();
-  resourceBudget = null;
-  activeKernel = null;
-  pdfPreviewKernel = null;
+  const kernel = activeKernel ?? startingKernel;
   if (kernel === null) {
     appShutdownComplete = true;
     return;
   }
   event.preventDefault();
-  appShutdownInProgress = Promise.resolve()
-    .then(async () => {
-      if (kernel !== null) {
-        await kernel.shutdown();
-      }
-    })
-    .catch((error: unknown) => {
-      console.error(error);
-    })
-    .finally(() => {
-      appShutdownComplete = true;
-      appShutdownInProgress = null;
-      // will-quit already confirmed every window closed; finish the pending exit.
-      app.exit(0);
-    });
+  // will-quit already confirmed every window closed; final exit bypasses a second veto.
+  stopApplication(kernel, 0);
 });
 
 let lastWindowSearch = '';
@@ -244,6 +246,7 @@ function requireActiveKernel(): MainKernelBootstrap {
 
 async function startApplication(): Promise<void> {
   await initializeMacOSPath();
+  if (appShutdownComplete || appShutdownInProgress !== null) return;
   const performanceObserverService = new PerformanceObserverService();
   const safeStorageBackend = createElectronSafeStorageBackend();
   const runtimeMetricsProvider = createElectronRuntimeMetricsProvider();
@@ -283,7 +286,10 @@ async function startApplication(): Promise<void> {
       isDevelopment && process.env.ELECTRON_RENDERER_URL !== undefined ? new URL(process.env.ELECTRON_RENDERER_URL).origin : null);
     pdfPreviewProtocolRegistered = true;
   }
+  startingKernel = kernel;
   const kernelStarted = kernel.start().then(() => {
+    if (startingKernel !== kernel) return;
+    startingKernel = null;
     activeKernel = kernel;
     pdfPreviewKernel = kernel;
     kernel.performanceObserverService.record({
@@ -585,8 +591,12 @@ if (!ownsSingleInstanceLock) {
   app.exit(0);
 } else {
   app.whenReady().then(startApplication).catch((error: unknown) => {
+    // Shutdown of an initializing kernel already owns process exit and its status.
+    if (appShutdownComplete || appShutdownInProgress !== null) return;
     console.error(error);
-    app.exit(1);
+    const kernel = activeKernel ?? startingKernel;
+    if (kernel !== null) stopApplication(kernel, 1);
+    else app.exit(1);
   });
 }
 
