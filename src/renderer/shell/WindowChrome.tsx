@@ -175,6 +175,7 @@ export function WindowChrome({
             title={assistantOpen ? '收起助手（⌘L）' : '打开助手（⌘L）'} data-testid="titlebar-toggle-assistant"
             className="no-drag chrome-control relative shrink-0">
             <DesktopIcon glyph={MessageProgramming} className="text-ink-muted" />
+            <span className="titlebar-action-label">助手</span>
             {assistantRunning ? <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-full bg-accent-primary motion-safe:animate-pulse" /> : null}
           </button>
         </div>

@@ -12,6 +12,10 @@
 .authoring-files { display: flex; flex-direction: column; gap: 8px; width: 204px; min-width: 0; flex-shrink: 0; overflow: auto; overscroll-behavior: contain; background: var(--surface-rail); padding: 12px; }
 .authoring-file-search { min-width: 0; width: 100%; padding: 8px; border: .5px solid var(--border-default); border-radius: var(--r-control); background: var(--surface-raised); }
 .authoring-file-parent { color: var(--ink-muted); font-size: var(--font-meta-size); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.authoring-scan-note { display: grid; gap: 4px; padding: 8px 0; color: var(--ink-muted); font-size: var(--font-meta-size); line-height: 1.5; }
+.authoring-file-state .authoring-scan-note { padding: 8px 16px; }
+.authoring-browser { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
+.authoring-browser-note { flex-shrink: 0; padding: 8px 16px; color: var(--ink-muted); font-size: var(--font-meta-size); line-height: 1.5; overflow-wrap: anywhere; }
 .authoring-file-picker, .authoring-file-state { display: none; }
 .authoring-editor-layout { display: flex; min-height: 0; min-width: 0; flex: 1; }
 .authoring-source { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 11; }

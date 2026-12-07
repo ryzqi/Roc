@@ -286,18 +286,22 @@ test('layout choices share one trigger and opening it does not open the assistan
 
 test('overview onboarding and shortcuts never repeat the same action', async () => {
   await page.evaluate(() => {window.overviewTasks = []; mount('overview');});
-  await page.getByTestId('titlebar-toggle-assistant').click();
-  const overview = page.getByTestId('overview');
-  await page.getByTestId('overview-first-steps').waitFor();
-  for (const name of ['检索论文', '导入 PDF', '打开写作', '问我的资料', '打开文献库']) {
-    await expect(overview.getByRole('button', {name, exact: true})).toHaveCount(1);
+  try {
+    await page.getByTestId('titlebar-toggle-assistant').click();
+    const overview = page.getByTestId('overview');
+    await page.getByTestId('overview-first-steps').waitFor();
+    for (const name of ['检索论文', '导入 PDF', '打开写作', '问我的资料', '打开文献库']) {
+      await expect(overview.getByRole('button', {name, exact: true})).toHaveCount(1);
+    }
+    await expect(overview.getByRole('button', {name: '打开助手', exact: true})).toHaveCount(0);
+    await page.getByTestId('overview-first-steps-skip').click();
+    for (const name of ['检索论文', '导入 PDF', '打开写作', '问我的资料', '添加文献']) {
+      await expect(overview.getByRole('button', {name, exact: true})).toHaveCount(1);
+    }
+    await expect(overview.getByRole('button', {name: '打开文献库', exact: true})).toHaveCount(0);
+  } finally {
+    await page.evaluate(() => {delete window.overviewTasks;});
   }
-  await expect(overview.getByRole('button', {name: '打开助手', exact: true})).toHaveCount(0);
-  await page.getByTestId('overview-first-steps-skip').click();
-  for (const name of ['检索论文', '导入 PDF', '打开写作', '问我的资料', '打开文献库']) {
-    await expect(overview.getByRole('button', {name, exact: true})).toHaveCount(1);
-  }
-  await page.evaluate(() => {delete window.overviewTasks;});
 });
 
 test('new session has one reachable action when context and assistant share the window', async () => {

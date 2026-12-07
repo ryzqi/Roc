@@ -371,7 +371,8 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   const matchingSections = SETTINGS_SECTIONS.filter(section => normalizedSearch.length === 0 || settingsSearchText(section.id).includes(normalizedSearch));
   const visibleSections = matchingSections.filter(section => normalizedSearch.length > 0 || domainForSection(section.id).id === activeDomain);
   const navigationSections = compactNavigation ? matchingSections : visibleSections;
-  const navigationTabStop = navigationSections.some(section => section.id === activeSection) ? activeSection : navigationSections[0]?.id;
+  const activeTabVisible = navigationSections.some(section => section.id === activeSection);
+  const navigationTabStop = activeTabVisible ? activeSection : navigationSections[0]?.id;
   const selectionId = useId();
 
   return (
@@ -500,8 +501,8 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
                 ref={panelRef}
                 role="tabpanel"
                 id={`settings-panel-${activeSection}`}
-                aria-labelledby={`settings-tab-${activeSection}`}
-                aria-label={compactNavigation ? SETTINGS_SECTIONS.find((section) => section.id === activeSection)?.label : undefined}
+                aria-labelledby={activeTabVisible ? `settings-tab-${activeSection}` : undefined}
+                aria-label={compactNavigation || !activeTabVisible ? SETTINGS_SECTIONS.find((section) => section.id === activeSection)?.label : undefined}
                 tabIndex={-1}
                 className="settings-form-scroll ui-scroll-region"
                 data-testid="settings-panel"

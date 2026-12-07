@@ -270,12 +270,31 @@ try {
     await expect(page.getByTestId('portal-column')).toBeVisible();
   });
   if (process.env.ROC_UI_PHASE === 'portal') {
-    await check('Portal shows heading, genuine recents and card/list controls', async () => {
+    await check('A returning project has one compact entry without view controls', async () => {
       await expect(page.getByRole('heading', { name: '研究项目' })).toBeVisible();
       await page.getByTestId(`portal-card-open-${project.data.id}`).press('Enter');
       await expect(page.getByTestId('canvas')).toBeVisible();
       await navigate(page, 'page=research');
       await expect(page.getByTestId('portal-recent')).toContainText('UI acceptance');
+      await expect(page.getByTestId('portal').locator('[data-project-body]')).toHaveCount(1);
+      await expect(page.getByTestId('portal').locator(`[data-project-origin="${project.data.id}"]`)).toHaveCount(1);
+      await expect(page.getByTestId('portal-grid')).toHaveAttribute('data-project-view', 'list');
+      await expect(page.getByRole('group', { name: '项目显示方式' })).toHaveCount(0);
+      await captureGateWindow(app, page, artifact, 'single-project', page.getByTestId('portal-grid'));
+    });
+    await check('Multiple projects expose card/list controls and preserve the selected view', async () => {
+      const otherPath = mkdtempSync(join(tmpdir(), 'roc-ui-portal-'));
+      fixtureDirectories.push(otherPath);
+      const other = await page.evaluate(workspacePath => window.roc.research.createProject({
+        title: 'UI acceptance comparison', description: 'Second project for portal view selection', workspacePath
+      }), otherPath);
+      expect(other.ok).toBe(true);
+      // Refresh the immutable project list after creating the second real project through IPC.
+      await page.reload();
+      await expect(page.getByTestId(`portal-card-open-${other.data.id}`)).toBeVisible();
+      await expect(page.getByTestId('portal').locator('[data-project-body]')).toHaveCount(2);
+      await expect(page.getByRole('group', { name: '项目显示方式' })).toBeVisible();
+      // The compact single-project presentation must not overwrite the saved card preference.
       await expect(page.getByTestId('portal-grid')).toHaveAttribute('data-project-view', 'cards');
       await captureGateWindow(app, page, artifact, 'cards', page.getByTestId('portal-grid'));
       await page.getByTestId('portal-view-list').click();
@@ -286,8 +305,13 @@ try {
     await check('Portal search empty state and pinned keyboard rows stay usable', async () => {
       await page.getByTestId('portal-search').fill('no such project');
       await expect(page.getByTestId('portal-no-match')).toBeVisible();
-      await page.getByTestId('portal-search').fill('');
+      await page.getByTestId('portal-no-match').getByRole('button', { name: '清空搜索', exact: true }).click();
+      await expect(page.getByTestId('portal-search')).toHaveValue('');
+      await expect(page.getByTestId('portal-search')).toBeFocused();
+      await expect(page.getByTestId('portal-filter-active')).toHaveAttribute('aria-pressed', 'true');
       await page.getByTestId('portal-view-cards').click();
+      await page.getByTestId(`portal-card-pin-${project.data.id}`).click();
+      await expect(page.getByTestId(`portal-card-pin-${project.data.id}`)).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByTestId(`portal-card-open-${project.data.id}`)).toHaveAttribute('tabindex', '0');
       await expect(page.getByTestId(`portal-card-${project.data.id}`)).toContainText('更新于');
     });

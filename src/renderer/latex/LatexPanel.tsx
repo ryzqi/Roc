@@ -36,6 +36,7 @@ import './authoring.css';
 const ScientificMarkdown = retryableLazy(() => import('../literature/ScientificMarkdown'));
 const ReadingFormula = retryableLazy(() => import('../literature/ReadingFormula'));
 const FilePreview = retryableLazy(async () => ({ default: (await import('../canvas/files/FilePreview')).FilePreview }));
+const FileSidebarPanel = retryableLazy(async () => ({ default: (await import('../canvas/files/FileSidebarPanel')).FileSidebarPanel }));
 
 /**
  * 文稿 (P7/T7.5) — the workspace LaTeX/BibTeX editor behind the route's `latex` view.
@@ -58,6 +59,7 @@ const FilePreview = retryableLazy(async () => ({ default: (await import('../canv
  */
 
 const EDITABLE_EXTENSIONS = ['.tex', '.bib', '.cls', '.sty', '.bbl', '.txt', '.md', '.json', '.yaml', '.yml', '.csv'];
+type OpenedManuscript = {path: string; sizeBytes: number | null; updatedAt: null};
 
 export function LatexPanel(): React.JSX.Element {
   /**
@@ -77,7 +79,14 @@ export function LatexPanel(): React.JSX.Element {
   const readingPreviewRef = useRef<HTMLElement>(null);
   const canWrite = scope.writable;
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [openedFiles, setOpenedFiles] = useState<{workspacePath: string | null; entries: OpenedManuscript[]}>({workspacePath: scope.workspacePath, entries: []});
   const initializedWorkspace = useRef<string | null>(null);
+  const lastOpenRequest = useRef<string | null>(null);
+  const [browser, setBrowser] = useState<'browse' | 'create' | null>(null);
+  const [creatingFile, setCreatingFile] = useState(false);
+  const creatingFileRef = useRef(false);
+  const createInput = useRef<HTMLInputElement>(null);
+  const [browserNote, setBrowserNote] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [pendingLeave, setPendingLeave] = useState<{ proceed: () => void; kind?: 'unload' } | null>(null);
@@ -130,6 +139,7 @@ export function LatexPanel(): React.JSX.Element {
         }
         partial ||= nested.data.truncated;
         for (const child of nested.data.entries) {
+          if (child.type === 'directory') partial = true;
           if (child.type === 'file' && isEditable(child.name)) {
             collected.push({ path: child.relativePath, sizeBytes: child.size, updatedAt: child.updatedAt });
           }
@@ -167,13 +177,27 @@ export function LatexPanel(): React.JSX.Element {
   const isText = previewData !== null && previewData.kind === 'text';
   const isTruncated = isText && previewData.truncated;
   const canEdit = canWrite && preview.status === 'ready' && isText && !isTruncated;
-  const entries = files.data?.entries ?? [];
+  const scannedEntries = files.data?.entries ?? [];
+  // Keep opened manuscripts for this workspace, including the main .tex while a
+  // bibliography is selected. The scan is a shortcut, not the working-file set.
+  const openedEntries = openedFiles.workspacePath === scope.workspacePath ? openedFiles.entries : [];
+  const entries = [...scannedEntries, ...openedEntries.filter(opened => !scannedEntries.some(file => file.path === opened.path))];
   const visibleEntries = entries.filter(file => file.path.toLocaleLowerCase().includes(fileQuery.toLocaleLowerCase()));
   const markdownPreview = selectedPath?.toLowerCase().endsWith('.md') ?? false;
   const mathPreview = selectedPath?.toLowerCase().endsWith('.tex') ?? false;
   const polish = useInlinePolish({scope,canEdit:canEdit && !save.pending && !compiling,filePath:selectedPath,
     draft:draft ?? previewData?.content ?? '',baseline,selection:sourceSelection,note:setNote});
   const invalidatePolish = polish.invalidate;
+  const rememberFile = useCallback((path: string, sizeBytes?: number) => {
+    if (!isEditable(path)) return;
+    setOpenedFiles(current => {
+      const known = current.workspacePath === scope.workspacePath ? current.entries : [];
+      const existing = known.find(file => file.path === path);
+      if (existing !== undefined && (sizeBytes === undefined || existing.sizeBytes === sizeBytes)) return current;
+      const entry: OpenedManuscript = {path, sizeBytes: sizeBytes ?? null, updatedAt: null};
+      return {workspacePath: scope.workspacePath, entries: existing === undefined ? [...known, entry] : known.map(file => file.path === path ? entry : file)};
+    });
+  }, [scope.workspacePath]);
 
   /** Latch the loaded text into `draft` once per path, so typing does not fight the reload. */
   const loadedPathRef = useRef<string | null>(null);
@@ -185,13 +209,15 @@ export function LatexPanel(): React.JSX.Element {
       return;
     }
     loadedPathRef.current = selectedPath;
+    rememberFile(selectedPath, previewData.sizeBytes);
     setDraft(previewData.content);
     setBaseline(previewData.content);
     // 不清 note/recovery：保存后会立刻 `preview.reload()`，而重读会让本效应再跑一次 —— 那会把
     // 「已保存 N 字节」与 recovery point 在不到一次 IPC 往返内抹掉（评审 P2）。清空只发生在换文件时。
-  }, [isText, previewData, selectedPath]);
+  }, [isText, previewData, selectedPath, rememberFile]);
 
   const selectFile = useCallback((path: string | null) => {
+    if (path !== null) rememberFile(path);
     loadedPathRef.current = null;
     setDraft(null);
     setBaseline(null);
@@ -204,7 +230,7 @@ export function LatexPanel(): React.JSX.Element {
     setSourceSelection(null);
     invalidatePolish();
     setReplacement(null);
-  }, [save.reset,invalidatePolish]);
+  }, [save.reset,invalidatePolish,rememberFile]);
 
   const inlineSelection = sourceSelection === null || selectedPath === null ? null : {
     filePath: selectedPath,
@@ -233,28 +259,44 @@ export function LatexPanel(): React.JSX.Element {
     setNote('已将选区放入助手草稿，发送后开始处理。');
   };
 
+  const dirty = draft !== null && baseline !== null && draft !== baseline;
+  dirtyRef.current = dirty;
+  usePreventCanvasEviction(dirty || savingRef.current || compilingRef.current || pendingLeave !== null || browser !== null);
+
+  const requestLeave = useCallback((proceed: () => void): void => {
+    if (savingRef.current || creatingFileRef.current) return;
+    if (compilingRef.current) { setNote('编译进行中，请等待完成或先取消编译。'); return; }
+    if (dirtyRef.current) setPendingLeave((current) => current ?? { proceed });
+    else proceed();
+  }, []);
+  const onSelect = (path: string | null): void => {
+    if (path !== selectedPath) requestLeave(() => selectFile(path));
+  };
+
   useEffect(() => {
-    if (selectedPath !== null || entries.length === 0 || initializedWorkspace.current === scope.workspacePath) return;
-    const initial = scope.openFile != null && isEditable(scope.openFile) ? scope.openFile :
-      entries.find(file => file.path === 'main.tex')?.path ?? entries[0]?.path;
+    if (!selected || scope.workspacePath === null || save.pending || compiling || creatingFile) return;
+    const request = JSON.stringify([scope.workspacePath, scope.openFile]);
+    if (lastOpenRequest.current === request) return;
+    lastOpenRequest.current = request;
+    const path = scope.openFile;
+    if (path == null || !isEditable(path)) return;
+    initializedWorkspace.current = scope.workspacePath;
+    if (path !== selectedPath) requestLeave(() => selectFile(path));
+  }, [selected, scope.openFile, scope.workspacePath, selectedPath, requestLeave, selectFile, save.pending, compiling, creatingFile]);
+
+  useEffect(() => {
+    if (!selected || scope.workspacePath === null || selectedPath !== null ||
+        initializedWorkspace.current === scope.workspacePath || (scope.openFile != null && isEditable(scope.openFile))) return;
+    const initial = scannedEntries.find(file => file.path === 'main.tex')?.path ?? scannedEntries[0]?.path;
     if (initial !== undefined) {
       initializedWorkspace.current = scope.workspacePath;
       selectFile(initial);
     }
-  }, [entries, scope.openFile, scope.workspacePath, selectFile, selectedPath]);
+  }, [selected, scannedEntries, scope.openFile, scope.workspacePath, selectFile, selectedPath]);
 
-  const dirty = draft !== null && baseline !== null && draft !== baseline;
-  dirtyRef.current = dirty;
-  usePreventCanvasEviction(dirty || savingRef.current || compilingRef.current || pendingLeave !== null);
-
-  const requestLeave = (proceed: () => void): void => {
-    if (savingRef.current) return;
-    if (compilingRef.current) { setNote('编译进行中，请等待完成或先取消编译。'); return; }
-    if (dirtyRef.current) setPendingLeave((current) => current ?? { proceed });
-    else proceed();
-  };
-  const onSelect = (path: string | null): void => {
-    if (path !== selectedPath) requestLeave(() => selectFile(path));
+  const openBrowser = (mode: 'browse' | 'create'): void => {
+    if (mode === 'create' && !canWrite) return;
+    requestLeave(() => { setBrowserNote(null); setBrowser(mode); });
   };
 
   const saveDraft = async (): Promise<boolean> => {
@@ -265,6 +307,7 @@ export function LatexPanel(): React.JSX.Element {
       const saved = await save.run({ path: selectedPath, content });
       if (!saved.ok) return false;
       setBaseline(content);
+      rememberFile(selectedPath, saved.data.bytesWritten);
       dirtyRef.current = false;
       setNote(`已保存 ${saved.data.bytesWritten} 字节。`);
       setRecovery('写入前已保留备份。');
@@ -278,9 +321,12 @@ export function LatexPanel(): React.JSX.Element {
   useEffect(() => {
     const guard = (event: Event): void => {
       const request = event as CustomEvent<NavigationRequest>;
-      if (request.detail.next.projectId === scope.projectId && request.detail.next.view === 'writing') return;
-      if (!dirtyRef.current && !savingRef.current && !compilingRef.current) return;
-      if (savingRef.current || compilingRef.current) {
+      const next = request.detail.next;
+      const changesFile = next.openFile != null && isEditable(next.openFile) &&
+        next.openFile !== scope.openFile && next.openFile !== selectedPath;
+      if (next.projectId === scope.projectId && next.view === 'writing' && !changesFile) return;
+      if (!dirtyRef.current && !savingRef.current && !compilingRef.current && !creatingFileRef.current) return;
+      if (savingRef.current || compilingRef.current || creatingFileRef.current) {
         event.preventDefault();
         if (compilingRef.current) setNote('编译进行中，请等待完成或先取消编译。');
         return;
@@ -288,10 +334,10 @@ export function LatexPanel(): React.JSX.Element {
       setPendingLeave({ proceed: request.detail.defer() });
     };
     const beforeUnload = (event: BeforeUnloadEvent): void => {
-      if (!dirtyRef.current && !savingRef.current && !compilingRef.current) return;
+      if (!dirtyRef.current && !savingRef.current && !compilingRef.current && !creatingFileRef.current) return;
       event.preventDefault();
       event.returnValue = '';
-      if (!savingRef.current && !compilingRef.current) setPendingLeave((current) => current ?? { kind: 'unload', proceed: () => setNote('修改已处理，请重试关闭或刷新窗口。') });
+      if (!savingRef.current && !compilingRef.current && !creatingFileRef.current) setPendingLeave((current) => current ?? { kind: 'unload', proceed: () => setNote('修改已处理，请重试关闭或刷新窗口。') });
     };
     window.addEventListener(BEFORE_NAVIGATE, guard);
     window.addEventListener('beforeunload', beforeUnload);
@@ -299,7 +345,7 @@ export function LatexPanel(): React.JSX.Element {
       window.removeEventListener(BEFORE_NAVIGATE, guard);
       window.removeEventListener('beforeunload', beforeUnload);
     };
-  }, [scope.projectId]);
+  }, [scope.projectId, scope.openFile, selectedPath]);
 
   useEffect(() => {
     if (!active) return;
@@ -332,13 +378,35 @@ export function LatexPanel(): React.JSX.Element {
   ) : files.status === 'loading' && files.data === null ? (
     <EmptyState compact tone="loading" title="正在读取文稿列表…" />
   ) : files.data?.partial ? (
-    <p role="status" className="text-[length:var(--font-meta-size)]">部分文稿未列出</p>
-  ) : entries.length === 0 ? (
-    <EmptyState compact title="没有可编辑的文稿文件" testId="production-latex-empty" />
+    <div className="authoring-scan-note"><p role="status">部分文稿未列出</p><p>列表仅扫描根目录及下一层。更深层文件可通过「浏览文件」打开。</p></div>
   ) : null;
 
   return (
     <>
+    <ModalShell open={browser !== null && selected} title={browser === 'create' ? '新建文稿' : '浏览工作目录'}
+      testId="writing-file-browser" onClose={() => setBrowser(null)} beforeClose={() => !creatingFileRef.current}
+      closeDisabled={creatingFile} closeOnBackdrop={false} bodyPadding="none"
+      initialFocusRef={browser === 'create' ? createInput : undefined}
+      returnFocusSelector="[data-testid=writing-browse-files]" widthClassName="h-[min(72vh,600px)] w-[560px]">
+      <div className="authoring-browser">
+        <p className="authoring-browser-note">打开 .tex、.bib、Markdown 等文本文件继续编辑。{canWrite ? '新文稿可命名为 main.tex 或 notes.md。' : '项目已归档，仅可阅读。'}</p>
+        {browserNote === null ? null : <p className="authoring-browser-note" role="status">{browserNote}</p>}
+        <div className="min-h-0 flex-1">
+          <LazyBoundary fallback={<p role="status">正在读取工作目录…</p>}>
+            <FileSidebarPanel client={scope.client} workspacePathKey={scope.workspacePath} projectId={scope.projectId}
+              writable={canWrite} openFile={selectedPath}
+              picker={{initialCreateName: browser === 'create' ? 'main.tex' : undefined, createInputRef: createInput,
+                onBusyChange: busy => { creatingFileRef.current = busy; setCreatingFile(busy); }}}
+              onOpenFile={path => {
+                if (!isEditable(path)) { setBrowserNote('请选择可编辑的文本文件。其他文件可在项目文件中预览。'); return; }
+                setBrowser(null);
+                initializedWorkspace.current = scope.workspacePath;
+                onSelect(path);
+              }} />
+          </LazyBoundary>
+        </div>
+      </div>
+    </ModalShell>
     <ModalShell
       open={pendingLeave !== null}
       title="保存文稿修改？"
@@ -372,8 +440,10 @@ export function LatexPanel(): React.JSX.Element {
     <div className="authoring-panel" data-testid="production-latex" data-files-open={filesOpen}>
       <header className="authoring-toolbar">
         <button type="button" className="authoring-toggle-files" aria-label={filesOpen?'收起文稿列表':'展开文稿列表'} aria-pressed={filesOpen} onClick={()=>setFilesOpen(value=>!value)}><DesktopIcon glyph={SidebarLeft}/></button>
-        <h1>文稿</h1><span className="text-ink-muted">{entries.length} 个文件</span>
+        <h1>文稿</h1><span className="text-ink-muted">{files.status === 'ready' ? `已列出 ${entries.length} 个文件` : null}</span>
         <button type="button" className="authoring-refresh" onClick={files.reload} disabled={files.status==='loading'}>重新扫描</button>
+        <button type="button" data-testid="writing-browse-files" disabled={save.pending || compiling} onClick={() => openBrowser('browse')}>浏览文件</button>
+        {canWrite && entries.length > 0 ? <button type="button" data-testid="writing-new-file" disabled={save.pending || compiling} onClick={() => openBrowser('create')}>新建文稿</button> : null}
       </header>
       <WorkspaceCompilePanel client={scope.client} projectId={scope.projectId} writable={canWrite}
         files={entries} beforeCompile={() => dirtyRef.current ? saveDraft() : Promise.resolve(true)}
@@ -429,7 +499,7 @@ export function LatexPanel(): React.JSX.Element {
                       : 'text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary'
                   ].join(' ')}
                 >
-                  <span className="w-full truncate font-mono text-[length:var(--font-meta-size)]" title={`${file.path}\n${formatBytes(file.sizeBytes)}\n${formatBeijingDateTime(file.updatedAt)}`}>
+                  <span className="w-full truncate font-mono text-[length:var(--font-meta-size)]" title={[file.path, file.sizeBytes === null ? null : formatBytes(file.sizeBytes), file.updatedAt === null ? null : formatBeijingDateTime(file.updatedAt)].filter(Boolean).join('\n')}>
                     {fileName(file.path)}
                   </span>
                   {file.path.includes('/')?<span className="authoring-file-parent">{file.path.slice(0,file.path.lastIndexOf('/'))}</span>:null}
@@ -442,13 +512,15 @@ export function LatexPanel(): React.JSX.Element {
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="authoring-file-state">{fileState}</div>
-        {selectedPath === null && entries.length > 0 ? (
+        {selectedPath === null ? (
           <EmptyState
             icon={FileText}
-            title="选择一个文稿文件"
-            testId="production-latex-no-file"
+            title={entries.length > 0 ? '选择一个文稿文件' : files.data?.partial ? '打开文稿开始编辑' : '还没有打开的文稿'}
+            description={entries.length > 0 ? '从列表选择，或浏览工作目录中的其他文件。' : canWrite ? '新建一份文稿，或浏览工作目录打开已有文件。' : '项目已归档，可浏览工作目录并阅读已有文稿。'}
+            action={entries.length === 0 && canWrite ? {label: '新建文稿', onClick: () => openBrowser('create')} : {label: '浏览文件', onClick: () => openBrowser('browse')}}
+            testId={entries.length > 0 ? 'production-latex-no-file' : 'production-latex-empty'}
           />
-        ) : selectedPath === null ? null : (
+        ) : (
           <section className="flex min-h-0 flex-1 flex-col" data-testid="production-latex-editor">
             <header className="authoring-editor-toolbar">
               <h2 className="min-w-0 flex-1 truncate text-[length:var(--font-h2-size)] font-semibold" title={selectedPath}>{fileName(selectedPath)}</h2>

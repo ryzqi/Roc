@@ -20,6 +20,7 @@ before(async()=>{
     import {MotionPreferenceProvider} from './src/renderer/shared/motion-preference';
     import {SWRConfig} from 'swr';
     import {ProjectPortalView} from './src/renderer/project/ProjectPortalView';
+    import {recordProjectVisit,readProjectView,uiStateKeys} from './src/renderer/app/ui-state';
     import {SessionListView} from './src/renderer/assistant/SessionListView';
     import {SearchPaletteModal} from './src/renderer/shell/SearchPaletteModal';
     import {WindowChrome} from './src/renderer/shell/WindowChrome';
@@ -29,6 +30,7 @@ before(async()=>{
     const projects=[project('first','科学证据与可重复研究方法的完整验证计划'),project('second','图像与文本模型比较'),project('archived','已完成研究','archived')];
     window.transitions=[];const native=Element.prototype.startViewTransition;Element.prototype.startViewTransition=function(update){const vt=native.call(this,update);window.transitions.push(vt);return vt;};
     window.projectData=projects;window.opened=[];window.deleted=[];window.created=0;window.updates=[];
+    window.projectPreferences={visit:recordProjectVisit,readView:readProjectView,recentKey:uiStateKeys.recentProjectIds};
     window.threadData=[{id:'one',kind:'chat',title:'分析实验方法和科学证据的可靠性与可重复性',goal:'',status:'completed',updatedAt:'2026-11-20T00:00:00Z'}, {id:'two',kind:'chat',title:'文献摘要',goal:'',status:'active',updatedAt:'2026-11-19T00:00:00Z'}];
     const client={api:{research:{listProjects:async()=>ok(projects),createProject:async request=>{const created=project('created',request.title);projects.push({...created,...request});return ok({...created,...request});},updateProject:async request=>{window.updates.push(request);return ok({...projects.find(p=>p.id===request.id),...request});}},workspace:{selectFromDialog:async()=>ok({path:'/synthetic/new'})},tasks:{
       getSnapshot:async()=>{
@@ -155,12 +157,50 @@ test('titlebar preserves separate reachable controls with long names at desktop 
   }
 });
 
+test('project actions accept Escape before opening paints and remain keyboard reusable',async()=>{
+  try {
+    for (const reducedMotion of ['reduce','no-preference']) {
+      await page.emulateMedia({reducedMotion});
+      await page.evaluate(()=>mount('portal'));
+      const disclosure=page.getByTestId('portal-card-actions-first');
+      const edit=page.getByTestId('portal-card-edit-first');
+      await expect(disclosure).toBeVisible();
+      const cancelled=await disclosure.evaluate(summary=>{
+        summary.focus();
+        summary.click();
+        // Same-turn input exercises cancellation before the capture/paint commit.
+        const escape=new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true});
+        summary.dispatchEvent(escape);
+        return escape.defaultPrevented;
+      });
+      assert.equal(cancelled,true,`${reducedMotion}: Escape cancels the pending open`);
+      await disclosure.press('Enter');
+      await expect(edit).toBeVisible();
+      await edit.focus();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await expect(edit).toBeHidden();
+      await expect(disclosure).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(edit).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(edit).toBeHidden();
+    }
+  } finally {
+    await page.emulateMedia({reducedMotion:'reduce'});
+  }
+});
+
 test('project actions disclose locally and editing retains the current project and draft guard',async()=>{
   await page.evaluate(()=>mount('portal'));
   const row=page.getByTestId('portal-card-first');
   await expect(row).toContainText('研究科学证据的可追溯性');
   await expect(page.getByTestId('portal-card-edit-first')).toBeHidden();
   const disclosure=page.getByTestId('portal-card-actions-first');await disclosure.focus();await page.keyboard.press('Enter');
+  await page.getByTestId('portal-card-edit-first').focus();await page.keyboard.press('Escape');
+  await expect(page.getByTestId('portal-card-edit-first')).toBeHidden();
+  await expect(disclosure).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.getByTestId('portal-card-edit-first').click();
   await expect(page.getByTestId('project-form-title')).toHaveValue('科学证据与可重复研究方法的完整验证计划');
   await page.getByTestId('project-form-title').fill('修改后的研究');
@@ -176,20 +216,66 @@ test('project actions disclose locally and editing retains the current project a
 });
 
 test('zero and one project keep creation and keyboard opening available',async()=>{
+  const savedPreferences=await page.evaluate(()=>({recent:localStorage.getItem(projectPreferences.recentKey),view:projectPreferences.readView()}));
   await page.evaluate(()=>{window.savedProjects=structuredClone(window.projectData);window.projectData.length=0;mount('portal');});
   try {
-    await expect(page.getByTestId('portal-empty')).toHaveText('还没有研究项目');
+    await expect(page.getByTestId('portal-empty').getByText('还没有研究项目',{exact:true})).toBeVisible();
+    await expect(page.getByTestId('portal-empty')).toContainText('选择用于保存研究资料的工作目录');
     await expect(page.getByTestId('portal-new-project')).toHaveText('新建项目');
     await page.getByTestId('portal-new-project').focus();await page.keyboard.press('Enter');
     await expect(page.getByTestId('portal-create-dialog')).toBeVisible();
     await page.getByTestId('project-form-cancel').click();
-    await page.evaluate(()=>{window.projectData.push(window.savedProjects[0]);mount('portal');});
+    await page.evaluate(()=>{window.projectData.push(window.savedProjects[0]);projectPreferences.visit('first');mount('portal');});
     await expect(page.locator('[data-project-body]')).toHaveCount(1);
+    await expect(page.locator('[data-project-origin="first"]')).toHaveCount(1);
+    await expect(page.getByTestId('portal-recent')).toContainText('科学证据与可重复研究方法的完整验证计划');
+    await expect(page.getByTestId('portal-grid')).toHaveAttribute('data-project-view','list');
+    await expect(page.getByRole('group',{name:'项目显示方式'})).toHaveCount(0);
+    assert.equal(await page.evaluate(()=>projectPreferences.readView()),savedPreferences.view,'the compact single entry does not overwrite the saved view');
     await page.getByTestId('portal-card-open-first').focus();await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(()=>window.opened.at(-1)),'first');
   } finally {
-    await page.evaluate(()=>{window.projectData.splice(0,window.projectData.length,...window.savedProjects);delete window.savedProjects;mount('portal');});
+    await page.evaluate(recent=>{
+      if(recent===null)localStorage.removeItem(projectPreferences.recentKey);
+      else localStorage.setItem(projectPreferences.recentKey,recent);
+      window.projectData.splice(0,window.projectData.length,...window.savedProjects);delete window.savedProjects;mount('portal');
+    },savedPreferences.recent);
   }
+});
+
+test('portal search recovery preserves status or query and returns focus to search',async()=>{
+  await page.evaluate(()=>mount('portal'));
+  const search=page.getByTestId('portal-search');
+  const empty=page.getByTestId('portal-no-match');
+  for(const filter of ['active','archived']) {
+    await page.getByTestId('portal-filter-'+filter).click();
+    await search.fill('没有这个项目');
+    await empty.getByRole('button',{name:'清空搜索',exact:true}).click();
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expect(page.getByTestId('portal-filter-'+filter)).toHaveAttribute('aria-pressed','true');
+  }
+  await search.fill('图像与文本');
+  await expect(empty).toContainText('有 1 个项目匹配当前搜索');
+  await empty.getByRole('button',{name:'查看进行中的项目',exact:true}).click();
+  await expect(search).toHaveValue('图像与文本');
+  await expect(search).toBeFocused();
+  await expect(page.getByTestId('portal-card-open-second')).toBeVisible();
+  await expect(page.locator('[data-project-body]')).toHaveCount(1);
+  await search.fill('已完成研究');
+  await empty.getByRole('button',{name:'查看已归档项目',exact:true}).click();
+  await expect(search).toHaveValue('已完成研究');
+  await expect(search).toHaveAccessibleDescription('已归档项目：1 个匹配项目');
+  await expect(search).toBeFocused();
+  await expect(page.getByTestId('portal-card-open-archived')).toHaveAccessibleDescription(/阶段：阅读.*已归档.*工作目录：.*archived/u);
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(page.getByTestId('portal-filter-archived')).toHaveAttribute('aria-pressed','true');
+  await search.fill('已完成研究');
+  await page.getByRole('button',{name:'清空项目搜索',exact:true}).click();
+  await expect(search).toBeFocused();
+  await expect(page.getByTestId('portal-filter-archived')).toHaveAttribute('aria-pressed','true');
 });
 
 test('one hundred projects mount progressively while search and keyboard reach every identity',async()=>{

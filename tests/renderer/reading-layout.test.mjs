@@ -126,6 +126,66 @@ test('reader inspector retains notes, reuses citation actions and opens the capt
   await page.getByTestId('reader-inspector-toggle').click();
 });
 
+test('reader BibTeX feedback waits for clipboard completion and exposes failed retries',async()=>{
+  await page.setViewportSize({width:1200,height:800});
+  await page.evaluate(()=>{
+    window.mountTask();
+    const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+    window.readerCopyRequests=[];
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:text=>new Promise((resolve,reject)=>window.readerCopyRequests.push({text,resolve,reject}))
+    }});
+    window.restoreReaderClipboard=()=>{
+      if(clipboard)Object.defineProperty(navigator,'clipboard',clipboard);
+      else delete navigator.clipboard;
+    };
+    window.mountTranslation(1200,740);
+  });
+  try{
+    await page.getByTestId('reader-inspector-toggle').click();
+    await page.getByRole('tab',{name:'证据与引用',exact:true}).click();
+    const copy=page.getByTestId('reader-copy-bibtex');
+    const receipt=page.getByTestId('reader-action-note');
+    const error=page.getByTestId('reader-copy-error');
+    const copyCount=()=>page.evaluate(()=>window.readerCopyRequests.length);
+    await copy.click();
+    await expect.poll(copyCount).toBe(1);
+    await expect(copy).toBeDisabled();
+    await expect(receipt).toHaveCount(0);
+    await page.evaluate(()=>window.readerCopyRequests[0].resolve());
+    await expect(copy).toBeEnabled();
+    await expect(receipt).toContainText('已复制 BibTeX');
+    await expect(error).toHaveCount(0);
+    assert.equal(await page.evaluate(()=>window.readerCopyRequests[0].text),'@article{fixture2026}');
+
+    await copy.click();
+    await expect.poll(copyCount).toBe(2);
+    await expect(copy).toBeDisabled();
+    await expect(receipt).toHaveCount(0);
+    await page.evaluate(()=>window.readerCopyRequests[1].reject(new Error('Clipboard denied')));
+    await expect(copy).toBeEnabled();
+    await expect(copy).toHaveText('复制 BibTeX');
+    await expect(error).toHaveAttribute('role','alert');
+    await expect(error).toHaveText('剪贴板不可用，请手动复制。');
+    await expect(receipt).toHaveCount(0);
+
+    await page.getByTestId('reader-export-bibtex').click();
+    await expect(receipt).toContainText('已写入工作区：/tmp/synthetic-reader/literature/fixture.bib');
+    await expect(error).toBeVisible();
+    await copy.click();
+    await expect.poll(copyCount).toBe(3);
+    await expect(copy).toBeDisabled();
+    await expect(receipt).toHaveCount(0);
+    await expect(error).toHaveCount(0);
+    await page.evaluate(()=>window.readerCopyRequests[2].resolve());
+    await expect(copy).toBeEnabled();
+    await expect(receipt).toContainText('已复制 BibTeX');
+    await expect(error).toHaveCount(0);
+  }finally{
+    await page.evaluate(()=>{window.mountTask();window.restoreReaderClipboard();});
+  }
+});
+
 test('inspector long rich-text notes scroll once without a nested editor scrollbar',async()=>{
   await page.setViewportSize({width:820,height:800});
   await page.evaluate(()=>window.mountTranslation(420,598));

@@ -125,6 +125,24 @@ async function navigate(page, search) {
   }, search);
 }
 
+async function auditWritingBrowser(page, id, nativeWindow = null) {
+  const browseFiles = page.getByTestId('writing-browse-files');
+  const writingBrowser = page.getByTestId('writing-file-browser');
+  await browseFiles.click();
+  await writingBrowser.getByTestId('file-tree-row-00-overview.txt').waitFor({state: 'visible'});
+  await capture(page, `writing-browser-${id}`, nativeWindow);
+  await page.keyboard.press('Escape');
+  await expect(writingBrowser).toBeHidden();
+  await expect(browseFiles).toBeFocused();
+  await page.getByTestId('writing-new-file').click();
+  await expect(writingBrowser.getByTestId('file-create-name')).toBeFocused();
+  await assertFormLayout(writingBrowser);
+  await assertControlVisible(writingBrowser.getByTestId('file-create-submit'));
+  await capture(page, `writing-create-${id}`, nativeWindow);
+  await page.keyboard.press('Escape');
+  await expect(writingBrowser).toBeHidden();
+}
+
 async function selectDestination(page, view) {
   const destination = view === 'discover' ? 'overview' : 'library';
   await page.getByTestId(`activity-nav-${destination}`).click();
@@ -310,6 +328,17 @@ try {
     unwrap(await window.roc.settings.setProviderSecret({
       providerId, plaintext: apiKey
     }));
+    // Fresh profiles have no MCP services. Seed a disabled local fixture before
+    // management mounts so the action menu and its focus behavior are exercised.
+    unwrap(await window.roc.mcp.upsertServer({
+      id: 'layout-audit-mcp',
+      name: '布局审查服务',
+      enabled: false,
+      transport: 'stdio',
+      riskLevel: 'low',
+      command: 'node',
+      allowedTools: []
+    }));
     unwrap(await window.roc.workspace.select({ path: workspacePath }));
     // capability 是 `research.projects.create`，preload 方法名是 `research.createProject`。
     return unwrap(
@@ -325,6 +354,23 @@ try {
   await page.reload();
   await waitForAppReady(page, 'layout-audit-after-seed', artifactDir);
   await page.waitForSelector(`[data-testid="portal-card-${project.id}"]`, { timeout: 20_000 });
+  await expect(page.getByTestId('portal-grid')).toHaveAttribute('data-project-view', 'list');
+  await expect(page.getByRole('group', {name: '项目显示方式'})).toHaveCount(0);
+  await capture(page, 'portal-single');
+
+  // View switching belongs to a collection. Keep the single-project capture,
+  // then add a second isolated workspace so card/list assertions stay meaningful.
+  const secondWorkspace = resolve(dataRoot, 'second-workspace');
+  mkdirSync(secondWorkspace, {recursive: true});
+  await page.evaluate(async workspacePath => {
+    const result = await window.roc.research.createProject({
+      title: '文献综述', description: '整理研究问题与文献证据', workspacePath
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+  }, secondWorkspace);
+  await page.reload();
+  await waitForAppReady(page, 'layout-audit-after-collection-seed', artifactDir);
+  await expect(page.getByTestId('portal-view-cards')).toBeVisible();
 
   const projectQuery = `page=research&project=${project.id}`;
 
@@ -363,6 +409,7 @@ try {
         await page.getByTestId('latex-source-editor').locator('.cm-content').waitFor({state: 'visible'});
         await applyNativeZoom(factor);
         await capture(page, `native-zoom-${factor}-canvas`, browserWindow);
+        await auditWritingBrowser(page, `native-zoom-${factor}`, browserWindow);
         await navigate(page, `page=settings&project=${project.id}&view=writing&assistant=0`);
         await page.getByTestId('settings-modal-panel').waitFor();
         // A file URL route change can restore Chromium's per-URL zoom. Verify
@@ -437,6 +484,7 @@ try {
     await page.waitForSelector('[data-testid="canvas"]', { timeout: 15_000 });
     await page.getByTestId('latex-source-editor').locator('.cm-content').waitFor({state: 'visible'});
     await capture(page, `canvas-${viewport.id}`);
+    await auditWritingBrowser(page, viewport.id);
 
     await page.getByTestId('activity-nav-runs').click();
     await page.getByTestId('canvas-task-center').waitFor({state: 'visible'});
@@ -460,12 +508,18 @@ try {
       await assertFormLayout(panel);
       await capture(page, `management-${tab}-${viewport.id}`);
       if (tab === 'mcp') {
-        const more = panel.locator('summary[aria-label$="的更多操作"]').first();
+        const service = panel.getByTestId('mgmt-mcp-server-layout-audit-mcp');
+        await service.waitFor({state: 'visible'});
+        const more = service.locator('summary[aria-label$="的更多操作"]');
         await more.click();
-        for (const action of await panel.locator('details[open] button').all()) await assertControlVisible(action);
+        const actions = service.locator('details[open] button');
+        await expect(actions).toHaveCount(3);
+        for (const action of await actions.all()) await assertControlVisible(action);
         await capture(page, `management-mcp-actions-${viewport.id}`);
         await page.keyboard.press('Escape');
         assert.equal(await management.isVisible(), true, 'MCP action Escape keeps management open');
+        await expect(service.locator('details[open]')).toHaveCount(0);
+        await expect(more).toBeFocused();
         await panel.getByTestId('mgmt-mcp-create').click();
         await panel.getByTestId('mgmt-mcp-custom').click();
         await assertFormLayout(panel.getByTestId('mgmt-mcp-editor'));

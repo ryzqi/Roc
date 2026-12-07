@@ -27,12 +27,15 @@ before(async () => {
     import {GitPanel} from './src/renderer/canvas/git/GitPanel';
     import {TerminalSessionView} from './src/renderer/canvas/terminal/TerminalView';
     import {WorkspaceScopeProvider} from './src/renderer/app/workspace-scope';
+    import {requestNavigation} from './src/renderer/app/navigation-guard';
     import {useFileTree} from './src/renderer/workspace/use-file-tree';
     import {ViewActivity} from './src/renderer/shared/view-activity';
     const ok = data => ({ok: true, data});
     window.readManuscript=()=>EditorView.findFromDOM(document.querySelector('.authoring-source .cm-content'))?.state.doc.toString();
-    const contents = {'main.tex': ${JSON.stringify(formula)}, 'notes.md': ${JSON.stringify(markdown)}, 'chapters/intro.tex':'Introduction'};
+    const contents = {'main.tex': ${JSON.stringify(formula)}, 'notes.md': ${JSON.stringify(markdown)}, 'chapters/intro.tex':'Introduction',
+      'papers/draft/main.tex':'Deep manuscript', 'papers/draft/refs.bib':'Deep references'};
     window.setWorkspaceFile=(path,content)=>{if(content===null)delete contents[path];else contents[path]=content;};
+    window.replaceWorkspaceFiles=files=>{const previous={...contents};for(const path of Object.keys(contents))delete contents[path];Object.assign(contents,files);return previous;};
     const snapshot = {id: 'terminal-fixture', cwd: '/synthetic', shell: '/bin/zsh', status: 'ready', exitCode: null};
     window.writes = []; window.inlineCommands = []; window.terminalCreates = []; window.terminalInputs = []; window.terminalCloses = []; window.terminalDetaches = []; window.terminalAttaches = [];
     let terminalOutput='', terminalSequence=0, terminalLease=0, outputListener=null, exitListener=null;
@@ -41,6 +44,7 @@ before(async () => {
     window.addEventListener('roc:inline-selection-command', event => window.inlineCommands.push(event.detail));
     window.compiles = []; window.exports = []; window.pdfRequests = []; window.compileMode = 'ready'; window.exportPath = null;
     window.fileListMode = 'ready'; window.fileScans = 0; window.fileReads=[]; window.includeNested=false;
+    window.deepOnly=false;window.initialOpenFile=null;window.writingWritable=true;window.navigationCalls=[];
     const workspaceListeners=new Set();
     const polishListeners=new Set();window.polishStarts=[];window.polishMode='pending';window.polishAccepted=[];
     window.emitPolish=(message,kind='run_completed',runId=window.polishReceipt?.runId)=>{
@@ -62,15 +66,23 @@ before(async () => {
       },
       files: {
         listTree: async ({relativePath}) => {window.fileScans++;window.fileReads.push(relativePath);
-          const names=Object.keys(contents).filter(name=>relativePath==='chapters'?name.startsWith('chapters/'):!name.includes('/'));
+          const paths=Object.keys(contents).filter(name=>window.deepOnly?name.startsWith('papers/'):
+            !name.includes('/')||(window.includeNested&&name.startsWith('chapters/')));
+          const prefix=relativePath?relativePath+'/':'';
+          const children=new Map();
+          for(const path of paths){
+            if(!path.startsWith(prefix))continue;
+            const tail=path.slice(prefix.length),name=tail.split('/')[0],nested=tail.includes('/');
+            children.set(name,{name,relativePath:prefix+name,type:nested?'directory':'file',size:nested?0:contents[path].length,updatedAt:'2026-11-12T00:00:00.000Z'});
+          }
           return window.fileListMode === 'error' ? {ok:false,error:{message:'Scan unavailable'}} :
-            ok({workspacePath:'/synthetic',relativePath, truncated: window.fileListMode === 'partial', entries: window.fileListMode === 'empty' ? [] : [
-              ...names.map(name=>({name:name.split('/').at(-1), relativePath: name, type: 'file', size: contents[name].length, updatedAt: '2026-11-12T00:00:00.000Z'})),
-              ...(relativePath===''&&window.includeNested?[{name:'chapters',relativePath:'chapters',type:'directory',size:0,updatedAt:'2026-11-12T00:00:00.000Z'}]:[])]});},
+            ok({workspacePath:'/synthetic',relativePath, truncated: window.fileListMode === 'partial', entries: window.fileListMode === 'empty' ? [] : [...children.values()]});},
         preview: async ({relativePath}) => ok({relativePath, kind: 'text', content: contents[relativePath],
           sizeBytes: contents[relativePath].length, truncated: false, mediaType: 'text/plain'}),
         previewPdf: async request => {window.pdfRequests.push(request); return ok({relativePath: request.relativePath, resourceUrl: 'about:blank', sizeBytes: 1024});},
-        writeText: async request => {window.writes.push(request); contents[request.relativePath] = request.content;
+        writeText: async request => {window.writes.push(request);
+          if(window.deferWritingCreate&&request.source==='renderer:file-tree-new')await new Promise(resolve=>{window.finishWritingCreate=resolve;});
+          contents[request.relativePath] = request.content;
           return ok({relativePath: request.relativePath, bytesWritten: request.content.length,
             recoveryPoint: {createdAt: '2026-11-12T00:00:00.000Z'}});}
       },
@@ -117,10 +129,19 @@ before(async () => {
       const tree=useFileTree(client,{workspacePathKey:'/synthetic',projectId:'fixture'});
       const [writerEpoch,setWriterEpoch]=useState(0);
       const [writingActive,setWritingActive]=useState(true);
+      const [openFile,setOpenFile]=useState(window.initialOpenFile);
+      const [writable,setWritable]=useState(window.writingWritable);
+      window.setWritingWritable=value=>flushSync(()=>setWritable(value));
+      window.setWritingOpenFile=path=>flushSync(()=>setOpenFile(path));
+      window.navigateWriting=path=>requestNavigation({projectId:'fixture',view:'writing',openFile:path},()=>{
+        window.navigationCalls.push(path);setOpenFile(path);
+      });
       window.treeRows=tree.rows;window.expandDirectory=path=>tree.expandDirectories([path]);window.collapseDirectories=tree.collapseAll;
       window.remountWriting=()=>setWriterEpoch(value=>value+1);
       window.setWritingActive=setWritingActive;
-      return <ViewActivity active={writingActive}><div hidden={!writingActive} style={{height:'100%'}}><LatexPanel key={writerEpoch}/></div></ViewActivity>;
+      return <WorkspaceScopeProvider value={{...scope,openFile,writable}}><ViewActivity active={writingActive}>
+        <div hidden={!writingActive} style={{height:'100%'}}><LatexPanel key={writerEpoch}/></div>
+      </ViewActivity></WorkspaceScopeProvider>;
     }
     function TerminalFixture(){
       const [active,setActive]=useState(true);window.setTerminalActive=setActive;
@@ -195,6 +216,138 @@ test('partial empty and failed manuscript lists keep one scan action', async () 
     }
   } finally {
     await page.evaluate(()=>{window.fileListMode='ready';window.mount('latex');});
+  }
+});
+
+test('empty writing creates through the focused file form at narrow widths without replacing existing files', async () => {
+  await page.setViewportSize({width:620,height:640});
+  const original=await page.evaluate(() => {const previous=window.replaceWorkspaceFiles({});window.mount('latex');return previous;});
+  try {
+    await page.getByTestId('production-latex-empty').getByRole('button',{name:'新建文稿'}).click();
+    const browser=page.getByTestId('writing-file-browser');
+    const name=browser.getByTestId('file-create-name');
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('main.tex');
+    await audit();
+    await page.evaluate(() => {window.deferWritingCreate=true;});
+    await browser.getByTestId('file-create-submit').click();
+    await expect(browser.getByTestId('writing-file-browser-close')).toBeDisabled();
+    await expect(name).toBeDisabled();
+    await page.waitForFunction(() => typeof window.finishWritingCreate==='function');
+    await page.evaluate(() => {window.deferWritingCreate=false;window.finishWritingCreate();});
+    await expect(browser).toBeHidden();
+    await expect(page.getByTestId('file-preview-modal')).toHaveCount(0);
+    const editor=page.getByTestId('production-latex-content');
+    await expect(editor).toBeVisible();
+    assert.deepEqual(await page.evaluate(() => {
+      const write=window.writes.at(-1);return [write.relativePath,write.content,write.source];
+    }), ['main.tex','','renderer:file-tree-new']);
+    await expect(choiceByLabel(page,'选择文稿文件')).toHaveText('main.tex');
+    await expect(page.getByTestId('writing-compile')).toBeEnabled();
+    await editor.fill('Existing manuscript');
+    await page.getByTestId('writing-new-file').click();
+    await page.getByTestId('latex-unsaved').getByRole('button',{name:'取消',exact:true}).click();
+    await expect(editor).toHaveText('Existing manuscript');
+    await expect(browser).toBeHidden();
+    await page.getByTestId('production-latex-save').click();
+    await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('已保存');
+    const writes=await page.evaluate(() => window.writes.length);
+    await page.getByTestId('writing-new-file').click();
+    await browser.getByTestId('file-create-submit').click();
+    await expect(browser.getByTestId('file-create-error')).toContainText('已存在');
+    assert.equal(await page.evaluate(() => window.writes.length),writes);
+    await page.evaluate(() => window.setWritingWritable(false));
+    await expect(browser.getByTestId('file-create-form')).toHaveCount(0);
+    await expect(browser.getByTestId('file-create-open')).toHaveCount(0);
+    await browser.getByTestId('writing-file-browser-close').click();
+    await expect(page.getByTestId('writing-new-file')).toHaveCount(0);
+    await expect(page.getByTestId('production-latex-save')).toHaveCount(0);
+    await expect(editor).toHaveText('Existing manuscript');
+    await expect(page.getByTestId('production-latex-readonly')).toBeVisible();
+    await page.evaluate(() => {window.replaceWorkspaceFiles({});window.writingWritable=false;window.mount('latex');});
+    await expect(page.getByTestId('production-latex-empty')).toBeVisible();
+    await expect(page.getByRole('button',{name:'新建文稿',exact:true})).toHaveCount(0);
+    await page.getByTestId('writing-browse-files').click();
+    await expect(browser).toBeVisible();
+    await expect(browser.getByTestId('file-create-open')).toHaveCount(0);
+  } finally {
+    await page.evaluate(original => {window.replaceWorkspaceFiles(original);window.deferWritingCreate=false;window.writingWritable=true;window.mount('latex');},original);
+    await page.setViewportSize({width:1200,height:800});
+  }
+});
+
+test('a deep-only manuscript is discovered lazily, opened, saved and compiled', async () => {
+  await page.evaluate(() => {window.deepOnly=true;window.fileReads=[];window.mount('latex');});
+  try {
+    await expect(page.getByText('部分文稿未列出', {exact:true}).first()).toBeVisible();
+    assert.deepEqual(await page.evaluate(() => window.fileReads), ['', 'papers']);
+    await page.getByTestId('writing-browse-files').click();
+    const browser=page.getByTestId('writing-file-browser');
+    await browser.getByTestId('file-tree-row-papers').click();
+    await browser.getByTestId('file-tree-row-papers/draft').click();
+    await browser.getByTestId('file-tree-row-papers/draft/main.tex').click();
+    await expect(browser).toBeHidden();
+    await expect(page.getByTestId('file-preview-modal')).toHaveCount(0);
+    const editor=page.getByTestId('production-latex-content');
+    await expect(editor).toHaveText('Deep manuscript');
+    await expect(choiceByLabel(page,'编译主文件')).toHaveText('papers/draft/main.tex');
+    assert.deepEqual(await page.evaluate(() => window.fileReads), ['', 'papers', 'papers/draft']);
+    await editor.fill('Saved deep manuscript');
+    await page.getByTestId('writing-compile').click();
+    await expect(page.getByTestId('writing-compile-result')).toContainText('papers/draft/main.tex');
+    assert.deepEqual(await page.evaluate(() => {
+      const write=window.writes.at(-1),compile=window.compiles.at(-1);
+      return [write.relativePath,write.content,write.source,compile.entryPath,compile.content];
+    }), ['papers/draft/main.tex','Saved deep manuscript','renderer/latex','papers/draft/main.tex','Saved deep manuscript']);
+    await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('已保存');
+    await page.evaluate(() => window.navigateWriting('papers/draft/refs.bib'));
+    await expect(editor).toHaveText('Deep references');
+    await expect(choiceByLabel(page,'编译主文件')).toHaveText('papers/draft/main.tex');
+    await expect(page.getByTestId('production-latex-file-papers/draft/main.tex')).toBeVisible();
+    await editor.fill('Updated bibliography');
+    await page.getByTestId('writing-compile').click();
+    await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('已保存');
+    assert.deepEqual(await page.evaluate(() => {
+      const write=window.writes.at(-1),compile=window.compiles.at(-1);
+      return [write.relativePath,write.content,compile.entryPath,compile.content];
+    }), ['papers/draft/refs.bib','Updated bibliography','papers/draft/main.tex','Saved deep manuscript']);
+    await selectFile('papers/draft/main.tex');
+    await expect(editor).toHaveText('Saved deep manuscript');
+  } finally {
+    await page.evaluate(() => {window.collapseDirectories();window.deepOnly=false;window.setWorkspaceFile('papers/draft/main.tex','Deep manuscript');window.setWorkspaceFile('papers/draft/refs.bib','Deep references');window.mount('latex');});
+  }
+});
+
+test('explicit deep paths ignore empty scan results and later route changes protect the dirty draft', async () => {
+  await page.evaluate(() => {
+    window.fileListMode='empty';window.initialOpenFile='papers/draft/main.tex';window.navigationCalls=[];window.mount('latex');
+  });
+  try {
+    const editor=page.getByTestId('production-latex-content');
+    await expect(editor).toHaveText('Deep manuscript');
+    await expect(choiceByLabel(page,'编译主文件')).toHaveText('papers/draft/main.tex');
+    await editor.fill('Keep this draft');
+    const guard=page.getByTestId('latex-unsaved');
+    await page.evaluate(() => window.navigateWriting('papers/draft/refs.bib'));
+    await expect(guard).toBeVisible();
+    await guard.getByRole('button',{name:'取消',exact:true}).click();
+    await expect(editor).toHaveText('Keep this draft');
+    assert.deepEqual(await page.evaluate(() => window.navigationCalls), []);
+    await page.evaluate(() => window.navigateWriting('papers/draft/refs.bib'));
+    await guard.getByRole('button',{name:'保存并继续'}).click();
+    await expect(editor).toHaveText('Deep references');
+    assert.deepEqual(await page.evaluate(() => window.navigationCalls), ['papers/draft/refs.bib']);
+    assert.equal(await page.evaluate(() => window.writes.at(-1).relativePath),'papers/draft/main.tex');
+    assert.equal(await page.evaluate(() => window.writes.at(-1).content),'Keep this draft');
+    await page.evaluate(() => window.setWritingOpenFile('papers/draft/main.tex'));
+    await expect(editor).toHaveText('Keep this draft');
+    await editor.fill('Guard direct scope changes too');
+    await page.evaluate(() => window.setWritingOpenFile('papers/draft/refs.bib'));
+    await guard.getByRole('button',{name:'取消',exact:true}).click();
+    await expect(editor).toHaveText('Guard direct scope changes too');
+    await expect(guard).toBeHidden();
+  } finally {
+    await page.evaluate(() => {window.initialOpenFile=null;window.fileListMode='ready';window.setWorkspaceFile('papers/draft/main.tex','Deep manuscript');window.mount('latex');});
   }
 });
 

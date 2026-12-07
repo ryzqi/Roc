@@ -60,9 +60,19 @@ export function PaperReaderToolbar(view: PaperReaderView): React.JSX.Element {
           onParse={() => {revealDisclosure('reader-parse-disclosure'); if (reader.parsed !== null) changeReadingMode('parsed');}}
           onKnowledge={onOpenKnowledge ?? (() => scope.openView('knowledge'))}/>
         </div>
-        {actionNote === null && copy.error === null && literature.assistant.error === null ? null : (
+        {actionNote === null ? null : (
           <p role="status" className="text-ink-muted text-[length:var(--font-micro-size)]" data-testid="reader-action-note">
-            {actionNote ?? copy.error ?? literature.assistant.error}
+            {actionNote}
+          </p>
+        )}
+        {copy.error === null ? null : (
+          <p role="alert" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]" data-testid="reader-copy-error">
+            {copy.error}
+          </p>
+        )}
+        {literature.assistant.error === null ? null : (
+          <p role="alert" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
+            {literature.assistant.error}
           </p>
         )}
       </header>);

@@ -1,7 +1,7 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {SharedTitle} from '../shared/SharedTitle';
 import {StatusBadge} from '../shared/StatusBadge';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './project-workspace.css';
 import {Grid2} from 'reicon-react/icons/Grid2';
 import {List} from 'reicon-react/icons/List';
@@ -17,7 +17,7 @@ import { formPrimaryButtonClass } from '../shared/form-ui';
 import {PageHeader} from '../shared/page-ui';
 import { ProjectRow } from './ProjectRow';
 import { ProjectFormDialog, type ProjectFormValues } from './ProjectFormDialog';
-import { isProjectArchived, visibleProjects, type ProjectStatusFilter } from './project-store';
+import { isProjectArchived, matchesQuery, visibleProjects, type ProjectStatusFilter } from './project-store';
 import { useProjects } from './use-projects';
 import type { RocClient } from '../shared/roc-client';
 import {ListMotion} from '../shared/ListMotion';
@@ -77,6 +77,8 @@ export function ProjectPortalView({
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const focusedIndex = useRef(0);
   const [visibleLimit, setVisibleLimit] = useState(40);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchStatusId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
@@ -94,6 +96,17 @@ export function ProjectPortalView({
     () => visibleProjects(all, { query, filter, pinnedIds: projects.pinnedIds }),
     [all, query, filter, projects.pinnedIds]
   );
+  const hasQuery = query.trim().length > 0;
+  const singleProject = all.length === 1;
+  // One project needs one entry point. Keep the saved view preference for larger collections.
+  const displayView = singleProject ? 'list' : projectView;
+  const showRecent = recent.length > 0 && !hasQuery && filter !== 'archived';
+  const sectionTitle = singleProject && showRecent ? '最近使用'
+    : filter === 'archived' ? '已归档项目' : filter === 'active' ? '进行中的项目' : '全部项目';
+  const otherMatches = hasQuery && shown.length === 0 && filter !== 'all'
+    ? all.filter(project => matchesQuery(project, query)).length : 0;
+  const otherFilter = filter === 'active' ? 'archived' : 'active';
+  const otherFilterLabel = otherFilter === 'archived' ? '已归档项目' : '进行中的项目';
 
   /**
    * Clamped during render, not only inside the key handler.
@@ -122,6 +135,18 @@ export function ProjectPortalView({
     setVisibleLimit(40);
   };
 
+  const clearSearch = (): void => {
+    setQuery('');
+    resetListFocus();
+    searchRef.current?.focus();
+  };
+
+  const showOtherProjects = (): void => {
+    setFilter(otherFilter);
+    resetListFocus();
+    searchRef.current?.focus();
+  };
+
   const closeCreate = (): void => {
     setCreateOpen(false);
     if (createFormRequested) {
@@ -138,7 +163,7 @@ export function ProjectPortalView({
     if (!(target instanceof HTMLElement) || target.closest('[data-project-body]') === null) {
       return;
     }
-    const columns = projectView === 'cards' && listRef.current !== null
+    const columns = displayView === 'cards' && listRef.current !== null
       ? getComputedStyle(listRef.current).gridTemplateColumns.split(' ').length : 1;
     const delta = event.key === 'ArrowDown' ? columns : event.key === 'ArrowUp' ? -columns
       : event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -214,23 +239,29 @@ export function ProjectPortalView({
               <div className="project-search">
                 <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                 <input
+                  ref={searchRef}
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
                     resetListFocus();
                   }}
-                  placeholder="搜索项目"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || event.nativeEvent.isComposing || query.length === 0) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    clearSearch();
+                  }}
+                  placeholder="搜索名称、研究目标或目录"
                   aria-label="搜索项目"
+                  aria-describedby={searchStatusId}
                   data-testid="portal-search"
                   className="min-h-6 min-w-0 flex-1 bg-transparent text-ink-primary placeholder:text-ink-muted"
                 />
                 {query.length === 0 ? null : (
                   <button
                     type="button"
-                    onClick={() => {
-                      setQuery('');
-                      resetListFocus();
-                    }}
+                    onClick={clearSearch}
+                    aria-label="清空项目搜索"
                     className="min-h-6 shrink-0 rounded-control px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
                   >
                     清空
@@ -256,7 +287,7 @@ export function ProjectPortalView({
                   );
                 })}
               </div>
-              <div role="group" aria-label="项目显示方式" className="flex items-center gap-1">
+              {singleProject ? null : <div role="group" aria-label="项目显示方式" className="flex items-center gap-1">
                 {([['cards', '卡片视图', Grid2], ['list', '紧凑列表', List]] as const).map(([id, label, Icon]) => (
                   <button key={id} type="button" aria-label={label} title={label} aria-pressed={projectView === id}
                     data-testid={`portal-view-${id}`} onClick={() => { setProjectView(id); writeProjectView(id); }}
@@ -264,20 +295,24 @@ export function ProjectPortalView({
                     <DesktopIcon glyph={Icon} />
                   </button>
                 ))}
-              </div>
+              </div>}
             </div>
           ) : null}
+          <span id={searchStatusId} role="status" aria-atomic="true" className="sr-only">
+            {projects.list.data === null ? '' : `${sectionTitle}：${shown.length.toLocaleString('zh-CN')} 个${hasQuery ? '匹配项目' : '项目'}`}
+          </span>
         </div>
       </div>
       <div ref={scrollRef} className="project-portal-scroll ui-scroll-region" data-testid="portal-content">
-        <ListMotion onCommit={commitFocus} regionRef={scrollRef} scope={client} ids={rendered.map(project => project.id)} layout={projectView}>
+        <ListMotion onCommit={commitFocus} regionRef={scrollRef} scope={client} ids={rendered.map(project => project.id)} layout={displayView}>
         <div className="project-portal-content">
-          {recent.length === 0 || query.trim() !== '' || filter === 'archived' ? null : (
+          {!showRecent || singleProject ? null : (
             <section aria-labelledby="portal-recent-heading" data-testid="portal-recent">
               <h2 id="portal-recent-heading" className="mb-3 text-[length:var(--font-h2-size)] font-semibold">最近使用</h2>
               <div className="project-recent-list">
                 {recent.map(project => (
                   <button key={project.id} type="button" data-project-origin={project.id} onClick={() => onOpenProject(project.id)}
+                    aria-label={`打开最近项目 ${project.title}`}
                     className="project-recent-row">
                     <span data-project-title className="min-w-0 flex-1 truncate font-medium"><SharedTitle>{project.title}</SharedTitle></span>
                     <span className="shrink-0 text-ink-muted text-[length:var(--font-meta-size)]">{projectStageLabel(project.currentStage)}</span>
@@ -286,9 +321,10 @@ export function ProjectPortalView({
               </div>
             </section>
           )}
-          <section aria-labelledby={all.length > 0 ? 'portal-all-heading' : undefined} className="flex flex-col gap-3">
+          <section aria-labelledby={all.length > 0 ? 'portal-all-heading' : undefined}
+            data-testid={singleProject && showRecent ? 'portal-recent' : undefined} className="flex flex-col gap-3">
           {all.length > 0 ?
-          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-h2-size)] font-semibold">{filter === 'archived' ? '已归档项目' : filter === 'active' ? '进行中的项目' : '全部项目'} <span className="font-normal text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">{shown.length.toLocaleString('zh-CN')} 个</span></h2> : null}
+          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-h2-size)] font-semibold">{sectionTitle} <span className="font-normal text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">{shown.length.toLocaleString('zh-CN')} 个</span></h2> : null}
 
           {projects.list.status === 'error' ? (
             <ErrorBar
@@ -315,19 +351,19 @@ export function ProjectPortalView({
           ) : all.length === 0 ? (
             <EmptyState
               title="还没有研究项目"
+              description="从「新建项目」开始，选择用于保存研究资料的工作目录。"
               testId="portal-empty"
             />
           ) : shown.length === 0 ? (
             <EmptyState
-              title={query.trim().length > 0 ? '没有匹配的项目' : '该状态下没有项目'}
-              action={{
-                label: query.trim().length > 0 ? '清空搜索' : '查看全部',
-                onClick: () => {
-                  setQuery('');
-                  setFilter('all');
-                  resetListFocus();
-                }
-              }}
+              title={hasQuery ? '没有匹配的项目' : filter === 'archived' ? '还没有归档项目' : '项目均已归档'}
+              description={otherMatches > 0
+                ? `${otherFilterLabel}中有 ${otherMatches.toLocaleString('zh-CN')} 个项目匹配当前搜索。`
+                : hasQuery ? '可按项目名称、研究目标或工作目录搜索，试试其他关键词。'
+                : filter === 'archived' ? '归档后的项目会保留在这里，可随时恢复。' : '归档项目仍可查看，恢复后可继续研究。'}
+              action={hasQuery && otherMatches === 0
+                ? { label: '清空搜索', onClick: clearSearch }
+                : { label: `查看${otherFilterLabel}`, onClick: showOtherProjects }}
               testId="portal-no-match"
             />
           ) : (
@@ -338,15 +374,15 @@ export function ProjectPortalView({
               aria-label="研究项目"
               onKeyDown={onListKeyDown}
               data-testid="portal-grid"
-              data-project-view={projectView}
-              className={projectView === 'cards' ? 'project-grid' : 'project-list'}
+              data-project-view={displayView}
+              className={displayView === 'cards' ? 'project-grid' : 'project-list'}
               style={{overflowAnchor: 'none'}}
             >
               {rendered.map((project, index) => (
                 <div role="listitem" key={project.id} data-project-index={index} data-project-id={project.id} data-motion-row={project.id}>
                   <ProjectRow
                     project={project}
-                    variant={projectView}
+                    variant={displayView}
                     pinned={projects.pinnedIds.includes(project.id)}
                     archived={isProjectArchived(project)}
                     focused={index === safeFocusedIndex}

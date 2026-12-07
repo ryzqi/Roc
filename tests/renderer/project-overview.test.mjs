@@ -30,18 +30,20 @@ before(async()=>{
       const tasks=state.tasks??[];
       const client={api:{research:{
         getProject:async()=>ok({id:'project',title:'科学证据复核',status:state.archived?'archived':'active',currentStage:'reading',description:state.goal??'核对已有文献与实验条件。'}),
-        listTasks:async()=>state.taskError?{ok:false,error:{message:state.taskError}}:ok({tasks,hasMore:state.hasMore??false,nextTaskId:null}),
-        listArtifacts:async()=>ok(state.artifacts??[]),onTaskUpdated:()=>()=>{},
-        getTaskDiagnostics:async({taskId})=>{window.reads.push(taskId);return ok({task:tasks.find(task=>task.id===taskId),executions:[],
+        listTasks:async()=>state.tasksLoading?new Promise(()=>{}):state.taskError?{ok:false,error:{message:state.taskError}}:ok({tasks,hasMore:state.hasMore??false,nextTaskId:null}),
+        listArtifacts:async()=>state.artifactError?{ok:false,error:{message:state.artifactError}}:ok(state.artifacts??[]),onTaskUpdated:()=>()=>{},
+        getTaskDiagnostics:async({taskId})=>{window.reads.push(taskId);return ok({task:tasks.find(task=>task.id===taskId),executions:state.executions??[],
           continuationRunId:state.resumable?'run':null,canRestoreApproval:state.restoreApproval??false});},
         continueTask:()=>{throw new Error('Overview cannot resume a run');}
       },chat:{startRun:()=>{throw new Error('Overview cannot start a run');}}}};
       const scope={client,projectId:'project',projectTitle:state.title??'科学证据复核',writable:!state.archived,workspaceError:null,
-        firstStepsVisible:false,firstStepsRequestId:0,dismissFirstSteps:()=>{},rebindWorkspace:()=>{},
+        firstStepsVisible:state.firstSteps??false,firstStepsRequestId:state.firstStepsRequestId??0,
+        dismissFirstSteps:()=>window.actions.push({kind:'dismiss'}),rebindWorkspace:()=>{},
         openTasks:id=>window.actions.push({kind:'task',id}),openAssistant:()=>window.actions.push({kind:'assistant'}),
-        openView:view=>window.actions.push({kind:'view',view}),openLiterature:target=>window.actions.push(target),
+        openView:(view,onNavigated)=>{window.actions.push({kind:'view',view});if(state.acceptNavigation!==false)onNavigated?.();},openLiterature:target=>window.actions.push(target),
         openArtifact:target=>window.actions.push(target)};
-      const literature={items:[],query:'',selectedId:null,error:null,status:'ready',reload:()=>{},requestImport:()=>{}};
+      const literature={items:state.items??[],hasMore:state.moreLiterature??false,query:state.query??'',selectedId:state.selectedId??null,
+        error:state.literatureError??null,status:state.literatureStatus??'ready',reload:()=>{},requestImport:()=>window.actions.push({kind:'import'})};
       flushSync(()=>root.render(<WorkspaceScopeProvider value={scope}><LiteratureScopeProvider value={literature}>
         <OverviewView key={++instance}/></LiteratureScopeProvider></WorkspaceScopeProvider>));
     };
@@ -91,6 +93,9 @@ test('overview shows real task reasons, artifact kinds and the partial history b
   await expect(page.getByTestId('overview-task-reason-second')).toHaveText('请核对实验条件');
   await expect(page.getByTestId('overview-artifacts')).toContainText('图稿');
   await expect(page.getByTestId('overview-artifacts')).toContainText('阅读笔记');
+  await expect(page.getByTestId('overview-artifacts').getByRole('button',{name:/实验比较图/})).toContainText('草稿');
+  await expect(page.getByTestId('overview-artifacts').getByRole('button',{name:/方法笔记/})).toContainText('已批准');
+  await expect(page.getByTestId('overview-pending')).not.toContainText('研究任务 second');
   await page.getByTestId('overview-artifacts').getByRole('button',{name:/实验比较图/}).click();
   assert.deepEqual(await page.evaluate(()=>window.actions),[{projectId:'project',artifactId:'figure',expectedVersion:null}]);
   await page.evaluate(()=>window.mount({tasks:[window.task('cleanup','cancelled','research_task_cleanup_failed'),window.task('unknown','failed','research_unknown_reason')]}));
@@ -113,7 +118,7 @@ test('overview shows real task reasons, artifact kinds and the partial history b
 });
 
 test('overview keeps gutters, shortcuts and section states compact at every canvas width',async()=>{
-  await page.evaluate(()=>window.mount());
+  await page.evaluate(()=>window.mount({tasks:[window.task('finished','completed')]}));
   await expect(page.getByTestId('overview-tasks-empty')).toBeVisible();
   for(const width of [1440,1184,900,760,720,560,380,320]) {
     await page.setViewportSize({width,height:900});
@@ -144,8 +149,96 @@ test('overview keeps gutters, shortcuts and section states compact at every canv
     assert.equal(await page.getByTestId('overview').evaluate(element=>element.scrollWidth>element.clientWidth),false);
     if(process.env.ROC_UI_AUDIT_DIR && [1440,720,380].includes(width)) {
       await mkdir(process.env.ROC_UI_AUDIT_DIR,{recursive:true});
-      await page.screenshot({path:join(process.env.ROC_UI_AUDIT_DIR,`overview-empty-${width}.png`)});
+      await page.screenshot({path:join(process.env.ROC_UI_AUDIT_DIR,`overview-idle-${width}.png`)});
     }
+  }
+});
+
+test('a confirmed empty project offers one starting area without an empty dashboard',async()=>{
+  await page.evaluate(()=>window.mount());
+  await expect(page.getByTestId('overview-empty-project')).toBeVisible();
+  await expect(page.getByTestId('overview-dashboard')).toHaveCount(0);
+  await expect(page.getByTestId('overview-literature-empty')).toContainText('尚未添加文献');
+  await expect(page.getByTestId('overview-primary-action')).toHaveText('开始研究');
+  await page.getByRole('button',{name:'添加文献',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.actions),[{kind:'view',view:'library'},{kind:'import'}]);
+  for(const theme of ['light','dark'])for(const width of [320,720,1440]) {
+    await page.setViewportSize({width,height:1000});
+    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+    assert.equal(await page.getByTestId('overview').evaluate(element=>element.scrollWidth>element.clientWidth),false);
+    await expect(page.getByRole('button',{name:'添加文献',exact:true})).toBeVisible();
+    if(process.env.ROC_UI_AUDIT_DIR) {
+      await mkdir(process.env.ROC_UI_AUDIT_DIR,{recursive:true});
+      await page.screenshot({path:join(process.env.ROC_UI_AUDIT_DIR,`overview-empty-${theme}-${width}.png`)});
+    }
+  }
+  await page.evaluate(()=>window.mount({acceptNavigation:false}));
+  await page.getByRole('button',{name:'添加文献',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.actions),[{kind:'view',view:'library'}]);
+
+  for(const state of [{hasMore:true},{query:'未匹配的研究主题'},{moreLiterature:true},{tasksLoading:true},
+    {literatureStatus:'loading'},{literatureStatus:'error',literatureError:'文献读取失败'},
+    {taskError:'任务读取失败'},{artifactError:'成果读取失败'}]) {
+    await page.evaluate(state=>window.mount(state),state);
+    await expect(page.getByTestId('overview-dashboard')).toBeVisible();
+    await expect(page.getByTestId('overview-empty-project')).toHaveCount(0);
+    if(state.tasksLoading) await expect(page.getByTestId('overview-primary-action')).toBeDisabled();
+  }
+});
+
+test('first steps keep three useful steps, selection and accepted navigation at every width',async()=>{
+  await page.evaluate(()=>window.mount({firstSteps:true,firstStepsRequestId:1,selectedId:'selected-paper'}));
+  const guide=page.getByTestId('overview-first-steps');
+  await expect(guide.getByRole('listitem')).toHaveCount(3);
+  await expect(page.locator('#overview-first-steps-heading')).toBeFocused();
+  await expect(page.getByTestId('overview-shortcuts')).toHaveCount(0);
+  await expect(page.getByTestId('overview-empty-project')).toBeVisible();
+  for(const [id,expected] of [
+    ['discover',[{kind:'view',view:'discover'}]],['import',[{kind:'view',view:'library'},{kind:'import'}]],
+    ['read',[{kind:'reader',libraryItemId:'selected-paper'}]],['ask',[{kind:'view',view:'knowledge'}]],
+    ['write',[{kind:'view',view:'writing'}]],['skip',[{kind:'dismiss'}]]
+  ]) {
+    await page.evaluate(()=>window.actions=[]);
+    await page.getByTestId('overview-first-steps-'+id).click();
+    assert.deepEqual(await page.evaluate(()=>window.actions),expected);
+  }
+  for(const theme of ['light','dark'])for(const width of [320,380,720,1184,1440]) {
+    await page.setViewportSize({width,height:1000});
+    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+    assert.equal(await page.getByTestId('overview').evaluate(element=>element.scrollWidth>element.clientWidth),false);
+    for(const button of await guide.getByRole('button').all())await expect(button).toBeVisible();
+    if(process.env.ROC_UI_AUDIT_DIR) {
+      await mkdir(process.env.ROC_UI_AUDIT_DIR,{recursive:true});
+      await page.screenshot({path:join(process.env.ROC_UI_AUDIT_DIR,'overview-first-steps-'+theme+'-'+width+'.png')});
+    }
+  }
+  await page.evaluate(()=>window.mount({firstSteps:true,archived:true}));
+  await expect(page.getByTestId('overview-first-steps-import')).toHaveCount(0);
+  await expect(page.getByTestId('overview-primary-action')).toHaveCount(0);
+});
+
+test('current work leads, approvals come first and recent results require saved records',async()=>{
+  await page.evaluate(()=>window.mount({firstSteps:true,tasks:[window.task('current','active'),window.task('failed','failed'),
+    window.task('approval','waiting_approval','核对数据后批准'),window.task('paused','paused'),window.task('older','failed')],
+    executions:[{association:{taskId:'current',projectId:'project'},status:'active',stage:'writing',endedAt:null},
+      {association:{taskId:'current',projectId:'project'},status:'completed',stage:'reading',endedAt:'2026-11-22T00:00:00Z'},
+      {association:{taskId:'current',projectId:'project'},status:'failed',stage:'experiment',endedAt:'2026-11-23T00:00:00Z'}],
+    artifacts:[{id:'old',kind:'manuscript',title:'已替代文稿',status:'superseded',updatedAt:'2026-11-24T00:00:00Z'}],
+    items:[{id:'paper',archived:false,metadata:{title:'研究方法证据',publishedYear:2025},updatedAt:'2026-11-22T00:00:00Z'}]}));
+  await expect(page.getByTestId('overview-current-task')).toContainText('研究任务 current');
+  await expect(page.getByTestId('overview-pending').getByRole('button').first()).toContainText('研究任务 approval');
+  await expect(page.getByTestId('overview-pending').getByRole('button')).toHaveCount(3);
+  await expect(page.getByTestId('overview-last-completed')).toHaveText('最近完成：阅读');
+  await expect(page.getByTestId('overview-artifacts')).toHaveCount(0);
+  await expect(page.getByTestId('overview')).not.toContainText('已替代文稿');
+  const current=await page.getByTestId('overview-current-task').boundingBox();
+  const guide=await page.getByTestId('overview-first-steps').boundingBox();
+  assert.ok(current.y<guide.y,'ongoing work comes before the guide');
+  await page.getByTestId('overview-literature').getByRole('button',{name:/研究方法证据/}).click();
+  assert.deepEqual(await page.evaluate(()=>window.actions),[{kind:'reader',libraryItemId:'paper'}]);
+  if(process.env.ROC_UI_AUDIT_DIR) {
+    await mkdir(process.env.ROC_UI_AUDIT_DIR,{recursive:true});
+    await page.screenshot({path:join(process.env.ROC_UI_AUDIT_DIR,'overview-current-attention.png')});
   }
 });
 

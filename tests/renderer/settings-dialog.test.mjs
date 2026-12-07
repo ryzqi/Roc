@@ -701,6 +701,39 @@ test('settings search retains native editing keys and section navigation stays o
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
 });
 
+for (const width of [900, 640]) {
+  test(`settings search retains the panel name and draft with its tab filtered out at ${width}px`, async () => {
+    await page.setViewportSize({width, height: 850});
+    await page.evaluate(() => window.mount());
+    await page.getByTestId('activity-settings').click();
+    await selectSection('app');
+    const panel = page.getByTestId('settings-panel');
+    const startup = page.getByTestId('settings-open-at-login');
+    await startup.check();
+    await expect(page.getByTestId('settings-save')).toBeEnabled();
+    await panel.evaluate(element => { window.retainedSettingsPanel = element; });
+    const search = page.getByTestId('settings-search');
+    for (const query of ['Hooks', '没有该设置']) {
+      await search.fill(query);
+      await expect(page.getByTestId('settings-section-app')).toHaveCount(0);
+      await expect(panel).toHaveAttribute('id', 'settings-panel-app');
+      await expect(panel).toHaveAccessibleName('应用基础');
+      assert.equal(await panel.getAttribute('aria-labelledby'), null, 'the retained panel must not reference a missing tab');
+      assert.equal(await panel.evaluate(element => element === window.retainedSettingsPanel), true, 'search must retain the editor');
+      await expect(startup).toBeChecked();
+      await expect(search).toBeFocused();
+      assert.equal(await page.evaluate(() => window.settingsSaveRequests.length), 0);
+    }
+    await search.fill('');
+    await expect(panel).toHaveAttribute('aria-labelledby', 'settings-tab-app');
+    await expect(panel).toHaveAccessibleName(/应用基础/);
+    await expect(startup).toBeChecked();
+    await expect(page.getByTestId('settings-save')).toBeEnabled();
+    await page.evaluate(() => window.mount());
+    await page.setViewportSize({width: 900, height: 850});
+  });
+}
+
 test('Escape closes an open settings choice menu before the settings dialog', async () => {
   await page.setViewportSize({width: 900, height: 850});
   await page.evaluate(providers => window.mount(providers), [{...modelProviders[0],

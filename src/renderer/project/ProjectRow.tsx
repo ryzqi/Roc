@@ -1,13 +1,16 @@
+import {useId} from 'react';
 import {DetailsMotion} from '../shared/DetailsMotion';
+import {readDisclosureOpen} from '../shared/disclosure-state';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {SharedTitle} from '../shared/SharedTitle';
+import {StatusBadge} from '../shared/StatusBadge';
 import {Archive} from 'reicon-react/icons/Archive';
 import {ArchiveUp} from 'reicon-react/icons/ArchiveUp';
 import {Folder} from 'reicon-react/icons/Folder';
 import {Edit} from 'reicon-react/icons/Edit';
 import {Pin} from 'reicon-react/icons/Pin';
 import {Trash2} from 'reicon-react/icons/Trash2';
-import { formatBeijingDateTime } from '../shared/format';
+import { formatBeijingDateTime, formatRelativeBeijing } from '../shared/format';
 import type { ResearchProject } from '../../shared/types';
 import { projectStageLabel, projectStatusLabel } from './project-store';
 
@@ -45,6 +48,8 @@ export function ProjectRow({
   onDelete,
   actionsDisabled = false
 }: ProjectRowProps): React.JSX.Element {
+  const metadataId = useId();
+  const updatedId = useId();
   const workspaceName =
     project.workspacePath === null
       ? null
@@ -64,6 +69,7 @@ export function ProjectRow({
         tabIndex={focused ? 0 : -1}
         onClick={onOpen}
         aria-label={`打开项目 ${project.title}`}
+        aria-describedby={`${metadataId} ${updatedId}`}
         data-testid={`portal-card-open-${project.id}`}
         className="project-row-open"
       >
@@ -76,28 +82,29 @@ export function ProjectRow({
               <SharedTitle>{project.title}</SharedTitle>
             </span>
           </span>
-          <span className="project-row-meta flex min-w-0 flex-wrap items-center gap-x-2 text-[length:var(--font-meta-size)]">
+          <span id={metadataId} className="project-row-meta flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--font-meta-size)]">
+            {pinned ? <span className="sr-only">本机置顶，</span> : null}
             <span className="text-ink-muted" data-testid="portal-card-stage">
-              {projectStageLabel(project.currentStage)}
+              阶段：{projectStageLabel(project.currentStage)}
             </span>
             {showStatus ? (
-              <span className="text-ink-muted" data-testid="portal-card-status">
-                {projectStatusLabel(project.status)}
-              </span>
+              <StatusBadge tone="neutral" label={projectStatusLabel(project.status)} testId="portal-card-status" />
             ) : null}
 
             <span
-              className={`inline-flex min-w-0 items-center gap-1 ${workspaceName === null ? 'text-[var(--st-warn)]' : 'text-ink-muted'}`}
+              className={`inline-flex min-w-0 max-w-full items-center gap-1 ${workspaceName === null ? 'text-[var(--st-warn)]' : 'text-ink-muted'}`}
               title={project.workspacePath ?? '未绑定工作目录'}
             >
               <DesktopIcon glyph={Folder} className="shrink-0 text-ink-muted" />
+              {workspaceName === null ? null : <span className="sr-only">工作目录：</span>}
               <span className="truncate" data-testid="portal-card-workspace">
                 {workspaceName ?? '未绑定目录'}
               </span>
             </span>
           </span>
           {project.description.trim() ? <span className="project-row-goal text-ink-muted"><SharedTitle>{project.description}</SharedTitle></span> : null}
-          <time dateTime={project.updatedAt} className="project-row-updated text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">更新于 {formatBeijingDateTime(project.updatedAt)}</time>
+          <time id={updatedId} dateTime={project.updatedAt} title={`更新于 ${formatBeijingDateTime(project.updatedAt)}`}
+            className="project-row-updated text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">更新于 {formatRelativeBeijing(project.updatedAt)}</time>
         </span>
       </button>
 
@@ -113,7 +120,15 @@ export function ProjectRow({
         >
           <DesktopIcon glyph={Pin} />
         </button>
-        <DetailsMotion className="project-row-more">
+        <DetailsMotion className="project-row-more" onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing || !readDisclosureOpen(event.currentTarget)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const summary = event.currentTarget.querySelector('summary');
+          // Use the disclosure's own transition so an immediate Enter can reopen it.
+          summary?.click();
+          summary?.focus();
+        }}>
           <summary data-testid={`portal-card-actions-${project.id}`} aria-label={`项目操作 ${project.title}`}><span>项目操作</span></summary>
           <div className="project-row-action-list">
         <button

@@ -104,9 +104,8 @@ export function paperReaderView(state: PaperReaderController, props: PaperReader
   /**
    * Runs a header action and turns its outcome into the row's single status line.
    *
-   * `null` means "the backend already reported why" — `literature.action.error`
-   * carries the backend's own message and is rendered by the hub, so repeating it
-   * here would be a second copy to keep in sync.
+   * `null` leaves failure feedback with its owner: the copy hook or the hub's
+   * `literature.action.error`, without adding a success receipt.
    */
   const runHeaderAction = async (run: () => Promise<string | null>): Promise<void> => {
     setActionBusy(true);
@@ -124,7 +123,7 @@ export function paperReaderView(state: PaperReaderController, props: PaperReader
       if (exported === null) {
         return null;
       }
-      copy.copy(exported.content);
+      if (!await copy.copy(exported.content)) return null;
       return `已复制 BibTeX（${exported.filename}，${exported.content.length} 字符）`;
     });
   };

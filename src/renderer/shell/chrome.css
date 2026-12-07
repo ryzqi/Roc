@@ -41,6 +41,15 @@
 .titlebar-search { padding-inline: var(--space-3); }
 .titlebar-actions { gap: var(--space-2); }
 
+.activity-destination {
+  flex-direction: column;
+  gap: var(--space-1);
+  min-block-size: 52px;
+  padding: var(--space-2) var(--space-1);
+  font-size: var(--font-meta-size);
+  line-height: 16px;
+}
+
 .activity-selection {
   position: absolute;
   inset-block: 8px;

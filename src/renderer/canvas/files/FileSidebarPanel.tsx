@@ -1,7 +1,7 @@
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ActionButton} from '../../shared/form-ui';
 import '../tools-workspace.css';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import {FilePlus} from 'reicon-react/icons/FilePlus';
 import {Search} from 'reicon-react/icons/Search';
 import {X} from 'reicon-react/icons/X';
@@ -14,7 +14,7 @@ import { ModalShell } from '../../shell/ModalShell';
 import { BEFORE_NAVIGATE, type NavigationRequest } from '../../app/navigation-guard';
 import { joinRelative, parentRelative, checkRelativePath, pathRejectionMessage } from '../../workspace/paths';
 import { useFileNameSearch } from '../../workspace/use-file-search';
-import { deleteWorkspaceFile, writeTextFile } from '../../workspace/workspace-store';
+import { deleteWorkspaceFile, listTree, writeTextFile } from '../../workspace/workspace-store';
 import { workspaceDirectoryIndex } from '../../workspace/directory-index';
 import { FilePreview } from './FilePreview';
 import { FileTreeView } from './FileTreeView';
@@ -69,6 +69,12 @@ export type FileSidebarPanelProps = {
   previewRequest?: { relativePath: string; nonce: number } | null;
   /** Called once the request has been adopted, so the shell can clear it. See the adopt effect. */
   onPreviewRequestConsumed?: () => void;
+  /** The writing picker reuses creation and lazy browsing without opening a preview. */
+  picker?: {
+    initialCreateName?: string;
+    createInputRef: RefObject<HTMLInputElement | null>;
+    onBusyChange: (busy: boolean) => void;
+  };
 };
 
 export function FileSidebarPanel({
@@ -80,14 +86,33 @@ export function FileSidebarPanel({
   onOpenFile,
   onFileDeleted,
   previewRequest = null,
-  onPreviewRequestConsumed
+  onPreviewRequestConsumed,
+  picker
 }: FileSidebarPanelProps): React.JSX.Element {
   const [query, setQuery] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [draftName, setDraftName] = useState('');
+  const [creating, setCreating] = useState(writable && picker?.initialCreateName !== undefined);
+  const [draftName, setDraftName] = useState(picker?.initialCreateName ?? '');
   const [createError, setCreateError] = useState<string | null>(null);
   const createAction = useAsyncAction(
-    (relativePath: string) => writeTextFile(client, { relativePath, content: '', source: NEW_FILE_WRITE_SOURCE }),
+    async (relativePath: string) => {
+      // The write contract replaces text. Check a fresh, complete directory listing
+      // before creation; a cached or truncated list cannot establish absence.
+      const listing = await listTree(client, parentRelative(relativePath));
+      if (!listing.ok) return listing;
+      if (listing.data.workspacePath !== workspacePathKey || !mountedRef.current ||
+          workspaceRef.current !== workspacePathKey || !writableRef.current) {
+        return {ok: false as const, error: {message: '工作目录或写入权限已变化，请重新打开新建文件。'}};
+      }
+      // macOS workspaces commonly use case-insensitive, normalization-insensitive names.
+      const normalizedPath = relativePath.normalize('NFC').toLocaleLowerCase();
+      if (listing.data.entries.some(entry => entry.relativePath.normalize('NFC').toLocaleLowerCase() === normalizedPath)) {
+        return {ok: false as const, error: {message: '同名文件或目录已存在，请使用其他名称。'}};
+      }
+      if (listing.data.truncated) {
+        return {ok: false as const, error: {message: '目录内容未完整列出，无法安全确认文件名是否可用。'}};
+      }
+      return writeTextFile(client, { relativePath, content: '', source: NEW_FILE_WRITE_SOURCE });
+    },
     { label: '创建文件' }
   );
   const creatingRef = useRef(false);
@@ -100,6 +125,8 @@ export function FileSidebarPanel({
   const mountedRef = useRef(true);
   const workspaceRef = useRef(workspacePathKey);
   workspaceRef.current = workspacePathKey;
+  const writableRef = useRef(writable);
+  writableRef.current = writable;
   /** Set when a search result is opened, so the tree can reveal it (T3.4). */
   const [revealPath, setRevealPath] = useState<string | null>(null);
   /** The file whose preview modal is open, over whatever canvas view is on screen. */
@@ -118,6 +145,15 @@ export function FileSidebarPanel({
     previewSavingRef.current = saving;
     setPreviewSaving(saving);
   }, []);
+
+  // A lazy picker can mount after its modal has already focused the close button.
+  // Focus the creation field when it actually exists, including a warm reopen.
+  const createInputRef = picker?.createInputRef;
+  useEffect(() => {
+    if (!creating || !writable || createInputRef?.current == null) return;
+    createInputRef.current.focus({preventScroll: true});
+    createInputRef.current.select();
+  }, [creating, writable, createInputRef]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -157,6 +193,10 @@ export function FileSidebarPanel({
   const searching = query.trim().length > 0;
 
   const openFileForPreview = (relativePath: string): void => {
+    if (picker !== undefined) {
+      if (!creatingRef.current) onOpenFile(relativePath);
+      return;
+    }
     if (relativePath === previewPath) return;
     requestPreviewTransition(() => {
       setPreviewPath(relativePath);
@@ -291,10 +331,12 @@ export function FileSidebarPanel({
       return;
     }
     creatingRef.current = true;
+    picker?.onBusyChange(true);
     setCreateError(null);
     const workspace = workspacePathKey;
     const result = await createAction.run(relativePath);
     creatingRef.current = false;
+    picker?.onBusyChange(false);
     if (!mountedRef.current || workspaceRef.current !== workspace) return;
     if (!result.ok) {
       setCreateError(result.error);
@@ -302,6 +344,7 @@ export function FileSidebarPanel({
     }
     setCreating(false);
     setDraftName('');
+    workspaceDirectoryIndex(client, workspace)?.invalidate(relativePath);
     openFileForPreview(relativePath);
   };
 
@@ -317,6 +360,7 @@ export function FileSidebarPanel({
     >
       <div className="flex items-center gap-1">
         <input
+          ref={picker?.createInputRef}
           value={draftName}
           disabled={createAction.pending}
           onChange={(event) => setDraftName(event.target.value)}
@@ -410,7 +454,7 @@ export function FileSidebarPanel({
             projectId={projectId}
             selectedPath={openFile}
             onOpenFile={openFileForPreview}
-            onRequestDelete={writable ? requestDelete : undefined}
+            onRequestDelete={writable && picker === undefined ? requestDelete : undefined}
             revealPath={revealPath}
             rejectedPath={rejectedPath}
           />
