@@ -266,12 +266,12 @@ export class TaskContractStore {
     return content;
   }
 
-  enqueueCheckpointContinuation(runId: string, content: string): number {
+  enqueueCheckpointContinuation(runId: string, content: string, expectedStatus: 'interrupted' | 'dispatch_pending' = 'interrupted'): number {
     const submissionId = `task-handoff:${runId}`;
     if (content.trim().length === 0 || Buffer.byteLength(content, 'utf8') > 32_000) throw new Error('task_handoff_context_invalid');
     return this.db.transaction(() => {
       const row = this.db.prepare('SELECT status FROM agent_runs WHERE id = ?').get(runId) as { status: string } | undefined;
-      if (row?.status !== 'interrupted') throw new Error('task_handoff_run_not_interrupted');
+      if (row?.status !== expectedStatus) throw new Error('task_handoff_run_not_interrupted');
       const now = new Date().toISOString();
       this.db.prepare(`INSERT INTO agent_run_inbox (run_id, submission_id, content, created_at)
         VALUES (?, ?, ?, ?)

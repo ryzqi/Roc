@@ -267,7 +267,12 @@ export class AgentPluginRuntime {
     };
   }
 
-  async startRun(request: ChatStartRunRequest): Promise<ChatStartRunResult> {
+  startRun(request: ChatStartRunRequest): Promise<ChatStartRunResult> {
+    return this.activeRunLifecycle.admit((controller, handOff) => this.prepareStartRun(request, controller, handOff));
+  }
+
+  private async prepareStartRun(request: ChatStartRunRequest, abortController: AbortController, handOff: () => void): Promise<ChatStartRunResult> {
+    const signal = abortController.signal;
     const input = request.input.trim();
     if (input.length === 0) {
       throw new Error('chat_input_empty');
@@ -282,6 +287,7 @@ export class AgentPluginRuntime {
     const modelHandle = await this.options.modelFactory.createDefaultModelHandle({
       maxOutputTokens: DEFAULT_MODEL_OUTPUT_TOKENS
     });
+    signal.throwIfAborted();
     const shellAllowedCommands = parseShellAllowedCommands({
       commands: request.shellAllowedCommands,
       mode: request.mode,
@@ -297,6 +303,7 @@ export class AgentPluginRuntime {
       modelHandle,
       researchProjectId: request.researchProjectId === undefined ? null : request.researchProjectId
     });
+    signal.throwIfAborted();
     // P6-04: the pilot gate reads the frozen manifest, not a caller-supplied claim. The task id is
     // the submission hash, so the same request always lands in the same deterministic bucket.
     const submissionHash = hashToolInput(request);
@@ -305,8 +312,12 @@ export class AgentPluginRuntime {
       ? capabilityPreview
       : narrowPreviewForPilot(capabilityPreview, pilot.manifest, pilot.removedTools);
     const effectivePreview = await this.bindMcpContracts(narrowedPreview);
+    signal.throwIfAborted();
     const preparedAttachments = await prepareChatImageAttachments(request.attachments);
+    signal.throwIfAborted();
     const workspace = await this.resolveRunWorkspace(request);
+    // From this fence through the initial commit and activation there is no await.
+    signal.throwIfAborted();
     const explicitSkillIds = normalizeExplicitSkillIds(request.explicitSkillIds, effectivePreview.manifest);
     let run: TaskRun;
     try {
@@ -359,13 +370,14 @@ export class AgentPluginRuntime {
       }
     }
     const normalizedRequest = createChatStartRunRequestFromSnapshot(snapshot, dispatchedRun);
-    const abortController = new AbortController();
     this.activeRunLifecycle.activate({
       abortController,
       runId: run.id,
       request: normalizedRequest,
       threadId: dispatchedRun.threadId
     });
+    // The active registry now owns the controller. Notifications can re-enter shutdown.
+    handOff();
     const result: ChatStartRunResult = {
       runId: run.id,
       mode: request.mode,
@@ -381,6 +393,7 @@ export class AgentPluginRuntime {
       workflowHint: snapshot.workflowHint,
       capabilityPreview: effectivePreview
     });
+    signal.throwIfAborted();
     const started: Extract<ChatRunEvent, { type: 'run_started' }> = {
       type: 'run_started',
       runId: result.runId,
@@ -392,6 +405,7 @@ export class AgentPluginRuntime {
     };
     logAgentRunEvent(this.options.logger, started);
     await this.publish(agentChatRunEventType, started);
+    signal.throwIfAborted();
     this.activeRunLifecycle.schedule(run.id, () => {
       if (!this.activeRunLifecycle.isActive(run.id)) {
         return;
@@ -551,10 +565,12 @@ export class AgentPluginRuntime {
     }
     this.resumePreparations.add(request.runId);
     try {
-      return await withLogContext({ runId: request.runId, threadId: request.threadId,
-        traceId: getLogContext()?.traceId ?? request.runId }, async () => {
+      return await this.activeRunLifecycle.admit((controller, handOff) => withLogContext({
+        runId: request.runId, threadId: request.threadId,
+        traceId: getLogContext()?.traceId ?? request.runId
+      }, async () => {
         try {
-          return await this.prepareRunResume(request);
+          return await this.prepareRunResume(request, controller, handOff);
         } catch (error) {
           this.options.logger?.event({
             level: 'warn', eventName: 'agent.recovery.dispatch_failed', message: 'Agent resume dispatch failed.',
@@ -562,14 +578,15 @@ export class AgentPluginRuntime {
           });
           throw error;
         }
-      });
+      }));
     } finally {
       this.resumePreparations.delete(request.runId);
     }
   }
 
-  private async prepareRunResume(request: ChatResumeRunRequest): Promise<ChatResumeRunResult> {
-    if (request.kind === 'checkpoint') return await this.resumeCheckpointRun(request);
+  private async prepareRunResume(request: ChatResumeRunRequest, abortController: AbortController, handOff: () => void): Promise<ChatResumeRunResult> {
+    if (request.kind === 'checkpoint') return await this.resumeCheckpointRun(request, abortController, handOff);
+    const signal = abortController.signal;
     const pendingInterrupts = this.resolvePendingInterrupts(request.runId);
     if (pendingInterrupts.length === 0) {
       throw new Error('chat_resume_no_pending_interrupt');
@@ -595,11 +612,13 @@ export class AgentPluginRuntime {
     this.options.repository.taskContracts.assertMatchesSnapshot(run.id, snapshot.taskContract);
     this.options.repository.taskContracts.assertHandoffCanResume(run.id, request.threadId, request.interruptId);
     await this.validateResumeProject(snapshot);
+    signal.throwIfAborted();
     const modelHandle = await this.options.modelFactory.createModelHandleByProviderAndModel({
       providerId: snapshot.model.providerId,
       modelId: snapshot.model.modelId,
       maxOutputTokens: snapshot.modelConfig.maxOutputTokens
     });
+    signal.throwIfAborted();
     if (modelHandle.providerId !== snapshot.model.providerId || modelHandle.modelId !== snapshot.model.modelId) {
       throw new Error('run_execution_snapshot_model_mismatch');
     }
@@ -634,11 +653,11 @@ export class AgentPluginRuntime {
               workspaceHash: null
             }
           };
-    const abortController = new AbortController();
     let resumed: { event: TaskEvent; run: TaskRun; stream: AgentDeepAgentExecution };
     try {
       resumed = await this.options.repository.dispatchResume({
         audit: resumeAudit,
+        signal,
         interruptId: request.interruptId,
         openStream: async (dispatchedRun) =>
           requireAgentExecution(
@@ -658,6 +677,7 @@ export class AgentPluginRuntime {
           ),
         runId: run.id
       });
+      signal.throwIfAborted();
       this.options.repository.taskContracts.clearHandoff(run.id);
     } catch (error) {
       abortController.abort();
@@ -672,6 +692,7 @@ export class AgentPluginRuntime {
       request: resumedRequest,
       threadId: resumedRun.threadId
     });
+    handOff();
     const resumedAt = new Date().toISOString();
     const result: ChatResumeRunResult = {
       runId: run.id,
@@ -683,13 +704,16 @@ export class AgentPluginRuntime {
     );
     this.activeRunLifecycle.replacePendingInterrupts(run.id, remainingInterrupts);
     await this.publish('agent.run.resumed', result);
+    signal.throwIfAborted();
     await this.publishChatRunEvent({
       type: 'run_resumed',
       runId: run.id,
       threadId: run.threadId,
       interruptId: pendingInterrupt.interruptId
     });
+    signal.throwIfAborted();
     await this.publishTaskEvent(resumed.event);
+    signal.throwIfAborted();
     const pendingRun = this.executeRun({
       abortSignal: abortController.signal,
       enabledCapabilities: snapshot.capabilityManifest.resolvedCapabilities,
@@ -711,7 +735,12 @@ export class AgentPluginRuntime {
     return result;
   }
 
-  private async resumeCheckpointRun(request: Extract<ChatResumeRunRequest, { kind: 'checkpoint' }>): Promise<ChatResumeRunResult> {
+  private async resumeCheckpointRun(
+    request: Extract<ChatResumeRunRequest, { kind: 'checkpoint' }>,
+    abortController: AbortController,
+    handOff: () => void
+  ): Promise<ChatResumeRunResult> {
+    const signal = abortController.signal;
     const run = this.options.repository.getRun(request.runId);
     if (run.threadId !== request.threadId) throw new Error('chat_resume_thread_mismatch');
     if (run.status !== 'interrupted') throw new Error('chat_resume_run_not_interrupted');
@@ -720,31 +749,33 @@ export class AgentPluginRuntime {
     const snapshot = this.options.repository.getRunExecutionSnapshot(run.id);
     this.options.repository.taskContracts.assertMatchesSnapshot(run.id, snapshot.taskContract);
     await this.validateResumeProject(snapshot);
+    signal.throwIfAborted();
     const previousReport = this.options.repository.taskContracts.readReport(run.id);
     const refreshedReport = await this.options.repository.taskContracts.refreshReport(run.id, this.createTaskVerificationContext({
       response: null,
       workspacePath: snapshot.workspace?.path ?? null,
       researchProjectId: snapshot.researchProjectId ?? null
     }));
+    signal.throwIfAborted();
     if (refreshedReport !== null && hashToolInput(refreshedReport) !== hashToolInput(previousReport)) {
       await this.publishTaskAcceptance(refreshedReport);
     }
-    this.options.repository.taskContracts.assertCheckpointHandoffCanResume(run.id, request.threadId);
-    const continuation = this.options.repository.taskContracts.createCheckpointContinuationContext(run.id);
-    this.options.repository.taskContracts.enqueueCheckpointContinuation(run.id, continuation);
+    signal.throwIfAborted();
     const modelHandle = await this.options.modelFactory.createModelHandleByProviderAndModel({
       providerId: snapshot.model.providerId,
       modelId: snapshot.model.modelId,
       maxOutputTokens: snapshot.modelConfig.maxOutputTokens
     });
+    signal.throwIfAborted();
     if (modelHandle.providerId !== snapshot.model.providerId || modelHandle.modelId !== snapshot.model.modelId) {
       throw new Error('run_execution_snapshot_model_mismatch');
     }
     if (this.options.deepAgentExecutor === undefined) throw new Error('agent_deep_agent_executor_missing');
     const deepAgentExecutor = this.options.deepAgentExecutor;
+    this.options.repository.taskContracts.assertCheckpointHandoffCanResume(run.id, request.threadId);
+    const continuation = this.options.repository.taskContracts.createCheckpointContinuationContext(run.id);
     const telemetry = this.getOrCreateRunTelemetry(run, snapshot);
     telemetry.resumeAfterInterruption();
-    const abortController = new AbortController();
     let resumed: { run: TaskRun; stream: AgentDeepAgentExecution };
     try {
       this.options.logger?.event({
@@ -752,6 +783,8 @@ export class AgentPluginRuntime {
         metadata: { cause: 'user_request' }
       });
       resumed = await this.options.repository.dispatchCheckpointResume({
+        signal,
+        continuation,
         openStream: async (dispatchedRun) => requireAgentExecution(await deepAgentExecutor.execute({
           abortSignal: abortController.signal,
           modelHandle,
@@ -773,18 +806,23 @@ export class AgentPluginRuntime {
       this.runTelemetry.delete(run.id);
       throw error;
     }
+    signal.throwIfAborted();
     this.options.repository.taskContracts.clearHandoff(run.id);
     const hiddenResumeAction = this.options.repository.taskContracts.disableCheckpointResume(run.id);
-    if (hiddenResumeAction !== null && !hiddenResumeAction.checkpointResumeAvailable) {
-      await this.publishTaskAcceptance(hiddenResumeAction);
-    }
     const resumedRun = resumed.run;
     const resumedRequest = createChatStartRunRequestFromSnapshot(snapshot, resumedRun);
     this.activeRunLifecycle.activate({ abortController, runId: run.id, request: resumedRequest, threadId: resumedRun.threadId });
+    handOff();
+    if (hiddenResumeAction !== null && !hiddenResumeAction.checkpointResumeAvailable) {
+      await this.publishTaskAcceptance(hiddenResumeAction);
+      signal.throwIfAborted();
+    }
     const continuedAt = new Date().toISOString();
     const result: ChatResumeRunResult = { runId: run.id, threadId: run.threadId, resumedAt: continuedAt };
     await this.publish('agent.run.resumed', result);
+    signal.throwIfAborted();
     await this.publishChatRunEvent({ type: 'run_continued', runId: run.id, threadId: run.threadId, continuedAt });
+    signal.throwIfAborted();
     const pendingRun = this.executeRun({
       abortSignal: abortController.signal,
       enabledCapabilities: snapshot.capabilityManifest.resolvedCapabilities,
