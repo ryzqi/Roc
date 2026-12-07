@@ -45,6 +45,8 @@ function modelErrorMessage(error: string | null | undefined): string {
     research_ovis_installation_missing: '请下载完整解析模型',
     research_model_asset_missing: '请下载基础解析模型',
     research_download_cancelled: '下载已取消，可重新下载',
+    research_python_runtime_integrity_failed: '本地 Python 运行环境校验失败，请修复运行环境后重新下载。',
+    research_python_runtime_protection_failed: '无法保护本地 Python 运行环境，请检查目录权限后重试。',
     research_ovis_platform_unsupported: '完整解析需要 Apple Silicon 和 macOS 15 或更新版本',
     research_ovis_previous_operation_unresolved: '上次模型操作异常中断，请重新启动 macOS 后重试'
   };

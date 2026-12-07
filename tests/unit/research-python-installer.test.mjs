@@ -125,7 +125,9 @@ test('probe requires isolated stdlib flags and cannot request network', async ()
   const request = { args: ['-I', '-S', '-B', '-X', 'utf8', '-c', 'print(1)', '/data/input.toml'], network: 'none' };
   assert.equal((await api.validateArguments(request, python, '/managed', '/cache', '/cwd', python)).operation, 'probe');
   await assert.rejects(api.validateArguments({ ...request, network: 'registry' }, python, '/managed', '/cache', '/cwd', python), /probe_invalid/);
-  await assert.rejects(api.validateArguments({ ...request, args: request.args.filter(arg => arg !== '-S') }, python, '/managed', '/cache', '/cwd', python), /probe_invalid/);
+  for (const required of ['-I', '-S', '-B']) {
+    await assert.rejects(api.validateArguments({ ...request, args: request.args.filter(arg => arg !== required) }, python, '/managed', '/cache', '/cwd', python), /probe_invalid/);
+  }
 });
 test('sandbox confines executable paths and reserves posix_spawn for trusted uv preparation operations', () => fixture(async ({ managed, writable }) => {
   const command = join(managed, 'uv'), python = join(managed, 'python');

@@ -227,11 +227,19 @@ test('application session diagnostics copy only the bounded anonymous events and
 
 
 test('complete parsing shows installation phases, hides unsupported import and can cancel a pending download', async () => {
-  await page.evaluate(() => {
-    window.parsingModels = {ready: false, downloading: false, selectedPack: 'complete', job: null, error: null,
-      packs: [{pack: 'complete', ready: false, bytes: 1220236780, installedBytes: 0, state: 'missing', error: null, models: []}], models: []};
-    window.mount('literature');
-  });
+  for (const [error, message, capture] of [
+    ['research_python_runtime_integrity_failed', '本地 Python 运行环境校验失败', 'complete-runtime-error.png'],
+    ['research_python_runtime_protection_failed', '无法保护本地 Python 运行环境', 'complete-runtime-protection-error.png']
+  ]) {
+    await page.evaluate(error => {
+      window.parsingModels = {ready: false, downloading: false, selectedPack: 'complete', job: null, error,
+        packs: [{pack: 'complete', ready: false, bytes: 1220236780, installedBytes: 0, state: 'failed', error, models: []}], models: []};
+      window.mount('literature');
+    }, error);
+    await expect(page.getByTestId('settings-models-error')).toContainText(message);
+    await expect(page.getByTestId('settings-models-list')).toContainText(message);
+    if (process.env.ROC_UI_CAPTURE_DIR) await page.screenshot({path: join(process.env.ROC_UI_CAPTURE_DIR, capture)});
+  }
   await expect(page.getByTestId('settings-models-list')).toContainText('OvisOCR3 8-bit');
   await expect(page.getByTestId('settings-models-import')).toHaveCount(0);
   await page.getByTestId('settings-models-download').click();

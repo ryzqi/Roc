@@ -88,6 +88,8 @@ const MODEL_ERROR_MESSAGES: Readonly<Record<string, { message: string; category:
   research_models_unavailable: { message: '解析模型尚未下载，请先在科研工作台下载。', category: 'degraded', retryable: false },
   research_model_download_locked: { message: '已有模型下载任务在进行，请等待完成或取消它。', category: 'conflict', retryable: false },
   research_model_downloader_unavailable: { message: '模型下载入口不可用：工具链尚未就绪。', category: 'degraded', retryable: false },
+  research_python_runtime_integrity_failed: { message: '本地 Python 运行环境校验失败，请修复运行环境后重新下载。', category: 'degraded', retryable: false },
+  research_python_runtime_protection_failed: { message: '无法保护本地 Python 运行环境，请检查目录权限后重试。', category: 'degraded', retryable: false },
   research_model_import_missing: { message: '指定目录不存在。', category: 'validation', retryable: false },
   research_model_import_invalid: { message: '指定路径不是目录。', category: 'validation', retryable: false },
   research_model_import_empty: { message: '所选模型包所需的文件不完整或校验未通过。', category: 'validation', retryable: false },
@@ -100,7 +102,7 @@ function mapResearchModelError(error: unknown): never {
   if (error instanceof RocDomainError) throw error;
   const code = error instanceof Error ? error.message.split(':', 1)[0] : '';
   const known = MODEL_ERROR_MESSAGES[code];
-  if (known !== undefined) throw new RocDomainError({ code, ...known });
+  if (known !== undefined) throw new RocDomainError({ code, ...known, cause: error });
   if (code.startsWith('research_model_') || code.startsWith('research_download_')) {
     // 具体失败原因（`research_model_missing:<repo>/<file>`）留在 code 里，UI 才能指向确实缺的文件。
     throw new RocDomainError({

@@ -10,6 +10,7 @@ import { extractToolArchive } from '../../../../scripts/research/archive-utils';
 import { researchContentHash } from './research-files';
 import { runPythonInstallerProcess } from './python-installer-process';
 import { assertCurrentPythonRuntimeSpec, currentPythonRuntimeSpecHash } from './python-runtime-pins';
+import { protectPythonRuntime } from './python-runtime-protection';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const entrySchema = z.discriminatedUnion('type', [
@@ -136,6 +137,13 @@ async function verifyRuntime(attempt: string, signal: AbortSignal): Promise<Mana
   if (receipt.specHash !== value.specHash || receipt.prefix !== prefix
     || await fileSha256(executable) !== pin.python.executable.sha256
     || JSON.stringify(await inventory(prefix, signal)) !== JSON.stringify(receipt.entries)) {
+    throw new Error('research_python_runtime_integrity_failed');
+  }
+  const protectedNow = await protectPythonRuntime(prefix,
+    receipt.entries.filter(entry => entry.type !== 'symlink').map(entry => join(prefix, entry.path)), signal);
+  // Protection must never legitimize changed bytes or rewrite the original receipt.
+  if (protectedNow && (JSON.stringify(await inventory(prefix, signal)) !== JSON.stringify(receipt.entries)
+    || !receiptBytes.equals(await readRuntimeReceipt(attempt, pin.python.version)))) {
     throw new Error('research_python_runtime_integrity_failed');
   }
   signal.throwIfAborted();
