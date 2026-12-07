@@ -41,7 +41,7 @@ Python 环境身份包含实际解释器、包元数据、三个项目声明/锁
 
 阶段 Agent 的写工具绑定当前项目和实际 owner，脚本修改须传 `expectedHash`。取消/替换阶段后拒绝迟到写入及发布；阶段输出必须关联本次运行链真实发布工件，元数据不能代替执行。失败记录保留，重试接续来源；完整所有权合同见 [ADR 0028](adr/0028-execution-task-ownership.md)。
 
-实验域没有独立阶段页面（[ADR 0024](adr/0024-stage-surface-removed.md)）：对话代理调用 `research.experiment.startOwned` / `publishOwned`，日志、来源和指标审核在[工件检查器](research-artifact-inspector.md)展示。旧 `?view=experiments` 回到默认工作台。Python 环境由主进程自动准备，管理任务区展示进度、取消、重试和环境记录；`inspectExperimentEnvironment` 提供真实预检。原生包代码身份被完整核对，但运行时和包原件不因此全部随实验打包。
+实验域没有独立阶段页面（[ADR 0022](adr/0022-single-frontend-after-cutover.md)）：对话代理调用 `research.experiment.startOwned` / `publishOwned`，日志、来源和指标审核在[工件检查器](research-artifact-inspector.md)展示。旧 `?view=experiments` 回到默认工作台。Python 环境由主进程自动准备，管理任务区展示进度、取消、重试和环境记录；`inspectExperimentEnvironment` 提供真实预检。原生包代码身份被完整核对，但运行时和包原件不因此全部随实验打包。
 
 ## Notebook 导入与执行合同
 

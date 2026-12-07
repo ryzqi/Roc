@@ -84,6 +84,8 @@ Roc 默认打开**项目门户**（`page=research`，未选项目）。进入某
 
 ## 文献库
 
+文献库支持跨项目共享；出现在项目壳内不代表文献记录按项目隔离。项目关联与永久删除的边界见[文献入库与恢复](research-literature-acquisition.md#项目移除与永久删除)。
+
 固定工具条提供搜索、当前已加载结果的状态筛选和「添加文献」。排序、重新读取与多选集中在筛选浮层；搜索由后台分页执行。单击或 Space 选择文献并打开 Inspector，双击或 Enter 进入阅读器。列表保留滚动、选中对象与键盘焦点，窄窗 Inspector 使用覆盖层。
 
 文献行展示当前解析、索引和可检索状态；完整进度和逐篇回执在处理面板及阅读器。单文件、可恢复批次、项目移除和永久删除见[文献入库与恢复](research-literature-acquisition.md)。
@@ -136,7 +138,9 @@ Git 推送等待和取消请求分别说明，取消按钮保持可聚焦；提�
 
 主操作只导航到助手或任务详情：无当前任务为“开始研究”，运行中为“查看运行”，审批中为“处理审批”。只有当前任务诊断明确提供 continuationRunId、没有待恢复审批且没有清理失败时，才显示“继续研究”；该按钮仍需在任务详情核对后执行，不自动启动或恢复运行。任务状态、原因、完成阶段和更新时间来自真实数据；项目阶段明确标作“项目阶段”，不能冒充任务执行阶段。
 
-任务摘要只读取近期 25 项；`hasMore` 时显式说明范围，空态使用“近期任务中没有”，并保留全部任务入口。当前会话契约没有项目归属字段，因此工作台不伪造项目“最近会话”。[项目入口回归](../tests/renderer/project-session-layout.test.mjs)覆盖 0 / 1 / 100 项、完整搜索和稳定键盘选择；[工作台回归](../tests/renderer/project-overview.test.mjs)覆盖导航边界、真实原因与成果类型、部分历史、目标展开和主题密度。
+任务摘要只读取近期 25 项；`hasMore` 时显式说明范围，空态使用“近期任务中没有”，并保留全部任务入口。
+
+科研对话请求可携带 `researchProjectId`，新建 Agent thread 会保存该关联，运行快照也保留它供恢复与阶段工具使用；但当前会话列表没有按项目过滤，因此工作台不伪造项目“最近会话”。依据见[对话请求](../src/renderer/assistant/use-chat-session.ts)、[会话持久化](../src/main/plugins/agent/session-repository.ts)和[会话列表](../src/renderer/assistant/session-store.ts)。[项目入口回归](../tests/renderer/project-session-layout.test.mjs)覆盖 0 / 1 / 100 项、完整搜索和稳定键盘选择；[工作台回归](../tests/renderer/project-overview.test.mjs)覆盖导航边界、真实原因与成果类型、部分历史、目标展开和主题密度。
 
 近期成果与文献在画布宽度达到 900px 时并列，其余宽度顺序堆叠；长标题与时间分行，避免窄画布相互挤压。
 
@@ -285,7 +289,7 @@ LaTeX 文件预览按工作目录与相对路径缓存。只有可写项目中�
 
 ## 没有独立路由的域
 
-七个域**保留服务合同和数据，没有独立阶段路由**（[ADR 0024](adr/0024-stage-surface-removed.md) 有意保留），
+七个域**保留服务合同和数据，没有独立阶段路由**（取舍见 [ADR 0022](adr/0022-single-frontend-after-cutover.md)），
 声明在 `src/shared/surfaces.ts` 的 `PARKED_CAPABILITIES`：**构思、实验、图稿、正文、导出、模板包、阶段策略**。
 `resolveSurface` 将这些独立页面标记为 `parked`；验证脚手架拒绝将它们当作可用页面。用户 URL 中的这些 `?view=` 值由路由解析器归一到默认 `overview` 视图。
 能力由助手调度，已有工件可在[工件检查器](research-artifact-inspector.md)查看来源、结果并进行人工审核；这些检查器没有新增阶段页面。专题合同见[文档索引](README.md)。

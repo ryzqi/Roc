@@ -88,7 +88,7 @@ async function runProfile(input) {
       return performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null;
     });
     const rendererReadyMs = performance.now() - launchStartedAt;
-    // 默认入口是项目门户（ADR 0002）：冷启动不会自动进入项目，
+    // 默认入口是项目门户（ADR 0022）：冷启动不会自动进入项目，
     // 而对话输入挂在项目内，所以先显式进入项目，再量对话输入的可用延迟。
     // P10：旧壳的 `.research-project-card` / `chat-input` 换成新壳的
     // `portal-card-open-*` / `assistant-composer-input`。

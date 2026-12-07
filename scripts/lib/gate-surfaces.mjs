@@ -50,7 +50,7 @@ export function createViewGuard(surfaces, canonicalViewIds) {
     }
     if (resolution.kind === 'parked') {
       throw new Error(
-        `gate_view_parked:${value}: 「${resolution.parked.label}」保留了契约（${resolution.parked.capability}）但没有界面（ADR 0024）`
+        `gate_view_parked:${value}: 「${resolution.parked.label}」保留了契约（${resolution.parked.capability}）但没有界面（ADR 0022）`
       );
     }
     throw new Error(`gate_view_unknown:${value}: 已登记的面是 ${knownViews.join(', ')}`);

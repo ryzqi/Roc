@@ -28,9 +28,8 @@
 | [Python 环境自动准备、预检与执行](research-python-environment.md) | CPython 自动发现、冻结检查与执行边界 |
 | [科研执行资源治理](research-execution-resources.md) | 计算准入、资源采样、原生隔离与崩溃清理 |
 | [ResearchTask：任务事实、执行观测与离线诊断](research-task-observability.md) | 任务上下文、用量、日志、Trace 与诊断 |
-| [Agent 最终响应合同](agent-response-contract.md) | 显式 JSON 要求、一次纠正、终轮验收与能力提示 |
 | [Agent 记忆](agent-memory.md) | 项目隔离、运行快照、长期记忆与验证边界 |
-| [Agent harness 工具与提示词](agent-harness.md) | 工具暴露、命令权限、运行与 MCP 关闭、效果恢复和长输出 |
+| [Agent harness 工具、提示词与响应](agent-harness.md) | 工具暴露、命令权限、最终响应验收、运行与 MCP 关闭、效果恢复和长输出 |
 | [搜索与网络](search-platform.md) | 内置搜索、网页读取、多 Key、免费预算、学术来源与质量评测 |
 
 ## 文献、阅读与综述
@@ -87,16 +86,13 @@
 
 ## 架构决定
 
-ADR 记录决定、理由与代价，功能操作由上面的专题维护。阶段能力与工件检查器的关系见 ADR 0024。
+ADR 记录决定、理由与代价，功能操作由上面的专题维护。项目入口、单一工作台与阶段能力的取舍统一见 ADR 0022。
 
 | ADR | 决定 |
 | --- | --- |
-| [0002](adr/0002-project-list-entry.md) | 项目列表作为入口，科研服务只在项目内 |
 | [0020](adr/0020-conversation-drives-stages.md) | 对话驱动阶段 |
-| [0021](adr/0021-three-column-workbench-ia.md) | 三栏工作台 IA |
-| [0022](adr/0022-single-frontend-after-cutover.md) | 切换后仓库里只有一套前端 |
+| [0022](adr/0022-single-frontend-after-cutover.md) | 项目入口与单一工作台，阶段能力复用助手和检查器 |
 | [0023](adr/0023-visual-and-motion-spec.md) | 视觉与动效口径 |
-| [0024](adr/0024-stage-surface-removed.md) | 阶段面已删除 |
 | [0025](adr/0025-typst-report-engine.md) | 导出附带报告用 Typst，不替换 LaTeX 主链 |
 | [0026](adr/0026-async-secret-storage.md) | 密钥存储只有异步一条路 |
 | [0027](adr/0027-retain-roc-context-compaction.md) | Retain Roc’s Context Compaction Pipeline |

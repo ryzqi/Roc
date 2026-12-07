@@ -66,7 +66,7 @@ const surfaceById: ReadonlyMap<string, SurfaceRecord> = new Map(
   SURFACES.map(surface => [surface.id, surface])
 );
 
-/** Domains with IPC/storage contracts but no standalone UI (ADR 0024). */
+/** Domains with IPC/storage contracts but no standalone UI (ADR 0022). */
 export type ParkedCapability = {
   readonly id: string;
   readonly label: string;

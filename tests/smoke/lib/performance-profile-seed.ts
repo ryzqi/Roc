@@ -108,7 +108,7 @@ function seedProfile(dataRoot: string, eventCount: number, threadId: string): vo
     applyWorkspaceDatabaseSchema(pool.getConnection('@roc/plugin-workspace'));
     applyDiagnosticsDatabaseSchema(pool.getConnection('@roc/plugin-diagnostics'));
     applyResearchDatabaseSchema(pool.getConnection('@roc/plugin-research'));
-    // 默认入口是项目列表（ADR 0002：项目列表作为入口），不自动进入上次或第一个项目；
+    // 默认入口是项目列表（ADR 0022：项目入口与单一工作台），不自动进入上次或第一个项目；
     // 没有项目就没有项目服务视图，对话输入也不会挂载。所以每个剖面都要带一个研究项目。
     seedResearchProject(pool, dataRoot, eventCount);
     if (eventCount === 0) {

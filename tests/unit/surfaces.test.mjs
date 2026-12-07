@@ -93,7 +93,7 @@ test('a live canvas view resolves to a surface', () => {
 });
 
 test('a drawer-only section resolves to a surface that has no canvas host', () => {
-  // This is the rule ADR 0024 records, made checkable: the task board must not come back as a
+  // This is the rule ADR 0022 records, made checkable: the task board must not come back as a
   // canvas view, and the table is where that is true or false.
   const resolution = surfaces.resolveSurface('tasks');
   assert.equal(resolution.kind, 'surface');

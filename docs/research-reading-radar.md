@@ -14,7 +14,7 @@
 | 多模式翻译 | PDF 选区/本页/全文、解析文本选区/内容块/全文；原文译文对照，译文可存为笔记 | `ReadingTranslationPanel.tsx`、`reading-translation.ts` |
 | 多渠道论文发现 | 「学术雷达」：Cool Papers、魔搭论文原生内嵌浏览，读取当前页论文并入库；RSS/Atom 订阅、刷新、置顶、已读与批量入库 | `AcademicRadarPanel.tsx`、`RadarBrowser.tsx`、`radar-browser-ipc.ts`、`radar-parser.ts` |
 | 个性化每日推荐 | 「学术雷达 → 每日 arXiv」：根据项目书库标题/摘要的嵌入相似度排序；支持分类、当天缓存和重新计算 | `radar-service.ts`、`embedding-service.ts` |
-| 引用关系与批量导入 | 阅读器「引文发现 / 批量入库」：参考文献/后续被引、分页、刷新、选择入库；独立的[学术关系](research-scholarly-relations.md)和[监控](research-monitors.md)提供来源快照与持续跟踪 | `ReadingDiscoveryPanel.tsx`、`reading-discovery.ts` |
+| 引用关系与批量导入 | 「文献检视器 → 关联网络 → 引文发现」：参考文献/后续被引、分页、刷新、选择入库；独立的[学术关系](research-scholarly-relations.md)和[监控](research-monitors.md)提供来源快照与持续跟踪 | `ReadingDiscoveryPanel.tsx`、`reading-discovery.ts` |
 
 普通 PDF 的文本阅读、搜索和高亮可直接使用。解析需要现有解析模型就绪，每日推荐需在检索设置启用嵌入模型。
 
@@ -25,7 +25,8 @@
 布局遵循 [Apple HIG 的信息层级与渐进披露](https://developer.apple.com/design/human-interface-guidelines/layout)和 [Microsoft Fluent 的空间分组与响应式布局](https://fluent2.microsoft.design/layout)：先呈现当前任务所需内容，低频操作就近展开；按画布实际宽度分配空间。视觉继续使用 Roc 的既有 token。
 
 - 已选择文献时，阅读器默认使用完整画布宽度。「文献列表」可展开目录；窄画布中目录占满内容区，选择后回到阅读。顶部选择器可直接切换文献。
-- 标题、阅读模式和阅读操作保持可见，引用信息、导出与外部科研工具收进「文献信息与工具」；解析配置按需展开。后台任务默认只显示总数，展开后查看逐篇进度与获取偏好。
+- 标题、阅读模式和阅读操作保持可见；「文献信息」弹出框展示题名、作者、引用键、DOI、版本和统计，解析配置按需展开。后台任务默认只显示总数，展开后查看逐篇进度与获取偏好。
+- 「文献检视器」在阅读区右侧覆盖展开，内容独立滚动，分为笔记、证据与引用、关联网络、外部资源四组。复制 BibTeX、导出 .bib 和修改引用键位于「证据与引用 → 引用」；学术关系位于「关联网络」；科研资源、Hugging Face 和 OpenReview 位于「外部资源」。入口和面板装配见 [PaperReaderInspector.tsx](../src/renderer/literature/PaperReaderInspector.tsx)，尺寸与滚动见 [reading.css](../src/renderer/literature/reading.css)。
 - 笔记采用目录与编辑区，窄画布使用笔记选择器。文献关联、导出、归档与删除按需展开；自动保存、⌘S、未保存保护和版本冲突处理沿用原合同。删除需确认，永久移除当前笔记及未保存修改；确认和删除期间暂停编辑与自动保存，失败保留草稿。删除检查项目写权限与笔记版本，过期窗口不能删除其他窗口已更新的笔记。
 - 公式输入在插入前实时预览。Markdown 源码同步展示渲染结果，支持 `$...$` 行内公式及 `$$...$$` 独立公式；不完整输入保留编辑能力。公式使用 KaTeX，禁用可信 HTML 命令，Markdown 中的原始 HTML 不执行。
 - 切换工作区后，笔记源码预览释放 Markdown/公式 DOM，源码输入框、富文本编辑器、选择区间与未决保存继续保留。雷达释放文章列表、摘要详情及已捕获网页论文的只读 DOM，保留订阅草稿、筛选、批量选择与导入状态。返回时恢复对应阅读滚动位置；恢复等待异步内容最多 1.5 秒，用户滚动或键盘操作立即接管。

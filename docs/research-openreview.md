@@ -30,7 +30,7 @@ Current observations live in `research_openreview_observations`; prior observati
 
 ## Reader controls
 
-`PaperReader` lazily loads the panel on explicit disclosure, with project/item keys resetting transient state and observation keys resetting local entry pages. It shares the existing 55% height scroller with the other source panels. No route or shell was added.
+The reader lazily loads the panel under “文献检视器 → 外部资源 → OpenReview”, with project/item keys resetting transient state and observation keys resetting local entry pages. The shared layout follows the [reader layout contract](research-reading-radar.md#阅读与笔记布局).
 
 The reader accepts four explicit query kinds and manual target identifiers. History pages contain 20 observations; saved entry pages contain 20 entries. A full 50-entry provider page offers an explicit next-page capture with a new request ID and the saved cursor. Each page remains a separate observation.
 

@@ -17,7 +17,7 @@
  * 而不是在这里再抄一遍断言（重复的断言会分叉）。
  *
  * 「7 人工闸门」曾由 P6 的验收闸门覆盖；P6/P7 整面已删除
- * （见 `docs/adr/0024-stage-surface-removed.md`），所以这条路径不再有闸门。
+ * （见 `docs/adr/0022-single-frontend-after-cutover.md`），所以这条路径不再有闸门。
  *
  * 运行：
  *   rm -rf dist/renderer && pnpm build

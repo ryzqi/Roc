@@ -14,23 +14,7 @@
 
 ## 完整 corpus 资格
 
-权威输入为 [corpus](../../evaluation/corpora/scientific-rag/README.md)，校验实现在 [scientific-rag-corpus.mjs](../../evaluation/lib/scientific-rag-corpus.mjs)。
-
-| 论文类别 | 最少唯一来源数 |
-| --- | --- |
-| two-column | 10 |
-| single-column、formula-heavy、table-heavy、figure-heavy、scanned、mixed-language、long-appendix | 每类 5 |
-
-| Query 类别 | 最少题数 |
-| --- | --- |
-| paper-qa | 50 |
-| method-equation、table-results | 每类 40 |
-| cross-paper | 30 |
-| figure、unanswerable | 每类 20 |
-
-资格要求至少 45 篇唯一 sourceHash 的原始 PDF、200 题及对应完整结构标注。PDF 必须可读、hash 一致并有来源和使用许可；标注覆盖实际页面，包含原文、阅读顺序、对象及原始定位。基于捕获 parse 的标注要绑定 parse identity；直接基于 PDF 的 `parseRef` 可为 null。
-
-人审记录需至少两名不同于 producer 的独立 reviewer，内容摘要与当前标注一致；判定不一致时需独立仲裁。无答案题须有审核后的理由；gold 不得从待测 extractor 或候选答案补全。完整配额、审核与证据要求未满足时，不取得 qualified baseline。
+资格要求至少 45 篇唯一 sourceHash 的原始 PDF、200 题及对应完整结构标注。类别配额、原文定位和独立审核由 [corpus 合同](../../evaluation/corpora/scientific-rag/README.md)统一维护，校验实现在 [scientific-rag-corpus.mjs](../../evaluation/lib/scientific-rag-corpus.mjs)。完整配额、审核与证据要求未满足时，不取得 qualified baseline。
 
 仓库根的只读资格检查：
 
@@ -41,9 +25,7 @@ pnpm evaluation:scientific-rag:check --corpus /absolute/path/to/manifest.json
 
 exit 0 表示输入合格，exit 2 表示缺失或无效；该命令不调用模型，也不生成质量成绩。是否满足资格以当前提供的 manifest 检查为准，不能用旧运行记录推断当前配置或用户数据库。
 
-P0 新建语料使用 [v2 冻结合同](../../evaluation/corpora/scientific-rag/README.md#p0-冻结合同-v2)：代码清单与 lockfile hash、无秘密的模型/预算配置、问题条件及细分拒答原因均纳入输入摘要。v1 保留历史复评分，不能自动取得 v2 输入资格。报告分别列出 parser/retrieval/extraction/wiki/writing 缺失输入；`inputReady` 不证明模型可用或真实执行，质量保持 `not_evaluated`，不产生评分。
-
-当前提交的自采 manifest 未登记 PDF、人审题目和 baseline 锁。公开来源缓存与上游人工标注按独立来源合同解释，不能据此声称本机没有论文/模型，也不能将这些缓存直接升级为完整自采 gold。抽取 Entity/Fact 库存、Wiki 增量参考、写作 Claim/修订任务须独立完成；当前基础 checker 明确将这些阶段标为缺输入。新运行须按[可用入口与输入限制](#可用入口与输入限制)准备被脚本实际消费的材料。
+P0 新建语料按 [v2 冻结合同](../../evaluation/corpora/scientific-rag/README.md#p0-冻结合同-v2)准备输入与阶段专属参考；版本兼容和 readiness 字段的含义由该合同维护。新运行还须按[可用入口与输入限制](#可用入口与输入限制)准备被脚本实际消费的材料。
 
 ## 任务与评分
 
