@@ -31,7 +31,13 @@ async function fixture(operation) {
     await symlink(executable, join(generation, 'runtime/python'));
     await writeFile(join(generation, 'model-8bit/weights'), 'weights');
     const inferenceScript = join(generation, 'spec/parse.py'); await writeFile(inferenceScript, '# inference');
-    await writeFile(join(generation, 'spec/prequantized.lock.json'), JSON.stringify({model: {revision}}));
+    const prompt = 'manager fixture prompt', model = {repository: 'fixture/ovis-8bit', revision,
+      quantization: {bits: 8, group_size: 64, mode: 'affine'}, visionDtype: 'bfloat16'};
+    await mkdir(join(generation, 'model-8bit/prompts'));
+    await writeFile(join(generation, 'model-8bit/prompts/document_structured.txt'), prompt);
+    await writeFile(join(generation, 'spec/prequantized.lock.json'), JSON.stringify({schemaVersion: 1,
+      model: {...model, files: [{path: 'weights', size: Buffer.byteLength('weights'), sha256: hash('weights')},
+        {path: 'prompts/document_structured.txt', size: Buffer.byteLength(prompt), sha256: hash(prompt)}]}}));
     const files = {};
     const visit = async directory => {
       for (const name of await readdir(directory)) {
@@ -45,12 +51,11 @@ async function fixture(operation) {
     const bytes = JSON.stringify({schemaVersion: 2, status: 'installed', files,
       python: {basePrefix: pythonBase, executable, executableSha256: hash('python'), sharedLibrary,
         sharedLibrarySha256: hash('library'), pythonVersion: '3.14.10', implementation: 'cpython', machine: 'arm64', freeThreaded: false},
-      dependencies: {mlx: '0.32.5', 'mlx-vlm': '0.8.1'}, model: {repository: 'fwgpiyawudk/OvisOCR3-mlx-8bit', revision, quantization: {bits: 8, group_size: 64, mode: 'affine'},
-        visionDtype: 'bfloat16', visionTensors: 153, quantizedLanguageModules: 187}});
+      dependencies: {mlx: '0.32.5', 'mlx-vlm': '0.8.1'}, model});
     await writeFile(join(generation, 'receipt.json'), bytes);
     return inspect({root: generation, pythonBase, inferenceScript, identity: {engine: 'ovisocr3-mlx', revision,
       quantization: '8bit', groupSize: 64, visionPrecision: 'bfloat16', device: 'metal', installationReceiptSha256: hash(bytes),
-      inferenceSha256: hash('# inference'), promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'}}, signal);
+      inferenceSha256: hash('# inference'), promptSha256: hash(prompt)}}, signal);
   };
   const manager = dependencies => new Manager(root, specification, {prepare, inspect, ...dependencies});
   try {await operation({area, root, input, prepare, manager, specification});}

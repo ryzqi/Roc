@@ -1,4 +1,4 @@
-"""Offline OvisOCR3 8-bit document parser, preserving raw output and EOS evidence."""
+"""Offline OvisOCR3 document parser, preserving raw output and EOS evidence."""
 
 from __future__ import annotations
 
@@ -25,8 +25,6 @@ from typing import TYPE_CHECKING, TextIO
 if TYPE_CHECKING:
     from mlx_vlm.generate.common import GenerationResult
 
-REVISION = "702a71f233a208be050b12779ee29fdd1eb2dab3"
-PROMPT_SHA256 = "1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1"
 OFFLINE_PROFILE = "(version 1)(allow default)(deny network*)"
 MAX_TOKENS = 16384
 MIN_PIXELS = 448 * 448
@@ -138,13 +136,67 @@ def read_pages(path: Path) -> list[dict]:
     return pages
 
 
+def model_metadata(value: object) -> dict:
+    """Validate identity fields; informational metadata does not define identity."""
+    if not isinstance(value, dict):
+        raise ValueError("Invalid model metadata")
+    repository, revision = value.get("repository"), value.get("revision")
+    if (not isinstance(repository, str)
+            or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*", repository)):
+        raise ValueError("Invalid model repository")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Invalid model revision")
+    quantization = value.get("quantization")
+    if not isinstance(quantization, dict):
+        raise ValueError("Invalid model quantization")
+    bits, group_size, mode = (quantization.get(key) for key in ("bits", "group_size", "mode"))
+    if (type(bits) is not int or not 1 <= bits <= 16 or type(group_size) is not int
+            or group_size <= 0 or mode != "affine"):
+        raise ValueError("Invalid model quantization")
+    vision_dtype = value.get("visionDtype")
+    if vision_dtype not in ("bfloat16", "float16", "float32"):
+        raise ValueError("Invalid model visionDtype")
+    return {"repository": repository, "revision": revision,
+            "quantization": {"bits": bits, "group_size": group_size, "mode": mode},
+            "visionDtype": vision_dtype}
+
+
+def source_file_records(value: object) -> dict[str, dict]:
+    if not isinstance(value, list) or not 1 <= len(value) <= 128:
+        raise ValueError("Source model requires 1..128 file records")
+    records = {}
+    seen = set()
+    for entry in value:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid source model file record")
+        path, size, sha256 = (entry.get(key) for key in ("path", "size", "sha256"))
+        if (not isinstance(path, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*", path)
+                or any(part in (".", "..") for part in path.split("/"))):
+            raise ValueError("Invalid source model file path")
+        if (type(size) is not int or not 0 <= size <= 2 * 1024 ** 3 or not isinstance(sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", sha256)):
+            raise ValueError("Invalid source model file size or SHA256")
+        if path.lower() in seen:
+            raise ValueError(f"Duplicate source model file: {path}")
+        seen.add(path.lower())
+        records[path] = entry
+    return records
+
+
 def verify_installation(root: Path) -> tuple[Path, str, dict]:
     receipt = strict_json((root / "receipt.json").read_text(encoding="utf-8"))
     if not isinstance(receipt, dict) or receipt.get("status") != "installed" or receipt.get("schemaVersion") != 2:
         raise ValueError("Expected a complete preparation receipt")
     manifest = strict_json((root / "spec/prequantized.lock.json").read_text(encoding="utf-8"))
-    if manifest["model"]["revision"] != REVISION:
-        raise ValueError("Unexpected official model revision")
+    if not isinstance(manifest, dict) or type(manifest.get("schemaVersion")) is not int or manifest["schemaVersion"] != 1:
+        raise ValueError("Expected a source manifest with schemaVersion=1")
+    model = model_metadata(receipt.get("model"))
+    if model_metadata(manifest.get("model")) != model:
+        raise ValueError("Receipt and source model metadata disagree")
+    source_files = source_file_records(manifest["model"].get("files"))
+    prompt_record = source_files.get("prompts/document_structured.txt")
+    if prompt_record is None:
+        raise ValueError("Source model requires prompts/document_structured.txt")
     if platform.python_version() != "3.14.10" or Path(sys.prefix).resolve() != (root / "runtime").resolve():
         raise ValueError("Run this CLI with the installation's CPython 3.14.10 runtime/bin/python")
     python = receipt["python"]
@@ -152,9 +204,17 @@ def verify_installation(root: Path) -> tuple[Path, str, dict]:
         raise ValueError("Interpreter bytes changed")
     if python.get("sharedLibrary") and digest(Path(python["sharedLibrary"])) != python["sharedLibrarySha256"]:
         raise ValueError("Interpreter shared library changed")
-    model_name = "model-8bit"
+    model_name = f"model-{model['quantization']['bits']}bit"
     roots = {"runtime", model_name, "spec"}
+    if not isinstance(receipt.get("files"), dict):
+        raise ValueError("Expected an installation file inventory")
     expected = {name: entry for name, entry in receipt["files"].items() if name.split("/")[0] in roots}
+    for name, record in source_files.items():
+        installed = expected.get(f"{model_name}/{name}")
+        if (not isinstance(installed, dict) or installed.get("type") != "file"
+                or type(installed.get("size")) is not int or installed["size"] != record["size"]
+                or installed.get("sha256") != record["sha256"]):
+            raise ValueError(f"Source model file disagrees with receipt: {name}")
     actual = set()
     for area in sorted(roots):
         base = root / area
@@ -173,20 +233,24 @@ def verify_installation(root: Path) -> tuple[Path, str, dict]:
         raise ValueError("Installation file set changed")
     for name, entry in expected.items():
         path = root / name
-        if entry["type"] == "file":
-            if path.is_symlink() or not path.is_file() or digest(path) != entry["sha256"]:
+        if not isinstance(entry, dict):
+            raise ValueError(f"Invalid installation inventory entry: {name}")
+        if entry.get("type") == "file":
+            if (path.is_symlink() or not path.is_file() or type(entry.get("size")) is not int
+                    or path.stat().st_size != entry["size"] or digest(path) != entry.get("sha256")):
                 raise ValueError(f"Installation file changed: {name}")
-        elif entry["type"] == "symlink":
-            if not path.is_symlink() or os.readlink(path) != entry["target"]:
+        elif entry.get("type") == "symlink":
+            if not path.is_symlink() or os.readlink(path) != entry.get("target"):
                 raise ValueError(f"Installation link changed: {name}")
-        elif not path.is_dir() or path.is_symlink():
+        elif entry.get("type") != "directory" or not path.is_dir() or path.is_symlink():
             raise ValueError(f"Installation directory changed: {name}")
     if importlib.metadata.version("mlx-vlm") != "0.8.1" or importlib.metadata.version("mlx") != "0.32.5":
         raise ValueError("Unexpected MLX runtime versions")
-    prompt_path = root / "model-8bit/prompts/document_structured.txt"
-    if digest(prompt_path) != PROMPT_SHA256:
-        raise ValueError("Official document_structured prompt changed")
-    return root / model_name, prompt_path.read_text(encoding="utf-8"), receipt
+    prompt_path = root / model_name / "prompts/document_structured.txt"
+    prompt_bytes = prompt_path.read_bytes()
+    if hashlib.sha256(prompt_bytes).hexdigest() != prompt_record["sha256"]:
+        raise ValueError("Source document_structured prompt changed")
+    return root / model_name, prompt_bytes.decode("utf-8"), receipt
 
 
 def require_offline() -> None:
@@ -288,11 +352,11 @@ def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, 
         verification_seconds = time.perf_counter() - start
     model_path, task_prompt, receipt = verified_installation
     args.output.mkdir(mode=0o700)
-    report = {"schemaVersion": 1, "status": "running", "variant": "8bit",
+    report = {"schemaVersion": 1, "status": "running", "variant": f"{receipt['model']['quantization']['bits']}bit",
               "createdAt": datetime.now(timezone.utc).isoformat(), "network": "denied-by-seatbelt",
-              "revision": REVISION, "receiptSha256": digest(args.installation / "receipt.json"),
+              "revision": receipt["model"]["revision"], "receiptSha256": digest(args.installation / "receipt.json"),
               "evaluatorSha256": digest(Path(__file__)), "pagesManifestSha256": digest(args.pages),
-              "promptSha256": PROMPT_SHA256, "dependencies": receipt["dependencies"],
+              "promptSha256": hashlib.sha256(task_prompt.encode("utf-8")).hexdigest(), "dependencies": receipt["dependencies"],
               "installationVerificationSeconds": verification_seconds,
               "settings": {"temperature": 0.0, "maxTokens": MAX_TOKENS, "enableThinking": False,
                            "minPixels": MIN_PIXELS, "maxPixels": MAX_PIXELS, "seed": 0,
@@ -314,7 +378,7 @@ def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, 
                                     local_files_only=True)
             mx.synchronize()
             report["loadSeconds"] = time.perf_counter() - start
-            generation = strict_json((args.installation / "model-8bit/generation_config.json").read_text(encoding="utf-8"))
+            generation = strict_json((model_path / "generation_config.json").read_text(encoding="utf-8"))
             eos_ids = generation["eos_token_id"]
             if eos_ids != [248044, 248046]:
                 raise ValueError("Official EOS ids changed")

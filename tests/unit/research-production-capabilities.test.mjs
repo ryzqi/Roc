@@ -43,6 +43,41 @@ test(`complete download reports ${code} through IPC instead of a generic interna
 });
 }
 
+for (const [status, code, retryable, message] of [
+  [401, 'research_download_access_denied', false, /访问.*拒绝|授权/u],
+  [403, 'research_download_access_denied', false, /访问.*拒绝|授权/u],
+  [404, 'research_download_missing', false, /不存在|找不到/u],
+  [429, 'research_download_rate_limited', true, /限流|请求过于频繁/u],
+  [503, 'research_download_http_status', true, /HTTP|服务.*异常/u]
+]) {
+  test(`model download HTTP ${status} has actionable IPC mapping and retains its status`, async () => {
+    const failure = Object.assign(new Error(`${code}:${status}`), {code, statusCode: status});
+    await assert.rejects(downloadHandler(failure)({pack: 'complete'}), error => {
+      const result = toRocError(error);
+      assert.equal(result.code, code);
+      assert.equal(result.category, 'external');
+      assert.equal(result.retryable, retryable);
+      assert.match(result.message, message);
+      assert.doesNotMatch(result.message, /网络与磁盘|内部错误/u);
+      assert.equal(error.cause, failure);
+      assert.equal(error.cause.statusCode, status);
+      return true;
+    });
+  });
+}
+
+test('unmapped download failures retain their diagnostic cause', async () => {
+  const failure = new Error('research_download_chunk_incomplete:7', {cause: new Error('ECONNRESET')});
+  await assert.rejects(downloadHandler(failure)({pack: 'complete'}), error => {
+    const result = toRocError(error);
+    assert.equal(result.code, 'research_download_chunk_incomplete');
+    assert.equal(result.category, 'external');
+    assert.equal(result.retryable, true);
+    assert.equal(error.cause, failure);
+    return true;
+  });
+});
+
 test('unknown model download exceptions retain the internal-error boundary', async () => {
   const failure = new Error('unexpected fixture failure');
   await assert.rejects(downloadHandler(failure)({pack: 'complete'}), error => {

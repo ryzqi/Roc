@@ -94,6 +94,10 @@ const MODEL_ERROR_MESSAGES: Readonly<Record<string, { message: string; category:
   research_model_import_invalid: { message: '指定路径不是目录。', category: 'validation', retryable: false },
   research_model_import_empty: { message: '所选模型包所需的文件不完整或校验未通过。', category: 'validation', retryable: false },
   research_model_import_path_invalid: { message: '请选择绝对路径。', category: 'validation', retryable: false },
+  research_download_access_denied: { message: '模型下载源拒绝访问，请确认已获得模型授权，或选择无需授权的模型源。', category: 'external', retryable: false },
+  research_download_missing: { message: '模型下载文件不存在，请检查模型源与文件版本。', category: 'external', retryable: false },
+  research_download_rate_limited: { message: '模型下载源请求过于频繁，请稍后重试。', category: 'external', retryable: true },
+  research_download_http_status: { message: '模型下载源返回异常 HTTP 状态，请稍后重试或检查模型源。', category: 'external', retryable: true },
   // 取消是用户意图，不能当失败报：UI 上它是终态，不是错误。
   research_process_cancelled: { message: '模型下载已取消，已下载的文件保留，可重新发起续传。', category: 'conflict', retryable: false }
 };
@@ -104,12 +108,13 @@ function mapResearchModelError(error: unknown): never {
   const known = MODEL_ERROR_MESSAGES[code];
   if (known !== undefined) throw new RocDomainError({ code, ...known, cause: error });
   if (code.startsWith('research_model_') || code.startsWith('research_download_')) {
-    // 具体失败原因（`research_model_missing:<repo>/<file>`）留在 code 里，UI 才能指向确实缺的文件。
+    // 保留原始错误及详细原因，供诊断下载或校验失败。
     throw new RocDomainError({
       code,
       message: '解析模型下载或校验失败，请检查网络与磁盘后重试。',
       category: 'external',
-      retryable: true
+      retryable: true,
+      cause: error
     });
   }
   throw error;

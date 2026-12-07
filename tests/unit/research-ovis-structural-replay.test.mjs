@@ -5,19 +5,18 @@ import {mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink} from 'node:fs/pr
 import {join, resolve} from 'node:path';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createCanvas} from '@napi-rs/canvas';
-import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 test('structural replay retains invalid pages and original errors while auditing later valid output', async () => {
   const root = await mkdtemp(resolve('.runtime/ovis-replay-test-'));
   try {
     const input = join(root, 'inference'), output = join(root, 'audit'); await mkdir(input);
-    // Exercise the current supported identity without relabelling historical inference evidence.
-    const {ovisModelIdentitySchema} = await importTypeScriptModule('src/shared/schemas/research-ovis.ts');
-    const config = {modelRevision: ovisModelIdentitySchema.shape.revision.value,
+    // Replay identities come from frozen evaluation evidence, not production model selection.
+    const {modelRevision} = JSON.parse(await readFile('evaluation/ovis-evaluator/paired-inference.json', 'utf8'));
+    const config = {modelRevision,
       installationReceiptSha256: hash('synthetic-replay-installation'),
       inferenceScriptSha256: hash('synthetic-replay-evaluator'),
-      settings: {promptSha256: ovisModelIdentitySchema.shape.promptSha256.value}};
+      settings: {promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'}};
     await mkdir(join(root, 'evaluation', 'ovis-evaluator'), {recursive: true});
     await mkdir(join(root, '.runtime'));
     await writeFile(join(root, 'evaluation', 'ovis-evaluator', 'paired-inference.json'), JSON.stringify(config));

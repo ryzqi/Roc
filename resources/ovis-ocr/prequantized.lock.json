@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "model": {
-    "repository": "fwgpiyawudk/OvisOCR3-mlx-8bit",
-    "revision": "702a71f233a208be050b12779ee29fdd1eb2dab3",
+    "repository": "arlenecc/OvisOCR3-0.8B-MLX-4bit",
+    "revision": "e322b68bca200f40d50147678e6ce6a00e01b700",
     "license": "Apache-2.0",
     "baseModel": "ATH-MaaS/OvisOCR3",
     "quantization": {
-      "bits": 8,
+      "bits": 4,
       "group_size": 64,
       "mode": "affine"
     },
@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "README.md",
-        "size": 2065,
-        "sha256": "3988daf2a3e6110b984671088ce92265ad84f6a192e171066d6b42374bba717a"
+        "size": 84,
+        "sha256": "9a272b5949a803ab6eadf0703706dab183229952e2b374501d1069d0f6d16557"
       },
       {
         "path": "chat_template.jinja",
@@ -26,8 +26,8 @@
       },
       {
         "path": "config.json",
-        "size": 3474,
-        "sha256": "c32e6b4ab71be2ba91d78feaa8f0daee1368740186f58a68d18e9948b6f4cb22"
+        "size": 3449,
+        "sha256": "27f96d47cf09b7b51c1122947523b344b6e3d8577e4416f4a84150ba2cd99034"
       },
       {
         "path": "generation_config.json",
@@ -36,13 +36,13 @@
       },
       {
         "path": "model.safetensors",
-        "size": 1001176400,
-        "sha256": "9fd155c8fbd83af37007e736099a60e927de72e52b6634758d0e4b0d97391fd8"
+        "size": 625228929,
+        "sha256": "9c4fc5b776753cf9aad98bf0feadaca17e5f352d2d48f24c41deb68c07c709f8"
       },
       {
         "path": "model.safetensors.index.json",
-        "size": 71474,
-        "sha256": "a4aa698b7a4d68b8f40974a94b8767a069b2cf7b9e2a82c597b7c5687402a2eb"
+        "size": 71473,
+        "sha256": "537647c932f13ff73ffac6a96ff846182e9ab67f28e91a29111af482d81e2eda"
       },
       {
         "path": "preprocessor_config.json",
@@ -146,13 +146,13 @@
       },
       {
         "path": "tokenizer.json",
-        "size": 12809321,
-        "sha256": "64267fb0ff932779d9d86768096cdddd05c24e31c23efc5b5a6feb2bd21e04e4"
+        "size": 19989339,
+        "sha256": "a5cd9732badce41de57e6efce8302930ded1c1188c5f81feb2bd6c24c4a1941f"
       },
       {
         "path": "tokenizer_config.json",
-        "size": 1165,
-        "sha256": "792fa3f0cb88b111e54ef3134c873531008c4df471d108da17903426e308aa7b"
+        "size": 1506,
+        "sha256": "44d30b6b485384681a21b3de5073e58439aab66cb650f30f2d3d1073da429af0"
       },
       {
         "path": "video_preprocessor_config.json",

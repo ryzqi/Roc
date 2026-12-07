@@ -3,7 +3,8 @@ import {createHash} from 'node:crypto';
 import {lstat, open, readFile, readdir, readlink, realpath} from 'node:fs/promises';
 import {isAbsolute, join, relative, sep} from 'node:path';
 import {z} from 'zod';
-import {ovisModelIdentitySchema} from '../../../shared/schemas/research-ovis';
+import {ovisModelDirectory, ovisModelIdentitySchema} from '../../../shared/schemas/research-ovis';
+import {ovisModelDistributionSchema, ovisModelMetadata, ovisModelSpecSchema, ovisStructuredPromptPath} from './ovis-model-spec';
 import type {OvisWorkerInstallation} from './ovis-worker';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -18,10 +19,7 @@ const receiptSchema = z.object({schemaVersion: z.literal(2), status: z.literal('
     sharedLibrary: z.string(), sharedLibrarySha256: digest, pythonVersion: z.literal('3.14.10'),
     implementation: z.literal('cpython'), machine: z.literal('arm64'), freeThreaded: z.literal(false)}),
   dependencies: z.record(z.string(), z.string()),
-  model: z.object({repository: z.literal('fwgpiyawudk/OvisOCR3-mlx-8bit'),
-    revision: z.literal('702a71f233a208be050b12779ee29fdd1eb2dab3'),
-    quantization: z.object({bits: z.literal(8), group_size: z.literal(64), mode: z.literal('affine')}),
-    visionDtype: z.literal('bfloat16')}),
+  model: ovisModelDistributionSchema,
   files: z.record(z.string(), entrySchema)
 });
 const hashBufferSize = 1024 * 1024;
@@ -76,12 +74,18 @@ async function readReceipt(input: OvisWorkerInstallation, signal: AbortSignal, b
   await verifyFile(receiptPath, identity.installationReceiptSha256, signal, buffer, receiptInfo, bytes);
   const receipt = receiptSchema.parse(JSON.parse(bytes.toString('utf8')));
   const names = Object.keys(receipt.files), roots = new Set(names.map(name => name.split('/')[0]));
-  if (names.length === 0 || names.length > 100_000 || ['model-8bit', 'runtime', 'spec', 'tools'].some(name => !roots.has(name)) ||
+  if (names.length === 0 || names.length > 100_000 || [ovisModelDirectory(identity), 'runtime', 'spec', 'tools'].some(name => !roots.has(name)) ||
       roots.size !== 4 || names.some(name => name.split('/').some(part => !part || part === '.' || part === '..') ||
         isAbsolute(name) || name.includes('\\') || /[\u0000-\u001f]/u.test(name))) {
     throw new Error('research_ovis_installation_inventory_invalid');
   }
-  if (receipt.model.revision !== identity.revision) throw new Error('research_ovis_installation_model_invalid');
+  const metadata = ovisModelMetadata(receipt.model);
+  const prompt = receipt.files[`${ovisModelDirectory(identity)}/${ovisStructuredPromptPath}`];
+  if (metadata.revision !== identity.revision || metadata.quantization !== identity.quantization ||
+      metadata.groupSize !== identity.groupSize || metadata.visionPrecision !== identity.visionPrecision ||
+      prompt?.type !== 'file' || prompt.sha256 !== identity.promptSha256) {
+    throw new Error('research_ovis_installation_model_invalid');
+  }
   if (await realpath(receipt.python.basePrefix) !== pythonBase || receipt.dependencies.mlx !== '0.32.5' ||
       receipt.dependencies['mlx-vlm'] !== '0.8.1') throw new Error('research_ovis_installation_runtime_invalid');
   return {identity, root, pythonBase, receiptPath, receiptInfo, receipt, names};
@@ -92,7 +96,7 @@ export type OvisInstallationStatus = {identity: OvisWorkerInstallation['identity
 /** Metadata only: readiness to load is established by inspectOvisInstallation, never this result. */
 export async function readOvisInstallationStatus(input: OvisWorkerInstallation, signal: AbortSignal): Promise<OvisInstallationStatus> {
   const {identity, root, receipt, names} = await readReceipt(input, signal, Buffer.allocUnsafe(hashBufferSize));
-  for (const name of ['model-8bit', 'runtime', 'spec', 'tools']) {
+  for (const name of [ovisModelDirectory(identity), 'runtime', 'spec', 'tools']) {
     signal.throwIfAborted();
     const info = await lstat(join(root, name));
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('research_ovis_installation_directory_invalid');
@@ -153,8 +157,12 @@ export async function inspectOvisInstallation(input: OvisWorkerInstallation, sig
   await visit(root);
   if (seen.size !== names.length) throw new Error('research_ovis_installation_inventory_changed');
   await verifyFile(receiptPath, identity.installationReceiptSha256, signal, buffer, receiptInfo);
-  const manifest = JSON.parse((await readFile(join(root, 'spec/prequantized.lock.json'))).toString('utf8'));
-  if (manifest.model?.revision !== identity.revision || receipt.model.revision !== identity.revision) throw new Error('research_ovis_installation_model_invalid');
+  const manifest = ovisModelSpecSchema.safeParse(JSON.parse((await readFile(join(root, 'spec/prequantized.lock.json'))).toString('utf8')));
+  if (!manifest.success || JSON.stringify(ovisModelDistributionSchema.parse(manifest.data.model)) !== JSON.stringify(receipt.model) ||
+      manifest.data.model.files.some(file => {
+        const entry = receipt.files[`${ovisModelDirectory(identity)}/${file.path}`];
+        return entry?.type !== 'file' || entry.size !== file.size || entry.sha256 !== file.sha256;
+      })) throw new Error('research_ovis_installation_model_invalid');
   const inferenceScript = await realpath(input.inferenceScript);
   signal.throwIfAborted();
   return {installation: {root, pythonBase, inferenceScript, identity},

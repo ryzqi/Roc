@@ -108,11 +108,23 @@ test('new parse and storage contracts reject incomplete, mixed, downgraded or co
     const {data} = await collector.collectDocumentContent(root, directory, parsed);
     for (const patch of [{contractVersion: 5}, {engine: 'paddleocr.js'}, {device: 'cpu'}, {tier: 'compact'},
       {parseMode: 'native-text'}, {modelIdentity: undefined}, {sourceCapture: undefined}, {quality: undefined},
-      {modelManifest: 'f'.repeat(64)}, {modelIdentity: {...model, quantization: '4bit'}},
+      {modelManifest: 'f'.repeat(64)}, {modelIdentity: {...model, quantization: '0bit'}},
       {sourceCapture: {path: '../manifest.json', sha256: request.manifestSha256}},
       {runtime: {...parsed.runtime, mlx: 'wrong'}}, {parserVersion: 'roc-ovis-parser/0'}]) {
       assert.equal(schema.researchParsedDocumentSchema.safeParse({...parsed, ...patch}).success, false, JSON.stringify(patch));
       assert.equal(storage.researchDocumentContentSchema.safeParse({...data.content, ...patch}).success, false, JSON.stringify(patch));
+    }
+  });
+});
+
+test('valid model metadata still has to match the captured installation when collecting results', async () => {
+  await fixture(async ({root, directory, request}) => {
+    const parsed = await writer.writeOvisParsedDocument(request);
+    for (const patch of [{revision: 'd'.repeat(40)}, {quantization: '6bit'}, {groupSize: 128},
+      {visionPrecision: 'float16'}, {promptSha256: 'f'.repeat(64)}]) {
+      const forged = {...parsed, modelIdentity: {...model, ...patch}};
+      assert.equal(schema.researchParsedDocumentSchema.safeParse(forged).success, true);
+      await assert.rejects(collector.collectDocumentContent(root, directory, forged), /research_ovis_source_binding_invalid/);
     }
   });
 });

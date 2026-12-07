@@ -229,7 +229,10 @@ test('application session diagnostics copy only the bounded anonymous events and
 test('complete parsing shows installation phases, hides unsupported import and can cancel a pending download', async () => {
   for (const [error, message, capture] of [
     ['research_python_runtime_integrity_failed', '本地 Python 运行环境校验失败', 'complete-runtime-error.png'],
-    ['research_python_runtime_protection_failed', '无法保护本地 Python 运行环境', 'complete-runtime-protection-error.png']
+    ['research_python_runtime_protection_failed', '无法保护本地 Python 运行环境', 'complete-runtime-protection-error.png'],
+    ['research_download_access_denied:401', '模型下载源拒绝访问', 'complete-download-access-error.png'],
+    ['research_download_missing:404', '模型下载文件不存在', 'complete-download-missing-error.png'],
+    ['research_download_rate_limited:429', '模型下载源请求过于频繁', 'complete-download-rate-error.png']
   ]) {
     await page.evaluate(error => {
       window.parsingModels = {ready: false, downloading: false, selectedPack: 'complete', job: null, error,
@@ -240,7 +243,7 @@ test('complete parsing shows installation phases, hides unsupported import and c
     await expect(page.getByTestId('settings-models-list')).toContainText(message);
     if (process.env.ROC_UI_CAPTURE_DIR) await page.screenshot({path: join(process.env.ROC_UI_CAPTURE_DIR, capture)});
   }
-  await expect(page.getByTestId('settings-models-list')).toContainText('OvisOCR3 8-bit');
+  await expect(page.getByTestId('settings-section-literature-body')).toContainText('无需账号授权的 OvisOCR3 4-bit');
   await expect(page.getByTestId('settings-models-import')).toHaveCount(0);
   await page.getByTestId('settings-models-download').click();
   await expect(page.getByTestId('settings-models-cancel')).toBeEnabled();

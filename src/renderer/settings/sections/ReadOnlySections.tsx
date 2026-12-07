@@ -36,7 +36,7 @@ const POLL_INTERVAL_MS = 2_000;
 
 const PACK_LABELS: Readonly<Record<ResearchModelsStatus['selectedPack'], { label: string; note: string }>> = {
   compact: { label: '轻量结构解析', note: '文字、布局与表格识别' },
-  complete: { label: '完整解析', note: 'OvisOCR3 8-bit，复杂文档、公式与表格解析' }
+  complete: { label: '完整解析', note: 'OvisOCR3，复杂文档、公式与表格解析' }
 };
 
 function modelErrorMessage(error: string | null | undefined): string {
@@ -45,12 +45,16 @@ function modelErrorMessage(error: string | null | undefined): string {
     research_ovis_installation_missing: '请下载完整解析模型',
     research_model_asset_missing: '请下载基础解析模型',
     research_download_cancelled: '下载已取消，可重新下载',
+    research_download_access_denied: '模型下载源拒绝访问，请使用无需授权的模型源。',
+    research_download_missing: '模型下载文件不存在，请检查模型源与文件版本。',
+    research_download_rate_limited: '模型下载源请求过于频繁，请稍后重试。',
+    research_download_http_status: '模型下载源返回异常 HTTP 状态，请稍后重试。',
     research_python_runtime_integrity_failed: '本地 Python 运行环境校验失败，请修复运行环境后重新下载。',
     research_python_runtime_protection_failed: '无法保护本地 Python 运行环境，请检查目录权限后重试。',
     research_ovis_platform_unsupported: '完整解析需要 Apple Silicon 和 macOS 15 或更新版本',
     research_ovis_previous_operation_unresolved: '上次模型操作异常中断，请重新启动 macOS 后重试'
   };
-  return messages[error] ?? error;
+  return messages[error.split(':')[0]!] ?? error;
 }
 
 const STATE_LABELS: Readonly<Record<ResearchModelsStatus['packs'][number]['state'], string>> = {
@@ -272,7 +276,7 @@ export function LiteratureSection({ store }: { store: SettingsStore }): React.JS
           <DesktopIcon glyph={FolderMove} />
           校验并导入
         </button>
-      </div> : <FormNote>完整解析直接下载 OvisOCR3 8-bit 模型及运行依赖。</FormNote>}
+      </div> : <FormNote>完整解析直接下载无需账号授权的 OvisOCR3 4-bit 模型及运行依赖。</FormNote>}
 
       {download.error === null ? null : (
         <FormNote tone="warn" testId="settings-models-download-error">

@@ -27,7 +27,13 @@ async function installation(parent, bytes) {
   const executable = join(pythonBase, 'python'), sharedLibrary = join(pythonBase, 'libpython.dylib'), inferenceScript = join(parent, 'infer.py');
   await writeFile(executable, 'python'); await writeFile(sharedLibrary, 'library'); await writeFile(inferenceScript, '# inference');
   await symlink(executable, join(root, 'runtime/python')); await writeFile(join(root, 'model-8bit/weights'), bytes);
-  await writeFile(join(root, 'spec/prequantized.lock.json'), JSON.stringify({model: {revision}}));
+  const prompt = 'property fixture prompt', distribution = {repository: 'fixture/ovis-8bit', revision,
+    quantization: {bits: 8, group_size: 64, mode: 'affine'}, visionDtype: 'bfloat16'};
+  await mkdir(join(root, 'model-8bit/prompts'));
+  await writeFile(join(root, 'model-8bit/prompts/document_structured.txt'), prompt);
+  await writeFile(join(root, 'spec/prequantized.lock.json'), JSON.stringify({schemaVersion: 1,
+    model: {...distribution, files: [{path: 'weights', size: bytes.length, sha256: hash(bytes)},
+      {path: 'prompts/document_structured.txt', size: Buffer.byteLength(prompt), sha256: hash(prompt)}]}}));
   const files = {};
   async function visit(directory) {
     for (const name of await readdir(directory)) {
@@ -41,11 +47,10 @@ async function installation(parent, bytes) {
   const receipt = {schemaVersion: 2, status: 'installed', files,
     python: {basePrefix: pythonBase, executable, executableSha256: hash('python'), sharedLibrary, sharedLibrarySha256: hash('library'),
       pythonVersion: '3.14.10', implementation: 'cpython', machine: 'arm64', freeThreaded: false},
-    dependencies: {mlx: '0.32.5', 'mlx-vlm': '0.8.1'}, model: {repository: 'fwgpiyawudk/OvisOCR3-mlx-8bit', revision,
-      quantization: {bits: 8, group_size: 64, mode: 'affine'}, visionDtype: 'bfloat16', visionTensors: 153, quantizedLanguageModules: 187}};
+    dependencies: {mlx: '0.32.5', 'mlx-vlm': '0.8.1'}, model: distribution};
   const receiptBytes = Buffer.from(JSON.stringify(receipt)); await writeFile(join(root, 'receipt.json'), receiptBytes);
   return {root, receipt, input: {root, pythonBase, inferenceScript,
-    identity: {...model, installationReceiptSha256: hash(receiptBytes), inferenceSha256: hash('# inference')}}};
+    identity: {...model, installationReceiptSha256: hash(receiptBytes), inferenceSha256: hash('# inference'), promptSha256: hash(prompt)}}};
 }
 asyncProperty(['0ef451d', '3b8acb7'], 'Ovis inventories tolerate only unrecorded regular Finder metadata and lightweight status never authorizes changed model bytes',
   [fc.uint8Array({minLength: 1, maxLength: 4000}), fc.subarray(['', 'runtime', 'model-8bit', 'spec', 'tools']),

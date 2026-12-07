@@ -6,7 +6,7 @@ instance for the same root shares mutation reservations, acquisition counts and
 progress. A durable operation marker also excludes other main processes and
 preserves an unresolved reservation after the owning host exits.
 
-Installation downloads the pinned Hugging Face MLX 8-bit model and wheels,
+Installation downloads the pinned public Hugging Face MLX 4-bit model and wheels,
 creates an offline private environment, and verifies the complete inventory.
 It never downloads original BF16 weights or quantizes locally. The v2 receipt
 records downloaded model provenance. It publishes `active.json` exclusively only
@@ -51,12 +51,12 @@ The Worker validates every runtime/model file before importing installed
 executable packages. The current parser accepts that verification result directly
 from the trusted bootstrap in the same Python process, avoiding a second identical
 inventory pass in the parser. No command-line flag or environment variable can
-skip verification. Standalone parsing performs its own full verification; older
-installed parsers retain their original verified entry point until reinstalled.
+skip verification. Standalone parsing performs its own full verification. The Worker
+requires the verified-installation entry point; there is no older-parser fallback.
 Current parser reports include `installationVerificationSeconds`, `loadSeconds` and
 `firstInferenceSeconds`; the Worker validates and retains available timings in
 the source artifact's `manifest.json` under `process.ovisTiming`, so cleanup of
-temporary Worker files does not discard them. Older reports may omit the added
+temporary Worker files does not discard them. Reports may omit optional
 metrics. Main-process acquisition remains an independent full
 check before the Python interpreter starts.
 
@@ -64,11 +64,8 @@ Both inventory verifiers allow unrecorded regular files named `.DS_Store`, which
 Finder creates when browsing an installed generation. They do not count these
 files as installed payload or remove them. Directories, symlinks and other
 unrecorded files remain invalid; `.DS_Store` entries already pinned by a receipt
-retain their original integrity checks. Existing generations keep their pinned
-Python parser, so this Python-side tolerance applies to new installations.
-For an older generation affected by Finder metadata, retain a backup of only
-the unrecorded `.DS_Store` files outside the generation before moving them out;
-do not rewrite its receipt, selection or parser to adopt changed bytes.
+retain their original integrity checks. Each generation keeps its pinned parser;
+parser updates take effect on installation without rewriting existing receipts.
 
 Explicit removal can delete a damaged generation, but refuses changed directory
 identities, aliases and symlinks. It removes only the selected generation and its

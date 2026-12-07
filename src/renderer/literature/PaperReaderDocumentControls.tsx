@@ -21,7 +21,7 @@ import type {PaperReaderView} from './paper-reader-view';
 const TIER_OPTIONS: ReadonlyArray<{ value: ResearchParseTier | 'settings'; label: string; title: string }> = [
   { value: 'settings', label: '跟随设置', title: '使用设置页选定的论文解析档位' },
   { value: 'compact', label: '轻量', title: 'PP-OCRv6 Tiny + 文档布局和表格识别，约 19 MB' },
-  { value: 'complete', label: '完整', title: 'OvisOCR3 8-bit，复杂文档、公式与表格识别' }
+  { value: 'complete', label: '完整', title: 'OvisOCR3，复杂文档、公式与表格识别' }
 ];
 const STATUS_LABELS: Readonly<Record<ResearchDocument['status'], string>> = {
   imported: '已导入，尚未解析',

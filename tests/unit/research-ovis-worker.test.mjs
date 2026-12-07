@@ -9,14 +9,14 @@ let api;
 before(async () => {api = await importTypeScriptModule('src/main/plugins/research/ovis-worker.ts', {platform: 'node'});});
 const hash = value => createHash('sha256').update(value).digest('hex');
 const missing = path => assert.rejects(access(path), error => error.code === 'ENOENT');
-async function fixture() {
+async function fixture(metadata = {}) {
   const root = await mkdtemp('/private/tmp/roc-ovis-worker-test-');
   const script = join(root, 'infer.py'), receipt = Buffer.from('{}'), code = Buffer.from('# fixture\n');
   await writeFile(script, code); await writeFile(join(root, 'receipt.json'), receipt);
-  const identity = {engine: 'ovisocr3-mlx', revision: '702a71f233a208be050b12779ee29fdd1eb2dab3',
-    quantization: '8bit', groupSize: 64, visionPrecision: 'bfloat16', device: 'metal',
+  const identity = {engine: 'ovisocr3-mlx', revision: 'a'.repeat(40),
+    quantization: '4bit', groupSize: 64, visionPrecision: 'bfloat16', device: 'metal',
     installationReceiptSha256: hash(receipt), inferenceSha256: hash(code),
-    promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'};
+    promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1', ...metadata};
   const pages = [];
   for (const page of [3, 7]) {
     const imagePath = join(root, `input-${page}.png`), bytes = Buffer.from(`fake-image-${page}`);
@@ -41,8 +41,8 @@ async function respond(request) {
       termination: {finishReason: 'stop', eosObserved: true, truncated: false, errors: []}});
   }
   const report = {settings: {temperature: 0, maxTokens: 16384, enableThinking: false, minPixels: 200704,
-    maxPixels: 8294400, seed: 0, repetitionPenalty: 1.03, repetitionContextSize: 20}, schemaVersion: 1, status: 'completed', variant: '8bit',
-    revision: '702a71f233a208be050b12779ee29fdd1eb2dab3', receiptSha256: wire.receiptSha256,
+    maxPixels: 8294400, seed: 0, repetitionPenalty: 1.03, repetitionContextSize: 20}, schemaVersion: 1, status: 'completed', variant: '4bit',
+    revision: 'a'.repeat(40), receiptSha256: wire.receiptSha256,
     evaluatorSha256: wire.inferenceSha256, promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1',
     network: 'denied-by-seatbelt', pagesManifestSha256: hash(manifestBytes), pages};
   await writeFile(join(wire.output, 'report.json'), JSON.stringify(report));
@@ -76,7 +76,26 @@ test('one supervised request binds multiple pages, retains timings and cleans on
   } finally {await rm(f.root, {recursive: true, force: true});}
 });
 
-test('the finalizer traces measured Python spans for validated source pages and accepts older reports', async () => {
+test('worker derives the selected model directory and requires its report variant without a model whitelist', async () => {
+  const f = await fixture({quantization: '6bit', revision: 'd'.repeat(40)});
+  try {
+    for (const mismatch of [false, true]) {
+      const run = () => api.runOvisDocumentPages(f.input, async request => {
+        assert.ok(request.readablePaths.includes(join(f.root, 'model-6bit')));
+        assert.ok(!request.readablePaths.includes(join(f.root, 'model-4bit')));
+        const {report, wire, result} = await respond(request);
+        report.revision = f.input.installation.identity.revision;
+        report.variant = mismatch ? '4bit' : '6bit';
+        await writeFile(join(wire.output, 'report.json'), JSON.stringify(report));
+        return result;
+      });
+      if (mismatch) await assert.rejects(run(), /research_ovis_worker_report_invalid/u);
+      else assert.equal((await run()).pages.length, 2);
+    }
+  } finally {await rm(f.root, {recursive: true, force: true});}
+});
+
+test('the finalizer traces available Python spans for validated source pages', async () => {
   const {ResearchProcessingObserver, processingStageEventSchema, processingTraceWirePrefix} =
     await importTypeScriptModule('src/main/plugins/research/processing-trace.ts', {platform: 'node'});
   const f = await fixture(), events = [], forwarded = [];

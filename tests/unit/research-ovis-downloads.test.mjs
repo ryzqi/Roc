@@ -17,8 +17,11 @@ test('prequantized downloads are pinned with no original weights or remote execu
   const actual = api.ovisDownloadAssets();
   assert.equal(actual.length, 97);
   assert.ok(actual.every(asset => !asset.path.startsWith('source/') && !asset.path.endsWith('.py')));
-  assert.equal(actual.find(asset => asset.path === 'model-8bit/model.safetensors').sha256,
-    '9fd155c8fbd83af37007e736099a60e927de72e52b6634758d0e4b0d97391fd8');
+  const model = actual.filter(asset => !asset.path.startsWith('wheels/'));
+  assert.ok(model.every(asset => asset.url.startsWith(
+    'https://huggingface.co/arlenecc/OvisOCR3-0.8B-MLX-4bit/resolve/e322b68bca200f40d50147678e6ce6a00e01b700/')));
+  assert.equal(actual.find(asset => asset.path === 'model-4bit/model.safetensors').sha256,
+    '9c4fc5b776753cf9aad98bf0feadaca17e5f352d2d48f24c41deb68c07c709f8');
   assert.equal(actual.filter(a => a.path.startsWith('wheels/')).reduce((n,a) => n+a.size, 0), 199488951);
   assert.equal(api.ovisDownloadTarget.minimumMacOS, '15.0');
 });

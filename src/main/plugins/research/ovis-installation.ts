@@ -5,7 +5,8 @@ import {isAbsolute, join, relative, sep} from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileSha256} from '../../../../scripts/research/download-asset';
 import runtimePin from '../../../../resources/research-runtime/python-tools.lock.json';
-import sourcePin from '../../../../resources/ovis-ocr/prequantized.lock.json';
+import {ovisModelDirectory} from '../../../shared/schemas/research-ovis';
+import {ovisModelDistributionSchema, ovisModelMetadata, ovisModelSpecSchema, ovisSourceModel, ovisStructuredPromptPath} from './ovis-model-spec';
 import {ovisDownloadAssets, withOvisDownloads, verifyOvisRequirementsFile, type OvisDownloadProgress} from './ovis-downloads';
 import {installOvisPackages} from './ovis-package-installer';
 import {inspectOvisInstallation, type OvisInstallationInspection} from './ovis-model-store';
@@ -83,6 +84,9 @@ export async function prepareOvisInstallation(input: OvisInstallationInput,
     }
     const bytes = await readFile(path); specification.set(name, {bytes, sha256: hash(bytes)});
   }
+  const sourceModel = ovisModelSpecSchema.parse(JSON.parse(specification.get('prequantized.lock.json')!.bytes.toString('utf8'))).model;
+  if (JSON.stringify(sourceModel) !== JSON.stringify(ovisSourceModel)) throw new Error('research_ovis_model_lock_mismatch');
+  const metadata = ovisModelMetadata(sourceModel);
   const root = await mkdtemp(join(input.parent, 'ovis-install-')), owner = await lstat(root);
   let completed = false, retain = false;
   try {
@@ -94,7 +98,8 @@ export async function prepareOvisInstallation(input: OvisInstallationInput,
       // The supervised installer has exited; its disposable uv cache is not part of the generation.
       await rm(join(root, 'scratch'), {recursive: true});
       // All source bytes belong to this transaction; the bundle no longer needs them.
-      await rename(join(bundle.root, 'model-8bit'), join(root, 'model-8bit'));
+      const modelDirectory = ovisModelDirectory(metadata);
+      await rename(join(bundle.root, modelDirectory), join(root, modelDirectory));
       const spec = join(root, 'spec'); await mkdir(spec, {mode: 0o700});
       for (const [name, file] of specification) await writeFile(join(spec, name), file.bytes, {flag: 'wx', mode: 0o600});
       await mkdir(join(root, 'tools'), {mode: 0o700});
@@ -115,16 +120,14 @@ export async function prepareOvisInstallation(input: OvisInstallationInput,
           pythonVersion: runtime.version, implementation: 'cpython', machine: 'arm64', freeThreaded: false},
         managedRuntimeReceiptSha256: runtime.receiptHash, dependencies: installed.packages,
         specSha256: Object.fromEntries([...specification].map(([name, file]) => [name, file.sha256])),
-        model: {repository: sourcePin.model.repository, revision: sourcePin.model.revision,
-          quantization: sourcePin.model.quantization, visionDtype: sourcePin.model.visionDtype}, files: await inventory(root, runtime.executable, signal)};
+        model: ovisModelDistributionSchema.parse(sourceModel), files: await inventory(root, runtime.executable, signal)};
       const bytes = Buffer.from(JSON.stringify(receipt, null, 2) + '\n');
       signal.throwIfAborted();
       await writeFile(join(root, 'receipt.json'), bytes, {flag: 'wx', mode: 0o600});
       const inspected = await inspectOvisInstallation({root, pythonBase: runtime.prefix,
-        inferenceScript: join(spec, 'parse.py'), identity: {engine: 'ovisocr3-mlx', revision: sourcePin.model.revision as
-          '702a71f233a208be050b12779ee29fdd1eb2dab3', quantization: '8bit', groupSize: 64, visionPrecision: 'bfloat16', device: 'metal',
+        inferenceScript: join(spec, 'parse.py'), identity: {engine: 'ovisocr3-mlx', ...metadata, device: 'metal',
           installationReceiptSha256: hash(bytes), inferenceSha256: specification.get('parse.py')!.sha256,
-          promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'}}, signal);
+          promptSha256: sourceModel.files.find(file => file.path === ovisStructuredPromptPath)!.sha256}}, signal);
       signal.throwIfAborted();
       return inspected;
     }, download);

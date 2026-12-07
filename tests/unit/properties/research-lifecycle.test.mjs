@@ -19,21 +19,25 @@ const word = fc.array(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz'), {minLeng
 const exec = promisify(execFile);
 
 asyncProperty(['0ef451d', '3b8acb7'], 'Python verification accepts only unrecorded regular Finder files and consumes each generated trusted handoff exactly once',
-  [fc.uint8Array({minLength: 1, maxLength: 3000}), fc.subarray(['runtime', 'model-8bit', 'model-8bit/prompts', 'spec']), fc.constantFrom('directory', 'symlink', 'other'), fc.double({min: 0, max: 30, noNaN: true})],
-  async (raw, areas, damage, seconds) => {
+  [fc.uint8Array({minLength: 1, maxLength: 3000}), fc.subarray(['runtime', 'model', 'prompts', 'spec']),
+    fc.constantFrom('directory', 'symlink', 'other'), fc.double({min: 0, max: 30, noNaN: true}), fc.constantFrom(4, 6, 8, 16)],
+  async (raw, areas, damage, seconds, bits) => {
     const source = `
 import argparse, importlib.util, json, sys
 from pathlib import Path
 from unittest.mock import Mock, patch
 spec = importlib.util.spec_from_file_location('ovis_test_fixture', Path('resources/ovis-ocr/test_parse.py'))
 fixture = importlib.util.module_from_spec(spec); spec.loader.exec_module(fixture)
-case = fixture.InstallationInventoryTests(); case.setUp()
+payload = json.loads(sys.argv[1])
+case = fixture.InstallationInventoryTests(); case.prepare_installation(bits=payload['bits'])
 try:
-    payload = json.loads(sys.argv[1]); root = case.root; parser = fixture.parser
+    root = case.root; parser = fixture.parser
+    directories = {'runtime': root/'runtime', 'model': root/case.model_name,
+                   'prompts': root/case.model_name/'prompts', 'spec': root/'spec'}
     for area in payload['areas']:
-        (root / area / '.DS_Store').write_bytes(bytes(payload['bytes']))
+        (directories[area] / '.DS_Store').write_bytes(bytes(payload['bytes']))
     verified = parser.verify_installation(root)
-    assert verified[0] == root / 'model-8bit'
+    assert verified[0] == root / f"model-{payload['bits']}bit"
     target = root / 'runtime' / ('.DS_Store' if payload['damage'] != 'other' else 'unexpected.py')
     if target.exists(): target.unlink()
     if payload['damage'] == 'directory': target.mkdir()
@@ -55,7 +59,7 @@ try:
     print('verified=1')
 finally: case.doCleanups()
 `;
-    const result = await exec('python3', ['-I', '-B', '-c', source, JSON.stringify({bytes: [...raw], areas, damage, seconds})], {timeout: 30000});
+    const result = await exec('python3', ['-I', '-B', '-c', source, JSON.stringify({bytes: [...raw], areas, damage, seconds, bits})], {timeout: 30000});
     assert.equal(result.stdout.trim(), 'verified=1'); assert.equal(result.stderr, '');
   }, {numRuns: 12});
 
@@ -113,7 +117,7 @@ asyncProperty(['3b8acb7'], 'generated model status and identity reads use metada
   [fc.array(fc.tuple(word, fc.integer({min: 0, max: 1000000})), {minLength: 1, maxLength: 20})], async states => {
     const root = await realpath(await mkdtemp('/private/tmp/roc-property-model-status-'));
     let state, reads = 0;
-    const manager = {status: async () => {reads++; return {identity: {generation: state[0]}, bytes: state[1]};},
+    const manager = {status: async () => {reads++; return {identity: {generation: state[0], quantization: '6bit'}, bytes: state[1]};},
       acquire: () => assert.fail('metadata read acquired a model payload lease'), installed: () => assert.fail('metadata read scanned payload'),
       install: () => assert.fail('metadata read installed a model'), remove: () => assert.fail('metadata read removed a model')};
     try {

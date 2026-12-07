@@ -4,6 +4,7 @@ import {release} from 'node:os';
 import type {ResearchModelPack} from '../../../shared/schemas/research-production';
 import {researchDerivationGenerationVersion, researchParserIdentityPayload} from '../../../shared/schemas/research-production';
 import {ovisParserVersion, ovisRuntime} from '../../../shared/schemas/research-ovis';
+import {ovisModelMetadata, ovisSourceModel} from './ovis-model-spec';
 import {ResearchModelStore, type ResearchModelsStatus} from './model-store';
 import {modelPackManifest} from './model-catalog';
 import {OvisInstallationManager} from './ovis-installation-manager';
@@ -20,7 +21,6 @@ type Dependencies = {
 const defaults: Dependencies = {manager: (root, spec) => new OvisInstallationManager(root, spec),
   runtime: root => new ResearchPythonRuntimeStore(root)};
 const downloadBytes = ovisDownloadAssets().reduce((sum, asset) => sum + asset.size, 0);
-const modelId = 'ovisocr3-mlx-8bit';
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : 'research_model_operation_failed';
 
 /** Product tiers select independent model installations. Complete never falls back to compact. */
@@ -75,12 +75,14 @@ export class ResearchProductionModels {
   async status(): Promise<ResearchModelsStatus> {
     const basic = await this.compact.status();
     let ready = false, installedBytes = 0, error: string | null = null;
+    let quantization = ovisModelMetadata(ovisSourceModel).quantization;
     if (!this.job) {
       try {
         const status = await (await this.ovis()).status(new AbortController().signal);
-        ready = true; installedBytes = status.bytes;
+        ready = true; installedBytes = status.bytes; quantization = status.identity.quantization;
       } catch (failure) {error = errorMessage(failure);}
     }
+    const modelId = `ovisocr3-mlx-${quantization}`;
     const complete: ResearchModelsStatus['packs'][number] = {
       pack: 'complete', ready, bytes: downloadBytes, installedBytes,
       state: this.job?.phase ?? (ready ? 'ready' : error === 'research_ovis_installation_missing' ? 'missing' : 'incompatible'),
@@ -92,7 +94,7 @@ export class ResearchProductionModels {
     return {selectedPack: this.selectedPack, ready: selected.ready, downloading: this.controller !== null || basic.downloading,
       error: selected.pack === 'complete' ? complete.error : basic.error, job: this.job ?? basic.job, packs,
       models: [...basic.models.filter(model => compactIds.has(model.id)),
-        {id: modelId, name: 'OvisOCR3 8-bit (MLX)', kind: 'mlx', ready, bytes: installedBytes, error: complete.error}]};
+        {id: modelId, name: `OvisOCR3 ${quantization.replace('bit', '-bit')} (MLX)`, kind: 'mlx', ready, bytes: installedBytes, error: complete.error}]};
   }
 
   async download(pack: ResearchModelPack): Promise<ResearchModelsStatus> {

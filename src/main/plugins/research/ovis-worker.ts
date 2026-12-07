@@ -1,4 +1,4 @@
-import {ovisModelIdentitySchema, type OvisModelIdentity} from '../../../shared/schemas/research-ovis';
+import {ovisModelDirectory, ovisModelIdentitySchema, type OvisModelIdentity} from '../../../shared/schemas/research-ovis';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -22,7 +22,7 @@ const metricSchema = z.object({
   generationTokens: z.number().int().positive(), termination: z.object({finishReason: z.literal('stop'),
     eosObserved: z.literal(true), truncated: z.literal(false), errors: z.array(z.string()).length(0)})
 });
-const reportSchema = z.object({schemaVersion: z.literal(1), status: z.literal('completed'), variant: z.literal('8bit'),
+const reportSchema = z.object({schemaVersion: z.literal(1), status: z.literal('completed'), variant: ovisModelIdentitySchema.shape.quantization,
   revision: z.string(), receiptSha256: hash, evaluatorSha256: hash, promptSha256: hash,
   settings: z.object({temperature: z.literal(0), maxTokens: z.literal(16384), enableThinking: z.literal(false),
     minPixels: z.literal(200704), maxPixels: z.literal(8294400), seed: z.literal(0),
@@ -58,10 +58,7 @@ mx.set_memory_limit(4 * 1024**3)
 mx.set_cache_limit(64 * 1024**2)
 sys.argv = [request["inference"], "--installation", request["installation"],
             "--pages", request["pages"], "--output", request["output"], "--offline-worker"]
-if "main_with_verified_installation" in inference:
-    raise SystemExit(inference["main_with_verified_installation"](Path(request["installation"]), verified, verification_seconds))
-# Existing installations retain their pinned parser and its original entry point.
-raise SystemExit(inference["main"]())
+raise SystemExit(inference["main_with_verified_installation"](Path(request["installation"]), verified, verification_seconds))
 `;
 
 export type OvisWorkerInstallation = {
@@ -137,7 +134,7 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
     admission = input.trace?.start('parse_admission_wait');
     const result = await run({command: join(runtime, 'bin/python'),
       args: ['-I', '-S', '-B', '-X', 'utf8', '-c', ovisWorkerBootstrap], input: JSON.stringify(wire), cwd: job,
-      readablePaths: [pythonBase, runtime, receipt, join(root, 'spec'), join(root, 'model-8bit'),
+      readablePaths: [pythonBase, runtime, receipt, join(root, 'spec'), join(root, ovisModelDirectory(model)),
         inference, ...pages.map(page => page.image), '/usr/lib', '/System/Library'],
       writablePaths: [job, cache],
       environment: {PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8', TMPDIR: job,
@@ -188,7 +185,7 @@ export async function readOvisWorkerOutput(input: Pick<OvisWorkerInput, 'install
     throw new Error('research_ovis_worker_report_invalid');
   }
   const report = reportSchema.parse(JSON.parse((await regularFile(join(output, 'report.json'), 16 * 1024 ** 2)).toString('utf8')));
-  if (report.revision !== model.revision || report.receiptSha256 !== model.installationReceiptSha256 ||
+  if (report.revision !== model.revision || report.variant !== model.quantization || report.receiptSha256 !== model.installationReceiptSha256 ||
       report.evaluatorSha256 !== model.inferenceSha256 || report.promptSha256 !== model.promptSha256 ||
       report.pagesManifestSha256 !== artifacts.pagesManifestSha256 || report.pages.length !== pages.length) {
     throw new Error('research_ovis_worker_report_invalid');

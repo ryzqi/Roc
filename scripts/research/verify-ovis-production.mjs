@@ -2,25 +2,31 @@
 import assert from 'node:assert/strict';
 import {copyFile, mkdir, mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
 import {basename, dirname, join, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {importTypeScriptModule} from '../lib/bundle-ts.mjs';
+import {build} from 'esbuild';
 
 const {values} = parseArgs({options: {models: {type: 'string'}, python: {type: 'string'}, source: {type: 'string'},
   output: {type: 'string'}, install: {type: 'boolean', default: false}}, strict: true});
 for (const key of ['models', 'python', 'source', 'output']) if (!values[key]) throw new Error(`--${key} required`);
 const output = resolve(values.output); await mkdir(dirname(output), {recursive: true}); await mkdir(output);
-const load = name => importTypeScriptModule(`src/main/plugins/research/${name}.ts`,
-  {platform: 'node', external: ['paddleocr', 'onnxruntime-node', '@napi-rs/canvas', 'pdfjs-dist', 'utif'], tempDir: '.runtime/tmp'});
-const {ResearchToolchain} = await load('toolchain');
-const {hasUnprovenResearchProcessExit} = await load('process-exit-state');
-const {collectDocumentContent} = await load('document-files');
 const sourcePath = await realpath(values.source);
-const tools = new ResearchToolchain(null, resolve(values.models),
-  {pythonRoot: resolve(values.python), specification: await realpath('resources/ovis-ocr')});
-const report = {status: 'running', scope: 'Direct Hugging Face 8-bit production installation and one-page parse; no reference comparison',
+await mkdir('.runtime/tmp', {recursive: true});
+const bundle = await mkdtemp(resolve('.runtime/tmp/ovis-production-'));
+const report = {status: 'running', scope: 'Direct Hugging Face production installation and one-page parse; no reference comparison',
   source: sourcePath, temporaryRemoved: false};
-let work, preserve = false, timer;
+let work, preserve = false, timer, hasUnprovenResearchProcessExit;
 try {
+  // The toolchain resolves its worker beside import.meta.url, as in the packaged application.
+  await build({entryPoints: ['toolchain', 'document-files', 'process-exit-state', 'research-job-cli'].map(
+    name => `src/main/plugins/research/${name}.ts`), bundle: true, platform: 'node', format: 'esm',
+    packages: 'external', splitting: true, outdir: bundle, logLevel: 'silent'});
+  const load = name => import(pathToFileURL(join(bundle, `${name}.js`)).href);
+  const {ResearchToolchain} = await load('toolchain');
+  ({hasUnprovenResearchProcessExit} = await load('process-exit-state'));
+  const {collectDocumentContent} = await load('document-files');
+  const tools = new ResearchToolchain(null, resolve(values.models),
+    {pythonRoot: resolve(values.python), specification: await realpath('resources/ovis-ocr')});
   if (values.install) {
     timer = setInterval(() => tools.modelsStatus().then(status => console.log(JSON.stringify(status.job)))
       .catch(error => console.log(error.message)), 15000);
@@ -37,14 +43,16 @@ try {
   assert.equal(parsed.engine, 'ovisocr3-mlx');
   const collected = await collectDocumentContent(work, join(work, 'parsed'), parsed);
   report.result = parsed; report.content = {blocks: collected.data.content.blocks.length};
+  assert.ok(report.content.blocks > 0 && parsed.content.trim().length > 0, 'expected nonempty OCR output');
   const identity = await tools.identity(); assert.equal(identity, report.parserIdentity);
   report.status = 'passed';
 } catch (error) {
-  preserve = hasUnprovenResearchProcessExit(error);
+  preserve = hasUnprovenResearchProcessExit?.(error) ?? false;
   report.status = 'failed'; report.error = String(error.stack ?? error); process.exitCode = 1;
 } finally {
   if (timer) clearInterval(timer);
   if (work && !preserve) {await rm(work, {recursive: true}); report.temporaryRemoved = true;}
+  if (!preserve) await rm(bundle, {recursive: true});
   await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
   console.log(JSON.stringify({status: report.status, error: report.error, output}));
 }

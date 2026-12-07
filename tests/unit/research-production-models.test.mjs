@@ -9,11 +9,11 @@ const {selectedPageNumbers, parsePageRange} = await importTypeScriptModule('src/
 
 async function fixture(operation) {
   const root = await mkdtemp('/private/tmp/roc-production-models-');
-  let installed = false, releases = 0, generation = 'first', prepared = 0;
+  let installed = false, releases = 0, generation = 'first', prepared = 0, quantization = '4bit';
   const manager = {
     installed: async () => installed,
     status: async () => {if (!installed) throw new Error('research_ovis_installation_missing');
-      return {bytes: 123, identity: {generation}};},
+      return {bytes: 123, identity: {generation, quantization}};},
     acquire: async signal => {signal.throwIfAborted(); if (!installed) throw new Error('research_ovis_installation_missing');
       return {bytes: 123, installation: {identity: {generation}}, release: () => releases++};},
     install: async input => {input.signal.throwIfAborted(); installed = true;},
@@ -22,7 +22,8 @@ async function fixture(operation) {
   const runtime = {prepare: async () => {prepared++; return {};}};
   const service = new ResearchProductionModels(root, {pythonRoot: join(root, 'python'), specification: await realpath('resources/ovis-ocr')},
     {manager: () => manager, runtime: () => runtime});
-  try {await operation({service, manager, runtime, counters: () => ({releases, prepared}), changeGeneration: () => {generation = 'second';}});}
+  try {await operation({service, manager, runtime, counters: () => ({releases, prepared}),
+    changeGeneration: () => {generation = 'second';}, setQuantization: value => {quantization = value;}});}
   finally {await rm(root, {recursive: true});}
 }
 
@@ -39,6 +40,18 @@ test('complete is missing until installed, never borrows compact readiness, and 
     await service.download('complete'); assert.equal(counters().prepared, 1);
     assert.ok(counters().releases > 0);
     await service.remove('complete'); assert.equal((await service.status()).ready, false);
+  });
+});
+
+test('complete model labels follow download metadata and the selected installation', async () => {
+  await fixture(async ({service, setQuantization}) => {
+    const model = async () => (await service.status()).models.find(value => value.kind === 'mlx');
+    assert.equal((await model()).name, 'OvisOCR3 4-bit (MLX)');
+    await service.download('complete');
+    assert.equal((await model()).id, 'ovisocr3-mlx-4bit');
+    setQuantization('6bit');
+    assert.equal((await model()).name, 'OvisOCR3 6-bit (MLX)');
+    assert.deepEqual((await service.status()).packs.find(value => value.pack === 'complete').models, ['ovisocr3-mlx-6bit']);
   });
 });
 

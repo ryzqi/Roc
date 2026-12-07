@@ -1,7 +1,11 @@
 # OvisOCR3 production model
 
-Production downloads prequantized `fwgpiyawudk/OvisOCR3-mlx-8bit` at revision
-`702a71f233a208be050b12779ee29fdd1eb2dab3`, using `prequantized.lock.json`.
+Production downloads the public prequantized `arlenecc/OvisOCR3-0.8B-MLX-4bit` at revision
+`e322b68bca200f40d50147678e6ce6a00e01b700`, using `prequantized.lock.json`.
+This source supports anonymous download, with official prompts and BF16 vision tensors.
+Model metadata comes from the source lock and each installation's receipt, with no
+repository or revision whitelist. File hashes and metadata agreement remain required.
+Model changes do not transfer historical quality scores to the new weights.
 It does not run local conversion. Roc’s model settings own installation, progress,
 cancellation and removal; the installed model is separate from the application.
 Only `parse.py`, `prequantized.lock.json`, `requirements.in` and `requirements.lock`

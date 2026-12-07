@@ -4,11 +4,10 @@ import {spawnSync} from 'node:child_process';
 import {mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createCanvas} from '@napi-rs/canvas';
-import {importTypeScriptModule} from '../../../scripts/lib/bundle-ts.mjs';
 import {asyncProperty, fc} from '../../property-support.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
-const {ovisModelIdentitySchema} = await importTypeScriptModule('src/shared/schemas/research-ovis.ts');
+const {modelRevision} = JSON.parse(await readFile('evaluation/ovis-evaluator/paired-inference.json', 'utf8'));
 
 asyncProperty(['8cde865'], 'structural replay retains invalid pages and original evidence while continuing later pages',
   [fc.array(fc.boolean(), {maxLength: 4}), fc.stringMatching(/^[A-Za-z0-9 ]{1,40}$/)], async (generated, text) => {
@@ -18,9 +17,9 @@ asyncProperty(['8cde865'], 'structural replay retains invalid pages and original
       await mkdir(input); await mkdir(join(root, '.runtime'));
       await mkdir(join(root, 'evaluation/ovis-evaluator'), {recursive: true});
       await symlink(resolve('src'), join(root, 'src'), 'dir');
-      const config = {modelRevision: ovisModelIdentitySchema.shape.revision.value,
+      const config = {modelRevision,
         installationReceiptSha256: hash('synthetic-installation'), inferenceScriptSha256: hash('synthetic-evaluator'),
-        settings: {promptSha256: ovisModelIdentitySchema.shape.promptSha256.value}};
+        settings: {promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'}};
       await writeFile(join(root, 'evaluation/ovis-evaluator/paired-inference.json'), JSON.stringify(config));
       const image = join(root, 'page.png'), bytes = createCanvas(100, 100).toBuffer('image/png');
       await writeFile(image, bytes);

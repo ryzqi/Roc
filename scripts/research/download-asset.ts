@@ -42,6 +42,29 @@ function fail(code: string): never {
   throw new Error(code);
 }
 
+class DownloadHttpError extends Error {
+  readonly code: string;
+  readonly statusCode: number;
+
+  constructor(statusCode: number) {
+    const code = statusCode === 401 || statusCode === 403 ? 'research_download_access_denied'
+      : statusCode === 404 ? 'research_download_missing'
+      : statusCode === 429 ? 'research_download_rate_limited'
+      : 'research_download_http_status';
+    super(`${code}:${statusCode}`);
+    this.code = code;
+    this.statusCode = statusCode;
+  }
+}
+
+function requirePartialResponse(response: IncomingMessage, rangeError: string): void {
+  const status = response.statusCode ?? 0;
+  if (status === 206) return;
+  // A full response still violates Range/If-Range; never treat it as a download.
+  if (status === 200) fail(rangeError);
+  throw new DownloadHttpError(status);
+}
+
 function applyProxy(): void {
   if (proxyApplied) return;
   proxyApplied = true;
@@ -98,6 +121,8 @@ function throwIfAborted(signal?: AbortSignal): void {
 function isRetryable(error: unknown): boolean {
   if (!(error instanceof Error)) return true;
   return !error.message.startsWith('research_download_cancelled')
+    && !error.message.startsWith('research_download_access_denied')
+    && !error.message.startsWith('research_download_missing')
     && !error.message.startsWith('research_download_source_changed')
     && !error.message.startsWith('research_download_chunk_size_invalid')
     && !error.message.startsWith('research_download_cache_symlink')
@@ -169,6 +194,7 @@ async function rangeRequest(url: string, extra: Record<string, string>, hops = 0
   if (REDIRECT_STATUSES.has(status)) {
     const location = headerValue(response.headers, 'location');
     response.resume();
+    response.destroy();
     if (location === undefined || location === '') {
       throw Object.assign(new Error('research_download_incomplete'), { code: 'research_download_redirect_invalid' });
     }
@@ -230,15 +256,6 @@ async function readBody(response: IncomingMessage, maxBytes: number, signal?: Ab
   });
 }
 
-async function readAtMost(response: IncomingMessage, maxBytes: number, signal?: AbortSignal): Promise<Buffer> {
-  try {
-    return await readBody(response, maxBytes, signal);
-  } finally {
-    response.resume();
-    response.destroy();
-  }
-}
-
 export async function fileSha256(path: string, signal?: AbortSignal): Promise<string> {
   throwIfAborted(signal);
   const hash = createHash('sha256');
@@ -251,14 +268,20 @@ export async function fileSha256(path: string, signal?: AbortSignal): Promise<st
 export async function probe(url: string, signal?: AbortSignal): Promise<RemoteFile> {
   throwIfAborted(signal);
   const response = await rangeRequest(url, { Range: 'bytes=0-0' }, 0, signal);
-  const contentRange = headerValue(response.headers, 'content-range') ?? '';
-  const match = /^bytes 0-0\/(\d+)$/u.exec(contentRange);
-  if (response.statusCode !== 206 || match === null) fail('research_download_range_required');
-  const size = Number(match[1]);
-  const body = await readAtMost(response, 2, signal);
-  if (!Number.isInteger(size) || size < 1 || body.length !== 1) fail('research_download_size_invalid');
-  const etag = headerValue(response.headers, 'etag');
-  return { url, size, etag: etag === undefined ? null : etag };
+  try {
+    requirePartialResponse(response, 'research_download_range_required');
+    const contentRange = headerValue(response.headers, 'content-range') ?? '';
+    const match = /^bytes 0-0\/(\d+)$/u.exec(contentRange);
+    if (match === null) fail('research_download_range_required');
+    const size = Number(match[1]);
+    const body = await readBody(response, 2, signal);
+    if (!Number.isInteger(size) || size < 1 || body.length !== 1) fail('research_download_size_invalid');
+    const etag = headerValue(response.headers, 'etag');
+    return { url, size, etag: etag === undefined ? null : etag };
+  } finally {
+    response.resume();
+    response.destroy();
+  }
 }
 
 async function writeIdentity(marker: string, identity: SourceIdentity): Promise<void> {
@@ -304,10 +327,10 @@ async function fetchChunk(
     let response: IncomingMessage | undefined;
     try {
       response = await rangeRequest(remote.url, headers, 0, signal);
+      requirePartialResponse(response, 'research_download_source_changed');
       const expectedRange = `bytes ${start}-${end}/${remote.size}`;
       const encoding = headerValue(response.headers, 'content-encoding') ?? 'identity';
-      if (response.statusCode !== 206
-          || headerValue(response.headers, 'content-range') !== expectedRange
+      if (headerValue(response.headers, 'content-range') !== expectedRange
           || headerValue(response.headers, 'etag') !== (remote.etag ?? undefined)
           || encoding !== 'identity') {
         fail('research_download_source_changed');
@@ -330,14 +353,14 @@ async function fetchChunk(
       return;
     } catch (error) {
       if (!isRetryable(error) || attempt + 1 === attempts) {
-        if (!isRetryable(error)) throw error;
+        if (!isRetryable(error) || error instanceof DownloadHttpError) throw error;
         throw Object.assign(new Error(`research_download_chunk_incomplete:${index}`), { cause: error });
       }
-      await delay(attempt);
     } finally {
       response?.resume();
       response?.destroy();
     }
+    await delay(attempt);
   }
 }
 

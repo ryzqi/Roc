@@ -13,7 +13,7 @@ await mkdir(output);
 const {ovisDownloadAssets, withOvisDownloads, verifyOvisRequirementsFile} =
   await importTypeScriptModule('src/main/plugins/research/ovis-downloads.ts', {platform: 'node'});
 await verifyOvisRequirementsFile(resolve('resources/ovis-ocr/requirements.lock'));
-const assets = ovisDownloadAssets().filter(asset => asset.path === 'source/prompts/document_structured.txt' ||
+const assets = ovisDownloadAssets().filter(asset => asset.path.endsWith('/chat_template.jinja') ||
   asset.path.startsWith('wheels/annotated_doc-') || asset.path.startsWith('wheels/mlx_metal-'));
 assert.equal(assets.length, 3);
 const parent = await mkdtemp('/private/tmp/roc-ovis-network-check-');

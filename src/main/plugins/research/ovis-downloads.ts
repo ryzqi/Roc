@@ -3,7 +3,8 @@ import {createHash} from 'node:crypto';
 import {lstat, mkdir, mkdtemp, readFile, realpath, rm} from 'node:fs/promises';
 import {isAbsolute, join} from 'node:path';
 import {z} from 'zod';
-import sourceLock from '../../../../resources/ovis-ocr/prequantized.lock.json';
+import {ovisModelDirectory} from '../../../shared/schemas/research-ovis';
+import {ovisModelMetadata, ovisSourceModel} from './ovis-model-spec';
 import wheelLock from '../../../../resources/ovis-downloads/wheels.lock.json';
 import {downloadVerified, fileSha256, type DownloadProgress} from '../../../../scripts/research/download-asset';
 
@@ -17,6 +18,7 @@ const lockSchema = z.strictObject({schemaVersion: z.literal(1),
     filename, url: z.url(), size: z.number().int().positive().max(512 * 1024 ** 2), sha256: digest})).length(67)
 });
 const pinned = lockSchema.parse(wheelLock);
+const modelDirectory = ovisModelDirectory(ovisModelMetadata(ovisSourceModel));
 
 export type OvisDownloadAsset = {path: string; url: string; size: number; sha256: string};
 export type OvisDownloadProgress = DownloadProgress & {asset: string; phase: 'downloading' | 'verifying'};
@@ -24,14 +26,14 @@ export const ovisDownloadTarget = Object.freeze({...pinned.target});
 
 function validateAsset(asset: OvisDownloadAsset): void {
   const parts = asset.path.split('/'), url = new URL(asset.url);
-  if (!['model-8bit', 'wheels'].includes(parts[0]) || parts.length < 2 ||
+  if (![modelDirectory, 'wheels'].includes(parts[0]) || parts.length < 2 ||
       parts.some(part => !/^[A-Za-z0-9_.+-]+$/u.test(part) || part === '.' || part === '..') ||
       url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash ||
       !digest.safeParse(asset.sha256).success || !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > 2 * 1024 ** 3 ||
       (parts[0] === 'wheels' ? parts.length !== 2 || !filename.safeParse(parts[1]).success ||
         url.hostname !== 'files.pythonhosted.org' || url.pathname.split('/').at(-1) !== parts[1]
         : url.hostname !== 'huggingface.co' || url.pathname !==
-          `/${sourceLock.model.repository}/resolve/${sourceLock.model.revision}/${parts.slice(1).join('/')}`)) {
+          `/${ovisSourceModel.repository}/resolve/${ovisSourceModel.revision}/${parts.slice(1).join('/')}`)) {
     throw new Error('research_ovis_download_asset_invalid');
   }
 }
@@ -56,8 +58,8 @@ export function verifyOvisRequirements(bytes: Uint8Array): void {
 
 export function ovisDownloadAssets(): readonly OvisDownloadAsset[] {
   const assets: OvisDownloadAsset[] = [
-    ...sourceLock.model.files.map(file => ({path: `model-8bit/${file.path}`, size: file.size, sha256: file.sha256,
-      url: `https://huggingface.co/${sourceLock.model.repository}/resolve/${sourceLock.model.revision}/${file.path}`})),
+    ...ovisSourceModel.files.map(file => ({path: `${modelDirectory}/${file.path}`, size: file.size, sha256: file.sha256,
+      url: `https://huggingface.co/${ovisSourceModel.repository}/resolve/${ovisSourceModel.revision}/${file.path}`})),
     ...pinned.wheels.map(wheel => ({path: `wheels/${wheel.filename}`, size: wheel.size, sha256: wheel.sha256, url: wheel.url}))
   ];
   if (new Set(pinned.wheels.map(wheel => wheel.name)).size !== pinned.wheels.length ||

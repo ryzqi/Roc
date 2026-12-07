@@ -1,7 +1,8 @@
 # Ovis page source boundary
 
 [`ResearchToolchain`](../src/main/plugins/research/toolchain.ts) routes complete
-PDF/image parsing through the verified, prequantized OvisOCR3 8-bit installation.
+PDF/image parsing through the verified, prequantized OvisOCR3 installation. The download
+source lock currently selects 4-bit weights; each installation records its own model identity.
 HTML uses the basic parser; compact parsing has its own model store. Installation,
 selection, removal and crash recovery follow the
 [installation lifecycle](research-ovis-lifecycle.md).
@@ -33,6 +34,12 @@ pinned model revision, quantization, vision weights, Metal device, installation
 receipt, inference source and task prompt. Acquisition and the Worker establish
 this identity through file verification; a completion envelope alone cannot
 prove installed bytes or model quality.
+
+Identity validation checks metadata formats without listing individual repositories,
+revisions or prompt hashes. The receipt, source manifest and selected identity must
+agree on model metadata, prompt and payload hashes. Quantization determines the
+model directory and displayed label. This accepts metadata changes without a new
+compatibility branch; actual inference still requires the pinned OvisOCR3 runtime.
 
 Each region retains its exact generated content, category, raw array index and
 normalized box. Integer coordinates use the official `[0,1000)` basis and actual
@@ -210,10 +217,12 @@ verify source integrity, rejection, cleanup and downstream preservation without
 establishing live model quality.
 
 The production functional harness requires explicit model/interpreter roots, an
-actual source and a new output directory:
+actual source with text and a new output directory. Use the project Electron
+runtime so worker processes use the application's runtime and native ABI:
 
 ```sh
-node scripts/research/verify-ovis-production.mjs \
+ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron \
+  scripts/research/verify-ovis-production.mjs \
   --models /absolute/models-root \
   --python /absolute/python-root \
   --source /absolute/source.pdf \
@@ -221,7 +230,8 @@ node scripts/research/verify-ovis-production.mjs \
 ```
 
 It parses one page through the production route, collects source content and
-checks model identity and temporary cleanup. Optional `--install` downloads the
+checks nonempty OCR output, model identity and temporary cleanup. It builds the
+toolchain and its adjacent worker into a temporary bundle. Optional `--install` downloads the
 pinned model when absent; the installation remains available to Roc. This is a
 functional check without a reference-quality or backend comparison.
 
