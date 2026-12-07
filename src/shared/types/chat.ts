@@ -1,10 +1,19 @@
-export { chatImageAttachmentMediaTypes } from '../constants/chat';
+export {
+  chatAttachmentMaxBytes,
+  chatAttachmentMaxCount,
+  chatDocumentAttachmentMediaTypes,
+  chatDocumentAttachmentMediaTypesByExtension,
+  chatImageAttachmentMediaTypes
+} from '../constants/chat';
 export type { TaskAcceptance } from '../schemas/task-acceptance';
 export type {
   ActiveChatRun,
   ChatApprovalInterruptPayload,
   ChatCancelRunRequest,
   ChatCancelRunResult,
+  ChatAttachment,
+  ChatDocumentAttachment,
+  ChatDocumentAttachmentMediaType,
   ChatImageAttachment,
   ChatImageAttachmentMediaType,
   ChatInterruptPayload,
@@ -28,6 +37,8 @@ export type {
   ChatTodoItem,
   ChatToolEventStatus,
   ChatValidatedImageAttachment,
+  ChatValidatedDocumentAttachment,
+  ChatValidatedAttachment,
   SequencedChatRunEvent,
   SubagentExecution,
   SubagentStatus,

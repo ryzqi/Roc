@@ -5,7 +5,11 @@ import type {
   ChatRunSubagentBlock,
   ChatRunSubagentNode
 } from '../chat-run-state';
-import { chatImageAttachmentMediaTypes } from '../constants/chat';
+import {
+  chatAttachmentMaxCount,
+  chatDocumentAttachmentMediaTypes,
+  chatImageAttachmentMediaTypes
+} from '../constants/chat';
 import { taskCriterionSchema, taskAcceptanceSchema } from './task-acceptance';
 import { responseContractSchema } from './response-contract';
 import { contextContractAuditSchema, contextCompactionRecordSchema } from './run-diagnostics';
@@ -23,7 +27,8 @@ import {
 import {
   asyncTaskStatusSchema,
   chatAssistantBlockSchema,
-  chatPersistedAttachmentSchema,
+  chatPersistedDocumentAttachmentSchema,
+  chatPersistedImageAttachmentSchema,
   hookRunSummarySchema,
   subagentEventPayloadSchema,
   subagentIdentitySchema,
@@ -35,6 +40,7 @@ const identifierSchema = z.string().trim().min(1);
 export const chatRunModeSchema = z.enum(['chat', 'task', 'plan']);
 
 export const chatImageAttachmentMediaTypeSchema = z.enum(chatImageAttachmentMediaTypes);
+export const chatDocumentAttachmentMediaTypeSchema = z.enum(chatDocumentAttachmentMediaTypes);
 
 export const chatImageAttachmentSchema = z
   .object({
@@ -52,9 +58,39 @@ export const chatImageAttachmentSchema = z
     'Image attachment must provide exactly one source.'
   );
 
-export const chatValidatedImageAttachmentSchema = chatPersistedAttachmentSchema.extend({
+export const chatDocumentAttachmentSchema = z
+  .object({
+    kind: z.literal('document'),
+    source: z.enum(['file', 'clipboard', 'drop']),
+    name: identifierSchema,
+    mediaType: chatDocumentAttachmentMediaTypeSchema,
+    sizeBytes: z.number().int().positive(),
+    path: identifierSchema.optional(),
+    data: identifierSchema.optional()
+  })
+  .strict()
+  .refine(
+    (value) => (value.path === undefined) !== (value.data === undefined),
+    'Document attachment must provide exactly one source.'
+  );
+
+export const chatAttachmentSchema = z.discriminatedUnion('kind', [
+  chatImageAttachmentSchema,
+  chatDocumentAttachmentSchema
+]);
+
+export const chatValidatedImageAttachmentSchema = chatPersistedImageAttachmentSchema.extend({
   base64: z.string()
 });
+
+export const chatValidatedDocumentAttachmentSchema = chatPersistedDocumentAttachmentSchema.extend({
+  text: z.string()
+});
+
+export const chatValidatedAttachmentSchema = z.discriminatedUnion('kind', [
+  chatValidatedImageAttachmentSchema,
+  chatValidatedDocumentAttachmentSchema
+]);
 
 export const chatTodoItemSchema = z
   .object({
@@ -482,7 +518,7 @@ export const chatStartRunRequestSchema = z
     workspacePath: z.string().nullable().optional(),
     researchProjectId: identifierSchema.optional(),
     shellAllowedCommands: z.array(identifierSchema).optional(),
-    attachments: z.array(chatImageAttachmentSchema).max(4).optional(),
+    attachments: z.array(chatAttachmentSchema).max(chatAttachmentMaxCount).optional(),
     dispatchKey: identifierSchema.optional(),
     explicitSkillIds: z.array(identifierSchema).optional()
   })
@@ -518,7 +554,12 @@ export type ChatRunMode = z.infer<typeof chatRunModeSchema>;
 export type WorkflowHint = z.infer<typeof workflowHintSchema>;
 export type ChatImageAttachmentMediaType = z.infer<typeof chatImageAttachmentMediaTypeSchema>;
 export type ChatImageAttachment = z.infer<typeof chatImageAttachmentSchema>;
+export type ChatDocumentAttachmentMediaType = z.infer<typeof chatDocumentAttachmentMediaTypeSchema>;
+export type ChatDocumentAttachment = z.infer<typeof chatDocumentAttachmentSchema>;
+export type ChatAttachment = z.infer<typeof chatAttachmentSchema>;
 export type ChatValidatedImageAttachment = z.infer<typeof chatValidatedImageAttachmentSchema>;
+export type ChatValidatedDocumentAttachment = z.infer<typeof chatValidatedDocumentAttachmentSchema>;
+export type ChatValidatedAttachment = z.infer<typeof chatValidatedAttachmentSchema>;
 export type ChatTodoItem = z.infer<typeof chatTodoItemSchema>;
 export type ChatToolEventStatus = z.infer<typeof toolCallAssistantBlockSchema>['phase'];
 export type SubagentExecution = z.infer<typeof subagentIdentitySchema>['execution'];

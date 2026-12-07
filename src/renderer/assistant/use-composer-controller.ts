@@ -2,25 +2,13 @@ import {useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useStat
 import {flushSync} from 'react-dom';
 import {useImeGuard} from '../shared/hooks/use-ime-guard';
 
-import {errorMessage} from '../app/loaded-state';
-
 import type {AssistantComposerDraftUpdater} from './composer-draft';
 import {applyComposerCompletion, detectComposerTrigger} from './composer-trigger';
-import {createFileImageAttachment, validateImageAttachmentSelection, type RendererImageAttachment} from './image-attachments';
+import {attachmentErrorMessage, createFileAttachment, validateAttachmentSelection, type RendererAttachment} from './file-attachments';
 import {parseSlashSkillCommand} from './slash-skill-command';
 
 import type {AssistantComposerProps} from './composer-types';
 import {useComposerSubmit} from './use-composer-submit';
-function attachmentErrorMessage(caught: unknown): string {
-  const message = errorMessage(caught);
-  switch (message) {
-    case 'chat_image_too_many': return '最多添加 4 张图片。';
-    case 'chat_image_too_large': return '每张图片不能超过 5 MB。';
-    case 'chat_image_unsupported_type': return '支持 PNG、JPEG 和 WebP 图片。';
-    case 'assistant_composer_draft_capacity': return '草稿容量已满，本次输入未添加。已有内容已保留，请先发送或清空其他会话的草稿。';
-    default: return message;
-  }
-}
 
 export function useComposerController({
   mode,
@@ -42,7 +30,8 @@ export function useComposerController({
 }: AssistantComposerProps) {
   // Approval decisions stay on their cards. Running turns accept plain text via their input queue.
   const inputLocked = stopping || (suspended && !replyMode);
-  const canAttach = imageInputSupported && !replyMode && !running;
+  // Images can be selected before choosing a capable model; submission validates image support.
+  const canAttach = !replyMode && !running;
   const { text, attachments } = draft;
   const [caret, setCaret] = useState(0);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
@@ -59,7 +48,7 @@ export function useComposerController({
   const { onCompositionStart, onCompositionEnd, shouldIgnoreKeyDown } = useImeGuard();
   const attachmentsRef = useRef<HTMLDivElement | null>(null);
   const attachmentFocusRef = useRef<{scope: typeof scope; element: Element} | null>(null);
-  const attachmentIds = useRef(new WeakMap<RendererImageAttachment, string>());
+  const attachmentIds = useRef(new WeakMap<RendererAttachment, string>());
   const dragDepthRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const selectionId = useId();
@@ -157,29 +146,28 @@ export function useComposerController({
   );
 
   const addFiles = useCallback(
-    async (files: readonly File[], source: 'clipboard' | 'drop'): Promise<void> => {
+    async (files: readonly File[], source: RendererAttachment['source']): Promise<void> => {
       const isCurrent = (): boolean => scopeRef.current === scope && scope.active;
       if (!isCurrent() || inputLocked || sending || scope.submitting || scope.reading) return;
       if (!canAttach) {
-        setAttachmentError(running ? '运行中仅接受文本补充。' : replyMode ? '此问题仅接受文本回复。' : '当前模型不支持图片输入。');
+        setAttachmentError(running ? '运行中仅接受文本补充。' : '此问题仅接受文本回复。');
         return;
       }
-      const candidates = files.filter((file) => file.size > 0);
-      if (candidates.length === 0) {
+      if (files.length === 0) {
         return;
       }
       scope.reading = true;
       setReadingAttachments(true);
       try {
-        validateImageAttachmentSelection([...attachments, ...candidates]);
-        const created: RendererImageAttachment[] = [];
-        for (const file of candidates) {
-          created.push(await createFileImageAttachment(file, source));
+        validateAttachmentSelection([...attachments, ...files]);
+        const created: RendererAttachment[] = [];
+        for (const file of files) {
+          created.push(await createFileAttachment(file, source));
           if (!isCurrent()) return;
         }
         await updateAttachments((current) => {
           const nextAttachments = [...current.attachments, ...created];
-          validateImageAttachmentSelection(nextAttachments);
+          validateAttachmentSelection(nextAttachments);
           return { ...current, attachments: nextAttachments };
         });
         setAttachmentError(null);
@@ -190,7 +178,7 @@ export function useComposerController({
         if (isCurrent()) setReadingAttachments(false);
       }
     },
-    [attachments, canAttach, inputLocked, replyMode, running, scope, sending, updateAttachments]
+    [attachments, canAttach, inputLocked, running, scope, sending, updateAttachments]
   );
 
   const suggestionItems =

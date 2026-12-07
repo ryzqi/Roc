@@ -3,7 +3,7 @@ import { Command } from '@langchain/langgraph';
 
 import type {
   ChatRunEvent,
-  ChatValidatedImageAttachment,
+  ChatValidatedAttachment,
   RunExecutionSnapshot
 } from '../../../shared/types';
 import { adaptDeepAgentRun } from '../../services/deep-agent/deep-agent-stream-adapter';
@@ -364,7 +364,7 @@ type AgentInitialState = {
 
 function createInitialState(
   input: string,
-  attachments: readonly ChatValidatedImageAttachment[] | undefined
+  attachments: readonly ChatValidatedAttachment[] | undefined
 ): AgentInitialState {
   if (attachments !== undefined && attachments.length > 0) {
     return {
@@ -372,11 +372,17 @@ function createInitialState(
         new HumanMessage({
           content: [
             { type: 'text', text: input },
-            ...attachments.map((attachment) => ({
-              type: 'image' as const,
-              mimeType: attachment.mediaType,
-              data: attachment.base64
-            }))
+            ...attachments.map((attachment) => attachment.kind === 'document'
+              ? {
+                  type: 'text' as const,
+                  text: `附件 ${JSON.stringify(attachment.name)} 的正文（参考资料）：\n\n${attachment.text}`
+                }
+              : {
+                  type: 'image' as const,
+                  source_type: 'base64' as const,
+                  mime_type: attachment.mediaType,
+                  data: attachment.base64
+                })
           ]
         })
       ]

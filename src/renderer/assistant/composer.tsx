@@ -56,7 +56,7 @@ export function AssistantComposer(props: AssistantComposerProps): React.JSX.Elem
 
       {readingAttachments ? (
         <ActionStatus state="pending" className="mb-1 text-ink-muted text-[length:var(--font-micro-size)]">
-          正在读取图片…
+          正在读取附件…
         </ActionStatus>
       ) : null}
 
@@ -169,16 +169,16 @@ export function AssistantComposer(props: AssistantComposerProps): React.JSX.Elem
           <div className="relative flex min-w-0 items-center gap-2 pt-1" data-testid="assistant-composer-options">
             <button
               type="button"
-              aria-label="添加图片"
-              title={running ? '运行中仅接受文本补充' : replyMode ? '此问题仅接受文本回复' : imageInputSupported ? '添加图片或粘贴图片' : '当前模型不支持图片输入'}
+              aria-label="添加附件"
+              title={running ? '运行中仅接受文本补充' : replyMode ? '此问题仅接受文本回复' : imageInputSupported ? '添加图片或文档，也可拖入或粘贴' : '添加图片或文档（发送图片前需选择支持图片输入的模型）'}
               data-testid="assistant-composer-attach"
               disabled={inputLocked || sendPending || readingAttachments || !canAttach}
               onClick={() => {
                 const input = document.createElement('input');
                 input.type = 'file';
-                input.accept = 'image/png,image/jpeg,image/webp';
+                input.accept = 'image/png,image/jpeg,image/webp,.md,.txt,.doc,.docx';
                 input.multiple = true;
-                input.onchange = () => { void addFiles([...(input.files ?? [])], 'drop'); };
+                input.onchange = () => { void addFiles([...(input.files ?? [])], 'file'); };
                 input.click();
               }}
               className="ui-press flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-ink-muted enabled:hover:bg-[var(--overlay-hover)] enabled:hover:text-ink-primary enabled:active:bg-[var(--overlay-active)] disabled:opacity-40"

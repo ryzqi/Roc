@@ -1,5 +1,5 @@
 import type {RunInputKind} from './session-store';
-import type {ChatImageAttachment, ChatRunMode} from '../../shared/types';
+import type {ChatAttachment, ChatRunMode} from '../../shared/types';
 import type {AssistantComposerDraft, AssistantComposerDraftUpdater} from './composer-draft';
 
 /**
@@ -15,8 +15,8 @@ import type {AssistantComposerDraft, AssistantComposerDraftUpdater} from './comp
  *     and yields `explicitSkillIds` — and deliberately falls back to plain text for
  *     something like `/usr/bin/env`, so a message can never be swallowed by command
  *     parsing;
- *   - `createFileImageAttachment` for pasted/dropped images (base64 `data` payloads, no
- *     object URLs, `previewUrl` is a `data:` URL).
+ *   - `createFileAttachment` for selected/pasted/dropped images and documents (base64
+ *     `data` payloads, no object URLs; only images have a `data:` preview).
  *
  * Keys follow the legacy shell exactly (Enter sends, Shift+Enter newlines, ⌘Enter sends)
  * because that habit is the one thing users bring with them.
@@ -98,7 +98,7 @@ export type AssistantComposerProps = {
   replyMode: boolean;
   onSend: (input: {
     text: string;
-    attachments: ChatImageAttachment[];
+    attachments: ChatAttachment[];
     /** From `/skill` tokens, which are consumed out of `text` by the parser. */
     explicitSkillIds: string[];
     /** Bound at submit time; never turn a late correction into a new run. */

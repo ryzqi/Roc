@@ -1,5 +1,6 @@
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -38,6 +39,7 @@ before(async () => {
       const [running, setRunning] = useState(false);
       const [sending, setSending] = useState(false);
       const [replyMode, setReplyMode] = useState(false);
+      const [imageInputSupported, setImageInputSupported] = useState(true);
       const [seed, setSeed] = useState(null);
       const [modelChoices, setModelChoices] = useState([]);
       const [modelKey, setModelKey] = useState(null);
@@ -68,6 +70,7 @@ before(async () => {
       window.setRunning = setRunning;
       window.setSending = setSending;
       window.setReplyMode = setReplyMode;
+      window.setImageInputSupported = setImageInputSupported;
       window.setComposerDraft = setDraft;
       window.fillDraftCapacity = () => {
         for (let index = 1; index < assistantComposerDraftLimits.count; index++) {
@@ -102,7 +105,7 @@ before(async () => {
         </div>
         <div style={{width: 360, marginTop: 180}}>
           <AssistantComposer mode={mode} onModeChange={setMode} draft={draft} onDraftChange={updateDraft}
-            skills={skills} imageInputSupported={true} sending={sending} running={running} replyMode={replyMode}
+            skills={skills} imageInputSupported={imageInputSupported} sending={sending} running={running} replyMode={replyMode}
             seed={seed} onSeedConsumed={() => setSeed(null)}
             onSend={async payload => {
               window.sent.push(payload);
@@ -205,12 +208,152 @@ after(async () => {
 async function resetComposer() {
   await page.evaluate(() => {
     window.sent = []; window.deferSend = false; window.sendFailure = null;
-    setRunning(false); setSending(false); setReplyMode(false); setSkills([]);
+    setRunning(false); setSending(false); setReplyMode(false); setImageInputSupported(true); setSkills([]);
     setComposerDraft({text: '', attachments: []});
     setModelChoices([]); setModelKey(null); setModelPending(false); setModelError(null);
     window.modelSelectCalls = [];
   });
 }
+
+test('composer attachment button opens a file chooser and adds the selected image', async () => {
+  await resetComposer();
+  const picker = page.waitForEvent('filechooser');
+  await page.getByTestId('assistant-composer-attach').click();
+  const chooser = await picker;
+  assert.equal(chooser.isMultiple(), true);
+  await chooser.setFiles({name: 'selected.png', mimeType: 'image/png', buffer: Buffer.from('png')});
+  await expect(page.getByTestId('assistant-composer-attachments')).toContainText('selected.png');
+  assert.equal(await page.evaluate(() => composerDraft.attachments.length), 1);
+});
+
+test('composer attachment button accepts images before choosing a model with image support', async () => {
+  await resetComposer();
+  await page.evaluate(() => setImageInputSupported(false));
+  try {
+    const attach = page.getByTestId('assistant-composer-attach');
+    await expect(attach).toBeEnabled();
+    await expect(attach).toHaveAttribute('title', /发送图片前.*图片输入/);
+    const picker = page.waitForEvent('filechooser');
+    await attach.click();
+    const chooser = await picker;
+    await chooser.setFiles({name: 'draft.png', mimeType: 'image/png', buffer: Buffer.from('png')});
+    await expect(page.getByTestId('assistant-composer-attachments')).toContainText('draft.png');
+
+    const input = page.getByTestId('assistant-composer-input');
+    await input.fill('分析这张图片');
+    await input.press('Enter');
+    await expect(page.getByTestId('assistant-composer').getByRole('alert')).toContainText('切换到支持图片的模型');
+    await expect(input).toHaveValue('分析这张图片');
+    assert.equal(await page.evaluate(() => composerDraft.attachments.length), 1);
+    assert.equal(await page.evaluate(() => sent.length), 0);
+
+    await page.evaluate(() => setImageInputSupported(true));
+    await expect(attach).toHaveAttribute('title', '添加图片或文档，也可拖入或粘贴');
+    await input.press('Enter');
+    await page.waitForFunction(() => sent.length === 1);
+    assert.equal(await page.evaluate(() => sent[0].attachments[0].name), 'draft.png');
+    await expect(input).toHaveValue('');
+    await expect(page.getByTestId('assistant-composer-attachments')).toHaveCount(0);
+  } finally {
+    await resetComposer();
+  }
+});
+
+test('composer file chooser sends MD, TXT, DOC and DOCX to a model without image support', async () => {
+  await resetComposer();
+  await page.evaluate(() => setImageInputSupported(false));
+  const files = [
+    {name: '研究笔记.MD', mimeType: '', buffer: Buffer.from('# 研究笔记\n\n保留 Markdown 正文。\n')},
+    {name: '资料.txt', mimeType: 'text/plain', buffer: Buffer.from('纯文本资料。\n')},
+    ...['doc', 'docx'].map(format => {
+      const converted = spawnSync('/usr/bin/textutil', ['-convert', format, '-format', 'txt',
+        '-inputencoding', 'UTF-8', '-stdin', '-stdout'], {
+        input: Buffer.from('Word 正文。\n'), timeout: 10000, maxBuffer: 5 * 1024 * 1024
+      });
+      assert.equal(converted.error, undefined);
+      assert.equal(converted.status, 0);
+      assert.equal(converted.stderr.toString(), '');
+      return {name: `资料.${format}`, mimeType: '', buffer: converted.stdout};
+    })
+  ];
+  try {
+    const picker = page.waitForEvent('filechooser');
+    await page.getByRole('button', {name: '添加附件', exact: true}).click();
+    const chooser = await picker;
+    await chooser.setFiles(files);
+    const chips = page.getByTestId('assistant-composer-attachments');
+    for (const file of files) await expect(chips).toContainText(file.name);
+    assert.equal(await chips.locator('img').count(), 0, 'document chips must use a file icon');
+    await expect(page.getByTestId('assistant-composer-send')).toBeDisabled();
+    await page.getByTestId('assistant-composer-input').fill('比较四份资料');
+    await page.getByTestId('assistant-composer-send').click();
+    await page.waitForFunction(() => sent.length === 1 && composerDraft.text === '');
+    assert.deepEqual(await page.evaluate(() => sent[0]), {
+      text: '比较四份资料', explicitSkillIds: [],
+      attachments: files.map((file, index) => ({
+        kind: 'document', source: 'file', name: file.name,
+        mediaType: ['text/markdown', 'text/plain', 'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document'][index],
+        sizeBytes: file.buffer.length, data: file.buffer.toString('base64')
+      }))
+    });
+    await expect(chips).toHaveCount(0);
+  } finally { await resetComposer(); }
+});
+
+test('mixed uploads keep documents and text when an unsupported image is removed', async () => {
+  await resetComposer();
+  await page.evaluate(() => setImageInputSupported(false));
+  try {
+    const picker = page.waitForEvent('filechooser');
+    await page.getByTestId('assistant-composer-attach').click();
+    await (await picker).setFiles([
+      {name: '图表.png', mimeType: 'image/png', buffer: Buffer.from('png')},
+      {name: '说明.md', mimeType: '', buffer: Buffer.from('# 图表说明\n指标为 42。\n')}
+    ]);
+    const input = page.getByTestId('assistant-composer-input');
+    await expect(page.getByTestId('assistant-composer-attachments')).toContainText('说明.md');
+    await input.fill('结合图表说明分析');
+    await input.press('Enter');
+    await expect(page.getByTestId('assistant-composer').getByRole('alert')).toContainText('切换到支持图片的模型');
+    assert.equal(await page.evaluate(() => sent.length), 0);
+    assert.equal(await page.evaluate(() => composerDraft.attachments.length), 2);
+    await page.getByRole('button', {name: '移除附件 图表.png', exact: true}).click();
+    await expect(input).toHaveValue('结合图表说明分析');
+    await input.press('Enter');
+    await page.waitForFunction(() => sent.length === 1 && composerDraft.text === '');
+    assert.deepEqual(await page.evaluate(() => sent[0].attachments.map(item => [item.kind, item.name])),
+      [['document', '说明.md']]);
+  } finally { await resetComposer(); }
+});
+
+test('invalid selections preserve documents already in the draft and explain recovery', async () => {
+  await resetComposer();
+  try {
+    const select = async files => {
+      const picker = page.waitForEvent('filechooser');
+      await page.getByTestId('assistant-composer-attach').click();
+      await (await picker).setFiles(files);
+    };
+    await select({name: 'notes.md', mimeType: '', buffer: Buffer.from('# 笔记')});
+    await expect(page.getByTestId('assistant-composer-attachments')).toContainText('notes.md');
+    const input = page.getByTestId('assistant-composer-input');
+    await input.fill('保留这份草稿');
+    for (const [files, message] of [
+      [[{name: 'empty.txt', mimeType: '', buffer: Buffer.alloc(0)}], '文档为空'],
+      [[{name: 'archive.zip', mimeType: 'application/zip', buffer: Buffer.from('zip')}], 'MD、TXT、DOC 和 DOCX'],
+      [[{name: 'large.docx', mimeType: '', buffer: Buffer.alloc(5 * 1024 * 1024 + 1)}], '每个文档不能超过 5 MB'],
+      [Array.from({length: 4}, (_, index) => ({name: `extra-${index}.txt`, mimeType: '', buffer: Buffer.from('txt')})),
+        '最多添加 4 个附件']
+    ]) {
+      await select(files);
+      await expect(page.getByTestId('assistant-composer').getByRole('alert')).toContainText(message);
+      await expect(input).toHaveValue('保留这份草稿');
+      assert.deepEqual(await page.evaluate(() => composerDraft.attachments.map(item => item.name)), ['notes.md']);
+      assert.equal(await page.evaluate(() => sent.length), 0);
+    }
+  } finally { await resetComposer(); }
+});
 
 test('composer shows draft capacity rejection and preserves other unsent input', async () => {
   await resetComposer();
@@ -599,7 +742,7 @@ test('IME confirmation never sends; next Enter sends, Shift+Enter retains a newl
 test('running offers text corrections and keeps stop; sending disables draft mutations', async () => {
   await page.evaluate(() => window.setRunning(true));
   await expect(page.getByTestId('assistant-composer-input')).toBeEnabled();
-  await expect(page.getByRole('button', {name: '添加图片', exact: true})).toBeDisabled();
+  await expect(page.getByRole('button', {name: '添加附件', exact: true})).toBeDisabled();
   await expect(page.getByTestId('assistant-composer-mode-steer')).toBeEnabled();
   await expect(page.getByTestId('assistant-composer-mode-task')).toHaveCount(0);
   await page.getByTestId('assistant-composer-stop').focus();
@@ -627,7 +770,7 @@ test('running rejects attachments and skill commands without silently dropping e
     await input.fill('/review 核对引用');
     await expect(page.getByTestId('assistant-composer-suggestions')).toHaveCount(0);
     await input.press('Enter');
-    await expect(page.getByTestId('assistant-composer').getByRole('alert')).toContainText('请移除图片和技能命令');
+    await expect(page.getByTestId('assistant-composer').getByRole('alert')).toContainText('请移除附件和技能命令');
     await expect(input).toHaveValue('/review 核对引用');
     await input.fill('核对引用');
     await input.evaluate(element => {
@@ -641,7 +784,7 @@ test('running rejects attachments and skill commands without silently dropping e
       kind: 'image', source: 'drop', name: 'pending.png', mediaType: 'image/png', sizeBytes: 3, data: 'cG5n', previewUrl: null
     }]}));
     await input.press('Enter');
-    await expect(page.getByTestId('assistant-composer').getByRole('alert')).toContainText('请移除图片和技能命令');
+    await expect(page.getByTestId('assistant-composer').getByRole('alert')).toContainText('请移除附件和技能命令');
     assert.equal(await page.evaluate(() => composerDraft.attachments.length), 1);
     assert.equal(await page.evaluate(() => sent.length), before);
   } finally {

@@ -1,6 +1,6 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
@@ -9,6 +9,7 @@ import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
 let directory, app, page;
 const errors = [];
+const documentCaptureDirectory = process.env.ROC_ASSISTANT_PANEL_DOCUMENT_CAPTURE_DIR;
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'roc-assistant-panel-guards-'));
   await buildViteRenderer({directory, style: 'html,body,#root{height:100%;margin:0}', script: `
@@ -20,11 +21,12 @@ before(async () => {
     import {clearAssistantComposerDraft} from './src/renderer/assistant/composer-draft';
     import {chatRunEventSchema} from './src/shared/schemas/chat';
     import {persistedTaskEventSchema} from './src/shared/schemas/task-event';
+    import {FileText} from 'reicon-react/icons/FileText';
     const ok = data => ({ok: true, data});
     window.emitRunEvent = event => liveRun(chatRunEventSchema.parse(event));
     const client = {api: {
       window: {onHidden: () => () => {}},
-      settings: {get: async () => ok({defaultModelId: null, providers: [], skills: []})},
+      settings: {get: async () => ok(window.settingsSnapshot)},
       mcp: {getConfig: async () => ok({schemaVersion: 1, approvalMode: 'default', servers: []})},
       research: {onTaskUpdated: () => () => {}, getTaskForChat: async () => ok(null)},
       agent: {getRunDiagnostics: async () => ({ok: false, error: {message: 'No diagnostics in this fixture'}})},
@@ -68,6 +70,7 @@ before(async () => {
       window.setPanelThread = setThreadId;
       window.setPanelSeed = setSeed;
       return <div style={{height: 700, width: 400}}>
+        <span hidden data-testid="document-icon-reference"><FileText weight="Outline" /></span>
         <AssistantPanel client={client} projectId="fixture-project" threadId={threadId}
           onThreadIdChange={setThreadId} workspacePath="/fixture" projectName="Fixture"
           onOpenTask={() => {}} onOpenArtifact={() => {}} onOpenReviewInspector={() => {}}
@@ -76,7 +79,7 @@ before(async () => {
     }
     const root = createRoot(document.getElementById('root'));
     let instance = 0;
-    window.mount = (initialThread, items = [], recovery = null) => {
+    window.mount = (initialThread, items = [], recovery = null, supportsImages = null) => {
       for (const threadId of [null, 'a', 'b', 'created']) clearAssistantComposerDraft('fixture-project', threadId);
       window.sendCalls = [];
       window.resumeCalls = [];
@@ -86,6 +89,14 @@ before(async () => {
       window.activeRun = recovery?.activeRun ?? null;
       window.historyItems = items;
       window.replayEvents = recovery?.events ?? [];
+      window.settingsSnapshot = supportsImages === null
+        ? {defaultModelId: null, providers: [], skills: []}
+        : {defaultModelId: 'fixture-provider:fixture-model', skills: [], providers: [{
+          id: 'fixture-provider', name: '回归服务', type: 'custom', endpoint: 'https://fixture.invalid/v1',
+          credentialRef: null, enabled: true, models: [{id: 'fixture-model',
+            displayName: supportsImages ? '图文模型' : '纯文本模型', enabled: true,
+            supportsStreaming: true, supportsToolCalls: true, supportsImages}]
+        }]};
       flushSync(() => root.render(<MotionConfig reducedMotion="always"><LazyMotion features={domMax} strict>
         <Harness key={++instance} initialThread={initialThread} />
       </LazyMotion></MotionConfig>));
@@ -100,6 +111,11 @@ before(async () => {
       createdAt: '2026-11-24T00:00:00.000Z', type: 'message',
       payload: {role: 'user', content: '历史消息 ' + index + '，保持当前阅读位置。'}
     }));
+    window.attachmentHistory = attachments => [persistedTaskEventSchema.parse({
+      id: 'document-history', sequence: 1, threadId: 'a', runId: 'document-history-run',
+      createdAt: '2026-12-08T00:00:00.000Z', type: 'message',
+      payload: {role: 'user', content: '请核对这些文档的结论。', attachments}
+    })];
     window.mountCheckpoint = available => window.mount('a', [persistedTaskEventSchema.parse({
       id: 'checkpoint-receipt', sequence: 1, threadId: 'a', runId: 'checkpoint-run',
       createdAt: '2026-11-12T00:00:00.000Z', type: 'task_acceptance',
@@ -128,6 +144,287 @@ after(async () => {
     if (directory) await rm(directory, {recursive: true, force: true});
   }
   assert.deepEqual(errors, [], 'the actual assistant panel must not throw');
+});
+
+async function mountAttachmentPanel({attachments = [], supportsImages = false} = {}) {
+  await page.evaluate(({attachments, supportsImages}) => {
+    mount('a', attachments.length === 0 ? [] : attachmentHistory(attachments), null, supportsImages);
+  }, {attachments, supportsImages});
+  await expect(page.getByTestId('assistant-model-settings')).toHaveAttribute('aria-label',
+    `默认模型：${supportsImages ? '图文模型' : '纯文本模型'}（回归服务）`);
+  await expect(page.getByTestId('assistant-composer-input')).toBeEnabled();
+}
+
+async function selectAttachments(files) {
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', {name: '添加附件', exact: true}).click();
+  const chooser = await picker;
+  assert.equal(chooser.isMultiple(), true);
+  await chooser.setFiles(files);
+  const chips = page.getByTestId('assistant-composer-attachments');
+  for (const file of Array.isArray(files) ? files : [files]) {
+    await expect(chips.getByTitle(file.name, {exact: true})).toBeVisible();
+  }
+  await expect(page.getByRole('button', {name: '添加附件', exact: true})).toBeEnabled();
+}
+
+function documentPayload(file, mediaType = 'text/plain') {
+  return {kind: 'document', source: 'file', name: file.name, mediaType,
+    sizeBytes: file.buffer.length, data: file.buffer.toString('base64')};
+}
+
+async function expectDocumentIcon(chip) {
+  const svg = chip.locator(':scope > svg');
+  await expect(svg).toHaveCount(1);
+  await expect(svg).toHaveAttribute('aria-hidden', 'true');
+  await expect(svg).toHaveAttribute('focusable', 'false');
+  await expect(chip.locator('img')).toHaveCount(0);
+  const paths = locator => locator.locator('path').evaluateAll(nodes => nodes.map(node => node.getAttribute('d')));
+  const expected = await paths(page.getByTestId('document-icon-reference'));
+  assert.ok(expected.length > 0, 'the reference file icon must contain artwork');
+  assert.deepEqual(await paths(svg), expected, 'documents must render the existing FileText artwork');
+}
+
+test('actual panel file button sends documents through chat.startRun with a configured text-only model', async () => {
+  await mountAttachmentPanel();
+  const files = [
+    {name: '研究笔记.MD', mimeType: '', buffer: Buffer.from('# 研究笔记\n\n样本量为 42。\n')},
+    {name: '补充资料.txt', mimeType: 'text/plain', buffer: Buffer.from('保留中文和 UTF-8 字节。\n')}
+  ];
+  await selectAttachments(files);
+  const chips = page.getByTestId('assistant-composer-attachments').locator('.assistant-attachment');
+  await expect(chips).toHaveCount(2);
+  for (const chip of await chips.all()) await expectDocumentIcon(chip);
+  const input = page.getByTestId('assistant-composer-input');
+  await input.fill('比较这两份文档');
+  await page.getByTestId('assistant-composer-send').click();
+  await page.waitForFunction(() => sendCalls.length === 1);
+  const {dispatchKey, ...request} = await page.evaluate(() => sendCalls[0]);
+  assert.equal(typeof dispatchKey, 'string');
+  assert.deepEqual(request, {
+    input: '比较这两份文档', mode: 'chat', threadId: 'a', researchProjectId: 'fixture-project',
+    enabledCapabilities: {mcpServers: [], skills: []},
+    attachments: [documentPayload(files[0], 'text/markdown'), documentPayload(files[1])]
+  });
+  await page.evaluate(() => finishSend({ok: true, data: {runId: 'document-run', threadId: 'a'}}));
+  await expect(input).toHaveValue('');
+  await expect(page.getByTestId('assistant-composer-attachments')).toHaveCount(0);
+});
+
+for (const [code, message] of [
+  ['chat_document_unreadable', '无法读取文档，请检查文件是否损坏或受密码保护后重试。'],
+  ['chat_document_invalid_encoding', '文档编码无法识别，请将文本另存为 UTF-8 后重试。'],
+  ['chat_document_empty', '文档为空或未包含可读取的文字，请选择有内容的文档。'],
+  ['chat_document_too_long', '文档文字过长，请缩短内容或拆分文档后重试。'],
+  ['chat_document_too_large', '每个文档不能超过 5 MB。'],
+  ['chat_document_unsupported_type', '支持 PNG、JPEG、WebP 图片，以及 MD、TXT、DOC 和 DOCX 文档。'],
+  ['chat_document_source_invalid', '文档数据不完整，请重新添加文档后重试。'],
+  ['chat_document_size_mismatch', '文档数据不完整，请重新添加文档后重试。']
+]) {
+  test(`actual panel maps ${code}, retains its draft and permits file replacement and retry`, async () => {
+    await mountAttachmentPanel();
+    const original = {name: '待修复.txt', mimeType: '', buffer: Buffer.from([0xc3, 0x28])};
+    await selectAttachments(original);
+    const input = page.getByTestId('assistant-composer-input');
+    await input.fill('请核对文档，保留这段文字');
+    await input.press('Enter');
+    await page.waitForFunction(() => sendCalls.length === 1);
+    assert.deepEqual(await page.evaluate(() => sendCalls[0].attachments), [documentPayload(original)]);
+    // This is the validation message preserved by the main-process IPC error boundary.
+    await page.evaluate(code => finishSend({ok: false, error: {category: 'validation', message: code}}), code);
+    const error = page.getByTestId('assistant-errors');
+    await expect(error).toContainText(message);
+    await expect(error).not.toContainText(code);
+    await expect(page.getByTestId('assistant-status-pill')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('assistant-execution-timeline')).toHaveCount(0);
+    await expect(input).toBeEnabled();
+    await expect(input).toHaveValue('请核对文档，保留这段文字');
+    const attachments = page.getByTestId('assistant-composer-attachments');
+    await expect(attachments.locator('.assistant-attachment')).toHaveCount(1);
+    await expect(attachments).toContainText(original.name);
+    const remove = page.getByRole('button', {name: `移除附件 ${original.name}`, exact: true});
+    await expect(remove).toBeEnabled();
+    await remove.click();
+    await expect(attachments).toHaveCount(0);
+    await expect(input).toHaveValue('请核对文档，保留这段文字');
+    const replacement = {name: '已修复.MD', mimeType: '', buffer: Buffer.from('# 已修复\n正文以 UTF-8 保存。\n')};
+    await selectAttachments(replacement);
+    await page.getByTestId('assistant-composer-send').click();
+    await page.waitForFunction(() => sendCalls.length === 2);
+    await expect(error).toHaveCount(0);
+    assert.deepEqual(await page.evaluate(() => ({input: sendCalls[1].input, attachments: sendCalls[1].attachments})), {
+      input: '请核对文档，保留这段文字', attachments: [documentPayload(replacement, 'text/markdown')]
+    });
+    await page.evaluate(() => finishSend({ok: true, data: {runId: 'repaired-document-run', threadId: 'a'}}));
+    await expect(input).toHaveValue('');
+    await expect(attachments).toHaveCount(0);
+  });
+}
+
+test('actual panel restores persisted document metadata with file icons for every supported format', async () => {
+  const attachments = [
+    {kind: 'document', name: '历史笔记.md', mediaType: 'text/markdown', sizeBytes: 513},
+    {kind: 'document', name: '历史资料.txt', mediaType: 'text/plain', sizeBytes: 2048},
+    {kind: 'document', name: '历史报告.doc', mediaType: 'application/msword', sizeBytes: 4096},
+    {kind: 'document', name: '历史报告.docx', mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', sizeBytes: 8192}
+  ];
+  await mountAttachmentPanel({attachments});
+  const message = page.getByTestId('assistant-message-user');
+  await expect(message).toContainText('请核对这些文档的结论。');
+  const chips = message.getByTestId('assistant-message-attachments').locator(':scope > span');
+  await expect(chips).toHaveCount(4);
+  for (let index = 0; index < attachments.length; index++) {
+    await expect(chips.nth(index)).toContainText(attachments[index].name);
+    await expect(chips.nth(index)).toContainText(`${Math.ceil(attachments[index].sizeBytes / 1024)} KB`);
+    await expectDocumentIcon(chips.nth(index));
+  }
+  await expect(page.getByTestId('assistant-composer-attachments')).toHaveCount(0);
+  assert.deepEqual(await page.evaluate(() => sendCalls), [], 'reading persisted attachments must not dispatch a run');
+});
+
+async function settleDocumentVisual() {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.querySelectorAll('[data-testid="assistant-composer-attachments"] img')]
+      .map(image => image.decode()));
+  });
+  return page.getByTestId('assistant-panel').evaluate(root => new Promise((resolve, reject) => {
+    let frame, previous = '', stableSince = performance.now();
+    const timeout = window.setTimeout(() => {
+      cancelAnimationFrame(frame);
+      reject(new Error('Document layout and opacity did not settle: ' + previous));
+    }, 5000);
+    const sample = () => {
+      const nodes = [root, ...root.querySelectorAll([
+        '[data-testid="assistant-composer"]', '[data-testid="assistant-composer-attachments"]',
+        '.assistant-attachment', '.assistant-attachment > *', '[data-testid="assistant-message-user"]',
+        '[data-testid="assistant-message-attachments"]', '[data-testid="assistant-message-attachments"] > span',
+        '[data-testid="assistant-errors"]', '[role="alert"]'
+      ].join(','))];
+      const opaque = nodes.every(node => {
+        for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+          if (getComputedStyle(ancestor).opacity !== '1') return false;
+        }
+        return true;
+      });
+      const geometry = nodes.map(node => {
+        const rect = node.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height].map(value => Math.round(value * 100) / 100);
+      });
+      const signature = JSON.stringify(geometry);
+      const animating = root.getAnimations({subtree: true}).some(animation =>
+        ['running', 'pending'].includes(animation.playState) && animation.effect?.getTiming().iterations !== Infinity);
+      if (signature !== previous || !opaque || animating || root.querySelector('[data-list-motion="active"]')) {
+        previous = signature;
+        stableSince = performance.now();
+      }
+      if (performance.now() - stableSince >= 200) {
+        window.clearTimeout(timeout);
+        resolve({width: root.getBoundingClientRect().width, opaque, stableMs: 200, nodes: nodes.length});
+      } else frame = requestAnimationFrame(sample);
+    };
+    frame = requestAnimationFrame(sample);
+  }));
+}
+
+test('320px document and image drafts, persisted icons and backend errors fit stable light and dark layouts', async t => {
+  const viewport = page.viewportSize();
+  const clipAudit = await readFile('scripts/ui-audit/clip-audit.js', 'utf8');
+  if (documentCaptureDirectory) await mkdir(documentCaptureDirectory, {recursive: true});
+  try {
+    await page.setViewportSize({width: 320, height: 760});
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(theme => {document.documentElement.dataset.theme = theme;}, theme);
+      await mountAttachmentPanel({supportsImages: true, attachments: [
+        {kind: 'document', name: '历史摘要.docx', mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', sizeBytes: 4096}
+      ]});
+      await page.getByTestId('assistant-panel').evaluate(element => {element.parentElement.style.width = '320px';});
+      const imageData = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 16;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#3688c8'; context.fillRect(0, 0, 16, 16);
+        context.fillStyle = '#eebc59'; context.fillRect(3, 5, 10, 6);
+        return canvas.toDataURL('image/png').split(',')[1];
+      });
+      await selectAttachments([
+        {name: '研究笔记.MD', mimeType: '', buffer: Buffer.from('# 研究笔记\n结果需要核对。\n')},
+        {name: '图表.png', mimeType: 'image/png', buffer: Buffer.from(imageData, 'base64')}
+      ]);
+      const input = page.getByTestId('assistant-composer-input');
+      const text = '请结合图表核对文档中的结论，并保留引用来源。';
+      await input.fill(text);
+      const drafts = page.getByTestId('assistant-composer-attachments');
+      await expect(drafts.locator('.assistant-attachment')).toHaveCount(2);
+      await expectDocumentIcon(drafts.locator('.assistant-attachment').first());
+      await expect(drafts.locator('img')).toHaveCount(1);
+      await expectDocumentIcon(page.getByTestId('assistant-message-attachments').locator(':scope > span'));
+
+      for (const state of ['draft', 'error']) {
+        if (state === 'error') {
+          await page.getByTestId('assistant-composer-send').click();
+          await page.waitForFunction(() => sendCalls.length === 1);
+          assert.deepEqual(await page.evaluate(() => sendCalls[0].attachments.map(item => item.kind)), ['document', 'image']);
+          await page.evaluate(() => finishSend({ok: false, error: {
+            category: 'validation', message: 'chat_document_unreadable'
+          }}));
+          await expect(page.getByTestId('assistant-errors')).toContainText('无法读取文档，请检查文件是否损坏或受密码保护后重试。');
+          await expect(input).toHaveValue(text);
+          await expect(drafts.locator('.assistant-attachment')).toHaveCount(2);
+          await expect(page.getByRole('button', {name: '移除附件 研究笔记.MD', exact: true})).toBeEnabled();
+          await expect(page.getByRole('button', {name: '移除附件 图表.png', exact: true})).toBeEnabled();
+          await expect(page.getByTestId('assistant-status-pill')).toHaveAttribute('aria-expanded', 'false');
+          await expect(page.getByTestId('assistant-execution-timeline')).toHaveCount(0);
+        }
+        await page.mouse.move(319, 740);
+        const settled = await settleDocumentVisual();
+        assert.equal(settled.width, 320);
+        assert.equal(settled.opaque, true);
+        const bounds = await page.getByTestId('assistant-panel').evaluate(panel => {
+          const outer = panel.getBoundingClientRect();
+          const composer = panel.querySelector('[data-testid="assistant-composer"]');
+          const targets = [...composer.querySelectorAll('textarea, button, .assistant-attachment'),
+            ...panel.querySelectorAll('[data-testid="assistant-message-attachments"] > span, [data-testid="assistant-errors"]')];
+          return {overflow: panel.scrollWidth > panel.clientWidth + 1,
+            controls: targets.filter(node => node.getClientRects().length > 0).map(node => {
+              const rect = node.getBoundingClientRect();
+              return {label: node.getAttribute('aria-label') ?? node.textContent,
+                fits: rect.left >= outer.left - 1 && rect.right <= outer.right + 1 &&
+                  rect.top >= outer.top - 1 && rect.bottom <= outer.bottom + 1};
+            })};
+        });
+        assert.equal(bounds.overflow, false, `${theme} ${state}: the panel must not overflow horizontally`);
+        assert.ok(bounds.controls.every(control => control.fits), `${theme} ${state}: ${JSON.stringify(bounds)}`);
+        if (state === 'error') {
+          const text = page.getByTestId('assistant-errors').getByText(
+            '无法读取文档，请检查文件是否损坏或受密码保护后重试。', {exact: true});
+          const readable = await text.evaluate(element => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0).map(rect => {
+              const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+              return hit === element || element.contains(hit);
+            });
+          });
+          assert.ok(readable.length > 0 && readable.every(Boolean), `${theme}: every error text line must be unobscured`);
+        }
+        for (const area of ['assistant-composer', 'assistant-message-attachments', ...(state === 'error' ? ['assistant-errors'] : [])]) {
+          const audit = await page.evaluate(`(${clipAudit})({root:'[data-testid="${area}"]',viewport:true})`);
+          assert.equal(audit.cut, 0, `${theme} ${state} ${area}: ${JSON.stringify(audit)}`);
+          assert.equal(audit.hidden, 0, `${theme} ${state} ${area}: ${JSON.stringify(audit)}`);
+        }
+        t.diagnostic(`${theme} ${state}: 320px, opacity=1, layout stable ${settled.stableMs}ms; controls fit; cut=0, hidden=0`);
+        if (documentCaptureDirectory) {
+          const path = join(documentCaptureDirectory, `assistant-panel-documents-${theme}-${state}-320.png`);
+          await page.getByTestId('assistant-panel').screenshot({path});
+          t.diagnostic(`capture: ${path}`);
+        }
+      }
+    }
+  } finally {
+    await page.setViewportSize(viewport ?? {width: 1000, height: 850});
+    await page.evaluate(() => {document.documentElement.dataset.theme = 'light';});
+  }
 });
 
 async function mountRunning() {

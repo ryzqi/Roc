@@ -1,6 +1,6 @@
 import type {
   ActiveChatRun,
-  ChatImageAttachment,
+  ChatAttachment,
   ChatResumeDecision,
   ChatRunMode,
   ChatRunEventsReplayPage,
@@ -40,7 +40,7 @@ export type StartRunInput = {
   enabledCapabilities: { mcpServers: string[]; skills: string[] };
   workflowHint?: WorkflowHint;
   researchProjectId?: string;
-  attachments?: ChatImageAttachment[];
+  attachments?: ChatAttachment[];
   explicitSkillIds?: string[];
 };
 

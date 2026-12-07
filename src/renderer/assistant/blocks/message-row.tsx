@@ -1,6 +1,8 @@
 import type {OpenResearchArtifact, ReadResearchGateContext} from '../../artifacts/artifact-interactions';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { CopyFeedbackIcon } from '../../shared/CopyFeedbackIcon';
+import { DesktopIcon } from '../../shared/DesktopIcon';
+import { FileText } from 'reicon-react/icons/FileText';
 import type { ChatPendingInterrupt, ChatResumeDecision } from '../../../shared/types';
 import type { ChatTranscriptActivityBlock, ChatTranscriptMessage } from '../transcript';
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
@@ -188,6 +190,7 @@ function ChatMessageRowImpl({ message, onApprovalDecision, approvalPending, acti
                   className="flex items-center gap-1 rounded-control bg-[var(--overlay-hover)] px-2 py-1 text-ink-muted text-[length:var(--font-micro-size)]"
                   key={`${attachment.name}-${attachment.sizeBytes}`}
                 >
+                  {attachment.kind === 'document' ? <DesktopIcon glyph={FileText} className="shrink-0" /> : null}
                   <span className="max-w-[180px] truncate">{attachment.name}</span>
                   <span className="text-ink-muted">{Math.ceil(attachment.sizeBytes / 1024)} KB</span>
                 </span>

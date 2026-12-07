@@ -282,10 +282,11 @@ export function AssistantPanel({
   const timelineOpen = timeline.open;
   const timelineTriggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (runStatus === 'failed' || session.errorMessage !== null) {
+    // Pre-run validation errors belong in the error bar; an older run cannot diagnose them.
+    if (runStatus === 'failed') {
       setTimeline(current => current.open ? current : {open: true, focus: false});
     }
-  }, [runStatus, session.errorMessage]);
+  }, [runStatus]);
   const checkpointReport = useMemo(() => {
     if (diagnosticsRunId === null || threadId === null) return null;
     let report: TaskAcceptance | null = session.runState.activityBlocks

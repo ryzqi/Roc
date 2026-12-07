@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 
-import {errorMessage} from '../app/loaded-state';
+import {attachmentErrorMessage} from './file-attachments';
 
 import type {RunInputKind} from './session-store';
 
@@ -51,14 +51,14 @@ export function useComposerSubmit({draft, onDraftChange, imageInputSupported, se
     }
     const parsed = slashCommand;
     if (running && (attachments.length > 0 || parsed.kind === 'ok')) {
-      setAttachmentError('运行中仅接受文本补充。请移除图片和技能命令后重试。');
+      setAttachmentError('运行中仅接受文本补充。请移除附件和技能命令后重试。');
       return;
     }
     const payload = parsed.kind === 'ok' ? parsed.input : text;
     if (payload.trim().length === 0) {
       return;
     }
-    if (!replyMode && attachments.length > 0 && !imageInputSupported) {
+    if (!replyMode && attachments.some((attachment) => attachment.kind === 'image') && !imageInputSupported) {
       setAttachmentError('请移除图片或切换到支持图片的模型。');
       return;
     }
@@ -80,7 +80,7 @@ export function useComposerSubmit({draft, onDraftChange, imageInputSupported, se
         setAttachmentError(null);
       }
     } catch (caught) {
-      if (isCurrent()) setAttachmentError(errorMessage(caught));
+      if (isCurrent()) setAttachmentError(attachmentErrorMessage(caught));
     } finally {
       scope.submitting = false;
       if (isCurrent()) setSubmitting(false);

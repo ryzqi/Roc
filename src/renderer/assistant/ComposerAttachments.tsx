@@ -2,6 +2,7 @@ import {DesktopIcon} from '../shared/DesktopIcon';
 import {ListMotion} from '../shared/ListMotion';
 import type {ComposerController} from './use-composer-controller';
 import {Image as ImageIcon} from 'reicon-react/icons/Image';
+import {FileText} from 'reicon-react/icons/FileText';
 import {X} from 'reicon-react/icons/X';
 
 type Props = Pick<ComposerController, 'attachmentIds' | 'attachments' | 'attachmentsRef' | 'attachmentScope' | 'onAttachmentsCommit' | 'inputLocked' | 'readingAttachments' | 'sendPending' | 'updateAttachments'>;
@@ -27,7 +28,9 @@ export function ComposerAttachments({
               return (
                 <span key={id} data-motion-row={id}
                   className="assistant-attachment flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-card border-[0.5px] border-line-default bg-surface-rail p-1 text-ink-muted text-[length:var(--font-meta-size)]">
-                  {attachment.previewUrl === null ? (
+                  {attachment.kind === 'document' ? (
+                    <DesktopIcon glyph={FileText} className="shrink-0" />
+                  ) : attachment.previewUrl === null ? (
                     <DesktopIcon glyph={ImageIcon} className="shrink-0" />
                   ) : (
                     <img src={attachment.previewUrl} alt="" className="h-4 w-4 shrink-0 rounded-control object-cover" />

@@ -1,9 +1,9 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import type { RendererImageAttachment } from './image-attachments.ts';
+import type { RendererAttachment } from './file-attachments.ts';
 
 export type AssistantComposerDraft = {
   text: string;
-  attachments: RendererImageAttachment[];
+  attachments: RendererAttachment[];
 };
 
 export type AssistantComposerDraftUpdater = (

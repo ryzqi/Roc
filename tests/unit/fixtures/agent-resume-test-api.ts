@@ -17,4 +17,4 @@ export { ContextArtifactStore } from '../../../src/main/services/deep-agent/cont
 export { RocSqliteStore } from '../../../src/main/services/memory/sqlite-store';
 export { RocPaths } from '../../../src/main/services/paths';
 export { LogService } from '../../../src/main/services/log-service';
-export { setLogService } from '../../../src/main/services/errors';
+export { setLogService, wrapIpc } from '../../../src/main/services/errors';

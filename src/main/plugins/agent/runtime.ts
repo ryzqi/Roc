@@ -18,7 +18,7 @@ import type {
   ChatResumeRunResult,
   ChatStartRunRequest,
   ChatStartRunResult,
-  ChatValidatedImageAttachment,
+  ChatValidatedAttachment,
   EnabledCapabilities,
   SessionMessageEntry,
   SessionMessageSearchRequest,
@@ -55,7 +55,7 @@ import { runDiagnosticsSchema, type RunDiagnostics, type RunDiagnosticsRequest }
 import type { PilotOptInRequest, PilotStatus } from '../../../shared/schemas/harness-pilot';
 import { derivePilotRequest, restrictManifestForPilot } from './pilot-profile';
 import { RetryTelemetry } from '../../services/deep-agent/retry-telemetry';
-import { prepareChatImageAttachments } from './chat-image-attachments';
+import { prepareChatAttachments } from './chat-attachments';
 import { AgentActiveRunLifecycle } from './active-run-lifecycle';
 import type { AgentModelFactoryAdapter, AgentModelHandle } from './model-factory-adapter';
 import type { AgentDeepAgentExecution, RunOutcome } from './agent-execution';
@@ -127,7 +127,7 @@ export type AgentDeepAgentExecutor = {
     observeToolAdmission?: (observation: ToolAdmissionObservation) => void;
     observeModelInvocation?: (observation: ModelInvocationObservation) => void;
     observeRuntimeEvent?: (event: ChatRunEvent) => void;
-    validatedAttachments?: ChatValidatedImageAttachment[];
+    validatedAttachments?: ChatValidatedAttachment[];
   }): AgentDeepAgentExecution | Promise<AgentDeepAgentExecution>;
 };
 
@@ -145,7 +145,7 @@ type ExecuteRunInput = {
   modelHandle: AgentModelHandle;
   abortSignal: AbortSignal;
   threadId: string;
-  validatedAttachments?: ChatValidatedImageAttachment[];
+  validatedAttachments?: ChatValidatedAttachment[];
   workflowHint: ChatStartRunRequest['workflowHint'] | null;
   enabledCapabilities: EnabledCapabilities;
   snapshot: RunExecutionSnapshot;
@@ -313,7 +313,7 @@ export class AgentPluginRuntime {
       : narrowPreviewForPilot(capabilityPreview, pilot.manifest, pilot.removedTools);
     const effectivePreview = await this.bindMcpContracts(narrowedPreview);
     signal.throwIfAborted();
-    const preparedAttachments = await prepareChatImageAttachments(request.attachments);
+    const preparedAttachments = await prepareChatAttachments(request.attachments);
     signal.throwIfAborted();
     const workspace = await this.resolveRunWorkspace(request);
     // From this fence through the initial commit and activation there is no await.
@@ -427,7 +427,7 @@ export class AgentPluginRuntime {
         run: executingRun,
         snapshot,
         threadId: executingRun.threadId,
-        validatedAttachments: preparedAttachments.images,
+        validatedAttachments: preparedAttachments.attachments,
         workflowHint: readWorkflowHintFromSnapshot(snapshot.workflowHint)
       });
     });
@@ -1609,7 +1609,7 @@ export class AgentPluginRuntime {
     runStartedAtMs: number;
     modelHandle: AgentModelHandle;
     abortSignal: AbortSignal;
-    validatedAttachments?: ChatValidatedImageAttachment[];
+    validatedAttachments?: ChatValidatedAttachment[];
     telemetry: AgentRunTelemetryAccumulator;
   }): Promise<DeepAgentExecutionResult | null> {
     const execution =

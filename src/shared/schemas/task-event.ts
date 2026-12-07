@@ -3,19 +3,34 @@ import { z } from 'zod';
 import { enabledCapabilitiesSchema } from './agent';
 import { hitlRequestSchema, hitlResumeDecisionSchema } from './hitl';
 import { taskAcceptanceSchema } from './task-acceptance';
+import { chatDocumentAttachmentMediaTypes, chatImageAttachmentMediaTypes } from '../constants/chat';
 
 const identifierSchema = z.string().trim().min(1);
 const timestampSchema = z.iso.datetime({ offset: true });
 const jsonObjectSchema = z.record(z.string(), z.json());
 
-export const chatPersistedAttachmentSchema = z
+export const chatPersistedImageAttachmentSchema = z
   .object({
     kind: z.literal('image'),
     name: z.string(),
-    mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+    mediaType: z.enum(chatImageAttachmentMediaTypes),
     sizeBytes: z.number().nonnegative()
   })
   .strict();
+
+export const chatPersistedDocumentAttachmentSchema = z
+  .object({
+    kind: z.literal('document'),
+    name: z.string(),
+    mediaType: z.enum(chatDocumentAttachmentMediaTypes),
+    sizeBytes: z.number().nonnegative()
+  })
+  .strict();
+
+export const chatPersistedAttachmentSchema = z.discriminatedUnion('kind', [
+  chatPersistedImageAttachmentSchema,
+  chatPersistedDocumentAttachmentSchema
+]);
 
 export const messageTaskEventPayloadSchema = z.discriminatedUnion('role', [
   z

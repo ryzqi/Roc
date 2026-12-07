@@ -1,4 +1,5 @@
 import type { ChatImageAttachment, ChatImageAttachmentMediaType } from '../../shared/types';
+import { chatAttachmentMaxBytes, chatAttachmentMaxCount } from '../../shared/types';
 import { parseProviderModelKey } from '../../shared/provider-model-key';
 
 /**
@@ -35,22 +36,20 @@ export type ImageSupportSnapshot = {
   }>;
 };
 
-const maxImageAttachments = 4;
-const maxImageAttachmentBytes = 5 * 1024 * 1024;
 const mediaTypes = new Set<string>(['image/png', 'image/jpeg', 'image/webp']);
 
 export function validateImageAttachmentSelection(items: readonly unknown[]): void {
-  if (items.length > maxImageAttachments) {
+  if (items.length > chatAttachmentMaxCount) {
     throw new Error('chat_image_too_many');
   }
 }
 
-export async function createFileImageAttachment(file: File, source: 'clipboard' | 'drop'): Promise<RendererImageAttachment> {
+export async function createFileImageAttachment(file: File, source: ChatImageAttachment['source']): Promise<RendererImageAttachment> {
   const mediaType = resolveFileMediaType(file);
   if (mediaType === null) {
     throw new Error('chat_image_unsupported_type');
   }
-  if (file.size > maxImageAttachmentBytes) {
+  if (file.size > chatAttachmentMaxBytes) {
     throw new Error('chat_image_too_large');
   }
   const base64 = await readFileBase64(file);

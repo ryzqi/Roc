@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../app/loaded-state';
-import type { ChatImageAttachment, ChatResumeDecision, ChatRunMode } from '../../shared/types';
+import type { ChatAttachment, ChatResumeDecision, ChatRunMode } from '../../shared/types';
 import type { RocClient } from '../shared/roc-client';
 import { getMcpConfig } from '../shared/mcp-store';
 import { createChatTranscriptProjector, type ChatTranscriptMessage } from './transcript';
 import { useChatRun } from './use-chat-run';
 import { usePersistedThreadHistory, type PersistedThreadHistory } from './use-persisted-thread-history';
+import { attachmentErrorMessage } from './file-attachments';
 import type { ChatRunState } from './run-state';
 import { cancelRun, correctRun, getActiveRun, getRunEventsReplay, getRunInputs, resumeApproval, resumeCheckpoint as resumeCheckpointRequest, resumeQuestion, startRun, type RunInputKind, type RunInputReceipt } from './session-store';
 
@@ -37,7 +38,7 @@ export type SendChatInput = {
   text: string;
   mode: ChatRunMode;
   skillIds: string[];
-  attachments: ChatImageAttachment[];
+  attachments: ChatAttachment[];
 };
 
 export type ChatSession = {
@@ -159,7 +160,7 @@ export function useChatSession(input: {
     try {
       return await mutation(isCurrent);
     } catch (caught) {
-      if (isCurrent()) setError(errorMessage(caught));
+      if (isCurrent()) setError(attachmentErrorMessage(caught));
       return false;
     } finally {
       scope.mutating = false;
@@ -198,7 +199,7 @@ export function useChatSession(input: {
         if (!isCurrent()) return false;
         if (!result.ok) {
           // Keep the text: a failed send must not also discard the prompt.
-          setError(result.error.message);
+          setError(attachmentErrorMessage(result.error.message));
           return false;
         }
         setPendingUserInput(null);
@@ -261,7 +262,7 @@ export function useChatSession(input: {
     if (content.length === 0 || runId === null || runId !== run.state.runId || activeThreadId === null ||
       (current.status !== 'running' && current.status !== 'recovering') || current.pendingInterrupts.length > 0) return false;
     if (input.attachments.length > 0 || input.skillIds.length > 0) {
-      setError('运行中仅接受文本补充。请移除图片和技能命令后重试。');
+      setError('运行中仅接受文本补充。请移除附件和技能命令后重试。');
       return false;
     }
     return runMutation(async (isCurrent) => {

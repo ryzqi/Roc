@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import Database from 'better-sqlite3';
 import {ChatOpenAI} from '@langchain/openai';
+import {spawnSync} from 'node:child_process';
 
 const directory = mkdtempSync(resolve('.runtime/agent-resume-'));
 const bundle = join(directory, 'api.mjs');
@@ -232,6 +233,100 @@ function waitForCompletion(fixture) {
   fixture.eventBus.subscribe('agent.run.failed',event=>terminal.reject(new Error(JSON.stringify(event.payload))));
   return terminal.promise;
 }
+
+test('MD, TXT, DOC and DOCX uploads reach the text model and replay as attachment metadata',
+  {timeout:20000, skip:process.platform !== 'darwin'}, async () => {
+    const sources = [
+      {name:'notes.md',mediaType:'text/markdown',text:'# Markdown\n\n中文研究要点 1729。\n'},
+      {name:'材料.txt',mediaType:'text/plain',text:'TXT 资料：样本数为 2718。\n'},
+      {name:'legacy.doc',mediaType:'application/msword',text:'DOC 正文：对照组结果 3141。\n'},
+      {name:'study.docx',mediaType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        text:'DOCX 正文：实验组结果 1618。\n'}
+    ];
+    const uploads = sources.map(source => {
+      let bytes = Buffer.from(source.text);
+      if (source.name.endsWith('.doc') || source.name.endsWith('.docx')) {
+        const format = source.name.endsWith('.docx') ? 'docx' : 'doc';
+        const converted = spawnSync('/usr/bin/textutil', ['-convert',format,'-format','txt',
+          '-inputencoding','UTF-8','-stdin','-stdout'], {input:bytes,timeout:10000,maxBuffer:5*1024*1024});
+        assert.equal(converted.error,undefined); assert.equal(converted.status,0);
+        assert.equal(converted.stderr.toString(),''); bytes = converted.stdout;
+      }
+      return {kind:'document',source:'file',name:source.name,mediaType:source.mediaType,
+        sizeBytes:bytes.length,data:bytes.toString('base64')};
+    });
+    const requests = [];
+    const fixture = open(':memory:', async (_url, init) => {
+      requests.push(JSON.parse(init.body)); return streamedResponse('已读取四份资料。');
+    });
+    try {
+      const completed = waitForCompletion(fixture);
+      const started = await fixture.runtime.startRun({input:'比较上传资料。',mode:'chat',
+        enabledCapabilities:{mcpServers:[],skills:[]},attachments:uploads});
+      await completed;
+      assert.equal(requests.length,1);
+      const content = requests[0].messages.filter(message => message.role === 'user').flatMap(message =>
+        typeof message.content === 'string' ? [{type:'text',text:message.content}] : message.content);
+      assert.ok(content.every(block => block.type === 'text'), 'documents must work without image blocks');
+      const text = content.map(block => block.text).join('\n');
+      assert.ok(text.includes('比较上传资料。'));
+      for (const source of sources) {
+        assert.ok(text.includes(source.name), `missing filename ${source.name}`);
+        assert.ok(text.includes(source.text), `missing body ${source.name}`);
+      }
+      assert.equal(fixture.repository.getRun(started.runId).userInput,'比较上传资料。');
+      const history = new api.AgentTaskHistoryContract(fixture.db).listEventsForThread(started.threadId);
+      const user = history.find(event => event.type === 'message' && event.payload.role === 'user');
+      assert.deepEqual(user.payload.attachments, uploads.map(({source:_source,data:_data,...metadata}) => metadata));
+      assert.equal(user.payload.content,'比较上传资料。');
+    } finally { await fixture.close(); }
+  });
+
+test('mixed image and document uploads retain both model input formats', {timeout:20000}, async () => {
+  const requests = [], text = '# 图表说明\n指标为 42。\n';
+  const fixture = open(':memory:', async (_url, init) => {
+    requests.push(JSON.parse(init.body)); return streamedResponse('已读取图表及说明。');
+  });
+  try {
+    const completed = waitForCompletion(fixture);
+    await fixture.runtime.startRun({input:'结合图表和说明分析。',mode:'chat',enabledCapabilities:{mcpServers:[],skills:[]},
+      attachments:[{kind:'image',source:'file',name:'figure.png',mediaType:'image/png',sizeBytes:3,data:'cG5n'},
+        {kind:'document',source:'file',name:'notes.md',mediaType:'text/markdown',
+          sizeBytes:Buffer.byteLength(text),data:Buffer.from(text).toString('base64')}]});
+    await completed;
+    const content = requests[0].messages.filter(message => message.role === 'user').flatMap(message =>
+      typeof message.content === 'string' ? [{type:'text',text:message.content}] : message.content);
+    assert.ok(content.some(block => block.type === 'text' && block.text.includes(text)));
+    assert.ok(content.some(block => block.type === 'image_url' && block.image_url.url === 'data:image/png;base64,cG5n'),
+      `image payload must be converted for the provider: ${JSON.stringify(content)}`);
+  } finally { await fixture.close(); }
+});
+
+test('document parse failures cross IPC as validation errors without persisting a run, thread or user message', {timeout:10000}, async () => {
+  const fixture = open(':memory:', async () => assert.fail('invalid documents must not call the model'));
+  try {
+    for (const [name,mediaType,data,code] of [
+      ['broken.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        Buffer.from('not a Word document'),'chat_document_unreadable'],
+      ['binary.txt','text/plain',Buffer.from([0,1,2]),'chat_document_unreadable'],
+      ['empty.md','text/markdown',Buffer.from(' \r\n'),'chat_document_empty'],
+      ['encoding.txt','text/plain',Buffer.from([0xc3,0x28]),'chat_document_invalid_encoding'],
+      ['long.md','text/markdown',Buffer.from('a'.repeat(200_001)),'chat_document_too_long']
+    ]) {
+      const result = await api.wrapIpc(() => fixture.runtime.startRun({input:'读取附件。',mode:'chat',
+        enabledCapabilities:{mcpServers:[],skills:[]},
+        attachments:[{kind:'document',source:'file',name,mediaType,sizeBytes:data.length,data:data.toString('base64')}]}));
+      assert.equal(result.ok,false);
+      assert.equal(result.error.code,code);
+      assert.equal(result.error.message,code, 'the renderer must receive the specific recovery code');
+      assert.equal(result.error.category,'validation');
+      assert.equal(result.error.retryable,false);
+    }
+    for (const table of ['agent_runs','agent_threads','session_messages']) {
+      assert.equal(fixture.db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get(),0);
+    }
+  } finally { await fixture.close(); }
+});
 
 for (const action of ['complete', 'cancel', 'shutdown']) {
   test(`run remains active beyond an hour and can ${action}`, {timeout:5000}, async t => {
