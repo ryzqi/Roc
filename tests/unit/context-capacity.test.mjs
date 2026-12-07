@@ -223,7 +223,9 @@ test('text caching bounds retained bytes and counts concurrent duplicate entries
   const body = `${'文'.repeat(Math.floor((128 * 1024 - 4) / 3))}x`;
   const text = (index) => `${String(index).padStart(4, '0')}${body}`;
   assert.equal(Buffer.byteLength(text(0), 'utf8'), 128 * 1024);
-  await Promise.all(Array.from({ length: 80 }, () => instance.countText(text(0))));
+  const concurrent = await Promise.all(Array.from({ length: 80 }, () => instance.countText(text(0))));
+  assert.equal(encode.mock.callCount(), 1, 'a concurrent wave must not encode identical cached text repeatedly');
+  assert.ok(concurrent.every(count => count === concurrent[0]));
   for (let index = 1; index < 64; index++) await instance.countText(text(index));
   const calls = encode.mock.callCount();
   await instance.countText(text(0));

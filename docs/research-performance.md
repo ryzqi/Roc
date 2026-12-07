@@ -2,6 +2,19 @@
 
 本页维护测量方法与解释范围。生产行为见各功能专题；检查选择见[开发指南](development.md)，科学质量评估见[评测指南](../evaluation/README.md)。
 
+## 整体速度验收
+
+在同一台 Apple Silicon Mac、同一电源模式和同一份隔离资料上，用相同工具链分别构建基线和候选。按用户路径逐项对比 P50/P95，分别报告，不把倍数相加或取最快项作为全局结论。
+
+| 用户路径 | 从哪里开始、量到哪里 | 验证方法 |
+| --- | --- | --- |
+| 启动 | 进程启动到首次绘制、助手输入可交互；冷启动与重复启动分开 | `bench-macos-app.mjs` 的启动指标；测试夹具若跳过真实登录 shell，额外记录 Finder 正常启动 |
+| 文献检索 | 输入已定的查询到第一屏渲染；翻页单独计时 | `bench-ui-workloads.mjs` 与 `bench-library-search.mjs`；前者看真实应用 IPC、滚动，后者单独覆盖冷查询/重复查询和精确游标 |
+| 论文处理 | 相同 PDF 从提交到可读、可检索；分别测正文、OCR 和发布，不拿缓存命中替代首次解析 | `benchmark-pdf-document-parser.mjs` 与相应 OCR 模型夹具；核对块顺序、原文、页码和来源 |
+| 助手 | 点击发送到首个可见增量以及完成；固定本地 SSE 与真实供应商分开报告 | `bench-ui-workloads.mjs` 的真实助手界面；本地计数用 `bench-local-core.mjs` 复核 |
+
+典型路径至少五组顺序交错的前后样本，冷、热及失败重试分列；响应内容、检索排序、引用、权限和恢复行为是前置验收。外部等待要单列：如果不变的串行等待占完整操作的 5%，其余工作即使变成零，该操作也不可能超过 20 倍。未在目标 Mac 测得的字段标为未测。
+
 ## 测量入口
 
 在仓库根目录运行，显式指定新的报告路径。部分脚本会覆盖同名文件，不能复用已有基线的输出路径。报告保存协议、源码摘要、环境及样本；比较前须核对这些条件。
@@ -12,6 +25,7 @@
 | --- | --- | --- |
 | SQLite FTS / 精确向量检索 | `pnpm research:retrieval-bench <新报告.json>` | 隔离合成 chunk 与向量的吞吐，包含项目过滤；不测 embedding 质量 |
 | 文献库搜索与翻页 | `node scripts/performance/bench-library-search.mjs <新报告.json> [基线提交]` | 真实 SQLite、200 条生产分页大小；首读、稳定快照的重复查询和拼音续页分开报告，每场景交替配对并校验完整结果；不测 IPC 或屏幕渲染 |
+| 本地核心路径配对 | `node scripts/performance/bench-local-core.mjs <新报告.json> <基线提交>` | 论文阅读顺序和原生/OCR 融合、并发助手 token 计数、搜索模块冷载入；九组交替配对，含典型页及高密度页，不替代 macOS 端到端测量 |
 | PDF 原生解析 / 页面代理复用 | `node scripts/benchmark-pdf-document-parser.mjs <新报告.json>` | 原生文本长文档、单页、取消与页面生命周期；缺模型路径不构成 OCR 吞吐测量 |
 | 图谱邻域 | `pnpm research:graph-bench <新报告.json>` | 已记录关系与共享证据的邻域展开、分页；不测力导向布局 |
 | 原生进程准入 | `pnpm research:admission-bench <新报告.json>` | macOS 原生探针的排队、容量、取消与清理；不测计算引擎吞吐 |

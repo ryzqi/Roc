@@ -95,6 +95,10 @@ export function createContextTokenCounter(input: { modelId: string; providerType
         if (encoding === loading) encoding = null;
         throw error;
       }
+      // Other callers waiting for the same tokenizer resume sequentially. The
+      // first may have filled the cache while this call was suspended.
+      const prepared = cache.get(text);
+      if (prepared !== undefined) return prepared.count;
       count = tokenizer === null ? { estimated: true, tokens: conservativeTextEstimate(text) }
         : { estimated: false, tokens: tokenizer.encode(text, [], []).length };
     } else {

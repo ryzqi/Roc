@@ -2,7 +2,7 @@ import type {Database} from 'better-sqlite3';
 import {Converter} from 'opencc-js/t2cn';
 import {pinyin} from 'pinyin-pro';
 
-const simplify = Converter({from: 't', to: 'cn'});
+let simplify: ReturnType<typeof Converter> | undefined;
 const han = /\p{Script=Han}/u;
 const dashes = /[\p{Dash_Punctuation}\u2212]/gu;
 const cacheEntries = 2_048;
@@ -31,7 +31,8 @@ class ProjectionCache {
     const cached = this.cached(text);
     if (cached) return cached;
     const folded = fold(text);
-    const canonical = han.test(folded) ? simplify(folded) : folded;
+    // Opening a workspace or searching ASCII does not build the Han dictionary.
+    const canonical = han.test(folded) ? (simplify ??= Converter({from: 't', to: 'cn'}))(folded) : folded;
     const projection: Projection = {folded, canonical, compact: compact(canonical)};
     // Short ASCII keys/queries are cheap to fold and must not evict costly metadata projections.
     if (text.length > 64 || han.test(folded)) this.store(text, projection);
