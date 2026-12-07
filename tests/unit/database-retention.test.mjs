@@ -241,3 +241,71 @@ test('a negative session window is refused instead of silently deleting everythi
   agent.close();
   memory.close();
 });
+
+test('run retention removes old event rows, cursors and receipts and keeps active data', () => {
+  const { agent, memory } = EMPTY_DBS();
+  try {
+    const date = isoDaysAgo(200);
+    for (const [id, status] of [['old', 'completed'], ['active', 'running']]) {
+      insertThread(agent, `thread-${id}`);
+      insertRun(agent, id, `thread-${id}`, status, date);
+      agent.prepare("INSERT INTO agent_run_event_cursors(run_id,next_sequence) VALUES (?,3)").run(id);
+      agent.prepare("INSERT INTO agent_run_event_snapshots VALUES (?,0,'{}',2,?)").run(id, date);
+      agent.prepare("INSERT INTO agent_run_event_snapshot_pending VALUES (?,1,'{}',2,?)").run(id, date);
+      agent.prepare("INSERT INTO agent_run_events(run_id,sequence,event_json,created_at) VALUES (?,2,'{}',?)").run(id, date);
+      insertToolEffect(agent, { runId:id, threadId:`thread-${id}`, status:'succeeded' });
+      agent.prepare('UPDATE agent_tool_effects SET operation_id=? WHERE run_id=?').run(`receipt-${id}`, id);
+      agent.prepare("INSERT INTO agent_tool_effect_results VALUES (?,'{}','hash')").run(`receipt-${id}`);
+    }
+    const result = retention.runDatabaseRetention({ agentDb:agent, memoryDb:memory, policy, now });
+    assert.equal(result.deleted.agentRunEvents, 2, 'the counter includes pending and retained events, not snapshots');
+    assert.equal(result.deleted.toolEffects, 1);
+    for (const table of ['agent_run_event_cursors','agent_run_event_snapshots','agent_run_event_snapshot_pending','agent_run_events','agent_tool_effects']) {
+      assert.deepEqual(agent.prepare(`SELECT run_id FROM ${table}`).pluck().all(), ['active']);
+    }
+    assert.deepEqual(agent.prepare('SELECT operation_id FROM agent_tool_effect_results').pluck().all(), ['receipt-active']);
+  } finally {
+    agent.close();
+    memory.close();
+  }
+});
+
+test('inconsistent older run ownership does not drop pending tool effect or partially delete the run log', () => {
+  const { agent, memory } = EMPTY_DBS();
+  try {
+    const date = isoDaysAgo(200);
+    insertThread(agent, 'original-thread');
+    insertThread(agent, 'other-thread');
+    insertRun(agent, 'old', 'original-thread', 'completed', date);
+    insertToolEffect(agent, { runId:'old', threadId:'other-thread', status:'unknown' });
+    agent.prepare("INSERT INTO agent_run_events(run_id,sequence,event_json,created_at) VALUES ('old',0,'{}',?)").run(date);
+    const input = { agentDb:agent, memoryDb:memory, policy, now };
+    assert.throws(() => retention.runDatabaseRetention(input), /agent_tool_effect_pending_reconciliation/u);
+    assert.equal(agent.prepare('SELECT COUNT(*) FROM agent_run_events').pluck().get(), 1);
+    assert.equal(agent.prepare('SELECT COUNT(*) FROM agent_tool_effects').pluck().get(), 1);
+    assert.deepEqual(agent.prepare("SELECT name FROM sqlite_temp_master WHERE name LIKE 'retention_%'").pluck().all(), []);
+  } finally {
+    agent.close();
+    memory.close();
+  }
+});
+
+test('non-integer, non-finite and unsafe retention settings fail before any deletion', () => {
+  const { agent, memory } = EMPTY_DBS();
+  try {
+    const date = isoDaysAgo(200);
+    insertThread(agent, 'old-thread');
+    insertMessage(agent, 'old-message', 'old-thread', date);
+    for (const [field, value] of [
+      ['maxCheckpointsPerThread', Number.NaN], ['maxCheckpointsPerThread', 2.5],
+      ['sessionMessageRetentionDays', Infinity], ['autoMemoryAuditRetentionDays', Number.MAX_SAFE_INTEGER + 1]
+    ]) {
+      assert.throws(() => retention.runDatabaseRetention({ agentDb:agent, memoryDb:memory, policy:{ ...policy, [field]:value }, now }),
+        /database_retention_.+_invalid/u);
+      assert.equal(countMessages(agent), 1);
+    }
+  } finally {
+    agent.close();
+    memory.close();
+  }
+});

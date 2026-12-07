@@ -1,8 +1,6 @@
 import type { Database as DatabaseConnection } from 'better-sqlite3';
 
-import { AgentRunEventLog } from '../plugins/agent/run-event-log';
 import { RocSqliteCheckpointer } from '../services/deep-agent/sqlite-checkpointer';
-import { AgentToolEffectStore } from '../services/deep-agent/tool-effect-store';
 
 export type RocDatabaseRetentionPolicy = {
   terminalRunRetentionDays: number;
@@ -61,19 +59,18 @@ function runAgentRetention(
     try {
       createProtectedThreadTempTable(agentDb, terminalCutoff);
       createOldRunTempTable(agentDb, terminalCutoff);
-      const oldRunIds = agentDb.prepare('SELECT run_id FROM retention_old_runs').pluck().all() as string[];
       const protectedThreadIds = agentDb.prepare('SELECT thread_id FROM retention_protected_threads').pluck().all() as string[];
-      const agentEvents = agentDb.prepare('DELETE FROM agent_events WHERE run_id IN (SELECT run_id FROM retention_old_runs)').run()
-        .changes;
-      const agentRunEvents = new AgentRunEventLog(agentDb).deleteForRunIds(oldRunIds);
-      const agentOutbox = agentDb.prepare('DELETE FROM agent_outbox WHERE run_id IN (SELECT run_id FROM retention_old_runs)').run().changes;
-      const runTelemetry = agentDb
-        .prepare('DELETE FROM agent_run_telemetry WHERE run_id IN (SELECT run_id FROM retention_old_runs)')
-        .run().changes;
-      const toolEffects = new AgentToolEffectStore(agentDb).deleteForRunIds(oldRunIds);
-      const contextArtifacts = agentDb
-        .prepare('DELETE FROM context_artifacts WHERE run_id IN (SELECT run_id FROM retention_old_runs)')
-        .run().changes;
+      // The candidate set already lives in SQLite. Keep it there instead of taking
+      // every old run across the JS boundary and opening nested transactions per table.
+      const agentEvents = deleteRowsForOldRuns(agentDb, 'agent_events');
+      deleteRowsForOldRuns(agentDb, 'agent_run_event_snapshots');
+      const agentRunEvents = deleteRowsForOldRuns(agentDb, 'agent_run_event_snapshot_pending')
+        + deleteRowsForOldRuns(agentDb, 'agent_run_events');
+      deleteRowsForOldRuns(agentDb, 'agent_run_event_cursors');
+      const agentOutbox = deleteRowsForOldRuns(agentDb, 'agent_outbox');
+      const runTelemetry = deleteRowsForOldRuns(agentDb, 'agent_run_telemetry');
+      const toolEffects = deleteOldToolEffects(agentDb);
+      const contextArtifacts = deleteRowsForOldRuns(agentDb, 'context_artifacts');
       // Session messages age out by their own window, not the run window: a thread can be long
       // finished while its transcript is still recent. The protected-thread list keeps the
       // transcripts of runs that are still live (or awaiting an interrupt) intact.
@@ -103,6 +100,38 @@ function runAgentRetention(
       dropTempTables(agentDb);
     }
   })();
+}
+
+type RunOwnedRetentionTable =
+  | 'agent_events'
+  | 'agent_run_event_snapshots'
+  | 'agent_run_event_snapshot_pending'
+  | 'agent_run_events'
+  | 'agent_run_event_cursors'
+  | 'agent_outbox'
+  | 'agent_run_telemetry'
+  | 'agent_tool_effect_reconciliations'
+  | 'agent_tool_effects'
+  | 'context_artifacts';
+
+function deleteRowsForOldRuns(db: DatabaseConnection, table: RunOwnedRetentionTable): number {
+  return db.prepare(`DELETE FROM ${table} WHERE run_id IN (SELECT run_id FROM temp.retention_old_runs)`).run().changes;
+}
+
+function deleteOldToolEffects(db: DatabaseConnection): number {
+  // Independently check the exact run set before removing receipts. The thread
+  // protection above keeps live work; this extra check also catches inconsistent historic links.
+  const pending = db.prepare(`SELECT 1 FROM agent_tool_effects
+    WHERE run_id IN (SELECT run_id FROM temp.retention_old_runs)
+      AND status IN ('reserved','in_progress','unknown')
+    LIMIT 1`).get();
+  if (pending !== undefined) throw new Error('agent_tool_effect_pending_reconciliation');
+  db.prepare(`DELETE FROM agent_tool_effect_results WHERE operation_id IN (
+    SELECT operation_id FROM agent_tool_effects
+    WHERE run_id IN (SELECT run_id FROM temp.retention_old_runs)
+  )`).run();
+  deleteRowsForOldRuns(db, 'agent_tool_effect_reconciliations');
+  return deleteRowsForOldRuns(db, 'agent_tool_effects');
 }
 
 function createOldRunTempTable(agentDb: DatabaseConnection, terminalCutoff: string): void {
@@ -164,16 +193,16 @@ function dropTempTables(agentDb: DatabaseConnection): void {
 }
 
 function validatePolicy(policy: RocDatabaseRetentionPolicy): void {
-  if (policy.terminalRunRetentionDays < 0) {
+  if (!Number.isSafeInteger(policy.terminalRunRetentionDays) || policy.terminalRunRetentionDays < 0) {
     throw new Error('database_retention_terminal_days_invalid');
   }
-  if (policy.maxCheckpointsPerThread < 1) {
+  if (!Number.isSafeInteger(policy.maxCheckpointsPerThread) || policy.maxCheckpointsPerThread < 1) {
     throw new Error('database_retention_checkpoint_limit_invalid');
   }
-  if (policy.autoMemoryAuditRetentionDays < 0) {
+  if (!Number.isSafeInteger(policy.autoMemoryAuditRetentionDays) || policy.autoMemoryAuditRetentionDays < 0) {
     throw new Error('database_retention_memory_days_invalid');
   }
-  if (policy.sessionMessageRetentionDays < 0) {
+  if (!Number.isSafeInteger(policy.sessionMessageRetentionDays) || policy.sessionMessageRetentionDays < 0) {
     throw new Error('database_retention_session_days_invalid');
   }
 }

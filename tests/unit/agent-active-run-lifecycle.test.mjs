@@ -182,3 +182,22 @@ test('shutdown aborts and waits for a scheduled async callback already in progre
   assert.equal(controller.signal.aborted, true);
   assert.equal(activity.active, 0);
 });
+
+test('an admission owns its shutdown drain, including a synchronous reentrant abort listener', async () => {
+  const lifecycle = new AgentActiveRunLifecycle(() => {});
+  const entered = Promise.withResolvers(), released = Promise.withResolvers();
+  let reentrant;
+  const preparation = lifecycle.admit(async controller => {
+    controller.signal.addEventListener('abort', () => { reentrant = lifecycle.shutdown(); }, { once: true });
+    entered.resolve();
+    await released.promise;
+    controller.signal.throwIfAborted();
+  });
+  const refused = assert.rejects(preparation, /agent_runtime_shutting_down/);
+  await entered.promise;
+  const stopping = lifecycle.shutdown();
+  assert.equal(reentrant, stopping);
+  await assert.rejects(lifecycle.admit(async () => assert.fail('admitted after shutdown')), /agent_runtime_shutting_down/);
+  released.resolve();
+  await Promise.all([refused, stopping]);
+});

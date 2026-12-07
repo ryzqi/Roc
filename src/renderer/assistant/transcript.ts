@@ -493,10 +493,12 @@ function buildPersistedTranscriptMessages(recentEvents: TaskEvent[], threadId: s
   const userOccurrences = new Map<string, number>();
 
   // The main process validates persisted events against taskEventSchema before IPC; use the typed event contract here.
-  for (const event of recentEvents
-    .filter((candidate) => candidate.threadId === threadId)
-    .slice()
-    .sort(compareTaskEventsAscending)) {
+  const events = recentEvents.filter((candidate) => candidate.threadId === threadId);
+  // A persisted page has a durable sequence. Wall clocks can go backwards between a
+  // delta and its final message. Only unsequenced history needs the timestamp fallback.
+  const sequenced = events.every(event => event.sequence !== undefined);
+  events.sort(sequenced ? (left, right) => left.sequence! - right.sequence! : compareTaskEventsAscending);
+  for (const event of events) {
     if (event.type === 'message') {
       if (event.payload.role === 'user') {
         const occurrence = (userOccurrences.get(event.runId) ?? 0) + 1;

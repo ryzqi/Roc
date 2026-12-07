@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {setImmediate as nextTurn} from 'node:timers/promises';
 import {test, after} from 'node:test';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
@@ -55,6 +56,92 @@ function open(file, fetch, deepAgentExecutor, checkpointReader, capabilityManife
     await runtime.shutdown();db.close();memory.close();
   }};
 }
+
+test('shutdown owns pending start preparation and prevents late run or thread writes', { timeout:10000 }, async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  let executions = 0;
+  const fixture = open(':memory:', async () => assert.fail('should not call model'), {
+    execute() { executions++; throw new Error('unexpected_executor'); }
+  });
+  const modelFactory = fixture.runtime.options.modelFactory;
+  const original = modelFactory.createDefaultModelHandle;
+  modelFactory.createDefaultModelHandle = async (...args) => {
+    entered.resolve();
+    await release.promise;
+    return original(...args);
+  };
+  const request = {input:'Stop before dispatch.', mode:'chat', enabledCapabilities:{mcpServers:[],skills:[]}};
+  const count = table => fixture.db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
+  try {
+    const refused = assert.rejects(fixture.runtime.startRun(request), /agent_runtime_shutting_down/);
+    await entered.promise;
+    let settled = false;
+    const shutdown = fixture.runtime.shutdown().then(() => { settled = true; });
+    await nextTurn();
+    const settledBeforeRelease = settled;
+    release.resolve();
+    await Promise.all([refused, shutdown]);
+    assert.equal(count('agent_runs'), 0);
+    assert.equal(count('agent_threads'), 0);
+    assert.equal(count('session_messages'), 0);
+    assert.equal(executions, 0);
+    assert.equal(settledBeforeRelease, false);
+    await assert.rejects(fixture.runtime.startRun(request), /agent_runtime_shutting_down/);
+  } finally {
+    release.resolve();
+    await fixture.close();
+  }
+});
+
+test('shutdown during checkpoint stream preparation rolls back dispatch without enqueueing input', { timeout:10000 }, async () => {
+  const file = join(directory, 'shutdown-checkpoint.db');
+  const running = Promise.withResolvers(), entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const usage = {callCount:0,inputTokens:0,outputTokens:0,totalTokens:0,cacheReadTokens:0,cacheCreationTokens:0};
+  const streamOutcome = {status:'completed',finalMessage:'Unused',summarySource:{successfulToolNames:[]},usage};
+  const first = open(file, async () => assert.fail('no model call expected'), {
+    execute({abortSignal}) {
+      return {events:(async function*() {
+        running.resolve();
+        await new Promise(resolve => abortSignal.addEventListener('abort',resolve,{once:true}));
+      })(), outcome:Promise.resolve(streamOutcome)};
+    }
+  });
+  let reopened;
+  try {
+    const started = await first.runtime.startRun({input:'Preserve this checkpoint.',mode:'chat',
+      enabledCapabilities:{mcpServers:[],skills:[]}});
+    await running.promise;
+    await first.runtime.shutdown();
+    await first.close();
+    reopened = open(file, async () => assert.fail('no model call expected'), {
+      async execute({abortSignal}) {
+        entered.resolve(abortSignal);
+        await release.promise;
+        return {events:(async function*(){assert.fail('aborted checkpoint must not run');})(),
+          outcome:Promise.resolve(streamOutcome)};
+      }
+    });
+    reopened.repository.reconcileStartupRuns();
+    const before = reopened.repository.getRun(started.runId);
+    assert.equal(before.status, 'interrupted');
+    const outcome = assert.rejects(reopened.runtime.resumeRun({kind:'checkpoint',...started}), /agent_runtime_shutting_down/);
+    const signal = await entered.promise;
+    assert.equal(reopened.repository.getRun(started.runId).status, 'dispatch_pending');
+    const shutdown = reopened.runtime.shutdown();
+    try { assert.equal(signal.aborted, true); }
+    finally { release.resolve(); await Promise.all([shutdown, outcome]); }
+    const after = reopened.repository.getRun(started.runId);
+    assert.equal(after.status, 'interrupted');
+    assert.equal(after.endedAt, before.endedAt);
+    assert.equal(reopened.repository.getRunTelemetry(started.runId).terminal.status, 'interrupted');
+    assert.equal(reopened.db.prepare('SELECT COUNT(*) FROM agent_run_inbox WHERE run_id=?').pluck().get(started.runId), 0);
+    assert.equal(reopened.repository.taskContracts.readHandoff(started.runId).reason, 'restart');
+  } finally {
+    release.resolve();
+    if (first.db.open) await first.close();
+    if (reopened) await reopened.close();
+  }
+});
 
 test('cold resume preserves frozen inputs and unknown usage', {timeout:20000}, async () => {
   const logsDir = join(directory, 'cold-resume-logs');
@@ -116,7 +203,7 @@ test('cold resume preserves frozen inputs and unknown usage', {timeout:20000}, a
     assert.ok(names.indexOf('agent.run.started') < names.indexOf('agent.checkpoint.resume'));
     assert.ok(names.indexOf('agent.checkpoint.resume') < names.indexOf('agent.model.completed'));
     assert.ok(names.includes('agent.checkpoint.read'));
-    assert.ok(names.indexOf('agent.model.completed') < names.indexOf('agent.run.completed'));
+    assert.ok(names.indexOf('agent.model.completed') < names.indexOf('agent.run.completed'), names.join(', '));
     assert.ok(runLogs.every(event => event.threadId === started.threadId));
     assert.doesNotMatch(jsonl, /Return exactly resumed/u);
   } finally {
@@ -443,8 +530,8 @@ for (const decision of [
 });
 
 
-test('reopened pending approval is discoverable and replayable before any resume', {timeout:10000}, async()=>{
-  const file=join(directory,'pending-approval.db');
+for (const action of ['resume', 'cancel', 'retain approval on shutdown']) test(`reopened pending approval is discoverable and can ${action}`, {timeout:10000}, async()=>{
+  const file=join(directory,`pending-approval-${action}.db`);
   const payload={kind:'approval',request:{actionRequests:[{name:'research_approve_gate',args:{stage:'discovery'}}],
     reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject']}]}};
   const interrupts=[{interruptId:'cold-gate',payload}];
@@ -476,16 +563,104 @@ test('reopened pending approval is discoverable and replayable before any resume
     const replay=await reopened.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
     assert.ok(JSON.stringify(replay).includes('cold-gate'));
     assert.equal(executions,0);
+    const decision = {kind:'approval',runId:started.runId,threadId:started.threadId,
+      interruptId:'cold-gate',decisions:[{type:'approve'}]};
+    if (action === 'cancel') {
+      const stopping = reopened.runtime.cancelRun(started);
+      const repeat = reopened.runtime.cancelRun(started);
+      await assert.rejects(reopened.runtime.resumeRun(decision), /execution_settling/);
+      const stops = await Promise.all([stopping, repeat]);
+      assert.deepEqual(stops.map(stop => stop.cancelled), [true, false]);
+      assert.equal(reopened.runtime.getActiveRun({threadId:started.threadId}), null);
+      assert.equal(reopened.repository.getRun(started.runId).status, 'cancelled');
+      assert.equal(reopened.repository.taskContracts.readHandoff(started.runId).reason, 'cancelled');
+      const after = await reopened.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
+      assert.equal(after.events.filter(item => item.event.type === 'run_cancelled').length, 1);
+      assert.equal(executions, 0, 'stopping a restored approval must not start the model');
+      return;
+    }
+    if (action === 'retain approval on shutdown') {
+      const entered = Promise.withResolvers(), release = Promise.withResolvers();
+      const executor = reopened.runtime.options.deepAgentExecutor;
+      const execute = executor.execute.bind(executor);
+      executor.execute = async input => {
+        entered.resolve(input.abortSignal);
+        await release.promise;
+        return execute(input);
+      };
+      const outcome = assert.rejects(reopened.runtime.resumeRun(decision), /agent_runtime_shutting_down/);
+      const signal = await entered.promise;
+      assert.equal(reopened.repository.getRun(started.runId).status, 'dispatch_pending');
+      let closed = false;
+      const shutdown = reopened.runtime.shutdown().then(() => { closed = true; });
+      try {
+        await nextTurn();
+        assert.equal(signal.aborted, true);
+        assert.equal(closed, false);
+      } finally { release.resolve(); await Promise.all([shutdown, outcome]); }
+      assert.equal(reopened.repository.getRun(started.runId).status, 'waiting_user');
+      assert.equal(reopened.repository.taskContracts.readHandoff(started.runId).reason, 'approval_pending');
+      assert.equal(reopened.repository.interruptProjection.readPending(started).interrupts[0].interruptId, 'cold-gate');
+      assert.deepEqual(reopened.repository.getRecordedResumePayload(started.runId), {});
+      return;
+    }
     const completed=new Promise((resolve,reject)=>{
       reopened.eventBus.subscribe('agent.run.completed',resolve);
       reopened.eventBus.subscribe('agent.run.failed',event=>reject(new Error(JSON.stringify(event.payload))));
     });
-    await reopened.runtime.resumeRun({kind:'approval',runId:started.runId,threadId:started.threadId,
-      interruptId:'cold-gate',decisions:[{type:'approve'}]});
+    const resuming = reopened.runtime.resumeRun(decision);
+    await assert.rejects(reopened.runtime.cancelRun(started), /chat_resume_in_progress/);
+    await resuming;
     await completed;
     assert.equal(executions,1);
     assert.equal(reopened.runtime.getActiveRun({threadId:started.threadId}),null);
   } finally {if(first.db.open)await first.close();if(reopened)await reopened.close();}
+});
+
+test('a stop during asynchronous acceptance owns the only durable terminal outcome', {timeout:5000}, async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const fixture = open(':memory:', async () => assert.fail('controlled executor must not call the model'), {
+    execute() { return {events:(async function*(){})(), outcome:Promise.resolve({status:'completed',
+      finalMessage:'Model finished.',summarySource:{successfulToolNames:[]},
+      usage:{callCount:0,inputTokens:0,outputTokens:0,totalTokens:0,cacheReadTokens:0,cacheCreationTokens:0}})}; }
+  });
+  const contracts = fixture.repository.taskContracts;
+  const evaluate = contracts.evaluate.bind(contracts);
+  contracts.evaluate = async (...args) => { entered.resolve(); await release.promise; return evaluate(...args); };
+  try {
+    const started = await fixture.runtime.startRun({input:'Check before publishing.', mode:'chat', enabledCapabilities:{mcpServers:[],skills:[]}});
+    await entered.promise;
+    const cancellation = fixture.runtime.cancelRun(started);
+    release.resolve();
+    assert.equal((await cancellation).cancelled, true);
+    assert.equal(fixture.repository.getRun(started.runId).status, 'cancelled');
+    const replay = await fixture.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
+    assert.deepEqual(replay.events.map(item => item.event.type).filter(type =>
+      ['run_failed','run_cancelled','run_completed'].includes(type)), ['run_cancelled']);
+    const telemetry = fixture.repository.getRunTelemetry(started.runId);
+    assert.equal(telemetry.terminal.status, 'cancelled');
+    assert.equal(telemetry.trace.spans.find(span => span.operation === 'run')?.status, 'cancelled');
+    assert.ok(!fixture.repository.listSessionMessages({threadId:started.threadId,limit:10}).some(message => message.role === 'assistant'));
+  } finally { release.resolve(); await fixture.close(); }
+});
+
+test('a rolled-back completion cannot leave a successful trace or assistant message', {timeout:10000}, async () => {
+  const fixture = open(':memory:', async () => streamedResponse('A finished response.'));
+  fixture.db.exec(`CREATE TEMP TRIGGER reject_completion BEFORE INSERT ON agent_outbox
+    WHEN NEW.event_type = 'run_completed' BEGIN SELECT RAISE(ABORT, 'injected_completion_failure'); END`);
+  try {
+    const failed = new Promise(resolve => fixture.eventBus.subscribe('agent.run.failed', resolve));
+    const started = await fixture.runtime.startRun({input:'Test transactional finalization.',mode:'chat',
+      enabledCapabilities:{mcpServers:[],skills:[]}});
+    await failed;
+    assert.equal(fixture.repository.getRun(started.runId).status, 'failed');
+    const telemetry = fixture.repository.getRunTelemetry(started.runId);
+    assert.equal(telemetry.terminal.status, 'failed');
+    assert.equal(telemetry.trace.spans.find(span => span.operation === 'run')?.status, 'failed');
+    assert.ok(!fixture.repository.listSessionMessages({threadId:started.threadId,limit:10}).some(message => message.role === 'assistant'));
+    const replay = await fixture.runtime.replayRunEvents({runId:started.runId,afterSequence:0});
+    assert.ok(!replay.events.some(item => item.event.type === 'run_completed'));
+  } finally { await fixture.close(); }
 });
 
 test('network retry preserves an unconsumed approval resume and continues the same checkpoint', {timeout:10000}, async()=>{

@@ -3,6 +3,7 @@ import {after, before} from 'node:test';
 import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {fc, asyncProperty} from '../../property-support.mjs';
 import {createResearchFixture, loadResearchTestApi} from '../fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../../scripts/lib/bundle-ts.mjs';
@@ -76,7 +77,7 @@ asyncProperty(['8b40c1b', 'fac2d72'], 'semantic source digests survive any numbe
 
 asyncProperty(['bbc8e76', '591d5f4'], 'validated Paper IR serialization round-trips generated Unicode bytes without mutating historical artifacts',
   [fc.string({minLength: 1, maxLength: 200}), fc.integer({min: 1, max: 5})], async (text, figures) => {
-    const root = await realpath(await mkdtemp('/private/tmp/roc-property-ir-'));
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-property-ir-')));
     try {
       const store = new irRepository.PaperIRRepository(root), ir = irFor(text, 'parse-one', figures);
       const [a, b] = await Promise.all([store.publish(ir), store.publish(ir)]);

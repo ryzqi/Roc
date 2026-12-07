@@ -127,6 +127,11 @@ const runTelemetrySchema = z
 
 export type AgentRunTelemetryV1 = z.infer<typeof runTelemetrySchema>;
 
+type TerminalUpdate = AgentRunTelemetryV1['terminal'] & {
+  status: NonNullable<AgentRunTelemetryV1['terminal']['status']>;
+  durationMs: number;
+};
+
 export type AgentModelUsageTelemetry = TokenUsage & {
   callCount: number;
 };
@@ -417,32 +422,15 @@ export class AgentRunTelemetryAccumulator {
     this.telemetry.runtime.totalDurationMs = durationMs;
   }
 
-  continueAfterPendingInput(): void {
-    if (this.telemetry.terminal.status !== 'completed') throw new Error('agent_run_telemetry_not_completed');
-    this.telemetry.terminal = { status: null, errorCode: null, retryable: null, cancelSource: null };
-    const root = this.span(this.rootSpanId);
-    if (root !== undefined) { root.status = 'running'; root.durationMs = null; }
+  /** A proposed terminal transaction can roll back, including when a new input won. */
+  terminalSnapshot(update: TerminalUpdate): AgentRunTelemetryV1 {
+    const snapshot = this.snapshot();
+    finalizeTelemetry(snapshot, update);
+    return snapshot;
   }
 
-  markTerminal(input: {
-    status: 'cancelled' | 'completed' | 'failed' | 'interrupted';
-    durationMs: number;
-    errorCode: string | null;
-    retryable: boolean | null;
-    cancelSource: 'user_cancelled' | null;
-  }): void {
-    this.updateDuration(input.durationMs);
-    this.telemetry.terminal = {
-      status: input.status,
-      errorCode: input.errorCode,
-      retryable: input.retryable,
-      cancelSource: input.cancelSource
-    };
-    for (const span of this.telemetry.trace.spans) {
-      if (span.status !== 'running') continue;
-      if (input.status === 'interrupted' && span.operation === 'approval_wait') continue;
-      this.finishSpan(span.spanId, input.status, input.durationMs);
-    }
+  markTerminal(input: TerminalUpdate): void {
+    finalizeTelemetry(this.telemetry, input);
     this.activeToolSpans.clear();
     this.activeSubagentSpans.clear();
     this.activeCompactionSpans.clear();
@@ -582,6 +570,17 @@ export class AgentRunTelemetryAccumulator {
     if (span === undefined) return;
     span.status = status;
     span.durationMs = Math.max(0, Math.round(elapsedMs) - span.startOffsetMs);
+  }
+}
+
+function finalizeTelemetry(telemetry: AgentRunTelemetryV1, { durationMs, ...terminal }: TerminalUpdate): void {
+  requireNonNegativeInteger(durationMs, 'agent_run_telemetry_duration_invalid');
+  telemetry.runtime.totalDurationMs = durationMs;
+  telemetry.terminal = terminal;
+  for (const span of telemetry.trace.spans) {
+    if (span.status !== 'running' || (terminal.status === 'interrupted' && span.operation === 'approval_wait')) continue;
+    span.status = terminal.status;
+    span.durationMs = Math.max(0, durationMs - span.startOffsetMs);
   }
 }
 

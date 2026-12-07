@@ -36,9 +36,13 @@ property(['e1a910e'], 'recovery duration is measured from the first failure at a
   const strategy = {maxAttempts: 4, baseDelayMs: 0, conditions: new Set(['network']), useCheckpointResume: true};
   const decide = at => recovery.toRecoveryDecision({failure: {code: 'provider_network_error', message: 'fetch failed', retryable: true},
     attempt, strategy, firstFailureAtMs: at, nowMs: at + elapsed});
-  assert.deepEqual(decide(firstFailureAtMs), decide(0));
-  assert.equal(decide(firstFailureAtMs).action, elapsed < 600_000 ? 'recover' : 'fail');
-  if (elapsed >= 600_000) assert.equal(decide(firstFailureAtMs).reason, 'time_exhausted');
+  const decision = decide(firstFailureAtMs);
+  const comparable = result => result.action === 'fail'
+    ? {...result, finalFailure: {...result.finalFailure, timestamp: 0}}
+    : result; // Wall-clock time describes creation of the diagnostic, not retry eligibility.
+  assert.deepEqual(comparable(decision), comparable(decide(0)));
+  assert.equal(decision.action, elapsed < 600_000 ? 'recover' : 'fail');
+  if (elapsed >= 600_000) assert.equal(decision.reason, 'time_exhausted');
 });
 
 asyncProperty(['2b56021', '2d6b6b9', 'a79943a'], 'shutdown aborts every run and clears interrupts before joining work in any settlement order', [

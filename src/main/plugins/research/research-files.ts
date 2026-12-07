@@ -77,9 +77,10 @@ export async function readResearchFile(root: string, relativePath: string, maxBy
   }
 }
 
-/** Verify large immutable source files without retaining their bytes in the caller. */
+/** Verify a file in one bounded pass. If provided, fill the first min(bytes, prefix.length) bytes
+ * of the caller-owned prefix buffer from the same verified file descriptor (short reads included). */
 export async function inspectResearchFile(root: string, relativePath: string, maxBytes: number,
-  signal?: AbortSignal): Promise<{sha256: string; bytes: number}> {
+  signal?: AbortSignal, prefix?: Buffer): Promise<{sha256: string; bytes: number}> {
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('research_file_size_invalid');
   const path = await researchPath(root, relativePath);
@@ -96,9 +97,11 @@ export async function inspectResearchFile(root: string, relativePath: string, ma
       const {bytesRead} = await file.read(buffer, 0, buffer.length, offset);
       signal?.throwIfAborted();
       if (bytesRead === 0) break;
+      if (bytesRead > before.size - offset) throw new Error('research_file_changed_during_read');
+      const chunk = buffer.subarray(0, bytesRead);
+      if (prefix && offset < prefix.length) chunk.copy(prefix, offset);
+      hash.update(chunk);
       offset += bytesRead;
-      if (offset > before.size) throw new Error('research_file_changed_during_read');
-      hash.update(buffer.subarray(0, bytesRead));
     }
     const after = await file.stat();
     const current = await lstat(path);

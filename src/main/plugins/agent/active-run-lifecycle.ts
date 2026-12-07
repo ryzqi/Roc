@@ -23,6 +23,7 @@ export class AgentActiveRunLifecycle {
   private readonly metadata = new Map<string, ActiveRunMetadata>();
   private readonly pendingInterrupts = new Map<string, PendingInterrupt[]>();
   private readonly pendingRuns = new Map<string, Promise<void>>();
+  private readonly admissions = new Map<AbortController, Promise<unknown>>();
   private readonly scheduledRuns = new Map<NodeJS.Timeout, () => void>();
   private readonly pendingReleases = new Map<string, () => void>();
   private shuttingDown = false;
@@ -32,6 +33,20 @@ export class AgentActiveRunLifecycle {
     private readonly onPendingRunRejected: (error: unknown, runId: string) => void | Promise<void>,
     private readonly activity: ResourceActivity = mainResourceActivity
   ) {}
+
+  admit<T>(prepare: (controller: AbortController, handOff: () => void) => Promise<T>): Promise<T> {
+    if (this.shuttingDown) return Promise.reject(new Error('agent_runtime_shutting_down'));
+    const controller = new AbortController();
+    // Register before invoking any preparation, including one that throws
+    // synchronously. Shutdown keeps the database open until these calls unwind.
+    const handOff = () => { this.admissions.delete(controller); };
+    const admission = Promise.resolve().then(() => {
+      controller.signal.throwIfAborted();
+      return prepare(controller, handOff);
+    }).finally(handOff);
+    this.admissions.set(controller, admission);
+    return admission;
+  }
 
   activate(input: ActiveRunRegistration): void {
     if (this.shuttingDown) throw new Error('agent_runtime_shutting_down');
@@ -45,6 +60,11 @@ export class AgentActiveRunLifecycle {
 
   isActive(runId: string): boolean {
     return this.activeRuns.has(runId);
+  }
+
+  /** Stop owns the run until its pending execution settles and durable cleanup finishes. */
+  isStopping(runId: string): boolean {
+    return !this.activeRuns.has(runId) && this.abortControllers.has(runId);
   }
 
   hasPendingRun(runId: string): boolean {
@@ -157,8 +177,11 @@ export class AgentActiveRunLifecycle {
   shutdown(): Promise<void> {
     if (this.shutdownPromise !== null) return this.shutdownPromise;
     this.shuttingDown = true;
-    this.shutdownPromise = this.finishShutdown();
-    return this.shutdownPromise;
+    // Install the promise before abort listeners run; those can call shutdown again.
+    const completion = Promise.withResolvers<void>();
+    this.shutdownPromise = completion.promise;
+    void this.finishShutdown().then(completion.resolve, completion.reject);
+    return completion.promise;
   }
 
   private async finishShutdown(): Promise<void> {
@@ -172,13 +195,16 @@ export class AgentActiveRunLifecycle {
     // its cancellation guard instead of treating application shutdown as a failure.
     this.activeRuns.clear();
     this.pendingInterrupts.clear();
+    for (const controller of this.admissions.keys()) {
+      if (!controller.signal.aborted) controller.abort(new Error('agent_runtime_shutting_down'));
+    }
     for (const abortController of this.abortControllers.values()) {
       if (!abortController.signal.aborted) {
         abortController.abort(new Error('agent_runtime_shutdown'));
       }
     }
 
-    await Promise.allSettled([...this.pendingRuns.values()]);
+    await Promise.allSettled([...this.admissions.values(), ...this.pendingRuns.values()]);
     for (const release of this.pendingReleases.values()) release();
     this.pendingRuns.clear();
     this.pendingReleases.clear();

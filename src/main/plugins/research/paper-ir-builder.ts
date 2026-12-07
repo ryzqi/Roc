@@ -23,15 +23,23 @@ export type PaperIRBuildInput = {
   includeReading?: boolean;
 };
 export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
+  // Release construction-only maps before schema validation materializes a separate canonical graph.
+  return validatePaperIR(assemblePaperIR(input));
+}
+
+function assemblePaperIR(input: PaperIRBuildInput): PaperIRV2 {
   const {content} = input, raw = content.blocks, byBlock = new Map(raw.map(b => [b.id, b]));
   if (input.identity.sourceHash !== content.sourceHash || input.identity.parserFingerprint !== content.parserFingerprint ||
       !content.quality) throw new Error('research_paper_ir_source_invalid');
   raw.forEach(assertPaperTableBlock); raw.forEach(assertPaperEquationBlock); raw.forEach(assertPaperVisualBlock);
-  assertPaperVisualEvidence(raw.map(b => ({...b, locations: b.locations ?? []})));
-  for (const b of raw) if (b.equation) for (const e of [
-    ...b.equation.contexts, ...b.equation.references.map(r => r.evidence), ...b.equation.variables.map(v => v.evidence),
-    ...(b.equation.numberEvidence?.kind === 'block' ? [b.equation.numberEvidence.evidence] : [])
-  ]) assertEquationEvidence(e, raw.map(b => ({...b, locations: b.locations ?? []})));
+  if (raw.some(b => b.visual || b.equation)) {
+    const evidenceBlocks = raw.map(b => ({...b, locations: b.locations ?? []}));
+    assertPaperVisualEvidence(evidenceBlocks);
+    for (const b of raw) if (b.equation) for (const e of [
+      ...b.equation.contexts, ...b.equation.references.map(r => r.evidence), ...b.equation.variables.map(v => v.evidence),
+      ...(b.equation.numberEvidence?.kind === 'block' ? [b.equation.numberEvidence.evidence] : [])
+    ]) assertEquationEvidence(e, evidenceBlocks);
+  }
   const structure = input.structure ?? content.structure ?? buildPaperStructure(raw);
   assertPaperStructure(structure, raw);
   if (input.scholarlyEnrichment) assertScholarlyEnrichment(input.scholarlyEnrichment, content.sourceHash, raw);
@@ -80,10 +88,13 @@ export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
       return {...sourced('algorithm', b.id), text: b.text, steps};
     }),
     citations: [], references: [], relations: [], quality: content.quality};
+  const relationIds = new Set<string>();
   const addRelation = (type: PaperIRV2['relations'][number]['type'], fromId: string, toId: string,
     sourceLocator: ResearchSourceLocator, status: 'linked' | 'candidate' = 'linked') => {
     const id = objectId('relation', `${type}:${fromId}:${toId}:${sourceLocator.textSpan?.start ?? ''}`);
-    if (!ir.relations.some(r => r.id === id)) ir.relations.push({id, type, fromId, toId, sourceLocator, status});
+    if (relationIds.has(id)) return;
+    relationIds.add(id);
+    ir.relations.push({id, type, fromId, toId, sourceLocator, status});
   };
   for (const [i, s] of ir.sections.entries()) {
     if (s.parentId) addRelation('contains', s.parentId, s.id, s.sourceLocator);
@@ -147,25 +158,36 @@ export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
     }
   }
   // Original numbered bibliography lines. Repeated numbers are preserved and never auto-resolved.
-  const referenceBlocks = new Set(ir.blocks.filter(b => b.sectionIds.some(id =>
-    ir.sections.find(s => s.id === id)?.category === 'references')).map(b => b.blockId));
+  const referenceSections = new Set(ir.sections.filter(s => s.category === 'references').map(s => s.id));
+  const referenceBlocks = new Set(ir.blocks.filter(b => b.sectionIds.some(id => referenceSections.has(id))).map(b => b.blockId));
   for (const b of raw) if (referenceBlocks.has(b.id)) for (const m of b.text.matchAll(/(?:^|\n)(\s*\[(\d{1,5})\][^\n]*)/gu)) {
     const start = m.index + m[0].length - m[1]!.length, end = start + m[1]!.length, originalId = `${b.id}:${start}`;
     ir.references.push({...sourced('reference', b.id, originalId, {start, end}), originalId,
       text: m[1]!, number: m[2]!, origin: 'original-numbered'});
   }
+  const referencesByNumber = new Map<string, string[]>();
+  for (const ref of ir.references) if (ref.number !== null) {
+    const ids = referencesByNumber.get(ref.number);
+    if (ids) ids.push(ref.id);
+    else referencesByNumber.set(ref.number, [ref.id]);
+  }
   const supplement = input.scholarlyEnrichment;
   const grobidReferences = new Map<string, string>();
   if (supplement?.fields) {
+    const matches = new Map<string, ScholarlyEnrichment['resolutions'][number]>();
+    for (const resolution of supplement.resolutions) if (resolution.status === 'matched') {
+      const key = `${resolution.kind}:${resolution.id}`;
+      if (!matches.has(key)) matches.set(key, resolution);
+    }
     for (const r of supplement.fields.references) {
-      const match = supplement.resolutions.find(v => v.kind === 'reference' && v.id === r.id && v.status === 'matched');
+      const match = matches.get(`reference:${r.id}`);
       if (!match) continue;
       const item = {...sourced('reference', match.blockId!, `grobid:${r.id}`, {start: match.start!, end: match.end!}),
         originalId: r.id, text: match.originalText!, number: null, origin: 'grobid-matched' as const};
       ir.references.push(item); grobidReferences.set(r.id, item.id);
     }
     for (const c of supplement.fields.citationMarkers) {
-      const match = supplement.resolutions.find(v => v.kind === 'citation_marker' && v.id === c.id && v.status === 'matched');
+      const match = matches.get(`citation_marker:${c.id}`);
       if (!match) continue;
       const targetIds = c.referenceIds.flatMap(id => grobidReferences.has(id) ? [grobidReferences.get(id)!] : []);
       const unresolvedTargets = [...c.unresolvedTargets, ...c.referenceIds.filter(id => !grobidReferences.has(id))];
@@ -174,16 +196,21 @@ export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
         status: targetIds.length && !unresolvedTargets.length ? 'linked' : 'candidate', origin: 'grobid-matched'});
     }
   }
+  // RegExp matches within a block never overlap. Only a prior supplemental marker can occupy its span.
+  const spanKey = (id: string, start: number, end: number) => `${start}:${end}:${id}`;
+  const supplementalSpans = new Set(ir.citations.flatMap(c => {
+    const span = c.sourceLocator.textSpan;
+    return span ? [spanKey(c.blockId, span.start, span.end)] : [];
+  }));
   for (const b of raw) if (!referenceBlocks.has(b.id) && ['heading', 'paragraph'].includes(b.kind)) {
     for (const m of b.text.matchAll(/\[(\d{1,5}(?:\s*,\s*\d{1,5})*)\]/gu)) {
       const start = m.index, end = start + m[0].length;
-      if (ir.citations.some(c => c.blockId === b.id && c.sourceLocator.textSpan?.start === start &&
-          c.sourceLocator.textSpan?.end === end)) continue;
+      if (supplementalSpans.size && supplementalSpans.has(spanKey(b.id, start, end))) continue;
       const numbers = m[1]!.split(',').map(s => s.trim()), targetIds: string[] = [], unresolvedTargets: string[] = [];
       for (const number of numbers) {
-        const targets = ir.references.filter(r => r.number === number);
-        if (targets.length === 1) targetIds.push(targets[0]!.id);
-        else {targetIds.push(...targets.map(r => r.id)); unresolvedTargets.push(number);}
+        const targets = referencesByNumber.get(number) ?? [];
+        for (const target of targets) targetIds.push(target);
+        if (targets.length !== 1) unresolvedTargets.push(number);
       }
       ir.citations.push({...sourced('citation', b.id, `${b.id}:${start}`, {start, end}), text: m[0],
         targetIds: [...new Set(targetIds)], unresolvedTargets,
@@ -194,5 +221,5 @@ export function buildPaperIR(input: PaperIRBuildInput): PaperIRV2 {
     addRelation('contains', objectId('block', c.blockId), c.id, c.sourceLocator);
     for (const target of c.targetIds) addRelation('references', c.id, target, c.sourceLocator, c.status);
   }
-  return validatePaperIR(ir);
+  return ir;
 }

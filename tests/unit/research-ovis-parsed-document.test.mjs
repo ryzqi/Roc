@@ -1,8 +1,9 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {cp, mkdtemp, readFile, rm, writeFile, access} from 'node:fs/promises';
+import {realpath, cp, mkdtemp, readFile, rm, writeFile, access} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -30,7 +31,7 @@ const raw = JSON.stringify([
   {category: 'image', content: '<img src="invented.png">', bbox: [50, 610, 900, 900]}
 ]);
 async function fixture(operation) {
-  const root = await mkdtemp('/private/tmp/roc-ovis-result-test-');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'roc-ovis-result-test-')));
   try {
     const pdf = await PDFDocument.create(); for (let i = 0; i < 3; i++) pdf.addPage([200, 300]);
     const bytes = await pdf.save(), sourcePath = join(root, 'source.pdf'); await writeFile(sourcePath, bytes);

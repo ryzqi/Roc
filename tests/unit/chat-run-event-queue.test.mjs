@@ -85,3 +85,46 @@ test('coalesced text is flushed on close and a null failure remains terminal', a
     error => assert.equal(error, null)
   );
 });
+
+test('coalesced byte accounting agrees with JSON on every prefix, including a split surrogate', async () => {
+  const queue = createChatRunEventQueue();
+  let text = '';
+  for (const chunk of ['汉', '"\\\n', '\u0001', '\uD83D', '', '\uDE00', '\uDC00', '🧭', '\uD83D', 'a', '\u2028']) {
+    text += chunk;
+    assert.equal(queue.push(textDelta(chunk)), true);
+    assert.equal(queue.stats().queuedEventCount, 1);
+    assert.equal(queue.stats().queuedBytes, Buffer.byteLength(JSON.stringify(textDelta(text))));
+  }
+  queue.close();
+  const iterator = queue[Symbol.asyncIterator]();
+  assert.deepEqual((await iterator.next()).value, textDelta(text));
+  assert.equal(queue.stats().queuedBytes, 0);
+});
+
+test('coalescing does not discard individually admissible deltas at the per-event byte limit', async () => {
+  const first = textDelta('中'), second = textDelta('文');
+  const limit = Buffer.byteLength(JSON.stringify(first));
+  const queue = createChatRunEventQueue({maxEventBytes: limit, maxBytes: 2 * limit});
+  assert.equal(queue.push(first), true);
+  assert.equal(queue.push(second), true);
+  assert.equal(queue.stats().queuedBytes, 2 * limit);
+  queue.close();
+  const events = [];
+  for await (const event of queue) events.push(event);
+  assert.deepEqual(events, [first, second]);
+});
+
+test('tiny stream deltas never re-encode the growing prefix on the main thread', t => {
+  const stringify = JSON.stringify;
+  let encodedCharacters = 0;
+  t.mock.method(JSON, 'stringify', function (value, ...rest) {
+    encodedCharacters += typeof value === 'string' ? value.length : value?.block?.text?.length ?? 0;
+    return stringify(value, ...rest);
+  });
+  const queue = createChatRunEventQueue();
+  const tokens = 4096;
+  for (let index = 0; index < tokens; index++) assert.equal(queue.push(textDelta('x')), true);
+  assert.equal(queue.stats().queuedEventCount, 1);
+  assert.ok(encodedCharacters <= tokens * 3, 'encoding work should be linear in incoming characters');
+  queue.close();
+});

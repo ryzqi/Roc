@@ -356,12 +356,15 @@ export class AgentSessionRepository {
     return taskRun;
   }
 
-  getRun(id: string): TaskRun {
+  findRun(id: string): TaskRun | null {
     const row = this.db.prepare('SELECT * FROM agent_runs WHERE id = ?').get(id) as TaskRunRow | undefined;
-    if (row === undefined) {
-      throw new Error('task_run_not_found');
-    }
-    return mapTaskRun(row);
+    return row === undefined ? null : mapTaskRun(row);
+  }
+
+  getRun(id: string): TaskRun {
+    const run = this.findRun(id);
+    if (run === null) throw new Error('task_run_not_found');
+    return run;
   }
 
   findWaitingUserRun(threadId: string): TaskRun | null {
@@ -924,8 +927,10 @@ export class AgentSessionRepository {
     audit: ResumeDispatchAudit;
     interruptId: string;
     openStream: (run: TaskRun) => Promise<TStream>;
+    signal?: AbortSignal;
     runId: string;
   }): Promise<{ event: TaskEvent; run: TaskRun; stream: TStream }> {
+    input.signal?.throwIfAborted();
     const dispatch = this.beginResumeDispatch({
       expectedStateVersion: this.getRunTransitionState(input.runId).stateVersion,
       expectedStatus: 'waiting_user',
@@ -935,6 +940,7 @@ export class AgentSessionRepository {
     let stream: TStream;
     try {
       stream = await input.openStream(dispatch.run);
+      input.signal?.throwIfAborted();
     } catch (error) {
       this.rollbackResumeDispatch({
         expectedStateVersion: dispatch.stateVersion,
@@ -965,9 +971,12 @@ export class AgentSessionRepository {
 
   async dispatchCheckpointResume<TStream>(input: {
     openStream: (run: TaskRun) => Promise<TStream>;
+    signal?: AbortSignal;
+    continuation?: string;
     runId: string;
     telemetry: AgentRunTelemetryV1;
   }): Promise<{ run: TaskRun; stream: TStream }> {
+    input.signal?.throwIfAborted();
     const previousRun = this.getRun(input.runId);
     const dispatch = this.beginCheckpointResumeDispatch({
       expectedStateVersion: this.getRunTransitionState(input.runId).stateVersion,
@@ -976,6 +985,7 @@ export class AgentSessionRepository {
     let stream: TStream;
     try {
       stream = await input.openStream(dispatch.run);
+      input.signal?.throwIfAborted();
     } catch (error) {
       this.rollbackCheckpointResumeDispatch({
         endedAt: previousRun.endedAt,
@@ -988,7 +998,8 @@ export class AgentSessionRepository {
       const run = this.commitCheckpointResumeDispatch({
         expectedStateVersion: dispatch.stateVersion,
         runId: input.runId,
-        telemetry: input.telemetry
+        telemetry: input.telemetry,
+        continuation: input.continuation
       });
       return { run, stream };
     } catch (error) {
@@ -1018,8 +1029,14 @@ export class AgentSessionRepository {
     })();
   }
 
-  private commitCheckpointResumeDispatch(input: { expectedStateVersion: number; runId: string; telemetry: AgentRunTelemetryV1 }): TaskRun {
+  private commitCheckpointResumeDispatch(input: {
+    expectedStateVersion: number; runId: string; telemetry: AgentRunTelemetryV1; continuation?: string;
+  }): TaskRun {
     return this.db.transaction(() => {
+      // A failed or aborted stream preparation must leave the input inbox unchanged.
+      if (input.continuation !== undefined) {
+        this.taskContracts.enqueueCheckpointContinuation(input.runId, input.continuation, 'dispatch_pending');
+      }
       const resumedAt = new Date().toISOString();
       const transition = this.transitionRunInTransaction({
         endedAt: null,

@@ -68,23 +68,23 @@ export async function collectDocumentContent(root: string, output: string, input
   const assets: StoredDocumentContent['content']['assets'] = [];
   const files: Record<string, string> = {};
   const idsByPath = new Map<string, string>();
+  const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex'), prefix = Buffer.allocUnsafe(pngSignature.length);
   let size = 0;
   for (const asset of parsed.assets) {
     signal.throwIfAborted();
     const path = researchRelativePath(asset.path);
     if (idsByPath.has(path) || (asset.page !== null && asset.page > parsed.pageCount)) throw new Error('research_document_asset_invalid');
-    const bytes = await readResearchFile(output, path, researchDocumentLimits.maxAssetBytes);
-    const sha256 = researchContentHash(bytes);
-    if (ovis !== null && (ovis.assetIntegrity[path]?.sha256 !== sha256 || ovis.assetIntegrity[path]?.size !== bytes.length)) {
+    const {bytes, sha256} = await inspectResearchFile(output, path, researchDocumentLimits.maxAssetBytes, signal, prefix);
+    if (ovis !== null && (ovis.assetIntegrity[path]?.sha256 !== sha256 || ovis.assetIntegrity[path]?.size !== bytes)) {
       throw new Error('research_ovis_artifact_changed');
     }
-    size += bytes.length;
+    size += bytes;
     if (size > maximumDocumentBytes) throw new Error('research_document_assets_too_large');
-    if (!bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) throw new Error('research_document_asset_format_invalid');
+    if (bytes < prefix.length || !prefix.equals(pngSignature)) throw new Error('research_document_asset_format_invalid');
     const id = `asset_${assets.length}`;
     idsByPath.set(path, id);
     files[id] = path;
-    assets.push({ id, kind: asset.kind, page: asset.page, size: bytes.length, sha256 });
+    assets.push({ id, kind: asset.kind, page: asset.page, size: bytes, sha256 });
   }
   const blocks = parsed.blocks.map(({ imagePath, ...block }) => {
     if (!block.locator.trim() || block.locations.some((location) => location.page > parsed.pageCount)) throw new Error('research_document_location_invalid');

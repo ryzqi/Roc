@@ -321,3 +321,44 @@ test('Pino destination drops and failures are reported to the owning log service
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('flush covers the captured byte watermark, not just the first drain or later writes', async () => {
+  class ShortDrain extends EventEmitter {
+    pending = [];
+    written = [];
+    fd = 1;
+    destroyed = false;
+    write(line) { this.pending.push(line); return true; }
+    flush(done) {
+      const line = this.pending.shift(); // In-flight batch drained; a shorter tail can remain.
+      if (line !== undefined) { this.written.push(JSON.parse(line).message); this.emit('write', Buffer.byteLength(line)); }
+      queueMicrotask(() => done());
+    }
+    end() { this.destroyed = true; this.emit('close'); }
+  }
+  const destination = new ShortDrain();
+  const backend = new PinoJsonlBackend('unused', { destination, onDrop:assert.fail, onError:assert.fail });
+  try {
+    backend.write('info', {}, 'first');
+    backend.write('info', {}, '短尾');
+    const pending = backend.flush();
+    backend.write('info', {}, 'after the barrier');
+    await pending;
+    assert.deepEqual(destination.written, ['first', '短尾']);
+    assert.equal(destination.pending.length, 1);
+  } finally { await backend.close(); }
+});
+
+test('a real in-flight SonicBoom write does not hide a shorter final record after flush', async () => {
+  const root = await temporaryRoot();
+  const path = join(root, 'tail.jsonl');
+  const backend = new PinoJsonlBackend(path, { onDrop: assert.fail, onError: assert.fail });
+  try {
+    await backend.flush();
+    backend.write('info', { large: 'X'.repeat(4096) }, 'in flight'); // cross the real batching threshold
+    backend.write('info', {}, '短尾');
+    await backend.flush();
+    assert.deepEqual(readFileSync(path, 'utf8').trim().split('\n').map(line => JSON.parse(line).message),
+      ['in flight', '短尾']);
+  } finally { await backend.close(); await rm(root, {recursive:true, force:true}); }
+});

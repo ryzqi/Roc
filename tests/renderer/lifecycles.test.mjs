@@ -1190,6 +1190,48 @@ test('persisted history reconciles an event that arrives during initial load and
   });
 });
 
+for (const deferredInitial of [false, true]) {
+  test(`first run can fill an empty transcript when it starts ${deferredInitial ? 'during' : 'after'} initial history`, async () => {
+    const empty = persistedPage('history-a', 1, 0);
+    await persistedHistoryFixture({deferredInitial, initialPage: empty,
+      reloadPages: [persistedPage('history-a', 8, 9, {hasMoreBefore: true})]});
+    await page.evaluate(() => live({type: 'run_started', runId: 'run-history-a', threadId: 'history-a',
+      providerId: 'p', modelId: 'm', mode: 'chat', createdAt: 'now'}));
+    await page.waitForFunction(() => latest.runState.runId === 'run-history-a');
+    if (deferredInitial) await page.evaluate(value => initialPageDeferred.resolve(ok(value)), empty);
+    await page.waitForFunction(() => latest.messages.some(row => row.content === 'message 9'));
+    assert.deepEqual(await page.evaluate(() => ({
+      cursors: historyCalls.map(request => request.cursor), more: latest.history.hasMoreBefore,
+      text: latest.messages.map(row => row.content)
+    })), {cursors: [null, null], more: true, text: ['message 8', 'message 9']});
+  });
+}
+
+test('run signals during a pending history read coalesce without losing the newest cursor', async () => {
+  await persistedHistoryFixture({initialPage: persistedPage('history-a', 1, 1)});
+  await page.evaluate(() => {
+    window.historyPending = [];
+    client.api.tasks.getThreadMessages = request => {
+      const pending = deferred();
+      historyCalls.push(request);
+      historyPending.push(pending);
+      return pending.promise;
+    };
+  });
+  for (const id of ['run-1', 'run-2', 'run-1']) {
+    await page.evaluate(runId => live({type: 'run_started', runId, threadId: 'history-a',
+      providerId: 'p', modelId: 'm', mode: 'chat', createdAt: 'now'}), id);
+    await page.waitForFunction(runId => latest.runState.runId === runId, id);
+  }
+  assert.equal(await page.evaluate(() => historyPending.length), 1, 'no parallel reads of the same cursor');
+  await page.evaluate(value => historyPending[0].resolve(ok(value)), persistedPage('history-a', 2, 2));
+  await page.waitForFunction(() => historyPending.length === 2);
+  await page.evaluate(value => historyPending[1].resolve(ok(value)), persistedPage('history-a', 3, 3));
+  await page.waitForFunction(() => latest.history.events.at(-1)?.sequence === 3);
+  assert.deepEqual(await page.evaluate(() => historyCalls.map(request => request.cursor)),
+    [null, {direction: 'after', sequence: 1}, {direction: 'after', sequence: 2}]);
+});
+
 test('older-page prepend trims the tail, and reloadLatest starts a new window', async () => {
   await persistedHistoryFixture({
     initialPage: persistedPage('history-a', 101, 500, {hasMoreBefore: true}),
