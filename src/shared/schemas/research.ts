@@ -349,10 +349,11 @@ export const researchKnowledgeSearchResultSchema = z
         vector: z.enum(['not_searched', 'results', 'no_results'])}).strict(),
       candidates: z.array(z.object({
         chunkId: z.string(), documentId: z.string(), locator: z.string().nullable(),
-        indexedVersion: z.string().regex(/^[a-f0-9]{64}$/u),
         chunkHash: z.string().regex(/^[a-f0-9]{64}$/u),
-        keywordRank: z.number().int().positive().nullable(), vectorRank: z.number().int().positive().nullable(),
+        indexedVersion: z.string().regex(/^[a-f0-9]{64}$/u),
+        // Keep the issuing repository's JSON field order so IPC parsing preserves its receipt hash.
         rerankScore: z.number().min(0).max(1).nullable(),
+        keywordRank: z.number().int().positive().nullable(), vectorRank: z.number().int().positive().nullable(),
         score: z.number().nonnegative(), reason: z.literal('sum(1/(60+rank)); equal channel weights'),
         outputRank: z.number().int().positive().nullable()
       }).strict())

@@ -71,8 +71,8 @@ export class ResearchRerankerService {
           missingBody: 'reranker_response_invalid', tooLarge: 'reranker_response_too_large'});
       }, {signal: external, timeoutMs: config.timeoutMs});
       const {results} = responseSchema.parse(JSON.parse(bytes.toString('utf8')));
-      external.throwIfAborted();
       assertConfig();
+      external.throwIfAborted();
       const scores = new Array<number>(documents.length);
       if (results.length !== documents.length) throw new Error('reranker_count_mismatch');
       for (const row of results) {
@@ -81,8 +81,8 @@ export class ResearchRerankerService {
       }
       return {scores, receipt: receipt('succeeded')};
     } catch (error) {
-      external.throwIfAborted();
       assertConfig();
+      external.throwIfAborted();
       const status = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'failed';
       this.context.logger.warn('Semantic reranker fell back to RRF.', {status, model: config.model});
       return {scores: null, receipt: receipt(status)};

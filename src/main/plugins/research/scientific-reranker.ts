@@ -6,6 +6,7 @@ import type {ResearchRerankerService} from './reranker-service';
 import {chunkTokenCount} from './knowledge-chunks';
 import {researchContentHash} from './research-files';
 import {coverScientificCandidates} from './scientific-retrieval-fusion';
+import {isScientificQueryTimeout} from './scientific-query-budget';
 
 export const scientificRerankInputVersion = 'roc-scientific-rerank/1';
 export const scientificRerankBudget = {candidates: 200, documentTokens: 4096, totalTokens: 64_000} as const;
@@ -43,12 +44,18 @@ export async function rerankScientificCandidates(plan: ScientificQueryPlan, cand
   papers: readonly ScientificSearchPaper[], service: Pick<ResearchRerankerService, 'rank'> | null, enabled: boolean,
   signal: AbortSignal, budget: {candidates: number; documentTokens: number; totalTokens: number} = scientificRerankBudget
 ): Promise<{ordered: ScientificCandidate[]; method: Ranking['method']; reranker: RerankerReceipt; rerank: RerankDetails | null}> {
-  signal.throwIfAborted();
+  const started = performance.now();
   const fallback = (reranker: RerankerReceipt, rerank: RerankDetails | null = null) =>
     ({ordered: [...candidates], method: 'rrf' as const, reranker, rerank});
+  const details: RerankDetails = {inputVersion: scientificRerankInputVersion, inputHash: null, scores: [], degradation: [], skipped: []};
+  const timedOut = () => {
+    details.degradation.push('time_budget', 'rerank_timeout');
+    return fallback({...unavailable('timeout'), elapsedMs: performance.now() - started}, details);
+  };
+  if (!isScientificQueryTimeout(signal.reason)) signal.throwIfAborted();
   if (!enabled) return fallback(unavailable('not_requested'));
   if (service === null) return fallback(unavailable('config_missing'));
-  const details: RerankDetails = {inputVersion: scientificRerankInputVersion, inputHash: null, scores: [], degradation: [], skipped: []};
+  if (signal.aborted) return timedOut();
   if (Object.values(budget).some(value => !Number.isSafeInteger(value) || value < 0) ||
     budget.candidates > scientificRerankBudget.candidates || budget.documentTokens > scientificRerankBudget.documentTokens ||
     budget.totalTokens > scientificRerankBudget.totalTokens) throw new Error('research_scientific_rerank_budget_invalid');
@@ -77,12 +84,15 @@ export async function rerankScientificCandidates(plan: ScientificQueryPlan, cand
     candidateIds: selected.map(c => c.id), documents}));
   let response: Awaited<ReturnType<ResearchRerankerService['rank']>>;
   try {response = await service.rank(plan.query, documents, signal);} catch (error) {
-    signal.throwIfAborted();
     if (error instanceof Error && error.message === 'research_reranker_config_changed') throw error;
+    if (signal.aborted && isScientificQueryTimeout(signal.reason) &&
+      (error === signal.reason || isScientificQueryTimeout(error))) return timedOut();
+    signal.throwIfAborted();
     details.degradation.push('rerank_failed');
     return fallback(unavailable('failed'), details);
   }
   const {scores, receipt} = response;
+  if (signal.aborted && isScientificQueryTimeout(signal.reason)) return timedOut();
   signal.throwIfAborted();
   if (scores === null) {
     details.degradation.push(`rerank_${receipt.status}`);

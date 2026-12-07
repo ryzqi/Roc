@@ -23,6 +23,7 @@ import type { OpenAICompatibleEmbeddingClient } from './embedding-client';
 import { ResearchEmbeddingService } from './embedding-service';
 import {ScientificLibraryIndexService} from './scientific-library-index';
 import {ScientificQueryOrchestrator} from './scientific-query-orchestrator';
+import {scientificQueryTimeBudgetMs} from './scientific-query-budget';
 import {ScientificRetrievalRouter} from './scientific-retrieval-router';
 import {ScientificShadowRetrieval} from './scientific-shadow-retrieval';
 import {ScientificGenerationService} from './scientific-generation-service';
@@ -128,7 +129,7 @@ export function registerResearchProduction(
   const scientificRetrieval = new ScientificRetrievalRouter(researchRepository, researchEmbeddings,
     {library: options.libraryRoot ?? null, index: options.indexRoot ?? null},
     new ScholarlyRelationsRepository(db, researchRepository), createScientificQueryGenerator(options.modelFactory), reranker);
-  const scientificQuery = new ScientificQueryOrchestrator(scientificRetrieval, researchEmbeddings, 20_000,
+  const scientificQuery = new ScientificQueryOrchestrator(scientificRetrieval, researchEmbeddings, scientificQueryTimeBudgetMs,
     (projectId, documentId, sourceHash) => documentId.startsWith('project-index:')
       ? researchRepository.indexing.source(projectId, documentId.slice('project-index:'.length), sourceHash).source.path : null);
   const shadowRetrieval = new ScientificShadowRetrieval(researchEmbeddings, scientificRetrieval,

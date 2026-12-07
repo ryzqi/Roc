@@ -6,13 +6,15 @@ import type {ResearchEmbeddingService} from './embedding-service';
 import type {ScientificRetrievalRouter} from './scientific-retrieval-router';
 import {normalizeScientificQuery, scientificSubqueryPlan} from './scientific-query-planner';
 import {researchContentHash} from './research-files';
+import {logWarn} from '../../services/errors';
+import {isScientificQueryTimeout, scientificQueryTimeBudgetMs, scientificQueryTimeout} from './scientific-query-budget';
 
 const hash = (value: unknown): string => researchContentHash(JSON.stringify(value));
 /** Coordinates existing engines; raw objects and per-round reconstruction receipts stay intact. */
 export class ScientificQueryOrchestrator {
   constructor(private readonly scientific: Pick<ScientificRetrievalRouter, 'plan' | 'search' | 'sourceRefs' | 'assertCurrent'>,
     private readonly legacy: Pick<ResearchEmbeddingService, 'search'>,
-    private readonly timeBudgetMs = 20_000,
+    private readonly timeBudgetMs = scientificQueryTimeBudgetMs,
     private readonly sourcePath?: (projectId: string, documentId: string, sourceHash: string) => string | null) {}
 
   async search(input: ScientificSearchRequest, signal: AbortSignal = new AbortController().signal): Promise<ScientificQueryResult> {
@@ -20,11 +22,12 @@ export class ScientificQueryOrchestrator {
     const request = scientificQueryRequestSchema.parse(input);
     if (!request.projectId) throw new Error('research_scientific_query_project_required');
     const started = performance.now(), deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(new Error('research_scientific_query_time_budget')), this.timeBudgetMs);
+    const timer = setTimeout(() => deadline.abort(scientificQueryTimeout()), this.timeBudgetMs);
     const bounded = AbortSignal.any([signal, deadline.signal]);
     const rounds: ScientificSearchResult[] = [], candidates = new Set<string>(), degradation: string[] = [];
     let legacy: ScientificQueryResult['legacy'] = null;
     let stopReason: ScientificQueryResult['stopReason'] = 'complete';
+    let stage = 'planning';
     try {
       const plan = await this.scientific.plan(request, bounded);
       const queries = [{query: request.query, plan}, ...plan.subQuestions.map(question =>
@@ -38,29 +41,38 @@ export class ScientificQueryOrchestrator {
         const perChannel = Math.min(request.candidateLimit, Math.floor((plan.maxCandidates - spent) / next.plan.retrievalChannels.length));
         if (perChannel < 1) {stopReason = 'candidate_budget'; break;}
         seen.add(normalized);
+        stage = 'scientific_retrieval';
         const result = await this.scientific.search({...request, query: next.query,
-          candidateLimit: perChannel, limit: Math.min(request.limit, perChannel)}, bounded, next.plan);
+          candidateLimit: perChannel, limit: Math.min(request.limit, perChannel)}, bounded, next.plan, signal);
         rounds.push(result);
         spent += result.candidates.length;
         const before = candidates.size;
         for (const hit of result.candidates) candidates.add(hit.id);
         degradation.push(...result.channels.flatMap(channel => channel.degradation));
         if (result.ranking.rerank?.degradation) degradation.push(...result.ranking.rerank.degradation);
+        if (deadline.signal.aborted) {stopReason = 'time_budget'; break;}
         if (candidates.size === before) {stopReason = 'no_gain'; break;}
       }
       // Explicit paper scopes (including unresolved identifiers) must never fall back to all project documents.
-      if (!request.documentIds.length && !plan.observation.unresolvedIdentifiers.length && plan.scope.selection !== 'selected') {
+      if (!deadline.signal.aborted && !request.documentIds.length &&
+        !plan.observation.unresolvedIdentifiers.length && plan.scope.selection !== 'selected') {
+        stage = 'legacy_retrieval';
         legacy = await this.legacy.search({projectId: request.projectId, query: request.query,
           limit: Math.min(request.limit, 50), candidateLimit: Math.max(50, request.candidateLimit),
-          embeddingConfigId: request.embeddingConfigId, rerank: request.rerank}, bounded);
+          embeddingConfigId: request.embeddingConfigId, rerank: request.rerank}, bounded, signal);
         const scientificDocuments = new Set(rounds.flatMap(round => round.snapshot.generations.map(g => g.paperIR.identity.knowledgeDocumentId)));
         legacy = {...legacy, hits: legacy.hits.filter(hit => !scientificDocuments.has(hit.documentId))};
+        if (legacy.ranking.degradation) degradation.push(legacy.ranking.degradation);
+        if (['timeout', 'failed'].includes(legacy.ranking.reranker.status)) {
+          degradation.push(`rerank_${legacy.ranking.reranker.status}`);
+        }
       }
+      if (deadline.signal.aborted) stopReason = 'time_budget';
     } catch (error) {
       signal.throwIfAborted();
-      if (!deadline.signal.aborted || !rounds.length ||
-        error !== deadline.signal.reason && !(error instanceof Error && error.name === 'AbortError')) throw error;
-      stopReason = 'time_budget'; degradation.push('time_budget');
+      if (!deadline.signal.aborted || error !== deadline.signal.reason && !isScientificQueryTimeout(error) &&
+        !(error instanceof Error && error.name === 'AbortError')) throw error;
+      stopReason = 'time_budget';
     } finally {clearTimeout(timer);}
     signal.throwIfAborted();
     // Round-robin selection reserves coverage for each subquestion without altering any source object.
@@ -79,6 +91,14 @@ export class ScientificQueryOrchestrator {
       }
     }
     signal.throwIfAborted();
+    if (stopReason === 'time_budget') {
+      degradation.push('time_budget');
+      logWarn('Scientific query reached its time budget.', {component: 'ScientificQueryOrchestrator',
+        metadata: {stage, budgetMs: this.timeBudgetMs, elapsedMs: performance.now() - started,
+          completedRounds: rounds.length, scientificHits: hits.length, legacyHits: legacy?.hits.length ?? 0,
+          channels: rounds.map(round => round.channels)}});
+      if (!hits.length && !legacy?.hits.length) throw scientificQueryTimeout();
+    }
     const sourceTargets = [...new Map([...sourceRefs.values()].flatMap(ref => {
       const path = this.sourcePath?.(request.projectId!, ref.knowledgeDocumentId, ref.sourceHash);
       return path ? [[ref.documentId, {documentId: ref.documentId, path}] as const] : [];

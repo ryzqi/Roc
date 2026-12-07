@@ -25,6 +25,7 @@ import {scientificEvidenceRequestSchema, type ScientificEvidenceRequest,
 import {assertScientificSearchSources, validateScientificStatements} from './research-scientific-evidence';
 import {scientificMetadataCandidate, scientificCitationCandidate} from './scientific-search-candidate';
 import {searchMatchScore, searchTermsScore} from './search-normalization';
+import {isScientificQueryTimeout} from './scientific-query-budget';
 
 type Candidate = Omit<ScientificCandidate, 'signals' | 'score'>;
 type Signal = ScientificCandidate['signals'][number];
@@ -76,8 +77,13 @@ export class ScientificRetrievalRouter {
   }
 
   async search(input: ScientificSearchRequest, signal: AbortSignal = new AbortController().signal,
-    suppliedPlan?: ScientificQueryPlan): Promise<ScientificSearchResult> {
+    suppliedPlan?: ScientificQueryPlan, callerSignal: AbortSignal = signal): Promise<ScientificSearchResult> {
     signal.throwIfAborted();
+    // The query deadline stops provider work; local receipt/source validation still uses caller cancellation.
+    const requireCurrentQuery = () => {
+      callerSignal.throwIfAborted();
+      if (!isScientificQueryTimeout(signal.reason)) signal.throwIfAborted();
+    };
     const request = scientificSearchRequestSchema.parse(input), catalog = this.snapshots.catalog(request.projectId, request.documentIds);
     const available = this.snapshots.papers(request.projectId, catalog);
     const plan = suppliedPlan ? scientificQueryPlanSchema.parse(suppliedPlan) :
@@ -98,20 +104,21 @@ export class ScientificRetrievalRouter {
       const start = performance.now(), result = channel === 'text' ? await this.text(papers, plan, request, signal) :
         channel === 'metadata' ? this.metadata(papers, plan, request.candidateLimit) :
         channel === 'citation' ? citations! : this.object(papers, plan, channel, request.candidateLimit);
-      signal.throwIfAborted();
+      requireCurrentQuery();
       const receipt: ScientificChannelReceipt = {channel, limit: request.candidateLimit, returned: result.candidates.length,
         status: result.degradation.length ? 'degraded' : result.candidates.length ? 'ok' : 'empty',
         degradation: result.degradation, elapsedMs: performance.now() - start};
       return {receipt, ...result};
     }));
-    signal.throwIfAborted();
+    requireCurrentQuery();
     const receipts = papers.map(p => p.receipt);
-    await this.snapshots.assertCurrent(request.projectId, receipts, signal);
+    await this.snapshots.assertCurrent(request.projectId, receipts, callerSignal);
     const fused = fuseScientificCandidates(channels.map(c => c.candidates), plan);
     const candidates = coverScientificCandidates(fused, plan, Math.min(plan.maxCandidates, fused.length));
     const reranked = await rerankScientificCandidates(plan, candidates, papers, this.reranker,
       request.rerank !== 'none', signal);
-    await this.snapshots.assertCurrent(request.projectId, receipts, signal);
+    requireCurrentQuery();
+    await this.snapshots.assertCurrent(request.projectId, receipts, callerSignal);
     return scientificSearchResultSchema.parse({version: scientificSearchVersion, plan,
       snapshot: {id: scientificSnapshotId(receipts), generations: receipts}, channels: channels.map(c => c.receipt),
       candidates, hits: reranked.method === 'rrf' ? coverScientificCandidates(reranked.ordered, plan, request.limit) :
@@ -195,11 +202,22 @@ export class ScientificRetrievalRouter {
     const denseIds = papers.filter(p => hash(p.generation.snapshot.embedding) === hash(identity)).map(p => p.generation.id);
     const degradation: string[] = denseIds.length < papers.length ? ['dense_index_identity_mismatch'] : [];
     if (!denseIds.length) return {candidates: lexical, degradation};
-    const vector = await this.embeddings.queryVector(plan.query, identity, signal);
-    signal.throwIfAborted();
-    if (hash(this.embeddings.selectedIdentity(request.embeddingConfigId)) !== hash(identity)) {
-      throw new Error('research_embedding_config_changed');
+    const assertIdentity = () => {
+      if (hash(this.embeddings.selectedIdentity(request.embeddingConfigId)) !== hash(identity)) {
+        throw new Error('research_embedding_config_changed');
+      }
+    };
+    const timedOut = () => ({candidates: lexical, degradation: [...degradation, 'time_budget']});
+    let vector: Awaited<ReturnType<ResearchEmbeddingService['queryVector']>>;
+    try {vector = await this.embeddings.queryVector(plan.query, identity, signal);} catch (error) {
+      assertIdentity();
+      if (signal.aborted && isScientificQueryTimeout(signal.reason) &&
+        (error === signal.reason || isScientificQueryTimeout(error))) return timedOut();
+      throw error;
     }
+    assertIdentity();
+    if (signal.aborted && isScientificQueryTimeout(signal.reason)) return timedOut();
+    signal.throwIfAborted();
     if (vector.blob === null) return {candidates: lexical, degradation: [...degradation, vector.degradation!]};
     const dense = this.repository.scientificIndex.denseHits(denseIds, normalizeEmbeddingBlob(vector.blob, identity.dimensions),
       request.candidateLimit).map((r, i) => ({...project(r.generationId, r.chunkId), score: 1 / (61 + i),

@@ -14,6 +14,7 @@ import type {ResearchProcessingTrace} from './processing-trace';
 import {knowledgeSourceEmbeddingInputs, type KnowledgeEmbeddingInput} from './knowledge-source-plan';
 import type {ScientificEmbeddingIdentity} from './scientific-index-repository';
 import {embedTokenBatches, embeddingCacheVersion, embeddingBatchDefaults, type EmbeddingBatchPolicy, type CompletedEmbedding} from './embedding-batches';
+import {isScientificQueryTimeout} from './scientific-query-budget';
 
 type EmbeddingTask = { configId: string | null; controller: AbortController; promise: Promise<unknown> };
 export type ResearchEmbeddingReceipt = { configId: string; revision: number } | null;
@@ -262,7 +263,7 @@ export class ResearchEmbeddingService {
   private async embedMissing(texts: string[], row: EmbeddingConfigRow, signal: AbortSignal,
     onComplete?: (completed: CompletedEmbedding[]) => void, trace?: ResearchProcessingTrace,
     concurrency: 1 | 2 = 1): Promise<Buffer[]> {
-    const requireCurrent = () => {this.requireActive(signal); this.knowledge.requireEmbeddingConfig(row.id, row.revision);};
+    const requireCurrent = () => {this.knowledge.requireEmbeddingConfig(row.id, row.revision); this.requireActive(signal);};
     return await embedTokenBatches(texts, row.dimensions, async (batch, active) => {
       const acquire = () => this.requests.acquire(active);
       const release = trace ? await trace.run('embedding_wait', acquire) : await acquire();
@@ -289,10 +290,10 @@ export class ResearchEmbeddingService {
     return await this.task(row.id, signal, async active => {
       try {
         const blobs = await this.embedMissing([query], row, active);
-        this.requireActive(active); this.knowledge.requireEmbeddingConfig(row.id, row.revision);
+        this.knowledge.requireEmbeddingConfig(row.id, row.revision); this.requireActive(active);
         return {blob: blobs[0]!, degradation: null};
       } catch (error) {
-        this.requireActive(active); this.knowledge.requireEmbeddingConfig(row.id, row.revision);
+        this.knowledge.requireEmbeddingConfig(row.id, row.revision); this.requireActive(active);
         const degradation = transientEmbeddingFailure(error);
         if (degradation === null) throw error;
         return {blob: null, degradation};
@@ -300,36 +301,55 @@ export class ResearchEmbeddingService {
     });
   }
 
-  async search(request: ResearchKnowledgeSearchRequest, signal?: AbortSignal): Promise<ResearchKnowledgeSearchResult> {
+  async search(request: ResearchKnowledgeSearchRequest, signal?: AbortSignal,
+    callerSignal: AbortSignal | undefined = signal): Promise<ResearchKnowledgeSearchResult> {
     this.requireOpen();
     const row = this.select(request.embeddingConfigId);
     return await this.task(row?.id ?? null, signal, async (active) => {
       this.requireActive(active);
-      const search = async (input: Parameters<ResearchKnowledgeRepository['searchKnowledge']>[0]) => {
-        this.requireActive(active);
+      const assertConfig = () => {if (row !== null) this.knowledge.requireEmbeddingConfig(row.id, row.revision);};
+      const recoverDeadline = (error: unknown) => callerSignal !== undefined && !callerSignal.aborted &&
+        active.aborted && isScientificQueryTimeout(active.reason) &&
+        (error === active.reason || isScientificQueryTimeout(error));
+      const search = async (input: Parameters<ResearchKnowledgeRepository['searchKnowledge']>[0], readSignal = active) => {
+        this.requireActive(readSignal);
         const result = this.readonlyQueries === undefined ? this.knowledge.searchKnowledge(input) :
-          await this.readonlyQueries.search(input, active);
-        this.requireActive(active);
+          await this.readonlyQueries.search(input, readSignal);
+        assertConfig(); this.requireActive(readSignal);
         return result;
       };
       const finish = async (result: ResearchKnowledgeSearchResult) => {
         if (request.rerank === 'none') return result;
-        const ranked = this.reranker === undefined ? {scores: null, receipt: {
-          status: 'config_missing' as const, model: null, configHash: null, elapsedMs: 0
-        }} : await this.reranker.rank(request.query,
-          this.knowledge.searchCandidates(result).map(hit => `Document: ${hit.title}\n${hit.content.slice(0, 6000)}`), active);
-        this.requireActive(active);
-        return this.knowledge.applyRerank(result, ranked.scores, ranked.receipt);
+        const started = performance.now();
+        try {
+          this.requireActive(active);
+          const ranked = this.reranker === undefined ? {scores: null, receipt: {
+            status: 'config_missing' as const, model: null, configHash: null, elapsedMs: 0
+          }} : await this.reranker.rank(request.query,
+            this.knowledge.searchCandidates(result).map(hit => `Document: ${hit.title}\n${hit.content.slice(0, 6000)}`), active);
+          assertConfig(); this.requireActive(active);
+          return this.knowledge.applyRerank(result, ranked.scores, ranked.receipt);
+        } catch (error) {
+          assertConfig();
+          if (!recoverDeadline(error)) throw error;
+          this.requireActive(callerSignal!);
+          return this.knowledge.applyRerank(result, null, {status: 'timeout', model: null,
+            configHash: null, elapsedMs: performance.now() - started});
+        }
       };
       if (row === null) return finish(await search({ request, vector: null }));
       this.knowledge.requireEmbeddingConfig(row.id, row.revision);
       let values: number[][];
       try {
         const blobs=await this.embedMissing([request.query],row,active);
+        this.knowledge.requireEmbeddingConfig(row.id,row.revision); this.requireActive(active);
         values=[Array.from({length:row.dimensions},(_,index)=>blobs[0]!.readFloatLE(index*4))];
       } catch(error) {
-        this.requireActive(active);
         this.knowledge.requireEmbeddingConfig(row.id,row.revision);
+        if (recoverDeadline(error)) {
+          return finish(await search({request, vector: null, degradation: 'timeout'}, callerSignal!));
+        }
+        this.requireActive(active);
         const reason=transientEmbeddingFailure(error);
         if(reason===null) throw error;
         return finish(await search({request,vector:null,degradation:reason}));
@@ -353,7 +373,16 @@ export class ResearchEmbeddingService {
     this.tasks.add(task);
     try { return await promise; }
     catch (error) {
-      const code = signal.aborted || this.closed ? 'research_embedding_cancelled' : error instanceof Error ? error.message : '';
+      const failure = error instanceof Error ? 'code' in error && typeof error.code === 'string' ? error.code : error.message : '';
+      const invalidated = failure === 'research_embedding_source_changed' || failure === 'research_embedding_config_changed';
+      if (!invalidated && signal.aborted && isScientificQueryTimeout(signal.reason)) {
+        if (error === signal.reason || isScientificQueryTimeout(error) || error instanceof Error &&
+          (error.name === 'AbortError' || failure === 'research_embedding_cancelled' && error.cause === signal.reason)) {
+          throw signal.reason;
+        }
+        throw error;
+      }
+      const code = invalidated ? failure : signal.aborted || this.closed ? 'research_embedding_cancelled' : failure;
       const messages: Record<string, string> = {
         research_embedding_cancelled: '嵌入任务已取消。', research_embedding_source_changed: '来源已变化，请重新索引。',
         research_embedding_config_changed: '嵌入配置已变化，请重试。'
@@ -430,7 +459,10 @@ export class ResearchEmbeddingService {
   }
 
   private requireOpen(): void { if (this.closed) throw new Error('research_embeddings_closed'); }
-  private requireActive(signal: AbortSignal): void { if (signal.aborted || this.closed) throw new Error('research_embedding_cancelled'); }
+  private requireActive(signal: AbortSignal): void {
+    signal.throwIfAborted();
+    if (this.closed) throw new Error('research_embedding_cancelled');
+  }
 }
 
 function transientEmbeddingFailure(error: unknown): 'timeout'|'network'|'rate_limit'|'provider_unavailable'|null {
