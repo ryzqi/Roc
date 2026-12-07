@@ -73,7 +73,17 @@ before(async () => {
           seed={seed} onSeedConsumed={()=>{window.seedConsumed++;setSeed(null);}}/></div>
       </ViewActivity></div>;
     }
-    window.mountNotes = (writable = true, withLinks = false, empty = false) => {
+    function PairedNotes({writable}) {
+      const [active,setActive]=useState('notes');
+      window.selectNotesPanel=value=>flushSync(()=>setActive(value));
+      return <div style={{height:620,width:620}}>{['reader','notes'].map(panel=><ViewActivity key={panel} active={active===panel}>
+        <div data-testid={panel+'-fixture'} hidden={active!==panel} style={{height:'100%'}}>
+          <ReadingNotesPanel client={client} projectId="fixture" items={[]} writable={writable}
+            itemId={panel==='reader'?'paper':null}/>
+        </div>
+      </ViewActivity>)}</div>;
+    }
+    window.mountNotes = (writable = true, withLinks = false, empty = false, paired = false) => {
       window.listMode = window.saveMode = window.exportMode = window.deleteMode = 'ready';
       window.listCalls = window.saveCalls = window.exportCalls = window.deleteCalls = window.seedConsumed = 0;
       stored = {id:'note',projectId:'fixture',itemId:null,title:'Stored note',markdown:'Stored body',
@@ -82,7 +92,7 @@ before(async () => {
       if (withLinks) stored.markdown = '[[Missing note]]\\n\\n[[Linked note]]';
       if (empty) stored = null;
       flushSync(() => root.render(<LazyMotion features={domAnimation}><MotionConfig reducedMotion="user">
-        <RetainedNotes key={++session} writable={writable}/>
+        {paired?<PairedNotes key={++session} writable={writable}/>:<RetainedNotes key={++session} writable={writable}/>}
       </MotionConfig></LazyMotion>));
     };
   `, style: 'html,body{margin:0}' });
@@ -114,6 +124,30 @@ async function makeConflict() {
   await page.getByTestId('notes-save').click();
   await expect(page.getByRole('alert')).toContainText('Synthetic note revision conflict');
 }
+
+test('notes saved in the paper reader appear when returning to the retained project notes view', async () => {
+  pageErrors.length = 0;
+  await page.evaluate(() => window.mountNotes(true, false, true, true));
+  const notes = page.getByTestId('notes-fixture');
+  const reader = page.getByTestId('reader-fixture');
+  await expect(notes.locator('.reading-notes-no-results')).toHaveText('尚无笔记');
+  await expect(reader.getByTestId('notes-create')).toBeEnabled();
+
+  await page.evaluate(() => window.selectNotesPanel('reader'));
+  await reader.getByTestId('notes-create').click();
+  await reader.getByLabel('笔记标题', { exact: true }).fill('文献笔记同步回归');
+  await reader.getByTestId('notes-save').click();
+  await expect(reader.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  assert.equal(await page.evaluate(() => window.saveInput.itemId), 'paper');
+  await expect(reader.locator('.reading-notes-list strong')).toHaveText('文献笔记同步回归');
+
+  await page.evaluate(() => window.selectNotesPanel('notes'));
+  await expect(notes.locator('.reading-notes-list strong')).toHaveText('文献笔记同步回归');
+  await expect(notes.locator('.reading-notes-list small')).toHaveText('文献笔记');
+  await chooseOption(notes.getByLabel('选择笔记', { exact: true }), {label:'文献笔记同步回归'});
+  await expect(notes.getByLabel('笔记标题', { exact: true })).toHaveValue('文献笔记同步回归');
+  assert.deepEqual(pageErrors, []);
+});
 
 test('native note export rejects duplicate invocation while the save dialog is open', async () => {
   await openStoredNote();

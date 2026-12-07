@@ -27,6 +27,13 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   const selected=useViewSelected(),readingRoot=useRef<HTMLElement>(null);
   const titleInput=useRef<HTMLInputElement>(null),createButton=useRef<HTMLButtonElement>(null),focusNewNote=useRef<string|null>(null);
   const list=useAsyncResource(projectId,()=>client.api.research.listReadingNotes({projectId}),{label:'读取笔记'});
+  const wasSelected=useRef(selected);
+  useEffect(()=>{
+    const resumed=selected&&!wasSelected.current;
+    wasSelected.current=selected;
+    // Other retained panels can save notes. Refresh the list without replacing the editor's draft or revision baseline.
+    if(resumed)list.reload();
+  },[selected,list.reload]);
   const [draft,setDraft]=useState<Draft|null>(null),[baseline,setBaseline]=useState<ReadingNote|null>(null);
   const [error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[filter,setFilter]=useState(''),[archived,setArchived]=useState(false);
   const [conflict,setConflict]=useState(false),[session,setSession]=useState(0);
