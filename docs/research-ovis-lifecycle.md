@@ -35,6 +35,38 @@ node --test tests/unit/research-index-process-lifecycle.test.mjs \
 These fixtures simulate unresolved-process errors to verify the consumers'
 retention decisions.
 
+PDF parsing through both entry points uses `DocumentParseCache` under
+`<modelsRoot>/parse-cache/v1`. The key includes the actual source SHA-256, parser
+and model identities, tier, device and normalized page selection. Concurrent
+callers share one private source snapshot and worker; completed output is checked
+by the isolated publication collector, sealed with an inventory, synced and
+atomically published before enrichment or embedding starts. A downstream failure
+or process restart can therefore reuse the parse. Each caller receives independent
+files and an output-bound receipt, with its source bytes rechecked before delivery.
+
+Cache hits verify the sealed receipt and every recorded file. Changed input or
+configuration gets a different key; damaged completed output is rebuilt. Explicit
+force parsing bypasses reuse. Cancellation of one caller does not cancel other
+subscribers, while the last subscriber waits for proven worker exit. Incomplete
+staging directories never count as completed parses. Existing artifacts from
+before this cache was introduced are not adopted automatically, so the first
+matching request after upgrade may still need to parse once.
+
+Permanent library deletion records the source hashes in its durable cleanup
+manifest before deleting database rows. It reserves those hashes, cancels and
+drains their active cache users, then removes their completed variants and
+interrupted staging trees. Failed cleanup retains the reservation and manifest
+for retry; other source hashes remain untouched. Staging trees also hold a boot
+reservation so cleanup after a host crash cannot erase files still used by an
+orphan worker. A new OS boot proves that worker has exited. Removing a project
+continues to preserve its library items.
+
+```sh
+node --test tests/unit/research-toolchain-parse-cache.test.mjs \
+  tests/unit/research-ovis-shared-parse.test.mjs \
+  tests/unit/literature-deletion.test.mjs
+```
+
 `installed()` indicates a selection exists. It does not claim the payload is
 healthy or quality-qualified. `status()` validates the pinned receipt, selection
 and top-level directory identities, returning the declared byte count and model

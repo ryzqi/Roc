@@ -295,7 +295,8 @@ test('input and generated page budgets are bounded at 50 papers and never silent
     assert.throws(()=>f.batch(Array.from({length:51},(_,i)=>`d${i}`),100),/50/);
     const snapshots = Array.from({length:50},(_,i)=>({receipt:{documentId:`doc${i}`},version:'a'.repeat(64),
       page:{page:{id:`page${i}`,title:'T'.repeat(300)}},
-      sections:roles.map(role=>({id:`paper:${role}`,body:'derived',paperSources:[{chunkId:`chunk${i}`}]})),
+      sections:roles.map(role=>({id:`paper:${role}`,body:'derived',paperSources:[{chunkId:`chunk${i}`}],
+        dependencies:[{kind:'paper',id:`doc${i}`,digest:'a'.repeat(64)}]})),
       originals:[{source:{chunkId:`chunk${i}`,locator:'P'.repeat(200)},text:'Original text '.repeat(500)}]}));
     const sections = module.acquisitionWikiSections({batchId:'bounded',total:50,documentIds:[]},snapshots);
     assert.ok(sections.length<=100); assert.ok(sections.every(section=>section.body.length<=6000));

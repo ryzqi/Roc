@@ -13,7 +13,8 @@ const pdfSchema = z.strictObject({
 });
 const cleanupSchema = z.strictObject({
   documentIds: id.array(), parseScopes: id.array(), jobIds: id.array(), projectIds: id.array(), pdfs: pdfSchema.array(),
-  knowledgeIds: id.array(), indexPaths: id.array().default([]), indexDocumentIds: id.array().default([])
+  knowledgeIds: id.array(), indexPaths: id.array().default([]), indexDocumentIds: id.array().default([]),
+  sourceHashes: z.string().regex(/^[a-f0-9]{64}$/u).array().default([])
 });
 export type LibraryCleanup = z.infer<typeof cleanupSchema>;
 
@@ -69,11 +70,23 @@ export class LibraryDeletionRepository {
         ...this.db.prepare(`SELECT DISTINCT project_id FROM research_paper_acquisition_jobs
           WHERE library_item_id=? AND project_id IS NOT NULL`).pluck().all(id) as string[]])];
 
+      const pdfs = this.pdfs(id);
+      const sourceHashes = this.db.prepare(`SELECT source_hash FROM research_documents WHERE library_item_id=@id
+        UNION SELECT json_extract(data_json,'$.content.sourceHash') FROM research_document_parses
+          WHERE document_id IN ${keys('@documents')} AND data_json IS NOT NULL
+        UNION SELECT source_hash FROM research_scientific_index_generations WHERE document_id IN ${keys('@documents')}
+        UNION SELECT r.sha256 FROM research_paper_download_receipts r
+          JOIN research_paper_acquisition_jobs j ON j.id=r.job_id WHERE j.library_item_id=@id`)
+        .pluck().all({id, documents}) as Array<string | null>;
+      for (const pdf of pdfs) {
+        sourceHashes.push(pdf.sha256);
+        if (pdf.workspacePath !== null) sourceHashes.push(...this.workspaceSourceHashes(pdf.workspacePath, pdf.relativePath));
+      }
       const cleanup = cleanupSchema.parse({
         documentIds, projectIds, knowledgeIds: knowledge,
         parseScopes: parses.map(parse => researchContentHash(`${parse.documentId}\n${parse.id}`)),
         jobIds: this.db.prepare('SELECT id FROM research_paper_acquisition_jobs WHERE library_item_id=?').pluck().all(id),
-        pdfs: this.pdfs(id)
+        pdfs, sourceHashes: [...new Set(sourceHashes.filter((hash): hash is string => hash !== null))]
       });
 
       const cacheHashes = this.cacheHashes(knowledge, documents);
@@ -93,15 +106,30 @@ export class LibraryDeletionRepository {
       .pluck().all(root, root) as string[];
   }
 
+  private workspaceSourceHashes(root: string, path: string): string[] {
+    return this.db.prepare(`WITH files AS (SELECT f.id,f.source_hash,f.indexed_hash FROM research_index_files f
+        JOIN research_index_projects p ON p.project_id=f.project_id
+        WHERE f.path=@path AND (p.root_path=@root OR p.workspace_path=@root))
+      SELECT source_hash FROM files WHERE source_hash IS NOT NULL
+      UNION SELECT indexed_hash FROM files WHERE indexed_hash IS NOT NULL
+      UNION SELECT s.source_hash FROM research_index_sources s JOIN files f ON f.id=s.file_id
+      UNION SELECT g.source_hash FROM research_scientific_index_generations g
+        JOIN files f ON g.document_id='project-index:' || f.id`).pluck().all({root, path}) as string[];
+  }
+
   purgeWorkspaceIndex(itemId: string, root: string, path: string, sourceHash: string): void {
     this.db.transaction(() => {
       const cleanup = this.pending(itemId);
       if (cleanup === null) return;
+      cleanup.sourceHashes = [...new Set([...cleanup.sourceHashes, sourceHash, ...this.workspaceSourceHashes(root, path)])];
       const files = this.db.prepare(`SELECT f.id,f.project_id,f.payload_json FROM research_index_files f
         JOIN research_index_projects p ON p.project_id=f.project_id
         WHERE f.path=? AND (p.root_path=? OR p.workspace_path=?)`).all(path, root, root) as
         Array<{id: string; project_id: string; payload_json: string | null}>;
-      if (files.length === 0) return;
+      if (files.length === 0) {
+        this.db.prepare('UPDATE research_library_deletions SET cleanup_json=? WHERE item_id=?').run(JSON.stringify(cleanup), itemId);
+        return;
+      }
       const fileIds = JSON.stringify(files.map(file => file.id));
       const sources = files.map(file => knowledgeId(file.id));
       const sourceIds = JSON.stringify(sources);

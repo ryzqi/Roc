@@ -7,6 +7,7 @@ import type {LiteratureAcquisitionService} from './literature-acquisition-servic
 import type {LibraryCleanup, LibraryDeletionRepository} from './library-deletion-repository';
 import {researchContentHash, researchPath, researchWorkspace} from './research-files';
 import {verifyDocumentSource} from './verified-document-source';
+import type {DocumentParseCacheDeletion} from './document-parse-cache';
 
 type Result = {cleanupPending: boolean; preservedFiles: number};
 type Pdf = LibraryCleanup['pdfs'][number];
@@ -37,7 +38,8 @@ export class LibraryDeletionService {
     private readonly releaseKnowledge: (documentIds: string[]) => Promise<void>,
     private readonly withIndexReleased: (projectId: string, action: () => Promise<void>) => Promise<void>,
     private readonly cleanVisualIndex: (projectId: string, documentIds: string[]) => Promise<void>,
-    private readonly onCleanupFailure: (itemId: string) => void) {}
+    private readonly onCleanupFailure: (itemId: string) => void,
+    private readonly beginParseCacheDeletion?: (owner: string, sourceHashes: readonly string[]) => Promise<DocumentParseCacheDeletion>) {}
 
   setDocumentService(getDocuments: () => ResearchDocumentService | null): void {
     this.getDocuments = getDocuments;
@@ -92,6 +94,10 @@ export class LibraryDeletionService {
       catch {failed = true;}
     };
     try {
+      // Keep the hash reservation on failure: the durable manifest resumes it after restart.
+      // Legacy manifests still carry owned PDF hashes even when sourceHashes was absent.
+      const sourceHashes = (manifest: LibraryCleanup): string[] => [...new Set([...manifest.sourceHashes, ...manifest.pdfs.map(file => file.sha256)])];
+      const parseCache = await this.beginParseCacheDeletion?.(id, sourceHashes(cleanup));
       // Removing the SQLite rows fences late publications. Then wait for workers
       // that might still hold open files or have an in-flight hard link.
       await Promise.all([this.acquisition.releaseItem(id), this.releaseKnowledge(cleanup.knowledgeIds),
@@ -146,7 +152,11 @@ export class LibraryDeletionService {
       for (const projectId of latest.projectIds) {
         if (visualDocuments.length) await attempt(() => this.cleanVisualIndex(projectId, visualDocuments));
       }
-      if (!failed) this.repository.finish(id);
+      if (parseCache) await attempt(() => parseCache.purge(sourceHashes(latest)));
+      if (!failed) {
+        this.repository.finish(id);
+        parseCache?.release();
+      }
     } catch {failed = true;}
     if (failed) this.onCleanupFailure(id);
     return {cleanupPending: failed, preservedFiles: [...preserved].filter(key => !removed.has(key)).length};

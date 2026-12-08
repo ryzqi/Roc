@@ -174,7 +174,8 @@ export async function registerResearchLiterature(
       if (db.prepare('SELECT 1 FROM research_projects WHERE id=?').get(projectId)) {
         await production.visual.removeLibraryDocuments(projectId, documentIds);
       }
-    }, itemId => context.logger.warn('Literature deletion has pending file cleanup.', {itemId}));
+    }, itemId => context.logger.warn('Literature deletion has pending file cleanup.', {itemId}),
+    (owner, sourceHashes) => toolchain.beginDocumentParseCacheDeletion(owner, sourceHashes));
   lifecycle.ownBackgroundServices([deletion]);
   registerResearchLibraryDeletion(context, deletion);
   deletion.start();

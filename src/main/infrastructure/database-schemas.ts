@@ -2,6 +2,7 @@ import type { Database as DatabaseConnection } from 'better-sqlite3';
 
 import { initializeDatabaseSchema, type RocDatabaseSchema } from './database-schema';
 import { researchWikiSchema } from './wiki-schema';
+import { researchWikiSourceIdentitySchema } from './wiki-source-identity-schema';
 import { researchScientificIndexSchema } from './scientific-index-schema';
 import { researchScientificExtractionSchema } from './scientific-extraction-schema';
 
@@ -769,7 +770,7 @@ CREATE INDEX idx_performance_samples_sampled
 };
 
 export const researchSchema: RocDatabaseSchema = {
-  version: 79,
+  version: 80,
   sql: `
 CREATE TABLE research_external_experiments (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES research_projects(id) ON DELETE CASCADE,
@@ -2264,6 +2265,7 @@ WHEN NEW.type IN ('approval_granted','approval_requested','approval_rejected') B
   FROM research_stage_runs WHERE project_id=NEW.project_id AND stage=NEW.stage AND task_id IS NOT NULL GROUP BY task_id;
 END;
 ${researchWikiSchema}
+${researchWikiSourceIdentitySchema}
 ${researchScientificIndexSchema}
 ${researchScientificExtractionSchema}
 `

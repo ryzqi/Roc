@@ -53,8 +53,6 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
     <div className="knowledge-page-actions">
       <ActionButton variant="compact" aria-label="刷新页面" disabled={locked} loading={page.status === 'loading'}
         loadingLabel="正在刷新页面…" onClick={page.reload}>刷新页面</ActionButton>
-      <div className="knowledge-maintenance">
-        <div className="knowledge-maintenance-actions">
       {writable && <ActionButton variant="compact" aria-label="重新编译" loading={compile.pending} loadingLabel="正在提交编译…"
         disabled={locked || ['running', 'queued'].includes(data.page.job?.status ?? '')}
         onClick={() => {void mutate(() => compile.run(data.page.revision));}}>重新编译</ActionButton>}
@@ -62,8 +60,6 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
         disabled={locked || ['running', 'queued'].includes(data.paperJob.status)}
         onClick={() => {void mutate(() => retryPaper.run());}}>重新生成论文卡片</ActionButton>}
       <button ref={historyTrigger} data-inspector-trigger type="button" className={button} disabled={locked} aria-expanded={historyOpen} onClick={() => setHistoryOpen(value => !value)}>修订历史</button>
-        </div>
-      </div>
       <ToolPopover label="查看诊断信息" triggerTestId="wiki-page-diagnostics-toggle" testId="wiki-page-diagnostics">
         <p className="break-all py-2 text-xs tabular-nums text-ink-muted">草稿修订 r{data.page.revision}</p>
       </ToolPopover>

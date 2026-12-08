@@ -220,7 +220,7 @@ test('failed backup removes only its incomplete directory and leaves the source 
   } finally { f.dispose(); }
 });
 
-for (const version of [71, 72, 73, 74, 75, 76, 77, 78]) {
+for (const version of [71, 72, 73, 74, 75, 76, 77, 78, 79]) {
   test(`v${version} research database upgrades automatically, preserving all old rows and index matches`, async () => {
     const f = fixture(version);
     try {
@@ -232,7 +232,7 @@ for (const version of [71, 72, 73, 74, 75, 76, 77, 78]) {
       const current = new Database(f.path);
       try {
         schemas.applyResearchDatabaseSchema(current);
-        assert.equal(current.prepare('SELECT current_version FROM schema_metadata').pluck().get(), 79);
+        assert.equal(current.prepare('SELECT current_version FROM schema_metadata').pluck().get(), 80);
         for (const name of preserved) assert.deepEqual(fingerprintTable(current, name), before[name], name);
         assert.equal(current.prepare("SELECT count(*) FROM research_wiki_fts WHERE research_wiki_fts MATCH 'historicaltoken'").pluck().get(), wikiCount);
         assert.deepEqual(current.pragma('foreign_key_check'), []);
@@ -246,7 +246,7 @@ for (const version of [71, 72, 73, 74, 75, 76, 77, 78]) {
       const backupDir = join(backupBase, directories[0]);
       const receipt = JSON.parse(readFileSync(join(backupDir, 'manifest.json'), 'utf8'));
       assert.equal(receipt.status, 'complete');
-      assert.deepEqual(receipt.backups.map(item => [item.fromVersion, item.toVersion]), [[version, 79]]);
+      assert.deepEqual(receipt.backups.map(item => [item.fromVersion, item.toVersion]), [[version, 80]]);
       const old = new Database(join(backupDir, receipt.backups[0].fileName), { readonly: true });
       try { assert.equal(old.prepare('SELECT current_version FROM schema_metadata').pluck().get(), version); }
       finally { old.close(); }
@@ -269,7 +269,7 @@ test('kernel upgrades a historical database before the seven-database fast probe
     assert.equal(runtime.getStatus().started, true);
     await runtime.shutdown();
     const db = new Database(f.path, { readonly: true });
-    try { assert.equal(db.prepare('SELECT current_version FROM schema_metadata').pluck().get(), 79); }
+    try { assert.equal(db.prepare('SELECT current_version FROM schema_metadata').pluck().get(), 80); }
     finally { db.close(); }
   } finally {
     if (runtime.getStatus().started) await runtime.shutdown();
@@ -335,7 +335,7 @@ test('published schema changes require an explicit contract/migration review', (
     task: [1, '61e9b86f932f3da4b9e577705e6b001122f30ad31890a5fa79470512ad552654'],
     workspace: [1, 'eef6de66960c0c28c113712c668e95ea6da6ac5a135ad725514e403808496f1d'],
     diagnostics: [1, 'd7798722d73b5302a0fad697ca1a58a1c6fe7b7b958bf0640e8e541d0a7c28da'],
-    research: [79, '8b1fd2cb4c91f4906f1ea7ad734438535bff2c62414fe0e9c1b2b7485984817f']
+    research: [80, '91dfbca3f2027d8d8b4073b3fdee35e9ec71c614c18dac222a41edb0fe290144']
   };
   const names = { core:'core', agent:'agent', memory:'memory', task:'task',
     workspace:'plugin:@roc/plugin-workspace', diagnostics:'plugin:@roc/plugin-diagnostics',
@@ -346,5 +346,5 @@ test('published schema changes require an explicit contract/migration review', (
     assert.equal(schemaHelpers.checksumSchemaObjects(names[key], version, actual), checksum,
       `${key}: changed DDL requires a new schema version and migration`);
   }
-  assert.equal(Object.keys(researchLegacyChecksums).length, 8);
+  assert.equal(Object.keys(researchLegacyChecksums).length, 9);
 });

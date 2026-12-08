@@ -6,6 +6,7 @@ import {dirname, join, resolve} from 'node:path';
 import {after, before, test} from 'node:test';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {createResearchFixture, loadResearchTestApi, unknownExperiment} from './fixtures/research-test-kit.mjs';
+import {caller, controlledToolchain} from './fixtures/document-parse-cache.mjs';
 
 const ts = path => importTypeScriptModule(`src/main/plugins/research/${path}.ts`, {
   platform: 'node', external: ['better-sqlite3', '@napi-rs/canvas', 'pino', 'onnxruntime-node'], tempDir: resolve('.runtime/deletion-tests')
@@ -31,8 +32,8 @@ async function fixture(t) {
   const jobs = new LiteratureAcquisitionRepository(f.db);
   const acquisition = new LiteratureAcquisitionService(jobs);
   const changes = [];
-  const service = (release = async () => {}) => new LibraryDeletionService(deletionRepository, acquisition, roots,
-    event => changes.push(event), () => {}, release, async (_project, action) => action(), async () => {}, () => {});
+  const service = (release = async () => {}, beginParseCacheDeletion) => new LibraryDeletionService(deletionRepository, acquisition, roots,
+    event => changes.push(event), () => {}, release, async (_project, action) => action(), async () => {}, () => {}, beginParseCacheDeletion);
   t.after(async () => {
     await acquisition.shutdown();
     await f.repository.wiki.shutdown();
@@ -126,6 +127,65 @@ test('purges library records, indexes, evidence and Wiki history while preservin
   assert.equal(await readFile(original, 'utf8'), 'user-owned');
   assert.deepEqual(await deletion.delete(paper.id, paper.revision), {cleanupPending: false, preservedFiles: 0});
   await deletion.shutdown();
+});
+
+test('durable deletion manifest captures source hashes before rows disappear and defaults old manifests', async t => {
+  const f = await fixture(t), paper = f.paper('Hash manifest', 'hash-manifest');
+  addDocument(f, paper);
+  const cleanup = f.deletionRepository.begin(paper.id, paper.revision);
+  assert.deepEqual(cleanup.sourceHashes, [sha('input')]);
+  assert.equal(f.db.prepare('SELECT count(*) FROM research_documents').pluck().get(), 0);
+  assert.deepEqual(new LibraryDeletionRepository(f.db, f.repository).pending(paper.id).sourceHashes, [sha('input')]);
+  const {sourceHashes: _hashes, ...legacy} = cleanup;
+  f.db.prepare('UPDATE research_library_deletions SET cleanup_json=? WHERE item_id=?').run(JSON.stringify(legacy), paper.id);
+  assert.deepEqual(f.deletionRepository.pending(paper.id).sourceHashes, []);
+});
+
+test('parse cache purge failure retains manifest and reservation; service retry finishes before releasing', async t => {
+  const f = await fixture(t), paper = f.paper('Cache cleanup retry', 'cache-cleanup-retry');
+  const document = addDocument(f, paper);
+  await file(join(f.roots.library, document.sourcePath), 'input');
+  const {ResearchToolchain} = await ts('toolchain');
+  const modelsRoot = join(f.roots.resource, 'models');
+  const {tools, calls} = controlledToolchain(ResearchToolchain, modelsRoot);
+  const request = await caller(await realpath(f.workspace), 'parse', {bytes: 'input'});
+  await tools.parseDocumentReceipt(request.input);
+  let fail = true, releases = 0;
+  const events = [];
+  const begin = async (owner, hashes) => {
+    assert.equal(owner, paper.id);
+    assert.deepEqual(hashes, [sha('input')]);
+    assert.ok(f.deletionRepository.pending(owner), 'manifest must be durable before the cache boundary');
+    const reservation = await tools.beginDocumentParseCacheDeletion(owner, hashes);
+    return {
+      purge: async values => {
+        assert.ok(f.deletionRepository.pending(owner));
+        events.push('purge');
+        if (fail) throw new Error('simulated cache filesystem failure');
+        await reservation.purge(values);
+      },
+      release: () => {
+        assert.equal(f.deletionRepository.pending(owner), null, 'finish must commit before reopening cache admission');
+        events.push('release'); releases++; reservation.release();
+      }
+    };
+  };
+  const interrupted = f.service(undefined, begin);
+  assert.deepEqual(await interrupted.delete(paper.id, paper.revision), {cleanupPending: true, preservedFiles: 0});
+  assert.deepEqual(f.deletionRepository.pending(paper.id).sourceHashes, [sha('input')]);
+  assert.equal(releases, 0);
+  const blocked = await caller(await realpath(f.workspace), 'blocked', {bytes: 'input'});
+  await assert.rejects(tools.parseDocumentReceipt(blocked.input), /research_parse_cache_deleted/);
+  await interrupted.shutdown();
+  fail = false;
+  const recovered = f.service(undefined, begin);
+  assert.deepEqual(await recovered.delete(paper.id, paper.revision), {cleanupPending: false, preservedFiles: 0});
+  assert.deepEqual(events, ['purge', 'purge', 'release']);
+  assert.equal(releases, 1);
+  const reimport = await caller(await realpath(f.workspace), 'reimport', {bytes: 'input'});
+  await tools.parseDocumentReceipt(reimport.input);
+  assert.equal(calls.length, 2, 'successful retry removed the durable parse, allowing an intentional new import');
+  await recovered.shutdown();
 });
 
 test('resumes a committed deletion and removes the managed workspace copy, project index and cache', async t => {

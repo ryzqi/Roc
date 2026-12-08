@@ -13,6 +13,7 @@ import type {ResearchKnowledgeRepository} from './knowledge-repository';
 import {paperCardRoles, type PaperSource} from '../../../shared/schemas/research-paper-card';
 import type {WikiSynthesizer} from './wiki-synthesis';
 import {ResearchWikiSearch} from './wiki-search';
+import {ResearchWikiSourceIdentity} from './wiki-source-identity';
 import type {ResearchEmbeddingService} from './embedding-service';
 import type {ResearchProcessingObserver, ResearchProcessingTrace} from './processing-trace';
 import {wikiPaperKnowledgeDigest, type WikiPaperKnowledgeProvider} from './wiki-paper-knowledge';
@@ -44,10 +45,14 @@ export class ResearchWikiRepository {
   private readonly synthesisController = new AbortController();
   private readonly syntheses = new Set<Promise<WikiPage>>();
   readonly navigation: ResearchWikiSearch;
+  private readonly sourceIdentity: ResearchWikiSourceIdentity;
   constructor(private readonly db: Database, private readonly evidence: ResearchEvidenceRepository,
     private readonly requireProject: (id: string) => void, private readonly now: () => string,
     private readonly knowledge: ResearchKnowledgeRepository,
-    private readonly processing: ResearchProcessingObserver = knowledge.processing) {this.navigation = new ResearchWikiSearch(db);}
+    private readonly processing: ResearchProcessingObserver = knowledge.processing) {
+    this.navigation = new ResearchWikiSearch(db);
+    this.sourceIdentity = new ResearchWikiSourceIdentity(db);
+  }
 
   configureSynthesis(synthesizer: WikiSynthesizer): void {this.synthesizer = synthesizer;}
   configureKnowledge(provider: WikiPaperKnowledgeProvider): void {this.paperKnowledge = provider;}
@@ -93,9 +98,13 @@ export class ResearchWikiRepository {
   acquisitionSource(projectId: string | null, documentId: string): {receipt: AcquisitionWikiSource; snapshot: AcquisitionWikiSnapshot | null} {
     if (projectId === null) return {receipt: this.acquisitionLibrarySource(documentId).receipt, snapshot: null};
     this.requireProject(projectId);
-    const source = this.acquisitionKnowledge(projectId, documentId);
-    const row = source ? this.db.prepare('SELECT * FROM research_wiki_pages WHERE project_id=? AND source_document_id=?')
+    const requestedSource = this.acquisitionKnowledge(projectId, documentId);
+    this.reconcileSourcePages(projectId);
+    const row = requestedSource ? this.db.prepare(`SELECT p.* FROM research_wiki_source_identity i
+      JOIN research_wiki_current_pages p ON p.id=i.canonical_page_id WHERE i.project_id=? AND i.source_document_id=?`)
       .get(projectId, documentId) as PageRow | undefined : undefined;
+    const sourceDocumentId = row?.source_document_id ?? documentId;
+    const source = requestedSource ? this.acquisitionKnowledge(projectId, sourceDocumentId) : null;
     const receipt: AcquisitionWikiSource = {documentId, pageId: row?.id ?? null, revision: row?.revision ?? 0,
       ready: false, status: 'missing', publication: 'wiki_page', generation: null,
       error: {code: 'wiki_source_missing', retryable: true}};
@@ -103,7 +112,7 @@ export class ResearchWikiRepository {
       ({receipt: {...receipt, status, error: {code, retryable: true}}, snapshot: null});
     if (!source) return {receipt, snapshot: null};
     const card = this.db.prepare('SELECT knowledge_id,version,generation,status,snapshot_json FROM research_paper_cards WHERE document_id=?')
-      .get(documentId) as {knowledge_id: string; version: string; generation: string; status: string; snapshot_json: string | null} | undefined;
+      .get(sourceDocumentId) as {knowledge_id: string; version: string; generation: string; status: string; snapshot_json: string | null} | undefined;
     if (!card) return fail('pending', 'wiki_paper_card_pending');
     receipt.generation = card.generation;
     if (card.knowledge_id !== source.id) return fail('stale', 'wiki_source_stale');
@@ -114,16 +123,16 @@ export class ResearchWikiRepository {
       const page = this.read(projectId, row.id);
       if (page.page.job?.status === 'failed') return fail('failed', 'wiki_source_failed');
       if (page.page.job?.status !== 'ready') return fail('pending', 'wiki_source_pending');
-      if (this.currentPaperVersion(projectId, documentId) !== card.version) return fail('stale', 'wiki_source_invalid');
+      if (this.currentPaperVersion(projectId, sourceDocumentId) !== card.version) return fail('stale', 'wiki_source_invalid');
       const stored = (JSON.parse(card.snapshot_json!) as unknown[]).map(section => wikiSectionSchema.parse(section));
       const sections = stored.map(section => page.current?.sections.find(item => item.id === section.id));
       if (stored.length !== 6 || !paperCardRoles.every(role => stored.some(section => section.id === `paper:${role}`)) || sections.some((section, index) =>
-        !section || section.status !== 'current' || !section.dependencies.some(dep => dep.kind === 'paper' && dep.id === documentId && dep.digest === card.version) ||
+        !section || section.status !== 'current' || !section.dependencies.some(dep => dep.kind === 'paper' && dep.id === sourceDocumentId && dep.digest === card.version) ||
         (section.body !== 'unknown' && !section.paperSources?.length) ||
         (section.owner === 'system' && hash(section) !== hash(stored[index])))) return fail('stale', 'wiki_source_stale');
       const current = sections as WikiSection[];
       const references = [...new Map(current.flatMap(section => section.paperSources ?? []).map(ref => [ref.chunkId, ref])).values()];
-      if (!references.length || references.some(ref => !this.paperSourceCurrent(projectId, documentId, source.id, ref))) {
+      if (!references.length || references.some(ref => !this.paperSourceCurrent(projectId, sourceDocumentId, source.id, ref))) {
         return fail('stale', 'wiki_source_stale');
       }
       const ready: AcquisitionWikiSource = {...receipt, ready: true, status: 'ready', error: null};
@@ -192,7 +201,8 @@ export class ResearchWikiRepository {
       generated.every(section => expected.some(item => item.id === section.id));
     const included = new Set(generated.filter(section => section.status === 'current').flatMap(section => section.paperSources ?? [])
       .map(ref => ref.documentId));
-    const covered = snapshots.filter(snapshot => included.has(snapshot.receipt.documentId)).length;
+    const covered = snapshots.filter(snapshot => snapshot.sections.some(section =>
+      section.paperSources?.some(source => included.has(source.documentId)))).length;
     const ready = page.page.job?.status === 'ready' && current && covered > 0 && covered === snapshots.length &&
       !overridden.some(section => section.id === 'acquisition:coverage');
     const failed = page.page.job?.status === 'failed', stale = !current || sections.some(section => section.owner === 'system' && section.status === 'stale');
@@ -273,15 +283,17 @@ export class ResearchWikiRepository {
       this.publish(row, current, 'compile');
       this.enqueue(id);
     }
-    if (affectedPages.size) this.wake();
+    this.refreshSourceRoutes();
+    if (affectedPages.size || sourcePages.length) this.wake();
     return cacheHashes;
   }
 
   paperChanged(documentId: string): void {
+    this.refreshSourceRoutes();
     const pages = this.db.prepare(`SELECT id FROM research_wiki_pages WHERE source_document_id=?
       OR id IN (SELECT page_id FROM research_wiki_dependencies WHERE kind='paper' AND dependency_id=?)`)
       .all(documentId, documentId) as Array<{id: string}>;
-    for (const page of pages) this.enqueue(page.id);
+    for (const pageId of new Set(pages.map(page => this.sourceIdentity.canonicalId(page.id)))) this.enqueue(pageId);
     this.wake();
   }
 
@@ -317,8 +329,9 @@ export class ResearchWikiRepository {
 
   async search(projectId: string, query = '', offset = 0, filters: WikiSearchFilters = {}): Promise<WikiSearchResult> {
     this.requireProject(projectId);
+    this.reconcileSourcePages(projectId);
     if (!query.trim()) {
-      const rows = (this.db.prepare('SELECT * FROM research_wiki_pages WHERE project_id=? ORDER BY updated_at DESC,id')
+      const rows = (this.db.prepare('SELECT * FROM research_wiki_current_pages WHERE project_id=? ORDER BY updated_at DESC,id')
         .all(projectId) as PageRow[]).map(row => this.summary(row)).filter(page => wikiMatchesFilters(page, filters));
       return {pages: rows.slice(offset, offset + 50).map(page => ({...page, matches: []})), mode: 'list', degradation: null,
         indexedSections: 0, totalSections: 0, nextOffset: rows.length > offset + 50 ? offset + 50 : null};
@@ -331,7 +344,7 @@ export class ResearchWikiRepository {
     });
     return {...receipt, pages: hits.flatMap(hit => {
       const row = this.row(projectId, hit.pageId);
-      return row.revision === hit.revision ? [{...this.summary(row), matches: hit.matches}] : [];
+      return row.id === hit.pageId && row.revision === hit.revision ? [{...this.summary(row), matches: hit.matches}] : [];
     })};
   }
 
@@ -357,8 +370,11 @@ export class ResearchWikiRepository {
 
   read(projectId: string, pageId: string, verifiedKnowledge?: ReadonlyMap<string, string | null>): WikiPage {
     return this.db.transaction(() => {
-      const row = this.row(projectId, pageId), current = row.revision === 0 ? null : this.revision(projectId, pageId, row.revision);
+      const pendingImports = this.reconcileSourcePages(projectId);
+      const row = this.row(projectId, pageId), current = row.revision === 0 ? null : this.revision(projectId, row.id, row.revision);
       const lint: WikiPage['lint'] = [], sources: WikiPage['sources'] = [], links: WikiSummary[] = [];
+      if (pendingImports.get(row.id)) lint.push({code: 'source_limit', sectionId: null,
+        message: `合并后超出页面容量，${pendingImports.get(row.id)} 个历史章节仍保存在原来源页的历史修订中。`});
       const sections = current?.sections.map(section => ({...section})) ?? [];
       const dependencyStates = new Map<string, string | null>();
       for (const section of sections) {
@@ -389,9 +405,10 @@ export class ResearchWikiRepository {
         }
         for (const link of section.links) {
           if (links.some(page => page.id === link)) continue;
-          const target = this.db.prepare('SELECT * FROM research_wiki_pages WHERE project_id=? AND id=?').get(projectId, link) as PageRow | undefined;
+          const target = this.db.prepare('SELECT * FROM research_wiki_current_pages WHERE project_id=? AND id=?')
+            .get(projectId, this.sourceIdentity.canonicalId(link)) as PageRow | undefined;
           if (target === undefined) lint.push({code: 'broken_link', sectionId: section.id, message: `页面链接已缺失：${link}`});
-          else links.push(this.summary(target));
+          else if (!links.some(page => page.id === target.id)) links.push(this.summary(target));
         }
         for (const claimId of section.claimIds) {
           const relations = this.evidence.relations.list({projectId, claimId});
@@ -415,7 +432,8 @@ export class ResearchWikiRepository {
     const sources = this.knowledgeSources(page.current?.sections ?? []);
     const verified = await this.verifyKnowledgeSources(projectId, sources, signal, false);
     signal.throwIfAborted();
-    if (this.row(projectId, pageId).revision !== page.page.revision) throw new Error('wiki_revision_conflict');
+    const current = this.row(projectId, pageId);
+    if (current.id !== page.page.id || current.revision !== page.page.revision) throw new Error('wiki_revision_conflict');
     return this.read(projectId, pageId, verified);
   }
 
@@ -432,7 +450,8 @@ export class ResearchWikiRepository {
     const sources = this.knowledgeSources(page.current?.sections.filter(section => section.status === 'current') ?? []);
     if (!sources.length) return [];
     const relations = projectWikiRelations(await this.readScientificBasis(projectId, sources, signal));
-    if (this.row(projectId, pageId).revision !== page.page.revision || this.read(projectId, pageId).basisDigest !== page.basisDigest) {
+    const current = this.read(projectId, pageId);
+    if (current.page.id !== page.page.id || current.page.revision !== page.page.revision || current.basisDigest !== page.basisDigest) {
       throw new Error('wiki_basis_changed');
     }
     return relations;
@@ -486,13 +505,14 @@ export class ResearchWikiRepository {
   async saveCurrent(input: z.infer<typeof wikiSaveSchema>, owner: 'human' | 'assistant',
     signal = new AbortController().signal): Promise<WikiPage> {
     const request = wikiSaveSchema.parse(input);
-    this.row(request.projectId, request.pageId);
+    const originalId = this.row(request.projectId, request.pageId).id;
     const scientific = request.section.scientificStatements
       ? await this.readScientificBasis(request.projectId, request.section.paperKnowledgeSources ?? [], signal) : undefined;
     if (owner === 'assistant' && scientific === undefined) {
       await this.verifyKnowledgeSources(request.projectId, request.section.paperKnowledgeSources ?? [], signal, true);
     }
     signal.throwIfAborted();
+    if (this.row(request.projectId, request.pageId).id !== originalId) throw new Error('wiki_revision_conflict');
     return this.save(request, owner, scientific);
   }
 
@@ -525,8 +545,9 @@ export class ResearchWikiRepository {
     return this.db.transaction(() => {
       const row = this.row(projectId, pageId);
       if (row.revision !== expectedRevision) throw new Error('wiki_revision_conflict');
-      const from = this.revision(projectId, pageId, expectedRevision);
-      if (!from.sections.some(section => section.links.includes(targetPageId))) throw new Error('wiki_link_not_found');
+      const from = this.revision(projectId, row.id, expectedRevision);
+      if (!from.sections.some(section => section.links.some(link =>
+        this.sourceIdentity.canonicalId(link) === this.sourceIdentity.canonicalId(targetPageId)))) throw new Error('wiki_link_not_found');
       return this.read(projectId, targetPageId);
     })();
   }
@@ -642,7 +663,7 @@ export class ResearchWikiRepository {
     const currentScientific = scientific
       ? await this.readScientificBasis(request.projectId, knowledgeSources, signal) : undefined;
     const verified = await this.readCurrent(request.projectId, request.pageId, signal);
-    if (verified.page.revision !== request.expectedRevision || verified.basisDigest !== request.expectedBasisDigest) throw new Error('wiki_basis_changed');
+    if (verified.page.id !== page.page.id || verified.page.revision !== request.expectedRevision || verified.basisDigest !== request.expectedBasisDigest) throw new Error('wiki_basis_changed');
     signal.throwIfAborted();
     return this.db.transaction(() => {
       signal.throwIfAborted();
@@ -656,6 +677,7 @@ export class ResearchWikiRepository {
   }
 
   start(): void {
+    this.refreshSourceRoutes();
     this.db.prepare("UPDATE research_wiki_jobs SET status='queued',error=NULL WHERE status='running'").run();
     this.stopped = false;
     if (this.timer === null) {this.timer = setInterval(() => this.wake(), 1000); this.timer.unref();}
@@ -668,6 +690,9 @@ export class ResearchWikiRepository {
     this.running = Promise.resolve().then(async () => {
       do {
         this.dirty = false;
+        // Availability can change through membership/removal or an active parse without
+        // publishing a new card. The existing worker poll also recovers those routes.
+        this.refreshSourceRoutes();
         while (!this.stopped && this.compileNext()) await new Promise<void>(resolve => setImmediate(resolve));
       } while (!this.stopped && this.dirty);
     }).finally(() => {
@@ -687,8 +712,17 @@ export class ResearchWikiRepository {
   compileNext(): boolean {
     const job = this.db.prepare("SELECT page_id,generation FROM research_wiki_jobs WHERE status='queued' ORDER BY rowid LIMIT 1").get() as {page_id: string; generation: string} | undefined;
     if (job === undefined) return false;
+    const canonicalId = this.sourceIdentity.canonicalId(job.page_id);
+    if (canonicalId !== job.page_id) {
+      this.db.transaction(() => {
+        this.enqueue(canonicalId);
+        this.db.prepare("UPDATE research_wiki_jobs SET status='ready',error=NULL WHERE page_id=? AND generation=?")
+          .run(job.page_id, job.generation);
+      })();
+      return true;
+    }
     this.db.prepare("UPDATE research_wiki_jobs SET status='running' WHERE page_id=? AND generation=?").run(job.page_id, job.generation);
-    const row = this.db.prepare('SELECT * FROM research_wiki_pages WHERE id=?').get(job.page_id) as PageRow;
+    let row = this.db.prepare('SELECT * FROM research_wiki_pages WHERE id=?').get(job.page_id) as PageRow;
     const trace = this.compilationTrace(row, job.generation);
     const previousCount = this.db.prepare(`SELECT json_array_length(snapshot_json,'$.sections')
       FROM research_wiki_revisions WHERE page_id=? AND revision=?`).pluck().get(row.id, row.revision);
@@ -703,6 +737,7 @@ export class ResearchWikiRepository {
           return count;
         }
         const previous = this.read(row.project_id, row.id).current?.sections ?? [];
+        row = this.row(row.project_id, row.id);
         const retained = previous.filter(section => section.owner !== 'system');
         const evidenceIds = new Set(row.kind === 'source' ? this.sourceIds(row) : selection.evidenceIds);
         const generated: WikiSection[] = [];
@@ -743,7 +778,8 @@ export class ResearchWikiRepository {
         for (const evidenceId of evidenceIds) {
           if (!this.exists('research_evidence', evidenceId, row.project_id)) continue;
           const source = this.evidence.inspectEvidence(evidenceId, row.project_id);
-          const target = this.db.prepare(`SELECT id FROM research_wiki_pages WHERE project_id=? AND id<>? AND source_document_id IN
+          const target = this.db.prepare(`SELECT canonical_page_id AS id FROM research_wiki_source_identity
+            WHERE project_id=? AND canonical_page_id<>? AND source_document_id IN
             (?,json_extract((SELECT metadata_json FROM research_evidence_source_metadata WHERE evidence_id=?),'$.documentId'),
             json_extract((SELECT metadata_json FROM research_evidence_source_metadata WHERE evidence_id=?),'$.fileId'))`)
             .get(row.project_id, row.id, source.evidence.documentId, evidenceId, evidenceId) as {id: string} | undefined;
@@ -827,8 +863,9 @@ export class ResearchWikiRepository {
   private enqueueAcquisitionTopics(row: PageRow): void {
     if (!row.source_document_id) return;
     const topics = this.db.prepare(`SELECT p.id FROM research_wiki_pages p JOIN research_wiki_dependencies d ON d.page_id=p.id
-      WHERE p.project_id=? AND p.kind='topic' AND d.kind='paper' AND d.dependency_id=?
-      AND json_type(p.selection_json,'$.acquisitionBatch')='object'`).all(row.project_id, row.source_document_id) as Array<{id: string}>;
+      WHERE p.project_id=? AND p.kind='topic' AND d.kind='paper' AND d.dependency_id IN (SELECT value FROM json_each(?))
+      AND json_type(p.selection_json,'$.acquisitionBatch')='object'`)
+      .all(row.project_id, JSON.stringify(this.sourceIdentity.documentIds(row.id))) as Array<{id: string}>;
     for (const topic of topics) this.enqueue(topic.id);
     if (topics.length) this.wake();
   }
@@ -995,6 +1032,7 @@ export class ResearchWikiRepository {
     for (const dep of dependencies) this.db.prepare('INSERT OR IGNORE INTO research_wiki_dependencies VALUES (?,?,?)').run(pageId, dep.kind, dep.id);
   }
   private enqueue(pageId: string): string {
+    pageId = this.sourceIdentity.canonicalId(pageId);
     const generation = randomUUID();
     this.db.prepare(`INSERT INTO research_wiki_jobs VALUES (?,?,'queued',NULL) ON CONFLICT(page_id)
       DO UPDATE SET generation=excluded.generation,status='queued',error=NULL`).run(pageId, generation);
@@ -1002,7 +1040,8 @@ export class ResearchWikiRepository {
   }
   private row(projectId: string, pageId: string): PageRow {
     this.requireProject(projectId);
-    const row = this.db.prepare('SELECT * FROM research_wiki_pages WHERE project_id=? AND id=?').get(projectId, pageId) as PageRow | undefined;
+    const row = this.db.prepare('SELECT * FROM research_wiki_pages WHERE project_id=? AND id=?')
+      .get(projectId, this.sourceIdentity.canonicalId(pageId)) as PageRow | undefined;
     if (row === undefined) throw new Error('wiki_page_not_found');
     return row;
   }
@@ -1014,13 +1053,37 @@ export class ResearchWikiRepository {
   }
   private sourceIds(row: PageRow): string[] {
     return (this.db.prepare(`SELECT e.id FROM research_evidence e LEFT JOIN research_evidence_source_metadata m ON m.evidence_id=e.id
-      WHERE e.project_id=? AND (e.document_id=? OR json_extract(m.metadata_json,'$.documentId')=? OR json_extract(m.metadata_json,'$.fileId')=?)
+      WHERE e.project_id=? AND EXISTS (SELECT 1 FROM json_each(?) ids WHERE ids.value IN
+        (e.document_id,json_extract(m.metadata_json,'$.documentId'),json_extract(m.metadata_json,'$.fileId')))
       ORDER BY e.invalidated_at IS NOT NULL,e.rowid DESC LIMIT 50`)
-      .all(row.project_id, row.source_document_id, row.source_document_id, row.source_document_id) as Array<{id: string}>).map(item => item.id);
+      .all(row.project_id, JSON.stringify(this.sourceIdentity.documentIds(row.id))) as Array<{id: string}>).map(item => item.id);
   }
   private sourceCount(row: PageRow): number {
     return this.db.prepare(`SELECT COUNT(*) FROM research_evidence e LEFT JOIN research_evidence_source_metadata m ON m.evidence_id=e.id
-      WHERE e.project_id=? AND (e.document_id=? OR json_extract(m.metadata_json,'$.documentId')=? OR json_extract(m.metadata_json,'$.fileId')=?)`)
-      .pluck().get(row.project_id, row.source_document_id, row.source_document_id, row.source_document_id) as number;
+      WHERE e.project_id=? AND EXISTS (SELECT 1 FROM json_each(?) ids WHERE ids.value IN
+        (e.document_id,json_extract(m.metadata_json,'$.documentId'),json_extract(m.metadata_json,'$.fileId')))`)
+      .pluck().get(row.project_id, JSON.stringify(this.sourceIdentity.documentIds(row.id))) as number;
+  }
+
+  private reconcileSourcePages(projectId: string): Map<string, number> {
+    return this.db.transaction(() => {
+      const pendingImports = new Map<string, number>();
+      const rows = this.db.prepare(`SELECT p.* FROM research_wiki_pages p WHERE p.project_id=? AND p.id IN
+        (SELECT i.canonical_page_id FROM research_wiki_source_identity i WHERE i.project_id=? AND i.page_id<>i.canonical_page_id)`)
+        .all(projectId, projectId) as PageRow[];
+      for (const row of rows) {
+        const current = row.revision ? this.revision(projectId, row.id, row.revision).sections : [];
+        const {sections, pending} = this.sourceIdentity.inheritSections(row.id, current);
+        if (pending) pendingImports.set(row.id, pending);
+        if (sections.length !== current.length) this.publish(row, sections, 'compile');
+      }
+      return pendingImports;
+    })();
+  }
+
+  private refreshSourceRoutes(): void {
+    this.db.transaction(() => {
+      for (const pageId of this.sourceIdentity.changedRoutes()) this.enqueue(pageId);
+    })();
   }
 }

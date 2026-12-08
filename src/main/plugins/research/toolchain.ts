@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, readlink, realpath, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative } from 'node:path';
@@ -11,7 +11,7 @@ import { researchBibliographyEntrySchema, type researchBibliographyFormatSchema 
 import type { ResearchModelPack } from '../../../shared/schemas/research-production';
 import { researchFigureRenderJobResultSchema, researchFigureRenderJobSchema, type ResearchFigureRenderJob } from '../../../shared/schemas/research-figures';
 import {ovisModelIdentitySchema, type OvisModelIdentity} from '../../../shared/schemas/research-ovis';
-import { assertResearchDescendant, createResearchDirectory, readResearchFile, researchContentHash, researchPath, researchRelativePath } from './research-files';
+import { assertResearchDescendant, createResearchDirectory, inspectResearchFile, readResearchFile, researchContentHash, researchPath, researchRelativePath } from './research-files';
 import { lockedToolVersions, toolVersionsMatch } from './toolchain-versions';
 import { runResearchProcess, ResearchProcessError, type ResearchProcessResult } from './process-runner';
 import {hasUnprovenResearchProcessExit} from './process-exit-state';
@@ -23,10 +23,11 @@ import { experimentFileLimit } from './experiment-files';
 import {processingTraceContextSchema, type ResearchProcessingTrace} from './processing-trace';
 import {documentImportMetadataResultSchema, type DocumentImportMetadata} from './document-import-contract';
 import {SharedOvisParses} from './ovis-shared-parse';
+import {DocumentParseCache, type DocumentParseCacheDeletion} from './document-parse-cache';
 import {ovisPreparedSourceSchema} from './ovis-stage-contract';
 import {documentResultReceiptSchema, readDocumentParseResult, type DocumentResultReceipt} from './document-result-receipt';
 import {documentPublicationInputSchema, documentPublicationLimits, documentPublicationReceiptSchema,
-  readDocumentPublication} from './document-publication-transfer';
+  readDocumentPublication, validateDocumentPublicationPaths} from './document-publication-transfer';
 
 const utilityOutputLimits = { maxFileBytes: experimentFileLimit, maxTotalBytes: researchDocumentLimits.maxTotalAssetBytes,
   maxFiles: 10_000, maxEntries: 20_000 };
@@ -64,10 +65,12 @@ export class ResearchToolchain {
   private verification: Promise<ResolvedToolchain> | null = null;
   private readonly models: ResearchProductionModels;
   private readonly sharedOvis = new SharedOvisParses();
+  private readonly parseCache: DocumentParseCache | null;
 
   constructor(private readonly rootPath: string | null, modelsRoot: string | null = null,
     ovis: OvisProductionConfig | null = null) {
     this.models = new ResearchProductionModels(modelsRoot, ovis);
+    this.parseCache = modelsRoot === null ? null : new DocumentParseCache(modelsRoot);
   }
 
   attachModelConfig(config: {get<T>(key: string): T | null; set<T>(key: string, value: T): void}): void {
@@ -136,6 +139,45 @@ export class ResearchToolchain {
   }
 
   async parseDocumentReceipt(input: DocumentWorkerInput): Promise<DocumentResultReceipt> {
+    input = {...input, options: researchParseOptionsSchema.parse(input.options)};
+    if (this.parseCache && extname(input.sourcePath).toLowerCase() === '.pdf') {
+      return this.parseCache.withSource({...input, signal: input.signal ?? new AbortController().signal},
+        (deletionSignal, sourceHash) => this.parseDocumentReceiptInner({...input, expectedSourceHash: sourceHash}, deletionSignal));
+    }
+    return this.parseDocumentReceiptInner(input);
+  }
+
+  async beginDocumentParseCacheDeletion(owner: string, sourceHashes: readonly string[]): Promise<DocumentParseCacheDeletion> {
+    return this.parseCache ? this.parseCache.beginDeletion(owner, sourceHashes) : {purge: async () => {}, release: () => {}};
+  }
+
+  private async parseDocumentReceiptInner(input: DocumentWorkerInput, deletionSignal?: AbortSignal): Promise<DocumentResultReceipt> {
+    deletionSignal?.throwIfAborted();
+    // Main owns the cache; parser workers receive only their private source snapshot and writable job.
+    // Explicit reparsing bypasses both completed results and in-flight work, without replacing a good checkpoint.
+    if (this.parseCache && !input.force && extname(input.sourcePath).toLowerCase() === '.pdf') {
+      const signal = input.signal ?? new AbortController().signal;
+      signal.throwIfAborted();
+      const pages = selectedPageNumbers(input.options.pageRange);
+      const parser = await this.identity('application/pdf', input.options.tier);
+      if (input.options.tier === 'complete') {
+        const model = ovisModelIdentitySchema.parse((await (await this.models.ovis()).status(signal)).identity);
+        const identity = JSON.stringify({parser, model, options: {...input.options, pageRange: pages}});
+        return this.parseCache.parse({...input, identity, signal}, async (paths, sharedSignal) => {
+          const request = {...input, ...paths, signal: sharedSignal};
+          return this.validateParseCacheResult(request, await this.parseCompleteDocument(request, sharedSignal, model));
+        }, deletionSignal!);
+      }
+      const models = await this.models.tryRequireCompact();
+      const manifest = models?.manifest ?? '';
+      if (models) this.models.releaseCompact();
+      const identity = JSON.stringify({parser, manifest, options: {...input.options, pageRange: pages}});
+      return this.parseCache.parse({...input, identity, signal}, async (paths, sharedSignal) => {
+        const request = {...input, ...paths, signal: sharedSignal};
+        return this.validateParseCacheResult(request, await this.parseCompactDocument(request, false, manifest));
+      }, deletionSignal!);
+    }
+    if (deletionSignal) input = {...input, signal: AbortSignal.any([deletionSignal, ...(input.signal ? [input.signal] : [])])};
     const isHtml = ['.html', '.htm'].includes(extname(input.sourcePath).toLowerCase());
     if (!isHtml && input.options.tier === 'complete') {
       const signal = input.signal ?? new AbortController().signal;
@@ -146,9 +188,38 @@ export class ResearchToolchain {
       return this.sharedOvis.parse({...input, signal, expectedSourceHash: input.expectedSourceHash, pages, model},
         (paths, sharedSignal) => this.parseCompleteDocument({...input, ...paths}, sharedSignal, model));
     }
+    return this.parseCompactDocument(input, isHtml);
+  }
+
+  private async validateParseCacheResult(input: DocumentWorkerInput & {expectedSourceHash: string},
+    parseReceipt: DocumentResultReceipt): Promise<DocumentResultReceipt> {
+    const jobDir = await createResearchDirectory(input.projectRoot, 'cache-validation');
+    const outputDir = await createResearchDirectory(jobDir, 'output');
+    const request = documentPublicationInputSchema.parse({projectRoot: input.projectRoot, parseOutputDir: input.outputDir,
+      outputDir, parseReceipt, expectedSourceHash: input.expectedSourceHash, requestId: randomUUID()});
+    // Reuse the no-model collector in its sandbox. Only its bounded receipt enters Main; the transfer is disposable.
+    const receipt = await this.job({...input, jobDir, outputDir}, {...request, operation: 'collect_document_publication'},
+      documentPublicationReceiptSchema, [input.outputDir]);
+    const validated = await validateDocumentPublicationPaths(outputDir, request);
+    if (receipt.requestId !== request.requestId || receipt.sourceHash !== request.expectedSourceHash ||
+        receipt.parserFingerprint !== parseReceipt.parserFingerprint || receipt.parsedArtifactHash !== parseReceipt.artifact.sha256 ||
+        receipt.outputIdentity.dev !== validated.outputIdentity.dev || receipt.outputIdentity.ino !== validated.outputIdentity.ino) {
+      throw new Error('research_document_publication_binding_invalid');
+    }
+    const artifact = await inspectResearchFile(outputDir, receipt.artifact.path, receipt.artifact.bytes, input.signal);
+    if (artifact.sha256 !== receipt.artifact.sha256 || artifact.bytes !== receipt.artifact.bytes) {
+      throw new Error('research_document_publication_artifact_changed');
+    }
+    return parseReceipt;
+  }
+
+  private async parseCompactDocument(input: DocumentWorkerInput, isHtml: boolean, expectedManifest?: string): Promise<DocumentResultReceipt> {
     const models = isHtml ? null : await this.models.tryRequireCompact();
     let retainModels = false;
     try {
+      if (expectedManifest !== undefined && expectedManifest !== (models?.manifest ?? '')) {
+        throw new Error('research_model_manifest_mismatch');
+      }
       return await this.job(input, {
         operation: 'parse_document', options: {...input.options, tier: 'compact'}, expectedSourceHash: input.expectedSourceHash,
         ...(input.trace ? {traceContext: processingTraceContextSchema.parse(input.trace.context)} : {}),

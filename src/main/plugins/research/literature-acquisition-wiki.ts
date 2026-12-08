@@ -47,17 +47,20 @@ const clipped = (text: string, length: number): string => text.length > length ?
 
 /** A bounded first layer: role-aligned original quotations, never model prose relabelled as evidence. */
 export function acquisitionWikiSections(selection: AcquisitionWikiSelection, snapshots: AcquisitionWikiSnapshot[]): WikiSection[] {
-  const dependencies = snapshots.map(item => ({kind: 'paper' as const, id: item.receipt.documentId, digest: item.version}));
+  const dependencies = (items: AcquisitionWikiSnapshot[]) => [...new Map(items.flatMap(item =>
+    item.sections.flatMap(section => section.dependencies.filter(dependency => dependency.kind === 'paper')))
+    .map(dependency => [dependency.id, dependency])).values()];
+  const unique = [...new Map(snapshots.map(item => [item.page.page.id, item])).values()];
   const sections: WikiSection[] = [{
     id: 'acquisition:coverage', title: '批次覆盖范围 · 自动生成 · 未人工审核', owner: 'system', status: 'current',
     body: `当前已核验并纳入 ${snapshots.length} / ${selection.total} 篇论文来源页；尚未纳入 ${selection.total - snapshots.length} 篇。\n` +
       '以下按阅读维度并列原文节选与定位信息，作为专题整理的第一层。论文条件和结论分别保留，不据此推断跨论文优劣、共识或科学支持；未提供的术语、分类和研究空白均为 unknown。Paper Card 和此页均为派生草稿，请回到原始 PDF 核查。',
-    evidenceIds: [], claimIds: [], links: snapshots.map(item => item.page.page.id), dependencies
+    evidenceIds: [], claimIds: [], links: unique.map(item => item.page.page.id), dependencies: dependencies(unique)
   }];
   for (const [role, title] of roles) {
     // At most 12 original citations per section and 50 papers / 100000 characters per page.
-    for (let offset = 0; offset < snapshots.length; offset += 12) {
-      const group = snapshots.slice(offset, offset + 12), originals: PaperSource[] = [];
+    for (let offset = 0; offset < unique.length; offset += 12) {
+      const group = unique.slice(offset, offset + 12), originals: PaperSource[] = [];
       const entries = group.map((snapshot, index) => {
         const section = snapshot.sections.find(item => item.id === `paper:${role}`);
         const reference = section?.body !== 'unknown' ? section?.paperSources?.[0] : undefined;
@@ -70,7 +73,7 @@ export function acquisitionWikiSections(selection: AcquisitionWikiSelection, sna
       sections.push({id: `acquisition:${role}:${offset / 12}`, title: `${title} · 原文对照 ${offset + 1}–${offset + group.length}`,
         body: entries.join('\n\n'), owner: 'system', status: 'current', evidenceIds: [], claimIds: [],
         links: group.map(item => item.page.page.id), paperSources: originals,
-        dependencies: dependencies.slice(offset, offset + 12)});
+        dependencies: dependencies(group)});
     }
   }
   return sections;

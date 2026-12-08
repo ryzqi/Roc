@@ -81,6 +81,92 @@ async function scene() {
   await page.evaluate(({projectId,snapshot})=>window.mount(projectId,snapshot),{projectId:f.project.id,snapshot:f.repository.evidence.wikiSnapshot(f.project.id)});
   await page.getByTestId('wiki-page-row').waitFor();return f;
 }
+test('Wiki page actions align across button types, densities, wrapping and loading states',async()=>{
+  const f=await scene();
+  const roles=['problem','contribution','method','experimental_setup','results','limitations'];
+  f.repository.paperCards.start(async(_title,blocks)=>({sections:roles.map(role=>({
+    role,body:`Derived ${role}.`,chunkIds:[blocks[0].source.chunkId]
+  }))}));
+  try{
+    const input={id:'alignment-paper',projectId:f.project.id,sourceType:'file',sourceId:'alignment.pdf',title:'Toolbar alignment paper',
+      content:'Original alignment result.',chunks:[{content:'Original alignment result.',locator:'PDF page 1',
+        semantic:{paperId:'alignment-paper',parseId:'alignment-parse',sourceHash:'a'.repeat(64),blockId:'original-page',
+          sectionPath:['Results'],semanticRole:'results',blockKind:'paragraph',relatedBlockIds:[]}}],embeddingPolicy:'none'};
+    f.repository.knowledge.upsertFromSource(input,{fileId:'alignment-file',parseId:'alignment-parse',sourceHash:'a'.repeat(64)});
+    f.repository.queueKnowledgeFromSource(input);f.repository.flushKnowledgeFromSource();
+    await f.repository.paperCards.idle();await f.repository.wiki.idle();
+    await page.evaluate(({projectId,snapshot})=>window.mount(projectId,snapshot),
+      {projectId:f.project.id,snapshot:f.repository.evidence.wikiSnapshot(f.project.id)});
+    await page.getByTestId('wiki-page-row').filter({hasText:'Toolbar alignment paper'}).click();
+    const actions=page.getByTestId('wiki-page-detail').locator('.knowledge-page-actions');
+    const labels=['刷新页面','重新编译','重新生成论文卡片','修订历史','查看诊断信息','交给助手综合'];
+    for(const label of labels)await actions.getByRole('button',{name:label,exact:true}).waitFor();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const measure=()=>actions.evaluate(element=>{
+      const bounds=element.getBoundingClientRect();
+      return {left:bounds.left,right:bounds.right,top:bounds.top,
+        expectedHeight:Number.parseFloat(getComputedStyle(element).getPropertyValue('--control-height-compact')),
+        buttons:[...element.querySelectorAll('button')].map(button=>{
+          const rect=button.getBoundingClientRect();
+          return {label:button.getAttribute('aria-label')??button.textContent,
+            left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,height:rect.height};
+        })};
+    });
+    const assertAligned=async context=>{
+      const layout=await measure();
+      const message=JSON.stringify({context,...layout});
+      for(const button of layout.buttons){
+        assert.ok(Math.abs(button.height-layout.expectedHeight)<=1,message);
+        assert.ok(button.left>=layout.left-1&&button.right<=layout.right+1,message);
+        // Buttons sharing a visual row must share both edges, including nested controls.
+        for(const peer of layout.buttons){
+          if(Math.min(button.bottom,peer.bottom)-Math.max(button.top,peer.top)>1){
+            assert.ok(Math.abs(button.top-peer.top)<=1,message);
+            assert.ok(Math.abs(button.bottom-peer.bottom)<=1,message);
+          }
+        }
+      }
+      const tops=[...new Set(layout.buttons.map(button=>button.top))].sort((a,b)=>a-b);
+      assert.ok(Math.abs(tops[0]-layout.top)<=1,message);
+      for(let i=1;i<tops.length;i++)assert.ok(Math.abs(tops[i]-tops[i-1]-layout.expectedHeight-8)<=1,message);
+      assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false,message);
+      return layout;
+    };
+    for(const density of ['compact','comfortable'])for(const theme of ['light','dark']){
+      await page.evaluate(({density,theme})=>{
+        document.documentElement.dataset.density=density;document.documentElement.dataset.theme=theme;
+      },{density,theme});
+      for(const width of [1440,1100,800,560,380]){
+        await page.setViewportSize({width,height:800});
+        const layout=await assertAligned({density,theme,width});
+        assert.deepEqual(layout.buttons.map(button=>button.label),labels);
+        if(width===1440)assert.equal(new Set(layout.buttons.map(button=>button.top)).size,1);
+        if(width===380)assert.ok(new Set(layout.buttons.map(button=>button.top)).size>1);
+        await actions.screenshot({path:join(captures,`actions-${theme}-${density}-${width}.png`)});
+      }
+    }
+    for(const method of ['readWiki','compileWiki','retryWikiPaper']){
+      f.holdMethod=method;f.hold=deferred();
+      const label=labels[['readWiki','compileWiki','retryWikiPaper'].indexOf(method)];
+      const button=actions.getByRole('button',{name:label,exact:true});
+      await button.click();await expect(button).toHaveAttribute('aria-busy','true');
+      await expect(button).toBeDisabled();
+      await assertAligned({method,state:'loading'});
+      f.holdMethod=null;f.hold.release();
+      await expect(button).not.toHaveAttribute('aria-busy','true');
+      await f.repository.paperCards.idle();await f.repository.wiki.idle();
+    }
+    await page.evaluate(()=>window.setWikiWritable(false));
+    await assertAligned({state:'readonly'});
+    assert.deepEqual((await measure()).buttons.map(button=>button.label),['刷新页面','修订历史','查看诊断信息']);
+  }finally{
+    for(const hold of holds)hold.release();
+    await f.repository.paperCards.shutdown();
+    await page.evaluate(()=>{document.documentElement.dataset.density='compact';document.documentElement.dataset.theme='light';});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.setViewportSize({width:1100,height:800});
+  }
+});
 test('real Electron/IPC: capture → create theme → edit human section → invalidate → compile → inspect history and rollback',async()=>{
   const f=await scene();
   await page.getByRole('button',{name:'新建主题页',exact:true}).focus();await page.keyboard.press('Enter');
