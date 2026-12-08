@@ -287,6 +287,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
       workspacePath: context.policy.workspacePath,
       workspaceIdentity: context.policy.workspaceIdentity,
       researchProjectId: context.policy.researchProjectId,
+      toolEffectStore: context.toolEffectStore,
       observeAdmission: context.observeToolAdmission
     })
   },

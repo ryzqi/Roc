@@ -39,6 +39,8 @@ import type {ResearchTaskContext} from '../../../shared/schemas/research-task-fa
 import type { DenseEmbeddingAdapter } from './tools/discovery';
 import { TOOL_ROLE_IDS, type ToolRole } from './tools/roles';
 import { validateRuntimeSubagents } from './subagents';
+import {bindResearchBatchReadTool} from '../../plugins/agent/research-batch-runtime';
+import {RESEARCH_BATCH_READ_TOOL_NAME} from '../../plugins/agent/research-batch-tools';
 
 export type DeepAgentBuildInput = {
   snapshot: RunExecutionSnapshot;
@@ -149,7 +151,10 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
   ensureRocHarnessProfilesRegistered();
   const mainTools = createEffectiveToolPolicy(input.snapshot.capabilityManifest, 'main', input.snapshot.mode, input.toolDiscovery);
   const searchTool = mainTools.createSearchTool();
-  const runtimeTools: ClientTool[] = [...input.tools, ...(searchTool ? [searchTool] : [])];
+  const runtimeTools = bindResearchBatchReadTool({
+    tools: [...input.tools, ...(searchTool ? [searchTool] : [])], policy: mainTools, snapshot: input.snapshot,
+    ledger: input.usageLedger, usageObserver: input.usageObserver, signal: input.toolDiscovery?.signal
+  });
   const policy = compileDeepAgentBuildPolicy({...input, tools: runtimeTools});
   const tools = policy.mode === 'plan' ? runtimeTools.filter(tool =>
     mainTools.allowedTools.has(tool.name) && !DEEP_AGENT_RESERVED_TOOL_NAMES.has(tool.name)
@@ -251,7 +256,7 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     // Explicit custom tools plus framework reads. Readonly filesystem defaults
     // also remove write names from discovery/dispatch, even with an older write grant.
     const declaredNames = new Set((spec.tools ?? scopedTools).map(tool => typeof tool === 'string' ? tool : tool.name));
-    const availableNames = [...new Set([...declaredNames, 'ls', 'read_file', 'glob', 'grep', 'tool_search'])]
+    const availableNames = [...new Set([...declaredNames, 'ls', 'read_file', 'glob', 'grep', 'tool_search', RESEARCH_BATCH_READ_TOOL_NAME])]
       .filter(name => parentPolicy.allowedTools.has(name) && !['write_file', 'edit_file', 'delete', 'execute'].includes(name));
     const toolPolicy = createEffectiveToolPolicy(policy.capabilityManifest, 'subagent', policy.mode, {
       ...input.toolDiscovery, allowedToolNames: availableNames, role: spec.name as ToolRole, roleCatalog
@@ -259,10 +264,19 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     childToolPolicies.set(spec.name, toolPolicy);
     const scopedSpecTools = (spec.tools ?? scopedTools).filter(tool => {
       const name = typeof tool === 'string' ? tool : tool.name;
-      return name !== 'tool_search' && toolPolicy.allowedTools.has(name);
+      return name !== 'tool_search' && name !== RESEARCH_BATCH_READ_TOOL_NAME && toolPolicy.allowedTools.has(name);
+    });
+    const childTools = bindResearchBatchReadTool({
+      tools: scopedSpecTools.map(tool => {
+        if (typeof tool !== 'string') return tool;
+        const implementation = scopedTools.find(candidate => candidate.name === tool);
+        if (!implementation) throw new Error(`subagent_tool_implementation_missing:${tool}`);
+        return implementation;
+      }), policy: toolPolicy, snapshot: input.snapshot, ledger: input.usageLedger,
+      usageObserver: input.usageObserver, signal: input.toolDiscovery?.signal
     });
     const searchTool = toolPolicy.createSearchTool();
-    if (searchTool) scopedSpecTools.push(searchTool);
+    if (searchTool) childTools.push(searchTool);
     // Each child gets its own stateful guardrails. Deep Agents installs skills,
     // tool-call repair and provider caching around the declared Roc policy.
     const childPolicy = {...policy, filesystemPermissions: permissions, boundToolNames: [...toolPolicy.allowedTools]};
@@ -272,7 +286,7 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
       ...spec,
       mode: 'isolated' as const,
       // The manifest constrains these runtime names, which aren't a literal tool tuple.
-      tools: scopedSpecTools as unknown as SubagentTools,
+      tools: childTools as unknown as SubagentTools,
       permissions,
       ...(policy.interruptOn === undefined ? {} : { interruptOn: policy.interruptOn }),
       middleware: [

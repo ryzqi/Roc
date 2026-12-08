@@ -27,7 +27,7 @@ test('real factory inventory covers schema modes, every configured child and com
   assert.deepEqual(new Set(report.scenarios.map(s => s.mode)), new Set(api.chatRunModeSchema.options));
   assert.deepEqual(new Set(report.scenarios.map(s => s.runtimeMode)), new Set(api.runExecutionModeSchema.options));
   const definitions = [...api.BASE_TOOL_DECLARATIONS.filter(t => t.registration !== 'blocked_framework'),
-    ...api.RESEARCH_TOOL_DESCRIPTORS];
+    ...api.RESEARCH_TOOL_DESCRIPTORS, ...api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS];
   assertRegistryIntegrity('baseline', definitions, report.catalog.filter(t => t.source === 'builtin'));
   for (const s of report.scenarios) {
     assert.deepEqual(s.agents.map(a => a.name), ['main', 'general-purpose', 'research',

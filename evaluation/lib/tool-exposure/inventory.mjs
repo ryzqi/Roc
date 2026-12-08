@@ -12,6 +12,7 @@ import { compileScenario, createMcpFixture, exposureQueries, fixtureSource,
 const sourcePaths = {
   base: 'src/main/services/deep-agent/base-tool-declarations.ts',
   research: 'src/main/plugins/agent/research-tools.ts',
+  researchRuntime: 'src/main/plugins/agent/research-batch-runtime.ts',
   executor: 'src/main/plugins/agent/run-harness.ts',
   context: 'src/main/services/deep-agent/context/context-assembler.ts',
   builder: 'src/main/services/deep-agent/agent-builder.ts',
@@ -160,7 +161,7 @@ export async function generateToolInventory(api) {
     try { return await generateToolInventory(runtime.api); } finally { await runtime.dispose(); }
   }
   const mcp = createMcpFixture(api);
-  const definitions = [...api.BASE_TOOL_DECLARATIONS, ...api.RESEARCH_TOOL_DESCRIPTORS];
+  const definitions = [...api.BASE_TOOL_DECLARATIONS, ...api.RESEARCH_TOOL_DESCRIPTORS, ...api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS];
   assertUniqueNames('registry', definitions);
   const research = api.createResearchTools({ capabilities: { invoke: offlineOnly }, projectId: 'inventory-project',
     threadId: 'inventory-thread', runId: 'inventory-run', signal: new AbortController().signal,
@@ -252,6 +253,7 @@ export async function generateToolInventory(api) {
     return { name, source, ...(replacement === undefined ? {} : { compatibilityOnly: true, replacement }),
       registrationSource: source === 'mcp' ? sourcePaths.mcp : origins.get(name),
       definitionSource: api.RESEARCH_TOOL_DESCRIPTORS.some(t => t.name === name) ? sourcePaths.research
+        : api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS.some(t => t.name === name) ? sourcePaths.researchRuntime
         : source === 'mcp' ? fixtureSource : sourcePaths.base,
       // No invented domain taxonomy: resourceScope comes directly from the manifest.
       contracts: variants, ...schemaRecord(api, implementation),

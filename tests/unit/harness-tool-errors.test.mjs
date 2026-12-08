@@ -285,7 +285,8 @@ test('resolution failure settles usage as failed and keeps idempotency failure n
     resolution.wrapToolCall(b, c => effects.wrapToolCall(c, rejectWith(error)))));
   assert.equal(result.status, 'error');
   assert.equal(reservations, 1);
-  assert.deepEqual(reservedCalls[0].envelope.permissions, ['web_search', 'web_read']);
+  // No configured child policy means no permissions can be inferred from its name.
+  assert.deepEqual(reservedCalls[0].envelope.permissions, []);
   assert.equal(reservedCalls[0].envelope.parentRunId, 'run');
   assert.equal(starts, 1);
   assert.equal(settlements.length, 1);

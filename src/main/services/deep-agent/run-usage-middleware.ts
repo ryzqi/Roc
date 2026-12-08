@@ -152,7 +152,7 @@ export function createRunUsageMiddleware(
           ...(childFailed ? { failureCode: 'child_task_reported_error' } : {})
         } : {});
       if (ToolMessage.isInstance(result)) ledger.recordProgress(runId, request.toolCall.name,
-        request.toolCall.args, { content: result.content, status: result.status }, toolProgressScope);
+        request.toolCall.args, { content: result.content, status: result.status }, execution?.subagentId ?? toolProgressScope);
       return result;
     }
   });

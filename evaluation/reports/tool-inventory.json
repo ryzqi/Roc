@@ -1713,6 +1713,345 @@
           "approvalPolicy": {
             "kind": "none"
           },
+          "canonicalIdentity": "research:research_batch_read",
+          "effectClass": "none",
+          "executionScopes": [
+            "main",
+            "subagent"
+          ],
+          "idempotencyStrategy": "none",
+          "modelVisibleName": "research_batch_read",
+          "provenance": {
+            "kind": "builtin",
+            "source": "roc"
+          },
+          "reconcileStrategy": "none",
+          "resourceScope": "memory",
+          "riskLevel": "low",
+          "toolVersion": "roc-research-tool-v1"
+        }
+      ],
+      "definitionSource": "src/main/plugins/agent/research-batch-runtime.ts",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "additionalProperties": false,
+            "properties": {
+              "maxOperationOutputBytes": {
+                "maximum": 16384,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxOutputBytes": {
+                "maximum": 65536,
+                "minimum": 2048,
+                "type": "integer"
+              },
+              "operationTimeoutMs": {
+                "maximum": 3000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "timeoutMs": {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "literature_status",
+                      "type": "string"
+                    },
+                    "metadataImport": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "limit": {
+                          "default": 10,
+                          "maximum": 30,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "offset": {
+                          "default": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "operationId": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "offset",
+                        "limit"
+                      ],
+                      "type": "object"
+                    },
+                    "processing": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "destination": {
+                          "enum": [
+                            "current_project",
+                            "library_only"
+                          ],
+                          "type": "string"
+                        },
+                        "libraryItemId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "limit": {
+                          "default": 20,
+                          "maximum": 50,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "offset": {
+                          "default": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "operationId": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "offset",
+                        "limit"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "artifactId": {
+                      "maxLength": 2048,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "claimsLimit": {
+                      "maximum": 40,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "claimsOffset": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "const": "artifact_read",
+                      "type": "string"
+                    },
+                    "markdownLimit": {
+                      "maximum": 12000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "markdownOffset": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "artifactId"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "budget": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxEvidencePerPaper": {
+                          "default": 4,
+                          "maximum": 50,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "maxImageDimension": {
+                          "default": 2048,
+                          "maximum": 4096,
+                          "minimum": 64,
+                          "type": "integer"
+                        },
+                        "maxImages": {
+                          "default": 2,
+                          "maximum": 10,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "maxObjects": {
+                          "default": 12,
+                          "maximum": 50,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "maxParagraphs": {
+                          "default": 24,
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "maxTokens": {
+                          "default": 8000,
+                          "maximum": 64000,
+                          "minimum": 32,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "maxObjects",
+                        "maxParagraphs",
+                        "maxTokens",
+                        "maxImages",
+                        "maxImageDimension",
+                        "maxEvidencePerPaper"
+                      ],
+                      "type": "object"
+                    },
+                    "candidateIds": {
+                      "items": {
+                        "maxLength": 2048,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "type": "array"
+                    },
+                    "kind": {
+                      "const": "scientific_context",
+                      "type": "string"
+                    },
+                    "searchId": {
+                      "maxLength": 2048,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "searchId"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "expectedRevision": {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "const": "wiki_read_section",
+                      "type": "string"
+                    },
+                    "maxChars": {
+                      "default": 3000,
+                      "maximum": 6000,
+                      "minimum": 100,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "maximum": 6000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "pageId": {
+                      "maxLength": 300,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "sectionId": {
+                      "maxLength": 300,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pageId",
+                    "sectionId",
+                    "expectedRevision",
+                    "offset",
+                    "maxChars",
+                    "kind"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operations"
+        ],
+        "type": "object"
+      },
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/research",
+        "chat/full"
+      ],
+      "name": "research_batch_read",
+      "registered": true,
+      "registeredIn": [
+        "chat/research",
+        "chat/full",
+        "task/research",
+        "task/full"
+      ],
+      "registrationSource": "src/main/services/deep-agent/agent-builder.ts",
+      "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9",
+      "source": "builtin"
+    },
+    {
+      "authorized": true,
+      "authorizedIn": [
+        "chat/research",
+        "chat/full",
+        "task/research",
+        "task/full"
+      ],
+      "conditional": true,
+      "contracts": [
+        {
+          "approvalPolicy": {
+            "kind": "none"
+          },
           "canonicalIdentity": "research:research_cancel_literature_import",
           "effectClass": "external_call",
           "executionScopes": [
@@ -15861,12 +16200,12 @@
     }
   ],
   "counts": {
-    "builtin": 92,
-    "conditional": 78,
+    "builtin": 93,
+    "conditional": 79,
     "disabledFramework": 2,
-    "implementations": 93,
+    "implementations": 94,
     "mcpFixture": 1,
-    "registered": 85,
+    "registered": 86,
     "rejectedScenarios": 1,
     "scenarios": 20
   },
@@ -16004,6 +16343,7 @@
       "manifest": "src/main/plugins/agent/run-capability-manifest.ts",
       "mcp": "src/main/plugins/mcp/mcp-client-adapter.ts",
       "research": "src/main/plugins/agent/research-tools.ts",
+      "researchRuntime": "src/main/plugins/agent/research-batch-runtime.ts",
       "usage": "src/main/services/deep-agent/run-usage-middleware.ts"
     },
     "subagentMethod": "Production Roc specs recompiled with installed createSubAgent; provider cache/repair/skills middleware adds no tools in these fixtures"
@@ -16745,9 +17085,9 @@
       "agents": [
         {
           "counts": {
-            "authorized": 74,
+            "authorized": 75,
             "modelVisible": 3,
-            "registered": 74
+            "registered": 75
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -16913,7 +17253,7 @@
               ]
             },
             {
-              "count": 19,
+              "count": 20,
               "queryId": "workflow",
               "visibleTools": [
                 {
@@ -16935,6 +17275,10 @@
                 {
                   "name": "read_file",
                   "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+                },
+                {
+                  "name": "research_batch_read",
+                  "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
                 },
                 {
                   "name": "research_cancel_stage_run",
@@ -16995,7 +17339,7 @@
               ]
             },
             {
-              "count": 18,
+              "count": 19,
               "queryId": "review",
               "visibleTools": [
                 {
@@ -17021,6 +17365,10 @@
                 {
                   "name": "read_file",
                   "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+                },
+                {
+                  "name": "research_batch_read",
+                  "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
                 },
                 {
                   "name": "research_derive_results",
@@ -17158,6 +17506,13 @@
               "name": "research_approve_gate",
               "registered": true,
               "schemaHash": "d384e5493afa4d33ef875f2adcf03fb3424c40276c7857a945e03b07251f80e1"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -17795,6 +18150,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -18306,7 +18670,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:393af63358f9835699142b47eee5bce3ece008739413bd5e3241a8f676ea44f4",
+            "policyVersion": "tool-role-policy-v1:23458707b38315afa1404f7de33569e3ccdfee19e3583407a76cbabbbcdf644d",
             "role": "general-purpose"
           },
           "rounds": [
@@ -18567,6 +18931,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -19082,7 +19455,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:78db3b0187df2de5085a0ad8929bf0c472ff50fcb873c9d544b5e0fe019c5cd9",
+            "policyVersion": "tool-role-policy-v1:eb6b2b81aa6dd1040a6da0fe75ad523ac4b2284d867376b2cb24a2b2841b70be",
             "role": "research"
           },
           "rounds": [
@@ -19159,9 +19532,9 @@
         },
         {
           "counts": {
-            "authorized": 11,
+            "authorized": 12,
             "modelVisible": 1,
-            "registered": 11
+            "registered": 12
           },
           "filesystemPermissions": [
             {
@@ -19357,6 +19730,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -19890,7 +20274,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:855204598bf5a75a657a0d48433fe4a5c84a28cf950895db350e6b09a9cd1d6d",
+            "policyVersion": "tool-role-policy-v1:456964226763446cc910d0af691108f91f39e21726dd9e5f6fa79674ddc6516c",
             "role": "literature"
           },
           "rounds": [
@@ -19945,6 +20329,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -19988,9 +20379,9 @@
         },
         {
           "counts": {
-            "authorized": 23,
+            "authorized": 24,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -20182,6 +20573,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -20733,7 +21135,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:b52d1ccab933edb3b5dd80d249c0642e7e3f156ac9494700450070230c1269ce",
+            "policyVersion": "tool-role-policy-v1:408bfab75748f15d45b608d7a4c3f6c99ad6c63a76717dc1e5e4c0ee6606b797",
             "role": "evidence"
           },
           "rounds": [
@@ -20784,6 +21186,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -20915,9 +21324,9 @@
         },
         {
           "counts": {
-            "authorized": 25,
+            "authorized": 26,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -21115,6 +21524,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -21672,7 +22092,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:b423637ae713a8496be72305492389fb89d44bb93c6e07e00524384f0291b41b",
+            "policyVersion": "tool-role-policy-v1:c19fe79e0f17de43ecba8ae3c30ab4fcb80a348d04d0f2bde445079d0c182d64",
             "role": "writing"
           },
           "rounds": [
@@ -21729,6 +22149,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -21866,9 +22293,9 @@
         },
         {
           "counts": {
-            "authorized": 10,
+            "authorized": 11,
             "modelVisible": 1,
-            "registered": 10
+            "registered": 11
           },
           "filesystemPermissions": [
             {
@@ -22062,6 +22489,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -22593,7 +23031,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:f4e1e674d7745c0576c1941b8f6b423f89d5d2513fbf7b8102bad250ef0d8d41",
+            "policyVersion": "tool-role-policy-v1:def7d481e8347f943c8677a0b23f91c7d41f654ed4a74b0aa32debc8039837cb",
             "role": "review"
           },
           "rounds": [
@@ -22648,6 +23086,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -22684,9 +23129,9 @@
         },
         {
           "counts": {
-            "authorized": 12,
+            "authorized": 13,
             "modelVisible": 1,
-            "registered": 10
+            "registered": 11
           },
           "filesystemPermissions": [
             {
@@ -22882,6 +23327,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -23407,7 +23863,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:bfc38a748b012fc9401910c83d0cfda9c000d91fe7c0c0e01760372dd5869439",
+            "policyVersion": "tool-role-policy-v1:0959801cd6aa6a0f929852411590f3a187c1dc9a9d8b0dc2c5eb04e290190f02",
             "role": "experiment"
           },
           "rounds": [
@@ -23468,6 +23924,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_derive_results",
               "registered": true,
               "schemaHash": "f902bee5230276c9bfd02e5043f5d3ed0472708ba12a639f0ef299713d56466c"
@@ -23510,7 +23973,7 @@
         }
       ],
       "id": "chat/research",
-      "manifestHash": "75c04116e113e58a206c06d20f6799d9e936b12c39051a7e864d4f5e8e23b460",
+      "manifestHash": "33174addf433357348e51f5a4caf2e3562631e9aebbbe27d12b4771380d5526f",
       "mcp": {
         "authorized": 0,
         "condition": "none",
@@ -23531,9 +23994,9 @@
       "agents": [
         {
           "counts": {
-            "authorized": 79,
+            "authorized": 80,
             "modelVisible": 3,
-            "registered": 79
+            "registered": 80
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -23699,7 +24162,7 @@
               ]
             },
             {
-              "count": 23,
+              "count": 21,
               "queryId": "workflow",
               "visibleTools": [
                 {
@@ -23725,6 +24188,10 @@
                 {
                   "name": "read_file",
                   "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+                },
+                {
+                  "name": "research_batch_read",
+                  "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
                 },
                 {
                   "name": "research_cancel_stage_run",
@@ -23753,18 +24220,6 @@
                 {
                   "name": "research_read_artifact",
                   "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
-                },
-                {
-                  "name": "research_review_execute_query",
-                  "schemaHash": "087aa3c3ec00f6db6189a7b0d91b98e218f2e1d330a2df134479356139fe8bde"
-                },
-                {
-                  "name": "research_review_get_query",
-                  "schemaHash": "b4f98c2fc3b5115120e7c5f63cac7e3d9c855da450c2d4332d6cd4fb955611f0"
-                },
-                {
-                  "name": "research_review_read",
-                  "schemaHash": "4bf0958a6680a4b8251331ba1592d9c1561589aa0471748ff144c5ef4cc976b3"
                 },
                 {
                   "name": "research_run_stage",
@@ -23797,7 +24252,7 @@
               ]
             },
             {
-              "count": 23,
+              "count": 24,
               "queryId": "review",
               "visibleTools": [
                 {
@@ -23819,6 +24274,10 @@
                 {
                   "name": "read_context_artifact",
                   "schemaHash": "7dc8ad8bf749455b15eb3a1a1dc8917752a14dab744256fa85881ead7d891584"
+                },
+                {
+                  "name": "research_batch_read",
+                  "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
                 },
                 {
                   "name": "research_derive_results",
@@ -23987,6 +24446,13 @@
               "name": "research_approve_gate",
               "registered": true,
               "schemaHash": "d384e5493afa4d33ef875f2adcf03fb3424c40276c7857a945e03b07251f80e1"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -24697,6 +25163,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -25208,7 +25683,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:69ecdbfa5ba37c61d699426519a1af1a7f42c9ec7048a89bcf3607c755431cec",
+            "policyVersion": "tool-role-policy-v1:eb9e414fb5c2e315cf65300b3e24291deb0208c0a396ebc8399bb8a4c3501302",
             "role": "general-purpose"
           },
           "rounds": [
@@ -25514,6 +25989,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -26029,7 +26513,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:cf3c1a47fb258a858fc2787d7a30721e5eb843f5c6f70b53d3f1e376e1c1171b",
+            "policyVersion": "tool-role-policy-v1:7443128bc062d44a668d6f3b36207a1a169e1238de7c16845b5003ab0bbc5bd0",
             "role": "research"
           },
           "rounds": [
@@ -26106,9 +26590,9 @@
         },
         {
           "counts": {
-            "authorized": 11,
+            "authorized": 12,
             "modelVisible": 1,
-            "registered": 11
+            "registered": 12
           },
           "filesystemPermissions": [
             {
@@ -26349,6 +26833,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -26882,7 +27377,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:398265e3193a4df8107c9720e59c3610d259c1582efe5a18f73e10d7cfe58d76",
+            "policyVersion": "tool-role-policy-v1:f7968ba6742b28f073745c42946123c62e82d3a0fd6890f4a51751b8e73361d6",
             "role": "literature"
           },
           "rounds": [
@@ -26937,6 +27432,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -26980,9 +27482,9 @@
         },
         {
           "counts": {
-            "authorized": 23,
+            "authorized": 24,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -27219,6 +27721,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -27770,7 +28283,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:c43e0268243432a14eaa18d087f8345768d04e70fe4a4eb93c332f66f10aaa9f",
+            "policyVersion": "tool-role-policy-v1:24f1f9321aaaf124b48eb36921aacaca1f83179e9f399e5794bd37de07ee0563",
             "role": "evidence"
           },
           "rounds": [
@@ -27821,6 +28334,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -27952,9 +28472,9 @@
         },
         {
           "counts": {
-            "authorized": 25,
+            "authorized": 26,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -28197,6 +28717,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -28754,7 +29285,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:0d5f056acec78ff4ee59aca44497e6d6ad7437770869d6b3683dfc98eb5ba0b4",
+            "policyVersion": "tool-role-policy-v1:767831e0fa6e9003457b86d6c67421515b86f9052544790cf569f61c4cae18fb",
             "role": "writing"
           },
           "rounds": [
@@ -28811,6 +29342,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -28948,9 +29486,9 @@
         },
         {
           "counts": {
-            "authorized": 10,
+            "authorized": 11,
             "modelVisible": 1,
-            "registered": 10
+            "registered": 11
           },
           "filesystemPermissions": [
             {
@@ -29189,6 +29727,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -29720,7 +30269,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:1ebc593158cfb75929481fe6ba20ccdb315cef4a7d0f3e096e33ef1e65166389",
+            "policyVersion": "tool-role-policy-v1:6b79c204308840715968241a318bb1e069f7d4734a09cd73f9b6600bd90757ca",
             "role": "review"
           },
           "rounds": [
@@ -29775,6 +30324,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -29811,9 +30367,9 @@
         },
         {
           "counts": {
-            "authorized": 14,
+            "authorized": 15,
             "modelVisible": 1,
-            "registered": 12
+            "registered": 13
           },
           "filesystemPermissions": [
             {
@@ -30058,6 +30614,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -30583,7 +31150,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:a9dca497ef89bfe270e761d257eabcb0e1c0ba6266af7ef66a1cb80f20ae0a39",
+            "policyVersion": "tool-role-policy-v1:2e96535cf6d3fc55f145c8e03f21481a22e39402e605fcf42fa3aaa7414c7147",
             "role": "experiment"
           },
           "rounds": [
@@ -30644,6 +31211,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_derive_results",
               "registered": true,
               "schemaHash": "f902bee5230276c9bfd02e5043f5d3ed0472708ba12a639f0ef299713d56466c"
@@ -30700,7 +31274,7 @@
         }
       ],
       "id": "chat/full",
-      "manifestHash": "76091a6dd83a337434d59e457878f277b7e5458efe6d9adb4d3c599593b2b288",
+      "manifestHash": "14e458140c97cbab32e44016d1c51f5e626a1a8b4d1d16ae22a0e9a2641d7aab",
       "mcp": {
         "authorized": 1,
         "condition": "enabled",
@@ -33022,9 +33596,9 @@
       "agents": [
         {
           "counts": {
-            "authorized": 74,
+            "authorized": 75,
             "modelVisible": 3,
-            "registered": 74
+            "registered": 75
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -33133,6 +33707,13 @@
               "name": "research_approve_gate",
               "registered": true,
               "schemaHash": "d384e5493afa4d33ef875f2adcf03fb3424c40276c7857a945e03b07251f80e1"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -33770,6 +34351,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -34281,7 +34871,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:393af63358f9835699142b47eee5bce3ece008739413bd5e3241a8f676ea44f4",
+            "policyVersion": "tool-role-policy-v1:23458707b38315afa1404f7de33569e3ccdfee19e3583407a76cbabbbcdf644d",
             "role": "general-purpose"
           },
           "rounds": [
@@ -34542,6 +35132,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -35057,7 +35656,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:78db3b0187df2de5085a0ad8929bf0c472ff50fcb873c9d544b5e0fe019c5cd9",
+            "policyVersion": "tool-role-policy-v1:eb6b2b81aa6dd1040a6da0fe75ad523ac4b2284d867376b2cb24a2b2841b70be",
             "role": "research"
           },
           "rounds": [
@@ -35134,9 +35733,9 @@
         },
         {
           "counts": {
-            "authorized": 11,
+            "authorized": 12,
             "modelVisible": 1,
-            "registered": 11
+            "registered": 12
           },
           "filesystemPermissions": [
             {
@@ -35332,6 +35931,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -35865,7 +36475,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:855204598bf5a75a657a0d48433fe4a5c84a28cf950895db350e6b09a9cd1d6d",
+            "policyVersion": "tool-role-policy-v1:456964226763446cc910d0af691108f91f39e21726dd9e5f6fa79674ddc6516c",
             "role": "literature"
           },
           "rounds": [
@@ -35920,6 +36530,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -35963,9 +36580,9 @@
         },
         {
           "counts": {
-            "authorized": 23,
+            "authorized": 24,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -36157,6 +36774,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -36708,7 +37336,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:b52d1ccab933edb3b5dd80d249c0642e7e3f156ac9494700450070230c1269ce",
+            "policyVersion": "tool-role-policy-v1:408bfab75748f15d45b608d7a4c3f6c99ad6c63a76717dc1e5e4c0ee6606b797",
             "role": "evidence"
           },
           "rounds": [
@@ -36759,6 +37387,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -36890,9 +37525,9 @@
         },
         {
           "counts": {
-            "authorized": 25,
+            "authorized": 26,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -37090,6 +37725,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -37647,7 +38293,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:b423637ae713a8496be72305492389fb89d44bb93c6e07e00524384f0291b41b",
+            "policyVersion": "tool-role-policy-v1:c19fe79e0f17de43ecba8ae3c30ab4fcb80a348d04d0f2bde445079d0c182d64",
             "role": "writing"
           },
           "rounds": [
@@ -37704,6 +38350,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -37841,9 +38494,9 @@
         },
         {
           "counts": {
-            "authorized": 10,
+            "authorized": 11,
             "modelVisible": 1,
-            "registered": 10
+            "registered": 11
           },
           "filesystemPermissions": [
             {
@@ -38037,6 +38690,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -38568,7 +39232,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:f4e1e674d7745c0576c1941b8f6b423f89d5d2513fbf7b8102bad250ef0d8d41",
+            "policyVersion": "tool-role-policy-v1:def7d481e8347f943c8677a0b23f91c7d41f654ed4a74b0aa32debc8039837cb",
             "role": "review"
           },
           "rounds": [
@@ -38623,6 +39287,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -38659,9 +39330,9 @@
         },
         {
           "counts": {
-            "authorized": 12,
+            "authorized": 13,
             "modelVisible": 1,
-            "registered": 10
+            "registered": 11
           },
           "filesystemPermissions": [
             {
@@ -38857,6 +39528,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -39382,7 +40064,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:bfc38a748b012fc9401910c83d0cfda9c000d91fe7c0c0e01760372dd5869439",
+            "policyVersion": "tool-role-policy-v1:0959801cd6aa6a0f929852411590f3a187c1dc9a9d8b0dc2c5eb04e290190f02",
             "role": "experiment"
           },
           "rounds": [
@@ -39443,6 +40125,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_derive_results",
               "registered": true,
               "schemaHash": "f902bee5230276c9bfd02e5043f5d3ed0472708ba12a639f0ef299713d56466c"
@@ -39485,7 +40174,7 @@
         }
       ],
       "id": "task/research",
-      "manifestHash": "75c04116e113e58a206c06d20f6799d9e936b12c39051a7e864d4f5e8e23b460",
+      "manifestHash": "33174addf433357348e51f5a4caf2e3562631e9aebbbe27d12b4771380d5526f",
       "mcp": {
         "authorized": 0,
         "condition": "none",
@@ -39506,9 +40195,9 @@
       "agents": [
         {
           "counts": {
-            "authorized": 79,
+            "authorized": 80,
             "modelVisible": 3,
-            "registered": 79
+            "registered": 80
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -39624,6 +40313,13 @@
               "name": "research_approve_gate",
               "registered": true,
               "schemaHash": "d384e5493afa4d33ef875f2adcf03fb3424c40276c7857a945e03b07251f80e1"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -40334,6 +41030,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -40845,7 +41550,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:69ecdbfa5ba37c61d699426519a1af1a7f42c9ec7048a89bcf3607c755431cec",
+            "policyVersion": "tool-role-policy-v1:eb9e414fb5c2e315cf65300b3e24291deb0208c0a396ebc8399bb8a4c3501302",
             "role": "general-purpose"
           },
           "rounds": [
@@ -41151,6 +41856,15 @@
               {
                 "allowed": false,
                 "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [],
+                "name": "research_batch_read",
+                "reason": "role_selector_mismatch"
+              },
+              {
+                "allowed": false,
+                "domain": null,
                 "effectClass": "external_call",
                 "id": "research:research_cancel_literature_import",
                 "matchedRuleIds": [],
@@ -41666,7 +42380,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:cf3c1a47fb258a858fc2787d7a30721e5eb843f5c6f70b53d3f1e376e1c1171b",
+            "policyVersion": "tool-role-policy-v1:7443128bc062d44a668d6f3b36207a1a169e1238de7c16845b5003ab0bbc5bd0",
             "role": "research"
           },
           "rounds": [
@@ -41743,9 +42457,9 @@
         },
         {
           "counts": {
-            "authorized": 11,
+            "authorized": 12,
             "modelVisible": 1,
-            "registered": 11
+            "registered": 12
           },
           "filesystemPermissions": [
             {
@@ -41986,6 +42700,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -42519,7 +43244,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:398265e3193a4df8107c9720e59c3610d259c1582efe5a18f73e10d7cfe58d76",
+            "policyVersion": "tool-role-policy-v1:f7968ba6742b28f073745c42946123c62e82d3a0fd6890f4a51751b8e73361d6",
             "role": "literature"
           },
           "rounds": [
@@ -42574,6 +43299,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -42617,9 +43349,9 @@
         },
         {
           "counts": {
-            "authorized": 23,
+            "authorized": 24,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -42856,6 +43588,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -43407,7 +44150,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:c43e0268243432a14eaa18d087f8345768d04e70fe4a4eb93c332f66f10aaa9f",
+            "policyVersion": "tool-role-policy-v1:24f1f9321aaaf124b48eb36921aacaca1f83179e9f399e5794bd37de07ee0563",
             "role": "evidence"
           },
           "rounds": [
@@ -43458,6 +44201,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -43589,9 +44339,9 @@
         },
         {
           "counts": {
-            "authorized": 25,
+            "authorized": 26,
             "modelVisible": 1,
-            "registered": 23
+            "registered": 24
           },
           "filesystemPermissions": [
             {
@@ -43834,6 +44584,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -44391,7 +45152,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:0d5f056acec78ff4ee59aca44497e6d6ad7437770869d6b3683dfc98eb5ba0b4",
+            "policyVersion": "tool-role-policy-v1:767831e0fa6e9003457b86d6c67421515b86f9052544790cf569f61c4cae18fb",
             "role": "writing"
           },
           "rounds": [
@@ -44448,6 +45209,13 @@
               "name": "read_file",
               "registered": true,
               "schemaHash": "73a3d3097e90419e9b30612aecebcf11b258c8d83f7e6d1fd5270b3d372bf3ab"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
             },
             {
               "authorized": true,
@@ -44585,9 +45353,9 @@
         },
         {
           "counts": {
-            "authorized": 10,
+            "authorized": 11,
             "modelVisible": 1,
-            "registered": 10
+            "registered": 11
           },
           "filesystemPermissions": [
             {
@@ -44826,6 +45594,17 @@
                 "reason": "missing_subagent_scope"
               },
               {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
+              },
+              {
                 "allowed": false,
                 "domain": null,
                 "effectClass": "external_call",
@@ -45357,7 +46136,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:1ebc593158cfb75929481fe6ba20ccdb315cef4a7d0f3e096e33ef1e65166389",
+            "policyVersion": "tool-role-policy-v1:6b79c204308840715968241a318bb1e069f7d4734a09cd73f9b6600bd90757ca",
             "role": "review"
           },
           "rounds": [
@@ -45412,6 +46191,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_list_artifacts",
               "registered": true,
               "schemaHash": "89a53bf91ad08faebd89e783989b691b184cf12c077c5df3d13d754de902fa9b"
@@ -45448,9 +46234,9 @@
         },
         {
           "counts": {
-            "authorized": 14,
+            "authorized": 15,
             "modelVisible": 1,
-            "registered": 12
+            "registered": 13
           },
           "filesystemPermissions": [
             {
@@ -45695,6 +46481,17 @@
                 "matchedRuleIds": [],
                 "name": "research_approve_gate",
                 "reason": "missing_subagent_scope"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "none",
+                "id": "research:research_batch_read",
+                "matchedRuleIds": [
+                  "project_context"
+                ],
+                "name": "research_batch_read",
+                "reason": "allowed"
               },
               {
                 "allowed": false,
@@ -46220,7 +47017,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:a9dca497ef89bfe270e761d257eabcb0e1c0ba6266af7ef66a1cb80f20ae0a39",
+            "policyVersion": "tool-role-policy-v1:2e96535cf6d3fc55f145c8e03f21481a22e39402e605fcf42fa3aaa7414c7147",
             "role": "experiment"
           },
           "rounds": [
@@ -46281,6 +47078,13 @@
             {
               "authorized": true,
               "modelVisible": false,
+              "name": "research_batch_read",
+              "registered": true,
+              "schemaHash": "2e13a785dbc038464ca87523d8c49741975de19f1f3d92c2aa201403926414a9"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
               "name": "research_derive_results",
               "registered": true,
               "schemaHash": "f902bee5230276c9bfd02e5043f5d3ed0472708ba12a639f0ef299713d56466c"
@@ -46337,7 +47141,7 @@
         }
       ],
       "id": "task/full",
-      "manifestHash": "76091a6dd83a337434d59e457878f277b7e5458efe6d9adb4d3c599593b2b288",
+      "manifestHash": "14e458140c97cbab32e44016d1c51f5e626a1a8b4d1d16ae22a0e9a2641d7aab",
       "mcp": {
         "authorized": 1,
         "condition": "enabled",
@@ -49481,7 +50285,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:4c5eab9fdfd09a5100d0af46a9258040027dc733085e2b1716a89dd870b5f3c2",
+            "policyVersion": "tool-role-policy-v1:fe2465d0450f8493c3ca09b5a86e9824c71946336a66fb23a821b504e378cb2a",
             "role": "literature"
           },
           "rounds": [
@@ -49731,7 +50535,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:3cea4cd708a3140c85be19d7bb90f28b56d41273361e5b6da0bc7ac05f10707f",
+            "policyVersion": "tool-role-policy-v1:1cd204d5723430f3b1b0bf84c171da3f0c81145a38e54cabac12a8c5ae6fff3d",
             "role": "evidence"
           },
           "rounds": [
@@ -49985,7 +50789,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:3681181f57a80d9858c9cdcf978d8dd439c8bc3cc3af97d83bbe84740eb380ff",
+            "policyVersion": "tool-role-policy-v1:034e7308bc756303ba5b202d28bdb87ff5a98000601dc3c16e36cb116111c6b9",
             "role": "writing"
           },
           "rounds": [
@@ -50247,7 +51051,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:2e9046a58ba90c954e7cd9646c14e2ce855289a042ece070b59bbd05bc785295",
+            "policyVersion": "tool-role-policy-v1:21a73496e655e20bb7dacb5084dbb7d8a3540542714a5a4f18d1eabffb1c4f7e",
             "role": "review"
           },
           "rounds": [
@@ -50501,7 +51305,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:a08d3107be3bef826095c6a50e63788558430c50c6883e9bf3ca7a347e008703",
+            "policyVersion": "tool-role-policy-v1:e09d9e942f9db918b9ac2c111c43eee96ed9c31c9715e748e577d16e112c2559",
             "role": "experiment"
           },
           "rounds": [
@@ -51479,7 +52283,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:73548480fd5183ca9164e0272cd0d660d7da238492c18f3f625c2fb44c51ff4d",
+            "policyVersion": "tool-role-policy-v1:47d5564728d7664babc56021afc8c7075c13c80addffdf578998b6928bf0c045",
             "role": "literature"
           },
           "rounds": [
@@ -51738,7 +52542,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:92728dc94f0f6623535e73a7500d077e5a84f7a9c04d3da4c960c73c8db8f910",
+            "policyVersion": "tool-role-policy-v1:1b009ce0ee9e27e0f06a49be911616e3bf3bfc300b64922aba77695ba435efdc",
             "role": "evidence"
           },
           "rounds": [
@@ -52001,7 +52805,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:56cd902836138211f08babdc96d555606a560cdf07e47c4c951ed2dede4f6ee6",
+            "policyVersion": "tool-role-policy-v1:58c84dedc0c145f0d7a1e367c53795ebef8cb2a14789fe93d450d308634d324b",
             "role": "writing"
           },
           "rounds": [
@@ -52272,7 +53076,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:4d66c22f2677340208d9052e9077b954a71cf7216dcb53e9c1691bb24b79faf2",
+            "policyVersion": "tool-role-policy-v1:82c8359ead632d0d31997511ce21d20f6203b05aac3871de853963a65fb6cf94",
             "role": "review"
           },
           "rounds": [
@@ -52535,7 +53339,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:9811d79718ab5d1075dd2cfb2223c6eb978afeae1d5b44176fcc77562792f5d4",
+            "policyVersion": "tool-role-policy-v1:58f2d1002b0488f02767d4b7dc5211d200708426681d63132799037235ddeee6",
             "role": "experiment"
           },
           "rounds": [

@@ -42,6 +42,7 @@ import type {
 import type { RocCapabilityRegistry } from '../../kernel/types';
 import {runWithoutCapabilityOperationContext} from '../../kernel/capability-operation-context';
 import {RocDomainError} from '../../services/errors';
+import {registerResearchBatchReadTargets} from './research-batch-runtime';
 
 /**
  * 对话代理在绑定研究项目后拿到的科研工具。工具本体只做两件事：
@@ -280,7 +281,7 @@ export function createResearchTools(input: {
     }
   }).addEdge(START, 'review').addConditionalEdges('review', state => state.outcome === null ? 'review' : END).compile();
 
-  return [
+  return registerResearchBatchReadTargets([
     ...createWikiTools(input),
     ...createPaperDeepTools(input),
     ...createWritingTools(input),
@@ -540,7 +541,7 @@ export function createResearchTools(input: {
         return result.outcome;
       }
     })
-  ];
+  ]);
 }
 
 /** 闸门结果回给模型：说清落在哪个阶段，以及下一步该做什么。 */

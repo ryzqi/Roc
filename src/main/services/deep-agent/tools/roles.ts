@@ -75,7 +75,7 @@ function domain(id: string, domains: readonly string[], explanation: string): To
 const basicRead = named('basic_read', 'builtin', ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'tool_search'], ['none'],
   'Read supplied context, workspace files and this role\'s allowed tool cards; excludes delegation, todo writes, shell, network and research tools.');
 const projectRead = named('project_context', 'research', ['research_project_status', 'research_overview',
-  'research_stage_runs', 'research_inspect_workflow', 'research_list_artifacts', 'research_read_artifact'], ['none'],
+  'research_stage_runs', 'research_inspect_workflow', 'research_list_artifacts', 'research_read_artifact', 'research_batch_read'], ['none'],
   'Inspect project status and artifacts. Exact legacy names remain usable only when present in the frozen manifest.');
 const fileWrite = named('workspace_authoring', 'builtin', ['write_file', 'edit_file'], ['workspace_mutation'],
   'Author workspace files only when the frozen manifest and parent policy already permit subagent writes.');

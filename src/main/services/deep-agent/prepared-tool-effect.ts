@@ -4,7 +4,8 @@ import type { RunCapabilityManifestV1, RunExecutionSnapshot } from '../../../sha
 import { assertCapabilityManifestToolContract, normalizeToolCallArgs } from './tool-protocol';
 import type { EffectiveToolPolicy } from './model-tool-exposure';
 import { normalizeFilesystemToolCall } from './filesystem-path-policy';
-import { hashToolInput } from './tool-effect-store';
+import { hashToolInput, type AgentToolEffectStore } from './tool-effect-store';
+import { getToolEffectExecutionScope } from './tool-effect-execution-scope';
 import { ToolExecutionGate } from './tool-execution-gate';
 import {
   resolveToolAdmissionResources,
@@ -14,8 +15,40 @@ import {
 
 export type PreparedToolEffect = Readonly<{ name: string; id: string | undefined; inputHash: string; signal: AbortSignal | undefined; tool: unknown }>;
 const prepared = new AsyncLocalStorage<PreparedToolEffect>();
+type PendingReadLease = {
+  open: boolean;
+  tracked: boolean;
+  signal: AbortSignal | undefined;
+  pending: Set<Promise<void>>;
+};
+const pendingReadLease = new AsyncLocalStorage<PendingReadLease>();
 const gates = new Map<string, { gate: ToolExecutionGate; users: number }>();
 const resourceCoordinator = new ToolResourceCoordinator();
+
+/**
+ * Start an authorized read under the current admission lease. The returned promise
+ * must represent the actual read, not a timeout/abort race; race the caller's wait
+ * separately. Registration closes when the admission handler settles.
+ */
+export function registerPendingRead<T>(start: () => Promise<T>): Promise<T> {
+  const lease = pendingReadLease.getStore();
+  if (lease === undefined) return Promise.reject(new Error('tool_admission_lease_missing'));
+  if (!lease.open) return Promise.reject(new Error('tool_admission_lease_closed'));
+  if (!lease.tracked) return Promise.reject(new Error('tool_admission_execution_scope_missing'));
+  const pending = Promise.resolve().then(() => {
+    // An async descendant may reach dispatch after cancellation or handler return.
+    if (!lease.open) throw new Error('tool_admission_lease_closed');
+    lease.signal?.throwIfAborted();
+    return start();
+  });
+  const settled: Promise<void> = pending.then(
+    () => { lease.pending.delete(settled); },
+    () => { lease.pending.delete(settled); }
+  );
+  lease.pending.add(settled);
+  return pending;
+}
+
 async function acquire(key: string, writing: boolean, signal?: AbortSignal, limit?: number): Promise<() => void> {
   let entry = gates.get(key);
   if (entry === undefined) { entry = { gate: new ToolExecutionGate(), users: 0 }; gates.set(key, entry); }
@@ -49,7 +82,7 @@ export function createFinalToolGuardMiddleware(toolPolicy: EffectiveToolPolicy) 
   } });
 }
 
-/** Shared across main/child builders and runs. Complete resource sets are leased until the handler settles. */
+/** Shared across main/child builders and runs; leases cover the handler and registered reads. */
 export function createToolAdmissionMiddleware(options: {
   runId: string;
   maxConcurrent: number;
@@ -58,36 +91,59 @@ export function createToolAdmissionMiddleware(options: {
   workspacePath: string | null;
   workspaceIdentity: RunExecutionSnapshot['workspaceIdentity'];
   researchProjectId: string | null | undefined;
+  toolEffectStore?: AgentToolEffectStore;
   observeAdmission?: ToolAdmissionObserver;
 }) {
+  // Capture once: old middleware must stay closed even after drain removes the scope.
+  const executionScope = options.toolEffectStore === undefined
+    ? undefined
+    : getToolEffectExecutionScope(options.toolEffectStore, options.runId);
   return createMiddleware({ name: 'RocToolAdmissionMiddleware', wrapToolCall: async (request, handler) => {
     // A child coordinates leaf calls; holding a leaf slot here would deadlock at limit one.
     if (request.toolCall.name === 'task') return handler(request);
     const signal = prepared.getStore()?.signal;
-    const releaseSlot = await acquire(`run:${options.runId}`, false, signal, options.maxConcurrent);
-    let releaseResources: (() => void) | undefined;
-    try {
-      const policy = options.manifest.tools.find(tool => tool.modelVisibleName === request.toolCall.name);
-      if (policy === undefined) throw new Error('tool_admission_manifest_missing');
-      const resourceRequest = await resolveToolAdmissionResources({
-        policy,
-        runId: options.runId,
-        workspaceHash: options.workspaceHash,
-        workspacePath: options.workspacePath,
-        workspaceIdentity: options.workspaceIdentity,
-        researchProjectId: options.researchProjectId
-      });
-      releaseResources = await resourceCoordinator.acquire(
-        resourceRequest.claims,
-        signal,
-        observation => options.observeAdmission?.({ ...observation, toolCallId: request.toolCall.id })
-      );
-      await resourceRequest.verifyWorkspaceIdentity();
-      signal?.throwIfAborted();
-      return await handler(request);
-    } finally {
-      releaseResources?.();
-      releaseSlot();
-    }
+    return new Promise<Awaited<ReturnType<typeof handler>>>((resolve, reject) => {
+      const lease: PendingReadLease = { open: false, tracked: executionScope !== undefined, signal, pending: new Set() };
+      const execute = async () => {
+        const releaseSlot = await acquire(`run:${options.runId}`, false, signal, options.maxConcurrent);
+        let releaseResources: (() => void) | undefined;
+        try {
+          const policy = options.manifest.tools.find(tool => tool.modelVisibleName === request.toolCall.name);
+          if (policy === undefined) throw new Error('tool_admission_manifest_missing');
+          const resourceRequest = await resolveToolAdmissionResources({
+            policy,
+            runId: options.runId,
+            workspaceHash: options.workspaceHash,
+            workspacePath: options.workspacePath,
+            workspaceIdentity: options.workspaceIdentity,
+            researchProjectId: options.researchProjectId
+          });
+          releaseResources = await resourceCoordinator.acquire(
+            resourceRequest.claims,
+            signal,
+            observation => options.observeAdmission?.({ ...observation, toolCallId: request.toolCall.id })
+          );
+          await resourceRequest.verifyWorkspaceIdentity();
+          signal?.throwIfAborted();
+          lease.open = true;
+          const result = await pendingReadLease.run(lease, () => handler(request));
+          // A partial result may return promptly while the tracked lifecycle drains.
+          if (lease.pending.size > 0) resolve(result);
+          return result;
+        } catch (error) {
+          if (lease.pending.size > 0) reject(error);
+          throw error;
+        } finally {
+          lease.open = false;
+          if (lease.pending.size > 0) await Promise.all(lease.pending);
+          try { releaseResources?.(); }
+          finally { releaseSlot(); }
+        }
+      };
+      // Register before admission/dispatch, so run drain also covers late handlers
+      // and reads first registered after drain began. Ordinary calls release first.
+      const lifecycle = executionScope === undefined ? execute() : executionScope.run(execute);
+      void lifecycle.then(resolve, reject);
+    });
   } });
 }

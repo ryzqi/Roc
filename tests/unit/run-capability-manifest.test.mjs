@@ -29,6 +29,7 @@ before(async () => {
       export { createToolProtocolMiddleware } from './src/main/services/deep-agent/tool-protocol';
       export { createEffectiveToolPolicy, createRocToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
       export { createResearchTools } from './src/main/plugins/agent/research-tools';
+      export { bindResearchBatchReadTool } from './src/main/plugins/agent/research-batch-runtime';
       export { buildPromptBlocks, serializePromptBlocks } from './src/main/services/deep-agent/context/prompt-blocks';
       export { DirectReadProvider } from './src/main/services/search/providers/direct-reader-provider';
     `, resolveDir: process.cwd() },
@@ -41,9 +42,14 @@ before(async () => {
 
 function routingToolDefinitions(names, policy) {
   const unexpected = () => assert.fail('routing fixture must not invoke production capabilities');
-  const research = new Map(api.createResearchTools({
+  const projectTools = api.createResearchTools({
     capabilities: { invoke: unexpected }, projectId: 'project', threadId: 'routing', runId: 'routing',
     signal: new AbortController().signal, dispatchStage: unexpected, dispatchReviewQuery: unexpected
+  });
+  const research = new Map(api.bindResearchBatchReadTool({
+    tools: projectTools, policy,
+    snapshot: { researchProjectId: 'project', runId: 'routing', threadId: 'routing', mode: 'run', modelConfig: {} },
+    ledger: { reserve: unexpected, settle: unexpected }, usageObserver: { emitStatus: unexpected }
   }).map(definition => [definition.name, definition]));
   return names.map(name => {
     if (name.startsWith('research_')) assert.ok(research.has(name), `missing production descriptor: ${name}`);
