@@ -1,5 +1,6 @@
 import { HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import type { RunCapabilityManifestV1 } from '../../../shared/types';
+import { currentResearchToolName } from '../../plugins/agent/research-tool-compatibility';
 
 // Keep fixed, narrowly authorized manifests (including evaluation tasks) on their declared schema.
 const PROJECT_TOOL_ANCHORS = [
@@ -79,7 +80,7 @@ function selectTaskTools(text: string, projectTools: ReadonlySet<string>): Set<s
     if (projectTools.has(name)) { selected.add(name); recognized = true; }
   }
   if (!recognized) for (const name of FALLBACK) selected.add(name);
-  return selected;
+  return new Set([...selected].map(name => currentResearchToolName(name, projectTools)));
 }
 
 export function createResearchToolRouter(manifest: RunCapabilityManifestV1) {
@@ -109,8 +110,9 @@ export function createResearchToolRouter(manifest: RunCapabilityManifestV1) {
       selected.add(message.name);
       if (message.status === 'error' && classifyRoutingFailure(message) !== 'execution') continue;
       // Successful handles or execution failures can require related reads/status/cancel paths.
-      const family = Object.values(RESEARCH_TOOL_ROUTES).find(names => (names as readonly string[]).includes(message.name!));
-      for (const name of family ?? []) selected.add(name);
+      const family = Object.values(RESEARCH_TOOL_ROUTES).find(names => names.some(name =>
+        currentResearchToolName(name, projectTools) === message.name));
+      for (const name of family ?? []) selected.add(currentResearchToolName(name, projectTools));
     }
     return new Set(manifest.tools.filter(tool =>
       tool.executionScopes.includes('main') && (!projectTools.has(tool.modelVisibleName) || selected.has(tool.modelVisibleName))

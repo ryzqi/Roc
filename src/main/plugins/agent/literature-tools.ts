@@ -6,7 +6,7 @@ import { literatureAddSchema, literatureCancelImportSchema, literatureGetImportT
   literatureQueryPlanInputSchema, type LiteratureCandidate } from '../../../shared/schemas/literature-import';
 import {planLiteratureQueries} from '../research/literature-query-planner';
 import {changePaperAcquisitionToolSchema, listPaperAcquisitionToolSchema, listPaperAcquisitionResultSchema,
-  paperAcquisitionJobSchema} from '../../../shared/schemas/literature-acquisition';
+  paperAcquisitionJobSchema, type PaperAcquisitionJob} from '../../../shared/schemas/literature-acquisition';
 import type { RocCapabilityRegistry } from '../../kernel/types';
 import { withLiteratureContext, assertLiteratureActive, type LiteratureExecutionContext } from '../../services/literature-context';
 
@@ -72,14 +72,92 @@ export const literatureProcessingToolNames = {
   get: 'research_get_literature_processing', retry: 'research_retry_literature_processing', cancel: 'research_cancel_literature_processing'
 } as const;
 
+const literatureStatusSchema = z.object({
+  metadataImport: literatureGetImportToolSchema.optional().describe('本会话的导入账本；operationId/requestId 二选一，独立分页。提供后自动用回执中的 acquisitionBatchId 查询后台批次。'),
+  processing: listPaperAcquisitionToolSchema.optional().describe('后台批量查询及分页。与 metadataImport 同时提供时，仅传 libraryItemId/offset/limit；批次和目标由导入回执决定。')
+}).strict().refine(request => request.metadataImport === undefined ||
+  (request.processing?.operationId === undefined && request.processing?.destination === undefined),
+'literature_status_import_controls_processing_scope');
+
+const unknownProcessingSchema = z.object({status: z.literal('unknown'), reason: z.literal('no_acquisition_batch_receipt')}).strict();
+const literaturePhaseSchema = z.object({
+  jobId: paperAcquisitionJobSchema.shape.id, libraryItemId: paperAcquisitionJobSchema.shape.libraryItemId,
+  generation: paperAcquisitionJobSchema.shape.generation, updatedAt: paperAcquisitionJobSchema.shape.updatedAt,
+  status: z.union([paperAcquisitionJobSchema.shape.status, z.literal('unknown')]),
+  basis: z.enum(['pipeline_ready', 'current_stage', 'not_observed']), errorCode: paperAcquisitionJobSchema.shape.errorCode,
+  lastFailure: paperAcquisitionJobSchema.shape.lastFailure
+}).strict();
+const literatureStatusResultSchema = z.object({
+  readAt: z.string(), metadataImport: z.union([
+    literatureImportResultSchema.extend({statusScope: z.literal('metadata_import'), metadataImported: z.number().int(), reportingInstruction: z.string()}),
+    z.object({statusScope: z.literal('metadata_import'), status: z.literal('unknown'), reason: z.literal('metadata_lookup_not_requested')}).strict()
+  ]),
+  processing: z.union([listPaperAcquisitionResultSchema.extend({statusScope: z.literal('fulltext_processing'),
+    offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(50)}), unknownProcessingSchema]),
+  acquisition: z.union([z.array(literaturePhaseSchema), unknownProcessingSchema]),
+  parsing: z.union([z.array(literaturePhaseSchema), unknownProcessingSchema]),
+  indexing: z.union([z.array(literaturePhaseSchema), unknownProcessingSchema]),
+  wiki: z.union([z.array(literaturePhaseSchema), unknownProcessingSchema]), limitations: z.array(z.string())
+}).strict();
+
+function phaseStatus(job: PaperAcquisitionJob, stages: PaperAcquisitionJob['stage'][]) {
+  const current = stages.includes(job.stage);
+  // The job is a current checkpoint, not a per-phase history. A receipt or a
+  // later stage alone cannot establish that an earlier phase is still valid.
+  const complete = job.status === 'ready' && job.stage === 'wiki';
+  return {jobId: job.id, libraryItemId: job.libraryItemId, generation: job.generation, updatedAt: job.updatedAt,
+    status: complete ? 'ready' : current ? job.status : 'unknown',
+    basis: complete ? 'pipeline_ready' : current ? 'current_stage' : 'not_observed',
+    errorCode: current ? job.errorCode : null,
+    ...(current && job.lastFailure !== undefined ? {lastFailure: job.lastFailure} : {})};
+}
+
 /** The main conversation can inspect durable jobs from earlier conversations in this project. */
 export function createLiteratureProcessingTools(capabilities: RocCapabilityRegistry, context: LiteratureExecutionContext): StructuredToolInterface[] {
   const invoke = async (capability: string, input: object): Promise<unknown> => {
     assertLiteratureActive(context);
-    return withLiteratureContext(context, () => capabilities.invoke(capability, {...input, projectId: context.projectId}));
+    const result = await withLiteratureContext(context, () => capabilities.invoke(capability, {...input, projectId: context.projectId}));
+    assertLiteratureActive(context);
+    return result;
   };
+  const getProcessing = async (request: z.infer<typeof listPaperAcquisitionToolSchema>) =>
+    listPaperAcquisitionResultSchema.parse(await invoke('research.library.listAcquisition', request));
   return [
-    tool(async input => listPaperAcquisitionResultSchema.parse(await invoke('research.library.listAcquisition', input)), {
+    tool(async request => {
+      const metadata = request.metadataImport === undefined ? null
+        : importReceipt(await invoke('research.library.getImportOperation', request.metadataImport));
+      if (metadata !== null && metadata.destinationProjectId !== null && metadata.destinationProjectId !== context.projectId) {
+        throw new Error('literature_status_project_mismatch');
+      }
+      const metadataImport = metadata ?? {statusScope: 'metadata_import', status: 'unknown', reason: 'metadata_lookup_not_requested'};
+      if (metadata !== null && metadata.acquisitionBatchId === undefined) {
+        const unknown = {status: 'unknown', reason: 'no_acquisition_batch_receipt'};
+        return {readAt: new Date().toISOString(), metadataImport, processing: unknown,
+          acquisition: unknown, parsing: unknown, indexing: unknown, wiki: unknown,
+          limitations: ['元数据回执未记录后台批次，不能推断全文已完成或未请求。可用 processing.libraryItemId 独立查询持久任务。']};
+      }
+      const query = listPaperAcquisitionToolSchema.parse({...request.processing,
+        ...(metadata === null ? {} : {operationId: metadata.acquisitionBatchId,
+          destination: metadata.destinationProjectId === null ? 'library_only' : 'current_project'})});
+      const result = await getProcessing(query);
+      return {readAt: new Date().toISOString(), metadataImport,
+        processing: {...result, statusScope: 'fulltext_processing', offset: query.offset, limit: query.limit},
+        acquisition: result.jobs.map(job => phaseStatus(job, ['resolve', 'download', 'import'])),
+        parsing: result.jobs.map(job => phaseStatus(job, ['parse'])),
+        indexing: result.jobs.map(job => phaseStatus(job, ['index'])),
+        wiki: result.jobs.map(job => phaseStatus(job, ['wiki'])),
+        limitations: ['metadataImport.status/counts 只描述元数据；processingQueued 不是完成数。',
+          '阶段数组仅覆盖 processing 当前页，total 是任务总数；按 processing.nextOffset 续读，不能据本页宣称整批完成。',
+          '账本只记录当前阶段；非当前阶段在全流程 ready 前标为 unknown，保留原始 job、错误与重试时间供核查。readAt 是读取时间，各页不是原子快照。']};
+    }, {
+      name: 'research_literature_status', schema: literatureStatusSchema,
+      metadata: {modelMetadataSource: 'roc', outputSchema: z.toJSONSchema(literatureStatusResultSchema), toolCatalog: {exemplars: [
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {processing: {offset: 0, limit: 20}}},
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {metadataImport: {requestId: 'request', offset: 0, limit: 10}, processing: {offset: 0, limit: 20}}}
+      ]}},
+      description: '只读聚合元数据导入与持久后台处理。可传 metadataImport（operationId/requestId 与分页）自动关联 acquisitionBatchId，或 processing（批次/libraryItemId/目标及分页）批量读取。无参数列出当前项目任务；未知元数据及未观测阶段如实返回 unknown。保留获取、解析、索引、Wiki 的失败/阻塞及分页；只有后台 ready 表示全流程完成。重试和取消仍用独立工具。'
+    }),
+    tool(getProcessing, {
       name: literatureProcessingToolNames.get, schema: listPaperAcquisitionToolSchema,
       description: '分页查询当前项目持久后台文献任务，可按 operationId（导入返回的 acquisitionBatchId）或 libraryItemId 过滤。无需重新检索，跨对话读取真实 stage/status/errorCode。total 是匹配任务总数，jobs 只是当前页，按 nextOffset 继续；不得把当前页完成数当作整批完成。只有 ready 才代表该篇全流程完成，blocked/failed/unavailable/cancelled 均须如实报告。library_only 显式查询全局任务。'
     }),

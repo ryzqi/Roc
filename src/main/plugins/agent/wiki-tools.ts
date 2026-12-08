@@ -8,7 +8,7 @@ import {wikiCreateSchema, wikiSaveSchema, wikiSearchSchema, wikiUpdateSourcesSch
 import {scientificEntitySearchSchema, scientificFactSearchSchema, scientificRelationSearchSchema,
   scientificKnowledgeSearchResultSchema} from '../../../shared/schemas/research-scientific-knowledge-search';
 
-const readNames = ['research_wiki_search', 'research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations',
+const readNames = ['research_wiki_search', 'research_wiki_search_science', 'research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations',
   'research_wiki_read', 'research_wiki_read_relations', 'research_wiki_follow', 'research_wiki_lint', 'research_wiki_read_section', 'research_compare_claims'];
 export const WIKI_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
   ...readNames.map(name => ({name, scope: 'app' as const, effectClass: 'none' as const, riskLevel: 'low' as const,
@@ -22,6 +22,37 @@ const createSchema = z.object(createFields).strict();
 const pageSchema = z.object({pageId: id, offset: z.number().int().min(0).max(100).default(0)}).strict();
 const clip = (value: string, max: number): string => value.length > max ? `${value.slice(0, max)}… [截断]` : value;
 
+const scienceSearchSchema = z.discriminatedUnion('kind', [
+  scientificEntitySearchSchema.omit({projectId: true}),
+  scientificFactSearchSchema.omit({projectId: true}),
+  scientificRelationSearchSchema.omit({projectId: true})
+]);
+const scienceResultSchema = scientificKnowledgeSearchResultSchema.extend({
+  supportStatus: z.literal('requires_validation'), nextStep: z.string()
+});
+// Providers need an object root. Apply defaults only after the exact kind has
+// been validated, so omitted filters cannot introduce fields from another kind.
+const scienceToolSchema = z.object({
+  documentIds: scientificEntitySearchSchema.shape.documentIds.unwrap().optional(),
+  query: scientificEntitySearchSchema.shape.query.unwrap().optional(),
+  offset: scientificEntitySearchSchema.shape.offset.unwrap().optional(),
+  limit: scientificEntitySearchSchema.shape.limit.unwrap().optional(),
+  basisDigest: scientificEntitySearchSchema.shape.basisDigest.unwrap().optional(),
+  kind: z.enum(['entity', 'fact', 'relation']).describe('entity: entityTypes；fact: factTypes/methodId/datasetId/metricId/baselineId/datasetVersion/split；relation: relationTypes/entityId/fromEntityId/toEntityId。只传对应类型的过滤字段。'),
+  entityTypes: scientificEntitySearchSchema.shape.entityTypes.unwrap().optional(),
+  factTypes: scientificFactSearchSchema.shape.factTypes.unwrap().optional(),
+  methodId: scientificFactSearchSchema.shape.methodId.unwrap().optional(),
+  datasetId: scientificFactSearchSchema.shape.datasetId.unwrap().optional(),
+  metricId: scientificFactSearchSchema.shape.metricId.unwrap().optional(),
+  baselineId: scientificFactSearchSchema.shape.baselineId.unwrap().optional(),
+  datasetVersion: scientificFactSearchSchema.shape.datasetVersion.unwrap().optional(),
+  split: scientificFactSearchSchema.shape.split.unwrap().optional(),
+  relationTypes: scientificRelationSearchSchema.shape.relationTypes.unwrap().optional(),
+  entityId: scientificRelationSearchSchema.shape.entityId.unwrap().optional(),
+  fromEntityId: scientificRelationSearchSchema.shape.fromEntityId.unwrap().optional(),
+  toEntityId: scientificRelationSearchSchema.shape.toEntityId.unwrap().optional()
+}).strict().pipe(scienceSearchSchema);
+
 /** Paginated navigation over derived drafts; all factual citations still target original evidence. */
 export function createWikiTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry}): StructuredToolInterface[] {
   const visited = new Set<string>();
@@ -32,6 +63,12 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
   };
   const read = async <T>(action: () => Promise<T>): Promise<T> => {
     return await action();
+  };
+  const searchScience = async (kind: z.infer<typeof scienceSearchSchema>['kind'], request: object) => {
+    const result = scientificKnowledgeSearchResultSchema.parse(await invoke('knowledge.search', {...request, kind}));
+    if (result.projectId !== input.projectId || result.kind !== kind) throw new Error('research_scientific_tool_project_mismatch');
+    return {...result, supportStatus: 'requires_validation',
+      nextStep: '使用命中的documentId检索原始科学对象，再通过research_read_scientific_context及research_validate_scientific_evidence核查；来源有效不等于科学确认。'};
   };
   const projectPage = (page: WikiPage, offset: number): unknown => {
     const key = `${page.page.id}:${page.page.revision}:${offset}`;
@@ -51,6 +88,16 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       fallback: '证据不足、来源失效或原句问题：使用 research_search_scientific_knowledge 与 research_validate_scientific_evidence 核验，只有原始 knowledge chunkId 才能交给 research_capture_evidence；不要把 Wiki 文字当成新证据。'};
   };
   return [
+    tool(({kind, ...request}) => searchScience(kind, request), {
+      name: 'research_wiki_search_science',
+      metadata: {modelMetadataSource: 'roc', outputSchema: z.toJSONSchema(scienceResultSchema), toolCatalog: {exemplars: [
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'entity', query: 'Original baseline', limit: 5}},
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'fact', factTypes: ['experimental_result'], split: 'test', limit: 5}},
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'relation', relationTypes: ['EVALUATES_WITH'], limit: 5}}
+      ]}},
+      description: '按 kind 分页检索当前项目的科研实体、事实或关系。保留原名称/别名、实验条件、原值单位和原始来源；documentIds 与 basisDigest 锁定范围及依据，按 nextOffset 续读。exactMatch 只表示名称匹配，不合并论文身份；来源有效不等于科学确认，命中后仍需读原文并验证。',
+      schema: scienceToolSchema
+    }),
     ...([
       {kind: 'entity', name: 'entities', schema: scientificEntitySearchSchema.omit({projectId: true, kind: true}),
         description: '按原始名称及显式别名分页查找当前项目的科研实体。exactMatch只表示名称匹配，不合并跨论文身份；用返回ID查事实和关系。'},
@@ -58,12 +105,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
         description: '按Method/Model、Dataset、Metric及实验条件分页查找来源有效的科研事实。保留原值、单位、unknown条件和原始PDF定位；科学支持仍未审核。'},
       {kind: 'relation', name: 'relations', schema: scientificRelationSearchSchema.omit({projectId: true, kind: true}),
         description: '按实体端点和有来源的关系类型分页查找科研关系与有意义邻居。返回原始证据，不把相似名称当成关系。'}
-    ] as const).map(({kind, name, schema, description}) => tool(async request => {
-      const result = scientificKnowledgeSearchResultSchema.parse(await invoke('knowledge.search', {...request, kind}));
-      if (result.projectId !== input.projectId || result.kind !== kind) throw new Error('research_scientific_tool_project_mismatch');
-      return {...result, supportStatus: 'requires_validation',
-        nextStep: '使用命中的documentId检索原始科学对象，再通过research_read_scientific_context及research_validate_scientific_evidence核查；来源有效不等于科学确认。'};
-    }, {name: `research_wiki_search_${name}`, description,
+    ] as const).map(({kind, name, schema, description}) => tool(request => searchScience(kind, request), {name: `research_wiki_search_${name}`, description,
       schema})),
     tool(async request => {
       input.signal.throwIfAborted();

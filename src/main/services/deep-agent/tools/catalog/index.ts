@@ -5,6 +5,7 @@ import { isRecord, readToolDiscovery } from './discovery';
 import { compareCatalogStrings, copyCatalogJson, freezeCatalogValue, hashCatalogValue,
   NORMALIZED_TOOL_SCHEMA_VERSION, normalizeCatalogToolSchema } from './schema';
 import type { RuntimeCatalogTool, ToolCard, ToolCatalog, ToolCatalogSnapshot, ToolDescriptor, ToolOutputContract } from './types';
+import { currentResearchToolName } from '../../../../plugins/agent/research-tool-compatibility';
 
 export type * from './types';
 export { NORMALIZED_TOOL_SCHEMA_VERSION, normalizeCatalogToolSchema } from './schema';
@@ -65,11 +66,14 @@ export function createToolCatalog(manifest: Pick<RunCapabilityManifestV1, 'tools
       : { status: 'declared', source: 'runtime.metadata.outputSchema', ...normalizeCatalogToolSchema(outputSchema) };
     // Drop only absent optional fields. Values and missing reconcile/tool versions stay exactly as frozen.
     const authority = copyCatalogJson(Object.fromEntries(Object.entries(policy).filter(([, value]) => value !== undefined))) as RunCapabilityManifestToolV1;
+    const discovery = readToolDiscovery(policy, runtime.metadata);
     const descriptor = {
       ...authority, id: policy.canonicalIdentity, name: runtime.name, description: runtime.description,
       normalizedSchemaVersion: schema.normalizedSchemaVersion, inputSchema: schema.schema,
       schemaHash: schema.hash, schemaVersion: schema.version, outputContract,
-      ...readToolDiscovery(policy, runtime.metadata)
+      ...discovery,
+      prerequisites: [...new Set(discovery.prerequisites.map(id => id.startsWith('research:')
+        ? `research:${currentResearchToolName(id.slice('research:'.length), modelNames)}` : id))]
     };
     descriptors.push(freezeCatalogValue({ ...descriptor, descriptorVersion: `tool-descriptor-v1:${hashCatalogValue(descriptor)}` }));
   }

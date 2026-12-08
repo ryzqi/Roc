@@ -149,7 +149,7 @@ test('focused routes retain discovery prerequisites and live corrections retain 
   const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
   for (const query of ['撰写方法章节', '核对论文里的表格']) {
     const selected = policy.selectModelTools([new HumanMessage(query)]);
-    for (const name of ['research_overview', 'research_list_artifacts', 'research_read_artifact']) {
+    for (const name of ['research_project_status', 'research_list_artifacts', 'research_read_artifact']) {
       assert.ok(selected.has(name), `${query}: missing prerequisite ${name}`);
     }
   }
@@ -191,7 +191,7 @@ test('wiki and review routes retain complete read and execution lifecycle paths'
       'research_read_scientific_context', 'research_validate_scientific_evidence']],
     ['运行系统综述查询', ['research_review_read', 'research_review_execute_query',
       'research_review_get_query', 'research_review_cancel_query']],
-    ['推进研究阶段', ['research_run_stage', 'research_stage_runs', 'research_cancel_stage_run', 'research_inspect_workflow']]
+    ['推进研究阶段', ['research_run_stage', 'research_project_status', 'research_cancel_stage_run']]
   ]) {
     const selected = policy.selectModelTools([new HumanMessage(query)]);
     for (const name of names) assert.ok(selected.has(name), `${query}: ${name}`);

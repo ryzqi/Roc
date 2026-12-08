@@ -436,7 +436,16 @@ test('real research factories normalize successfully and expose evidence-backed 
     ['cancel_stage_run', 'stage_runs'], ['review_cancel_query', 'review_get_query']
   ]) assert.ok(card(name).prerequisites.includes(`research:research_${prior}`));
   assert.deepEqual(card('add_literature').prerequisites, []);
-  assert.ok(catalog.cards.every(card => card.exemplars.length === 0 && card.outputContractStatus === 'unknown'));
+  const consolidated = new Set(['research_wiki_search_science', 'research_project_status', 'research_literature_status']);
+  for (const card of catalog.cards) {
+    if (consolidated.has(card.name)) {
+      assert.ok(card.exemplars.length > 0);
+      assert.equal(card.outputContractStatus, 'declared');
+    } else {
+      assert.equal(card.exemplars.length, 0);
+      assert.equal(card.outputContractStatus, 'unknown');
+    }
+  }
   const selected = api.createToolCatalog(manifest([policies.find(p => p.modelVisibleName === 'research_wiki_read')]),
     [runtimeTools.find(t => t.name === 'research_wiki_read')]);
   assert.equal(selected.cards.length, 1);

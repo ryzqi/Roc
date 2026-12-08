@@ -19,6 +19,7 @@ export async function loadInventoryRuntime() {
         export { compileRunCapabilityManifest, bindMcpToolContracts, isRunCapabilityManifestIntegrityValid }
           from './src/main/plugins/agent/run-capability-manifest';
         export { createResearchTools, RESEARCH_TOOL_DESCRIPTORS } from './src/main/plugins/agent/research-tools';
+        export { RESEARCH_TOOL_REPLACEMENTS } from './src/main/plugins/agent/research-tool-compatibility';
         export { BASE_TOOL_DECLARATIONS } from './src/main/services/deep-agent/base-tool-declarations';
         export { assembleContextHarness } from './src/main/services/deep-agent/context/context-assembler';
         export { createMemorySearchTool, createRememberTool } from './src/main/services/deep-agent/context/memory-tools';

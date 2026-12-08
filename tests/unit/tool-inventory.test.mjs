@@ -58,6 +58,29 @@ test('integrity rejects missing, extra and duplicate definitions or implementati
   assert.throws(() => assertUniqueNames('manifest', [...manifest, manifest[0]], 'canonicalIdentity'), /inventory_duplicate:manifest/);
 });
 
+test('new runs select consolidated entries while frozen historical names still bind original implementations', async () => {
+  const a = runtime.api;
+  const mcp = createMcpFixture(a);
+  const s = inventoryScenarios(a.chatRunModeSchema.options).find(s => s.id === 'chat/research');
+  const current = compileScenario(a, s, mcp);
+  for (const [legacy, replacement] of Object.entries(a.RESEARCH_TOOL_REPLACEMENTS)) {
+    assert.ok(!current.tools.some(tool => tool.modelVisibleName === legacy), legacy);
+    const contract = current.tools.find(tool => tool.modelVisibleName === replacement);
+    assert.ok(contract, replacement);
+    const historical = { ...current, tools: [{ ...contract,
+      canonicalIdentity: `research:${legacy}`, modelVisibleName: legacy }] };
+    const result = await a.createExecutorTools(executorInput(s, historical, () => []));
+    const oldTool = result.runTools.find(tool => tool.name === legacy);
+    assert.ok(oldTool, legacy);
+    assert.ok(!result.runTools.some(tool => tool.name === replacement));
+    const entry = report.catalog.find(tool => tool.name === legacy);
+    assert.equal(entry.compatibilityOnly, true);
+    assert.equal(entry.registered, false);
+    assert.equal(entry.authorized, false);
+    assert.equal(entry.modelVisible, false);
+  }
+});
+
 test('context and background factory candidates have declarations before manifest filtering', () => {
   const a = runtime.api;
   const context = [a.createMemorySearchTool({ search: offlineOnly, applicability: '' }),

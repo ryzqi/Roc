@@ -26,6 +26,7 @@ import {createResearchSubmissionTools,RESEARCH_SUBMISSION_TOOL_DESCRIPTORS} from
 import {createResearchCollaborationTools,RESEARCH_COLLABORATION_TOOL_DESCRIPTORS} from './research-collaboration-tools';
 import {createReviewQueryTools, REVIEW_QUERY_TOOL_DESCRIPTORS, type DispatchReviewQuery} from './review-query-tools';
 import { researchStageSchema } from '../../../shared/schemas/research';
+import {researchStageRunSchema} from '../../../shared/schemas/research-runs';
 import {referenceCheckRequestSchema, referenceCheckReportSchema} from '../../../shared/schemas/research-reference-check';
 import {withLiteratureContext} from '../../services/literature-context';
 import type { ResearchProseLintReport } from '../../../shared/schemas/research-prose';
@@ -73,6 +74,7 @@ export const RESEARCH_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
   { name: scientificToolNames.search, scope: 'memory', effectClass: 'network_read', riskLevel: 'low', executionScopes: readScopes },
   { name: scientificToolNames.context, scope: 'memory', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: scientificToolNames.validate, scope: 'memory', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
+  { name: 'research_project_status', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_overview', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_list_artifacts', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_read_artifact', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
@@ -89,6 +91,7 @@ export const RESEARCH_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
   { name: 'research_read_literature_search', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
   { name: 'research_add_literature', scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
   { name: 'research_get_literature_import', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
+  { name: 'research_literature_status', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
   { name: 'research_cancel_literature_import', scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
   { name: literatureProcessingToolNames.get, scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
   { name: literatureProcessingToolNames.retry, scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
@@ -101,6 +104,25 @@ export const RESEARCH_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
 
 const GATE_TOOL_NAME = 'research_approve_gate';
 const maxInlineChars = 12000;
+
+const statusRunSchema = researchStageRunSchema.pick({taskId: true, projectId: true, stage: true, status: true,
+  role: true, outputKind: true, error: true, outputArtifactIds: true, createdAt: true, startedAt: true, endedAt: true,
+  parentRunId: true, retryOfRunId: true}).extend({runId: researchStageRunSchema.shape.id});
+// The workflow payload remains owned by the inspection tool. Its heterogeneous
+// reports and findings are intentionally open here rather than copied and narrowed.
+const projectStatusResultSchema = z.discriminatedUnion('view', [
+  z.object({view: z.literal('summary'), readAt: z.string(), verification: z.literal('workflow_state'),
+    data: z.object({}).loose().describe('Unmodified research_overview projection: project, stage state, gates, artifacts and nextAction.'),
+    failures: z.array(z.object({stage: researchStageSchema, status: z.string(), runId: z.string().nullable(), error: z.string()}).strict()),
+    limitations: z.array(z.string())}).strict(),
+  z.object({view: z.literal('workflow'), readAt: z.string(),
+    data: z.object({}).loose().describe('Unmodified research_inspect_workflow result, including kind, verification, report, findings, nextActions and limitations.')}).strict(),
+  z.object({view: z.literal('runs'), readAt: z.string(), verification: z.literal('stored_receipt'),
+    data: z.union([statusRunSchema, z.object({runs: z.array(statusRunSchema), offset: z.number().int().min(0).max(199),
+      limit: z.number().int().min(1).max(50), nextOffset: z.number().int().nonnegative().nullable(),
+      historyLimit: z.literal(200), historyLimitReached: z.boolean()}).strict()]),
+    limitations: z.array(z.string()).optional()}).strict()
+]);
 
 export function createResearchTools(input: {
   capabilities: RocCapabilityRegistry;
@@ -120,6 +142,31 @@ export function createResearchTools(input: {
   };
   const workflow = async (): Promise<ResearchWorkflowSnapshot> =>
     await invoke<ResearchWorkflowSnapshot>('research.workflow.get', { id: projectId });
+  const overview = async () => ({
+    project: await invoke<ResearchProject>('research.projects.get', {id: projectId}),
+    snapshot: await workflow(),
+    artifacts: await invoke<ResearchArtifact[]>('research.artifacts.list', {projectId})
+  });
+  const getRun = (runId: string) => invoke<ResearchStageRun>('research.workflow.getRun', {projectId, runId});
+  const listRuns = (limit: number) => invoke<ResearchStageRun[]>('research.workflow.listRuns', {projectId, limit});
+  const workflowTools = createResearchWorkflowTools(input);
+  const workflowTool = workflowTools.find(candidate => candidate.name === 'research_inspect_workflow');
+  if (workflowTool === undefined || !(workflowTool.schema instanceof z.ZodType)) throw new Error('research_workflow_tool_schema_missing');
+  const runFields = {
+    runId: z.string().trim().min(1).optional(),
+    limit: z.number().int().min(1).max(50).optional(),
+    offset: z.number().int().min(0).max(199).optional()
+  };
+  const statusSchema = z.object({
+    view: z.enum(['summary', 'workflow', 'runs']),
+    input: workflowTool.schema.optional().describe('workflow 的原始检查参数；省略时读取阶段状态。保留全部 kind、版本哈希和分页字段。'),
+    ...runFields
+  }).strict().pipe(z.discriminatedUnion('view', [
+    z.object({view: z.literal('summary')}).strict(),
+    z.object({view: z.literal('workflow'), input: workflowTool.schema.default({kind: 'workflow'})}).strict(),
+    z.object({view: z.literal('runs'), ...runFields}).strict().refine(
+      request => request.runId === undefined || request.offset === undefined, 'research_run_offset_requires_list')
+  ]));
 
   const gateState = Annotation.Root({
     note: Annotation<string | undefined>(),
@@ -238,7 +285,7 @@ export function createResearchTools(input: {
     ...createPaperDeepTools(input),
     ...createWritingTools(input),
     ...createReviewTools(input),
-    ...createResearchWorkflowTools(input),
+    ...workflowTools,
     ...createResearchProposalTools(input),
     ...createResearchResultTools(input),
     ...createResearchImpactTools(input),
@@ -246,11 +293,52 @@ export function createResearchTools(input: {
     ...createResearchCollaborationTools(input),
     ...createReviewQueryTools(input),
     ...createScientificTools(input),
-    tool(async () => summarizeOverview(
-      await invoke<ResearchProject>('research.projects.get', { id: projectId }),
-      await workflow(),
-      await invoke<ResearchArtifact[]>('research.artifacts.list', { projectId })
-    ), {
+    tool(async (request, config) => {
+      if (request.view === 'workflow') {
+        // Only the outer status tool owns the model's ToolCall. Keep runtime
+        // callbacks/context, but let the nested inspection return its raw data.
+        const {toolCall: _toolCall, ...inspectionConfig} = config ?? {};
+        const data = await workflowTool.invoke(request.input, inspectionConfig);
+        return {view: request.view, readAt: new Date().toISOString(), data};
+      }
+      if (request.view === 'summary') {
+        const {project, snapshot, artifacts} = await overview();
+        return {view: request.view, readAt: new Date().toISOString(), verification: 'workflow_state',
+          data: summarizeOverview(project, snapshot, artifacts),
+          failures: snapshot.stages.filter(stage => stage.lastError !== null)
+            .map(stage => ({stage: stage.stage, status: stage.status, runId: stage.activeRunId, error: stage.lastError})),
+          limitations: ['本次查询的持久状态；多次读取不是原子快照，项目状态不代表运行或工件检查通过。']};
+      }
+      const runStatus = (run: ResearchStageRun) => ({...summarizeRun(run), projectId: run.projectId,
+        createdAt: run.createdAt, parentRunId: run.parentRunId, retryOfRunId: run.retryOfRunId});
+      if (request.runId !== undefined) {
+        const run = await getRun(request.runId);
+        return {view: request.view, readAt: new Date().toISOString(), verification: 'stored_receipt', data: runStatus(run)};
+      }
+      const offset = request.offset ?? 0, limit = request.limit ?? 10;
+      // The existing repository exposes a recent-history window of at most 200,
+      // not a total count or stable cursor. Never imply older history is exhausted.
+      const queryLimit = Math.min(offset + limit + 1, 200);
+      const runs = await listRuns(queryLimit);
+      const end = Math.min(offset + limit, 200);
+      return {view: request.view, readAt: new Date().toISOString(), verification: 'stored_receipt',
+        data: {runs: runs.slice(offset, end).map(runStatus), offset, limit,
+          nextOffset: runs.length > end ? end : null, historyLimit: 200,
+          historyLimitReached: runs.length === 200},
+        limitations: ['最近运行按当前顺序分页；新增运行会改变偏移。historyLimitReached 表示窗口已满，nextOffset=null 不证明更早历史不存在；已知 runId 可直接读取。']};
+    }, {
+      name: 'research_project_status', schema: statusSchema,
+      metadata: {modelMetadataSource: 'roc', outputSchema: z.toJSONSchema(projectStatusResultSchema), toolCatalog: {exemplars: [
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'summary'}},
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'workflow', input: {kind: 'workflow'}}},
+        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'runs', offset: 0, limit: 10}}
+      ]}},
+      description: '只读查询项目。summary 返回目标、阶段、闸门与失败；workflow 用嵌套 input 完整复用检查工具的全部 kind、哈希、新鲜度与分页；runs 传 runId 读单次，或 offset/limit 分页读最近最多200次。保留完整错误；readAt 是读取时间，stored_receipt 不证明当前文件有效。'
+    }),
+    tool(async () => {
+      const {project, snapshot, artifacts} = await overview();
+      return summarizeOverview(project, snapshot, artifacts);
+    }, {
       name: 'research_overview',
       description: '读取当前研究项目的目标、当前阶段、阶段状态、人工闸门、工件数量和下一步建议。任何阶段操作前先看这里。',
       schema: z.object({}).strict()
@@ -378,9 +466,9 @@ export function createResearchTools(input: {
     }),
     tool(async ({ runId, limit }) => {
       if (runId !== undefined) {
-        return summarizeRun(await invoke<ResearchStageRun>('research.workflow.getRun', { projectId, runId }));
+        return summarizeRun(await getRun(runId));
       }
-      const runs = await invoke<ResearchStageRun[]>('research.workflow.listRuns', { projectId, limit: limit ?? 10 });
+      const runs = await listRuns(limit ?? 10);
       return { runs: runs.map(summarizeRun) };
     }, {
       name: 'research_stage_runs',

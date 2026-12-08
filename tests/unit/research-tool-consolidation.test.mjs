@@ -1,0 +1,499 @@
+import assert from 'node:assert/strict';
+import {after, before, test} from 'node:test';
+import {mkdtemp, mkdir, rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {build} from 'esbuild';
+import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
+import {loadScientificSearchApi} from './fixtures/scientific-search-fixture.mjs';
+import {scientificWikiFixture} from './fixtures/scientific-wiki-fixture.mjs';
+
+let directory, api;
+before(async () => {
+  await mkdir('.runtime/tmp', {recursive: true});
+  directory = await mkdtemp(join(process.cwd(), '.runtime/tmp/tool-consolidation-'));
+  const outfile = join(directory, 'api.mjs');
+  await build({stdin: {contents: `
+    export {createResearchTools, RESEARCH_TOOL_DESCRIPTORS} from './src/main/plugins/agent/research-tools';
+    export {createWikiTools} from './src/main/plugins/agent/wiki-tools';
+    export {literatureContext} from './src/main/services/literature-context';
+    export {scientificKnowledgeSearchSchema} from './src/shared/schemas/research-scientific-knowledge-search';
+    export {z} from 'zod';
+    export {tool} from 'langchain';
+  `, resolveDir: process.cwd()}, outfile, bundle: true, format: 'esm', platform: 'node',
+    packages: 'external', loader: {'.md': 'text'}, logLevel: 'silent'});
+  api = await import(pathToFileURL(outfile).href);
+});
+after(async () => {if (directory) await rm(directory, {recursive: true, force: true});});
+
+const H = 'a'.repeat(64), time = '2026-12-08T00:00:00.000Z';
+const longError = 'Provider failed: ' + 'complete diagnostic\n'.repeat(700);
+function connect(respond = () => assert.fail('unexpected capability'), {controller = new AbortController()} = {}) {
+  const calls = [], capabilities = {invoke: async (name, request, signal) => {
+    let context;
+    if (name.startsWith('research.library.')) context = api.literatureContext();
+    calls.push({name, request, signal, context});
+    return await respond(name, request, signal);
+  }};
+  const tools = api.createResearchTools({capabilities, projectId: 'project', threadId: 'thread', runId: 'conversation-run',
+    signal: controller.signal, dispatchStage: () => assert.fail('unexpected stage dispatch'),
+    dispatchReviewQuery: () => assert.fail('unexpected review dispatch')});
+  return {calls, tools, controller, get: name => {
+    const value = tools.find(candidate => candidate.name === name);
+    assert.ok(value, `missing registered tool ${name}`);
+    return value;
+  }};
+}
+const requests = calls => calls.map(({name, request}) => ({name, request}));
+const searchResult = kind => ({projectId: 'project', kind, basisDigest: H, hits: [], nextOffset: 7,
+  unavailable: [{documentId: 'stale-document', state: 'stale', configurationError: 'model_changed'}], scientificApproval: 'unreviewed'});
+function snapshot() {
+  return {projectId: 'project', projectStatus: 'active', currentStage: 'writing', lastEvent: {
+    type: 'stage.failed', stage: 'writing', message: longError, createdAt: time
+  }, stages: ['reading', 'writing'].map(stage => ({stage, status: 'failed', activeRunId: `${stage}-run`,
+    artifactIds: ['paper'], enteredAt: time, completedAt: null, gateRequired: true, gateApproved: false,
+    lastError: `${stage}: ${longError}`}))};
+}
+const stageRun = index => ({id: `run-${index}`, taskId: `task-${index}`, projectId: 'project', stage: 'writing',
+  status: 'failed', role: 'writer', outputKind: 'manuscript', error: longError, outputArtifactIds: ['paper'],
+  createdAt: time, startedAt: time, endedAt: time, parentRunId: null, retryOfRunId: 'run-prior'});
+const job = (overrides = {}) => ({id: 'job', projectId: 'project', libraryItemId: 'item', title: 'Paper', generation: 'generation',
+  stage: 'resolve', status: 'queued', attempts: 0, nextRetryAt: null, documentId: null, receipt: null,
+  errorCode: null, updatedAt: time, ...overrides});
+const metadataReceipt = (overrides = {}) => ({operationId: 'metadata-operation', requestId: 'request', status: 'completed',
+  acquisitionBatchId: 'batch', processingQueued: 3, destinationProjectId: 'project', requestedCount: 4, processedCount: 4,
+  counts: {created: 1, linked: 1, alreadyPresent: 1, skippedArchived: 1, failed: 0, cancelled: 0, notProcessed: 0},
+  items: [], nextOffset: null, ...overrides});
+const listResult = jobs => ({jobs, total: jobs.length, nextOffset: null});
+async function assertDeclaredOutput(tool, value) {
+  assert.equal(tool.metadata.modelMetadataSource, 'roc');
+  assert.ok(tool.metadata.outputSchema);
+  const validator = api.tool(async () => true, {name: 'validate_declared_output', description: 'Test output contract',
+    schema: tool.metadata.outputSchema});
+  assert.equal(await validator.invoke(JSON.parse(JSON.stringify(value))), true);
+  await assert.rejects(validator.invoke({unexpected: true}));
+}
+
+test('catalog exemplars are executable and their actual results satisfy declared output contracts', async () => {
+  const c = connect((name, request) => {
+    switch (name) {
+      case 'research.wiki.knowledge.search': return searchResult(request.kind);
+      case 'research.projects.get': return {id: 'project', title: 'Research', description: 'Goal', language: 'en', status: 'active', workspacePath: '/workspace'};
+      case 'research.workflow.get': return snapshot();
+      case 'research.artifacts.list': case 'research.workflow.listRuns': return [];
+      case 'research.library.getImportOperation': return metadataReceipt();
+      case 'research.library.listAcquisition': return listResult([job()]);
+      default: assert.fail(`unexpected exemplar capability ${name}`);
+    }
+  });
+  for (const name of ['research_wiki_search_science', 'research_project_status', 'research_literature_status']) {
+    const tool = c.get(name), {exemplars} = tool.metadata.toolCatalog;
+    assert.ok(exemplars.length > 0);
+    for (const example of exemplars) {
+      assert.match(example.source, /research-tool-consolidation\.test\.mjs/);
+      await assertDeclaredOutput(tool, await tool.invoke(example.input));
+    }
+  }
+});
+
+test('all three new names and legacy names remain registered with their original permission boundaries', () => {
+  const c = connect(), names = c.tools.map(tool => tool.name);
+  assert.equal(new Set(names).size, names.length);
+  assert.deepEqual([...names].sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
+  for (const [canonical, aliases, scopes] of [
+    ['research_wiki_search_science', ['research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations'], ['main', 'subagent']],
+    ['research_project_status', ['research_overview', 'research_stage_runs', 'research_inspect_workflow'], ['main', 'subagent']],
+    ['research_literature_status', ['research_get_literature_import', 'research_get_literature_processing'], ['main']]
+  ]) {
+    for (const name of [canonical, ...aliases]) {
+      assert.ok(names.includes(name));
+      const descriptor = api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name);
+      assert.equal(descriptor.effectClass, 'none');
+      assert.deepEqual(descriptor.executionScopes, scopes);
+    }
+    const schema = api.z.toJSONSchema(c.get(canonical).schema, {io: 'input'});
+    assert.equal(schema.type, 'object'); assert.equal(schema.additionalProperties, false);
+  }
+  for (const name of ['research_retry_literature_processing', 'research_cancel_literature_processing',
+    'research_cancel_literature_import', 'research_run_stage', 'research_cancel_stage_run', 'research_approve_gate']) {
+    assert.ok(names.includes(name));
+    assert.equal(api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name).effectClass, 'external_call');
+  }
+});
+
+test('scientific search forwards the complete real contracts and returns the same result as every legacy alias', async () => {
+  const common = {query: ' Original ', documentIds: ['document'], basisDigest: H, offset: 3, limit: 4};
+  for (const [kind, alias, filters] of [
+    ['entity', 'entities', {entityTypes: ['Method', 'Algorithm']}],
+    ['fact', 'facts', {factTypes: ['experimental_result'], methodId: 'method', datasetId: 'dataset', metricId: 'metric',
+      baselineId: 'baseline', datasetVersion: 'v1', split: 'test'}],
+    ['relation', 'relations', {relationTypes: ['EVALUATES_WITH'], entityId: 'entity', fromEntityId: 'from', toEntityId: 'to'}]
+  ]) {
+    const c = connect(() => searchResult(kind)), input = {...common, ...filters};
+    const unified = await c.get('research_wiki_search_science').invoke({kind, ...input});
+    const legacy = await c.get(`research_wiki_search_${alias}`).invoke(input);
+    assert.deepEqual(unified, legacy);
+    assert.deepEqual(c.calls[0].request, api.scientificKnowledgeSearchSchema.parse({kind, ...input, projectId: 'project'}));
+    assert.deepEqual(c.calls[0].request, c.calls[1].request);
+    assert.equal(c.calls[0].name, 'research.wiki.knowledge.search');
+    assert.equal(c.calls[0].signal, c.controller.signal);
+    assert.equal(unified.nextOffset, 7); assert.equal(unified.basisDigest, H);
+    assert.deepEqual(unified.unavailable, searchResult(kind).unavailable);
+    assert.equal(unified.scientificApproval, 'unreviewed'); assert.equal(unified.supportStatus, 'requires_validation');
+    await c.get('research_wiki_search_science').invoke({kind});
+    assert.deepEqual(c.calls.at(-1).request, api.scientificKnowledgeSearchSchema.parse({kind, projectId: 'project'}));
+  }
+});
+
+test('scientific search rejects cross-kind filters, forged scope and invalid pagination before invoking', async () => {
+  const c = connect(), read = c.get('research_wiki_search_science');
+  for (const input of [
+    {kind: 'entity', factTypes: []}, {kind: 'fact', entityTypes: []}, {kind: 'relation', methodId: null},
+    {kind: 'fact', fromEntityId: null}, {kind: 'entity', projectId: 'other'}, {kind: 'invented'},
+    {kind: 'entity', documentIds: ['duplicate', 'duplicate']}, {kind: 'fact', limit: 21},
+    {kind: 'relation', offset: -1}, {kind: 'relation', basisDigest: 'unbound'}, {kind: 'entity', query: 'x'.repeat(301)}
+  ]) await assert.rejects(read.invoke(input));
+  assert.equal(c.calls.length, 0);
+});
+
+test('unified science ToolCalls preserve published entities, facts, relations, evidence and pagination', async () => {
+  const sourceApi = await loadScientificSearchApi();
+  let f;
+  try {
+    const services = await importTypeScriptModule('src/main/plugins/research/scientific-extraction-service.ts',
+      {platform: 'node', external: ['@napi-rs/canvas'], tempDir: '.runtime/tmp'});
+    f = await scientificWikiFixture(sourceApi, services);
+    await f.publishKnowledge();
+    const before = f.db.serialize();
+    const tools = api.createWikiTools({projectId: f.project.id, signal: new AbortController().signal,
+      capabilities: {invoke: (name, request, signal) => {
+        assert.equal(name, 'research.wiki.knowledge.search');
+        return f.service.search(request, signal);
+      }}});
+    const unified = tools.find(tool => tool.name === 'research_wiki_search_science');
+    for (const [kind, alias] of [['entity', 'entities'], ['fact', 'facts'], ['relation', 'relations']]) {
+      const legacy = tools.find(tool => tool.name === `research_wiki_search_${alias}`);
+      let offset = 0, basisDigest;
+      const hits = [];
+      do {
+        const fields = {documentIds: [f.document.id], limit: 1, offset, ...(basisDigest ? {basisDigest} : {})};
+        const expected = await f.service.search({projectId: f.project.id, kind, ...fields});
+        const message = await unified.invoke({type: 'tool_call', id: `science-${kind}-${offset}`,
+          name: unified.name, args: {kind, ...fields}});
+        const result = JSON.parse(message.content);
+        await assertDeclaredOutput(unified, result);
+        assert.deepEqual(result, await legacy.invoke(fields));
+        assert.deepEqual(result.hits, expected.hits);
+        assert.equal(result.basisDigest, expected.basisDigest);
+        assert.equal(result.nextOffset, expected.nextOffset);
+        assert.equal(result.scientificApproval, 'unreviewed');
+        hits.push(...result.hits); offset = result.nextOffset; basisDigest = result.basisDigest;
+      } while (offset !== null);
+      assert.ok(hits.length > 0, `actual ${kind} results`);
+      for (const hit of hits) {
+        assert.ok(hit.value.evidence[0].locator);
+        assert.equal(hit.value.evidence[0].identity.documentId, f.document.id);
+        assert.equal(hit.source.documentId, f.document.id);
+      }
+      if (kind === 'fact') {
+        const fact = hits.find(hit => hit.value.factType === 'experimental_result').value;
+        assert.equal(fact.value.raw, '90'); assert.equal(fact.value.unit, 'ratio');
+        assert.equal(fact.conditions.split, 'unknown'); assert.ok(fact.conditionEvidence.length > 0);
+      }
+    }
+    assert.deepEqual(f.db.serialize(), before);
+  } finally {
+    if (f) await f.finish();
+    await sourceApi.dispose();
+  }
+});
+
+test('scientific search preserves output validation, scope checks and cancellation', async () => {
+  for (const value of [{...searchResult('fact'), projectId: 'other'}, searchResult('entity')]) {
+    await assert.rejects(connect(() => value).get('research_wiki_search_science').invoke({kind: 'fact'}), /project_mismatch/);
+  }
+  await assert.rejects(connect(() => ({hits: []})).get('research_wiki_search_science').invoke({kind: 'entity'}));
+  const controller = new AbortController(), c = connect(() => {
+    controller.abort(new Error('stopped-search')); return searchResult('entity');
+  }, {controller});
+  await assert.rejects(c.get('research_wiki_search_science').invoke({kind: 'entity'}), /stopped-search/);
+  assert.equal(c.calls.length, 1);
+});
+
+test('project summary reuses the overview and retains failures from every stage without confusing project status', async () => {
+  const project = {id: 'project', title: 'Research', description: 'Goal', language: 'en', status: 'active', workspacePath: '/workspace'};
+  const c = connect(name => {
+    if (name === 'research.projects.get') return project;
+    if (name === 'research.workflow.get') return snapshot();
+    assert.equal(name, 'research.artifacts.list'); return [];
+  });
+  const before = Date.now(), status = await c.get('research_project_status').invoke({view: 'summary'});
+  const legacy = await c.get('research_overview').invoke({});
+  assert.deepEqual(status.data, legacy);
+  assert.equal(status.data.project.status, 'active'); assert.equal(status.data.stageStatus, 'failed');
+  assert.deepEqual(status.failures.map(item => item.error), snapshot().stages.map(stage => stage.lastError));
+  assert.equal(status.data.lastError, `writing: ${longError}`);
+  assert.equal(status.data.lastEvent.message, longError);
+  assert.equal(status.verification, 'workflow_state'); assert.ok(Date.parse(status.readAt) >= before);
+  assert.deepEqual(requests(c.calls.slice(0, 3)), requests(c.calls.slice(3)));
+  assert.ok(c.calls.every(call => call.signal === c.controller.signal));
+});
+
+test('run lookup preserves runId, errors and receipt time; list pages expose the real 200-run window', async () => {
+  const runs = Array.from({length: 205}, (_, index) => stageRun(index));
+  const c = connect((name, request) => {
+    assert.equal(request.projectId, 'project');
+    if (name === 'research.workflow.getRun') return runs.find(run => run.id === request.runId);
+    assert.equal(name, 'research.workflow.listRuns'); assert.ok(request.limit <= 200);
+    return runs.slice(0, request.limit);
+  });
+  const read = c.get('research_project_status');
+  const single = await read.invoke({view: 'runs', runId: 'run-204', limit: 1});
+  const legacy = await c.get('research_stage_runs').invoke({runId: 'run-204'});
+  assert.deepEqual(single.data, {...legacy, projectId: 'project', createdAt: time, parentRunId: null, retryOfRunId: 'run-prior'});
+  assert.equal(single.verification, 'stored_receipt'); assert.equal(single.data.error, longError);
+  await assertDeclaredOutput(read, single);
+  let offset = 0, page; const ids = [];
+  do {
+    page = await read.invoke({view: 'runs', offset, limit: 50});
+    ids.push(...page.data.runs.map(run => run.runId)); offset = page.data.nextOffset;
+    assert.equal(page.data.historyLimit, 200); assert.equal('total' in page.data, false);
+    await assertDeclaredOutput(read, page);
+  } while (offset !== null);
+  assert.deepEqual(ids, runs.slice(0, 200).map(run => run.id));
+  assert.equal(page.data.historyLimitReached, true);
+  assert.match(page.limitations.join(' '), /不证明更早历史不存在/);
+  assert.deepEqual(c.calls.slice(2).map(call => call.request.limit), [51, 101, 151, 200]);
+  const empty = await connect(() => []).get('research_project_status').invoke({view: 'runs'});
+  assert.deepEqual(empty.data.runs, []); assert.equal(empty.data.nextOffset, null); assert.equal(empty.data.historyLimitReached, false);
+});
+
+const journalSelection = () => ({profile: {journal: 'Journal', articleType: 'Article', submissionStage: 'Initial', version: '1',
+  revisionDate: '2026-12-08', dateAuthority: 'official', retrievedAt: time, rules: [{id: 'references', kind: 'reference_count',
+    label: 'Reference count', maximum: 50, sourceUrl: 'https://example.org/rules', excerpt: 'At most 50 references', authority: 'required'}]},
+  figureIds: [], supplementPaths: [], manualReviews: []});
+const workflowInputs = () => [
+  {kind: 'workflow'}, {kind: 'artifact', artifactId: 'paper', expectedHash: H},
+  {kind: 'manuscript_sync', artifactId: 'paper'}, {kind: 'argument_outline', artifactId: 'paper', offset: 3, limit: 4},
+  ...['citation_coverage', 'consistency', 'response_matrix', 'journal_compliance'].map(kind => ({kind, artifactId: 'paper', expectedHash: null})),
+  {kind: 'figure_consistency', artifactId: 'paper', expectedHash: H, page: {markName: null, offset: 2, limit: 3}},
+  {kind: 'journal_preview', artifactId: 'paper', expectedHash: null, selection: journalSelection()},
+  {kind: 'idea_plans', artifactId: 'idea', offset: 1, limit: 2},
+  {kind: 'idea_plan', artifactId: 'idea', versionId: 'version', expectedHash: H},
+  {kind: 'experiment_run', runId: 'experiment'},
+  {kind: 'experiment_output', runId: 'experiment', path: 'metrics.json', expectedHash: H},
+  {kind: 'experiment_results', runId: 'experiment', offset: 1, limit: 2},
+  {kind: 'experiment_result', resultId: 'result', expectedHash: H}
+];
+
+test('all 16 workflow discriminants delegate to exactly the same underlying query as the legacy tool', async () => {
+  const sourceError = new Error('source-specific failure');
+  const c = connect(() => {throw sourceError;});
+  const inputs = workflowInputs(); assert.equal(inputs.length, 16);
+  for (const input of inputs) {
+    const start = c.calls.length;
+    await assert.rejects(c.get('research_project_status').invoke({view: 'workflow', input}), error => error === sourceError);
+    await assert.rejects(c.get('research_inspect_workflow').invoke(input), error => error === sourceError);
+    assert.equal(c.calls.length - start, 2, `both tools reached the actual ${input.kind} query`);
+    assert.deepEqual(requests(c.calls.slice(start, start + 1)), requests(c.calls.slice(start + 1)));
+    assert.equal(c.calls[start].signal, c.controller.signal);
+  }
+});
+
+test('workflow result preserves stale markers, hashes, full findings and nested ToolCall serialization', async () => {
+  const response = {status: 'stale', reportHash: H, readAt: time,
+    report: {schemaVersion: 1, projectId: 'project', artifactId: 'paper', artifactVersion: H, review: null,
+      locations: [], unmappedClaimIds: ['claim'], unmappedLocations: [{claimId: 'claim', start: 5, end: 7, text: '42'}],
+      counts: {mapped: 0, consistent: 0, inconsistent: 0, changed: 0, unmappedClaims: 1, unmappedValues: 1}}};
+  const c = connect(() => response), input = {kind: 'consistency', artifactId: 'paper', expectedHash: 'b'.repeat(64)};
+  const legacy = await c.get('research_inspect_workflow').invoke(input);
+  const tool = c.get('research_project_status'), direct = await tool.invoke({view: 'workflow', input});
+  assert.deepEqual(direct.data, legacy); assert.equal(direct.data.data.status, 'stale');
+  assert.equal(direct.data.data.reportHash, H); assert.equal(direct.data.data.readAt, time);
+  assert.equal(direct.data.findings[0].code, 'inspection_changed');
+  const toolCall = {type: 'tool_call', id: 'status-call', name: tool.name, args: {view: 'workflow', input}};
+  const starts = [], config = {toolCall, tags: ['status-read'], metadata: {statusContext: 'preserved'},
+    callbacks: [{name: 'status-test', handleToolStart(_tool, _input, _runId, _parentRunId, tags, metadata, runName) {
+      starts.push({runName, tags, metadata});
+    }}]};
+  const message = await tool.invoke(toolCall, config);
+  assert.equal(message.tool_call_id, 'status-call');
+  assert.equal(message.name, tool.name);
+  assert.deepEqual(JSON.parse(message.content).data, legacy);
+  await assertDeclaredOutput(tool, JSON.parse(message.content));
+  assert.deepEqual(starts.map(start => start.runName), [tool.name, 'research_inspect_workflow']);
+  for (const start of starts) {
+    assert.ok(start.tags.includes('status-read')); assert.equal(start.metadata.statusContext, 'preserved');
+  }
+  assert.equal(config.toolCall, toolCall, 'the caller config must not lose its ToolCall identity');
+});
+
+test('workflow default and existing pagination survive the wrapper without conflating them with runs', async () => {
+  const c = connect(name => name === 'research.workflow.get' ? snapshot() : {items: [], total: 0});
+  const read = c.get('research_project_status');
+  const result = await read.invoke({view: 'workflow'});
+  assert.equal(result.data.kind, 'workflow'); assert.equal(result.data.verification, 'workflow_state');
+  assert.equal(result.data.findings[0].message, `writing: ${longError}`);
+  for (const input of [{kind: 'idea_plans', artifactId: 'idea', offset: 5, limit: 2},
+    {kind: 'experiment_results', runId: 'experiment', offset: 7, limit: 3}]) {
+    const value = await read.invoke({view: 'workflow', input});
+    assert.equal(value.data.data.nextOffset, null); assert.equal(value.data.verification, 'stored_receipt');
+    const {kind: _kind, ...fields} = input;
+    assert.deepEqual(c.calls.at(-1).request, {...fields, projectId: 'project'});
+  }
+});
+
+test('project view discrimination rejects misplaced fields, missing hashes and forged identities before queries', async () => {
+  const c = connect(), read = c.get('research_project_status');
+  for (const request of [
+    {view: 'summary', runId: 'run'}, {view: 'summary', input: {kind: 'workflow'}}, {view: 'summary', projectId: 'other'},
+    {view: 'runs', input: {kind: 'workflow'}}, {view: 'runs', runId: 'run', offset: 0},
+    {view: 'runs', limit: 51}, {view: 'runs', offset: 200}, {view: 'runs', runId: ''},
+    {view: 'workflow', runId: 'run'}, {view: 'workflow', input: {kind: 'workflow', artifactId: 'paper'}},
+    {view: 'workflow', input: {kind: 'consistency', artifactId: 'paper'}},
+    {view: 'workflow', input: {kind: 'idea_plan', artifactId: 'idea', versionId: 'version', expectedHash: null}},
+    {view: 'workflow', input: {kind: 'experiment_output', runId: 'run', path: '../metrics.json', expectedHash: H}},
+    {view: 'workflow', input: {kind: 'workflow', projectId: 'other'}}
+  ]) await assert.rejects(read.invoke(request));
+  assert.equal(c.calls.length, 0);
+});
+
+test('literature aggregation keeps metadata completion separate and uses one batch API for the processing page', async () => {
+  const failure = {provider: 'fixture', code: 'rate_limited', category: 'rate_limited', retryAfterMs: 1234};
+  const jobs = [job({id: 'queued'}), job({id: 'blocked', stage: 'index', status: 'blocked',
+    errorCode: 'embedding_unconfigured', lastFailure: failure, nextRetryAt: time})];
+  const receipt = metadataReceipt({nextOffset: 2});
+  const c = connect(name => name === 'research.library.getImportOperation' ? receipt : {jobs, total: 24, nextOffset: 22});
+  const value = await c.get('research_literature_status').invoke({metadataImport: {requestId: 'request', offset: 1, limit: 1},
+    processing: {offset: 20, limit: 2}});
+  assert.deepEqual(requests(c.calls), [
+    {name: 'research.library.getImportOperation', request: {requestId: 'request', offset: 1, limit: 1, projectId: 'project'}},
+    {name: 'research.library.listAcquisition', request: {operationId: 'batch', destination: 'current_project', offset: 20, limit: 2, projectId: 'project'}}
+  ]);
+  assert.ok(c.calls.every(call => call.context.owner === 'thread:thread' && call.context.runId === 'conversation-run'
+    && call.context.projectId === 'project' && call.context.signal === c.controller.signal));
+  assert.equal(value.metadataImport.status, 'completed'); assert.equal(value.metadataImport.metadataImported, 3);
+  assert.equal(value.metadataImport.processingQueued, 3); assert.equal(value.metadataImport.nextOffset, 2);
+  assert.deepEqual(value.processing.jobs, jobs); assert.equal(value.processing.total, 24); assert.equal(value.processing.nextOffset, 22);
+  assert.equal(value.acquisition[0].status, 'queued'); assert.equal(value.parsing[0].status, 'unknown');
+  assert.equal(value.acquisition[1].status, 'unknown'); assert.equal(value.indexing[1].status, 'blocked');
+  assert.equal(value.indexing[1].errorCode, 'embedding_unconfigured'); assert.deepEqual(value.indexing[1].lastFailure, failure);
+  assert.ok(value.wiki.every(item => item.status === 'unknown'));
+});
+
+test('processing-only queries leave metadata unknown and honor durable project/global filters', async () => {
+  for (const processing of [{}, {operationId: 'batch', libraryItemId: 'item', offset: 2, limit: 3}, {destination: 'library_only'}]) {
+    const c = connect(() => listResult([]));
+    const value = await c.get('research_literature_status').invoke({processing});
+    assert.equal(value.metadataImport.status, 'unknown'); assert.equal(value.metadataImport.reason, 'metadata_lookup_not_requested');
+    assert.equal(c.calls.length, 1); assert.equal(c.calls[0].name, 'research.library.listAcquisition');
+    assert.deepEqual(c.calls[0].request, {offset: 0, limit: 20, ...processing, projectId: 'project'});
+    assert.deepEqual(value.processing.jobs, []); assert.equal(value.processing.total, 0);
+  }
+  const c = connect(() => listResult([])); await c.get('research_literature_status').invoke({});
+  assert.deepEqual(c.calls[0].request, {offset: 0, limit: 20, projectId: 'project'});
+});
+
+test('a metadata receipt without a batch cannot imply fulltext success or query unrelated project jobs', async () => {
+  const {acquisitionBatchId: _batch, processingQueued: _queued, ...metadataOnly} = metadataReceipt();
+  const c = connect(() => metadataOnly);
+  const value = await c.get('research_literature_status').invoke({metadataImport: {operationId: 'metadata-operation'}});
+  assert.equal(value.metadataImport.status, 'completed'); assert.equal(c.calls.length, 1);
+  for (const field of ['processing', 'acquisition', 'parsing', 'indexing', 'wiki']) {
+    assert.equal(value[field].status, 'unknown'); assert.equal(value[field].reason, 'no_acquisition_batch_receipt');
+  }
+  await assertDeclaredOutput(c.get('research_literature_status'), value);
+});
+
+test('metadata receipts control batch/destination, preserve failures, and cannot cross project scope', async () => {
+  const failedItem = {entryKey: 'doi:10.1234/failure', inputPositions: [0], libraryItemId: null, citationKey: null,
+    disposition: 'failed', metadataUpdated: false, errorCode: 'invalid_doi', retryable: false, metadata: 'failed',
+    attachment: 'not_requested', parse: 'not_requested', index: {scope: 'metadata', keyword: 'failed', vector: 'not_requested'}};
+  const receipt = metadataReceipt({status: 'partial', destinationProjectId: null, items: [failedItem]});
+  const c = connect(name => name === 'research.library.getImportOperation' ? receipt : listResult([]));
+  const value = await c.get('research_literature_status').invoke({metadataImport: {requestId: 'request'}});
+  assert.deepEqual(value.metadataImport.items, [failedItem]); assert.equal(value.metadataImport.status, 'partial');
+  assert.equal(c.calls[1].request.destination, 'library_only');
+  const other = connect(() => metadataReceipt({destinationProjectId: 'other'}));
+  await assert.rejects(other.get('research_literature_status').invoke({metadataImport: {requestId: 'request'}}), /project_mismatch/);
+  assert.equal(other.calls.length, 1);
+});
+
+test('literature pages retain every batch job and never substitute page counts for the total', async () => {
+  const jobs = Array.from({length: 23}, (_, index) => job({id: `job-${index}`, libraryItemId: `item-${index}`}));
+  const c = connect((name, request) => {
+    assert.equal(name, 'research.library.listAcquisition');
+    return {jobs: jobs.slice(request.offset, request.offset + request.limit), total: jobs.length,
+      nextOffset: request.offset + request.limit < jobs.length ? request.offset + request.limit : null};
+  });
+  let offset = 0; const ids = [];
+  do {
+    const value = await c.get('research_literature_status').invoke({processing: {operationId: 'batch', offset, limit: 7}});
+    assert.equal(value.processing.total, 23); assert.equal(value.acquisition.length, value.processing.jobs.length);
+    ids.push(...value.processing.jobs.map(job => job.id)); offset = value.processing.nextOffset;
+  } while (offset !== null);
+  assert.deepEqual(ids, jobs.map(job => job.id)); assert.equal(c.calls.length, 4);
+});
+
+test('phase projections report actual blockers and unknown earlier phases even when an old PDF receipt exists', async () => {
+  const receipt = {id: 'pdf', generation: 'old-generation', sha256: H, bytes: 100, sourceUrl: null, provider: 'fixture',
+    version: 'unknown', license: null, doi: null, arxivId: null, relativePath: null, acquiredAt: time};
+  const fields = ['acquisition', 'parsing', 'indexing', 'wiki'];
+  for (const [stage, field] of [['resolve', 'acquisition'], ['download', 'acquisition'], ['import', 'acquisition'],
+    ['parse', 'parsing'], ['index', 'indexing'], ['wiki', 'wiki']]) {
+    for (const status of ['queued', 'running', 'blocked', 'failed', 'unavailable', 'cancelled']) {
+      const c = connect(() => listResult([job({stage, status, errorCode: 'source_changed', receipt})]));
+      const value = await c.get('research_literature_status').invoke({});
+      for (const name of fields) {
+        assert.equal(value[name][0].status, name === field ? status : 'unknown');
+        assert.equal(value[name][0].errorCode, name === field ? 'source_changed' : null);
+      }
+      assert.deepEqual(value.processing.jobs[0].receipt, receipt);
+      await assertDeclaredOutput(c.get('research_literature_status'), value);
+    }
+  }
+  const c = connect(() => listResult([job({stage: 'wiki', status: 'ready'})]));
+  const ready = await c.get('research_literature_status').invoke({});
+  for (const field of fields) {assert.equal(ready[field][0].status, 'ready'); assert.equal(ready[field][0].basis, 'pipeline_ready');}
+  await assertDeclaredOutput(c.get('research_literature_status'), ready);
+});
+
+test('literature aggregate rejects forged ownership, mixed batch scopes and invalid independent pagination', async () => {
+  const c = connect(), read = c.get('research_literature_status');
+  for (const request of [
+    {projectId: 'other'}, {owner: 'thread:other'}, {metadataImport: {}},
+    {metadataImport: {requestId: 'r', operationId: 'o'}}, {metadataImport: {requestId: 'r', limit: 31}},
+    {metadataImport: {requestId: 'r', projectId: 'other'}}, {processing: {projectId: 'other'}},
+    {processing: {limit: 51}}, {processing: {offset: -1}}, {processing: {generation: 'forged'}},
+    {metadataImport: {requestId: 'r'}, processing: {operationId: 'other-batch'}},
+    {metadataImport: {requestId: 'r'}, processing: {destination: 'library_only'}}
+  ]) await assert.rejects(read.invoke(request));
+  assert.equal(c.calls.length, 0);
+});
+
+test('read failures and aborted calls propagate, while metadata and processing cancel/retry remain independent', async () => {
+  const error = new Error('source no longer available');
+  for (const [name, request] of [['research_project_status', {view: 'summary'}],
+    ['research_project_status', {view: 'runs', runId: 'run'}], ['research_project_status', {view: 'workflow'}],
+    ['research_literature_status', {}], ['research_literature_status', {metadataImport: {requestId: 'request'}}]]) {
+    const failing = connect(() => {throw error;});
+    await assert.rejects(failing.get(name).invoke(request), value => value === error);
+    const stopped = connect(); stopped.controller.abort(new Error('stopped-before-read'));
+    await assert.rejects(stopped.get(name).invoke(request), /stopped-before-read/); assert.equal(stopped.calls.length, 0);
+  }
+  const controller = new AbortController(), c = connect(() => {
+    controller.abort(new Error('stopped-after-read')); return metadataReceipt();
+  }, {controller});
+  await assert.rejects(c.get('research_literature_status').invoke({metadataImport: {requestId: 'request'}}), /stopped-after-read/);
+  assert.equal(c.calls.length, 1, 'must not query processing after the scope is revoked');
+  for (const [name, request, capability, response] of [
+    ['research_cancel_literature_import', {operationId: 'metadata-operation'}, 'research.library.cancelImportOperation', metadataReceipt({status: 'cancelled'})],
+    ['research_cancel_literature_processing', {jobId: 'job', generation: 'generation'}, 'research.library.cancelAcquisition', job({status: 'cancelled'})],
+    ['research_retry_literature_processing', {jobId: 'job', generation: 'generation'}, 'research.library.retryAcquisition', job()]
+  ]) {
+    const independent = connect(() => response); await independent.get(name).invoke(request);
+    assert.equal(independent.calls.length, 1); assert.equal(independent.calls[0].name, capability);
+  }
+  const invalid = connect(() => ({jobs: [job({stage: 'invented'})], total: 1, nextOffset: null}));
+  await assert.rejects(invalid.get('research_literature_status').invoke({}));
+});

@@ -230,15 +230,17 @@ export async function generateToolInventory(api) {
   const scenarioIds = predicate => scenarios.filter(predicate).map(s => s.id);
   const catalog = sorted(implementations.keys()).map(name => {
     const variants = [...(contracts.get(name)?.values() ?? [])];
-    if (variants.length === 0) throw new Error(`inventory_definition_missing:${name}`);
+    const replacement = api.RESEARCH_TOOL_REPLACEMENTS[name];
+    if (variants.length === 0 && replacement === undefined) throw new Error(`inventory_definition_missing:${name}`);
+    const source = variants[0]?.provenance.kind ?? 'builtin';
     const implementation = implementations.get(name);
     const registeredIn = scenarioIds(s => s.agents.some(a => a.tools.some(t => t.name === name && t.registered)));
     const authorizedIn = scenarioIds(s => s.agents.some(a => a.tools.some(t => t.name === name && t.authorized)));
     const modelVisibleIn = scenarioIds(s => s.agents.some(a => a.rounds.some(r => r.visibleTools.some(t => t.name === name))));
-    return { name, source: variants[0].provenance.kind,
-      registrationSource: variants[0].provenance.kind === 'mcp' ? sourcePaths.mcp : origins.get(name),
+    return { name, source, ...(replacement === undefined ? {} : { compatibilityOnly: true, replacement }),
+      registrationSource: source === 'mcp' ? sourcePaths.mcp : origins.get(name),
       definitionSource: api.RESEARCH_TOOL_DESCRIPTORS.some(t => t.name === name) ? sourcePaths.research
-        : variants[0].provenance.kind === 'mcp' ? fixtureSource : sourcePaths.base,
+        : source === 'mcp' ? fixtureSource : sourcePaths.base,
       // No invented domain taxonomy: resourceScope comes directly from the manifest.
       contracts: variants, ...schemaRecord(api, implementation),
       registered: registeredIn.length > 0, authorized: authorizedIn.length > 0, modelVisible: modelVisibleIn.length > 0,

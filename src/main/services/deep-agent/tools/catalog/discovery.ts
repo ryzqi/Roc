@@ -17,6 +17,18 @@ const researchIds = (...names: string[]): string[] => names.map(name => `researc
  * consumes/produces describe handles that may occur, not guaranteed outputs on every branch.
  */
 const researchDiscovery: Readonly<Record<string, DiscoveryEntry>> = freezeCatalogValue({
+  research_project_status: entry('research-tools', 'stage', ['overview', 'inspection', 'status'], {
+    aliases: ['项目状态', '阶段状态', '工作流', 'research_overview', 'research_stage_runs', 'research_inspect_workflow'],
+    produces: ['stage.runId']
+  }),
+  research_literature_status: entry('literature-tools', 'literature', ['import', 'processing', 'status'], {
+    aliases: ['文献处理状态', '导入进度', 'research_get_literature_import', 'research_get_literature_processing'],
+    consumes: ['literature.operationId', 'literature.requestId', 'literature.acquisitionBatchId', 'literature.libraryItemId'],
+    produces: ['literature.jobId', 'literature.generation', 'literature.libraryItemId']
+  }),
+  research_wiki_search_science: entry('wiki-tools', 'wiki', ['evidence', 'entities', 'facts', 'relations'], {
+    aliases: ['科研实体', '科研事实', '科研关系', 'research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations']
+  }),
   research_search_literature_plan: entry('literature-tools', 'literature', ['discovery', 'planning']),
   research_search_literature: entry('literature-tools', 'literature', ['discovery'], {
     aliases: ['文献检索', 'literature search'], produces: ['literature.searchId', 'literature.candidateId']
