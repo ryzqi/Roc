@@ -8,6 +8,7 @@ import { redactUnknown } from './redaction';
 import { hashToolInput } from './tool-effect-store';
 import type { RunUsageLedger, RunModelConfig } from './run-usage-ledger';
 import type { ToolCatalogObservation } from './tools/runtime-catalog';
+import type { EffectiveToolPolicy } from './model-tool-exposure';
 
 type RunUsageObserverOptions = {
   providerId?: string;
@@ -36,6 +37,7 @@ export type ObservedModelInvocation<T> = {
   responseMessage: (result: T) => unknown;
   purpose: 'agent' | 'summary';
   visibleTools?: readonly ({ name: string; schemaHash: string } & Partial<ToolCatalogObservation>)[];
+  toolDiscovery?: ReturnType<EffectiveToolPolicy['describeDiscovery']>;
   estimatedInputTokens?: number | null;
   estimateApproximate?: boolean | null;
 };
@@ -94,6 +96,7 @@ export class RunUsageObserver {
           purpose: input.purpose,
           messages,
           ...(input.visibleTools === undefined ? {} : { visibleTools: input.visibleTools }),
+          ...(input.toolDiscovery === undefined ? {} : { toolDiscovery: input.toolDiscovery }),
           reservedTokens: input.estimatedInputTokens ?? 0,
           maxOutputTokens: this.limits.maxOutputTokens,
           estimateSource: 'input-token-count'

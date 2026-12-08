@@ -49,6 +49,7 @@ export function createRunUsageMiddleware(
         purpose: 'agent',
         visibleTools: tools.map(tool => ({ name: tool.name, schemaHash: hashToolInput(tool.schema ?? null),
           ...toolPolicy?.describeTool(tool.name) })),
+        toolDiscovery: toolPolicy?.describeDiscovery(),
         estimatedInputTokens: count === null || profile === null ? null : count.tokens + profile.systemToolOverheadTokens,
         // Provider framing and tool encoding are estimated even when text tokenization is exact.
         estimateApproximate: tokenCounter === undefined ? null : true,

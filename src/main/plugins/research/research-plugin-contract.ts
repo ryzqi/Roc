@@ -84,6 +84,7 @@ import { researchRunCapabilities } from './run-capabilities';
 import { researchArtifactInspectorCapability, researchGateReviewCapability } from './artifact-inspector-capability';
 import type { RocPluginManifest } from '../../kernel/types';
 import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
+import {researchToolEmbeddingCapabilities} from '../../services/deep-agent/tools/discovery/research-embedding';
 export const pluginId = '@roc/plugin-research';
 const emptyInputSchema = z.object({}).strict();
 
@@ -148,6 +149,7 @@ const researchCapabilityDescriptors = [
   ...literatureAcquisitionCapabilities,
   ...zoteroCapabilities,
   ...Object.values(knowledgeCapabilities),
+  ...Object.values(researchToolEmbeddingCapabilities),
   ...Object.values(provenanceCapabilities)
 ];
 

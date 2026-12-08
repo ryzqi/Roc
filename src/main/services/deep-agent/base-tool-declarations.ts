@@ -24,6 +24,8 @@ export type BaseToolDeclaration = RuntimeBaseToolDeclaration | {
  * Declaration order preserves runtime manifest order, including conditional workflow tools.
  */
 export const BASE_TOOL_DECLARATIONS = [
+  { name: 'tool_search', registration: 'runtime', planModeBlocked: false,
+    executionScopes: ['main', 'subagent'], resourceScope: 'app', effectClass: 'none' },
   { name: 'write_todos', registration: 'framework', planModeBlocked: false,
     executionScopes: ['main', 'subagent'], resourceScope: 'app', effectClass: 'none' },
   { name: 'task', registration: 'framework', planModeBlocked: false,

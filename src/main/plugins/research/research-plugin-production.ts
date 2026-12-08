@@ -21,6 +21,7 @@ import { ResearchReadonlySearchService } from './readonly-search-service';
 import type { RocPluginContext } from '../../kernel/types';
 import type { OpenAICompatibleEmbeddingClient } from './embedding-client';
 import { ResearchEmbeddingService } from './embedding-service';
+import {registerResearchToolEmbeddingCapabilities} from '../../services/deep-agent/tools/discovery/research-embedding';
 import {ScientificLibraryIndexService} from './scientific-library-index';
 import {ScientificQueryOrchestrator} from './scientific-query-orchestrator';
 import {scientificQueryTimeBudgetMs} from './scientific-query-budget';
@@ -122,6 +123,7 @@ export function registerResearchProduction(
   lifecycle.own('readonlyQueries', readonlyQueries);
   const researchEmbeddings = new ResearchEmbeddingService(researchRepository.knowledge, embeddingClient, context, reranker, readonlyQueries);
   lifecycle.own('embeddings', researchEmbeddings);
+  registerResearchToolEmbeddingCapabilities(context, researchEmbeddings);
   researchRepository.wiki.configureSearch(researchEmbeddings);
   let paperVisuals: PaperVisualProcessing | null = null;
   const enqueueVisual = (generationId: string, tier: ResearchParseTier) => paperVisuals?.enqueue(generationId, tier);

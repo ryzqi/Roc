@@ -55,19 +55,25 @@ export function serializePromptBlocks(blocks: readonly PromptBlock[]): string {
   return blocks.map((block) => [`<!-- BLOCK:${block.type}:${block.stability}:${block.trustZone}:${block.hash} -->`, block.content].join('\n')).join('\n');
 }
 
-export function refreshToolPrompt(systemMessage: SystemMessage, names: readonly string[]): SystemMessage {
+export function refreshToolPrompt(systemMessage: SystemMessage, names: readonly string[], discovery?: unknown): SystemMessage {
   const replacement = serializePromptBlocks([
-    createBlock('tools', BlockStability.CAPABILITY, buildToolsPrompt(new Set(names)))
+    createBlock('tools', BlockStability.CAPABILITY, [buildToolsPrompt(new Set(names)),
+      ...(names.includes('tool_search') ? ['Use tool_search to discover authorized capabilities missing from this menu. Discovery does not execute tools or grant authority.'] : []),
+      ...(discovery === undefined ? [] : [`Tool discovery state: ${JSON.stringify(discovery)}`])].join('\n'))
   ]);
   const boundary = /(^|\n)<!-- BLOCK:tools:capability:policy:[a-f0-9]{16} -->\n[\s\S]*?(?=\n<!-- BLOCK:|$)/u;
-  const refresh = (text: string) => text.replace(boundary, (_match, prefix: string) => prefix + replacement);
+  const refresh = (text: string) => boundary.test(text)
+    ? text.replace(boundary, (_match, prefix: string) => prefix + replacement)
+    : names.includes('tool_search') ? `${text}\n${replacement}` : text;
   const content = systemMessage.content;
   if (typeof content === 'string') {
     const updated = refresh(content);
     return updated === content ? systemMessage : new SystemMessage({ ...systemMessage.toDict().data, content: updated });
   }
   const index = content.findIndex(block => block.type === 'text' && typeof block.text === 'string' && boundary.test(block.text));
-  if (index === -1) return systemMessage;
+  if (index === -1) return names.includes('tool_search') ? new SystemMessage({
+    ...systemMessage.toDict().data, content: [...content, {type: 'text', text: replacement}]
+  }) : systemMessage;
   const updated = content.map((block, position) => position === index && typeof block.text === 'string'
     ? { ...block, text: refresh(block.text) } : block);
   return new SystemMessage({ ...systemMessage.toDict().data, content: updated });

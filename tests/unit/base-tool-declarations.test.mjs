@@ -45,11 +45,11 @@ const runtimeTools = manifest => manifest.tools.filter(tool => tool.toolVersion 
 test('base declarations preserve framework identity, legacy imports and forbidden execute registration', () => {
   const names = api.BASE_TOOL_DECLARATIONS.map(tool => tool.name);
   assert.equal(new Set(names).size, names.length);
-  assert.deepEqual(new Set(names), new Set(reserved));
+  assert.deepEqual(new Set(names), new Set([...reserved, 'tool_search']));
   assert.deepEqual(api.DEEP_AGENT_BUILT_IN_TOOLS, builtins);
   assert.equal(api.legacyBuiltins, api.DEEP_AGENT_BUILT_IN_TOOLS);
   assert.deepEqual(api.DEEP_AGENT_RESERVED_TOOL_NAMES, new Set([...builtins, 'execute']));
-  assert.deepEqual(api.RESERVED_MCP_TOOL_NAMES, new Set(reserved));
+  assert.deepEqual(api.RESERVED_MCP_TOOL_NAMES, new Set([...reserved, 'tool_search']));
   assert.equal(names.some(name => name.startsWith('research_')), false);
 });
 
@@ -102,6 +102,7 @@ test('Plan Mode preserves blocked names and rejects execution before dispatch wh
 
 test('runtime manifests preserve base order, scopes and effects across modes and conditional workflows', () => {
   const facts = [
+    ['tool_search', ['main', 'subagent'], 'app', 'none'],
     ['write_todos', ['main', 'subagent'], 'app', 'none'],
     ['task', ['main'], 'app', 'none'],
     ['ls', ['main', 'subagent'], 'workspace', 'none'],
@@ -136,8 +137,8 @@ test('runtime manifests preserve base order, scopes and effects across modes and
     const child = api.createEffectiveToolPolicy(manifest, 'subagent', mode === 'plan' ? 'plan' : 'run');
     assert.deepEqual([...child.allowedTools].filter(name => tools.some(tool => tool.modelVisibleName === name)),
       mode === 'plan'
-        ? ['write_todos', 'ls', 'read_file', 'glob', 'grep', 'read_context_artifact']
-        : ['write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'read_context_artifact']);
+        ? ['tool_search', 'write_todos', 'ls', 'read_file', 'glob', 'grep', 'read_context_artifact']
+        : ['tool_search', 'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'read_context_artifact']);
   }
 });
 

@@ -9,6 +9,8 @@ import { PAPER_DEEP_TOOL_DESCRIPTORS } from '../../plugins/agent/paper-deep-tool
 import { WRITING_TOOL_DESCRIPTORS } from '../../plugins/agent/writing-tools';
 import { createRuntimeToolCatalog, describeCatalogTool, type CatalogCandidate } from './tools/runtime-catalog';
 import type { ToolCatalog } from './tools/catalog';
+import { createDynamicToolMenu } from './tools/dynamic-menu';
+import type { DenseEmbeddingAdapter } from './tools/discovery';
 
 // Preserve the existing research family guards without duplicating their tool names or effects.
 export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
@@ -60,15 +62,18 @@ export type EffectiveToolPolicy = ReturnType<typeof createEffectiveToolPolicy>;
 export function createEffectiveToolPolicy(
   manifest: RunCapabilityManifestV1,
   scope: RunCapabilityExecutionScopeV1,
-  mode: RunExecutionMode
+  mode: RunExecutionMode,
+  options: {allowedToolNames?: readonly string[]; dense?: DenseEmbeddingAdapter; signal?: AbortSignal} = {}
 ) {
   const contracts = new Map(manifest.tools.map(tool => [tool.modelVisibleName, tool]));
-  const authorizedTools = new Set(manifest.tools.filter(tool => tool.executionScopes.includes(scope))
+  const authorizedTools = new Set(manifest.tools.filter(tool => tool.executionScopes.includes(scope) &&
+    (options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.modelVisibleName)))
     .map(tool => tool.modelVisibleName));
   const allowedTools = mode === 'plan'
     ? new Set([...authorizedTools].filter(isPlanModeModelVisibleToolName))
     : authorizedTools;
   const route = scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
+  const menu = allowedTools.has('tool_search') ? createDynamicToolMenu({scope, allowedTools, ...options}) : undefined;
   let catalog: ToolCatalog | undefined;
   const observedVersions = new Map<string, string>();
   return {
@@ -76,6 +81,7 @@ export function createEffectiveToolPolicy(
     contracts,
     authorizedTools,
     allowedTools,
+    createSearchTool: () => menu?.searchTool,
     bindRuntimeTools(tools: readonly CatalogCandidate[]): ToolCatalog {
       const next = createRuntimeToolCatalog(manifest.tools, tools, allowedTools);
       for (const descriptor of next.descriptors) {
@@ -86,13 +92,24 @@ export function createEffectiveToolPolicy(
         observedVersions.set(descriptor.id, descriptor.descriptorVersion);
       }
       catalog = next;
+      menu?.bind(next);
       return next;
     },
     describeTool(name: string) {
-      return catalog === undefined ? undefined : describeCatalogTool(catalog, name, route === undefined ? 'authorized_scope' : 'task_route');
+      if (catalog === undefined) return undefined;
+      const exposure = menu?.exposure(name);
+      const descriptor = describeCatalogTool(catalog, name, exposure?.exposureReason ?? (route === undefined ? 'authorized_scope' : 'task_route'));
+      if (!descriptor) return undefined;
+      return {...descriptor,
+        ...(exposure?.scores ? {retrievalScore: exposure.scores.total} : {})};
+    },
+    describeDiscovery: () => menu?.summary(),
+    observeToolResult: (name: string, result: unknown) => menu?.observe(name, result),
+    async planModelTools(messages: readonly BaseMessage[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
+      return menu && catalog ? menu.select(messages, signal) : new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));
     },
     selectModelTools(messages: readonly BaseMessage[]): ReadonlySet<string> {
-      return route?.(messages) ?? allowedTools;
+      return menu && catalog ? menu.selected() : new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));
     }
   };
 }
@@ -103,7 +120,7 @@ export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
     name: 'RocToolExposureMiddleware',
     wrapModelCall: async (request, handler) => {
       policy.bindRuntimeTools(request.tools ?? []);
-      const selected = policy.selectModelTools(request.messages ?? []);
+      const selected = await policy.planModelTools(request.messages ?? [], request.runtime?.signal);
       const tools = (request.tools ?? []).filter((tool): tool is typeof tool & { name: string } => {
         const name = readToolName(tool);
         return name !== null && selected.has(name);
@@ -112,9 +129,19 @@ export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
         ...request,
         tools,
         ...(request.systemMessage === undefined ? {} : {
-          systemMessage: refreshToolPrompt(request.systemMessage, tools.map(tool => tool.name))
+          systemMessage: refreshToolPrompt(request.systemMessage, tools.map(tool => tool.name), policy.describeDiscovery())
         })
       });
+    },
+    wrapToolCall: async (request, handler) => {
+      try {
+        const result = await handler(request);
+        policy.observeToolResult(request.toolCall.name, result);
+        return result;
+      } catch (error) {
+        policy.observeToolResult(request.toolCall.name, undefined);
+        throw error;
+      }
     }
   });
 }

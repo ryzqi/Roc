@@ -28,6 +28,7 @@ before(async () => {
       export { createLangChainTool, createMcpOutputValidator } from './src/main/plugins/mcp/mcp-client-adapter';
       export { createToolProtocolMiddleware } from './src/main/services/deep-agent/tool-protocol';
       export { createEffectiveToolPolicy, createRocToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
+      export { createResearchTools } from './src/main/plugins/agent/research-tools';
       export { buildPromptBlocks, serializePromptBlocks } from './src/main/services/deep-agent/context/prompt-blocks';
       export { DirectReadProvider } from './src/main/services/search/providers/direct-reader-provider';
     `, resolveDir: process.cwd() },
@@ -38,16 +39,31 @@ before(async () => {
   writeFileSync(join(directory, 'skill', 'SKILL.md'), '---\nname: fixture\ndescription: fixture\n---\nRead the fixture.');
 });
 
+function routingToolDefinitions(names, policy) {
+  const unexpected = () => assert.fail('routing fixture must not invoke production capabilities');
+  const research = new Map(api.createResearchTools({
+    capabilities: { invoke: unexpected }, projectId: 'project', threadId: 'routing', runId: 'routing',
+    signal: new AbortController().signal, dispatchStage: unexpected, dispatchReviewQuery: unexpected
+  }).map(definition => [definition.name, definition]));
+  return names.map(name => {
+    if (name.startsWith('research_')) assert.ok(research.has(name), `missing production descriptor: ${name}`);
+    return research.get(name) ?? (name === 'tool_search' ? policy.createSearchTool() : {
+      name, description: `Authorized ${name.replaceAll('_', ' ')} operation.`, schema: z.object({}).strict()
+    });
+  });
+}
+
 test('project routing exposes authorized workflow tools and refreshes the model prompt each round', async () => {
   const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project',
     mcpServers: [], requestedCapabilities: { mcpServers: [], skills: [] } })).manifest;
   const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
-  const tools = [...names, 'unregistered'].map(name => ({ name, description: name, schema: { type: 'object' } }));
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+  const tools = routingToolDefinitions([...names, 'unregistered'], policy);
   const prompt = api.serializePromptBlocks(api.buildPromptBlocks({
     mode: 'run', enabledCapabilities: { mcpServers: [], skills: [] }, workspacePath: null, workflowHint: null,
     tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'
   }));
-  const middleware = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'run'));
+  const middleware = api.createRocToolExposureMiddleware(policy);
   const observe = async (query, tail = []) => {
     const systemMessage = new SystemMessage({ content: [
       { type: 'text', text: prompt, cache_control: { type: 'ephemeral' } },
@@ -61,31 +77,43 @@ test('project routing exposes authorized workflow tools and refreshes the model 
       assert.deepEqual(block.cache_control, { type: 'ephemeral' });
       assert.equal(framework.text, 'Framework instructions');
       assert.ok(!actual.includes('unregistered'));
-      assert.ok(actual.includes('read_context_artifact'));
+      assert.ok(actual.every(name => names.includes(name)));
+      assert.ok(actual.includes('tool_search'));
       return actual;
     });
   };
+  // Specific task language exercises lexical retrieval; low-confidence discovery is covered below.
   for (const [query, primary, hidden] of [
-    ['找几篇关于 Agent 的论文', 'research_search_literature', 'research_add_literature'],
-    ['导入这些论文', 'research_add_literature', 'research_run_stage'],
-    ['核对论文里的表格', 'research_validate_scientific_evidence', 'research_search_literature'],
-    ['撰写方法章节', 'research_prepare_writing_context', 'research_run_stage'],
-    ['推进下一阶段', 'research_run_stage', 'research_add_literature']
+    ['在外部学术来源发现新论文', 'research_search_literature', 'research_add_literature'],
+    ['导入文献', 'research_add_literature', 'research_run_stage'],
+    ['核对表格原始 Cell 值', 'research_validate_scientific_evidence', 'research_search_literature'],
+    ['为指定章节准备写作依据', 'research_prepare_writing_context', 'research_run_stage'],
+    ['启动当前阶段的角色运行', 'research_run_stage', 'research_add_literature']
   ]) {
     const actual = await observe(query);
-    assert.ok(actual.includes(primary), query);
-    assert.ok(!actual.includes(hidden), query);
+    assert.ok(actual.includes(primary), `${query}: missing ${primary}; visible: ${actual}`);
+    assert.ok(!actual.includes(hidden), `${query}: unexpectedly exposed ${hidden}`);
   }
   const reference = new HumanMessage({ content: '导入全部论文', additional_kwargs: { rocResearchTaskData: true } });
   assert.ok(!(await observe('解释什么是平均值', [reference])).some(name => name.startsWith('research_')));
-  const compound = await observe('先找论文，然后导入');
+  const compound = await observe('文献检索，然后导入文献');
   assert.ok(compound.includes('research_search_literature'));
   assert.ok(compound.includes('research_add_literature'));
   assert.ok(!compound.includes('research_run_stage'));
   const failure = new ToolMessage({ tool_call_id: 'attempt', name: 'research_search_literature', content: 'failed', status: 'error' });
   const recovery = await observe('找几篇论文', [failure]);
-  assert.ok(recovery.includes('research_read_literature_search'));
+  // A failed search remains retryable but cannot create a result handle for a related read.
+  assert.ok(recovery.includes('research_search_literature'));
+  assert.ok(!recovery.includes('research_read_literature_search'));
+  assert.deepEqual(policy.describeDiscovery().satisfiedDependencies, []);
   assert.ok(!recovery.includes('research_run_stage'));
+  // Ambiguous language uses the discover-then-expose path instead of the old fixed routing table.
+  const ambiguous = '找几篇关于 Agent 的论文';
+  assert.ok(!(await observe(ambiguous)).some(name => name.startsWith('research_')));
+  assert.equal(policy.describeDiscovery().needsToolSearch, true);
+  const discovered = await policy.createSearchTool().invoke({ query: '文献检索', topK: 1 });
+  assert.equal(discovered.cards[0].name, 'research_search_literature');
+  assert.ok((await observe(ambiguous)).includes('research_search_literature'));
 });
 
 test('the real graph sends fewer tool schemas for a focused research turn on the same test transport', async t => {
@@ -94,16 +122,25 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
   const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
   const builtIns = new Set(['ls', 'glob', 'grep', 'read_file', 'write_file', 'edit_file', 'task', 'write_todos']);
   const observed = [];
-  const tools = names.filter(name => !builtIns.has(name)).map(name => tool(({ query }) => {
-    observed.push({ name, query });
-    return 'Fixture result';
-  }, { name, description: 'Fixture action.', schema: z.object({ query: z.string() }) }));
-  const systemPrompt = api.serializePromptBlocks(api.buildPromptBlocks({
-    mode: 'run', enabledCapabilities: { mcpServers: [], skills: [] }, workspacePath: null, workflowHint: null,
-    tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'
-  }));
+  const searchResult = { searchId: 'routing-search', candidates: [{ candidateId: 'routing-candidate', title: 'Agent research' }] };
   const sizes = [];
   for (const dynamicallyRoute of [false, true]) {
+    const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+    const tools = routingToolDefinitions(names.filter(name => !builtIns.has(name)), policy).map(definition =>
+      definition.name === 'tool_search' ? definition : tool(args => {
+        observed.push({ name: definition.name, args });
+        if (definition.name === 'research_search_literature') {
+          assert.equal(args.query, 'Agent');
+          return searchResult;
+        }
+        assert.equal(definition.name, 'research_read_literature_search', 'only the scripted read may execute');
+        assert.equal(args.searchId, searchResult.searchId);
+        return { ...searchResult, nextOffset: null };
+      }, { name: definition.name, description: definition.description, schema: definition.schema, metadata: definition.metadata }));
+    const systemPrompt = api.serializePromptBlocks(api.buildPromptBlocks({
+      mode: 'run', enabledCapabilities: { mcpServers: [], skills: [] }, workspacePath: null, workflowHint: null,
+      tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'
+    }));
     const transcript = [], responses = [];
     const model = new ChatOpenAI({
       model: 'fixture-chat-model', apiKey: 'fixture-only', streaming: false, maxRetries: 0, maxTokens: 64,
@@ -111,8 +148,13 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
         const body = JSON.parse(String(init.body)), requestHash = hash(body);
         transcript.push({ type: 'request', index: transcript.length, requestHash, body });
         const name = ['research_search_literature', 'research_read_literature_search'][responses.length];
+        const previousSearch = responses.length === 1
+          ? JSON.parse(body.messages.find(message => message.role === 'tool' && message.tool_call_id === 'tool-0').content)
+          : null;
+        const args = previousSearch === null ? { query: 'Agent', limit: 10, maxPages: 1 }
+          : { searchId: previousSearch.searchId, offset: 0, limit: 10 };
         const message = name ? { role: 'assistant', content: null, tool_calls: [{
-          id: `tool-${responses.length}`, type: 'function', function: { name, arguments: '{"query":"fixture"}' }
+          id: `tool-${responses.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) }
         }] } : { role: 'assistant', content: 'Finished' };
         const response = { id: `routing-${responses.length}`, object: 'chat.completion', created: 0, model: body.model,
           choices: [{ index: 0, finish_reason: name ? 'tool_calls' : 'stop', message }] };
@@ -122,21 +164,39 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
     });
     const agent = createDeepAgent({
       model, tools, systemPrompt,
-      middleware: [api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', dynamicallyRoute ? 'run' : 'task'))]
+      // All modes now discover tools. The full baseline must omit the middleware entirely.
+      middleware: dynamicallyRoute ? [api.createRocToolExposureMiddleware(policy)] : []
     });
-    const result = await agent.invoke({ messages: [new HumanMessage('搜索 Agent 论文')] });
+    const result = await agent.invoke({ messages: [new HumanMessage('文献检索 Agent 论文')] });
     assert.equal(result.messages.at(-1).content, 'Finished');
+    const results = result.messages.filter(message => ToolMessage.isInstance(message));
+    assert.deepEqual(results.map(message => message.name), ['research_search_literature', 'research_read_literature_search']);
+    assert.ok(results.every(message => message.status !== 'error'));
+    assert.deepEqual(results.map(message => JSON.parse(message.content)), [searchResult, { ...searchResult, nextOffset: null }]);
     const report = await scoreToolChoice(transcript, responses, {
       steps: [['research_search_literature'], ['research_read_literature_search']]
     });
-    assert.equal(report.toolChoicePassed, true);
+    assert.equal(report.toolChoicePassed, true, JSON.stringify(report));
     sizes.push(report.rounds.map(round => round.visibleToolCount));
     for (const request of transcript) {
       const text = request.body.messages.filter(message => message.role === 'system')
         .flatMap(message => typeof message.content === 'string' ? [message.content] : message.content.map(block => block.text)).join('\n');
       const block = text.split('<!-- BLOCK:tools:')[1].split('<!-- BLOCK:')[0];
-      assert.deepEqual([...block.matchAll(/^- ([\w-]+)$/gmu)].map(match => match[1]).sort(),
-        request.body.tools.map(tool => tool.function.name).sort());
+      const shown = [...block.matchAll(/^- ([\w-]+)$/gmu)].map(match => match[1]).sort();
+      const exposed = request.body.tools.map(tool => tool.function.name).sort();
+      if (dynamicallyRoute) {
+        assert.deepEqual(shown, exposed);
+        assert.ok(exposed.every(name => names.includes(name)), 'framework-only tools cannot bypass the manifest');
+      } else {
+        // Without exposure middleware the Roc block is static; DeepAgents also supplies its own tools.
+        assert.deepEqual(shown, [...names].sort());
+        assert.ok(tools.every(tool => exposed.includes(tool.name)));
+        assert.deepEqual(exposed, transcript[0].body.tools.map(tool => tool.function.name).sort());
+      }
+    }
+    if (dynamicallyRoute) {
+      assert.ok(!transcript[0].body.tools.some(tool => tool.function.name === 'research_read_literature_search'));
+      assert.equal(policy.describeTool('research_read_literature_search').exposureReason, 'related_result');
     }
   }
   assert.equal(observed.length, 4);

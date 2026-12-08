@@ -112,9 +112,11 @@ test('catalog changes block resumed revisions and actual usage receipts retain t
         VALUES ('run','thread',1,'Catalog','running','2026-11-03','{}','chat');
     `);
     const ledger = new api.RunUsageLedger(db);
-    const policy = api.createEffectiveToolPolicy(manifest(), 'main', 'task');
+    const authority = manifest([policy('lookup'), policy('tool_search')]);
+    const effective = api.createEffectiveToolPolicy(authority, 'main', 'task');
     const definition = runtime();
-    const catalog = policy.bindRuntimeTools([definition]);
+    const definitions = [definition, effective.createSearchTool()];
+    const catalog = effective.bindRuntimeTools(definitions);
     const frozen = { toolCatalog: api.describeToolCatalog(catalog) };
     const revision = ledger.freezeRevision('run', frozen);
     assert.equal(ledger.freezeRevision('run', JSON.parse(JSON.stringify(frozen))), revision);
@@ -122,19 +124,23 @@ test('catalog changes block resumed revisions and actual usage receipts retain t
     assert.throws(() => ledger.freezeRevision('run', { toolCatalog: api.describeToolCatalog(changed) }), /run_harness_revision_changed/);
     const limits = { policyVersion: 1, contextWindowTokens: 1000, maxOutputTokens: 250 };
     const observer = new api.RunUsageObserver(ledger, 'run', limits, revision);
-    const usage = api.createRunUsageMiddleware(ledger, 'run', limits, observer, undefined, undefined, undefined, undefined, policy);
-    const exposure = api.createRocToolExposureMiddleware(policy);
-    await exposure.wrapModelCall({ tools: [definition], messages: [new HumanMessage('lookup')],
+    const usage = api.createRunUsageMiddleware(ledger, 'run', limits, observer, undefined, undefined, undefined, undefined, effective);
+    const exposure = api.createRocToolExposureMiddleware(effective);
+    await exposure.wrapModelCall({ tools: definitions, messages: [new HumanMessage('lookup')],
       systemMessage: new SystemMessage('system'), runtime: {} }, request => usage.wrapModelCall(request, async () => new AIMessage('ready')));
     await usage.wrapToolCall({ tool: definition, runtime: {}, toolCall: { id: 'lookup-call', name: 'lookup', args: { query: 'test' } } },
       async () => new ToolMessage({ tool_call_id: 'lookup-call', content: 'found' }));
     const rows = db.prepare('SELECT kind,envelope_json FROM agent_calls ORDER BY rowid').all();
     assert.deepEqual(rows.map(row => row.kind), ['model', 'tool']);
-    const observation = policy.describeTool('lookup');
+    const observation = effective.describeTool('lookup');
     for (const row of rows) {
       const envelope = JSON.parse(row.envelope_json);
-      const actual = row.kind === 'model' ? envelope.visibleTools[0] : envelope;
+      const actual = row.kind === 'model' ? envelope.visibleTools.find(t => t.name === 'lookup') : envelope;
       for (const [key, value] of Object.entries(observation)) assert.deepEqual(actual[key], value, key);
+      if (row.kind === 'model') {
+        assert.deepEqual(envelope.toolDiscovery, effective.describeDiscovery());
+        assert.equal(envelope.toolDiscovery.clauses[0].confidence, 'exact');
+      }
     }
   } finally { db.close(); }
 });
