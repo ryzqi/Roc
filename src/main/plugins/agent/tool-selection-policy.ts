@@ -6,18 +6,10 @@ import type {
 } from '../../../shared/types';
 import { isPlanModeModelVisibleToolName } from '../../services/deep-agent/model-tool-exposure';
 import { ROC_COMMAND_TOOL_CONTRACTS } from '../../services/deep-agent/command-tool-contract';
+import { RESERVED_MCP_TOOL_NAMES } from '../../services/deep-agent/base-tool-declarations';
 
 // The manifest compiler passes research tool names from their canonical descriptors.
 // Keep this module independent of the research tool factory to avoid import cycles.
-const RESERVED_MCP_TOOL_NAMES = new Set([
-  'ask_user', 'cancel_background_task', 'delete_file', 'edit_file', 'execute',
-  'glob', 'grep', 'ls', 'memory_search', 'propose_background_task',
-  'read_background_task', 'read_context_artifact', 'read_file', 'remember',
-  'resolve_background_task_time', 'roc_self_config', 'run_shell_command',
-  'run_isolated_read_command', 'run_trusted_host_command', 'schedule_background_task',
-  'session_search', 'task', 'update_background_task', 'web_read', 'web_search', 'write_file', 'write_todos'
-]);
-
 export type ToolSelectionContext = {
   mode: ChatRunMode;
   deleteFileApprovalMode: ApprovalMode;

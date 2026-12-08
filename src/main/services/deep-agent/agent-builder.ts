@@ -32,6 +32,7 @@ import type { RunUsageLedger } from './run-usage-ledger';
 import type { RunUsageObserver } from './run-usage-observer';
 import type { ToolAdmissionObserver } from './tool-resource-coordinator';
 import { DEEP_AGENT_BUILT_IN_TOOLS, type RuntimeSubagent } from './types';
+import { DEEP_AGENT_RESERVED_TOOL_NAMES } from './base-tool-declarations';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
 
 export type DeepAgentBuildInput = {
@@ -54,10 +55,6 @@ export type DeepAgentBuildInput = {
   loadResearchTaskContext?: () => Promise<ResearchTaskContext | null>;
 };
 
-const DEEP_AGENT_RESERVED_TOOL_NAMES = new Set<string>([
-  ...DEEP_AGENT_BUILT_IN_TOOLS,
-  'execute'
-]);
 type SubagentTools = NonNullable<SubAgent['tools']>;
 
 type DeepAgentBuildPolicy = {

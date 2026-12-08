@@ -27,21 +27,4 @@ export type AgentExecuteAdapter = {
   >;
 };
 
-/**
- * Roc-visible built-in DeepAgents tool allowlist.
- *
- * Deep Agents can also expose a native `execute` filesystem tool, but Roc must not expose it:
- * filesystem permissions do not constrain shell commands. Roc shell access is provided through
- * the three brokered command tools: `run_shell_command`, `run_isolated_read_command`, and
- * `run_trusted_host_command`.
- */
-export const DEEP_AGENT_BUILT_IN_TOOLS = [
-  'write_todos',
-  'task',
-  'ls',
-  'read_file',
-  'write_file',
-  'edit_file',
-  'glob',
-  'grep'
-] as const;
+export { DEEP_AGENT_BUILT_IN_TOOLS } from './base-tool-declarations';

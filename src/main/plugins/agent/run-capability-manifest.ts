@@ -25,6 +25,7 @@ import type {
 import type { WorkflowHint } from '../../../shared/types';
 import { selectToolCards } from './tool-selection-policy';
 import { RESEARCH_TOOL_DESCRIPTORS } from './research-tools';
+import { selectRuntimeBaseToolDeclarations, type RuntimeBaseToolDeclaration } from '../../services/deep-agent/base-tool-declarations';
 
 const deleteFileAllowedDecisions: InterruptDecisionType[] = ['approve', 'edit', 'reject'];
 const selfConfigCardId = 'builtin:roc_self_config';
@@ -341,61 +342,21 @@ function createRuntimeManifestTools(input: {
   mode: ChatRunMode;
   workflowHint: WorkflowHint;
 }): RunCapabilityManifestToolV1[] {
-  const tools = [
-    createRuntimeManifestTool('write_todos', ['main', 'subagent'], 'app', 'none', 'none'),
-    createRuntimeManifestTool('task', ['main'], 'app', 'none', 'none'),
-    createRuntimeManifestTool('ls', ['main', 'subagent'], 'workspace', 'none', 'none'),
-    createRuntimeManifestTool('read_file', ['main', 'subagent'], 'workspace', 'none', 'none'),
-    createRuntimeManifestTool('write_file', ['main', 'subagent'], 'workspace', 'workspace_mutation', 'tool_call'),
-    createRuntimeManifestTool('edit_file', ['main', 'subagent'], 'workspace', 'workspace_mutation', 'tool_call'),
-    createRuntimeManifestTool('glob', ['main', 'subagent'], 'workspace', 'none', 'none'),
-    createRuntimeManifestTool('grep', ['main', 'subagent'], 'workspace', 'none', 'none'),
-    createRuntimeManifestTool('ask_user', ['main'], 'app', 'none', 'none'),
-    createRuntimeManifestTool('session_search', ['main'], 'memory', 'none', 'none'),
-    createRuntimeManifestTool('memory_search', ['main'], 'memory', 'none', 'none'),
-    createRuntimeManifestTool('remember', ['main'], 'memory', 'external_call', 'tool_call'),
-    createRuntimeManifestTool('read_context_artifact', ['main', 'subagent'], 'memory', 'none', 'none')
-  ];
-  if (input.mode === 'plan') {
-    return tools;
-  }
-  if (input.workflowHint === 'propose_background_task') {
-    return [
-      ...tools,
-      createRuntimeManifestTool('resolve_background_task_time', ['main'], 'app', 'none', 'none'),
-      createRuntimeManifestTool('propose_background_task', ['main'], 'app', 'external_call', 'tool_call'),
-      createRuntimeManifestTool('schedule_background_task', ['main'], 'app', 'external_call', 'tool_call'),
-      createRuntimeManifestTool('read_background_task', ['main'], 'app', 'none', 'none')
-    ];
-  }
-  if (input.workflowHint === 'background_task_change') {
-    return [
-      ...tools,
-      createRuntimeManifestTool('read_background_task', ['main'], 'app', 'none', 'none'),
-      createRuntimeManifestTool('update_background_task', ['main'], 'app', 'external_call', 'tool_call'),
-      createRuntimeManifestTool('cancel_background_task', ['main'], 'app', 'external_call', 'tool_call')
-    ];
-  }
-  return tools;
+  return selectRuntimeBaseToolDeclarations(input).map(createRuntimeManifestTool);
 }
 
-function createRuntimeManifestTool(
-  modelVisibleName: string,
-  executionScopes: RunCapabilityManifestToolV1['executionScopes'],
-  resourceScope: RunCapabilityManifestToolV1['resourceScope'],
-  effectClass: RunCapabilityManifestToolV1['effectClass'],
-  idempotencyStrategy: RunCapabilityManifestToolV1['idempotencyStrategy']
-): RunCapabilityManifestToolV1 {
+function createRuntimeManifestTool(declaration: RuntimeBaseToolDeclaration): RunCapabilityManifestToolV1 {
+  const { name: modelVisibleName, executionScopes, resourceScope, effectClass } = declaration;
   return {
     canonicalIdentity: `builtin:${modelVisibleName}`,
     toolVersion: 'roc-runtime-tool-v1',
     modelVisibleName,
     provenance: { kind: 'builtin', source: 'roc' },
-    executionScopes,
+    executionScopes: [...executionScopes],
     riskLevel: effectClass === 'none' ? 'low' : 'medium',
     effectClass,
     approvalPolicy: { kind: 'none' },
-    idempotencyStrategy,
+    idempotencyStrategy: effectClass === 'none' ? 'none' : 'tool_call',
     reconcileStrategy: resolveReconcileStrategy(effectClass),
     resourceScope
   };

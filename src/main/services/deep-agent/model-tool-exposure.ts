@@ -3,27 +3,16 @@ import { createMiddleware } from 'langchain';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode } from '../../../shared/types';
 import { refreshToolPrompt } from './context/prompt-blocks';
 import { createResearchToolRouter } from './research-tool-routing';
+import { BASE_PLAN_MODE_BLOCKED_TOOL_NAMES } from './base-tool-declarations';
+import { WIKI_TOOL_DESCRIPTORS } from '../../plugins/agent/wiki-tools';
+import { PAPER_DEEP_TOOL_DESCRIPTORS } from '../../plugins/agent/paper-deep-tools';
+import { WRITING_TOOL_DESCRIPTORS } from '../../plugins/agent/writing-tools';
 
+// Preserve the existing research family guards without duplicating their tool names or effects.
 export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
-  'write_file',
-  'edit_file',
-  'delete_file',
-  'remember',
-  'research_wiki_create',
-  'research_wiki_draft',
-  'research_wiki_resynthesize',
-  'research_wiki_update_sources',
-  'research_wiki_retry_paper',
-  'research_request_paper_deep_knowledge',
-  'research_prepare_writing_context',
-  'run_shell_command',
-  'run_isolated_read_command',
-  'run_trusted_host_command',
-  'execute',
-  'propose_background_task',
-  'schedule_background_task',
-  'update_background_task',
-  'cancel_background_task'
+  ...BASE_PLAN_MODE_BLOCKED_TOOL_NAMES,
+  ...[...WIKI_TOOL_DESCRIPTORS, ...PAPER_DEEP_TOOL_DESCRIPTORS, ...WRITING_TOOL_DESCRIPTORS]
+    .filter(tool => tool.effectClass !== 'none' && tool.effectClass !== 'network_read').map(tool => tool.name)
 ] as const;
 
 const PLAN_MODE_BLOCKED_TOOL_SET = new Set<string>(PLAN_MODE_BLOCKED_TOOL_NAMES);
