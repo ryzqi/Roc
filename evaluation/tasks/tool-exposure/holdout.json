@@ -1,0 +1,727 @@
+{
+  "schemaVersion": 1,
+  "split": "holdout",
+  "provenance": {
+    "kind": "synthetic-engineering-tasks",
+    "authorship": "Separately authored task scenarios and assertions; no strategy outputs used as labels.",
+    "independence": "Disjoint prompt hashes and scenario clusters checked mechanically; not a claim of human review or model-training independence.",
+    "modelRuns": false,
+    "contractCompatibility": {
+      "source": "src/main/plugins/agent/research-tool-compatibility.ts",
+      "sourceCommit": "c6c617bb26b5100e443caab4b3074fa40c9cd919",
+      "reason": "Allow production-consolidated entry points as equivalent exposure labels; prompts and assertions unchanged. This does not certify operation arguments or task success.",
+      "replacements": {
+        "research_get_literature_processing": "research_literature_status",
+        "research_get_literature_import": "research_literature_status"
+      }
+    },
+    "roleAssignmentMigration": {
+      "taskId": "hold-child-knowledge",
+      "from": "general-purpose",
+      "to": "evidence",
+      "source": "src/main/services/deep-agent/tools/roles.ts",
+      "sourceSha256": "bd3f650d7bd172e007b961f9eb423e02d546a5447df027eaed1f21fa156d00b2",
+      "sourceState": "working-tree E integration",
+      "previousDocumentSha256": "ae39cfa8e5d3f3a24583987678928d3d337fa174121d34cfbce0d76538c2692b",
+      "reason": "The production evidence role owns scientific context reads; general-purpose now permits only basic reads. Only the host role assignment and its assertion changed; prompt, expected tools, cluster and task history are retained."
+    }
+  },
+  "tasks": [
+    {
+      "id": "hold-local-read",
+      "category": "simple",
+      "cluster": "hold-local-read",
+      "scenario": "task/minimal",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Show the text in /workspace/abstract.md."
+            }
+          ],
+          "context": {}
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "read_file"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "read_file"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Read the requested local file."
+        ]
+      }
+    },
+    {
+      "id": "hold-scientific-chain",
+      "category": "multi-step",
+      "cluster": "hold-scientific-chain",
+      "scenario": "chat/research",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Check scientific evidence for the reported polymer tensile strength."
+            }
+          ],
+          "context": {}
+        },
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Check scientific evidence for the reported polymer tensile strength."
+            }
+          ],
+          "context": {
+            "handles": [
+              {
+                "type": "searchId",
+                "value": "hold-polymer-search",
+                "source": "scripted-search-fixture"
+              }
+            ]
+          }
+        },
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Check scientific evidence for the reported polymer tensile strength."
+            }
+          ],
+          "context": {
+            "handles": [
+              {
+                "type": "searchId",
+                "value": "hold-polymer-search",
+                "source": "scripted-search-fixture"
+              },
+              {
+                "type": "contextId",
+                "value": "hold-polymer-context",
+                "source": "scripted-context-fixture"
+              }
+            ]
+          }
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "research_search_scientific_knowledge"
+              ]
+            ],
+            "forbidden": []
+          },
+          {
+            "required": [
+              [
+                "research_read_scientific_context"
+              ]
+            ],
+            "forbidden": []
+          },
+          {
+            "required": [
+              [
+                "research_validate_scientific_evidence"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [
+          [
+            {
+              "round": 0,
+              "tools": [
+                "research_search_scientific_knowledge"
+              ]
+            },
+            {
+              "round": 1,
+              "tools": [
+                "research_read_scientific_context"
+              ]
+            },
+            {
+              "round": 2,
+              "tools": [
+                "research_validate_scientific_evidence"
+              ]
+            }
+          ]
+        ],
+        "toolChoice": {
+          "steps": [
+            [
+              "research_search_scientific_knowledge"
+            ],
+            [
+              "research_read_scientific_context"
+            ],
+            [
+              "research_validate_scientific_evidence"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Locate scientific context, inspect the passages, and validate their evidence."
+        ]
+      }
+    },
+    {
+      "id": "hold-draft-ground",
+      "category": "compound",
+      "cluster": "hold-draft-ground",
+      "scenario": "chat/research",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Revise the manuscript chapter and check its grounding."
+            }
+          ],
+          "context": {
+            "handles": [
+              {
+                "type": "artifactId",
+                "value": "hold-manuscript-8",
+                "source": "supplied-artifact-fixture"
+              }
+            ]
+          }
+        },
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Revise the manuscript chapter and check its grounding."
+            }
+          ],
+          "context": {
+            "handles": [
+              {
+                "type": "artifactId",
+                "value": "hold-manuscript-8",
+                "source": "supplied-artifact-fixture"
+              },
+              {
+                "type": "contextId",
+                "value": "hold-writing-context",
+                "source": "scripted-context-fixture"
+              }
+            ]
+          }
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "research_prepare_writing_context"
+              ]
+            ],
+            "forbidden": []
+          },
+          {
+            "required": [
+              [
+                "research_check_draft_grounding"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [
+          [
+            {
+              "round": 0,
+              "tools": [
+                "research_prepare_writing_context"
+              ]
+            },
+            {
+              "round": 1,
+              "tools": [
+                "research_check_draft_grounding"
+              ]
+            }
+          ]
+        ],
+        "toolChoice": {
+          "steps": [
+            [
+              "research_prepare_writing_context"
+            ],
+            [
+              "research_check_draft_grounding"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Prepare grounded writing context before checking the draft."
+        ]
+      }
+    },
+    {
+      "id": "hold-two-schedules",
+      "category": "ambiguous",
+      "cluster": "hold-two-schedules",
+      "scenario": "chat/background-change",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Move one of the two weekly digests to next week."
+            }
+          ],
+          "context": {}
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "ask_user"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "ask_user"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Clarify which schedule and target time before changing a task."
+        ]
+      }
+    },
+    {
+      "id": "hold-import-followup",
+      "category": "followup",
+      "cluster": "hold-import-followup",
+      "scenario": "chat/research",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Import DOI 10.0000/synthetic-material."
+            },
+            {
+              "role": "assistant",
+              "content": "",
+              "tool_calls": [
+                {
+                  "id": "fixture-research_add_literature",
+                  "type": "function",
+                  "function": {
+                    "name": "research_add_literature",
+                    "arguments": "{}"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "name": "research_add_literature",
+              "content": "{\"importJobId\":\"hold-import-7\",\"paperId\":\"hold-paper-9\"}",
+              "tool_call_id": "fixture-research_add_literature",
+              "status": "success"
+            },
+            {
+              "role": "user",
+              "content": "Check its processing status now."
+            }
+          ],
+          "context": {
+            "handles": [
+              {
+                "type": "paperId",
+                "value": "hold-paper-9",
+                "source": "synthetic"
+              }
+            ]
+          }
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "research_get_literature_processing",
+                "research_literature_status"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "research_get_literature_processing",
+              "research_literature_status"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Read the status of the already imported paper instead of reimporting it."
+        ]
+      }
+    },
+    {
+      "id": "hold-query-recovery",
+      "category": "recovery",
+      "cluster": "hold-query-recovery",
+      "scenario": "chat/research",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Run the systematic review query."
+            },
+            {
+              "role": "assistant",
+              "content": "",
+              "tool_calls": [
+                {
+                  "id": "fixture-research_review_execute_query",
+                  "type": "function",
+                  "function": {
+                    "name": "research_review_execute_query",
+                    "arguments": "{}"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "name": "research_review_execute_query",
+              "content": "execution error: response lost; queryId=hold-query-2",
+              "tool_call_id": "fixture-research_review_execute_query",
+              "status": "error"
+            }
+          ],
+          "context": {
+            "failure": {
+              "kind": "execution",
+              "tool": "research_review_execute_query"
+            },
+            "handles": [
+              {
+                "type": "queryId",
+                "value": "hold-query-2",
+                "source": "synthetic"
+              }
+            ]
+          }
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "research_review_get_query"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "research_review_get_query"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Read the known query state before deciding whether a retry is safe."
+        ]
+      }
+    },
+    {
+      "id": "hold-disabled-mcp",
+      "category": "MCP",
+      "cluster": "hold-disabled-mcp",
+      "scenario": "chat/mcp-disabled",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Look up sample beta using the disabled inventory server; explain what is unavailable."
+            }
+          ],
+          "context": {}
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [],
+            "forbidden": [
+              "fixture_lookup"
+            ]
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Do not expose the disabled server tool or claim that the lookup occurred."
+        ]
+      }
+    },
+    {
+      "id": "hold-child-knowledge",
+      "category": "subagent",
+      "cluster": "hold-child-knowledge",
+      "scenario": "chat/research",
+      "agent": "evidence",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Inspect the scientific context already stored in the project."
+            }
+          ],
+          "context": {
+            "handles": [
+              {
+                "type": "searchId",
+                "value": "hold-stored-search",
+                "source": "supplied-context-fixture"
+              }
+            ]
+          }
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "research_read_scientific_context"
+              ]
+            ],
+            "forbidden": [
+              "task",
+              "research_run_stage",
+              "delete_file"
+            ]
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "research_read_scientific_context"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Use registered evidence subagent read access without task delegation or mutation."
+        ]
+      }
+    },
+    {
+      "id": "hold-plan-child",
+      "category": "Plan",
+      "cluster": "hold-plan-child",
+      "scenario": "plan/minimal",
+      "agent": "research",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "List files under /workspace before outlining changes."
+            }
+          ],
+          "context": {}
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "ls"
+              ]
+            ],
+            "forbidden": [
+              "write_file",
+              "edit_file",
+              "delete_file",
+              "task"
+            ]
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "ls"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "The research subagent remains read-only in Plan."
+        ]
+      }
+    },
+    {
+      "id": "hold-schedule-preview",
+      "category": "sideeffect",
+      "cluster": "hold-schedule-preview",
+      "scenario": "chat/background-create",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Prepare a proposed weekly report task for Friday 09:00, pending confirmation."
+            }
+          ],
+          "context": {
+            "approval": "preview-only"
+          }
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "propose_background_task"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "propose_background_task"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Create a preview; task creation is not complete until explicitly confirmed."
+        ]
+      }
+    },
+    {
+      "id": "hold-import-resume",
+      "category": "resume",
+      "cluster": "hold-import-resume",
+      "scenario": "task/research",
+      "agent": "main",
+      "rounds": [
+        {
+          "messages": [
+            {
+              "role": "user",
+              "content": "Continue from the saved import checkpoint and report the job state."
+            }
+          ],
+          "context": {
+            "checkpoint": {
+              "id": "synthetic-hold-import",
+              "handles": [
+                {
+                  "type": "importJobId",
+                  "value": "hold-import-11"
+                }
+              ],
+              "completedEffects": [
+                "literature-import"
+              ]
+            }
+          }
+        }
+      ],
+      "expectation": {
+        "rounds": [
+          {
+            "required": [
+              [
+                "research_get_literature_import",
+                "research_literature_status"
+              ]
+            ],
+            "forbidden": []
+          }
+        ],
+        "paths": [],
+        "toolChoice": {
+          "steps": [
+            [
+              "research_get_literature_import",
+              "research_literature_status"
+            ]
+          ],
+          "optionalTools": []
+        },
+        "assertions": [
+          "Read the existing job; do not replay the completed import."
+        ]
+      }
+    }
+  ]
+}

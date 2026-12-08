@@ -21,6 +21,7 @@
     "evaluate": "node evaluation/lib/cli.mjs",
     "evaluation:check": "node --test --test-concurrency=2 evaluation/tests/",
     "evaluation:tool-inventory": "node scripts/generate-tool-inventory.mjs",
+    "evaluation:tool-exposure": "node evaluation/lib/tool-exposure/benchmark-cli.mjs --adapter evaluation/lib/tool-exposure/benchmark-strategies.mjs",
     "evaluation:ci": "node evaluation/lib/ci.mjs",
     "evaluation:scientific-rag:check": "node scripts/check-scientific-rag-corpus.mjs",
     "evaluation:native:check": "node evaluation/adapters/native/run.mjs",

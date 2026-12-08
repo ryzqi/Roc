@@ -125,7 +125,7 @@ test('harness revisions retain scoped subagent tools and readonly permissions', 
   assert.ok(revision.permissions.some(permission => permission.mode === 'allow' && permission.operations.includes('write')));
   assert.deepEqual(revision.subagents.map(({ name, tools, skills }) => ({ name, tools, skills })), [
     { name: 'general-purpose', tools: ['read_context_artifact'], skills: [] },
-    { name: 'research', tools: [], skills: [] }
+    { name: 'research', tools: ['read_context_artifact'], skills: [] }
   ]);
   for (const subagent of revision.subagents) {
     assert.deepEqual(subagent.permissions, [
