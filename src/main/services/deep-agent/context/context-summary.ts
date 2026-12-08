@@ -2,9 +2,12 @@ import { AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage }
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 
 import type { RunnableConfig } from '@langchain/core/runnables';
+import { emitLogEvent } from '../../errors';
+import { getLogContext } from '../../log-record';
 import { createContextDigestMessage } from '../../forge-guardrails/context-digest';
 import { readStructuredModelResponse, type RunUsageObserver } from '../run-usage-observer';
 import { contextSummarySchema, contextSummaryTag, type ContextSummary } from '../../../../shared/schemas/context-summary';
+import { isRecord } from '../../../../shared/records';
 
 export { contextSummarySchema, type ContextSummary };
 
@@ -66,9 +69,9 @@ export async function summarizeWithCurrentModel(input: SummarizeWithCurrentModel
     input.estimateApproximate ?? null
   );
   try {
-    return parseContextSummary(first);
-  } catch {
-    throw new Error('context_summary_failed');
+    return parseContextSummary(first.text);
+  } catch (error) {
+    throw contextSummaryFailure(error, first);
   }
 }
 
@@ -98,7 +101,7 @@ async function summarizeWithStructuredOutput(
     throw error;
   }
 
-  let summary: unknown;
+  let raw: BaseMessage | null = null;
   try {
     const invoke = () => structuredModel.invoke(messages, { ...contextSummaryInvokeConfig, callbacks });
     const response = usageObserver === undefined
@@ -112,25 +115,22 @@ async function summarizeWithStructuredOutput(
           invoke
         });
     const structuredResponse = readStructuredModelResponse(response);
-    summary = structuredResponse === null ? response : structuredResponse.parsed;
+    raw = structuredResponse?.raw ?? null;
+    const summary = structuredResponse === null ? response : structuredResponse.parsed;
     if ((summary === null || summary === undefined) && structuredResponse?.raw) {
       // A provider can return JSON text even when the parser expected a tool call.
       return parseContextSummary(structuredResponse.raw.text);
     }
+    return validateContextSummary(summary);
   } catch (error) {
-    if (error instanceof Error && error.message === 'context_summary_invalid') {
-      throw new Error('context_summary_failed');
+    if (error instanceof InvalidContextSummary) {
+      throw contextSummaryFailure(error, raw);
     }
     if (isStructuredOutputUnavailable(error)) {
       return null;
     }
     throw error;
   }
-  const parsed = contextSummarySchema.safeParse(summary);
-  if (!parsed.success) {
-    throw new Error('context_summary_failed');
-  }
-  return parsed.data;
 }
 
 export function buildContextSummaryPrompt(input: ContextSummaryInput): string {
@@ -151,11 +151,59 @@ export function buildContextSummaryModelMessages(input: ContextSummaryInput): Ba
 }
 
 export function parseContextSummary(text: string): ContextSummary {
-  try {
-    return contextSummarySchema.parse(JSON.parse(unwrapJsonFence(text)));
-  } catch {
-    throw new Error('context_summary_invalid');
+  if (text.trim().length === 0) {
+    throw new InvalidContextSummary('empty_response');
   }
+  let value: unknown;
+  try {
+    value = JSON.parse(unwrapJsonFence(text));
+  } catch {
+    throw new InvalidContextSummary('invalid_json');
+  }
+  return validateContextSummary(value);
+}
+
+class InvalidContextSummary extends Error {
+  constructor(
+    readonly reason: 'empty_response' | 'invalid_json' | 'schema_mismatch',
+    readonly invalidFields: string[] = []
+  ) {
+    super('context_summary_invalid');
+  }
+}
+
+function validateContextSummary(value: unknown): ContextSummary {
+  const parsed = contextSummarySchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const fields = parsed.error.issues.map(issue => {
+    const field = issue.path[0];
+    return typeof field === 'string' && Object.hasOwn(contextSummarySchema.shape, field) ? field : '$';
+  });
+  throw new InvalidContextSummary('schema_mismatch', [...new Set(fields)]);
+}
+
+function contextSummaryFailure(error: unknown, raw: BaseMessage | null): Error {
+  // Keep provider text, parser exception messages and arbitrary field names out of logs.
+  const metadata = raw?.response_metadata;
+  const finishReason = isRecord(metadata) ? metadata.finish_reason ?? metadata.stop_reason : null;
+  const knownFinishReasons = ['stop', 'length', 'tool_calls', 'function_call', 'content_filter',
+    'end_turn', 'max_tokens', 'stop_sequence', 'tool_use', 'refusal'];
+  try {
+    emitLogEvent({
+      ...getLogContext(), level: 'warn', eventName: 'agent.context.summary_failed',
+      service: 'context-summary', message: 'context_summary_failed',
+      metadata: {
+        reason: error instanceof InvalidContextSummary ? error.reason : 'invalid_response',
+        invalidFields: error instanceof InvalidContextSummary ? error.invalidFields : [],
+        outputChars: raw?.text.length ?? null,
+        finishReason: typeof finishReason === 'string' && knownFinishReasons.includes(finishReason)
+          ? finishReason : finishReason == null ? null : 'other'
+      }
+    });
+  } catch {
+    // Logging must not replace the summary validation failure.
+  }
+  return new Error('context_summary_failed');
 }
 
 function unwrapJsonFence(text: string): string {
@@ -201,7 +249,7 @@ async function invokeSummaryModel(
   usageObserver: RunUsageObserver | undefined,
   estimatedInputTokens: number | null,
   estimateApproximate: boolean | null
-): Promise<string> {
+): Promise<BaseMessage> {
   const invoke = () => model.invoke(messages, { ...contextSummaryInvokeConfig, callbacks });
   const response = usageObserver === undefined
     ? await invoke()
@@ -213,10 +261,7 @@ async function invokeSummaryModel(
         responseMessage: (result) => result,
         invoke
       });
-  if (typeof response.content === 'string') {
-    return response.content;
-  }
-  return JSON.stringify(response.content);
+  return response;
 }
 
 function isStructuredOutputUnavailable(error: unknown): boolean {

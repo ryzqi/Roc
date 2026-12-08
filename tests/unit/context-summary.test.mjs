@@ -13,7 +13,11 @@ before(async () => {
   symlinkSync(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
   const outfile = join(directory, 'context-summary.mjs');
   await build({
-    entryPoints: ['src/main/services/deep-agent/context/context-summary.ts'],
+    stdin: {contents: `
+      export * from './src/main/services/deep-agent/context/context-summary.ts';
+      export {setLogService} from './src/main/services/errors.ts';
+      export {withLogContext} from './src/main/services/log-record.ts';
+    `, resolveDir: process.cwd()},
     outfile, bundle: true, format: 'esm', platform: 'node',
     packages: 'external', logLevel: 'silent'
   });
@@ -176,5 +180,79 @@ test('only an absent parsed result can fall back to valid raw JSON', async () =>
     if (parsed === null || parsed === summary) assert.deepEqual(await promise, summary);
     else await assert.rejects(promise, /context_summary_failed/);
     assert.equal(calls, 1);
+  }
+});
+
+test('unstructured summary fallback reads text blocks as JSON', async t => {
+  for (const unsupported of [false, true]) {
+    await t.test(unsupported ? 'unsupported structured output' : 'invoke-only model', async () => {
+      let calls = 0;
+      const text = JSON.stringify(summary);
+      const model = {
+        ...(unsupported ? {withStructuredOutput() { throw new Error('structured output unsupported'); }} : {}),
+        async invoke() {
+          calls++;
+          return new AIMessage({content: [
+            {type: 'text', text: text.slice(0, 30)},
+            {type: 'text', text: text.slice(30)}
+          ], usage_metadata: usage});
+        }
+      };
+      const observed = [];
+      assert.deepEqual(await api.summarizeWithCurrentModel({...input, model,
+        usageObserver: {async invoke(call) {
+          const response = await call.invoke();
+          observed.push({purpose: call.purpose, usage: call.responseMessage(response).usage_metadata});
+          return response;
+        }}
+      }), summary);
+      assert.equal(calls, 1);
+      assert.deepEqual(observed, [{purpose: 'summary', usage}]);
+    });
+  }
+});
+
+test('summary diagnostics do not expose arbitrary provider metadata or replace validation errors', async () => {
+  const logs = [];
+  const raw = new AIMessage({content: 'private-summary-value', response_metadata: {finish_reason: 'private-provider-value'}});
+  const model = {async invoke() {return raw;}};
+  api.setLogService({append(event) {logs.push(event);}});
+  try {
+    await assert.rejects(api.summarizeWithCurrentModel({...input, model}), /context_summary_failed/);
+    assert.equal(logs[0].metadata.reason, 'invalid_json');
+    assert.equal(logs[0].metadata.finishReason, 'other');
+    assert.doesNotMatch(JSON.stringify(logs), /private-summary-value|private-provider-value/);
+    api.setLogService({append() {throw new Error('logging_failed');}});
+    await assert.rejects(api.summarizeWithCurrentModel({...input, model}), /context_summary_failed/);
+  } finally {
+    api.setLogService(null);
+  }
+});
+
+test('summary failures log safe parse diagnostics with run correlation', async t => {
+  for (const [name, content, reason, invalidFields] of [
+    ['empty', '', 'empty_response', []],
+    ['truncated JSON', '{"goal":"private-summary-value', 'invalid_json', []],
+    ['invalid field', JSON.stringify({...summary, facts: 'private-summary-value'}), 'schema_mismatch', ['facts']]
+  ]) {
+    await t.test(name, async () => {
+      const logs = [];
+      api.setLogService({append(event) {logs.push(event);}});
+      try {
+        await assert.rejects(api.withLogContext({runId: 'run-summary', threadId: 'thread-summary'}, () =>
+          api.summarizeWithCurrentModel({...input, model: new ResponseModel(content)})), /context_summary_failed/);
+        assert.equal(logs.length, 1);
+        assert.equal(logs[0].eventName, 'agent.context.summary_failed');
+        assert.equal(logs[0].runId, 'run-summary');
+        assert.equal(logs[0].threadId, 'thread-summary');
+        assert.equal(logs[0].metadata.reason, reason);
+        assert.deepEqual(logs[0].metadata.invalidFields, invalidFields);
+        assert.equal(logs[0].metadata.finishReason, 'stop');
+        assert.equal(logs[0].metadata.outputChars, content.length);
+        assert.equal(JSON.stringify(logs).includes('private-summary-value'), false);
+      } finally {
+        api.setLogService(null);
+      }
+    });
   }
 });
