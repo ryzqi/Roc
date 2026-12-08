@@ -63,6 +63,8 @@ CLAUDE.md
 /evaluation/runs/
 /evaluation/results/
 /evaluation/comparisons/
+/evaluation/reports/*
+!/evaluation/reports/tool-inventory.json
 /evaluation/.runtime/
 /evaluation/environments/
 /evaluation/local/

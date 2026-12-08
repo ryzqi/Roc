@@ -1,4 +1,4 @@
-# Scientific RAG Phase 0 corpus
+# Scientific RAG corpus
 
 本目录维护自采 gold 的 schema、来源锁和配额合同；生产能力与公开组件轨道见[Scientific RAG 索引](../../../docs/scientific-rag/README.md)。公开组件只在其原始标注和观测范围内解释，不改变这里的人工 gold 门槛。
 
@@ -32,7 +32,7 @@ pnpm evaluation:scientific-rag:check --corpus /absolute/corpus/manifest.json --o
 
 这些入口不创建人工 gold，也不自动授予完整 scientific baseline；`scientificBaselineReady` 保持 false。精确评分与原始证据合同见 [parser](../../tasks/scientific-parser/Task.md)、[objects](../../tasks/scientific-objects/Task.md)及 [retrieval](../../tasks/scientific-retrieval/Task.md)。公共组件优化和执行授权的范围定位见[专题索引](../../../docs/scientific-rag/README.md)。
 
-## P0 冻结合同 v2
+## 冻结合同 v2
 
 新建语料使用 manifest `schemaVersion: 2`。原 v1 仍供历史记录复评分，不会因此取得 v2 冻结基线资格。v2 在既有 PDF、结构标注、问题字节 hash 之外增加 `baseline`：
 
@@ -46,7 +46,7 @@ v2 问题显式保存 `schemaVersion: 2`、`answerability`、`requiredConditions
 
 报告 `stages` 分别列出 parser、retrieval、extraction、wiki、writing 的 `inputReady` 和 `missingInputs`。所有阶段的 `executionStatus` 保持 `not_run`、`qualityStatus` 保持 `not_evaluated`、`qualityMetrics` 为 null。Parser/retrieval 具备完整参考和冻结配置时可以输入就绪；完整 Entity/Fact 库存、Wiki 事实与增量场景、写作 Claim/修订任务尚需独立准备，不会因基础 corpus 通过而自动合格。
 
-当前提交的自采 manifest 为 pending，未登记任何 PDF 或人审题目，baseline 为 null。这仅说明这份自采合同尚未准备完毕；不代表机器没有 PDF、公开上游标注、模型或可用组件评测素材。公开缓存和其许可/审核边界须按各自来源锁另行审计，不能改写为本地独立人工 gold。P0 尚缺登记并授权的原 PDF、独立结构与题目审核、来源配置锁，以及抽取/Wiki/写作专属参考。建议的 60 篇、310 道知识问答、30 组 Wiki 增量、20 组写作是后续建设目标，不是既有数量，也不替代当前 45/200 的合同版本。
+当前提交的自采 manifest 为 pending，未登记任何 PDF 或人审题目，baseline 为 null。这仅说明这份自采合同尚未准备完毕；不代表机器没有 PDF、公开上游标注、模型或可用组件评测素材。公开缓存和其许可/审核边界须按各自来源锁另行审计，不能改写为本地独立人工 gold。自采语料尚缺登记并授权的原 PDF、独立结构与题目审核、来源配置锁，以及抽取/Wiki/写作专属参考。当前合同要求 45 篇独立 PDF 和 200 题；后续扩展须另行冻结合同。
 
 ## 原始论文
 

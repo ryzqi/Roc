@@ -10,10 +10,8 @@ selection, removal and crash recovery follow the
 The production route preserves original output and source identity throughout
 capture, collection, Paper IR, indexing and cited context. Generated content and
 geometry remain unverified. Production availability does not establish model
-quality. The [historical evaluation records](../evaluation/ovis-evaluator/README.md)
-describe prior protocols and limitations; their official scorer has been removed
-and cannot establish new quality results in this checkout. Current quality claims
-still require the applicable [scientific evaluation inputs](scientific-rag/evaluation.md)
+quality. Quality claims require the applicable
+[scientific evaluation inputs](scientific-rag/evaluation.md)
 and independent evidence.
 
 ## Completion and source binding
@@ -69,9 +67,7 @@ model lease remains held until it settles.
    directory identity using the [stage contract](../src/main/plugins/research/ovis-stage-contract.ts).
 2. [`ovis-worker.ts`](../src/main/plugins/research/ovis-worker.ts) runs one private
    Python Worker for the document's pages. It loads the model once, decodes pages
-   sequentially and streams raw text to its private output as it is generated;
-   batched decoding remains a qualification candidate, not a production path
-   ([comparison](../evaluation/ovis-worker/README.md#single-model-decode-comparison)).
+   sequentially and streams raw text to its private output as it is generated.
    The Worker has no listening port or persistent model service.
 3. After inference exits and releases its compute admission, `finish_ovis_source`
    obtains its own admission. It validates the entire requested page sequence and
@@ -241,16 +237,16 @@ Additional harnesses require their actual inputs and a new `--output` path:
 | --- | --- |
 | [Source adapter replay](../scripts/research/verify-ovis-source-adapter.mjs) | `--inference`: completed saved inference. Checks raw-content and source-binding adaptation without rerunning inference. |
 | [Worker](../scripts/research/verify-ovis-worker.mjs) | `--installation`, `--reference-inference`: verified qualification installation and frozen reference inputs for real supervised inference. |
-| [Source capture](../scripts/research/verify-ovis-source-artifact.mjs), [direct parser](../scripts/research/verify-ovis-document-parser.mjs) | `--installation`, `--source-relative`: actual frozen corpus PDF/image through capture or the direct transaction. |
 | [Paper content](../scripts/research/verify-ovis-paper-content.mjs), [document storage](../scripts/research/verify-ovis-document-storage.mjs) | `--capture`: verified actual capture for reconstruction and, for storage, SQLite/Paper IR publication and readback. |
-| [Library flow](../scripts/research/verify-ovis-library-flow.mjs) | `--installation`, `--source-relative`; optional `--project-index`. Uses real inference and downstream storage/retrieval, with fixture embeddings and excerpt-based card generation. |
-| [Structural replay](../scripts/research/verify-ovis-structural-replay.mjs) | `--inference`: completed saved output. Synthetic capture envelopes test structural preservation; they do not qualify inference equivalence, original source binding or gold quality. |
+| [Structural replay](../scripts/research/verify-ovis-structural-replay.mjs) | `--inference`: completed saved 8-bit output; `--config`: its independently retained identity contract. Synthetic capture envelopes test structural preservation; they do not qualify inference equivalence, original source binding or gold quality. |
 
-These harnesses retain their static input contracts, including the original bytes
-of [`paired-inference.json`](../evaluation/ovis-evaluator/paired-inference.json).
-Structural replay validates candidate output through a separate contract module
-and does not require the retired official scorer. Historical scorer hashes in
-retained JSON identify prior evidence; they are not live scoring entry points.
+Structural replay requires an explicit JSON identity contract with
+`modelRevision`, `installationReceiptSha256`, `inferenceScriptSha256` and
+`settings.promptSha256`. It checks these against the saved report and records
+the supplied configuration hash. Optional `--candidate` validates a committed
+candidate contract and its diagnostic receipt through a separate contract module.
+These inputs must come from the original run; the repository provides no default
+archived configuration. Replay never supplies a gold quality score.
 
 Qualification installations use the read-only `OvisModelStore`; they do not own
 application model mutation. This store requires a receipt hash from the trusted

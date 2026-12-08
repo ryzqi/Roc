@@ -1,4 +1,4 @@
-# OvisOCR3 8-bit evaluation inputs
+# OvisOCR3 evaluation corpus
 
 This corpus contains independently produced upstream annotations for a fixed scientific-page component cohort and associated original PDF slice candidates. Acquired bytes are reproducible; model quality, PDF geometry, native text layers, complete-document identity, training holdout independence and local human review are **not yet qualified**.
 
@@ -21,9 +21,9 @@ Acquisition uses at most four concurrent requests, a 90-second request deadline 
 
 [sources.lock.json](sources.lock.json) records immutable URLs, revisions, sizes, upstream OIDs/LFS SHA-256, actual raw SHA-256, metadata response identities and derived-gold identity. [selection.json](selection.json) records page and annotation IDs, declared attributes, original-slice associations and explicit qualification gaps.
 
-All raw inputs, metadata envelopes and derived gold stay under the ignored `evaluation/local/sources/ovis-ocr/` directory. Original binary images/PDFs and gold are not redistributed with the application. The preparer can copy already acquired P0 inputs only after validating them; it never modifies P0's source lock or inputs.
+All raw inputs, metadata envelopes and derived gold stay under the ignored `evaluation/local/sources/ovis-ocr/` directory. Original binary images/PDFs and gold are not redistributed with the application. The preparer checks existing files against their source identities without replacing mismatching bytes.
 
-The acquired snapshot has **560 source files / 274,701,265 bytes**: images 190,412,656 bytes, original PDF slices 42,054,677 bytes, full annotations 42,208,096 bytes and two upstream READMEs 25,836 bytes. Derived selected gold is 4,434,470 bytes with SHA-256 `e7007c63200caed9bd50c3c187feecf42e3175d8f4199d8adfc96b0289ebf3c0`. Metadata-response envelopes are retained separately. Acquisition and offline verification passed on 2026-11-25; this establishes byte identity only.
+The source lock declares **560 source files / 274,701,265 bytes**: images 190,412,656 bytes, original PDF slices 42,054,677 bytes, full annotations 42,208,096 bytes and two upstream READMEs 25,836 bytes. Derived selected gold is 4,434,470 bytes with SHA-256 `e7007c63200caed9bd50c3c187feecf42e3175d8f4199d8adfc96b0289ebf3c0`. Metadata-response envelopes are retained separately. Run `--verify` to establish local byte identity; this does not qualify model quality.
 
 ## Integrity and provenance
 
@@ -33,4 +33,4 @@ The local provenance READMEs preserve both dataset revisions' licensing and sour
 
 Local independent reviewer count is **0**. Upstream annotator headcount and verified unique original-document count are unknown. No reviewer identities, review attestations, cross-page gold, source-to-page geometry or training-set independence are inferred from file names or hashes.
 
-These acquired inputs do not complete P3/P6. Next steps are actual PDF page/geometry/text-layer verification, original multi-page and scanned-scientific coverage, independent review, an isolated official CDM/TEDS evaluator, and paired original/8-bit model runs with frozen quality and resource gates. The broader scientific-RAG 45-PDF/200-question contract remains separate.
+Scientific quality requires actual PDF page/geometry/text-layer verification, original multi-page and scanned-scientific coverage, independent review, and a qualified scoring protocol with frozen model, quality and resource contracts. Corpus preparation alone supplies none of those results. The broader scientific-RAG 45-PDF/200-question contract remains separate.

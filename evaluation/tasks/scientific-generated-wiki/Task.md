@@ -201,13 +201,9 @@ draft and independent evidence corruption boundaries. Read the complete three
 model phases, actual persisted revisions, processing events, source identities
 and cleanup when auditing the run.
 
-A historical run recorded 26 passing calculator cases, TypeScript static checks,
-and four passing integration tests covering six controlled production captures
-and both successful and rejected generations. Its local log was
-`.runtime/evaluation-continuous-scientific-verified.log`; its availability and source
-identity must be checked before using it as evidence. Re-run the relevant commands
-to establish the working tree's result. These controlled captures do not establish
-a live-model pilot, scientific score or performance baseline.
+Run the relevant commands against the current working tree to establish its
+result. These controlled captures do not establish a live-model pilot, scientific
+score or performance baseline.
 
 ## Open decisions
 

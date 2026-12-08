@@ -12,7 +12,7 @@ Normal runs have `evidence: "production-component"`; explicit fixture runs have 
 
 ## Exact input and relevant conditions
 
-Import a `schemaVersion: 1`, `modality: "text-native"` corpus through the [evaluation CLI](../../lib/cli.mjs); see the shared [RAG workflow](../../README.md#生产-rag).
+Import a `schemaVersion: 1`, `modality: "text-native"` corpus through the [evaluation CLI](../../lib/cli.mjs); see the shared [RAG workflow](../../guides/running.md#生产-rag).
 
 Use the directory actually returned by prepare. `--fixture` prepare/run is a separate engineering path. The frozen corpus includes document/project IDs, sourceId/version/URI/license/parserVersion, current-version flags, raw content and SHA-256, and ordered UTF-16 blocks. Tasks provide `visible: {question,documentIds}` and evaluator-only `expected: {answerability,answers,evidence,evidenceChains}` with source/hash/parser-bound evidence locators and relevance 1–3.
 
@@ -28,7 +28,7 @@ Each repeat creates a private host ResearchKnowledgeRepository database and inde
 
 The runner freezes selection contentHash=`hash({visible,expected})`, source/worker identity, metricsHash/taskSchemaHash/scorerHash, retrievalProvider/config, permissions, environment, executionPolicy and budget. Default concurrency is two independent trials, configurable 1–8; each trial retains its own state and host-scoped accounting. Admission estimates are distinct from measured usage; embedding/rerank usage not exposed by production clients remains unknown.
 
-Shutdown closes the host component, saves the detached `runtime.transportReceipts` snapshot to `reranker-transport-receipts.json` so late cancellation replies are retained, and preserves cleanup and immutable index evidence before independent verification. Safe resume accepts only unsealed runs under the same frozen plan/journal/budget/owner contract; dispatched work requires complete independently verifiable evidence and is never blindly reissued. See [manual lifecycle](../../README.md#安全续跑).
+Shutdown closes the host component, saves the detached `runtime.transportReceipts` snapshot to `reranker-transport-receipts.json` so late cancellation replies are retained, and preserves cleanup and immutable index evidence before independent verification. Safe resume accepts only unsealed runs under the same frozen plan/journal/budget/owner contract; dispatched work requires complete independently verifiable evidence and is never blindly reissued. See [manual lifecycle](../../guides/running.md#离线审计与安全续跑).
 
 ## Independent verification and grading
 
@@ -52,11 +52,11 @@ Missing/corrupt index, receipts, schema, mapping, evidence or cleanup is verifie
 
 ## Review, comparison and acceptance
 
-Quality evidence requires `datasetProvenance.kind="human_reviewed"`, review.draft=0 and a frozen `datasetReview` with schemaVersion=1/status=reviewed/producer. Review identities, content hashes and arbitration follow the [RAG data qualification](../../README.md#生产-rag); agent-reviewed specs and synthetic assertions supply no human evidence.
+Quality evidence requires `datasetProvenance.kind="human_reviewed"`, review.draft=0 and a frozen `datasetReview` with schemaVersion=1/status=reviewed/producer. Review identities, content hashes and arbitration follow the [RAG data qualification](../../guides/running.md#生产-rag); agent-reviewed specs and synthetic assertions supply no human evidence.
 
 Each metric needs at least five applicable independent source clusters and three repeats; NA clusters do not meet this threshold. Applicability is frozen within a task, across repeats and across both arms. Complete production component evidence with verified provenance is necessary; controlled/synthetic/insufficient runs are unadoptable, including synthetic ten-question × three-repeat fixtures.
 
-Ordinary comparison freezes tools/schema, retrieval config/provider, data/selection, grader/metric/task contracts, permissions and runtime evidence. Shared [comparison statistics](../../README.md#比较) and [experiment gates](../../README.md#实验比较与采用) apply. Exact retrieval/capability differences require a preregistered ablation and two fresh arms; the seed is not a scored arm. Absolute quality/resource and known-cost gates remain effective, and noninferior is not release approval.
+Ordinary comparison freezes tools/schema, retrieval config/provider, data/selection, grader/metric/task contracts, permissions and runtime evidence. Shared [comparison statistics](../../guides/experiments.md#比较) and [experiment gates](../../guides/experiments.md) apply. Exact retrieval/capability differences require a preregistered ablation and two fresh arms; the seed is not a scored arm. Absolute quality/resource and known-cost gates remain effective, and noninferior is not release approval.
 
 ## Open decisions and limits
 

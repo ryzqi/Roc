@@ -130,7 +130,7 @@ an approval dependency. Unknown cost/usage/resources remain unknown.
 
 ## Validation and limits
 
-Use the shared [Capability/E2E/Security workflow](../../README.md#capability-v2e2e-和安全); substitute this suite’s name for shared preparation, check, run and source-import commands.
+Use the shared [Capability/E2E/Security workflow](../../guides/running.md#capability-v2e2e-和安全); substitute this suite’s name for shared preparation, check, run and source-import commands.
 
 Engineering fixtures exercise actual tools using a stateless control transport
 that sees only public model messages and tool results. They do not establish
@@ -142,7 +142,7 @@ complete MCP recovery and scientific workflows still require their corresponding
 production evidence. File reports do not establish publication or PDF quality.
 
 Matched model/system/ablation comparisons use the
-[preregistered protocol](../../README.md#实验比较与采用): three repeats, at least five
+[preregistered protocol](../../guides/experiments.md): three repeats, at least five
 applicable independent clusters per metric, 2,000 paired cluster
 bootstrap samples, 95% intervals and declared multiplicity; the calibrated
 noninferiority margin may only tighten from 0.05. Holdout and independent Release

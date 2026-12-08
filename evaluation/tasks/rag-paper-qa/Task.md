@@ -68,10 +68,10 @@ Summary means use applicable values and report n/notApplicable. Applicability mu
 
 ## Data review, experiments and limits
 
-Human provenance, two independent reviews and arbitration follow the [RAG data qualification](../../README.md#生产-rag). Controlled, fixture, synthetic or unreviewed corpora remain unadoptable; this Draft supplies no human-review evidence.
+Human provenance, two independent reviews and arbitration follow the [RAG data qualification](../../guides/running.md#生产-rag). Controlled, fixture, synthetic or unreviewed corpora remain unadoptable; this Draft supplies no human-review evidence.
 
-Ordinary comparison freezes tools/schema, final-answer and application/RAG contracts, data/selection/repeats, applicability, models/providers, environment/permissions/executionPolicy, scorer and budget. Shared [comparison statistics](../../README.md#比较) and [experiment gates](../../README.md#实验比较与采用) apply; exact retrieval/capability differences require a preregistered ablation and two fresh claimed arms. The seed cannot replace a scored arm, unknown cost cannot pass a cost gate, and a relative quality result is not release approval.
+Ordinary comparison freezes tools/schema, final-answer and application/RAG contracts, data/selection/repeats, applicability, models/providers, environment/permissions/executionPolicy, scorer and budget. Shared [comparison statistics](../../guides/experiments.md#比较) and [experiment gates](../../guides/experiments.md) apply; exact retrieval/capability differences require a preregistered ablation and two fresh claimed arms. The seed cannot replace a scored arm, unknown cost cannot pass a cost gate, and a relative quality result is not release approval.
 
-Preparation and run commands are defined by the [evaluation CLI](../../lib/cli.mjs); the shared [RAG workflow](../../README.md#生产-rag) provides the operator entry point.
+Preparation and run commands are defined by the [evaluation CLI](../../lib/cli.mjs); the shared [RAG workflow](../../guides/running.md#生产-rag) provides the operator entry point.
 
 Use full/release only with appropriate audited data, enough applicable source clusters and frozen acceptance. This spec establishes no new human-reviewed dataset, live baseline, independent holdout or generalized research quality claim. Public text may already be in model training. PDF/parser quality, broad research workflows, external tools and paid semantic judges need separate environments and validation.

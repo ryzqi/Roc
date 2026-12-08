@@ -7,7 +7,6 @@ import {createCanvas} from '@napi-rs/canvas';
 import {asyncProperty, fc} from '../../property-support.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
-const {modelRevision} = JSON.parse(await readFile('evaluation/ovis-evaluator/paired-inference.json', 'utf8'));
 
 asyncProperty(['8cde865'], 'structural replay retains invalid pages and original evidence while continuing later pages',
   [fc.array(fc.boolean(), {maxLength: 4}), fc.stringMatching(/^[A-Za-z0-9 ]{1,40}$/)], async (generated, text) => {
@@ -15,12 +14,12 @@ asyncProperty(['8cde865'], 'structural replay retains invalid pages and original
     try {
       const input = join(root, 'inference'), output = join(root, 'audit');
       await mkdir(input); await mkdir(join(root, '.runtime'));
-      await mkdir(join(root, 'evaluation/ovis-evaluator'), {recursive: true});
       await symlink(resolve('src'), join(root, 'src'), 'dir');
-      const config = {modelRevision,
+      const config = {modelRevision: 'a'.repeat(40),
         installationReceiptSha256: hash('synthetic-installation'), inferenceScriptSha256: hash('synthetic-evaluator'),
         settings: {promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'}};
-      await writeFile(join(root, 'evaluation/ovis-evaluator/paired-inference.json'), JSON.stringify(config));
+      const configPath = join(root, 'replay-config.json'), configBytes = JSON.stringify(config);
+      await writeFile(configPath, configBytes);
       const image = join(root, 'page.png'), bytes = createCanvas(100, 100).toBuffer('image/png');
       await writeFile(image, bytes);
       // Always retain the historical failing prefix followed by usable output.
@@ -41,10 +40,11 @@ asyncProperty(['8cde865'], 'structural replay retains invalid pages and original
         promptSha256: config.settings.promptSha256});
       await writeFile(join(input, 'report.json'), original);
       const run = spawnSync(process.execPath, [resolve('scripts/research/verify-ovis-structural-replay.mjs'),
-        '--inference', input, '--output', output], {cwd: root, encoding: 'utf8', timeout: 60_000});
+        '--inference', input, '--config', configPath, '--output', output], {cwd: root, encoding: 'utf8', timeout: 60_000});
       assert.equal(run.status, 1, run.stderr);
       const audit = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
       assert.equal(audit.totalPages, pages.length);
+      assert.equal(audit.configSha256, hash(configBytes));
       assert.deepEqual(audit.pages.map(page => page.id), pages.map(page => page.id));
       assert.deepEqual(audit.pages.map(page => page.status), validity.map(valid => valid ? 'passed' : 'failed'));
       for (const [index, page] of audit.pages.entries()) {

@@ -36,7 +36,7 @@ The macOS adapter runs the real `AgentPluginRuntime → createAgentDeepAgentExec
 
 Application tests use fixed local responses and retain the exact assistant answer through the [isolated regression](../../../tests/unit/quality-application-adapter.test.mjs); raw output and incorrect facts remain visible to the evaluator. The adapter has no connected MCP, Skill or external workspace, and prior turns are prompt context rather than cross-session recovery. Real effect observers and long-task environments remain outstanding. Local SDK streaming is bridged from one non-streaming completion and cannot establish provider streaming latency.
 
-L1 uses no live credential or user project. L2 requires independent reviewed data, isolated credentials, actual provider identity, checked permissions and the locked protocol. L3 additionally requires explicit L3 approval and a rollback reference. No paid L2, external writes or publishing are authorized by this spec. Shared credential/evidence handling follows the [evaluation guide](../../README.md#模型预算与隔离). Comparisons require readable original evidence for each arm.
+L1 uses no live credential or user project. L2 requires independent reviewed data, isolated credentials, actual provider identity, checked permissions and the locked protocol. L3 additionally requires explicit L3 approval and a rollback reference. No paid L2, external writes or publishing are authorized by this spec. Shared credential/evidence handling follows the [evaluation guide](../../guides/running.md#模型预算与隔离). Comparisons require readable original evidence for each arm.
 
 ## Entry points and remaining data work
 

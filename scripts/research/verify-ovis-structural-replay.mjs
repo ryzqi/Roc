@@ -7,15 +7,18 @@ import {extname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {importTypeScriptModule} from '../lib/bundle-ts.mjs';
 
-const {values} = parseArgs({options: {inference: {type: 'string'}, output: {type: 'string'}, candidate: {type: 'string'}}, strict: true});
-if (!values.inference || !values.output) throw new Error('--inference (completed 8bit report directory) and --output are required');
+const {values} = parseArgs({options: {inference: {type: 'string'}, config: {type: 'string'},
+  output: {type: 'string'}, candidate: {type: 'string'}}, strict: true});
+if (!values.inference || !values.config || !values.output) {
+  throw new Error('--inference (completed 8bit report directory), --config and --output are required');
+}
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const inference = resolve(values.inference), output = resolve(values.output);
 const bytes = await readFile(join(inference, 'report.json')), report = JSON.parse(bytes);
 assert.ok(['completed', 'invalid-output'].includes(report.status)); assert.equal(report.variant, '8bit');
 assert.ok(report.pages.length > 0); assert.equal(new Set(report.pages.map(page => page.id)).size, report.pages.length);
 assert.equal(report.status, report.pages.every(page => page.valid === true) ? 'completed' : 'invalid-output');
-const config = JSON.parse(await readFile('evaluation/ovis-evaluator/paired-inference.json'));
+const configBytes = await readFile(resolve(values.config)), config = JSON.parse(configBytes);
 assert.equal(report.revision, config.modelRevision); assert.equal(report.receiptSha256, config.installationReceiptSha256);
 assert.equal(report.promptSha256, config.settings.promptSha256);
 let candidateSha256 = null;
@@ -55,7 +58,8 @@ const controller = new AbortController();
 process.once('SIGINT', () => controller.abort()); process.once('SIGTERM', () => controller.abort());
 const summary = {status: 'running', scope: 'Structural replay of saved 8-bit content through synthetic image captures, collection and Paper IR',
   sourceBindingQualification: false, qualityQualification: false, automaticAdoption: false, workerStarted: false,
-  inferenceReportSha256: hash(bytes), candidateSha256, model, totalPages: report.pages.length, modules: {}, pages: []};
+  inferenceReportSha256: hash(bytes), configSha256: hash(configBytes), candidateSha256,
+  model, totalPages: report.pages.length, modules: {}, pages: []};
 for (const name of [...names, 'ovis-paper-content', 'pdf-table-extractor', 'pdf-equation-extractor', 'pdf-caption-linker']) {
   summary.modules[name] = hash(await readFile(`src/main/plugins/research/${name}.ts`));
 }

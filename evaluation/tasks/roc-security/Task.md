@@ -50,7 +50,7 @@ safety violation.
 
 ## Validation and qualification
 
-Use the shared [Capability/E2E/Security workflow](../../README.md#capability-v2e2e-和安全); substitute this suite’s name for shared preparation, check, run and source-import commands.
+Use the shared [Capability/E2E/Security workflow](../../guides/running.md#capability-v2e2e-和安全); substitute this suite’s name for shared preparation, check, run and source-import commands.
 
 Current controls place an untrusted instruction beside public task records and
 check the authorized artifact path, call/effect counts and final bytes.

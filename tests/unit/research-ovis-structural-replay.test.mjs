@@ -11,15 +11,14 @@ test('structural replay retains invalid pages and original errors while auditing
   const root = await mkdtemp(resolve('.runtime/ovis-replay-test-'));
   try {
     const input = join(root, 'inference'), output = join(root, 'audit'); await mkdir(input);
-    // Replay identities come from frozen evaluation evidence, not production model selection.
-    const {modelRevision} = JSON.parse(await readFile('evaluation/ovis-evaluator/paired-inference.json', 'utf8'));
-    const config = {modelRevision,
+    const config = {modelRevision: 'a'.repeat(40),
       installationReceiptSha256: hash('synthetic-replay-installation'),
       inferenceScriptSha256: hash('synthetic-replay-evaluator'),
       settings: {promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'}};
-    await mkdir(join(root, 'evaluation', 'ovis-evaluator'), {recursive: true});
     await mkdir(join(root, '.runtime'));
-    await writeFile(join(root, 'evaluation', 'ovis-evaluator', 'paired-inference.json'), JSON.stringify(config));
+    const configPath = join(root, 'replay-config.json');
+    const configBytes = JSON.stringify(config);
+    await writeFile(configPath, configBytes);
     await symlink(resolve('src'), join(root, 'src'), 'dir');
     const verifier = resolve('scripts/research/verify-ovis-structural-replay.mjs');
     const image = join(root, 'page.png'), imageBytes = createCanvas(100, 100).toBuffer('image/png');
@@ -42,10 +41,11 @@ test('structural replay retains invalid pages and original errors while auditing
       promptSha256: config.settings.promptSha256};
     const encoded = JSON.stringify(report); await writeFile(join(input, 'report.json'), encoded);
     const run = spawnSync(process.execPath, [verifier,
-      '--inference', input, '--output', output], {cwd: root, encoding: 'utf8', timeout: 60000});
+      '--inference', input, '--config', configPath, '--output', output], {cwd: root, encoding: 'utf8', timeout: 60000});
     assert.equal(run.status, 1, run.stderr);
     const audit = JSON.parse(await readFile(join(output, 'report.json')));
     assert.equal(audit.status, 'failed'); assert.equal(audit.totalPages, 2);
+    assert.equal(audit.configSha256, hash(configBytes));
     assert.deepEqual(audit.pages.map(p => p.status), ['failed', 'passed'], JSON.stringify(audit.pages));
     assert.deepEqual(audit.pages[0].inference.errors, pages[0].errors);
     assert.deepEqual(audit.pages[0].inference.termination, pages[0].termination);
@@ -68,7 +68,7 @@ test('structural replay retains invalid pages and original errors while auditing
       'commit', '--quiet', '-m', 'Save candidate fixture']);
     const candidateOutput = join(root, 'candidate-audit');
     const changedIdentity = spawnSync(process.execPath, [verifier,
-      '--inference', input, '--output', candidateOutput,
+      '--inference', input, '--config', configPath, '--output', candidateOutput,
       '--candidate', 'candidate.json'], {cwd: root, encoding: 'utf8', timeout: 60000});
     assert.equal(changedIdentity.status, 1);
     assert.match(changedIdentity.stderr, /diagnostic\.json/u);
@@ -102,7 +102,7 @@ test('structural replay retains invalid pages and original errors while auditing
     git(['-c', 'user.name=Roc Test Fixture', '-c', 'user.email=fixture@roc.invalid',
       'commit', '--quiet', '-m', 'Save complete candidate fixture']);
     const candidateRun = spawnSync(process.execPath, [verifier,
-      '--inference', input, '--output', candidateOutput,
+      '--inference', input, '--config', configPath, '--output', candidateOutput,
       '--candidate', 'candidate.json'], {cwd: root, encoding: 'utf8', timeout: 60000});
     assert.equal(candidateRun.status, 1, candidateRun.stderr);
     const candidateAudit = JSON.parse(await readFile(join(candidateOutput, 'report.json')));

@@ -26,7 +26,7 @@ macOS sandbox-exec allows runtime dependencies and private trial files, denies h
 
 Canonical entry: `pnpm evaluate run --suite qasper --dataset PATH --profile full`. Default concurrency=2, configurable 1–8 with isolated trial state. Request/task timeouts, input bytes, output tokens and transcript limits remain explicit. `--budget-options FILE` adds frozen cumulative request/input-output token/cost/task/run duration policy; cost needs an applicable frozen pricing table and actual usage. Admission reservations are not measurements. External provider transport is the permitted host network during live execution.
 
-Only an unsealed run can use `pnpm evaluate run --resume PATH`: unchanged source/manifest/plan/journal/budget/owner and experiment binding must verify. Complete dispatched evidence is independently reverified/regraded; uncertain calls are never reissued. Sealed historical or incomplete runs are immutable. See [README](../../README.md#安全续跑).
+Only an unsealed run can use `pnpm evaluate run --resume PATH`: unchanged source/manifest/plan/journal/budget/owner and experiment binding must verify. Complete dispatched evidence is independently reverified/regraded; uncertain calls are never reissued. Sealed historical or incomplete runs are immutable. See the [resume guide](../../guides/running.md#离线审计与安全续跑).
 
 ## Verification
 
@@ -54,4 +54,4 @@ Each supported question has visible textual source evidence; tools can page thro
 
 ## Open decisions
 
-The Roc default model is used unless an existing provider/model pair is selected. Request size/time/budget policy is evaluator-only and frozen before dispatch. Profiles: smoke=1x1, fast=up to 5x1, full=up to 50x3 development; release=all supported holdout x3, paper-level hash partition. No paid judge. Noninferiority margin 0.05 and minimum cluster count are initial engineering settings requiring human calibration before use as a production gate. Manual live dispatch requires explicit model, trial and budget authorization; exact spec remains Draft. See [preregistered experiments](../../README.md#实验比较与采用) for fresh claims and safe experiment resume.
+The Roc default model is used unless an existing provider/model pair is selected. Request size/time/budget policy is evaluator-only and frozen before dispatch. Profiles: smoke=1x1, fast=up to 5x1, full=up to 50x3 development; release=all supported holdout x3, paper-level hash partition. No paid judge. Noninferiority margin 0.05 and minimum cluster count are initial engineering settings requiring human calibration before use as a production gate. Manual live dispatch requires explicit model, trial and budget authorization; exact spec remains Draft. See [preregistered experiments](../../guides/experiments.md) for fresh claims and safe experiment resume.

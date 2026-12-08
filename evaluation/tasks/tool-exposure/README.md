@@ -1,4 +1,4 @@
-# Tool exposure benchmark foundation
+# Tool exposure benchmark
 
 Run from the repository root:
 
@@ -68,7 +68,7 @@ the archived inventory. Unregistered catalog definitions are preserved with
 descriptions/metadata for the same name/schema, and missing observed versions
 fail the benchmark. This never substitutes a broader delegation schema.
 
-Final E integration applies role policies during production ToolNode construction.
+E applies role policies during production ToolNode construction.
 All five strategies use those same registered, authorized candidates, schemas and
 manifest; the benchmark never recreates inherited authority for A-D. Consequently
 D and E can have identical menus. That comparison verifies runtime role-policy
@@ -76,7 +76,7 @@ consistency and does **not** measure the earlier inherited-to-role exposure
 reduction. There is no pre-role runtime baseline in this dataset. B freezes only
 the old regex source, applied to the same current candidates as A/C/D/E.
 
-The holdout scientific-context task now targets the production `evidence` role
+The holdout scientific-context task targets the production `evidence` role
 instead of `general-purpose`, whose production permissions permit only basic
 reads. Its prompt, history, expected tools and cluster are unchanged. The dataset
 records the role-policy source hash and previous document hash under
@@ -85,23 +85,14 @@ accounting for that explicit host-assignment change. This is a contract migratio
 not a selection label derived from retrieval results. The integration smoke test
 separately checks that general-purpose cannot acquire scientific or web tools.
 
-The [2026-12-08 engineering report](../../reports/tool-exposure/2026-12-08/README.md)
-was measured against production commit `d397359`, after E/G registration and
-inventory integration. All 330 trials scored (22 tasks, five strategies, three
-repeats). Its inventory contains 94 implementations across 20 configurations,
-including actual `research_batch_read` registrations for main and the five
-project specialists. G is not a sixth strategy: its registered schema is part of
-the same candidate universe for A-E. This benchmark does not execute batch
-children or measure saved model calls.
-
-The archive retains complete compressed trials and inventory, the exact dataset
-and baseline, readable metrics, source hashes and an integrity verifier. It
-records the holdout misses without tuning against them: D/E recall is 0.70 and
-path availability is 0.50, below A/B. All model metrics remain unknown;
-`gate.releaseEligible` is false. Scored engineering trials do not supply
-real-model or execution-outcome evidence. For subsequent production changes,
-rerun the scoped tests and adapter CLI into a new output directory and inspect
-its actual registration/authorization records before comparing reports.
+Reports describe the source bundle, registration and authorization observed in
+that run. For production changes, rerun the scoped tests and adapter CLI into a
+new directory under `evaluation/local/` or outside the checkout. Retain the
+archived trials, inventory, exact dataset and frozen baseline together when a
+report remains in use; a summary cannot substitute for those inputs. Inspect
+actual registration/authorization records before comparing reports. Scored
+engineering trials do not supply real-model or execution-outcome evidence, and
+this benchmark does not execute batch children or measure saved model calls.
 
 ## Production C/D/E adapter
 
@@ -194,7 +185,7 @@ The adapter must remain offline for engineering runs. The CLI also accepts
 
 ## Measurement and real model evidence
 
-The supplied H implementation provides offline production strategy adapters and
+The supplied benchmark provides offline production strategy adapters and
 evidence consumers. It does **not** include a real model runner or an execution
 outcome producer. `benchmark-strategies.mjs` returns only strategies, provenance
 and disposal; it supplies neither `verifyModelOrigin` nor `verifyOutcome`.
@@ -207,19 +198,20 @@ The repository has reusable real-provider infrastructure in
 [`createProvider`](../../lib/provider.mjs), plus runtime artifact verification in
 [`application-verifier.mjs`](../../lib/application-verifier.mjs) and task-specific
 execution grading in [`capability.mjs`](../../graders/capability.mjs).
-Those paths serve their own suite contracts. They are not wired to H's A-E
-strategies or its task/round/menu/protocol bindings, and their existing outputs
-cannot be relabelled as H model or task-success evidence. In particular, the
+Those paths serve their own suite contracts. They are not wired to the A-E
+strategies or the benchmark's task/round/menu/protocol bindings, and their existing
+outputs cannot be relabelled as benchmark model or task-success evidence. The
 application transport currently requires a stable tool-schema hash within a
-trial; H permits a different observed menu each round. An integration must
-validate each round's bound menu without weakening registration or authority
-checks, and provide independent outcome checks for the supported H tasks.
+trial; this benchmark permits a different observed menu each round. An integration
+must validate each round's bound menu without weakening registration or authority
+checks, and provide independent outcome checks for the supported tasks.
 
 The separate [`roc-harness`](../../lib/harness.mjs) uses a local scripted provider
 with `inferenceRequests: 0`, despite its `controlled-model` label. Likewise,
 capability engineering completions are scripted responses. These can exercise
 real runtime effects, but do not establish real-model choice, latency or success.
-H has no supplied controlled real-model logs or H-bound execution outcomes.
+The benchmark has no supplied controlled real-model logs or bound execution
+outcomes.
 Until a runner and trusted origin/outcome verifiers supply that evidence, model
 metrics remain unknown and `gate.releaseEligible` remains false.
 

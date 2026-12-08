@@ -37,7 +37,7 @@ export function seedSmokeWorkspace(workspaceRoot, remoteRoot) {
   writeFileSync(join(workspaceRoot, 'phase-three-notes.txt'), 'phase three smoke workspace\n', 'utf8');
   writeFileSync(join(workspaceRoot, 'batch-stage.txt'), 'batch stage smoke workspace\n', 'utf8');
   copyFileSync(new URL('./assets/p5-paper.pdf', import.meta.url), join(workspaceRoot, 'docs', 'smoke-preview.pdf'));
-  copyFileSync(new URL('../../../evaluation/ovis-worker/fixtures/short.png', import.meta.url), join(workspaceRoot, 'assets', 'smoke-image.png'));
+  copyFileSync(new URL('./assets/smoke-image.png', import.meta.url), join(workspaceRoot, 'assets', 'smoke-image.png'));
   runWorkspaceGit(workspaceRoot, ['init']);
   runWorkspaceGit(workspaceRoot, ['config', 'user.email', 'roc-smoke@example.test']);
   runWorkspaceGit(workspaceRoot, ['config', 'user.name', 'Roc Smoke']);

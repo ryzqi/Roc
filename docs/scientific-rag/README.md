@@ -12,7 +12,7 @@
 
 产品使用合同见[科研 RAG 与持久 Wiki](../research-rag-wiki.md)，界面位置见[科研工作台](../research-workbench.md)，数据库升级见[数据库存储](../database-storage.md)。
 
-开发检查入口为[开发指南](../development.md)。评测 CLI、隔离与封存见[评测指南](../../evaluation/README.md)，通用的[实验比较与采用](../../evaluation/README.md#实验比较与采用)和[验证方法](../../evaluation/README.md#验证方法)由该指南统一维护。
+开发检查入口为[开发指南](../development.md)。评测 CLI、隔离与封存见[运行指南](../../evaluation/guides/running.md)，通用实验协议见[实验比较与采用](../../evaluation/guides/experiments.md)，检查要求见[验证方法](../../evaluation/README.md#验证方法)。
 
 ## 架构
 

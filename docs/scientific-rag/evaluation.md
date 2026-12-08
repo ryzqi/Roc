@@ -1,6 +1,6 @@
 # 科学评测资格与运行前提
 
-科学验收需要独立参考、冻结输入、真实运行和可重建的评分。源码存在、工程测试通过、公开组件可运行或来源字符串一致，都不能单独建立完整科研质量结论。通用 CLI、隔离、预算、封存和安全续跑见[评测指南](../../evaluation/README.md)，[实验比较与采用](../../evaluation/README.md#实验比较与采用)及[验证方法](../../evaluation/README.md#验证方法)由该指南统一维护；开发检查见[开发指南](../development.md)。
+科学验收需要独立参考、冻结输入、真实运行和可重建的评分。源码存在、工程测试通过、公开组件可运行或来源字符串一致，都不能单独建立完整科研质量结论。通用 CLI、隔离、预算、封存和安全续跑见[运行指南](../../evaluation/guides/running.md)，实验协议见[实验比较与采用](../../evaluation/guides/experiments.md)，检查要求见[验证方法](../../evaluation/README.md#验证方法)；开发检查见[开发指南](../development.md)。
 
 ## 三种证据范围
 
@@ -25,7 +25,7 @@ pnpm evaluation:scientific-rag:check --corpus /absolute/path/to/manifest.json
 
 exit 0 表示输入合格，exit 2 表示缺失或无效；该命令不调用模型，也不生成质量成绩。是否满足资格以当前提供的 manifest 检查为准，不能用旧运行记录推断当前配置或用户数据库。
 
-P0 新建语料按 [v2 冻结合同](../../evaluation/corpora/scientific-rag/README.md#p0-冻结合同-v2)准备输入与阶段专属参考；版本兼容和 readiness 字段的含义由该合同维护。新运行还须按[可用入口与输入限制](#可用入口与输入限制)准备被脚本实际消费的材料。
+新建语料按 [v2 冻结合同](../../evaluation/corpora/scientific-rag/README.md#冻结合同-v2)准备输入与阶段专属参考；版本兼容和 readiness 字段的含义由该合同维护。新运行还须按[可用入口与输入限制](#可用入口与输入限制)准备被脚本实际消费的材料。
 
 ## 任务与评分
 

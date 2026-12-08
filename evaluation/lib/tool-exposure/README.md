@@ -1,4 +1,8 @@
-# Wave A tool inventory
+# Production tool inventory
+
+This module maintains the current production registration and exposure baseline.
+The separate [tool-exposure benchmark](../../tasks/tool-exposure/README.md)
+defines strategy comparisons and their evidence requirements.
 
 From the repository root:
 
@@ -10,7 +14,7 @@ node --test tests/unit/tool-inventory.test.mjs
 
 The CLI always targets `evaluation/reports/tool-inventory.json`, including when
 called from another directory. `--check` does not write and exits 1 for a missing
-or stale baseline. Unknown arguments exit 2. The parent owns the package script.
+or stale baseline. Unknown arguments exit 2.
 
 Programmatic entry points:
 
