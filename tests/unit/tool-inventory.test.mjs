@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { loadInventoryRuntime, repositoryRoot } from '../../evaluation/lib/tool-exposure/runtime.mjs';
 import { assertRegistryIntegrity, assertUniqueNames, executorInput, generateToolInventory,
   serializeInventory } from '../../evaluation/lib/tool-exposure/inventory.mjs';
-import { compileScenario, createMcpFixture, inventoryScenarios, offlineOnly }
+import { compileScenario, createMcpFixture, inventoryScenarios, mcpFixture, offlineOnly }
   from '../../evaluation/lib/tool-exposure/fixtures.mjs';
 import { extractModelExposure } from '../../evaluation/lib/tool-exposure/ledger-exposure.mjs';
 
@@ -157,8 +157,14 @@ test('real MCP adapter and run-harness validate runtime contracts, missing tools
   const input = tools => executorInput(s, manifest, () => tools);
   await assert.rejects(a.createExecutorTools(input([])), /mcp_manifest_tool_unavailable:fixture_lookup/);
   await assert.rejects(a.createExecutorTools(input([mcp.createTool(), mcp.createTool()])), /mcp_manifest_tool_duplicate:fixture_lookup/);
-  const drifted = mcp.createTool();
-  drifted.metadata.mcpContract = { ...mcp.contract, schemaHash: '0'.repeat(64) };
+  const original = mcp.createTool();
+  assert.throws(() => { original.metadata.mcpContract = { ...mcp.contract, schemaHash: '0'.repeat(64) }; }, TypeError);
+  const remoteTool = structuredClone(mcpFixture.remoteTool);
+  remoteTool.inputSchema.properties.query.maxLength = 10;
+  const contract = a.createMcpToolContract({serverId: mcp.contract.serverId, transport: mcp.contract.transport,
+    runtimeToolName: mcp.contract.runtimeToolName, remoteToolName: remoteTool.name, ...remoteTool});
+  const drifted = a.createLangChainTool({remoteTool, contract, runtimeToolName: contract.runtimeToolName,
+    client: {callTool: offlineOnly}, runSignal: new AbortController().signal, semaphore: {acquire: offlineOnly}});
   await assert.rejects(a.createExecutorTools(input([drifted])), /mcp_tool_contract_drift:fixture_lookup/);
   const tools = await a.createExecutorTools(input([mcp.createTool()]));
   assert.equal(tools.runTools.filter(t => t.name === 'fixture_lookup').length, 1);

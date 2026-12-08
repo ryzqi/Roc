@@ -64,11 +64,13 @@ const VALIDATION_VALUE_KEYS = new Set([
 
 /** Project validation structure only. Remote prose and vendor extensions never define model instructions. */
 export function projectMcpModelSchema(schema: unknown): unknown {
-  if (!isRecord(schema)) return schema;
+  if (!isRecord(schema)) return structuredClone(schema);
   const entries: Array<[string, unknown]> = [];
   for (const [key, value] of Object.entries(schema)) {
     if (VALIDATION_VALUE_KEYS.has(key)) {
-      entries.push([key, value]);
+      // Provider/catalog copies must not retain mutable enum/const/required
+      // references into the definition used by the frozen runtime validator.
+      entries.push([key, structuredClone(value)]);
     } else if (SCHEMA_MAP_KEYS.has(key) && isRecord(value)) {
       entries.push([key, Object.fromEntries(Object.entries(value).map(([name, definition]) => [
         name, projectMcpModelSchema(definition)
