@@ -2,7 +2,7 @@
 
 所有命令从仓库根目录执行。安装和启动见[根 README](../README.md)，Node 版本见 [.node-version](../.node-version)，pnpm、依赖及脚本以 [package.json](../package.json) 和锁文件为准。本页维护检查方法；通过结论必须来自对应代码版本的新运行。
 
-[原生依赖准备脚本](../scripts/prepare-native.mjs)由 `postinstall` 调用，提前完成 Electron 安装器下载与校验、node-pty 准备及 arm64 ONNX Runtime 检查。默认下载缓存位于 `.runtime/electron-cache/`，可用 `electron_config_cache` 指定位置；子进程保留现有环境，未显式配置时设置 `NODE_USE_ENV_PROXY=1`。
+[原生依赖准备脚本](../scripts/prepare-native.mjs)由 `postinstall` 调用，提前完成 Electron 安装器下载与校验、node-pty 准备及 arm64 ONNX Runtime 检查。安装、原生验证及打包共用环境配置：默认下载缓存位于 `.runtime/electron-cache/`（指定 `ROC_PACKAGING_RUNTIME_DIR` 时随之迁移），可用 `electron_config_cache` 指定位置；子进程保留现有环境，未显式配置时设置 `NODE_USE_ENV_PROXY=1` 和 `ELECTRON_GET_USE_PROXY=1`，使 Node 与 Electron 下载器使用已有 HTTP(S) 代理。缺少 Electron 运行时时，打包验证会通过官方安装器下载并校验。
 
 `pnpm typecheck` 调用项目锁定的 `tsc`；构建和测试分别按现有入口转译。编译器与依赖版本从锁文件核对，开发指南不另存升级版本快照。
 

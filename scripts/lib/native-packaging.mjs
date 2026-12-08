@@ -134,6 +134,7 @@ export function createPackagingEnvironment(baseEnvironment = process.env) {
   const localPaths = {
     ELECTRON_BUILDER_CACHE: join(runtimeRoot, 'electron-builder-cache'),
     ELECTRON_CACHE: join(runtimeRoot, 'electron-cache'),
+    electron_config_cache: baseEnvironment.electron_config_cache ?? join(runtimeRoot, 'electron-cache'),
     npm_config_cache: join(runtimeRoot, 'npm-cache'),
     XDG_CACHE_HOME: join(runtimeRoot, 'cache'),
     TMPDIR: join(runtimeRoot, 'tmp')
@@ -144,6 +145,10 @@ export function createPackagingEnvironment(baseEnvironment = process.env) {
   return {
     ...baseEnvironment,
     ...localPaths,
+    // @electron/get 5 uses this opt-in proxy path. Node 26's fetch uses
+    // NODE_USE_ENV_PROXY, so keep both download paths enabled by default.
+    ELECTRON_GET_USE_PROXY: baseEnvironment.ELECTRON_GET_USE_PROXY ?? '1',
+    NODE_USE_ENV_PROXY: baseEnvironment.NODE_USE_ENV_PROXY ?? '1',
     CSC_IDENTITY_AUTO_DISCOVERY: 'false'
   };
 }
@@ -172,7 +177,7 @@ export function verifyBetterSqlite3WithElectron({
   const verifyStatus = run(
     'pnpm',
     ['exec', 'electron', probeScriptPath, requireBase, moduleSpecifier, label],
-    { cwd: targetProjectRoot }
+    { cwd: targetProjectRoot, env: createPackagingEnvironment() }
   );
   if (verifyStatus !== 0) {
     throw new Error(
