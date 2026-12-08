@@ -37,7 +37,7 @@ The export capability requires the existing main-process human context for the e
 
 ## Offline package
 
-The exporter reads at most 500 executions, the first 100 calls and replay events per execution, and the first 100 task events. Cursor/`hasMore`, replay gap and trace dropped counts remain in the package. This is bounded diagnostic coverage, not a complete event archive.
+The exporter rejects tasks with more than 500 executions with `research_task_diagnostics_execution_limit`. For accepted tasks, it reads the first 100 calls and replay events per execution, and the first 100 task events. Cursor/`hasMore`, replay gap and trace dropped counts remain in the package. This is bounded diagnostic coverage, not a complete event archive.
 
 Project/task/execution/call/tool-call/artifact identifiers are consistently pseudonymized with SHA256. Goals, fact text, actors, provider/model names, prompts, tool arguments/results, error text, absolute paths and replay snapshot state are structurally removed. Errors retain presence/status. Pseudonymization permits correlation and does not make the package anonymous: exact times, hashes and measurements remain.
 

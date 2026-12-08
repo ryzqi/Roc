@@ -30,6 +30,7 @@
 | 状态胶囊与执行记录 | 诊断只挂载一次；手动打开移入焦点，失败自动打开保留 Composer 焦点；关闭不建立模态陷阱 | [execution-timeline-motion](../../tests/renderer/execution-timeline-motion.test.mjs)、[assistant-panel-guards](../../tests/renderer/assistant-panel-guards.test.mjs) |
 | 工作区面板、抽屉与对话框 | 同一外框从触发器展开；关闭立即隔离；分栏拖拽释放、Escape、pointercancel 与断点卸载 | [workspace-frame](../../tests/renderer/workspace-frame.test.mjs)、[workspace-route-motion](../../tests/renderer/workspace-route-motion.test.mjs) |
 | 文献行、Inspector 与阅读器 | 共享标题、独立加载身份、列表保留文字；真实删除/撤销与 1,000 行虚拟列表不触发重叠捕获 | [library-state-motion](../../tests/renderer/library-state-motion.test.mjs)、[literature-automatic-workflow](../../tests/renderer/literature-automatic-workflow.test.mjs) |
+| 知识检索与来源 | 自动与显式检索共用请求；迟到响应不覆盖新目标，失败保留结果；来源定位保留原文身份，提问不启动助手 | [retrieval-workspace](../../tests/renderer/retrieval-workspace.test.mjs) |
 | 项目进入、返回与画布导航 | 实际门户实例与返回焦点、筛选和滚动；路由守卫、异步模块与分栏操作竞争 | [project-navigation-motion](../../tests/renderer/project-navigation-motion.test.mjs)、[canvas-view-loading](../../tests/renderer/canvas-view-loading.test.mjs) |
 | 项目、文献、文件、会话与管理列表 | 稳定 ID、增删筛选排序、网格跨行、原生控件热区；反复置顶/取消与大集合可见行捕获 | [list-continuity](../../tests/renderer/list-continuity.test.mjs)、[project-session-layout](../../tests/renderer/project-session-layout.test.mjs) |
 | 命令搜索 | 从搜索入口展开；旧快照保留期间 aria-activedescendant 与 Enter 指向同一真实结果；查询与分组失败保持隔离 | [search-continuity](../../tests/renderer/search-continuity.test.mjs) |
@@ -63,14 +64,23 @@ ROC_UI_PHASE=transitions node scripts/verify-ui-ux.mjs
 
 共享[主进程配置](../../src/main/chromium-runtime-flags.ts)禁用
 `ViewTransitionDOMCallbackAfterCommit`，要求旧像素捕获完成后再更新 DOM，原生 View Transitions 仍启用。
-该配置的诊断基线是 Electron 45.5.0 / Chromium 156.0.8078.109：提前执行 DOM 回调时，
-删除置顶图标或装饰节点可能使旧元素的 prepaint 检查报 `Prepaint layout check failed`。
+保留该 flag 的理由是：提前执行 DOM 回调时，删除置顶图标或装饰节点可能使旧元素的
+prepaint 检查报 `Prepaint layout check failed`。运行版本由本次主进程的 `process.versions` 确认。
 
-该 Chromium 版本的 [style tracker](https://github.com/chromium/chromium/blob/156.0.8078.109/third_party/blink/renderer/core/view_transition/view_transition_style_tracker.cc)
-在 `RunPostPrePaintStepsForElement` 仅检查 `!element_data->target_element`；
-2026-12-04 对照的[上游 main](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/view_transition/view_transition_style_tracker.cc)
-还检查 `state_ == State::kOldSnapshotFrozen`。上游链接会继续变化，不构成当前随包修复已生效的证据。
+历史源码对照保留固定的 [Chromium 156.0.8078.109 style tracker](https://github.com/chromium/chromium/blob/156.0.8078.109/third_party/blink/renderer/core/view_transition/view_transition_style_tracker.cc)：
+`RunPostPrePaintStepsForElement` 的提前返回条件仅检查 `!element_data->target_element`；
+[上游 main](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/view_transition/view_transition_style_tracker.cc)
+在对照时还检查 `state_ == State::kOldSnapshotFrozen`。固定版本用于定位该差异；main 会继续变化，
+两者均不能证明当前随包版本已包含修复或可以移除 flag。
 
-升级 Electron 时，使用 `project-session-layout` 的连续真实置顶/移除回归重新核对捕获顺序，
-并运行 `view-transition-scopes` 验证跨层捕获。应用与原生夹具须共用启动配置；
-不恢复固定两帧等待或另建渲染层兼容动画路径。
+升级 Electron 时，按实际 Chromium 版本定位同一函数并与上游核对旧快照冻结后的处理，
+记录本次使用的源码版本；再用 `project-session-layout` 的连续真实置顶/移除回归复核捕获顺序，
+并运行 `view-transition-scopes` 验证跨层捕获：
+
+```sh
+# 工作目录：仓库根目录
+node --test --test-concurrency=1 tests/renderer/project-session-layout.test.mjs tests/renderer/view-transition-scopes.test.mjs
+```
+
+检查旧像素捕获、DOM 更新和预绘制失败，报告实际通过、失败、跳过与未覆盖项。
+应用与原生夹具须共用启动配置；不恢复固定两帧等待或另建渲染层兼容动画路径。

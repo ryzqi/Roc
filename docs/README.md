@@ -29,7 +29,7 @@
 | [科研执行资源治理](research-execution-resources.md) | 计算准入、资源采样、原生隔离与崩溃清理 |
 | [ResearchTask：任务事实、执行观测与离线诊断](research-task-observability.md) | 任务上下文、用量、日志、Trace 与诊断 |
 | [Agent 记忆](agent-memory.md) | 项目隔离、运行快照、长期记忆与验证边界 |
-| [Agent harness 工具、提示词与响应](agent-harness.md) | 工具暴露、命令权限、最终响应验收、运行与 MCP 关闭、效果恢复和长输出 |
+| [Agent harness 工具、提示词与响应](agent-harness.md) | 动态工具发现、角色权限、兼容入口、批量读取、响应合同与运行恢复 |
 | [搜索与网络](search-platform.md) | 内置搜索、网页读取、多 Key、免费预算、学术来源与质量评测 |
 
 ## 文献、阅读与综述
@@ -75,7 +75,9 @@
 | --- | --- |
 | [数据库存储](database-storage.md) | 当前结构、启动升级、备份与离线恢复 |
 | [开发指南](development.md) | 构建、测试选择、smoke 替代行为与运行产物 |
+| [属性测试与历史回归](property-tests.md) | 生成输入、覆盖映射、失败复跑与新增回归 |
 | [评测指南](../evaluation/README.md) | 套件、输入资格、运行、对照与证据保留 |
+| [工具清单](../evaluation/lib/tool-exposure/README.md)与[工具暴露评测](../evaluation/tasks/tool-exposure/README.md) | 实际注册、授权、当轮菜单、离线策略对照及真实模型证据要求 |
 | [文献检索与获取评测](literature-evaluation.md) | 公网捕获、独立标注、排名与获取指标及受控工程检查 |
 | [macOS GitHub 发布](github-releases.md) | main 自动预发布、版本标签发布、本地预演与失败重试 |
 | [科研性能测量](research-performance.md) | macOS 与科研管线测量入口、协议边界和资源预算 |

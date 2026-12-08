@@ -22,7 +22,7 @@
 | 计算机与生物医学交叉 | OpenAlex、Semantic Scholar、arXiv、PubMed、Europe PMC、OpenReview |
 | NLP / 计算机视觉 | 在 AI/CS 来源上按词表补充 ACL / CVF |
 
-领域识别采用有限中英文关键词，不是分类模型；通用查询沿用 Roc 的计算机科研默认组合。Crossref、DBLP 可显式选择，路由本身不发起自动元数据补全请求。PubMed 和 Europe PMC 共用 EBI，不表示两个完全独立的语料库。
+领域识别采用有限中英文关键词，不是分类模型；通用查询沿用 Roc 的计算机科研默认组合。Crossref、DBLP 可显式选择，路由本身不发起自动元数据补全请求。PubMed 使用 NCBI E-utilities，Europe PMC 使用 EBI；独立端点不表示两个完全独立的语料库。
 
 OpenReview 使用匿名 API2 公共论坛搜索，保留 Note 身份，复用公开字段权限校验，不把回复当论文。ACL 使用官方仓库的单集合 XML，CVF 使用官方会议集合页面，支持集合内词法排序及分页；两者不是跨年份的完整索引。普通请求缺少 `collections` 时由路由器依据 `yearTo`、`dateTo` 或上一 UTC 年推导，并在实际请求中冻结；ACL 默认 acl，CVF 默认 CVPR，已识别会议信息可改变集合。CVF 适配现代 2021 年起的目录结构。不存在的集合显式失败，不暗中改搜其他年份。
 
@@ -38,7 +38,8 @@ OpenReview 使用匿名 API2 公共论坛搜索，保留 Note 身份，复用公
 | Crossref | `from-pub-date` / `until-pub-date` |
 | Semantic Scholar | `publicationDateOrYear` |
 | arXiv | `submittedDate`，按 GMT 分钟覆盖整个起止日 |
-| PubMed / Europe PMC | `FIRST_PDATE`，首次电子或印刷出版日期 |
+| PubMed | ESearch 的 `datetype=pdat`、`mindate` / `maxdate`，日期为 `YYYY/MM/DD` |
+| Europe PMC | `FIRST_PDATE`，首次电子或印刷出版日期 |
 | OpenReview / ACL / DBLP / CVF | 无原生日期下推；只执行本地年份复核，ACL/CVF 另受固定集合约束 |
 
 本地记录仍只有 `publishedYear`，因此本地兜底只能复核年份并排除未知年份，不能独立验证日级日期。arXiv 的提交日期与出版日期语义不同，日期搜索会显式提示此限制。未提供时间条件时保留原始 Provider 查询 URL。
@@ -50,7 +51,7 @@ OpenReview 使用匿名 API2 公共论坛搜索，保留 Note 身份，复用公
 | OpenAlex `ids.doi` / `ids.pmid` | 保存原始字典与映射；主 DOI 与 ids.doi 冲突时保留竞争 DOI，附加 PMID 不连接其他论文 |
 | Semantic Scholar `externalIds.DOI` / `externalIds.ArXiv` | 参与强身份图；未经验证的 PubMed 等字段只保留原始值，不猜身份边 |
 | arXiv | 支持现代/旧 ID 与 abs URL，版本为正整数；同一论文修订只贡献一次来源分数，仅连接实际观察版本，不补造缺失版本或内容 |
-| PubMed / Europe PMC | MED 映射 `pmid:<id>`；其他 namespace 保持独立。PMC 与 MED 同号不归并，PMID 不经浮点转换 |
+| PubMed / Europe PMC | PubMed 的 PMID 与 Europe PMC 的 MED 映射 `pmid:<id>`；其他 namespace 保持独立。PMC 与 MED 同号不归并，PMID 不经浮点转换。PubMed 保留稳定记录 ID `pubmed:MED:<pmid>`，不因端点迁移改变身份 |
 
 已知标识格式错误在缓存前失败。Provider 声明的 arXiv 版本不等于从 arXiv 实际取得该版内容，预印本与出版版关系仍需直接来源证据。
 
@@ -87,7 +88,9 @@ Discovery 的结构化 searchPlan 保留阶段 instruction 原样作为 research
 
 十来源均校验容器、题名、身份与已知字段。合法空数组是空结果；缺容器、HTTP200错误对象、类型错误或无身份记录为 `literature_provider_response_invalid`，不生成随机 ID、题名或空成功。arXiv 先校验 XML/Atom，错误 entry 拒绝；OpenAlex 使用 per_page。四个领域来源的结果明确提示上述日级筛选和覆盖边界。
 
-limit 默认 10、最多 30，限制每页原始条数与最终候选数；maxPages 默认 1、最多 3。OpenAlex 用 page，Crossref/arXiv 用 offset，Semantic 用响应 offset，PubMed/Europe PMC 用 opaque cursor。查询/每页条数固定，cursor 不能改变主机；重复 cursor、倒退/重叠位置拒绝。排名缺口保留，不重新编号。Semantic 后页越过 1,000 条范围时停止。
+limit 默认 10、最多 30，限制每页原始条数与最终候选数；maxPages 默认 1、最多 3。OpenAlex 用 page，Crossref/arXiv/PubMed 用 offset，Semantic 用响应 offset，Europe PMC 用 opaque cursor。查询/每页条数固定，cursor 不能改变主机；重复 cursor、倒退/重叠位置拒绝。排名缺口保留，不重新编号。Semantic 后页越过 1,000 条范围时停止；PubMed 最多读取排名前 10,000 个 ID，仍受本次页预算限制。
+
+PubMed 每页先用 ESearch 获取有序 PMID，再对非空页调用 EFetch 读取 XML；按 ESearch 顺序恢复文章或书籍记录。两次请求分别记录和缓存，全部通过领域校验后才发布该页。实现见 [PubMed 解析器](../src/main/plugins/research/literature-pubmed.ts)与[来源调度](../src/main/plugins/research/literature-service.ts)。PMC 标识本身不生成开放全文地址，未报告的引用数保持 null。
 
 发现页的 IPC 输入可显式传 `pageSize`（1–30），保存本次已请求页面的全部融合候选，最多为 `limit × maxPages × 去重来源数`（上限 900），首响应只返回一页。`total` 是保存候选数，`nextOffset` 用于 `readLiteratureSearch({searchId, offset, limit, projectId})` 读取同一快照，后续页不会重新请求 Provider。未传 `pageSize` 的普通调用仍只保留最终 `limit` 个候选；Agent 工具不接受这两个 UI 字段。分页不改变可信 owner/project、7 天期限、排序或批量导入最多 30 条的边界，也不把快照总量冒充来源全部命中。
 
@@ -107,11 +110,13 @@ coverage 保存实际 API 声明总量、校验页数、分页范围和后续位
 
 ## 准入、缓存与关闭
 
-来源共用主机级 FIFO 准入，每主机同时一个 HTTP尝试直到响应校验结束；十检索来源使用九主机，PubMed/Europe PMC共享EBI。DataCite、Hugging Face 和 Unpaywall 的独立主机也复用 governor。每次普通搜索分批最多三个来源，不同主机可并行。
+来源共用主机级 FIFO 准入，同主机的读取串行；十来源的主检索端点分别使用十个主机，PubMed 为 `eutils.ncbi.nlm.nih.gov`，Europe PMC 为 `www.ebi.ac.uk`。DataCite、Hugging Face 和 Unpaywall 的独立主机也复用 governor。每次普通搜索分批最多三个来源，不同主机可并行。
 
-应用策略为每主机每小时最多300次、最短1秒（arXiv 3秒）；重试计数，缓存/拒绝准入不计数。配额是进程内上限，非远端剩余额度，重启重建窗口。Retry-After影响同主机其他项目；处于冷却的请求立即拒绝准入，保留等待时间，不占用工作线程睡眠。失败后自适应间隔翻倍至30秒（远端已声明的更长间隔仍保留），有失败的主机只分配一个探测页；成功后逐步缩短间隔，始终不低于策略/远端下限。连续三次HTTP/传输/超时/载荷失败开启60秒冷却，新校验成功才恢复健康，旧缓存不清故障。取消/关闭不计来源故障，排队和退避可取消。
+文献 governor 的应用策略为每主机每小时最多300次准入、最短1秒（arXiv 3秒）；未纳管请求的重试重新准入，缓存/拒绝准入不计数。配额是进程内上限，非远端剩余额度，重启重建窗口。Retry-After影响同主机其他项目；处于冷却的请求立即拒绝准入，保留等待时间，不占用工作线程睡眠。失败后自适应间隔翻倍至30秒（远端已声明的更长间隔仍保留），有失败的主机只分配一个探测页；成功后逐步缩短间隔，始终不低于策略/远端下限。文献 governor 连续三次失败开启60秒冷却，新校验成功才恢复健康，旧缓存不清故障。取消/关闭不计来源故障，排队和退避可取消。
 
-共享进程内LRU最多32条/32MiB响应文本、TTL5分钟，键包含可信项目、完整URL/分页和格式。仅校验成功结果缓存，不写磁盘。单次响应上限通常4MiB，ACL/CVF集合为16MiB；集合来源45秒、包含集合的搜索60秒截止，其他来源15秒、搜索30秒。403/404/410 失败另有最多128条、60秒负缓存，命中保留失败而不伪造新 HTTP 回执。治理状态是该次结果的应用观察，不是实时远端健康或学术覆盖评分。关闭中止并等待所有请求/导入，清空缓存，拒绝迟到结果和工件。
+OpenAlex、Crossref、Semantic Scholar、arXiv、PubMed/NCBI、Europe PMC 的凭据、每次实际尝试的预算与重试由 [Search Platform](search-platform.md) 负责；平台内部重试不重复进入外层文献准入，也不叠加另一轮重试。其他来源使用[共享科研读取重试](../src/main/plugins/research/research-request-retry.ts)：HTTP 408/425/429/5xx、网络或超时错误最多初次加三次重试，按退避和 Retry-After 等待；冷却、取消或截止时间可提前终止。解析、身份校验或持久化失败不靠重放 HTTP 恢复。
+
+共享进程内LRU最多32条/32MiB响应文本、TTL5分钟，键包含可信项目、完整URL/分页和格式。仅校验成功结果缓存，不写磁盘。单次响应上限通常4MiB，ACL/CVF集合为16MiB。普通搜索总截止30秒，包含集合时为60秒；六个纳管来源各有15秒总期限，其他来源按每次尝试15秒、ACL/CVF每次45秒计时，并受搜索总截止约束。独立元数据读取的纳管来源仍使用总期限，未纳管来源使用调用方指定的每次尝试期限。未纳管来源的403/404/410失败另有最多128条、60秒负缓存，命中保留失败而不伪造新 HTTP 回执。治理状态是该次结果的应用观察，不是实时远端健康或学术覆盖评分。关闭中止并等待所有请求/导入，清空缓存，拒绝迟到结果和工件。
 
 ## 评测与检查
 

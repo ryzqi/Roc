@@ -2,13 +2,13 @@
 
 所有命令从仓库根目录执行。安装和启动见[根 README](../README.md)，Node 版本见 [.node-version](../.node-version)，pnpm、依赖及脚本以 [package.json](../package.json) 和锁文件为准。本页维护检查方法；通过结论必须来自对应代码版本的新运行。
 
-Electron 45 将二进制下载推迟到首次使用；项目的 `postinstall` 会提前调用官方安装器并校验下载，避免测试或启动时才联网。默认下载缓存位于 `.runtime/electron-cache/`，可用 `electron_config_cache` 指定位置。安装子进程通过 Node 的 `NODE_USE_ENV_PROXY` 读取已有的 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY` 配置，显式设置的 `NODE_USE_ENV_PROXY` 值会被保留。
+[原生依赖准备脚本](../scripts/prepare-native.mjs)由 `postinstall` 调用，提前完成 Electron 安装器下载与校验、node-pty 准备及 arm64 ONNX Runtime 检查。默认下载缓存位于 `.runtime/electron-cache/`，可用 `electron_config_cache` 指定位置；子进程保留现有环境，未显式配置时设置 `NODE_USE_ENV_PROXY=1`。
 
-TypeScript 使用锁定的稳定版原生编译器，由 `pnpm typecheck` 调用本地 `tsc`。更新前用 `pnpm view typescript dist-tags --json` 核对稳定版，再用 `pnpm exec tsc --version` 核对实际编译器；`beta`、`next` 不作为稳定版升级目标。当前构建和测试使用 Vite、esbuild 与 tsx 转译，无需旧版 JavaScript 编译器 API。
+`pnpm typecheck` 调用项目锁定的 `tsc`；构建和测试分别按现有入口转译。编译器与依赖版本从锁文件核对，开发指南不另存升级版本快照。
 
 Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查用 `pnpm python --version`。入口只接受本地 `.py` 脚本或 Python 参数（如 `-c`、`-m`），通过 uv 运行；统一 Python 与 uv 版本读取 [运行时清单](../resources/research-runtime/python-tools.lock.json)，不接受其他版本或解释器路径覆盖，需先安装清单指定的 uv。解释器、脚本依赖缓存与工具目录均放在仓库 `.runtime/python/`，不写用户全局 uv 目录；PEP 723 脚本依赖由 uv 解析，不兼容统一版本的脚本会明确失败。`pnpm audit:design` 和 Python 测试使用同一入口。需要普通项目依赖时使用 `uv add` / `uv lock` / `uv sync --locked`，已冻结 requirements 的评测环境由 `pnpm evaluate environment` 调用 `uv pip sync --require-hashes`；不要再用全局 `pip install`。应用内项目环境的准备限制与用法见 [Python 环境](research-python-environment.md)。
 
-[tsconfig.json](../tsconfig.json) 覆盖应用、评测、构建脚本、Electron 构建配置和随包 TypeScript 实验运行器。`verbatimModuleSyntax` 要求纯类型依赖明确使用 `import type` / `export type`；整条导入只用于类型时使用 `import type { T }`，避免 `import { type T }` 留下运行时空导入。仅用于类型的类、`typeof` 引用和 schema 也应标记为类型导入。TypeScript 7 的 `DOM` 已包含可迭代声明，无需单列 `DOM.Iterable`；`target` 继续固定为现有运行时支持的 `ES2022`，实际产物由各构建入口控制。
+[tsconfig.json](../tsconfig.json) 覆盖应用、评测、构建脚本、Electron 构建配置和随包 TypeScript 实验运行器。纯类型依赖使用 `import type` / `export type`；类型检查范围、目标与库配置以该文件为准，实际产物由各构建入口控制。
 
 ## 按变更选择检查
 
@@ -19,15 +19,16 @@ Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查�
 | 阶段 Skill | `pnpm check:skills`；正文、manifest 与 catalog 必须一致，见[内置技能](builtin-skills.md) |
 | IPC | `pnpm check:ipc`；合同改变后执行 `pnpm generate:ipc` 并检查调用方 |
 | 领域逻辑 | `pnpm test:unit`，或选择相关 `tests/unit/*.test.mjs` |
-| 历史 Bug 属性回归 | `pnpm test:property`；生成输入、历史覆盖清单与失败复跑见[属性测试](property-tests.md) |
+| 属性回归 | `pnpm test:property`；生成输入、历史覆盖清单与失败复跑见[属性测试](property-tests.md) |
 | Renderer | `pnpm test:renderer`；构建后执行 `pnpm check:renderer-chunks`，界面变更检查实际尺寸、键盘和主题 |
 | UI 审计 | `pnpm audit:design`、`pnpm audit:motion`、`pnpm audit:layout`。布局审计会准备隔离夹具。 |
 | Agent 与 MCP 生命周期 | `node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs tests/unit/mcp-session-lifetime.test.mjs` |
+| 工具目录、发现与角色 | [Agent harness 回归入口](agent-harness.md#回归与评测)；`node scripts/generate-tool-inventory.mjs --check` 核对实际工具清单 |
 | 文献获取 | `pnpm test:literature-acquisition`；完整入库接缝见[文献自动入库](research-literature-acquisition.md) |
 | 科研生产链 | `pnpm test:research-p0`，包含构建，要求真实[科研工具链](../resources/research-runtime/README.md) |
 | 系统性综述 | `pnpm test:review-workflow`，配合相关 renderer 测试 |
 | 计算资源与原生边界 | `pnpm test:research-resources`、`pnpm test:research-environment-boundaries`、`pnpm test:research-native-code` |
-| 评测框架 | `pnpm evaluation:check`；各套件的准备、检查与运行见[评测指南](../evaluation/README.md) |
+| 评测框架 | `pnpm evaluation:check`；各套件见[评测指南](../evaluation/README.md)，离线工具菜单对照见[工具暴露评测](../evaluation/tasks/tool-exposure/README.md) |
 | 原生打包 | `pnpm verify:arm64-only`、`pnpm verify:native-packaging`；打包流程见[发布指南](github-releases.md) |
 | 完整本地测试 | `pnpm test`：unit、renderer 与 Electron smoke |
 

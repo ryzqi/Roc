@@ -18,7 +18,7 @@ Provider response selection ignores unrelated fields while the raw response hash
 
 - One capture reads one page, at most 50 entries; direct Note queries request one.
 - IDs, invitation strings, field names, groups and JSON values have explicit bounds. Edit Note deltas are bounded to 1 MiB.
-- Metadata responses are bounded to 4 MiB and 15 seconds, with at most three 429 attempts. OpenReview uses the [shared metadata cache and host policy](research-literature-fusion.md#准入缓存与关闭): 32 MiB/32 entries/5 minutes, 1 request/second and 300/hour. These are application limits, not a claim about the provider's current quota.
+- Metadata responses are bounded to 4 MiB, with a 15-second timeout per attempt. Transient HTTP, network and timeout failures allow an initial GET plus up to three retries; cooldown or cancellation can stop earlier. OpenReview uses the [shared metadata cache and host policy](research-literature-fusion.md#准入缓存与关闭): 32 MiB/32 entries/5 minutes, 1 request/second and 300/hour. These are application limits, not a claim about the provider's current quota.
 - Cache keys include project and URL. Cached values are revalidated. Cache hits retain original fetch time while creating a separate observation.
 - Returned IDs must be strictly ascending and beyond the requested cursor. A full page exposes the last ID as a possible next cursor, even if count equals page length. Counts do not prove that a later page is empty.
 - Successful empty pages return zero entries. Failed queries persist `page=null`, unknown entry count, error code and actual receipts. 403/404 do not certify global Note absence.

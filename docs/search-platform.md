@@ -36,6 +36,8 @@ Key 调度支持轮询、故障切换与优先级。401 隔离当前 Key；只�
 
 Search Platform 负责重试、冷却和降级，Agent 通用网络重试中间件不会再次重放 `web_search` / `web_read`。学术请求保留已有 FIFO / 页预算治理，六个纳管学术来源必须注入共享传输，不存在绕过凭据、预算或健康状态的旧直连入口，也不进行重复重试。未纳管的领域来源仍由文献服务处理。NCBI Key 仅发送给 NCBI，OpenAlex 使用认证头，凭据不会进入来源 URL、缓存键或领域回执。
 
+每次 Provider 执行最多四次实际尝试（初次加三次重试），每次重新预留预算并记录使用量与事件。退避、Retry-After 和健康冷却共同决定等待时间；取消、截止、预算或准入限制可提前结束。实现见 [Provider Executor](../src/main/services/search/providers/provider-executor.ts)。公共读取器嵌套在该执行器中时只执行单次读取，独立使用时才自行重试，避免重试次数相乘。
+
 ## 内容、缓存与诊断
 
 Direct Reader 与论文下载共用公网地址判定：校验 DNS 公网地址、固定解析结果、逐次重定向校验、限制响应体与超时，并传播取消。HTML 本地提取，PDF 使用随包的 pdfjs。读取结果包含来源、Provider、时间、SHA-256、内容类型、告警和 `untrusted: true`。

@@ -24,9 +24,9 @@
 
 ## 网络与读取边界
 
-沿用 `LiteratureSearchService` 的内部 JSON 读取，复用已有主机治理、缓存、取消和关闭过程。共享的主机配额、冷却与自适应间隔、32 条/32 MiB/5 分钟缓存、失败负缓存见[检索融合](research-literature-fusion.md#准入缓存与关闭)；关系服务不另设缓存或绕开配额。
+沿用 `LiteratureSearchService` 的内部 JSON 读取，复用已有主机治理、缓存、取消和关闭过程。共享的主机配额、冷却与自适应间隔、32 条/32 MiB/5 分钟缓存见[检索融合](research-literature-fusion.md#准入缓存与关闭)；关系服务不另设缓存或绕开配额。
 
-- 每个来源期限 15 秒，包含等待 admission；GET 429/5xx 最多 3 次，普通传输失败不重试。
+- 每个来源总期限 15 秒，包含等待准入；OpenAlex、Crossref、Semantic Scholar 的实际请求由 [Search Platform](search-platform.md) 管理凭据、预算与重试，最多初次加三次尝试，临时 HTTP、网络或超时故障均可重试。截止、冷却或预算耗尽可提前结束，外层不叠加重试。
 - 重定向拒绝；关系来源的流式响应最多 4 MiB，超限取消 body reader。共享缓存以 projectId/URL/Accept 隔离。
 - Provider payload、映射后的关系结构及集合上限通过验证后才进入缓存。HTTP 成功但 schema/身份/分页失败仍保存失败来源观察。
 - Semantic Scholar 每页 1–100 条，offset 最大 9900；超出此产品边界需新的实施与合同评估。OpenAlex/Crossref 单次各最多 10000 个映射关系，超限失败，不截断成成功。

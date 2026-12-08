@@ -30,17 +30,17 @@
 
 `projectResearchPublicValue` 接收 JSON，生成严格的 `public_projection`：
 
-- `originalSha256` 是原始 JSON 的 canonical serialization 摘要。
-- `projectionSha256` 是公开 `value` 的 canonical serialization 摘要。
+- `originalSha256` 是通过 JSON 校验的原始值经 `JSON.stringify` 序列化后的 SHA-256。
+- `projectionSha256` 是公开 `value` 经 `JSON.stringify` 序列化后的 SHA-256。
 - `omittedFields` 使用 JSON Pointer 和原因记录被删去的 native 字段、凭证、私有 URL 或字段名。
 - 原始对象保持不变；普通科学指标、单位、seed、版本和完整历史保持原值。含私有值的任意文本变为明确登记的缺失值，而不是伪造原文。
 
-公开投影只证明其自身 JSON 完整性，不能凭原始哈希独立验证私有回执。对原始文件投影时还需要另存实际文件的字节哈希和大小；canonical JSON 哈希不能冒充磁盘字节哈希。只改变私有字段也会改变完整投影封存值，因此后续审批不能仅比较 `projectionSha256`。
+序列化采用 `JSON.stringify` 的属性枚举顺序，无缩进且不额外排序键，见[投影实现](../src/main/plugins/research/export-public-projection.ts)。公开投影只证明其自身 JSON 完整性，不能凭原始哈希独立验证私有回执。对原始文件投影时还需要另存实际文件的字节哈希和大小；JSON 序列化哈希不能冒充磁盘字节哈希。只改变私有字段也会改变完整投影封存值，因此后续审批不能仅比较 `projectionSha256`。
 
 parser 改变输入 JSON（包括丢弃保留属性）时直接拒绝。独立校验拒绝错误投影摘要、未声明的私有值、旧版 raw receipt 和缺少必填字段的数据。公开字符串的私有值识别由 crate 输入和投影模块共用。
 
 公开投影用于实际 ZIP 的 sources、科学审核、figure manifest 和日志。日志及图稿 manifest 使用
-`public_file_projection`，另存原磁盘文件 path/sha256/size；内层 projection 保存 canonical JSON 摘要和省略清单。
+`public_file_projection`，另存原磁盘文件 path/sha256/size；内层 projection 保存上述 JSON 序列化摘要和省略清单。
 改写后的历史回执标为 `private_source_receipt` 并登记 verification_claim，不声称能由公开包重建私有回执。
 
 ## 原始资源与再分发审查合同
@@ -56,9 +56,8 @@ parser 改变输入 JSON（包括丢弃保留属性）时直接拒绝。独立�
 已批准稿件的工件抽屉按需打开“审查公开科研导出”。项目处于 export、来源有效且可写时，
 才可读取新选择、预览或提交；历史仍可只读查看。读取真实已批准图稿与就绪模板，不推断作者或许可。
 
-通过 `getExportInputs` 捕获当前来源，逐原件填写对象类型、公开元数据、许可和交付决定。
-必须交付的图稿与模板只能 bundled；软件提供 URL/版本，参考文献仅元数据。bundled 保持原字节，
-识别到私有文本时拒绝交付；metadata_only 不复制原件。导入模板中入口目录的
+通过 `getExportInputs` 捕获当前来源，按上述再分发合同逐原件填写对象类型、公开元数据、许可和交付决定。
+bundled 保持原字节，识别到私有文本时拒绝交付；metadata_only 不复制原件。导入模板中入口目录的
 `roc-manuscript.tex`、`roc-references.bib` 占位原件放在 `provenance/template`，编译树中使用生成内容；
 其余模板文件保留在 `source/`。arXiv 候选源的不可达文件剪枝另见[导出合同](research-exports.md#arxiv-候选包)。
 

@@ -24,7 +24,9 @@
 
 `research.responseMatrix.inspect` 读取当前保存修改稿和最新矩阵，返回报告 hash、当前工件版本、原人工处理状态及 `reviewCurrent`。修改稿或所选 Evidence 的内容变化使原绑定失效；原状态保留供重新核对，不能被当成新修改稿已经处理完毕。过期正文必须先重新保存，不读取成功式缓存回退。
 
-`research.responseMatrix.history` 按 limit/offset 读取最多 100 条，标记 `stored_receipt`。它验证保存字节、索引、父版本和内在位置/稿件/hash 合同，不要求恢复当前来源。历史不能证明当前来源或意见已经重新核查。没有审核时当前 review 为 null、各状态 ID 集合为空，不能推断没有外部审稿意见。
+`research.responseMatrix.history` 按 limit/offset 读取最多 100 条，标记 `stored_receipt`。它验证保存字节、索引、父版本和内在位置/稿件/hash 合同，不要求恢复当前来源。历史不能证明当前来源或意见已经重新核查。
+
+尚未保存矩阵时，当前 `review` 为 null，`addressedCommentIds` 和 `declinedCommentIds` 为空；已导入但未纳入矩阵的外部意见仍进入 `openCommentIds`，不能据此推断没有外部审稿意见。
 
 `research_response_matrices` 保存人工回复，不创建或推断审稿意见。
 

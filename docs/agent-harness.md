@@ -4,9 +4,15 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 ## 模型可见工具
 
-[工具暴露中间件](../src/main/services/deep-agent/model-tool-exposure.ts)在每次模型调用前，用冻结的 manifest 筛选框架与 Roc 注册的工具，并按实际工具名刷新系统提示和能力指引。[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)只在持有所需科研入口工具的主代理运行中启用。它识别直接问答、发现、导入、证据核验、写作和阶段操作，缩小该次调用的科研工具集。写作和证据核验保留项目概览、产物列表与读取入口，以取得后续工具需要的准确 ID。含糊或复合请求、依赖上下文的解释、运行中纠正或追加输入、工具返回错误后及固定窄范围的任务沿用原授权范围。Plan Mode 与子代理遵守各自的作用域。
+[工具暴露中间件](../src/main/services/deep-agent/model-tool-exposure.ts)在每次模型调用前，将冻结 manifest、执行作用域、Plan Mode 限制和角色权限与实际注册工具取交集，再更新系统提示和能力指引。工具实现、注册、授权和当轮模型可见声明分别记录，不能互相替代。
 
-工具路由只影响模型可见声明。执行仍由冻结权限、准入和审批管控。从模型文本恢复工具提案时使用相同路由。运行用量事件记录工具名和 schema 哈希，用于核对当次上下文估算和调用事实。提示块、工具描述和参数以 [prompt-blocks.ts](../src/main/services/deep-agent/context/prompt-blocks.ts) 及各工具声明为准。
+[工具目录](../src/main/services/deep-agent/tools/catalog/index.ts)绑定实际运行时定义与原授权合同，保存 canonical identity、输入 schema、描述、来源、依赖和各自版本。没有声明的输出合同为 `unknown`，缺失示例保持空列表。目录冻结后，恢复与模型调用边界都会检查定义漂移；元数据声明不等于执行结果已校验。
+
+授权包含 `tool_search` 时使用[动态菜单](../src/main/services/deep-agent/tools/dynamic-menu.ts)：按准确名称、别名、词法及可选向量检索选取候选，合并复合任务并补齐授权范围内的前置工具。向量不可用时明确记录回退原因。`tool_search` 返回轻量卡片和参数摘要，选中的完整 schema 在下一次模型调用中加载；发现本身不执行工具或增加权限。低置信度保留发现入口，参数与权限错误不会自动开放整个目录。
+
+主代理和每个子代理执行分别持有菜单与观测事实。依赖满足依据来自真实运行回执；模型文本、重放的搜索卡片和历史句柄不能充当可信执行事实。没有 `tool_search` 的冻结旧 manifest 沿用[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)或原授权集合，运行时不补发新能力。
+
+执行继续由冻结权限、资源准入和审批管控。从模型文本恢复工具提案时使用相同可见性策略。现有运行账本记录工具名、schema 哈希、目录版本、暴露原因和角色身份；提示与参数以 [prompt-blocks.ts](../src/main/services/deep-agent/context/prompt-blocks.ts) 及各工具声明为准。
 
 工具声明说明使用时机、结果含义和副作用；参数描述给出 ID 的来源、默认值、范围与续读方式。描述必须与实际校验和返回字段一致。写作上下文的 `contextId` 来自准备工具，检查工具只核验已保存正文；记忆与会话搜索返回的片段仍需按当前任务核实，不能作为新的授权。
 
@@ -18,11 +24,31 @@ MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说�
 | 阅读已入库正文 | `research_search_knowledge` 搜索，`research_read_knowledge_context` 补上下文，按需用 `research_capture_evidence` 捕获证据 |
 | 核对表格、公式、图片与引文 | `research_search_scientific_knowledge` → `research_read_scientific_context` → `research_validate_scientific_evidence` |
 | 写作与查证 | `research_list_artifacts` 定位稿件 → `research_prepare_writing_context` → 编辑实际源文件 → `research_check_draft_grounding`；来源变化时用 `research_review_writing_impact` |
-| 看导入进度 | `research_get_literature_import` 核对元数据，`research_get_literature_processing` 核对逐篇处理状态 |
+| 看导入进度 | `research_literature_status` 的 `metadataImport` 查询元数据批次，`processing` 查询逐篇处理状态 |
 
 Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和全文处理就绪由[入库合同](research-literature-acquisition.md)分别定义。
 
 检索子代理接收明确的问题、范围、已知来源和输出要求。已有准确 URL 时直接读取，缺少定位时再搜索；返回结论、来源、关键证据与未解决的缺口。搜索摘要不能替代原文核验。
+
+### 角色与兼容入口
+
+[角色策略](../src/main/services/deep-agent/tools/roles.ts)定义 `research`、`literature`、`evidence`、`writing`、`review`、`experiment` 和 `general-purpose`。角色按工具身份、领域和副作用类型收窄父级授权；运行与子代理身份由宿主注入。发现工具、角色描述或 MCP 元数据都不能授予执行权限，Plan Mode 仍保留运行时拒绝检查。
+
+新编译的 manifest 使用以下合并入口；[兼容映射](../src/main/plugins/agent/research-tool-compatibility.ts)仅影响发现和依赖选择。历史 checkpoint 保留原工具名、实现与执行合同，不把旧调用自动改派给新工具。
+
+| 当前入口 | 合并的旧入口 |
+| --- | --- |
+| `research_project_status`（`summary` / `workflow` / `runs`） | `research_overview`、`research_inspect_workflow`、`research_stage_runs` |
+| `research_literature_status`（`metadataImport` / `processing`） | `research_get_literature_import`、`research_get_literature_processing` |
+| `research_wiki_search_science` | `research_wiki_search_entities`、`research_wiki_search_facts`、`research_wiki_search_relations` |
+
+状态读取保留时间、错误、分页和来源边界；多次读取不构成原子快照，也不证明文件仍有效或任务已通过核验。导入、取消、重试、写入和发布继续使用独立工具与审批合同。
+
+### 有界批量读取
+
+[`research_batch_read`](../src/main/plugins/agent/research-batch-tools.ts)只组合文献状态、工件正文、科学上下文和 Wiki 章节四类读取。它绑定当前角色已获授权的原工具实例，逐项复核 manifest、作用域和实现身份；缺少所需效果记录通道时拒绝执行。
+
+默认最多 8 项，总等待 10 秒、单项 3 秒，总输出 64 KiB、单项 16 KiB；模型只能缩小宿主预算。逐项回执区分完成、拒绝、跳过、失败与超时。等待超时可以返回部分结果，底层读取的资源租约、并发槽和运行收尾仍持续到实际结束；迟到结果不把原先未知的回执改为成功。
 
 ## 提示与上下文恢复
 
@@ -95,9 +121,17 @@ Roc 关闭框架的消息落盘，通过[上下文压缩管线](../src/main/serv
 
 ## 回归与评测
 
+从仓库根目录选择相关检查：
+
 ```sh
 node --test tests/unit/context-prompt-policy.test.mjs tests/unit/context-summary.test.mjs tests/unit/run-capability-manifest.test.mjs tests/unit/run-usage-observer.test.mjs tests/unit/context-compaction-pipeline.test.mjs
+node --test tests/unit/tool-catalog.test.mjs tests/unit/tool-discovery.test.mjs tests/unit/dynamic-tool-menu.test.mjs tests/unit/tool-roles-runtime.test.mjs tests/unit/research-tool-consolidation.test.mjs tests/unit/research-batch-runtime.test.mjs
 node --test evaluation/tests/tool-choice.test.mjs
+node scripts/generate-tool-inventory.mjs --check
 ```
 
-工具选择回放依赖实际模型请求和响应。比较前固定模型、任务和配置，按[评测指南](../evaluation/README.md)核对工具首选、调用顺序、参数、输入 token 和产物验收。历史设计取舍可追溯至 [Codex / Pi 源码对照](https://github.com/ryzqi/Roc/blob/9b403f0d4c5917feb97c43df32f663f19772562f/docs/codex-pi-harness-analysis.md)。
+工具数量与暴露范围由[工具清单](../evaluation/lib/tool-exposure/README.md)从实际工厂、注册、manifest 和模型边界生成；运行用量复用现有账本。修改工具后用 `pnpm evaluation:tool-inventory` 更新清单，再检查差异，不在文档手写固定总数。
+
+`pnpm evaluation:tool-exposure --output <全新输出目录> --repeats 3` 运行离线生产策略对照，输入、A–E 策略和质量门槛见[工具暴露评测合同](../evaluation/tasks/tool-exposure/README.md)。当前适配器没有真实模型执行和独立结果生产器；离线菜单召回、schema 字节与工程门禁不能证明任务质量，模型指标仍需真实运行证据。
+
+工具选择回放依赖实际模型请求和响应。比较前固定模型、任务和配置，按[评测指南](../evaluation/README.md)核对工具首选、调用顺序、参数、输入 token 和产物验收。历史实施计划与单次验收结果从 Git 历史查阅，不作为当前通过结论。

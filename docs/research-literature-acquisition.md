@@ -94,9 +94,12 @@
 
 | 工具 | 参数或效果 |
 | --- | --- |
-| `research_get_literature_processing` | 按批次或文献分页查询，将返回的 `acquisitionBatchId` 作为 `operationId` |
+| `research_literature_status` 的 `metadataImport` | 按元数据导入的 `operationId` 或原 `requestId` 查回回执，并自动关联其中的 `acquisitionBatchId` 查询后台处理 |
+| `research_literature_status` 的 `processing` | 按批次或文献分页查询；批次过滤使用 `operationId: acquisitionBatchId`，单篇过滤使用 `libraryItemId`；无参数时列出当前项目任务 |
 | `research_retry_literature_processing` | 提交当前 `jobId` 与 `generation` |
 | `research_cancel_literature_processing` | 取消后续处理，保留已提交的元数据与工件 |
+
+状态响应分别保留元数据、获取、解析、索引和 Wiki 状态；缺失批次回执或未观测阶段返回 `unknown`，不能从元数据完成推断全文就绪。阶段数组只覆盖 `processing` 当前页，沿 `nextOffset` 续读，不以当前页代表整批。旧 manifest 的状态工具兼容关系见 [Agent 工具合同](agent-harness.md)，新调用使用上表入口。
 
 ## 项目移除与永久删除
 

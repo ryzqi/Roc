@@ -14,7 +14,7 @@
 扫描 `src/renderer` 的全部 TS/TSX/JS/JSX 文件，以及 `src/shared/surfaces.ts`。
 原生 `button/details/summary/dialog/select/input/textarea/a` 与
 `ActionButton/ActionStatus/TransientStatus/PageListRow/TextField/NumberField/CheckboxField/SelectField/ModalShell/ConfirmDialog`
-均纳入；`motion.*` 控件按其原生标签归类，Popover 属性、显式 `role="dialog"` 和
+及 `Dialog.Root/Trigger/Close/Content` 均纳入；`motion.*` 控件按其原生标签归类，Popover 属性、显式 `role="dialog"` 和
 `onClick/onChange/onSubmit/onPointerDown` 事件节点单独记录。
 路由索引同时读取 canonical `APP_VIEWS/AppSubview` 与已有 surface 分类表；
 不把工件检查器或项目内工具新增为独立路由。
@@ -30,11 +30,15 @@ node scripts/ui-audit/index-interactions.mjs --check
 
 无参数只打印统计；`--write` 更新正式 CSV；`--check` 比较当前源码与快照。
 合同 CSV 包含源码摘要、基线 commit、文件、状态要求、负责人和运行验收状态；
-`--list` 补充各模板的准确行号、触发事件和可观察属性。实施后需要先审查变更，
+`--list` 补充各模板的准确行号、触发事件和可观察属性。源码变化后需要先审查变更，
 再更新快照；不能用旧快照声称新版本已验证。
 `--check` 只核对静态文件与模板摘要，不替人工运行结论背书。
 `--write` 仅在所属合同源码摘要未改变时保留已填写的证据/运行状态及其基线 commit；
 源码变化时恢复为待验证，避免将旧成绩带到新实现。
+
+`finding_id`、`priority` 和 `phase` 是生成器保留的历史分类标签，供既有索引兼容；
+它们不表示当前缺陷、优先级、实施计划或验收进度。当前审查以稳定的 `contract_id`、
+源码摘要和对应状态合同为准；保留生成器格式，不手工将旧阶段字段改成完成结论。
 
 ## 页面树与身份
 
@@ -70,7 +74,7 @@ CSV 的运行状态仅在对应源码已有有效证据时填写；缺少有效�
 | <a id="s13"></a>**S13 文献库** | 当前列表/选中论文 → 筛选/分页/选择 → 批量引用复制 pending → 真实复制结果。 | 空态、分页失败与重复项区分；复制错误持久，重试不清空列表。 | `BulkCitationActions` 按真实复制请求反馈；`LibraryVirtualizedRows` 的变高测量、键盘/滚轮接管与 item identity 保持。`literature/LibraryList.tsx`、`LibraryVirtualizedRows.tsx`。 |
 | <a id="s14"></a>**S14 文献解析/后台知识任务** | 真实处理阶段 → 查看/重试/取消 → 当前 job ID 一处提交反馈 → 返回实际阶段。 | 错误持久；取消竞争以服务返回的 ready/cancelled 等事实为准；回执不宣称索引完成。 | 高频进度用等宽数字；不逐点动画；旧项目与 picker generation 保持隔离。`LiteratureProcessingPanel.tsx`、`PipelineProgress.tsx`、`KnowledgeJobs.tsx`。 |
 | <a id="s15"></a>**S15 阅读/PDF/笔记/译文/批注** | 当前论文/选区 → 查找/高亮/翻译准备 → 共享局部 pending → 实际保存或逐段译文。 | 设置失败保留草稿；停止翻译等待当前段返回，保留实际已译段；准备原文不等于完成翻译。 | PDF 翻页、批注坐标、选区及阅读恢复不增加动效；原 busyRef 与来源/hash/revision 保持。`PdfReadingTools.tsx`、`ReadingTranslationPanel.tsx`、`PaperPdfView.tsx`、`ReadingViewBoundary.tsx`。 |
-| <a id="s16"></a>**S16 RAG/Wiki** | 当前索引/页/证据 → 查询/编译/历史 → 共享检索/移交/控制 pending → 真实结果或 job 状态。 | 检索失败保留旧证据与原查询；Wiki 写入失败保留草稿；提交不表示答案/编译已完成。 | expectedRevision、BasisDigest、generation 和来源身份保持；诊断分层展示；正文/整图不动画。`RagStudio.tsx`、`WikiPages.tsx`、`WikiWorkspace.tsx`。 |
+| <a id="s16"></a>**S16 RAG/Wiki** | 知识查询 → 检索/语义精排 pending → 同页分块与来源；Wiki 的编译、历史和助手操作按各自入口反馈。 | 检索失败保留已有结果与查询，不启动助手回答；Wiki 写入失败保留草稿，提交不表示编译完成。 | 项目、查询、排序和索引代次隔离旧响应；Wiki 保留 expectedRevision、BasisDigest 和来源身份。诊断分层展示，正文/整图不动画。`RagStudio.tsx`、`use-rag-search.ts`、`WikiPages.tsx`、`WikiWorkspace.tsx`。 |
 | <a id="s17"></a>**S17 图谱/科学知识/证据关系** | 当前对象/关系/邻域 → 选择/展开/来源检视 → evidence loading → 真实关系及证据。 | 缺少证据、降级与失败说明；不补造结论。 | 图谱只强调当前关系；长图谱不全图 spring；对象版本/来源不能错误共享 identity。`KnowledgeGraphView.tsx`、`GraphNeighborhood.tsx`、`Scientific*`、`Scholarly*`。 |
 | <a id="s18"></a>**S18 监控** | monitor draft/当前检查 → 保存/检查/暂停/取消 → 锁定 pending → 真实检查结果。 | 取消只表示信号已接收并等待终态；错误/目标变更可见；草稿离开守卫。 | queryVersion/revision 保留诊断可查；旧检查不能覆盖新 monitor；离屏轮询遵循 activity。`MonitorEditor.tsx`、`MonitorsPanel.tsx`、`MonitorHistory.tsx`。 |
 | <a id="s19"></a>**S19 写作/LaTeX/编译/同步** | 当前文件/草稿 → 保存后编译 → 共享 pending → 实际编译及哈希核验产物。 | 编译错误持久；取消等待真实终态；另存框返回 null 不提示导出成功。 | 草稿、光标、选区与保存前置保持；字符/编辑正文无新增动画。`WorkspaceCompilePanel.tsx`、`SourceEditor.tsx`、`ManuscriptSyncPanel.tsx`。 |
@@ -85,7 +89,7 @@ CSV 的运行状态仅在对应源码已有有效证据时填写；缺少有效�
 | <a id="s28"></a>**S28 科研任务控制与诊断** | active/waiting_approval/paused 等 → 暂停/取消/继续/恢复审批 → 等待清理/恢复 → 真正 task status。跨表面共用清理状态文案。 | 取消需确认当前任务，说明不撤销已完成操作；暂停一键。cancelled 有 continuationRunId 时可能可继续，不能一律写“不可恢复”。 | running ref 防重复；身份或状态变化清除旧确认；cleanup_pending/failed 持久阻止恢复，重挂载不伪称清理完成。`research/tasks/TaskControls.tsx`、`TaskFactsPanel.tsx`、`task-presentation.ts`。 |
 | <a id="s29"></a>**S29 管理/任务中心** | 当前管理领域/作用域 → 记忆/技能/MCP/任务/环境行动 → 共享 store pending → 真实结果与状态。刷新反馈与既有任务内容并存；技能读取、启停、导入、内置检查和安装按实际请求反馈。 | 删除/配置改动按真实后果确认；busy/dirty 离开守卫；失败保留草稿。清理等待归当前、未确认归失败，已确认取消才归历史。 | scope identity 隔离项目/全局；与助手任务状态一致；内置安装只在当前 source ID 旋转；原始诊断可展开，长列表和后台任务不抢焦点。`management/ManagementPanel.tsx`、`TaskCenterOverview.tsx`、`sections/*`。 |
 | <a id="s30"></a>**S30 RAG 设置** | 当前配置/知识索引 → 编辑/探测/保存 → 保存与读取 pending → 真配置及收录状态。 | 原始 error 保留；探测/保存失败不丢字段；秘密不持久化到 renderer。 | 默认显示阶段、收录/剩余计数；phase/revision/generation 保留在诊断。expectedRevision 使用 settings.revision；IME/焦点/草稿保持。`settings/sections/RagSection.tsx`。 |
-| <a id="s31"></a>**S31 设置全部领域** | 当前 13 分区、搜索、脏状态 → 导航/编辑/保存 → save pending → 真正配置完成。 | 重大影响确认、脏草稿关闭/重置确认与失败持久；可重试，不削弱守卫。 | 记最近合法分区，未通过草稿守卫的切换不写偏好；只保存导航 ID。局部内容交接保留表单身份与焦点；密集表单可滚动，缩放不裁切。`SettingsModal.tsx`、`settingsRegistry.ts`、`sections/*`。 |
+| <a id="s31"></a>**S31 设置全部领域** | 注册表中的设置分区、搜索、脏状态 → 导航/编辑/保存 → save pending → 真正配置完成。 | 重大影响确认、脏草稿关闭/重置确认与失败持久；可重试，不削弱守卫。 | 记最近合法分区，未通过草稿守卫的切换不写偏好；只保存导航 ID。局部内容交接保留表单身份与焦点；密集表单可滚动，缩放不裁切。`SettingsModal.tsx`、`settingsRegistry.ts`、`sections/*`。 |
 | <a id="s32"></a>**S32 工件/审阅/出版/生产** | 当前 artifact/version/source → 核对公开清单 → 共享核对/生成请求 pending → 真预览及后台作业回执。 | sourceHash/expectedRevision、许可及 requestId 保持；失败不清草稿；请求接受不表示 ZIP 交付完成。 | 发布清单编辑器和其它编辑/回执遵循各自合同，无全容器动画。`artifacts/StageArtifactInspector.tsx`、`ExportPublicationEditor.tsx`、`ReviewInspector.tsx`。 |
 | <a id="s33"></a>**S33 共享表单/页面反馈** | idle/可编辑字段 → trigger → loading/disabled/aria-busy → 真 success 内容投影。 | 原始失败和重试保留；不持有服务/权限/草稿，不自造完成。 | unstyled 保留调用者几何/焦点；ActionStatus 单一 live region，TransientStatus 只收起真实完成。原复制计时器复用，错误/回执不新增到期。`shared/form-ui.tsx`、`action-status.tsx`、`page-ui.tsx`。 |
 | <a id="s34"></a>**S34 启动/项目失败入口与选区命令** | 启动/项目读取失败 → 重试或返回门户；阅读/写作选区 → 选区命令/替换预览 → pending → 真实提案或应用到草稿。 | 项目失败仍有返回入口；拒绝提案不更改原文；选区变化时丢弃过期预览。 | Skip-to-canvas 保留；选区命令不拥有路由/Agent 状态；⌘K、IME、焦点与原选区归属保持。`app/AppShellContent.tsx`、`canvas/InlineCommandBar.tsx`。 |

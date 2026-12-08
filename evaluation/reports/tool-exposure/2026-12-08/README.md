@@ -91,7 +91,7 @@ node --test --test-name-pattern='real AgentRuntime preserves lookup errors' eval
 无效 `lookup_record({key:42})` 在发送 RPC 前被 Schema 拒绝，既有 manual_confirmation
 策略将 effect 标记为 unknown 并要求对账，fixture 无法继续脚本恢复，报
 `application_worker_failed`。保留原安全门控。此前全量单测的既有失败见
-[实施记录](../../../../docs/工具优化.md#19-实施记录)。本报告不宣称全量套件通过。
+[冻结版本的实施记录](https://github.com/ryzqi/Roc/blob/0d3756417522203962de88eede44d8fe6f922ea2/docs/%E5%B7%A5%E5%85%B7%E4%BC%98%E5%8C%96.md#19-实施记录)。该过程文档已从当前文档目录移除，归档证据中的旧路径仍按该版本解释；现行合同见 [Agent harness](../../../../docs/agent-harness.md)。本报告不宣称全量套件通过。
 
 ## 归档与复查
 

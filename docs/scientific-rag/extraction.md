@@ -94,4 +94,4 @@ Fact 预算预检与实际 adapter 共用 `scientificExtractionToolSchema`，以
 
 显式 documentIds 即使尚未入索引也先核验项目授权；空列表按当前索引目录选择。返回前重新读取原始来源字节，并执行最终文件、成员关系、发布和配置检查。缺少抽取或来源/配置过期通过 `unavailable` 返回 documentId、missing/stale 及 configurationError；它覆盖本页读取目标及显式指定文档，不是全项目状态清单。命中保留完整值、单位、条件与证据，`scientificApproval` 始终为 unreviewed。
 
-[Agent Wiki 工具](../../src/main/plugins/agent/wiki-tools.ts) 以 `research_wiki_search_entities`、`research_wiki_search_facts`、`research_wiki_search_relations` 暴露相同合同；后续回答仍需读取原文并经过科研上下文和证据验证。
+[Agent Wiki 工具](../../src/main/plugins/agent/wiki-tools.ts) 通过 `research_wiki_search_science` 的 `kind: entity | fact | relation` 暴露相同合同，项目由宿主绑定，返回 `supportStatus: requires_validation`。命中后仍需读取原文并经过科研上下文和证据验证。历史 manifest 的旧入口保留规则见 [Agent 工具兼容合同](../agent-harness.md#角色与兼容入口)。

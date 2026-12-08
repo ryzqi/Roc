@@ -4,29 +4,33 @@
 
 ## 准入与权限
 
-全局最多 2 个计算、每项目 1 个、解析 1 个、显式允许 GPU 的计算 1 个。调用方声明真实 projectId、user/background 优先级与类别；共享文献操作明确为全局范围，不按路径推断项目。
-
-## 完整解析准入
-
-完整解析另按整篇文档取得准入，最多保留两篇进入准备、推理和收尾流程；整篇限制也包括已渲染并等待 GPU 的文档。只有主窗口可见、主进程 RSS 未触发压力且主机探测允许重叠时，才开放第二个文档槽。探测要求 arm64 macOS、至少 16 GiB 内存和 4 个逻辑 CPU、一分钟负载低于逻辑 CPU 数的 75%、接入电源、正常热状态及正常 VM 压力。GPU 推理仍一次只运行一篇，第二个槽仅允许其原生阶段与另一篇推理重叠。
-
-主进程 RSS 预算取 2 GiB 与物理内存八分之一中的较小值；达到预算后收缩新准入，进入压力状态后须降至预算的 75% 才恢复。窗口隐藏或主进程 RSS 压力将整篇新准入收缩到一篇；使用电池、CPU 忙、热状态异常、系统 VM 压力异常或探测失败时同样关闭第二个文档槽。在途文档租约继续完成，等待任务可取消。主进程在有 Ovis 工作时每 30 秒重新评估容量条件；[并发回归](../tests/integration/research-ovis-admission.test.mjs)覆盖重叠准入、压力收缩及等待行为。容量探测与整篇协调分别由 [主机容量检查](../src/main/services/ovis-host-capacity.ts) 和 [资源协调器](../src/main/services/deep-agent/tool-resource-coordinator.ts) 实现。
+全局计算准入上限为 2；主窗口隐藏或主进程 RSS 压力会将新准入上限降为 1，既有租约继续完成。同项目通常互斥，例外是两个不属于 Ovis 流程的 `native-parse`，或获准重叠的不同 Ovis 文档。重型 `parse` 与显式 GPU 计算各自最多 1 个；原生解析不占重型解析槽。调用方声明真实 projectId、user/background 优先级与类别；共享文献操作明确为全局范围，不按路径推断项目。
 
 队列上限 256，按可执行顺序选取，满额项目不阻塞其他项目。最早可执行后台请求最多让出一次机会给前台，随后优先；排队取消不启动代码。环境准备、计算、复核分别取得并释放槽，不嵌套持有。waitMs/holdMs记录真实准入及最终清理时间，与 CPU时间分开。
 
-普通解析使用 CPU；主进程明确选择 CoreML才授予 GPU，并受统一上限约束。所有科研进程拒绝 setpgid、setsid、posix_spawn，防止逃离监督组。文件范围只来自显式读取/写入/执行声明；网络、GPU和路径边界由原生沙箱执行。
+原生解析使用 CPU；Ovis 推理显式授予 Metal/GPU 权限，共享 worker 的模型解析则仅在明确选择 CoreML 时授予 GPU，两者均受统一 GPU 上限约束。所有科研进程拒绝 setpgid、setsid、posix_spawn，防止逃离监督组。文件范围只来自显式读取/写入/执行声明；网络、GPU和路径边界由原生沙箱执行。
+
+## 完整解析准入
+
+完整解析另按整篇文档取得准入，最多保留两篇进入准备、推理和收尾流程；整篇限制也包括已渲染并等待 GPU 的文档。只有主窗口可见、主进程 RSS 未触发压力且主机探测允许重叠时，才开放第二个文档槽。探测要求 arm64 macOS、至少 16 GiB 内存和 4 个逻辑 CPU、一分钟负载低于逻辑 CPU 数的 75%、接入电源、正常热状态及正常 VM 压力。未开放重叠时，Ovis 任一阶段与其他计算互斥；开放后可将一篇文档的原生准备或收尾与另一篇推理重叠，GPU 推理仍一次只运行一篇。
+
+主进程 RSS 预算取 2 GiB 与物理内存八分之一中的较小值；达到预算后收缩新准入，进入压力状态后须降至预算的 75% 才恢复。窗口隐藏或主进程 RSS 压力将整篇新准入收缩到一篇；使用电池、CPU 忙、热状态异常、系统 VM 压力异常或探测失败时同样关闭第二个文档槽。在途文档租约继续完成，等待任务可取消。主进程在有 Ovis 工作时每 30 秒重新评估容量条件；[并发回归](../tests/integration/research-ovis-admission.test.mjs)覆盖重叠准入、压力收缩及等待行为。容量探测与整篇协调分别由 [主机容量检查](../src/main/services/ovis-host-capacity.ts) 和 [资源协调器](../src/main/services/deep-agent/tool-resource-coordinator.ts) 实现。
 
 ## 监测限额
 
 resourceLimits和writeLimits必填，每个可写目录恰有一条限额；缺失、重复、多余目录在派发前失败。hard模式返回 `research_process_hard_limits_unsupported`。CPU/RSS和磁盘限额采用监测后终止，Seatbelt不提供这些硬配额。
 
-实验计算采用 2 GiB RSS、timeoutMs的四倍 CPU预算；共享解析/图稿 worker为 4 GiB。Vale、Tectonic、Typst、Pandoc及环境探针声明各自预算，以实际请求和回执为准，Python探针另见[环境合同](research-python-environment.md)。
+实验计算采用 2 GiB RSS、timeoutMs的四倍 CPU预算；共享解析/图稿 worker 为 4 GiB RSS、timeoutMs的四倍 CPU预算。Ovis 推理独立采用 6 GiB RSS、与 timeoutMs 等长的 CPU预算。Vale、Tectonic、Typst、Pandoc及环境探针声明各自预算，以实际请求和回执为准，Python探针另见[环境合同](research-python-environment.md)。
 
 | 可写目录 | 单文件 | 总量 | 文件数 | 目录项 |
 | --- | ---: | ---: | ---: | ---: |
 | 实验输出/scratch与Python探针 | 64 MiB | 128 MiB | 1000 | 2000 |
 | Vale、Tectonic、Typst作业 | 64 MiB | 512 MiB | 10000 | 20000 |
-| 共享 worker作业 | 128 MiB | 896 MiB | 6000 | 12000 |
+| 共享 worker默认作业 | 128 MiB | 896 MiB | 6000 | 12000 |
+| Ovis 推理作业（n 为页面数） | 16 MiB | min(512, 16 + 8n) MiB | 10 + 4n | 50 + 4n |
+| Ovis Metal 缓存 | 64 MiB | 128 MiB | 500 | 1000 |
+
+共享 worker 的文献发布收集只允许一个结果文件，采用 `documentPublicationLimits` 的专用字节上限；见[共享 worker 请求](../src/main/plugins/research/toolchain.ts)。Ovis 的作业目录与缓存分别计量，见[推理 worker](../src/main/plugins/research/ovis-worker.ts)。
 
 领域输出校验仍独立执行。归档逐块限制单文件64 MiB、内容512 MiB、归档600 MiB和10000成员，见[导出](research-exports.md)。stdout/stderr共用真实字节上限，不为两个流分别放宽。
 
@@ -68,4 +72,4 @@ Python 环境检查使用合同2及代码清单合同1：冻结声明解释器�
 
 原生边界探针不证明任意 Python 环境、科学正确性或硬资源隔离。正常关闭和磁盘快照恢复不能替代真实宿主崩溃清理检查。
 
-Python 环境准备使用独立安装入口，只有固定 uv/Python 与固定命令集合可获得准备所需网络和目录权限；普通 runner 的网络合同仍为 none。准备按工作目录 realpath 取得写租约，实验与视觉检索持有读租约，取消等待监督的进程树退出及任务暂存清理。操作状态持久化在 research_python_environment_operations，重启转 interrupted；ready 与成功回执原子提交。
+Python 准备的独立网络权限、读写租约、取消清理与持久化状态统一见[Python 环境准备与项目绑定](research-python-environment.md#准备状态与项目绑定)。

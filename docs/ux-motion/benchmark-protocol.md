@@ -32,7 +32,8 @@
 
 ## 命令与交付
 
-从仓库根执行，报告指向新路径：
+从仓库根执行，每次显式提供尚不存在的报告路径；下面的路径已存在时换一个新名称。
+`bench-ui-motion.mjs` 的省略路径默认值仍位于 `docs/ux-motion/`，复跑时使用 `.artifacts/`，避免将单次结果写入规范目录：
 
 ```sh
 pnpm build
@@ -46,6 +47,9 @@ node scripts/performance/bench-repeated-workloads.mjs .artifacts/roc-pdf-turns.j
 同次比较须使用相同构建模式、硬件、夹具和采样条件；实机覆盖限制见[实机验收缺口](#实机验收缺口)。
 
 脚本不 build，不覆盖已有报告。启动环境复用 `benchmarkChildEnvironment`，清理开发 Renderer URL、Electron Node 模式与旧 `ROC_PERF_*` 标记。只保留指定正式 JSON；短 CDP trace 在内存聚合，临时数据根、模块 bundle 和诊断文件在 `finally` 清理。不得并发运行采样、布局审计或另一套 Electron 测试。已有长内容/长期资源采样按需使用 `bench-ui-workloads.mjs`、`bench-repeated-workloads.mjs`，不在每个低风险阶段全量重复。
+
+`report.calibration` 是采样器内固定的历史坐标诊断背景，不是本轮重新测量的结果，也不证明当前阻断已经消除。
+本次成绩与输入校验以 `runs`、逐场景样本、阻断状态和本轮 `host.runtimeVersions` 为准；升级后按相同输入路径复核。
 
 ## 指标解释与门槛
 
