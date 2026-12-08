@@ -7,6 +7,8 @@ import { BASE_PLAN_MODE_BLOCKED_TOOL_NAMES } from './base-tool-declarations';
 import { WIKI_TOOL_DESCRIPTORS } from '../../plugins/agent/wiki-tools';
 import { PAPER_DEEP_TOOL_DESCRIPTORS } from '../../plugins/agent/paper-deep-tools';
 import { WRITING_TOOL_DESCRIPTORS } from '../../plugins/agent/writing-tools';
+import { createRuntimeToolCatalog, describeCatalogTool, type CatalogCandidate } from './tools/runtime-catalog';
+import type { ToolCatalog } from './tools/catalog';
 
 // Preserve the existing research family guards without duplicating their tool names or effects.
 export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
@@ -67,11 +69,28 @@ export function createEffectiveToolPolicy(
     ? new Set([...authorizedTools].filter(isPlanModeModelVisibleToolName))
     : authorizedTools;
   const route = scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
+  let catalog: ToolCatalog | undefined;
+  const observedVersions = new Map<string, string>();
   return {
     scope,
     contracts,
     authorizedTools,
     allowedTools,
+    bindRuntimeTools(tools: readonly CatalogCandidate[]): ToolCatalog {
+      const next = createRuntimeToolCatalog(manifest.tools, tools, allowedTools);
+      for (const descriptor of next.descriptors) {
+        const previous = observedVersions.get(descriptor.id);
+        if (previous !== undefined && previous !== descriptor.descriptorVersion) {
+          throw new Error(`tool_catalog_runtime_drift:${descriptor.name}`);
+        }
+        observedVersions.set(descriptor.id, descriptor.descriptorVersion);
+      }
+      catalog = next;
+      return next;
+    },
+    describeTool(name: string) {
+      return catalog === undefined ? undefined : describeCatalogTool(catalog, name, route === undefined ? 'authorized_scope' : 'task_route');
+    },
     selectModelTools(messages: readonly BaseMessage[]): ReadonlySet<string> {
       return route?.(messages) ?? allowedTools;
     }
@@ -83,7 +102,8 @@ export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
   return createMiddleware({
     name: 'RocToolExposureMiddleware',
     wrapModelCall: async (request, handler) => {
-      const selected = policy.selectModelTools(request.messages);
+      policy.bindRuntimeTools(request.tools ?? []);
+      const selected = policy.selectModelTools(request.messages ?? []);
       const tools = (request.tools ?? []).filter((tool): tool is typeof tool & { name: string } => {
         const name = readToolName(tool);
         return name !== null && selected.has(name);

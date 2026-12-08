@@ -39,7 +39,8 @@ before(async () => {
 });
 
 test('project routing exposes authorized workflow tools and refreshes the model prompt each round', async () => {
-  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
+  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project',
+    mcpServers: [], requestedCapabilities: { mcpServers: [], skills: [] } })).manifest;
   const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
   const tools = [...names, 'unregistered'].map(name => ({ name, description: name, schema: { type: 'object' } }));
   const prompt = api.serializePromptBlocks(api.buildPromptBlocks({
@@ -88,7 +89,8 @@ test('project routing exposes authorized workflow tools and refreshes the model 
 });
 
 test('the real graph sends fewer tool schemas for a focused research turn on the same test transport', async t => {
-  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
+  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project',
+    mcpServers: [], requestedCapabilities: { mcpServers: [], skills: [] } })).manifest;
   const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
   const builtIns = new Set(['ls', 'glob', 'grep', 'read_file', 'write_file', 'edit_file', 'task', 'write_todos']);
   const observed = [];
@@ -225,12 +227,12 @@ const server = {
 };
 const runtimeStatus = { defaultModelState: { status: 'ready', modelId: 'fixture-model' } };
 test('model exposure intersects scope authority with available tools and preserves Plan restrictions', async () => {
-  const manifest = { tools: [
-    { modelVisibleName: 'read_file', executionScopes: ['main', 'subagent'] },
-    { modelVisibleName: 'write_file', executionScopes: ['main'] },
-    { modelVisibleName: 'missing_binding', executionScopes: ['main'] }
-  ] };
-  const read = { name: 'read_file', schema: { path: 'original' } }, write = { name: 'write_file' };
+  const compiled = api.compileRunCapabilityManifest(input({ mcpServers: [],
+    requestedCapabilities: { mcpServers: [], skills: [] } })).manifest;
+  const manifest = { ...compiled, tools: compiled.tools.filter(tool => ['read_file', 'write_file', 'web_search'].includes(tool.modelVisibleName))
+    .map(tool => tool.modelVisibleName === 'write_file' ? { ...tool, executionScopes: ['main'] } : tool) };
+  const read = { name: 'read_file', description: 'Read a file.', schema: z.object({ path: z.string() }) };
+  const write = { name: 'write_file', description: 'Write a file.', schema: z.object({ path: z.string(), content: z.string() }) };
   const tools = [read, write, { name: 'task' }, { name: 'write_todos' }, null, {}];
   const main = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'task'));
   const child = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'subagent', 'run'));

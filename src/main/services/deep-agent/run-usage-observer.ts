@@ -7,6 +7,7 @@ import type { RunUsageStatus } from '../../../shared/types';
 import { redactUnknown } from './redaction';
 import { hashToolInput } from './tool-effect-store';
 import type { RunUsageLedger, RunModelConfig } from './run-usage-ledger';
+import type { ToolCatalogObservation } from './tools/runtime-catalog';
 
 type RunUsageObserverOptions = {
   providerId?: string;
@@ -34,7 +35,7 @@ export type ObservedModelInvocation<T> = {
   invoke: () => Promise<T>;
   responseMessage: (result: T) => unknown;
   purpose: 'agent' | 'summary';
-  visibleTools?: readonly { name: string; schemaHash: string }[];
+  visibleTools?: readonly ({ name: string; schemaHash: string } & Partial<ToolCatalogObservation>)[];
   estimatedInputTokens?: number | null;
   estimateApproximate?: boolean | null;
 };

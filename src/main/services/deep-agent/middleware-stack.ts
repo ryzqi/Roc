@@ -297,7 +297,9 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
       context.usageObserver,
       context.toolEffectStore,
       context.taskContract,
-      context.contextCompaction.tokenCounter
+      context.contextCompaction.tokenCounter,
+      undefined,
+      context.toolPolicy
     )
   },
   {

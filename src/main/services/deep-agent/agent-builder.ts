@@ -33,6 +33,8 @@ import type { RunUsageObserver } from './run-usage-observer';
 import type { ToolAdmissionObserver } from './tool-resource-coordinator';
 import { DEEP_AGENT_BUILT_IN_TOOLS, type RuntimeSubagent } from './types';
 import { DEEP_AGENT_RESERVED_TOOL_NAMES } from './base-tool-declarations';
+import { createRuntimeToolCatalog } from './tools/runtime-catalog';
+import { describeToolCatalog } from './tools/catalog';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
 
 export type DeepAgentBuildInput = {
@@ -156,6 +158,8 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
     manifest: input.snapshot.capabilityManifest, contextPolicyVersion: 2,
     promptHash: hashToolInput(input.systemPrompt),
     tools: describeHarnessTools(tools),
+    toolCatalog: describeToolCatalog(createRuntimeToolCatalog(policy.capabilityManifest.tools,
+      tools, mainTools.allowedTools)),
     middleware: middleware.map(readMiddlewareName),
     permissions: policy.filesystemPermissions,
     subagents: subagents.map(spec => ({

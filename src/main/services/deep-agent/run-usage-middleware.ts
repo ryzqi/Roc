@@ -12,6 +12,7 @@ import { hashToolInput, type AgentToolEffectStore } from './tool-effect-store';
 import { childTaskEnvelopeSchema } from '../../../shared/schemas/task-acceptance';
 import type { TaskContract } from '../../../shared/schemas/task-acceptance';
 import { deriveContextCapacityProfile, normalizeToolSchema, type ContextTokenCounter } from './context/context-capacity';
+import type { EffectiveToolPolicy } from './model-tool-exposure';
 
 export function createRunUsageMiddleware(
   ledger: RunUsageLedger,
@@ -21,7 +22,8 @@ export function createRunUsageMiddleware(
   effects?: AgentToolEffectStore,
   taskContract?: TaskContract,
   tokenCounter?: ContextTokenCounter,
-  toolProgressScope?: string
+  toolProgressScope?: string,
+  toolPolicy?: EffectiveToolPolicy
 ) {
   return createMiddleware({
     name: 'RocRunUsageMiddleware',
@@ -45,7 +47,8 @@ export function createRunUsageMiddleware(
       return await usageObserver.invoke({
         messages: [request.systemMessage, ...request.messages],
         purpose: 'agent',
-        visibleTools: tools.map(tool => ({ name: tool.name, schemaHash: hashToolInput(tool.schema ?? null) })),
+        visibleTools: tools.map(tool => ({ name: tool.name, schemaHash: hashToolInput(tool.schema ?? null),
+          ...toolPolicy?.describeTool(tool.name) })),
         estimatedInputTokens: count === null || profile === null ? null : count.tokens + profile.systemToolOverheadTokens,
         // Provider framing and tool encoding are estimated even when text tokenization is exact.
         estimateApproximate: tokenCounter === undefined ? null : true,
@@ -67,7 +70,8 @@ export function createRunUsageMiddleware(
         ? `child_${hashToolInput({ executionPath: identity!.executionPath, toolCallId: request.toolCall.id })}`
         : randomUUID();
       const inputHash = hashToolInput({ name: request.toolCall.name, args: request.toolCall.args });
-      let envelope: unknown = { name: request.toolCall.name, inputHash };
+      let envelope: unknown = { name: request.toolCall.name, inputHash,
+        ...toolPolicy?.describeTool(request.toolCall.name) };
       if (isChildTask) {
         const args = request.toolCall.args;
         if (!isRecord(args)) throw new Error('run_child_task_arguments_invalid');
