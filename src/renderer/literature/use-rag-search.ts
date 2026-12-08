@@ -18,7 +18,7 @@ type Options = {
   received: (result: ScientificQueryResult) => void;
 };
 
-/** Debounce input independently from its displayed value and from explicit assistant handoff. */
+/** Debounce input independently from its displayed value; explicit submissions share the same search queue. */
 export function useRagSearch(options: Options) {
   const {query, projectId, rerank, embeddingConfigId, settingsRevision, indexRevision, indexGeneration, enabled} = options;
   const trimmed = query.trim();
@@ -26,7 +26,7 @@ export function useRagSearch(options: Options) {
     projectId, trimmed, rerank, embeddingConfigId, settingsRevision, indexRevision, indexGeneration
   ]) : null;
   const request = projectId !== null && trimmed ? {
-    query: trimmed, projectId, limit: 20, candidateLimit: 100, documentIds: [], rerank, embeddingConfigId
+    query: trimmed, projectId, limit: 20, candidateLimit: 100, documentIds: [], rerank, embeddingConfigId, planning: 'rules'
   } satisfies ScientificSearchRequest : null;
   const liveKey = useRef(key);
   liveKey.current = key;

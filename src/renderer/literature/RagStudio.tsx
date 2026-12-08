@@ -140,15 +140,12 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   const backRef = useRef<HTMLButtonElement>(null);
   const indexVisited = useRef(false);
   const [rerank,setRerank]=useState<'none'|'semantic'>('semantic');
-  const [asking, setAsking] = useState(false);
   const [controlIntent, setControlIntent] = useState<IndexIntent | null>(null);
   const [result, setResult] = useState<(ScientificQueryResult & {displayHits: ResearchKnowledgeSearchHit[]}) | null>(null);
   const controlAction = useAsyncAction(
     (request: Parameters<typeof controlIndex>[1]) => controlIndex(client, request),
     { label: '操作索引' }
   );
-  usePreventCanvasEviction(asking || controlAction.pending || controlIntent !== null);
-  const askInFlight = useRef(false);
   const controlInFlight = useRef(false);
   const mounted = useRef(true);
   const ime = useImeGuard();
@@ -221,6 +218,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   });
   const searching = search.pending;
   const searchError = search.error;
+  usePreventCanvasEviction(searching || controlAction.pending || controlIntent !== null);
   useEffect(() => {
     if (query.trim()) return;
     setResult(null);
@@ -284,30 +282,9 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
   };
 
   const runSearch = async () => {
+    if (composing || searching) return null;
     setNote(null);
     return search.run();
-  };
-
-  const runAsk = async (): Promise<void> => {
-    if (askInFlight.current || composing || literature.assistant.pending || !query.trim()) return;
-    askInFlight.current = true;
-    setAsking(true);
-    try {
-      const ticket = await runSearch();
-      if (ticket === null || !ticket.outcome.ok || !search.isCurrent(ticket) || !mounted.current) return;
-      const evidence = ticket.outcome.data;
-      await literature.askAssistant([
-        '请依据当前项目的资料回答以下问题，并在助手中给出答案。',
-        `问题：${evidence.query}`,
-        '以下是本次检索返回的来源标识。请核验原文后引用来源与页码；证据不足时明确说明，不要把检索片段当作已验证结论。',
-        JSON.stringify({retrievalReceiptId: evidence.retrievalReceiptId, sourceRefs: evidence.sourceRefs,
-          legacySources: evidence.legacy?.hits.map(hit => ({documentId: hit.documentId, chunkId: hit.chunkId}))}),
-        '请调用 research_search_scientific_knowledge 获取本次运行句柄，再读取原文并验证。'
-      ].join('\n'));
-    } finally {
-      askInFlight.current = false;
-      if (mounted.current) setAsking(false);
-    }
   };
 
   /**
@@ -621,7 +598,7 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
       ) : (
         <>
           <section className="rag-search-header" aria-label="检索条件">
-            <form className="rag-query-form" onSubmit={event => {event.preventDefault(); void runAsk();}}>
+            <form className="rag-query-form" onSubmit={event => {event.preventDefault(); void runSearch();}}>
               <label className="rag-query-field">
                 <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
                 <span className="sr-only">向项目资料提问</span>
@@ -639,19 +616,19 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                   onKeyDown={event => {if (event.key === 'Enter' && ime.shouldIgnoreKeyDown(event)) event.preventDefault();}}
                   placeholder="输入问题、关键词或原文片段" data-testid="rag-query" />
               </label>
-              <ActionButton variant="unstyled" type="submit" aria-label="提问" disabled={!query.trim() || composing || asking || literature.assistant.pending}
-                loading={asking || literature.assistant.pending} loadingLabel={searching ? '检索中' : '正在移交助手'}
-                data-testid="rag-ask" className="rag-search-button" title="检索证据并在助手中回答">提问</ActionButton>
+              <ActionButton variant="unstyled" type="submit" aria-label="提问" disabled={!query.trim() || composing || searching}
+                loading={searching} loadingLabel="检索中"
+                data-testid="rag-ask" className="rag-search-button" title="检索资料并返回相关分块">提问</ActionButton>
             </form>
             <div className="rag-search-options">
-              <ActionButton variant="unstyled" aria-label="检索证据" disabled={!query.trim() || composing || searching || asking} loading={searching && !asking} loadingLabel="检索中"
+              <ActionButton variant="unstyled" aria-label="检索证据" disabled={!query.trim() || composing || searching} loading={searching} loadingLabel="检索中"
                 onClick={() => {void runSearch();}} data-testid="rag-search" className="rag-button"><DesktopIcon glyph={Search} />检索证据</ActionButton>
-              <ActionStatus state={asking || literature.assistant.pending ? 'pending' : 'idle'} icon={null}
+              <ActionStatus state={searching ? 'pending' : 'idle'} icon={null}
                 className="text-ink-muted" testId="rag-ask-status">
-                {asking || literature.assistant.pending ? searching ? '正在检索证据…' : '正在移交助手…' : null}
+                {searching ? '正在检索证据…' : null}
               </ActionStatus>
               <ToolPopover label="检索选项" triggerTestId="rag-search-options" testId="rag-search-options-popover">
-                <SegmentedControl ariaLabel="排序方式" value={rerank} disabled={searching || asking} onChange={setRerank}
+                <SegmentedControl ariaLabel="排序方式" value={rerank} disabled={searching} onChange={setRerank}
                   options={[{value: 'semantic', label: '语义精排'}, {value: 'none', label: '关键词与语义融合'}]}/>
                 <p className="mt-2 text-ink-muted">检索范围：项目文献、笔记与工作区文件</p>
               </ToolPopover>
@@ -663,7 +640,6 @@ function RagStudioContent({ literature, openInFilesView, onOpenInReader, indexRe
                   : status.phase === 'unavailable' ? '未绑定工作目录，可检索已收录的文献与笔记。'
                     : `工作区文件可检索 ${status.counts.ready.toLocaleString()} 个${busy ? '，索引处理中' : status.counts.failed > 0 ? `，${status.counts.failed.toLocaleString()} 个失败` : ''}`}
             </ActionStatus>
-            <FeedbackMotion>{literature.assistant.error ? <ActionStatus state="error" className="rag-feedback text-[var(--st-bad)]" testId="rag-ask-error">{literature.assistant.error}</ActionStatus> : null}</FeedbackMotion>
             {result?.degradation.length ? <ActionStatus state="idle" role="status" className="rag-feedback" testId="rag-degraded" icon={<DesktopIcon glyph={AlertCircle} className="ui-icon-first-line" />}>
               部分检索能力未完成，请结合来源核验结果。<DetailsMotion><summary>查看原因</summary>{result.degradation.join('、')}</DetailsMotion>
             </ActionStatus> : null}

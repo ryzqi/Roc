@@ -16,6 +16,7 @@ const scientificSearchRequest = z.object({
   documentIds: z.array(id).max(1000).default([]),
   embeddingConfigId: id.nullable().default(null),
   rerank: z.enum(['none', 'semantic']).default('semantic'),
+  planning: z.enum(['rules', 'auto']).optional(),
   limit: z.number().int().min(1).max(100).default(20),
   candidateLimit: z.number().int().min(1).max(200).default(100)
 }).strict();

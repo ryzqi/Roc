@@ -73,7 +73,7 @@ export class ScientificRetrievalRouter {
     signal.throwIfAborted();
     const request = scientificSearchRequestSchema.parse(input), catalog = this.snapshots.catalog(request.projectId, request.documentIds);
     return planScientificQuery({query: request.query, projectId: request.projectId, documentIds: request.documentIds,
-      papers: this.snapshots.papers(request.projectId, catalog)}, this.generator, signal);
+      papers: this.snapshots.papers(request.projectId, catalog)}, request.planning === 'rules' ? null : this.generator, signal);
   }
 
   async search(input: ScientificSearchRequest, signal: AbortSignal = new AbortController().signal,
@@ -88,7 +88,7 @@ export class ScientificRetrievalRouter {
     const available = this.snapshots.papers(request.projectId, catalog);
     const plan = suppliedPlan ? scientificQueryPlanSchema.parse(suppliedPlan) :
       await planScientificQuery({query: request.query, projectId: request.projectId,
-        documentIds: request.documentIds, papers: available}, this.generator, signal);
+        documentIds: request.documentIds, papers: available}, request.planning === 'rules' ? null : this.generator, signal);
     if (plan.query !== request.query || plan.scope.projectId !== request.projectId ||
       plan.scope.documentIds.some((id, index) => !available.some(p => p.documentId === id &&
         p.paperId === plan.scope.paperIds[index]) || request.documentIds.length && !request.documentIds.includes(id))) {

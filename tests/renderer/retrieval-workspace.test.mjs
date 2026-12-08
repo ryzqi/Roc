@@ -31,7 +31,6 @@ before(async () => {
       window.calls={files:0,jobs:0,sourceJobs:0,search:[],opened:[],selected:[],notes:[],evidence:[],controls:[],questions:[]};
       window.emptyResults=false; window.scientificResults=false;
       window.failSearch=false;
-      window.holdAssistant=false;
       window.deferSearch=false; window.pendingSearch={}; window.searchOutcomes={};
       window.releaseSearch=(id,outcome={})=>{
         window.searchOutcomes[id]=outcome;
@@ -69,9 +68,9 @@ before(async () => {
             projectId:input.projectId,limit:20,embedding:null,coverage:{keyword:'results',vector:'not_searched'},candidates:[]}
         })}};}
       }}};
-      const literature={client,projectId:'p1',status:'ready',items:[],assistant:{pending:false,error:null,threadId:null},action:{error:null,pending:false},
+      const literature={client,projectId:'p1',status:'ready',items:[],assistant:{pending:false,error:null,threadId:null,...options.assistant},action:{error:null,pending:false},
         select:id=>window.calls.selected.push(id),clearActionError:()=>{},
-        askAssistant:async prompt=>{window.calls.questions.push(prompt);if(window.holdAssistant)await new Promise(resolve=>{window.finishAssistant=resolve;});},
+        askAssistant:async prompt=>{window.calls.questions.push(prompt);},
         captureChunkEvidence:async id=>{window.calls.evidence.push(id);return true;},
         saveKnowledgeNote:async input=>{window.calls.notes.push(input);return true;}};
       const scope={client,projectId:'p1',writable:true,workspacePath:'/tmp/synthetic-retrieval',openSettings:()=>{}};
@@ -133,9 +132,8 @@ test('query is primary, management loads on demand and returning keeps search re
   await expect(page.getByTestId('rag-hit-paper-hit')).toBeVisible();
   await expect(page.getByTestId('rag-hit-paper-hit').locator('.katex').first()).toBeVisible();
   assert.equal(await page.evaluate(()=>window.calls.search[0].rerank),'none');
-  await page.waitForFunction(()=>window.calls.questions.length===1);
-  assert.match(await page.evaluate(()=>window.calls.questions[0]),/attention energy/);
-  assert.match(await page.evaluate(()=>window.calls.questions[0]),/parse-one/);
+  assert.equal(await page.evaluate(()=>window.calls.search[0].planning),'rules');
+  assert.deepEqual(await page.evaluate(()=>window.calls.questions),[]);
   await expect(page.getByTestId('rag-availability')).toContainText('工作区文件可检索 2 个');
   await page.getByTestId('rag-index-toggle').click();
   await expect(page.getByRole('button',{name:'返回检索'})).toBeFocused();
@@ -179,17 +177,31 @@ test('source actions preserve parse and locator identity and support both paper 
   assert.equal(await page.evaluate(()=>window.calls.notes[0].sourceId),'file-hit');
 });
 
-test('question submission stays locked until assistant handoff and preserves evidence for the question',async()=>{
-  await page.evaluate(()=>{window.holdAssistant=true;});
+test('pending question retrieval locks submission once and preserves its evidence and query',async()=>{
+  const before=await page.evaluate(()=>window.calls.search.length);
+  await page.evaluate(()=>{window.deferSearch=true;});
   await page.getByTestId('rag-query').press('Enter');
-  await page.waitForFunction(()=>window.calls.questions.length===2);
+  await page.waitForFunction(before=>window.calls.search.length===before+1,before);
   await expect(page.getByTestId('rag-ask')).toBeDisabled();
+  await expect(page.getByTestId('rag-search')).toBeDisabled();
+  await expect(page.getByTestId('rag-results')).toHaveAttribute('aria-busy','true');
+  await expect(page.getByTestId('rag-ask-status')).toContainText('检索');
   await page.getByTestId('rag-query').press('Enter');
-  assert.equal(await page.evaluate(()=>window.calls.questions.length),2);
-  await page.evaluate(()=>{window.finishAssistant();window.holdAssistant=false;});
-  await expect(page.getByTestId('rag-ask')).toBeEnabled();
+  await page.getByTestId('rag-query').press('Enter');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(()=>window.calls.search.length),before+1);
+  assert.deepEqual(await page.evaluate(()=>window.calls.questions),[]);
   await expect(page.getByTestId('rag-query')).toHaveValue('attention energy');
   await expect(page.getByTestId('rag-hit-paper-hit')).toBeVisible();
+  await page.evaluate(id=>{window.releaseSearch(id);window.deferSearch=false;},before);
+  await expect(page.getByTestId('rag-ask')).toBeEnabled();
+  await expect(page.getByTestId('rag-search')).toBeEnabled();
+  await expect(page.getByTestId('rag-results')).toHaveAttribute('aria-busy','false');
+  await expect(page.getByTestId('rag-query')).toHaveValue('attention energy');
+  await expect(page.getByTestId('rag-hit-paper-hit')).toBeVisible();
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(()=>window.calls.search.length),before+1);
+  assert.deepEqual(await page.evaluate(()=>window.calls.questions),[]);
 });
 
 test('evidence directory follows keyboard selection, preserves the question and never assigns support', async () => {
@@ -218,11 +230,14 @@ test('evidence directory follows keyboard selection, preserves the question and 
 test('failed retrieval keeps the last evidence and its original query visible', async () => {
   await page.evaluate(() => {window.failSearch = true;});
   await page.getByTestId('rag-query').fill('a different question');
-  await page.getByTestId('rag-search').click();
+  await page.getByTestId('rag-ask').click();
   await expect(page.getByTestId('rag-search-error')).toContainText('Synthetic retrieval failure');
+  await expect(page.getByTestId('rag-ask')).toBeEnabled();
+  await expect(page.getByTestId('rag-query')).toHaveValue('a different question');
   await expect(page.getByTestId('rag-results')).toContainText('attention energy');
   await expect(page.getByTestId('rag-hit-paper-hit')).toBeVisible();
   await expect(page.getByTestId('rag-evidence-paper-hit')).toHaveAttribute('aria-current', 'true');
+  assert.deepEqual(await page.evaluate(() => window.calls.questions), []);
   await page.evaluate(() => {window.failSearch = false;});
   await page.getByTestId('rag-query').fill('attention energy');
   await page.getByTestId('rag-search').click();
@@ -321,6 +336,66 @@ test('empty results give a next step without exposing technical diagnostics by d
 });
 
 
+test('explicit question submissions retrieve reranked chunks without assistant handoff', async () => {
+  await page.evaluate(() => window.mount());
+  await page.setViewportSize({width:1100,height:760});
+  const input = page.getByTestId('rag-query');
+  const submit = page.getByTestId('rag-ask');
+  await expect(submit).toHaveAttribute('aria-label', '提问');
+  const queries = ['Compare attention methods and their energy measurements', 'Which experimental observations explain the energy relation?'];
+  for (const [index, query] of queries.entries()) {
+    await input.fill(query);
+    if (index === 0) await input.press('Enter');
+    else await submit.click();
+    await expect(page.getByTestId('rag-results')).toContainText(query);
+    await expect(page.getByTestId('rag-hit-paper-hit')).toBeVisible();
+    await expect(submit).toBeEnabled();
+    await expect(input).toHaveValue(query);
+    assert.deepEqual(await page.evaluate(() => window.calls.questions), []);
+    const calls = await page.evaluate(() => window.calls.search);
+    assert.equal(calls.length, index + 1);
+    assert.equal(calls[index].query, query);
+    assert.equal(calls[index].rerank, 'semantic');
+    assert.equal(calls[index].planning, 'rules');
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.calls.search.length), index + 1);
+    assert.deepEqual(await page.evaluate(() => window.calls.questions), []);
+  }
+});
+
+test('unrelated assistant pending state and errors leave question and evidence retrieval usable', async () => {
+  for (const assistant of [{pending:true,error:null}, {pending:false,error:'Synthetic assistant failure'}]) {
+    await page.evaluate(assistant => {window.mount({assistant});window.deferSearch=true;}, assistant);
+    const input = page.getByTestId('rag-query');
+    const submit = page.getByTestId('rag-ask');
+    const search = page.getByTestId('rag-search');
+    const query = assistant.pending ? 'question during unrelated assistant activity' : 'question after unrelated assistant failure';
+    await input.fill(query);
+    await expect(submit).toBeEnabled();
+    await expect(search).toBeEnabled();
+    await expect(page.getByTestId('rag-ask-error')).toHaveCount(0);
+    await expect(page.getByTestId('rag-ask-status')).not.toContainText('移交助手');
+    if (assistant.pending) await submit.click();
+    else await search.click();
+    await page.waitForFunction(() => window.calls.search.length === 1);
+    await expect(submit).toBeDisabled();
+    await expect(search).toBeDisabled();
+    await page.evaluate(() => window.releaseSearch(0));
+    await expect(page.getByTestId('rag-results')).toContainText(query);
+    await expect(page.getByTestId('rag-hit-paper-hit')).toBeVisible();
+    await expect(input).toHaveValue(query);
+    await expect(submit).toBeEnabled();
+    await expect(search).toBeEnabled();
+    await page.waitForTimeout(300);
+    const calls = await page.evaluate(() => window.calls.search);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].rerank, 'semantic');
+    assert.equal(calls[0].planning, 'rules');
+    assert.deepEqual(await page.evaluate(() => window.calls.questions), []);
+    await expect(page.getByTestId('rag-ask-error')).toHaveCount(0);
+  }
+});
+
 test('scientific objects retain reader identity and never call legacy chunk capture',async()=>{
   await page.evaluate(()=>{window.mount();window.scientificResults=true;});
   await page.getByTestId('rag-query').fill('Equation 7');
@@ -346,6 +421,8 @@ test('typing debounces into one automatic retrieval without Enter or assistant h
   assert.equal(await page.evaluate(() => window.calls.search.length), 0);
   await page.waitForFunction(() => window.calls.search.length === 1);
   await expect(page.getByTestId('rag-results')).toContainText('final automatic query');
+  assert.equal(await page.evaluate(() => window.calls.search[0].rerank), 'semantic');
+  assert.equal(await page.evaluate(() => window.calls.search[0].planning), 'rules');
   assert.equal(await page.evaluate(() => window.calls.questions.length), 0);
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => window.calls.search.length), 1);
@@ -371,19 +448,30 @@ test('slow retrieval retains only the latest queued query and suppresses stale r
   assert.equal(await page.evaluate(() => window.calls.questions.length), 0);
 });
 
-test('editing a pending explicit question keeps automatic evidence independent from assistant handoff', async () => {
-  await page.evaluate(() => {window.mount();window.deferSearch=true;});
+test('editing a pending explicit question preserves prior evidence until the latest query completes', async () => {
+  await page.evaluate(() => window.mount());
   const input = page.getByTestId('rag-query');
+  await input.fill('prior completed evidence');
+  await expect(page.getByTestId('rag-results')).toContainText('prior completed evidence');
+  await page.evaluate(() => {window.deferSearch=true;});
   await input.fill('old explicit question');
   await input.press('Enter');
-  await page.waitForFunction(() => window.calls.search.length === 1);
+  await page.waitForFunction(() => window.calls.search.length === 2);
   await input.fill('new automatic evidence');
   await page.waitForTimeout(300);
-  await page.evaluate(() => window.releaseSearch(0));
-  await page.waitForFunction(() => window.calls.search.length === 2);
-  assert.equal(await page.evaluate(() => window.calls.questions.length), 0);
   await page.evaluate(() => window.releaseSearch(1));
+  await page.waitForFunction(() => window.calls.search.length === 3);
+  assert.deepEqual(await page.evaluate(() => window.calls.search.map(call => call.query)),
+    ['prior completed evidence','old explicit question','new automatic evidence']);
+  await expect(input).toHaveValue('new automatic evidence');
+  await expect(page.getByTestId('rag-results')).toContainText('prior completed evidence');
+  await expect(page.getByTestId('rag-results')).not.toContainText('old explicit question');
+  assert.equal(await page.evaluate(() => window.calls.questions.length), 0);
+  await page.evaluate(() => window.releaseSearch(2));
   await expect(page.getByTestId('rag-results')).toContainText('new automatic evidence');
+  await expect(page.getByTestId('rag-ask')).toBeEnabled();
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => window.calls.search.length), 3);
   assert.equal(await page.evaluate(() => window.calls.questions.length), 0);
 });
 
@@ -442,7 +530,7 @@ test('composition blocks auto retrieval and companion Enter, then searches the c
   assert.equal(await page.evaluate(() => window.calls.questions.length), 0);
 });
 
-test('hidden and management views invalidate pending Ask and late replies, then resume the unfinished query', async () => {
+test('hidden and management views discard late explicit retrieval results, then resume the unfinished query', async () => {
   for (const mode of ['hidden','management']) {
     await page.evaluate(() => {window.mount();window.deferSearch=true;});
     await page.getByTestId('rag-query').fill('pending explicit question');
@@ -464,7 +552,7 @@ test('hidden and management views invalidate pending Ask and late replies, then 
   }
 });
 
-test('project changes and unmount discard pending assistant receipts and late search results', async () => {
+test('project changes and unmount discard pending retrieval and late search results', async () => {
   await page.evaluate(() => {window.mount();window.deferSearch=true;});
   await page.getByTestId('rag-query').fill('project one question');
   await page.getByTestId('rag-query').press('Enter');
@@ -485,16 +573,20 @@ test('project changes and unmount discard pending assistant receipts and late se
   assert.deepEqual(errors, []);
 });
 
-test('StrictMode cleanup leaves one automatic search and explicit Ask coalesces with its current request', async () => {
+test('StrictMode cleanup leaves one automatic search and explicit submission reuses its pending request', async () => {
   await page.evaluate(() => {window.mount({strict:true});window.deferSearch=true;});
   await page.getByTestId('rag-query').fill('strict query');
   await page.waitForFunction(() => window.calls.search.length === 1);
+  await expect(page.getByTestId('rag-ask')).toBeDisabled();
   await page.getByTestId('rag-query').press('Enter');
   assert.equal(await page.evaluate(() => window.calls.search.length), 1);
   await page.evaluate(() => window.releaseSearch(0));
-  await page.waitForFunction(() => window.calls.questions.length === 1);
   await expect(page.getByTestId('rag-results')).toContainText('strict query');
+  await expect(page.getByTestId('rag-ask')).toBeEnabled();
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => window.calls.search.length), 1);
+  assert.equal(await page.evaluate(() => window.calls.search[0].rerank), 'semantic');
+  assert.equal(await page.evaluate(() => window.calls.search[0].planning), 'rules');
+  assert.deepEqual(await page.evaluate(() => window.calls.questions), []);
   assert.deepEqual(errors, []);
 });

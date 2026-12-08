@@ -55,3 +55,49 @@ test('deadline yields completed receipts, never accepts changed sources during f
     await assert.rejects(new query.ScientificQueryOrchestrator(f.router, changing).search(f.request('Original method')), /changed/);
   } finally {await f.close();}
 });
+
+test('rule-only knowledge queries skip model planning while retaining retrieval and reranking', async () => {
+  const f = await scientificSearchFixture(api, {embedded: false});
+  let modelCalls = 0;
+  const rerankQueries = [];
+  const generator = async () => {
+    modelCalls++;
+    return {output: {intents: [], documentIds: [], datasets: [], metrics: [], sectionRoles: []},
+      providerId: 'fixture-provider', modelId: 'fixture-model'};
+  };
+  const reranker = {rank: async (query, documents) => {
+    rerankQueries.push(query);
+    assert.ok(documents.length > 0);
+    return {scores: documents.map((_, index) => 1 / (index + 1)),
+      receipt: {status: 'succeeded', model: 'fixture-reranker', configHash: null, elapsedMs: 1}};
+  }};
+  const router = new api.ScientificRetrievalRouter(f.repository, f.embeddings,
+    {library: f.root, index: null}, f.scholarly, generator, reranker);
+  const request = {...f.request('Original method and results'), planning: 'rules', rerank: 'semantic'};
+  try {
+    const plan = await router.plan(request);
+    assert.equal(plan.observation.calls, 0);
+    assert.ok(plan.subQuestions.length > 0, 'complex questions retain deterministic retrieval planning');
+    const direct = await router.search(request);
+    assert.ok(direct.hits.length > 0);
+    assert.equal(direct.plan.observation.calls, 0);
+    assert.equal(direct.ranking.reranker.status, 'succeeded');
+    const result = await new query.ScientificQueryOrchestrator(router, f.embeddings).search(request);
+    assert.equal(modelCalls, 0);
+    assert.ok(result.hits.length > 0);
+    assert.ok(result.sourceRefs.length > 0);
+    assert.ok(result.rounds.every(round => round.plan.observation.calls === 0));
+    assert.ok(result.rounds.every(round => round.ranking.reranker.status === 'succeeded'));
+    assert.ok(rerankQueries.includes(request.query));
+    await router.assertCurrent(direct);
+    for (const round of result.rounds) await router.assertCurrent(round);
+
+    const {planning, ...automatic} = request;
+    for (const input of [automatic, {...automatic, planning: 'auto'}]) {
+      const automaticPlan = await router.plan(input);
+      assert.equal(automaticPlan.observation.calls, 1);
+      assert.equal(automaticPlan.observation.supplement, 'succeeded');
+    }
+    assert.equal(modelCalls, 2, 'other callers retain optional model planning');
+  } finally {await f.close();}
+});
