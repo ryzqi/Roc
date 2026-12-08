@@ -1,6 +1,7 @@
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { isContextContract } from '../context/context-contract';
 import type { ToolCatalog } from './catalog';
 import { createToolDiscovery, searchToolCards, type DenseEmbeddingAdapter } from './discovery';
 import { mentionsExact } from './discovery/text';
@@ -124,7 +125,9 @@ function combinedSignal(a?: AbortSignal, b?: AbortSignal): AbortSignal | undefin
 }
 
 function taskContext(messages: readonly BaseMessage[]) {
+  // Pinned contracts preserve runtime context; they are not new user turns or discovery queries.
   const users = messages.filter(message => HumanMessage.isInstance(message) &&
+    !isContextContract(message) &&
     message.additional_kwargs.rocResearchTaskData !== true && typeof message.content === 'string');
   const latest = users.at(-1);
   if (!latest) return {key: '', query: '', contextual: false, messages: []};

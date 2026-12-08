@@ -25,7 +25,7 @@ import type { WorkspacePathStructureChangeNotifier } from '../../services/worksp
 import { buildDeepAgent } from '../../services/deep-agent/agent-builder';
 import { createResearchToolEmbeddingAdapter } from '../../services/deep-agent/tools/discovery/research-embedding';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
-import { createRunSubagents } from '../../services/deep-agent/subagents';
+import { createRoleSubagents } from '../../services/deep-agent/subagents';
 import { PreviewStore } from '../../services/forge-guardrails';
 import { defaultSettings } from '../../services/config/defaults';
 import type { WebReadExecutionRequest, WebReadRequest, WebReadResponse } from '../../services/web-read-contract';
@@ -218,7 +218,12 @@ export async function buildRunHarness(
     throw new Error('agent_context_capacity_missing');
   }
   const contextTokenCounter = createContextTokenCounter({ modelId: handle.modelId, providerType: handle.runtime.providerType, baseUrl: handle.runtime.baseUrl });
-  const runSubagents = createRunSubagents({ webSearchTool: tools.webSearchTool, webReadTool: tools.webReadTool });
+  const runSubagents = createRoleSubagents({
+    manifest: request.snapshot.capabilityManifest,
+    roles: request.snapshot.researchProjectId
+      ? ['research', 'literature', 'evidence', 'writing', 'review', 'experiment'] : ['research'],
+    tools: contextHarness.tools
+  });
   const contextCapacityProfile = await deriveConservativeContextCapacityProfile({
     contextWindowTokens,
     counter: contextTokenCounter,
@@ -376,7 +381,7 @@ async function deriveConservativeContextCapacityProfile(input: {
   contextWindowTokens: number;
   counter: ReturnType<typeof createContextTokenCounter>;
   mainSystemPrompt: string;
-  subagents: ReturnType<typeof createRunSubagents>;
+  subagents: ReturnType<typeof createRoleSubagents>;
   tools: readonly ClientTool[];
 }): Promise<ContextCapacityProfile> {
   const contextTools = input.tools.map((tool): ContextToolDefinition => {

@@ -1,4 +1,5 @@
 import type { createDeepAgent } from 'deepagents';
+import { createMiddleware } from 'langchain';
 
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode, RunExecutionSnapshot } from '../../../shared/types';
@@ -96,6 +97,7 @@ export type MiddlewareStackContext = {
   toolEffectStore: AgentToolEffectStore | undefined;
   taskContract: TaskContract;
   loadResearchTaskContext?: () => Promise<ResearchTaskContext | null>;
+  childToolPolicies?: ReadonlyMap<string, EffectiveToolPolicy>;
 };
 
 type MiddlewareStackEntry = {
@@ -152,7 +154,9 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     name: 'todoListMiddleware',
     scopes: ALL_SCOPES,
     modes: ALL_MODES,
-    create: context => createCapabilityTodoMiddleware(context.policy.capabilityManifest, context.executionScope)
+    create: context => context.toolPolicy.allowedTools.has('write_todos')
+      ? createCapabilityTodoMiddleware(context.policy.capabilityManifest, context.executionScope)
+      : createMiddleware({name: 'todoListMiddleware'})
   },
   {
     // main scope 收 run 级 hook 事件，subagent scope 只收 tool 级：子代理不产生 run 生命周期。
@@ -299,7 +303,8 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
       context.taskContract,
       context.contextCompaction.tokenCounter,
       undefined,
-      context.toolPolicy
+      context.toolPolicy,
+      context.childToolPolicies
     )
   },
   {

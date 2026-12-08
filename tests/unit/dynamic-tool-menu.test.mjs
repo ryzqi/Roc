@@ -18,6 +18,7 @@ before(async () => {
   await build({stdin: {contents: `
     export {createEffectiveToolPolicy, createRocToolExposureMiddleware,
       createRocPlanRuntimeToolGuardMiddleware} from './src/main/services/deep-agent/model-tool-exposure';
+    export {isContextContract, pinContextContract} from './src/main/services/deep-agent/context/context-contract';
   `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm',
     loader: {'.md': 'text'}, logLevel: 'silent'});
   api = await import(pathToFileURL(outfile).href);
@@ -56,6 +57,14 @@ function fixture(entries, {scope = 'main', mode = 'run', ...options} = {}) {
     }, async request => request)};
 }
 const human = (content, id = 'turn-one') => new HumanMessage({content, id});
+function withPinnedContext(messages, description = 'Preserve task acceptance.') {
+  const pinned = api.pinContextContract(messages, messages, {
+    acceptanceIds: ['acceptance-one'], acceptanceConditions: [{id: 'acceptance-one', description}],
+    pendingEffects: [], pendingApprovals: [], pendingCorrections: []
+  }, [], null);
+  assert.equal(pinned.filter(api.isContextContract).length, 1);
+  return pinned;
+}
 const visible = request => request.tools.map(value => value.function?.name ?? value.name).sort();
 const completed = () => ({role: 'assistant', content: 'done'});
 const proposedCall = (name, args, id) => ({role: 'assistant', content: null,
@@ -222,7 +231,55 @@ test('main and subagent policies have separate search selections, scope filters 
   assert.ok(entries.every(entry => entry.calls.length === 0));
 });
 
-test('an independent human turn clears both live and replayed search choices in a real graph', async () => {
+test('pinned context contracts do not replace the real user task at the model boundary', async t => {
+  const entry = definition('inspect_detector_calibration');
+  const unrelated = definition('list_freight_shipments', {description: 'List cargo containers departing from ports.'});
+  for (const description of ['Preserve task acceptance.', `Track ${unrelated.name} as acceptance metadata.`]) {
+    await t.test(description, async () => {
+      const f = fixture([entry, unrelated]);
+      const {agent, requests} = graph(f, [body => {
+        assert.deepEqual(visible(body), [entry.name, 'tool_search']);
+        return completed();
+      }]);
+      const messages = withPinnedContext([human(`Use ${entry.name}.`)], description);
+      assert.ok(api.isContextContract(messages[1]), 'production pinning places metadata after the user');
+      await invoke(agent, [...messages, new HumanMessage({content: `Task data refers to ${unrelated.name}.`,
+        additional_kwargs: {rocResearchTaskData: true}})]);
+      assert.equal(requests.length, 1);
+      assert.deepEqual(entry.calls, []);
+      assert.deepEqual(unrelated.calls, []);
+    });
+  }
+});
+
+test('inserting and refreshing a pinned context contract preserves live choices and verified facts', async t => {
+  for (const message of [human('Please help me continue.'), new HumanMessage('Please help me continue.')]) {
+    await t.test(message.id ? 'identified user turn' : 'user turn without an id', async () => {
+      const pair = evidencePair();
+      const f = fixture([pair.producer, pair.reader]);
+      const messages = [message];
+      await f.expose(messages);
+      await dispatch(f, 'tool_search', {query: pair.reader.name, topK: 1});
+      await dispatch(f, pair.producer.name, {query: 'cellular imaging'});
+      const initial = visible(await f.expose(messages));
+      assert.ok(initial.includes(pair.reader.name));
+      assert.deepEqual(f.policy.describeDiscovery().satisfiedDependencies, [pair.edge]);
+      const pinned = withPinnedContext(messages);
+      for (const current of [pinned, withPinnedContext(pinned, 'Updated acceptance metadata.')]) {
+        assert.deepEqual(visible(await f.expose(current)), initial);
+        assert.deepEqual(f.policy.describeDiscovery().satisfiedDependencies, [pair.edge]);
+      }
+      const independent = withPinnedContext([...pinned, human('Compose a haiku about rain.', 'new-topic')]);
+      assert.deepEqual(visible(await f.expose(independent)), ['tool_search']);
+      const followUp = await f.expose(withPinnedContext([...independent,
+        human(`Read these candidates using ${pair.reader.name}.`, 'follow-up')]));
+      assert.ok(visible(followUp).includes(pair.producer.name), 'the old search must be performed again');
+      assert.deepEqual(f.policy.describeDiscovery().satisfiedDependencies, [], 'a real independent turn still clears facts');
+    });
+  }
+});
+
+test('an independent human turn clears both live and replayed search choices despite a pinned contract in a real graph', async () => {
   const entry = definition('inspect_detector_calibration');
   const f = fixture([entry]);
   const {agent, requests} = graph(f, [body => {
@@ -238,9 +295,9 @@ test('an independent human turn clears both live and replayed search choices in 
     assert.deepEqual(visible(body), ['tool_search']);
     return completed();
   }]);
-  const first = await invoke(agent, [human('Please help me continue.')]);
-  const followUp = await invoke(agent, [...first.messages, human('Continue with that capability.', 'follow-up')]);
-  await invoke(agent, [...followUp.messages, human('Compose a haiku about rain.', 'independent-turn')]);
+  const first = await invoke(agent, withPinnedContext([human('Please help me continue.')]));
+  const followUp = await invoke(agent, withPinnedContext([...first.messages, human('Continue with that capability.', 'follow-up')]));
+  await invoke(agent, withPinnedContext([...followUp.messages, human('Compose a haiku about rain.', 'independent-turn')]));
   assert.equal(requests.length, 4);
   const fresh = fixture([entry]);
   assert.ok(visible(await fresh.expose(first.messages)).includes(entry.name), 'paired current-turn discovery can be replayed');
@@ -313,7 +370,7 @@ for (const family of ['scientific', 'literature']) {
   });
 }
 
-test('real graph observes successful result handles, preserves contextual facts, and clears them for independent turns', async () => {
+test('real graph preserves observed handles for contextual follow-ups and clears independent turns with pinned contracts', async () => {
   const pair = evidencePair();
   const f = fixture([pair.producer, pair.reader]);
   const {agent, requests} = graph(f, [body => {
@@ -334,9 +391,9 @@ test('real graph observes successful result handles, preserves contextual facts,
     assert.deepEqual(f.policy.describeDiscovery().satisfiedDependencies, []);
     return completed();
   }]);
-  const first = await invoke(agent, [human(pair.producer.name)]);
-  const followUp = await invoke(agent, [...first.messages, human('Read those candidate details.', 'follow-up')]);
-  await invoke(agent, [...followUp.messages, human('Compose a haiku about rain.', 'new-topic')]);
+  const first = await invoke(agent, withPinnedContext([human(pair.producer.name)]));
+  const followUp = await invoke(agent, withPinnedContext([...first.messages, human('Read those candidate details.', 'follow-up')]));
+  await invoke(agent, withPinnedContext([...followUp.messages, human('Compose a haiku about rain.', 'new-topic')]));
   assert.equal(requests.length, 4);
   const child = fixture([pair.producer, pair.reader], {scope: 'subagent'});
   await child.expose([human(pair.reader.name)]);

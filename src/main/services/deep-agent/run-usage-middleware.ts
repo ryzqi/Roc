@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isRecord } from '../../../shared/records';
 import { AIMessage, HumanMessage, RemoveMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
-import { Command, REMOVE_ALL_MESSAGES, isGraphInterrupt } from '@langchain/langgraph';
+import { Command, REMOVE_ALL_MESSAGES, isCommand, isGraphInterrupt } from '@langchain/langgraph';
 import { z } from 'zod';
 import { unwrapMiddlewareError } from '../forge-guardrails/middleware/middleware-error';
 import { readDeepAgentsExecutionIdentity } from './deep-agents-execution-identity-adapter';
@@ -13,6 +13,8 @@ import { childTaskEnvelopeSchema } from '../../../shared/schemas/task-acceptance
 import type { TaskContract } from '../../../shared/schemas/task-acceptance';
 import { deriveContextCapacityProfile, normalizeToolSchema, type ContextTokenCounter } from './context/context-capacity';
 import type { EffectiveToolPolicy } from './model-tool-exposure';
+import { createToolRoleReceipt } from './tools/roles';
+import { readToolRoleExecution, withToolRoleExecution, type ToolRoleExecution } from './tools/role-execution';
 
 export function createRunUsageMiddleware(
   ledger: RunUsageLedger,
@@ -23,7 +25,8 @@ export function createRunUsageMiddleware(
   taskContract?: TaskContract,
   tokenCounter?: ContextTokenCounter,
   toolProgressScope?: string,
-  toolPolicy?: EffectiveToolPolicy
+  toolPolicy?: EffectiveToolPolicy,
+  childToolPolicies?: ReadonlyMap<string, EffectiveToolPolicy>
 ) {
   return createMiddleware({
     name: 'RocRunUsageMiddleware',
@@ -36,6 +39,10 @@ export function createRunUsageMiddleware(
         }
         return { name: tool.name, description: tool.description, schema: normalizeToolSchema(tool.schema) };
       });
+      const execution = readRoleExecution(runId, toolPolicy);
+      const roleReceipt = toolPolicy?.rolePolicy && execution ? createToolRoleReceipt(toolPolicy.rolePolicy, {
+        ...execution, actualToolNames: tools.map(tool => tool.name)
+      }) : undefined;
       const count = tokenCounter === undefined ? null : await tokenCounter.countMessages(request.messages);
       const profile = tokenCounter === undefined ? null : await deriveContextCapacityProfile({
         contextWindowTokens: limits.contextWindowTokens,
@@ -49,7 +56,7 @@ export function createRunUsageMiddleware(
         purpose: 'agent',
         visibleTools: tools.map(tool => ({ name: tool.name, schemaHash: hashToolInput(tool.schema ?? null),
           ...toolPolicy?.describeTool(tool.name) })),
-        toolDiscovery: toolPolicy?.describeDiscovery(),
+        toolDiscovery: toolPolicy?.describeDiscovery(roleReceipt),
         estimatedInputTokens: count === null || profile === null ? null : count.tokens + profile.systemToolOverheadTokens,
         // Provider framing and tool encoding are estimated even when text tokenization is exact.
         estimateApproximate: tokenCounter === undefined ? null : true,
@@ -71,38 +78,62 @@ export function createRunUsageMiddleware(
         ? `child_${hashToolInput({ executionPath: identity!.executionPath, toolCallId: request.toolCall.id })}`
         : randomUUID();
       const inputHash = hashToolInput({ name: request.toolCall.name, args: request.toolCall.args });
+      const execution = readRoleExecution(runId, toolPolicy);
       let envelope: unknown = { name: request.toolCall.name, inputHash,
-        ...toolPolicy?.describeTool(request.toolCall.name) };
+        ...toolPolicy?.describeTool(request.toolCall.name),
+        ...(execution ? {roleExecution: {...execution, policyVersion: toolPolicy?.rolePolicy?.policyVersion}} : {}) };
+      let childExecution: ToolRoleExecution | undefined;
       if (isChildTask) {
         const args = request.toolCall.args;
         if (!isRecord(args)) throw new Error('run_child_task_arguments_invalid');
         const description = Reflect.get(args, 'description');
         const subagentType = Reflect.get(args, 'subagent_type');
         if (typeof description !== 'string' || typeof subagentType !== 'string') throw new Error('run_child_task_arguments_invalid');
+        const childPolicy = childToolPolicies?.get(subagentType);
+        if (childToolPolicies !== undefined && childPolicy?.rolePolicy === undefined) throw new Error('run_child_task_role_not_registered');
+        if (childPolicy?.rolePolicy) childExecution = {runId, subagentId: callId, role: childPolicy.rolePolicy.role};
         const artifactRefs = (taskContract?.criteria ?? []).flatMap((criterion) => criterion.check.kind === 'artifact_sha256'
           ? [{ path: criterion.check.path, sha256: criterion.check.sha256 }]
           : []);
-        envelope = childTaskEnvelopeSchema.parse({
+        const childEnvelope = childTaskEnvelopeSchema.parse({
           schemaVersion: 1,
           childTaskId: callId,
           parentRunId: runId,
           subagentType,
           taskDescription: description,
           taskDescriptionHash: hashToolInput(description),
-          permissions: subagentType === 'research'
-            ? ['web_search', 'web_read']
-            : ['workspace_read', 'research_read', 'web_search', 'web_read'],
+          // Compatibility summary derived from configured identities, never a grant.
+          permissions: childPermissionSummary(childPolicy),
           artifactRefs,
           acceptanceCriteria: (taskContract?.criteria ?? []).map((criterion) => ({
             id: criterion.id,
             description: criterion.description
           }))
         });
+        envelope = {...childEnvelope, ...(childExecution && childPolicy?.rolePolicy ? {
+          roleExecution: childExecution,
+          rolePolicy: {
+            source: 'configured_role_policy', role: childPolicy.rolePolicy.role,
+            policyVersion: childPolicy.rolePolicy.policyVersion,
+            allowedCanonicalIds: childPolicy.rolePolicy.allowedCanonicalIds,
+            allowedToolNames: [...childPolicy.allowedTools].sort()
+          }
+        } : {})};
       }
       ledger.reserve(runId, limits, { id: callId, kind: isChildTask ? 'child' : 'tool', tokens: 0, inputHash, envelope });
       let result;
       try {
-        result = await handler(request);
+        result = await (childExecution ? withToolRoleExecution(childExecution, () => handler(request)) : handler(request));
+        if (childExecution && isCommand(result)) {
+          // Isolated children return their task result, not private middleware
+          // channels. Otherwise parallel tasks overwrite parent LastValue state.
+          // Keep the original ToolMessage (including its checkpoint artifact).
+          if (!isRecord(result.update) || !Array.isArray(result.update.messages)) {
+            throw new Error('run_child_task_result_invalid');
+          }
+          result = new Command({update: {messages: result.update.messages},
+            graph: result.graph, goto: result.goto, resume: result.resume});
+        }
       } catch (error) {
         if (isChildTask && isGraphInterrupt(unwrapMiddlewareError(error))) {
           ledger.suspendChild(runId, callId);
@@ -125,6 +156,28 @@ export function createRunUsageMiddleware(
       return result;
     }
   });
+}
+
+function readRoleExecution(runId: string, policy?: EffectiveToolPolicy): ToolRoleExecution | undefined {
+  if (policy?.rolePolicy === undefined) return undefined;
+  const execution = readToolRoleExecution();
+  if (!execution || execution.runId !== runId || execution.role !== policy.rolePolicy.role) {
+    throw new Error('run_child_role_identity_missing');
+  }
+  return execution;
+}
+
+function childPermissionSummary(policy?: EffectiveToolPolicy): Array<'workspace_read' | 'research_read' | 'web_search' | 'web_read'> {
+  const permissions: Array<'workspace_read' | 'research_read' | 'web_search' | 'web_read'> = [];
+  if (!policy) return permissions;
+  if (['ls', 'read_file', 'glob', 'grep'].some(name => policy.allowedTools.has(name))) permissions.push('workspace_read');
+  if ([...policy.allowedTools].some(name => {
+    const contract = policy.contracts.get(name);
+    return contract?.canonicalIdentity === `research:${name}` && contract.provenance.kind === 'builtin' &&
+      (contract.effectClass === 'none' || contract.effectClass === 'network_read');
+  })) permissions.push('research_read');
+  for (const name of ['web_search', 'web_read'] as const) if (policy.allowedTools.has(name)) permissions.push(name);
+  return permissions;
 }
 
 /** LangChain 1.5 returns messages plus structuredResponse for a parsed response. */

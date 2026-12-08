@@ -30,7 +30,8 @@ test('real factory inventory covers schema modes, every configured child and com
     ...api.RESEARCH_TOOL_DESCRIPTORS];
   assertRegistryIntegrity('baseline', definitions, report.catalog.filter(t => t.source === 'builtin'));
   for (const s of report.scenarios) {
-    assert.deepEqual(s.agents.map(a => a.name), ['main', 'general-purpose', 'research']);
+    assert.deepEqual(s.agents.map(a => a.name), ['main', 'general-purpose', 'research',
+      ...(s.researchProjectId ? ['literature', 'evidence', 'writing', 'review', 'experiment'] : [])]);
     for (const a of s.agents) {
       assert.equal(a.counts.authorized, a.tools.filter(t => t.authorized).length);
       assert.equal(a.counts.registered, a.tools.filter(t => t.registered).length);
@@ -102,18 +103,22 @@ test('context and background factory candidates have declarations before manifes
 });
 
 test('exposure uses existing visibleTools payload and is bounded by actual registration and manifest scope', () => {
-  const schemas = new Map(report.catalog.map(tool => [tool.name, tool.schemaHash]));
   for (const s of report.scenarios) for (const a of s.agents) for (const round of a.rounds) {
     assert.equal(round.count, round.visibleTools.length);
     assertUniqueNames('round', round.visibleTools);
     for (const t of round.visibleTools) {
       assert.ok(a.tools.some(registered => registered.name === t.name && registered.authorized && registered.registered));
-      assert.equal(t.schemaHash, schemas.get(t.name));
+      assert.equal(t.schemaHash, a.tools.find(tool => tool.name === t.name).schemaHash);
+      const entry = report.catalog.find(tool => tool.name === t.name);
+      assert.ok([entry, ...(entry.schemaVariants ?? [])].some(variant => variant.schemaHash === t.schemaHash));
     }
   }
   assert.ok(agent('chat/research').rounds.length > 1);
   assert.ok(report.scenarios.every(s => !state(s.id, 'task', 'general-purpose')));
-  assert.ok(agent('chat/full', 'research').counts.registered < agent('chat/full', 'general-purpose').counts.registered);
+  assert.ok(agent('chat/full', 'general-purpose').counts.registered < agent('chat/full', 'research').counts.registered);
+  assert.ok(agent('chat/full', 'general-purpose').tools.every(tool => !tool.authorized || !tool.name.startsWith('research_')));
+  assert.ok(!state('chat/full', 'web_search', 'literature'));
+  assert.ok(agent('chat/full', 'evidence').tools.some(tool => tool.name === 'research_read_scientific_context' && tool.registered));
 });
 
 test('Plan authorization, registration, visibility and filesystem permissions remain distinct', () => {

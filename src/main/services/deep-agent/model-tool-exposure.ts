@@ -1,5 +1,6 @@
 import { ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
+import { tool } from '@langchain/core/tools';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode } from '../../../shared/types';
 import { refreshToolPrompt } from './context/prompt-blocks';
 import { createResearchToolRouter } from './research-tool-routing';
@@ -11,6 +12,8 @@ import { createRuntimeToolCatalog, describeCatalogTool, type CatalogCandidate } 
 import type { ToolCatalog } from './tools/catalog';
 import { createDynamicToolMenu } from './tools/dynamic-menu';
 import type { DenseEmbeddingAdapter } from './tools/discovery';
+import { createToolRolePolicy, type ToolRole, type ToolRoleReceipt } from './tools/roles';
+import { readToolRoleExecution, type ToolRoleExecution } from './tools/role-execution';
 
 // Preserve the existing research family guards without duplicating their tool names or effects.
 export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
@@ -63,25 +66,48 @@ export function createEffectiveToolPolicy(
   manifest: RunCapabilityManifestV1,
   scope: RunCapabilityExecutionScopeV1,
   mode: RunExecutionMode,
-  options: {allowedToolNames?: readonly string[]; dense?: DenseEmbeddingAdapter; signal?: AbortSignal} = {}
+  options: {allowedToolNames?: readonly string[]; dense?: DenseEmbeddingAdapter; signal?: AbortSignal;
+    role?: ToolRole; roleCatalog?: ToolCatalog} = {}
 ) {
+  if (options.role !== undefined && scope !== 'subagent') throw new Error('tool_role_scope_invalid');
+  const rolePolicy = options.role === undefined ? undefined : createToolRolePolicy(manifest, options.role, {
+    catalog: options.roleCatalog,
+    allowedCanonicalIds: manifest.tools.filter(tool => options.allowedToolNames === undefined ||
+      options.allowedToolNames.includes(tool.modelVisibleName)).map(tool => tool.canonicalIdentity)
+  });
   const contracts = new Map(manifest.tools.map(tool => [tool.modelVisibleName, tool]));
   const authorizedTools = new Set(manifest.tools.filter(tool => tool.executionScopes.includes(scope) &&
+    (rolePolicy === undefined || rolePolicy.allowedToolNames.includes(tool.modelVisibleName)) &&
     (options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.modelVisibleName)))
     .map(tool => tool.modelVisibleName));
   const allowedTools = mode === 'plan'
     ? new Set([...authorizedTools].filter(isPlanModeModelVisibleToolName))
     : authorizedTools;
   const route = scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
-  const menu = allowedTools.has('tool_search') ? createDynamicToolMenu({scope, allowedTools, ...options}) : undefined;
-  let catalog: ToolCatalog | undefined;
+  const createState = () => ({catalog: undefined as ToolCatalog | undefined,
+    menu: allowedTools.has('tool_search') ? createDynamicToolMenu({scope, allowedTools, ...options}) : undefined});
+  const defaultState = createState();
+  const childStates = new WeakMap<ToolRoleExecution, ReturnType<typeof createState>>();
+  const state = () => {
+    const execution = rolePolicy && readToolRoleExecution();
+    if (!execution) return defaultState; // host inspection; production usage requires an execution identity
+    if (execution.role !== rolePolicy!.role) throw new Error('tool_role_execution_mismatch');
+    let current = childStates.get(execution);
+    if (!current) { current = createState(); childStates.set(execution, current); }
+    return current;
+  };
+  const template = defaultState.menu?.searchTool;
+  const searchTool = template && tool((args, config) => state().menu!.searchTool.invoke(args, config), {
+    name: template.name, description: template.description, schema: template.schema, metadata: template.metadata
+  });
   const observedVersions = new Map<string, string>();
   return {
     scope,
+    rolePolicy,
     contracts,
     authorizedTools,
     allowedTools,
-    createSearchTool: () => menu?.searchTool,
+    createSearchTool: () => searchTool,
     bindRuntimeTools(tools: readonly CatalogCandidate[]): ToolCatalog {
       const next = createRuntimeToolCatalog(manifest.tools, tools, allowedTools);
       for (const descriptor of next.descriptors) {
@@ -91,11 +117,14 @@ export function createEffectiveToolPolicy(
         }
         observedVersions.set(descriptor.id, descriptor.descriptorVersion);
       }
-      catalog = next;
+      const current = state();
+      current.catalog = next;
+      const {menu} = current;
       menu?.bind(next);
       return next;
     },
     describeTool(name: string) {
+      const {catalog, menu} = state();
       if (catalog === undefined) return undefined;
       const exposure = menu?.exposure(name);
       const descriptor = describeCatalogTool(catalog, name, exposure?.exposureReason ?? (route === undefined ? 'authorized_scope' : 'task_route'));
@@ -103,12 +132,19 @@ export function createEffectiveToolPolicy(
       return {...descriptor,
         ...(exposure?.scores ? {retrievalScore: exposure.scores.total} : {})};
     },
-    describeDiscovery: () => menu?.summary(),
-    observeToolResult: (name: string, result: unknown) => menu?.observe(name, result),
+    // The receipt is per invocation. Never store it on the shared per-role menu:
+    // parallel children of the same role must retain distinct ledger identities.
+    describeDiscovery: (roleReceipt?: ToolRoleReceipt) => {
+      const summary = state().menu?.summary();
+      return roleReceipt === undefined ? summary : {...summary, roleReceipt};
+    },
+    observeToolResult: (name: string, result: unknown) => state().menu?.observe(name, result),
     async planModelTools(messages: readonly BaseMessage[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
+      const {catalog, menu} = state();
       return menu && catalog ? menu.select(messages, signal) : new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));
     },
     selectModelTools(messages: readonly BaseMessage[]): ReadonlySet<string> {
+      const {catalog, menu} = state();
       return menu && catalog ? menu.selected() : new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));
     }
   };

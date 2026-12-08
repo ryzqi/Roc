@@ -72,12 +72,12 @@ export function executorInput(scenario, manifest, mcpTools) {
   };
 }
 
-async function observeExposure(api, tools, manifest, scope, mode, query) {
+async function observeExposure(api, tools, manifest, scope, mode, query, allowedToolNames) {
   // Use the production observation payload; this sink does not implement a ledger.
   let visibleTools;
   const observer = { invoke: async input => { visibleTools = input.visibleTools; return input.invoke(); } };
   const usage = api.createRunUsageMiddleware({}, 'inventory-run', {}, observer);
-  const exposure = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, scope, mode));
+  const exposure = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, scope, mode, { allowedToolNames }));
   await exposure.wrapModelCall({ tools, messages: [new HumanMessage(query.text)],
     systemMessage: new SystemMessage('Offline inventory.'), runtime: {}, state: {} },
   request => usage.wrapModelCall(request, async () => null));
@@ -105,7 +105,8 @@ function buildInput(api, scenario, manifest, executor, model) {
       taskContract, model: { providerId: 'offline-fixture', modelId: 'inventory-fixture' }, modelConfig: {} },
     usageLedger: { freezeRevision: () => 'offline-inventory-revision' }, usageObserver: { invoke: offlineOnly },
     model, systemPrompt: context.systemPrompt, backend: {}, memorySources: [], skillSources: [],
-    subagents: api.createRunSubagents(executor), tools: context.tools,
+    subagents: api.createRoleSubagents({ manifest, tools: context.tools, roles: scenario.researchProjectId
+      ? ['research', 'literature', 'evidence', 'writing', 'review', 'experiment'] : ['research'] }), tools: context.tools,
     contextCompaction: { tokenCounter: {}, capacityProfile: {}, artifactStore: {}, sessionHistory: {}, emitEvent: offlineOnly }
   };
 }
@@ -113,24 +114,28 @@ function buildInput(api, scenario, manifest, executor, model) {
 async function inspectAgent(api, agent, scope, name, input, queries, permissions) {
   const registered = registeredTools(agent);
   const manifest = input.snapshot.capabilityManifest;
-  const authorized = manifest.tools.filter(tool => tool.executionScopes.includes(scope)).map(tool => tool.modelVisibleName);
+  const rolePolicy = scope === 'subagent' ? api.createToolRolePolicy(manifest, name) : undefined;
+  const authorized = rolePolicy?.allowedToolNames ?? manifest.tools.filter(tool => tool.executionScopes.includes(scope)).map(tool => tool.modelVisibleName);
   for (const tool of registered) if (!authorized.includes(tool.name)) {
     throw new Error(`inventory_registration_unauthorized:${name}:${tool.name}`);
   }
   const rounds = [];
-  for (const query of queries) rounds.push(await observeExposure(api, registered, manifest, scope, input.snapshot.mode, query));
+  for (const query of queries) rounds.push(await observeExposure(api, registered, manifest, scope, input.snapshot.mode, query, rolePolicy?.allowedToolNames));
   const visible = new Set(rounds[0].visibleTools.map(tool => tool.name));
   const registeredNames = new Set(registered.map(tool => tool.name));
+  const registeredSchemas = new Map(registered.map(tool => [tool.name, schemaRecord(api, tool).schemaHash]));
   return {
     tools: registered,
     report: { name, scope, registrationMethod: scope === 'main' ? 'buildDeepAgent.ToolNode'
       : 'createDeepAgentSubagentSpecs + createSubAgent.ToolNode',
     ...(permissions ? { filesystemPermissions: permissions } : {}),
+    ...(rolePolicy ? { rolePolicy: { role: name, policyVersion: rolePolicy.policyVersion, decisions: rolePolicy.decisions } } : {}),
     counts: { authorized: authorized.length, registered: registered.length, modelVisible: visible.size },
     // modelVisible is the first query; every other query retains its observed payload below.
     tools: sorted(new Set([...authorized, ...registeredNames])).map(toolName => ({
       name: toolName, authorized: authorized.includes(toolName), registered: registeredNames.has(toolName),
-      modelVisible: visible.has(toolName)
+      modelVisible: visible.has(toolName),
+      ...(registeredSchemas.has(toolName) ? {schemaHash: registeredSchemas.get(toolName)} : {})
     })), rounds }
   };
 }
@@ -167,15 +172,22 @@ export async function generateToolInventory(api) {
   const scenarios = [];
   const rejectedScenarios = [];
   const implementations = new Map();
+  const schemaVariants = new Map();
   const contracts = new Map();
   const origins = new Map();
   const addTools = (tools, origin) => {
     for (const tool of tools) {
       const previous = implementations.get(tool.name);
-      if (previous && schemaRecord(api, previous).schemaHash !== schemaRecord(api, tool).schemaHash) {
+      const schema = schemaRecord(api, tool);
+      if (previous && schemaRecord(api, previous).schemaHash !== schema.schemaHash && tool.name !== 'task') {
         throw new Error(`inventory_schema_drift:${tool.name}`);
       }
-      implementations.set(tool.name, tool);
+      // task's description lists the roles generated for this scenario.
+      // Its schema variants are observed separately; other definitions must be stable.
+      const variants = schemaVariants.get(tool.name) ?? new Map();
+      variants.set(schema.schemaHash, schema);
+      schemaVariants.set(tool.name, variants);
+      if (!previous) implementations.set(tool.name, tool);
       if (!origins.has(tool.name)) origins.set(tool.name, origin);
     }
   };
@@ -208,7 +220,7 @@ export async function generateToolInventory(api) {
     addTools(main.tools, sourcePaths.builder);
     const agents = [main.report];
     const policy = api.compileDeepAgentBuildPolicy(input);
-    const specs = api.createDeepAgentSubagentSpecs(input, policy, input.tools);
+    const {subagents: specs} = api.createDeepAgentSubagentSpecs(input, policy, input.tools);
     assertUniqueNames('subagents', specs);
     for (const spec of specs) {
       const child = createSubAgent({ ...spec, model });
@@ -243,6 +255,8 @@ export async function generateToolInventory(api) {
         : source === 'mcp' ? fixtureSource : sourcePaths.base,
       // No invented domain taxonomy: resourceScope comes directly from the manifest.
       contracts: variants, ...schemaRecord(api, implementation),
+      ...(schemaVariants.get(name).size > 1 ? {schemaVariants: [...schemaVariants.get(name).values()]
+        .sort((a, b) => a.schemaHash.localeCompare(b.schemaHash))} : {}),
       registered: registeredIn.length > 0, authorized: authorizedIn.length > 0, modelVisible: modelVisibleIn.length > 0,
       conditional: registeredIn.length !== scenarios.length, registeredIn, authorizedIn, modelVisibleIn };
   });
@@ -261,7 +275,7 @@ export async function generateToolInventory(api) {
         { condition: 'research-stage-workers', source: 'src/main/plugins/research/role-profiles.ts',
           reason: 'Separate role-capability runtime outside RunCapabilityManifest; stage execution and its worker tools are not constructed' },
         { condition: 'async-or-compiled-subagents', source: 'src/main/services/deep-agent/subagents.ts',
-          reason: 'No such subagents configured by createRunSubagents; Roc builder requires declarative specs' }
+          reason: 'No such subagents configured by createRoleSubagents; Roc builder requires declarative specs' }
       ] },
     counts: { implementations: catalog.length, registered: catalog.filter(t => t.registered).length,
       builtin: catalog.filter(t => t.source === 'builtin').length, mcpFixture: catalog.filter(t => t.source === 'mcp').length,
