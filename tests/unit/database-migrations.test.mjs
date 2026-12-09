@@ -330,7 +330,7 @@ test('tampered schema, wrong identity and newer versions refuse without modifica
 test('published schema changes require an explicit contract/migration review', () => {
   const frozen = {
     core: [1, '3339b0d3de2d30e4bcb8037395d1ea058698f94129778fb87bda4fe7951d078e'],
-    agent: [25, 'b7d2f5514c780bd41c2f95e123065ae393757def37705d14ae7e9f2391fcc8a8'],
+    agent: [26, 'ae4435d26b8ef9b31521f150de41491a6e50c0287a8e27c6a230fc8b7567f175'],
     memory: [2, '12a4789f2347e8bde25cd9a9773c31d8a2825c2d8ec7cafc6bcbc80907b8dde5'],
     task: [1, '61e9b86f932f3da4b9e577705e6b001122f30ad31890a5fa79470512ad552654'],
     workspace: [1, 'eef6de66960c0c28c113712c668e95ea6da6ac5a135ad725514e403808496f1d'],

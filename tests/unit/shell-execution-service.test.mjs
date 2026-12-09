@@ -12,6 +12,7 @@ before(async () => {
   const outfile = join(root, 'api.mjs');
   await build({stdin: {contents: `
     export {ShellExecutionService} from './src/main/services/shell-execution-service';
+    export {MacOsIsolatedEnvironment} from './src/main/services/execution-environment';
     export {shellExecutionResultSchema} from './src/shared/schemas/ipc-workspace';
     export {setFault, getClosed, getOpened} from 'artifact-fs-test';
   `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm',
@@ -165,4 +166,30 @@ test('cancellation kills the child process group even when artifact capture fail
     assert.equal(api.getOpened(), api.getClosed());
     assert.deepEqual(await readdir(teeDir), []);
   } finally { controller.abort(); await stopped; }
+});
+
+
+test('unlimited command execution creates no deadline timer and still responds to cancellation', async () => {
+  const {directory, service} = await fixture();
+  const originalSetTimeout = globalThis.setTimeout;
+  const scheduled = [];
+  globalThis.setTimeout = (callback, milliseconds, ...args) => {scheduled.push(milliseconds); return originalSetTimeout(callback, milliseconds, ...args);};
+  try {
+    const host = await service.execFileAsync('/bin/zsh', ['-f', '-c', 'printf host'], directory, {}, undefined, false,
+      {maxDurationMs: null, maxOutputBytes: 1024, captureArtifact: false});
+    assert.equal(host.stdout, 'host');
+    assert.equal(scheduled.includes(30000), false); assert.equal(scheduled.includes(120000), false);
+    if (process.platform === 'darwin') {
+      const environment = new api.MacOsIsolatedEnvironment(directory, 'isolated_read');
+      try {
+        scheduled.length = 0;
+        const sandbox = await environment.execute({file: '/bin/zsh', args: ['-f', '-c', 'printf sandbox'], timeoutMs: null});
+        assert.equal(sandbox.stdout, 'sandbox');
+        assert.equal(scheduled.includes(30000), false); assert.equal(scheduled.includes(120000), false);
+        const controller = new AbortController();
+        const pending = environment.execute({file: '/bin/zsh', args: ['-f', '-c', 'sleep 30'], timeoutMs: null, signal: controller.signal});
+        controller.abort(); await assert.rejects(pending, /isolated_environment_aborted/);
+      } finally {environment.dispose();}
+    }
+  } finally {globalThis.setTimeout = originalSetTimeout;}
 });

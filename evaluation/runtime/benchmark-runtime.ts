@@ -30,7 +30,7 @@ export function benchmarkManifest(kind: BenchmarkKind, toolNames?: readonly stri
     requestedCapabilities: { mcpServers: mcpServers.map(server => server.id), skills: [] },
     researchProjectId: kind === 'rag-paper-qa' || capability && toolNames?.some(name => name.startsWith('research_')) === true ? 'evaluation-project' : null });
   const available = new Set(capability ? [
-    'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep',
+    'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'tool_search',
     'session_search', 'memory_search', 'remember', 'read_context_artifact',
     'research_search_knowledge', 'research_read_knowledge_context',
     'research_search_scientific_knowledge', 'research_read_scientific_context',

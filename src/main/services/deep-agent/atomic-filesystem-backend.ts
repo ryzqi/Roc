@@ -14,6 +14,21 @@ type FileSnapshot = Readonly<{
 
 const pathLockTails = new Map<string, Promise<void>>();
 
+export type FileTextEdit = Readonly<{oldString: string; newString: string; replaceAll?: boolean}>;
+type FileEditTransactionRejection = Readonly<EditResult & {error: string; state: 'rejected'; effectOutcome: 'not_applied'}>;
+export type FileEditTransactionResult = FileEditTransactionRejection | (EditResult & {
+  previousVersion?: string;
+  version?: string;
+  changes?: readonly {index: number; occurrences: number}[];
+  state?: never;
+  effectOutcome?: never;
+});
+
+/** Only explicit transaction validation branches before publish may use this result. */
+function rejectEditTransaction(error: string): FileEditTransactionRejection {
+  return {error, state: 'rejected', effectOutcome: 'not_applied'};
+}
+
 /** Keep upstream path/MIME handling for staging; publish complete bytes with a same-directory rename. */
 export class AtomicFilesystemBackend extends FilesystemBackend {
   constructor(
@@ -70,6 +85,39 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
       } catch (error) {
         return { error: formatWriteError(error) };
       }
+    });
+  }
+
+  /** Validate every replacement against one snapshot and publish once. No partial edit can escape. */
+  async editTransaction(path: string, edits: readonly FileTextEdit[], expectedVersion?: string): Promise<FileEditTransactionResult> {
+    if (edits.length === 0 || edits.some(edit => edit.oldString.length === 0)) return rejectEditTransaction('edit_old_string_empty');
+    let target: string;
+    try {target = this.hostPath(path);} catch (error) {return {error: formatWriteError(error)};}
+    return withAtomicFilesystemPathLock(target, async () => {
+      try {
+        const expected = await this.readTargetSnapshot(target);
+        if (expectedVersion !== undefined && expected.version !== expectedVersion) return rejectEditTransaction('atomic_write_version_conflict');
+        const raw = await super.readRaw(path);
+        if (raw.error !== undefined || typeof raw.data?.content !== 'string') return {error: raw.error ?? 'edit_requires_text'};
+        const observed = await this.readTargetSnapshot(target);
+        if (observed.version !== expected.version || hashContent(raw.data.content) !== expected.version) {
+          return rejectEditTransaction('atomic_write_version_conflict');
+        }
+        let content = raw.data.content;
+        const changes: {index: number; occurrences: number}[] = [];
+        for (const [index, edit] of edits.entries()) {
+          const parts = content.split(edit.oldString);
+          const occurrences = parts.length - 1;
+          if (occurrences === 0) return rejectEditTransaction(`edit_old_string_not_found:${index}`);
+          if (occurrences > 1 && !edit.replaceAll) return rejectEditTransaction(`edit_old_string_ambiguous:${index}`);
+          content = edit.replaceAll ? parts.join(edit.newString) : content.replace(edit.oldString, () => edit.newString);
+          changes.push({index, occurrences: edit.replaceAll ? occurrences : 1});
+        }
+        const published = await this.publish(path, target, content, expected);
+        if (published.error !== undefined) return published;
+        return {path, filesUpdate: null, occurrences: changes.reduce((sum, edit) => sum + edit.occurrences, 0),
+          previousVersion: expected.version!, version: hashContent(content), changes};
+      } catch (error) {return {error: formatWriteError(error)};}
     });
   }
 

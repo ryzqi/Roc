@@ -198,7 +198,7 @@ export class ShellExecutionService {
     cwd: string,
     signal?: AbortSignal,
     inheritEnvironment = false,
-    limits?: { maxOutputBytes: number; maxDurationMs: number; captureArtifact: boolean }
+    limits?: { maxOutputBytes: number; maxDurationMs: number | null; captureArtifact: boolean }
   ): Promise<Omit<ExecutedShellCommand, 'usedRtk' | 'bypassReason'>> {
     const shell = resolveCommandShell(command);
     return this.execFileAsync(shell.file, shell.args, cwd, inheritEnvironment ? {} : this.agentShellEnvironment(), signal, inheritEnvironment, limits);
@@ -252,14 +252,14 @@ export class ShellExecutionService {
     extraEnv: Record<string, string> = {},
     signal?: AbortSignal,
     inheritEnvironment = false,
-    limits?: { maxOutputBytes: number; maxDurationMs: number; captureArtifact: boolean }
+    limits?: { maxOutputBytes: number; maxDurationMs: number | null; captureArtifact: boolean }
   ): Promise<Omit<ExecutedShellCommand, 'usedRtk' | 'bypassReason'>> {
     const outputLimit = limits?.maxOutputBytes ?? maxOutputBytes;
-    const maxDurationMs = limits?.maxDurationMs ?? shellDeadlineMs;
+    const maxDurationMs = limits === undefined ? shellDeadlineMs : limits.maxDurationMs;
     if (!Number.isInteger(outputLimit) || outputLimit <= 0 || outputLimit > 1024 * 1024) {
       throw new Error('shell_execution_output_limit_invalid');
     }
-    if (!Number.isInteger(maxDurationMs) || maxDurationMs <= 0 || maxDurationMs > 120000) {
+    if (maxDurationMs !== null && (!Number.isInteger(maxDurationMs) || maxDurationMs <= 0 || maxDurationMs > 120000)) {
       throw new Error('shell_execution_deadline_invalid');
     }
     const metadata = this.rtkService.getExecutionMetadata();
@@ -312,7 +312,7 @@ export class ShellExecutionService {
         reject(failure);
       };
       const abort = () => { void stopWithError('shell_execution_aborted'); };
-      const deadline = setTimeout(() => { void stopWithError('shell_execution_deadline_exceeded'); }, maxDurationMs);
+      const deadline = maxDurationMs === null ? undefined : setTimeout(() => { void stopWithError('shell_execution_deadline_exceeded'); }, maxDurationMs);
       child.stdout.on('data', (chunk: Buffer | string) => {
         if (settled) {
           return;

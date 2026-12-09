@@ -138,7 +138,9 @@ test('main tool assembly and frozen manifest mount all three tools main-only wit
   assert.deepEqual(tools.map(tool => tool.name).sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
   for (const [action, name] of Object.entries(api.literatureProcessingToolNames)) {
     const descriptor = api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name);
-    const frozen = manifest.tools.find(tool => tool.modelVisibleName === name);
+    const frozen = manifest.tools.find(tool => tool.modelVisibleName === (action === 'get' ? 'research_literature_status' : name));
+    if (action === 'get') assert.equal(manifest.tools.some(tool => tool.modelVisibleName === name), false,
+      'new runs use the consolidated status tool; legacy reader remains registered');
     assert.deepEqual(descriptor.executionScopes, ['main']);
     assert.equal(descriptor.effectClass, action === 'get' ? 'none' : 'external_call');
     assert.deepEqual(frozen.executionScopes, ['main']);

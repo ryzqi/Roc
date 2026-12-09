@@ -527,6 +527,27 @@ test('an executed Python call with missing host observations remains invalid', a
   });
 });
 
+for (const [name, mutation, reason] of [
+  ['owner', db => db.exec("UPDATE agent_command_sessions SET manifest_hash='changed'"), 'capability_command_session_binding_invalid'],
+  ['execution identity', db => db.exec("UPDATE agent_tool_effects SET execution_path='main/forged-session' WHERE execution_path='main/command-session'"), 'capability_command_execution_binding_invalid'],
+  ['execution receipt', db => db.exec('DELETE FROM agent_tool_effect_results WHERE operation_id IN (SELECT operation_id FROM agent_command_sessions)'), 'capability_command_execution_receipt_missing'],
+  ['unbound session', db => db.exec("UPDATE agent_command_sessions SET tool_call_id='unobserved-call'"), 'capability_command_session_missing']
+]) {
+  test(`command session ${name} cannot be forged behind refreshed host hashes`, async () => {
+    const trial = await successfulPythonTrial();
+    damageTrial(trial, ['worker/agent.sqlite'], () => {
+      const db = new Database(join(trial.directory, 'worker/agent.sqlite'));
+      try { mutation(db); } finally { db.close(); }
+      collectHostObservations(trial.directory);
+    }, () => {
+      const rejected = grade(trial);
+      assert.equal(rejected.status, 'invalid', JSON.stringify(rejected));
+      assert.equal(rejected.reason, reason);
+      assert.equal(rejected.metrics.executionCorrectness, null);
+    });
+  });
+}
+
 const researchDocument = ragFixture().documents[0];
 const researchQuote = 'The measured Orion yield was 42 units.';
 const researchTask = {

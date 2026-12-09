@@ -6,7 +6,8 @@ import type { RunCapabilityManifestV1 } from '../../../shared/types';
 import { taskSourceFromRunSnapshot } from '../../../shared/agent-task-source';
 import { parseRunExecutionSnapshot } from '../../plugins/agent/run-execution-snapshot';
 import { evaluateShellPolicy } from './shell-policy-core';
-import { ROC_COMMAND_TOOL_CONTRACTS } from './command-tool-contract';
+import { ROC_COMMAND_SESSION_TOOL_VERSION, ROC_COMMAND_TOOL_CONTRACTS } from './command-tool-contract';
+import { CommandSessionStore } from './command-session-store';
 import type { ResearchStageRun, ResearchStageRunStartRequest } from '../../../shared/types';
 import {researchTaskExecutionSchema, researchTaskSchema} from '../../../shared/schemas/research-tasks';
 import { researchDispatchRequestHash } from '../research-dispatch-context';
@@ -72,7 +73,7 @@ export type ConsumedExecutionGrant = Readonly<{
   manifestHash: string;
   subject: 'roc-agent';
   networkPolicy: 'deny' | 'inherit';
-  maxDurationMs: number;
+  maxDurationMs: number | null;
   maxOutputBytes: number;
 }>;
 
@@ -88,10 +89,11 @@ const consumedGrantTokens = new WeakMap<object, () => void>();
 const executedGrantTokens = new WeakSet<object>();
 
 export class ExecutionGrantBroker {
+  readonly commandSessions: CommandSessionStore;
   constructor(
     private readonly db: DatabaseConnection,
     private readonly now: () => Date = () => new Date()
-  ) {}
+  ) { this.commandSessions = new CommandSessionStore(db); }
 
   /** A stage grant comes from the durable task association, never from model context. */
   authorizeResearchStage(run: ResearchStageRun): Readonly<{runId: string; taskId: string; manifestHash: string; toolNames: readonly string[]}> {
@@ -314,7 +316,7 @@ export class ExecutionGrantBroker {
         prepared.resourceScopeHash,
         binding.manifest.manifestHash,
         grant.network,
-        maxDurationMs,
+        commandDuration(binding),
         grant.maxOutputBytes,
         binding.approvalReference ?? null,
         createdAt.toISOString(),
@@ -441,6 +443,7 @@ export class ExecutionGrantBroker {
   }
 
   reconcileStartupState(): number {
+    this.commandSessions.reconcileStartup();
     const now = this.now().toISOString();
     return this.db.transaction(() => {
       const research = this.db.prepare("UPDATE agent_research_dispatch_grants SET state = 'revoked' WHERE state = 'issued'").run().changes;
@@ -591,7 +594,7 @@ type GrantRow = {
   schema_version: number; id: string; run_id: string; thread_id: string; tool_call_id: string; tool_name: string; profile: string;
   workspace_path: string; workspace_dev: string; workspace_ino: string; cwd: string;
   command_hash: string; resource_scope_hash: string; manifest_hash: string;
-  max_duration_ms: number; max_output_bytes: number; subject: string; network_policy: 'deny'|'inherit';
+  max_duration_ms: number | null; max_output_bytes: number; subject: string; network_policy: 'deny'|'inherit';
   approval_reference: string | null; status: string; expires_at: string;
 };
 
@@ -654,7 +657,7 @@ function assertApprovalMatches(row: ApprovalRow, binding: ExecutionGrantBinding,
 function assertGrantMatches(row: GrantRow, binding: ExecutionGrantBinding, prepared: PreparedBinding): void {
   if (row.run_id !== binding.runId || row.thread_id !== binding.threadId || row.tool_call_id !== binding.toolCallId || row.tool_name !== binding.toolName || row.profile !== binding.profile ||
     row.subject !== 'roc-agent' || row.network_policy !== grantProfiles[binding.profile].network ||
-    row.max_duration_ms !== maxDurationMs || row.max_output_bytes !== grantProfiles[binding.profile].maxOutputBytes ||
+    row.max_duration_ms !== commandDuration(binding) || row.max_output_bytes !== grantProfiles[binding.profile].maxOutputBytes ||
     row.workspace_path !== prepared.workspace.path || row.workspace_dev !== prepared.workspace.dev || row.workspace_ino !== prepared.workspace.ino ||
     row.cwd !== prepared.cwd || row.command_hash !== prepared.commandHash || row.resource_scope_hash !== prepared.resourceScopeHash ||
     row.manifest_hash !== binding.manifest.manifestHash || row.approval_reference !== (binding.approvalReference ?? null)) {
@@ -664,4 +667,9 @@ function assertGrantMatches(row: GrantRow, binding: ExecutionGrantBinding, prepa
 
 function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+function commandDuration(binding: ExecutionGrantBinding): number | null {
+  return binding.manifest.tools.find(tool => tool.modelVisibleName === binding.toolName)?.toolVersion === ROC_COMMAND_SESSION_TOOL_VERSION
+    ? null : maxDurationMs;
 }

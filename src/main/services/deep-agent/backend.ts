@@ -28,6 +28,7 @@ import { RipgrepFilesystemBackend } from './ripgrep-filesystem-backend';
 import { RocStoreMemoryBackend } from './store-memory-backend';
 import { RipgrepService } from '../ripgrep-service';
 import type { WorkspacePathStructureChangeNotifier } from '../workspace-path-structure-event';
+import type {FileTextEdit, FileEditTransactionResult} from './atomic-filesystem-backend';
 
 const WORKSPACE_ROUTE = '/workspace/';
 const SKILLS_ROUTE = '/skills/';
@@ -38,6 +39,7 @@ const WORKSPACE_MEMORY_REQUIRED_ERROR = 'No workspace selected; select a workspa
 export type RocCompositeBackend = {
   readonly routePrefixes: string[];
   downloadFiles(paths: string[]): Promise<FileDownloadResponse[]>;
+  editTransaction?(path: string, edits: readonly FileTextEdit[], expectedVersion?: string): Promise<FileEditTransactionResult>;
 } & BackendProtocolV2;
 
 class RocRouteRejectingFilesystemBackend {
@@ -142,7 +144,7 @@ class WorkspaceMemoryRequiredBackend {
 }
 
 class RocNonExecutingCompositeBackend {
-  constructor(private readonly delegate: CompositeBackend) {}
+  constructor(private readonly delegate: CompositeBackend, private readonly workspace?: RipgrepFilesystemBackend) {}
 
   get routePrefixes(): string[] {
     return this.delegate.routePrefixes;
@@ -213,6 +215,14 @@ class RocNonExecutingCompositeBackend {
       return Promise.resolve({ error: validation.error });
     }
     return this.delegate.edit(filePath, oldString, newString, replaceAll);
+  }
+
+  async editTransaction(filePath: string, edits: readonly FileTextEdit[], expectedVersion?: string): Promise<FileEditTransactionResult> {
+    const validation = validateRocFileToolPath(filePath);
+    if (!validation.ok) return {error: validation.error};
+    if (!filePath.startsWith(WORKSPACE_ROUTE) || !this.workspace) return {error: 'edit_transaction_requires_workspace'};
+    const result = await this.workspace.editTransaction('/' + filePath.slice(WORKSPACE_ROUTE.length), edits, expectedVersion);
+    return result.error === undefined ? {...result, path: filePath} : result;
   }
 
   uploadFiles(files: Array<[string, Uint8Array]>): Promise<FileUploadResponse[]> {
@@ -298,10 +308,11 @@ export function createBackend(input: RocBackendInput): {
           input.canWriteMemory
         );
 
+  let workspaceBackend: RipgrepFilesystemBackend | undefined;
   if (workspace !== null) {
     // 工作区路由的 grep 走 Roc 自带的 ripgrep（`RipgrepFilesystemBackend` 里有取舍说明）；
     // 其余路由（skills / memory）文件量小，保持上游实现，不再引入第二个差异点。
-    routes[WORKSPACE_ROUTE] = new RipgrepFilesystemBackend(
+    workspaceBackend = new RipgrepFilesystemBackend(
       input.ripgrep ?? new RipgrepService(),
       {
         rootDir: workspace.path,
@@ -309,10 +320,11 @@ export function createBackend(input: RocBackendInput): {
       },
       input.onWorkspacePathStructureChanged
     );
+    routes[WORKSPACE_ROUTE] = workspaceBackend;
   }
 
   const routedBackend = new CompositeBackend(routeRejectingBackend, routes);
-  const backend = new RocNonExecutingCompositeBackend(routedBackend);
+  const backend = new RocNonExecutingCompositeBackend(routedBackend, workspaceBackend);
 
   return {
     backend,

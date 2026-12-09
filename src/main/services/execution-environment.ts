@@ -9,7 +9,7 @@ export type EnvironmentCommand = {
   file: string;
   args: readonly string[];
   signal?: AbortSignal;
-  timeoutMs?: number;
+  timeoutMs?: number | null;
   maxOutputBytes?: number;
   cwd?: string;
   input?: string;
@@ -69,9 +69,9 @@ export class MacOsIsolatedEnvironment implements ExecutionEnvironment {
 
   async execute(command: EnvironmentCommand): Promise<EnvironmentResult> {
     command.signal?.throwIfAborted();
-    const timeout = command.timeoutMs ?? 30000;
+    const timeout = command.timeoutMs === undefined ? 30000 : command.timeoutMs;
     const outputLimit = command.maxOutputBytes ?? 1024 * 1024;
-    if (!Number.isFinite(timeout) || timeout <= 0 || timeout > 120000) throw new Error('isolated_environment_deadline_invalid');
+    if (timeout !== null && (!Number.isFinite(timeout) || timeout <= 0 || timeout > 120000)) throw new Error('isolated_environment_deadline_invalid');
     if (!Number.isInteger(outputLimit) || outputLimit <= 0 || outputLimit > 1024 * 1024) throw new Error('isolated_environment_output_limit_invalid');
     if (Buffer.byteLength(command.input ?? '') > 1024 * 1024) throw new Error('isolated_environment_input_limit');
     const cwd = command.cwd === undefined ? this.root : this.resolveWorkspacePath(command.cwd);
@@ -114,7 +114,7 @@ export class MacOsIsolatedEnvironment implements ExecutionEnvironment {
         else accept({ stdout, stderr, exitCode });
       };
       const abort = () => { void finish(new Error('isolated_environment_aborted')); };
-      const deadline = setTimeout(() => { void finish(new Error('isolated_environment_deadline')); }, timeout);
+      const deadline = timeout === null ? undefined : setTimeout(() => { void finish(new Error('isolated_environment_deadline')); }, timeout);
       command.signal?.addEventListener('abort', abort, { once: true });
       if (command.signal?.aborted) abort();
       const append = (target: 'stdout' | 'stderr', chunk: Buffer) => {

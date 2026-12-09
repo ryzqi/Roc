@@ -27,6 +27,7 @@ import { createRunInterruptedEvents, projectDeepAgentInterrupts } from './interr
 import { buildRunHarness, type RunHarnessServices } from './run-harness';
 import { runInputMessageId } from '../../services/deep-agent/run-usage-ledger';
 import { drainToolEffectExecutions } from '../../services/deep-agent/tool-effect-execution-scope';
+import { awaitCommandSessionsForRun } from '../../services/deep-agent/command-sessions';
 
 export type AgentDeepAgentExecutorOptions = RunHarnessServices & {
   metricsService?: Pick<MetricsService, 'recordPromptCacheMetrics'>;
@@ -211,6 +212,8 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
             if (settledOutput.status === 'rejected') {
               throw settledOutput.reason;
             }
+            await awaitCommandSessionsForRun(options.executionGrantBroker.commandSessions, input.run.id);
+            executionAbortController.signal.throwIfAborted();
             const finalAssistantText = settledOutput.value;
             if (!streamState.assistantText.hasContent && finalAssistantText !== null) {
               recordStreamText(streamState.assistantText, finalAssistantText);

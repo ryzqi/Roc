@@ -3,6 +3,8 @@ import { createFilesystemMiddleware, createMemoryMiddleware, type FilesystemPerm
 import { createMiddleware, todoListMiddleware } from 'langchain';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
 import type { RocCompositeBackend } from './backend';
+import {createFileEditTool, FILE_EDIT_TOOL_VERSION} from './file-edit-tool';
+import {createRocFilesystemPermissions} from './filesystem-tool-contract';
 
 const FILESYSTEM_NAMES = ['ls', 'read_file', 'write_file', 'edit_file', 'delete', 'glob', 'grep', 'execute'] as const satisfies readonly FsToolName[];
 
@@ -27,7 +29,7 @@ export function createCapabilityFilesystemMiddleware(
   // Deep Agents requires read_file in its filesystem tool set. The final
   // capability boundary still removes it from requests when it is unauthorized.
   if (!tools.includes('read_file')) tools.unshift('read_file');
-  return createFilesystemMiddleware({
+  const middleware = createFilesystemMiddleware({
     backend, permissions, tools,
     // Roc owns context retention (ADR 0027). Framework eviction writes to routes
     // this backend rejects, replacing oversized tool evidence with a write error
@@ -52,6 +54,15 @@ export function createCapabilityFilesystemMiddleware(
       edit_file: 'Replace exact old_string with new_string in file_path under /workspace/ or /memory/. Read the relevant current range first and preserve whitespace. Include enough context for one match; set replace_all only when all occurrences should change. Submit at most one mutation per file in each tool round; parallel mutations of the same file are rejected. Retry a rejected remaining edit in a later round after checking the earlier result. On a missing or ambiguous match, re-read and correct the edit before retrying. Read back or run a focused check afterward.'
     }
   });
+  // Historical manifests keep the original framework schema and callable.
+  const enhancedEdit = manifest.tools.some(tool => tool.modelVisibleName === 'edit_file' &&
+    tool.toolVersion === FILE_EDIT_TOOL_VERSION && tool.executionScopes.includes(scope));
+  // Roc currently supplies its full route policy or a read-only policy. Only
+  // the known writable policy (or the framework's unrestricted default) grants
+  // v2 writes; unfamiliar policies fail closed instead of bypassing path rules.
+  const canWrite = permissions.length === 0 || JSON.stringify(permissions) === JSON.stringify(createRocFilesystemPermissions());
+  return enhancedEdit ? {...middleware, tools: middleware.tools?.map(tool =>
+    tool.name === 'edit_file' ? createFileEditTool(backend, {canWrite}) : tool)} : middleware;
 }
 
 /** Refresh at the start of each invocation; checkpoint resumes keep that run's snapshot. */

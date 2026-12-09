@@ -22,6 +22,9 @@ export const RESEARCH_BATCH_READ_TARGETS = Object.freeze({
   scientific_context: 'research_read_scientific_context',
   wiki_read_section: 'research_wiki_read_section'
 } as const);
+export const RESEARCH_BATCH_READ_TARGET_NAMES = Object.freeze([
+  ...Object.values(RESEARCH_BATCH_READ_TARGETS), 'research_wiki_read_content'
+] as const);
 
 /** Only selectors for existing read tools. Run, project and capability names are never model input. */
 export const researchBatchReadOperationSchema = z.discriminatedUnion('kind', [
@@ -54,7 +57,7 @@ type ReadStatus = z.infer<typeof readStatusSchema>;
 type StopReason = z.infer<typeof stopReasonSchema>;
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const researchBatchReadReceiptSchema = z.object({
-  callId: z.string().min(1).max(64), toolName: z.enum(RESEARCH_BATCH_READ_TARGETS), inputHash: hashSchema,
+  callId: z.string().min(1).max(64), toolName: z.enum(RESEARCH_BATCH_READ_TARGET_NAMES), inputHash: hashSchema,
   status: readStatusSchema, execution: z.enum(['not_started', 'settled', 'unknown']), cancellationRequested: z.boolean(),
   durationMs: z.number().int().nonnegative(), outputBytes: z.number().int().nonnegative().nullable(),
   outputHash: hashSchema.nullable(), errorCode: z.string().regex(/^[a-z][a-z0-9_:-]{1,100}$/i).nullable()
@@ -82,7 +85,8 @@ export const researchBatchReadOutputSchema = z.object({
     const completedOrLimited = result.status === 'completed' || result.status === 'output_limit';
     const interrupted = result.status === 'timed_out' || result.status === 'cancelled';
     if (result.index !== index || receipt.callId !== `${output.batchId}:${index}` || receipt.status !== result.status ||
-      receipt.toolName !== RESEARCH_BATCH_READ_TARGETS[result.kind] ||
+      (receipt.toolName !== RESEARCH_BATCH_READ_TARGETS[result.kind] &&
+        !(result.kind === 'wiki_read_section' && receipt.toolName === 'research_wiki_read_content')) ||
       (result.status !== 'completed' && result.data !== null) ||
       (completedOrLimited && (receipt.execution !== 'settled' || receipt.outputHash === null || receipt.outputBytes === null)) ||
       ((result.status === 'denied' || result.status === 'skipped') && receipt.execution !== 'not_started') ||
@@ -100,7 +104,7 @@ export type ResearchBatchReadOutput = z.infer<typeof researchBatchReadOutputSche
 function batchReadExemplars() {
   const batchId = '11111111-1111-4111-8111-111111111111';
   const input = {operations: [{kind: 'artifact_read' as const, artifactId: 'notes', markdownLimit: 200, claimsLimit: 1}]};
-  const data = {artifact: {id: 'notes', stage: 'reading', kind: 'notes', title: 'Notes', status: 'ready',
+  const data = {artifact: {id: 'notes', stage: 'reading', kind: 'reading_notes', title: 'Notes', status: 'draft',
     path: 'notes.md', updatedAt: '2026-12-08T00:00:00.000Z'}, hasContent: true, markdown: 'Read evidence.',
     markdownOffset: 0, markdownChars: 14, nextMarkdownOffset: null, claimsOffset: 0,
     totalClaims: 0, nextClaimsOffset: null, claims: [], sections: []};
@@ -229,7 +233,7 @@ export function createResearchBatchReadTool(input: ResearchBatchReadFactoryInput
   if (typeof input.observer?.start !== 'function' || typeof input.observer.finish !== 'function') {
     throw new Error('research_batch_read_observer_required');
   }
-  const targets = new Set<string>(Object.values(RESEARCH_BATCH_READ_TARGETS));
+  const targets = new Set<string>(RESEARCH_BATCH_READ_TARGET_NAMES);
   const tools = new Map<string, StructuredToolInterface>();
   for (const candidate of input.authorizedTools) {
     if (!targets.has(candidate.name)) continue;
@@ -272,8 +276,14 @@ export function createResearchBatchReadTool(input: ResearchBatchReadFactoryInput
       const results: ResearchBatchReadResult[] = [];
       let stopReason: StopReason | null = null, usedDataBytes = 0;
       for (const [index, operation] of request.operations.entries()) {
-        const {kind, ...args} = operation;
-        const toolName = RESEARCH_BATCH_READ_TARGETS[kind], target = tools.get(toolName);
+        const {kind, ...selectors} = operation;
+        // Preserve exact historical bindings. New manifests explicitly authorize
+        // the consolidated reader, whose section view has the same selectors.
+        const legacyName = RESEARCH_BATCH_READ_TARGETS[kind];
+        const toolName = kind === 'wiki_read_section' && !contracts.has(legacyName) &&
+          contracts.has('research_wiki_read_content') ? 'research_wiki_read_content' : legacyName;
+        const args = toolName === 'research_wiki_read_content' ? {...selectors, view: 'section' as const} : selectors;
+        const target = tools.get(toolName);
         const contract = contracts.get(toolName) ?? null;
         const started = performance.now();
         const observation: ResearchBatchReadObservation = Object.freeze({

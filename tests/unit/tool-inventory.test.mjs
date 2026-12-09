@@ -59,6 +59,24 @@ test('integrity rejects missing, extra and duplicate definitions or implementati
   assert.throws(() => assertUniqueNames('manifest', [...manifest, manifest[0]], 'canonicalIdentity'), /inventory_duplicate:manifest/);
 });
 
+test('inventory distinguishes declared outputs and trusted local decoders from unknown framework outputs', () => {
+  const required = new Set([...runtime.api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name),
+    'edit_file', 'run_isolated_read_command', 'run_shell_command', 'run_trusted_host_command', 'read_command', 'cancel_command']);
+  for (const entry of report.catalog) {
+    const result = entry.outputContract;
+    if (required.has(entry.name)) {
+      assert.equal(result.status, 'declared', entry.name);
+      assert.equal(result.localDecoderBound, true, entry.name);
+    }
+    if (result.status === 'declared') {
+      assert.match(result.schemaHash, /^[a-f0-9]{64}$/u);
+      assert.equal(result.source, 'runtime.metadata.outputSchema');
+    } else assert.deepEqual(result, {status: 'unknown', source: 'unknown', schemaHash: null, localDecoderBound: false});
+  }
+  assert.equal(report.catalog.find(tool => tool.name === 'read_file').outputContract.status, 'unknown');
+  assert.equal(report.catalog.find(tool => tool.source === 'mcp').outputContract.localDecoderBound, false);
+});
+
 test('new runs select consolidated entries while frozen historical names still bind original implementations', async () => {
   const a = runtime.api;
   const mcp = createMcpFixture(a);

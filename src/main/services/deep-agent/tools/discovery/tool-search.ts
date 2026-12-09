@@ -39,7 +39,7 @@ export async function searchToolCards(catalog: ToolCatalog, discovery: ToolDisco
   if (typeof input.query !== 'string' || input.query.trim().length === 0 ||
     Object.keys(input).some(key => !['query', 'domain', 'topK'].includes(key))) throw new Error('tool_search_input_invalid');
   if (input.domain !== undefined && !allowed.some(tool => tool.domain === input.domain)) throw new Error('tool_search_domain_unknown');
-  const result = await discovery.search(catalog, { ...constraints, query: input.query, topK: input.topK, signal,
+  const result = await discovery.search(catalog, { ...constraints, query: input.query, topK: input.topK, signal, preferExact: true,
     domains: input.domain === undefined ? constraints.domains : [input.domain] });
   if (result.catalogVersion !== catalog.catalogVersion) throw new Error('tool_discovery_catalog_version_mismatch');
   const selected = new Set(allowed.filter(tool => input.domain === undefined || tool.domain === input.domain).map(tool => tool.id));

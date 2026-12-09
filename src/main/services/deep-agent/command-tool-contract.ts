@@ -1,4 +1,6 @@
 /** One source for execution tool identities and model/UI descriptions. */
+export const ROC_COMMAND_SESSION_TOOL_VERSION = 'roc-command-session-v2';
+
 export const ROC_COMMAND_TOOL_CONTRACTS = {
   isolated_read: {
     name: 'run_isolated_read_command',

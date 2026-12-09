@@ -6,15 +6,21 @@ import type { EffectiveToolPolicy } from './model-tool-exposure';
 import { normalizeFilesystemToolCall } from './filesystem-path-policy';
 import { hashToolInput, type AgentToolEffectStore } from './tool-effect-store';
 import { getToolEffectExecutionScope } from './tool-effect-execution-scope';
-import { ToolExecutionGate } from './tool-execution-gate';
+import { ROC_COMMAND_SESSION_TOOL_VERSION } from './command-tool-contract';
+import { readDeepAgentsExecutionIdentity } from './deep-agents-execution-identity-adapter';
 import {
   resolveToolAdmissionResources,
   ToolResourceCoordinator,
   type ToolAdmissionObserver
 } from './tool-resource-coordinator';
 
-export type PreparedToolEffect = Readonly<{ name: string; id: string | undefined; inputHash: string; signal: AbortSignal | undefined; tool: unknown }>;
+export type PreparedToolEffect = Readonly<{ name: string; id: string | undefined; inputHash: string; signal: AbortSignal | undefined; tool: unknown; executionPath: string | undefined }>;
 const prepared = new AsyncLocalStorage<PreparedToolEffect>();
+export function requirePreparedToolExecutionPath(): string {
+  const path = prepared.getStore()?.executionPath;
+  if (path === undefined) throw new Error('command_session_execution_identity_missing');
+  return path;
+}
 type PendingReadLease = {
   open: boolean;
   tracked: boolean;
@@ -22,7 +28,6 @@ type PendingReadLease = {
   pending: Set<Promise<void>>;
 };
 const pendingReadLease = new AsyncLocalStorage<PendingReadLease>();
-const gates = new Map<string, { gate: ToolExecutionGate; users: number }>();
 const resourceCoordinator = new ToolResourceCoordinator();
 
 /**
@@ -31,6 +36,11 @@ const resourceCoordinator = new ToolResourceCoordinator();
  * separately. Registration closes when the admission handler settles.
  */
 export function registerPendingRead<T>(start: () => Promise<T>): Promise<T> {
+  return registerPendingToolExecution(start);
+}
+
+/** Retain the admitted resources until the actual execution settles, including command sessions. */
+export function registerPendingToolExecution<T>(start: () => Promise<T>): Promise<T> {
   const lease = pendingReadLease.getStore();
   if (lease === undefined) return Promise.reject(new Error('tool_admission_lease_missing'));
   if (!lease.open) return Promise.reject(new Error('tool_admission_lease_closed'));
@@ -49,20 +59,10 @@ export function registerPendingRead<T>(start: () => Promise<T>): Promise<T> {
   return pending;
 }
 
-async function acquire(key: string, writing: boolean, signal?: AbortSignal, limit?: number): Promise<() => void> {
-  let entry = gates.get(key);
-  if (entry === undefined) { entry = { gate: new ToolExecutionGate(), users: 0 }; gates.set(key, entry); }
-  entry.users++;
-  const leave = () => { if (--entry.users === 0) gates.delete(key); };
-  try {
-    const release = await entry.gate.acquire(writing, signal, limit);
-    return () => { release(); leave(); };
-  } catch (error) { leave(); throw error; }
-}
-
 export function createPreparedToolEffectMiddleware() {
   return createMiddleware({ name: 'RocPreparedToolEffectMiddleware', wrapToolCall: (request, handler) => {
     const effect = Object.freeze({ name: request.toolCall.name, id: request.toolCall.id, tool: request.tool,
+      executionPath: readDeepAgentsExecutionIdentity(request.runtime.configurable)?.executionPath,
       inputHash: hashToolInput(normalizeToolCallArgs(request.toolCall.name, request.toolCall.args)), signal: request.runtime.signal });
     return prepared.run(effect, () => handler(request));
   } });
@@ -101,11 +101,18 @@ export function createToolAdmissionMiddleware(options: {
   return createMiddleware({ name: 'RocToolAdmissionMiddleware', wrapToolCall: async (request, handler) => {
     // A child coordinates leaf calls; holding a leaf slot here would deadlock at limit one.
     if (request.toolCall.name === 'task') return handler(request);
+    const controlPolicy = options.manifest.tools.find(tool => tool.modelVisibleName === request.toolCall.name);
+    if (controlPolicy?.toolVersion === ROC_COMMAND_SESSION_TOOL_VERSION &&
+        controlPolicy.canonicalIdentity === `builtin:${request.toolCall.name}` &&
+        ['read_command', 'cancel_command'].includes(request.toolCall.name)) {
+      // A session holds its original execution lease; its controls must remain reachable.
+      // The final guard and session owner validation still apply to these exact builtins.
+      return executionScope === undefined ? handler(request) : executionScope.run(async () => handler(request));
+    }
     const signal = prepared.getStore()?.signal;
     return new Promise<Awaited<ReturnType<typeof handler>>>((resolve, reject) => {
       const lease: PendingReadLease = { open: false, tracked: executionScope !== undefined, signal, pending: new Set() };
       const execute = async () => {
-        const releaseSlot = await acquire(`run:${options.runId}`, false, signal, options.maxConcurrent);
         let releaseResources: (() => void) | undefined;
         try {
           const policy = options.manifest.tools.find(tool => tool.modelVisibleName === request.toolCall.name);
@@ -116,12 +123,14 @@ export function createToolAdmissionMiddleware(options: {
             workspaceHash: options.workspaceHash,
             workspacePath: options.workspacePath,
             workspaceIdentity: options.workspaceIdentity,
-            researchProjectId: options.researchProjectId
+            researchProjectId: options.researchProjectId,
+            args: request.toolCall.args
           });
           releaseResources = await resourceCoordinator.acquire(
             resourceRequest.claims,
             signal,
-            observation => options.observeAdmission?.({ ...observation, toolCallId: request.toolCall.id })
+            observation => options.observeAdmission?.({ ...observation, toolCallId: request.toolCall.id }),
+            { key: options.runId, limit: options.maxConcurrent }
           );
           await resourceRequest.verifyWorkspaceIdentity();
           signal?.throwIfAborted();
@@ -136,8 +145,7 @@ export function createToolAdmissionMiddleware(options: {
         } finally {
           lease.open = false;
           if (lease.pending.size > 0) await Promise.all(lease.pending);
-          try { releaseResources?.(); }
-          finally { releaseSlot(); }
+          releaseResources?.();
         }
       };
       // Register before admission/dispatch, so run drain also covers late handlers

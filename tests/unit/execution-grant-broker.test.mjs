@@ -162,6 +162,17 @@ test('isolated grant is bound to the exact tool call and can be consumed only on
   fixture.db.close();
 });
 
+test('v2 grants have no execution deadline and cannot restore legacy runtime limits', () => {
+  const f = createFixture();
+  try {
+    for (const profile of ['isolated_read', 'isolated_write']) {
+      const request = binding(f, {profile, toolCallId: profile});
+      const grant = f.broker.consume(f.broker.issue(request), request);
+      assert.equal(grant.maxDurationMs, null);
+    }
+  } finally {f.db.close();}
+});
+
 test('grant issuance accepts read-only inspection commands but preserves direct-mutation restrictions', () => {
   const fixture = createFixture();
   for (const [index, command] of ['cat README.md', 'ls -la', 'git ls-files', 'git status'].entries()) {

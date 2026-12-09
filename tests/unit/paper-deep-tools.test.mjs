@@ -7,12 +7,25 @@ before(async () => {api = await importTypeScriptModule('src/main/plugins/agent/p
 
 test('deep-reading tools pin the project, propagate cancellation and restrict generation to main agent', async () => {
   const controller = new AbortController(), calls = [];
+  const hash = 'a'.repeat(64);
+  const job = {id: 'job', generation: 1, status: 'queued', publication: 'unpublished', attempts: 0,
+    error: null, createdAt: '2026-11-03T00:00:00.000Z', startedAt: null, publishedAt: null, resultHash: null,
+    inputHash: hash, snapshot: {projectId: 'project', aliasesHash: hash, resolution: {aliases: [], targets: []},
+      config: {extractorVersion: 'roc-scientific-knowledge/1', promptVersion: 'prompt/1',
+        model: {provider: 'fixture', modelId: 'fixture-model-id', model: 'fixture-model', revision: 'revision/1'},
+        inputTokens: 16000, batchTokens: 8000},
+      source: {generationId: 'source-generation', storageProjectId: 'project', embedding: null,
+        chunksHash: hash, relationsHash: hash, ownerHash: hash,
+        paperIR: {version: 'roc-paper-ir/2.2', path: 'paper-ir.json', sha256: hash, size: 1, indexedBlocksHash: hash,
+          identity: {paperId: 'paper', documentId: 'paper', knowledgeDocumentId: 'knowledge-paper', parseId: 'parse',
+            sourceHash: hash, parseHash: hash, parserFingerprint: hash},
+          metadata: {title: 'Paper', authors: [], doi: null, year: null, origin: 'library'}}}}};
   const tools = api.createPaperDeepTools({projectId: 'project', signal: controller.signal,
-    capabilities: {invoke: async (name, request, signal) => {calls.push({name, request, signal}); return {id: 'job'};}}});
+    capabilities: {invoke: async (name, request, signal) => {calls.push({name, request, signal}); return job;}}});
   const generate = tools.find(tool => tool.name === 'research_request_paper_deep_knowledge');
   const request = {documentId: 'paper', purpose: 'writing', question: 'Explain the method assumptions',
     dimensions: ['method'], sectionIds: [], objectIds: []};
-  await generate.invoke(request);
+  assert.deepEqual(await generate.invoke(request), job);
   assert.equal(calls[0].name, 'research.knowledge.deepRequest');
   assert.equal(calls[0].request.projectId, 'project');
   assert.equal(calls[0].signal, controller.signal);

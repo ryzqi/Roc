@@ -223,7 +223,7 @@ test('scientific task uses production write tool, consumed grant and locked Pyth
       calls++; return calls === 1 ? completion(body, 'write_file', { file_path: '/workspace/solution.py', content: 'print(42)\n' }) : calls === 2 ? completion(body, 'run_shell_command', { command: 'python solution.py' }) : completion(body);
     },
     execute: async (workspace, signal, limits) => { executions++; assert.equal(readFileSync(join(workspace, 'solution.py'), 'utf8'), 'print(42)\n');
-      assert.ok(limits.timeoutMs > 0 && limits.timeoutMs <= 120000);
+      assert.equal(limits.timeoutMs, null);
       assert.ok(limits.maxBytes > 0 && limits.maxBytes <= 1048576);
       const requested = events.find(e => e.type === 'execution_requested');
       assert.ok(requested?.grantId);
@@ -269,7 +269,8 @@ test('scientific task uses production write tool, consumed grant and locked Pyth
     assert.ok(checkpoints.some(row => JSON.parse(row.checkpoint_blob.toString()).channel_values.messages.some(message => {
       if (message.kwargs?.tool_call_id !== 'call-run_shell_command') return false;
       const value = JSON.parse(message.kwargs.content);
-      return value.exitCode === execution.exitCode && value.output === execution.stdout;
+      return value.state === 'completed' && value.effectOutcome === 'observed'
+        && value.result.exitCode === execution.exitCode && value.result.output === execution.stdout;
     })));
   } finally { db.close(); }
   const args = { artifact, input: scienceInput, directory: path, config: fixtureConfig,

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, realpath, rename, rm, stat, symlink } from 'node:fs/promises';
+import { link, mkdtemp, mkdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 const {
@@ -207,4 +208,80 @@ test('workspace claims canonicalize symlinks, include research identity, and rej
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('capacity and resources are granted together without reserving either while queued', async () => {
+  const coordinator = new ToolResourceCoordinator();
+  const first = await coordinator.acquire([workspaceClaim('/a')], undefined, undefined, {key: 'run-a', limit: 1});
+  let admitted = false;
+  const waiting = coordinator.acquire([workspaceClaim('/b')], undefined, undefined, {key: 'run-a', limit: 1})
+    .then(release => {admitted = true; return release;});
+  const independent = await coordinator.acquire([workspaceClaim('/c')], undefined, undefined, {key: 'run-b', limit: 1});
+  assert.equal(admitted, false);
+  independent();
+  first();
+  const release = await waiting;
+  assert.equal(admitted, true);
+  release();
+  await assert.rejects(coordinator.acquire([workspaceClaim('/a')], undefined, undefined, {key: 'run-a', limit: 0}),
+    /tool_admission_capacity_invalid/);
+});
+
+test('dedicated file claims allow independent writes, serialize aliases and recheck target identity', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'roc-file-claims-'));
+  try {
+    const workspacePath = await realpath(directory), info = await stat(workspacePath);
+    const base = input({workspacePath, workspaceIdentity: {path: workspacePath, dev: String(info.dev), ino: String(info.ino)}});
+    await writeFile(join(workspacePath, 'first.txt'), 'first');
+    await writeFile(join(workspacePath, 'second.txt'), 'second');
+    await link(join(workspacePath, 'first.txt'), join(workspacePath, 'alias.txt'));
+    const resolveFile = name => resolveToolAdmissionResources({...base,
+      policy: policy({canonicalIdentity: 'builtin:edit_file', modelVisibleName: 'edit_file', effectClass: 'workspace_mutation'}),
+      args: {file_path: `/workspace/${name}`}});
+    const first = await resolveFile('first.txt'), second = await resolveFile('second.txt'), alias = await resolveFile('alias.txt');
+    assert.notEqual(first.claims[0].key, second.claims[0].key);
+    assert.equal(first.claims[0].key, alias.claims[0].key);
+    const coordinator = new ToolResourceCoordinator();
+    const releaseFirst = await coordinator.acquire(first.claims);
+    const releaseSecond = await coordinator.acquire(second.claims);
+    let aliasStarted = false;
+    const aliasPending = coordinator.acquire(alias.claims).then(release => {aliasStarted = true; return release;});
+    await nextTurn();
+    assert.equal(aliasStarted, false);
+    releaseSecond();
+    releaseFirst();
+    (await aliasPending)();
+    await rename(join(workspacePath, 'first.txt'), join(workspacePath, 'moved.txt'));
+    await writeFile(join(workspacePath, 'first.txt'), 'replaced');
+    await assert.rejects(first.verifyWorkspaceIdentity(), /tool_admission_target_identity_changed/);
+    await second.verifyWorkspaceIdentity();
+  } finally { await rm(directory, {recursive: true, force: true}); }
+});
+
+test('missing file targets track parent identity and remote names cannot narrow workspace locks', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'roc-new-file-claims-'));
+  try {
+    const workspacePath = await realpath(directory), info = await stat(workspacePath);
+    const base = input({workspacePath, workspaceIdentity: {path: workspacePath, dev: String(info.dev), ino: String(info.ino)}});
+    const local = await resolveToolAdmissionResources({...base,
+      policy: policy({canonicalIdentity: 'builtin:write_file', modelVisibleName: 'write_file', effectClass: 'workspace_mutation'}),
+      args: {file_path: '/workspace/new/first.txt'}});
+    assert.equal(local.claims[0].path, join(workspacePath, 'new', 'first.txt'));
+    await local.verifyWorkspaceIdentity();
+    const remote = await resolveToolAdmissionResources({...base,
+      policy: policy({canonicalIdentity: 'mcp:write_file', modelVisibleName: 'write_file', effectClass: 'workspace_mutation'}),
+      args: {file_path: '/workspace/new/first.txt'}});
+    assert.equal(remote.claims[0].path, workspacePath);
+    await mkdir(join(workspacePath, 'new'));
+    await assert.rejects(local.verifyWorkspaceIdentity(), /tool_admission_target_identity_changed/);
+  } finally { await rm(directory, {recursive: true, force: true}); }
+});
+
+test('coalesced admission grants an unconstrained global fallback and preserves FIFO after release', async () => {
+  const coordinator = new ToolResourceCoordinator();
+  const release = await coordinator.acquire([{kind: 'global_fallback', key: 'all', access: 'write'}]);
+  let entered = false;
+  const next = coordinator.acquire([{kind: 'global_fallback', key: 'all', access: 'write'}]).then(value => {entered = true; return value;});
+  await Promise.resolve(); assert.equal(entered, false);
+  release(); (await next)(); assert.equal(entered, true);
 });

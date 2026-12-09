@@ -28,10 +28,14 @@ import { RESEARCH_TOOL_DESCRIPTORS } from './research-tools';
 import { RESEARCH_RUNTIME_TOOL_DESCRIPTORS } from './research-batch-runtime';
 import { RESEARCH_TOOL_REPLACEMENTS } from './research-tool-compatibility';
 import { selectRuntimeBaseToolDeclarations, type RuntimeBaseToolDeclaration } from '../../services/deep-agent/base-tool-declarations';
+import {FILE_EDIT_TOOL_VERSION} from '../../services/deep-agent/file-edit-tool';
+import {ROC_COMMAND_SESSION_TOOL_VERSION, ROC_COMMAND_TOOL_CONTRACTS} from '../../services/deep-agent/command-tool-contract';
 
 const deleteFileAllowedDecisions: InterruptDecisionType[] = ['approve', 'edit', 'reject'];
 const selfConfigCardId = 'builtin:roc_self_config';
 const mcpAllowedDecisions: InterruptDecisionType[] = ['approve', 'reject'];
+const commandToolNames: ReadonlySet<string> = new Set(Object.values(ROC_COMMAND_TOOL_CONTRACTS).map(tool => tool.name));
+const commandControlNames: ReadonlySet<string> = new Set(['read_command', 'cancel_command']);
 export type CompiledRunCapabilityManifest = {
   manifest: RunCapabilityManifestV1;
   toolCards: AgentCapabilityCard[];
@@ -294,7 +298,8 @@ function compileManifestTools(
     const effectClass = resolveEffectClass(card);
     return {
       canonicalIdentity: card.id,
-      toolVersion: card.capabilityType === 'mcp_tool' ? 'roc-mcp-adapter-v1' : 'roc-agent-tool-v1',
+      toolVersion: card.capabilityType === 'mcp_tool' ? 'roc-mcp-adapter-v1'
+        : commandToolNames.has(card.name) ? ROC_COMMAND_SESSION_TOOL_VERSION : 'roc-agent-tool-v1',
       modelVisibleName: card.name,
       provenance: resolveProvenance(card),
       executionScopes: resolveExecutionScopes(card),
@@ -352,15 +357,16 @@ function createRuntimeManifestTool(declaration: RuntimeBaseToolDeclaration): Run
   const { name: modelVisibleName, executionScopes, resourceScope, effectClass } = declaration;
   return {
     canonicalIdentity: `builtin:${modelVisibleName}`,
-    toolVersion: 'roc-runtime-tool-v1',
+    toolVersion: modelVisibleName === 'edit_file' ? FILE_EDIT_TOOL_VERSION
+      : commandControlNames.has(modelVisibleName) ? ROC_COMMAND_SESSION_TOOL_VERSION : 'roc-runtime-tool-v1',
     modelVisibleName,
     provenance: { kind: 'builtin', source: 'roc' },
     executionScopes: [...executionScopes],
     riskLevel: effectClass === 'none' ? 'low' : 'medium',
     effectClass,
     approvalPolicy: { kind: 'none' },
-    idempotencyStrategy: effectClass === 'none' ? 'none' : 'tool_call',
-    reconcileStrategy: resolveReconcileStrategy(effectClass),
+    idempotencyStrategy: effectClass === 'none' || commandControlNames.has(modelVisibleName) ? 'none' : 'tool_call',
+    reconcileStrategy: modelVisibleName === 'cancel_command' ? 'retry_safe' : resolveReconcileStrategy(effectClass),
     resourceScope
   };
 }

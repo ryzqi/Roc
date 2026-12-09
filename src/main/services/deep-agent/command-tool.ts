@@ -5,18 +5,35 @@ import {
   ROC_SHELL_COMMAND_SCHEMA_DESCRIPTION,
   ROC_SHELL_CWD_SCHEMA_DESCRIPTION
 } from './shell-policy-core';
-import { ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile, type RocCommandToolName } from './command-tool-contract';
+import { ROC_COMMAND_SESSION_TOOL_VERSION, ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile, type RocCommandToolName } from './command-tool-contract';
 import type { AgentExecuteAdapter, StringDynamicStructuredTool } from './types';
+import {commandSessionViewSchema} from './command-session-store';
+import {defineToolResult} from './tools/definitions/result-contract';
+
+const sessionResult = defineToolResult(commandSessionViewSchema);
 
 const schema = z.object({
   command: z.string().trim().min(1).describe(ROC_SHELL_COMMAND_SCHEMA_DESCRIPTION),
   cwd: z.string().trim().min(1).optional().describe(ROC_SHELL_CWD_SCHEMA_DESCRIPTION)
 }).strict();
+export const ROC_COMMAND_SESSION_SCHEMA = schema.extend({
+  wait: z.enum(['completion', 'started']).default('completion').describe('Wait for completion, or return a session ID after starting. Poll or wait using read_command; request cancellation using cancel_command.')
+});
+export const ROC_COMMAND_READ_SCHEMA = z.object({
+  sessionId: z.string().trim().min(1).describe('Session ID returned by a command in this run.'),
+  wait: z.boolean().default(false).describe('Wait for actual termination when true; otherwise read the current state.')
+}).strict();
+export const ROC_COMMAND_CANCEL_SCHEMA = z.object({
+  sessionId: z.string().trim().min(1).describe('Session ID returned by a command in this run.')
+}).strict();
+export const ROC_COMMAND_READ_DESCRIPTION = 'Read a command session in this run, or wait for its actual termination. Running means no final result is available; not_started means the command was never dispatched; unknown requires reconciliation. Never replay the original command to poll it.';
+export const ROC_COMMAND_CANCEL_DESCRIPTION = 'Request cancellation of a command session in this run. Cancellation does not roll back effects or prove termination; use read_command to inspect the resulting state.';
 
 export type RocCommandToolOptions = {
   name: RocCommandToolName;
   profile: RocCommandProfile;
   description: string;
+  toolVersion?: string;
 };
 
 export function createRocCommandTool(
@@ -26,7 +43,8 @@ export function createRocCommandTool(
   if (options.name !== ROC_COMMAND_TOOL_CONTRACTS[options.profile].name) {
     throw new Error('command_tool_profile_mismatch');
   }
-  return tool(async (request: z.output<typeof schema>, runtime: ToolRuntime) => {
+  const sessionContract = options.toolVersion === ROC_COMMAND_SESSION_TOOL_VERSION;
+  const runtimeTool = tool(async (request: z.output<typeof schema> & {wait?: 'completion' | 'started'}, runtime: ToolRuntime) => {
     const verdict = evaluateShellPolicy({ profile: options.profile, command: request.command, cwd: request.cwd });
     if (verdict.verdict === 'deny') {
       throw new Error(verdict.message);
@@ -35,12 +53,24 @@ export function createRocCommandTool(
       command: request.command,
       cwd: request.cwd,
       toolCallId: runtime.toolCallId,
-      profile: options.profile
+      profile: options.profile,
+      ...(sessionContract ? {wait: request.wait ?? 'completion'} : {})
     });
-    return JSON.stringify(result, null, 2);
+    return JSON.stringify(sessionContract ? sessionResult.parse(result) : result, null, 2);
   }, {
     name: options.name,
     description: options.description,
-    schema
+    schema: sessionContract ? ROC_COMMAND_SESSION_SCHEMA : schema
   });
+  return sessionContract ? sessionResult.bind(runtimeTool) : runtimeTool;
+}
+
+export function createRocCommandSessionTools(adapter: AgentExecuteAdapter): StringDynamicStructuredTool[] {
+  if (adapter.readCommandSession === undefined || adapter.cancelCommandSession === undefined) return [];
+  return [
+    sessionResult.bind(tool(async (input: z.output<typeof ROC_COMMAND_READ_SCHEMA>) => JSON.stringify(sessionResult.parse(await adapter.readCommandSession!(input))),
+      {name: 'read_command', description: ROC_COMMAND_READ_DESCRIPTION, schema: ROC_COMMAND_READ_SCHEMA})),
+    sessionResult.bind(tool(async (input: z.output<typeof ROC_COMMAND_CANCEL_SCHEMA>) => JSON.stringify(sessionResult.parse(await adapter.cancelCommandSession!(input))),
+      {name: 'cancel_command', description: ROC_COMMAND_CANCEL_DESCRIPTION, schema: ROC_COMMAND_CANCEL_SCHEMA}))
+  ];
 }

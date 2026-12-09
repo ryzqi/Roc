@@ -10,6 +10,10 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 授权包含 `tool_search` 时使用[动态菜单](../src/main/services/deep-agent/tools/dynamic-menu.ts)：按准确名称、别名、词法及可选向量检索选取候选，合并复合任务并补齐授权范围内的前置工具。向量不可用时明确记录回退原因。`tool_search` 返回轻量卡片和参数摘要，选中的完整 schema 在下一次模型调用中加载；发现本身不执行工具或增加权限。低置信度保留发现入口，参数与权限错误不会自动开放整个目录。
 
+已授权的 `read_file`、`ls`、`glob`、`grep` 与导航工具组成稳定核心，避免低置信度检索隐藏基本文件能力。当前任务中实际成功调用的工具保留为 `retained_task`，独立新任务清理旧选择；这不代表用户点名或新授权。精确工具名跳过向量检索，词法索引按目录与候选版本复用，每次模型调用仍核验实际定义漂移。本轮没有增加发现总时限、schema 预算或工具数量上限。
+
+[结果合同](../src/main/services/deep-agent/tools/definitions/result-contract.ts)将输出 schema、实际解析器和可信句柄解码器放在工具工厂旁。67 个 Run 研究工具与 45 个 Stage 工具已全部绑定具体输出合同，新版命令和文件编辑也在返回前校验结果。Stage 保留冻结输入、worker effect 身份、文本分页及独立 ranking artifact。可执行解码器只绑定本地工具实例或框架保留的原 metadata 对象，复制的 metadata、远程声明和模型文本不获得可信事实。其余基础工具、Framework 与 MCP 未声明的输出合同仍明确标记未知；模型与 UI 的长结果投影沿用现有工件存储。
+
 主代理和每个子代理执行分别持有菜单与观测事实。依赖满足依据来自真实运行回执；模型文本、重放的搜索卡片和历史句柄不能充当可信执行事实。没有 `tool_search` 的冻结旧 manifest 沿用[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)或原授权集合，运行时不补发新能力。
 
 执行继续由冻结权限、资源准入和审批管控。从模型文本恢复工具提案时使用相同可见性策略。现有运行账本记录工具名、schema 哈希、目录版本、暴露原因和角色身份；提示与参数以 [prompt-blocks.ts](../src/main/services/deep-agent/context/prompt-blocks.ts) 及各工具声明为准。
@@ -23,7 +27,7 @@ MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说�
 | 找新论文 | `research_search_literature` 查候选，获授权后用 `research_add_literature` 收录 |
 | 阅读已入库正文 | `research_search_knowledge` 搜索，`research_read_knowledge_context` 补上下文，按需用 `research_capture_evidence` 捕获证据 |
 | 核对表格、公式、图片与引文 | `research_search_scientific_knowledge` → `research_read_scientific_context` → `research_validate_scientific_evidence` |
-| 写作与查证 | `research_list_artifacts` 定位稿件 → `research_prepare_writing_context` → 编辑实际源文件 → `research_check_draft_grounding`；来源变化时用 `research_review_writing_impact` |
+| 写作与查证 | `research_list_artifacts` 定位稿件 → `research_prepare_writing_context` → 编辑实际源文件 → `research_inspect_writing`，用 `check: grounding` 核对依据、`check: impact` 检查来源变化 |
 | 看导入进度 | `research_literature_status` 的 `metadataImport` 查询元数据批次，`processing` 查询逐篇处理状态 |
 
 Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和全文处理就绪由[入库合同](research-literature-acquisition.md)分别定义。
@@ -34,13 +38,15 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 
 [角色策略](../src/main/services/deep-agent/tools/roles.ts)定义 `research`、`literature`、`evidence`、`writing`、`review`、`experiment` 和 `general-purpose`。角色按工具身份、领域和副作用类型收窄父级授权；运行与子代理身份由宿主注入。发现工具、角色描述或 MCP 元数据都不能授予执行权限，Plan Mode 仍保留运行时拒绝检查。
 
-新编译的 manifest 使用以下合并入口；[兼容映射](../src/main/plugins/agent/research-tool-compatibility.ts)仅影响发现和依赖选择。历史 checkpoint 保留原工具名、实现与执行合同，不把旧调用自动改派给新工具。
+新编译的 manifest 使用以下合并入口；[兼容映射](../src/main/plugins/agent/research-tool-compatibility.ts)仅影响发现和依赖选择。旧入口继续注册，不把旧调用自动改派给新工具。历史 checkpoint 仍必须通过完整 revision 校验；输出或发现 metadata 变更会改变目录哈希，保留名称不代表跨版本恢复一定成功。
 
 | 当前入口 | 合并的旧入口 |
 | --- | --- |
 | `research_project_status`（`summary` / `workflow` / `runs`） | `research_overview`、`research_inspect_workflow`、`research_stage_runs` |
 | `research_literature_status`（`metadataImport` / `processing`） | `research_get_literature_import`、`research_get_literature_processing` |
 | `research_wiki_search_science` | `research_wiki_search_entities`、`research_wiki_search_facts`、`research_wiki_search_relations` |
+| `research_inspect_writing`（`grounding` / `impact`） | `research_check_draft_grounding`、`research_review_writing_impact` |
+| `research_wiki_read_content`（`page` / `section`） | `research_wiki_read`、`research_wiki_read_section` |
 
 状态读取保留时间、错误、分页和来源边界；多次读取不构成原子快照，也不证明文件仍有效或任务已通过核验。导入、取消、重试、写入和发布继续使用独立工具与审批合同。
 
@@ -60,6 +66,8 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 
 校验或永久错误需要修正输入或方法；明确的瞬态失败按工具重试限制处理。副作用结果未知时先核对状态或回执，避免重复提交。
 
+[输入预校验](../src/main/services/deep-agent/tool-input-preflight.ts)在副作用预留前使用实际工具 schema 检查参数，保留原始批准参数与输入哈希。无效参数反馈给模型纠正，不制造未知效果；工具执行后抛出的解析异常仍按实际副作用处理。图中断与取消保持原控制流。
+
 ## 命令与文件操作
 
 | 操作 | 入口 |
@@ -70,6 +78,16 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 | 隔离执行无法完成的本机操作 | `run_trusted_host_command`，显示命令和工作目录，经一次性人工批准后执行 |
 
 Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
+
+新运行的三个命令入口使用 `roc-command-session-v2`，`wait: completion` 等待终态，`wait: started` 返回会话 ID。`read_command` 读取或等待，`cancel_command` 请求取消。会话绑定 run、thread、子代理执行路径、工作区身份、原命令权限和参数；启动回执不等于进程完成，资源租约与运行收尾覆盖实际执行。重启遗留运行标记未知，禁止重放启动。新版本不设置命令时限，旧 manifest 保留原 schema 与执行合同。
+
+派发前取消仅在原效果预留确认未开始时，以同一事务写入 `not_started` / `not_applied` 终态；无进程结果，原调用不会重放。已经派发或无法确认的命令继续保留未知效果，等待可信核验。
+
+`edit_file` 的 `roc-file-edit-v2` 保留单次精确替换，增加同一工作区文件的 `edits` 列表与可选 `expected_version`。所有替换依次校验后仅发布一次；任一替换校验失败不发布，版本冲突拒绝覆盖。事务回执包含前后 SHA-256 与每项替换次数；`expected_version` 接受先前事务的完整 64 位十六进制哈希，缺失时省略，不能使用 `read_file` 的短版本值。只读文件权限仍拒绝两种编辑形式。旧 manifest 继续使用旧编辑 schema；多文件没有全局原子性承诺。
+
+事务在发布前明确发现版本冲突、无匹配或重复匹配时，返回 `state: rejected`、`effectOutcome: not_applied` 及具体错误，允许重读并修正后再次调用。该结果表示拒绝已完成，文件没有发布；通用异常、读取失败和开始发布后的错误仍按实际副作用处理，不能推断为未写入。
+
+资源协调器同时授予原有运行容量和完整资源集，排队等资源不先占运行槽。专用文件操作使用规范路径与 inode，执行前重新核验；Shell、MCP 与无法精确证明范围的领域操作保留保守声明。取消等待者会移除队列项并记录取消观测。
 
 ## 运行中输入与恢复
 
@@ -132,6 +150,6 @@ node scripts/generate-tool-inventory.mjs --check
 
 工具数量与暴露范围由[工具清单](../evaluation/lib/tool-exposure/README.md)从实际工厂、注册、manifest 和模型边界生成；运行用量复用现有账本。修改工具后用 `pnpm evaluation:tool-inventory` 更新清单，再检查差异，不在文档手写固定总数。
 
-`pnpm evaluation:tool-exposure --output <全新输出目录> --repeats 3` 运行离线生产策略对照，输入、A–E 策略和质量门槛见[工具暴露评测合同](../evaluation/tasks/tool-exposure/README.md)。当前适配器没有真实模型执行和独立结果生产器；离线菜单召回、schema 字节与工程门禁不能证明任务质量，模型指标仍需真实运行证据。
+`pnpm evaluation:tool-exposure --output <全新输出目录> --repeats 3` 运行离线生产策略对照，输入、A–E 策略和质量门槛见[工具暴露评测合同](../evaluation/tasks/tool-exposure/README.md)。同目录的受控模型回放与生产运行循环分别记录实际模型调用和独立文件产物验证；stage inventory 独立记录角色工具、冻结输入与 worker effect 身份。离线菜单召回、少量模型 smoke 与完整质量门禁分别报告，不能用 schema 字节减少代替任务质量或恢复成功。
 
 工具选择回放依赖实际模型请求和响应。比较前固定模型、任务和配置，按[评测指南](../evaluation/README.md)核对工具首选、调用顺序、参数、输入 token 和产物验收。历史实施计划与单次验收结果从 Git 历史查阅，不作为当前通过结论。

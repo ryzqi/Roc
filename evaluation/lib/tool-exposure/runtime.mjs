@@ -37,17 +37,26 @@ export async function loadInventoryRuntime() {
         export { createRunUsageMiddleware } from './src/main/services/deep-agent/run-usage-middleware';
         export { normalizeToolSchema } from './src/main/services/deep-agent/context/context-capacity';
         export { hashToolInput } from './src/main/services/deep-agent/tool-effect-store';
+        export { readToolResultContract } from './src/main/services/deep-agent/tools/definitions/result-contract';
         export { createMcpToolContract } from './src/main/plugins/mcp/mcp-tool-contract';
         export { createLangChainTool } from './src/main/plugins/mcp/mcp-client-adapter';
         export { chatRunModeSchema } from './src/shared/schemas/chat';
         export { runExecutionModeSchema } from './src/shared/schemas/agent';
+        export { createResearchRoleTools, workerEffectClasses } from './src/main/plugins/research/role-tools';
+        export { researchCapabilityToolNames, getResearchStageRoleProfile } from './src/main/plugins/research/role-profiles';
+        export { researchStageSchema } from './src/shared/schemas/research';
+        export { researchSearchPlanSchema } from './src/shared/schemas/research-search-plan';
+        export { searchPlanReviewMarkdown } from './src/main/plugins/research/search-strategy';
+        export { createBackend } from './src/main/services/deep-agent/backend';
+        export { createCapabilityFilesystemMiddleware } from './src/main/services/deep-agent/framework-capability-middleware';
       `, resolveDir: repositoryRoot },
       outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent',
       plugins: [{ name: 'inventory-private-seams', setup(builder) {
-        builder.onLoad({ filter: /[\\/](run-harness|agent-builder)\.ts$/ }, async ({ path }) => ({
+        builder.onLoad({ filter: /[\\/](run-harness|agent-builder|role-tools)\.ts$/ }, async ({ path }) => ({
           loader: 'ts', resolveDir: resolve(path, '..'),
           contents: await readFile(path, 'utf8') + (path.endsWith('run-harness.ts')
             ? '\nexport { createExecutorTools };\n'
+            : path.endsWith('role-tools.ts') ? '\nexport { workerEffectClasses };\n'
             : '\nexport { compileDeepAgentBuildPolicy, createDeepAgentSubagentSpecs };\n')
         }));
       } }]

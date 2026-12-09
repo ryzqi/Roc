@@ -1,5 +1,6 @@
 import type {StructuredToolInterface} from '@langchain/core/tools';
 import {tool} from 'langchain';
+import {defineToolResult} from '../../services/deep-agent/tools/definitions/result-contract';
 import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
 import type {ResearchToolDescriptor} from './research-tools';
@@ -105,6 +106,42 @@ class InspectionFindings {
   }
 }
 
+const inspectionSnapshot = researchArtifactInspectResultSchema.shape.snapshot;
+const artifactViewSchema = inspectionSnapshot.pick({artifact: true, version: true, origin: true, ideaCanvas: true, ideaPlan: true, claims: true})
+  .extend({manuscript: inspectionSnapshot.shape.manuscript.unwrap().unwrap().shape.sections.optional(), claimCount: z.number().int().nonnegative()});
+const outlineMatrix = researchArgumentOutlineInspectionSchema.shape.matrix.element;
+const outlineViewSchema = researchArgumentOutlineInspectionSchema.extend({
+  matrix: z.array(outlineMatrix.extend({sourcesTruncated: z.boolean(), relationsTruncated: z.boolean()})),
+  total: z.number().int().nonnegative(), nextOffset: z.number().int().nonnegative().nullable()
+});
+const reportEnvelope = z.strictObject({status: z.enum(['attention_required', 'no_findings']),
+  findings: z.array(z.strictObject({code: z.string(), severity: z.enum(['blocked', 'needs_review', 'information']), message: z.string(), subjectIds: z.array(z.string())})),
+  nextActions: z.array(z.strictObject({code: z.string(), actor: z.enum(['agent', 'human']), instruction: z.string(), subjectIds: z.array(z.string())})),
+  limitations: z.array(z.string())});
+const report = <K extends ReadRequest['kind'], S extends z.ZodType>(kind: K, data: S,
+  verification: 'current_sources' | 'stored_receipt' | 'workflow_state') => reportEnvelope.extend({kind: z.literal(kind), data, verification: z.literal(verification)});
+export const workflowInspectionResultSchema = z.discriminatedUnion('kind', [
+  report('artifact', artifactViewSchema, 'stored_receipt'),
+  report('manuscript_sync', researchManuscriptSyncInspectionSchema, 'current_sources'),
+  report('argument_outline', outlineViewSchema, 'stored_receipt'),
+  report('workflow', researchWorkflowSnapshotSchema, 'workflow_state'),
+  report('citation_coverage', researchCitationCoverageInspectionSchema, 'current_sources'),
+  report('consistency', researchConsistencyInspectionSchema, 'current_sources'),
+  report('response_matrix', researchResponseMatrixInspectionSchema, 'current_sources'),
+  report('figure_consistency', researchFigureConsistencyInspectionSchema, 'current_sources'),
+  report('journal_compliance', researchJournalInspectionSchema, 'current_sources'),
+  report('journal_preview', researchJournalInspectionSchema, 'current_sources'),
+  report('idea_plans', researchIdeaPlanHistoryResultSchema.extend({nextOffset: z.number().int().nonnegative().nullable()}), 'stored_receipt'),
+  report('idea_plan', researchIdeaPlanInspectionSchema, 'stored_receipt'),
+  report('experiment_run', z.strictObject(researchExperimentExecutionSchema.shape).pick({id: true, artifactId: true, status: true, files: true,
+    inputHash: true, exitCode: true, error: true}).extend({engine: z.enum(researchExperimentExecutionSchema.shape.request.options.map(option => option.shape.engine.value))}), 'stored_receipt'),
+  report('experiment_output', z.strictObject({runId: researchExperimentResultListSchema.shape.runId,
+    file: researchExperimentFileContentSchema.shape.file, result: researchExperimentResultFileSchema}), 'current_sources'),
+  report('experiment_results', researchExperimentResultListResultSchema.extend({nextOffset: z.number().int().nonnegative().nullable()}), 'stored_receipt'),
+  report('experiment_result', researchExperimentResultReceiptSchema, 'current_sources')
+]);
+const inspectionResult = defineToolResult(workflowInspectionResultSchema, {discovery: {domain: 'stage', taskTags: ['inspection']}});
+
 /** Read-only adapter over the production checks; never supplies a human identity. */
 export function createResearchWorkflowTools(input: {
   capabilities: RocCapabilityRegistry;
@@ -118,7 +155,7 @@ export function createResearchWorkflowTools(input: {
     input.signal.throwIfAborted();
     return schema.parse(result);
   };
-  return [tool(async request => inspect(request, invoke, input.projectId), {
+  return [inspectionResult.bind(tool(async request => inspectionResult.parse(await inspect(request, invoke, input.projectId)), {
     name: 'research_inspect_workflow',
     description: '只读检查当前项目的流程阻塞、工件版本、正文引用覆盖、图文数值映射、回复矩阵、期刊规则、方法计划和实验指标。'
       + '按 kind 只传其必填字段。报告首次 expectedHash=null；idea_plan/experiment_result 必须先列出再用准确 ID/hash 读取。'
@@ -126,7 +163,7 @@ export function createResearchWorkflowTools(input: {
       + 'journal_compliance 检查已保存规则；journal_preview 检查候选规则，manualReviews 必须为空。人工判断由界面保存。'
       + 'workflow 只检查持久阶段状态，不是所有工件质量检查；须按当前材料继续调用对应 kind。',
     schema: toolSchema
-  })];
+  }))];
 }
 
 async function inspect(target: ReadRequest, invoke: Invoke, projectId: string): Promise<unknown> {

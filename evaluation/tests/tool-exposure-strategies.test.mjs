@@ -72,18 +72,20 @@ test('production adapter runs C/D/E for both splits with repeatable menus and tr
 });
 
 test('D uses production dependency closure, keeps schema-bound candidates and reports missing prerequisites', async () => {
-  const query = 'research_wiki_read';
+  const query = 'research_wiki_read_content';
   const c = await select('C', { query });
   const d = await select('D', { query });
-  assert.equal(c.evidence.retrieval.matches[0].id, 'research:research_wiki_read');
+  assert.equal(c.evidence.retrieval.matches[0].id, 'research:research_wiki_read_content');
   assert.equal(c.evidence.discoverySummary, null);
   assert.ok(d.visibleTools.includes('research_wiki_search'));
-  assert.ok(d.visibleTools.includes('research_wiki_read'));
+  assert.ok(d.visibleTools.includes('research_wiki_read_content'));
   assert.ok(d.visibleTools.includes('tool_search'));
   assert.equal(d.evidence.exposures.find(item => item.name === 'research_wiki_search').exposureReason, 'prerequisite');
-  assert.equal(d.evidence.exposures.find(item => item.name === 'research_wiki_read').exposureReason, 'exact_name');
+  assert.equal(d.evidence.exposures.find(item => item.name === 'research_wiki_read_content').exposureReason, 'exact_name');
+  const alias = await select('D', {query: 'research_wiki_read'});
+  assert.equal(alias.evidence.exposures.find(item => item.name === 'research_wiki_read_content').exposureReason, 'alias');
   const missing = await select('D', { query, filter: tool => tool.name !== 'research_wiki_search' });
-  assert.ok(!missing.visibleTools.includes('research_wiki_read'));
+  assert.ok(!missing.visibleTools.includes('research_wiki_read_content'));
   assert.ok(missing.evidence.discoverySummary.unavailableDependencies.some(item =>
     item.dependencyId === 'research:research_wiki_search' && item.reason === 'unknown_tool'));
 });
@@ -144,7 +146,7 @@ test('production adapters preserve MCP contract metadata and enforce Plan exclus
 test('runtime D preserves compound clauses and failed-call hints using actual typed histories', async () => {
   const compound = await select('D', { query: 'research_wiki_read then research_search_literature' });
   assert.equal(compound.evidence.discoverySummary.clauses.length, 2);
-  for (const name of ['research_wiki_read', 'research_wiki_search', 'research_search_literature']) {
+  for (const name of ['research_wiki_read_content', 'research_wiki_search', 'research_search_literature']) {
     assert.ok(compound.visibleTools.includes(name));
   }
   const messages = [
@@ -154,12 +156,12 @@ test('runtime D preserves compound clauses and failed-call hints using actual ty
     { role: 'tool', name: 'research_wiki_read', tool_call_id: 'scripted-call', status: 'error', content: 'invalid arguments' }
   ];
   const repaired = await select('D', { messages });
-  assert.ok(repaired.visibleTools.includes('research_wiki_read'));
+  assert.ok(repaired.visibleTools.includes('research_wiki_read_content'));
   assert.deepEqual(repaired.evidence.discoverySummary.satisfiedDependencies, []);
   // Replaying a success is still not a call to observeToolResult.
   messages[2] = { ...messages[2], status: 'success', content: '{"pageId":"scripted-only"}' };
   const replayed = await select('D', { messages });
-  assert.ok(!replayed.visibleTools.includes('research_wiki_read'));
+  assert.ok(!replayed.visibleTools.includes('research_wiki_read_content'));
   assert.deepEqual(replayed.evidence.discoverySummary.satisfiedDependencies, []);
 });
 

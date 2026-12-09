@@ -68,26 +68,28 @@ function sleep(milliseconds) {
 async function runIteration(strategy) {
   const capacityGate = new ToolExecutionGate();
   const legacyGlobalGate = strategy === 'global_rw' ? new ToolExecutionGate() : null;
-  const resourceCoordinator = strategy === 'resource_sets' ? new ToolResourceCoordinator() : null;
+  const resourceCoordinator = strategy === 'global_rw' ? null : new ToolResourceCoordinator();
   const waitSamples = [];
   const workload = createWorkload();
   const startedAt = performance.now();
 
   async function runOperation(operation) {
-    const releaseSlot = await capacityGate.acquire(false, undefined, CONCURRENCY_LIMIT);
+    const requestedAt = performance.now();
+    const releaseSlot = strategy === 'joint_admission' ? undefined
+      : await capacityGate.acquire(false, undefined, CONCURRENCY_LIMIT);
     let releaseResource;
     try {
-      const resourceRequestedAt = performance.now();
       if (legacyGlobalGate !== null) {
         releaseResource = await legacyGlobalGate.acquire(operation.access === 'write');
       } else if (resourceCoordinator !== null) {
-        releaseResource = await resourceCoordinator.acquire(operation.claims);
+        releaseResource = await resourceCoordinator.acquire(operation.claims, undefined, undefined,
+          strategy === 'joint_admission' ? {key: 'benchmark-run', limit: CONCURRENCY_LIMIT} : undefined);
       }
-      waitSamples.push(performance.now() - resourceRequestedAt);
+      waitSamples.push(performance.now() - requestedAt);
       await sleep(SERVICE_TIME_MS);
     } finally {
       releaseResource?.();
-      releaseSlot();
+      releaseSlot?.();
     }
   }
 
@@ -118,8 +120,8 @@ async function runStrategy(strategy) {
   };
 }
 
-const baseline = await runStrategy('global_rw');
-const candidate = await runStrategy('resource_sets');
+const baseline = await runStrategy('resource_sets');
+const candidate = await runStrategy('joint_admission');
 const report = {
   schemaVersion: 1,
   createdAt: new Date().toISOString(),
@@ -136,9 +138,9 @@ const report = {
     }
   },
   methodology: {
-    baseline: 'same per-run capacity gate plus one fair process-wide reader/writer resource gate',
-    candidate: 'same per-run capacity gate plus atomic fair resource-set coordinator',
-    wait: 'time spent waiting on the resource gate after the per-run capacity slot is acquired',
+    baseline: 'per-run capacity slot acquired before the fair resource-set coordinator',
+    candidate: 'same capacity and resource claims admitted atomically by the fair resource-set coordinator',
+    wait: 'total time from enqueue until both capacity and resource claims are admitted',
     workload: 'fixed synthetic load; no filesystem, model, provider, or network calls'
   },
   baseline,

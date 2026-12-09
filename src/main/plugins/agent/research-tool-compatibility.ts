@@ -9,7 +9,11 @@ export const RESEARCH_TOOL_REPLACEMENTS: Readonly<Record<string, string>> = Obje
   research_stage_runs: 'research_project_status',
   research_inspect_workflow: 'research_project_status',
   research_get_literature_import: 'research_literature_status',
-  research_get_literature_processing: 'research_literature_status'
+  research_get_literature_processing: 'research_literature_status',
+  research_check_draft_grounding: 'research_inspect_writing',
+  research_review_writing_impact: 'research_inspect_writing',
+  research_wiki_read: 'research_wiki_read_content',
+  research_wiki_read_section: 'research_wiki_read_content'
 });
 
 /** Visibility/dependency migration only. Never use this function for execution dispatch. */

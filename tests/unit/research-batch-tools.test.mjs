@@ -85,15 +85,16 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
     processingQueued: 3, destinationProjectId: 'project', requestedCount: 3, processedCount: 3,
     counts: {created: 3, linked: 0, alreadyPresent: 0, skippedArchived: 0, failed: 0, cancelled: 0, notProcessed: 0},
     items: [], nextOffset: null};
-  const section = {page: {id: 'wiki', revision: 7}, basisDigest: H,
-    section: {id: 'section', body: 'Original derived text', evidenceIds: ['source']}, nextOffset: 300};
+  const section = {page: {id: 'wiki', projectId: 'project', title: 'Wiki', kind: 'topic', revision: 7, updatedAt: time, job: null}, basisDigest: H,
+    section: {id: 'section', title: 'Section', body: 'Original derived text', evidenceIds: ['source'], claimIds: [], links: [],
+      owner: 'assistant', status: 'current', dependencies: []}, nextOffset: 300};
   const real = realTools((name, request) => {
     switch (name) {
       case 'research.library.listAcquisition': return acquisition;
       case 'research.library.getImportOperation': return metadata;
       case 'research.artifacts.get': return {id: request.id, projectId: 'project', stage: 'reading',
-        kind: 'notes', title: 'Notes', status: 'ready', path: 'notes.md', updatedAt: time};
-      case 'research.artifacts.content': return {output: {markdown: 'abcdefghij', claims: [], sections: []}};
+        kind: 'reading_notes', title: 'Notes', status: 'draft', path: 'notes.md', updatedAt: time};
+      case 'research.artifacts.content': return {output: {title: 'Notes', verdict: 'ready', markdown: 'abcdefghij', claims: [], sections: []}};
       case 'research.wiki.section': return section;
       default: assert.fail(`unexpected capability ${name}`);
     }
@@ -104,7 +105,7 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
     artifactOperation('notes', {markdownOffset: 2, markdownLimit: 3, claimsLimit: 2}),
     {kind: 'wiki_read_section', pageId: 'wiki', sectionId: 'section', expectedRevision: 7, offset: 100, maxChars: 200}
   ]});
-  assert.equal(result.status, 'completed');
+  assert.equal(result.status, 'completed', JSON.stringify(result));
   assert.deepEqual(api.researchBatchReadOutputSchema.parse(result), result);
   assert.equal(result.statusScope, 'read_operations');
   assert.deepEqual(result.results.map(value => value.status), ['completed', 'completed', 'completed']);
@@ -126,6 +127,42 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
   assert.equal(recorder.finishes.length, 3);
   assert.equal(new Set(result.results.map(value => value.receipt.callId)).size, 3);
   assert.ok(result.results.every(value => value.receipt.execution === 'settled' && /^[a-f0-9]{64}$/.test(value.receipt.outputHash)));
+});
+
+test('Wiki section batches bind the authorized consolidated reader and preserve exact legacy bindings', async () => {
+  const section = {page: {id: 'wiki', projectId: 'project', title: 'Wiki', kind: 'topic', revision: 7, updatedAt: time, job: null}, basisDigest: H,
+    section: {id: 'section', title: 'Section', body: 'Original derived text', evidenceIds: [], claimIds: [], links: [],
+      owner: 'assistant', status: 'current', dependencies: []}, nextOffset: null};
+  const real = realTools((name, request) => {
+    assert.equal(name, 'research.wiki.section');
+    assert.deepEqual(request, {projectId: 'project', pageId: 'wiki', sectionId: 'section', expectedRevision: 7, offset: 0, maxChars: 3000});
+    return section;
+  });
+  const canonical = real.get('research_wiki_read_content'), legacy = real.get('research_wiki_read_section');
+  const operation = {kind: 'wiki_read_section', pageId: 'wiki', sectionId: 'section', expectedRevision: 7};
+  for (const authorizedTools of [[canonical], [canonical, legacy]]) {
+    const {batch, recorder} = fixture({authorizedTools});
+    const result = await batch.invoke({operations: [operation]});
+    assert.equal(result.status, 'completed', JSON.stringify(result));
+    assert.deepEqual(api.researchBatchReadOutputSchema.parse(result), result);
+    const toolName = authorizedTools.length === 1 ? canonical.name : legacy.name;
+    assert.deepEqual(result.results[0].data, toolName === canonical.name ? {view: 'section', data: section} : section);
+    const args = {pageId: 'wiki', sectionId: 'section', expectedRevision: 7, offset: 0, maxChars: 3000,
+      ...(toolName === canonical.name ? {view: 'section'} : {})};
+    assert.equal(result.results[0].receipt.toolName, toolName);
+    assert.equal(recorder.starts[0].inputHash, api.hashToolInput({name: toolName, args}));
+  }
+  for (const overrides of [
+    {authorizedTools: [canonical], contracts: []},
+    {authorizedTools: [], contracts: [contractFor(canonical.name)]},
+    {authorizedTools: [canonical], contracts: [contractFor(legacy.name), contractFor(canonical.name)]}
+  ]) {
+    const {batch} = fixture(overrides);
+    const result = await batch.invoke({operations: [operation]});
+    assert.equal(result.results[0].status, 'denied');
+    assert.equal(result.results[0].receipt.execution, 'not_started');
+  }
+  assert.equal(real.calls.length, 2);
 });
 
 test('strict union rejects arbitrary tools, cross-kind fields, identity overrides and invalid nested selectors before dispatch', async () => {
@@ -424,11 +461,11 @@ test('a real host-dispatched read retains its full promise after batch timeout w
   const real = realTools(async (name, request) => {
     if (name === 'research.artifacts.get') {
       if (request.id === 'slow') await pending.promise;
-      return {id: request.id, projectId: 'project'};
+      return {id: request.id, projectId: 'project', stage: 'reading', kind: 'reading_notes', title: 'Notes', status: 'draft', path: 'notes.md', updatedAt: time};
     }
     if (name === 'research.artifacts.content') {
       if (request.artifactId === 'slow') lateRead.resolve();
-      return {output: {markdown: 'Observed content', claims: [], sections: []}};
+      return {output: {title: 'Notes', verdict: 'ready', markdown: 'Observed content', claims: [], sections: []}};
     }
     assert.fail(`unexpected capability ${name}`);
   });

@@ -54,6 +54,10 @@ export const researchLegacyChecksums: Readonly<Record<number, string>> = {
   79: '8b1fd2cb4c91f4906f1ea7ad734438535bff2c62414fe0e9c1b2b7485984817f'
 };
 
+export const agentLegacyChecksums: Readonly<Record<number, string>> = {
+  25: 'b7d2f5514c780bd41c2f95e123065ae393757def37705d14ae7e9f2391fcc8a8'
+};
+
 /**
  * Called under the application's exclusive maintenance lease, BEFORE the
  * DatabasePool and plugins open their connections. No backup is made on an
@@ -78,12 +82,14 @@ export async function migrateDatabasesOnStartup(rootDir: string): Promise<void> 
       if (metadata.version > target.version) {
         throw new Error(`database_migration_newer_database:${definition.dbName}:${metadata.version}`);
       }
-      if (definition.dbName !== 'plugin:@roc/plugin-research'
-        || researchLegacyChecksums[metadata.version] === undefined) {
+      if (definition.dbName === 'agent' && agentLegacyChecksums[metadata.version] !== undefined) {
+        assertKnownAgentSchema(db, metadata.version, metadata.checksum);
+      } else if (definition.dbName === 'plugin:@roc/plugin-research' && researchLegacyChecksums[metadata.version] !== undefined) {
+        assertKnownResearchSchema(db, metadata.version, metadata.checksum);
+        if (metadata.version < 76) assertResearchHistoryCanBePreserved(db);
+      } else {
         throw new Error(`database_migration_unsupported:${definition.dbName}:${metadata.version}`);
       }
-      assertKnownResearchSchema(db, metadata.version, metadata.checksum);
-      if (metadata.version < 76) assertResearchHistoryCanBePreserved(db);
       plans.push({ dbName: definition.dbName, filePath, fromVersion: metadata.version, toVersion: target.version });
     } finally {
       db.close();
@@ -105,11 +111,53 @@ export async function migrateDatabasesOnStartup(rootDir: string): Promise<void> 
       db.pragma('synchronous = FULL');
       if (plan.dbName === 'plugin:@roc/plugin-research') {
         migrateResearchToCurrent(db, plan.fromVersion);
+      } else if (plan.dbName === 'agent') {
+        migrateAgentToCurrent(db, plan.fromVersion);
       }
     } finally {
       db.close();
     }
   }
+}
+
+function assertKnownAgentSchema(db: DatabaseConnection, version: number, checksum: string): void {
+  if (checksum !== agentLegacyChecksums[version] || checksumSchemaObjects('agent', version, readSchemaObjects(db)) !== checksum) {
+    throw new Error(`database_migration_source_changed:agent:${version}`);
+  }
+  if (db.pragma('quick_check', { simple: true }) !== 'ok' || (db.pragma('foreign_key_check') as unknown[]).length !== 0) {
+    throw new Error('database_migration_source_integrity_failed');
+  }
+}
+
+function migrateAgentToCurrent(db: DatabaseConnection, fromVersion: number): void {
+  const objects = expectedSchemaObjects(agentSchema.sql);
+  db.transaction(() => {
+    const metadata = readMetadata(db);
+    if (metadata?.version !== fromVersion) throw new Error('database_migration_source_version_changed');
+    assertKnownAgentSchema(db, fromVersion, metadata.checksum);
+    const before = readSchemaObjects(db);
+    for (const [name, sql] of before) {
+      if (name !== 'agent_execution_grants' && objects.get(name) !== sql) {
+        throw new Error(`database_migration_unexpected_schema_object:${name}`);
+      }
+    }
+    // This table has no incoming foreign keys. Its rows and one-use approval
+    // references survive unchanged; only the new version may omit a deadline.
+    const indexes = [...before].filter(([name]) => name.startsWith('idx_agent_execution_grants_'));
+    for (const [name] of indexes) db.exec(`DROP INDEX ${name}`);
+    db.exec('ALTER TABLE agent_execution_grants RENAME TO agent_execution_grants_previous');
+    db.exec(objects.get('agent_execution_grants')!);
+    db.exec('INSERT INTO agent_execution_grants SELECT * FROM agent_execution_grants_previous');
+    db.exec('DROP TABLE agent_execution_grants_previous');
+    for (const [name] of indexes) db.exec(objects.get(name)!);
+    db.exec(objects.get('agent_command_sessions')!);
+    db.prepare('UPDATE schema_metadata SET current_version=?,schema_checksum=?,updated_at=? WHERE db_name=?')
+      .run(agentSchema.version, checksumSchemaObjects('agent', agentSchema.version, objects), new Date().toISOString(), 'agent');
+    initializeDatabaseSchema(db, {dbName: 'agent', schema: agentSchema});
+    if (db.pragma('quick_check', {simple: true}) !== 'ok' || (db.pragma('foreign_key_check') as unknown[]).length !== 0) {
+      throw new Error('database_migration_target_integrity_failed');
+    }
+  }).immediate();
 }
 
 function readMetadata(db: DatabaseConnection): { name: string; version: number; checksum: string } | null {
@@ -247,7 +295,7 @@ async function backupMigrationSources(rootDir: string, plans: readonly Migration
       try {
         const metadata = readMetadata(backup);
         if (metadata?.name !== plan.dbName || metadata.version !== plan.fromVersion ||
-          metadata.checksum !== researchLegacyChecksums[plan.fromVersion] ||
+          metadata.checksum !== (plan.dbName === 'agent' ? agentLegacyChecksums : researchLegacyChecksums)[plan.fromVersion] ||
           checksumSchemaObjects(plan.dbName, plan.fromVersion, readSchemaObjects(backup)) !== metadata.checksum ||
           backup.pragma('integrity_check', { simple: true }) !== 'ok') {
           throw new Error('database_migration_backup_verification_failed');

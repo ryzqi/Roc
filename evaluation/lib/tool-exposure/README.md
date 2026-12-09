@@ -63,9 +63,15 @@ and files are unchanged.
   scenarios. A missing allowlist is rejected by the manifest schema and recorded
   under `rejectedScenarios`, never reported as zero available tools.
 - Native framework tools excluded by Roc appear in `disabledFramework` outside
-  the registered implementation count. Separate research stage workers and async
-  or compiled subagents are explicitly outside this Run manifest inventory. Their
-  absence is not reported as a zero implementation count.
+  the registered implementation count. Async or compiled subagents remain outside
+  this Run manifest inventory. Their absence is not reported as zero tools.
+- `stageWorkers` independently inspects all production research stage role
+  profiles, capabilities, schemas and actual ToolNode registration. It uses a
+  synthetic frozen search plan and checks that the real factory matches each
+  role's capability declarations. Stage authorization and effect identity remain
+  separate from chat Run manifests. Construction executes no tool, opens no
+  database and makes no model or network call; live stage effects, checkpoint
+  recovery and scientific-review child execution are not measured.
 
 The JSON has stable key order, real schema hashes and installed package versions;
 it contains no generation timestamp, temporary path or random revision ID.

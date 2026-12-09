@@ -234,6 +234,8 @@ function state(root, databasePath = 'worker/agent.sqlite', memoryPath = 'worker/
       calls: db.prepare('SELECT * FROM agent_calls ORDER BY rowid').all(),
       effects: db.prepare('SELECT * FROM agent_tool_effects').all(),
       effectResults: db.prepare('SELECT * FROM agent_tool_effect_results').all(),
+      commandSessions: db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='agent_command_sessions'").get()
+        ? db.prepare('SELECT * FROM agent_command_sessions').all() : [],
       grants: db.prepare('SELECT * FROM agent_execution_grants').all(),
       interrupts: db.prepare('SELECT * FROM agent_pending_interrupts').all(),
       writes: db.prepare('SELECT * FROM langgraph_checkpoint_writes').all(),
@@ -382,6 +384,52 @@ function contextReference(artifact, { preview = true } = {}) {
   ].join('\n');
 }
 
+// A v2 launch acknowledges one durable session. Its separate execution operation
+// must bind to the same owner, parameters, result receipt and actual host process.
+function bindCommandSession(db, run, manifest, call) {
+  const sessions = db.commandSessions.filter(row => row.run_id === run.id && row.tool_call_id === call.id);
+  requireEvidence(sessions.length === 1, 'capability_command_session_missing');
+  const session = sessions[0], snapshot = strictJson(run.snapshot_json), view = strictJson(call.text);
+  const args = {command: call.args.command, cwd: call.args.cwd ?? snapshot.workspaceIdentity.path, profile: 'isolated_write'};
+  const inputHash = hash({name: call.name, args});
+  const operationId = hash({identityVersion: 1, canonicalizationVersion: 'roc-json-sort-v1',
+    runId: run.id, threadId: run.thread_id, executionPath: 'main/command-session',
+    checkpointId: call.id, toolCallId: call.id, canonicalToolIdentity: `builtin:${call.name}:command_execution`,
+    toolVersion: 'roc-command-session-v2', parameterHash: inputHash});
+  const effect = db.effects.find(row => row.operation_id === session.operation_id);
+  const acceptance = strictJson(call.effect.receipt_json);
+  requireEvidence(session.thread_id === run.thread_id && session.execution_path === 'main'
+    && session.tool_name === call.name && session.profile === 'isolated_write'
+    && session.manifest_hash === manifest.manifestHash && session.input_hash === hash(args)
+    && session.workspace_path === snapshot.workspaceIdentity.path
+    && session.workspace_dev === snapshot.workspaceIdentity.dev && session.workspace_ino === snapshot.workspaceIdentity.ino
+    && session.status === 'completed' && session.cancellation_requested === 0 && session.error_code === null
+    && equal(view, {sessionId: session.id, state: 'completed', cancellationRequested: false,
+      effectOutcome: 'observed', profile: session.profile, result: strictJson(session.result_json)})
+    && acceptance.schemaVersion === 1 && acceptance.kind === 'capability' && acceptance.phase === 'provider_confirmed'
+    && acceptance.capabilityName === 'command.session.accept' && acceptance.capabilityVersion === 'roc-command-session-v2'
+    && acceptance.idempotencyKey === call.effect.idempotency_key && acceptance.providerReceiptId === session.id
+    && acceptance.evidenceHash === session.input_hash, 'capability_command_session_binding_invalid');
+  requireEvidence(effect && effect.operation_id === operationId && effect.run_id === run.id && effect.thread_id === run.thread_id
+    && effect.execution_path === 'main/command-session' && effect.checkpoint_id === call.id && effect.tool_call_id === call.id
+    && effect.tool_name === call.name && effect.input_hash === inputHash && effect.identity_version === 1
+    && effect.canonicalization_version === 'roc-json-sort-v1'
+    && effect.canonical_tool_identity === `builtin:${call.name}:command_execution` && effect.tool_version === 'roc-command-session-v2'
+    && effect.idempotency_key === `roc-tool-effect-v1:${operationId}` && effect.effect_class === call.policy.effectClass
+    && effect.reconcile_strategy === call.policy.reconcileStrategy && effect.status === 'succeeded'
+    && equal(strictJson(effect.result_json), view.result), 'capability_command_execution_binding_invalid');
+  const saved = db.effectResults.find(row => row.operation_id === operationId);
+  requireEvidence(saved, 'capability_command_execution_receipt_missing');
+  const receipt = strictJson(saved.receipt_json), provider = strictJson(effect.receipt_json);
+  requireEvidence(saved.receipt_hash === hash(receipt) && receipt.schemaVersion === 1
+    && receipt.operationId === operationId && receipt.inputHash === inputHash && receipt.generation === effect.lease_generation
+    && receipt.resultHash === hash(view.result) && receipt.providerReceiptHash === effect.receipt_hash
+    && effect.receipt_hash === hash(provider) && provider.schemaVersion === 1 && provider.kind === 'capability'
+    && provider.capabilityName === 'shell.executeAgent' && provider.idempotencyKey === effect.idempotency_key,
+  'capability_command_execution_receipt_invalid');
+  return {session, effect, result: view.result};
+}
+
 function bindTools(db, requests, responses, manifest, { run = db.runs[0], phaseId = null,
   startCheckpointId = null, mcp = null } = {}) {
   const calls = [], consumed = new Set(), policies = new Map(manifest.tools.map(tool => [tool.modelVisibleName, tool]));
@@ -440,7 +488,8 @@ function bindTools(db, requests, responses, manifest, { run = db.runs[0], phaseI
         && call.run_id === run.id && JSON.parse(call.envelope_json).name === name);
       requireEvidence(ledger, 'capability_tool_ledger_missing');
       consumed.add(db.calls.indexOf(ledger));
-      const effects = db.effects.filter(effect => effect.run_id === run.id && effect.tool_call_id === tool.id);
+      const effects = db.effects.filter(effect => effect.run_id === run.id && effect.tool_call_id === tool.id
+        && effect.execution_path === 'main');
       requireEvidence(policy.idempotencyStrategy === 'none' ? effects.length === 0 : effects.length === 1,
         'capability_tool_effect_binding_missing');
       let effect = null;
@@ -483,14 +532,19 @@ function bindTools(db, requests, responses, manifest, { run = db.runs[0], phaseI
         } else requireEvidence(['failed_final', 'failed_retryable'].includes(effect.status) && result.status === 'error',
           'capability_tool_effect_unresolved');
       }
-      calls.push({ id: tool.id, name, args, text, status: result.status ?? 'success', effect, policy, inputHash,
+      const call = { id: tool.id, name, args, text, status: result.status ?? 'success', effect, policy, inputHash,
         runId: run.id, threadId: run.thread_id, phaseId, requestIndex, artifactId: artifact?.id ?? null,
         checkpointId: before.checkpoint_id, resultCheckpointId: after.checkpoint_id,
-        ledgerIndex: db.calls.indexOf(ledger) });
+        ledgerIndex: db.calls.indexOf(ledger) };
+      if (name === 'run_shell_command' && policy.toolVersion === 'roc-command-session-v2' && call.status === 'success') {
+        call.command = bindCommandSession(db, run, manifest, call);
+      }
+      calls.push(call);
     }
   }
   requireEvidence(consumed.size === db.calls.filter(call => call.run_id === run.id && call.kind === 'tool').length
-    && db.effects.filter(effect => effect.run_id === run.id).every(effect => calls.some(call => call.effect === effect))
+    && db.effects.filter(effect => effect.run_id === run.id).every(effect => calls.some(call => call.effect === effect || call.command?.effect === effect))
+    && db.commandSessions.filter(session => session.run_id === run.id).every(session => calls.some(call => call.command?.session === session))
     && db.effectResults.filter(row => db.effects.some(effect => effect.run_id === run.id && effect.operation_id === row.operation_id))
       .every(row => db.effects.some(effect => effect.status === 'succeeded' && effect.operation_id === row.operation_id)),
   'capability_unbound_tool_execution');
@@ -864,7 +918,7 @@ function executionEvidence(directory, protocol, calls, db, workspace) {
       && process.stdout === result.stdout && process.stderr === result.stderr && process.processGroupGone === true
       && sandbox.includes('(deny default)') && !/\(allow\b[^()]*\bnetwork[^\s()]*/u.test(sandbox)
       && sandbox.includes('(allow process-exec ') && sandbox.includes('(deny syscall-unix ')
-      && equal(strictJson(call.text), toolResult), 'capability_host_execution_receipt_invalid');
+      && equal(call.command?.result ?? strictJson(call.text), toolResult), 'capability_host_execution_receipt_invalid');
     usedCalls.add(call.id); usedGrants.add(receipt.grantId);
     receipt.before = before; receipt.after = after; receipt.result = result;
   }

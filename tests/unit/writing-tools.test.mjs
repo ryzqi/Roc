@@ -47,10 +47,39 @@ test('writing inspections reject results for another durable context', async () 
   }
 });
 
+test('combined writing inspection retains each report and rejects mismatched inputs before dispatch', async () => {
+  for (const [check, capability, legacyName, fields] of [
+    ['grounding', 'checkGrounding', 'research_check_draft_grounding', {status: 'ready', issues: [], checkedClaimIds: []}],
+    ['impact', 'reviewImpact', 'research_review_writing_impact', {status: 'current', impacts: [], requiresHumanRevision: false}]
+  ]) {
+    const result = {projectId: 'project', artifactId: 'draft', contextId: 'context', basisDigest: 'a'.repeat(64), ...fields};
+    const calls = [], controller = new AbortController();
+    const tools = api.createWritingTools({projectId: 'project', signal: controller.signal,
+      capabilities: {invoke: async (name, request, signal) => {calls.push({name, request, signal}); return result;}}});
+    const inspect = tools.find(tool => tool.name === 'research_inspect_writing');
+    const legacy = tools.find(tool => tool.name === legacyName);
+    const request = {artifactId: 'draft', contextId: 'context'};
+    assert.deepEqual(await inspect.invoke({check, ...request}), {check, data: await legacy.invoke(request)});
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(call => call.name === `research.writing.${capability}` && call.signal === controller.signal));
+    assert.deepEqual(calls[0].request, {...request, projectId: 'project'});
+    for (const invalid of [{check: 'all', ...request}, {check, ...request, projectId: 'other'},
+      {check, ...request, unexpected: true}, {check, artifactId: 'draft'}]) {
+      await assert.rejects(inspect.invoke(invalid));
+    }
+    assert.equal(calls.length, 2);
+    result.contextId = 'different';
+    await assert.rejects(inspect.invoke({check, ...request}), /binding_invalid/);
+    controller.abort();
+    await assert.rejects(inspect.invoke({check, ...request}));
+    assert.equal(calls.length, 3);
+  }
+});
+
 test('plan mode permits writing inspections but blocks preparation and deep generation before dispatch', async () => {
   const tools = api.createWritingTools({projectId: 'project', signal: new AbortController().signal, capabilities: {}});
   assert.deepEqual(exposure.filterPlanModeModelTools(tools).map(tool => tool.name).sort(),
-    ['research_check_draft_grounding', 'research_review_writing_impact']);
+    ['research_check_draft_grounding', 'research_inspect_writing', 'research_review_writing_impact']);
   const guard = exposure.createRocPlanRuntimeToolGuardMiddleware();
   for (const name of ['research_prepare_writing_context', 'research_request_paper_deep_knowledge']) {
     let dispatched = false;

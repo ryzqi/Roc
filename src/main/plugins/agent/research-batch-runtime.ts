@@ -8,7 +8,7 @@ import {readToolRoleExecution} from '../../services/deep-agent/tools/role-execut
 import {createToolRoleReceipt} from '../../services/deep-agent/tools/roles';
 import type {ResearchToolDescriptor} from './research-tools';
 import {createResearchBatchReadTool, createResearchBatchReadUsageObserver,
-  RESEARCH_BATCH_READ_TARGETS, RESEARCH_BATCH_READ_TOOL_NAME} from './research-batch-tools';
+  RESEARCH_BATCH_READ_TARGET_NAMES, RESEARCH_BATCH_READ_TOOL_NAME} from './research-batch-tools';
 
 /** Runtime factories need the role policy and durable ledger, unlike ordinary research factories. */
 export const RESEARCH_RUNTIME_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [{
@@ -16,7 +16,7 @@ export const RESEARCH_RUNTIME_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[
   executionScopes: ['main', 'subagent']
 }];
 
-const targets = new Set<string>(Object.values(RESEARCH_BATCH_READ_TARGETS));
+const targets = new Set<string>(RESEARCH_BATCH_READ_TARGET_NAMES);
 const auditedReads = new WeakMap<StructuredToolInterface, {
   name: string; invoke: StructuredToolInterface['invoke']; func: DynamicStructuredTool['func']; schema: unknown;
 }>();

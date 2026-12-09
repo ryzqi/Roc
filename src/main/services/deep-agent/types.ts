@@ -1,7 +1,7 @@
 import type { DynamicStructuredTool, ToolSchemaBase } from '@langchain/core/tools';
-import type { AnySubAgent, ExecuteResponse } from 'deepagents';
-import type { ShellExecutionResult } from '../../../shared/types';
+import type { AnySubAgent } from 'deepagents';
 import type { ExecutionGrantProfile } from './execution-grant-broker';
+import type { CommandSessionResult, CommandSessionView } from './command-session-store';
 
 export type { RocFailure as RunFailure } from '../failure';
 
@@ -16,15 +16,10 @@ export type AgentExecuteAdapter = {
     cwd?: string;
     toolCallId: string;
     profile: ExecutionGrantProfile;
-  }): Promise<
-    ExecuteResponse & {
-      command: string;
-      cwd: string;
-      usedRtk: boolean;
-      truncated?: boolean;
-      bypassReason?: ShellExecutionResult['bypassReason'];
-    }
-  >;
+    wait?: 'completion' | 'started';
+  }): Promise<CommandSessionResult | CommandSessionView>;
+  readCommandSession?(input: {sessionId: string; wait: boolean}): Promise<CommandSessionView>;
+  cancelCommandSession?(input: {sessionId: string}): Promise<CommandSessionView>;
 };
 
 export { DEEP_AGENT_BUILT_IN_TOOLS } from './base-tool-declarations';

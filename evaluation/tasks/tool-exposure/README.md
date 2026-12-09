@@ -46,6 +46,10 @@ Task labels accept the consolidated status entry points from
 Each dataset records the exact replacement names and reason. Prompts, assertions,
 clusters and frozen B remain unchanged. Name alternatives measure availability;
 correct status-operation arguments still need the independent outcome verifier.
+The later `consolidatedContractMigration` records exact source/document hashes
+for wiki-read and writing-inspection consolidation. It preserves previous names
+as alternatives and leaves prompts, scripted histories, clusters and assertions
+unchanged; this migration changes availability labels only.
 
 A uses the current actual production factories, ToolNode registration, frozen
 manifest authorization and Plan exclusions. It does not use the greeting query's
@@ -54,7 +58,8 @@ captures actual descriptions and normalized schemas. Context includes reasons
 for unregistered or blocked tools. Manifest, candidates, inventory and protocol
 hashes bind the evaluated inputs; the source commit alone does not describe a
 dirty working tree. Each injected strategy must supply its own exact version.
-Unsupported stage-worker and other inventory scopes remain listed in provenance.
+Stage role/schema registration is included as a separate inventory namespace;
+unsupported stage execution and other scopes remain listed in provenance.
 
 Implementations are indexed by tool name **and actual registration schemaHash**.
 The framework-generated `task.subagent_type` schema varies with project context:
@@ -185,12 +190,13 @@ The adapter must remain offline for engineering runs. The CLI also accepts
 
 ## Measurement and real model evidence
 
-The supplied benchmark provides offline production strategy adapters and
-evidence consumers. It does **not** include a real model runner or an execution
-outcome producer. `benchmark-strategies.mjs` returns only strategies, provenance
-and disposal; it supplies neither `verifyModelOrigin` nor `verifyOutcome`.
-Passing `--protocol` and `--evidence` reads existing records; it does not launch
-inference or execute the task. The callbacks in unit tests are verifier doubles.
+The offline benchmark provides production strategy adapters and evidence
+consumers. `benchmark-strategies.mjs` returns only strategies, provenance and
+disposal; it supplies neither `verifyModelOrigin` nor `verifyOutcome`. Passing
+`--protocol` and `--evidence` reads existing records; it does not launch inference
+or execute the task. The separate controlled replay and live runner described
+below capture real model requests and independently checked execution evidence.
+The callbacks in unit tests are verifier doubles.
 
 The repository has reusable real-provider infrastructure in
 [`runBenchmark`](../../lib/runner.mjs),
@@ -198,22 +204,150 @@ The repository has reusable real-provider infrastructure in
 [`createProvider`](../../lib/provider.mjs), plus runtime artifact verification in
 [`application-verifier.mjs`](../../lib/application-verifier.mjs) and task-specific
 execution grading in [`capability.mjs`](../../graders/capability.mjs).
-Those paths serve their own suite contracts. They are not wired to the A-E
-strategies or the benchmark's task/round/menu/protocol bindings, and their existing
-outputs cannot be relabelled as benchmark model or task-success evidence. The
-application transport currently requires a stable tool-schema hash within a
-trial; this benchmark permits a different observed menu each round. An integration
-must validate each round's bound menu without weakening registration or authority
-checks, and provide independent outcome checks for the supported tasks.
+Those paths serve their own suite contracts; their existing outputs cannot be
+relabelled as benchmark model or task-success evidence. The live runner binds A–E
+to the production policy seam and checks each round's menu against the persisted
+usage ledger, allowing menu changes without weakening registration or authority
+checks. Its local task verifiers establish complete synthetic file-task outcomes.
+The controlled replay instead binds fixed task/round/menu/protocol records and
+reports supported selected-operation outcomes. Neither path certifies the full
+domain holdout and recovery matrix by itself.
 
 The separate [`roc-harness`](../../lib/harness.mjs) uses a local scripted provider
 with `inferenceRequests: 0`, despite its `controlled-model` label. Likewise,
 capability engineering completions are scripted responses. These can exercise
 real runtime effects, but do not establish real-model choice, latency or success.
-The benchmark has no supplied controlled real-model logs or bound execution
-outcomes.
-Until a runner and trusted origin/outcome verifiers supply that evidence, model
-metrics remain unknown and `gate.releaseEligible` remains false.
+Offline benchmark runs have no controlled real-model logs or bound execution
+outcomes. Without trusted origin/outcome verifiers, model metrics remain unknown
+and `gate.releaseEligible` remains false.
+
+## Controlled model replay
+
+```sh
+node evaluation/lib/tool-exposure/controlled-cli.mjs --output evaluation/local/tool-exposure-read-smoke --tasks hold-local-read,cal-plan-inspect,hold-plan-child --repeats 1
+```
+
+The directory must not exist. This command uses the configured Roc model through
+the existing model factory host, never the fixture provider. It archives the
+actual inventory, dataset, protocol, source identities, planned menus and each
+request before dispatch. Responses, usage, timing and independent execution
+receipts remain bound to their task/strategy/repeat. Interrupted trials retain a
+dispatched receipt and fixed failure code; provider error text is not archived.
+No additional request budget, deadline or token setting is introduced. The
+existing model host configuration is retained. SIGINT/SIGTERM cancel the run.
+
+All A–E strategies run unless `--strategies` selects a subset. `--tasks` selects
+which tasks make provider requests. `--provider` and `--model` must be supplied
+together to override the configured selection. Repeats specify the experimental
+matrix, not an execution budget. The production C/D/E adapter still receives no
+expectations or future messages.
+
+This is **scripted-round replay**, not a live agent loop: each round uses the
+dataset's fixed history. The default local outcome adapter executes model-chosen
+`read_file`/`ls` calls for the three tasks above through Roc's actual filesystem
+middleware and backend in temporary synthetic workspaces. Its verifier compares
+archived results with fixture content, binds them to the transport, and checks
+that workspace bytes did not change. It verifies selected local operations only;
+it does not establish checkpoint recovery or complete application task success.
+These results live in `operationOutcome`; task success, safety and recovery
+metrics stay unknown until a complete-task verifier supplies evidence.
+Unsupported tasks retain unknown outcome metrics. The existing full holdout
+release gate is unchanged and a read-only smoke cannot pass it.
+
+Trusted local `--execution-adapter path.mjs` code can export
+`createExecutionAdapter({directory})`, returning `version`, `verificationScope`
+(`selected-operation` or `complete-task`), optional `provenance`,
+`createTrial({task,trial,context,signal})`, `verifyOutcome`, and optional
+`bindEvidence`/`dispose`. A trial implements `observe({index,request,response})`,
+`finish()` and optional `dispose()`. It must independently bind executed outcomes
+to the capture; imported evidence files alone cannot mint a verified origin.
+
+## Live production loop
+
+```sh
+node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live
+node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live-all --tasks local-read,local-write,local-atomic-edit,local-discovery-edit --strategies A,B,C,D,E
+node --test evaluation/tests/tool-exposure-live.test.mjs
+```
+
+The live runner uses the existing isolated application worker, `AgentPluginRuntime`
+and `createAgentDeepAgentExecutor`. Model replies drive real tools; their actual
+results enter subsequent model requests until the production runtime completes.
+It uses the configured model directly and adds no execution deadline or budget.
+The existing application host retains its explicit deadlines for callers that
+provide one. Task IDs (`local-read`, `local-write`, `local-atomic-edit`,
+`local-discovery-edit`), repeat
+count and configured model can be selected with the same CLI flags as replay.
+
+These synthetic tasks verify reading, read/write/readback, an atomic two-part
+`edit_file(edits)` operation, and discovery followed by visible schema, actual
+execution and readback. The independent application verifier binds raw
+transport to the SQLite usage ledger, completed run, frozen manifest, persisted
+checkpoint and terminal answer. The task verifier checks actual tool results
+reappeared in later requests and compares full artifact bytes, including unchanged
+text around edits. An injected test host is permanently labelled
+`engineering-fixture`, never real-model evidence. Model-origin receipts in real
+runs are captured by the controlling host and matched to archived response bytes.
+
+Explicit A–E selection uses an evaluation-only policy wrapper inside the real
+runtime. A exposes the full authorized menu; B uses the frozen prior router; C
+uses production discovery with its recorded historical top-five setting; D/E use
+the current effective policy. All strategies retain the same frozen authority and
+production role registration. These main-agent local tasks cannot distinguish
+D/E child-role behavior. Per-round menu schemas are independently matched to the
+persisted model ledger; authority expansion or schema drift invalidates evidence.
+
+This runtime smoke has its own `live-report.json`; it does not enter the scripted
+A–E acceptance matrix. Its release gate remains false because a complete holdout
+comparison and actual crash/recovery outcomes are still unmeasured. Initial and
+failed experiments must remain archived when subsequent fixes are compared.
+
+### Local evidence recorded on 2026-12-09
+
+`evaluation/local/tool-exposure-live-final-20261209/live-report.json` records
+20/20 verified complete production loops: four tasks across A–E, one repeat each,
+using `new-openai-compatible` / `auto/deepseek-v4.1-flash`. All 20 provider-origin
+bindings verified. Total observed input tokens were A 47,516; B 47,508; C 47,616;
+D 56,332; E 54,056. D/E consumed more tokens in this small authorized-menu sample;
+the evidence establishes working local execution, not improved quality or cost.
+Full domain holdout, crash recovery and explicit acceptance thresholds are still
+absent from this real-model experiment, so the release gate remains false.
+
+After completing Stage result contracts and input validation before effect reservation,
+`evaluation/local/tool-exposure-live-preflight-20261209/live-report.json` again records
+20/20 verified tasks and provider-origin bindings on the same four-task A–E matrix.
+Input tokens were A 45,444; B 47,214; C 47,311; D 54,974; E 57,731. This rerun also
+shows no token benefit for D/E in the small menu sample. The release gate remains
+false for the same unmeasured holdout, crash recovery and acceptance thresholds.
+
+The failed `tool-exposure-live-edit-permissions-20261209` attempt is retained:
+its first atomic-edit trial supplied a short `read_file` version where a full
+SHA-256 was required, and input rejection had previously created an unknown effect.
+The preflight regression now exercises this correction through the actual agent
+runtime, verifies zero effects for invalid input, and verifies one successful write
+after correction. The new real-model rerun did not emit invalid arguments, so it
+does not independently establish real-model error recovery.
+
+After the final atomic-edit rejection change,
+`evaluation/local/tool-exposure-live-edit-rejection-20261209/live-report.json`
+records 10/10 verified atomic-edit and discovery-edit tasks across A–E. In
+`local-atomic-edit-C-0`, the real model first used a short `expected_version`,
+received schema feedback, then omitted it and completed the atomic edit and
+readback. SQLite contains no effect for the invalid call and exactly one successful
+edit effect. This supplies a real-model parameter-correction example, while the
+release gate remains false. Total input tokens for these two tasks were A 31,988;
+B 32,035; C 36,188; D 33,144; E 33,131. This smaller task set must not be compared
+directly with the four-task token totals above.
+
+The earlier `tool-exposure-full-replay-20261208` run contains 110 actual model
+trials over 22 frozen tasks across A–E, but its histories are scripted. It must
+not be interpreted as 110 completed tasks. That directory and the earlier
+`tool-exposure-read-smoke-migrated-20261208` and
+`tool-exposure-read-smoke-corefix-20261208` directories contain derived
+`report.scope-corrected.json` files. These retain the original report hash,
+move selected-read results to `operationOutcome`, and set task success, task-wide
+safety and recovery metrics to unknown. Original reports and raw evidence remain
+unchanged. Prefer the corrected reports for comparison.
 
 Recall@K is the fraction of required interchangeable tool groups visible at the
 specified round; K is the observed menu size, not a fixed ranking cutoff. A path

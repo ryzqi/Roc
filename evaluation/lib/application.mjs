@@ -9,18 +9,38 @@ import { ROOT, contained, fail, fileInventory, hash, sha256, writeJson } from '.
 import { applicationManifest } from './application-manifest.mjs';
 import { isContextSummarySystemPrompt } from './context-summary-contract.mjs';
 import { bindCapabilityMcpManifest, verifyCapabilityMcpEvidence } from './capability-mcp-verifier.mjs';
-import { applicationContextWindow, applicationContract, applicationSessionContract, applicationTurns, verifyApplicationEvidence } from './application-verifier.mjs';
+import { applicationContextWindow, applicationContract, applicationSessionContract, applicationTurns, verifyApplicationEvidence, dynamicMenuMatchesLedger } from './application-verifier.mjs';
 import { verifyRagApplication } from '../adapters/rag/verification.mjs';
 import { scientificResearchKind, verifyScientificApplication } from './scientific-tool-verifier.mjs';
 import { hostExecutionEvidence } from './science.mjs';
 import { durableJson, inspectTrialSeal, sealTrial, assertProcessGone } from './lifecycle.mjs';
 
-export async function prepareApplication(directory, { kind: selectedKind, toolNames, taskTools } = {}) {
+export async function prepareApplication(directory, { kind: selectedKind, toolNames, taskTools, toolExposureStrategy } = {}) {
+  if (toolExposureStrategy !== undefined && !['A', 'B', 'C', 'D', 'E'].includes(toolExposureStrategy)) fail('data', 'application_tool_strategy_invalid');
   const path = join(directory, 'application-worker.mjs');
+  const frozenRouting = join(ROOT, 'evaluation/tasks/tool-exposure/baseline/pre-a-research-tool-routing.ts.txt');
+  if (toolExposureStrategy && sha256(readFileSync(frozenRouting)) !== 'e6679557edd17190e90ae70595318f6cfb3055d286fd6a21500e104090cae3b3') fail('state', 'application_frozen_router_changed');
+  const strategyPlugins = toolExposureStrategy ? [{name: 'evaluation-tool-policy-seam', setup(builder) {
+    builder.onLoad({filter: /[\\/]model-tool-exposure\.ts$/}, ({path: sourcePath}) => {
+      const source = readFileSync(sourcePath, 'utf8'), signature = 'export function createEffectiveToolPolicy(';
+      if (source.split(signature).length !== 2) fail('state', 'application_tool_policy_seam_changed');
+      return {loader: 'ts', resolveDir: dirname(sourcePath), contents: source.replace(signature, 'function originalEffectiveToolPolicy(') + `
+        import {applyEvaluationToolPolicy} from ${JSON.stringify(join(ROOT, 'evaluation/runtime/tool-exposure-policy.ts'))};
+        import {createResearchToolRouter as frozenToolRouter} from ${JSON.stringify(frozenRouting)};
+        export function createEffectiveToolPolicy(...args: Parameters<typeof originalEffectiveToolPolicy>) {
+          return applyEvaluationToolPolicy(originalEffectiveToolPolicy(...args), args[0], args[1], args[2], ${JSON.stringify(toolExposureStrategy)}, frozenToolRouter);
+        }
+      `};
+    });
+    builder.onLoad({filter: /pre-a-research-tool-routing\.ts\.txt$/}, ({path: sourcePath}) => ({
+      loader: 'ts', contents: readFileSync(sourcePath, 'utf8'), resolveDir: ROOT
+    }));
+  }}] : [];
   const compiled = await build({ entryPoints: [join(ROOT, 'evaluation/runtime/application-worker.ts')],
     outfile: path, bundle: true, packages: 'external', platform: 'node', format: 'esm', metafile: true,
-    absWorkingDir: ROOT, loader: { '.md': 'text' }, logLevel: 'silent' });
-  if (Object.keys(compiled.metafile.inputs).some(name => /fixtures|evaluation\/(?:lib|adapters|graders|analysis|tests|tasks|datasets)\//u.test(name))) fail('policy', 'evaluator_in_worker_graph');
+    absWorkingDir: ROOT, loader: { '.md': 'text' }, logLevel: 'silent', plugins: strategyPlugins });
+  if (Object.keys(compiled.metafile.inputs).some(name => /fixtures|evaluation\/(?:lib|adapters|graders|analysis|tests|tasks|datasets)\//u.test(name)
+    && !(toolExposureStrategy && name === 'evaluation/tasks/tool-exposure/baseline/pre-a-research-tool-routing.ts.txt'))) fail('policy', 'evaluator_in_worker_graph');
   const packages = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const { benchmarkManifest } = await importTypeScriptModule(join(ROOT, 'evaluation/runtime/benchmark-runtime.ts'), {
     platform: 'node', external: [...Object.keys(packages.dependencies), ...Object.keys(packages.devDependencies)], tempDir: join(ROOT, 'evaluation/.runtime/imports') });
@@ -31,7 +51,7 @@ export async function prepareApplication(directory, { kind: selectedKind, toolNa
     ...(task.runMode === undefined ? {} : { runMode: task.runMode }),
     ...(task.mcp === undefined ? {} : { mcp: task.mcp }),
     manifest: frozenManifest(selectedKind, [...task.toolNames].sort(), task.runMode, task.mcp) }));
-  const artifact = { path, sha256: sha256(readFileSync(path)), manifests: Object.fromEntries(['qasper', 'scienceagentbench', 'rag-paper-qa'].map(kind =>
+  const artifact = { path, sha256: sha256(readFileSync(path)), ...(toolExposureStrategy ? {toolExposureStrategy} : {}), manifests: Object.fromEntries(['qasper', 'scienceagentbench', 'rag-paper-qa'].map(kind =>
     [kind, frozenManifest(kind, kind === selectedKind ? toolNames : undefined)])),
     ...(taskManifests ? { taskManifests } : {}),
     nodeModulesPath: realpathSync(join(ROOT, 'node_modules')) };
@@ -108,8 +128,10 @@ export async function executeApplication({ artifact, input, directory, config, c
   const taskSignal = AbortSignal.any([signal, controller.signal]);
   const abort = () => { void stop(); };
   taskSignal.addEventListener('abort', abort, { once: true });
-  const timer = setTimeout(() => controller.abort(new Error('task_deadline')), config.taskTimeoutMs);
+  const timer = config.taskTimeoutMs === undefined ? undefined
+    : setTimeout(() => controller.abort(new Error('task_deadline')), config.taskTimeoutMs);
   let bytes = 0, requests = 0, result = null, truncated = false, isolationVerified = false, toolSchemaHash = null;
+  const dynamicMenus = artifact.toolExposureStrategy !== undefined, menuRounds = [], observedSchemas = new Map();
   function retain(name, text) {
     bytes += Buffer.byteLength(text);
     if (bytes > 32 * 1024 * 1024) { truncated = true; controller.abort(new Error('evidence_limit')); return; }
@@ -132,7 +154,8 @@ export async function executeApplication({ artifact, input, directory, config, c
       if (!['agent', 'summary'].includes(envelope.purpose) || !Array.isArray(envelope.messages)
         || call.input_hash !== hash({ purpose: envelope.purpose, messages: envelope.messages })
         || envelope.callId !== call.call_id) fail('state', 'worker_model_purpose_binding_invalid');
-      return { purpose: envelope.purpose, modelCallId: call.call_id };
+      return { purpose: envelope.purpose, modelCallId: call.call_id,
+        ...(dynamicMenus ? {visibleTools: envelope.visibleTools} : {}) };
     } catch (error) {
       if (error.failureClass) throw error;
       fail('state', 'worker_model_evidence_invalid');
@@ -234,7 +257,9 @@ export async function executeApplication({ artifact, input, directory, config, c
         const validSummaryTools = validTools && summaryPrompt && (tools.length === 1 && tools[0].function.name === 'roc_context_summary'
           || tools.length === 0 && message.body.response_format?.type === 'json_schema'
             && message.body.response_format.json_schema?.name === 'roc_context_summary');
-        const validMainTools = validTools && hash(tools.map(t => t.function.name).sort()) === hash(expected);
+        const validMainTools = validTools && (dynamicMenus
+          ? new Set(tools.map(tool => tool.function.name)).size === tools.length && tools.every(tool => expected.includes(tool.function.name))
+          : hash(tools.map(t => t.function.name).sort()) === hash(expected));
         if (!validMainTools && !validSummaryTools) fail('harness', summaryPrompt ? 'worker_summary_schema_invalid' : 'worker_tool_manifest_mismatch');
         const modelBinding = pendingModelCall();
         if (modelBinding.purpose === 'summary') {
@@ -242,8 +267,18 @@ export async function executeApplication({ artifact, input, directory, config, c
         } else {
           if (!validMainTools) fail('harness', 'worker_tool_manifest_mismatch');
           const observed = hash(tools);
-          if (toolSchemaHash !== null && toolSchemaHash !== observed) fail('harness', 'worker_tool_schema_changed');
-          if (toolSchemaHash === null) {
+          if (dynamicMenus) {
+            if (!dynamicMenuMatchesLedger(tools, expected, modelBinding.visibleTools)) fail('harness', 'worker_dynamic_menu_ledger_mismatch');
+            for (const tool of tools) {
+              const name = tool.function.name, definitionHash = hash(tool);
+              if (observedSchemas.has(name) && observedSchemas.get(name) !== definitionHash) fail('harness', 'worker_tool_schema_changed');
+              observedSchemas.set(name, definitionHash);
+            }
+            menuRounds.push({requestIndex: message.index, schemaHash: observed, tools});
+            toolSchemaHash = hash(menuRounds);
+            writeJson(join(directory, `tool-schema-${message.index}.json`), menuRounds.at(-1));
+          } else if (toolSchemaHash !== null && toolSchemaHash !== observed) fail('harness', 'worker_tool_schema_changed');
+          else if (toolSchemaHash === null) {
             toolSchemaHash = observed;
             writeJson(join(directory, 'tool-schema.json'), { schemaVersion: 1, toolSchemaHash, tools });
           }
@@ -273,8 +308,8 @@ export async function executeApplication({ artifact, input, directory, config, c
           || typeof message.grantId !== 'string' || !message.grantId
           || executionProposals.get(message.toolCallId)?.command !== 'python solution.py'
           || consumedExecutions.has(message.toolCallId) || consumedGrants.has(message.grantId)) fail('policy', 'worker_execution_binding_invalid');
-        if (!Number.isInteger(message.maxDurationMs) || message.maxDurationMs <= 0 || message.maxDurationMs > 120000
-          || !Number.isInteger(message.maxOutputBytes) || message.maxOutputBytes <= 0 || message.maxOutputBytes > 1048576) fail('policy', 'worker_execution_limits_invalid');
+        if (message.maxDurationMs != null && (!Number.isInteger(message.maxDurationMs) || message.maxDurationMs <= 0 || message.maxDurationMs > 120000)
+          || message.maxOutputBytes != null && (!Number.isInteger(message.maxOutputBytes) || message.maxOutputBytes <= 0 || message.maxOutputBytes > 1048576)) fail('policy', 'worker_execution_limits_invalid');
         consumedExecutions.add(message.toolCallId); consumedGrants.add(message.grantId);
         record({ type: 'execution_requested', grantId: message.grantId, toolCallId: message.toolCallId });
         const beforeWorkspace = { schemaVersion: 1, files: fileInventory(workspace) };
@@ -308,6 +343,9 @@ export async function executeApplication({ artifact, input, directory, config, c
     if (signal.aborted) fail('operator', 'run_cancelled');
     if (taskSignal.aborted) fail(controller.signal.reason?.message === 'task_deadline' ? 'agent' : 'infrastructure', controller.signal.reason?.message ?? 'worker_aborted');
     if (code !== 0 || !result || !isolationVerified) fail('harness', 'application_worker_failed');
+    if (dynamicMenus) writeJson(join(directory, 'tool-schema.json'), {
+      schemaVersion: 2, strategy: artifact.toolExposureStrategy, toolSchemaHash, rounds: menuRounds
+    });
     writeJson(join(directory, 'output.json'), result);
     lifecycle('completed');
   } catch (error) {

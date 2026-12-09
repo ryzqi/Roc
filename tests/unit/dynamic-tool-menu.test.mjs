@@ -19,6 +19,7 @@ before(async () => {
     export {createEffectiveToolPolicy, createRocToolExposureMiddleware,
       createRocPlanRuntimeToolGuardMiddleware} from './src/main/services/deep-agent/model-tool-exposure';
     export {isContextContract, pinContextContract} from './src/main/services/deep-agent/context/context-contract';
+    export {defineToolResult} from './src/main/services/deep-agent/tools/definitions/result-contract';
   `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm',
     loader: {'.md': 'text'}, logLevel: 'silent'});
   api = await import(pathToFileURL(outfile).href);
@@ -40,6 +41,7 @@ function definition(name, options = {}) {
     schema: options.schema ?? z.object({recordId: z.string().min(1)}).strict(),
     ...(options.discovery ? {metadata: {modelMetadataSource: 'roc', toolCatalog: options.discovery}} : {})
   });
+  options.result?.bind(entry.tool);
   return entry;
 }
 function fixture(entries, {scope = 'main', mode = 'run', ...options} = {}) {
@@ -117,8 +119,15 @@ function evidencePair(family = 'scientific') {
   const source = scientific ? 'research_search_scientific_knowledge' : 'research_search_literature';
   const consumer = scientific ? 'research_read_scientific_context' : 'research_read_literature_candidate';
   const good = {searchId: 'observed-search', candidates: [scientific ? {id: 'observed-candidate'} : {candidateId: 'observed-candidate'}]};
+  const candidateField = scientific ? 'id' : 'candidateId';
+  const result = api.defineToolResult(z.object({searchId: z.string().min(1),
+    candidates: z.array(z.object({[candidateField]: z.string().min(1)}).strict())}).strict(), {
+    discovery: {domain: scientific ? 'evidence' : 'literature',
+      produces: [`${family}.searchId`, `${family}.candidateId`]},
+    handles: value => [`${family}.searchId`, ...(value.candidates.length ? [`${family}.candidateId`] : [])]
+  });
   const producer = definition(source, {schema: z.object({query: z.string().min(1)}).strict(),
-    description: 'Search indexed papers and return candidate handles.', run: async () => good});
+    description: 'Search indexed papers and return candidate handles.', result, run: async () => good});
   const reader = definition(consumer, {schema: z.object({searchId: z.string().min(1)}).strict(),
     description: 'Read evidence for a previously observed candidate.', discovery: {domain: 'evidence',
       prerequisites: [idFor(source)], consumes: [`${family}.searchId`, `${family}.candidateId`]}});
@@ -263,6 +272,7 @@ test('inserting and refreshing a pinned context contract preserves live choices 
       await dispatch(f, pair.producer.name, {query: 'cellular imaging'});
       const initial = visible(await f.expose(messages));
       assert.ok(initial.includes(pair.reader.name));
+      assert.equal(f.policy.describeTool(pair.producer.name).exposureReason, 'retained_task');
       assert.deepEqual(f.policy.describeDiscovery().satisfiedDependencies, [pair.edge]);
       const pinned = withPinnedContext(messages);
       for (const current of [pinned, withPinnedContext(pinned, 'Updated acceptance metadata.')]) {
@@ -472,7 +482,9 @@ test('per-clause summaries aggregate dependencies and report dense failure witho
   const summary = f.policy.describeDiscovery();
   assert.equal(summary.clauses.length, 2);
   assert.deepEqual(summary.clauses.map(value => value.confidence), ['exact', 'none']);
-  assert.ok(summary.clauses.every(value => value.dense.status === 'unavailable' && value.dense.reason === 'provider_error'));
+  assert.deepEqual(summary.clauses.map(value => value.dense), [
+    {status: 'not_used', reason: 'exact_name'}, {status: 'unavailable', reason: 'provider_error'}
+  ]);
   assert.equal(summary.needsToolSearch, true);
   assert.deepEqual(summary.satisfiedDependencies, [pair.edge]);
   assert.deepEqual(summary.unavailableDependencies, []);

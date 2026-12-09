@@ -53,6 +53,33 @@ test('navigation continues past old per-run quotas and read tools never mutate o
   }finally{await f.repository.wiki.shutdown();f.close();}
 });
 
+test('combined Wiki read preserves page and section results with strict revision and view inputs',async()=>{
+  const f=scene();try {
+    const created=await f.call('create',{title:'Combined content',kind:'topic',template:'method',evidenceIds:[f.evidence.id],claimIds:[]});
+    await f.repository.wiki.idle();
+    const pageRequest={pageId:created.page.id,offset:0};
+    const page=await f.call('read',pageRequest);
+    assert.deepEqual(await f.call('read_content',{view:'page',...pageRequest}),{view:'page',data:page});
+    assert.deepEqual(await f.call('read_content',{view:'page',...pageRequest}),{view:'page',data:page});
+    assert.ok(page.sections.length>0);
+    const sectionRequest={pageId:created.page.id,sectionId:page.sections[0].id,expectedRevision:page.page.revision,offset:0,maxChars:100};
+    const section=await f.call('read_section',sectionRequest);
+    assert.deepEqual(await f.call('read_content',{view:'section',...sectionRequest}),{view:'section',data:section});
+    const changes=f.db.prepare('SELECT total_changes()').pluck().get();
+    for(const invalid of [
+      {view:'page',...pageRequest,sectionId:page.sections[0].id},
+      {view:'page',...pageRequest,expectedRevision:page.page.revision},
+      {view:'section',pageId:created.page.id,sectionId:page.sections[0].id},
+      {view:'section',...sectionRequest,expectedRevision:page.page.revision+1},
+      {view:'page',...pageRequest,projectId:'other'},
+      {view:'unknown',...pageRequest}
+    ])await assert.rejects(()=>f.call('read_content',invalid));
+    assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),changes);
+    f.controller.abort();
+    await assert.rejects(()=>f.call('read_content',{view:'page',...pageRequest}));
+  }finally{await f.repository.wiki.shutdown();f.close();}
+});
+
 test('plan mode retains Wiki navigation but blocks both draft mutations before dispatch',async()=>{
   const f=scene();try {
     const visible=api.filterPlanModeModelTools(f.tools).map(tool=>tool.name);

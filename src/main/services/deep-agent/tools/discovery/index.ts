@@ -3,6 +3,7 @@ import { createDenseRetriever } from './dense';
 import { boundedTopK, checkAbort, filteredTools, MAX_TOOL_SEARCH_TOP_K, mentionsExact,
   normalizeSearchText, tokenizeToolQuery, toolSearchText } from './text';
 import type { ToolConfidence, ToolDiscovery, ToolDiscoveryOptions, ToolRetrievalMatch } from './types';
+import type { ToolDescriptor } from '../catalog';
 
 export type * from './types';
 export { tokenizeToolQuery, MAX_TOOL_SEARCH_TOP_K } from './text';
@@ -17,8 +18,11 @@ export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDis
     throw new Error('tool_discovery_options_invalid');
   }
   const dense = createDenseRetriever(options.dense, maxCacheEntries);
+  // The current authorized candidate set owns its index. Replacing it drops old
+  // documents without introducing another count or time limit for discovery.
+  let lexicalIndex: ReturnType<typeof indexDocuments> | undefined;
   return Object.freeze({
-    clearCache: dense.clearCache,
+    clearCache() { dense.clearCache(); lexicalIndex = undefined; },
     async search(catalog, request) {
       checkAbort(request.signal);
       if (typeof request.query !== 'string' || request.query.length > 4096) throw new Error('tool_discovery_query_invalid');
@@ -27,18 +31,17 @@ export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDis
       const query = normalizeSearchText(request.query);
       if (!query || tools.length === 0) return freezeCatalogValue({ catalogVersion: catalog.catalogVersion, matches: [],
         confidence: 'none', dense: { status: 'not_used', reason: !query ? 'empty_query' : 'empty_candidates' }, topK });
-      const queryTokens = [...new Set(tokenizeToolQuery(query))];
-      const documents = tools.map(tool => tokenizeToolQuery(toolSearchText(tool)));
-      const frequencies = documents.map(tokens => {
-        const frequency = new Map<string, number>();
-        for (const token of tokens) frequency.set(token, (frequency.get(token) ?? 0) + 1);
-        return frequency;
-      });
-      const documentFrequency = new Map<string, number>();
-      for (const frequency of frequencies) for (const token of frequency.keys()) {
-        documentFrequency.set(token, (documentFrequency.get(token) ?? 0) + 1);
+      if (request.preferExact) {
+        const exact = tools.filter(tool => [tool.id, tool.name, tool.modelVisibleName].some(name => mentionsExact(query, name)));
+        if (exact.length) return freezeCatalogValue({catalogVersion: catalog.catalogVersion,
+          matches: exact.slice(0, topK).map(tool => ({id: tool.id, exposureReason: 'exact_name' as const,
+            confidence: 'exact' as const, scores: {exactName: 1, alias: 0, bm25: 0, dense: null, total: 4}})),
+          confidence: 'exact', dense: {status: 'not_used', reason: 'exact_name'}, topK});
       }
-      const averageLength = documents.reduce((sum, doc) => sum + doc.length, 0) / documents.length || 1;
+      const queryTokens = [...new Set(tokenizeToolQuery(query))];
+      const indexKey = JSON.stringify([catalog.catalogVersion, tools.map(tool => [tool.id, tool.descriptorVersion])]);
+      if (lexicalIndex?.key !== indexKey) lexicalIndex = indexDocuments(indexKey, tools);
+      const {lengths, frequencies, documentFrequency, averageLength} = lexicalIndex;
       const semantic = await dense.score(catalog.catalogVersion, tools, query, request.signal);
       checkAbort(request.signal);
       const matches: ToolRetrievalMatch[] = [];
@@ -54,7 +57,7 @@ export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDis
           matchedTerms++;
           const occurrences = documentFrequency.get(token)!;
           const inverse = Math.log(1 + (tools.length - occurrences + 0.5) / (occurrences + 0.5));
-          bm25 += inverse * frequency * 2.2 / (frequency + 1.2 * (0.25 + 0.75 * documents[index].length / averageLength));
+          bm25 += inverse * frequency * 2.2 / (frequency + 1.2 * (0.25 + 0.75 * lengths[index] / averageLength));
         }
         const denseScore = semantic.scores.get(tool.id) ?? null;
         const positiveDense = Math.max(0, denseScore ?? 0);
@@ -73,4 +76,20 @@ export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDis
         confidence: matches[0]?.confidence ?? 'none', dense: semantic.status, topK });
     }
   } satisfies ToolDiscovery);
+}
+
+function indexDocuments(key: string, tools: readonly ToolDescriptor[]) {
+  const documents = tools.map(tool => tokenizeToolQuery(toolSearchText(tool)));
+  const frequencies = documents.map(tokens => {
+    const frequency = new Map<string, number>();
+    for (const token of tokens) frequency.set(token, (frequency.get(token) ?? 0) + 1);
+    return frequency;
+  });
+  const documentFrequency = new Map<string, number>();
+  for (const frequency of frequencies) for (const token of frequency.keys()) {
+    documentFrequency.set(token, (documentFrequency.get(token) ?? 0) + 1);
+  }
+  const lengths = documents.map(document => document.length);
+  return {key, frequencies, documentFrequency, lengths,
+    averageLength: lengths.reduce((sum, length) => sum + length, 0) / lengths.length || 1};
 }

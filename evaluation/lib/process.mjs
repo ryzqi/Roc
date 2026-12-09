@@ -12,11 +12,11 @@ export async function command(executable, args, { cwd, signal, timeoutMs = 60000
   const start = Date.now(), chunks = { stdout: [], stderr: [] };
   let size = 0, oversized = false, timedOut = false, cleanup;
   const stop = () => { cleanup ??= terminateProcessTreeWithRetry(child); void cleanup.catch(() => {}); };
-  const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
+  const timer = timeoutMs === null ? undefined : setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
   signal?.addEventListener('abort', stop, { once: true });
   for (const stream of ['stdout', 'stderr']) child[stream].on('data', bytes => {
     size += bytes.length;
-    if (size > maxBytes) { oversized = true; stop(); } else chunks[stream].push(bytes);
+    if (maxBytes !== null && size > maxBytes) { oversized = true; stop(); } else chunks[stream].push(bytes);
   });
   try {
     if (signal?.aborted) stop();

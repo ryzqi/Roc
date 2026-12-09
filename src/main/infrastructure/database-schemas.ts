@@ -83,7 +83,7 @@ CREATE INDEX idx_database_health_checks_db_checked
 };
 
 export const agentSchema: RocDatabaseSchema = {
-  version: 25,
+  version: 26,
   sql: `
 CREATE TABLE "agent_call_observations" (
   run_id TEXT NOT NULL, call_id TEXT NOT NULL, started_at TEXT NOT NULL,
@@ -152,7 +152,7 @@ CREATE TABLE agent_execution_grants (
       resource_scope_hash TEXT NOT NULL,
       manifest_hash TEXT NOT NULL,
       network_policy TEXT NOT NULL CHECK(network_policy IN ('deny','inherit')),
-      max_duration_ms INTEGER NOT NULL CHECK(max_duration_ms > 0 AND max_duration_ms <= 120000),
+      max_duration_ms INTEGER CHECK(max_duration_ms IS NULL OR (max_duration_ms > 0 AND max_duration_ms <= 120000)),
       max_output_bytes INTEGER NOT NULL CHECK(max_output_bytes > 0 AND max_output_bytes <= 1048576),
       approval_reference TEXT,
       status TEXT NOT NULL CHECK(status IN ('issued','consumed','revoked','expired')),
@@ -168,6 +168,28 @@ CREATE TABLE agent_execution_run_fences (
       run_id TEXT PRIMARY KEY,
       revoked_at TEXT NOT NULL,
       FOREIGN KEY(run_id) REFERENCES agent_runs(id) ON DELETE CASCADE
+    );
+CREATE TABLE agent_command_sessions (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+      thread_id TEXT NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+      execution_path TEXT NOT NULL,
+      tool_call_id TEXT NOT NULL,
+      operation_id TEXT NOT NULL,
+      input_hash TEXT NOT NULL,
+      tool_name TEXT NOT NULL,
+      profile TEXT NOT NULL CHECK(profile IN ('isolated_read','isolated_write','trusted_host')),
+      workspace_path TEXT NOT NULL,
+      workspace_dev TEXT NOT NULL,
+      workspace_ino TEXT NOT NULL,
+      manifest_hash TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('running','completed','not_started','unknown')),
+      cancellation_requested INTEGER NOT NULL DEFAULT 0 CHECK(cancellation_requested IN (0,1)),
+      result_json TEXT,
+      error_code TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(run_id,execution_path,tool_call_id)
     );
 CREATE TABLE agent_harness_revisions (
   run_id TEXT PRIMARY KEY REFERENCES agent_runs(id) ON DELETE CASCADE,

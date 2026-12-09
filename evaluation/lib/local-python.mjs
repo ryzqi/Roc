@@ -77,7 +77,7 @@ export async function runPython(environment, script, args, { readRoots, writeRoo
   const policy = pythonPolicy(environment, readRoots, writeRoot);
   writeFileSync(join(evidenceDir, 'sandbox.sb'), policy, { flag: 'wx', mode: 0o600 });
   const wrapper = `import resource,runpy,sys,os
-resource.setrlimit(resource.RLIMIT_CPU, (${Math.ceil(timeoutMs / 1000)}, ${Math.ceil(timeoutMs / 1000) + 1}))
+${timeoutMs === null ? '' : `resource.setrlimit(resource.RLIMIT_CPU, (${Math.ceil(timeoutMs / 1000)}, ${Math.ceil(timeoutMs / 1000) + 1}))`}
 resource.setrlimit(resource.RLIMIT_FSIZE, (67108864,67108864))
 resource.setrlimit(resource.RLIMIT_NOFILE, (128,128))
 sys.path.insert(0,os.path.dirname(sys.argv[1]))

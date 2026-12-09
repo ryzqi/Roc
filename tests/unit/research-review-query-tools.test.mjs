@@ -42,7 +42,9 @@ function connect(f, id = 'query-tool-parent', signal = new AbortController().sig
     executionGrantBroker: broker, capabilities: {invoke: (...args) => wrap(() => registry.invoke(...args))}
   });
   assert.deepEqual(tools.map(tool => tool.name).sort(),
-    api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
+    manifest.tools.filter(tool => tool.canonicalIdentity.startsWith('research:') &&
+      api.RESEARCH_TOOL_DESCRIPTORS.some(descriptor => descriptor.name === tool.modelVisibleName))
+      .map(tool => tool.modelVisibleName).sort());
   return {runId, threadId, manifest, snapshot, broker, registry,
     start: tools.find(tool => tool.name === 'research_review_execute_query'),
     get: tools.find(tool => tool.name === 'research_review_get_query'),

@@ -57,7 +57,7 @@ test('independent markdown and claim pages reconstruct complete artifact content
     status: 'draft', path: 'notes.md', updatedAt: '2026-11-03T00:00:00.000Z'};
   const output = {title: 'Recorded notes', verdict: 'uncertain', markdown: '# Notes\n' + '中😀 source text\n'.repeat(2000),
     claims: Array.from({length: 43}, (_, index) => ({subjectType: 'claim', status: 'hypothesis',
-      content: `Claim ${index}: ` + 'Long source comparison. '.repeat(40), evidenceIds: []})),
+      content: `Claim ${index}: ` + 'Long source comparison. '.repeat(40).trimEnd(), evidenceIds: []})),
     sections: [{title: 'Late claim', claimIndexes: [42]}]};
   const read = connect(async (name, request) => {
     if (name === 'research.artifacts.get') {assert.deepEqual(request, {id: artifact.id}); return artifact;}
@@ -131,7 +131,8 @@ test('manuscript pages preserve inspected versions, full claims and sections wit
 });
 
 test('empty content remains explicit and pagination retains project and cancellation guards', async () => {
-  const artifact = {id: 'empty', projectId: 'project', kind: 'reading_notes', path: 'empty.md'};
+  const artifact = {id: 'empty', projectId: 'project', kind: 'reading_notes', stage: 'reading', title: 'Empty notes',
+    status: 'draft', path: 'empty.md', updatedAt: '2026-11-03T00:00:00.000Z'};
   let calls = 0;
   const read = connect(async name => {calls++; return name === 'research.artifacts.get' ? artifact : null;})('research_read_artifact');
   const empty = await read.invoke({artifactId: artifact.id});

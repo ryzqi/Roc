@@ -16,6 +16,7 @@ before(async () => {
   await build({stdin: {contents: `
     export {createResearchTools, RESEARCH_TOOL_DESCRIPTORS} from './src/main/plugins/agent/research-tools';
     export {createWikiTools} from './src/main/plugins/agent/wiki-tools';
+    export {currentResearchToolName} from './src/main/plugins/agent/research-tool-compatibility';
     export {literatureContext} from './src/main/services/literature-context';
     export {scientificKnowledgeSearchSchema} from './src/shared/schemas/research-scientific-knowledge-search';
     export {z} from 'zod';
@@ -96,20 +97,27 @@ test('catalog exemplars are executable and their actual results satisfy declared
   }
 });
 
-test('all three new names and legacy names remain registered with their original permission boundaries', () => {
+test('consolidated and legacy names remain registered with their original permission boundaries', () => {
   const c = connect(), names = c.tools.map(tool => tool.name);
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual([...names].sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
   for (const [canonical, aliases, scopes] of [
     ['research_wiki_search_science', ['research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations'], ['main', 'subagent']],
     ['research_project_status', ['research_overview', 'research_stage_runs', 'research_inspect_workflow'], ['main', 'subagent']],
-    ['research_literature_status', ['research_get_literature_import', 'research_get_literature_processing'], ['main']]
+    ['research_literature_status', ['research_get_literature_import', 'research_get_literature_processing'], ['main']],
+    ['research_inspect_writing', ['research_check_draft_grounding', 'research_review_writing_impact'], ['main', 'subagent']],
+    ['research_wiki_read_content', ['research_wiki_read', 'research_wiki_read_section'], ['main', 'subagent']]
   ]) {
     for (const name of [canonical, ...aliases]) {
       assert.ok(names.includes(name));
       const descriptor = api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name);
       assert.equal(descriptor.effectClass, 'none');
       assert.deepEqual(descriptor.executionScopes, scopes);
+    }
+    for (const alias of aliases) {
+      assert.equal(api.currentResearchToolName(alias, new Set([canonical])), canonical);
+      assert.equal(api.currentResearchToolName(alias, new Set([canonical, alias])), alias, 'historical authority keeps its exact tool');
+      assert.equal(api.currentResearchToolName(alias, new Set()), alias, 'missing replacements cannot grant authority');
     }
     const schema = api.z.toJSONSchema(c.get(canonical).schema, {io: 'input'});
     assert.equal(schema.type, 'object'); assert.equal(schema.additionalProperties, false);

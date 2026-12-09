@@ -67,7 +67,9 @@ function detectUnboundToolCall(
       ? `unknown_${request.toolCall.name}`
       : request.toolCall.id,
     name: request.toolCall.name,
-    content: `${request.toolCall.name} is not an available tool. Available tools: ${[...options.policy.allowedTools].join(', ')}.`,
+    content: options.policy.allowedTools.has('tool_search')
+      ? `${request.toolCall.name} is not an available tool. Use tool_search with the intended task or exact tool name to discover authorized tools and their parameters.`
+      : `${request.toolCall.name} is not an available tool. Available tools: ${[...options.policy.allowedTools].join(', ')}.`,
     status: 'error'
   });
 }

@@ -29,7 +29,7 @@ after(() => { if (directory) rmSync(directory, { recursive: true, force: true })
 
 const builtins = ['write_todos', 'task', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep'];
 const reserved = [
-  ...builtins, 'ask_user', 'session_search', 'memory_search', 'remember', 'read_context_artifact',
+  ...builtins, 'ask_user', 'session_search', 'memory_search', 'remember', 'read_context_artifact', 'read_command', 'cancel_command',
   'resolve_background_task_time', 'propose_background_task', 'schedule_background_task',
   'read_background_task', 'update_background_task', 'cancel_background_task',
   'run_shell_command', 'run_isolated_read_command', 'run_trusted_host_command',
@@ -40,7 +40,8 @@ const input = (overrides = {}) => ({
   deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
   requestedCapabilities: { mcpServers: [], skills: [] }, ...overrides
 });
-const runtimeTools = manifest => manifest.tools.filter(tool => tool.toolVersion === 'roc-runtime-tool-v1');
+const runtimeTools = manifest => manifest.tools.filter(tool => api.BASE_TOOL_DECLARATIONS.some(declaration =>
+  ['runtime', 'framework'].includes(declaration.registration) && declaration.name === tool.modelVisibleName));
 
 test('base declarations preserve framework identity, legacy imports and forbidden execute registration', () => {
   const names = api.BASE_TOOL_DECLARATIONS.map(tool => tool.name);
@@ -77,7 +78,7 @@ test('Plan Mode preserves blocked names and rejects execution before dispatch wh
     'write_file', 'edit_file', 'delete_file', 'remember',
     'research_wiki_create', 'research_wiki_draft', 'research_wiki_resynthesize', 'research_wiki_update_sources',
     'research_wiki_retry_paper', 'research_request_paper_deep_knowledge', 'research_prepare_writing_context',
-    'run_shell_command', 'run_isolated_read_command', 'run_trusted_host_command', 'execute',
+    'run_shell_command', 'run_isolated_read_command', 'run_trusted_host_command', 'read_command', 'cancel_command', 'execute',
     'propose_background_task', 'schedule_background_task', 'update_background_task', 'cancel_background_task'
   ];
   assert.deepEqual(new Set(api.PLAN_MODE_BLOCKED_TOOL_NAMES), new Set(blocked));
@@ -115,7 +116,9 @@ test('runtime manifests preserve base order, scopes and effects across modes and
     ['session_search', ['main'], 'memory', 'none'],
     ['memory_search', ['main'], 'memory', 'none'],
     ['remember', ['main'], 'memory', 'external_call'],
-    ['read_context_artifact', ['main', 'subagent'], 'memory', 'none']
+    ['read_context_artifact', ['main', 'subagent'], 'memory', 'none'],
+    ['read_command', ['main', 'subagent'], 'app', 'none'],
+    ['cancel_command', ['main', 'subagent'], 'app', 'external_call']
   ];
   for (const mode of ['chat', 'plan']) for (const workflowHint of [null, 'propose_background_task', 'background_task_change']) {
     const { manifest } = api.compileRunCapabilityManifest(input({ mode, workflowHint }));
@@ -130,15 +133,18 @@ test('runtime manifests preserve base order, scopes and effects across modes and
       assert.equal(tool.canonicalIdentity, `builtin:${tool.modelVisibleName}`);
       assert.deepEqual(tool.approvalPolicy, { kind: 'none' });
       assert.equal(tool.riskLevel, tool.effectClass === 'none' ? 'low' : 'medium');
-      assert.equal(tool.idempotencyStrategy, tool.effectClass === 'none' ? 'none' : 'tool_call');
-      assert.equal(tool.reconcileStrategy, tool.effectClass === 'none' ? 'none' : 'manual_confirmation');
+      assert.equal(tool.idempotencyStrategy, tool.effectClass === 'none' || tool.modelVisibleName === 'cancel_command' ? 'none' : 'tool_call');
+      assert.equal(tool.reconcileStrategy, tool.effectClass === 'none' ? 'none'
+        : tool.modelVisibleName === 'cancel_command' ? 'retry_safe' : 'manual_confirmation');
+      assert.equal(tool.toolVersion, tool.modelVisibleName === 'edit_file' ? 'roc-file-edit-v2'
+        : ['read_command', 'cancel_command'].includes(tool.modelVisibleName) ? 'roc-command-session-v2' : 'roc-runtime-tool-v1');
     }
     assert.equal(manifest.tools.some(tool => tool.modelVisibleName === 'execute'), false);
     const child = api.createEffectiveToolPolicy(manifest, 'subagent', mode === 'plan' ? 'plan' : 'run');
     assert.deepEqual([...child.allowedTools].filter(name => tools.some(tool => tool.modelVisibleName === name)),
       mode === 'plan'
         ? ['tool_search', 'write_todos', 'ls', 'read_file', 'glob', 'grep', 'read_context_artifact']
-        : ['tool_search', 'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'read_context_artifact']);
+        : ['tool_search', 'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'read_context_artifact', 'read_command', 'cancel_command']);
   }
 });
 

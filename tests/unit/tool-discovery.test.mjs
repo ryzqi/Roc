@@ -98,6 +98,30 @@ test('Chinese Han tokenization supports unspaced queries and mixed Latin text de
   assert.ok(lexical.matches[0].scores.bm25 > 0);
 });
 
+test('explicit tool discovery bypasses unavailable embeddings without adding a deadline', async () => {
+  const input = catalog([{name: 'read_calibration'}, {name: 'search_calibration'}]);
+  const search = api.createToolDiscovery({dense: {version: 'must-not-run', dimensions: 2,
+    async embed() {throw new Error('exact discovery must not embed');}}});
+  const result = await search.search(input, request(input, 'Use read_calibration', {preferExact: true}));
+  assert.deepEqual(result.matches.map(match => match.id), ['fixture:read_calibration']);
+  assert.deepEqual(result.dense, {status: 'not_used', reason: 'exact_name'});
+  const denied = await search.search(input, request(input, 'Use read_calibration',
+    {preferExact: true, allowedCanonicalIds: ['fixture:search_calibration']}));
+  assert.equal(denied.matches.some(match => match.id === 'fixture:read_calibration'), false);
+});
+
+test('lexical index follows actual candidates and changed definitions after reuse', async () => {
+  const input = catalog([{name: 'first', description: 'Raman spectroscopy'}, {name: 'second', description: 'Marine biology'}]);
+  const search = api.createToolDiscovery();
+  assert.equal((await search.search(input, request(input, 'Raman spectroscopy'))).matches[0].id, 'fixture:first');
+  assert.deepEqual((await search.search(input, request(input, 'Raman spectroscopy',
+    {allowedCanonicalIds: ['fixture:second']}))).matches, []);
+  const changed = catalog([{name: 'first', description: 'Marine biology'}, {name: 'second', description: 'Raman spectroscopy'}]);
+  assert.equal((await search.search(changed, request(changed, 'Raman spectroscopy'))).matches[0].id, 'fixture:second');
+  search.clearCache();
+  assert.equal((await search.search(input, request(input, 'Raman spectroscopy'))).matches[0].id, 'fixture:first');
+});
+
 test('BM25 ranks topical text and breaks exact score ties by canonical identity', async () => {
   const input = catalog([
     { name: 'z', description: 'quantum particle spectroscopy', tags: ['analysis'] },

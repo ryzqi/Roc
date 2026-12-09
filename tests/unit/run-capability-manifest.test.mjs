@@ -128,7 +128,10 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
   const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
   const builtIns = new Set(['ls', 'glob', 'grep', 'read_file', 'write_file', 'edit_file', 'task', 'write_todos']);
   const observed = [];
-  const searchResult = { searchId: 'routing-search', candidates: [{ candidateId: 'routing-candidate', title: 'Agent research' }] };
+  const searchResult = {schemaVersion: 14, ranking: {method: 'rrf', version: 1, k: 60, sourceWeights: []},
+    executionId: 'routing-execution', strategy: null, searchId: 'routing-search', createdAt: '2026-12-08',
+    expiresAt: '2026-12-15', status: 'complete', candidates: [], sources: [], truncated: false,
+    warnings: [], total: 0, nextOffset: null};
   const sizes = [];
   for (const dynamicallyRoute of [false, true]) {
     const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
@@ -202,7 +205,7 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
     }
     if (dynamicallyRoute) {
       assert.ok(!transcript[0].body.tools.some(tool => tool.function.name === 'research_read_literature_search'));
-      assert.equal(policy.describeTool('research_read_literature_search').exposureReason, 'related_result');
+  assert.equal(policy.describeTool('research_read_literature_search').exposureReason, 'retained_task');
     }
   }
   assert.equal(observed.length, 4);
@@ -253,7 +256,7 @@ test('wiki and review routes retain complete read and execution lifecycle paths'
   const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
   const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
   for (const [query, names] of [
-    ['搜索 Wiki 方法章节', ['research_wiki_search', 'research_wiki_read', 'research_wiki_read_section',
+    ['搜索 Wiki 方法章节', ['research_wiki_search', 'research_wiki_read_content',
       'research_read_scientific_context', 'research_validate_scientific_evidence']],
     ['运行系统综述查询', ['research_review_read', 'research_review_execute_query',
       'research_review_get_query', 'research_review_cancel_query']],
@@ -463,7 +466,6 @@ test('project review reads share the frozen manifest and proposals use safe exac
   const compiled = api.compileRunCapabilityManifest(input({researchProjectId: 'review-project'}));
   const tools = compiled.manifest.tools.filter(tool => tool.modelVisibleName.startsWith('research_review_'));
   assert.deepEqual(tools.map(tool => [tool.modelVisibleName, tool.idempotencyStrategy, tool.reconcileStrategy, tool.executionScopes]), [
-    ['research_review_writing_impact', 'none', 'none', ['main', 'subagent']],
     ['research_review_read', 'none', 'none', ['main', 'subagent']],
     ['research_review_suggest_title', 'tool_call', 'retry_safe', ['main']],
     ['research_review_suggest_fulltext', 'tool_call', 'retry_safe', ['main']],

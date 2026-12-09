@@ -8,6 +8,7 @@ import { todoListMiddleware } from 'langchain';
 import { loadInventoryRuntime, repositoryRoot } from './runtime.mjs';
 import { compileScenario, createMcpFixture, exposureQueries, fixtureSource,
   inventoryScenarios, offlineOnly, taskContract } from './fixtures.mjs';
+import { generateStageToolInventory } from './stage-inventory.mjs';
 
 const sourcePaths = {
   base: 'src/main/services/deep-agent/base-tool-declarations.ts',
@@ -61,13 +62,23 @@ function schemaRecord(api, tool) {
   return { inputSchema, schemaHash: api.hashToolInput(inputSchema) };
 }
 
+function resultContractRecord(api, tool) {
+  const schema = tool.metadata?.outputSchema;
+  return schema === undefined || schema === null
+    ? {status: 'unknown', source: 'unknown', schemaHash: null, localDecoderBound: false}
+    : {status: 'declared', source: 'runtime.metadata.outputSchema', schemaHash: api.hashToolInput(schema),
+      localDecoderBound: api.readToolResultContract(tool) !== undefined};
+}
+
 export function executorInput(scenario, manifest, mcpTools) {
   return {
     executionGrantBroker: {}, threadId: 'inventory-thread', runId: 'inventory-run',
     capabilities: { invoke: async name => name === 'mcp.tools.get' ? mcpTools() : offlineOnly() },
     capabilityManifest: manifest, enabledCapabilities: manifest.resolvedCapabilities,
     runtimeWorkspacePath: null, selfConfigService: scenario.selfConfigAvailable ? {} : undefined,
-    shellExecutionAdapter: scenario.shellAdapterAvailable ? offlineOnly : undefined,
+    shellExecutionAdapter: scenario.shellAdapterAvailable ? {
+      executeAgentCommand: offlineOnly, readCommandSession: offlineOnly, cancelCommandSession: offlineOnly
+    } : undefined,
     shellAllowedCommands: scenario.shellAllowedCommands, mode: scenario.mode === 'chat' ? 'run' : scenario.mode,
     abortSignal: new AbortController().signal, researchProjectId: scenario.researchProjectId
   };
@@ -256,7 +267,7 @@ export async function generateToolInventory(api) {
         : api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS.some(t => t.name === name) ? sourcePaths.researchRuntime
         : source === 'mcp' ? fixtureSource : sourcePaths.base,
       // No invented domain taxonomy: resourceScope comes directly from the manifest.
-      contracts: variants, ...schemaRecord(api, implementation),
+      contracts: variants, ...schemaRecord(api, implementation), outputContract: resultContractRecord(api, implementation),
       ...(schemaVariants.get(name).size > 1 ? {schemaVariants: [...schemaVariants.get(name).values()]
         .sort((a, b) => a.schemaHash.localeCompare(b.schemaHash))} : {}),
       registered: registeredIn.length > 0, authorized: authorizedIn.length > 0, modelVisible: modelVisibleIn.length > 0,
@@ -271,11 +282,11 @@ export async function generateToolInventory(api) {
       modelVisibleMeaning: 'Production exposure and usage middleware observed with the declared query fixture',
       subagentMethod: 'Production Roc specs recompiled with installed createSubAgent; provider cache/repair/skills middleware adds no tools in these fixtures' },
     coverage: { modes: api.chatRunModeSchema.options, runtimeModes: api.runExecutionModeSchema.options,
-      queries: exposureQueries, scope: 'RunCapabilityManifest tools and every declarative Run harness subagent',
+      queries: exposureQueries, scope: 'RunCapabilityManifest tools and every declarative Run harness subagent; separate research-stage inventory',
       unsupported: [
         { condition: 'live-mcp-discovery', reason: 'Live discovery is not performed; MCP counts cover only the supplied offline fixture' },
-        { condition: 'research-stage-workers', source: 'src/main/plugins/research/role-profiles.ts',
-          reason: 'Separate role-capability runtime outside RunCapabilityManifest; stage execution and its worker tools are not constructed' },
+        { condition: 'research-stage-execution', source: 'src/main/plugins/research/role-profiles.ts',
+          reason: 'Stage factories and registrations are observed separately; live effects and scientific-review child construction are not executed' },
         { condition: 'async-or-compiled-subagents', source: 'src/main/services/deep-agent/subagents.ts',
           reason: 'No such subagents configured by createRoleSubagents; Roc builder requires declarative specs' }
       ] },
@@ -287,7 +298,7 @@ export async function generateToolInventory(api) {
       reason: api.BASE_TOOL_DECLARATIONS.some(def => def.name === tool.name && def.registration === 'blocked_framework')
         ? 'explicitly_blocked_framework_tool' : 'no_roc_manifest_declaration',
       source: 'deepagents.createFilesystemMiddleware', ...schemaRecord(api, tool) })),
-    catalog, scenarios, rejectedScenarios,
+    catalog, scenarios, rejectedScenarios, stageWorkers: generateStageToolInventory(api),
     perRoundExposure: { source: 'agent_calls.envelope_json.visibleTools', observation: sourcePaths.usage,
       storage: 'existing RunUsageLedger', fixtureRounds: true,
       extraction: 'evaluation/lib/tool-exposure/ledger-exposure.mjs', missingFieldMeaning: 'unobserved, not zero' }

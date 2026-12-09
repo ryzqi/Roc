@@ -37,12 +37,14 @@ export function stageScience(dataset, task, workspace) {
 }
 export async function executeScience(task, workspace, signal, limits) {
   fileInventory(workspace);
-  if (!limits || limits.timeoutMs <= 0 || limits.timeoutMs > 120000 || limits.maxBytes <= 0 || limits.maxBytes > 1048576) fail('policy', 'science_execution_limits_required');
+  if (!limits || limits.timeoutMs != null && (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs <= 0 || limits.timeoutMs > 120000)
+    || limits.maxBytes != null && (!Number.isInteger(limits.maxBytes) || limits.maxBytes <= 0 || limits.maxBytes > 1048576)) fail('policy', 'science_execution_limits_required');
   const environment = loadPython(task.environment.pythonEnvironment);
   if (environment.lock.identity !== task.environment.pythonIdentity) fail('environment', 'science_python_identity_changed');
   const evidenceDir = directory(dirname(dirname(workspace)), 'python-execution');
   let result;
-  try { result = await runPython(environment, join(workspace, 'solution.py'), [], { readRoots: [], writeRoot: workspace, directory: evidenceDir, signal, ...limits }); }
+  try { result = await runPython(environment, join(workspace, 'solution.py'), [], { readRoots: [], writeRoot: workspace, directory: evidenceDir, signal,
+    timeoutMs: limits.timeoutMs ?? null, maxBytes: limits.maxBytes ?? null }); }
   catch (error) {
     if (['process_timeout', 'process_evidence_limit'].includes(error.message)) fail('agent', 'scientific_execution_limit');
     throw error;

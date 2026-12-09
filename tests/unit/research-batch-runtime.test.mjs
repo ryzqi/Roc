@@ -147,11 +147,12 @@ async function fixture({script, mode = 'run', legacy = false, omitTargets = [], 
           assert.equal(request.projectId, 'project');
           return scientificQuery(request.query);
         case 'research.knowledge.scientificContext': return scientificContext(request);
-        case 'research.artifacts.get': return {id: request.id, projectId: 'project', stage: 'reading', kind: 'notes',
-          title: 'Reading notes', status: 'ready', path: 'notes.md', updatedAt: '2026-12-08T00:00:00.000Z'};
+        case 'research.artifacts.get': return {id: request.id, projectId: 'project', stage: 'reading', kind: 'reading_notes',
+          title: 'Reading notes', status: 'draft', path: 'notes.md', updatedAt: '2026-12-08T00:00:00.000Z'};
         case 'research.artifacts.content':
           assert.equal(request.projectId, 'project');
-          return {output: {markdown: 'Observed notes; conclusions still need validation.', claims: [], sections: []}};
+          return {output: {title: 'Reading notes', verdict: 'uncertain',
+            markdown: 'Observed notes; conclusions still need validation.', claims: [], sections: []}};
         case 'research.library.listAcquisition':
           assert.equal(request.projectId, 'project');
           return {jobs: [], total: 0, nextOffset: null};
@@ -318,7 +319,7 @@ for (const role of [undefined, 'evidence']) {
       const originalManifest = JSON.stringify(f.authority), originalTools = [...f.realTools];
       await f.invoke();
       assert.ok(output, 'batch returned an actual graph tool result');
-      assert.equal(output.status, role ? 'partial' : 'completed');
+      assert.equal(output.status, role ? 'partial' : 'completed', JSON.stringify(output.results));
       assert.equal(output.results[0].status, 'completed');
       assert.equal(output.results[0].data.contextId, contextId);
       assert.equal(output.results[0].data.supportStatus, 'requires_validation');
@@ -373,7 +374,7 @@ test('specialist batches intersect role targets with original manifest scopes', 
         .map(message => ({id: message.tool_call_id, status: message.status, content: message.content}))}));
     for (const role of roles) {
       const output = outputs.get(role);
-      assert.equal(output.status, 'partial');
+      assert.equal(output.status, 'partial', JSON.stringify(output.results));
       assert.deepEqual(output.results.map(result => result.status), ['completed', 'denied', 'denied']);
       assert.ok(output.results.slice(1).every(result => result.receipt.execution === 'not_started' && result.data === null));
       assertBatchLedger(f, output, {role, parentCallId: `batch-${role}`, searchCatalogVersion: catalogs.get(role)});

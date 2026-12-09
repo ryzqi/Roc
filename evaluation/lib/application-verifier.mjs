@@ -20,6 +20,39 @@ export const applicationSessionContract = Object.freeze({
   verification: 'sqlite-transport-workspace-process-multiphase-v1'
 });
 
+export function dynamicMenuMatchesLedger(tools, allowedNames, visibleTools) {
+  return Array.isArray(tools) && Array.isArray(visibleTools) && tools.length === visibleTools.length
+    && new Set(tools.map(tool => tool?.function?.name)).size === tools.length
+    && tools.every((tool, index) => tool?.type === 'function' && allowedNames.includes(tool.function?.name)
+      && tool.function.parameters && typeof tool.function.parameters === 'object'
+      && visibleTools[index]?.name === tool.function.name
+      && visibleTools[index].schemaHash === wireSchemaHash(tool.function.parameters));
+}
+
+// Independently implement the documented catalog v1 fingerprint for wire JSON.
+// Only schema-valued locations are traversed; defaults/examples/const are data.
+function wireSchemaHash(schema) {
+  const maps = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas']);
+  const singles = new Set(['additionalProperties', 'additionalItems', 'unevaluatedProperties', 'unevaluatedItems',
+    'contains', 'contentSchema', 'else', 'if', 'not', 'propertyNames', 'then']);
+  const lists = new Set(['allOf', 'anyOf', 'oneOf', 'prefixItems']);
+  const sorted = values => [...values].sort((a, b) => {
+    const left = JSON.stringify(a), right = JSON.stringify(b); return left < right ? -1 : left > right ? 1 : 0;
+  });
+  const visit = item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    return Object.fromEntries(Object.entries(item).map(([key, value]) => [key,
+      ['required', 'enum', 'type'].includes(key) && Array.isArray(value) ? sorted(value)
+        : maps.has(key) && value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, child]) => [name, visit(child)]))
+          : lists.has(key) && Array.isArray(value) ? value.map(visit)
+            : key === 'items' ? Array.isArray(value) ? value.map(visit) : visit(value)
+              : ['dependentRequired', 'dependencies'].includes(key) && value && typeof value === 'object'
+                ? Object.fromEntries(Object.entries(value).map(([name, child]) => [name, Array.isArray(child) ? sorted(child) : visit(child)]))
+                : singles.has(key) ? visit(value) : value]));
+  };
+  return hash(visit(schema));
+}
+
 export function applicationContractForInput(input) {
   return input.session === undefined ? applicationContract : applicationSessionContract;
 }
@@ -168,7 +201,13 @@ export function verifyApplicationEvidence({ artifact, input, directory, config, 
         && responses[index].body.choices[0]?.message?.role === 'assistant'),
     ['transcript.jsonl', 'responses.jsonl', 'output.json'], { host: requests, worker: output.requests, responses: responses.length });
     const modelCalls = state.calls.filter(call => call.kind === 'model');
-    check('fixed-tool-schemas', schema.toolSchemaHash === toolSchemaHash && schema.toolSchemaHash === hash(schema.tools)
+    const dynamicMenus = artifact.toolExposureStrategy !== undefined;
+    const agentRequests = proposed.filter((request, index) => JSON.parse(modelCalls[index]?.envelope_json ?? '{}').purpose === 'agent');
+    check(dynamicMenus ? 'dynamic-tool-schemas-and-ledger' : 'fixed-tool-schemas', schema.toolSchemaHash === toolSchemaHash
+      && (dynamicMenus ? schema.toolSchemaHash === hash(schema.rounds) && schema.rounds?.length === agentRequests.length
+        && schema.rounds.every((round, index) => round.requestIndex === agentRequests[index].index
+          && round.schemaHash === hash(agentRequests[index].body.tools ?? []) && hash(round.tools) === round.schemaHash)
+        : schema.toolSchemaHash === hash(schema.tools))
       && proposed.every((request, index) => {
         const purpose = JSON.parse(modelCalls[index]?.envelope_json ?? '{}').purpose;
         if (purpose === 'summary') return summaryRequest(request);
@@ -176,7 +215,8 @@ export function verifyApplicationEvidence({ artifact, input, directory, config, 
         return purpose === 'agent' && Array.isArray(tools) && tools.every(tool =>
         tool?.type === 'function' && typeof tool.function?.name === 'string' && tool.function.parameters
         && typeof tool.function.parameters === 'object' && !Array.isArray(tool.function.parameters))
-        && hash(tools.map(t => t.function.name).sort()) === hash(names) && hash(tools) === schema.toolSchemaHash;
+        && (dynamicMenus ? dynamicMenuMatchesLedger(tools, names, JSON.parse(modelCalls[index].envelope_json).visibleTools)
+          : hash(tools.map(t => t.function.name).sort()) === hash(names) && hash(tools) === schema.toolSchemaHash);
       }),
     ['transcript.jsonl', 'tool-schema.json']);
     check('final-answer-boundary', Array.isArray(final.kwargs.tool_calls) && final.kwargs.tool_calls.length === 0

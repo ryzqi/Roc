@@ -14,6 +14,7 @@ import { createDynamicToolMenu } from './tools/dynamic-menu';
 import type { DenseEmbeddingAdapter } from './tools/discovery';
 import { createToolRolePolicy, type ToolRole, type ToolRoleReceipt } from './tools/roles';
 import { readToolRoleExecution, type ToolRoleExecution } from './tools/role-execution';
+import {readToolResultContract, type ToolResultContract} from './tools/definitions/result-contract';
 
 // Preserve the existing research family guards without duplicating their tool names or effects.
 export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
@@ -85,6 +86,7 @@ export function createEffectiveToolPolicy(
     : authorizedTools;
   const route = scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
   const createState = () => ({catalog: undefined as ToolCatalog | undefined,
+    resultContracts: new Map<string, ToolResultContract>(),
     menu: allowedTools.has('tool_search') ? createDynamicToolMenu({scope, allowedTools, ...options}) : undefined});
   const defaultState = createState();
   const childStates = new WeakMap<ToolRoleExecution, ReturnType<typeof createState>>();
@@ -118,10 +120,17 @@ export function createEffectiveToolPolicy(
         observedVersions.set(descriptor.id, descriptor.descriptorVersion);
       }
       const current = state();
-      current.catalog = next;
+      // Keep stable catalog identity after checking every supplied definition for drift.
+      current.catalog = current.catalog?.catalogVersion === next.catalogVersion ? current.catalog : next;
+      current.resultContracts.clear();
+      for (const runtime of tools) {
+        if (runtime === null || typeof runtime !== 'object' || typeof runtime.name !== 'string' || !allowedTools.has(runtime.name)) continue;
+        const contract = readToolResultContract(runtime);
+        if (contract) current.resultContracts.set(runtime.name, contract);
+      }
       const {menu} = current;
-      menu?.bind(next);
-      return next;
+      menu?.bind(current.catalog);
+      return current.catalog;
     },
     describeTool(name: string) {
       const {catalog, menu} = state();
@@ -138,7 +147,10 @@ export function createEffectiveToolPolicy(
       const summary = state().menu?.summary();
       return roleReceipt === undefined ? summary : {...summary, roleReceipt};
     },
-    observeToolResult: (name: string, result: unknown) => state().menu?.observe(name, result),
+    observeToolResult: (name: string, result: unknown) => {
+      const current = state();
+      current.menu?.observe(name, result, current.resultContracts.get(name));
+    },
     async planModelTools(messages: readonly BaseMessage[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
       const {catalog, menu} = state();
       return menu && catalog ? menu.select(messages, signal) : new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));

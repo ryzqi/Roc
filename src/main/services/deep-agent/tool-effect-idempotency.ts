@@ -22,6 +22,7 @@ import {
 } from '../../kernel/capability-operation-context';
 import { readDeepAgentsExecutionIdentity } from './deep-agents-execution-identity-adapter';
 import type { AgentToolEffectStore, ToolEffectKey } from './tool-effect-store';
+import { validateToolInputBeforeEffect } from './tool-input-preflight';
 
 type ToolEffectIdempotencyOptions = {
   runId: string;
@@ -39,6 +40,7 @@ type ToolCallRequest = {
   };
   runtime?: {
     configurable?: unknown;
+    signal?: AbortSignal;
   };
 };
 
@@ -74,6 +76,9 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
       if (executionIdentity === null) {
         return createEffectErrorMessage(typedRequest.toolCall.name, toolCallId, 'agent_tool_effect_execution_info_missing');
       }
+      typedRequest.runtime?.signal?.throwIfAborted();
+      await validateToolInputBeforeEffect(typedRequest.tool, typedRequest.toolCall.args);
+      typedRequest.runtime?.signal?.throwIfAborted();
       const effectPolicy = requireEffectPolicy(policy);
       const key: ToolEffectKey = {
         runId: options.runId,

@@ -19,6 +19,7 @@ before(async () => {
     export {buildDeepAgent} from './src/main/services/deep-agent/agent-builder';
     export * from './src/main/services/deep-agent/tools/roles';
     export * from './src/main/services/deep-agent/tools/role-execution';
+    export {defineToolResult} from './src/main/services/deep-agent/tools/definitions/result-contract';
     export {createEffectiveToolPolicy} from './src/main/services/deep-agent/model-tool-exposure';
     export {createRoleSubagents} from './src/main/services/deep-agent/subagents';
     export {compileRunCapabilityManifest,createRunCapabilityManifestHash} from './src/main/plugins/agent/run-capability-manifest';
@@ -103,6 +104,15 @@ async function fixture({script, extraContracts = [], roles = Object.keys(roleNam
     ...extraContracts.map(t => t.modelVisibleName).filter(name => !['write_file', 'edit_file', 'delete', 'execute'].includes(name))])]
     .map(name => tool(async args => {dispatched.push({name, args}); return JSON.stringify(await (handlers[name]?.(args) ?? {ok: true, name}));},
       {name, description: `Inspect ${name}.`, schema: z.object({query: z.string().optional()}).strict()}));
+  for (const runtime of custom) {
+    if (runtime.name === 'research_search_literature') api.defineToolResult(z.object({searchId: z.string().min(1),
+      candidates: z.array(z.object({candidateId: z.string().min(1)}).strict())}).strict(), {
+      discovery: {domain: 'literature', produces: ['literature.searchId', 'literature.candidateId']},
+      handles: result => ['literature.searchId', ...(result.candidates.length ? ['literature.candidateId'] : [])]
+    }).bind(runtime);
+    if (runtime.name === 'research_read_literature_search') runtime.metadata = {modelMetadataSource: 'roc',
+      toolCatalog: {domain: 'literature', prerequisites: ['research:research_search_literature'], consumes: ['literature.searchId']}};
+  }
   const backend = {
     lsInfo: async () => [], downloadFiles: async () => [],
     read: async path => {dispatched.push({name: 'read_file', path}); return {content: 'bounded source', startLine: 1, endLine: 1, totalLines: 1};},

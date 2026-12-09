@@ -13,6 +13,8 @@ export type ToolDiscoveryRequest = ToolDiscoveryConstraints & {
   readonly query: string;
   readonly topK?: number;
   readonly signal?: AbortSignal;
+  /** Hosts may resolve an explicitly named tool without asking an embedding provider to rank it. */
+  readonly preferExact?: boolean;
 };
 
 /** Implemented by a real embedding provider. No local hash/token vector substitutes. */
@@ -29,7 +31,7 @@ export type DenseEmbeddingAdapter = {
 export type DenseStatus =
   | { readonly status: 'available'; readonly version: string }
   | { readonly status: 'unavailable'; readonly reason: 'not_configured' | 'invalid_adapter' | 'invalid_response' | 'provider_error' }
-  | { readonly status: 'not_used'; readonly reason: 'empty_candidates' | 'empty_query' };
+  | { readonly status: 'not_used'; readonly reason: 'empty_candidates' | 'empty_query' | 'exact_name' };
 
 /** Heuristic retrieval evidence, not a calibrated probability or execution permission. */
 export type ToolConfidence = 'exact' | 'high' | 'medium' | 'low' | 'none';

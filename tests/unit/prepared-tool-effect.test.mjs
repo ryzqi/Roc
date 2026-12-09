@@ -290,7 +290,27 @@ test('queued and already-aborted admissions leave no slot leaks or duplicate rel
   await next;
   await f.drain();
   assert.equal(starts, 1);
-  assert.equal(f.observations.length, 2);
+  assert.equal(f.observations.filter(value => value.status === 'released').length, 2);
+  assert.equal(f.observations.filter(value => value.status === 'cancelled').length, 2);
+});
+
+test('waiting for a conflicting resource does not occupy a run execution slot', async t => {
+  const blocker = fixture(), f = fixture(), read = deferred();
+  t.after(() => read.resolve());
+  await blocker.invoke('batch', () => {
+    void api.registerPendingRead(() => read.promise);
+    return message('partial');
+  });
+  let written = false;
+  const write = f.invoke('write', () => {written = true; return message();});
+  await nextTurn();
+  assert.equal(written, false);
+  assert.equal((await f.invoke('independent_read', () => message('independent'))).content, 'independent');
+  assert.equal(written, false);
+  read.resolve();
+  await write;
+  await Promise.all([blocker.drain(), f.drain()]);
+  assert.equal(written, true);
 });
 
 test('cancelling resource admission releases its slot without releasing the active lease', async t => {

@@ -40,7 +40,10 @@ import { createResolveBackgroundTaskTimeTool } from '../../services/deep-agent/b
 import { createBackend } from '../../services/deep-agent/backend';
 import { createAskUserTool } from '../../services/deep-agent/ask-user-tool';
 import { toWorkspaceRelativePath } from '../../services/deep-agent/filesystem-tool-contract';
-import { createRocCommandTool } from '../../services/deep-agent/command-tool';
+import { createRocCommandSessionTools, createRocCommandTool } from '../../services/deep-agent/command-tool';
+import { requirePreparedToolExecutionPath } from '../../services/deep-agent/prepared-tool-effect';
+import { CommandSessions } from '../../services/deep-agent/command-sessions';
+import type { CommandSessionResult } from '../../services/deep-agent/command-session-store';
 import { ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile } from '../../services/deep-agent/command-tool-contract';
 import { createResearchTools } from './research-tools';
 import {dispatchReviewQuery} from './review-query-tools';
@@ -149,8 +152,10 @@ export async function buildRunHarness(
     runId: request.run.id,
     threadId: request.run.threadId,
     workspacePath: runtimeWorkspace?.path ?? null,
+    workspaceIdentity: request.snapshot.workspaceIdentity,
     manifest: request.snapshot.capabilityManifest,
-    executionGrantBroker: services.executionGrantBroker
+    executionGrantBroker: services.executionGrantBroker,
+    toolEffectStore: services.toolEffectStore
   });
   const tools = await createExecutorTools({
     executionGrantBroker: services.executionGrantBroker,
@@ -480,7 +485,10 @@ async function createExecutorTools(input: {
     ? []
     : shellProfiles
         .filter(({ name }) => manifestToolNames.has(name))
-        .map((profile) => createRocCommandTool(input.shellExecutionAdapter!, profile));
+        .map((profile) => createRocCommandTool(input.shellExecutionAdapter!, {...profile,
+          toolVersion: input.capabilityManifest.tools.find(tool => tool.modelVisibleName === profile.name)?.toolVersion}));
+  const commandSessionTools = input.shellExecutionAdapter === undefined ? []
+    : createRocCommandSessionTools(input.shellExecutionAdapter).filter(tool => manifestToolNames.has(tool.name));
   const selfConfigTools = manifestToolNames.has('roc_self_config')
     ? [createSelfConfigTool({
         capabilities: input.capabilities,
@@ -497,6 +505,7 @@ async function createExecutorTools(input: {
       createDeleteFileTool(input.capabilities),
       ...selfConfigTools,
       ...shellTools,
+      ...commandSessionTools,
       ...createManifestAuthorizedResearchTools(input),
       ...mcpTools
     ],
@@ -862,66 +871,87 @@ function createShellExecutionAdapter(input: {
   runId: string;
   threadId: string;
   workspacePath: string | null;
+  workspaceIdentity: RunExecutionSnapshot['workspaceIdentity'];
   manifest: RunCapabilityManifestV1;
   executionGrantBroker: ExecutionGrantBroker;
+  toolEffectStore: AgentToolEffectStore;
 }): AgentExecuteAdapter | undefined {
   const broker = input.executionGrantBroker;
   const workspacePath = input.workspacePath;
   if (broker === undefined) throw new Error('execution_grant_broker_required');
   if (workspacePath === null) return undefined;
+  const identity = input.workspaceIdentity;
+  const sessions = identity === null ? undefined : new CommandSessions({
+    owner: {runId: input.runId, threadId: input.threadId, manifestHash: input.manifest.manifestHash,
+      workspacePath: identity.path, workspaceDev: identity.dev, workspaceIno: identity.ino},
+    executionPath: requirePreparedToolExecutionPath, manifest: input.manifest, sessions: broker.commandSessions, effects: input.toolEffectStore, signal: input.abortSignal
+  });
   return {
-    executeAgentCommand: async ({ command, cwd, toolCallId, profile }) => {
-      const toolName = ROC_COMMAND_TOOL_CONTRACTS[profile].name;
-      const binding: ExecutionGrantBinding = {
-        runId: input.runId,
-        threadId: input.threadId,
-        toolCallId,
-        toolName,
-        profile,
-        workspacePath,
-        command,
-        cwd: cwd ?? input.defaultCwd ?? undefined,
-        manifest: input.manifest,
-        allowedCommands: input.allowedCommands
-      };
-      let approvalReference: string | undefined;
-      if (profile === 'trusted_host') {
-        const approval = await input.capabilities.invoke<
-          { binding: ExecutionGrantBinding; confirmation: ShellConfirmationRequest },
-          { confirmed: boolean; approvalReference?: string }
-        >('shell.approveTrustedHost', {
-          binding,
-          confirmation: {
-            title: 'Approve trusted-host command',
-            message: `The agent requests this command with your macOS user permissions:\n\n${command}\n\nWorking directory:\n${binding.cwd ?? workspacePath}`,
-            confirmLabel: 'Run command',
-            cancelLabel: 'Cancel'
+    ...(sessions === undefined ? {} : {
+      readCommandSession: (request: {sessionId: string; wait: boolean}) => sessions.read(request),
+      cancelCommandSession: (request: {sessionId: string}) => sessions.cancel(request)
+    }),
+    executeAgentCommand: async ({ command, cwd, toolCallId, profile, wait }) => {
+      const prepare = async (): Promise<(signal: AbortSignal) => Promise<CommandSessionResult>> => {
+        const toolName = ROC_COMMAND_TOOL_CONTRACTS[profile].name;
+        const binding: ExecutionGrantBinding = {
+          runId: input.runId,
+          threadId: input.threadId,
+          toolCallId,
+          toolName,
+          profile,
+          workspacePath,
+          command,
+          cwd: cwd ?? input.defaultCwd ?? undefined,
+          manifest: input.manifest,
+          allowedCommands: input.allowedCommands
+        };
+        let approvalReference: string | undefined;
+        if (profile === 'trusted_host') {
+          const approval = await input.capabilities.invoke<
+            { binding: ExecutionGrantBinding; confirmation: ShellConfirmationRequest },
+            { confirmed: boolean; approvalReference?: string }
+          >('shell.approveTrustedHost', {
+            binding,
+            confirmation: {
+              title: 'Approve trusted-host command',
+              message: `The agent requests this command with your macOS user permissions:\n\n${command}\n\nWorking directory:\n${binding.cwd ?? workspacePath}`,
+              confirmLabel: 'Run command',
+              cancelLabel: 'Cancel'
+            }
+          });
+          if (!approval.confirmed || approval.approvalReference === undefined) {
+            throw new Error('trusted_host_approval_rejected');
           }
-        });
-        if (!approval.confirmed || approval.approvalReference === undefined) {
-          throw new Error('trusted_host_approval_rejected');
+          approvalReference = approval.approvalReference;
         }
-        approvalReference = approval.approvalReference;
+        if (input.abortSignal.aborted) throw new Error('shell_execution_aborted');
+        const grantBinding: ExecutionGrantBinding = {
+          ...binding,
+          ...(approvalReference === undefined ? {} : { approvalReference })
+        };
+        const grantId = broker.issue(grantBinding);
+        return async signal => {
+          const result = await input.capabilities.invoke<
+            { grantId: string; binding: ExecutionGrantBinding; signal: AbortSignal },
+            import('../../../shared/types').ShellExecutionResult
+          >('shell.executeAgent', { grantId, binding: grantBinding, signal });
+          return {
+            command: result.command,
+            cwd: result.cwd,
+            exitCode: result.exitCode,
+            output: formatShellOutput(result),
+            truncated: result.truncated === true,
+            usedRtk: result.usedRtk,
+            bypassReason: result.bypassReason
+          };
+        };
+      };
+      if (wait !== undefined) {
+        if (sessions === undefined) throw new Error('command_session_workspace_identity_missing');
+        return sessions.start({command, cwd, toolCallId, profile, wait, prepare});
       }
-      if (input.abortSignal.aborted) throw new Error('shell_execution_aborted');
-      const grantBinding: ExecutionGrantBinding = {
-        ...binding,
-        ...(approvalReference === undefined ? {} : { approvalReference })
-      };
-      const grantId = broker.issue(grantBinding);
-      const result = await input.capabilities.invoke<
-        { grantId: string; binding: ExecutionGrantBinding; signal: AbortSignal },
-        import('../../../shared/types').ShellExecutionResult
-      >('shell.executeAgent', { grantId, binding: grantBinding, signal: input.abortSignal });
-      return {
-        command: result.command,
-        cwd: result.cwd,
-        exitCode: result.exitCode,
-        output: formatShellOutput(result),
-        truncated: result.truncated === true,
-        usedRtk: result.usedRtk,
-        bypassReason: result.bypassReason
-      };
+      return (await prepare())(input.abortSignal);
     }
   };
 }

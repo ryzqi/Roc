@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { realpath, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { lstat, realpath, stat } from 'node:fs/promises';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { RunCapabilityManifestToolV1, RunExecutionSnapshot } from '../../../shared/types';
 import { AbortableSemaphore } from '../abortable-semaphore';
 import type { ResearchProcessResourcePolicy } from '../resource-budget';
+import { normalizeRocFileToolPath } from './filesystem-tool-contract';
 
 export const TOOL_ADMISSION_RESOURCE_KINDS = [
   'app_run',
@@ -39,6 +40,9 @@ export type ToolAdmissionObservation = Readonly<{
 }>;
 
 export type ToolAdmissionObserver = (observation: ToolAdmissionObservation) => void;
+
+/** Existing host concurrency policy, acquired atomically with the resource set. */
+export type ToolAdmissionCapacity = Readonly<{ key: string; limit: number }>;
 
 export type ResearchProcessAdmissionRequest = Readonly<{
   projectId: string | null;
@@ -90,10 +94,13 @@ export type ResolveToolAdmissionResourcesInput = Readonly<{
   workspacePath: string | null;
   workspaceIdentity: RunExecutionSnapshot['workspaceIdentity'];
   researchProjectId: string | null | undefined;
+  /** Normalized tool input; only locally recognized tool contracts may narrow claims. */
+  args?: unknown;
 }>;
 
 type WaitingRequest = {
   claims: readonly ToolAdmissionResourceClaim[];
+  capacity: ToolAdmissionCapacity | undefined;
   enqueuedAt: number;
   signal: AbortSignal | undefined;
   observer: ToolAdmissionObserver | undefined;
@@ -105,6 +112,7 @@ type WaitingRequest = {
 
 type ActiveRequest = {
   claims: readonly ToolAdmissionResourceClaim[];
+  capacity: ToolAdmissionCapacity | undefined;
   enqueuedAt: number;
   acquiredAt: number;
   observer: ToolAdmissionObserver | undefined;
@@ -134,6 +142,7 @@ const BACKGROUND_TASK_TOOLS = new Set([
 export class ToolResourceCoordinator {
   private readonly active = new Set<ActiveRequest>();
   private readonly waiting: WaitingRequest[] = [];
+  private drainScheduled = false;
   private readonly processActive = new Set<ProcessWaiter>();
   private readonly processWaiting: ProcessWaiter[] = [];
   private readonly documentSlots = new AbortableSemaphore(1, 'research_process_cancelled');
@@ -298,8 +307,13 @@ export class ToolResourceCoordinator {
   acquire(
     claims: readonly ToolAdmissionResourceClaim[],
     signal?: AbortSignal,
-    observer?: ToolAdmissionObserver
+    observer?: ToolAdmissionObserver,
+    capacity?: ToolAdmissionCapacity
   ): Promise<() => void> {
+    if (capacity !== undefined && (!capacity.key ||
+      (capacity.limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(capacity.limit) || capacity.limit < 1)))) {
+      return Promise.reject(new Error('tool_admission_capacity_invalid'));
+    }
     const normalizedClaims = normalizeClaims(claims);
     const enqueuedAt = performance.now();
     const resourceKinds = kindsForClaims(normalizedClaims);
@@ -320,6 +334,10 @@ export class ToolResourceCoordinator {
       const abort = (): void => {
         const index = this.waiting.indexOf(waiter);
         if (index < 0) return;
+        // Cancellation can precede the coalesced drain; still report conflicts
+        // that were already present when this request left the queue.
+        for (const active of this.active) addKinds(waiter.conflictKinds, conflictingKinds(waiter.claims, active.claims));
+        for (const earlier of this.waiting.slice(0, index)) addKinds(waiter.conflictKinds, conflictingKinds(waiter.claims, earlier.claims));
         this.waiting.splice(index, 1);
         signal?.removeEventListener('abort', abort);
         observe(observer, {
@@ -330,10 +348,11 @@ export class ToolResourceCoordinator {
           conflictKinds: sortedKinds(waiter.conflictKinds)
         });
         rejectPromise(signal?.reason ?? new Error('tool_admission_aborted'));
-        this.drain();
+        this.scheduleDrain();
       };
       waiter = {
         claims: normalizedClaims,
+        capacity: capacity === undefined ? undefined : { ...capacity },
         enqueuedAt,
         signal,
         observer,
@@ -345,12 +364,24 @@ export class ToolResourceCoordinator {
       signal?.addEventListener('abort', abort, { once: true });
       this.waiting.push(waiter);
       if (signal?.aborted === true) abort();
-      else this.drain();
+      else this.scheduleDrain();
     });
   }
 
+  private scheduleDrain(): void {
+    if (this.drainScheduled) return;
+    this.drainScheduled = true;
+    queueMicrotask(() => { this.drainScheduled = false; this.drain(); });
+  }
+
   private drain(): void {
-    const earlierBlocked: WaitingRequest[] = [];
+    // Identical queued claims impose the same fairness constraint. Keep their
+    // union instead of comparing every waiter to every preceding waiter.
+    const earlierBlocked = new Map<string, ToolAdmissionResourceClaim>();
+    const capacityCounts = new Map<string, number>();
+    for (const active of this.active) {
+      if (active.capacity !== undefined) capacityCounts.set(active.capacity.key, (capacityCounts.get(active.capacity.key) ?? 0) + 1);
+    }
     for (let index = 0; index < this.waiting.length;) {
       const waiter = this.waiting[index];
       if (waiter === undefined) break;
@@ -358,12 +389,14 @@ export class ToolResourceCoordinator {
       for (const active of this.active) {
         addKinds(conflicts, conflictingKinds(waiter.claims, active.claims));
       }
-      for (const earlier of earlierBlocked) {
-        addKinds(conflicts, conflictingKinds(waiter.claims, earlier.claims));
+      if (earlierBlocked.size > 0) addKinds(conflicts, conflictingKinds(waiter.claims, [...earlierBlocked.values()]));
+      if (waiter.capacity !== undefined) {
+        const count = capacityCounts.get(waiter.capacity.key) ?? 0;
+        if (count >= waiter.capacity.limit) conflicts.add('app_run');
       }
       if (conflicts.size > 0) {
         addKinds(waiter.conflictKinds, conflicts);
-        earlierBlocked.push(waiter);
+        for (const claim of waiter.claims) earlierBlocked.set(JSON.stringify([claim.kind, claim.key, claim.path, claim.access]), claim);
         index += 1;
         continue;
       }
@@ -372,12 +405,14 @@ export class ToolResourceCoordinator {
       waiter.signal?.removeEventListener('abort', waiter.abort);
       const active: ActiveRequest = {
         claims: waiter.claims,
+        capacity: waiter.capacity,
         enqueuedAt: waiter.enqueuedAt,
         acquiredAt: performance.now(),
         observer: waiter.observer,
         conflictKinds: waiter.conflictKinds
       };
       this.active.add(active);
+      if (active.capacity !== undefined) capacityCounts.set(active.capacity.key, (capacityCounts.get(active.capacity.key) ?? 0) + 1);
       let released = false;
       waiter.resolve(() => {
         if (released) return;
@@ -390,7 +425,7 @@ export class ToolResourceCoordinator {
           resourceKinds: kindsForClaims(active.claims),
           conflictKinds: sortedKinds(active.conflictKinds)
         });
-        this.drain();
+        this.scheduleDrain();
       });
     }
   }
@@ -487,6 +522,13 @@ async function resolveWorkspaceClaim(
     }
   };
   await verify();
+  const target = await resolveFileClaim(input, access, expected.path);
+  if (target !== null) {
+    return {
+      claim: target.claim,
+      verify: async () => { await verify(); await target.verify(); }
+    };
+  }
   return {
     claim: {
       kind: 'workspace',
@@ -495,6 +537,62 @@ async function resolveWorkspaceClaim(
       access
     },
     verify
+  };
+}
+
+/**
+ * Only dedicated, local file operations declare one concrete target. Shell, MCP,
+ * directory searches and domain operations keep their conservative workspace claim.
+ * The inode key also serializes hard-link aliases; the path catches ancestor writes.
+ */
+async function resolveFileClaim(
+  input: ResolveToolAdmissionResourcesInput,
+  access: ResourceAccess,
+  workspacePath: string
+): Promise<{ claim: ToolAdmissionResourceClaim; verify: () => Promise<void> } | null> {
+  const name = input.policy.modelVisibleName;
+  if (input.policy.canonicalIdentity !== `builtin:${name}` ||
+      !['read_file', 'write_file', 'edit_file', 'delete_file'].includes(name)) return null;
+  if (input.args === null || typeof input.args !== 'object' || Array.isArray(input.args)) return null;
+  const filePath = Reflect.get(input.args, 'file_path');
+  if (typeof filePath !== 'string' || !filePath.startsWith('/workspace/') ||
+      !normalizeRocFileToolPath(filePath).ok) return null;
+  const requestedPath = resolve(workspacePath, filePath.slice('/workspace/'.length));
+  if (!isSameOrAncestor(workspacePath, requestedPath)) return null;
+  const resolveTarget = async () => {
+    let anchor = requestedPath;
+    while (true) {
+      try {
+        const info = await lstat(anchor);
+        const canonical = await realpath(anchor);
+        if (!isSameOrAncestor(workspacePath, canonical)) return null;
+        const targetPath = resolve(canonical, relative(anchor, requestedPath));
+        const targetInfo = info.isSymbolicLink() ? await stat(canonical) : info;
+        return {
+          path: targetPath,
+          key: anchor === requestedPath ? `inode:${targetInfo.dev}:${targetInfo.ino}` : `path:${hashIdentity(targetPath)}`,
+          anchor: canonical,
+          anchorIdentity: `${targetInfo.dev}:${targetInfo.ino}`
+        };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || anchor === workspacePath) return null;
+        const parent = dirname(anchor);
+        if (parent === anchor || !isSameOrAncestor(workspacePath, parent)) return null;
+        anchor = parent;
+      }
+    }
+  };
+  const target = await resolveTarget();
+  if (target === null) return null;
+  return {
+    claim: { kind: 'workspace', key: target.key, path: target.path, access },
+    verify: async () => {
+      const current = await resolveTarget();
+      if (current === null || current.path !== target.path || current.key !== target.key ||
+          current.anchor !== target.anchor || current.anchorIdentity !== target.anchorIdentity) {
+        throw new Error('tool_admission_target_identity_changed');
+      }
+    }
   };
 }
 
@@ -508,7 +606,8 @@ function fallbackRequest(): ToolAdmissionResourceRequest {
 function normalizeClaims(claims: readonly ToolAdmissionResourceClaim[]): readonly ToolAdmissionResourceClaim[] {
   if (claims.length === 0 || claims.some(claim => claim.kind === 'global_fallback')) return [GLOBAL_FALLBACK];
   const deduplicated = new Map<string, ToolAdmissionResourceClaim>();
-  for (const claim of claims) {
+  for (const input of claims) {
+    const claim = input.path === undefined ? input : {...input, path: resolve(input.path)};
     const key = `${claim.kind}\u0000${claim.key}\u0000${claim.path ?? ''}`;
     const previous = deduplicated.get(key);
     if (previous === undefined || claim.access === 'write') deduplicated.set(key, claim);
@@ -532,8 +631,9 @@ function conflictingKinds(
 
   for (const leftClaim of left) {
     for (const rightClaim of right) {
+      if (leftClaim.kind !== rightClaim.kind || (leftClaim.access === 'read' && rightClaim.access === 'read')) continue;
       const sameIdentity = leftClaim.kind === rightClaim.kind && leftClaim.key === rightClaim.key;
-      const overlappingWorkspace = leftClaim.kind === 'workspace' && rightClaim.kind === 'workspace' &&
+      const overlappingWorkspace = !sameIdentity && leftClaim.kind === 'workspace' && rightClaim.kind === 'workspace' &&
         leftClaim.path !== undefined && rightClaim.path !== undefined && pathsOverlap(leftClaim.path, rightClaim.path);
       if (!(sameIdentity || overlappingWorkspace)) continue;
       if (leftClaim.access === 'write' || rightClaim.access === 'write') {
@@ -546,9 +646,10 @@ function conflictingKinds(
 }
 
 function pathsOverlap(leftPath: string, rightPath: string): boolean {
-  const left = resolve(leftPath);
-  const right = resolve(rightPath);
-  return isSameOrAncestor(left, right) || isSameOrAncestor(right, left);
+  // Claims are absolute and normalized once at admission. A separator boundary
+  // distinguishes /work/a from /work/ab without reparsing paths in the hot loop.
+  return leftPath === rightPath || rightPath.startsWith(leftPath.endsWith(sep) ? leftPath : `${leftPath}${sep}`) ||
+    leftPath.startsWith(rightPath.endsWith(sep) ? rightPath : `${rightPath}${sep}`);
 }
 
 function isSameOrAncestor(parentPath: string, childPath: string): boolean {

@@ -1,6 +1,7 @@
 import { tool } from 'langchain';
 import { ToolInputParsingException, type StructuredToolInterface } from '@langchain/core/tools';
 import { z } from 'zod';
+import {isRecord} from '../../../shared/records';
 
 import { createLiteratureTools } from '../agent/literature-tools';
 import { researchOwnedExperimentStartSchema, researchExperimentEnvironmentRequestSchema,
@@ -22,9 +23,9 @@ import {knowledgeSearchView} from './knowledge-consumption';
 import {createScientificTools} from '../agent/scientific-tools';
 import {createRoleDeepKnowledgeTools} from './role-deep-knowledge-tools';
 import { researchPythonEnvironmentReceiptSchema, researchPythonEnvironmentStatusSchema } from '../../../shared/schemas/research-python-environments';
-import {prepareWritingContextRequestSchema, writingContextRequestSchema, writingContextResultSchema,
-  writingGroundingResultSchema, writingImpactResultSchema} from '../../../shared/schemas/research-writing-context';
+import {prepareWritingContextRequestSchema, writingContextRequestSchema, writingContextResultSchema} from '../../../shared/schemas/research-writing-context';
 import {paperDeepKnowledgeRequestSchema} from '../../../shared/schemas/research-paper-deep-knowledge';
+import {roleResults} from './role-tool-results';
 import {scientificExtractionJobSchema} from '../../../shared/schemas/research-scientific-extraction';
 
 export function createResearchRoleTools(input: {
@@ -106,38 +107,38 @@ export function createResearchRoleTools(input: {
     return after(result);
   };
   const factories: Record<string, () => StructuredToolInterface> = {
-    prepare_writing_context: () => tool(async request => writingBound(
-      writingContextResultSchema.parse(await invokeWriting('prepareContext', request, false)), request), {
+    prepare_writing_context: () => roleResults.writingContext.bind(tool(async request => writingBound(
+      roleResults.writingContext.parse(await invokeWriting('prepareContext', request, false)), request), {
       name: 'prepare_writing_context', description: '为章节准备原文、结构化事实、Evidence、人工审核主张、反面证据与缺口。artifactId必须是本次已批准输入；首稿可用上游阅读或计划材料作锚点。保留contextId；incomplete不能作为科学确认。',
-      schema: prepareWritingContextRequestSchema.omit({projectId: true})}),
-    check_draft_grounding: () => tool(async request => writingBound(
-      writingGroundingResultSchema.parse(await invokeWriting('checkGrounding', request, true)), request), {
+      schema: prepareWritingContextRequestSchema.omit({projectId: true})})),
+    check_draft_grounding: () => roleResults.writingGrounding.bind(tool(async request => writingBound(
+      roleResults.writingGrounding.parse(await invokeWriting('checkGrounding', request, true)), request), {
       name: 'check_draft_grounding', description: '检查本次已批准输入稿件的实际段落、数字、单位、条件与来源。需要先前prepare_writing_context的contextId；未保存的新正文不能被检查。冻结科学审阅禁用此工具。',
-      schema: writingContextRequestSchema.omit({projectId: true})}),
-    review_writing_impact: () => tool(async request => writingBound(
-      writingImpactResultSchema.parse(await invokeWriting('reviewImpact', request, true)), request), {
+      schema: writingContextRequestSchema.omit({projectId: true})})),
+    review_writing_impact: () => roleResults.writingImpact.bind(tool(async request => writingBound(
+      roleResults.writingImpact.parse(await invokeWriting('reviewImpact', request, true)), request), {
       name: 'review_writing_impact', description: '只读检查原文、Wiki、证据、主张和正文变化影响。artifactId必须是本次已批准输入稿件；不自动改正文或确认科学支持。冻结科学审阅禁用此工具。',
-      schema: writingContextRequestSchema.omit({projectId: true})}),
+      schema: writingContextRequestSchema.omit({projectId: true})})),
     search_scientific_knowledge: () => scientificTools.get('search_scientific_knowledge')!,
     read_scientific_context: () => scientificTools.get('read_scientific_context')!,
     validate_scientific_evidence: () => scientificTools.get('validate_scientific_evidence')!,
-    read_source_migrations: () => tool(async ({evidenceId, offset, limit}) => {
+    read_source_migrations: () => roleResults.evidencePage.bind(tool(async ({evidenceId, offset, limit}) => {
       assertActive();
       if (scientificInput !== undefined) throw new ToolInputParsingException('research_scientific_frozen_review_scope: use the frozen review evidence only.');
       const records = input.repository.evidence.sourceMigrations.list({projectId: input.run.projectId, evidenceId});
-      return {evidenceId, ...page(JSON.stringify(records), offset, limit)};
+      return roleResults.evidencePage.parse({evidenceId, ...page(JSON.stringify(records), offset, limit)});
     }, {name: 'read_source_migrations', description: '分页读取本项目同文档重解析的固定定位候选、用户捕获或拒绝决定及当前目标状态。候选与新位置均不表示科学支持已确认。',
       schema: z.object({evidenceId: z.string().min(1), offset: z.number().int().nonnegative(),
-        limit: z.number().int().min(1).max(8000)}).strict()}),
-    read_source_replacements: () => tool(async ({evidenceId, offset, limit}) => {
+        limit: z.number().int().min(1).max(8000)}).strict()})),
+    read_source_replacements: () => roleResults.evidencePage.bind(tool(async ({evidenceId, offset, limit}) => {
       assertActive();
       if (scientificInput !== undefined) throw new ToolInputParsingException('research_scientific_frozen_review_scope: use the frozen review evidence only.');
       const records = input.repository.evidence.sourceReplacements.list({projectId: input.run.projectId, evidenceId});
-      return {evidenceId, ...page(JSON.stringify(records), offset, limit)};
+      return roleResults.evidencePage.parse({evidenceId, ...page(JSON.stringify(records), offset, limit)});
     }, {name: 'read_source_replacements', description: '分页读取本项目用户明确选定的文档替代或实验重跑前后关联、两端固定来源及完整输入/环境/输出快照。包含该证据作为前序或新来源的记录；选择时needs_review与当前来源状态分开，不表示科学等价或当前人工批准。',
       schema: z.object({evidenceId: z.string().min(1), offset: z.number().int().nonnegative(),
-        limit: z.number().int().min(1).max(8000)}).strict()}),
-    inspect_evidence_source: () => tool(async ({evidenceId, offset, limit, quote}) => {
+        limit: z.number().int().min(1).max(8000)}).strict()})),
+    inspect_evidence_source: () => roleResults.evidenceSource.bind(tool(async ({evidenceId, offset, limit, quote}) => {
       assertActive();
       const source = scientificInput === undefined ? input.repository.evidence.inspectEvidence(evidenceId, input.run.projectId)
         : frozenEvidence(evidenceId);
@@ -156,24 +157,24 @@ export function createResearchRoleTools(input: {
       }
       // JSON content offsets are not evidence.excerpt offsets. Expose the raw page's exact
       // reference so a reviewer can copy it without counting escaped JSON or UTF-16 units.
-      return {evidenceId, sourceDigest, referenceStatus: source.referenceStatus,
+      return roleResults.evidenceSource.parse({evidenceId, sourceDigest, referenceStatus: source.referenceStatus,
         excerptPage: {mode: exactQuote ? 'quote' : 'page', totalChars: excerpt.length,
           nextOffset: !exactQuote && end < excerpt.length ? end : null,
           reference: start < end ? {evidenceId, sourceDigest, start, end, quote: excerpt.slice(start, end)} : null},
-        ...page(JSON.stringify(source), offset, limit)};
+        ...page(JSON.stringify(source), offset, limit)});
     }, {name: 'inspect_evidence_source', description: '读取固定证据。quote传原文中足够且唯一的精确片段（保留空白），返回其准确excerptPage.reference；不匹配或不唯一会明确报错。quote省略或null时，offset/limit对原文excerptPage分页。科学引用完整复制reference的sourceDigest/start/end/quote，不能截短quote后沿用整页偏移。start/end是evidence.excerpt内UTF-16偏移，不是JSON或源文件位置。content另按offset/limit分页展示JSON元数据，其nextOffset与excerptPage.nextOffset互不相干；quote查找只针对excerpt，不受元数据分页影响。superseded来源只能核查历史，不能当作当前支持。',
       schema: z.object({evidenceId: z.string().min(1), offset: z.number().int().nonnegative(),
         limit: z.number().int().min(1).max(8000),
-        quote: z.string().min(1).max(8000).nullable().optional()}).strict()}),
-    compare_claims: () => tool(async request => {
+        quote: z.string().min(1).max(8000).nullable().optional()}).strict()})),
+    compare_claims: () => roleResults.claimComparison.bind(tool(async request => {
       assertActive();
       if (scientificInput && [request.leftClaimId, request.rightClaimId].some(id => !scientificInput.claims.some(claim => claim.id === id))) {
         throw new ToolInputParsingException('research_claim_not_in_run_inputs');
       }
-      return input.repository.evidence.compare({...request, projectId: input.run.projectId});
+      return roleResults.claimComparison.parse(input.repository.evidence.compare({...request, projectId: input.run.projectId}));
     }, {name: 'compare_claims', description: '按两个准确主张版本比较实验条件；不同条件不能判为矛盾，unknown 不可判定。相反结论只返回未审核冲突候选，不确认科学关系。',
-      schema: claimComparisonToolSchema}),
-    list_evidence_relations: () => tool(async ({claimId, offset, limit}) => {
+      schema: claimComparisonToolSchema})),
+    list_evidence_relations: () => roleResults.relations.bind(tool(async ({claimId, offset, limit}) => {
       assertActive();
       if (scientificInput !== undefined && claimId !== null && !scientificInput.claims.some(claim => claim.id === claimId)) {
         throw new ToolInputParsingException('research_claim_not_in_run_inputs: use an exact claim ID from this review\'s frozen manuscript, available through read_artifact. Use claimId: null to list only frozen relations and obtain their claim IDs. Historical IDs and shortened prefixes are not available in this review.');
@@ -189,28 +190,28 @@ export function createResearchRoleTools(input: {
           throw error;
         }
       })();
-      return {total: relations.length, items: relations.slice(offset, offset + limit).map(relation => ({
+      return roleResults.relations.parse({total: relations.length, items: relations.slice(offset, offset + limit).map(relation => ({
         id: relation.id, claimId: relation.claimId, claimVersion: relation.claimVersion,
         evidenceId: relation.evidenceId, kind: relation.kind, status: relation.status, condition: relation.condition,
         version: relation.version, sourceDigest: relation.sourceDigest, proposer: relation.proposer,
         reviewer: relation.reviewer, reviewedAt: relation.reviewedAt, invalidatedReason: relation.invalidatedReason,
         excerpt: relation.source.evidence.excerpt.slice(0, 2000), excerptChars: relation.source.evidence.excerpt.length
-      }))};
+      }))});
     }, {name: 'list_evidence_relations', description: '分页读取本项目真实主张关系。claimId传null读取全部关系，或传返回的准确主张ID；不能传evidenceId或artifactId。proposed是推断，historical未经语义审核，confirmed仅表示所列用户审核了捕获版本；不能把关联或模型解释当作人工确认。',
       schema: z.object({claimId: z.string().min(1).nullable(), offset: z.number().int().nonnegative(),
-        limit: z.number().int().min(1).max(20)}).strict()}),
-    inspect_production_input: () => tool(async ({ artifactId, section, offset, limit }) => {
+        limit: z.number().int().min(1).max(20)}).strict()})),
+    inspect_production_input: () => roleResults.productionPage.bind(tool(async ({ artifactId, section, offset, limit }) => {
       requireProductionInput(artifactId);
       const result = researchProductionInputSchema.parse(await input.capabilities.invoke('research.artifacts.inspectProduction', {
         projectId: input.run.projectId, artifactId
       }));
       assertActive();
       if (result.artifact.id !== artifactId || result.artifact.projectId !== input.run.projectId) throw new Error('research_production_project_mismatch');
-      return { artifactId, section, ...page(JSON.stringify(productionSection(result, section)), offset, limit) };
+      return roleResults.productionPage.parse({ artifactId, section, ...page(JSON.stringify(productionSection(result, section)), offset, limit) });
     }, { name: 'inspect_production_input', description: '仅查看本次已批准 experiment_run、figure、export_package 输入的实际运行、文件清单或环境摘要；稿件使用 read_artifact。section 选择 summary、files 或 environment，结果按字符分页。',
       schema: z.object({ artifactId: z.string().min(1), section: z.enum(['summary', 'files', 'environment']),
-        offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() }),
-    read_production_input_file: () => tool(async ({ artifactId, area, path, offset, limit }) => {
+        offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
+    read_production_input_file: () => roleResults.productionFile.bind(tool(async ({ artifactId, area, path, offset, limit }) => {
       requireProductionInput(artifactId);
       const content = await input.capabilities.invoke('research.artifacts.readProductionFile', {
         projectId: input.run.projectId, artifactId, area, path
@@ -225,12 +226,12 @@ export function createResearchRoleTools(input: {
       assertActive();
       if (result.file.area !== area || result.file.path !== path) throw new Error('research_production_file_mismatch');
       const binary = result.encoding === 'base64' || result.content.includes('\0') || result.file.path.toLowerCase().endsWith('.pdf');
-      if (binary) return { artifactId, file: result.file, binary: true, message: '此文件为二进制；使用对应预览检查视觉内容。' };
-      return { artifactId, file: result.file, binary: false, ...page(result.content, offset, limit) };
+      if (binary) return roleResults.productionFile.parse({ artifactId, file: result.file, binary: true, message: '此文件为二进制；使用对应预览检查视觉内容。' });
+      return roleResults.productionFile.parse({ artifactId, file: result.file, binary: false, ...page(result.content, offset, limit) });
     }, { name: 'read_production_input_file', description: '仅按 inspect_production_input 的文件清单读取已批准 experiment_run、figure、export_package 输入中的文本日志、数据或源码。稿件使用 read_artifact，项目源码使用 read_workspace_file。area/path 必须来自清单；二进制只返回元数据。',
       schema: z.object({ artifactId: z.string().min(1), area: researchProductionInputReadSchema.shape.area, path: researchProductionInputReadSchema.shape.path,
-        offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() }),
-    read_review_report: () => tool(async ({ artifactId, offset, limit }) => {
+        offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
+    read_review_report: () => roleResults.reviewReport.bind(tool(async ({ artifactId, offset, limit }) => {
       assertActive();
       const report = input.context.reviewReports.find((entry) => entry.artifactId === artifactId);
       if (report === undefined) throw new Error('research_review_report_not_in_context');
@@ -248,21 +249,21 @@ export function createResearchRoleTools(input: {
         return {artifactId: entry.artifactId, complete, nextUnreadOffset: complete ? null : coveredThrough};
       });
       const allReportsRead = reports.every(entry => entry.complete);
-      return { artifactId, ...result, readProgress: {reports, allReportsRead,
+      return roleResults.reviewReport.parse({ artifactId, ...result, readProgress: {reports, allReportsRead,
         nextAction: allReportsRead
           ? 'All independent reports have been read completely. Retain their findings and disagreements and submit the structured synthesis now. Do not restart report pagination.'
-          : 'Continue from each report nextUnreadOffset until all reports are complete; retain previously read pages.'} };
+          : 'Continue from each report nextUnreadOffset until all reports are complete; retain previously read pages.'} });
     }, { name: 'read_review_report', description: '综合角色分页读取本轮已完成的独立评审报告。按nextOffset继续；readProgress记录实际连续读取范围，allReportsRead后提交结构化总评。',
-      schema: z.object({ artifactId: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() }),
-    search_knowledge: () => tool(async ({ query, limit, withContext }) => {
+      schema: z.object({ artifactId: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
+    search_knowledge: () => roleResults.knowledgeSearch.bind(tool(async ({ query, limit, withContext }) => {
       assertActive();
       if (scientificInput !== undefined) {
         const terms = query.toLocaleLowerCase().split(/\s+/u);
         const matches = scientificInput.evidence.filter(source => terms.some(term => source.evidence.excerpt.toLocaleLowerCase().includes(term)));
-        return [{scope: 'frozen_review_evidence', total: matches.length, hits: matches.slice(0, limit).map(source => ({
+        return [roleResults.knowledgeSearch.parse({scope: 'frozen_review_evidence', total: matches.length, hits: matches.slice(0, limit).map(source => ({
           evidenceId: source.evidence.id, sourceDigest: relationSourceDigest(source),
           excerpt: source.evidence.excerpt.slice(0, 8000), excerptChars: source.evidence.excerpt.length
-        }))}, null];
+        }))}), null];
       }
       const result = await input.capabilities.invoke<ResearchKnowledgeSearchRequest, ResearchKnowledgeSearchResult>('research.knowledge.search', {
         projectId: input.run.projectId, query, limit, embeddingConfigId: null
@@ -275,102 +276,102 @@ export function createResearchRoleTools(input: {
       });
       assertActive();
       const view = knowledgeSearchView(result);
-      return [{...view, hits: view.hits.map(hit => ({...hit,
+      return [roleResults.knowledgeSearch.parse({...view, hits: view.hits.map(hit => ({...hit,
         ...(withContext ? {context: input.repository.knowledge.readContext({projectId: input.run.projectId,
           chunkId: hit.chunkId, expectedIndexedVersion: hit.indexedVersion, maxChars: Math.floor(8000 / limit), neighbors: true})} : {})
-      }))}, result.ranking];
+      }))}), result.ranking];
     }, { name: 'search_knowledge', responseFormat: 'content_and_artifact', description: '检索本项目与全局文献材料，返回真实 chunkId 和来源定位。withContext 可读取命中父段的原文上下文，总预算 8000 字符；上下文不能冒充新的证据，捕获仍使用 chunkId。冻结评审仅返回固定输入。',
-      schema: z.object({ query: z.string().trim().min(1).max(1000), limit: z.number().int().min(1).max(10), withContext: z.boolean().optional() }).strict() }),
-    capture_evidence: () => tool(async ({ chunkId }) => {
+      schema: z.object({ query: z.string().trim().min(1).max(1000), limit: z.number().int().min(1).max(10), withContext: z.boolean().optional() }).strict() })),
+    capture_evidence: () => roleResults.capturedEvidence.bind(tool(async ({ chunkId }) => {
       assertActive();
       const evidence = input.repository.evidence.capture({ projectId: input.run.projectId, chunkId });
-      return { ...evidence, excerpt: evidence.excerpt.slice(0, 8000), excerptChars: evidence.excerpt.length };
+      return roleResults.capturedEvidence.parse({ ...evidence, excerpt: evidence.excerpt.slice(0, 8000), excerptChars: evidence.excerpt.length });
     }, { name: 'capture_evidence', description: '从真实知识库片段保存带定位的证据快照，返回可用于主张的 evidenceId。',
-      schema: z.object({ chunkId: z.string().min(1) }).strict() }),
-    list_evidence: () => tool(async ({ offset, limit }) => {
+      schema: z.object({ chunkId: z.string().min(1) }).strict() })),
+    list_evidence: () => roleResults.evidenceList.bind(tool(async ({ offset, limit }) => {
       assertActive();
       const evidence = scientificInput === undefined ? input.repository.evidence.list(input.run.projectId)
         : scientificInput.evidence.map(source => source.evidence);
-      return { total: evidence.length, items: evidence.slice(offset, offset + limit).map((entry) => ({
+      return roleResults.evidenceList.parse({ total: evidence.length, items: evidence.slice(offset, offset + limit).map((entry) => ({
         ...entry, excerpt: entry.excerpt.slice(0, 2000), excerptChars: entry.excerpt.length
-      })) };
+      })) });
     }, { name: 'list_evidence', description: '分页读取本项目已保存证据及其准确 ID、定位和原文。',
-      schema: z.object({ offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(20) }).strict() }),
-    read_artifact: () => tool(async ({ artifactId, offset, limit }) => {
+      schema: z.object({ offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(20) }).strict() })),
+    read_artifact: () => roleResults.artifactPage.bind(tool(async ({ artifactId, offset, limit }) => {
       const artifact = requireInput(artifactId);
       const material = scientificInput?.manuscript.artifactId === artifactId ? {...artifact,
         claims: scientificInput.claims.map(claim => ({...claim, claimHash: relationClaimHash(claim)}))} : artifact;
-      return { artifactId, ...page(JSON.stringify(material), offset, limit) };
+      return roleResults.artifactPage.parse({ artifactId, ...page(JSON.stringify(material), offset, limit) });
     }, { name: 'read_artifact', description: '分页读取本次运行固定的已批准输入产物，保留其原始内容和证据引用。',
-      schema: z.object({ artifactId: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() }),
-    read_workspace_file: () => tool(async ({ path, offset, limit }) => {
+      schema: z.object({ artifactId: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
+    read_workspace_file: () => roleResults.workspaceRead.bind(tool(async ({ path, offset, limit }) => {
       const file = await effects().readWorkspaceFile(input.run.id, input.run.projectId, path);
-      return after({ path: file.path, sha256: file.sha256, revision: file.revision, ...page(file.content, offset, limit) });
+      return roleResults.workspaceRead.parse(after({ path: file.path, sha256: file.sha256, revision: file.revision, ...page(file.content, offset, limit) }));
     }, { name: 'read_workspace_file', description: '读取当前项目内的脚本或数据文本。项目身份由服务绑定；结果按字符分页。',
-      schema: z.object({ path: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() }),
-    save_workspace_file: () => tool(async ({ path, content, expectedHash }) => {
+      schema: z.object({ path: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
+    save_workspace_file: () => roleResults.workspaceWrite.bind(tool(async ({ path, content, expectedHash }) => {
       const file = await effects().saveWorkspaceFile(input.run.id, input.run.projectId, { path, content, expectedHash });
-      return after({ path: file.path, sha256: file.sha256, size: file.size, revision: file.revision });
+      return roleResults.workspaceWrite.parse(after({ path: file.path, sha256: file.sha256, size: file.size, revision: file.revision }));
     }, { name: 'save_workspace_file', description: '按 expectedHash 写入当前项目脚本或数据。新建传 null；冲突或取消后的迟到写入会被拒绝。',
-      schema: z.object({ path: z.string().min(1), content: z.string().max(1024 * 1024), expectedHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable() }).strict() }),
-    prepare_python_environment: () => tool(async ({requestId}) => {
-      return after(await effects().preparePythonEnvironment(input.run.id, input.run.projectId, requestId, input.signal));
+      schema: z.object({ path: z.string().min(1), content: z.string().max(1024 * 1024), expectedHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable() }).strict() })),
+    prepare_python_environment: () => roleResults.pythonOperation.bind(tool(async ({requestId}) => {
+      return roleResults.pythonOperation.parse(after(await effects().preparePythonEnvironment(input.run.id, input.run.projectId, requestId, input.signal)));
     }, {name: 'prepare_python_environment', description: '使用 uv 准备当前项目统一的 Python 3.14.10 环境，可能下载运行时和依赖。依赖须在 pyproject.toml 与 uv.lock 中声明；禁止 pip、全局安装或绕过准备直接修改 .venv。返回操作状态；同一 requestId 不重复执行。随后读取 get_python_environment_status，只有 ready 的 environmentRef 可用于实验。项目和运行身份由服务绑定。',
-      schema: z.strictObject({requestId: z.string().trim().min(1).max(300)})}),
-    get_python_environment_status: () => tool(async () => {
+      schema: z.strictObject({requestId: z.string().trim().min(1).max(300)})})),
+    get_python_environment_status: () => roleResults.pythonStatus.bind(tool(async () => {
       assertActive();
       const status = researchPythonEnvironmentStatusSchema.parse(await input.capabilities.invoke(
         'research.pythonEnvironments.status', {projectId: input.run.projectId}));
-      return after(status);
-    }, {name: 'get_python_environment_status', description: '只读获取当前项目 Python 准备阶段、错误和成功回执。活动操作需等待；ready 后使用 operation.environmentRef，不采用失败操作之前的历史回执。', schema: z.strictObject({})}),
-    cancel_python_environment: () => tool(async ({operationId}) => {
-      return after(await effects().cancelPythonEnvironment(input.run.id, input.run.projectId, operationId));
+      return roleResults.pythonStatus.parse(after(status));
+    }, {name: 'get_python_environment_status', description: '只读获取当前项目 Python 准备阶段、错误和成功回执。活动操作需等待；ready 后使用 operation.environmentRef，不采用失败操作之前的历史回执。', schema: z.strictObject({})})),
+    cancel_python_environment: () => roleResults.pythonOperation.bind(tool(async ({operationId}) => {
+      return roleResults.pythonOperation.parse(after(await effects().cancelPythonEnvironment(input.run.id, input.run.projectId, operationId)));
     }, {name: 'cancel_python_environment', description: '取消当前运行自己发起的 Python 环境准备并等待子进程退出。不能取消其他运行、人工或系统创建的操作。',
-      schema: z.strictObject({operationId: z.string().trim().min(1).max(300)})}),
-    list_python_environments: () => tool(async ({ offset, limit }) => {
+      schema: z.strictObject({operationId: z.string().trim().min(1).max(300)})})),
+    list_python_environments: () => roleResults.pythonEnvironments.bind(tool(async ({ offset, limit }) => {
       assertActive();
       const environments = researchPythonEnvironmentReceiptSchema.array().parse(await input.capabilities.invoke(
         'research.pythonEnvironments.list', { projectId: input.run.projectId })).reverse();
       assertActive();
-      return { total: environments.length, items: environments.slice(offset, offset + limit).map(({ snapshot, snapshotHash }) => ({
+      return roleResults.pythonEnvironments.parse({ total: environments.length, items: environments.slice(offset, offset + limit).map(({ snapshot, snapshotHash }) => ({
         runtime: { kind: 'python', environmentId: snapshot.id, expectedHash: snapshotHash },
         version: snapshot.version, platform: snapshot.platform, architecture: snapshot.architecture,
         recordedAt: snapshot.recordedAt, codeHash: snapshot.codeHash, lockFiles: snapshot.lockFiles
-      })) };
+      })) });
     }, { name: 'list_python_environments', description: '只读列出项目已保存的 Python 环境回执，不安装、不探测、不写文件。先 prepare_python_environment 并读取 get_python_environment_status 确认 ready，再用该 environmentRef 预览实验环境。',
-      schema: z.strictObject({ offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(10) }) }),
-    inspect_experiment_environment: () => tool(async ({ runtime, offset, limit }) => {
+      schema: z.strictObject({ offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(10) }) })),
+    inspect_experiment_environment: () => roleResults.experimentEnvironment.bind(tool(async ({ runtime, offset, limit }) => {
       assertActive();
       const environment = researchExperimentEnvironmentSchema.parse(await input.capabilities.invoke('research.experiment.environment', {
         projectId: input.run.projectId, runtime
       }));
       assertActive();
       if (JSON.stringify(environment.runtime) !== JSON.stringify(runtime)) throw new Error('research_experiment_runtime_mismatch');
-      return { runtime: environment.runtime, expectedEnvironmentHash: environment.hash, version: environment.version,
+      return roleResults.experimentEnvironment.parse({ runtime: environment.runtime, expectedEnvironmentHash: environment.hash, version: environment.version,
         platform: environment.platform, architecture: environment.architecture,
-        ...page(JSON.stringify(environment), offset, limit) };
+        ...page(JSON.stringify(environment), offset, limit) });
     }, { name: 'inspect_experiment_environment', description: '在本项目重新核验实验环境，返回 start_experiment 的 expectedEnvironmentHash 和分页环境报告。Python runtime 必须使用 list_python_environments 返回的环境身份；探针不安装依赖或创建实验。失败需解决环境后重新预览。',
       schema: z.strictObject({ runtime: researchExperimentEnvironmentRequestSchema.shape.runtime,
-        offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }) }),
-    start_experiment: () => tool(async (request) => {
+        offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }) })),
+    start_experiment: () => roleResults.experiment.bind(tool(async (request) => {
       const started = await effects().startExperiment(input.run.id, input.run.projectId, request);
-      return after(summarizeExperiment(started));
+      return roleResults.experiment.parse(after(summarizeExperiment(started)));
     }, { name: 'start_experiment', description: '启动当前项目的脚本实验。Python 先 prepare_python_environment，等状态 ready 后预览环境，明确 source:{kind:"file",path} 或冻结 Notebook 的 source:{kind:"notebook",notebookId,expectedHash,subsetVersion:1}、sourceVersion:1、uint32 seed、arguments 和 expectedEnvironmentHash。项目和运行身份由服务绑定；同一冻结节点的相同业务参数返回已有结果，requestId 变化不重复执行。',
-      schema: researchOwnedExperimentStartSchema }),
-    inspect_figure_environment: () => tool(async () => {
+      schema: researchOwnedExperimentStartSchema })),
+    inspect_figure_environment: () => roleResults.figureEnvironment.bind(tool(async () => {
       assertActive();
       const environment = researchFigureRendererEnvironmentSchema.parse(await input.capabilities.invoke('research.figure.environment', {
         projectId: input.run.projectId
       }));
-      return after({ ...environment, expectedEnvironmentHash: environment.hash });
+      return roleResults.figureEnvironment.parse(after({ ...environment, expectedEnvironmentHash: environment.hash }));
     }, { name: 'inspect_figure_environment', description: '读取当前项目真实 Vega-Lite 渲染环境；将 expectedEnvironmentHash 原样用于 start_figure。实验环境或文件的哈希不能代替渲染环境哈希。此查询不创建图稿。',
-      schema: z.strictObject({}) }),
-    start_figure: () => tool(async (request) => {
+      schema: z.strictObject({}) })),
+    start_figure: () => roleResults.figure.bind(tool(async (request) => {
       const started = await effects().startFigure(input.run.id, input.run.projectId, request);
-      return after(summarizeFigure(started));
+      return roleResults.figure.parse(after(summarizeFigure(started)));
     }, { name: 'start_figure', description: '启动当前项目的 Vega-Lite 图稿渲染，sourcePath 为 .vl.json。先用 inspect_figure_environment 读取 expectedEnvironmentHash。若来自已生成的结果图源，同时原样传入 expectedSourceHash。项目和运行身份由服务绑定，同一冻结节点的相同业务参数返回已有运行。',
-      schema: researchOwnedFigureStartSchema }),
-    get_experiment: () => tool(async ({ experimentId, fileOffset = 0, file }) => {
+      schema: researchOwnedFigureStartSchema })),
+    get_experiment: () => roleResults.experimentRead.bind(tool(async ({ experimentId, fileOffset = 0, file }) => {
       const execution = (() => {
         try {
           return effects().getExperiment(input.run.id, input.run.projectId, experimentId);
@@ -384,61 +385,61 @@ export function createResearchRoleTools(input: {
       })();
       const summary = { ...summarizeExperiment(execution), files: execution.files.slice(fileOffset, fileOffset + 50),
         nextFileOffset: fileOffset + 50 < execution.files.length ? fileOffset + 50 : null };
-      if (file === undefined) return after(summary);
+      if (file === undefined) return roleResults.experimentRead.parse(after(summary));
       const result = await effects().readExperimentFile(input.run.id, input.run.projectId, experimentId,
         { area: file.area, path: file.path });
       assertActive();
       if (result.encoding !== 'utf8') throw new ToolInputParsingException('research_experiment_text_required: select a UTF-8 text file from files.');
-      return after({ ...summary, file: { ...result.file, ...page(result.content, file.offset, file.limit) } });
+      return roleResults.experimentRead.parse(after({ ...summary, file: { ...result.file, ...page(result.content, file.offset, file.limit) } }));
     }, { name: 'get_experiment', description: '读取本次阶段创建的脚本实验状态与文件列表，每页50项；fileOffset续读列表。可选file按字符分页读取真实input/output/log文本。failed、cancelled、interrupted为终态，停止轮询并读取log/stderr.txt诊断；成功后读取输出核验。拒绝二进制。',
       schema: z.object({ experimentId: z.string().min(1), fileOffset: z.number().int().nonnegative().optional(),
         file: researchExperimentFileRequestSchema.omit({ projectId: true, runId: true }).extend({
           offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000)
-        }).optional() }).strict() }),
-    get_figure: () => tool(async ({ runId }) => {
-      return after(summarizeFigure(effects().getFigure(input.run.id, input.run.projectId, runId)));
+        }).optional() }).strict() })),
+    get_figure: () => roleResults.figure.bind(tool(async ({ runId }) => {
+      return roleResults.figure.parse(after(summarizeFigure(effects().getFigure(input.run.id, input.run.projectId, runId))));
     }, { name: 'get_figure', description: '使用 start_figure 返回的 runId 查询本次阶段创建的图稿。返回真实状态、错误、文件数和工件关联，不含二进制。failed、cancelled、interrupted 为终态，应停止轮询。',
-      schema: z.object({ runId: z.string().min(1) }).strict() }),
-    publish_experiment: () => tool(async ({ experimentId }) => {
+      schema: z.object({ runId: z.string().min(1) }).strict() })),
+    publish_experiment: () => roleResults.experiment.bind(tool(async ({ experimentId }) => {
       const published = await effects().publishExperiment(input.run.id, input.run.projectId, experimentId);
-      return after(summarizeExperiment(published));
+      return roleResults.experiment.parse(after(summarizeExperiment(published)));
     }, { name: 'publish_experiment', description: '发布本次运行完成的实验。取消或替换后的迟到发布会被拒绝。',
-      schema: z.object({ experimentId: z.string().min(1) }).strict() }),
-    publish_figure: () => tool(async ({ runId, replacesFigureId }) => {
+      schema: z.object({ experimentId: z.string().min(1) }).strict() })),
+    publish_figure: () => roleResults.figurePublication.bind(tool(async ({ runId, replacesFigureId }) => {
       const published = await effects().publishFigure(input.run.id, input.run.projectId, runId, replacesFigureId);
-      return after({ figureId: published.id, artifactId: published.artifactId, runId: published.runId, status: published.status, replacesFigureId: published.replacesFigureId });
+      return roleResults.figurePublication.parse(after({ figureId: published.id, artifactId: published.artifactId, runId: published.runId, status: published.status, replacesFigureId: published.replacesFigureId }));
     }, { name: 'publish_figure', description: '使用 get_figure 已确认 completed 的 runId 发布本次阶段图稿。首次发布必须传 replacesFigureId: null（JSON null，不能传字符串"null"）；替换时传本项目真实草稿的 figureId，不能传 runId 或 artifactId。取消后不能发布。',
-      schema: z.object({ runId: z.string().min(1), replacesFigureId: z.string().min(1).nullable() }).strict() }),
-    read_template_file: () => tool(async ({ templateId, path, offset, limit }) => {
+      schema: z.object({ runId: z.string().min(1), replacesFigureId: z.string().min(1).nullable() }).strict() })),
+    read_template_file: () => roleResults.templateRead.bind(tool(async ({ templateId, path, offset, limit }) => {
       const file = await effects().readTemplateFile(input.run.id, input.run.projectId, { templateId, path });
-      return after({ path: file.path, sha256: file.sha256, ...page(file.content, offset, limit) });
+      return roleResults.templateRead.parse(after({ path: file.path, sha256: file.sha256, ...page(file.content, offset, limit) }));
     }, { name: 'read_template_file', description: '读取当前项目已导入模板中的可编辑文本。',
-      schema: z.object({ templateId: z.string().min(1), path: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() }),
-    save_template_file: () => tool(async ({ templateId, path, content, expectedHash }) => {
+      schema: z.object({ templateId: z.string().min(1), path: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
+    save_template_file: () => roleResults.templateWrite.bind(tool(async ({ templateId, path, content, expectedHash }) => {
       const file = await effects().saveTemplateFile(input.run.id, input.run.projectId, { templateId, path, content, expectedHash });
-      return after({ path: file.path, sha256: file.sha256, size: file.size });
+      return roleResults.templateWrite.parse(after({ path: file.path, sha256: file.sha256, size: file.size }));
     }, { name: 'save_template_file', description: '按 expectedHash 修改当前项目模板。新建传 null；版本冲突或取消后的迟到写入会被拒绝。',
       schema: z.object({ templateId: z.string().min(1), path: z.string().min(1), content: z.string().max(1024 * 1024),
-        expectedHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable() }).strict() }),
-    compile_template: () => tool(async ({ templateId }) => {
+        expectedHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable() }).strict() })),
+    compile_template: () => roleResults.templateCompile.bind(tool(async ({ templateId }) => {
       const template = await effects().compileTemplate(input.run.id, input.run.projectId, templateId);
-      return after({ templateId: template.id, revision: template.revision, status: template.status, errors: template.errors });
+      return roleResults.templateCompile.parse(after({ templateId: template.id, revision: template.revision, status: template.status, errors: template.errors }));
     }, { name: 'compile_template', description: '编译当前项目模板。取消后的迟到编译结果不会写回。',
-      schema: z.object({ templateId: z.string().min(1) }).strict() }),
-    prepare_export: () => tool(async (request) => {
+      schema: z.object({ templateId: z.string().min(1) }).strict() })),
+    prepare_export: () => roleResults.export.bind(tool(async (request) => {
       const started = await effects().prepareExport(input.run.id, input.run.projectId, request);
-      return after(summarizeExport(started));
+      return roleResults.export.parse(after(summarizeExport(started)));
     }, { name: 'prepare_export', description: '准备当前项目的最终导出。项目和运行身份由服务绑定；同一冻结节点的相同业务参数返回已有作业。',
-      schema: researchOwnedExportPrepareSchema }),
-    get_export: () => tool(async ({ exportId }) => {
-      return after(summarizeExport(effects().getExport(input.run.id, input.run.projectId, exportId)));
+      schema: researchOwnedExportPrepareSchema })),
+    get_export: () => roleResults.export.bind(tool(async ({ exportId }) => {
+      return roleResults.export.parse(after(summarizeExport(effects().getExport(input.run.id, input.run.projectId, exportId))));
     }, { name: 'get_export', description: '读取本次运行创建的导出作业状态。',
-      schema: z.object({ exportId: z.string().min(1) }).strict() }),
-    publish_export: () => tool(async ({ exportId, replacesExportId }) => {
+      schema: z.object({ exportId: z.string().min(1) }).strict() })),
+    publish_export: () => roleResults.export.bind(tool(async ({ exportId, replacesExportId }) => {
       const published = await effects().publishExport(input.run.id, input.run.projectId, exportId, replacesExportId);
-      return after(summarizeExport(published));
+      return roleResults.export.parse(after(summarizeExport(published)));
     }, { name: 'publish_export', description: '把本次运行准备好的导出关联到审核闸门。不能交付最终文件或宣称已批准。',
-      schema: z.object({ exportId: z.string().min(1), replacesExportId: z.string().min(1).nullable() }).strict() })
+      schema: z.object({ exportId: z.string().min(1), replacesExportId: z.string().min(1).nullable() }).strict() }))
   };
   for (const entry of createRoleDeepKnowledgeTools({projectId: input.run.projectId,
     frozen: input.context.scientificInput !== undefined, signal: input.signal, repository: input.repository,
@@ -459,6 +460,9 @@ export function createResearchRoleTools(input: {
     const original = factory();
     const effectClass = workerEffectClasses[name];
     if (effectClass === undefined) return original;
+    // Keep the factory-owned metadata object: trusted result contracts also bind
+    // to that exact object across framework/worker-effect tool wrappers.
+    const metadata = Reflect.get(original, 'metadata');
     return tool(async args => {
       assertActive();
       const guardKnowledgeEffect = (): void => {
@@ -525,7 +529,7 @@ export function createResearchRoleTools(input: {
         }
       }
       return result;
-    }, {name, description: original.description, schema: original.schema});
+    }, {name, description: original.description, schema: original.schema, metadata: isRecord(metadata) ? metadata : undefined});
   });
 }
 

@@ -449,8 +449,14 @@ test('real research factories normalize successfully and expose evidence-backed 
       assert.equal(card.outputContractStatus, 'declared');
     } else {
       assert.equal(card.exemplars.length, 0);
-      assert.equal(card.outputContractStatus, 'unknown');
+      const runtime = runtimeTools.find(tool => tool.name === card.name);
+      assert.equal(card.outputContractStatus, runtime.metadata?.outputSchema ? 'declared' : 'unknown');
     }
+  }
+  for (const name of ['search_literature', 'read_literature_search', 'search_scientific_knowledge',
+    'read_scientific_context', 'validate_scientific_evidence', 'prepare_writing_context', 'list_artifacts']) {
+    assert.equal(card(name).outputContract.status, 'declared');
+    assert.equal(card(name).discoverySource, 'runtime.metadata.toolCatalog');
   }
   const selected = api.createToolCatalog(manifest([policies.find(p => p.modelVisibleName === 'research_wiki_read')]),
     [runtimeTools.find(t => t.name === 'research_wiki_read')]);

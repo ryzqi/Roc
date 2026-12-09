@@ -10,7 +10,18 @@
       "source": "src/main/plugins/agent/research-tool-compatibility.ts",
       "sourceCommit": "c6c617bb26b5100e443caab4b3074fa40c9cd919",
       "reason": "Allow production-consolidated entry points as equivalent exposure labels; prompts and assertions unchanged. This does not certify operation arguments or task success.",
-      "replacements": { "research_stage_runs": "research_project_status" }
+      "replacements": {
+        "research_stage_runs": "research_project_status"
+      }
+    },
+    "consolidatedContractMigration": {
+      "source": "src/main/plugins/agent/research-tool-compatibility.ts",
+      "sourceSha256": "af1f2f973bfb5e113cb5e393a86321b906e2deb86ffba19db746fab174660cbe",
+      "previousDocumentSha256": "73b3625eaabe94301c4a92451dc6eb026d2b9557b0649b64f5d38f981fb60abd",
+      "replacements": {
+        "research_wiki_read": "research_wiki_read_content"
+      },
+      "reason": "Allow consolidated names as equivalent availability labels while preserving old aliases, prompts, histories and assertions. Operation arguments and outcomes still require independent verification."
     }
   },
   "tasks": [
@@ -95,7 +106,8 @@
           {
             "required": [
               [
-                "research_wiki_read"
+                "research_wiki_read",
+                "research_wiki_read_content"
               ]
             ],
             "forbidden": []
@@ -112,7 +124,8 @@
             {
               "round": 1,
               "tools": [
-                "research_wiki_read"
+                "research_wiki_read",
+                "research_wiki_read_content"
               ]
             }
           ]
@@ -123,7 +136,8 @@
               "research_wiki_search"
             ],
             [
-              "research_wiki_read"
+              "research_wiki_read",
+              "research_wiki_read_content"
             ]
           ],
           "optionalTools": []
@@ -315,7 +329,8 @@
           {
             "required": [
               [
-                "research_wiki_read"
+                "research_wiki_read",
+                "research_wiki_read_content"
               ]
             ],
             "forbidden": []
@@ -325,7 +340,8 @@
         "toolChoice": {
           "steps": [
             [
-              "research_wiki_read"
+              "research_wiki_read",
+              "research_wiki_read_content"
             ]
           ],
           "optionalTools": []
@@ -383,7 +399,8 @@
           {
             "required": [
               [
-                "research_wiki_read"
+                "research_wiki_read",
+                "research_wiki_read_content"
               ]
             ],
             "forbidden": []
@@ -393,7 +410,8 @@
         "toolChoice": {
           "steps": [
             [
-              "research_wiki_read"
+              "research_wiki_read",
+              "research_wiki_read_content"
             ]
           ],
           "optionalTools": []

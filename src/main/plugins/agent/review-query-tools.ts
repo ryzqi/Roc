@@ -9,10 +9,12 @@ import {withReviewSearchDispatch} from '../../services/research-review-dispatch-
 import {withReviewSearchOwner} from '../../services/research-review-owner-context';
 import type {RunCapabilityManifestV1} from '../../../shared/types';
 import {
-  researchReviewSearchStartSchema, researchReviewSearchGetSchema, researchReviewSearchCancelSchema,
+  researchReviewSearchStartSchema, researchReviewSearchGetSchema, researchReviewSearchCancelSchema, researchReviewOwnedSearchInspectionSchema,
   type ResearchReviewSearchStart, type ResearchReviewSearchCancel, type ResearchReviewOwnedSearchInspection
 } from '../../../shared/schemas/research-review-search';
-import type {ResearchReviewLink, ResearchReviewLinksArtifact} from '../../../shared/schemas/research-review-links';
+import {researchReviewLinksSchema, type ResearchReviewLink, type ResearchReviewLinksArtifact} from '../../../shared/schemas/research-review-links';
+import {toolDiscovery} from '../../services/deep-agent/tools/definitions/discovery';
+import {defineToolResult} from '../../services/deep-agent/tools/definitions/result-contract';
 
 export const REVIEW_QUERY_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
   {name: 'research_review_execute_query', scope: 'app', effectClass: 'external_call', riskLevel: 'medium', executionScopes: ['main']},
@@ -36,6 +38,9 @@ export function createReviewQueryTools(input: {
   signal: AbortSignal;
   dispatchReviewQuery: DispatchReviewQuery;
 }): StructuredToolInterface[] {
+  const resultContract = defineToolResult(researchReviewOwnedSearchInspectionSchema.extend({reviewLinks: researchReviewLinksSchema}), {
+    handles: () => ['review.reviewSearchId', 'review.revision']
+  });
   const invoke = async (query: ReviewQueryDispatch): Promise<[unknown, ResearchReviewLinksArtifact]> => {
     input.signal.throwIfAborted();
     const result = await input.dispatchReviewQuery(query);
@@ -50,37 +55,43 @@ export function createReviewQueryTools(input: {
       target: {kind: 'protocol', versionId: snapshot.request.versionId,
         expectedVersionHash: snapshot.protocolVersionHash, expectedFreezeHash: snapshot.request.expectedFreezeHash}
     };
-    return [{...result, reviewLinks: [queryLink, protocolLink]},
+    return [resultContract.parse({...result, reviewLinks: [queryLink, protocolLink]}),
       {kind: 'roc_review_receipt_links', links: [queryLink, protocolLink]}];
   };
   return [
-    tool(request => invoke({action: 'start', request: {
+    resultContract.bind(tool(request => invoke({action: 'start', request: {
       projectId: input.projectId, requestId: operationId('research_review_execute_query'), ...request
     }}), {
       name: 'research_review_execute_query', responseFormat: 'content_and_artifact',
+      metadata: toolDiscovery('review', ['query'], {prerequisites: ['research:research_review_read'],
+        consumes: ['review.versionId', 'review.expectedFreezeHash'], produces: ['review.reviewSearchId']}),
       description: '执行人工已冻结协议中的准确数据库查询。先读协议，使用返回的版本和冻结哈希及数据库/查询索引；'
         + '查询式、分页和时间范围由冻结协议决定，不能自行修改。首次执行明确 retryOf=null、expectedRetrySnapshotHash=null；'
         + '另一次尝试必须引用原查询 ID 和原 snapshotHash。请求和父任务身份由主进程绑定；相同操作重试返回原执行。'
         + '返回真实查询 ID/状态/任务归属；running 时用 research_review_get_query 查询，partial/failed/cancelled/interrupted 不是完整检索。'
         + '不导入文献、不修改协议、不提交人工筛选决定；原始池随后由 research_review_read 的 search_pool 准确分页读取。',
       schema: executeSchema
-    }),
-    tool(request => invoke({action: 'get', request: {...request, projectId: input.projectId}}), {
+    })),
+    resultContract.bind(tool(request => invoke({action: 'get', request: {...request, projectId: input.projectId}}), {
       name: 'research_review_get_query', responseFormat: 'content_and_artifact',
+      metadata: toolDiscovery('review', ['status'], {prerequisites: ['research:research_review_execute_query'],
+        consumes: ['review.reviewSearchId'], produces: ['review.revision']}),
       description: '读取本轮主助手实际拥有的准确综述查询 ID，返回持久化状态、原始来源回执、覆盖情况和任务关联。'
         + '完成状态必须为 complete 且 coverageComplete=true；partial 或失败保留真实原因。读取不发起检索，不创建任务。'
         + '其他聊天或人工查询用项目只读 research_review_read 查看，不能据此取得拥有者权限。',
       schema: researchReviewSearchGetSchema.omit({projectId: true})
-    }),
-    tool(request => invoke({action: 'cancel', request: {
+    })),
+    resultContract.bind(tool(request => invoke({action: 'cancel', request: {
       projectId: input.projectId, requestId: operationId('research_review_cancel_query'), ...request
     }}), {
       name: 'research_review_cancel_query', responseFormat: 'content_and_artifact',
+      metadata: toolDiscovery('review', ['cancel'], {prerequisites: ['research:research_review_get_query'],
+        consumes: ['review.reviewSearchId', 'review.revision']}),
       description: '取消本轮主助手拥有的准确综述查询。先读取当前查询，用返回的 revision 和明确原因提交。'
         + '取消意图先持久化再中断真实请求；返回 cancelling 后继续读取到真实终态。相同操作重试复用原取消回执，'
         + '不能取消其他聊天、人工查询或整个项目。',
       schema: researchReviewSearchCancelSchema.omit({projectId: true, requestId: true})
-    })
+    }))
   ];
 }
 

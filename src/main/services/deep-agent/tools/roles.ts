@@ -81,7 +81,7 @@ const fileWrite = named('workspace_authoring', 'builtin', ['write_file', 'edit_f
   'Author workspace files only when the frozen manifest and parent policy already permit subagent writes.');
 const wikiReads = ['research_wiki_search', 'research_wiki_search_science', 'research_wiki_search_entities',
   'research_wiki_search_facts', 'research_wiki_search_relations', 'research_wiki_read', 'research_wiki_read_relations',
-  'research_wiki_follow', 'research_wiki_read_section', 'research_wiki_lint', 'research_compare_claims'];
+  'research_wiki_follow', 'research_wiki_read_section', 'research_wiki_read_content', 'research_wiki_lint', 'research_compare_claims'];
 const evidenceReads = ['research_search_knowledge', 'research_read_knowledge_context', 'research_search_scientific_knowledge',
   'research_read_scientific_context', 'research_validate_scientific_evidence', 'research_list_evidence'];
 
@@ -110,7 +110,7 @@ const definitionInputs: readonly Omit<ToolRoleDefinition, 'definitionVersion'>[]
   { role: 'writing', purpose: 'Prepare grounded writing, inspect Wiki sources and author authorized files.', rules: [basicRead, projectRead,
     domain('writing_read', ['writing', 'wiki'], 'Read tools in the exact writing or wiki domain.'),
     named('writing_read_names', 'research', [...wikiReads, 'research_list_evidence', 'research_check_draft_grounding',
-      'research_review_writing_impact', 'research_lint_manuscript', 'research_lint_tex', 'research_check_references'], readEffects,
+      'research_review_writing_impact', 'research_inspect_writing', 'research_lint_manuscript', 'research_lint_tex', 'research_check_references'], readEffects,
       'Inspect writing context, grounding, references and Wiki sources.'), fileWrite,
     named('writing_prepare', 'research', ['research_prepare_writing_context', 'research_wiki_create', 'research_wiki_draft',
       'research_wiki_resynthesize', 'research_wiki_update_sources'], ['external_call'],
@@ -127,7 +127,10 @@ const definitionInputs: readonly Omit<ToolRoleDefinition, 'definitionVersion'>[]
     named('experiment_results', 'research', ['research_derive_results'], ['none'], 'Inspect and derive results from existing experiment receipts.'),
     named('experiment_figures', 'research', ['research_prepare_result_figure'], ['workspace_mutation'], 'Prepare result figures only with an existing subagent grant.'),
     fileWrite, named('isolated_experiment', 'builtin', ['run_shell_command', 'run_isolated_read_command'], ['isolated_execution'],
-      'Use existing isolated command tools for experiments, including Python scripts; host execution is excluded.')] },
+      'Use existing isolated command tools for experiments, including Python scripts; host execution is excluded.'),
+    named('experiment_command_read', 'builtin', ['read_command'], ['none'], 'Read a command session owned by this run and agent.'),
+    named('experiment_command_cancel', 'builtin', ['cancel_command'], ['external_call'],
+      'Cancel a command session owned by this run and agent under its original execution authority.')] },
   { role: 'general-purpose', purpose: 'Read supplied context and workspace files for a bounded general task.', rules: [basicRead] }
 ];
 const definitions = freezeCatalogValue(definitionInputs.map(definition => ({

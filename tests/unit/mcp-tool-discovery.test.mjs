@@ -215,7 +215,7 @@ test('unified discovery ranks builtin and MCP tools without connecting or invoki
   const result = await api.searchToolCards(catalog, discovery, constraints(catalog), { query: 'local_lookup paper_lookup', topK: 2 });
   assert.deepEqual(new Set(result.cards.map(card => card.id)), new Set(['builtin:local_lookup', 'mcp:fixture:paper_lookup']));
   assert.ok(result.matches.every(match => match.scores.exactName === 1));
-  assert.deepEqual(result.dense, { status: 'unavailable', reason: 'not_configured' });
+  assert.deepEqual(result.dense, { status: 'not_used', reason: 'exact_name' });
   const mcp = result.cards.find(card => card.provenance.kind === 'mcp');
   assert.equal(mcp.inputSchema, undefined);
   assert.equal(mcp.parameterSummary.parameters[0].name, 'query');

@@ -7,13 +7,17 @@ import { createToolDiscovery, searchToolCards, type DenseEmbeddingAdapter } from
 import { mentionsExact } from './discovery/text';
 import { createTrustedRuntimeFacts, planDynamicTools, planToolDependencies, type ToolRuntimeObservation,
   type PlannedToolExposure, type DynamicToolPlan } from './planning';
+import {observeToolResult as decodeToolResultHandles, type ToolResultContract} from './definitions/result-contract';
+import {currentResearchToolName} from '../../../plugins/agent/research-tool-compatibility';
 
 const searchSchema = z.object({
   query: z.string().trim().min(1).max(4096).describe('Exact tool name or a description of the task.'),
   domain: z.string().trim().min(1).optional().describe('Optional exact domain, for example literature, evidence, writing, wiki, stage, review or mcp.'),
   topK: z.number().int().min(1).max(32).default(5)
 }).strict();
-const CORE_TOOLS = new Set(['tool_search', 'ask_user', 'write_todos']);
+// File inspection stays reachable even when the task vocabulary has no retrieval match.
+// Catalog candidates already intersect the frozen host and role authority.
+const CORE_TOOLS = new Set(['tool_search', 'ask_user', 'write_todos', 'read_file', 'ls', 'glob', 'grep']);
 
 /** One runtime instance per agent policy. Discovery selects schemas; execution still uses the frozen manifest. */
 export function createDynamicToolMenu(input: {
@@ -24,6 +28,7 @@ export function createDynamicToolMenu(input: {
   let catalog: ToolCatalog | undefined;
   let selected = new Set<string>();
   let searchSelection: readonly string[] = [];
+  const usedTools = new Set<string>();
   let exposures = new Map<string, PlannedToolExposure>();
   const observations = new Map<string, ToolRuntimeObservation>();
   let lastPlans: DynamicToolPlan[] = [];
@@ -73,7 +78,7 @@ export function createDynamicToolMenu(input: {
       const task = taskContext(messages);
       if (task.key !== activeTurn) {
         searchSelection = [];
-        if (!task.contextual) observations.clear();
+        if (!task.contextual) { observations.clear(); usedTools.clear(); }
         activeTurn = task.key;
       }
       const query = task.query;
@@ -82,8 +87,9 @@ export function createDynamicToolMenu(input: {
       // A replayed search card is only a visibility hint. It cannot create trusted runtime facts.
       const replay = replayedSearchSelection(task.messages, current.catalogVersion);
       const failed = latestFailedTool(messages);
-      const repaired = failed && current.descriptors.find(t => t.name === failed);
-      const requested = [...new Set([...explicit, ...searchSelection, ...replay, ...(repaired ? [repaired.id] : [])])]
+      const repairedName = failed && currentResearchToolName(failed, new Set(current.descriptors.map(t => t.name)));
+      const repaired = repairedName && current.descriptors.find(t => t.name === repairedName);
+      const requested = [...new Set([...explicit, ...searchSelection, ...replay, ...usedTools, ...(repaired ? [repaired.id] : [])])]
         .filter(id => current.descriptors.some(t => t.id === id));
       const clauses = query.split(/[\n;；。]|然后|并且|同时|\b(?:then|also|and)\b/iu).map(s => s.trim()).filter(Boolean).slice(0, 8);
       const plans = [];
@@ -98,11 +104,13 @@ export function createDynamicToolMenu(input: {
         exposureReason: 'core_navigation', scores: null, confidence: 'high' as const}]));
       for (const plan of plans) for (const exposure of plan.exposures) {
         const descriptor = current.descriptors.find(t => t.id === exposure.id)!;
-        selected.add(descriptor.name); exposures.set(descriptor.name, exposure);
+        selected.add(descriptor.name);
+        exposures.set(descriptor.name, usedTools.has(exposure.id) && !explicit.includes(exposure.id)
+          ? {...exposure, exposureReason: 'retained_task'} : exposure);
       }
       return selected;
     },
-    observe(name: string, result: unknown) {
+    observe(name: string, result: unknown, contract?: ToolResultContract) {
       if (!catalog || !ToolMessage.isInstance(result) || result.status === 'error') {
         const descriptor = catalog?.descriptors.find(t => t.name === name);
         if (descriptor) observations.delete(descriptor.id);
@@ -112,7 +120,8 @@ export function createDynamicToolMenu(input: {
       // Remote prose can never satisfy a dependency. Only exact local result fields are recognized.
       if (!descriptor || descriptor.provenance.kind !== 'builtin') return;
       if (!result.tool_call_id) { observations.delete(descriptor.id); return; }
-      const handles = observedHandles(name, result.content).filter(handle => descriptor.produces.includes(handle));
+      usedTools.add(descriptor.id);
+      const handles = decodeToolResultHandles(contract, result.content).filter(handle => descriptor.produces.includes(handle));
       if (!handles.length) { observations.delete(descriptor.id); return; }
       observations.set(descriptor.id, {source: 'runtime', toolId: descriptor.id, outcome: 'success',
         resultId: result.tool_call_id, producedHandles: handles});
@@ -161,34 +170,4 @@ function parseContent(content: unknown): Record<string, unknown> | undefined {
   if (typeof content !== 'string') return undefined;
   try { const value: unknown = JSON.parse(content); return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown> : undefined; } catch { return undefined; }
-}
-
-function observedHandles(name: string, content: unknown): string[] {
-  const result = parseContent(content);
-  if (!result || result.error !== undefined) return [];
-  const has = (key: string) => typeof result[key] === 'string' && String(result[key]).length > 0;
-  if (name === 'research_search_scientific_knowledge' && has('searchId') && Array.isArray(result.candidates)) {
-    return ['scientific.searchId', ...(result.candidates.some(c => isRecord(c) && typeof c.id === 'string' && c.id.length > 0)
-      ? ['scientific.candidateId'] : [])];
-  }
-  if (name === 'research_read_scientific_context' && has('contextId') && Array.isArray(result.evidence)) {
-    const sources = result.evidence.flatMap(item => isRecord(item) ? [
-      ...(Array.isArray(item.passages) ? item.passages : []),
-      ...(Array.isArray(item.hits) ? item.hits.flatMap(hit => isRecord(hit) && Array.isArray(hit.sources) ? hit.sources : []) : [])
-    ] : []);
-    return ['scientific.contextId', ...(sources.some(source => isRecord(source) &&
-      typeof source.sourceId === 'string' && source.sourceId.length > 0) ? ['scientific.sourceId'] : [])];
-  }
-  if (name === 'research_search_literature' && has('searchId') && Array.isArray(result.candidates)) {
-    return ['literature.searchId', ...(result.candidates.some(c => isRecord(c) && typeof c.candidateId === 'string' && c.candidateId.length > 0)
-      ? ['literature.candidateId'] : [])];
-  }
-  if (name === 'research_list_artifacts' && Array.isArray(result.artifacts) && result.artifacts.some(a => isRecord(a) && typeof a.id === 'string' && a.id.length > 0)) {
-    return ['artifact.artifactId'];
-  }
-  return [];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
