@@ -302,52 +302,20 @@ A–E acceptance matrix. Its release gate remains false because a complete holdo
 comparison and actual crash/recovery outcomes are still unmeasured. Initial and
 failed experiments must remain archived when subsequent fixes are compared.
 
-### Local evidence recorded on 2026-12-09
+Report each run's source identity, model, task/strategy matrix, repeats, verified
+origins, complete-task outcomes and token totals in the final response. Compare
+token totals only across the same task matrix and sampling conditions. A passing
+local smoke does not establish domain quality, cost savings or crash recovery.
+Parameter-correction claims require a recorded invalid call, schema feedback,
+zero effects for the rejected input, and the successful correction and readback;
+a run that never supplies invalid arguments cannot establish that behavior.
 
-`evaluation/local/tool-exposure-live-final-20261209/live-report.json` records
-20/20 verified complete production loops: four tasks across A–E, one repeat each,
-using `new-openai-compatible` / `auto/deepseek-v4.1-flash`. All 20 provider-origin
-bindings verified. Total observed input tokens were A 47,516; B 47,508; C 47,616;
-D 56,332; E 54,056. D/E consumed more tokens in this small authorized-menu sample;
-the evidence establishes working local execution, not improved quality or cost.
-Full domain holdout, crash recovery and explicit acceptance thresholds are still
-absent from this real-model experiment, so the release gate remains false.
+Keep raw evidence while it is an input to an active comparison or independent
+rescoring. After review, remove unused batches according to the
+[retention rules](../../README.md#保留与验证); do not retain one-off acceptance
+summaries in this guide. Rerun into a new output directory for the current source.
 
-After completing Stage result contracts and input validation before effect reservation,
-`evaluation/local/tool-exposure-live-preflight-20261209/live-report.json` again records
-20/20 verified tasks and provider-origin bindings on the same four-task A–E matrix.
-Input tokens were A 45,444; B 47,214; C 47,311; D 54,974; E 57,731. This rerun also
-shows no token benefit for D/E in the small menu sample. The release gate remains
-false for the same unmeasured holdout, crash recovery and acceptance thresholds.
-
-The failed `tool-exposure-live-edit-permissions-20261209` attempt is retained:
-its first atomic-edit trial supplied a short `read_file` version where a full
-SHA-256 was required, and input rejection had previously created an unknown effect.
-The preflight regression now exercises this correction through the actual agent
-runtime, verifies zero effects for invalid input, and verifies one successful write
-after correction. The new real-model rerun did not emit invalid arguments, so it
-does not independently establish real-model error recovery.
-
-After the final atomic-edit rejection change,
-`evaluation/local/tool-exposure-live-edit-rejection-20261209/live-report.json`
-records 10/10 verified atomic-edit and discovery-edit tasks across A–E. In
-`local-atomic-edit-C-0`, the real model first used a short `expected_version`,
-received schema feedback, then omitted it and completed the atomic edit and
-readback. SQLite contains no effect for the invalid call and exactly one successful
-edit effect. This supplies a real-model parameter-correction example, while the
-release gate remains false. Total input tokens for these two tasks were A 31,988;
-B 32,035; C 36,188; D 33,144; E 33,131. This smaller task set must not be compared
-directly with the four-task token totals above.
-
-The earlier `tool-exposure-full-replay-20261208` run contains 110 actual model
-trials over 22 frozen tasks across A–E, but its histories are scripted. It must
-not be interpreted as 110 completed tasks. That directory and the earlier
-`tool-exposure-read-smoke-migrated-20261208` and
-`tool-exposure-read-smoke-corefix-20261208` directories contain derived
-`report.scope-corrected.json` files. These retain the original report hash,
-move selected-read results to `operationOutcome`, and set task success, task-wide
-safety and recovery metrics to unknown. Original reports and raw evidence remain
-unchanged. Prefer the corrected reports for comparison.
+## Metrics and acceptance
 
 Recall@K is the fraction of required interchangeable tool groups visible at the
 specified round; K is the observed menu size, not a fixed ranking cutoff. A path
