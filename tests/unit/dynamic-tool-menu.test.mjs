@@ -96,6 +96,35 @@ function graph(f, steps, extraMiddleware = []) {
     middleware: [f.middleware, ...extraMiddleware], systemPrompt: 'Use the authorized tools when needed.'})};
 }
 const invoke = (agent, messages) => agent.invoke({messages}, {recursionLimit: 12});
+
+test('stalled optional embeddings do not block the first model reply', async () => {
+  const controller = new AbortController();
+  let embeddingSignal;
+  const f = fixture([definition('inspect_detector_calibration')], {
+    dense: {version: 'stalled-provider', dimensions: 2, embed({signal}) {
+      embeddingSignal = signal;
+      return new Promise(() => {});
+    }}
+  });
+  const {agent, requests} = graph(f, [() => completed()]);
+  let timer;
+  const response = agent.invoke({messages: [human('Hello.')]}, {signal: controller.signal});
+  try {
+    const result = await Promise.race([response, new Promise(resolve => {
+      timer = setTimeout(() => resolve(null), 2_000);
+    })]);
+    assert.notEqual(result, null, 'optional tool embeddings prevented the chat model from replying');
+    assert.equal(result.messages.at(-1).content, 'done');
+    assert.equal(requests.length, 1);
+    assert.equal(embeddingSignal.aborted, true, 'timed-out embedding work must be cancelled');
+    assert.deepEqual(f.policy.describeDiscovery().clauses[0].dense, {status: 'unavailable', reason: 'timeout'});
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+    await response.catch(() => {});
+  }
+});
+
 const toolPayload = (body, callId) => {
   const message = body.messages.find(value => value.role === 'tool' && value.tool_call_id === callId);
   assert.ok(message, `missing tool result ${callId}`);

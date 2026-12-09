@@ -14,6 +14,8 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 [结果合同](../src/main/services/deep-agent/tools/definitions/result-contract.ts)将输出 schema、实际解析器和可信句柄解码器放在工具工厂旁。67 个 Run 研究工具与 45 个 Stage 工具已全部绑定具体输出合同，新版命令和文件编辑也在返回前校验结果。Stage 保留冻结输入、worker effect 身份、文本分页及独立 ranking artifact。可执行解码器只绑定本地工具实例或框架保留的原 metadata 对象，复制的 metadata、远程声明和模型文本不获得可信事实。其余基础工具、Framework 与 MCP 未声明的输出合同仍明确标记未知；模型与 UI 的长结果投影沿用现有工件存储。
 
+每次发现查询的可选向量检索共用 1 秒等待上限，覆盖所有工具描述批次和查询向量。超时会取消嵌入请求，记录 `dense.unavailable/timeout` 并继续准确名称、别名和词法检索，避免嵌入服务的长超时阻塞聊天首个回复。调用方取消仍终止本次操作；后续查询可再次尝试向量检索。
+
 主代理和每个子代理执行分别持有菜单与观测事实。依赖满足依据来自真实运行回执；模型文本、重放的搜索卡片和历史句柄不能充当可信执行事实。没有 `tool_search` 的冻结旧 manifest 沿用[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)或原授权集合，运行时不补发新能力。
 
 执行继续由冻结权限、资源准入和审批管控。从模型文本恢复工具提案时使用相同可见性策略。现有运行账本记录工具名、schema 哈希、目录版本、暴露原因和角色身份；提示与参数以 [prompt-blocks.ts](../src/main/services/deep-agent/context/prompt-blocks.ts) 及各工具声明为准。

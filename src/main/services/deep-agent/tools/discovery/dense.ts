@@ -4,6 +4,9 @@ import type { DenseEmbeddingAdapter, DenseStatus } from './types';
 
 class InvalidDenseResponse extends Error {}
 
+// Optional semantic ranking must not hold the first chat response behind embedding retries.
+const DENSE_SEARCH_TIMEOUT_MS = 1_000;
+
 export function createDenseRetriever(adapter: DenseEmbeddingAdapter | undefined, maxCacheEntries: number) {
   const cache = new Map<string, readonly number[]>();
   const get = (key: string): readonly number[] | undefined => {
@@ -29,11 +32,15 @@ export function createDenseRetriever(adapter: DenseEmbeddingAdapter | undefined,
         !Number.isSafeInteger(dimensions) || dimensions < 1 || dimensions > 65_536 || typeof adapter.embed !== 'function') {
         return unavailable('invalid_adapter');
       }
+      const deadline = new AbortController();
+      const embeddingSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+      // One budget covers every document batch and the query, including adapters that ignore cancellation.
+      const timer = setTimeout(() => deadline.abort(), DENSE_SEARCH_TIMEOUT_MS);
       const key = (purpose: string, identity: string): string => JSON.stringify([catalogVersion, version, dimensions, purpose, identity]);
       const embed = async (texts: readonly string[], purpose: 'query' | 'document'): Promise<readonly (readonly number[])[]> => {
-        checkAbort(signal);
-        const batch = await abortable(adapter.embed({ texts, purpose, signal }), signal);
-        checkAbort(signal);
+        checkAbort(embeddingSignal);
+        const batch = await abortable(adapter.embed({ texts, purpose, signal: embeddingSignal }), embeddingSignal);
+        checkAbort(embeddingSignal);
         if (adapter.version !== version || adapter.dimensions !== dimensions || !batch || batch.version !== version ||
           !Array.isArray(batch.vectors) || batch.vectors.length !== texts.length) throw new InvalidDenseResponse();
         return batch.vectors.map(vector => unitVector(vector, dimensions));
@@ -66,8 +73,11 @@ export function createDenseRetriever(adapter: DenseEmbeddingAdapter | undefined,
         return { status: { status: 'available', version }, scores };
       } catch (error) {
         checkAbort(signal);
+        if (deadline.signal.aborted) return unavailable('timeout');
         if (error instanceof Error && error.name === 'AbortError') throw error;
         return unavailable(error instanceof InvalidDenseResponse ? 'invalid_response' : 'provider_error');
+      } finally {
+        clearTimeout(timer);
       }
     }
   };

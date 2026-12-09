@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { setImmediate as immediate } from 'node:timers/promises';
 import { build } from 'esbuild';
 
 let directory;
@@ -266,6 +267,72 @@ test('aborts before a request and while an uncooperative dense adapter is pendin
   pending.abort();
   await assert.rejects(result, { name: 'AbortError' });
   assert.equal(invoked, 1);
+});
+
+test('dense deadline spans document batches, retains lexical matches and allows later recovery', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const input = catalog(Array.from({length: 40}, (_, i) => ({name: `lookup_${i}`})));
+  const batches = [];
+  const adapter = {version: 'v1', dimensions: 2, embed(batch) {
+    return new Promise(resolve => batches.push({...batch, resolve}));
+  }};
+  const search = api.createToolDiscovery({dense: adapter});
+  const pending = search.search(input, request(input, 'lookup_39'));
+  assert.equal(batches.length, 1);
+  const succeed = batch => batch.resolve({version: 'v1', vectors: batch.texts.map(() => [1, 0])});
+  t.mock.timers.tick(700);
+  succeed(batches[0]);
+  await immediate();
+  assert.equal(batches.length, 2);
+  assert.equal(batches[0].texts.length, 32);
+  assert.equal(batches[1].texts.length, 8);
+  t.mock.timers.tick(300);
+  const result = await pending;
+  assert.deepEqual(result.dense, {status: 'unavailable', reason: 'timeout'});
+  assert.equal(result.matches[0].id, 'fixture:lookup_39');
+  assert.equal(result.matches[0].exposureReason, 'exact_name');
+  assert.ok(result.matches.every(match => match.scores.dense === null));
+  assert.ok(batches.every(batch => batch.signal.aborted));
+
+  // A provider that ignores cancellation must not populate the cache after the deadline.
+  succeed(batches[1]);
+  await immediate();
+  const recovered = [];
+  adapter.embed = async batch => {
+    recovered.push(batch);
+    return {version: 'v1', vectors: batch.texts.map(() => [1, 0])};
+  };
+  const next = await search.search(input, request(input, 'lookup_39'));
+  assert.equal(next.dense.status, 'available');
+  assert.deepEqual(recovered.map(batch => [batch.purpose, batch.texts.length]), [['document', 8], ['query', 1]]);
+  t.mock.timers.tick(1_000);
+  assert.ok(recovered.every(batch => !batch.signal.aborted), 'successful searches clear their deadline');
+});
+
+test('a stalled query embedding falls back to BM25 while caller cancellation still rejects', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const input = catalog([{name: 'inspect_sensor', description: 'Read detector calibration.'}]);
+  let querySignal;
+  const search = api.createToolDiscovery({dense: {version: 'v1', dimensions: 2, async embed(batch) {
+    if (batch.purpose === 'document') return {version: 'v1', vectors: batch.texts.map(() => [1, 0])};
+    querySignal = batch.signal;
+    return new Promise(() => {});
+  }}});
+  const pending = search.search(input, request(input, 'detector calibration'));
+  await immediate();
+  t.mock.timers.tick(1_000);
+  const result = await pending;
+  assert.equal(querySignal.aborted, true);
+  assert.deepEqual(result.dense, {status: 'unavailable', reason: 'timeout'});
+  assert.equal(result.matches[0].exposureReason, 'bm25');
+  assert.equal(result.matches[0].id, 'fixture:inspect_sensor');
+  const controller = new AbortController();
+  const cancelled = search.search(input, request(input, 'another query', {signal: controller.signal}));
+  const rejected = assert.rejects(cancelled, {name: 'AbortError'});
+  await immediate();
+  controller.abort();
+  await rejected;
+  assert.equal(querySignal.aborted, true);
 });
 
 test('dependency closure is topological and a rank cap never truncates prerequisites', async () => {
