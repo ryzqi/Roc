@@ -80,7 +80,8 @@ const includedKnowledgeChunk = `NOT EXISTS (SELECT 1 FROM research_knowledge_chu
 export class ResearchKnowledgeRepository {
   private readonly batchHydration = process.env.ROC_PERF_RAG_BATCH_HYDRATION !== '0';
   private readonly candidateBatches = new WeakMap<ResearchKnowledgeSearchResult, { token: string; batch: CandidateBatch }>();
-  private doiIndexToken: string | null = null;
+  private doiMemoEpoch: string | null = null;
+  private readonly doiMemo = new Map<string, readonly string[]>();
 
   constructor(
     private readonly db: DatabaseConnection,
@@ -424,8 +425,8 @@ export class ResearchKnowledgeRepository {
   }): ResearchKnowledgeSearchResult {
     const candidateLimit=input.request.candidateLimit ?? Math.min(200,Math.max(50,input.request.limit*4));
     const excluded = new Set(input.excludedDocumentIds);
-    const excludedJson = excluded.size === 0 ? null : JSON.stringify([...excluded]);
-    const documentId = this.queryDocument(input.request, excluded);
+    const excludedJson = excluded.size === 0 ? null : JSON.stringify([...excluded].sort());
+    const documentId = this.queryDocument(input.request, excluded, excludedJson);
     const route = routeScientificQuery(input.request.query, documentId);
     const keywordHits = this.keywordSearch(input.request.query, input.request.projectId, candidateLimit, documentId, excludedJson);
     const config = input.vector === null ? null : this.requireEmbeddingConfig(input.vector.configId, input.vector.configRevision);
@@ -492,7 +493,7 @@ export class ResearchKnowledgeRepository {
       roles.includes(a.semantic?.semanticRole ?? 'unknown'), roles.includes(b.semantic?.semanticRole ?? 'unknown')));
   }
 
-  private queryDocument(request: ResearchKnowledgeSearchRequest, excluded: ReadonlySet<string>): string | null {
+  private queryDocument(request: ResearchKnowledgeSearchRequest, excluded: ReadonlySet<string>, excludedJson: string | null): string | null {
     if (!this.batchHydration) return this.queryDocumentLegacy(request, excluded);
     if (request.documentId) {
       const row = this.db.prepare(`SELECT id FROM research_knowledge_documents WHERE id=?
@@ -501,18 +502,62 @@ export class ResearchKnowledgeRepository {
       return request.documentId;
     }
     const query = request.query.toLocaleLowerCase();
-    const doi = query.match(/10\.\d{4,9}\/[^\s"<>]+/u)?.[0];
-    const doiDocuments = doi === undefined ? new Set<string>() : this.matchDoiDocuments(doi, request.projectId);
-    const rows = this.db.prepare(`SELECT id,title FROM research_knowledge_documents
-      WHERE (? IS NULL OR project_id=? OR project_id IS NULL)`).iterate(request.projectId, request.projectId) as Iterable<{ id: string; title: string }>;
-    let matched: string | null = null, count = 0;
+    const doi = query.match(/(10\.\d{4,9}\/)[^\s"<>]+/u);
+    if (doi === null) return this.scanDocumentRoute(query, request.projectId, null, null, excludedJson);
+    const key = JSON.stringify([request.projectId, doi[0], excludedJson === null ? null : hashText(excludedJson)]);
+    // total_changes() does not rewind on rollback. Never memoize uncommitted data
+    // from a caller-owned write transaction. A readonly Worker can reuse its WAL snapshot.
+    if (key.length > 4096 || this.db.inTransaction && !this.db.readonly) {
+      return this.scanDocumentRoute(query, request.projectId, doi, null, excludedJson);
+    }
+    return this.db.transaction(() => {
+      // Read main while opening the snapshot, so a later connection commit cannot
+      // label older matches with a new epoch. TEMP/persistent indexes are unnecessary.
+      const epoch = this.db.prepare(`SELECT total_changes() || ':' ||
+        (SELECT data_version FROM pragma_data_version) || ':' ||
+        (SELECT schema_version FROM pragma_schema_version) FROM main.sqlite_schema LIMIT 1`).pluck().get() as string;
+      if (epoch !== this.doiMemoEpoch) {this.doiMemo.clear(); this.doiMemoEpoch = epoch;}
+      return this.scanDocumentRoute(query, request.projectId, doi, key, excludedJson);
+    })();
+  }
+
+  private scanDocumentRoute(query: string, projectId: string | null, doi: RegExpMatchArray | null,
+    memoKey: string | null, excludedJson: string | null): string | null {
+    const cached = memoKey === null ? undefined : this.doiMemo.get(memoKey);
+    if (cached !== undefined) {
+      this.doiMemo.delete(memoKey!); this.doiMemo.set(memoKey!, cached);
+      if (cached.length > 1) return null;
+    }
+    const live = cached === undefined ? doi : null;
+    // Numeric fragments are unchanged by case folding. Use them only to prefilter,
+    // then preserve exact JS substring semantics (Unicode, nested DOI, literal % and _).
+    const anchor = live?.[0].slice(live[1]!.length).match(/\d{4,}/u)?.[0];
+    const metadata = live ? `,CASE WHEN instr(metadata_json,?)>0${anchor === undefined ? '' : ' AND instr(metadata_json,?)>0'}
+      THEN metadata_json END AS doi_metadata` : '';
+    const params = live ? anchor === undefined ? [live[1]!] : [live[1]!, anchor] : [];
+    const rows = this.db.prepare(`SELECT id,title${metadata} FROM main.research_knowledge_documents
+      WHERE (? IS NULL OR project_id=? OR project_id IS NULL) AND id NOT IN (SELECT value FROM json_each(?))`)
+      .iterate(...params, projectId, projectId, excludedJson) as
+      Iterable<{id: string; title: string; doi_metadata?: string | null}>;
+    // A unique DOI or two distinct matches suffice. Never retain metadata or search results.
+    const found = memoKey !== null && live ? [] as string[] : null;
+    let match: string | null = null, ambiguous = false;
     for (const row of rows) {
-      if (excluded.has(row.id)) continue;
-      if ((row.title.length >= 8 && query.includes(row.title.toLocaleLowerCase())) || doiDocuments.has(row.id)) {
-        matched = row.id; count++;
+      const doiHit = cached?.includes(row.id) ?? Boolean(live && row.doi_metadata?.toLocaleLowerCase().includes(live[0]));
+      if (found && doiHit) {
+        found.push(row.id);
+        if (found.length === 2) {ambiguous = true; break;}
+      }
+      if (!ambiguous && (doiHit || row.title.length >= 8 && query.includes(row.title.toLocaleLowerCase()))) {
+        if (match === null) match = row.id;
+        else {ambiguous = true; if (!found) break;}
       }
     }
-    return count === 1 ? matched : null;
+    if (found && found.every(id => id.length <= 4096)) {
+      this.doiMemo.set(memoKey!, found);
+      if (this.doiMemo.size > 64) this.doiMemo.delete(this.doiMemo.keys().next().value!);
+    }
+    return ambiguous ? null : match;
   }
 
   private queryDocumentLegacy(request: ResearchKnowledgeSearchRequest, excluded: ReadonlySet<string>): string | null {
@@ -650,52 +695,6 @@ export class ResearchKnowledgeRepository {
     const fields = { document_id: chunk.document_id, content_hash: chunk.content_hash, locator: chunk.locator, project_id: chunk.project_id };
     return { chunkId, documentId: chunk.document_id, locator: chunk.locator, chunkHash: chunk.content_hash,
       indexedVersion: hashText(JSON.stringify({ ...fields, ...document, semantic: this.candidateSemantic(batch, chunkId) })) };
-  }
-
-  private matchDoiDocuments(doi: string, projectId: string | null): Set<string> {
-    if (this.doiIndexToken !== this.changeToken()) {
-      // The current schema intentionally has no automatic migration. This
-      // connection-local index is disposable and preserves raw metadata substring
-      // matching, including literal % and _, without changing persistent schema.
-      this.db.exec(`CREATE TEMP TABLE IF NOT EXISTS roc_knowledge_doi
-        (token TEXT,document_id TEXT,PRIMARY KEY(token,document_id)) WITHOUT ROWID`);
-      this.db.transaction(() => {
-        this.db.exec('DELETE FROM temp.roc_knowledge_doi');
-        const insert = this.db.prepare('INSERT OR IGNORE INTO temp.roc_knowledge_doi VALUES (?,?)');
-        const first = this.db.prepare('SELECT id,metadata_json FROM research_knowledge_documents ORDER BY id LIMIT 200');
-        const next = this.db.prepare('SELECT id,metadata_json FROM research_knowledge_documents WHERE id>? ORDER BY id LIMIT 200');
-        let after: string | null = null;
-        for (;;) {
-          const rows = (after === null ? first.all() : next.all(after)) as Array<{ id: string; metadata_json: string }>;
-          if (!rows.length) break;
-          for (const row of rows) for (const match of row.metadata_json.toLocaleLowerCase().matchAll(/10\.\d{4,9}\/[^\s"<>]+/gu)) {
-            insert.run(match[0], row.id);
-            // The original raw substring check also finds a DOI inside another
-            // DOI/URL. Index only its bounded prefix, then verify the raw metadata.
-            // Storing every overlapping suffix could grow quadratically.
-            for (const nested of match[0].slice(1).matchAll(/10\.\d{4,9}\//gu)) {
-              insert.run(`#${nested[0]}`, row.id);
-            }
-          }
-          after = rows[rows.length - 1]!.id;
-        }
-      })();
-      this.doiIndexToken = this.changeToken();
-    }
-    const rows = this.db.prepare(`SELECT i.document_id,i.token FROM temp.roc_knowledge_doi i
-      JOIN research_knowledge_documents d ON d.id=i.document_id WHERE i.token>=? AND i.token<?
-      AND (? IS NULL OR d.project_id=? OR d.project_id IS NULL)`).all(doi, prefixUpperBound(doi), projectId, projectId) as Array<{ document_id: string; token: string }>;
-    // SQLite replaces lone surrogates in bound strings. Keep the final JS check
-    // so a replacement character cannot turn a non-match into a match.
-    const matches = new Set(rows.filter(row => row.token.startsWith(doi)).map(row => row.document_id));
-    const prefix = doi.match(/^10\.\d{4,9}\//u)![0];
-    const nested = this.db.prepare(`SELECT d.id,d.metadata_json FROM temp.roc_knowledge_doi i
-      JOIN research_knowledge_documents d ON d.id=i.document_id WHERE i.token=?
-      AND (? IS NULL OR d.project_id=? OR d.project_id IS NULL)`).iterate(`#${prefix}`, projectId, projectId) as Iterable<{ id: string; metadata_json: string }>;
-    for (const row of nested) {
-      if (row.metadata_json.toLocaleLowerCase().includes(doi)) matches.add(row.id);
-    }
-    return matches;
   }
 
   private indexedVersion(chunkId: string, projectId: string | null, documents: Map<string,KnowledgeVersionDocument>): {
@@ -888,15 +887,6 @@ function toKnowledgeHit(row: KnowledgeHitRow): ResearchKnowledgeSearchHit {
 
 function hashText(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
-}
-
-function prefixUpperBound(value: string): string {
-  const points = [...value];
-  while (points.length) {
-    const last = points.pop()!.codePointAt(0)!;
-    if (last < 0x10ffff) return points.join('') + String.fromCodePoint(last + 1);
-  }
-  throw new Error('research_knowledge_doi_invalid');
 }
 
 function embeddingSpaceKey(id: string, revision: number): string {

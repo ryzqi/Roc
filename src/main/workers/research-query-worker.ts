@@ -63,8 +63,7 @@ try {
       generatedAt = request.generatedAt;
       const started = performance.now();
       // A complete query, including candidate hydration and version receipts,
-      // observes one independent WAL read transaction. TEMP DOI indexes remain
-      // permitted; the persistent database is opened readonly.
+      // observes one independent WAL read transaction on the readonly database.
       const { result, snapshot } = connection.transaction(() => {
         const snapshot = {
           dataVersion: Number(connection.pragma('data_version', { simple: true })),

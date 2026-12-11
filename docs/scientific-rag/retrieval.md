@@ -49,6 +49,8 @@
 
 统一查询对同一原始问题和同一嵌入配置（ID、修订、模型、维度及批处理策略）只复用已成功返回的向量，不在查询间保留，不复用超时、失败或不同子问题。科学通道和通用补充通道仍独立排序和校验。通用通道在关键词／向量候选截断前排除本次科学轮次已覆盖的文献，使笔记和其他文件不会被重复论文占满候选位。显式论文范围、项目权限、降级和来源核验规则不变。
 
+通用通道从当前 SQLite 快照确认 DOI 字面匹配，只缓存同一快照、项目与排除集合下的有限结果。不为查询重建临时 DOI 表，不在可写调用方事务中缓存可被回滚的结果。
+
 ## 上下文与句子验证
 
 [scientific-context-assembler.ts](../../src/main/plugins/research/scientific-context-assembler.ts) 从真实 IR/chunks 重建候选来源投影；`candidateIds` 为空时选择已保存的 `search.hits`，按 generation/object 合并命中。所选范围由 [scientific-search-candidate.ts](../../src/main/plugins/research/scientific-search-candidate.ts) 决定：表格合并命中行、表头及原始 cell anchors，保留 caption/脚注；算法合并所选步骤；正文保留命中原文区间。上下文不保证含整张原表、整个算法或全文；抽取的完整表格输入另见[抽取批次](extraction.md#三阶段与完整输入)。
