@@ -105,3 +105,47 @@ test('rule-only knowledge queries skip model planning while retaining retrieval 
     assert.equal(modelCalls, 2, 'other callers retain optional model planning');
   } finally {await f.close();}
 });
+
+test('unified retrieval reuses the original query vector only for the same version and the same request', async () => {
+  const f = await scientificSearchFixture(api);
+  try {
+    const service = new query.ScientificQueryOrchestrator(f.router, f.embeddings);
+    const term = 'Original method';
+    const received = [];
+    f.provider(async texts => {received.push(...texts); return texts.map(() => [1, 0, 0]);});
+    const first = await service.search({...f.request(term), planning: 'rules'});
+    assert.ok(first.legacy, 'fixture must execute the generic branch');
+    assert.ok(first.rounds.some(round => round.hits.some(hit => hit.signals.some(signal => signal.method === 'dense'))));
+    assert.equal(received.filter(text => text === term).length, 1);
+    const next = await service.search({...f.request(term), planning:'rules'});
+    assert.equal(received.filter(text => text === term).length, 2, 'memo cannot cross unified query boundaries');
+    assert.deepEqual(next.hits.map(hit => hit.id), first.hits.map(hit => hit.id));
+    assert.equal(next.legacy.ranking.embedding.queryVectorHash, first.legacy.ranking.embedding.queryVectorHash);
+  } finally {await f.close();}
+});
+
+test('query vector memo rejects a differently versioned model and does not freeze a transient degradation', async () => {
+  const f = await scientificSearchFixture(api);
+  try {
+    const text = 'Original method', signals = new AbortController(), memo = new Map();
+    let providerCalls = 0;
+    f.provider(async texts => {
+      if (++providerCalls === 1) throw new TypeError('fetch failed (fixture)');
+      return texts.map(() => [1, 0, 0]);
+    });
+    const identity = f.embeddings.selectedIdentity(null);
+    const first = await f.embeddings.queryVector(text, identity, signals.signal, memo);
+    assert.equal(first.blob, null);
+    assert.equal(memo.size, 0);
+    const next = await f.embeddings.queryVector(text, identity, signals.signal, memo);
+    assert.ok(next.blob);
+    assert.equal(providerCalls, 2);
+    f.repository.knowledge.saveEmbeddingConfig({id:identity.configId,name:'fixture',enabled:true,
+      baseUrl:'https://fixture.invalid',model:'fixture-v2',dimensions:3},'fixture-secret');
+    const changed = f.embeddings.selectedIdentity(null);
+    assert.notEqual(changed.revision, identity.revision);
+    await assert.rejects(f.embeddings.queryVector(text, identity, signals.signal, memo), /config_changed/);
+    assert.ok((await f.embeddings.queryVector(text, changed, signals.signal, memo)).blob);
+    assert.equal(providerCalls, 3);
+  } finally {await f.close();}
+});

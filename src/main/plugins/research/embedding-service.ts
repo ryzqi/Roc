@@ -6,7 +6,7 @@ import { RocDomainError } from '../../services/errors';
 import { AbortableSemaphore } from '../../services/abortable-semaphore';
 import { researchEmbeddingConfigSaveRequestSchema } from '../../../shared/schemas/research';
 import type { OpenAICompatibleEmbeddingClient } from './embedding-client';
-import { vectorToBlob } from './embedding-vectors';
+import { normalizeEmbeddingBlob } from './embedding-vectors';
 import type { EmbeddingConfigRow, KnowledgeSourceWrite, ResearchKnowledgeRepository } from './knowledge-repository';
 import type {ResearchRerankerService} from './reranker-service';
 import type { ResearchReadonlySearchService } from './readonly-search-service';
@@ -19,6 +19,12 @@ import {isScientificQueryTimeout} from './scientific-query-budget';
 const maxSharedDerivedEmbeddingBatches = 32;
 type SharedEmbeddingBatch = {controller: AbortController; result: Promise<Buffer[]>; readers: number};
 type EmbeddingTask = { configId: string | null; controller: AbortController; promise: Promise<unknown> };
+/** A successful vector may be reused only within one unified search. No result or failure is persisted here. */
+export type ResearchQueryVectorMemo = Map<string, Buffer>;
+export type ResearchKnowledgeSearchOptions = {
+  queryVectors?: ResearchQueryVectorMemo;
+  excludeDocumentIds?: readonly string[];
+};
 export type ResearchEmbeddingReceipt = { configId: string; revision: number } | null;
 export type PreparedKnowledgeEmbeddings = {
   identity: ScientificEmbeddingIdentity | null; chunks: KnowledgeEmbeddingInput[]; vectors: Buffer[];
@@ -317,7 +323,8 @@ export class ResearchEmbeddingService {
   }
 
   /** Scientific search uses the same token budgets, cancellation and credential boundary as generic search. */
-  async queryVector(query: string, identity: ScientificEmbeddingIdentity, signal: AbortSignal): Promise<{
+  async queryVector(query: string, identity: ScientificEmbeddingIdentity, signal: AbortSignal,
+    queryVectors?: ResearchQueryVectorMemo): Promise<{
     blob: Buffer | null; degradation: 'timeout' | 'network' | 'rate_limit' | 'provider_unavailable' | null
   }> {
     this.requireOpen();
@@ -325,9 +332,9 @@ export class ResearchEmbeddingService {
     if (row.model !== identity.model || row.dimensions !== identity.dimensions) throw new Error('research_embedding_config_changed');
     return await this.task(row.id, signal, async active => {
       try {
-        const blobs = await this.embedMissing([query], row, active);
+        const blob = await this.getQueryVector(query, row, active, queryVectors);
         this.knowledge.requireEmbeddingConfig(row.id, row.revision); this.requireActive(active);
-        return {blob: blobs[0]!, degradation: null};
+        return {blob, degradation: null};
       } catch (error) {
         this.knowledge.requireEmbeddingConfig(row.id, row.revision); this.requireActive(active);
         const degradation = transientEmbeddingFailure(error);
@@ -337,8 +344,22 @@ export class ResearchEmbeddingService {
     });
   }
 
+  private async getQueryVector(query: string, row: EmbeddingConfigRow, signal: AbortSignal,
+    queryVectors?: ResearchQueryVectorMemo): Promise<Buffer> {
+    this.requireActive(signal);
+    this.knowledge.requireEmbeddingConfig(row.id, row.revision);
+    const key = queryVectors === undefined ? undefined : JSON.stringify([this.cacheVersion(row, 'query-transport-v1'), query]);
+    const cached = key === undefined ? undefined : queryVectors?.get(key);
+    if (cached !== undefined) return cached;
+    const [blob] = await this.embedMissing([query],row,signal);
+    this.requireActive(signal);
+    this.knowledge.requireEmbeddingConfig(row.id, row.revision);
+    if (key !== undefined) queryVectors!.set(key, blob!);
+    return blob!;
+  }
+
   async search(request: ResearchKnowledgeSearchRequest, signal?: AbortSignal,
-    callerSignal: AbortSignal | undefined = signal): Promise<ResearchKnowledgeSearchResult> {
+    callerSignal: AbortSignal | undefined = signal, options?: ResearchKnowledgeSearchOptions): Promise<ResearchKnowledgeSearchResult> {
     this.requireOpen();
     const row = this.select(request.embeddingConfigId);
     return await this.task(row?.id ?? null, signal, async (active) => {
@@ -349,8 +370,9 @@ export class ResearchEmbeddingService {
         (error === active.reason || isScientificQueryTimeout(error));
       const search = async (input: Parameters<ResearchKnowledgeRepository['searchKnowledge']>[0], readSignal = active) => {
         this.requireActive(readSignal);
-        const result = this.readonlyQueries === undefined ? this.knowledge.searchKnowledge(input) :
-          await this.readonlyQueries.search(input, readSignal);
+        const scopedInput = options?.excludeDocumentIds?.length ? {...input, excludedDocumentIds: options.excludeDocumentIds} : input;
+        const result = this.readonlyQueries === undefined ? this.knowledge.searchKnowledge(scopedInput) :
+          await this.readonlyQueries.search(scopedInput, readSignal);
         assertConfig(); this.requireActive(readSignal);
         return result;
       };
@@ -375,11 +397,10 @@ export class ResearchEmbeddingService {
       };
       if (row === null) return finish(await search({ request, vector: null }));
       this.knowledge.requireEmbeddingConfig(row.id, row.revision);
-      let values: number[][];
+      let blob: Buffer;
       try {
-        const blobs=await this.embedMissing([request.query],row,active);
-        this.knowledge.requireEmbeddingConfig(row.id,row.revision); this.requireActive(active);
-        values=[Array.from({length:row.dimensions},(_,index)=>blobs[0]!.readFloatLE(index*4))];
+        blob = await this.getQueryVector(request.query, row, active, options?.queryVectors);
+        this.knowledge.requireEmbeddingConfig(row.id, row.revision); this.requireActive(active);
       } catch(error) {
         this.knowledge.requireEmbeddingConfig(row.id,row.revision);
         if (recoverDeadline(error)) {
@@ -391,7 +412,7 @@ export class ResearchEmbeddingService {
         return finish(await search({request,vector:null,degradation:reason}));
       }
       this.requireActive(active);
-      return finish(await search({ request, vector: { configId: row.id, configRevision: row.revision, blob: vectorToBlob(values[0]) } }));
+      return finish(await search({ request, vector: { configId: row.id, configRevision: row.revision, blob: normalizeEmbeddingBlob(blob, row.dimensions) } }));
     });
   }
 

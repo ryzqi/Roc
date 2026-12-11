@@ -45,7 +45,8 @@ export const researchQueryRequestSchema = z.object({
       configId: z.string().min(1), configRevision: z.number().int().positive(),
       blob: bytes.refine(value => value.byteLength <= researchQueryLimits.requestBytes)
     }).strict().nullable(),
-    degradation: z.enum(['timeout', 'network', 'rate_limit', 'provider_unavailable']).optional()
+    degradation: z.enum(['timeout', 'network', 'rate_limit', 'provider_unavailable']).optional(),
+    excludedDocumentIds: z.array(z.string().min(1).max(2048)).max(3000).optional()
   }).strict()
 }).strict().refine(value => value.scope === value.input.request.projectId);
 export type ResearchQueryRequest = z.infer<typeof researchQueryRequestSchema>;
@@ -88,6 +89,11 @@ export function fitsResearchQueryBudget(value: unknown, limit: number): boolean 
 export function validateResearchQueryResult(value: unknown, input: ResearchQueryInput): asserts value is ResearchKnowledgeSearchResult {
   researchKnowledgeSearchResultSchema.parse(value);
   const result = value as ResearchKnowledgeSearchResult;
+  const excluded = new Set(input.excludedDocumentIds);
+  if (result.hits.some(hit => excluded.has(hit.documentId)) ||
+      result.ranking.candidates.some(candidate => excluded.has(candidate.documentId))) {
+    throw new Error('research_query_result_binding_invalid');
+  }
   const limit = input.request.candidateLimit ?? Math.min(200, Math.max(50, input.request.limit * 4));
   if (result.query !== input.request.query || result.ranking.projectId !== input.request.projectId ||
       result.ranking.limit !== input.request.limit || result.ranking.candidateLimit !== limit ||

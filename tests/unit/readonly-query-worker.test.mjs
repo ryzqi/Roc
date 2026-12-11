@@ -457,3 +457,48 @@ test('valid oversized production results use Main without changing public conten
     assert.ok(!events.some(event => event.type === 'result'));
   } finally { await f.close(); }
 });
+
+test('worker and inline paths exclude paper documents before lexical, Han and vector candidate limits', async () => {
+  const f = corpus();
+  try {
+    const service = f.service({idleMs: 10_000});
+    // In this corpus doc-000 is global and closest, doc-002 belongs exclusively to project b.
+    // Only doc-001 is eligible after excluding the rest of the project a/global corpus.
+    const excludedDocumentIds = Array.from({length:100}, (_,i) => i)
+      .filter(i => i !== 1 && i % 3 !== 2).map(i => `doc-${String(i).padStart(3,'0')}`);
+    const vector = {configId:'fixture',configRevision:1,blob:Buffer.from(new Float32Array([1,0]).buffer)};
+    for (const term of ['needle','中文方法','nee']) {
+      const args = {request:request(term,'a',{limit:1,candidateLimit:50}),vector,excludedDocumentIds};
+      const inline = f.knowledge.searchKnowledge(args);
+      assert.equal(inline.hits.length, 1);
+      assert.equal(inline.vectorCount, 50);
+      if (term !== 'nee') assert.equal(inline.keywordCount, 50);
+      assert.equal(inline.hits[0].documentId, 'doc-001');
+      assert.ok(inline.ranking.candidates.every(c => c.documentId === 'doc-001'));
+      const isolated = await service.search(args);
+      assert.deepEqual(isolated.hits, inline.hits);
+      assert.deepEqual(isolated.ranking, inline.ranking);
+    }
+    assert.equal(service.snapshot().starts, 1, 'test must exercise the actual read-only worker');
+  } finally {await f.close();}
+});
+
+test('DOI routing does not reuse matches from a different paper exclusion set', async () => {
+  const f = corpus({large:false});
+  try {
+    const doi = '10.12345/literal_%0';
+    f.db.prepare('UPDATE research_knowledge_documents SET metadata_json=? WHERE id=?').run(JSON.stringify({DOI:doi}),'doc-001');
+    // This fixture has two eligible documents with that exact DOI plus a third one
+    // in another project. Warm one scope before changing only the exclusions.
+    f.db.prepare('UPDATE research_knowledge_documents SET metadata_json=? WHERE id=?').run(JSON.stringify({DOI:doi}),'doc-002');
+    const lookup = (excludedDocumentIds = []) => f.knowledge.searchKnowledge({
+      request:request(doi,'a'),vector:null,excludedDocumentIds
+    }).ranking.route.documentId;
+    assert.equal(lookup(), null);
+    assert.equal(lookup(['doc-000']), 'doc-001');
+    assert.equal(lookup(['doc-001']), 'doc-000');
+    assert.equal(lookup(['doc-001','doc-000']), null);
+    assert.equal(lookup(['doc-000']), 'doc-001');
+    assert.equal(lookup(), null);
+  } finally {await f.close();}
+});

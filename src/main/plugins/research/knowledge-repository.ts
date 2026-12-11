@@ -420,14 +420,17 @@ export class ResearchKnowledgeRepository {
     request: ResearchKnowledgeSearchRequest;
     vector: { configId: string; configRevision: number; blob: Buffer } | null;
     degradation?: 'timeout'|'network'|'rate_limit'|'provider_unavailable';
+    excludedDocumentIds?: readonly string[];
   }): ResearchKnowledgeSearchResult {
     const candidateLimit=input.request.candidateLimit ?? Math.min(200,Math.max(50,input.request.limit*4));
-    const documentId = this.queryDocument(input.request);
+    const excluded = new Set(input.excludedDocumentIds);
+    const excludedJson = excluded.size === 0 ? null : JSON.stringify([...excluded]);
+    const documentId = this.queryDocument(input.request, excluded);
     const route = routeScientificQuery(input.request.query, documentId);
-    const keywordHits = this.keywordSearch(input.request.query, input.request.projectId, candidateLimit, documentId);
+    const keywordHits = this.keywordSearch(input.request.query, input.request.projectId, candidateLimit, documentId, excludedJson);
     const config = input.vector === null ? null : this.requireEmbeddingConfig(input.vector.configId, input.vector.configRevision);
     const vectorHits = input.vector === null || config === null ? [] : this.vectorSearch(input.request.projectId, candidateLimit,
-      { spaceKey: embeddingSpaceKey(config.id, config.revision), dimensions: config.dimensions, blob: input.vector.blob }, documentId);
+      { spaceKey: embeddingSpaceKey(config.id, config.revision), dimensions: config.dimensions, blob: input.vector.blob }, documentId, excludedJson);
     const merged = new Map<string, ResearchKnowledgeSearchHit>();
     keywordHits.forEach((hit, index) => {
       merged.set(hit.chunkId, { ...hit, keywordRank: index + 1, vectorRank: null, rrfScore: 1 / (60 + index + 1) });
@@ -489,8 +492,8 @@ export class ResearchKnowledgeRepository {
       roles.includes(a.semantic?.semanticRole ?? 'unknown'), roles.includes(b.semantic?.semanticRole ?? 'unknown')));
   }
 
-  private queryDocument(request: ResearchKnowledgeSearchRequest): string | null {
-    if (!this.batchHydration) return this.queryDocumentLegacy(request);
+  private queryDocument(request: ResearchKnowledgeSearchRequest, excluded: ReadonlySet<string>): string | null {
+    if (!this.batchHydration) return this.queryDocumentLegacy(request, excluded);
     if (request.documentId) {
       const row = this.db.prepare(`SELECT id FROM research_knowledge_documents WHERE id=?
         AND (? IS NULL OR project_id=? OR project_id IS NULL)`).get(request.documentId, request.projectId, request.projectId);
@@ -504,6 +507,7 @@ export class ResearchKnowledgeRepository {
       WHERE (? IS NULL OR project_id=? OR project_id IS NULL)`).iterate(request.projectId, request.projectId) as Iterable<{ id: string; title: string }>;
     let matched: string | null = null, count = 0;
     for (const row of rows) {
+      if (excluded.has(row.id)) continue;
       if ((row.title.length >= 8 && query.includes(row.title.toLocaleLowerCase())) || doiDocuments.has(row.id)) {
         matched = row.id; count++;
       }
@@ -511,7 +515,7 @@ export class ResearchKnowledgeRepository {
     return count === 1 ? matched : null;
   }
 
-  private queryDocumentLegacy(request: ResearchKnowledgeSearchRequest): string | null {
+  private queryDocumentLegacy(request: ResearchKnowledgeSearchRequest, excluded: ReadonlySet<string>): string | null {
     const rows = this.db.prepare(`SELECT id,title,metadata_json FROM research_knowledge_documents
       WHERE (? IS NULL OR project_id=? OR project_id IS NULL)`).all(request.projectId, request.projectId) as Array<{id: string; title: string; metadata_json: string}>;
     if (request.documentId) {
@@ -520,8 +524,8 @@ export class ResearchKnowledgeRepository {
     }
     const query = request.query.toLocaleLowerCase();
     const doi = query.match(/10\.\d{4,9}\/[^\s"<>]+/u)?.[0];
-    const matched = rows.filter(row => (row.title.length >= 8 && query.includes(row.title.toLocaleLowerCase())) ||
-      (doi !== undefined && row.metadata_json.toLocaleLowerCase().includes(doi)));
+    const matched = rows.filter(row => !excluded.has(row.id) && ((row.title.length >= 8 && query.includes(row.title.toLocaleLowerCase())) ||
+      (doi !== undefined && row.metadata_json.toLocaleLowerCase().includes(doi))));
     return matched.length === 1 ? matched[0]!.id : null;
   }
 
@@ -717,8 +721,8 @@ export class ResearchKnowledgeRepository {
       indexedVersion:hashText(JSON.stringify({...fields,...document, semantic: this.chunkSemantic(chunkId)}))};
   }
 
-  private keywordSearch(query: string, projectId: string | null, limit: number, documentId: string | null = null): ResearchKnowledgeSearchHit[] {
-    const primary = this.literalKeywordSearch(query, projectId, limit, documentId);
+  private keywordSearch(query: string, projectId: string | null, limit: number, documentId: string | null, excludedJson: string | null): ResearchKnowledgeSearchHit[] {
+    const primary = this.literalKeywordSearch(query, projectId, limit, documentId, excludedJson);
     if (primary.length >= limit) return primary;
     const terms = JSON.stringify(searchTerms(query));
     // Keep the established FTS/Han ordering ahead of relaxed candidates. Both document and chunk
@@ -728,7 +732,7 @@ export class ResearchKnowledgeRepository {
         roc_search_terms(c.content,?) AS content_score,roc_search_terms(d.title,?) AS title_score
       FROM research_knowledge_chunks c JOIN research_knowledge_documents d ON d.id=c.document_id
       WHERE (? IS NULL OR c.project_id=? OR c.project_id IS NULL) AND (? IS NULL OR d.project_id=? OR d.project_id IS NULL)
-      AND (? IS NULL OR d.id=?) AND c.id NOT IN (SELECT value FROM json_each(?))
+      AND (? IS NULL OR d.id=?) AND d.id NOT IN (SELECT value FROM json_each(?)) AND c.id NOT IN (SELECT value FROM json_each(?))
       AND ${includedKnowledgeChunk}
       AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)),
       selected AS MATERIALIZED (
@@ -737,13 +741,13 @@ export class ResearchKnowledgeRepository {
       SELECT c.id AS chunk_id,c.document_id,d.title,c.content,c.locator,d.source_type,d.source_id
       FROM selected JOIN research_knowledge_chunks c ON c.id=selected.chunk_id JOIN research_knowledge_documents d ON d.id=c.document_id
       ORDER BY (selected.content_score=0),selected.content_score DESC,selected.title_score DESC,selected.document_id,selected.chunk_index`)
-      .all(terms,terms,projectId,projectId,projectId,projectId,documentId,documentId,
+      .all(terms,terms,projectId,projectId,projectId,projectId,documentId,documentId,excludedJson,
         JSON.stringify(primary.map(hit => hit.chunkId)),limit-primary.length) as KnowledgeHitRow[];
     return [...primary,...extra.map(toKnowledgeHit)];
   }
 
-  private literalKeywordSearch(query: string, projectId: string | null, limit: number, documentId: string | null): ResearchKnowledgeSearchHit[] {
-    if (/\p{Script=Han}/u.test(query)) return this.hanKeywordSearch(query,projectId,limit,documentId);
+  private literalKeywordSearch(query: string, projectId: string | null, limit: number, documentId: string | null, excludedJson: string | null): ResearchKnowledgeSearchHit[] {
+    if (/\p{Script=Han}/u.test(query)) return this.hanKeywordSearch(query,projectId,limit,documentId,excludedJson);
     const match = query
       .split(/\s+/u)
       .map((term) => term.replace(/"/gu, ''))
@@ -752,7 +756,7 @@ export class ResearchKnowledgeRepository {
       .join(' OR ');
     if (match.length === 0) return [];
     const titleMatch = `title : (${match})`;
-    const args = [match, projectId, projectId, projectId, projectId, documentId, documentId, titleMatch, projectId, projectId, projectId, projectId, documentId, documentId, limit];
+    const args = [match, projectId, projectId, projectId, projectId, documentId, documentId, excludedJson, titleMatch, projectId, projectId, projectId, projectId, documentId, documentId, excludedJson, limit];
     // Sort candidate identities and ranks; load text only for the selected chunks.
     const rows = this.db
       .prepare(
@@ -768,7 +772,7 @@ export class ResearchKnowledgeRepository {
       AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
              AND (? IS NULL OR (c.project_id = ? OR c.project_id IS NULL))
              AND (? IS NULL OR (d.project_id = ? OR d.project_id IS NULL))
-             AND (? IS NULL OR d.id = ?)
+             AND (? IS NULL OR d.id = ?) AND d.id NOT IN (SELECT value FROM json_each(?))
          ),
          title_hits AS MATERIALIZED (
            SELECT c.id AS chunk_id, c.document_id, c.chunk_index,
@@ -782,7 +786,7 @@ export class ResearchKnowledgeRepository {
       AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
              AND (? IS NULL OR (c.project_id = ? OR c.project_id IS NULL))
              AND (? IS NULL OR (d.project_id = ? OR d.project_id IS NULL))
-             AND (? IS NULL OR d.id = ?)
+             AND (? IS NULL OR d.id = ?) AND d.id NOT IN (SELECT value FROM json_each(?))
          ),
          selected AS MATERIALIZED (
            SELECT * FROM (
@@ -807,7 +811,7 @@ export class ResearchKnowledgeRepository {
     return rows.map((row) => toKnowledgeHit(row));
   }
 
-  private hanKeywordSearch(query: string, projectId: string | null, limit: number, documentId: string | null): ResearchKnowledgeSearchHit[] {
+  private hanKeywordSearch(query: string, projectId: string | null, limit: number, documentId: string | null, excludedJson: string | null): ResearchKnowledgeSearchHit[] {
     const match=keywordQueryV1(query);
     if (!match) return [];
     const rows=this.db.prepare(`WITH content_hits AS MATERIALIZED (
@@ -821,9 +825,9 @@ export class ResearchKnowledgeRepository {
       WHERE (? IS NULL OR c.project_id=? OR c.project_id IS NULL) AND (? IS NULL OR d.project_id=? OR d.project_id IS NULL)
       AND ${includedKnowledgeChunk}
       AND NOT EXISTS (SELECT 1 FROM research_knowledge_chunk_structure child WHERE child.parent_chunk_id=c.id)
-      AND (? IS NULL OR d.id = ?)
+      AND (? IS NULL OR d.id = ?) AND d.id NOT IN (SELECT value FROM json_each(?))
       ORDER BY hits.source,hits.rank,c.document_id,c.chunk_index LIMIT ?`)
-      .all(`content : (${match})`,`title : (${match})`,projectId,projectId,projectId,projectId,documentId,documentId,limit) as KnowledgeHitRow[];
+      .all(`content : (${match})`,`title : (${match})`,projectId,projectId,projectId,projectId,documentId,documentId,excludedJson,limit) as KnowledgeHitRow[];
     return rows.map(toKnowledgeHit);
   }
 
@@ -831,16 +835,19 @@ export class ResearchKnowledgeRepository {
     projectId: string | null,
     limit: number,
     vector: { spaceKey: string; dimensions: number; blob: Buffer },
-    documentId: string | null = null
+    documentId: string | null,
+    excludedJson: string | null
   ): ResearchKnowledgeSearchHit[] {
     const blob = normalizeEmbeddingBlob(vector.blob, vector.dimensions);
-    const projectJoin = projectId === null && documentId === null ? '' : 'JOIN research_knowledge_chunks scoped ON scoped.id = e.chunk_id';
+    const projectJoin = projectId === null && documentId === null && excludedJson === null ? '' : 'JOIN research_knowledge_chunks scoped ON scoped.id = e.chunk_id';
     const projectClause = (projectId === null ? '' : 'AND (scoped.project_id = ? OR scoped.project_id IS NULL)') +
-      (documentId === null ? '' : ' AND scoped.document_id = ?');
+      (documentId === null ? '' : ' AND scoped.document_id = ?') +
+      (excludedJson === null ? '' : ' AND scoped.document_id NOT IN (SELECT value FROM json_each(?))');
     // Rank narrow vector rows first; hydrate document text only for the selected hits.
     // MATERIALIZED keeps SQLite from flattening the joins back into the full scan.
     const args = [blob, vector.spaceKey, vector.dimensions,
-      ...(projectId === null ? [] : [projectId]), ...(documentId === null ? [] : [documentId]), limit];
+      ...(projectId === null ? [] : [projectId]), ...(documentId === null ? [] : [documentId]),
+      ...(excludedJson === null ? [] : [excludedJson]), limit];
     const rows = this.db
       .prepare(
         `WITH nearest AS MATERIALIZED (

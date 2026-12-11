@@ -47,6 +47,8 @@
 
 知识库问答的统一查询总预算为 120 秒，涵盖计划、检索轮次和通用索引补充检索。达到总预算时停止外部模型调用：首轮向量检索保留已获得的词法候选，精排保留原 RRF 顺序，补充检索保留已完成轮次并可退回本地词法查询。部分结果标记 `stopReason: time_budget` 和 `degradation: time_budget`，仍需完成本地来源与快照校验；用户取消、来源变化和配置变化继续拒绝。没有可用命中时返回可重试的 `research_scientific_query_time_budget` 领域错误，页面提示缩小范围或稍后重试。模型各自的配置超时保持原值，实际等待受剩余总预算约束。降级日志包含当前阶段、耗时、完成轮次和通道凭据，不记录原始问题。
 
+统一查询对同一原始问题和同一嵌入配置（ID、修订、模型、维度及批处理策略）只复用已成功返回的向量，不在查询间保留，不复用超时、失败或不同子问题。科学通道和通用补充通道仍独立排序和校验。通用通道在关键词／向量候选截断前排除本次科学轮次已覆盖的文献，使笔记和其他文件不会被重复论文占满候选位。显式论文范围、项目权限、降级和来源核验规则不变。
+
 ## 上下文与句子验证
 
 [scientific-context-assembler.ts](../../src/main/plugins/research/scientific-context-assembler.ts) 从真实 IR/chunks 重建候选来源投影；`candidateIds` 为空时选择已保存的 `search.hits`，按 generation/object 合并命中。所选范围由 [scientific-search-candidate.ts](../../src/main/plugins/research/scientific-search-candidate.ts) 决定：表格合并命中行、表头及原始 cell anchors，保留 caption/脚注；算法合并所选步骤；正文保留命中原文区间。上下文不保证含整张原表、整个算法或全文；抽取的完整表格输入另见[抽取批次](extraction.md#三阶段与完整输入)。

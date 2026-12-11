@@ -6,7 +6,7 @@ import {scientificSearchRequestSchema, scientificSearchResultSchema, scientificS
   type ScientificChannelReceipt} from '../../../shared/schemas/research-scientific-search';
 import {scientificQueryPlanSchema, type ScientificQueryPlan, type ScientificRetrievalChannel} from '../../../shared/schemas/research-scientific-query-plan';
 import type {ResearchRepository} from './repository';
-import type {ResearchEmbeddingService} from './embedding-service';
+import type {ResearchEmbeddingService, ResearchQueryVectorMemo} from './embedding-service';
 import {planScientificQuery, type ScientificQueryGenerator} from './scientific-query-planner';
 import {ScientificSearchSnapshots, scientificSnapshotId, type ScientificSearchPaper} from './scientific-search-snapshot';
 import {scientificChunkCandidate} from './scientific-search-candidate';
@@ -77,7 +77,7 @@ export class ScientificRetrievalRouter {
   }
 
   async search(input: ScientificSearchRequest, signal: AbortSignal = new AbortController().signal,
-    suppliedPlan?: ScientificQueryPlan, callerSignal: AbortSignal = signal): Promise<ScientificSearchResult> {
+    suppliedPlan?: ScientificQueryPlan, callerSignal: AbortSignal = signal, queryVectors?: ResearchQueryVectorMemo): Promise<ScientificSearchResult> {
     signal.throwIfAborted();
     // The query deadline stops provider work; local receipt/source validation still uses caller cancellation.
     const requireCurrentQuery = () => {
@@ -101,7 +101,7 @@ export class ScientificRetrievalRouter {
     const citations = plan.retrievalChannels.includes('citation') ? this.citation(papers, plan, request.candidateLimit, signal) : null;
     const channels = await Promise.all(plan.retrievalChannels.map(async channel => {
       signal.throwIfAborted();
-      const start = performance.now(), result = channel === 'text' ? await this.text(papers, plan, request, signal) :
+      const start = performance.now(), result = channel === 'text' ? await this.text(papers, plan, request, signal, queryVectors) :
         channel === 'metadata' ? this.metadata(papers, plan, request.candidateLimit) :
         channel === 'citation' ? citations! : this.object(papers, plan, channel, request.candidateLimit);
       requireCurrentQuery();
@@ -179,7 +179,7 @@ export class ScientificRetrievalRouter {
   }
 
   private async text(papers: ScientificSearchPaper[], plan: ScientificQueryPlan,
-    request: ScientificSearchRequest, signal: AbortSignal): Promise<ChannelResult> {
+    request: ScientificSearchRequest, signal: AbortSignal, queryVectors?: ResearchQueryVectorMemo): Promise<ChannelResult> {
     if (!papers.length) return {candidates: [], degradation: []};
     const ids = papers.map(p => p.generation.id), terms = scientificQueryTerms(plan.query), han = /\p{Script=Han}/u.test(plan.query);
     const primary = han ? this.repository.scientificIndex.lexicalHits(ids, terms, request.candidateLimit) :
@@ -208,7 +208,7 @@ export class ScientificRetrievalRouter {
     };
     const timedOut = () => ({candidates: lexical, degradation: [...degradation, 'time_budget']});
     let vector: Awaited<ReturnType<ResearchEmbeddingService['queryVector']>>;
-    try {vector = await this.embeddings.queryVector(plan.query, identity, signal);} catch (error) {
+    try {vector = await this.embeddings.queryVector(plan.query, identity, signal, queryVectors);} catch (error) {
       assertIdentity();
       if (signal.aborted && isScientificQueryTimeout(signal.reason) &&
         (error === signal.reason || isScientificQueryTimeout(error))) return timedOut();

@@ -122,13 +122,14 @@ test('first-round reranker overall deadline retains the original RRF candidates 
 });
 
 test('actual legacy embedding deadline retains the completed scientific round', testOptions, async t => {
-  const f = await fixture(t);
+  // No compatible dense scientific generation: the first real vector request now belongs to legacy.
+  const f = await legacyOnlyFixture(t);
   const expected = await f.router.search(request(f));
   let calls = 0;
-  f.provider(async (texts, signal) => ++calls === 1 ? vectors(texts) : waitForAbort(signal));
+  f.provider(async (_texts, signal) => {calls++; return waitForAbort(signal);});
   const result = await queryService(f).search(request(f));
   await assertReconstructable(f, result, 'time_budget');
-  assert.equal(calls, 2, 'the second real embedding request belongs to legacy fallback');
+  assert.equal(calls, 1, 'only the generic branch needs a vector here');
   assert.equal(result.rounds.length, 1);
   assert.deepEqual(result.rounds[0].candidates, expected.candidates);
   assert.deepEqual(result.hits, expected.hits);
@@ -164,17 +165,15 @@ for (const [stage, change] of [['dense', 'source'], ['reranker', 'source'], ['le
       return waitForAbort(signal);
     };
     service = stage === 'reranker' ? await reranker(async (_url, init) => changed(init.signal)) : null;
-    f = await fixture(t, {embedded: stage !== 'reranker', reranker: service});
-    if (stage !== 'reranker') f.provider(async (texts, signal) => {
-      if (stage === 'legacy' && ++calls === 1) return vectors(texts);
-      return changed(signal);
-    });
+    f = stage === 'legacy' ? await legacyOnlyFixture(t) :
+      await fixture(t, {embedded: stage !== 'reranker', reranker: service});
+    if (stage !== 'reranker') f.provider(async (_texts, signal) => {calls++; return await changed(signal);});
     const reason = change === 'source' ? /source_changed|source_size|source_hash/u :
       new RegExp(`research_${change}_config_changed`, 'u');
     await assert.rejects(queryService(f).search({...request(f), rerank: stage === 'reranker' ? 'semantic' : 'none'}),
       error => {assert.match(`${error.code ?? ''} ${error.message}`, reason); return true;});
     assert.equal(waits, 1);
-    if (stage === 'legacy') assert.equal(calls, 2);
+    if (stage === 'legacy') assert.equal(calls, 1);
   });
 }
 

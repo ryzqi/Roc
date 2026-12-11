@@ -2,7 +2,7 @@ import {performance} from 'node:perf_hooks';
 import {scientificQueryRequestSchema, scientificQueryResultSchema,
   type ScientificQueryResult} from '../../../shared/schemas/research-scientific-query';
 import type {ScientificSearchRequest, ScientificSearchResult, ScientificCandidate} from '../../../shared/schemas/research-scientific-search';
-import type {ResearchEmbeddingService} from './embedding-service';
+import type {ResearchEmbeddingService, ResearchQueryVectorMemo} from './embedding-service';
 import type {ScientificRetrievalRouter} from './scientific-retrieval-router';
 import {normalizeScientificQuery, scientificSubqueryPlan} from './scientific-query-planner';
 import {researchContentHash} from './research-files';
@@ -25,6 +25,7 @@ export class ScientificQueryOrchestrator {
     const timer = setTimeout(() => deadline.abort(scientificQueryTimeout()), this.timeBudgetMs);
     const bounded = AbortSignal.any([signal, deadline.signal]);
     const rounds: ScientificSearchResult[] = [], candidates = new Set<string>(), degradation: string[] = [];
+    const queryVectors: ResearchQueryVectorMemo = new Map();
     let legacy: ScientificQueryResult['legacy'] = null;
     let stopReason: ScientificQueryResult['stopReason'] = 'complete';
     let stage = 'planning';
@@ -43,7 +44,7 @@ export class ScientificQueryOrchestrator {
         seen.add(normalized);
         stage = 'scientific_retrieval';
         const result = await this.scientific.search({...request, query: next.query,
-          candidateLimit: perChannel, limit: Math.min(request.limit, perChannel)}, bounded, next.plan, signal);
+          candidateLimit: perChannel, limit: Math.min(request.limit, perChannel)}, bounded, next.plan, signal, queryVectors);
         rounds.push(result);
         spent += result.candidates.length;
         const before = candidates.size;
@@ -57,11 +58,12 @@ export class ScientificQueryOrchestrator {
       if (!deadline.signal.aborted && !request.documentIds.length &&
         !plan.observation.unresolvedIdentifiers.length && plan.scope.selection !== 'selected') {
         stage = 'legacy_retrieval';
+        const excludeDocumentIds = [...new Set(rounds.flatMap(round =>
+          round.snapshot.generations.map(g => g.paperIR.identity.knowledgeDocumentId)))];
         legacy = await this.legacy.search({projectId: request.projectId, query: request.query,
           limit: Math.min(request.limit, 50), candidateLimit: Math.max(50, request.candidateLimit),
-          embeddingConfigId: request.embeddingConfigId, rerank: request.rerank}, bounded, signal);
-        const scientificDocuments = new Set(rounds.flatMap(round => round.snapshot.generations.map(g => g.paperIR.identity.knowledgeDocumentId)));
-        legacy = {...legacy, hits: legacy.hits.filter(hit => !scientificDocuments.has(hit.documentId))};
+          embeddingConfigId: request.embeddingConfigId, rerank: request.rerank}, bounded, signal,
+        {queryVectors, excludeDocumentIds});
         if (legacy.ranking.degradation) degradation.push(legacy.ranking.degradation);
         if (['timeout', 'failed'].includes(legacy.ranking.reranker.status)) {
           degradation.push(`rerank_${legacy.ranking.reranker.status}`);
