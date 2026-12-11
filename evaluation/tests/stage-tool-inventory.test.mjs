@@ -15,13 +15,19 @@ test('stage inventory binds every production role and capability to actual ToolN
   for (const role of report.roles) {
     assert.deepEqual(role.allowedCapabilities, api.getResearchStageRoleProfile(role.stage).allowedCapabilities);
     for (const tool of role.tools) {
-      assert.equal(api.researchCapabilityToolNames[tool.capability], tool.name);
+      assert.ok(tool.capabilities.length);
+      assert.ok(tool.capabilities.every(id => api.researchCapabilityToolNames[id] === tool.name));
       const entry = report.catalog.find(entry => entry.name === tool.name && entry.schemaHash === tool.schemaHash);
       assert.ok(entry.registeredIn.includes(role.stage));
       assert.equal(entry.schemaHash, api.hashToolInput(entry.inputSchema));
       assert.equal(entry.scope, 'research-stage');
     }
   }
+  assert.equal(report.counts.implementations, 43);
+  const writing = report.roles.find(role => role.stage === 'writing');
+  assert.deepEqual(writing.tools.find(tool => tool.name === 'inspect_writing').capabilities,
+    ['research.writing.checkGrounding', 'research.writing.reviewImpact']);
+  assert.ok(report.roles.every(role => role.tools.some(tool => tool.name === 'read_source_lineage' && tool.capabilities.length === 2)));
   assert.equal(report.provenance.modelInvoked, false);
   assert.equal(report.provenance.toolsExecuted, false);
   assert.equal(report.provenance.databaseOpened, false);

@@ -265,7 +265,7 @@ test('actual gate interrupt carries the visible plan and requires its original h
         dispatchReviewQuery: async () => assert.fail('unexpected owned query dispatch'), dispatchStage: async () => assert.fail('gate cannot dispatch a model'),
         capabilities: {invoke: async (name, request) => {
           if (name === 'research.workflow.get') return f.repository.getWorkflow(f.project.id);
-          if (name === 'research.artifacts.list') return f.repository.listArtifacts(f.project.id);
+          if (name === 'research.artifacts.count') return f.repository.countArtifacts(f.project.id);
           if (name === 'research.workflow.gateReview') return f.repository.readGateReviewContext(request);
           if (name === 'research.artifacts.content') return f.repository.runs.getArtifactContent(f.project.id, request.artifactId);
           if (name === 'research.workflow.transition') return gate.approve(request);

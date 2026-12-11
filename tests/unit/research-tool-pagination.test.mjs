@@ -21,10 +21,14 @@ async function modelRead(tool, args) {
 test('evidence continuation reaches every saved ID and identifies truncated previews with retrievable source IDs', async () => {
   const evidence = Array.from({length: 125}, (_, index) => ({id: `evidence-${index}`, title: `Source ${index}`,
     sourceType: 'file', documentId: `document-${index}`, chunkId: `chunk-${index}`, sourceVersion: 'parse-3',
-    locator: `page:${index + 1}`, excerpt: index === 0 ? 'Exact original text '.repeat(100) : `Excerpt ${index}`}));
+    locator: `page:${index + 1}`, projectId: 'project', sourceId: 'file', contentHash: 'a'.repeat(64),
+    createdAt: '2026-12-11T00:00:00Z', excerpt: index === 0 ? 'Exact original text '.repeat(100) : `Excerpt ${index}`}));
   const read = connect(async (name, request) => {
-    assert.equal(name, 'research.evidence.list'); assert.deepEqual(request, {projectId: 'project'});
-    return evidence;
+    assert.equal(name, 'research.evidence.listPage');
+    assert.equal(request.projectId, 'project'); assert.equal(request.previewChars, 800);
+    assert.ok(request.limit <= 60);
+    return {total: evidence.length, items: evidence.slice(request.offset, request.offset + request.limit).map(entry =>
+      ({...entry, excerpt: entry.excerpt.slice(0, 800), excerptChars: entry.excerpt.length}))};
   })('research_list_evidence');
   let page = await modelRead(read, {});
   assert.equal(page.evidence.length, 60); assert.equal(page.total, evidence.length);
@@ -148,4 +152,62 @@ test('empty content remains explicit and pagination retains project and cancella
   const delayed = new AbortController();
   const late = connect(async () => {delayed.abort(new Error('cancel-during-read')); return [];}, 'project', delayed.signal)('research_list_evidence');
   await assert.rejects(late.invoke({}), /cancel-during-read/u);
+});
+
+test('real SQLite pages bind one project, preserve ordering and UTF-16 positions, and exclude non-page rows', async () => {
+  const f = createResearchFixture(api, 'reading');
+  try {
+    const id = f.project.id;
+    const foreign = f.repository.createProject({title: 'Other project', description: 'Other', workspacePath: '/tmp/roc-pagination-other'}).id;
+    const evidenceInsert = f.db.prepare(`INSERT INTO research_evidence
+      (id, project_id, document_id, chunk_id, source_type, source_id, source_version, title, locator, excerpt, content_hash, created_at)
+      VALUES (?, ?, 'source', ?, 'file', 'paper', 'v1', 'Paper', 'page:1', ?, ?, ?)`);
+    const artifactInsert = f.db.prepare(`INSERT INTO research_artifacts
+      (id, project_id, stage, kind, title, path, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, NULL, 'draft', ?, ?)`);
+    const timestamp = '2026-12-11T00:00:00Z';
+    const unicode = '汉'.repeat(799) + '😀' + ' fragment';
+    f.db.transaction(() => {
+      for (let n = 0; n < 125; n++) {
+        evidenceInsert.run(`ev-${n}`, id, `chunk-${n}`, n === 124 ? unicode : 'Text '.repeat(500), 'a'.repeat(64), timestamp);
+        artifactInsert.run(`artifact-${n}`, id, n % 2 === 0 ? 'reading' : 'writing',
+          n % 2 === 0 ? 'reading_notes' : 'manuscript', `Artifact ${n}`, timestamp, timestamp);
+      }
+      evidenceInsert.run('foreign-evidence', foreign, 'foreign-chunk', 'External', 'b'.repeat(64), timestamp);
+      artifactInsert.run('foreign-artifact', foreign, 'reading', 'reading_notes', 'External', timestamp, timestamp);
+    })();
+    const allEvidence = f.repository.evidence.list(id);
+    const allArtifacts = f.repository.listArtifacts(id, 'reading');
+    const totalChanges = () => f.db.prepare('SELECT total_changes() AS count').get().count;
+    const before = totalChanges();
+    const toolFor = connect(async (name, request) => {
+      assert.equal(request.projectId, id);
+      if (name === 'research.evidence.listPage') return f.repository.evidence.listPage(id, request.offset, request.limit, request.previewChars);
+      assert.equal(name, 'research.artifacts.listPage');
+      return f.repository.listArtifactPage(id, request.stage, request.offset, request.limit);
+    }, id);
+    const evidence = toolFor('research_list_evidence');
+    const first = await modelRead(evidence, {limit: 1});
+    assert.deepEqual([first.total, first.nextOffset], [125, 1]);
+    assert.equal(first.evidence[0].id, allEvidence[0].id);
+    assert.equal(first.evidence[0].excerpt, '汉'.repeat(799));
+    assert.equal(first.evidence[0].excerptChars, unicode.length);
+    assert.ok(first.evidence[0].excerptTruncated);
+    const middle = await modelRead(evidence, {offset: 30, limit: 60});
+    assert.deepEqual(middle.evidence.map(row => row.id), allEvidence.slice(30, 90).map(row => row.id));
+    assert.deepEqual((await modelRead(evidence, {offset: 125})).evidence, []);
+    const artifacts = toolFor('research_list_artifacts');
+    const firstArtifact = await modelRead(artifacts, {stage: 'reading', limit: 30});
+    const secondArtifact = await modelRead(artifacts, {stage: 'reading', offset: firstArtifact.nextOffset, limit: 60});
+    assert.equal(firstArtifact.total, f.repository.countArtifacts(id, 'reading'));
+    assert.equal(f.repository.countArtifacts(id), 125);
+    assert.equal(secondArtifact.nextOffset, null);
+    assert.deepEqual([...firstArtifact.artifacts, ...secondArtifact.artifacts].map(row => row.id), allArtifacts.map(row => row.id));
+    assert.deepEqual((await modelRead(artifacts, {stage: 'reading', offset: firstArtifact.total})).artifacts, []);
+    await assert.rejects(artifacts.invoke({stage: 'reading', offset: firstArtifact.total + 1}), /research_artifact_offset_out_of_range/u);
+    for (const args of [{projectId: foreign}, {offset: -1}, {offset: Number.MAX_SAFE_INTEGER + 1}, {limit: 61}]) {
+      await assert.rejects(artifacts.invoke(args));
+    }
+    assert.equal(totalChanges(), before);
+  } finally {await f.close();}
 });

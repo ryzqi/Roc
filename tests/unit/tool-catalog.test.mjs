@@ -442,7 +442,7 @@ test('real research factories normalize successfully and expose evidence-backed 
     ['cancel_stage_run', 'stage_runs'], ['review_cancel_query', 'review_get_query']
   ]) assert.ok(card(name).prerequisites.includes(`research:research_${prior}`));
   assert.deepEqual(card('add_literature').prerequisites, []);
-  const consolidated = new Set(['research_wiki_search_science', 'research_project_status', 'research_literature_status']);
+  const consolidated = new Set(['research_wiki_search_science', 'research_project_status', 'research_inspect_workflow', 'research_literature_status']);
   for (const card of catalog.cards) {
     if (consolidated.has(card.name)) {
       assert.ok(card.exemplars.length > 0);

@@ -465,7 +465,7 @@ async function createExecutorTools(input: {
   mode: RunExecutionSnapshot['mode'];
   abortSignal: AbortSignal;
   researchProjectId: string | null;
-}): Promise<{ runTools: ClientTool[]; webSearchTool: StringDynamicStructuredTool; webReadTool: StringDynamicStructuredTool }> {
+}): Promise<{runTools: ClientTool[]}> {
   const webSearchTool = createWebSearchTool({
     capabilities: input.capabilities, runId: input.runId, threadId: input.threadId,
     projectId: input.researchProjectId, signal: input.abortSignal
@@ -474,7 +474,7 @@ async function createExecutorTools(input: {
   const askUserTool = createAskUserTool();
   const mcpTools = await loadSelectedMcpTools(input.capabilities, input.capabilityManifest, input.runId, input.abortSignal);
   if (input.mode === 'plan') {
-    return { runTools: [webSearchTool, webReadTool, askUserTool, ...mcpTools], webSearchTool, webReadTool };
+    return {runTools: [webSearchTool, webReadTool, askUserTool, ...mcpTools]};
   }
   const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
   const shellProfiles = (['isolated_write', 'isolated_read', 'trusted_host'] as const satisfies readonly RocCommandProfile[])
@@ -507,9 +507,7 @@ async function createExecutorTools(input: {
       ...commandSessionTools,
       ...createManifestAuthorizedResearchTools(input),
       ...mcpTools
-    ],
-    webSearchTool,
-    webReadTool
+    ]
   };
 }
 

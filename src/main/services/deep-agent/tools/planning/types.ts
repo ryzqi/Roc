@@ -32,7 +32,10 @@ export type RelatedToolRequest = ToolPlanningContext & {
   /** Host-confirmed task intent; only these IDs may introduce writing/effectful forward neighbors. */
   readonly explicitTaskToolIds?: readonly string[];
 };
-export type DynamicToolRequest = ToolDiscoveryRequest & RelatedToolRequest;
+export type DynamicToolRequest = ToolDiscoveryRequest & RelatedToolRequest & {
+  /** These tools can be explicitly selected or required, but never ranked into the ambient menu. */
+  readonly deferredToolIds?: readonly string[];
+};
 export type DynamicToolPlan = ToolDependencyPlan & {
   readonly retrieval: ToolDiscoveryResult;
   readonly confidence: ToolConfidence;

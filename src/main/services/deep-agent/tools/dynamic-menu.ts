@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { isContextContract } from '../context/context-contract';
 import type { ToolCatalog } from './catalog';
 import { createToolDiscovery, searchToolCards, type DenseEmbeddingAdapter } from './discovery';
-import { mentionsExact } from './discovery/text';
+import { mentionsExact, normalizeSearchText } from './discovery/text';
 import { createTrustedRuntimeFacts, planDynamicTools, planToolDependencies, type ToolRuntimeObservation,
   type PlannedToolExposure, type DynamicToolPlan } from './planning';
 import {observeToolResult as decodeToolResultHandles, type ToolResultContract} from './definitions/result-contract';
@@ -19,6 +19,12 @@ const searchSchema = z.object({
 // Catalog candidates already intersect the frozen host and role authority.
 const CORE_TOOLS = new Set(['tool_search', 'ask_user', 'write_todos', 'read_file', 'ls', 'glob', 'grep']);
 
+// These large, mutating schemas need deliberate discovery. Semantic similarities
+// such as “check writing” or quoted/negated tool names must not preload them.
+const DEFERRED_TOOLS = new Set(['research_wiki_draft', 'research_propose_change']);
+const AMBIENT_SCHEMA_BYTES = 32 * 1024;
+const AMBIENT_TOOL_LIMIT = 16;
+
 /** One runtime instance per agent policy. Discovery selects schemas; execution still uses the frozen manifest. */
 export function createDynamicToolMenu(input: {
   scope: 'main' | 'subagent'; allowedTools: ReadonlySet<string>;
@@ -27,11 +33,13 @@ export function createDynamicToolMenu(input: {
   const discovery = createToolDiscovery({dense: input.dense});
   let catalog: ToolCatalog | undefined;
   let selected = new Set<string>();
+  let schemaBytes = new Map<string, number>();
   let searchSelection: readonly string[] = [];
   const usedTools = new Set<string>();
   let exposures = new Map<string, PlannedToolExposure>();
   const observations = new Map<string, ToolRuntimeObservation>();
   let lastPlans: DynamicToolPlan[] = [];
+  let omittedAmbientCount = 0;
   let activeTurn: string | undefined;
   const requireCatalog = () => {
     if (!catalog) throw new Error('tool_search_catalog_not_bound');
@@ -45,13 +53,22 @@ export function createDynamicToolMenu(input: {
     const current = requireCatalog();
     const signal = combinedSignal(input.signal, config?.signal);
     const result = await searchToolCards(current, discovery, constraints(current), request, signal);
-    const plan = planToolDependencies(current, {...constraints(current), facts: facts(current),
-      selectedIds: result.matches.map(match => match.id)});
+    const exact = normalizeSearchText(request.query);
+    const byId = new Map(current.descriptors.map(descriptor => [descriptor.id, descriptor]));
+    const eligible = constraints(current);
+    const exposureIds = eligible.allowedCanonicalIds.filter(id => {
+      const descriptor = byId.get(id)!;
+      return !DEFERRED_TOOLS.has(descriptor.name) || [id, descriptor.name].some(name => normalizeSearchText(name) === exact);
+    });
+    const plan = planToolDependencies(current, {...eligible, allowedCanonicalIds: exposureIds, facts: facts(current),
+      selectedIds: result.matches.filter(({id}) => exposureIds.includes(id)).map(match => match.id)});
     searchSelection = [...new Set([...searchSelection, ...plan.selectedIds])];
     return {catalogVersion: current.catalogVersion, confidence: result.confidence, dense: result.dense,
       selectedIds: plan.selectedIds, unavailableDependencies: plan.unavailableDependencies,
       cards: result.cards.map(card => ({id: card.id, name: card.name, description: card.description,
         domain: card.domain, source: card.provenance, parameters: card.parameterSummary,
+        ...(!plan.selectedIds.includes(card.id) && DEFERRED_TOOLS.has(card.name)
+          ? {selection: `Search again with exactly "${card.name}" to load this schema, only if needed for the user's task.`} : {}),
         prerequisites: card.prerequisites, consumes: card.consumes, produces: card.produces})),
       instruction: 'These are discovery results, not execution results. Selected schemas are available on the next turn; approvals and scope still apply.'};
   }, {name: 'tool_search', schema: searchSchema,
@@ -61,13 +78,17 @@ export function createDynamicToolMenu(input: {
 
   return {
     searchTool,
-    bind(current: ToolCatalog) { catalog = current; },
+    bind(current: ToolCatalog) {
+      if (catalog === current) return;
+      catalog = current;
+      schemaBytes = new Map(current.descriptors.map(t => [t.id, Buffer.byteLength(JSON.stringify(t.inputSchema))]));
+    },
     selected: () => selected,
     exposure: (name: string) => exposures.get(name),
     summary: () => lastPlans.length === 0 ? undefined : {
       catalogVersion: lastPlans[0].catalogVersion,
       clauses: lastPlans.map(plan => ({confidence: plan.confidence, dense: plan.retrieval.dense})),
-      needsToolSearch: lastPlans.some(plan => plan.needsToolSearch),
+      needsToolSearch: omittedAmbientCount > 0 || lastPlans.some(plan => plan.needsToolSearch),
       unavailableDependencies: unique(lastPlans.flatMap(plan => plan.unavailableDependencies)),
       satisfiedDependencies: unique(lastPlans.flatMap(plan => plan.satisfiedDependencies))
     },
@@ -82,31 +103,82 @@ export function createDynamicToolMenu(input: {
         activeTurn = task.key;
       }
       const query = task.query;
-      const explicit = current.descriptors.filter(t => [t.id, t.name, ...t.aliases]
-        .some(name => mentionsExact(query.toLowerCase(), name.toLowerCase()))).map(t => t.id);
-      // A replayed search card is only a visibility hint. It cannot create trusted runtime facts.
-      const replay = replayedSearchSelection(task.messages, current.catalogVersion);
+      const deferred = new Set(current.descriptors.filter(t => DEFERRED_TOOLS.has(t.name)).map(t => t.id));
+      const normalized = normalizeSearchText(query);
+      const explicit = current.descriptors.filter(t => !deferred.has(t.id) && [t.id, t.name, ...t.aliases]
+        .some(name => mentionsExact(normalized, name))).map(t => t.id);
+      // Replayed cards are visibility hints, never trusted facts; deferred writes do
+      // not carry over from a prior user turn, even for contextual follow-ups.
+      const replay = [...replayedSearchSelection(task.messages, current.catalogVersion).filter(id => !deferred.has(id)),
+        ...replayedSearchSelection(task.currentTurn, current.catalogVersion, (id, query) => {
+          const tool = current.descriptors.find(t => t.id === id);
+          return deferred.has(id) && [id, tool!.name].some(name => normalizeSearchText(name) === query);
+        })];
       const failed = latestFailedTool(messages);
       const repairedName = failed && currentResearchToolName(failed, new Set(current.descriptors.map(t => t.name)));
       const repaired = repairedName && current.descriptors.find(t => t.name === repairedName);
-      const requested = [...new Set([...explicit, ...searchSelection, ...replay, ...usedTools, ...(repaired ? [repaired.id] : [])])]
+      const requested = [...new Set([...explicit, ...searchSelection, ...replay, ...[...usedTools].filter(id => !deferred.has(id)),
+        ...(repaired && !deferred.has(repaired.id) ? [repaired.id] : [])])]
         .filter(id => current.descriptors.some(t => t.id === id));
       const clauses = query.split(/[\n;；。]|然后|并且|同时|\b(?:then|also|and)\b/iu).map(s => s.trim()).filter(Boolean).slice(0, 8);
+      const planning = {...constraints(current), facts: facts(current)};
       const plans = [];
       for (const clause of clauses.length ? clauses : ['']) {
-        plans.push(await planDynamicTools(current, discovery, {...constraints(current), query: clause,
-          topK: 5, signal, facts: facts(current), explicitTaskToolIds: requested}));
+        plans.push(await planDynamicTools(current, discovery, {...planning, query: clause,
+          topK: 5, signal, explicitTaskToolIds: requested, deferredToolIds: [...deferred]}));
       }
       signal?.throwIfAborted();
       lastPlans = plans;
       selected = new Set(current.descriptors.filter(t => CORE_TOOLS.has(t.name)).map(t => t.name));
       exposures = new Map([...selected].map(name => [name, {id: current.descriptors.find(t => t.name === name)!.id,
         exposureReason: 'core_navigation', scores: null, confidence: 'high' as const}]));
-      for (const plan of plans) for (const exposure of plan.exposures) {
-        const descriptor = current.descriptors.find(t => t.id === exposure.id)!;
-        selected.add(descriptor.name);
-        exposures.set(descriptor.name, usedTools.has(exposure.id) && !explicit.includes(exposure.id)
+      const byId = new Map(current.descriptors.map(t => [t.id, t]));
+      const accepted = new Set(current.descriptors.filter(t => selected.has(t.name)).map(t => t.id));
+      const add = (exposure: PlannedToolExposure) => {
+        const {name} = byId.get(exposure.id)!;
+        accepted.add(exposure.id);
+        selected.add(name);
+        exposures.set(name, usedTools.has(exposure.id) && !explicit.includes(exposure.id)
           ? {...exposure, exposureReason: 'retained_task'} : exposure);
+      };
+      // Keep explicit selections, core navigation and their complete closures.
+      // Preserve exact-match provenance rather than recording a synthetic retrieval score.
+      const explicitExposures = new Map<string, PlannedToolExposure>();
+      for (const exposure of plans.flatMap(plan => plan.exposures)) {
+        if (exposure.exposureReason === 'exact_name' ||
+            exposure.exposureReason === 'alias' && !explicitExposures.has(exposure.id)) {
+          explicitExposures.set(exposure.id, exposure);
+        }
+      }
+      const requestedIds = new Set(requested);
+      for (const exposure of planToolDependencies(current, {...planning, selectedIds: requested}).exposures) {
+        add(requestedIds.has(exposure.id) ? explicitExposures.get(exposure.id) ??
+          {...exposure, exposureReason: 'explicit_task'} : exposure);
+      }
+      omittedAmbientCount = 0;
+      let ambientCount = 0, ambientBytes = 0;
+      const candidates = new Map<string, PlannedToolExposure>();
+      // Round-robin the ranks so the first clause cannot consume the entire budget.
+      const ranked = plans.map(plan => plan.exposures.filter(t => t.exposureReason !== 'prerequisite'));
+      for (let rank = 0; rank < Math.max(...ranked.map(list => list.length)); rank++) {
+        for (const list of ranked) {
+          const match = list[rank];
+          if (match && !candidates.has(match.id)) candidates.set(match.id, match);
+        }
+      }
+      for (const candidate of candidates.values()) {
+        if (accepted.has(candidate.id)) continue;
+        const closure = planToolDependencies(current, {...planning, selectedIds: [candidate.id]});
+        const additions = closure.exposures.filter(entry => !accepted.has(entry.id));
+        const bytes = additions.reduce((total, entry) => total + schemaBytes.get(entry.id)!, 0);
+        if (additions.some(entry => deferred.has(entry.id)) || ambientCount + additions.length > AMBIENT_TOOL_LIMIT ||
+            ambientBytes + bytes > AMBIENT_SCHEMA_BYTES) {
+          omittedAmbientCount++;
+          continue;
+        }
+        ambientCount += additions.length;
+        ambientBytes += bytes;
+        for (const entry of additions) add(entry.id === candidate.id ? candidate : entry);
       }
       return selected;
     },
@@ -139,22 +211,36 @@ function taskContext(messages: readonly BaseMessage[]) {
     !isContextContract(message) &&
     message.additional_kwargs.rocResearchTaskData !== true && typeof message.content === 'string');
   const latest = users.at(-1);
-  if (!latest) return {key: '', query: '', contextual: false, messages: []};
+  if (!latest) return {key: '', query: '', contextual: false, messages: [], currentTurn: []};
   const contextual = /这些|上述|之前|刚才|它|这[个项份]|\b(this|that|these|those|previous|above)\b/iu.test(String(latest.content)) ||
     /^(roc-run-input|roc-correction):/u.test(latest.id ?? '');
   const relevant = contextual ? users.slice(-3) : [latest];
   return {key: latest.id ?? `${users.length}:${latest.content}`, contextual,
     query: relevant.map(message => message.content).join('\n').slice(-4096),
-    messages: messages.slice(messages.indexOf(relevant[0]))};
+    messages: messages.slice(messages.indexOf(relevant[0])), currentTurn: messages.slice(messages.indexOf(latest))};
 }
 
-function replayedSearchSelection(messages: readonly BaseMessage[], version: string): string[] {
-  const calls = new Set(messages.flatMap(m => AIMessage.isInstance(m) ? (m.tool_calls ?? [])
-    .filter(c => c.name === 'tool_search').map(c => c.id) : []));
-  const result = messages.findLast(m => ToolMessage.isInstance(m) && m.name === 'tool_search' && m.status !== 'error' && calls.has(m.tool_call_id));
-  const data = parseContent(result?.content);
-  return data?.catalogVersion === version && Array.isArray(data.selectedIds)
-    ? data.selectedIds.filter((id): id is string => typeof id === 'string') : [];
+function replayedSearchSelection(messages: readonly BaseMessage[], version: string,
+  accept: (id: string, exactQuery: string) => boolean = () => true): string[] {
+  const calls = new Map<string, string>();
+  const selected = new Set<string>();
+  for (const message of messages) {
+    if (AIMessage.isInstance(message)) {
+      for (const call of message.tool_calls ?? []) {
+        if (call.id && call.name === 'tool_search' && typeof call.args.query === 'string') {
+          calls.set(call.id, normalizeSearchText(call.args.query));
+        }
+      }
+    } else if (ToolMessage.isInstance(message) && message.name === 'tool_search' && message.status !== 'error') {
+      const query = calls.get(message.tool_call_id);
+      calls.delete(message.tool_call_id);
+      if (query === undefined) continue;
+      const data = parseContent(message.content);
+      if (data?.catalogVersion !== version || !Array.isArray(data.selectedIds)) continue;
+      for (const id of data.selectedIds) if (typeof id === 'string' && accept(id, query)) selected.add(id);
+    }
+  }
+  return [...selected];
 }
 
 function latestFailedTool(messages: readonly BaseMessage[]): string | undefined {

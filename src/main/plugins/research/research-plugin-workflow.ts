@@ -1,3 +1,4 @@
+import {artifactPageRequestSchema} from './research-read-pages';
 import { registerResearchWikiCapabilities } from './wiki-capabilities';
 import { createPaperCardGenerator, paperCardDerivation } from './paper-card-service';
 import { createWikiSynthesizer } from './wiki-synthesis';
@@ -130,6 +131,14 @@ export async function registerResearchWorkflow(
   context.capabilities.register(pluginId, lifecycleCapabilities.listArtifacts, async (input) => {
     const request = researchArtifactListRequestSchema.parse(input);
     return researchRepository.listArtifacts(request.projectId, request.stage);
+  });
+  context.capabilities.register(pluginId, lifecycleCapabilities.listArtifactPage, async input => {
+    const {projectId, stage, offset, limit} = artifactPageRequestSchema.parse(input);
+    return researchRepository.listArtifactPage(projectId, stage, offset, limit);
+  });
+  context.capabilities.register(pluginId, lifecycleCapabilities.countArtifacts, async input => {
+    const {projectId, stage} = researchArtifactListRequestSchema.parse(input);
+    return researchRepository.countArtifacts(projectId, stage);
   });
   context.capabilities.register(pluginId, lifecycleCapabilities.updateArtifact, async (input) =>
     researchRepository.updateArtifact(researchArtifactUpdateRequestSchema.parse(input)));

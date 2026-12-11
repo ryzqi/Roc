@@ -1,3 +1,4 @@
+import {artifactPageSchema, evidencePageSchema, artifactCountSchema} from '../research/research-read-pages';
 import {createWritingTools, WRITING_TOOL_DESCRIPTORS} from './writing-tools';
 import {createPaperDeepTools, PAPER_DEEP_TOOL_DESCRIPTORS} from './paper-deep-tools';
 import {createWikiTools, WIKI_TOOL_DESCRIPTORS} from './wiki-tools';
@@ -18,7 +19,7 @@ import { z } from 'zod';
 
 import { createLiteratureTools, createLiteratureProcessingTools, literatureProcessingToolNames } from './literature-tools';
 import {createReviewTools, REVIEW_TOOL_DESCRIPTORS} from './review-tools';
-import {createResearchWorkflowTools, RESEARCH_WORKFLOW_TOOL_DESCRIPTORS, workflowInspectionResultSchema} from './research-workflow-tools';
+import {createResearchWorkflowTools, RESEARCH_WORKFLOW_TOOL_DESCRIPTORS} from './research-workflow-tools';
 import {createResearchProposalTools, RESEARCH_PROPOSAL_TOOL_DESCRIPTORS} from './research-proposal-tools';
 import {createResearchResultTools, RESEARCH_RESULT_TOOL_DESCRIPTORS} from './research-result-tools';
 import {createResearchImpactTools, RESEARCH_IMPACT_TOOL_DESCRIPTORS} from './research-impact-tools';
@@ -111,6 +112,7 @@ export const RESEARCH_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
 const GATE_TOOL_NAME = 'research_approve_gate';
 const maxInlineChars = 12000;
 const artifactListResult = defineToolResult(z.object({total: z.number().int().nonnegative(),
+  offset: z.number().int().nonnegative(), nextOffset: z.number().int().nonnegative().nullable(),
   artifacts: z.array(researchArtifactSchema.pick({id: true, stage: true, kind: true, title: true, status: true, path: true, updatedAt: true}))
 }).strict(), {
   discovery: {domain: 'stage', taskTags: ['artifacts'], produces: ['artifact.artifactId']},
@@ -125,8 +127,6 @@ const projectStatusResultSchema = z.discriminatedUnion('view', [
     data: overviewResultSchema,
     failures: z.array(z.object({stage: researchStageSchema, status: z.string(), runId: z.string().nullable(), error: z.string()}).strict()),
     limitations: z.array(z.string())}).strict(),
-  z.object({view: z.literal('workflow'), readAt: z.string(),
-    data: workflowInspectionResultSchema}).strict(),
   z.object({view: z.literal('runs'), readAt: z.string(), verification: z.literal('stored_receipt'),
     data: z.union([statusRunSchema, z.object({runs: z.array(statusRunSchema), offset: z.number().int().min(0).max(199),
       limit: z.number().int().min(1).max(50), nextOffset: z.number().int().nonnegative().nullable(),
@@ -181,27 +181,23 @@ export function createResearchTools(input: {
   const overview = async () => ({
     project: await invoke<ResearchProject>('research.projects.get', {id: projectId}),
     snapshot: await workflow(),
-    artifacts: await invoke<ResearchArtifact[]>('research.artifacts.list', {projectId})
+    artifactCount: artifactCountSchema.parse(await invoke('research.artifacts.count', {projectId}))
   });
   const getRun = (runId: string) => invoke<ResearchStageRun>('research.workflow.getRun', {projectId, runId});
   const listRuns = (limit: number) => invoke<ResearchStageRun[]>('research.workflow.listRuns', {projectId, limit});
   const workflowTools = createResearchWorkflowTools(input);
-  const workflowTool = workflowTools.find(candidate => candidate.name === 'research_inspect_workflow');
-  if (workflowTool === undefined || !(workflowTool.schema instanceof z.ZodType)) throw new Error('research_workflow_tool_schema_missing');
   const runFields = {
     runId: z.string().trim().min(1).optional(),
     limit: z.number().int().min(1).max(50).optional(),
     offset: z.number().int().min(0).max(199).optional()
   };
   const statusSchema = z.object({
-    view: z.enum(['summary', 'workflow', 'runs']),
-    input: workflowTool.schema.optional().describe('workflow 的原始检查参数；省略时读取阶段状态。保留全部 kind、版本哈希和分页字段。'),
+    view: z.enum(['summary', 'runs']),
     ...runFields
   }).strict().pipe(z.discriminatedUnion('view', [
     z.object({view: z.literal('summary')}).strict(),
-    z.object({view: z.literal('workflow'), input: workflowTool.schema.default({kind: 'workflow'})}).strict(),
     z.object({view: z.literal('runs'), ...runFields}).strict().refine(
-      request => request.runId === undefined || request.offset === undefined, 'research_run_offset_requires_list')
+      request => request.runId === undefined || (request.offset === undefined && request.limit === undefined), 'research_run_pagination_requires_list')
   ]));
 
   const gateState = Annotation.Root({
@@ -329,18 +325,11 @@ export function createResearchTools(input: {
     ...createResearchCollaborationTools(input),
     ...createReviewQueryTools(input),
     ...createScientificTools(input),
-    projectStatusResult.bind(tool(async (request, config) => {
-      if (request.view === 'workflow') {
-        // Only the outer status tool owns the model's ToolCall. Keep runtime
-        // callbacks/context, but let the nested inspection return its raw data.
-        const {toolCall: _toolCall, ...inspectionConfig} = config ?? {};
-        const data = await workflowTool.invoke(request.input, inspectionConfig);
-        return projectStatusResult.parse({view: request.view, readAt: new Date().toISOString(), data});
-      }
+    projectStatusResult.bind(tool(async request => {
       if (request.view === 'summary') {
-        const {project, snapshot, artifacts} = await overview();
+        const {project, snapshot, artifactCount} = await overview();
         return projectStatusResult.parse({view: request.view, readAt: new Date().toISOString(), verification: 'workflow_state',
-          data: summarizeOverview(project, snapshot, artifacts),
+          data: summarizeOverview(project, snapshot, artifactCount),
           failures: snapshot.stages.filter(stage => stage.lastError !== null)
             .map(stage => ({stage: stage.stage, status: stage.status, runId: stage.activeRunId, error: stage.lastError})),
           limitations: ['本次查询的持久状态；多次读取不是原子快照，项目状态不代表运行或工件检查通过。']});
@@ -365,31 +354,34 @@ export function createResearchTools(input: {
     }, {
       name: 'research_project_status', schema: statusSchema,
       metadata: {modelMetadataSource: 'roc', toolCatalog: {
-        domain: 'stage', taskTags: ['overview', 'inspection', 'status'],
-        aliases: ['项目状态', '阶段状态', '工作流', 'research_overview', 'research_stage_runs', 'research_inspect_workflow'],
+        domain: 'stage', taskTags: ['overview', 'status'],
+        aliases: ['项目状态', '阶段状态', 'research_overview', 'research_stage_runs'],
         produces: ['stage.runId'], exemplars: [
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'summary'}},
-        {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'workflow', input: {kind: 'workflow'}}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'runs', offset: 0, limit: 10}}
       ]}},
-      description: '只读项目状态。summary 查阶段、闸门与失败；workflow 用 input.kind 选检查；runs 按 runId 读回执，或分页读最近最多 200 次。stored_receipt 不验证当前文件。'
+      description: '只读项目状态。summary 查阶段、闸门与失败；runs 按 runId 读回执，或分页读最近最多 200 次。stored_receipt 不验证当前文件。'
     })),
     overviewResult.bind(tool(async () => {
-      const {project, snapshot, artifacts} = await overview();
-      return summarizeOverview(project, snapshot, artifacts);
+      const {project, snapshot, artifactCount} = await overview();
+      return summarizeOverview(project, snapshot, artifactCount);
     }, {
       name: 'research_overview',
       metadata: toolDiscovery('stage', ['overview']),
       description: '读取当前研究项目的目标、当前阶段、阶段状态、人工闸门、工件数量和下一步建议。任何阶段操作前先看这里。',
       schema: z.object({}).strict()
     })),
-    artifactListResult.bind(tool(async ({ stage }) => {
-      const artifacts = await invoke<ResearchArtifact[]>('research.artifacts.list', stage === undefined ? { projectId } : { projectId, stage });
-      return artifactListResult.parse({ total: artifacts.length, artifacts: artifacts.map(artifactSummary) });
+    artifactListResult.bind(tool(async ({stage, offset = 0, limit = 30}) => {
+      const {total, items} = artifactPageSchema.parse(await invoke('research.artifacts.listPage',
+        {projectId, ...(stage === undefined ? {} : {stage}), offset, limit}));
+      assertPageOffset(offset, total, 'research_artifact_offset_out_of_range');
+      return artifactListResult.parse({total, offset, nextOffset: offset + limit < total ? offset + limit : null,
+        artifacts: items.map(artifactSummary)});
     }, {
       name: 'research_list_artifacts',
-      description: '列出当前项目的阶段产物（策略、文献集、笔记、正文、审稿、导出包等），可按阶段过滤。',
-      schema: z.object({ stage: researchStageSchema.optional() }).strict()
+      description: '分页列出当前项目的阶段产物摘要，可按 stage 过滤。跟随 nextOffset 续读；列表是实时的，项目变动可能改变偏移。',
+      schema: z.object({stage: researchStageSchema.optional(), offset: z.number().int().nonnegative().optional(),
+        limit: z.number().int().min(1).max(60).optional()}).strict()
     })),
     artifactReadResult.bind(tool(async ({ artifactId, markdownOffset = 0, markdownLimit = maxInlineChars, claimsOffset = 0, claimsLimit = 40 }) => {
       const artifact = await invoke<ResearchArtifact>('research.artifacts.get', { id: artifactId });
@@ -488,17 +480,18 @@ export function createResearchTools(input: {
         limit: z.number().int().min(1).max(200) }).strict()
     })),
     evidenceListResult.bind(tool(async ({ offset = 0, limit = 60 }) => {
-      const evidence = await invoke<ResearchEvidence[]>('research.evidence.list', { projectId });
-      assertPageOffset(offset, evidence.length, 'research_evidence_offset_out_of_range');
+      const {total, items} = evidencePageSchema.parse(await invoke('research.evidence.listPage',
+        {projectId, offset, limit, previewChars: 800}));
+      assertPageOffset(offset, total, 'research_evidence_offset_out_of_range');
       return evidenceListResult.parse({
-        total: evidence.length,
+        total,
         offset,
-        nextOffset: offset + limit < evidence.length ? offset + limit : null,
-        evidence: evidence.slice(offset, offset + limit).map((entry) => ({
+        nextOffset: offset + limit < total ? offset + limit : null,
+        evidence: items.map(entry => ({
           id: entry.id, title: entry.title, sourceType: entry.sourceType, locator: entry.locator,
           documentId: entry.documentId, chunkId: entry.chunkId, sourceVersion: entry.sourceVersion,
-          excerpt: entry.excerpt.slice(0, 800), excerptChars: entry.excerpt.length,
-          excerptTruncated: entry.excerpt.length > 800
+          excerpt: entry.excerpt, excerptChars: entry.excerptChars,
+          excerptTruncated: entry.excerpt.length < entry.excerptChars
         }))
       });
     }, {
@@ -633,7 +626,7 @@ function summarizeRun(run: ResearchStageRun) {
   });
 }
 
-function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowSnapshot, artifacts: ResearchArtifact[]) {
+function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowSnapshot, artifactCount: number) {
   const current = snapshot.stages.find((entry) => entry.stage === snapshot.currentStage);
   return overviewResult.parse({
     project: {
@@ -648,7 +641,7 @@ function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowS
     lastError: current?.lastError ?? null,
     lastEvent: snapshot.lastEvent,
     stages: snapshot.stages.map((entry) => ({ stage: entry.stage, status: entry.status, artifacts: entry.artifactIds.length })),
-    artifactCount: artifacts.length,
+    artifactCount,
     nextAction: nextActionHint(snapshot, current?.status ?? null)
   });
 }

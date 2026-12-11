@@ -17,15 +17,15 @@ export const researchCapabilityToolNames: Readonly<Record<string, string>> = {
   'research.evidence.inspect': 'inspect_evidence_source',
   'research.relations.list': 'list_evidence_relations',
   'research.claims.compare': 'compare_claims',
-  'research.sourceMigrations.list': 'read_source_migrations',
-  'research.sourceReplacements.list': 'read_source_replacements',
+  'research.sourceMigrations.list': 'read_source_lineage',
+  'research.sourceReplacements.list': 'read_source_lineage',
   'research.artifacts.get': 'read_artifact',
   'research.artifacts.inspectProduction': 'inspect_production_input',
   'research.artifacts.readProductionFile': 'read_production_input_file',
   'research.review.readReport': 'read_review_report',
   'research.writing.prepareContext': 'prepare_writing_context',
-  'research.writing.checkGrounding': 'check_draft_grounding',
-  'research.writing.reviewImpact': 'review_writing_impact',
+  'research.writing.checkGrounding': 'inspect_writing',
+  'research.writing.reviewImpact': 'inspect_writing',
   'research.workspace.readFile': 'read_workspace_file',
   'research.workspace.saveFile': 'save_workspace_file',
   'research.pythonEnvironments.prepareOwned': 'prepare_python_environment',
@@ -47,6 +47,41 @@ export const researchCapabilityToolNames: Readonly<Record<string, string>> = {
   'research.export.getOwned': 'get_export',
   'research.export.publishOwned': 'publish_export'
 };
+
+// Existing stage runs keep their exact names, schemas, and capability scope.
+const historicalTools: ReadonlyMap<string, string> = new Map([
+  ['read_source_migrations', 'research.sourceMigrations.list'],
+  ['read_source_replacements', 'research.sourceReplacements.list'],
+  ['check_draft_grounding', 'research.writing.checkGrounding'],
+  ['review_writing_impact', 'research.writing.reviewImpact']
+]);
+
+export function stageToolCapabilities(name: string): readonly string[] {
+  const legacy = historicalTools.get(name);
+  return legacy !== undefined ? [legacy] : Object.keys(researchCapabilityToolNames).filter(
+    capability => researchCapabilityToolNames[capability] === name
+  );
+}
+
+export function stageRoleToolNames(profile: ResearchStageRoleProfile): string[] {
+  const names = new Set<string>();
+  for (const capability of profile.allowedCapabilities) {
+    const name = Object.hasOwn(researchCapabilityToolNames, capability) ? researchCapabilityToolNames[capability] : undefined;
+    if (name === undefined) throw new Error('research_role_capability_unknown');
+    if (!stageToolCapabilities(name).every(key => profile.allowedCapabilities.includes(key))) {
+      throw new Error('research_role_merged_capability_denied');
+    }
+    names.add(name);
+  }
+  return [...names];
+}
+
+/** The stored skill is hash-pinned; only render trusted tool references for the actual tool menu. */
+export function stageSkillInstructions(instructions: string, toolNames: readonly string[]): string {
+  if (!toolNames.includes('inspect_writing')) return instructions;
+  return instructions.replace(/\bcheck_draft_grounding\b/gu, 'inspect_writing（check=grounding）')
+    .replace(/\breview_writing_impact\b/gu, 'inspect_writing（check=impact）');
+}
 
 const readCapabilities = ['research.knowledge.search', 'research.knowledge.scientificQuery',
   'research.knowledge.scientificContext', 'research.knowledge.scientificEvidence', 'research.evidence.list', 'research.evidence.inspect',

@@ -275,13 +275,14 @@ test('active role reads actual candidate selection history and stale target fact
     const decision = (await f.adapter.invoke('research.captureSourceMigration', [f.capture], 31)).data;
     const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {}, signal: new AbortController().signal});
-    const read = tools.find(tool => tool.name === 'read_source_migrations');
+    const read = tools.find(tool => tool.name === 'read_source_lineage');
     assert.ok(read);
     const before = f.changes();
     const fullRead = async () => {
       let text = '', offset = 0;
       do {
-        const part = await read.invoke({evidenceId: f.old.id, offset, limit: 500});
+        const part = await read.invoke({kind: 'migration', evidenceId: f.old.id, offset, limit: 500});
+        assert.equal(part.kind, 'migration');
         text += part.content; offset = part.nextOffset;
       } while (offset !== null);
       return JSON.parse(text);

@@ -79,7 +79,7 @@ test('review tools expose only frozen material and deny cross-claim, cross-repor
     const tools = f.worker(child.id, () => api.createResearchRoleTools({run: f.repository.runs.get(child.id, f.project.id), context, repository: f.repository,
       capabilities: {invoke: async () => assert.fail('No global retrieval allowed')}, signal: controller.signal}));
     const call = (name, args) => f.worker(child.id, () => tools.find(tool => tool.name === name).invoke(args));
-    assert.ok(!tools.some(tool => ['read_review_report', 'capture_evidence', 'read_source_migrations', 'save_workspace_file'].includes(tool.name)));
+    assert.ok(!tools.some(tool => ['read_review_report', 'capture_evidence', 'read_source_migrations', 'read_source_lineage', 'save_workspace_file'].includes(tool.name)));
     await assert.rejects(call('read_artifact', {artifactId: 'other-report', offset: 0, limit: 100}), /not_in_run_inputs/);
     await assert.rejects(call('inspect_evidence_source', {evidenceId: 'other-evidence', offset: 0, limit: 100}), /not_in_run_inputs/);
     await assert.rejects(call('list_evidence_relations', {claimId: 'other-claim', offset: 0, limit: 10}), /not_in_run_inputs/);
@@ -101,9 +101,20 @@ test('parent scientific review cannot widen frozen inputs through live writing c
     const tools = f.worker(f.parent.id,()=>api.createResearchRoleTools({run:f.repository.runs.get(f.parent.id,f.project.id),
       context:f.repository.runs.getContext(f.parent.id),repository:f.repository,
       capabilities:{invoke:async()=>assert.fail('Frozen review must not call live capabilities')},signal:new AbortController().signal}));
-    for(const name of ['check_draft_grounding','review_writing_impact']) {
-      await assert.rejects(f.worker(f.parent.id,()=>tools.find(tool=>tool.name===name).invoke({artifactId:f.artifactId,contextId:'context'})),/frozen_review_scope/);
+    for (const check of ['grounding','impact']) {
+      await assert.rejects(f.worker(f.parent.id,()=>tools.find(tool=>tool.name==='inspect_writing')
+        .invoke({check,artifactId:f.artifactId,contextId:'context'})),/frozen_review_scope/);
     }
+    for (const kind of ['migration','replacement']) {
+      await assert.rejects(f.worker(f.parent.id,()=>tools.find(tool=>tool.name==='read_source_lineage')
+        .invoke({kind,evidenceId:f.evidence.id,offset:0,limit:20})),/frozen_review_scope/);
+    }
+    const originalPage = f.repository.evidence.listPage;
+    try {
+      f.repository.evidence.listPage = () => assert.fail('frozen review queried live evidence');
+      const result = await f.worker(f.parent.id,()=>tools.find(tool=>tool.name==='list_evidence').invoke({offset:0,limit:1}));
+      assert.equal(result.items[0].id,f.evidence.id);
+    } finally {f.repository.evidence.listPage = originalPage;}
     assert.ok(!tools.some(tool=>tool.name==='prepare_writing_context'));
     assert.ok(!tools.some(tool=>['request_paper_deep_knowledge','read_paper_deep_knowledge'].includes(tool.name)));
     const search=await f.worker(f.parent.id,()=>tools.find(tool=>tool.name==='search_knowledge').invoke({query:'negative',limit:10}));

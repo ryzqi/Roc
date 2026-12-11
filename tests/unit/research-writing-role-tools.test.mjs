@@ -29,24 +29,29 @@ test('writing role binds project, input artifact and context receipts and reject
         return mutate(result);
       }}});
     const request={artifactId:f.artifactId,contextId:'writing-context:fixture'};
-    for(const name of ['check_draft_grounding','review_writing_impact']){
-      const tool=tools.find(tool=>tool.name===name);
-      assert.equal((await tool.invoke(request)).projectId,f.project.id);
+    const tool=tools.find(tool=>tool.name==='inspect_writing');
+    assert.ok(!tools.some(tool=>['check_draft_grounding','review_writing_impact'].includes(tool.name)));
+    await assert.rejects(tool.invoke(request));
+    assert.equal(calls,0,'no implicit branch');
+    for (const check of ['grounding','impact']) {
+      const args={...request,check};
+      const value=await tool.invoke(args);
+      assert.equal(value.check,check); assert.equal(value.result.projectId,f.project.id);
       const previous=calls;
-      await assert.rejects(tool.invoke({...request,artifactId:'another-project-artifact'}),/not_in_run_inputs/);
+      await assert.rejects(tool.invoke({...args,artifactId:'another-project-artifact'}),/not_in_run_inputs/);
       assert.equal(calls,previous);
       for(const field of ['projectId','artifactId','contextId']){
         mutate=result=>({...result,[field]:'foreign'});
-        await assert.rejects(tool.invoke(request),/tool_binding_invalid/,field);
+        await assert.rejects(tool.invoke(args),/tool_binding_invalid/,field);
       }
       mutate=result=>result;
     }
-    const check=tools.find(tool=>tool.name==='check_draft_grounding');
+    const check=()=>tool.invoke({...request,check:'grounding'});
     mutate=result=>{f.tasks.setStatus(f.run.taskId,f.project.id,'paused','fixture',['active']);return result;};
-    await assert.rejects(check.invoke(request),/task_not_active/);
+    await assert.rejects(check(),/task_not_active/);
     f.tasks.setStatus(f.run.taskId,f.project.id,'active','fixture',['paused']);
     mutate=result=>{controller.abort(new Error('writing_role_cancelled'));return result;};
-    await assert.rejects(check.invoke(request),/writing_role_cancelled/);
+    await assert.rejects(check(),/writing_role_cancelled/);
   }finally{await f.close();}
 });
 
@@ -117,4 +122,44 @@ test('writing worker replay reauthorizes Wiki-only sources even when original re
   }finally{
     f.repository.scientificExtraction.authorizeDocument=authorize;f.repository.wiki.readCurrent=readCurrent;await f.close();
   }
+});
+
+test('historical stage snapshot with four separate tools keeps its exact manifest and old result shapes', async () => {
+  const f = fixture();
+  try {
+    const context = f.repository.runs.getContext(f.run.id);
+    const toolNames = f.run.toolNames.flatMap(name => name === 'read_source_lineage'
+      ? ['read_source_migrations', 'read_source_replacements']
+      : name === 'inspect_writing' ? ['check_draft_grounding', 'review_writing_impact'] : [name]);
+    const run = {...f.run, toolNames};
+    const frozenInputs = api.freezeStageInputs(run, context);
+    run.executionSnapshot = {...run.executionSnapshot, frozenInputs};
+    // Recreate the persisted pre-consolidation shape in the run, grant and worker lease.
+    const task = f.tasks.requireExecution('stage', run.id, run.projectId);
+    f.db.prepare('UPDATE research_stage_runs SET snapshot_json=? WHERE id=?').run(JSON.stringify(run), run.id);
+    f.agentDb.prepare("UPDATE research_task_executions SET snapshot_json=? WHERE kind='stage' AND execution_id=?")
+      .run(JSON.stringify({...task, frozenInputs}), run.id);
+    const node = f.tasks.graph.get(task.nodeBinding.nodeId, run.projectId);
+    const inputHash = api.nodeInputHash(frozenInputs);
+    const lease = {...node.lease,inputHash};
+    f.agentDb.prepare('UPDATE research_task_nodes SET snapshot_json=? WHERE id=?')
+      .run(JSON.stringify({...node,inputHash,lease}), node.id);
+    const worker = run => api.withResearchWorker(lease,run);
+    const tools = worker(()=>api.createResearchRoleTools({run, context, repository:f.repository,
+      signal:new AbortController().signal, capabilities:{invoke:async (name, request)=> {
+        assert.equal(name,'research.writing.checkGrounding');
+        return {...request, basisDigest:'0'.repeat(64), status:'ready', issues:[], checkedClaimIds:[]};
+      }}}));
+    assert.deepEqual(tools.map(tool=>tool.name),toolNames);
+    const reply = await worker(()=>tools.find(tool=>tool.name==='check_draft_grounding')
+      .invoke({artifactId:f.artifactId,contextId:'writing-context:historical'}));
+    assert.equal(reply.status,'ready');
+    assert.equal(reply.contextId,'writing-context:historical');
+    assert.equal(Object.hasOwn(reply,'check'),false);
+    const stored = f.repository.runs.get(run.id, run.projectId);
+    assert.deepEqual(stored.toolNames,toolNames);
+    assert.deepEqual(stored.executionSnapshot.frozenInputs,frozenInputs);
+    assert.throws(()=>worker(()=>api.createResearchRoleTools({run:{...run,toolNames:f.run.toolNames},context,
+      repository:f.repository,capabilities:{},signal:new AbortController().signal})), /research_role_tool_binding_invalid/);
+  } finally {await f.close();}
 });

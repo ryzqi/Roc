@@ -140,7 +140,9 @@ export const workflowInspectionResultSchema = z.discriminatedUnion('kind', [
   report('experiment_results', researchExperimentResultListResultSchema.extend({nextOffset: z.number().int().nonnegative().nullable()}), 'stored_receipt'),
   report('experiment_result', researchExperimentResultReceiptSchema, 'current_sources')
 ]);
-const inspectionResult = defineToolResult(workflowInspectionResultSchema, {discovery: {domain: 'stage', taskTags: ['inspection']}});
+const inspectionResult = defineToolResult(workflowInspectionResultSchema, {discovery: {domain: 'stage', taskTags: ['inspection'], aliases: ['流程核查', '核查工件', '引用覆盖'], exemplars: [{
+  source: 'tests/unit/research-tool-consolidation.test.mjs: detailed workflow inspection', input: {kind: 'workflow'}
+}]}});
 
 /** Read-only adapter over the production checks; never supplies a human identity. */
 export function createResearchWorkflowTools(input: {

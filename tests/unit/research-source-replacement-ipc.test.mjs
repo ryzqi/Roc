@@ -261,11 +261,11 @@ test('experiment rerun lineage requires two real completed executions and captur
     assert.throws(() => f.repository.evidence.assertReviewedSupport(f.claim), /research_evidence_reference_superseded/u);
     const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {}, signal: new AbortController().signal});
-    const read = tools.find(tool => tool.name === 'read_source_replacements');
+    const read = tools.find(tool => tool.name === 'read_source_lineage');
     const after = f.changes();
     let text = '', offset = 0;
     do {
-      const part = await read.invoke({evidenceId: current.evidence.id, offset, limit: 1000});
+      const part = await read.invoke({kind: 'replacement', evidenceId: current.evidence.id, offset, limit: 1000});
       text += part.content; offset = part.nextOffset;
     } while (offset !== null);
     const [inspection] = JSON.parse(text);
@@ -308,13 +308,15 @@ test('actual role lineage tools page both endpoints with fixed hashes and curren
     const record = (await f.adapter.invoke('research.replaceEvidenceSource', [f.request], 31)).data;
     const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {invoke: () => assert.fail('lineage reads use the bound repository')}, signal: controller.signal});
-    const replacements = tools.find(tool => tool.name === 'read_source_replacements');
-    const migrations = tools.find(tool => tool.name === 'read_source_migrations');
-    assert.ok(replacements); assert.ok(migrations);
+    const tool = tools.find(tool => tool.name === 'read_source_lineage');
+    assert.ok(tool);
+    assert.ok(!tools.some(tool => ['read_source_migrations','read_source_replacements'].includes(tool.name)));
+    const replacements = {invoke: request => tool.invoke({kind: 'replacement', ...request})};
+    const migrations = {invoke: request => tool.invoke({kind: 'migration', ...request})};
     assert.equal(tools.some(tool => /replace|migration/u.test(tool.name) && !tool.name.startsWith('read_')), false);
     const before = f.changes();
     const first = await replacements.invoke({evidenceId: f.target.evidence.id, offset: 0, limit: 37});
-    assert.equal(first.content.length, 37); assert.equal(first.nextOffset, 37);
+    assert.equal(first.kind, 'replacement'); assert.equal(first.content.length, 37); assert.equal(first.nextOffset, 37);
     let text = first.content, next = first.nextOffset;
     while (next !== null) {
       const part = await replacements.invoke({evidenceId: f.target.evidence.id, offset: next, limit: 8000});
@@ -348,7 +350,7 @@ test('actual role lineage tools page both endpoints with fixed hashes and curren
     const activeTools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {}, signal: new AbortController().signal});
     f.repository.runs.terminate(f.run.id, f.project.id, 'cancelled', 'synthetic_lineage_terminated');
-    await assert.rejects(activeTools.find(tool => tool.name === 'read_source_replacements').invoke(
-      {evidenceId: f.target.evidence.id, offset: 0, limit: 8000}), /research_run_not_current/u);
+    await assert.rejects(activeTools.find(tool => tool.name === 'read_source_lineage').invoke(
+      {kind: 'replacement', evidenceId: f.target.evidence.id, offset: 0, limit: 8000}), /research_run_not_current/u);
   } finally {await f.close();}
 });

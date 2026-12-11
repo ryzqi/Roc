@@ -369,16 +369,36 @@ export class ResearchRepository {
 
   listArtifacts(projectId: string, stage?: ResearchStageState['stage']): ResearchArtifact[] {
     this.getProject(projectId);
-    const rows = (stage === undefined
-      ? this.db.prepare(
-          `SELECT id, project_id, stage, kind, title, path, status, created_at, updated_at
-           FROM research_artifacts WHERE project_id = ? ORDER BY updated_at DESC`
-        ).all(projectId)
-      : this.db.prepare(
-          `SELECT id, project_id, stage, kind, title, path, status, created_at, updated_at
-           FROM research_artifacts WHERE project_id = ? AND stage = ? ORDER BY updated_at DESC`
-        ).all(projectId, stage)) as ArtifactRow[];
+    const {where, params} = artifactScope(projectId, stage);
+    const rows = this.db.prepare(
+      `SELECT id, project_id, stage, kind, title, path, status, created_at, updated_at
+       FROM research_artifacts WHERE ${where} ORDER BY updated_at DESC, rowid ASC`
+    ).all(...params) as ArtifactRow[];
     return rows.map(toArtifact);
+  }
+
+  countArtifacts(projectId: string, stage?: ResearchStageState['stage']): number {
+    this.getProject(projectId);
+    return this.countScopedArtifacts(projectId, stage);
+  }
+
+  listArtifactPage(projectId: string, stage: ResearchStageState['stage'] | undefined, offset: number, limit: number) {
+    return this.db.transaction(() => {
+      this.getProject(projectId);
+      const total = this.countScopedArtifacts(projectId, stage);
+      if (offset >= total) return {total, items: []};
+      const {where, params} = artifactScope(projectId, stage);
+      const rows = this.db.prepare(
+        `SELECT id, project_id, stage, kind, title, path, status, created_at, updated_at
+         FROM research_artifacts WHERE ${where} ORDER BY updated_at DESC, rowid ASC LIMIT ? OFFSET ?`
+      ).all(...params, limit, offset) as ArtifactRow[];
+      return {total, items: rows.map(toArtifact)};
+    })();
+  }
+
+  private countScopedArtifacts(projectId: string, stage?: ResearchStageState['stage']): number {
+    const {where, params} = artifactScope(projectId, stage);
+    return (this.db.prepare(`SELECT COUNT(*) AS total FROM research_artifacts WHERE ${where}`).get(...params) as {total: number}).total;
   }
 
   inspectArtifact(request: ResearchArtifactInspectRequest): ResearchArtifactInspectResult {
@@ -1177,4 +1197,9 @@ function toProvenance(row: ProvenanceRow): ResearchProvenance {
   return {id: row.id, projectId: row.project_id, artifactId: row.artifact_id,
     subjectType: row.subject_type, subjectId: row.subject_id, sourceType: row.source_type,
     sourceId: row.source_id, locator: row.locator, excerpt: row.excerpt, createdAt: row.created_at};
+}
+
+function artifactScope(projectId: string, stage?: ResearchStageState['stage']): {where: string; params: string[]} {
+  return stage === undefined ? {where: 'project_id = ?', params: [projectId]}
+    : {where: 'project_id = ? AND stage = ?', params: [projectId, stage]};
 }

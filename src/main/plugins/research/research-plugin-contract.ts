@@ -1,3 +1,4 @@
+import {artifactPageRequestSchema, artifactPageSchema, artifactCountSchema} from './research-read-pages';
 import {researchWritingContextCapabilities} from './writing-context-capabilities';
 import {paperDeepKnowledgeRequestSchema} from '../../../shared/schemas/research-paper-deep-knowledge';
 import {paperCardKnowledgeReadRequestSchema, paperCardKnowledgeSchema} from '../../../shared/schemas/research-paper-card-knowledge';
@@ -157,6 +158,8 @@ export const lifecycleCapabilities = {
   createArtifact: descriptor('research.artifacts.create', researchArtifactCreateRequestSchema, researchArtifactSchema),
   getArtifact: descriptor('research.artifacts.get', researchArtifactIdRequestSchema, researchArtifactSchema),
   listArtifacts: descriptor('research.artifacts.list', researchArtifactListRequestSchema, researchArtifactSchema.array()),
+  listArtifactPage: descriptor('research.artifacts.listPage', artifactPageRequestSchema, artifactPageSchema),
+  countArtifacts: descriptor('research.artifacts.count', researchArtifactListRequestSchema, artifactCountSchema),
   updateArtifact: descriptor('research.artifacts.update', researchArtifactUpdateRequestSchema, researchArtifactSchema),
   events: descriptor('research.workflow.events', researchWorkflowEventsRequestSchema, researchWorkflowEventSchema.array())
 };

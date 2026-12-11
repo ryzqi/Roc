@@ -31,13 +31,15 @@ export async function planDynamicTools(catalog: ToolCatalog, discovery: ToolDisc
   checkAbort(request.signal);
   const baseCount = boundedTopK(request.topK);
   // Retrieve the larger medium-confidence pool once; the cap never applies to dependency closure.
-  const retrieval = await discovery.search(catalog, { ...request, preferExact: true,
+  const deferred = new Set(request.deferredToolIds);
+  const ambient = {...request, allowedCanonicalIds: request.allowedCanonicalIds.filter(id => !deferred.has(id))};
+  const retrieval = await discovery.search(catalog, { ...ambient, preferExact: true,
     topK: Math.min(baseCount * 2, MAX_TOOL_SEARCH_TOP_K) });
   checkAbort(request.signal);
   if (retrieval.catalogVersion !== catalog.catalogVersion) throw new Error('tool_discovery_catalog_version_mismatch');
-  const eligible = new Set(filteredTools(catalog, request).map(tool => tool.id));
+  const eligible = new Set(filteredTools(catalog, ambient).map(tool => tool.id));
   if (retrieval.matches.some(match => !eligible.has(match.id))) throw new Error('tool_discovery_result_not_allowed');
-  const related = getRelatedToolIds(catalog, request);
+  const related = getRelatedToolIds(catalog, ambient);
   const explicit = request.explicitTaskToolIds ?? [];
   const lowConfidence = retrieval.confidence === 'low' || retrieval.confidence === 'none';
   const ranked = lowConfidence ? [] : retrieval.confidence === 'exact'

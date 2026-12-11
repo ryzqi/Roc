@@ -20,11 +20,11 @@ function stageFixture(api, profile) {
   const artifact = {id: 'stage-inventory-plan', projectId, kind: 'search_strategy',
     status: 'approved', updatedAt: '2026-01-01T00:00:00.000Z'};
   const context = {project: {id: projectId}, inputs: [{artifact, output}]};
-  const toolNames = profile.allowedCapabilities.map(capability => {
+  const toolNames = [...new Set(profile.allowedCapabilities.map(capability => {
     const name = api.researchCapabilityToolNames[capability];
     if (!name) throw new Error(`stage_inventory_capability_unmapped:${capability}`);
     return name;
-  });
+  }))];
   const run = {id: `stage-inventory-${profile.stage}`, projectId, stage: profile.stage,
     role: profile.role, status: 'running', skillHash: 'stage-inventory-skill', toolNames,
     retryOfRunId: null, instruction};
@@ -61,22 +61,22 @@ export function generateStageToolInventory(api) {
       const inputSchema = api.normalizeToolSchema(tool.schema);
       if (inputSchema === undefined) throw new Error(`stage_inventory_schema_missing:${tool.name}`);
       const schemaHash = api.hashToolInput(inputSchema);
-      const capability = profile.allowedCapabilities.find(id => api.researchCapabilityToolNames[id] === tool.name);
+      const capabilities = profile.allowedCapabilities.filter(id => api.researchCapabilityToolNames[id] === tool.name);
       const effect = api.workerEffectClasses[tool.name];
       const identity = `${tool.name}:${schemaHash}`;
-      const entry = entries.get(identity) ?? {id: `stage:${tool.name}`, name: tool.name, capability,
+      const entry = entries.get(identity) ?? {id: `stage:${tool.name}`, name: tool.name, capabilities,
         scope: 'research-stage', inputSchema, schemaHash, description: tool.description,
         definitionSource: source, registeredIn: [],
         outputContract: tool.metadata?.outputSchema === undefined ? {status: 'unknown', schema: null}
           : {status: 'declared', schema: tool.metadata.outputSchema},
         effect: effect === undefined ? {recording: 'domain-service', workerEffectClass: null}
           : {recording: 'worker-effects', workerEffectClass: effect}};
-      if (entry.description !== tool.description || entry.capability !== capability) {
+      if (entry.description !== tool.description || JSON.stringify(entry.capabilities) !== JSON.stringify(capabilities)) {
         throw new Error(`stage_inventory_definition_drift:${tool.name}`);
       }
       entry.registeredIn.push(stage);
       entries.set(identity, entry);
-      return {name: tool.name, capability, schemaHash, registered: true};
+      return {name: tool.name, capabilities, schemaHash, registered: true};
     });
     roles.push({stage, role: profile.role, outputKind: profile.outputKind,
       allowedCapabilities: [...profile.allowedCapabilities], tools: observations,

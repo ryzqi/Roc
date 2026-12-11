@@ -15,7 +15,7 @@ await build({
   stdin: { contents: `
     export { createWebSearchTool, createWebReadTool } from './src/main/plugins/agent/run-harness';
     export { compileRunCapabilityManifest } from './src/main/plugins/agent/run-capability-manifest';
-    export { createRunSubagents } from './src/main/services/deep-agent/subagents';
+    export { createRoleSubagents } from './src/main/services/deep-agent/subagents';
     export { literatureContext } from './src/main/services/literature-context';
     export { createToolProtocolMiddleware } from './src/main/services/deep-agent/tool-protocol';
     export { createEffectiveToolPolicy } from './src/main/services/deep-agent/model-tool-exposure';
@@ -179,14 +179,15 @@ test('search evidence stays untrusted and forged authority cannot expand Plan or
 test('research subagent receives the builtin search and read tools under manifest authority', () => {
   const search = createSearch(async () => unavailable());
   const read = tool(async () => 'fixture page', { name: 'web_read', description: 'Read source.', schema: z.object({}) });
-  const [research] = api.createRunSubagents({ webSearchTool: search, webReadTool: read });
+  const {manifest} = api.compileRunCapabilityManifest({...manifestInput, mode: 'chat'});
+  const [research] = api.createRoleSubagents({manifest, roles: ['research'], tools: [search, read]});
   assert.equal(research.name, 'research');
   assert.deepEqual(research.tools, [search, read]);
   assert.match(research.description, /问题、范围、已知来源和输出要求/);
-  assert.match(research.systemPrompt, /已给精确 URL 时直接用 web_read/);
-  assert.match(research.systemPrompt, /缺少来源定位时再用 web_search/);
+  assert.match(research.systemPrompt, /已有确切 URL 就直接读取/);
+  assert.match(research.systemPrompt, /需要定位来源时先搜索/);
   assert.match(research.systemPrompt, /不要扩大范围或假设拥有未提供的上下文/);
-  assert.match(research.systemPrompt, /准确 URL 与关键证据，以及未解决的缺口/);
+  assert.match(research.systemPrompt, /实际工具结果中的执行或产物标识，以及未解决的缺口/);
   assert.doesNotMatch(research.systemPrompt, /用 web_search 查找来源，再用 web_read/);
   for (const mode of ['chat', 'plan', 'task']) {
     const compiled = api.compileRunCapabilityManifest({ ...manifestInput, mode });

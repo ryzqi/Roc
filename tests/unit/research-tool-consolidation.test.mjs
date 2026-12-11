@@ -81,13 +81,14 @@ test('catalog exemplars are executable and their actual results satisfy declared
       case 'research.wiki.knowledge.search': return searchResult(request.kind);
       case 'research.projects.get': return {id: 'project', title: 'Research', description: 'Goal', language: 'en', status: 'active', workspacePath: '/workspace'};
       case 'research.workflow.get': return snapshot();
-      case 'research.artifacts.list': case 'research.workflow.listRuns': return [];
+      case 'research.artifacts.count': return 0;
+      case 'research.workflow.listRuns': return [];
       case 'research.library.getImportOperation': return metadataReceipt();
       case 'research.library.listAcquisition': return listResult([job()]);
       default: assert.fail(`unexpected exemplar capability ${name}`);
     }
   });
-  for (const name of ['research_wiki_search_science', 'research_project_status', 'research_literature_status']) {
+  for (const name of ['research_wiki_search_science', 'research_project_status', 'research_inspect_workflow', 'research_literature_status']) {
     const tool = c.get(name), {exemplars} = tool.metadata.toolCatalog;
     assert.ok(exemplars.length > 0);
     for (const example of exemplars) {
@@ -103,7 +104,7 @@ test('consolidated and legacy names remain registered with their original permis
   assert.deepEqual([...names].sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
   for (const [canonical, aliases, scopes] of [
     ['research_wiki_search_science', ['research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations'], ['main', 'subagent']],
-    ['research_project_status', ['research_overview', 'research_stage_runs', 'research_inspect_workflow'], ['main', 'subagent']],
+    ['research_project_status', ['research_overview', 'research_stage_runs'], ['main', 'subagent']],
     ['research_literature_status', ['research_get_literature_import', 'research_get_literature_processing'], ['main']],
     ['research_inspect_writing', ['research_check_draft_grounding', 'research_review_writing_impact'], ['main', 'subagent']],
     ['research_wiki_read_content', ['research_wiki_read', 'research_wiki_read_section'], ['main', 'subagent']]
@@ -233,7 +234,7 @@ test('project summary reuses the overview and retains failures from every stage 
   const c = connect(name => {
     if (name === 'research.projects.get') return project;
     if (name === 'research.workflow.get') return snapshot();
-    assert.equal(name, 'research.artifacts.list'); return [];
+    assert.equal(name, 'research.artifacts.count'); return 0;
   });
   const before = Date.now(), status = await c.get('research_project_status').invoke({view: 'summary'});
   const legacy = await c.get('research_overview').invoke({});
@@ -256,7 +257,7 @@ test('run lookup preserves runId, errors and receipt time; list pages expose the
     return runs.slice(0, request.limit);
   });
   const read = c.get('research_project_status');
-  const single = await read.invoke({view: 'runs', runId: 'run-204', limit: 1});
+  const single = await read.invoke({view: 'runs', runId: 'run-204'});
   const legacy = await c.get('research_stage_runs').invoke({runId: 'run-204'});
   assert.deepEqual(single.data, {...legacy, projectId: 'project', createdAt: time, parentRunId: null, retryOfRunId: 'run-prior'});
   assert.equal(single.verification, 'stored_receipt'); assert.equal(single.data.error, longError);
@@ -294,32 +295,30 @@ const workflowInputs = () => [
   {kind: 'experiment_result', resultId: 'result', expectedHash: H}
 ];
 
-test('all 16 workflow discriminants delegate to exactly the same underlying query as the legacy tool', async () => {
+test('all 16 workflow discriminants remain reachable only through detailed inspection', async () => {
   const sourceError = new Error('source-specific failure');
   const c = connect(() => {throw sourceError;});
   const inputs = workflowInputs(); assert.equal(inputs.length, 16);
   for (const input of inputs) {
     const start = c.calls.length;
-    await assert.rejects(c.get('research_project_status').invoke({view: 'workflow', input}), error => error === sourceError);
+    await assert.rejects(c.get('research_project_status').invoke({view: 'workflow', input}), error => error !== sourceError);
     await assert.rejects(c.get('research_inspect_workflow').invoke(input), error => error === sourceError);
-    assert.equal(c.calls.length - start, 2, `both tools reached the actual ${input.kind} query`);
-    assert.deepEqual(requests(c.calls.slice(start, start + 1)), requests(c.calls.slice(start + 1)));
+    assert.equal(c.calls.length - start, 1, `only inspection reached the actual ${input.kind} query`);
     assert.equal(c.calls[start].signal, c.controller.signal);
   }
 });
 
-test('workflow result preserves stale markers, hashes, full findings and nested ToolCall serialization', async () => {
+test('direct workflow inspection preserves stale markers, hashes, full findings and ToolCall serialization', async () => {
   const response = {status: 'stale', reportHash: H, readAt: time,
     report: {schemaVersion: 1, projectId: 'project', artifactId: 'paper', artifactVersion: H, review: null,
       locations: [], unmappedClaimIds: ['claim'], unmappedLocations: [{claimId: 'claim', start: 5, end: 7, text: '42'}],
       counts: {mapped: 0, consistent: 0, inconsistent: 0, changed: 0, unmappedClaims: 1, unmappedValues: 1}}};
   const c = connect(() => response), input = {kind: 'consistency', artifactId: 'paper', expectedHash: 'b'.repeat(64)};
-  const legacy = await c.get('research_inspect_workflow').invoke(input);
-  const tool = c.get('research_project_status'), direct = await tool.invoke({view: 'workflow', input});
-  assert.deepEqual(direct.data, legacy); assert.equal(direct.data.data.status, 'stale');
-  assert.equal(direct.data.data.reportHash, H); assert.equal(direct.data.data.readAt, time);
-  assert.equal(direct.data.findings[0].code, 'inspection_changed');
-  const toolCall = {type: 'tool_call', id: 'status-call', name: tool.name, args: {view: 'workflow', input}};
+  const tool = c.get('research_inspect_workflow'), direct = await tool.invoke(input);
+  assert.equal(direct.data.status, 'stale');
+  assert.equal(direct.data.reportHash, H); assert.equal(direct.data.readAt, time);
+  assert.equal(direct.findings[0].code, 'inspection_changed');
+  const toolCall = {type: 'tool_call', id: 'status-call', name: tool.name, args: input};
   const starts = [], config = {toolCall, tags: ['status-read'], metadata: {statusContext: 'preserved'},
     callbacks: [{name: 'status-test', handleToolStart(_tool, _input, _runId, _parentRunId, tags, metadata, runName) {
       starts.push({runName, tags, metadata});
@@ -327,25 +326,29 @@ test('workflow result preserves stale markers, hashes, full findings and nested 
   const message = await tool.invoke(toolCall, config);
   assert.equal(message.tool_call_id, 'status-call');
   assert.equal(message.name, tool.name);
-  assert.deepEqual(JSON.parse(message.content).data, legacy);
+  assert.deepEqual(JSON.parse(message.content), direct);
   await assertDeclaredOutput(tool, JSON.parse(message.content));
-  assert.deepEqual(starts.map(start => start.runName), [tool.name, 'research_inspect_workflow']);
+  assert.deepEqual(starts.map(start => start.runName), [tool.name]);
   for (const start of starts) {
     assert.ok(start.tags.includes('status-read')); assert.equal(start.metadata.statusContext, 'preserved');
   }
   assert.equal(config.toolCall, toolCall, 'the caller config must not lose its ToolCall identity');
 });
 
-test('workflow default and existing pagination survive the wrapper without conflating them with runs', async () => {
+test('workflow inspection and pagination do not enlarge the status schema', async () => {
   const c = connect(name => name === 'research.workflow.get' ? snapshot() : {items: [], total: 0});
-  const read = c.get('research_project_status');
-  const result = await read.invoke({view: 'workflow'});
-  assert.equal(result.data.kind, 'workflow'); assert.equal(result.data.verification, 'workflow_state');
-  assert.equal(result.data.findings[0].message, `writing: ${longError}`);
+  const read = c.get('research_inspect_workflow');
+  const statusSchema = api.z.toJSONSchema(c.get('research_project_status').schema, {io: 'input'});
+  assert.ok(Buffer.byteLength(JSON.stringify(statusSchema)) < 1000);
+  assert.deepEqual(statusSchema.properties.view.enum, ['summary', 'runs']);
+  assert.ok(!Object.hasOwn(statusSchema.properties, 'input'));
+  const result = await read.invoke({kind: 'workflow'});
+  assert.equal(result.kind, 'workflow'); assert.equal(result.verification, 'workflow_state');
+  assert.equal(result.findings[0].message, `writing: ${longError}`);
   for (const input of [{kind: 'idea_plans', artifactId: 'idea', offset: 5, limit: 2},
     {kind: 'experiment_results', runId: 'experiment', offset: 7, limit: 3}]) {
-    const value = await read.invoke({view: 'workflow', input});
-    assert.equal(value.data.data.nextOffset, null); assert.equal(value.data.verification, 'stored_receipt');
+    const value = await read.invoke(input);
+    assert.equal(value.data.nextOffset, null); assert.equal(value.verification, 'stored_receipt');
     const {kind: _kind, ...fields} = input;
     assert.deepEqual(c.calls.at(-1).request, {...fields, projectId: 'project'});
   }
@@ -355,14 +358,17 @@ test('project view discrimination rejects misplaced fields, missing hashes and f
   const c = connect(), read = c.get('research_project_status');
   for (const request of [
     {view: 'summary', runId: 'run'}, {view: 'summary', input: {kind: 'workflow'}}, {view: 'summary', projectId: 'other'},
-    {view: 'runs', input: {kind: 'workflow'}}, {view: 'runs', runId: 'run', offset: 0},
+    {view: 'runs', input: {kind: 'workflow'}}, {view: 'runs', runId: 'run', offset: 0}, {view: 'runs', runId: 'run', limit: 1},
     {view: 'runs', limit: 51}, {view: 'runs', offset: 200}, {view: 'runs', runId: ''},
-    {view: 'workflow', runId: 'run'}, {view: 'workflow', input: {kind: 'workflow', artifactId: 'paper'}},
-    {view: 'workflow', input: {kind: 'consistency', artifactId: 'paper'}},
-    {view: 'workflow', input: {kind: 'idea_plan', artifactId: 'idea', versionId: 'version', expectedHash: null}},
-    {view: 'workflow', input: {kind: 'experiment_output', runId: 'run', path: '../metrics.json', expectedHash: H}},
-    {view: 'workflow', input: {kind: 'workflow', projectId: 'other'}}
+    {view: 'workflow', runId: 'run'}
   ]) await assert.rejects(read.invoke(request));
+  const inspect = c.get('research_inspect_workflow');
+  for (const input of [
+    {kind: 'workflow', artifactId: 'paper'}, {kind: 'consistency', artifactId: 'paper'},
+    {kind: 'idea_plan', artifactId: 'idea', versionId: 'version', expectedHash: null},
+    {kind: 'experiment_output', runId: 'run', path: '../metrics.json', expectedHash: H},
+    {kind: 'workflow', projectId: 'other'}
+  ]) await assert.rejects(inspect.invoke(input));
   assert.equal(c.calls.length, 0);
 });
 
@@ -482,7 +488,7 @@ test('literature aggregate rejects forged ownership, mixed batch scopes and inva
 test('read failures and aborted calls propagate, while metadata and processing cancel/retry remain independent', async () => {
   const error = new Error('source no longer available');
   for (const [name, request] of [['research_project_status', {view: 'summary'}],
-    ['research_project_status', {view: 'runs', runId: 'run'}], ['research_project_status', {view: 'workflow'}],
+    ['research_project_status', {view: 'runs', runId: 'run'}], ['research_inspect_workflow', {kind: 'workflow'}],
     ['research_literature_status', {}], ['research_literature_status', {metadataImport: {requestId: 'request'}}]]) {
     const failing = connect(() => {throw error;});
     await assert.rejects(failing.get(name).invoke(request), value => value === error);

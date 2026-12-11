@@ -559,3 +559,72 @@ test('invalid discovery arguments fail without scheduling tools or installing se
   }
   assert.deepEqual(entry.calls, []);
 });
+
+test('heavy writes are discoverable by exact search but are not ambient or retained across user turns', async () => {
+  const wiki = definition('research_wiki_draft', {description: 'Prepare a Wiki draft and update writing context.',
+    discovery: {domain: 'wiki', aliases: ['update wiki', '修改 Wiki', '写作草稿']}});
+  const proposal = definition('research_propose_change', {description: 'Prepare a manuscript and proposal change.',
+    discovery: {domain: 'workflow', aliases: ['draft change', '修改提案']}});
+  const f = fixture([wiki, proposal]);
+  for (const query of ['Prepare writing context and check draft grounding.', '为论文第三节准备证据，不修改 Wiki。',
+    'Do not call research_wiki_draft or research_propose_change.']) {
+    assert.deepEqual(visible(await f.expose([human(query)])), ['tool_search']);
+  }
+  const {agent} = graph(f, [
+    () => proposedCall('tool_search', {query: 'update wiki', topK: 1}, 'find-wiki'),
+    body => {
+      assert.deepEqual(visible(body), ['tool_search']);
+      const cards = toolPayload(body, 'find-wiki');
+      assert.deepEqual(cards.selectedIds, []);
+      assert.match(cards.cards[0].selection, /research_wiki_draft/u);
+      return proposedCall('tool_search', {query: wiki.name, topK: 1}, 'select-wiki');
+    },
+    body => {
+      assert.deepEqual(visible(body), [wiki.name, 'tool_search']);
+      assert.deepEqual(toolPayload(body, 'select-wiki').selectedIds, [idFor(wiki.name)]);
+      return completed();
+    }
+  ]);
+  const state = await invoke(agent, [human('Make a Wiki draft when appropriate.', 'editing')]);
+  assert.equal(wiki.calls.length + proposal.calls.length, 0, 'discovery does not perform a write');
+  const replay = fixture([wiki, proposal]);
+  assert.deepEqual(visible(await replay.expose(state.messages)), [wiki.name, 'tool_search']);
+  const correction = [...state.messages, human('For this draft only check citations. Do not modify Wiki.', 'correction')];
+  assert.deepEqual(visible(await replay.expose(correction)), ['tool_search']);
+  const mismatched = searchHistory(replay, wiki.name);
+  mismatched[1].tool_calls[0].args.query = 'update wiki';
+  assert.deepEqual(visible(await replay.expose(mismatched)), ['tool_search'], 'replay must match the exact search call');
+  const denied = fixture([definition(wiki.name, {authorized: false})]);
+  const response = await dispatch(denied, 'tool_search', {query: wiki.name, topK: 1});
+  assert.deepEqual(JSON.parse(response.content).selectedIds, [], 'exact discovery cannot extend frozen authority');
+});
+
+test('ambient schema budget keeps expensive dependency closures out without blocking explicit discovery', async () => {
+  const prerequisite = definition('research_source_directory', {
+    description: 'Read a directory specification.',
+    schema: z.object({recordId: z.string().describe('Reference detail. '.repeat(2100))}).strict()
+  });
+  const audit = definition('research_record_audit', {
+    description: 'Calibrate spectrometer lens emission absorption optical baseline using a source directory.',
+    discovery: {domain: 'instrument', prerequisites: [idFor(prerequisite.name)]}
+  });
+  const f = fixture([prerequisite, audit]);
+  const input = [human('Calibrate spectrometer lens emission absorption optical baseline.')];
+  assert.deepEqual(visible(await f.expose(input)), ['tool_search']);
+  const response = await dispatch(f, 'tool_search', {query: audit.name, topK: 1});
+  assert.deepEqual(JSON.parse(response.content).selectedIds, [idFor(prerequisite.name), idFor(audit.name)]);
+  assert.deepEqual(visible(await f.expose(input)), [audit.name, prerequisite.name, 'tool_search']);
+});
+
+test('compound requests cap ambient names without handing the whole budget to one clause', async () => {
+  const domains = ['calibrate spectrometer', 'analyze radiograph', 'survey sedimentology',
+    'catalog paleobotany', 'measure hygrometry', 'classify minerals'];
+  const entries = domains.flatMap((topic, group) => Array.from({length: 7}, (_, index) =>
+    definition(`read_case_${group}_${index}`, {description: `Use this to ${topic}. Return the diagnostic report.`})));
+  const f = fixture(entries);
+  const names = visible(await f.expose([human(domains.join(' then '))]));
+  assert.equal(names.filter(name=>name !== 'tool_search').length,16);
+  for (const [group] of domains.entries()) {
+    assert.ok(names.some(name => name.startsWith(`read_case_${group}_`)), `missing clause ${group}`);
+  }
+});

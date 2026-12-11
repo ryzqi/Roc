@@ -35,6 +35,11 @@ export const roleResults = {
   writingContext: defineToolResult(writingContextResultSchema),
   writingGrounding: defineToolResult(writingGroundingResultSchema),
   writingImpact: defineToolResult(writingImpactResultSchema),
+  writingInspection: defineToolResult(z.discriminatedUnion('check', [
+    z.strictObject({check: z.literal('grounding'), result: writingGroundingResultSchema}),
+    z.strictObject({check: z.literal('impact'), result: writingImpactResultSchema})
+  ])),
+  sourceLineage: defineToolResult(z.strictObject({kind: z.enum(['migration', 'replacement']), evidenceId: id, ...page})),
   evidencePage: defineToolResult(z.strictObject({evidenceId: id, ...page})),
   evidenceSource: defineToolResult(z.strictObject({evidenceId: id, sourceDigest: hash,
     referenceStatus: researchInspectedEvidenceSchema.shape.referenceStatus,

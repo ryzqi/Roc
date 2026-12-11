@@ -298,3 +298,5 @@ export {withResearchPdf,extractResearchPdfPageText} from '../../../src/main/plug
 export {registerResearchFeedbackCapabilities} from '../../../src/main/plugins/research/feedback-capabilities';
 export {registerResearchExternalExperimentCapabilities} from '../../../src/main/plugins/research/external-experiment-capabilities';
 export {registerResearchResultDerivationCapabilities} from '../../../src/main/plugins/research/result-derivation-capabilities';
+export {freezeStageInputs} from '../../../src/main/plugins/research/run-repository';
+export {nodeInputHash} from '../../../src/main/plugins/research/execution/task-graph';

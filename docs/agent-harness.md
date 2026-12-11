@@ -24,6 +24,11 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 授权包含 `tool_search` 时使用[动态菜单](../src/main/services/deep-agent/tools/dynamic-menu.ts)：按准确名称、别名、词法及可选向量检索选取候选，合并复合任务并补齐授权范围内的前置工具。向量不可用时明确记录回退原因。`tool_search` 返回轻量卡片和参数摘要，选中的完整 schema 在下一次模型调用中加载；发现本身不执行工具或增加权限。低置信度保留发现入口，参数与权限错误不会自动开放整个目录。
 
+普通检索补充最多 16 个工具和 32 KiB 输入 schema（UTF-8 JSON 字节，不是模型 token 或完整请求大小），按分句轮流选，前置依赖整个纳入或整个跳过。核心、已保留的在用工具及显式发现所需的授权闭包不受这部分预算截断。Wiki 草稿和变更提案不会因语义匹配、否定提及或前一用户回合的搜索结果自动载入。自然语言发现可返回卡片；确需使用时用准确名称再次发现。可见性不替代原有批准、作用域或调用校验。
+
+`research_project_status` 只载入项目概况和运行回执的轻量入口；需校验引用覆盖、稿件同步、工件或实验结果时，使用 `research_inspect_workflow` 的相应 `kind`。未改变已有签名的历史别名只在旧清单授权时绑定。升级前已暂停的对话仍遵守已有 harness revision 守卫：修订不一致时拒绝恢复，不自动改写或重放旧调用；应在新回合重新核对任务状态。旧科研阶段继续按其固定工具名和能力验证；新阶段用 `read_source_lineage(kind)` 和 `inspect_writing(check)`，两种模式都属于已授权角色时才合并到一个入口。
+
+
 已授权的 `read_file`、`ls`、`glob`、`grep` 与导航工具组成稳定核心，避免低置信度检索隐藏基本文件能力。当前任务中实际成功调用的工具保留为 `retained_task`，独立新任务清理旧选择；这不代表用户点名或新授权。精确工具名跳过向量检索，词法索引按目录与候选版本复用，每次模型调用仍核验实际定义漂移。本轮没有增加发现总时限、schema 预算或工具数量上限。
 
 [结果合同](../src/main/services/deep-agent/tools/definitions/result-contract.ts)将输出 schema、实际解析器和可信句柄解码器放在工具工厂旁。67 个 Run 研究工具与 45 个 Stage 工具已全部绑定具体输出合同，新版命令和文件编辑也在返回前校验结果。Stage 保留冻结输入、worker effect 身份、文本分页及独立 ranking artifact。可执行解码器只绑定本地工具实例或框架保留的原 metadata 对象，复制的 metadata、远程声明和模型文本不获得可信事实。其余基础工具、Framework 与 MCP 未声明的输出合同仍明确标记未知；模型与 UI 的长结果投影沿用现有工件存储。
@@ -58,7 +63,7 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 
 | 当前入口 | 合并的旧入口 |
 | --- | --- |
-| `research_project_status`（`summary` / `workflow` / `runs`） | `research_overview`、`research_inspect_workflow`、`research_stage_runs` |
+| `research_project_status`（`summary` / `runs`） | `research_overview`、`research_stage_runs` |
 | `research_literature_status`（`metadataImport` / `processing`） | `research_get_literature_import`、`research_get_literature_processing` |
 | `research_wiki_search_science` | `research_wiki_search_entities`、`research_wiki_search_facts`、`research_wiki_search_relations` |
 | `research_inspect_writing`（`grounding` / `impact`） | `research_check_draft_grounding`、`research_review_writing_impact` |
@@ -152,7 +157,7 @@ Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件�
 
 通用提示要求先确定所问的答案单位和范围，再选择支持完整答案的最小充分证据。判断题遵循任务约定的标签；名单、数值和关系保留必要部分。该指导不截断模型回答，JSON 合法性也不能证明结论或引用具备语义支持。
 
-框架文件工具按当前 execution scope 的 capability manifest 装配。已知精确文件路径可直接读取；`ls` 用于发现未知路径。todo 工具及其操作说明仅在该 scope 授权 `write_todos` 时启用；禁用时保留框架同名覆盖点，防止模型 profile 重新追加该工具。框架记忆继续加载和缓存原有内容；未授权 `edit_file` 时，只替换框架追加的写入指导，保留用户文本、记忆内容和缓存元数据。模型可见性检查和运行时工具授权继续生效。
+框架文件工具按当前 execution scope 的 capability manifest 装配。已知精确文件路径可直接读取；`ls` 用于发现未知路径。todo 工具及其操作说明仅在该 scope 授权 `write_todos` 时启用；禁用时保留框架同名覆盖点，防止模型 profile 重新追加该工具。框架记忆继续加载和缓存原有内容。Roc 替换框架默认记忆写入指导，具体内容按当前工具权限选择；用户文本、记忆内容和缓存元数据不变。模型可见性检查和运行时工具授权继续生效。
 
 ### QASPER 评测合同
 

@@ -1,3 +1,4 @@
+import {evidencePreview} from './research-read-pages';
 import type {ResearchWikiSnapshot} from '../../../shared/schemas/research-wiki';
 import {claimComparisonRequestSchema, type ClaimComparison} from '../../../shared/schemas/research-claim-comparison';
 import {compareClaims} from './claim-comparison';
@@ -122,6 +123,20 @@ export class ResearchEvidenceRepository {
     this.requireProject(projectId);
     return this.db.prepare(`SELECT ${evidenceColumns} FROM research_evidence WHERE project_id = ? ORDER BY rowid DESC`)
       .all(projectId).map((row) => researchEvidenceSchema.parse(row));
+  }
+
+  listPage(projectId: string, offset: number, limit: number, previewChars: 800 | 2000) {
+    return this.db.transaction(() => {
+      this.requireProject(projectId);
+      const {total} = this.db.prepare('SELECT COUNT(*) AS total FROM research_evidence WHERE project_id = ?')
+        .get(projectId) as {total: number};
+      const items = offset >= total ? [] : this.db.prepare(
+        `SELECT ${evidenceColumns} FROM research_evidence
+         JOIN (SELECT rowid AS page_rowid FROM research_evidence WHERE project_id = ? ORDER BY rowid DESC LIMIT ? OFFSET ?) page
+           ON research_evidence.rowid = page.page_rowid ORDER BY page.page_rowid DESC`
+      ).all(projectId, limit, offset).map(row => evidencePreview(researchEvidenceSchema.parse(row), previewChars));
+      return {total, items};
+    })();
   }
 
   /** One consistent, read-only projection; immutable excerpts remain visible after invalidation. */

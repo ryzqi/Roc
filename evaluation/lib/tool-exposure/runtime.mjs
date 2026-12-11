@@ -30,7 +30,7 @@ export async function loadInventoryRuntime() {
         export { createResolveBackgroundTaskTimeTool } from './src/main/services/deep-agent/background-task-time-tool';
         export { buildDeepAgent, compileDeepAgentBuildPolicy, createDeepAgentSubagentSpecs }
           from './src/main/services/deep-agent/agent-builder';
-        export { createRunSubagents, createRoleSubagents } from './src/main/services/deep-agent/subagents';
+        export { createRoleSubagents } from './src/main/services/deep-agent/subagents';
         export { createToolRolePolicy } from './src/main/services/deep-agent/tools/roles';
         export { createEffectiveToolPolicy, createRocToolExposureMiddleware, PLAN_MODE_BLOCKED_TOOL_NAMES }
           from './src/main/services/deep-agent/model-tool-exposure';

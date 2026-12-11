@@ -15,7 +15,7 @@ before(async () => {
     stdin: { contents: `
       export * from './src/main/services/deep-agent/tools/roles';
       export { createToolCatalog } from './src/main/services/deep-agent/tools/catalog';
-      export { createRoleSubagents, createRunSubagents } from './src/main/services/deep-agent/subagents';
+      export { createRoleSubagents } from './src/main/services/deep-agent/subagents';
       export { createRocReadOnlyFilesystemPermissions } from './src/main/services/deep-agent/filesystem-tool-contract';
       export { compileRunCapabilityManifest } from './src/main/plugins/agent/run-capability-manifest';
     `, resolveDir: process.cwd() },
@@ -329,13 +329,9 @@ test('specialist factory selects only requested roles and keeps explicit tools, 
   assert.throws(() => api.createRoleSubagents({ ...input, tools: [actual[0], actual[0]] }), /subagent_tool_name_duplicate/);
 });
 
-test('legacy research factory remains compatible and explicit specialist parent limits cannot widen', () => {
+test('explicit specialist parent limits cannot widen', () => {
   const search = runtime('web_search');
   const read = runtime('web_read');
-  const legacy = api.createRunSubagents({ webSearchTool: search, webReadTool: read, researchSkillSources: ['/skills/research'] });
-  assert.deepEqual(legacy[0].tools, [search, read]);
-  assert.deepEqual(legacy[0].skills, ['/skills/research']);
-  assert.match(legacy[0].systemPrompt, /已给精确 URL 时直接用 web_read/);
   const specs = api.createRoleSubagents({ manifest: { tools: [contract('web_search', { effectClass: 'network_read' }),
     contract('web_read', { effectClass: 'network_read' })] }, roles: ['research'], tools: [search, read],
     policyOptions: { allowedCanonicalIds: ['web:web_read'] } });

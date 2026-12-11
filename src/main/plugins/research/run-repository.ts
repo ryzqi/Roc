@@ -20,7 +20,7 @@ import type {
   ResearchStageRunStartRequest, ResearchStageRunRetryRequest, ResearchStageRunsRequest
 } from '../../../shared/types';
 import type { ResearchRepository } from './repository';
-import { getResearchStageRoleProfile, researchCapabilityToolNames } from './role-profiles';
+import { getResearchStageRoleProfile, stageRoleToolNames, stageToolCapabilities } from './role-profiles';
 import {researchSkills} from './research-skills';
 import {researchSkillPinSchema} from '../../../shared/schemas/research-skills';
 import { researchReviewRoles } from './review-repository';
@@ -161,11 +161,7 @@ export class ResearchRunRepository {
         reviewCycleId: cycle?.originArtifactId ?? null, revisionRound,
         status: 'queued', instruction: request.instruction, skillIds: retryOf?.skillIds ?? [...profile.skillIds],
         skillHash: hashStageValue({pin: context.skillPin, instructions: context.skillInstructions}),
-        toolNames: retryOf?.toolNames ?? profile.allowedCapabilities.map((capability) => {
-          const name = researchCapabilityToolNames[capability];
-          if (name === undefined) throw new Error('research_role_capability_unknown');
-          return name;
-        }),
+        toolNames: retryOf?.toolNames ?? stageRoleToolNames(profile),
         inputArtifactIds: context.inputs.map((input) => input.artifact.id), outputArtifactIds: [], policy,
         providerId: null, modelId: null, modelVersion: null, error: null, createdAt: timestamp, startedAt: null, endedAt: null
       };
@@ -300,7 +296,7 @@ export class ResearchRunRepository {
         const child: ResearchStageRun = {
           ...parent, id: `research_run_${randomUUID()}`, parentRunId: parent.id, retryOfRunId: null,
           requestId: `${parent.id}:${role}`, role, status: 'queued', instruction: `${parent.instruction}\n${focus}`,
-          toolNames: parent.toolNames.filter((name) => !['read_review_report', 'read_source_migrations', 'read_source_replacements'].includes(name)),
+          toolNames: parent.toolNames.filter((name) => !['read_review_report', 'read_source_lineage', 'read_source_migrations', 'read_source_replacements'].includes(name)),
           inputArtifactIds: inputs.map((entry) => entry.artifact.id),
           skillHash: hashStageValue({pin: context.skillPin, instructions: skillInstructions}), outputArtifactIds: [],
           providerId: null, modelId: null, modelVersion: null, error: null, createdAt: this.now(), startedAt: null, endedAt: null
@@ -594,10 +590,10 @@ export class ResearchRunRepository {
     this.verifyFrozenInputs(run);
     const context = this.getContext(run.id);
     const skill = researchSkills.load(run.stage, context.skillPin);
-    const capabilities = run.toolNames.map(name => {
-      const capability = Object.keys(researchCapabilityToolNames).find(key => researchCapabilityToolNames[key] === name);
-      if (capability === undefined) throw new Error('research_skill_capability_denied');
-      return capability;
+    const capabilities = run.toolNames.flatMap(name => {
+      const required = stageToolCapabilities(name);
+      if (required.length === 0) throw new Error('research_skill_capability_denied');
+      return required;
     });
     researchSkills.assertCapabilities(skill.manifest, capabilities);
     this.verifyCurrentInputs(run.projectId, context);

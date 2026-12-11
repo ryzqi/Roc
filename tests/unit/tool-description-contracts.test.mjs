@@ -115,17 +115,17 @@ test('current stage feedback does not direct the model to a compatibility-only t
     if (name === 'research.workflow.get') return fixtureSnapshot(projectId);
     if (name === 'research.projects.get') return {id: projectId, title: 'Project', description: 'Goal',
       language: 'en', status: 'active', workspacePath: '/workspace'};
-    if (name === 'research.artifacts.list') return [];
+    if (name === 'research.artifacts.count') return 0;
     assert.fail(name);
   });
-  const definitions = await f.providerTools('research_project_status', 'research_run_stage');
+  const definitions = await f.providerTools('research_project_status', 'research_inspect_workflow', 'research_run_stage');
   assert.ok(!definitions.has('research_stage_runs'));
   assert.match(definitions.get('research_run_stage').description, /stage.*当前阶段/u);
   const summary = await f.call('research_project_status', {view: 'summary'});
-  const world = await f.call('research_project_status', {view: 'workflow', input: {kind: 'workflow'}});
+  const world = await f.call('research_inspect_workflow', {kind: 'workflow'});
   assert.doesNotMatch(summary.data.nextAction, /research_stage_runs/u);
   assert.match(summary.data.nextAction, /runId/u);
-  const action = world.data.nextActions.find(a => a.code === 'stage_running');
+  const action = world.nextActions.find(a => a.code === 'stage_running');
   assert.ok(action);
   assert.doesNotMatch(action.instruction, /research_stage_runs/u);
   assert.deepEqual(action.subjectIds, ['writing-run']);

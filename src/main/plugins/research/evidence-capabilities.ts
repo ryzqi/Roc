@@ -1,3 +1,4 @@
+import {evidencePageRequestSchema, evidencePageSchema} from './research-read-pages';
 import {researchWikiReadSchema, researchWikiSnapshotSchema} from '../../../shared/schemas/research-wiki';
 import {claimComparisonRequestSchema, claimComparisonSchema} from '../../../shared/schemas/research-claim-comparison';
 
@@ -36,6 +37,7 @@ const capabilities = {
   wikiSnapshot: descriptor('research.wiki.snapshot', researchWikiReadSchema, researchWikiSnapshotSchema),
   capture: descriptor('research.evidence.capture', researchEvidenceCaptureRequestSchema, researchEvidenceSchema),
   list: descriptor('research.evidence.list', researchEvidenceListRequestSchema, researchEvidenceSchema.array()),
+  listPage: descriptor('research.evidence.listPage', evidencePageRequestSchema, evidencePageSchema),
   createClaim: descriptor('research.claims.create', researchClaimCreateRequestSchema, researchClaimSchema),
   updateClaim: descriptor('research.claims.update', researchClaimUpdateRequestSchema, researchClaimSchema),
   listClaims: descriptor('research.claims.list', researchClaimListRequestSchema, researchClaimSchema.array()),
@@ -81,6 +83,7 @@ export function registerResearchEvidenceCapabilities(context: RocPluginContext, 
   register(capabilities.wikiSnapshot, request => repository.wikiSnapshot(request.projectId));
   register(capabilities.capture, (request) => repository.capture(request));
   register(capabilities.list, (request) => repository.list(request.projectId));
+  register(capabilities.listPage, ({projectId, offset, limit, previewChars}) => repository.listPage(projectId, offset, limit, previewChars));
   register(capabilities.createClaim, (request) => repository.createClaim(request));
   register(capabilities.updateClaim, (request) => repository.updateClaim(request));
   register(capabilities.listClaims, (request) => repository.listClaims(request));
