@@ -68,7 +68,10 @@ model lease remains held until it settles.
 2. [`ovis-worker.ts`](../src/main/plugins/research/ovis-worker.ts) runs one private
    Python Worker for the document's pages. It loads the model once, decodes pages
    sequentially and streams raw text to its private output as it is generated.
-   The Worker has no listening port or persistent model service.
+   A fresh JSON Schema matcher constrains each page to the required block fields,
+   categories and coordinate types. The independent raw-output and EOS checks
+   still reject invalid results; no generated blocks are repaired or dropped by
+   the parser. The Worker has no listening port or persistent model service.
 3. After inference exits and releases its compute admission, `finish_ovis_source`
    obtains its own admission. It validates the entire requested page sequence and
    report identity, then consumes raw output and native evidence one page at a
@@ -85,6 +88,19 @@ network denial, cancellation, timeout, process-group cleanup and a monitored
 6 GiB RSS ceiling. MLX has a 4 GiB memory guideline and a 64 MiB cache limit;
 Apple compiler-service memory is outside Worker RSS monitoring. Metal compilation
 uses a private Darwin cache with narrowly scoped access.
+
+The selected model generation and its original receipt stay immutable. Acquisition
+verifies that inventory, then uses the parser shipped with the current application.
+Status and acquisition bind the current parser bytes through `inferenceSha256`, so
+parser fixes apply to existing installations and invalidate cached parse identities
+without downloading model weights again. The bootstrap verifies the current parser
+hash as well as the original installed inventory before execution.
+
+Before cleaning an exited failed Worker, Main reads only its bounded, source-bound
+report metadata. `research.ovis.worker_failed` records the exit code, actual source
+page numbers and fixed validation codes. Invalid structure and token truncation have
+distinct failure codes. Raw output, parser exception text and document fragments do
+not enter that log; unavailable or untrusted reports retain the process failure.
 
 Ordinary failures and confirmed cancellation remove only transaction-owned
 output, guarded by directory identity checks. Existing or replaced directories

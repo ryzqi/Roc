@@ -160,6 +160,80 @@ test('wrong or partial page results never return a successful document', async (
   }
 });
 
+test('invalid output reports the actual source page and safe validation codes before cleaning worker output', async () => {
+  const f = await fixture(); let request;
+  try {
+    await assert.rejects(api.runOvisDocumentPages(f.input, async value => {
+      request = value;
+      const {report, wire, result} = await respond(value);
+      report.status = 'invalid-output';
+      report.pages[1].valid = false;
+      report.pages[1].errors = ['block[4]:bbox_must_have_positive_area', 'json_invalid: private model output', 'private unexpected detail'];
+      await writeFile(join(wire.output, 'report.json'), JSON.stringify(report));
+      return {...result, exitCode: 2, stdout: 'private stdout', stderr: 'private stderr'};
+    }), error => {
+      assert.equal(error.code, 'research_ovis_output_invalid');
+      assert.equal(error.exitCode, 2);
+      assert.equal(error.stdout, 'private stdout'); assert.equal(error.stderr, 'private stderr');
+      assert.deepEqual(error.admission, {waitMs: 0, holdMs: 1});
+      assert.equal(error.diagnostics.status, 'invalid-output');
+      assert.equal(error.diagnostics.failedPageCount, 1);
+      assert.deepEqual(error.diagnostics.pages, [{page: 7, errors: ['block[4]:bbox_must_have_positive_area', 'json_invalid', 'validation_failed'],
+        finishReason: 'stop', eosObserved: true, generationTokens: 2}]);
+      assert.ok(error.message.includes('7'));
+      assert.ok(!JSON.stringify(error.diagnostics).includes('private'));
+      return true;
+    });
+    for (const path of request.writablePaths) await missing(path);
+  } finally {await rm(f.root, {recursive: true, force: true});}
+});
+
+test('truncation is distinct from invalid structure and remains a failed whole document', async () => {
+  const f = await fixture(); let handedOff = false;
+  try {
+    await assert.rejects(api.runOvisDocumentPages({...f.input, onArtifacts: async () => {handedOff = true;}}, async request => {
+      const {report, wire, result} = await respond(request);
+      report.status = 'invalid-output';
+      Object.assign(report.pages[0], {valid: false, errors: ['token_budget_exhausted'], generationTokens: 16384,
+        termination: {finishReason: 'length', eosObserved: false, truncated: true, errors: ['token_budget_exhausted']}});
+      await writeFile(join(wire.output, 'report.json'), JSON.stringify(report));
+      return {...result, exitCode: 2};
+    }), error => {
+      assert.equal(error.code, 'research_ovis_output_truncated');
+      assert.equal(error.diagnostics.pages[0].page, 3);
+      assert.equal(error.diagnostics.pages[0].finishReason, 'length');
+      return true;
+    });
+    assert.equal(handedOff, false);
+  } finally {await rm(f.root, {recursive: true, force: true});}
+});
+
+test('missing, malformed or unbound failure reports preserve the process failure and cannot forge page diagnostics', async () => {
+  for (const mode of ['missing', 'json', 'model', 'manifest', 'page', 'source', 'symlink']) {
+    const f = await fixture();
+    try {
+      await assert.rejects(api.runOvisDocumentPages(f.input, async request => {
+        const {report, wire, result} = await respond(request);
+        report.status = 'invalid-output'; report.pages[0].valid = false; report.pages[0].errors = ['document_not_array'];
+        if (mode === 'model') report.evaluatorSha256 = 'e'.repeat(64);
+        if (mode === 'manifest') report.pagesManifestSha256 = 'e'.repeat(64);
+        if (mode === 'page') report.pages[0].id = 'page-200';
+        if (mode === 'source') report.pages[0].sha256 = 'e'.repeat(64);
+        const reportPath = join(wire.output, 'report.json');
+        await writeFile(reportPath, mode === 'json' ? 'invalid json' : JSON.stringify(report));
+        if (mode === 'missing' || mode === 'symlink') await rm(reportPath);
+        if (mode === 'symlink') await symlink(join(f.root, 'receipt.json'), reportPath);
+        return {...result, exitCode: 2, stderr: 'original failure'};
+      }), error => {
+        assert.equal(error.code, 'research_ovis_worker_failed', mode);
+        assert.equal(error.exitCode, 2, mode); assert.equal(error.stderr, 'original failure', mode);
+        assert.deepEqual(error.diagnostics, {status: 'unavailable', failedPageCount: 0, pages: []}, mode);
+        return true;
+      });
+    } finally {await rm(f.root, {recursive: true, force: true});}
+  }
+});
+
 test('page consumers finish before the next page is read and results are not retained', async () => {
   const f = await fixture(); let request, output;
   const consumed = [];

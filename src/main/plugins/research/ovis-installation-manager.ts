@@ -1,7 +1,7 @@
 import {link, lstat, mkdir, open, realpath, rm, unlink} from 'node:fs/promises';
 import type {Stats} from 'node:fs';
 import {basename, isAbsolute, join} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ovisModelIdentitySchema} from '../../../shared/schemas/research-ovis';
 import {inspectOvisInstallation, readOvisInstallationStatus, type OvisInstallationInspection, type OvisInstallationStatus} from './ovis-model-store';
@@ -103,6 +103,12 @@ export class OvisInstallationManager {
     return {root, pythonBase: selection.pythonBase, inferenceScript: join(root, 'spec/parse.py'), identity: selection.identity};
   }
 
+  /** Application parser fixes apply to existing immutable model generations. The receipt still verifies all installed bytes. */
+  private async inference() {
+    const bytes = await readResearchFile(this.specification, 'parse.py', 1024 ** 2);
+    return {inferenceScript: join(this.specification, 'parse.py'), inferenceSha256: createHash('sha256').update(bytes).digest('hex')};
+  }
+
   /** Presence is not readiness: acquire performs complete verification before supplying a lease. */
   async installed(): Promise<boolean> {
     if (this.state.mutation || this.state.quarantined) throw new Error('research_ovis_installation_busy');
@@ -129,10 +135,12 @@ export class OvisInstallationManager {
       if (!selection) throw new Error('research_ovis_installation_missing');
       await this.ownedGeneration(selection.value);
       const result = await this.dependencies.inspect(this.installation(selection.value), signal);
+      const inference = await this.inference();
       await this.ownedGeneration(selection.value);
       await this.assertSelectionFile(selection);
       signal.throwIfAborted();
-      return {...result, release};
+      return {...result, installation: {...result.installation, inferenceScript: inference.inferenceScript,
+        identity: {...result.installation.identity, inferenceSha256: inference.inferenceSha256}}, release};
     } catch (error) {release(); throw error;}
   }
 
@@ -149,10 +157,11 @@ export class OvisInstallationManager {
       if (!selection) throw new Error('research_ovis_installation_missing');
       await this.ownedGeneration(selection.value);
       const result = await readOvisInstallationStatus(this.installation(selection.value), signal);
+      const inference = await this.inference();
       await this.ownedGeneration(selection.value);
       await this.assertSelectionFile(selection);
       signal.throwIfAborted();
-      return result;
+      return {...result, identity: {...result.identity, inferenceSha256: inference.inferenceSha256}};
     } finally {
       try {reservation?.release();}
       finally {this.state.readers--;}

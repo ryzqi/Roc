@@ -19,7 +19,9 @@ const revision = '702a71f233a208be050b12779ee29fdd1eb2dab3';
 // Tiny real inventory exercises the production verifier. It never starts Python or MLX.
 async function fixture(operation) {
   const area = await realpath(await mkdtemp('/private/tmp/roc-ovis-manager-test-'));
-  const root = join(area, 'installations'), pythonBase = join(area, 'python'), specification = await realpath('resources/ovis-ocr');
+  const root = join(area, 'installations'), pythonBase = join(area, 'python'), specification = join(area, 'app-specification');
+  await mkdir(specification);
+  await writeFile(join(specification, 'parse.py'), '# inference');
   await mkdir(pythonBase);
   const executable = join(pythonBase, 'python'), sharedLibrary = join(pythonBase, 'libpython.dylib');
   await writeFile(executable, 'python'); await writeFile(sharedLibrary, 'library');
@@ -106,6 +108,33 @@ test('verified publication survives process restart, preserves model identity an
     assert.equal(child.stdout.trim(), result.installation.identity.installationReceiptSha256);
     await store.remove(); assert.equal(await other.installed(), false); assert.deepEqual(await readdir(root), []);
     await lstat(input.runtime.prefix); // Shared interpreter is never owned by model removal.
+  });
+});
+
+test('application parser updates change inference identity without modifying the verified installed generation', async () => {
+  await fixture(async ({root, input, manager, specification}) => {
+    const store = manager();
+    const installed = await store.install(input);
+    const selection = await readFile(join(root, 'active.json'));
+    const receipt = await readFile(join(installed.installation.root, 'receipt.json'));
+    const parser = '# updated application inference with schema constraints';
+    await writeFile(join(specification, 'parse.py'), parser);
+    const status = await store.status(signal);
+    assert.deepEqual(status.identity, {...installed.installation.identity, inferenceSha256: hash(parser)});
+    const lease = await store.acquire(signal);
+    try {
+      assert.equal(lease.installation.inferenceScript, join(specification, 'parse.py'));
+      assert.deepEqual(lease.installation.identity, status.identity);
+      assert.equal(lease.installation.root, installed.installation.root);
+      assert.equal(await readFile(installed.installation.inferenceScript, 'utf8'), '# inference');
+      assert.deepEqual(await readFile(join(root, 'active.json')), selection);
+      assert.deepEqual(await readFile(join(installed.installation.root, 'receipt.json')), receipt);
+    } finally {lease.release();}
+    assert.equal(store.busy, false);
+    await rm(join(specification, 'parse.py'));
+    await symlink(installed.installation.inferenceScript, join(specification, 'parse.py'));
+    await assert.rejects(store.acquire(signal), /research_path_symlink/u);
+    assert.equal(store.busy, false);
   });
 });
 

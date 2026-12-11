@@ -37,6 +37,18 @@ CATEGORIES = frozenset((
 ))
 
 
+DOCUMENT_SCHEMA = {
+    "type": "array", "maxItems": 4096,
+    "items": {"type": "object", "additionalProperties": False,
+              "properties": {
+                  "bbox": {"type": "array", "minItems": 4, "maxItems": 4,
+                           "items": {"type": "integer", "minimum": 0, "maximum": 999}},
+                  "category": {"type": "string", "enum": sorted(CATEGORIES)},
+                  "content": {"type": "string"}},
+              "required": ["bbox", "category", "content"]},
+}
+
+
 def digest(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -334,7 +346,8 @@ def write_page_stream(results: Iterable[GenerationResult], output: TextIO,
         raise ValueError("Generator returned no token evidence")
     # The backend timer starts after image preprocessing and includes the first generate_step token.
     backend_prompt = last.prompt_tokens / last.prompt_tps if last.prompt_tps > 0 else None
-    decode = last_token_at - first_token_at if first_token_at is not None else None
+    decode = (last_token_at - first_token_at
+              if first_token_at is not None and last_token_at is not None else None)
     rate = None
     if decode is not None:
         rate = (last.generation_tokens - 1) / decode if decode > 0 else 0.0
@@ -360,7 +373,8 @@ def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, 
               "installationVerificationSeconds": verification_seconds,
               "settings": {"temperature": 0.0, "maxTokens": MAX_TOKENS, "enableThinking": False,
                            "minPixels": MIN_PIXELS, "maxPixels": MAX_PIXELS, "seed": 0,
-                           "repetitionPenalty": 1.03, "repetitionContextSize": 20}, "pages": []}
+                           "repetitionPenalty": 1.03, "repetitionContextSize": 20,
+                           "structuredOutput": "ovis-document-json-schema/v1"}, "pages": []}
     try:
         with tempfile.TemporaryDirectory(prefix=".cache-", dir=args.output) as cache:
             os.environ.update(HF_HOME=cache, XDG_CACHE_HOME=cache, HF_HUB_OFFLINE="1",
@@ -370,6 +384,7 @@ def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, 
             from mlx_vlm import load
             from mlx_vlm.generate import stream_generate
             from mlx_vlm.prompt_utils import apply_chat_template
+            from mlx_vlm.structured import build_json_schema_logits_processor
             from PIL import Image
 
             mx.random.seed(0)
@@ -379,6 +394,8 @@ def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, 
             mx.synchronize()
             report["loadSeconds"] = time.perf_counter() - start
             generation = strict_json((model_path / "generation_config.json").read_text(encoding="utf-8"))
+            if not isinstance(generation, dict):
+                raise ValueError("Expected generation configuration object")
             eos_ids = generation["eos_token_id"]
             if eos_ids != [248044, 248046]:
                 raise ValueError("Official EOS ids changed")
@@ -401,13 +418,17 @@ def parse_document(args: argparse.Namespace, verified_installation: tuple[Path, 
                 mx.random.seed(0)
                 raw_path = args.output / f"{page['id']}.raw.txt"
                 started_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                # A matcher holds sequence state; every page needs its own grammar instance.
+                # Validate the unmodified result below even when generation was constrained.
+                constraints = build_json_schema_logits_processor(tokenizer, DOCUMENT_SCHEMA)
                 start = time.perf_counter()
                 with RssSampler() as rss, raw_path.open("x", encoding="utf-8") as output:
                     results = stream_generate(model, processor, formatted, image=[page["image"]],
                                               temperature=0.0, max_tokens=MAX_TOKENS,
                                               enable_thinking=False, min_pixels=MIN_PIXELS,
                                               max_pixels=MAX_PIXELS, skip_special_tokens=False,
-                                              repetition_penalty=1.03, repetition_context_size=20)
+                                              repetition_penalty=1.03, repetition_context_size=20,
+                                              logits_processors=[constraints])
                     last, timing = write_page_stream(results, output, start)
                     mx.synchronize()
                 elapsed = time.perf_counter() - start

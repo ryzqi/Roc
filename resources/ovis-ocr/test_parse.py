@@ -10,9 +10,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 spec = importlib.util.spec_from_file_location("ovis_parse", Path(__file__).with_name("parse.py"))
+assert spec is not None and spec.loader is not None
 parser = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(parser)
 
@@ -121,9 +122,13 @@ class InstallationInventoryTests(unittest.TestCase):
         for target, name, value in ((parser.platform, "python_version", lambda: "3.14.10"),
                                     (parser.sys, "prefix", str(self.root / "runtime")),
                                     (parser.sys, "executable", str(executable))):
-            self.enterContext(patch.object(target, name, value))
-        self.enterContext(patch.object(parser.importlib.metadata, "version",
-                                       side_effect=lambda name: {"mlx": "0.32.5", "mlx-vlm": "0.8.1"}[name]))
+            context = patch.object(target, name, value)
+            context.start()
+            self.addCleanup(context.stop)
+        versions = patch.object(parser.importlib.metadata, "version",
+                                side_effect=lambda name: {"mlx": "0.32.5", "mlx-vlm": "0.8.1"}[name])
+        versions.start()
+        self.addCleanup(versions.stop)
 
     def file_record(self, path):
         return {"type": "file", "size": path.stat().st_size, "sha256": parser.digest(path)}
@@ -334,6 +339,7 @@ class InstallationInventoryTests(unittest.TestCase):
         load.return_value = (model, processor)
         modules = {"mlx": SimpleNamespace(core=mx), "mlx.core": mx,
                    "mlx_vlm": SimpleNamespace(load=load), "mlx_vlm.generate": SimpleNamespace(stream_generate=Mock()),
+                   "mlx_vlm.structured": SimpleNamespace(build_json_schema_logits_processor=Mock()),
                    "mlx_vlm.prompt_utils": SimpleNamespace(apply_chat_template=template), "PIL": SimpleNamespace(Image=Mock())}
         with patch.dict(parser.sys.modules, modules), patch.dict(parser.os.environ), \
                 patch.object(parser, "require_offline") as offline, \
@@ -354,6 +360,61 @@ class InstallationInventoryTests(unittest.TestCase):
                                      trust_remote_code=False, local_files_only=True)
         template.assert_called_once_with(processor, model.config, task_prompt, num_images=1,
                                          enable_thinking=False, add_generation_prompt=True)
+
+    def test_each_page_has_fresh_schema_constraints_and_invalid_model_output_is_still_rejected(self):
+        verified = parser.verify_installation(self.root)
+        valid = [{"bbox": [1, 2, 30, 40], "category": "footer", "content": "11"}]
+        for malformed in (False, True):
+            with self.subTest(malformed=malformed):
+                pages = []
+                for index in range(2):
+                    image = self.root / f"page-{index}.png"
+                    image.write_bytes(b"synthetic raster")
+                    pages.append({"id": f"page-{index + 1}", "image": str(image), "sha256": parser.digest(image)})
+                manifest = self.root / "pages.json"
+                manifest.write_text(json.dumps({"schemaVersion": 1, "pages": pages}), encoding="utf-8")
+                args = argparse.Namespace(installation=self.root, pages=manifest, output=self.root / f"out-{malformed}")
+                mx = Mock()
+                mx.get_peak_memory.return_value = 0
+                model = SimpleNamespace(config={})
+                processor = SimpleNamespace(tokenizer=SimpleNamespace(stopping_criteria=SimpleNamespace()))
+                constraints = [object(), object()]
+                build_constraint = Mock(side_effect=constraints)
+                def generate(*_args, malformed_output=malformed, **_kwargs):
+                    raw = json.dumps([{"footer": "11"}] if malformed_output else valid)
+                    return iter([SimpleNamespace(text=raw, generation_tokens=2, token_ids=[10, 248046],
+                        finish_reason="stop", prompt_tokens=100, prompt_tps=50)])
+                stream = Mock(side_effect=generate)
+                image_context = MagicMock()
+                image_context.__enter__.return_value.size = (100, 200)
+                sampler = MagicMock()
+                sampler.__enter__.return_value.report.return_value = {}
+                modules = {"mlx": SimpleNamespace(core=mx), "mlx.core": mx,
+                    "mlx_vlm": SimpleNamespace(load=Mock(return_value=(model, processor))),
+                    "mlx_vlm.generate": SimpleNamespace(stream_generate=stream),
+                    "mlx_vlm.structured": SimpleNamespace(build_json_schema_logits_processor=build_constraint),
+                    "mlx_vlm.prompt_utils": SimpleNamespace(apply_chat_template=Mock(return_value="verified prompt")),
+                    "PIL": SimpleNamespace(Image=SimpleNamespace(open=Mock(return_value=image_context)))}
+                with patch.dict(parser.sys.modules, modules), patch.dict(parser.os.environ), \
+                        patch.object(parser, "require_offline"), patch.object(parser, "RssSampler", return_value=sampler):
+                    self.assertEqual(parser.parse_document(args, verified), 2 if malformed else 0)
+                self.assertEqual(build_constraint.call_count, 2)
+                for index, call in enumerate(stream.call_args_list):
+                    self.assertEqual(call.kwargs["logits_processors"], [constraints[index]])
+                    self.assertIs(build_constraint.call_args_list[index].args[0], processor.tokenizer)
+                    schema = build_constraint.call_args_list[index].args[1]
+                    block = schema["items"]
+                    self.assertEqual(schema["type"], "array")
+                    self.assertEqual(set(block["required"]), {"bbox", "category", "content"})
+                    self.assertEqual(set(block["properties"]), set(block["required"]))
+                    self.assertFalse(block["additionalProperties"])
+                    self.assertEqual(set(block["properties"]["category"]["enum"]), parser.CATEGORIES)
+                    self.assertEqual(block["properties"]["bbox"], {"type": "array", "minItems": 4, "maxItems": 4,
+                        "items": {"type": "integer", "minimum": 0, "maximum": 999}})
+                report = json.loads((args.output / "report.json").read_text(encoding="utf-8"))
+                self.assertEqual(report["settings"]["structuredOutput"], "ovis-document-json-schema/v1")
+                self.assertEqual(report["status"], "invalid-output" if malformed else "completed")
+                self.assertEqual(report["pages"][0]["errors"], ["block[0]:exact_fields_required"] if malformed else [])
 
     def test_unrecorded_finder_metadata_preserves_verified_inventory(self):
         for area in ("", "runtime", self.model_name, f"{self.model_name}/prompts", "spec"):

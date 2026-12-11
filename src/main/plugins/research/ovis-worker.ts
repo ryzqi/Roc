@@ -7,7 +7,8 @@ import {lstat, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promise
 import {basename, join} from 'node:path';
 import {z} from 'zod';
 import {adaptOvisPage, type OvisAdaptedPage, type OvisSourceBinding} from './ovis-document-adapter';
-import {runResearchProcess, type ResearchProcessRequest, type ResearchProcessResult} from './process-runner';
+import {emitLogEvent} from '../../services/errors';
+import {runResearchProcess, ResearchProcessError, type ResearchProcessRequest, type ResearchProcessResult} from './process-runner';
 import {hashResearchFile} from './research-job';
 import {ovisPageMeasurementSchema, type ResearchProcessingTrace} from './processing-trace';
 
@@ -26,8 +27,33 @@ const reportSchema = z.object({schemaVersion: z.literal(1), status: z.literal('c
   revision: z.string(), receiptSha256: hash, evaluatorSha256: hash, promptSha256: hash,
   settings: z.object({temperature: z.literal(0), maxTokens: z.literal(16384), enableThinking: z.literal(false),
     minPixels: z.literal(200704), maxPixels: z.literal(8294400), seed: z.literal(0),
-    repetitionPenalty: z.literal(1.03), repetitionContextSize: z.literal(20)}).strict(),
+    repetitionPenalty: z.literal(1.03), repetitionContextSize: z.literal(20),
+    structuredOutput: z.literal('ovis-document-json-schema/v1').optional()}).strict(),
   network: z.literal('denied-by-seatbelt'), pagesManifestSha256: hash, pages: z.array(metricSchema)}).extend(timingSchema.shape);
+
+const failureMetricSchema = metricSchema.extend({valid: z.boolean(), errors: z.array(z.string().max(8192)).max(16384),
+  generationTokens: z.number().int().nonnegative(), termination: z.object({finishReason: z.enum(['stop', 'length']).nullable(),
+    eosObserved: z.boolean(), truncated: z.boolean(), errors: z.array(z.string().max(8192)).max(20)})});
+const failureReportSchema = reportSchema.extend({status: z.enum(['invalid-output', 'failed', 'cancelled']),
+  pages: z.array(failureMetricSchema).max(500)});
+type OvisFailureDiagnostics = {status: z.infer<typeof failureReportSchema>['status'] | 'unavailable'; failedPageCount: number;
+  pages: Array<{page: number; errors: string[]; finishReason: 'stop' | 'length' | null; eosObserved: boolean; generationTokens: number}>};
+
+class OvisWorkerError extends ResearchProcessError {
+  readonly exitCode: number;
+  constructor(result: ResearchProcessResult, readonly diagnostics: OvisFailureDiagnostics) {
+    const truncated = diagnostics.pages.some(page => page.finishReason === 'length' || page.errors.includes('token_budget_exceeded'));
+    const code = diagnostics.status === 'invalid-output' && diagnostics.failedPageCount > 0
+      ? truncated ? 'research_ovis_output_truncated' : 'research_ovis_output_invalid' : 'research_ovis_worker_failed';
+    super(code, result.stdout, result.stderr, result.resourceUsage);
+    this.name = 'OvisWorkerError';
+    this.exitCode = result.exitCode;
+    this.admission = result.admission;
+    if (diagnostics.failedPageCount > 0) {
+      this.message = `${code}: ${diagnostics.pages.map(page => `page ${page.page} (${page.errors.join(', ')})`).join('; ')}`;
+    }
+  }
+}
 
 // -I -S keeps user site, .pth startup and project modules out of the interpreter.
 // JSON stdin is data. Paths never become interpolated Python or shell code.
@@ -88,6 +114,38 @@ async function regularFile(path: string, maxBytes: number): Promise<Buffer> {
   return bytes;
 }
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+
+/** Failed output is diagnostic data only; never decode raw text or accept it as document content. */
+async function ovisWorkerFailure(input: Pick<OvisWorkerInput, 'installation' | 'pages' | 'trace'>,
+  artifacts: OvisWorkerArtifacts): Promise<OvisWorkerError> {
+  let diagnostics: OvisFailureDiagnostics = {status: 'unavailable', failedPageCount: 0, pages: []};
+  try {
+    const report = failureReportSchema.parse(JSON.parse((await regularFile(join(artifacts.output, 'report.json'), 16 * 1024 ** 2)).toString('utf8')));
+    const model = input.installation.identity;
+    if (report.revision !== model.revision || report.variant !== model.quantization || report.receiptSha256 !== model.installationReceiptSha256 ||
+        report.evaluatorSha256 !== model.inferenceSha256 || report.promptSha256 !== model.promptSha256 ||
+        report.pagesManifestSha256 !== artifacts.pagesManifestSha256 || report.pages.length > input.pages.length ||
+        report.status === 'invalid-output' && report.pages.length !== input.pages.length ||
+        report.pages.some((page, index) => page.id !== `page-${index + 1}` || page.sha256 !== input.pages[index].binding.inputImageSha256)) {
+      throw new Error('research_ovis_worker_report_invalid');
+    }
+    const failed = report.pages.flatMap((page, index) => page.valid ? [] : [{page, sourcePage: input.pages[index].binding.frame.page}]);
+    // JSON parser errors can embed raw source fragments. Only fixed validator codes cross this boundary.
+    const safeCode = (error: string): string => error.startsWith('json_invalid:') ? 'json_invalid'
+      : /^(?:document_not_array|token_evidence_invalid|finish_reason_missing_or_unknown|stop_without_official_eos|token_budget_exhausted|token_budget_exceeded|block\[\d{1,5}\]:(?:exact_fields_required|bbox_must_be_four_integers_in_0_999|bbox_must_have_positive_area|unknown_category|content_not_string))$/u.test(error)
+        ? error : 'validation_failed';
+    diagnostics = {status: report.status, failedPageCount: failed.length, pages: failed.slice(0, 20).map(({page, sourcePage}) => ({
+      page: sourcePage, errors: [...new Set([...page.errors, ...page.termination.errors].map(safeCode))].slice(0, 10),
+      finishReason: page.termination.finishReason, eosObserved: page.termination.eosObserved, generationTokens: page.generationTokens}))};
+  } catch {
+    // Missing/untrusted diagnostics must not mask the original subprocess failure or prevent cleanup.
+  }
+  const error = new OvisWorkerError(artifacts.process, diagnostics);
+  emitLogEvent({level: 'warn', source: 'python', service: 'research-ovis', eventName: 'research.ovis.worker_failed',
+    message: 'Ovis document worker failed.', metadata: {errorCode: error.code, exitCode: error.exitCode,
+      sourceHash: input.pages[0]?.binding.sourceHash, processingTraceId: input.trace?.context.trace_id, ...diagnostics}});
+  return error;
+}
 
 /** One admitted Worker loads once for all document pages; no model service or listening port. */
 export async function runOvisDocumentPages(input: OvisWorkerInput,
@@ -151,8 +209,8 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
         {path: cache, maxFileBytes: 64 * 1024 ** 2, maxTotalBytes: 128 * 1024 ** 2, maxFiles: 500, maxEntries: 1000}
       ]});
     input.signal.throwIfAborted();
-    if (result.exitCode !== 0) throw new Error('research_ovis_worker_failed');
     const artifacts: OvisWorkerArtifacts = {output, pagesManifestSha256: digest(manifestBytes), process: result};
+    if (result.exitCode !== 0) throw await ovisWorkerFailure(input, artifacts);
     if (input.onArtifacts) {
       await input.onArtifacts(artifacts);
       input.signal.throwIfAborted();
@@ -177,7 +235,7 @@ export async function runOvisDocumentPages(input: OvisWorkerInput,
 export async function readOvisWorkerOutput(input: Pick<OvisWorkerInput, 'installation' | 'pages' | 'signal' | 'onPage' | 'trace'>,
   artifacts: OvisWorkerArtifacts): Promise<OvisWorkerResult> {
   input.signal.throwIfAborted();
-  if (artifacts.process.exitCode !== 0) throw new Error('research_ovis_worker_failed');
+  if (artifacts.process.exitCode !== 0) throw await ovisWorkerFailure(input, artifacts);
   const model = ovisModelIdentitySchema.parse(input.installation.identity), output = artifacts.output;
   const pages = input.pages.map((page, index) => ({id: `page-${index + 1}`, image: page.imagePath,
     sha256: page.binding.inputImageSha256}));
