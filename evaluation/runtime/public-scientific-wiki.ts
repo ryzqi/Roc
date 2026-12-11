@@ -22,9 +22,10 @@ export async function runPublicScientificWiki(input: {path: string; documents: D
     .run(projectId, projectId, now(), now());
   const requireProject = (id: string) => {if (id !== projectId) throw new Error('wiki_project_mismatch');};
   const unavailable = () => {throw new Error('wiki_component_artifacts_unavailable');};
-  const evidence = new ResearchEvidenceRepository(db,
-    {get: unavailable, requireEditable: unavailable, requireReviewable: unavailable}, now, unavailable);
   const knowledge = new ResearchKnowledgeRepository(db, requireProject, now);
+  const evidence = new ResearchEvidenceRepository(db,
+    {get: unavailable, requireEditable: unavailable, requireReviewable: unavailable}, now, unavailable,
+    (id, ownerProjectId) => knowledge.chunkVersion(id, ownerProjectId).indexedVersion);
   const wiki = new ResearchWikiRepository(db, evidence, requireProject, now, knowledge);
   const timings: Array<{paperId: string; stage: string; elapsedMs: number; inputs: number; outputs: number}> = [];
   const cases: Array<{paperId: string; pageId: string; invalidatedEvidenceId: string}> = [];

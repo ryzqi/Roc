@@ -151,7 +151,7 @@ export class ResearchRepository {
       get: (id) => this.getArtifact(id),
       requireEditable: (id) => this.requireEditableArtifact(id),
       requireReviewable: (id) => this.requireRelationReviewableArtifact(id)
-    }, now, id => this.library.get(id));
+    }, now, id => this.library.get(id), (chunkId, projectId) => this.knowledge.chunkVersion(chunkId, projectId).indexedVersion);
     this.manuscripts = new ResearchManuscriptRepository(db, {
       get: (id) => this.getArtifact(id),
       requireEditable: (id) => this.requireEditableArtifact(id)

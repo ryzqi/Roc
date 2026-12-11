@@ -32,6 +32,11 @@ import {researchDispatchRequestHash} from '../../services/research-dispatch-cont
 import {executionInputVersionSchema} from '../../../shared/schemas/execution';
 import {scientificReviewInputSchema} from '../../../shared/schemas/research-scientific-review';
 
+const storedWritingHandleSchema = z.object({
+  contextId: z.string().min(1), basisDigest: z.string().regex(/^[a-f0-9]{64}$/u), sectionTitle: z.string().min(1).max(300),
+  anchorArtifactId: z.string().min(1), createdAt: z.string().min(1), freshness: z.literal('stored_not_rechecked')
+}).strict();
+
 const executionContextSchema = z.object({
   project: researchProjectSchema,
   skillInstructions: z.string().min(1),
@@ -43,7 +48,8 @@ const executionContextSchema = z.object({
     artifact: researchArtifactSchema,
     output: researchStageOutputSchema.nullable(),
     manuscript: researchManuscriptSchema.nullable(),
-    ideaCanvas: researchIdeaCanvasSchema.nullable()
+    ideaCanvas: researchIdeaCanvasSchema.nullable(),
+    writingContexts: z.array(storedWritingHandleSchema).max(4).optional()
   }).strict())
 }).strict();
 
@@ -611,22 +617,42 @@ export class ResearchRunRepository {
   private captureContext(projectId: string, stage: ResearchStageRun['stage']): ResearchExecutionContext {
     const cycle = this.research.reviews.requireForStage(projectId, stage);
     const selection = this.research.repairs.selection(projectId, stage);
+    // Candidate handles are not old Wiki prose or a claim of manuscript lineage.
+    let remainingWritingHandles = stage === 'revision' || stage === 'writing' ? 12 : 0;
     const inputs = this.research.listArtifacts(projectId).filter((artifact) => artifact.status === 'approved')
         .filter(artifact => selection === null || selection.includes(artifact.id))
         .filter((artifact) => stage !== 'review' || artifact.kind !== 'review_report')
         .filter((artifact) => cycle === null || artifact.kind !== 'manuscript' || artifact.id === cycle.manuscriptArtifactId)
         .filter((artifact) => stage !== 'revision' || artifact.kind !== 'review_report' || cycle?.reportArtifactIds.includes(artifact.id))
-        .map((artifact) => ({
-        artifact, output: this.getArtifactContent(projectId, artifact.id)?.output ?? null,
-        manuscript: this.research.manuscripts.getManuscript(artifact.id),
-        ideaCanvas: this.research.ideas.get(artifact.id)
-      }));
+        .map((artifact) => {
+          const writingContexts = remainingWritingHandles > 0
+            ? this.storedWritingHandles(projectId, artifact.id, Math.min(remainingWritingHandles, 4)) : [];
+          remainingWritingHandles -= writingContexts.length;
+          return {artifact, output: this.getArtifactContent(projectId, artifact.id)?.output ?? null,
+            manuscript: this.research.manuscripts.getManuscript(artifact.id), ideaCanvas: this.research.ideas.get(artifact.id),
+            ...(writingContexts.length ? {writingContexts} : {})};
+        });
     const skill = researchSkills.load(stage);
     return {
       project: this.research.getProject(projectId), skillInstructions: skill.instructions, skillPin: skill.pin, reviewReports: [],
       inputs, inputVersions: this.captureInputVersions(projectId, inputs.map(input => input.artifact.id)),
       ...(stage === 'review' && cycle !== null ? {scientificInput: this.research.scientificReviews.capture(projectId, cycle.manuscriptArtifactId)} : {})
     };
+  }
+
+  private storedWritingHandles(projectId: string, anchorArtifactId: string, limit: number) {
+    const rows = this.db.prepare(`SELECT p.project_id,p.artifact_id,p.locator,p.excerpt,e.payload_json FROM research_provenance p
+      JOIN research_workflow_events e ON e.id=p.source_id AND e.project_id=p.project_id
+      WHERE p.project_id=? AND p.artifact_id=? AND p.subject_type='artifact' AND p.subject_id=p.artifact_id
+      AND p.source_type='workflow_event' AND p.locator LIKE 'writing-context:%' AND e.type='writing_context_prepared'
+      ORDER BY p.rowid DESC LIMIT ?`).all(projectId, anchorArtifactId, limit) as WritingContextRecord[];
+    return rows.flatMap(row => {
+      try {
+        const {request, result, createdAt} = readWritingContextReceipt(row);
+        return [{contextId: result.contextId, basisDigest: result.basisDigest, sectionTitle: request.sectionTitle,
+          anchorArtifactId, createdAt, freshness: 'stored_not_rechecked' as const}];
+      } catch {return [];}
+    });
   }
 
   captureInputVersions(projectId: string, artifactIds: string[]): ResearchExecutionContext['inputVersions'] {

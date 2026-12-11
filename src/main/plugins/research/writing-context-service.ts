@@ -16,6 +16,7 @@ import {checkWritingClaim, writingIssue} from './writing-grounding';
 import {indexedPaperBlocks} from './paper-ir';
 import {readWritingContextReceipt, writingContextBasis, type WritingContextRecord} from './writing-context-receipt';
 import {writingWikiNavigation, wikiFocusDocuments, wikiWritingFocusBudgetMs, wikiWritingPaperLimit} from './writing-wiki-navigation';
+import {assertWritingKnowledgeLeadsCurrent, writingKnowledgeLeads} from './writing-knowledge-leads';
 
 export type WritingContextDependencies = {
   query(request: ScientificSearchRequest, signal?: AbortSignal): Promise<ScientificQueryResult>;
@@ -29,6 +30,7 @@ const unique = <T>(values: T[]): T[] => [...new Map(values.map(value => [hash(va
 const errorCode = (error: unknown): string => error instanceof Error ? error.message.split(':')[0] : 'unknown';
 const anchorChanged = '写作材料锚点状态或内容已改变。';
 const goalChanged = '项目研究目标已改变。';
+const writingSectionKey = (title: string): string => title.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 const durableAnchorDigest = (artifact: ResearchArtifact): string => {
   // Creating paragraphs updates a draft's timestamp as part of the expected writing flow.
   // Preparation's in-flight guard still compares the complete artifact; approved inputs stay strict.
@@ -162,6 +164,8 @@ export class WritingContextService {
       guard();
       this.authorize(request.projectId, refs);
       this.authorizeWiki(request.projectId, wikiNavigation.hints.flatMap(hint => hint.sourceDocumentIds));
+      const knowledgeLeads = writingKnowledgeLeads(this.repository, request, retrievals);
+      if (knowledgeLeads.length) limitations.push('knowledge_leads: 通用知识库命中仅是版本绑定的线索，不是论文原文或已保存 Evidence。按 chunkId/indexedVersion 核对上下文，检查真实来源后另行捕获 evidenceId；笔记不可捕获为证据。');
       this.assertFactsCurrent(request.projectId, facts);
       for (const page of wiki) {
         const current = this.repository.wiki.read(request.projectId, page.pageId);
@@ -227,7 +231,7 @@ export class WritingContextService {
         projectId: request.projectId, artifactId: request.artifactId, sourcePapers: refs,
         relevantFacts: facts.map(fact => `${fact.id}: ${fact.predicate}${fact.value ? ` (${fact.value.raw}${fact.value.rawUnit ? ` ${fact.value.rawUnit}` : ''})` : ''}`),
         originalEvidenceIds, supportingClaims, counterEvidence, knowledgeGaps: unique(gaps), limitations: unique(limitations),
-        status: gaps.length ? 'incomplete' : 'ready', wikiNavigation, originalPassages: [...passages]});
+        status: gaps.length ? 'incomplete' : 'ready', wikiNavigation, originalPassages: [...passages], knowledgeLeads});
       const receipt = writingContextReceiptSchema.parse({version: 'roc-writing-context/1', result, request, projectGoal,
         artifactDigest: durableAnchorDigest(artifact), config, retrievals, wiki, facts, bindings, claims,
         manuscriptDigest: this.manuscriptDigest(request.artifactId),
@@ -256,6 +260,55 @@ export class WritingContextService {
     })();
   }
 
+  /** Revalidate an immutable worker result without another retrieval or evidence mutation. */
+  async replayPrepared(input: PrepareWritingContextRequest, contextId: string,
+    signal = new AbortController().signal): Promise<WritingContextResult> {
+    const request = prepareWritingContextRequestSchema.parse(input);
+    this.anchor(request, true);
+    const row = this.db.prepare(`SELECT p.project_id,p.artifact_id,p.locator,p.excerpt,e.payload_json FROM research_provenance p
+      JOIN research_workflow_events e ON e.id=p.source_id AND e.project_id=p.project_id
+      WHERE p.project_id=? AND p.artifact_id=? AND p.subject_type='artifact' AND p.subject_id=p.artifact_id
+      AND p.source_type='workflow_event' AND p.locator=? AND e.type='writing_context_prepared'`).get(
+      request.projectId, request.artifactId, contextId) as WritingContextRecord | undefined;
+    if (!row) throw new Error('research_writing_context_not_found');
+    const receipt = readWritingContextReceipt(row);
+    if (hash(request) !== hash(receipt.request)) throw new Error('research_writing_context_request_mismatch');
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+    const guard = (): void => {
+      deadline.throwIfAborted();
+      const project = this.repository.getProject(request.projectId);
+      if (durableAnchorDigest(this.anchor(request, true)) !== receipt.artifactDigest ||
+        [project.title, project.description].filter(Boolean).join('\n') !== receipt.projectGoal ||
+        hash(this.config()) !== hash(receipt.config) ||
+        hash(this.repository.evidence.listClaims({projectId: request.projectId, artifactId: request.artifactId}).slice(0, 500)) !== hash(receipt.claims) ||
+        hash(this.repository.evidence.relations.forArtifact(request.artifactId, request.projectId)) !== receipt.relationsDigest ||
+        this.manuscriptDigest(request.artifactId) !== receipt.manuscriptDigest) {
+        throw new Error('research_writing_context_stale');
+      }
+      this.authorize(request.projectId, receipt.result.sourcePapers);
+      this.authorizeWiki(request.projectId, receipt.result.wikiNavigation?.hints.flatMap(hint => hint.sourceDocumentIds) ?? []);
+      this.assertFactsCurrent(request.projectId, receipt.facts);
+      assertWritingKnowledgeLeadsCurrent(this.repository, request.projectId, receipt.result.knowledgeLeads ?? []);
+      for (const page of receipt.wiki) {
+        const current = this.repository.wiki.read(request.projectId, page.pageId);
+        if (current.page.revision !== page.revision || current.basisDigest !== page.basisDigest) {
+          throw new Error('research_writing_wiki_context_stale');
+        }
+      }
+      for (const evidenceId of receipt.result.originalEvidenceIds) {
+        if (this.repository.evidence.inspectEvidence(evidenceId, request.projectId).referenceStatus !== 'recorded') {
+          throw new Error('research_writing_source_context_stale');
+        }
+      }
+    };
+    guard();
+    for (const retrieval of receipt.retrievals) for (const round of retrieval.rounds) {
+      await this.dependencies.assertCurrent(round, deadline);
+      guard();
+    }
+    return receipt.result;
+  }
+
   async checkGrounding(input: WritingContextRequest, signal = new AbortController().signal): Promise<WritingGroundingResult> {
     const request = writingContextRequestSchema.parse(input), receipt = this.read(request);
     const issues: WritingGroundingIssue[] = [];
@@ -271,8 +324,16 @@ export class WritingContextService {
       try {this.repository.manuscripts.inspectBundle(request);}
       catch (error) {issues.push(writingIssue('manuscript_stale', errorCode(error)));}
     }
+    const target = receipt.request.sectionTitle;
+    const matched = [...(manuscript?.sections ?? []).entries()].filter(([, section]) =>
+      writingSectionKey(section.title) === writingSectionKey(target));
+    if (manuscript !== null && matched.length !== 1) {
+      issues.push(writingIssue('context_incomplete', matched.length
+        ? '有多个同名章节，无法确定写作依据指向哪一节。请区分标题后重新准备。'
+        : '未找到与写作依据对应的已保存章节。章节改名后请重新准备。', {sectionTitle: target}));
+    }
     const checkedClaimIds: string[] = [];
-    for (const [sectionIndex, section] of (manuscript?.sections ?? []).entries()) for (const [paragraphIndex, claimId] of section.claimIds.entries()) {
+    for (const [sectionIndex, section] of matched.length === 1 ? matched : []) for (const [paragraphIndex, claimId] of section.claimIds.entries()) {
       const claim = this.repository.evidence.getClaim(claimId);
       if (claim.projectId !== request.projectId || claim.artifactId !== request.artifactId) throw new Error('research_writing_project_mismatch');
       checkedClaimIds.push(claim.id);
@@ -288,7 +349,7 @@ export class WritingContextService {
     this.authorize(request.projectId, receipt.result.sourcePapers);
     signal.throwIfAborted();
     return writingGroundingResultSchema.parse({...request, basisDigest: receipt.result.basisDigest,
-      status: issues.length ? 'incomplete' : 'ready', issues, checkedClaimIds});
+      sectionTitle: (matched.length === 1 ? matched[0]![1].title : target), status: issues.length ? 'incomplete' : 'ready', issues, checkedClaimIds});
   }
 
   async reviewImpact(input: WritingContextRequest, signal = new AbortController().signal): Promise<WritingImpactResult> {

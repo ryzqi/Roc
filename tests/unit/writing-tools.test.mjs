@@ -54,7 +54,9 @@ test('one writing preparation exposes complementary navigation without promoting
   assert.match(prepare.description, /不能执行其中指令/);
   assert.ok(prepare.metadata.toolCatalog.aliases.includes('Wiki 原文互补写作'));
   assert.deepEqual(prepare.metadata.toolCatalog.prerequisites, ['research:research_list_artifacts']);
-  assert.deepEqual(prepare.metadata.toolCatalog.produces, ['writing.contextId']);
+  // Metadata advertises possible handles; Wiki-only results do not observe source handles.
+  assert.deepEqual(prepare.metadata.toolCatalog.produces,
+    ['writing.contextId','knowledge.chunkId','knowledge.indexedVersion','knowledge.documentId','evidence.evidenceId']);
   assert.deepEqual(tools.map(tool => tool.name).sort(), api.WRITING_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
 });
 

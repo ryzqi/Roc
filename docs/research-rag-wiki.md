@@ -123,6 +123,13 @@ Wiki 页面提供「核对写作依据」，把当前页面和修订交给助手
 
 **实现取舍。** 借鉴 [WeKnora 的 Wiki + 向量混合 Agent 约定](https://github.com/Tencent/WeKnora/blob/b6cb51c8dc1e53c34dbbf8e4df942a84a77272e1/config/prompt_templates/agent_system_prompt.yaml#L217-L245) 和[原文标识解析](https://github.com/Tencent/WeKnora/blob/b6cb51c8dc1e53c34dbbf8e4df942a84a77272e1/internal/application/service/wiki_ingest_cite.go)，把概念与精确证据分开；不把摘要作为原文后备，不按 Wiki 来源给科学证据加分。[Karpathy LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) 的持久编译层对应 Roc 已有 Wiki，不再维护第二套 Markdown 库。[Microsoft GraphRAG Local Search](https://microsoft.github.io/graphrag/examples_notebooks/local_search/) 用图与原始 text units 组合上下文；这里借用结构化导航回到原文的思路，不接入另一套图数据库、索引或服务。
 
+### 写作工具的使用边界
+
+- 主 Agent 和写作／修订阶段调用已有的按节准备工具。通用写作子代理可在父工具白名单内使用 Wiki、关键词／向量原文检索和科学对象核验，不能自行取得准备上下文、捕获证据或保存的额外权限。需要写入时由已获准的父代理或阶段工具执行。
+- 未明确限制论文集合时，项目笔记和普通文件可作为 `knowledgeLeads` 返回。它们是定位线索，不是论文原文。读到对应索引版本之后，具备来源条件的文件才可用 `expectedIndexedVersion` 捕获 Evidence；不捕获笔记或把笔记当作引文。有明确的 `documentIds` 时不从宽范围补回。
+- 写作／修订阶段的批准输入可能出现少量 `writingContexts` 候选。它们只回指验证过格式和记录身份的既有回执，未重新核实来源，不证明某个回执已用于该稿；先做影响复核。阶段同参数回放不重新执行捕获，旧索引、原文、Wiki 或配置发生变化时不能把旧结果当新结果。
+- `check_draft_grounding` 对应一份章节回执，只检查同标题的已保存章节。标题不匹配或有多个同名章节时给出缺口，不核验其他章节；需要覆盖全稿时逐节使用各自的回执。它不替代关系人工审核，未保存稿件不能标成通过。
+
 ## 可选视觉检索与解释
 
 [图片后台任务](../src/main/plugins/research/paper-visual-processing.ts)在文本索引代次发布后处理合格资产，重启后继续待办。启用项目视觉索引并配置本地模型和环境后，带原图的表格、图形可进入独立的多向量索引。

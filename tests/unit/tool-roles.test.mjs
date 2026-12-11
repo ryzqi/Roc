@@ -88,7 +88,7 @@ test('general-purpose receives only basic readonly files, context and scoped too
   assert.deepEqual(names(policy('general-purpose', [contract('read_file', { executionScopes: ['main'] })])), []);
 });
 
-test('specialist exact selectors produce disjoint task scopes while retaining common reads', () => {
+test('specialist exact selectors retain task-specific and deliberately shared reads', () => {
   const choices = {
     research: contract('web_search', { effectClass: 'network_read' }),
     literature: contract('research_search_literature', { effectClass: 'network_read' }),
@@ -100,7 +100,8 @@ test('specialist exact selectors produce disjoint task scopes while retaining co
   const tools = [contract('read_file'), ...Object.values(choices)];
   for (const [role, selected] of Object.entries(choices)) {
     const result = policy(role, tools);
-    assert.deepEqual(names(result), ['read_file', selected.modelVisibleName].sort(), role);
+    const shared = role === 'writing' ? [choices.evidence.modelVisibleName] : [];
+    assert.deepEqual(names(result), ['read_file', selected.modelVisibleName, ...shared].sort(), role);
     assert.equal(decision(result, selected.modelVisibleName).reason, 'allowed');
     assert.ok(decision(result, selected.modelVisibleName).matchedRuleIds.length > 0);
   }
@@ -121,6 +122,18 @@ test('consolidated C names and old frozen names are recognized without aliasing 
   }
 });
 
+test('a delegated writer can cross-check Wiki with originals, but cannot acquire main-only mutation rights', () => {
+  const reads = ['research_wiki_search','research_wiki_read','research_search_knowledge','research_read_knowledge_context',
+    'research_search_scientific_knowledge','research_read_scientific_context','research_validate_scientific_evidence'];
+  const search = new Set(['research_search_knowledge','research_search_scientific_knowledge']);
+  const write = ['research_prepare_writing_context','research_capture_evidence'].map(name =>
+    contract(name,{effectClass:'external_call',executionScopes:['main']}));
+  const tools = [...reads.map(name=>contract(name,{effectClass:search.has(name)?'network_read':'none'})),...write];
+  assert.deepEqual(names(policy('writing',tools)),[...reads].sort(),
+    'exact fallback must work when preview/runtime have no catalog metadata');
+  assert.deepEqual(names(policy('writing',tools,{allowedCanonicalIds:['research:research_wiki_read']})),['research_wiki_read']);
+  assert.deepEqual(names(policy('general-purpose',tools)),[]);
+});
 test('main-only scope and omitted tools cannot be granted by a matching role or domain', () => {
   for (const [role, name, effectClass] of [
     ['literature', 'research_add_literature', 'external_call'],

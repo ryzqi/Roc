@@ -45,7 +45,8 @@ export class ResearchEvidenceRepository {
     private readonly db: Database,
     private readonly artifacts: ArtifactAccess,
     private readonly now: () => string,
-    private readonly libraryItem: (id: string) => import('../../../shared/types').ResearchLibraryItem
+    private readonly libraryItem: (id: string) => import('../../../shared/types').ResearchLibraryItem,
+    private readonly indexedVersion: (chunkId: string, projectId: string) => string
   ) {
     this.relations = new ResearchEvidenceRelationRepository(db, this, artifacts, now);
     this.sourceMigrations = new ResearchSourceMigrationRepository(db, this, now);
@@ -54,6 +55,17 @@ export class ResearchEvidenceRepository {
 
   capture(request: ResearchEvidenceCaptureRequest): ResearchEvidence {
     this.requireProject(request.projectId);
+    if (request.expectedIndexedVersion !== undefined) {
+      const {projectId, chunkId, expectedIndexedVersion} = request;
+      // Validate and capture inside the same SQLite write transaction: callers must not save
+      // a newly indexed chunk by ID when they only read its previous contents.
+      return this.db.transaction(() => {
+        if (this.indexedVersion(chunkId, projectId) !== expectedIndexedVersion) {
+          throw new Error('research_evidence_indexed_version_changed');
+        }
+        return this.capture({projectId, chunkId});
+      }).immediate();
+    }
     const row = this.db.prepare(
       `SELECT c.id AS chunk_id, c.document_id, d.project_id, d.source_type, d.source_id,
        d.content_hash AS source_version, d.title, d.metadata_json, c.locator, c.content, c.content_hash

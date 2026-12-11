@@ -75,7 +75,9 @@ test('writing worker replay reauthorizes Wiki-only sources even when original re
         focusedDocumentIds:['wiki-only-document'],recoveredDocumentIds:[]}};
     const tools=createResearchTestRoleTools(api,{run:f.run,context:f.repository.runs.getContext(f.run.id),repository:f.repository,
       signal:controller.signal,capabilities:{invoke:async(name,request,signal)=>{
-        calls++;assert.equal(name,'research.writing.prepareContext');assert.equal(request.projectId,f.project.id);
+        if (request.replayContextId === undefined) calls++;
+        else assert.equal(request.replayContextId,result.contextId);
+        assert.equal(name,'research.writing.prepareContext');assert.equal(request.projectId,f.project.id);
         assert.equal(signal,controller.signal);return result;
       }}});
     const prepare=tools.find(tool=>tool.name==='prepare_writing_context');
@@ -84,7 +86,7 @@ test('writing worker replay reauthorizes Wiki-only sources even when original re
     assert.deepEqual(await prepare.invoke(request),result);
     assert.deepEqual(await prepare.invoke(request),result);
     assert.equal(calls,1,'same authorized invocation replays the durable preparation');
-    assert.deepEqual(authorized,Array(4).fill('wiki-only-document'));
+    assert.deepEqual(authorized,Array(5).fill('wiki-only-document'));
     revoked=true;
     await assert.rejects(prepare.invoke(request),/document_scope_invalid/);
     assert.equal(calls,1,'revoked Wiki source must not re-run or return the cached preparation');

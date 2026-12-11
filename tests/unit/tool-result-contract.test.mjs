@@ -60,6 +60,19 @@ const writingContext = () => ({contextId: 'context', basisDigest: 'a'.repeat(64)
   sourcePapers: [], relevantFacts: [], originalEvidenceIds: [], supportingClaims: [], counterEvidence: [],
   knowledgeGaps: [], limitations: [], status: 'ready'});
 
+test('writing preparation only emits locally observed handles for actual knowledge leads and durable evidence', () => {
+  const runtime=api.createWritingTools({projectId:'project',signal:new AbortController().signal,
+    capabilities:{invoke:async()=>assert.fail('decoder must not call backend')}}).find(tool=>tool.name==='research_prepare_writing_context');
+  const contract=api.readToolResultContract(runtime);
+  assert.deepEqual(api.observeToolResult(contract,JSON.stringify(writingContext())),['writing.contextId']);
+  const lead={chunkId:'chunk',documentId:'file',indexedVersion:'b'.repeat(64),title:'Method log',sourceType:'file',
+    locator:'line 1',locatorTruncated:false,preview:'original method',contentChars:15,usage:'navigation_only',
+    evidenceCapture:'requires_source_check',routes:['section_search']};
+  assert.deepEqual(api.observeToolResult(contract,JSON.stringify({...writingContext(),
+    knowledgeLeads:[lead],originalEvidenceIds:['evidence_durable']})),
+  ['writing.contextId','knowledge.chunkId','knowledge.indexedVersion','knowledge.documentId','evidence.evidenceId']);
+  assert.deepEqual(api.observeToolResult(contract,JSON.stringify({...writingContext(),knowledgeLeads:[{...lead,indexedVersion:'fake'}]})),[]);
+});
 test('real createAgent retains factory result contracts through model and ToolNode middleware boundaries', async () => {
   const calls = [], seen = [], observations = [];
   const runtime = api.createWritingTools({projectId: 'project', signal: new AbortController().signal,

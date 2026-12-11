@@ -19,7 +19,8 @@ export const researchEvidenceSchema = z.object({
   createdAt: identifier
 }).strict();
 
-export const researchEvidenceCaptureRequestSchema = z.object({ projectId: identifier, chunkId: identifier }).strict();
+export const researchEvidenceCaptureRequestSchema = z.object({ projectId: identifier, chunkId: identifier,
+  expectedIndexedVersion: z.string().regex(/^[a-f0-9]{64}$/u).optional() }).strict();
 export const researchEvidenceListRequestSchema = z.object({ projectId: identifier }).strict();
 
 export const researchClaimSchema = z.object({

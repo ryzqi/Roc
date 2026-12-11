@@ -212,7 +212,8 @@ export function createResearchRoleExecutor(factory: AgentModelFactoryAdapter, le
               })),
               materialInstructions: 'read_artifact 分页读取稿件和 claims/claimHash；list_evidence + inspect_evidence_source 读取冻结原文。短引用用inspect_evidence_source的quote精确查找，再完整复制excerptPage.reference，不手算偏移、不截短原quote、不用JSON或源文件位置。list_evidence_relations 读取反证。研究类型与主张类型是待人工审核的分类建议。'
             }),
-            inputs: input.context.inputs.map((entry) => entry.artifact),
+            inputs: input.context.inputs.map((entry) => entry.writingContexts?.length
+              ? {...entry.artifact, writingContexts: entry.writingContexts} : entry.artifact),
             reviewReports: input.context.reviewReports.map((report) => ({
               role: report.role, artifactId: report.artifactId, title: report.output.title, verdict: report.output.verdict
             })),

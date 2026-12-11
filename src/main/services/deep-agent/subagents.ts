@@ -32,7 +32,7 @@ const specialistPrompts: Record<SpecialistToolRole, { description: string; instr
   },
   writing: {
     description: '依据已有证据准备论文或 Wiki 草稿，检查论据、引用和写作影响。',
-    instruction: '保持主张与证据可追溯。文件系统默认只读；无法写入时在结果中交付草稿和建议修改，不声称文件已保存。'
+    instruction: 'Wiki 用于找概念、分歧和待查问题，不作引文；用获准的知识库和科学原文工具追查定位、数字及条件。准备上下文或捕获证据需主代理授权；工具不在本角色时，把缺口及可复查位置交回父代理。文件系统默认只读；不能写入时交付草稿，不声称已保存。'
   },
   review: {
     description: '读取系统综述协议、检索记录和筛选依据，完成被明确委派的核查。',

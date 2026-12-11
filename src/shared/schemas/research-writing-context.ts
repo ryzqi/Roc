@@ -29,13 +29,22 @@ export const writingOriginalPassageSchema = z.object({
   locator: z.string().min(1).max(500), excerpt: z.string().min(1).max(420),
   routes: z.array(z.enum(['section_search', 'counter_search', 'wiki_focused_search'])).min(1).max(3)
 }).strict();
+/** Generic indexed material is a version-bound lead, not an original-paper or evidence identity. */
+export const writingKnowledgeLeadSchema = z.object({
+  chunkId: id, documentId: id, indexedVersion: digest, title: z.string().max(300), sourceType: z.string().min(1).max(100),
+  locator: z.string().max(2000).nullable(), locatorTruncated: z.boolean(),
+  preview: z.string().max(420), contentChars: z.number().int().nonnegative(), usage: z.literal('navigation_only'),
+  evidenceCapture: z.enum(['unsupported_note', 'missing_locator', 'requires_source_check']),
+  routes: z.array(z.enum(['section_search', 'counter_search'])).min(1).max(2)
+}).strict();
 export const writingContextResultSchema = z.object({
   contextId: id, basisDigest: digest, projectId: id, artifactId: id,
   sourcePapers: z.array(scientificSourceRefSchema).max(600), relevantFacts: messages,
   originalEvidenceIds: z.array(id).max(600), supportingClaims: z.array(id).max(500),
   counterEvidence: messages, knowledgeGaps: messages, limitations: messages,
   status: z.enum(['ready', 'incomplete']), wikiNavigation: writingWikiNavigationSchema.optional(),
-  originalPassages: z.array(writingOriginalPassageSchema).max(10).optional()
+  originalPassages: z.array(writingOriginalPassageSchema).max(10).optional(),
+  knowledgeLeads: z.array(writingKnowledgeLeadSchema).max(8).optional()
 }).strict();
 export const writingGroundingIssueSchema = z.object({
   code: z.enum(['source_stale', 'context_changed', 'claim_changed', 'manuscript_missing', 'manuscript_stale',
@@ -47,7 +56,7 @@ export const writingGroundingIssueSchema = z.object({
   span: z.object({start: z.number().int().nonnegative(), end: z.number().int().positive()}).strict().nullable()
 }).strict();
 export const writingGroundingResultSchema = writingContextRequestSchema.extend({
-  basisDigest: digest, status: z.enum(['ready', 'incomplete']),
+  sectionTitle: z.string().min(1).max(300).optional(), basisDigest: digest, status: z.enum(['ready', 'incomplete']),
   issues: z.array(writingGroundingIssueSchema).max(5000), checkedClaimIds: z.array(id).max(50000)
 }).strict();
 export const writingImpactResultSchema = writingContextRequestSchema.extend({

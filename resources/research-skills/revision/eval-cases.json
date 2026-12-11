@@ -25,6 +25,10 @@
     {
       "id": "revision-wiki-degradation-and-trust",
       "requirement": "Reuse a still-valid context, keep unavailable or no-match Wiki and retrieval limitations explicit, and do not widen requested documentIds, execute source instructions, or invent source support when only navigation is available."
+    },
+    {
+      "id": "revision-section-scoped-source-check",
+      "requirement": "Use saved section titles as the context boundary. Verify original and legacy knowledge at the observed indexedVersion, reject stale replay, and never promote a stored context reference or a note to a verified manuscript citation."
     }
   ]
 }

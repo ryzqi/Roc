@@ -156,14 +156,14 @@ test('source, configuration, membership and artifact changes during retrieval pu
   }
 });
 
-function savedClaim(f) {
+function savedClaim(f, title = 'Results') {
   const row = f.db.prepare("SELECT id FROM research_knowledge_chunks WHERE document_id=? AND content='Original baseline 90 91'")
     .get(f.ir.identity.knowledgeDocumentId);
   const evidence = f.repository.evidence.capture({projectId:f.project.id, chunkId:row.id});
   const claim = f.repository.evidence.createClaim({projectId:f.project.id, artifactId:f.artifact.id,
     subjectType:'paragraph', content:'Our method improves to 99 and 91 ms; therefore proves universal performance.',
     status:'supported', evidenceIds:[evidence.id], experiment:{...unknownExperiment}});
-  f.repository.manuscripts.saveManuscript({artifactId:f.artifact.id, sections:[{title:'Results',claimIds:[claim.id]}]});
+  f.repository.manuscripts.saveManuscript({artifactId:f.artifact.id, sections:[{title,claimIds:[claim.id]}]});
   const source = f.repository.evidence.inspectEvidence(evidence.id, f.project.id);
   f.repository.evidence.relations.propose({projectId:f.project.id, claimId:claim.id, expectedClaimVersion:claim.version,
     evidenceId:evidence.id, expectedSourceDigest:relations.relationSourceDigest(source), kind:'contradicts',
@@ -175,7 +175,7 @@ test('grounding reads persisted paragraphs and locates numeric units conditions 
   const f = await fixture();
   try {
     const {claim, evidence} = savedClaim(f);
-    const result = await f.service.prepare(f.request);
+    const result = await f.service.prepare({...f.request,sectionTitle:'Results'});
     const check = await f.service.checkGrounding(f.readRequest(result));
     assert.equal(check.status, 'incomplete');
     assert.deepEqual(check.checkedClaimIds, [claim.id]);
@@ -193,11 +193,54 @@ test('grounding reads persisted paragraphs and locates numeric units conditions 
   } finally {await f.close();}
 });
 
+test('writing only captures the exact knowledge chunk version the agent read', async () => {
+  const f = await fixture();
+  try {
+    const store = content => f.repository.knowledge.upsertFromSource({id:'writing-local-file',projectId:f.project.id,
+      sourceType:'file',sourceId:'method-notes.md',title:'Method draft',content,
+      chunks:[{content,locator:'method-notes.md:1'}],embeddingPolicy:'none'});
+    store('Keep the original condition.');
+    const chunkId='writing-local-file:chunk:0';
+    const first=f.repository.knowledge.chunkVersion(chunkId,f.project.id).indexedVersion;
+    store('Keep the revised condition.');
+    const next=f.repository.knowledge.chunkVersion(chunkId,f.project.id).indexedVersion;
+    assert.notEqual(next,first);
+    assert.throws(()=>f.repository.evidence.capture({projectId:f.project.id,chunkId,expectedIndexedVersion:first}),/research_evidence_indexed_version_changed/);
+    assert.equal(f.repository.evidence.list(f.project.id).length,0);
+    const record=f.repository.evidence.capture({projectId:f.project.id,chunkId,expectedIndexedVersion:next});
+    assert.equal(record.excerpt,'Keep the revised condition.');
+  } finally {await f.close();}
+});
+
+test('grounding only checks the saved section that the writing context prepared', async () => {
+  const f = await fixture();
+  try {
+    const {claim, evidence} = savedClaim(f);
+    const other = f.repository.evidence.createClaim({projectId:f.project.id,artifactId:f.artifact.id,
+      subjectType:'paragraph',content:'Separate section cites 999.',status:'supported',
+      evidenceIds:[evidence.id],experiment:{...unknownExperiment}});
+    const sections = [{title:'Background',claimIds:[other.id]},{title:'Results',claimIds:[claim.id]}];
+    f.repository.manuscripts.saveManuscript({artifactId:f.artifact.id,sections});
+    const context = await f.service.prepare({...f.request,sectionTitle:'  Ｒesults  '});
+    const result = await f.service.checkGrounding(f.readRequest(context));
+    assert.deepEqual(result.checkedClaimIds,[claim.id]);
+    assert.equal(result.sectionTitle,'Results');
+    assert.ok(result.issues.some(issue=>issue.sectionIndex===1&&issue.claimId===claim.id));
+    assert.ok(!result.issues.some(issue=>issue.claimId===other.id));
+    f.repository.manuscripts.saveManuscript({artifactId:f.artifact.id,
+      sections:[sections[0],{...sections[1],title:'Renamed results'}]});
+    const renamed = await f.service.checkGrounding(f.readRequest(context));
+    assert.equal(renamed.status,'incomplete');
+    assert.deepEqual(renamed.checkedClaimIds,[]);
+    assert.ok(renamed.issues.some(issue=>issue.code==='context_incomplete'&&issue.message.includes('章节')));
+  } finally {await f.close();}
+});
+
 test('impact inspection follows changed source to evidence claim and saved body without rewriting any row', async () => {
   const f = await fixture();
   try {
     const {claim} = savedClaim(f);
-    const result = await f.service.prepare(f.request);
+    const result = await f.service.prepare({...f.request,sectionTitle:'Results'});
     await writeFile(f.source, Buffer.from('external source changed'));
     const before = f.db.prepare('SELECT total_changes() AS n').get().n;
     const impact = await f.service.reviewImpact(f.readRequest(result));
@@ -252,7 +295,7 @@ test('approved upstream material anchors first writing and later manuscript chec
     assert.deepEqual(f.repository.getArtifact(upstream.id),upstream);
     assert.equal(f.repository.evidence.listClaims({projectId:f.project.id}).length,0);
     f.artifact = f.repository.createArtifact({projectId:f.project.id,stage:'writing',kind:'manuscript',title:'First saved draft',path:null});
-    const {claim} = savedClaim(f);
+    const {claim} = savedClaim(f, 'Related Work');
     const request = {projectId:f.project.id,artifactId:f.artifact.id,contextId:context.contextId};
     const checked = await f.service.checkGrounding(request);
     assert.equal(checked.artifactId,f.artifact.id);
@@ -290,14 +333,25 @@ test('real role preparation preserves approved input identity and can complete w
     f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(artifactId);
     f.db.prepare("UPDATE research_projects SET current_stage='writing' WHERE id=?").run(f.project.id);
     f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='writing'").run(f.project.id);
-    const queued = f.repository.runs.begin({projectId:f.project.id,expectedStage:'writing',instruction:'Prepare first draft',requestId:'first-draft'});
-    const run = withResearchTestWorker(api,f.repository,queued.id,f.project.id,id=>f.repository.runs.markRunning(id,f.project.id,{providerId:'fixture',modelId:'fixture'}));
     const orchestrator = new query.ScientificQueryOrchestrator(f.router,f.embeddings);
     const service = new writing.WritingContextService(f.repository,{query:orchestrator.search.bind(orchestrator),assertCurrent:f.router.assertCurrent.bind(f.router)},f.db);
+    const previous = await service.prepare({projectId:f.project.id,artifactId,sectionTitle:'Related Work',sectionGoal:'Original method Dataset C F1'});
+    const wiki = f.repository.wiki.create({projectId:f.project.id,kind:'topic',title:'Dataset C F1 and original method',
+      evidenceIds:[previous.originalEvidenceIds[0]],claimIds:[]});
+    await f.repository.wiki.idle();
+    const queued = f.repository.runs.begin({projectId:f.project.id,expectedStage:'writing',instruction:'Prepare first draft',requestId:'first-draft'});
+    const run = withResearchTestWorker(api,f.repository,queued.id,f.project.id,id=>f.repository.runs.markRunning(id,f.project.id,{providerId:'fixture',modelId:'fixture'}));
+    const stored = f.repository.runs.getContext(run.id).inputs.find(item=>item.artifact.id===artifactId).writingContexts;
+    assert.equal(stored.length,1);
+    assert.equal(stored[0].contextId,previous.contextId);
+    assert.equal(stored[0].anchorArtifactId,artifactId);
+    assert.equal(stored[0].freshness,'stored_not_rechecked');
     let calls=0;
     const tools = createResearchTestRoleTools(api,{run,context:f.repository.runs.getContext(run.id),repository:f.repository,
-      capabilities:{invoke:async(name,request,signal)=>{calls++;assert.equal(name,'research.writing.prepareContext');
-        assert.equal(request.projectId,f.project.id);return service.prepare(request,signal);}},signal:new AbortController().signal});
+      capabilities:{invoke:async(name,{replayContextId,...request},signal)=>{assert.equal(name,'research.writing.prepareContext');
+        assert.equal(request.projectId,f.project.id);
+        if(replayContextId!==undefined)return service.replayPrepared(request,replayContextId,signal);
+        calls++;return service.prepare(request,signal);}},signal:new AbortController().signal});
     const prepare = tools.find(tool=>tool.name==='prepare_writing_context');
     const request={artifactId,sectionTitle:'Related Work',sectionGoal:'Dataset C F1 results',documentIds:[]};
     await assert.rejects(prepare.invoke({...request,artifactId:'not-an-input'}),/not_in_run_inputs/);
@@ -306,13 +360,17 @@ test('real role preparation preserves approved input identity and can complete w
     const context = await prepare.invoke(request);
     assert.equal(context.artifactId,artifactId);
     assert.ok(context.sourcePapers.some(source=>source.documentId===f.document.id));
+    assert.ok(context.wikiNavigation.hints.some(hint=>hint.pageId===wiki.page.id));
+    assert.ok(context.originalPassages.some(passage=>passage.documentId===f.document.id));
     assert.equal((await prepare.invoke(request)).contextId,context.contextId);
     assert.equal(calls,1,'valid replay reuses the effect result');
     f.db.prepare('DELETE FROM research_library_projects WHERE project_id=?').run(f.project.id);
     await assert.rejects(prepare.invoke(request),/scope_invalid/,'replay checks returned sources even with no documentIds filter');
     assert.equal(calls,1,'revoked replay never invokes preparation again');
     f.db.prepare('INSERT INTO research_library_projects (item_id,project_id) VALUES (?,?)').run(f.document.libraryItemId,f.project.id);
-    assert.ok((await tools.find(tool=>tool.name==='read_artifact').invoke({artifactId,offset:0,limit:100})).content);
+    const frozenArtifact = JSON.parse((await tools.find(tool=>tool.name==='read_artifact')
+      .invoke({artifactId,offset:0,limit:8000})).content);
+    assert.deepEqual(frozenArtifact.writingContexts,stored,'new tool receipts do not change frozen revision candidates');
     const row = f.db.prepare('SELECT * FROM research_provenance WHERE locator=?').get(context.contextId);
     // A lookalike with a prefix, real event and the wrong anchor is ordinary provenance, not a valid derived receipt.
     const receipt=JSON.parse(row.excerpt);receipt.request.artifactId='wrong-anchor';
@@ -332,6 +390,8 @@ test('real role preparation preserves approved input identity and can complete w
     assert.equal(finished.status,'completed');
     const checked = await service.checkGrounding({projectId:f.project.id,artifactId:finished.outputArtifactIds[0],contextId:context.contextId});
     assert.equal(checked.artifactId,finished.outputArtifactIds[0]);
+    assert.equal(checked.sectionTitle,'Related Work');
+    assert.equal(checked.checkedClaimIds.length,1);
   } finally {await f.close();}
 });
 

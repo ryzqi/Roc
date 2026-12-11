@@ -45,7 +45,7 @@ import {RocDomainError} from '../../services/errors';
 import {registerResearchBatchReadTargets} from './research-batch-runtime';
 import {defineToolResult} from '../../services/deep-agent/tools/definitions/result-contract';
 import {toolDiscovery} from '../../services/deep-agent/tools/definitions/discovery';
-import {researchEvidenceSchema} from '../../../shared/schemas/research-evidence';
+import {researchEvidenceCaptureRequestSchema, researchEvidenceSchema} from '../../../shared/schemas/research-evidence';
 import {artifactReadResultSchema, overviewResultSchema, runSummarySchema, texLintResultSchema, manuscriptLintResultSchema,
   evidenceListResultSchema, knowledgeSearchResultViewSchema, gateOutcomeSchema} from './research-tool-results';
 
@@ -549,15 +549,15 @@ export function createResearchTools(input: {
     }),
     ...createLiteratureProcessingTools(input.capabilities, {owner: `thread:${input.threadId ?? projectId}`, projectId,
       runId: input.runId, signal: input.signal}),
-    captureEvidenceResult.bind(tool(async ({ chunkId }) => {
-      const evidence = await invoke<ResearchEvidence>('research.evidence.capture', { projectId, chunkId });
+    captureEvidenceResult.bind(tool(async request => {
+      const evidence = await invoke<ResearchEvidence>('research.evidence.capture', { ...request, projectId });
       return captureEvidenceResult.parse({ ...evidence, excerpt: clip(evidence.excerpt, 4000) });
     }, {
       name: 'research_capture_evidence',
       metadata: toolDiscovery('evidence', ['capture'], {prerequisites: ['research:research_search_knowledge'],
         consumes: ['knowledge.chunkId'], produces: ['evidence.evidenceId']}),
-      description: '把真实知识库片段保存成带定位的证据快照，返回可用于主张的 evidenceId。chunkId 必须来自检索结果。',
-      schema: z.object({ chunkId: z.string().trim().min(1) }).strict()
+      description: '把真实知识库片段保存成带定位的证据快照，返回可用于主张的 evidenceId。chunkId 必须来自检索结果；写作时应传同一次读取的 expectedIndexedVersion，过期后重新读原文。',
+      schema: researchEvidenceCaptureRequestSchema.omit({projectId: true})
     })),
     startRunResult.bind(tool(async ({ stage, instruction }) => {
       const snapshot = await workflow();
