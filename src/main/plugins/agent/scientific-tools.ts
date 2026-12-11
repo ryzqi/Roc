@@ -77,6 +77,7 @@ export function createScientificTools(input: {
   });
   const validationResult = defineToolResult(evidenceResultViewSchema, {
     discovery: {domain: 'evidence', taskTags: ['validation', 'scientific'], prerequisites: [`research:${names.context}`],
+      aliases: ['核对表格', '验证引文', '核对公式', 'verify table cell', 'verify exact quote', 'verify equation'],
       consumes: ['scientific.searchId', 'scientific.contextId', 'scientific.sourceId']}
   });
   const searches = new Map<string, ScientificSearchResult>();
@@ -115,7 +116,7 @@ export function createScientificTools(input: {
           title: hit.title, preview: hit.content.slice(0, 400)})) ?? [],
         supportStatus: 'requires_validation', nextStep: names.context});
     }, {name: names.search,
-      description: '检索已入库论文的表格、公式、图、精确引文和跨论文实验条件。返回当前运行的 searchId 与候选 ID。用搜索句柄读取对应科学上下文，再核验具体句子或数字。候选预览只用于定位。',
+      description: '定位已索引论文的表格、公式、图、原句和实验条件。用同轮 searchId 及候选 ID 读取科学上下文；预览和 legacyHits 不是已验证证据。',
       schema: scientificSearchToolRequestSchema})),
     contextResult.bind(tool(async ({searchId, candidateIds, budget}) => {
       active();
@@ -136,7 +137,7 @@ export function createScientificTools(input: {
       return contextResult.parse({contextId: result.id, ...result, evidence,
         supportStatus: 'requires_validation', nextStep: names.validate});
     }, {name: names.context,
-      description: '从本次searchId读取预算内完整科学对象、原Cell、公式、原文段落与图片哈希。sources和passages含sourceId，quote推荐选择sourceId与selection:"source"，宿主返回完整原文；需要短引文时逐字复制text。candidateIds省略时使用命中；版本变化会拒绝。回答前用contextId验证具体句子。',
+      description: '用同轮 searchId 读取预算内原文、科学对象与图片引用，省略 candidateIds 时读命中。返回 contextId、sourceId 和 omissions；依据变化须重新检索，读取不等于核验。',
       schema: z.object({searchId: z.string().min(1), candidateIds: z.array(z.string().min(1)).max(100).default([]),
         budget: scientificContextBudgetSchema.default(scientificContextBudgetSchema.parse({}))}).strict()})),
     validationResult.bind(tool(async ({searchId, contextId, statements}) => {
@@ -167,7 +168,7 @@ export function createScientificTools(input: {
         {search: search(searchId), context: saved.context, statements: resolved}));
       return validationResult.parse(resolvedQuotes.length ? {...result, resolvedQuotes} : result);
     }, {name: names.validate,
-      description: '回答前重新核对全部来源、版本、Cell、公式和图片字节，再验证具体句子。quote推荐{id,kind:"quote",sourceId,selection:"source"}，直接选择完整原文，宿主返回text、定位和UTF-16偏移。短引文可用{id,kind:"quote",sourceId,text}逐字复制唯一片段；缺失或重复文本会报错。也接受精确sourceLocator/start/end。最终直接引文必须逐字来自返回text；改写只能明确标为转述。table_value只验证原始Cell值；equation只验证完整原LaTeX。自由claim和比较返回证据不足，inference必须保留推断标记。来源有效不代表科学结论已审核。',
+      description: '用同一检索的 searchId/contextId 核验引文、表格原始 Cell 值或完整 LaTeX。quote 可用 sourceId + selection:"source"，或提交唯一逐字 text；只引用已支持的原文。claim/comparison 不判断科学支持，inference 须标为推断。',
       schema: z.object({searchId: z.string().min(1), contextId: z.string().min(1),
         statements: z.array(z.union([sourceSelectionSchema, quoteSelectionSchema, scientificStatementSchema])).max(100)}).strict()}))
   ];

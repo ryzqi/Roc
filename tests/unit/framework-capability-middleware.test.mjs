@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { ChatOpenAI } from '@langchain/openai';
+import { getEncoding } from 'js-tiktoken';
 import { createDeepAgent, createMemoryMiddleware } from 'deepagents';
 
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
@@ -34,7 +35,7 @@ const request = (content, model = { getName: () => 'ChatAnthropic' }) => ({
 });
 
 test('read-only memory changes only framework guidance while preserving user text, memory bytes and cache metadata', async () => {
-  const middleware = createCapabilityMemoryMiddleware(backend, [source], readonly);
+  const middleware = createCapabilityMemoryMiddleware(backend, [source]);
   const original = createMemoryMiddleware({ backend, sources: [source], addCacheControl: true });
   for (const content of [
     'Base user text <memory_guidelines>edit_file</memory_guidelines>',
@@ -58,24 +59,31 @@ test('read-only memory changes only framework guidance while preserving user tex
   }
 });
 
-test('authorized memory retains the pinned framework guidance and non-Anthropic calls do not add cache metadata', async () => {
-  const allowed = manifest([['edit_file', ['main']]]);
+test('writable chats also get concise, tool-neutral guidance without changing injected memory or cache behavior', async t => {
   const original = createMemoryMiddleware({ backend, sources: [source], addCacheControl: true });
-  const writable = createCapabilityMemoryMiddleware(backend, [source], allowed);
-  const input = request('Base.', { getName: () => 'ChatOpenAI' });
-  const result = await writable.wrapModelCall(input, passthrough);
-  assert.deepEqual(result.systemMessage.content, (await original.wrapModelCall(input, passthrough)).systemMessage.content);
-  assert.match(result.systemMessage.content.at(-1).text, /calling the `edit_file` tool/);
-  assert.equal(Object.hasOwn(result.systemMessage.content.at(-1), 'cache_control'), false);
-  const readOnly = await createCapabilityMemoryMiddleware(backend, [source], readonly).wrapModelCall(input, passthrough);
-  assert.equal(Object.hasOwn(readOnly.systemMessage.content.at(-1), 'cache_control'), false);
+  const middleware = createCapabilityMemoryMiddleware(backend, [source]);
+  const input = {...request('Base.', { getName: () => 'ChatOpenAI' }), tools: [{name: 'edit_file'}]};
+  input.systemMessage = new SystemMessage({content: 'Base.', id: 'memory-policy', additional_kwargs: {retained: true}});
+  const before = (await original.wrapModelCall(input, passthrough)).systemMessage.content.at(-1);
+  const system = (await middleware.wrapModelCall(input, passthrough)).systemMessage;
+  assert.equal(system.id, 'memory-policy');
+  assert.deepEqual(system.additional_kwargs, {retained: true});
+  const after = system.content.at(-1);
+  const end = before.text.lastIndexOf('<memory_guidelines>');
+  assert.equal(after.text.slice(0, end), before.text.slice(0, end));
+  assert.doesNotMatch(after.text.slice(end), /edit_file|FIRST, IMMEDIATE|create_calendar_event/);
+  assert.match(after.text.slice(end), /never save credentials/);
+  assert.equal(Object.hasOwn(after, 'cache_control'), false);
+  assert.ok(after.text.length < before.text.length / 2);
+  const enc = getEncoding('o200k_base');
+  t.diagnostic(`Native memory block estimate: ${enc.encode(before.text, [], []).length} → ${enc.encode(after.text, [], []).length} tokens`);
 });
 
 test('capability-aware memory refreshes each invocation rather than reusing prior checkpoint contents', async () => {
   let reads = 0;
   const middleware = createCapabilityMemoryMiddleware({ downloadFiles: async paths => {
     reads++; return await backend.downloadFiles(paths);
-  } }, [source], readonly);
+  } }, [source]);
   const loaded = await middleware.beforeAgent({ messages: [] });
   assert.deepEqual(loaded, { memoryContents: { [source]: memory } });
   assert.deepEqual(await middleware.beforeAgent({ ...loaded, messages: [] }), loaded);

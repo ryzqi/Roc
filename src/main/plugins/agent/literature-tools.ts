@@ -68,7 +68,7 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
   };
   const strategy = context.searchStrategy;
   const searchTool = strategy === undefined ? tool(input => search(input), {name: names.search,
-      description: '在外部学术来源发现新论文。输入查询，可指定来源、日期和页数。返回候选、searchId、candidateId 和逐页回执。候选未入库，摘要仅供导航，partial 表示部分来源或页面失败。深度或滚动时间检索可先生成查询计划。',
+      description: '从外部学术来源发现论文，返回 searchId、候选 ID 和逐页回执。候选未入库，摘要只供导航；partial 表示部分来源或页面失败。',
       schema: literatureSearchToolSchema }) : tool(({queryId}) => {
         const query = strategy.plan.queries.find(entry => entry.id === queryId);
         if (query === undefined) throw new Error('research_search_query_id_invalid');
@@ -86,16 +86,16 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
     }, { name: names.read, description: '按 searchId 分页读取本会话、本项目的候选。候选有效7天。', schema: literatureReadSearchSchema.omit({ projectId: true }) })),
     importResult.bind(tool(async (input) => importReceipt(await invoke('research.library.addLiterature', input)), {
       name: names.add,
-      description: '按用户明确要求或已授权的检索阶段导入文献。使用真实候选或 DOI，每批最多 30 项，未指定数量时选 5 篇。默认关联当前项目，library_only 只入全局库。默认 fulltext_auto 将 PDF、解析、索引和 Wiki 持久排队，明确只要元数据时选 metadata_only。返回 libraryItemId/citationKey 及元数据回执。重试复用 requestId。全文状态另查后台处理回执，仅 ready 表示完成。',
+      description: '在明确授权下导入 entries（1–30 项）：候选、DOI 或已获 Zotero 预览条目。默认关联项目，library_only 仅入全局库。返回元数据回执；fulltext_auto 默认排队全文处理，metadata_only 不排队。同一请求重试复用 requestId。',
       schema: literatureAddSchema.omit({ projectId: true }).extend({ingestionPolicy: literatureAddSchema.shape.ingestionPolicy
         .describe('默认 fulltext_auto；只有用户明确要求只导入元数据、不获取全文时才用 metadata_only。')})
     })),
     importStatusResult.bind(tool(async (input) => importReceipt(await invoke('research.library.getImportOperation', input)), {
-      name: names.get, description: '分页读取本会话的元数据导入账本；completed 只表示元数据提交，不表示全文处理完成。operationId 与 requestId 二选一，响应丢失时用原 requestId 查回，勿用新ID盲目重试。后台阶段另用 research_get_literature_processing 查询。',
+      name: names.get, description: '按原 operationId 或 requestId 分页查本会话的元数据导入回执。completed 只指元数据，全文另查后台状态；响应丢失先查回执，勿换 ID 重试。',
       schema: literatureGetImportToolSchema
     })),
     cancelResult.bind(tool(async (input) => importReceipt(await invoke('research.library.cancelImportOperation', input)), {
-      name: names.cancel, description: '取消未完成的元数据导入；已提交项保留。不会取消已创建的后台处理任务；用户明确要求停止后台处理时用 research_cancel_literature_processing。终态重复取消返回原结果。', schema: literatureCancelImportSchema.omit({ projectId: true })
+      name: names.cancel, description: '请求取消未完成的元数据导入，不回滚已提交项或停止全文任务。返回当前回执，按原 operationId 检查终态。', schema: literatureCancelImportSchema.omit({ projectId: true })
     })),
     ...(strategy === undefined ? [queryPlanResult.bind(tool(input => {
       assertLiteratureActive(context);
@@ -109,7 +109,7 @@ function importReceipt(value: unknown) {
   const result = literatureImportResultSchema.parse(value);
   return importReceiptSchema.parse({...result, statusScope: 'metadata_import' as const,
     metadataImported: result.counts.created + result.counts.linked + result.counts.alreadyPresent,
-    reportingInstruction: 'status/counts 仅表示元数据导入。processingQueued 是提交时排队数，不是完成数；PDF、全文索引和 Wiki 进度须查询后台任务，不要等待任务结束或声称全部完成。'});
+    reportingInstruction: 'status/counts 是元数据回执；processingQueued 是提交时排队数，不是全文完成数。'});
 }
 
 export const literatureProcessingToolNames = {
@@ -217,7 +217,7 @@ export function createLiteratureProcessingTools(capabilities: RocCapabilityRegis
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {processing: {offset: 0, limit: 20}}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {metadataImport: {requestId: 'request', offset: 0, limit: 10}, processing: {offset: 0, limit: 20}}}
       ]}},
-      description: '只读聚合元数据导入与持久后台处理。可传 metadataImport（operationId/requestId 与分页）自动关联 acquisitionBatchId，或 processing（批次/libraryItemId/目标及分页）批量读取。无参数列出当前项目任务；未知元数据及未观测阶段如实返回 unknown。保留获取、解析、索引、Wiki 的失败/阻塞及分页；只有后台 ready 表示全流程完成。重试和取消仍用独立工具。'
+      description: '只读元数据导入与后台全文状态。metadataImport 按原 operationId/requestId 查回执并关联批次；processing 直接筛选后台任务。无参数读当前项目任务。unknown 未观测，只有后台 ready 表示该篇全文链路完成。'
     })),
     processingResult.bind(tool(getProcessing, {
       name: literatureProcessingToolNames.get, schema: listPaperAcquisitionToolSchema,

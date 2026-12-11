@@ -166,7 +166,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'fact', factTypes: ['experimental_result'], split: 'test', limit: 5}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'relation', relationTypes: ['EVALUATES_WITH'], limit: 5}}
       ]}},
-      description: '按 kind 分页检索当前项目的科研实体、事实或关系。保留原名称/别名、实验条件、原值单位和原始来源；documentIds 与 basisDigest 锁定范围及依据，按 nextOffset 续读。exactMatch 只表示名称匹配，不合并论文身份；来源有效不等于科学确认，命中后仍需读原文并验证。',
+      description: '按 kind 检索已发布科研实体、事实或关系。保留原始定位、实验条件和单位；用相同筛选、basisDigest 与 nextOffset 续读。exactMatch 仅表示名称匹配，命中仍需原文核验。',
       schema: scienceToolSchema
     })),
     ...([
@@ -191,9 +191,9 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       const {offset} = request;
       return navigationResult.parse({...result, derived: true, pages: result.pages.slice(0, 10),
         nextOffset: result.pages.length > 10 ? offset + 10 : result.nextOffset,
-        scientificReview: '章节命中只用于导航；通过 research_wiki_read_section 深入读取，再核查原始 Evidence。',
+        scientificReview: '章节命中仅供导航；用页面 id、revision 和匹配项的 sectionId 读章节，再核查原文。',
         fallback: '无命中时使用 research_search_scientific_knowledge 检索原文，依据原轮次读取上下文和验证证据。'});
-    }), {name: 'research_wiki_search', description: '当需要查找综述主题或定位已有章节时，搜索当前项目的持久 Wiki 草稿标题与正文；只作导航。Wiki 是派生内容，不是独立证据；核实事实、数值和引文请回到原始文献与科学对象。',
+    }), {name: 'research_wiki_search', description: '搜索当前项目 Wiki 标题和章节。返回页面 id、revision、章节命中与 nextOffset。派生内容仅供导航，不能作为引文或独立证据。',
       schema: wikiSearchSchema.omit({projectId: true})})),
     contentResult.bind(tool(async request => {
       if (request.view === 'page') return contentResult.parse({view: request.view,
@@ -201,12 +201,12 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       const {view, ...fields} = request;
       return contentResult.parse({view, data: await readSection(fields)});
     }, {name: 'research_wiki_read_content',
-      description: '只读当前项目 Wiki 内容。view=page 按章节 offset 返回页面、修订、依据与 nextOffset；view=section 传 sectionId/expectedRevision，按字符 offset/maxChars 深读准确修订的一节。不得混用两种偏移。Wiki 是派生草稿，引用必须回到原始 evidenceId 或 paperSources；此工具不生成、保存或审核正文。',
+      description: '读取 Wiki。view=page 预览每页最多 3 节，offset 是章节索引；view=section 用 sectionId 和 expectedRevision 读匹配修订，offset 是字符位置。按 nextOffset 续读；引用回到原始来源。',
       schema: contentToolSchema})),
     pageResult.bind(tool(({pageId, offset}) => read(async () => projectPage(await invoke<WikiPage>('read', {pageId}), offset)), {
       name: 'research_wiki_read', description: '分页读取派生草稿、修订和依据摘要。每次 3 节，按 nextOffset 继续；检查 lint 和原始 evidenceId。相同修订/页码不可重复访问。', schema: pageSchema})),
     sectionResult.bind(tool(readSection, {name: 'research_wiki_read_section',
-      description: '按准确修订深入读取一节草稿，字符预算最多 6000。paperSources 是原文定位，使用 research_read_knowledge_context 核验；摘要不能捕获为 Evidence。',
+      description: '按 expectedRevision 分页读一节 Wiki 草稿。paperSources 仅给原文定位；先定位原始对象或知识库命中，再核验，不把草稿存作证据。',
       schema: sectionSchema})),
     draftResult.bind(tool(async request => {
       const result = await invoke<WikiPage>('resynthesize', request);

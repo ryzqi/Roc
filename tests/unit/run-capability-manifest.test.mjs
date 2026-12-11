@@ -9,6 +9,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { tool } from '@langchain/core/tools';
 import { createDeepAgent } from 'deepagents';
 import { z } from 'zod';
+import { getEncoding } from 'js-tiktoken';
 import { hash } from '../../evaluation/lib/common.mjs';
 import { scoreToolChoice } from '../../evaluation/lib/tool-choice.mjs';
 
@@ -78,8 +79,8 @@ test('project routing exposes authorized workflow tools and refreshes the model 
     return middleware.wrapModelCall({ tools, systemMessage, messages: [new HumanMessage(query), ...tail] }, async request => {
       const actual = request.tools.map(tool => tool.name);
       const [block, framework] = request.systemMessage.content;
-      const shown = [...block.text.matchAll(/^- ([a-z_]+)$/gmu)].map(match => match[1]);
-      assert.deepEqual(shown, [...actual].sort((a, b) => a.localeCompare(b, 'en')));
+      assert.doesNotMatch(block.text, /Available Tools:|Tool discovery state:|^[-] [a-z_]+$/mu);
+      assert.match(block.text, /Use tool_search for relevant tools not exposed yet/);
       assert.deepEqual(block.cache_control, { type: 'ephemeral' });
       assert.equal(framework.text, 'Framework instructions');
       assert.ok(!actual.includes('unregistered'));
@@ -189,18 +190,28 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
     });
     assert.equal(report.toolChoicePassed, true, JSON.stringify(report));
     sizes.push(report.rounds.map(round => round.visibleToolCount));
+    if (dynamicallyRoute) {
+      const enc = getEncoding('o200k_base');
+      const usage = transcript.map(({body}) => {
+        const system = body.messages.filter(message => message.role === 'system')
+          .flatMap(message => typeof message.content === 'string' ? [message.content] : message.content.map(part => part.text)).join('\n');
+        return {system: enc.encode(system, [], []).length, schemas: enc.encode(JSON.stringify(body.tools), [], []).length,
+          count: body.tools.length};
+      });
+      t.diagnostic('Routed request o200k_base estimates: ' + JSON.stringify(usage));
+    }
+
     for (const request of transcript) {
       const text = request.body.messages.filter(message => message.role === 'system')
         .flatMap(message => typeof message.content === 'string' ? [message.content] : message.content.map(block => block.text)).join('\n');
       const block = text.split('<!-- BLOCK:tools:')[1].split('<!-- BLOCK:')[0];
-      const shown = [...block.matchAll(/^- ([\w-]+)$/gmu)].map(match => match[1]).sort();
+      assert.doesNotMatch(block, /Available Tools:|Tool discovery state:|^[-] [\w-]+$/mu);
       const exposed = request.body.tools.map(tool => tool.function.name).sort();
       if (dynamicallyRoute) {
-        assert.deepEqual(shown, exposed);
+        assert.match(block, /Use tool_search for relevant tools not exposed yet/);
         assert.ok(exposed.every(name => names.includes(name)), 'framework-only tools cannot bypass the manifest');
       } else {
         // Without exposure middleware the Roc block is static; DeepAgents also supplies its own tools.
-        assert.deepEqual(shown, [...names].sort());
         assert.ok(tools.every(tool => exposed.includes(tool.name)));
         assert.deepEqual(exposed, transcript[0].body.tools.map(tool => tool.function.name).sort());
       }

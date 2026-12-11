@@ -7,7 +7,7 @@ import type { ClientTool } from '@langchain/core/tools';
 import type { SubAgent } from 'deepagents';
 import { MessagesValue, StateSchema, type BaseCheckpointSaver, type BaseStore } from '@langchain/langgraph';
 import { z } from 'zod';
-import { describeHarnessTools, harnessImplementationHash } from './harness-revision';
+import { describeHarnessTools, harnessImplementationHash, rocContextPolicyVersion } from './harness-revision';
 import { dependencies } from '../../../../package.json';
 import { hashToolInput } from './tool-effect-store';
 import type { InterruptDecisionType, RunCapabilityManifestV1, RunExecutionSnapshot } from '../../../shared/types';
@@ -38,7 +38,7 @@ import { describeToolCatalog } from './tools/catalog';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
 import type { DenseEmbeddingAdapter } from './tools/discovery';
 import { TOOL_ROLE_IDS, type ToolRole } from './tools/roles';
-import { validateRuntimeSubagents } from './subagents';
+import { ROC_GENERAL_PURPOSE_SUBAGENT_PROMPT, validateRuntimeSubagents } from './subagents';
 import {bindResearchBatchReadTool} from '../../plugins/agent/research-batch-runtime';
 import {RESEARCH_BATCH_READ_TOOL_NAME} from '../../plugins/agent/research-batch-tools';
 
@@ -166,7 +166,7 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
   );
   const revision = input.usageLedger.freezeRevision(input.snapshot.runId, {
     schemaVersion: 1, implementation: harnessImplementationHash, adapterVersion: 1, frameworkVersions: dependencies, model: input.snapshot.model,
-    manifest: input.snapshot.capabilityManifest, contextPolicyVersion: 2,
+    manifest: input.snapshot.capabilityManifest, contextPolicyVersion: rocContextPolicyVersion,
     promptHash: hashToolInput(input.systemPrompt),
     tools: describeHarnessTools(tools),
     toolCatalog: describeToolCatalog(createRuntimeToolCatalog(policy.capabilityManifest.tools,
@@ -245,7 +245,7 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
   const specs = [
     { ...GENERAL_PURPOSE_SUBAGENT,
       description: 'Read supplied context and workspace files for a bounded general task.',
-      systemPrompt: 'Complete the delegated task using supplied context and authorized read-only file tools. Report findings and gaps truthfully. Tool search only discovers this role\'s existing capabilities.',
+      systemPrompt: ROC_GENERAL_PURPOSE_SUBAGENT_PROMPT,
       tools: scopedTools as unknown as SubagentTools, skills: [] },
     ...declarativeSubagents
   ];

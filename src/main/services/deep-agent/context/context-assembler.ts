@@ -71,12 +71,11 @@ export function assembleContextHarness(input: {
     ...(allowedToolNames.has(contextArtifactReadTool.name) ? [contextArtifactReadTool] : [])
   ];
   // Plan Mode 的 manifest 仍授权 remember 等写入工具，但 buildDeepAgent 不会把它们绑定给模型。
-  // 在此收口，使提示词的 Available Tools、上下文容量估算与实际绑定集合三者一致。
+  // 在此收口，使工具指引、上下文容量估算与实际绑定集合三者一致。
   const tools = (input.mode === 'plan' ? filterPlanModeModelTools(manifestAuthorizedTools) : manifestAuthorizedTools)
     .sort((left, right) => left.name.localeCompare(right.name, 'en'));
   const promptBlocks = buildPromptBlocks({
     mode: input.mode,
-    enabledCapabilities: input.enabledCapabilities,
     workspacePath: input.workspacePath,
     workflowHint: input.workflowHint,
     explicitSkillContexts: input.explicitSkillContexts,
@@ -86,11 +85,7 @@ export function assembleContextHarness(input: {
     allowedToolNames: input.allowedToolNames.filter((name) =>
       input.mode !== 'plan' || isPlanModeModelVisibleToolName(name)
     ),
-    memorySources: input.memorySources,
-    tools: tools.map(tool => ({
-      name: tool.name,
-      description: tool.description
-    }))
+    tools
   });
   return {
     systemPrompt: serializePromptBlocks(promptBlocks),

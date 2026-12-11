@@ -131,7 +131,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
   {
     name: 'MemoryMiddleware', scopes: ['main'], modes: ['run', 'task'],
     create: context => context.memorySources.length === 0 ? null
-      : createCapabilityMemoryMiddleware(context.backend, context.memorySources, context.policy.capabilityManifest)
+      : createCapabilityMemoryMiddleware(context.backend, context.memorySources)
   },
   {name: 'RocResearchTaskContextMiddleware', scopes: ALL_SCOPES, modes: ALL_MODES,
     create: context => context.loadResearchTaskContext === undefined ? null

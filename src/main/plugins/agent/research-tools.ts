@@ -372,7 +372,7 @@ export function createResearchTools(input: {
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'workflow', input: {kind: 'workflow'}}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'runs', offset: 0, limit: 10}}
       ]}},
-      description: '只读查询项目。summary 返回目标、阶段、闸门与失败；workflow 用嵌套 input 完整复用检查工具的全部 kind、哈希、新鲜度与分页；runs 传 runId 读单次，或 offset/limit 分页读最近最多200次。保留完整错误；readAt 是读取时间，stored_receipt 不证明当前文件有效。'
+      description: '只读项目状态。summary 查阶段、闸门与失败；workflow 用 input.kind 选检查；runs 按 runId 读回执，或分页读最近最多 200 次。stored_receipt 不验证当前文件。'
     })),
     overviewResult.bind(tool(async () => {
       const {project, snapshot, artifacts} = await overview();
@@ -431,7 +431,7 @@ export function createResearchTools(input: {
       name: 'research_read_artifact',
       metadata: toolDiscovery('stage', ['artifacts'], {prerequisites: ['research:research_list_artifacts'],
         consumes: ['artifact.artifactId'], produces: ['artifact.version']}),
-      description: '用 research_list_artifacts 返回的 artifactId 分页读取阶段产物；只读，不生成或保存正文。普通产物分别返回 markdown/claims 页和 nextMarkdownOffset/nextClaimsOffset；稿件返回章节、version 及完整 Claim 内容页。默认 12000 字符、40 条主张；按需沿 next 偏移续读，null 表示该部分已读完。每页读取当前内容；若期间有修改或 version 变化，从头读取，勿拼接不同版本。无结构化内容时按返回路径读取工作区文件，不猜文件名。',
+      description: '用 artifactId 读取已保存产物。普通产物分别分页 markdown/claims；稿件返回章节、version 和完整 Claim 内容页。沿各自 next 偏移续读，版本变化则重读；无结构化内容时仅按返回的 path 读文件。',
       schema: z.object({
         artifactId: z.string().trim().min(1).describe('Exact artifact ID from research_list_artifacts, a stage receipt, or an earlier artifact read; not a file path.'),
         markdownOffset: z.number().int().nonnegative().optional().describe('Zero-based UTF-16 character offset for non-manuscript markdown. Default 0; continue with nextMarkdownOffset.'),
@@ -504,7 +504,7 @@ export function createResearchTools(input: {
     }, {
       name: 'research_list_evidence',
       metadata: toolDiscovery('evidence', ['read', 'pagination'], {produces: ['evidence.evidenceId']}),
-      description: '分页查找当前项目已保存的证据 ID、来源和原文预览；只读，不创建或审核证据。total 是总数，按需用 nextOffset 续读，null 表示末页。excerptTruncated=true 表示仅返回前 800 字符；核实原文时用 documentId 检索，再用返回的 chunkId/indexedVersion 读取上下文。主张只能引用真实返回或新捕获的 evidenceId，预览和来源存在不代表科学支持已审核。',
+      description: '分页读取已保存的证据 ID、定位及至多 800 字符预览；按 nextOffset 续读。核实原文时按 documentId 检索并读取版本匹配的上下文。证据存在不等于人工确认支持。',
       schema: z.object({
         offset: z.number().int().nonnegative().optional().describe('Zero-based item offset. Default 0; use the previous response nextOffset to continue.'),
         limit: z.number().int().min(1).max(60).optional().describe('Maximum evidence entries per page, 1–60. Default 60; use a smaller page when only locating a few sources.')
@@ -532,14 +532,14 @@ export function createResearchTools(input: {
       name: 'research_search_knowledge',
       metadata: toolDiscovery('evidence', ['retrieval'], {produces: ['knowledge.chunkId', 'knowledge.indexedVersion', 'knowledge.documentId']}),
       responseFormat: 'content_and_artifact',
-      description: '在已入库的项目与全局文献中查找正文段落、方法描述和相关上下文。输入 query，可指定 documentId。返回 chunkId、indexedVersion 和原文定位。用原版本读取相邻段落后再引用。',
+      description: '检索当前项目和全局已索引材料（含文献、文件和笔记）。可按 documentId 限定。命中返回预览、chunkId、indexedVersion 和定位；查看 coverage/degradation，不把预览当完整原文。',
       schema: z.object({ query: z.string().trim().min(1), documentId: z.string().optional(), limit: z.number().int().min(1).max(20).optional() }).strict()
     })),
     knowledgeContextResult.bind(tool(async request => knowledgeContextResult.parse(await invoke('research.knowledge.context', {...request, projectId})), {
       name: 'research_read_knowledge_context',
       metadata: toolDiscovery('evidence', ['context'], {prerequisites: ['research:research_search_knowledge'],
         consumes: ['knowledge.chunkId', 'knowledge.indexedVersion']}),
-      description: '用检索返回的 chunkId 和 indexedVersion 锁定原文版本，读取父块及相邻设置/结果。总字符预算最多 8000；返回文本不是新的证据身份。',
+      description: '用命中的 chunkId，把其 indexedVersion 传入 expectedIndexedVersion，读取父块及可选相邻块。版本变化须重新检索；预算内的文本不生成 evidenceId。',
       schema: knowledgeContextRequestSchema.omit({projectId: true})
     })),
     ...createLiteratureTools(input.capabilities, { owner: `thread:${input.threadId ?? projectId}`, projectId,
@@ -556,7 +556,7 @@ export function createResearchTools(input: {
       name: 'research_capture_evidence',
       metadata: toolDiscovery('evidence', ['capture'], {prerequisites: ['research:research_search_knowledge'],
         consumes: ['knowledge.chunkId'], produces: ['evidence.evidenceId']}),
-      description: '把真实知识库片段保存成带定位的证据快照，返回可用于主张的 evidenceId。chunkId 必须来自检索结果；写作时应传同一次读取的 expectedIndexedVersion，过期后重新读原文。',
+      description: '核对原文后保存可定位片段，返回证据 id（evidenceId）。chunkId 必须真实；用同一次读取的 indexedVersion 填 expectedIndexedVersion 防止版本错用。笔记或无定位片段不可捕获，也不审核主张。',
       schema: researchEvidenceCaptureRequestSchema.omit({projectId: true})
     })),
     startRunResult.bind(tool(async ({ stage, instruction }) => {
@@ -568,18 +568,19 @@ export function createResearchTools(input: {
       });
       return startRunResult.parse({
         ...summarizeRun(run),
-        note: '阶段运行已在后台继续，不阻塞本对话。用 research_stage_runs 跟进；完成后若该阶段需要人工闸门，用 research_approve_gate 让用户确认。'
+        note: '阶段运行已提交；按 runId 查运行回执，不把提交当作完成。'
       });
     }, {
       name: 'research_run_stage',
-      metadata: toolDiscovery('stage', ['execution'], {prerequisites: ['research:research_overview'], produces: ['stage.runId']}),
-      description: '启动当前（或指定）阶段的角色运行。运行在后台继续，立即返回 runId；用它推进"发现→检索→…→导出"的每个阶段。',
+      metadata: toolDiscovery('stage', ['execution'], {prerequisites: ['research:research_overview'],
+        aliases: ['启动当前阶段', '启动阶段运行', 'start research stage'], produces: ['stage.runId']}),
+      description: '启动当前阶段的后台运行，返回 runId 和状态，不等待完成。stage 仅锁定当前阶段，不可跳阶段；已有活动运行时查询它而非重复提交。',
       schema: z.object({ stage: researchStageSchema.optional(), instruction: z.string().trim().min(1).max(10000).optional() }).strict()
     })),
     stageRunResult.bind(tool(async ({ runId }) => summarizeRun(await invoke<ResearchStageRun>('research.workflow.cancelRun', { projectId, runId })), {
       name: 'research_cancel_stage_run',
       metadata: toolDiscovery('stage', ['cancel'], {prerequisites: ['research:research_stage_runs'], consumes: ['stage.runId']}),
-      description: '取消仍在排队或执行中的阶段运行。运行已结束时不要调用。',
+      description: '按 runId 取消排队或运行中的阶段任务，不回滚已提交产物。返回实际状态。',
       schema: z.object({ runId: z.string().trim().min(1) }).strict()
     })),
     // 闸门工具自己发 interrupt：用户在对话里点批准/退回，决定后才真正推进流程。
@@ -587,7 +588,7 @@ export function createResearchTools(input: {
     gateResult.bind(new DynamicStructuredTool({
       name: GATE_TOOL_NAME,
       metadata: toolDiscovery('stage', ['gate'], {prerequisites: ['research:research_overview']}),
-      description: '在对话里请用户确认当前阶段的产物：批准则通过闸门并推进阶段，退回则让阶段回到执行中。阶段处于待审核（waiting_approval）时调用它，不要替用户决定。',
+      description: '当前阶段为 waiting_approval 时，请用户审核所列工件版本。批准推进；退回重做本阶段；审稿阶段另可要求修订正文。工具不替用户决定。',
       schema: z.object({ note: z.string().trim().max(2000).optional() }),
       func: async ({note}, _runManager, config) => {
         const result = await gateGraph.invoke({note, reviewError: null, outcome: null}, config);
@@ -655,16 +656,16 @@ function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowS
 /** 与界面「当前下一步」同义的粗粒度提示，供模型决定该调用哪个工具，不替代界面文案。 */
 function nextActionHint(snapshot: ResearchWorkflowSnapshot, status: string | null): string {
   if (status === 'ready') return '用 research_run_stage 开始当前阶段。';
-  if (status === 'running') return '阶段运行进行中，用 research_stage_runs 跟进。';
+  if (status === 'running') return '按当前 runId 查看阶段运行回执，不重复启动。';
   if (status === 'waiting_approval') return '用 research_approve_gate 请用户确认产物。';
-  if (status === 'failed' || status === 'blocked') return '查看 research_stage_runs 的失败原因，再用 research_run_stage 重试。';
-  if (status === 'paused') return '用 research_run_stage 重新开始当前阶段。';
+  if (status === 'failed' || status === 'blocked') return '核对阶段运行回执与阻塞原因，处理后再决定是否重试。';
+  if (status === 'paused') return '当前阶段已暂停；先确认是否继续。';
   if (status === 'completed') {
     const index = snapshot.stages.findIndex((entry) => entry.stage === snapshot.currentStage);
     const next = snapshot.stages[index + 1];
-    return next === undefined ? '流程已走到导出。' : `用 research_run_stage 进入${next.stage}阶段。`;
+    return next === undefined ? '最后阶段已完成。' : `先确认工作流已进入 ${next.stage} 阶段，再决定是否运行。`;
   }
-  return '读取 research_overview 后判断。';
+  return '先核对当前阶段与人工闸门。';
 }
 
 /** 阶段指令留空时用研究目标，与界面「没有手写指令就用研究目标」一致。 */

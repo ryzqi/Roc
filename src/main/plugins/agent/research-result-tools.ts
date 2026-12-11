@@ -28,9 +28,7 @@ export function createResearchResultTools(input: {projectId: string; signal: Abo
   return [
     derivedResult.bind(tool(request => invoke('preview', request, researchResultDerivationSchema), {
       name: 'research_derive_results', schema: z.strictObject(researchResultDerivationRequestSchema.shape).omit({projectId: true}),
-      description: '根据经过核验的实际结果回执生成指标、图源、Methods 草稿、正文数值差异和审稿回复草稿。'
-        + '回执 ID 和哈希来自 research_inspect_workflow。比对旧结果时传真实 previous，指定正文和版本才能给出位置。'
-        + '保持统计方法和未记录的不确定性，从已核对的映射得出替换。正文差异在稿件同步中采纳，回复通过现有提案审核。'
+      description: '按所查实验回执的 resultId/expectedHash 生成指标、图源和 Methods 草稿。可用 previous 比较旧结果，指定稿件版本后定位差异。只返回建议，不修改稿件或提交审稿回复。'
     })),
     figureResult.bind(tool(request => invoke('prepareFigure', request, researchResultFigureSourceSchema), {
       name: 'research_prepare_result_figure', schema: researchResultFigureSourceRequestSchema.omit({projectId: true}),

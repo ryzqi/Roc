@@ -177,7 +177,7 @@ export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
         ...request,
         tools,
         ...(request.systemMessage === undefined ? {} : {
-          systemMessage: refreshToolPrompt(request.systemMessage, tools.map(tool => tool.name), policy.describeDiscovery())
+          systemMessage: refreshToolPrompt(request.systemMessage, tools.map(tool => tool.name))
         })
       });
     },

@@ -55,7 +55,7 @@ function fixture(entries, {scope = 'main', mode = 'run', ...options} = {}) {
   return {entries, policy, search, tools, catalog, middleware,
     expose: messages => middleware.wrapModelCall({tools, messages, state: {messages},
       runtime: {signal: new AbortController().signal},
-      systemMessage: new SystemMessage('Preserve user instructions.\n<!-- BLOCK:tools:capability:policy:0000000000000000 -->\nstale menu')
+      systemMessage: new SystemMessage('Preserve user instructions.\n<!-- BLOCK:tools:capability:policy:0000000000000000 -->\nstale menu\n<!-- END:roc-tool-guidance -->')
     }, async request => request)};
 }
 const human = (content, id = 'turn-one') => new HumanMessage({content, id});
@@ -540,7 +540,9 @@ test('per-clause summaries aggregate dependencies and report dense failure witho
   assert.deepEqual(summary.satisfiedDependencies, [pair.edge]);
   assert.deepEqual(summary.unavailableDependencies, []);
   assert.ok(visible(request).includes(pair.reader.name));
-  assert.ok(request.systemMessage.content.includes(JSON.stringify(summary)));
+  assert.ok(!request.systemMessage.content.includes(JSON.stringify(summary)));
+  assert.doesNotMatch(request.systemMessage.content, /Tool discovery state:|offline-fixture-v1|provider_error/);
+  assert.match(request.systemMessage.content, /Use tool_search for relevant tools not exposed yet/);
   assert.match(request.systemMessage.content, /Preserve user instructions/);
   assert.doesNotMatch(request.systemMessage.content, /stale menu/);
 });

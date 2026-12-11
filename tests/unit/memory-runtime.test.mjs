@@ -39,7 +39,7 @@ function graphFixture(interrupt = false) {
   const newAgent = () => createDeepAgent({model, checkpointer, backend, memory: [source],
     tools: [tool(() => {executed++; return 'confirmed';}, {name: 'confirm_fixture', description: 'fixture', schema: z.object({})})],
     ...(interrupt ? {interruptOn: {confirm_fixture: true}} : {}),
-    middleware: [createCapabilityMemoryMiddleware(backend, [source], {tools: [{modelVisibleName: 'edit_file', executionScopes: ['main']}]})]});
+    middleware: [createCapabilityMemoryMiddleware(backend, [source])]});
   const config = {configurable: {thread_id: 'same-thread'}};
   return {newAgent, config, requests, setMemory: value => {memory = value;}, reads: () => reads, executed: () => executed};
 }

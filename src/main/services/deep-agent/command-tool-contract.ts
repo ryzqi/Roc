@@ -21,9 +21,3 @@ export const ROC_COMMAND_TOOL_CONTRACTS = {
 
 export type RocCommandProfile = keyof typeof ROC_COMMAND_TOOL_CONTRACTS;
 export type RocCommandToolName = (typeof ROC_COMMAND_TOOL_CONTRACTS)[RocCommandProfile]['name'];
-
-export const ROC_COMMAND_COMMON_PROMPT_LINES = [
-  'Shell uses the selected real macOS workspace as its default cwd. Never use the virtual /workspace path in shell commands or cwd.',
-  'Prefer the available dedicated filesystem tools for ordinary inspection and direct file changes.',
-  'Choose the least-privileged command tool suitable for the task. Tool schemas describe each execution profile and its approval requirements.'
-] as const;

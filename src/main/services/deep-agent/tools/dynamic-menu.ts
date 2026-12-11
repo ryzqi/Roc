@@ -55,7 +55,7 @@ export function createDynamicToolMenu(input: {
         prerequisites: card.prerequisites, consumes: card.consumes, produces: card.produces})),
       instruction: 'These are discovery results, not execution results. Selected schemas are available on the next turn; approvals and scope still apply.'};
   }, {name: 'tool_search', schema: searchSchema,
-    description: 'Discover currently authorized tools by exact name or task description. Returns purpose, parameter summaries and prerequisites; selected full schemas appear next turn. Does not execute tools or grant permissions.',
+    description: 'Find authorized tools by exact name or task. Returns cards with parameters and prerequisites; selected schemas appear on the next model call. Does not run tools or grant permissions.',
     metadata: {modelMetadataSource: 'roc', toolCatalog: {domain: 'navigation',
       aliases: ['查找工具', '发现能力', 'find tools'], taskTags: ['discovery']}}});
 

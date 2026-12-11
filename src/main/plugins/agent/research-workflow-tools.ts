@@ -215,7 +215,7 @@ async function inspect(target: ReadRequest, invoke: Invoke, projectId: string): 
       else if (stage.status === 'ready' && data.projectStatus === 'active') findings.nextActions.push({code: 'stage_ready', actor: 'agent',
         instruction: '读取当前阶段输入；准备齐全后用 research_run_stage 执行授权范围内的阶段任务。', subjectIds: stage.artifactIds});
       else if (stage.status === 'running' && data.projectStatus === 'active') findings.nextActions.push({code: 'stage_running', actor: 'agent',
-        instruction: '通过 research_stage_runs 读取现有运行，不重复启动相同工作。', subjectIds: stage.activeRunId === null ? [] : [stage.activeRunId]});
+        instruction: '按当前 runId 读取已有阶段运行回执，不重复启动。', subjectIds: stage.activeRunId === null ? [] : [stage.activeRunId]});
       return findings.result(target.kind, data, 'workflow_state', ['阶段状态不证明文献、主张、图稿、方法或交付材料已通过检查。']);
     }
     case 'citation_coverage': {
