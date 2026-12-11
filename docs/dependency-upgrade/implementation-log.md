@@ -1,5 +1,22 @@
 # 依赖升级实施记录
 
+## 阶段 2：Agent Runtime
+
+状态：**Verified passing**（本阶段回归）；原生评测的既有失败另列。
+
+统一升级 `@langchain/core 1.5.4`、`@langchain/langgraph 1.7.9`、`@langchain/openai 1.8.8`、`@langchain/anthropic 1.6.9`、`langchain 1.6.11`、`deepagents 1.17.3`、MCP Client 2.5.0。在符合各自 semver 的范围内统一 LangGraph 实例，修复两份 Command 类型符号不一致的问题；没有通过类型断言绕过错误。
+
+生产执行器改用公开的 `agent.stream()`，明确订阅 messages、updates、tasks 和 subgraphs，由适配器投影到原有 Roc 事件。真实安装包测试覆盖父子 Agent、Tool Call ID、回执、usage、内部消息过滤、取消、checkpoint 中断恢复及不重复执行副作用。模型完成回调保留 generationInfo 中的完成原因，避免旧消息流丢失 finish_reason 而放行被截断的写入。原有两项截断写入回归均通过。
+
+文件分页保留 500 行默认值，增加 1000 行、128 KiB 单页与 4 MiB 文本硬限制；修复空文件、末尾换行和零长度页面的游标边界，二进制不使用文本分页。该限制约束返回页与分页处理；底层 delegate.readRaw 的授权、文件访问与原始读取仍由各 backend 负责。
+
+仓库根已执行：`pnpm install --frozen-lockfile`、`pnpm build`（11.58 秒）、`pnpm audit --json`（0 漏洞）；141 项 Agent/MCP/分页/执行器定向回归全部通过，`node scripts/smoke-electron.mjs` 为 23/23。四个改变的 TS 文件主动 LSP 检查均 clean。完整命令和日志位于 `.artifacts/dependency-upgrade/agent/`。
+
+`pnpm evaluation:native:check` 的 94 个案例中 92 个通过；usage-child-tools 和 context-prefix 两个失败在升级前的独立快照中也完全相同。它们是最终发布前待处理的既有问题，本阶段没有将其计为通过。没有变更持久化数据库格式或实际用户数据。
+
+依据：安装版本的类型定义、DeepAgents CHANGELOG、LangGraph stream 实现，以及真实图执行回归。
+
+
 各阶段只提交已验证的本地改动。阶段 0 的原有失败和测量限制见 `dependency-baseline-test-report.md`。所有检查均在仓库根运行，Python 检查使用通过 SHA256 校验的项目本地 uv 0.13.13。
 
 ## 阶段 1：基础设施

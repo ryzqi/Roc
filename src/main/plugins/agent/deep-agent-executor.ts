@@ -6,7 +6,7 @@ import type {
   ChatValidatedAttachment,
   RunExecutionSnapshot
 } from '../../../shared/types';
-import { adaptDeepAgentRun } from '../../services/deep-agent/deep-agent-stream-adapter';
+import { adaptDeepAgentStream } from '../../services/deep-agent/stable-agent-stream';
 import {
   consumeDeepAgentEventStream,
   createStreamConsumerState,
@@ -14,6 +14,7 @@ import {
   recordStreamText
 } from '../../services/deep-agent/stream-consumers';
 import { RocDomainError } from '../../services/errors';
+import { preserveModelCompletion } from '../../services/model-output-completion';
 import {summarizePromptCacheUsage} from '../../services/deep-agent/prompt-cache-usage';
 import { createToolOutputProjector } from '../../services/deep-agent/tool-output-projection';
 import { createOutcomeTextCollector } from '../../services/deep-agent/outcome-text';
@@ -159,9 +160,10 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
                 id: runInputMessageId(input.run.id, item.submission_id), content: item.content
               })) }
             : createInitialState(input.run.userInput, input.validatedAttachments);
-      const rawRun = await agent.streamEvents(runInput as never, {
-        version: 'v3',
-        callbacks: harness.callbacks,
+      const rawRun = await agent.stream(runInput as never, {
+        streamMode: ['messages', 'updates', 'tasks'],
+        subgraphs: true,
+        callbacks: [...(harness.callbacks ?? []), preserveModelCompletion],
         recursionLimit: 10000,
         configurable: {
           run_id: input.run.id,
@@ -175,7 +177,7 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
         threadId: input.run.threadId,
         workspaceHash: harness.workspaceHash
       });
-      const run = adaptDeepAgentRun(rawRun, { projectToolOutput });
+      const run = adaptDeepAgentStream(rawRun, { projectToolOutput });
       const runOutputSettlement = Promise.allSettled([run.output] as const);
       const streamState = createStreamConsumerState({
         usageAccumulator

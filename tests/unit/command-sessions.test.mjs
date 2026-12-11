@@ -26,10 +26,10 @@ before(async () => {
     export {applyAgentDatabaseSchema} from './src/main/infrastructure/database-schemas';
   `, resolveDir: process.cwd()}, outfile, bundle: true, format: 'esm', platform: 'node', packages: 'external', logLevel: 'silent', plugins: [{name: 'command-executor-boundary', setup(build) {
       build.onResolve({filter: /^(\.\/run-harness|command-executor-fixture)$/}, () => ({path: 'harness', namespace: 'command-fixture'}));
-      build.onResolve({filter: /deep-agent-stream-adapter$/}, args => /deep-agent-executor\.ts$/.test(args.importer) ? {path: 'stream', namespace: 'command-fixture'} : undefined);
+      build.onResolve({filter: /stable-agent-stream$/}, args => /deep-agent-executor\.ts$/.test(args.importer) ? {path: 'stream', namespace: 'command-fixture'} : undefined);
       build.onLoad({filter: /.*/, namespace: 'command-fixture'}, ({path}) => ({contents: path === 'harness'
         ? 'let factory; export const setHarnessFactory = value => {factory = value;}; export const buildRunHarness = (...args) => factory(...args);'
-        : 'export const adaptDeepAgentRun = value => value;'}));
+        : 'export const adaptDeepAgentStream = value => value;'}));
     }}]});
   api = await import(pathToFileURL(outfile).href);
 });
@@ -238,7 +238,7 @@ test('executor publishes completed only after accepted commands finish, and reje
       return completion.promise;
     }});
     api.setHarnessFactory(async () => ({kind: 'ready', callbacks: [], workspaceHash: 'workspace', source: 'chat',
-      agent: {streamEvents: async () => ({events: (async function* () {})(), output: Promise.resolve('Command accepted.')})}}));
+      agent: {stream: async () => ({events: (async function* () {})(), output: Promise.resolve('Command accepted.')})}}));
     const executor = api.createAgentDeepAgentExecutor({toolEffectStore: f.effects, executionGrantBroker: {commandSessions: f.sessions},
       capabilities: {invoke: async () => undefined}});
     const execution = executor.execute({abortSignal: f.controller.signal, run: {id: f.owner.runId, threadId: f.owner.threadId, userInput: 'Fixture'},

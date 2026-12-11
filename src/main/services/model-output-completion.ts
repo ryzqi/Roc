@@ -1,3 +1,18 @@
+import type { LLMResult } from '@langchain/core/outputs';
+
+/** Preserve provider completion evidence before graph middleware receives a streamed message. */
+export const preserveModelCompletion = {
+  name: 'roc-model-completion-metadata',
+  handleLLMEnd(result: LLMResult): void {
+    for (const generations of result.generations) for (const generation of generations) {
+      if ('message' in generation && generation.message && typeof generation.message === 'object' && 'response_metadata' in generation.message) {
+        const message = generation.message as { response_metadata: Record<string, unknown> };
+        message.response_metadata = { ...generation.generationInfo, ...message.response_metadata };
+      }
+    }
+  }
+};
+
 export type ModelOutputCompletion = 'complete' | 'truncated' | 'unknown';
 
 /** Provider metadata describes completion; parseable JSON alone cannot prove it. */

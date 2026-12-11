@@ -40,7 +40,7 @@ for (const boundary of ['harness', 'checkpoint', 'stream', 'blocked']) {
       if (boundary === 'blocked') return {kind: 'blocked', reason: failure.message};
       return {kind: 'ready', agent: {
         getState: async () => { if (boundary === 'checkpoint') throw failure; return {next: ['tools']}; },
-        streamEvents: async () => { throw failure; }
+        stream: async () => { throw failure; }
       }};
     });
     const executor = createAgentDeepAgentExecutor({toolEffectStore: {}, capabilities: {

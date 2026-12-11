@@ -40,7 +40,7 @@ export function createCapabilityFilesystemMiddleware(
       ls: 'List a directory using an explicit path under /workspace/, /memory/, or /skills/. Use it to discover an unknown path. When the task supplies an exact file path, read that file directly; listing its parent directory first is unnecessary.',
       read_file: [
         'Read a file using file_path under /workspace/, /memory/, or /skills/.',
-        'Text pagination uses a zero-based line offset (default 0) and a line limit (default 100). Read the relevant range; continue with the next offset in the returned @@ header when more evidence is needed.',
+        'Text pagination uses a zero-based line offset (default 0) and a line limit (default 1000). Read the relevant range; continue with the next offset in the returned @@ header when more evidence is needed.',
         'Workspace PDFs return paginated text with page markers, using the current library parse when available. If text is unavailable, parse the document with OCR.',
         'The @@ header is metadata, not file content; exclude it from edits. For supported images, audio, or video files, provide file_path only.'
       ].join(' '),
