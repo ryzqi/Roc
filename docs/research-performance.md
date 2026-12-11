@@ -89,6 +89,12 @@ React 专用入口要求已有普通 `pnpm build` 产物。它以 `electron.prof
 
 `research.getStorageUsage({projectId})` 只盘点配置的受管目录。逻辑字节、按 inode 去重的分配块、索引 payload 与数据库分配各有含义；缺失目录和读取错误必须保留。盘点结果不授予删除权限，合同见[执行资源](research-execution-resources.md)。
 
+## 提示缓存与工具选择
+
+运行 [本地基准脚本](../scripts/benchmark-prompt-cache-pipeline.mjs)：`node scripts/benchmark-prompt-cache-pipeline.mjs`。脚本用合成工具目录和注入的 Embedding 延迟测量普通选工具耗时、向量请求次数及模型可见数量，并测量显式搜索请求数和流式用量更新开销，校验最终计数。脚本只测当前代码并输出到 stdout；做前后对照须在两份代码上运行相同夹具、依赖与配置。
+
+真实供应商冷／暖对照需固定账号、模型、任务、权限和路由，分开记录实际命中 token、首次可见增量（TTFT）、总耗时、输出质量与供应商账单；缓存未上报不补零。工具载入大小按 UTF-8 schema/JSON 字节记录，不与 token 或账单直接换算。工作原理见 [Agent harness](agent-harness.md#提示缓存成本与速度)。
+
 ## PDF 到 Wiki 的本地基准
 
 以下命令从仓库根目录执行，仅向 stdout 输出报告；基线参数使用已核对的 Git 提交。比较前核对报告中的源码身份、运行环境和输出一致性，不将本地组件开销外推为远端模型或完整 OCR 的端到端吞吐。

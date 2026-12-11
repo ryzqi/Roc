@@ -51,6 +51,12 @@ Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查�
 | 设置 | 五组设置的全部面板、模型与环境选择、保存、放弃和确认 | `pnpm verify:p8-settings` |
 | 任务、管理与科研成果 | 会话与任务画布、管理抽屉各分区、任务细节、审稿、综述、实验与提交成果检视器 | `pnpm verify:p9-management`、相关 `tests/renderer/` 回归 |
 
+## 运行时、验证工具与升级边界
+
+`src/` 是应用及已打包 CLI/Worker 的运行代码。只供测试、独立回放和评测使用的编排分别放在 `tests/`、`scripts/` 和 `evaluation/`；保留实际 CLI 和测试入口，不因移动辅助实现而移除检验能力。删代码前除静态 import 外，还要检查打包入口、动态加载、预加载、Worker、脚本和夹具。
+
+SQLite 迁移、IPC 合同、冻结 manifest、已持久化副作用回执、证据版本与原生资源租约不按“是否新调用”决定删除。历史工具只在对应旧清单中绑定，并不保证跨 revision 恢复；见 [Agent harness](agent-harness.md#角色与兼容入口)和[数据库维护](database-storage.md)。Linux 可以运行可移植检查，不能充当 Apple Silicon、Gatekeeper、原生 OCR 或 macOS 沙箱验收。
+
 ## 测试替代行为
 
 Electron smoke 用隔离 `ROC_DATA_ROOT` 启动，夹具入口是 [tests/smoke/lib/fixtures.mjs](../tests/smoke/lib/fixtures.mjs)。`ROC_SMOKE=1` 启用以下替代行为：

@@ -1,6 +1,6 @@
 # 文档索引
 
-产品简介与启动入口见根 [README](../README.md)，统一术语见 [CONTEXT](../CONTEXT.md)，开发命令见[开发指南](development.md)。本目录按专题维护当前合同、操作指南和测量协议；架构取舍保留在 ADR，评测方法集中在 [evaluation](../evaluation/README.md)。历史执行记录、调研稿和旧测量快照从 Git 历史查阅。今后的单次验收结果仅在最终回复中报告，不新增或保留验收报告、测试总结、计划、进度及交接等过程文档；运行证据审阅后清理，除非用户明确要求保留。
+产品简介与启动入口见根 [README](../README.md)，统一术语见 [CONTEXT](../CONTEXT.md)，开发命令见[开发指南](development.md)。本目录维护当前操作、实现合同和可重跑的测量方法；架构取舍归 ADR，评测方法归 [evaluation](../evaluation/README.md)。历史调研、阶段报告和旧数字查 Git 历史。
 
 ## 按任务阅读
 
@@ -8,11 +8,13 @@
 | --- | --- |
 | 安装并开始研究 | [快速开始](../README.md#快速开始)、[工作台](research-workbench.md)、[文献入库](research-literature-acquisition.md) |
 | 开发、测试与维护 | [开发指南](development.md)、[原生界面验收](development.md#原生界面验收入口)、[数据库维护](database-storage.md)、[发布](github-releases.md) |
+| 用知识库写论文 | [Wiki 与原文检索](research-rag-wiki.md#论文写作wiki-导航与原文检索互补)、[写作与检查](research-writing-checks.md#agent-写作顺序)、[科研交付](research-exports.md) |
+| 维护 Agent | [上下文与工具](agent-harness.md)、[记忆](agent-memory.md)、[缓存测量](research-performance.md#提示缓存与工具选择) |
 | 理解实现合同 | 下方专题文档；领域术语统一见 [CONTEXT](../CONTEXT.md)，架构取舍见 [ADR](#架构决定) |
 | 运行或复核评测 | [评测指南](../evaluation/README.md)、[Scientific RAG](scientific-rag/README.md)、[语料合同](../evaluation/corpora/scientific-rag/README.md) |
 | 准备随包资源 | [科研工具链](../resources/research-runtime/README.md)、[解析模型](../resources/research-models/README.md)、[内置技能](builtin-skills.md) |
 
-操作方法由专题页维护，源码入口和测试命令从索引链接过去；资源目录保留安装、来源与许可，评测目录保留任务、语料和验收合同。历史方案与失败记录明确标注适用版本，不作为当前可用性或通过结论。
+操作方法由专题页维护，源码入口和测试命令从索引链接过去；资源目录保留安装、来源与许可，评测目录保留任务、语料和验收合同。当前通过结论以对应提交的测试记录为准。
 
 ## 工作台与执行
 
@@ -29,7 +31,7 @@
 | [科研执行资源治理](research-execution-resources.md) | 计算准入、资源采样、原生隔离与崩溃清理 |
 | [ResearchTask：任务事实、执行观测与离线诊断](research-task-observability.md) | 任务上下文、用量、日志、Trace 与诊断 |
 | [Agent 记忆](agent-memory.md) | 项目隔离、运行快照、长期记忆与验证边界 |
-| [Agent harness 工具、提示词与响应](agent-harness.md) | 动态工具发现、角色权限、兼容入口、批量读取、响应合同与运行恢复 |
+| [Agent harness 工具、提示词与响应](agent-harness.md) | 上下文、工具可见性、权限、提示缓存、运行恢复与回执 |
 | [搜索与网络](search-platform.md) | 内置搜索、网页读取、多 Key、免费预算、学术来源与质量评测 |
 
 ## 文献、阅读与综述
@@ -74,7 +76,6 @@
 | 文档 | 内容 |
 | --- | --- |
 | [数据库存储](database-storage.md) | 当前结构、启动升级、备份与离线恢复 |
-| [开发指南](development.md) | 构建、测试选择、smoke 替代行为与运行产物 |
 | [属性测试与历史回归](property-tests.md) | 生成输入、覆盖映射、失败复跑与新增回归 |
 | [评测指南](../evaluation/README.md) | 套件、输入资格、运行、对照与证据保留 |
 | [工具清单](../evaluation/lib/tool-exposure/README.md)与[工具暴露评测](../evaluation/tasks/tool-exposure/README.md) | 实际注册、授权、当轮菜单、离线策略对照及真实模型证据要求 |
@@ -82,8 +83,7 @@
 | [macOS GitHub 发布](github-releases.md) | main 自动预发布、版本标签发布、本地预演与失败重试 |
 | [科研性能测量](research-performance.md) | macOS 与科研管线测量入口、协议边界和资源预算 |
 | [Scientific RAG 专题索引](scientific-rag/README.md) | 生产架构、数据合同、抽取协议与科学评测资格 |
-| [科研运行时](../resources/research-runtime/README.md) | OCR 模型、原生工具链、准备与 smoke 环境 |
-| [内置技能源（Built-in skills）](builtin-skills.md) | 阶段资源与执行准备、上游技能安装、固定提交同步与许可 |
+| [内置技能](builtin-skills.md) | 阶段资源与执行准备、上游技能安装、固定提交同步与许可 |
 | [RTK 集成](rtk-integration.md) | 随包 RTK、显式压缩与生产命令工具边界 |
 
 ## 架构决定

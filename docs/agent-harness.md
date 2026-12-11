@@ -22,20 +22,25 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 [工具目录](../src/main/services/deep-agent/tools/catalog/index.ts)绑定实际运行时定义与原授权合同，保存 canonical identity、输入 schema、描述、来源、依赖和各自版本。没有声明的输出合同为 `unknown`，缺失示例保持空列表。目录冻结后，恢复与模型调用边界都会检查定义漂移；元数据声明不等于执行结果已校验。
 
-授权包含 `tool_search` 时使用[动态菜单](../src/main/services/deep-agent/tools/dynamic-menu.ts)：普通菜单按准确名称、别名与词法选取候选，显式搜索可用已配置的向量检索，合并复合任务并补齐授权范围内的前置工具。向量不可用时明确记录回退原因。`tool_search` 返回轻量卡片和参数摘要，选中的完整 schema 在下一次模型调用中加载；发现本身不执行工具或增加权限。低置信度保留发现入口，参数与权限错误不会自动开放整个目录。
+### 普通选择与显式发现
 
-普通检索补充最多 16 个工具和 32 KiB 输入 schema（UTF-8 JSON 字节，不是模型 token 或完整请求大小），按分句轮流选，前置依赖整个纳入或整个跳过。核心、用户点名或已使用的工具不受普通候选预算截断。显式发现另有预算：最近一次成功且非空的 `tool_search` 回执载入最多 10 个工具和 48 KiB 输入 schema（含完整前置依赖），搜索结果 JSON 最多 8 KiB。Wiki 草稿和变更提案不会因语义匹配、否定提及或前一用户回合的搜索结果自动载入。自然语言发现可返回卡片；确需使用时用准确名称再次发现。可见性不替代原有批准、作用域或调用校验。
+含 `tool_search` 能力的 manifest 使用[动态菜单](../src/main/services/deep-agent/tools/dynamic-menu.ts)。已授权的文件读取、目录搜索和导航工具组成稳定核心。精确名称、别名、词法排序和分句轮选用于普通候选；普通菜单不发 Embedding 请求。实际成功使用的工具可在当前任务保留（`retained_task`），独立新任务清理旧选择。工具可见、用户点名和得到授权是三件事。
 
-`research_project_status` 只载入项目概况和运行回执的轻量入口；需校验引用覆盖、稿件同步、工件或实验结果时，使用 `research_inspect_workflow` 的相应 `kind`。未改变已有签名的历史别名只在旧清单授权时绑定。升级前已暂停的对话仍遵守已有 harness revision 守卫：修订不一致时拒绝恢复，不自动改写或重放旧调用；应在新回合重新核对任务状态。旧科研阶段继续按其固定工具名和能力验证；新阶段用 `read_source_lineage(kind)` 和 `inspect_writing(check)`，两种模式都属于已授权角色时才合并到一个入口。
+| 范围 | 限制与行为 |
+| --- | --- |
+| 普通候选 | 最多 16 个、输入 schema 32 KiB，不截断稳定核心、用户点名或按策略保留的工具。 |
+| 显式 `tool_search` | 最多 32 个搜索候选；单次最多载入 10 个工具、输入 schema 48 KiB；搜索结果 JSON 最多 8 KiB，省略卡片或诊断会给计数。 |
+| 依赖闭包 | 在当前角色和授权范围内全进或全不进；闭包超限时改用更窄的入口。所有字节上限均为对应 UTF-8 JSON，不是完整请求或计费 token。 |
 
+显式搜索的可选向量检索共用 1 秒预算（包括描述批次和查询向量）；超时取消并记 `dense.unavailable/timeout`，继续精确名称、别名与词法检索。用户取消会结束本次查询。普通词法索引最多保留四份，按工具目录与候选键复用；不影响科研原文的向量检索。
 
-已授权的 `read_file`、`ls`、`glob`、`grep` 与导航工具组成稳定核心，避免低置信度检索隐藏基本文件能力。当前任务中实际成功调用的工具保留为 `retained_task`，独立新任务清理旧选择；这不代表用户点名或新授权。精确工具名跳过向量检索，核心工具 schema 排序固定，词法索引按目录与候选版本复用，每次模型调用仍核验实际定义漂移。[Pi 与 Codex 源码对照](./tool-design-pi-codex.md)记录了为什么要分开限制搜索结果和下一轮 schema。 [提示缓存、成本与速度](./prompt-cache-cost-performance.md)记录缓存前缀、用量统计和可复测基准。
+搜索结果仅投影成轻量卡片；下一模型请求根据最近一组有效、成功且非空的调用及结果配对加载完整 schema。并行时以调用发起顺序为准；无匹配不清空既有选择。失配、不再授权或目录版本不符时不加载；若压缩掉了回执，可以重新发现。Wiki 草稿和变更提案要求本轮精确发现，不能由语义、否定提及或上一轮结果自动载入。发现过程不执行工具、不授予权限。
 
-[结果合同](../src/main/services/deep-agent/tools/definitions/result-contract.ts)将输出 schema、实际解析器和可信句柄解码器放在工具工厂旁。67 个 Run 研究工具与 45 个 Stage 工具已全部绑定具体输出合同，新版命令和文件编辑也在返回前校验结果。Stage 保留冻结输入、worker effect 身份、文本分页及独立 ranking artifact。可执行解码器只绑定本地工具实例或框架保留的原 metadata 对象，复制的 metadata、远程声明和模型文本不获得可信事实。其余基础工具、Framework 与 MCP 未声明的输出合同仍明确标记未知；模型与 UI 的长结果投影沿用现有工件存储。
+Roc 借鉴 [Pi 的默认工具集与可见性](https://github.com/badlogic/pi-mono/blob/dac18937fc0a9d72e05bfad7900aeec835ca9241/packages/coding-agent/src/core/agent-session.ts#L1599-L1679)及 [Codex CLI 的注册和按需搜索](https://github.com/openai/codex/blob/114057a7ca29f3681e617087c4952d063706b546/codex-rs/core/src/tools/handlers/tool_search.rs#L246-L376)：把默认可见、按需加载和执行授权分开。链接指向对照时的固定提交，不是当前上游行为保证。
 
-每次发现查询的可选向量检索共用 1 秒等待上限，覆盖所有工具描述批次和查询向量。超时会取消嵌入请求，记录 `dense.unavailable/timeout` 并继续准确名称、别名和词法检索，避免嵌入服务的长超时阻塞聊天首个回复。调用方取消仍终止本次操作；后续查询可再次尝试向量检索。
+[结果合同](../src/main/services/deep-agent/tools/definitions/result-contract.ts)将输出 schema、实际解析器和可信句柄解码器放在工具工厂旁。研究工具、阶段工具以及当前命令和文件编辑工具在各自工厂绑定结果校验。Stage 保留冻结输入、worker effect 身份、文本分页及独立 ranking artifact。可执行解码器只绑定本地工具实例或框架保留的原 metadata 对象，复制的 metadata、远程声明和模型文本不获得可信事实。其余基础工具、Framework 与 MCP 未声明的输出合同仍明确标记未知；模型与 UI 的长结果投影沿用现有工件存储。
 
-主代理和每个子代理执行分别持有菜单与观测事实。依赖满足依据来自真实运行回执；模型文本、重放的搜索卡片和历史句柄不能充当可信执行事实。 工具名或调用 ID 与本次执行不一致的响应不能产生可信依赖或被当作成功回执；已派发且效果不明时走原有核验流程，而不是自动重跑。子代理的终态与父级 task 的实际结果关联，失败不能再被流适配器记为完成。没有 `tool_search` 的冻结旧 manifest 沿用[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)或原授权集合，运行时不补发新能力。
+主代理和每个子代理执行分别持有菜单与观测事实。依赖满足依据来自真实运行回执；模型文本、重放的搜索卡片和历史句柄不能充当可信执行事实。工具名或调用 ID 与本次执行不一致的响应不能产生可信依赖或被当作成功回执；已派发且效果不明时走原有核验流程，而不是自动重跑。子代理的终态与父级 task 的实际结果关联，失败不能再被流适配器记为完成。没有 `tool_search` 的冻结旧 manifest 沿用[科研工具路由](../src/main/services/deep-agent/research-tool-routing.ts)或原授权集合，运行时不补发新能力。
 
 执行继续由冻结权限、资源准入和审批管控。从模型文本恢复工具提案时使用相同可见性策略。现有运行账本记录工具名、schema 哈希、目录版本、暴露原因和角色身份；提示与参数以 [prompt-blocks.ts](../src/main/services/deep-agent/context/prompt-blocks.ts) 及各工具声明为准。
 
@@ -51,7 +56,7 @@ MCP 使用 Roc 提供的模型描述与投影后的输入 schema。服务端说�
 | 写作与查证 | `research_list_artifacts` 定位稿件 → `research_prepare_writing_context` → 编辑实际源文件 → `research_inspect_writing`，用 `check: grounding` 核对依据、`check: impact` 检查来源变化 |
 | 看导入进度 | `research_literature_status` 的 `metadataImport` 查询元数据批次，`processing` 查询逐篇处理状态 |
 
-Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和全文处理就绪由[入库合同](research-literature-acquisition.md)分别定义。
+写作中 Wiki 与独立原文检索如何配合，见[章节写作检索合同](research-rag-wiki.md#论文写作wiki-导航与原文检索互补)。元数据完成和全文处理就绪由[入库合同](research-literature-acquisition.md)分别定义。
 
 检索子代理接收明确的问题、范围、已知来源和输出要求。已有准确 URL 时直接读取，缺少定位时再搜索；返回结论、来源、关键证据与未解决的缺口。搜索摘要不能替代原文核验。
 
@@ -59,7 +64,7 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 
 [角色策略](../src/main/services/deep-agent/tools/roles.ts)定义 `research`、`literature`、`evidence`、`writing`、`review`、`experiment` 和 `general-purpose`。角色按工具身份、领域和副作用类型收窄父级授权；运行与子代理身份由宿主注入。发现工具、角色描述或 MCP 元数据都不能授予执行权限，Plan Mode 仍保留运行时拒绝检查。
 
-新编译的 manifest 使用以下合并入口；[兼容映射](../src/main/plugins/agent/research-tool-compatibility.ts)仅影响发现和依赖选择。旧入口继续注册，不把旧调用自动改派给新工具。历史 checkpoint 仍必须通过完整 revision 校验；输出或发现 metadata 变更会改变目录哈希，保留名称不代表跨版本恢复一定成功。
+新编译的会话 manifest 使用以下合并入口。[兼容映射](../src/main/plugins/agent/research-tool-compatibility.ts)只用于发现与依赖选择。运行时只为冻结清单点名的旧名称构造原工具，保留原 schema 和权限，不把旧调用转发给新工具。完整工厂调用仍用于工具清单与测试。旧 checkpoint 仍要通过 revision 校验；不匹配时不开启自动续跑或副作用重放。
 
 | 当前入口 | 合并的旧入口 |
 | --- | --- |
@@ -68,6 +73,8 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 | `research_wiki_search_science` | `research_wiki_search_entities`、`research_wiki_search_facts`、`research_wiki_search_relations` |
 | `research_inspect_writing`（`grounding` / `impact`） | `research_check_draft_grounding`、`research_review_writing_impact` |
 | `research_wiki_read_content`（`page` / `section`） | `research_wiki_read`、`research_wiki_read_section` |
+
+项目状态只给 `summary` / `runs`；详细的引用覆盖、稿件同步、工件或实验检查走 `research_inspect_workflow(kind)`。新阶段使用 `read_source_lineage(kind)` 和 `inspect_writing(check)`，只在对应角色获准两种模式时合并；已有阶段保留冻结的准确工具名。
 
 状态读取保留时间、错误、分页和来源边界；多次读取不构成原子快照，也不证明文件仍有效或任务已通过核验。导入、取消、重试、写入和发布继续使用独立工具与审批合同。
 
@@ -90,15 +97,17 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 
 Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文件编辑写记忆，还包含 Roc 不提供的日历工具示例。Roc 保留原记忆内容、加载和缓存行为，只替换附加指引：按需读、只保存有依据且持久的信息、不保存凭据或临时细节。通用子代理的容量预估与实际装配共用 Roc 提示，而非 SDK 默认文案。模型请求边界仍按实际系统消息和工具 schema 重算预算。
 
+### 提示缓存、成本与速度
+
+核心 schema 按固定顺序发送，附加工具排在核心之后；不为缓存扩大授权或保留无关工具。每次模型调用重新核对科研证据账本；其临时投影放在当轮真实用户消息之后、后续工具调用组之前，不写回历史，也不拆分调用与结果。引用只序列化一次，按 `entryId` 对照。授权、工具集、模型或来源变化时，正确性优先于缓存复用。
+
+[用量统计](../src/main/services/deep-agent/prompt-cache-usage.ts)区分缓存读取、创建、未缓存与未报告。SDK 提供的输入总数已包含缓存部分，不再相加；只用报告读取量的调用计算命中率，未报告不按零处理。流式用量快照替换已知字段，不累加旧快照。运行限额仍按完整 token 执行。
+
+稳定前缀不保证服务商命中。[OpenAI](https://developers.openai.com/api/docs/guides/prompt-caching)与 [Claude](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)的缓存行为和用量字段应分别核对；Roc 不自动启用可能额外收费的缓存写入或长期保留。测量见[提示缓存与工具选择基准](research-performance.md#提示缓存与工具选择)。
+
 ### 如何验收提示与工具合同
 
-- 先核对实际模型请求、schema、参数默认值、回执字段和执行门禁。跨工具指引只保留不能从单个工具推断的顺序和边界。不要让模型调用历史别名、把检索预览当证据，或把未完成状态写成成功。精简描述后，以触发意图做路由回归；如“核对表格原始 Cell 值”仍应召回验证工具，检索别名不能授予新权限。
-- 离线真实请求回放（固定文献检索及分页三轮，`o200k_base` 对系统消息文本和序列化工具声明分别计数）：首轮系统提示 **1,495 → 696**，后两轮 **1,529 → 696**；声明数 **12 / 13 / 13** 不变。首轮序列化工具声明 **4,075 → 3,178**，与系统提示合计 **5,570 → 3,874（约 −30%）**。SDK 记忆块在固定样本中 **989 → 89**，正文原样保留。两项是不同测试，不叠加。它们度量输入文本，不是计费、延迟、缓存命中或真实模型选工具质量。
-- 执行前后的请求应独立核对：工具调用顺序与参数、错误后动作、执行回执和最终交付。真实模型对照需固定任务、模型和权限，并验证原文定位、误用别名、错参和越权拒绝；不能用 token 下降直接宣称质量提升。
-- 上下文策略修订为 v3，仍执行冻结版本校验。旧 checkpoint 若与新版本的提示或工具合同不匹配，不作静默续跑；升级前应结束需要保留的在途任务或审批。
-
-参考：[Anthropic 上下文工程实践](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)、
-[OpenAI 函数调用](https://developers.openai.com/api/docs/guides/function-calling)与[前缀缓存](https://developers.openai.com/api/docs/guides/prompt-caching)。保持前缀稳定不保证供应商缓存命中，工具声明变化仍可影响缓存。
+核对实际模型请求、默认参数、回执、执行门禁和产物。不绑定旧提示的原句；应验证期望语义、错误后的行为和真实模型是否按要求交付。改写 schema 前后用相同任务、模型、权限、来源和配置比较；同时覆盖错误参数、错误引用、过期来源和越权拒绝。离线受控模型可验证协议，不代替线上质量、计费或 macOS 原生验收。升级前先处理需要保留的在途审批；修订不匹配时应在新回合先核对任务状态。
 
 [压缩摘要](../src/main/services/deep-agent/context/context-summary.ts)将摘要规则放入系统消息，历史消息、工具输出与先前摘要放入带角色和调用标识的 JSON 数据。摘要保留任务目标、用户修正、约束、授权来源、待决审批、实际验证和下一步；目标沿现有 digest 的 `facts` 字段传递。恢复时结合原始证据核对状态，摘要本身不能证明操作成功或已获批准。
 
@@ -183,7 +192,7 @@ MCP 客户端按运行归属。释放时先通知在途初始化取消，等待�
 
 `research_list_evidence` 按 `offset`/`limit` 分页，默认每页 60 条，用 `nextOffset` 续读。摘录预览最多 800 字符，并返回原长度、截断标记和来源定位。`research_read_artifact` 分别按 `markdownOffset`/`markdownLimit` 与 `claimsOffset`/`claimsLimit` 分页，默认 12000 个 UTF-16 字符和 40 条完整主张；下一偏移为 `null` 时对应部分读完。稿件保留现有 `version` 和章节结构，以完整主张提供正文。各页读取当前内容，修改后须重新读取，不能把不同版本拼为完整证据。越界偏移返回错误。
 
-Roc 关闭框架的消息落盘，通过[上下文压缩管线](../src/main/services/deep-agent/context/context-compaction-pipeline.ts)为大结果生成带作用域与 SHA-256 的引用。`read_context_artifact` 使用同一引用中的 `artifactId` 和 `sha256`，按 UTF-16 字符偏移和返回的 `nextOffset` 续读。UI 预览与模型恢复分别维护，见 [ADR 0027](adr/0027-retain-roc-context-compaction.md) 和[投影实现](../src/main/services/deep-agent/tool-output-projection.ts)。
+Roc 关闭框架的消息落盘，通过[上下文压缩管线](../src/main/services/deep-agent/context/context-compaction-pipeline.ts)为大结果生成带作用域与 SHA-256 的引用。`read_context_artifact` 使用同一引用中的 `artifactId` 和 `sha256`，按 UTF-16 单元从偏移 0 读取，再原样传回 `nextOffset`；`complete: true` 且 `nextOffset: null` 表示结束。每页最多 12,000 UTF-16 单元、16 KiB 序列化 JSON，先到的限制生效；不会在代理对中间截断。遇到超长转义或非 ASCII 字符，返回内容可能比要求短。UI 预览与模型恢复分别维护，见 [ADR 0027](adr/0027-retain-roc-context-compaction.md) 和[投影实现](../src/main/services/deep-agent/tool-output-projection.ts)。
 
 ## 回归与评测
 

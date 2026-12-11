@@ -8,7 +8,7 @@ Roc 是面向个人研究者的 Apple Silicon macOS 科研工作台。一个项�
 2. 在项目门户新建项目，填写研究目标和文稿语言，选择本地工作目录。
 3. 在设置「模型与路由」中，通过「模型与服务」配置 API 地址和凭据，通过「默认模型」选择运行模型。语义检索需要在「向量与 RAG」另配 Embedding。在「文献与解析」选择并准备本地解析模型。默认使用轻量结构解析，复杂版面可选完整解析。
 4. 在「文献与知识」导入 PDF、DOI、书目文件或 Zotero 条目，也可先在线检索，再收录候选。在「文献处理」分别查看 PDF、解析、索引和 Wiki 的就绪状态。批量导入后，等各原件显示已保存再移动或删除它们。
-5. 在助手中提出问题或交付要求，按需处理工具审批。在工件检查器核对来源和版本后提交科研审核决定。
+5. 在助手中提出问题或交付要求，按需处理工具审批。写论文时，先让助手按章节准备依据：Wiki 找概念和相关论文，原文检索核对论断、数字与引文。保存稿件后检查依据，再在工件检查器做人工审核。
 
 ## 工作台
 
@@ -22,7 +22,7 @@ Roc 是面向个人研究者的 Apple Silicon macOS 科研工作台。一个项�
 
 工作台从左到右为项目上下文、画布、助手或工件检查器。窗口空间不足时，侧栏以抽屉打开。用 `⌘K` 搜索项目内容，`⌘B` 开关左栏，`⌘L` 开关助手。完整操作见[工作台指南](docs/research-workbench.md)。
 
-[文献入库指南](docs/research-literature-acquisition.md)说明批量导入、阶段状态与重试。科研实验支持 TypeScript 和受控 Python，准备条件见[实验指南](docs/research-experiments.md)。恢复原运行、工具审批与证据保留见 [Agent harness](docs/agent-harness.md)。导出规则见[科研交付](docs/research-exports.md)。
+[文献入库指南](docs/research-literature-acquisition.md)说明批量导入、阶段状态与重试。科研实验支持 TypeScript 和受控 Python，准备条件见[实验指南](docs/research-experiments.md)。恢复原运行、工具审批与证据保留见 [Agent harness](docs/agent-harness.md)。写作证据与稿件同步见[写作与检查](docs/research-writing-checks.md)。导出规则见[科研交付](docs/research-exports.md)。
 
 ## 本地开发
 
