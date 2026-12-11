@@ -365,7 +365,7 @@ test('specialist batches intersect role targets with original manifest scopes', 
       ]}, `batch-${role}`)]};
     }
     outputs.set(role, api.researchBatchReadOutputSchema.parse(payload(body, `batch-${role}`)));
-    return {content: 'Notes read; other operations were denied.'};
+    return {content: 'Notes read; other operations did not return data.'};
   }});
   try {
     const result = await f.invoke();
@@ -375,8 +375,14 @@ test('specialist batches intersect role targets with original manifest scopes', 
     for (const role of roles) {
       const output = outputs.get(role);
       assert.equal(output.status, 'partial', JSON.stringify(output.results));
-      assert.deepEqual(output.results.map(result => result.status), ['completed', 'denied', 'denied']);
-      assert.ok(output.results.slice(1).every(result => result.receipt.execution === 'not_started' && result.data === null));
+      const writing = role === 'writing';
+      // Writing may read original evidence, but a fabricated run-local handle
+      // must fail before any scientific capability sees it. Other roles lack scope.
+      assert.deepEqual(output.results.map(result => result.status), ['completed', writing ? 'failed' : 'denied', 'denied']);
+      assert.deepEqual(output.results.slice(1).map(result => result.receipt.execution),
+        [writing ? 'settled' : 'not_started', 'not_started']);
+      assert.ok(output.results.slice(1).every(result => result.data === null));
+      if (writing) assert.equal(output.results[1].receipt.errorCode, 'research_batch_read_child_failed');
       assertBatchLedger(f, output, {role, parentCallId: `batch-${role}`, searchCatalogVersion: catalogs.get(role)});
     }
     assert.equal(f.capabilityCalls.length, roles.length * 2);

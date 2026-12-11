@@ -110,8 +110,9 @@ export function createDynamicToolMenu(input: {
       }
       return selected;
     },
-    observe(name: string, result: unknown, contract?: ToolResultContract) {
-      if (!catalog || !ToolMessage.isInstance(result) || result.status === 'error') {
+    observe(name: string, callId: string | undefined, result: unknown, contract?: ToolResultContract) {
+      if (!catalog || !ToolMessage.isInstance(result) || result.status === 'error' ||
+          !callId || result.tool_call_id !== callId || result.name !== name) {
         const descriptor = catalog?.descriptors.find(t => t.name === name);
         if (descriptor) observations.delete(descriptor.id);
         return;
@@ -119,7 +120,6 @@ export function createDynamicToolMenu(input: {
       const descriptor = catalog.descriptors.find(t => t.name === name);
       // Remote prose can never satisfy a dependency. Only exact local result fields are recognized.
       if (!descriptor || descriptor.provenance.kind !== 'builtin') return;
-      if (!result.tool_call_id) { observations.delete(descriptor.id); return; }
       usedTools.add(descriptor.id);
       const handles = decodeToolResultHandles(contract, result.content).filter(handle => descriptor.produces.includes(handle));
       if (!handles.length) { observations.delete(descriptor.id); return; }

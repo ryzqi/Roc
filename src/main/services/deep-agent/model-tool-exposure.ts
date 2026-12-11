@@ -147,9 +147,9 @@ export function createEffectiveToolPolicy(
       const summary = state().menu?.summary();
       return roleReceipt === undefined ? summary : {...summary, roleReceipt};
     },
-    observeToolResult: (name: string, result: unknown) => {
+    observeToolResult: (name: string, callId: string | undefined, result: unknown) => {
       const current = state();
-      current.menu?.observe(name, result, current.resultContracts.get(name));
+      current.menu?.observe(name, callId, result, current.resultContracts.get(name));
     },
     async planModelTools(messages: readonly BaseMessage[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
       const {catalog, menu} = state();
@@ -184,10 +184,10 @@ export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
     wrapToolCall: async (request, handler) => {
       try {
         const result = await handler(request);
-        policy.observeToolResult(request.toolCall.name, result);
+        policy.observeToolResult(request.toolCall.name, request.toolCall.id, result);
         return result;
       } catch (error) {
-        policy.observeToolResult(request.toolCall.name, undefined);
+        policy.observeToolResult(request.toolCall.name, request.toolCall.id, undefined);
         throw error;
       }
     }

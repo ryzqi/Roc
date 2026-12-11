@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,10 +31,18 @@ export function createRuntimeBenchmarkMessages(round) {
 
 export async function readFrozenBaseline() {
   const provenance = JSON.parse(await readFile(new URL('baseline/provenance.json', taskRoot), 'utf8'));
-  const source = await readFile(new URL(`baseline/${provenance.snapshot}`, taskRoot));
   if (provenance.sourceCommit !== 'a22511de0e6b4cfedd2b291b3ac634445677630d' ||
-      provenance.sourceSha256 !== 'e6679557edd17190e90ae70595318f6cfb3055d286fd6a21500e104090cae3b3' ||
-      sha256(source) !== provenance.sourceSha256) throw new Error('benchmark_baseline_integrity');
+      provenance.sourcePath !== 'src/main/services/deep-agent/research-tool-routing.ts' ||
+      provenance.snapshot !== 'pre-a-research-tool-routing.ts.txt' ||
+      provenance.sourceGitBlob !== '340365a62cf3679afd7322f75d0a6bbebe222d5a' ||
+      provenance.sourceSha256 !== 'e6679557edd17190e90ae70595318f6cfb3055d286fd6a21500e104090cae3b3') {
+    throw new Error('benchmark_baseline_provenance');
+  }
+  const source = await readFile(new URL(`baseline/${provenance.snapshot}`, taskRoot));
+  const gitBlob = createHash('sha1').update(`blob ${source.length}\0`).update(source).digest('hex');
+  if (sha256(source) !== provenance.sourceSha256 || gitBlob !== provenance.sourceGitBlob) {
+    throw new Error('benchmark_baseline_integrity');
+  }
   return { provenance, source };
 }
 

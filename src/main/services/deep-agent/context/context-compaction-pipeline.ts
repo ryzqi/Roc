@@ -256,16 +256,21 @@ async function runContextCompactionStages(input: RunCompactionInput): Promise<Ba
       toolEvidence: [...new Set([...summary.toolEvidence, ...preparedSummary.artifactLocators])]
     });
     messages = compactToSummaryTail(messages, digestMessage);
+    const controlState = input.readControlState();
     const pinned = pinContextContractWithAudit(
       messages,
       input.messages,
-      input.readControlState(),
+      controlState,
       preparedSummary.artifactLocators,
       input.workspaceHash
     );
     contractAudit = pinned.audit;
     requirePreservedContract(contractAudit);
-    messages = pinned.messages;
+    const fitted = await enforceHardContextLimit(input, pinned, controlState, preparedSummary.artifactLocators);
+    contractAudit = fitted.audit;
+    requirePreservedContract(contractAudit);
+    if (fitted.tokens > input.capacityProfile.modelInputTokens) throw new Error('context_window_exceeded');
+    messages = fitted.messages;
     record.artifactRefs = verifyOriginalEvidence(input, messages);
     record.risks.push('lossy_summary');
     input.sessionHistory.recordPreCompactionFlush({
@@ -274,10 +279,9 @@ async function runContextCompactionStages(input: RunCompactionInput): Promise<Ba
       tokenCount: await input.countTokens([digestMessage]),
       workspaceHash: input.workspaceHash
     });
-    messages = await enforceHardContextLimit(input, messages);
     input.emitEvent({
       ...createEvent(input, 'context_summary_completed', stage),
-      inputTokens: await input.countTokens(messages),
+      inputTokens: fitted.tokens,
       capacityTokens: input.capacityProfile.modelInputTokens,
       estimated: input.countTokensEstimated?.() === true,
       contractAudit, record: structuredClone(record)
@@ -472,12 +476,7 @@ async function prepareSummaryInput(
   const workingMessages = [...messagesToSummarize];
   const artifactLocators = artifacts.map(formatContextArtifactLocator);
   if (workingMessages.length > 0) {
-    if (input.artifactRecoveryEnabled === false) throw new Error('context_summary_recovery_unavailable');
-    const artifact = input.artifactStore.persistArtifact({
-      content: serializeMessages(workingMessages), kind: 'transcript',
-      runId: input.runId, threadId: input.threadId, workspaceHash: input.workspaceHash
-    });
-    artifactLocators.push(formatContextArtifactLocator(artifact));
+    artifactLocators.push(persistTranscript(input, workingMessages));
   }
   let summaryInput = createSummaryInput(input, artifactLocators, workingMessages, allMessages);
   const measured = await countSummaryInput(input, summaryInput);
@@ -494,6 +493,14 @@ async function prepareSummaryInput(
     }
   }
   throw new Error('context_summary_too_large');
+}
+
+function persistTranscript(input: RunCompactionInput, messages: readonly BaseMessage[]): string {
+  if (input.artifactRecoveryEnabled === false) throw new Error('context_summary_recovery_unavailable');
+  return formatContextArtifactLocator(input.artifactStore.persistArtifact({
+    content: serializeMessages(messages), kind: 'transcript',
+    runId: input.runId, threadId: input.threadId, workspaceHash: input.workspaceHash
+  }));
 }
 
 function createSummaryInput(
@@ -542,78 +549,87 @@ function addSummaryEstimate(
 
 function selectMessagesToSummarize(messages: readonly BaseMessage[]): BaseMessage[] {
   const protectedMessages = new Set([
-    ...selectProtectedHead(messages),
+    // Match the prefix and recent tail actually kept by compactToSummaryTail.
+    // Middle user turns become attributed archive data rather than disappearing
+    // into an undifferentiated list of constraints.
+    ...selectProtectedPrefix(messages),
     ...selectRecentSummaryTail(messages)
   ]);
-  return messages.filter((message) => !protectedMessages.has(message) && !isContextDigestMessage(message));
+  // A prior digest is source data for the next summary, not disposable scaffolding.
+  // Include it even when it happens to fall inside the recent tail; that tail drops
+  // old digests when the replacement is installed.
+  return messages.filter((message) => isContextDigestMessage(message) || !protectedMessages.has(message));
 }
 
 async function enforceHardContextLimit(
   input: RunCompactionInput,
-  messages: readonly BaseMessage[]
-): Promise<BaseMessage[]> {
+  pinned: ReturnType<typeof pinContextContractWithAudit>,
+  controlState: ContextControlState,
+  artifactLocators: readonly string[]
+): Promise<ReturnType<typeof pinContextContractWithAudit> & { tokens: number }> {
+  const { messages } = pinned;
+  const capacity = input.capacityProfile.modelInputTokens;
   const initialTokens = await input.countTokens(messages);
-  if (initialTokens <= input.capacityProfile.modelInputTokens) {
-    return [...messages];
+  if (initialTokens <= capacity) return { ...pinned, tokens: initialTokens };
+
+  const protectedSet = new Set([...selectProtectedHead(messages), ...messages.filter(isContextDigestMessage)]);
+  const removable = new Set<BaseMessage>();
+  const groups: BaseMessage[][] = [];
+  for (const [index, message] of messages.entries()) {
+    if (protectedSet.has(message) || removable.has(message)) continue;
+    const group = messageGroupAt(messages, index);
+    if (group.some(member => protectedSet.has(member))) continue;
+    groups.push(group);
+    for (const member of group) removable.add(member);
+  }
+  if (groups.length === 0 || await input.countTokens(messages.filter(message => !removable.has(message))) > capacity) {
+    return { ...pinned, tokens: initialTokens };
   }
 
-  const protectedMessages = selectProtectedHead(messages);
-  const latestDigest = [...messages].reverse().find(isContextDigestMessage);
-  if (latestDigest !== undefined && !protectedMessages.includes(latestDigest)) {
-    protectedMessages.push(latestDigest);
+  // This tail was not fed to the summarizer. Store one snapshot of the potential
+  // drops only under actual pressure, then charge the verified route to the same
+  // budget. The scope/locator must be rechecked before flushing or checkpointing.
+  const recoveryLocator = persistTranscript(input, messages.filter(message => removable.has(message)));
+  const pins = [...artifactLocators, recoveryLocator];
+  const withRecovery = pinContextContractWithAudit(messages, input.messages, controlState, pins, input.workspaceHash);
+  let compacted = withRecovery.messages;
+  for (const group of groups) {
+    const removed = new Set(group);
+    compacted = compacted.filter(message => !removed.has(message));
+    if (await input.countTokens(compacted) <= capacity) break;
   }
-  const protectedSet = new Set(protectedMessages);
-  const compacted = messages.filter(
-    (message) => protectedSet.has(message) || !isContextDigestMessage(message)
-  );
-  let tokens = await input.countTokens(compacted);
-  while (tokens > input.capacityProfile.modelInputTokens) {
-    const removableIndex = compacted.findIndex((message) => !protectedSet.has(message));
-    if (removableIndex === -1) {
-      break;
-    }
-    removeMessageGroup(compacted, removableIndex);
-    tokens = await input.countTokens(compacted);
-  }
-
-  if (tokens > input.capacityProfile.modelInputTokens) {
-    throw new Error('context_window_exceeded');
-  }
-  return compacted;
+  const final = pinContextContractWithAudit(compacted, input.messages, controlState, pins, input.workspaceHash);
+  return { ...final, tokens: await input.countTokens(final.messages) };
 }
 
 function removeMessageGroup(messages: BaseMessage[], index: number): void {
+  const group = new Set(messageGroupAt(messages, index));
+  for (let cursor = messages.length - 1; cursor >= 0; cursor -= 1) {
+    if (group.has(messages[cursor]!)) messages.splice(cursor, 1);
+  }
+}
+
+function messageGroupAt(messages: readonly BaseMessage[], index: number): BaseMessage[] {
   const message = messages[index];
-  if (message === undefined) {
-    return;
-  }
-  if (AIMessage.isInstance(message) && message.tool_calls !== undefined) {
-    const toolCallIds = new Set(
-      message.tool_calls
-        .map((toolCall) => toolCall.id)
-        .filter((id): id is string => typeof id === 'string')
-    );
-    for (let cursor = messages.length - 1; cursor >= 0; cursor -= 1) {
-      if (cursor === index) {
-        continue;
-      }
-      const candidate = messages[cursor];
-      if (ToolMessage.isInstance(candidate) && toolCallIds.has(candidate.tool_call_id)) {
-        messages.splice(cursor, 1);
-      }
-    }
-  } else if (ToolMessage.isInstance(message)) {
-    const pairIndex = messages.findIndex(
-      (candidate) =>
-        AIMessage.isInstance(candidate) &&
-        candidate.tool_calls?.some((toolCall) => toolCall.id === message.tool_call_id)
-    );
-    if (pairIndex >= 0) {
-      removeMessageGroup(messages, pairIndex);
-      return;
+  if (message === undefined) return [];
+  let parentIndex = index;
+  if (ToolMessage.isInstance(message)) {
+    while (parentIndex > 0 && ToolMessage.isInstance(messages[parentIndex]!)) parentIndex -= 1;
+    const parent = messages[parentIndex]!;
+    if (!AIMessage.isInstance(parent) || !parent.tool_calls?.some(call => call.id === message.tool_call_id)) {
+      return [message];
     }
   }
-  messages.splice(index, 1);
+  const parent = messages[parentIndex]!;
+  const group = [parent];
+  if (!AIMessage.isInstance(parent) || !parent.tool_calls?.length) return group;
+  const ids = new Set(parent.tool_calls.map(call => call.id));
+  for (let cursor = parentIndex + 1; cursor < messages.length; cursor += 1) {
+    const result = messages[cursor]!;
+    if (!ToolMessage.isInstance(result)) break;
+    if (ids.has(result.tool_call_id)) group.push(result);
+  }
+  return group;
 }
 
 function sameMessageSequence(left: readonly BaseMessage[], right: readonly BaseMessage[]): boolean {
@@ -694,11 +710,15 @@ function selectRecentSummaryTail(messages: readonly BaseMessage[]): BaseMessage[
     included.add(latestHuman);
   }
 
-  for (const pair of snapshotToolPairs(messages)) {
-    if (included.has(pair.aiMessage) || included.has(pair.toolMessage)) {
-      included.add(pair.aiMessage);
-      included.add(pair.toolMessage);
-    }
+  const pairs = snapshotToolPairs(messages);
+  // First select every parent referenced by a retained result, then close the
+  // entire parallel call group. A single pass can miss an earlier sibling when
+  // the cutoff lands on a later result of the same assistant message.
+  for (const pair of pairs) {
+    if (included.has(pair.toolMessage)) included.add(pair.aiMessage);
+  }
+  for (const pair of pairs) {
+    if (included.has(pair.aiMessage)) included.add(pair.toolMessage);
   }
 
   return messages.filter((message) => included.has(message));

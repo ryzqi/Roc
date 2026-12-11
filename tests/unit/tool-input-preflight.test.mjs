@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {build} from 'esbuild';
 import Database from 'better-sqlite3';
 import {BaseChatModel} from '@langchain/core/language_models/chat_models';
-import {AIMessage, HumanMessage} from '@langchain/core/messages';
+import {AIMessage, HumanMessage, ToolMessage} from '@langchain/core/messages';
 import {tool, ToolInputParsingException} from '@langchain/core/tools';
 import {GraphInterrupt, MemorySaver} from '@langchain/langgraph';
 import {createAgent} from 'langchain';
@@ -179,5 +179,23 @@ test('real agent corrects invalid write arguments without an uncertain effect or
     assert.equal(modelCalls, 3);
     assert.equal(writes, 1);
     assert.deepEqual(f.db.prepare('SELECT tool_call_id, status FROM agent_tool_effects').all(), [{tool_call_id: 'corrected', status: 'succeeded'}]);
+  } finally {f.db.close();}
+});
+
+for (const mismatch of ['call id', 'tool name']) test(`a mismatched ${mismatch} result is not persisted as a successful effect`, async () => {
+  let writes = 0;
+  const runtime = tool(() => {
+    writes++;
+    api.getCapabilityOperationContext().markSideEffectPublished();
+    return new ToolMessage({name: mismatch === 'tool name' ? 'another_tool' : 'publish',
+      tool_call_id: mismatch === 'call id' ? 'another-call' : 'edit', content: 'published'});
+  }, {name: 'publish', description: 'Publish.', schema: z.object({text: z.string()})});
+  const f = fixture(runtime);
+  try {
+    await assert.rejects(f.invoke({text: 'once'}), /agent_tool_effect_reconciliation_required/);
+    await assert.rejects(f.invoke({text: 'once'}, 'fresh'), /agent_tool_effect_reconciliation_required/);
+    assert.equal(writes, 1, 'unknown publication must not be dispatched again');
+    assert.deepEqual(f.db.prepare('SELECT status FROM agent_tool_effects').all(), [{status: 'unknown'}]);
+    assert.equal(f.db.prepare('SELECT COUNT(*) FROM agent_tool_effect_results').pluck().get(), 0);
   } finally {f.db.close();}
 });

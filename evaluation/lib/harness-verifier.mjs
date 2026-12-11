@@ -381,7 +381,12 @@ export function harnessSubagentEvidence(state, run, requests, all) {
     && envelope.schemaVersion === 1 && envelope.childTaskId === child.call_id && envelope.parentRunId === run.id
     && envelope.subagentType === args.subagent_type && envelope.subagentType === 'general-purpose'
     && envelope.taskDescription === args.description && envelope.taskDescriptionHash === hash(args.description)
-    && hash(envelope.permissions) === hash(['workspace_read', 'research_read', 'web_search', 'web_read'])
+    && Array.isArray(envelope.permissions) && hash(envelope.permissions) === hash(['workspace_read'])
+    && envelope.roleExecution !== undefined && hash(envelope.roleExecution) === hash({runId: run.id, subagentId: child.call_id, role: 'general-purpose'})
+    && envelope.rolePolicy?.source === 'configured_role_policy' && envelope.rolePolicy?.role === 'general-purpose'
+    && typeof envelope.rolePolicy.policyVersion === 'string' && envelope.rolePolicy.policyVersion.length > 0
+    && Array.isArray(envelope.rolePolicy.allowedToolNames) && hash(envelope.rolePolicy.allowedToolNames) === hash(['read_file'])
+    && Array.isArray(envelope.rolePolicy.allowedCanonicalIds) && hash(envelope.rolePolicy.allowedCanonicalIds) === hash(['builtin:read_file'])
     && hash(envelope.acceptanceCriteria) === hash(criteria) && hash(envelope.artifactRefs) === hash(artifactRefs)
     && hash(contract) === hash(run.snapshot.taskContract);
   const started = events.filter(event => event.event.kind === 'started');
@@ -410,7 +415,8 @@ export function harnessSubagentEvidence(state, run, requests, all) {
     ? envelope.failureCode === 'child_task_failed' && envelope.outcomeHash === undefined && receipt.outcomeHash === null
       && events.length <= 2 && events.every(event => ['started', 'failed'].includes(event.event.kind))
     : child.state === 'settled' && envelope.failureCode === 'child_task_reported_error' && errorBound
-      && events.length === 2 && events[1].event.kind === 'completed' && events[1].event.summary === null);
+      && events.length === 2 && events[1].event.kind === 'failed'
+      && typeof events[1].event.error === 'string' && /503 harness_child_model_unavailable/.test(events[1].event.error));
   return { children, events, envelopeBound, lifecycleBound, failed, receiptBound, errorBound };
 }
 function validResultReceipts(state) {

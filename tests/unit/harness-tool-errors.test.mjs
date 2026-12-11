@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { tool, ToolInputParsingException } from '@langchain/core/tools';
-import { GraphBubbleUp, GraphInterrupt } from '@langchain/langgraph';
+import { Command, GraphBubbleUp, GraphInterrupt } from '@langchain/langgraph';
 import { createAgent, MiddlewareError, ToolInvocationError } from 'langchain';
 import { z } from 'zod';
 import Database from 'better-sqlite3';
@@ -399,3 +399,28 @@ for (const name of ['web_search', 'web_read']) {
     assert.doesNotMatch(result.content, /fixture-search-secret/);
   });
 }
+
+test('a wrapped child error remains a failed settlement, not a completed Command', async () => {
+  const settlements = [];
+  const usage = api.createRunUsageMiddleware({reserve() {}, settle: (...args) => settlements.push(args), recordProgress() {}}, 'run', {}, {});
+  const input = request('task');
+  input.toolCall.args = {description: 'Read the source.', subagent_type: 'general-purpose'};
+  input.runtime.configurable = {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'};
+  const message = new ToolMessage({name: 'task', tool_call_id: 'call-1', content: 'Unavailable', status: 'error'});
+  const command = new Command({update: {messages: [message]}});
+  assert.equal(await usage.wrapToolCall(input, async () => command), command);
+  assert.deepEqual(settlements[0][5], {outcomeStatus: 'failed', failureCode: 'child_task_reported_error'});
+});
+
+test('an unrelated wrapped task reply cannot complete the current child', async () => {
+  const settlements = [];
+  const usage = api.createRunUsageMiddleware({reserve() {}, settle: (...args) => settlements.push(args), recordProgress() {}}, 'run', {}, {});
+  const input = request('task');
+  input.toolCall.args = {description: 'Read the source.', subagent_type: 'general-purpose'};
+  input.runtime.configurable = {checkpoint_ns: 'tools:fixture', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'};
+  const message = new ToolMessage({name: 'task', tool_call_id: 'different-child', content: 'Done'});
+  await assert.rejects(usage.wrapToolCall(input, async () => new Command({update: {messages: [message]}})),
+    /run_child_task_result_invalid/);
+  assert.equal(settlements[0][3], 'unknown');
+  assert.equal(settlements[0][5].outcomeStatus, 'failed');
+});

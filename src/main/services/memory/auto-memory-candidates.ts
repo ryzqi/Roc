@@ -92,6 +92,7 @@ export function buildAutoMemoryCandidate(
 
 export function shouldRejectCandidate(candidate: AutoMemoryCandidate): string | null {
   if (!/^[a-f0-9]{64}$/.test(candidate.applicability)) return 'memory_applicability_missing';
+  if (candidate.ttlDays !== null && expiryTime(candidate.createdAt.slice(0, 10), candidate.ttlDays) === null) return 'ttl_days_invalid';
   if (candidate.counterexamples.join('').length > MAX_EVIDENCE_CHARS) return 'counterexamples_too_long';
   if (candidate.status === 'active' && candidate.revalidate !== null) return 'revalidation_requires_pending_status';
   if (candidate.status === 'revoked' && candidate.counterexamples.length === 0) return 'revocation_requires_counterexample';
@@ -151,7 +152,7 @@ export function autoMemoryEntryExists(existing: string | readonly string[], cand
   if (parsed.some(entries => entries.some(entry => entryIdentity(entry) === identity &&
     entry.source === candidate.sourceRunId && sameEntryState(entry, candidate) &&
     entry.ttlDays === candidate.ttlDays && entry.confidence === candidate.confidence &&
-    normalizeMemoryText(entry.evidence.join(', ')) === normalizeMemoryText(candidate.evidence.join(', '))))) return true;
+    collapseWhitespace(entry.evidence.join(', ')) === collapseWhitespace(candidate.evidence.join(', '))))) return true;
   const today = candidate.createdAt.slice(0, 10);
   const last = latestEntries(parsed, today).get(identity);
   if (last === undefined || !sameEntryState(last, candidate)) return false;
@@ -163,7 +164,7 @@ export function autoMemoryEntryExists(existing: string | readonly string[], cand
 
 function sameEntryState(entry: ParsedAutoMemoryEntry, candidate: AutoMemoryCandidate): boolean {
   return entry.parseError === null && entry.status === candidate.status &&
-    normalizeMemoryText(entry.summary) === normalizeMemoryText(candidate.summary) &&
+    collapseWhitespace(entry.summary) === collapseWhitespace(candidate.summary) &&
     JSON.stringify(entry.counterexamples) === JSON.stringify(candidate.counterexamples) && entry.revalidate === candidate.revalidate;
 }
 
@@ -204,7 +205,8 @@ export function userPreferenceEntryStatus(
   if (existingEntry === undefined) {
     return null;
   }
-  if (normalizeMemoryText(existingEntry.summary) === normalizeMemoryText(candidate.summary)) {
+  // Literal names, symbols and paths are case-sensitive even when natural-language retrieval is not.
+  if (collapseWhitespace(existingEntry.summary) === collapseWhitespace(candidate.summary)) {
     return 'duplicate';
   }
   return 'conflict';
@@ -322,11 +324,12 @@ export function parseAutoMemoryEntries(content: string): ParsedAutoMemoryEntry[]
       index += 1;
     }
     const ttlRaw = fields.get('ttlDays');
-    const parsedTtl = ttlRaw === undefined ? Number.NaN : Number.parseInt(ttlRaw, 10);
+    const parsedTtl = ttlRaw !== undefined && /^[1-9]\d*$/u.test(ttlRaw) ? Number(ttlRaw) : null;
+    const ttlInvalid = ttlRaw !== undefined && (parsedTtl === null || expiryTime(sectionDate, parsedTtl) === null);
     const evidenceRaw = fields.get('evidence') ?? '';
     const counterexamples = fields.has('counterexamples') ? parseCounterexamples(fields.get('counterexamples')!) : [];
     entries.push({
-      parseError: counterexamples === null ? 'memory_counterexamples_invalid' : null,
+      parseError: counterexamples === null ? 'memory_counterexamples_invalid' : ttlInvalid ? 'memory_ttl_days_invalid' : null,
       createdAt: fields.get('createdAt') ?? '',
       applicability: fields.get('applicability') ?? '',
       status: fields.get('status') ?? '',
@@ -340,7 +343,7 @@ export function parseAutoMemoryEntries(content: string): ParsedAutoMemoryEntry[]
         .map((item) => item.trim())
         .filter((item) => item.length > 0),
       summary: fields.get('summary') ?? '',
-      ttlDays: Number.isInteger(parsedTtl) && parsedTtl > 0 ? parsedTtl : null,
+      ttlDays: ttlInvalid ? null : parsedTtl,
       revalidate: fields.get('revalidate') ?? null,
       sectionDate,
       startLine,
@@ -446,15 +449,18 @@ export function appendTopicArchiveSection(topicContent: string, section: string)
 }
 
 function isEntryExpired(entry: ParsedAutoMemoryEntry, today: string): boolean {
-  if (entry.ttlDays === null || entry.sectionDate === null) {
-    return false;
-  }
-  const created = new Date(`${entry.sectionDate}T00:00:00.000Z`);
-  if (Number.isNaN(created.getTime())) {
-    return false;
-  }
-  created.setUTCDate(created.getUTCDate() + entry.ttlDays);
-  return created.toISOString().slice(0, 10) < today;
+  if (entry.ttlDays === null) return false;
+  const expires = expiryTime(entry.sectionDate, entry.ttlDays);
+  return expires !== null && expires < Date.parse(`${today}T00:00:00.000Z`);
+}
+
+/** Never coerce a malformed/overflowing lifetime into an immortal fact or throw during reads. */
+function expiryTime(sectionDate: string | null, ttlDays: number): number | null {
+  if (sectionDate === null || !/^\d{4}-\d{2}-\d{2}$/u.test(sectionDate) || !Number.isSafeInteger(ttlDays) || ttlDays <= 0) return null;
+  const created = new Date(`${sectionDate}T00:00:00.000Z`);
+  if (!Number.isFinite(created.getTime()) || created.toISOString().slice(0, 10) !== sectionDate) return null;
+  const expires = created.getTime() + ttlDays * 86_400_000;
+  return Number.isSafeInteger(expires) && expires <= 8_640_000_000_000_000 ? expires : null;
 }
 
 function dropEmptyDateSections(lines: string[]): string[] {
@@ -488,8 +494,8 @@ function normalizeCandidateMetadata(
     input.revalidate === null || collapseWhitespace(input.revalidate).length === 0
       ? null
       : collapseWhitespace(input.revalidate);
-  let ttlDays =
-    input.ttlDays !== null && Number.isInteger(input.ttlDays) && input.ttlDays > 0 ? input.ttlDays : null;
+  // Preserve explicit invalid values for validation; only omission means no expiry.
+  let ttlDays = input.ttlDays;
   if (ttlDays === null && revalidate !== null) {
     ttlDays = settings.lowConfidenceTtlDays;
   }

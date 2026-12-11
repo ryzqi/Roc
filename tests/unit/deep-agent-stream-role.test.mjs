@@ -93,3 +93,43 @@ test('malformed message role fails before visible output', async () => {
   }, /deep_agents_v3_message_role_invalid/);
   assert.equal(events.some(event => event.type === 'assistant_delta'), false);
 });
+
+function taskCall(id, status = 'finished', error) {
+  return {name: 'task', callId: id, input: {description: 'bounded', subagent_type: 'researcher'},
+    output: status === 'error' ? Promise.reject(new Error(error)) : Promise.resolve('ordinary result including the word error'),
+    status: Promise.resolve(status), error: Promise.resolve(error)};
+}
+function child(id, output = {messages: [{role: 'assistant', content: 'child result'}]}) {
+  return {name: 'researcher', cause: {type: 'toolCall', tool_call_id: id}, messages: values([]),
+    toolCalls: values([]), subagents: values([]), output: Promise.resolve(output)};
+}
+async function lifecycle(toolCalls, subagents) {
+  const adapted = adaptDeepAgentRun({messages: values([]), toolCalls, subagents: values(subagents),
+    output: Promise.resolve({messages: [{role: 'assistant', content: 'parent'}]}), interrupted: false},
+    {projectToolOutput: ({output}) => output});
+  const events = [];
+  for await (const event of adapted.events) if (event.type.startsWith('subagent_')) events.push(event);
+  return events;
+}
+
+test('child completion follows its own parent task outcome even when siblings arrive in reverse order', async () => {
+  const failed = taskCall('first', 'error', 'token=private-fixture');
+  const succeeded = taskCall('second');
+  const events = await lifecycle(values([failed, succeeded]), [child('second'), child('first')]);
+  assert.deepEqual(events.map(event => event.type),
+    ['subagent_started', 'subagent_completed', 'subagent_started', 'subagent_failed']);
+  assert.match(events.at(-1).error, /\[REDACTED\]/);
+  assert.doesNotMatch(events.at(-1).error, /private-fixture/);
+});
+
+test('a child with a declared but absent parent invocation is not reported complete', async () => {
+  const events = await lifecycle(values([]), [child('absent')]);
+  assert.deepEqual(events.map(event => event.type), ['subagent_started', 'subagent_failed']);
+  assert.equal(events.at(-1).error, 'subagent_task_outcome_unobserved');
+});
+
+test('an interrupted child does not wait for a task result or claim completion', async () => {
+  const events = await lifecycle(values([]), [child('paused',
+    {messages: [], __interrupt__: [{id: 'approval', value: {question: 'approve'}}]})]);
+  assert.deepEqual(events.map(event => event.type), ['subagent_started']);
+});

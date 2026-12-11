@@ -470,6 +470,28 @@ test('failed, thrown, malformed and raw results invalidate previous facts instea
   });
 });
 
+test('a tool result must match the dispatched call before it can satisfy runtime dependencies', async t => {
+  for (const mismatch of ['call id', 'tool name', 'missing dispatched id']) {
+    await t.test(mismatch, async () => {
+      const pair = evidencePair(), f = fixture([pair.producer, pair.reader]);
+      const messages = [human(pair.reader.name)];
+      await f.expose(messages);
+      await dispatch(f, pair.producer.name, {query: 'valid'}, 'previous-call');
+      await f.expose(messages);
+      assert.deepEqual(f.policy.describeDiscovery().satisfiedDependencies, [pair.edge]);
+      const toolCall = {name: pair.producer.name, args: {query: 'current'},
+        ...(mismatch === 'missing dispatched id' ? {} : {id: 'current-call'})};
+      const stale = new ToolMessage({content: JSON.stringify(pair.good),
+        name: mismatch === 'tool name' ? pair.reader.name : pair.producer.name,
+        tool_call_id: mismatch === 'call id' ? 'previous-call' : 'current-call'});
+      await f.middleware.wrapToolCall({toolCall, tool: pair.producer.tool, runtime: {}}, async () => stale);
+      await f.expose(messages);
+      assert.deepEqual(f.policy.describeDiscovery().satisfiedDependencies, [],
+        'unbound replies cannot preserve a previous successful observation');
+    });
+  }
+});
+
 test('failure repair exposes only an authorized failed tool and never treats an error as evidence', async () => {
   const entry = definition('inspect_detector_calibration');
   const denied = definition('erase_private_archive', {authorized: false});

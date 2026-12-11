@@ -110,6 +110,7 @@ type DeepAgentsV3SubagentCause = {
 
 type DeepAgentsV3Subagent = {
   name: string;
+  cause: DeepAgentsV3SubagentCause | null;
   output: Promise<'completed' | 'interrupted'>;
   messages: AsyncIterable<DeepAgentsV3Message>;
   toolCalls: AsyncIterable<DeepAgentsV3ToolCall>;
@@ -169,10 +170,11 @@ async function* translateRunEvents(input: {
   const messages = adaptMessages(input.messages, 'run');
   const toolCalls = adaptToolCalls(input.toolCalls);
   const subagents = adaptSubagents(input.subagents, 'run');
+  const outcomes = new ToolCallOutcomeIndex();
   yield* mergeAsyncIterables([
     translateMessages(messages, null),
-    translateToolCalls(toolCalls, null, input.projectToolOutput),
-    translateSubagents(subagents, input.projectToolOutput)
+    translateToolCalls(toolCalls, null, input.projectToolOutput, outcomes),
+    translateSubagents(subagents, input.projectToolOutput, outcomes)
   ]);
 
   if (readRunInterrupted(input.rawRun)) {
@@ -275,13 +277,56 @@ async function* translateVisibleText(
   }
 }
 
+type SettledToolOutcome = PromiseSettledResult<{status: 'finished'} | {status: 'error'; error: string}>;
+
+/** Bind child completion to its parent invocation, not the stream's last state snapshot. */
+class ToolCallOutcomeIndex {
+  private closed = false;
+  private readonly outcomes = new Map<string, Promise<SettledToolOutcome>>();
+  private readonly waiting = new Map<string, Array<(outcome: SettledToolOutcome | null) => void>>();
+
+  record(call: DeepAgentsV3ToolCall): void {
+    // Keep only terminal status, never a second copy of potentially large tool output.
+    const outcome: Promise<SettledToolOutcome> = Promise.allSettled([call.outcome]).then(([result]) =>
+      result.status === 'fulfilled' && result.value.status === 'finished'
+        ? {status: 'fulfilled', value: {status: 'finished'}} : result);
+    this.outcomes.set(call.callId, outcome);
+    const waiting = this.waiting.get(call.callId);
+    this.waiting.delete(call.callId);
+    if (waiting) void outcome.then(result => waiting.forEach(resolve => resolve(result)));
+  }
+
+  read(callId: string): Promise<SettledToolOutcome | null> {
+    const outcome = this.outcomes.get(callId);
+    if (outcome) return outcome;
+    if (this.closed) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const waiting = this.waiting.get(callId) ?? [];
+      waiting.push(resolve);
+      this.waiting.set(callId, waiting);
+    });
+  }
+
+  close(): void {
+    this.closed = true;
+    for (const waiting of this.waiting.values()) for (const resolve of waiting) resolve(null);
+    this.waiting.clear();
+  }
+}
+
 async function* translateToolCalls(
   calls: AsyncIterable<DeepAgentsV3ToolCall>,
   scope: DeepAgentSubagentScope | null,
-  projectToolOutput: ToolOutputProjector
+  projectToolOutput: ToolOutputProjector,
+  outcomes: ToolCallOutcomeIndex
 ): AsyncGenerator<DeepAgentDomainEvent> {
-  for await (const call of calls) {
-    yield* projectToolCallLifecycle(call, scope, projectToolOutput);
+  try {
+    for await (const call of calls) {
+      outcomes.record(call);
+      yield* projectToolCallLifecycle(call, scope, projectToolOutput);
+    }
+  } finally {
+    outcomes.close();
   }
 }
 
@@ -354,6 +399,7 @@ async function* projectToolCallLifecycle(
 async function* translateSubagents(
   subagents: AsyncIterable<DeepAgentsV3Subagent>,
   projectToolOutput: ToolOutputProjector,
+  parentOutcomes: ToolCallOutcomeIndex,
   parentScope: DeepAgentSubagentScope | null = null
 ): AsyncGenerator<DeepAgentDomainEvent> {
   let ordinal = 0;
@@ -371,10 +417,11 @@ async function* translateSubagents(
     };
     const outputSettlement = Promise.allSettled([subagent.output] as const);
     yield { type: 'subagent_started', scope };
+    const outcomes = new ToolCallOutcomeIndex();
     yield* mergeAsyncIterables([
       translateMessages(subagent.messages, scope),
-      translateToolCalls(subagent.toolCalls, scope, projectToolOutput),
-      translateSubagents(subagent.subagents, projectToolOutput, scope)
+      translateToolCalls(subagent.toolCalls, scope, projectToolOutput, outcomes),
+      translateSubagents(subagent.subagents, projectToolOutput, outcomes, scope)
     ]);
     const [settledOutput] = await outputSettlement;
     if (settledOutput.status === 'rejected') {
@@ -388,7 +435,21 @@ async function* translateSubagents(
         error: redact(error instanceof Error ? error.message : String(error))
       };
     } else if (settledOutput.value === 'completed') {
-      yield { type: 'subagent_completed', scope };
+      // The installed v3 transformer can resolve a failed child's last values
+      // when its parent converts the tool failure into a recoverable message.
+      // The actual task outcome is authoritative; do not inspect error prose.
+      const parent = subagent.cause ? await parentOutcomes.read(subagent.cause.toolCallId) : undefined;
+      if (parent?.status === 'rejected') {
+        if (parent.reason instanceof DeepAgentsV3ContractError) throw parent.reason;
+        yield {type: 'subagent_failed', scope,
+          error: redact(parent.reason instanceof Error ? parent.reason.message : String(parent.reason))};
+      } else if (parent?.status === 'fulfilled' && parent.value.status === 'error') {
+        yield {type: 'subagent_failed', scope, error: redact(parent.value.error)};
+      } else if (parent === null) {
+        yield {type: 'subagent_failed', scope, error: 'subagent_task_outcome_unobserved'};
+      } else {
+        yield { type: 'subagent_completed', scope };
+      }
     }
     ordinal += 1;
   }
@@ -612,7 +673,7 @@ function adaptSubagent(subagent: unknown, path: string): DeepAgentsV3Subagent {
     readRequiredField(rawSubagent, 'name', 'deep_agents_v3_subagent_name_missing'),
     'deep_agents_v3_subagent_name_missing'
   );
-  adaptSubagentCause(
+  const cause = adaptSubagentCause(
     readRequiredField(rawSubagent, 'cause', 'deep_agents_v3_subagent_cause_missing')
   );
   const messages = requireAsyncIterable(
@@ -641,6 +702,7 @@ function adaptSubagent(subagent: unknown, path: string): DeepAgentsV3Subagent {
 
   return {
     name,
+    cause,
     output,
     messages: adaptMessages(messages, path),
     toolCalls: adaptToolCalls(toolCalls),

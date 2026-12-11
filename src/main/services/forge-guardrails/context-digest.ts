@@ -1,4 +1,5 @@
 import { AIMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import { isRecord } from '../../../shared/records';
 
 import {
   markIterationOnMessage,
@@ -18,8 +19,12 @@ export type RocContextDigest = {
   nextActions: string[];
 };
 
+type DigestHintCounts = Record<keyof RocContextDigest, number>;
+type DigestLayers = { model: RocContextDigest; hints: RocContextDigest };
+
 const DIGEST_MESSAGE_ID = 'roc-context-digest';
 const MAX_ITEMS_PER_FIELD = 8;
+const digestFields = Object.keys(createEmptyContextDigest()) as Array<keyof RocContextDigest>;
 
 export function createEmptyContextDigest(): RocContextDigest {
   return {
@@ -32,12 +37,13 @@ export function createEmptyContextDigest(): RocContextDigest {
   };
 }
 
-export function createContextDigestMessage(digest: RocContextDigest): AIMessage {
+export function createContextDigestMessage(digest: RocContextDigest, hintCounts?: DigestHintCounts): AIMessage {
   const message = new AIMessage({
     id: DIGEST_MESSAGE_ID,
     content: serializeDigest(digest),
     additional_kwargs: {
-      roc_context_digest: digest
+      roc_context_digest: digest,
+      ...(hintCounts === undefined ? {} : { roc_context_digest_hint_counts: hintCounts })
     }
   });
   return tagForgeMessage(message, 'forge:context_digest');
@@ -63,8 +69,29 @@ export function refreshContextDigestMessage(messages: BaseMessage[], keepRecent:
   if (isEmptyDigest(digest)) {
     return;
   }
-  const existingIndex = messages.findIndex(isContextDigestMessage);
-  const digestMessage = markIterationOnMessage(createContextDigestMessage(digest), 0);
+  // Keep model observations byte-for-byte; only the supplemental hints may
+  // rotate. Persist the trailing hint counts alongside the old digest shape so
+  // subsequent refreshes (including after restart) can distinguish the layers.
+  const retained: DigestLayers[] = [];
+  let existingIndex = -1;
+  for (const [index, message] of messages.entries()) {
+    if (!isContextDigestMessage(message)) continue;
+    const layers = readDigestLayers(message);
+    if (layers === null) return;
+    retained.push(layers);
+    if (existingIndex === -1) existingIndex = index;
+  }
+  const hintCounts = {} as DigestHintCounts;
+  for (const key of digestFields) {
+    const model = retained.flatMap(previous => previous.model[key]);
+    const modelItems = new Set(model);
+    const candidates = [...retained.flatMap(previous => previous.hints[key]), ...digest[key]];
+    const hints = [...new Set(candidates.reverse())].filter(item => !modelItems.has(item))
+      .slice(0, MAX_ITEMS_PER_FIELD).reverse();
+    digest[key] = [...model, ...hints];
+    hintCounts[key] = hints.length;
+  }
+  const digestMessage = markIterationOnMessage(createContextDigestMessage(digest, hintCounts), 0);
   if (existingIndex === -1) {
     const first = messages[0];
     const insertIndex = first !== undefined && first.type === 'system' ? 1 : 0;
@@ -72,6 +99,29 @@ export function refreshContextDigestMessage(messages: BaseMessage[], keepRecent:
     return;
   }
   messages[existingIndex] = digestMessage;
+  for (let index = messages.length - 1; index > existingIndex; index -= 1) {
+    if (isContextDigestMessage(messages[index]!)) messages.splice(index, 1);
+  }
+}
+
+function readDigestLayers(message: AIMessage): DigestLayers | null {
+  const value = message.additional_kwargs.roc_context_digest;
+  if (!isRecord(value)) return null;
+  const counts = message.additional_kwargs.roc_context_digest_hint_counts;
+  const model = createEmptyContextDigest();
+  const hints = createEmptyContextDigest();
+  for (const key of digestFields) {
+    const items = value[key];
+    if (!Array.isArray(items) || !items.every((item): item is string => typeof item === 'string')) return null;
+    const count = isRecord(counts) ? counts[key] : undefined;
+    // Older checkpoints did not distinguish deterministic and model data.
+    // Never guess that an existing string is expendable in that case.
+    const hintCount = typeof count === 'number' && Number.isInteger(count) &&
+      count >= 0 && count <= Math.min(items.length, MAX_ITEMS_PER_FIELD) ? count : 0;
+    model[key] = items.slice(0, items.length - hintCount);
+    hints[key] = items.slice(items.length - hintCount);
+  }
+  return { model, hints };
 }
 
 function digestFromMessage(message: BaseMessage): RocContextDigest {
@@ -148,9 +198,10 @@ function mergeItems(target: string[], source: readonly string[]): void {
 
 function addUnique(target: string[], value: string): void {
   const normalized = value.replace(/\s+/gu, ' ').trim();
-  if (normalized.length === 0 || target.includes(normalized) || target.length >= MAX_ITEMS_PER_FIELD) {
-    return;
-  }
+  if (normalized.length === 0) return;
+  const existingIndex = target.indexOf(normalized);
+  if (existingIndex >= 0) target.splice(existingIndex, 1);
+  else if (target.length >= MAX_ITEMS_PER_FIELD) target.shift();
   target.push(normalized);
 }
 

@@ -17,6 +17,8 @@ before(async () => {
   const outfile = join(directory, 'api.mjs');
   await build({stdin: {contents: `
     export {buildDeepAgent} from './src/main/services/deep-agent/agent-builder';
+    export {adaptDeepAgentRun} from './src/main/services/deep-agent/deep-agent-stream-adapter';
+    export {consumeDeepAgentEventStream,createStreamConsumerState,createUsageAccumulator} from './src/main/services/deep-agent/stream-consumers';
     export * from './src/main/services/deep-agent/tools/roles';
     export * from './src/main/services/deep-agent/tools/role-execution';
     export {defineToolResult} from './src/main/services/deep-agent/tools/definitions/result-contract';
@@ -93,7 +95,7 @@ async function fixture({script, extraContracts = [], roles = Object.keys(roleNam
       const body = JSON.parse(String(init.body));
       requests.push(body);
       let message;
-      try { message = await script(body, requests); }
+      try { message = await script(body, requests, init.signal); }
       catch (error) {scriptErrors.push(error.message); throw error;}
       return new Response(JSON.stringify({id: `fixture-${requests.length}`, object: 'chat.completion', created: 0, model: body.model,
         choices: [{index: 0, finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message: {role: 'assistant', content: null, ...message}}],
@@ -295,4 +297,66 @@ test('parallel calls of the same real role keep search choices, observed handles
       assert.ok(children.some(child => child.call_id === row.envelope.roleExecution.subagentId));
     }
   } finally {f.close();}
+});
+
+test('real child model failure remains failed in both settlement and stream lifecycle', async () => {
+  const f = await fixture({roles: [], script: body => {
+    const text = messagesText(body), results = toolResults(body);
+    if (text.startsWith('child:')) throw new Error('fixture_child_model_unavailable');
+    return results.length ? {content: 'Child failed, no result accepted.'} : {tool_calls: [call('task', {
+      subagent_type: 'general-purpose', description: 'child:general-purpose Read the source.'
+    }, 'failing-child')]};
+  }});
+  try {
+    const raw = await f.agent.streamEvents({messages: [new HumanMessage('Delegate with task.')]}, {...f.config, version: 'v3'});
+    const adapted = api.adaptDeepAgentRun(raw, {projectToolOutput: ({output}) => output});
+    const events = [];
+    for await (const event of adapted.events) events.push(event);
+    await adapted.output;
+    const child = f.rows().find(row => row.kind === 'child');
+    assert.equal(child.envelope.outcomeStatus, 'failed', JSON.stringify(child));
+    const lifecycle = events.filter(event => event.type.startsWith('subagent_'));
+    assert.deepEqual(lifecycle.map(event => event.type), ['subagent_started', 'subagent_failed'],
+      JSON.stringify(lifecycle));
+  } finally {f.close();}
+});
+
+test('cancelling a real child leaves a failed settlement and no open projected lifecycle', async () => {
+  const started = Promise.withResolvers();
+  const controller = new AbortController();
+  const f = await fixture({roles: [], script: async (body, _requests, signal) => {
+    const text = messagesText(body);
+    if (text.startsWith('child:')) {
+      started.resolve();
+      await new Promise((_, reject) => {
+        const abort = () => reject(signal.reason);
+        if (signal.aborted) abort();
+        else signal.addEventListener('abort', abort, {once: true});
+      });
+      assert.fail('aborted child must not produce a result');
+    }
+    return {tool_calls: [call('task', {
+      subagent_type: 'general-purpose', description: 'child:general-purpose Read the source.'
+    }, 'cancelled-child')]};
+  }});
+  try {
+    const raw = await f.agent.streamEvents({messages: [new HumanMessage('Delegate with task.')]}, {
+      ...f.config, version: 'v3', signal: controller.signal
+    });
+    const adapted = api.adaptDeepAgentRun(raw, {projectToolOutput: ({output}) => output});
+    const output = Promise.allSettled([adapted.output]);
+    const events = [];
+    const consumed = api.consumeDeepAgentEventStream({events: adapted.events,
+      state: api.createStreamConsumerState({usageAccumulator: api.createUsageAccumulator()}), runId: 'run',
+      callbacks: {emitRuntimeEvent(event) {events.push(event);}}}).then(() => undefined, error => error);
+    await waitFor(started.promise);
+    controller.abort(new DOMException('fixture_cancelled', 'AbortError'));
+    assert.ok(await waitFor(consumed), 'cancellation must not become a successful root result');
+    assert.equal((await waitFor(output))[0].status, 'rejected');
+    const child = f.rows().find(row => row.kind === 'child');
+    assert.equal(child.envelope.outcomeStatus, 'failed', JSON.stringify(child));
+    const lifecycle = events.filter(event => event.type === 'subagent_event').map(event => event.event.kind);
+    assert.deepEqual(lifecycle, ['started', 'failed']);
+    assert.equal(f.requests.length, 2, 'cancellation must not retry or resume the parent model');
+  } finally {controller.abort(); f.close();}
 });

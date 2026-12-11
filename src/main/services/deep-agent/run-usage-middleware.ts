@@ -122,8 +122,10 @@ export function createRunUsageMiddleware(
       }
       ledger.reserve(runId, limits, { id: callId, kind: isChildTask ? 'child' : 'tool', tokens: 0, inputHash, envelope });
       let result;
+      let childResult: ToolMessage | undefined;
       try {
         result = await (childExecution ? withToolRoleExecution(childExecution, () => handler(request)) : handler(request));
+        if (isChildTask) childResult = readChildTaskResult(result, request.toolCall.id!);
         if (childExecution && isCommand(result)) {
           // Isolated children return their task result, not private middleware
           // channels. Otherwise parallel tasks overwrite parent LastValue state.
@@ -145,8 +147,8 @@ export function createRunUsageMiddleware(
         } : {});
         throw error;
       }
-      const childFailed = isChildTask && ToolMessage.isInstance(result) && result.status === 'error';
-      ledger.settle(runId, callId, 0, 'settled', isChildTask ? hashToolInput(ToolMessage.isInstance(result) ? result.content : result) : undefined,
+      const childFailed = childResult?.status === 'error';
+      ledger.settle(runId, callId, 0, 'settled', childResult ? hashToolInput(childResult.content) : undefined,
         isChildTask ? {
           outcomeStatus: childFailed ? 'failed' : 'completed',
           ...(childFailed ? { failureCode: 'child_task_reported_error' } : {})
@@ -156,6 +158,16 @@ export function createRunUsageMiddleware(
       return result;
     }
   });
+}
+
+/** Modern task tools may return a Command; only their bound ToolMessage settles the child. */
+function readChildTaskResult(result: unknown, toolCallId: string): ToolMessage {
+  const messages = isCommand(result) && isRecord(result.update) && Array.isArray(result.update.messages)
+    ? result.update.messages : [result];
+  const matches = messages.filter(message => ToolMessage.isInstance(message) &&
+    message.name === 'task' && message.tool_call_id === toolCallId);
+  if (matches.length !== 1 || messages.length !== 1) throw new Error('run_child_task_result_invalid');
+  return matches[0] as ToolMessage;
 }
 
 function readRoleExecution(runId: string, policy?: EffectiveToolPolicy): ToolRoleExecution | undefined {

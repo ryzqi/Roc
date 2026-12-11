@@ -21,7 +21,13 @@ const LOCK_FILES = ['tools.lock.json', 'tex-bundle-files.txt'] as const;
  */
 const SCRIPTED_SRC_FILES = [
   'src/main/plugins/research/pdfjs-assets.ts',
-  'src/main/plugins/research/document-result-receipt.ts'
+  'src/main/plugins/research/document-result-receipt.ts',
+  'scripts/lib/decode-json.ts',
+  'src/main/services/provider-request-retry.ts',
+  'src/main/services/errors.ts',
+  'src/main/services/error-redaction.ts',
+  'src/main/services/log-record.ts',
+  'src/shared/records.ts'
 ] as const;
 const SCRIPT_FILES = [
   'prepare.ts',

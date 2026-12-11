@@ -224,3 +224,22 @@ test('edit preserves inactive stored entries rather than persisting their filter
   assert.equal((await f.backend.edit(path, 'HEAD', 'updated')).occurrences, 1);
   assert.equal(await f.content(), 'updated\n' + hidden);
 });
+
+test('memory backend rejects invalid TTL edits and isolates legacy overflow on load', async t => {
+  const f = fixture(t);
+  const healthy = '## 2020-01-01\n\n' + structuredEntry('[]') + '\n  ttlDays: 30';
+  assert.equal((await f.backend.write(path, healthy)).error, undefined);
+  for (const ttl of ['100000000', '-1', '1 day']) {
+    assert.match((await f.backend.edit(path, 'ttlDays: 30', `ttlDays: ${ttl}`)).error, /malformed memory entry/);
+    assert.equal(await f.content(), healthy);
+  }
+  // Simulate pre-fix data; one bad archived entry must not break memory middleware loading.
+  await f.delegate.write(path, 'Healthy manual note\n\n' + healthy.replace('ttlDays: 30', 'ttlDays: 100000000'));
+  const read = await f.backend.readRaw(path);
+  assert.equal(read.error, undefined);
+  assert.ok(read.data.content.includes('Healthy manual note'));
+  assert.ok(!read.data.content.includes('synthetic fixture'));
+  const [loaded] = await f.backend.downloadFiles([path]);
+  assert.equal(loaded.error, null);
+  assert.equal(new TextDecoder().decode(loaded.content), read.data.content);
+});

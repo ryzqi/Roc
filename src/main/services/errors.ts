@@ -1,6 +1,6 @@
-import { redactErrorText } from './error-redaction';
+import { redactErrorText } from './error-redaction.ts';
 import type { DefaultModelState, IpcResult, RocError, RocErrorCategory } from '../../shared/types';
-import { getLogContext, type LogEvent, type LogEventContext } from './log-record';
+import { getLogContext, type LogEvent, type LogEventContext } from './log-record.ts';
 import type { LogService } from './log-service';
 
 type ErrorLogService = Pick<LogService, 'append' | 'warn' | 'error'>;

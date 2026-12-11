@@ -1,4 +1,4 @@
-import { redactErrorText } from './error-redaction';
+import { redactErrorText } from './error-redaction.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PinoLogLevel } from '../infrastructure/pino-backend';
 

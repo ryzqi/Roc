@@ -18,6 +18,7 @@ before(async () => {
     export { EffectReconciliationService } from './src/main/services/deep-agent/effect-reconciliation-service';
     export { AtomicFilesystemBackend } from './src/main/services/deep-agent/atomic-filesystem-backend';
     export { createToolEffectIdempotencyMiddleware } from './src/main/services/deep-agent/tool-effect-idempotency';
+    export { runInputMessageId } from './src/main/services/deep-agent/run-usage-ledger';
     export { createCapabilityOperationContext, runWithCapabilityOperationContext } from './src/main/kernel/capability-operation-context';
   `, resolveDir: process.cwd(), sourcefile: 'agent-effect-recovery-test.ts'}, outfile, bundle: true, packages: 'external',
   platform: 'node', format: 'esm', loader: {'.md': 'text'}, logLevel: 'silent'});
@@ -56,6 +57,16 @@ function open(file, executor, serviceFactory, beforeResumeModel) {
     }
     await runtime.shutdown(); if (db.open) db.close();
   }};
+}
+
+async function* consumeResumeInputOnStreamStart(fixture, runId) {
+  // Preparing a stream happens before the continuation is committed. The
+  // production executor does not run graph work until events are consumed.
+  assert.equal(fixture.repository.getRun(runId).status, 'running');
+  const inputs = fixture.ledger.pendingCorrections(runId, true);
+  assert.equal(inputs.length, 1);
+  fixture.ledger.consumeCorrections(runId,
+    inputs.map(item => api.runInputMessageId(runId, item.submission_id)));
 }
 
 test('failed run releases memory before verification and still publishes when verification fails', {timeout: 5000}, async () => {
@@ -212,9 +223,7 @@ test('production runtime reconciles interrupted write, refreshes handoff and res
     resumed++;
     assert.equal(input.resumeFromCheckpoint, true);
     assert.equal(reopened.store.beginOperation(f.operation).kind, 'replay');
-    reopened.ledger.consumeCorrections(input.run.id, reopened.ledger.pendingCorrections(input.run.id)
-      .map(item => `roc-correction:${item.submission_id}`));
-    return {events: (async function* () {})(), outcome: Promise.resolve({status: 'completed', finalMessage: 'Recovered.',
+    return {events: consumeResumeInputOnStreamStart(reopened, input.run.id), outcome: Promise.resolve({status: 'completed', finalMessage: 'Recovered.',
       finalResponse: 'Recovered.', summarySource: {successfulToolNames: ['write_file']}, usage})};
   }});
   try {
@@ -275,9 +284,7 @@ test('resume preparation excludes reconciliation and another resume before model
   let executions = 0;
   const reopened = open(f.path, {execute(input) {
     executions++;
-    reopened.ledger.consumeCorrections(input.run.id, reopened.ledger.pendingCorrections(input.run.id)
-      .map(item => `roc-correction:${item.submission_id}`));
-    return {events: (async function* () {})(), outcome: Promise.resolve({status: 'completed', finalMessage: 'Recovered.',
+    return {events: consumeResumeInputOnStreamStart(reopened, input.run.id), outcome: Promise.resolve({status: 'completed', finalMessage: 'Recovered.',
       finalResponse: 'Recovered.', summarySource: {successfulToolNames: ['write_file']}, usage})};
   }}, undefined, async () => { entered.resolve(); await continueResume.promise; });
   let pending;
@@ -404,9 +411,7 @@ test('resume refuses a settling execution before dispatch and succeeds after its
   const fixture = open(join(root, 'agent.db'), {async execute({run}) {
     executions++;
     if (executions > 1) {
-      fixture.ledger.consumeCorrections(run.id, fixture.ledger.pendingCorrections(run.id)
-        .map(item => `roc-correction:${item.submission_id}`));
-      return {events: (async function* () {})(), outcome: Promise.resolve({status: 'completed', finalMessage: 'Done.',
+      return {events: consumeResumeInputOnStreamStart(fixture, run.id), outcome: Promise.resolve({status: 'completed', finalMessage: 'Done.',
         finalResponse: 'Done.', summarySource: {successfulToolNames: ['write_file']}, usage})};
     }
     const operation = {runId: run.id, threadId: run.threadId, executionPath: 'main', checkpointId: 'checkpoint',

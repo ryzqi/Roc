@@ -1,17 +1,15 @@
-import {before, test} from 'node:test';
+import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {setImmediate as nextTurn} from 'node:timers/promises';
-import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
-
-let api;
-before(async () => {api = await importTypeScriptModule('scripts/research/download-asset.ts', {platform: 'node'});});
+import * as api from '../../scripts/research/download-asset.ts';
 const deferred = () => {let resolve; const promise = new Promise(r => {resolve = r;}); return {promise, resolve};};
 async function scene(handler) {
-  const root = await mkdtemp('/private/tmp/roc-download-lifecycle-');
+  const root = await mkdtemp(join(tmpdir(), 'roc-download-lifecycle-'));
   const server = createServer(handler);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {root, target: join(root, 'asset'), url: `http://127.0.0.1:${server.address().port}/asset`,

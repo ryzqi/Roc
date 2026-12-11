@@ -1,5 +1,5 @@
 import type { ChatRunEvent } from '../../../shared/types';
-import type { DeepAgentDomainEvent, DeepAgentInterrupt } from './deep-agent-stream-adapter';
+import type { DeepAgentDomainEvent, DeepAgentInterrupt, DeepAgentSubagentScope } from './deep-agent-stream-adapter';
 import { projectSubagentEvent, projectToolCallEvent } from './subagent-projection';
 import { updateUsageAccumulator, type ProviderUsageAccumulator } from './stream-usage-accumulator';
 
@@ -39,13 +39,42 @@ export async function consumeDeepAgentEventStream(input: {
   runId: string;
   callbacks: StreamConsumerCallbacks;
 }): Promise<void> {
-  for await (const event of input.events) {
+  const openSubagents = new Map<string, DeepAgentSubagentScope>();
+  const source = input.events[Symbol.asyncIterator]();
+  const events: AsyncIterable<DeepAgentDomainEvent> = {
+    [Symbol.asyncIterator]: () => ({
+      next: async () => {
+        try {
+          return await source.next();
+        } catch (error) {
+          // A cancelled v3 stream may reject before yielding child terminal events.
+          // Close only observed, still-open UI lifecycles; this is not a successful
+          // child result and does not replace the root's original failure.
+          for (const scope of [...openSubagents.values()].reverse()) {
+            try {
+              consumeDeepAgentEvent({event: {type: 'subagent_failed', scope,
+                error: 'subagent_result_unconfirmed_after_stream_failure'},
+                runId: input.runId, state: input.state, callbacks: input.callbacks});
+            } catch { /* A failed event sink must not hide the source failure. */ }
+          }
+          openSubagents.clear();
+          throw error;
+        }
+      },
+      return: source.return?.bind(source)
+    })
+  };
+  for await (const event of events) {
     consumeDeepAgentEvent({
       event,
       runId: input.runId,
       state: input.state,
       callbacks: input.callbacks
     });
+    if (event.type === 'subagent_started') openSubagents.set(event.scope.ordinalPath.join('.'), event.scope);
+    else if (event.type === 'subagent_completed' || event.type === 'subagent_failed') {
+      openSubagents.delete(event.scope.ordinalPath.join('.'));
+    }
   }
 }
 

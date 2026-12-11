@@ -262,59 +262,68 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
     protectedThreadIds: readonly string[];
     maxCheckpointsPerThread: number;
   }): CheckpointDeleteResult {
-    if (input.maxCheckpointsPerThread < 1) {
+    if (!Number.isSafeInteger(input.maxCheckpointsPerThread) || input.maxCheckpointsPerThread < 1) {
       throw new Error('agent_checkpoint_retention_limit_invalid');
     }
     return this.db.transaction(() => {
       this.db.exec(`
-        DROP TABLE IF EXISTS temp.checkpoint_retention_protected_threads;
-        CREATE TEMP TABLE checkpoint_retention_protected_threads (
-          thread_id TEXT PRIMARY KEY
-        );
+        CREATE TEMP TABLE checkpoint_retention_protected_threads (thread_id TEXT PRIMARY KEY);
+        CREATE TEMP TABLE checkpoint_retention_pruned (
+          thread_id TEXT NOT NULL,
+          checkpoint_ns TEXT NOT NULL,
+          checkpoint_id TEXT NOT NULL,
+          PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id)
+        ) WITHOUT ROWID;
       `);
       try {
         const insertProtectedThread = this.db.prepare(
-          'INSERT INTO checkpoint_retention_protected_threads (thread_id) VALUES (?)'
+          'INSERT OR IGNORE INTO temp.checkpoint_retention_protected_threads (thread_id) VALUES (?)'
         );
-        for (const threadId of input.protectedThreadIds) {
-          insertProtectedThread.run(threadId);
-        }
-        const rows = this.db
-          .prepare(
-            `SELECT thread_id, checkpoint_ns, checkpoint_id
-             FROM (
-               SELECT thread_id,
-                      checkpoint_ns,
-                      checkpoint_id,
-                      ROW_NUMBER() OVER (
-                        PARTITION BY thread_id
-                        ORDER BY created_at DESC, checkpoint_id DESC
-                      ) AS checkpoint_rank
-               FROM langgraph_checkpoints
-               WHERE thread_id NOT IN (SELECT thread_id FROM checkpoint_retention_protected_threads)
-             )
-             WHERE checkpoint_rank > ?`
+        for (const threadId of input.protectedThreadIds) insertProtectedThread.run(threadId);
+        // The thread limit includes subgraph checkpoints, but the latest root is
+        // the continuation point for the next turn even if a child was saved later.
+        const toPrune = this.db.prepare(`
+          INSERT INTO temp.checkpoint_retention_pruned
+          WITH eligible AS (
+            SELECT thread_id, checkpoint_ns, checkpoint_id, created_at,
+                   MAX(CASE WHEN checkpoint_ns = '' THEN checkpoint_id END)
+                     OVER (PARTITION BY thread_id) AS latest_root
+            FROM langgraph_checkpoints
+            WHERE thread_id NOT IN (SELECT thread_id FROM temp.checkpoint_retention_protected_threads)
+          ), ranked AS (
+            SELECT thread_id, checkpoint_ns, checkpoint_id,
+                   ROW_NUMBER() OVER (
+                     PARTITION BY thread_id
+                     ORDER BY CASE WHEN checkpoint_ns = '' AND checkpoint_id = latest_root THEN 0 ELSE 1 END,
+                              created_at DESC, checkpoint_id DESC, checkpoint_ns ASC
+                   ) AS checkpoint_rank
+            FROM eligible
           )
-          .all(input.maxCheckpointsPerThread) as Array<
-          Pick<StoredCheckpointRow, 'thread_id' | 'checkpoint_ns' | 'checkpoint_id'>
-        >;
-        const deleteWrites = this.db.prepare(
-          `DELETE FROM langgraph_checkpoint_writes
-           WHERE thread_id = ? AND checkpoint_ns = ? AND checkpoint_id = ?`
-        );
-        const deleteCheckpoint = this.db.prepare(
-          `DELETE FROM langgraph_checkpoints
-           WHERE thread_id = ? AND checkpoint_ns = ? AND checkpoint_id = ?`
-        );
-        let checkpoints = 0;
-        let checkpointWrites = 0;
-        for (const row of rows) {
-          checkpointWrites += deleteWrites.run(row.thread_id, row.checkpoint_ns, row.checkpoint_id).changes;
-          checkpoints += deleteCheckpoint.run(row.thread_id, row.checkpoint_ns, row.checkpoint_id).changes;
-        }
+          SELECT thread_id, checkpoint_ns, checkpoint_id FROM ranked WHERE checkpoint_rank > ?
+        `).run(input.maxCheckpointsPerThread).changes;
+        if (toPrune === 0) return {checkpoints: 0, checkpointWrites: 0};
+
+        // Intentional cuts start a new retained chain; unrelated missing parents
+        // are still corruption and remain visible to integrity validation.
+        this.db.exec(`
+          UPDATE langgraph_checkpoints
+          SET parent_checkpoint_id = NULL
+          WHERE (thread_id, checkpoint_ns, parent_checkpoint_id) IN
+            (SELECT thread_id, checkpoint_ns, checkpoint_id FROM temp.checkpoint_retention_pruned)
+        `);
+        const checkpointWrites = this.db.prepare(`
+          DELETE FROM langgraph_checkpoint_writes
+          WHERE (thread_id, checkpoint_ns, checkpoint_id) IN
+            (SELECT thread_id, checkpoint_ns, checkpoint_id FROM temp.checkpoint_retention_pruned)
+        `).run().changes;
+        const checkpoints = this.db.prepare(`
+          DELETE FROM langgraph_checkpoints
+          WHERE (thread_id, checkpoint_ns, checkpoint_id) IN
+            (SELECT thread_id, checkpoint_ns, checkpoint_id FROM temp.checkpoint_retention_pruned)
+        `).run().changes;
         return { checkpoints, checkpointWrites };
       } finally {
-        this.db.exec('DROP TABLE IF EXISTS temp.checkpoint_retention_protected_threads;');
+        this.db.exec('DROP TABLE temp.checkpoint_retention_pruned; DROP TABLE temp.checkpoint_retention_protected_threads;');
       }
     })();
   }
@@ -420,7 +429,7 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
              LIMIT 1
            )
            AND channel = '__interrupt__'
-         ORDER BY rowid ASC`
+         ORDER BY task_path ASC, task_id ASC, idx ASC`
       )
       .all(threadId, threadId) as Array<Pick<WriteRow, 'value_type' | 'value_blob'>>;
     if (rows.length === 0) {
@@ -455,7 +464,7 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
 
   hasCheckpoint(threadId: string): boolean {
     const row = this.db
-      .prepare('SELECT 1 FROM langgraph_checkpoints WHERE thread_id = ? LIMIT 1')
+      .prepare("SELECT 1 FROM langgraph_checkpoints WHERE thread_id = ? AND checkpoint_ns = '' LIMIT 1")
       .get(threadId) as { 1: number } | undefined;
     return row !== undefined;
   }

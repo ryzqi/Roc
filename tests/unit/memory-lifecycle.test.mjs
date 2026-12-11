@@ -200,3 +200,81 @@ test('revalidation with new evidence in the same run remains supported and probe
   assert.equal(await f.read(), before);
   assert.equal(f.audit.length, auditLength);
 });
+
+test('unrepresentable TTL requests are rejected without poisoning later memory reads', async t => {
+  const f = fixture(t);
+  assert.equal((await f.writer.recordCandidate(request(), early)).status, 'accepted');
+  const before = await f.read();
+  for (const ttlDays of [100_000_000, Number.MAX_SAFE_INTEGER, 1e100]) {
+    const result = await f.writer.recordCandidate(request({ key: 'oversized-ttl', ttlDays, sourceRunId: `ttl-${ttlDays}` }), later);
+    assert.equal(result.status, 'rejected');
+    assert.equal(result.reason, 'ttl_days_invalid');
+    assert.equal(await f.read(), before);
+  }
+  assert.equal(visible([await f.read()]).length, 1);
+});
+
+test('invalid persisted TTL is quarantined without reviving an archive or hiding unrelated facts', () => {
+  const old = document();
+  const healthy = document({ key: 'healthy', summary: 'Healthy unrelated fact' });
+  for (const ttl of ['-1', '0', '1 day', '1e9', '1.5', 'NaN', '100000000', '9007199254740991']) {
+    const invalid = document({ summary: 'Invalid expiry replacement', ttlDays: 1 }, later).replace('ttlDays: 1', `ttlDays: ${ttl}`);
+    assert.equal(api.parseAutoMemoryEntries(invalid)[0].parseError, 'memory_ttl_days_invalid');
+    for (const contents of [[old, invalid, healthy], [invalid, healthy, old]]) {
+      assert.deepEqual(visible(contents).map(entry => entry.key), ['healthy']);
+      assert.equal(api.pruneExpiredAutoMemoryEntries(invalid, '2020-01-10').removed.length, 0);
+    }
+  }
+});
+
+test('one legacy overflowing TTL cannot crash injection, search, or maintenance projection', () => {
+  const bad = document({ key: 'overflow', ttlDays: 100_000_000 }, later);
+  const healthy = document({ key: 'healthy' });
+  assert.doesNotThrow(() => visible([bad, healthy]));
+  assert.deepEqual(visible([bad, healthy]).map(entry => entry.key), ['healthy']);
+  assert.doesNotThrow(() => api.pruneExpiredAutoMemoryEntries(bad, '2020-01-10'));
+});
+
+test('case-sensitive fact corrections and evidence changes are not swallowed as retries', async t => {
+  const f = fixture(t);
+  const original = request({ summary: 'The supported callable is parseURL().', evidence: ['tool observed parseURL()'], sourceRunId: 'case-run' });
+  assert.equal((await f.writer.recordCandidate(original, early)).status, 'accepted');
+  const correction = { ...original, summary: 'The supported callable is parseUrl().', evidence: ['tool observed parseUrl()'] };
+  assert.equal((await f.writer.recordCandidate(correction, later)).status, 'accepted');
+  assert.equal(visible([await f.read()])[0].summary, correction.summary);
+  const before = await f.read();
+  assert.equal((await f.writer.recordCandidate(correction, '2020-01-04T00:00:00.000Z')).status, 'duplicate');
+  assert.equal(await f.read(), before);
+});
+
+test('preference corrections retain case-sensitive literal choices', async t => {
+  const f = fixture(t);
+  const first = request({ type: 'user_preference', key: 'project-spelling', summary: 'Spell the project Roc.', evidence: ['user confirmed: "Roc"'] });
+  assert.equal((await f.writer.recordCandidate(first, early)).status, 'accepted');
+  const next = { ...first, summary: 'Spell the project ROC.', evidence: ['user confirmed: "ROC"'], sourceRunId: 'new-input' };
+  assert.equal((await f.writer.recordCandidate(next, later)).status, 'superseded');
+  const text = await f.repository.readFile({ scope: 'global', kind: 'user' });
+  assert.ok(text.includes('Spell the project ROC.'));
+  assert.ok(!text.includes('Spell the project Roc.'));
+});
+
+test('a valid long lifetime is not incorrectly expired by extended-year ISO comparison', () => {
+  const long = document({ ttlDays: 3_000_000 });
+  assert.equal(api.parseAutoMemoryEntries(long)[0].parseError, null);
+  assert.equal(visible([long]).length, 1);
+  const short = document({ ttlDays: 1 });
+  assert.equal(visible([short], A, '2020-01-02').length, 1, 'expiry day remains inclusive');
+  assert.equal(visible([short], A, '2020-01-03').length, 0);
+});
+
+test('repository search and preview continue after a legacy TTL overflow without promoting the bad fact', async t => {
+  const f = fixture(t);
+  const bad = document({ key: 'overflow-marker', ttlDays: 100_000_000 }, later);
+  const healthy = document({ key: 'healthy-marker', summary: 'Healthy marker for retrieval' });
+  assert.equal((await f.repository.writeFile({ scope: 'workspace', kind: 'memory', content: bad + '\n\n' + healthy })).ok, true);
+  const results = await f.repository.searchEntries({ query: 'marker', applicability: A });
+  assert.deepEqual(results.hits.map(hit => hit.key), ['healthy-marker']);
+  const preview = await f.repository.buildSnapshotPreview(A);
+  assert.ok(preview.text.includes('Healthy marker for retrieval'));
+  assert.ok(!preview.text.includes('overflow-marker'));
+});

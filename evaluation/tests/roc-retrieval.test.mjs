@@ -3,6 +3,7 @@ import {after, test} from 'node:test';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
 import {createInterface} from 'node:readline';
+import {setImmediate as nextTurn} from 'node:timers/promises';
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
@@ -347,22 +348,39 @@ test('factory errors never retry a failed or malformed production embedding requ
   }
 });
 
-test('production reranker retains failed and timeout receipts without retrying or substituting scores', async t => {
+test('production reranker preserves receipts and bounds transient retries without substituting scores', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: 0});
+  t.mock.method(Math, 'random', () => 0.5);
   const source = fixture('reranker-failure');
-  for (const status of ['failed', 'timeout']) {
+  for (const [status, retryable, reply] of [
+    ['failed', false, async () => new Response(null, {status: 400})],
+    ['failed', true, async () => new Response(null, {status: 503})],
+    ['timeout', true, async signal => untilAbort(signal)]
+  ]) {
     let calls = 0;
     const transport = await open(t, source, {rerank: 'semantic'}, {
-      rerankerFetch: async (_url, init) => {
-        calls++;
-        if (status === 'timeout') return await untilAbort(init.signal);
-        throw new Error(`${rerankerEndpoint}/${rerankerCredential}`);
-      }
+      rerankerFetch: async (_url, init) => {calls++; return await reply(init.signal);}
     });
-    const ranked = await transport.rerank('query', ['document']);
+    const pending = transport.rerank('query', ['document']);
+    await nextTurn();
+    assert.equal(calls, 1);
+    if (retryable) {
+      for (const [index, delay] of [1500, 3000, 6000].entries()) {
+        if (status === 'timeout') {t.mock.timers.tick(100); await nextTurn();}
+        t.mock.timers.tick(delay - 1);
+        await nextTurn();
+        assert.equal(calls, index + 1);
+        t.mock.timers.tick(1);
+        await nextTurn();
+        assert.equal(calls, index + 2);
+      }
+      if (status === 'timeout') {t.mock.timers.tick(100); await nextTurn();}
+    }
+    const ranked = await pending;
     assert.equal(ranked.scores, null);
     assert.equal(ranked.receipt.status, status);
     assert.equal(ranked.receipt.configHash, transport.identity.reranker.configurationHash);
-    assert.equal(calls, 1);
+    assert.equal(calls, retryable ? 4 : 1);
   }
 });
 

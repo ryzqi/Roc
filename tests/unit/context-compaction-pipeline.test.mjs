@@ -531,3 +531,236 @@ test('resume rereads original evidence and missing content cannot be replaced by
   assert.deepEqual(failure.record.risks, ['evidence_unverifiable']);
   assert.equal(hasEvent(fixture.events, 'context_summary_completed'), false);
 });
+
+test('summary tail keeps every result when the cutoff starts inside a parallel tool group', async () => {
+  const call = new AIMessage({id: 'parallel', content: '', tool_calls: [
+    {id: 'first', name: 'read_file', args: {path: 'a'}, type: 'tool_call'},
+    {id: 'second', name: 'read_file', args: {path: 'b'}, type: 'tool_call'}
+  ]});
+  const first = new ToolMessage({id: 'first-result', tool_call_id: 'first', content: 'First source.'});
+  const second = new ToolMessage({id: 'second-result', tool_call_id: 'second', content: 'Second source.'});
+  const fixture = createFixture({messages: [new HumanMessage('Compare both sources.'), call, first, second,
+    ...Array.from({length: 5}, (_, i) => new AIMessage(`Later observation ${i}.`))]});
+  const compacted = await api.runContextCompaction(fixture.input);
+  assert.ok(compacted.includes(call));
+  for (const result of [first, second]) {
+    assert.ok(compacted.includes(result), `retained parallel call needs ${result.tool_call_id}`);
+    assert.ok(compacted.indexOf(result) > compacted.indexOf(call));
+  }
+});
+
+test('repeated summarization supplies the previous digest as attributed history', async () => {
+  const fixture = createFixture({messages: [new HumanMessage('Finish the existing report.'),
+    ...Array.from({length: 10}, (_, i) => new AIMessage(`Old observation ${i}.`))],
+    summarize: async () => summary({facts: ['A hard-won observation from the oldest context.']})});
+  const first = await api.runContextCompaction(fixture.input);
+  let nextInput;
+  await api.runContextCompaction({...fixture.input, messages: [...first,
+    ...Array.from({length: 8}, (_, i) => new AIMessage(`New observation ${i}.`)),
+    new HumanMessage('Continue the report.')], summarize: async input => {nextInput = input; return summary();}});
+  const prior = nextInput.messages.filter(message => message.additional_kwargs.roc_context_digest);
+  assert.equal(prior.length, 1);
+  assert.match(prior[0].content, /hard-won observation/);
+  const transcript = fixture.persisted.filter(artifact => artifact.kind === 'transcript').at(-1);
+  assert.match(transcript.content, /hard-won observation/);
+});
+
+test('deterministic refresh does not replace observations retained by the preceding summary', async () => {
+  const fixture = createFixture({messages: [new HumanMessage('Continue the investigation.'),
+    ...Array.from({length: 10}, (_, i) => new AIMessage(`Old observation ${i}.`))],
+    summarize: async () => summary({facts: Array.from({length: 12}, (_, i) => `Saved observation ${i}.`)})});
+  const first = await api.runContextCompaction(fixture.input);
+  const oldDigest = first.find(message => message.additional_kwargs.roc_context_digest);
+  const beforeContent = oldDigest.content;
+  const input = [...first, withIteration(new AIMessage('Decision: Use the safe boundary.'), 0),
+    ...Array.from({length: 5}, (_, i) => withIteration(new AIMessage(`Recent step ${i}.`), i + 1))];
+  const compacted = await api.runContextCompaction({...fixture.input, messages: input, countTokens: async () => 89});
+  const retained = compacted.find(message => message.additional_kwargs.roc_context_digest);
+  for (let i = 0; i < 12; i++) assert.ok(retained.content.includes(`Saved observation ${i}.`));
+  assert.equal(oldDigest.content, beforeContent, 'deterministic editing must not mutate the previous checkpoint');
+});
+
+test('repeated deterministic refreshes keep legacy model observations and a bounded recent hint set', async () => {
+  // The previous model checkpoint used only roc_context_digest metadata.
+  const observations = Array.from({length: 12}, (_, i) => `Model observation ${i}: exact  spacing.\nReceipt kept.`);
+  const fixture = createFixture({messages: [new HumanMessage('Continue the report.')],
+    summarize: async () => summary({facts: observations})});
+  const first = await api.runContextCompaction(fixture.input);
+  let digest = first.find(message => message.additional_kwargs.roc_context_digest);
+  const stable = [...digest.additional_kwargs.roc_context_digest.facts];
+  assert.deepEqual(stable, ['Current goal: Keep the current task coherent.', ...observations]);
+
+  // Each cycle supplies a different eligible hint; original hint messages may
+  // already have been dropped. Carry precisely the checkpointed digest forward.
+  for (let i = 0; i < 20; i++) {
+    const messages = [fixture.input.messages[0], digest,
+      withIteration(new AIMessage(`Fact: Deterministic hint ${i}.\nNext: Follow-up ${i}.`), 0),
+      ...Array.from({length: 4}, (_, j) => withIteration(new AIMessage(`Recent step ${i}:${j}.`), j + 1))];
+    const compacted = await api.runContextCompaction({...fixture.input, messages, countTokens: async () => 89});
+    digest = compacted.find(message => message.additional_kwargs.roc_context_digest);
+    // Rehydrate a new message between refreshes: no in-memory identity or
+    // WeakMap state can identify which entries are stable and which are hints.
+    digest = new AIMessage({id: digest.id, content: digest.content,
+      additional_kwargs: structuredClone(digest.additional_kwargs)});
+  }
+  assert.deepEqual(digest.additional_kwargs.roc_context_digest.facts, [
+    ...stable, ...Array.from({length: 8}, (_, i) => `Deterministic hint ${i + 12}.`)
+  ]);
+  assert.deepEqual(digest.additional_kwargs.roc_context_digest.nextActions, [
+    'Continue with the next task', ...Array.from({length: 8}, (_, i) => `Follow-up ${i + 12}.`)
+  ]);
+});
+
+test('a prior digest trimmed from the summary request remains in the recoverable source transcript', async () => {
+  const marker = 'The previous compaction retained this unique observation.';
+  const fixture = createFixture({messages: [new HumanMessage('Write the existing report.')],
+    summarize: async () => summary({facts: [marker]})});
+  const first = await api.runContextCompaction(fixture.input);
+  let nextInput;
+  const result = await api.runContextCompaction({...fixture.input, messages: [...first,
+    ...Array.from({length: 8}, (_, i) => new AIMessage(`New observation ${i}.`))],
+    countTokens: async messages => {
+      if (messages[0]?.type !== 'system') return 90;
+      const envelope = JSON.parse(messages[1].content);
+      return envelope.messages.some(message => message.id === 'roc-context-digest') ? 1_500 : 500;
+    },
+    summarize: async input => {nextInput = input; return summary();}
+  });
+  assert.ok(nextInput.messages.length > 0, 'the request should retain newer summary inputs');
+  assert.ok(nextInput.messages.every(message => !message.additional_kwargs.roc_context_digest));
+  const transcript = fixture.persistedArtifacts.filter(artifact => artifact.kind === 'transcript').at(-1);
+  assert.ok(nextInput.artifactReferences.some(locator => locator.includes(transcript.artifactId)));
+  const contract = JSON.parse(result.find(message => message.id === 'roc-context-contract').content);
+  assert.ok(contract.sourceSpans.some(locator => locator.includes(transcript.artifactId)));
+  const reader = artifactToolApi.createContextArtifactReadTool({
+    artifactStore: fixture.artifactStore, threadId: 'thread-1', workspaceHash: 'workspace-hash'
+  });
+  const recovered = JSON.parse(await reader.invoke({artifactId: transcript.artifactId, sha256: transcript.sha256}));
+  assert.equal(recovered.complete, true);
+  const priorDigest = JSON.parse(recovered.content).find(message => message.id === 'roc-context-digest');
+  assert.ok(priorDigest.content.includes(marker));
+});
+
+test('hard-limit shedding archives complete recent groups and verifies the final context contract', async () => {
+  const user = new HumanMessage({id: 'active-user', content: 'Keep the pending approval intact.'});
+  const pending = withIteration(new AIMessage({id: 'pending', content: '', tool_calls: [
+    {id: 'already-read', name: 'read_file', args: {}, type: 'tool_call'},
+    {id: 'awaiting-approval', name: 'write_file', args: {}, type: 'tool_call'}
+  ]}), 0);
+  const pendingSibling = withIteration(new ToolMessage({id: 'pending-sibling',
+    tool_call_id: 'already-read', content: 'Original receipt of the pending group.'}), 0);
+  const parallel = withIteration(new AIMessage({id: 'closed-recent', content: '', tool_calls: [
+    {id: 'source-a', name: 'read_file', args: {path: 'a'}, type: 'tool_call'},
+    {id: 'source-b', name: 'read_file', args: {path: 'b'}, type: 'tool_call'}
+  ]}), 2);
+  const sourceA = withIteration(new ToolMessage({id: 'source-a-result', tool_call_id: 'source-a',
+    content: 'Exact first result.', status: 'success'}), 2);
+  const sourceB = withIteration(new ToolMessage({id: 'source-b-result', tool_call_id: 'source-b',
+    content: 'Exact second result, including the error.', status: 'error'}), 2);
+  const latest = withIteration(new AIMessage({id: 'latest-recent', content: 'Most recent short note.'}), 3);
+  const messages = [user, pending, pendingSibling, parallel, sourceA, sourceB, latest];
+  const fixture = createFixture({messages,
+    controlState: {acceptanceIds: [], acceptanceConditions: [], pendingEffects: ['write-checkpoint'],
+      pendingApprovals: ['awaiting-approval'], pendingCorrections: []},
+    countTokens: async messages => {
+      if (!messages.some(message => message.additional_kwargs.roc_context_digest)) return 90;
+      const contract = messages.find(message => message.id === 'roc-context-contract');
+      if (contract === undefined) return 20; // flush token accounting measures the digest alone
+      return 60 + (messages.includes(parallel) ? 90 : 0) + (messages.includes(latest) ? 20 : 0)
+        + JSON.parse(contract.content).sourceSpans.length * 10;
+    }});
+
+  const compacted = await api.runContextCompaction(fixture.input);
+  for (const retained of [user, pending, pendingSibling, latest]) assert.ok(compacted.includes(retained));
+  for (const removed of [parallel, sourceA, sourceB]) assert.ok(!compacted.includes(removed));
+  const contract = JSON.parse(compacted.find(message => message.id === 'roc-context-contract').content);
+  assert.deepEqual(contract.pendingApprovals, ['awaiting-approval']);
+  assert.deepEqual(contract.pendingEffects, ['write-checkpoint']);
+  assert.equal(fixture.persistedArtifacts.length, 1, 'archive recent tool data only when hard shedding occurs');
+  const archive = fixture.persistedArtifacts[0];
+  assert.equal(archive.kind, 'transcript');
+  assert.equal(contract.sourceSpans.length, 1);
+  assert.ok(contract.sourceSpans[0].includes(archive.artifactId));
+  const reader = artifactToolApi.createContextArtifactReadTool({
+    artifactStore: fixture.artifactStore, threadId: 'thread-1', workspaceHash: 'workspace-hash'
+  });
+  const recovered = JSON.parse(await reader.invoke({artifactId: archive.artifactId, sha256: archive.sha256}));
+  assert.equal(recovered.complete, true);
+  const transcript = JSON.parse(recovered.content);
+  assert.deepEqual(transcript.filter(message => ['closed-recent', 'source-a-result', 'source-b-result'].includes(message.id))
+    .map(message => [message.id, message.content, message.tool_call_id, message.tool_status]), [
+    ['closed-recent', '', undefined, undefined],
+    ['source-a-result', sourceA.content, 'source-a', 'success'],
+    ['source-b-result', sourceB.content, 'source-b', 'error']
+  ]);
+  assert.deepEqual(transcript.find(message => message.id === 'closed-recent').tool_calls, parallel.tool_calls);
+  assert.ok(!transcript.some(message => message.id === 'pending' || message.id === 'pending-sibling'));
+  const event = fixture.events.find(event => event.type === 'context_summary_completed');
+  assert.equal(event.inputTokens, 90);
+  assert.equal(event.contractAudit.evidenceLocatorCount, 1);
+  assert.equal(event.contractAudit.missingPendingApprovalCount, 0);
+  assert.deepEqual(event.record.artifactRefs, [{artifactId: archive.artifactId, sha256: archive.sha256}]);
+  assert.deepEqual(messages, [user, pending, pendingSibling, parallel, sourceA, sourceB, latest]);
+});
+
+test('hard-limit shedding never commits a flush without a usable in-budget recovery locator', async t => {
+  for (const scenario of ['disabled', 'persistence-failed', 'out-of-scope', 'reference-over-budget']) {
+    await t.test(scenario, async () => {
+      const user = new HumanMessage({id: 'user', content: 'Continue this task.'});
+      const recent = new AIMessage({id: 'recent', content: 'Important unsummarized recent result.'});
+      const fixture = createFixture({messages: [user, recent], artifactRecoveryEnabled: scenario !== 'disabled',
+        countTokens: async messages => {
+          if (!messages.some(message => message.additional_kwargs.roc_context_digest)) return 90;
+          if (messages.includes(recent)) return 130;
+          const contract = messages.find(message => message.id === 'roc-context-contract');
+          return scenario === 'reference-over-budget' && contract !== undefined &&
+            JSON.parse(contract.content).sourceSpans.length > 0 ? 101 : 80;
+        }});
+      if (scenario === 'persistence-failed') {
+        fixture.artifactStore.persistArtifact = () => { throw new Error('context_artifact_write_failed'); };
+      }
+      if (scenario === 'out-of-scope') fixture.artifactStore.readArtifact = () => null;
+      const expected = {disabled: /context_summary_recovery_unavailable/,
+        'persistence-failed': /context_artifact_write_failed/, 'out-of-scope': /context_evidence_unverifiable/,
+        'reference-over-budget': /context_window_exceeded/}[scenario];
+      await assert.rejects(api.runContextCompaction(fixture.input), expected);
+      const failure = fixture.events.find(event => event.type === 'context_compaction_failed');
+      assert.equal(failure.stage, 'summary');
+      assert.equal(hasEvent(fixture.events, 'context_summary_completed'), false);
+      assert.equal(fixture.flushes.length, 0);
+      assert.deepEqual(fixture.input.messages, [user, recent]);
+    });
+  }
+});
+
+test('a summary already within the hard budget does not archive its retained recent tail', async () => {
+  const recent = new AIMessage({id: 'retained-recent', content: 'Current evidence.'});
+  const fixture = createFixture({messages: [new HumanMessage('Continue the task.'), recent]});
+  const compacted = await api.runContextCompaction(fixture.input);
+  assert.ok(compacted.includes(recent));
+  assert.equal(fixture.persistedArtifacts.length, 0);
+});
+
+test('old middle human turns enter the attributed transcript when no longer retained as messages', async () => {
+  const first = new HumanMessage({id: 'first-request', content: 'Write an evidence-backed report.'});
+  const earlierCorrection = new HumanMessage({id: 'user-scope-correction',
+    content: 'Use only the newer March export. Leave all original source files unchanged.'});
+  const latest = new HumanMessage({id: 'latest-user', content: 'Continue with the findings section.'});
+  let inputToSummarizer;
+  const fixture = createFixture({messages: [first, new AIMessage('Planning the draft.'), earlierCorrection,
+    ...Array.from({length: 7}, (_, i) => new AIMessage(`Progress note ${i}.`)), latest],
+    summarize: async input => {inputToSummarizer = input; return summary();}});
+
+  const compacted = await api.runContextCompaction(fixture.input);
+  assert.ok(inputToSummarizer.messages.includes(earlierCorrection));
+  assert.ok(compacted.includes(first));
+  assert.ok(compacted.includes(latest));
+  assert.ok(!compacted.includes(earlierCorrection), 'old user messages should not consume the raw window forever');
+  const archived = JSON.parse(fixture.persistedArtifacts[0].content);
+  assert.deepEqual(archived.find(message => message.id === 'user-scope-correction'), {
+    id: earlierCorrection.id, content: earlierCorrection.content, type: 'human'
+  });
+  assert.ok(archived.every(message => message.id !== first.id && message.id !== latest.id));
+  const contract = JSON.parse(compacted.find(message => message.id === 'roc-context-contract').content);
+  assert.deepEqual(contract.userConstraints, [earlierCorrection.content]);
+});

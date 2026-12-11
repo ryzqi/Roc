@@ -98,7 +98,9 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
         reconcileStrategy: effectPolicy.reconcileStrategy
       });
       if (operation.kind === 'replay') {
-        return deserializeToolResult(operation.result);
+        const result = deserializeToolResult(operation.result);
+        assertToolResultIdentity(result, typedRequest.toolCall.name, toolCallId);
+        return result;
       }
 
       const lease = operation.lease;
@@ -144,6 +146,7 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
         if (!ToolMessage.isInstance(result)) {
           throw new Error('agent_tool_effect_result_not_tool_message');
         }
+        assertToolResultIdentity(result, typedRequest.toolCall.name, toolCallId);
         const storedResult = serializeToolResult(result);
         if (result.status === 'error') {
           const error = createToolMessageFailure(result);
@@ -266,4 +269,11 @@ function readToolMessageName(message: ToolMessage): string {
     throw new Error('agent_tool_effect_result_name_missing');
   }
   return name;
+}
+
+/** Local ToolMessages can bypass framework formatting; bind every reply before trusting it. */
+function assertToolResultIdentity(result: ToolMessage, toolName: string, toolCallId: string): void {
+  if (result.name !== toolName || result.tool_call_id !== toolCallId) {
+    throw new Error('agent_tool_effect_result_identity_mismatch');
+  }
 }

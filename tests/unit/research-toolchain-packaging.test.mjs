@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { finalizePackagedResearchToolchain } from '../../scripts/lib/native-packaging.mjs';
 import { verifyManifest } from '../../scripts/research/manifest.ts';
+import { computeLockHashes } from '../../scripts/research/prepare.ts';
 
 test('packaged manifest hashes final bytes even when signing preserves file size and mode', async () => {
   const resourcesDir = await mkdtemp(join(tmpdir(), 'roc-toolchain-packaging-'));
@@ -31,5 +32,16 @@ test('packaged manifest hashes final bytes even when signing preserves file size
     await assert.rejects(verifyManifest(root), /research_toolchain_integrity_mismatch/);
   } finally {
     await rm(resourcesDir, { recursive: true, force: true });
+  }
+});
+
+
+test('the direct Node preparation entry loads and binds downloader dependencies to the lock', async () => {
+  const lock = await computeLockHashes();
+  for (const path of ['scripts/lib/decode-json.ts', 'src/main/services/provider-request-retry.ts',
+    'src/main/services/errors.ts', 'src/main/services/error-redaction.ts', 'src/main/services/log-record.ts',
+    'src/shared/records.ts']) {
+    const bytes = await readFile(new URL(`../../${path}`, import.meta.url));
+    assert.equal(lock[path], createHash('sha256').update(bytes).digest('hex'), path);
   }
 });

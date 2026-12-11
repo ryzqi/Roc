@@ -456,7 +456,10 @@ function childFixture() {
   const callId = `child_${hash({ executionPath: 'main', toolCallId: 'delegate-once' })}`;
   const envelope = { schemaVersion: 1, childTaskId: callId, parentRunId: run.id, subagentType: 'general-purpose',
     taskDescription: args.description, taskDescriptionHash: hash(args.description),
-    permissions: ['workspace_read', 'research_read', 'web_search', 'web_read'],
+    permissions: ['workspace_read'],
+    roleExecution: {runId: run.id, subagentId: callId, role: 'general-purpose'},
+    rolePolicy: {source: 'configured_role_policy', role: 'general-purpose', policyVersion: 'fixture',
+      allowedToolNames: ['read_file'], allowedCanonicalIds: ['builtin:read_file']},
     acceptanceCriteria: [{ id: 'read', description: 'Read the source' }],
     artifactRefs: [{ path: 'keep.txt', sha256: 'a'.repeat(64) }], outcomeStatus: 'failed', failureCode: 'child_task_failed' };
   envelope.settlementReceipt = { schemaVersion: 1, runId: run.id, callId, tokens: 0, state: 'unknown',
@@ -482,7 +485,10 @@ test('child evidence requires the actual delegation envelope, scoped permissions
   for (const mutate of [
     envelope => { envelope.parentRunId = 'another-run'; },
     envelope => { envelope.permissions.push('workspace_write'); },
-    envelope => { envelope.permissions = envelope.permissions.filter(permission => permission !== 'web_search'); },
+    envelope => { envelope.permissions = []; },
+    envelope => { envelope.rolePolicy.allowedToolNames.push('web_search'); },
+    envelope => { envelope.rolePolicy.allowedCanonicalIds.push('builtin:web_search'); },
+    envelope => { envelope.roleExecution.subagentId = 'other-child'; },
     envelope => { envelope.taskDescriptionHash = '0'.repeat(64); },
     envelope => { envelope.artifactRefs = []; }
   ]) {
@@ -500,7 +506,7 @@ test('child evidence requires the actual delegation envelope, scoped permissions
   assert.equal(harnessSubagentEvidence(missingReceipt, f.run, f.requests, f.all).failed, false);
 });
 
-test('a completed child wrapper with an error requires the failed receipt and original error in the parent wire', () => {
+test('a reported child error requires a failed lifecycle, a failed receipt and the original error in the parent wire', () => {
   const f = childFixture(), content = '[ToolRuntimeError] Error: 503 harness_child_model_unavailable';
   const call = f.state.calls[0], envelope = JSON.parse(call.envelope_json);
   call.state = 'settled';
@@ -510,7 +516,7 @@ test('a completed child wrapper with an error requires the failed receipt and or
     outcomeHash: hash(content), outcome: { outcomeStatus: 'failed', failureCode: envelope.failureCode } };
   envelope.settlementReceiptHash = hash(envelope.settlementReceipt);
   call.envelope_json = JSON.stringify(envelope);
-  f.state.runEvents[1].event.event = { kind: 'completed', summary: null };
+  f.state.runEvents[1].event.event = { kind: 'failed', error: content };
   f.all = f.state.runEvents.map(row => ({ type: 'event', event: row.event }));
   f.state.writes.push({ value: constructor('ToolMessage', { tool_call_id: 'delegate-once', name: 'task', status: 'error', content }) });
   f.requests.push({ phase: 'start', index: 2, body: { messages: [
@@ -522,6 +528,8 @@ test('a completed child wrapper with an error requires the failed receipt and or
   assert.equal(evidence.errorBound, true);
   assert.equal(evidence.failed, true);
   for (const mutate of [
+    value => { value.state.runEvents[1].event.event = {kind: 'completed', summary: null}; },
+    value => { value.state.runEvents[1].event.event.error = 'other child failed'; },
     value => { value.state.writes[0].value.kwargs.status = 'success'; },
     value => { value.state.writes[0].value.kwargs.name = 'another-tool'; },
     value => { value.requests[1].body.messages[0].content = 'child input'; },

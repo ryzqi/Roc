@@ -47,8 +47,9 @@ function fail(code: string): never {
 class DownloadHttpError extends Error {
   readonly code: string;
   readonly statusCode: number;
+  readonly headers: http.IncomingHttpHeaders;
 
-  constructor(statusCode: number, readonly headers: http.IncomingHttpHeaders) {
+  constructor(statusCode: number, headers: http.IncomingHttpHeaders) {
     const code = statusCode === 401 || statusCode === 403 ? 'research_download_access_denied'
       : statusCode === 404 ? 'research_download_missing'
       : statusCode === 429 ? 'research_download_rate_limited'
@@ -56,6 +57,7 @@ class DownloadHttpError extends Error {
     super(`${code}:${statusCode}`);
     this.code = code;
     this.statusCode = statusCode;
+    this.headers = headers;
   }
 }
 

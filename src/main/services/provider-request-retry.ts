@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pRetry from 'p-retry';
-import { isRecord } from '../../shared/records';
-import { RocDomainError } from './errors';
+import { isRecord } from '../../shared/records.ts';
+import { RocDomainError } from './errors.ts';
 import type { MetricsService } from './metrics-service';
 
 // 增加到 10 分钟以支持长推理模型（如 DeepSeek extended thinking）

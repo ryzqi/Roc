@@ -300,3 +300,55 @@ test('backup restore skips duplicate keys but propagates invalid row constraints
     0
   );
 });
+
+test('retention preserves latest root and cuts only parent links intentionally pruned in the same namespace', async () => {
+  const { db, checkpointer } = createCheckpointer();
+  try {
+    const created = offset => new Date(Date.UTC(2026, 0, 1, 0, 0, offset)).toISOString();
+    const add = (threadId, checkpointNs, checkpointId, parentCheckpointId, offset) =>
+      insertCheckpointRow(db, {threadId, checkpointNs, checkpointId, parentCheckpointId, createdAt: created(offset)});
+    add('retained', '', 'a', null, 1);
+    add('retained', '', 'b', 'a', 2);
+    add('retained', 'child', 'a', null, 3);
+    add('retained', 'child', 'c', 'a', 4);
+    add('protected', '', 'a', null, 1);
+    add('protected', '', 'b', 'a', 2);
+    const config = (thread_id, checkpoint_ns, checkpoint_id) => ({configurable: {thread_id, checkpoint_ns, checkpoint_id}});
+    await checkpointer.putWrites(config('retained', '', 'a'), [['data', 'pruned']], 'first');
+    await checkpointer.putWrites(config('retained', '', 'b'), [['data', 'kept']], 'second');
+    assert.deepEqual(checkpointer.deleteExcessCheckpoints({protectedThreadIds: ['protected'], maxCheckpointsPerThread: 2}),
+      {checkpoints: 2, checkpointWrites: 1});
+    assert.deepEqual(db.prepare('SELECT checkpoint_ns, checkpoint_id, parent_checkpoint_id FROM langgraph_checkpoints WHERE thread_id = ? ORDER BY checkpoint_ns')
+      .all('retained'), [
+      {checkpoint_ns: '', checkpoint_id: 'b', parent_checkpoint_id: null},
+      {checkpoint_ns: 'child', checkpoint_id: 'c', parent_checkpoint_id: null}
+    ]);
+    assert.deepEqual(pendingOrder(await checkpointer.getTuple(config('retained', '', 'b'))), ['second:data:kept']);
+    assert.deepEqual(checkpointer.validateCheckpointIntegrity('retained'), {valid: true, issues: []});
+    assert.deepEqual(checkpointer.validateCheckpointIntegrity('protected'), {valid: true, issues: []});
+    assert.equal(db.prepare('SELECT parent_checkpoint_id FROM langgraph_checkpoints WHERE thread_id = ? AND checkpoint_id = ?')
+      .pluck().get('protected', 'b'), 'a');
+    add('corrupt', '', 'b', 'missing', 1);
+    checkpointer.deleteExcessCheckpoints({protectedThreadIds: [], maxCheckpointsPerThread: 1});
+    assert.equal(checkpointer.validateCheckpointIntegrity('corrupt').valid, false);
+    assert.equal((await checkpointer.getTuple({configurable: {thread_id: 'retained', checkpoint_ns: ''}}))
+      .config.configurable.checkpoint_id, 'b');
+    assert.equal(checkpointer.hasCheckpoint('retained'), true);
+  } finally { db.close(); }
+});
+
+test('recovery uses only root checkpoints and reads interrupts in canonical task order', async () => {
+  const { db, checkpointer } = createCheckpointer();
+  try {
+    insertCheckpointRow(db, {threadId, checkpointNs: 'child', checkpointId: 'later'});
+    assert.equal(checkpointer.hasCheckpoint(threadId), false);
+    assert.equal(checkpointer.readPendingInterrupts(threadId), null);
+    const config = await seedCheckpoint(checkpointer);
+    await checkpointer.putWrites(config, [['__interrupt__', [{id: 'later', value: 'b'}]]], 'b', 'path-2');
+    await checkpointer.putWrites(config, [['__interrupt__', [{id: 'earlier', value: 'a'}]]], 'a', 'path-1');
+    assert.equal(checkpointer.hasCheckpoint(threadId), true);
+    assert.deepEqual(checkpointer.readPendingInterrupts(threadId), [
+      {interruptId: 'earlier', payload: 'a'}, {interruptId: 'later', payload: 'b'}
+    ]);
+  } finally { db.close(); }
+});
