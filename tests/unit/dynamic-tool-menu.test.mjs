@@ -97,7 +97,7 @@ function graph(f, steps, extraMiddleware = []) {
 }
 const invoke = (agent, messages) => agent.invoke({messages}, {recursionLimit: 12});
 
-test('stalled optional embeddings do not block the first model reply', async () => {
+test('automatic menu does not pay for embedding; explicit search still bounds a stalled provider', async () => {
   const controller = new AbortController();
   let embeddingSignal;
   const f = fixture([definition('inspect_detector_calibration')], {
@@ -116,8 +116,11 @@ test('stalled optional embeddings do not block the first model reply', async () 
     assert.notEqual(result, null, 'optional tool embeddings prevented the chat model from replying');
     assert.equal(result.messages.at(-1).content, 'done');
     assert.equal(requests.length, 1);
-    assert.equal(embeddingSignal.aborted, true, 'timed-out embedding work must be cancelled');
-    assert.deepEqual(f.policy.describeDiscovery().clauses[0].dense, {status: 'unavailable', reason: 'timeout'});
+    assert.equal(embeddingSignal, undefined, 'implicit discovery must not start a provider request');
+    assert.deepEqual(f.policy.describeDiscovery().clauses[0].dense, {status: 'not_used', reason: 'local_menu'});
+    const explicit = await dispatch(f, 'tool_search', {query: 'spectrometer calibration'});
+    assert.deepEqual(JSON.parse(explicit.content).dense, {status: 'unavailable', reason: 'timeout'});
+    assert.equal(embeddingSignal.aborted, true, 'timed-out explicit embedding work must be cancelled');
   } finally {
     clearTimeout(timer);
     controller.abort();
@@ -525,7 +528,7 @@ test('missing authorized dependencies remain explicitly unavailable without gran
   assert.deepEqual(pair.reader.calls, []);
 });
 
-test('per-clause summaries aggregate dependencies and report dense failure without hiding exact matches', async () => {
+test('per-clause summaries aggregate dependencies without paying for implicit dense ranking', async () => {
   const pair = evidencePair();
   const f = fixture([pair.producer, pair.reader], {dense: {version: 'offline-fixture-v1', dimensions: 2,
     embed: async () => {throw new Error('offline fixture unavailable');}}});
@@ -537,7 +540,7 @@ test('per-clause summaries aggregate dependencies and report dense failure witho
   assert.equal(summary.clauses.length, 2);
   assert.deepEqual(summary.clauses.map(value => value.confidence), ['exact', 'none']);
   assert.deepEqual(summary.clauses.map(value => value.dense), [
-    {status: 'not_used', reason: 'exact_name'}, {status: 'unavailable', reason: 'provider_error'}
+    {status: 'not_used', reason: 'exact_name'}, {status: 'not_used', reason: 'local_menu'}
   ]);
   assert.equal(summary.needsToolSearch, true);
   assert.deepEqual(summary.satisfiedDependencies, [pair.edge]);
@@ -698,4 +701,20 @@ test('explicit discovery budget does not strand a tool without its prerequisites
   assert.equal(response.cards[0].loaded, false);
   assert.match(response.cards[0].selection, /exceed the schema budget even alone/);
   assert.deepEqual(visible(await f.expose(messages)), ['tool_search']);
+});
+
+test('real provider requests keep a stable byte-identical core schema prefix across discovery', async () => {
+  const entry = definition('inspect_thermal_profile');
+  const core = ['grep','ls','read_file','ask_user','write_todos'].map(name => definition(name));
+  const f = fixture([entry, ...core]);
+  const originalCore = ['tool_search','ask_user','write_todos','read_file','ls','grep'];
+  const {agent, requests} = graph(f, [body => {
+    assert.deepEqual(body.tools.map(entry=>entry.function.name), originalCore);
+    return proposedCall('tool_search',{query:entry.name,topK:1},'prefix-discover');
+  }, body => {
+    assert.deepEqual(body.tools.map(entry=>entry.function.name), [...originalCore,entry.name]);
+    assert.equal(JSON.stringify(body.tools.slice(0,originalCore.length)), JSON.stringify(requests[0].tools));
+    return completed();
+  }]);
+  await invoke(agent,[human('Continue.')]);
 });

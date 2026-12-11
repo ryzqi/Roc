@@ -10,7 +10,7 @@ import { PAPER_DEEP_TOOL_DESCRIPTORS } from '../../plugins/agent/paper-deep-tool
 import { WRITING_TOOL_DESCRIPTORS } from '../../plugins/agent/writing-tools';
 import { createRuntimeToolCatalog, describeCatalogTool, type CatalogCandidate } from './tools/runtime-catalog';
 import type { ToolCatalog } from './tools/catalog';
-import { createDynamicToolMenu } from './tools/dynamic-menu';
+import { createDynamicToolMenu, orderModelToolList } from './tools/dynamic-menu';
 import type { DenseEmbeddingAdapter } from './tools/discovery';
 import { createToolRolePolicy, type ToolRole, type ToolRoleReceipt } from './tools/roles';
 import { readToolRoleExecution, type ToolRoleExecution } from './tools/role-execution';
@@ -175,7 +175,7 @@ export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
       });
       return handler({
         ...request,
-        tools,
+        tools: selected.has('tool_search') ? orderModelToolList(tools) : tools,
         ...(request.systemMessage === undefined ? {} : {
           systemMessage: refreshToolPrompt(request.systemMessage, tools.map(tool => tool.name))
         })

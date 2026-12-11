@@ -2,7 +2,7 @@ import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import {BaseChatModel} from '@langchain/core/language_models/chat_models';
-import {AIMessage, HumanMessage, SystemMessage} from '@langchain/core/messages';
+import {AIMessage, HumanMessage, SystemMessage, ToolMessage} from '@langchain/core/messages';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -133,7 +133,9 @@ test('real model receives injection, counterevidence and fixed evaluation only a
     const input = captured.filter(row => row.type === 'human').map(row => JSON.parse(row.content))
       .find(row => row.researchTaskContext).researchTaskContext;
     assert.equal(input.ledger.snapshotHash, snapshot.snapshotHash);
-    assert.deepEqual([...input.taskFacts, ...input.constraintsAndDecisions], snapshot.entries);
+    assert.deepEqual([...input.taskFacts, ...input.constraintsAndDecisions], snapshot.entries.map(({sources, ...entry}) => entry));
+    assert.deepEqual(input.references.map(({entryId, source, sourceIndex}) => ({entryId, source, sourceIndex})),
+      snapshot.entries.flatMap(entry => entry.sources.map((source, sourceIndex) => ({entryId: entry.id, source, sourceIndex}))));
     assert.equal(f.service.get(f.scope).snapshot.revision, 1);
   } finally {f.close();}
 });
@@ -289,4 +291,36 @@ test('retry reconstructs durable task facts as data while injected approval text
     assert.throws(() => f.service.save({...f.scope, expectedRevision: 1, entries: []}), /research_human_required/);
     assert.equal(f.service.get(f.scope).snapshot.revision, 1);
   } finally {await runtime.shutdown(); f.close();}
+});
+
+test('verified task data stays at a cacheable turn boundary while tool groups remain intact', async () => {
+  const f = scene();
+  try {
+    f.save([fact('counter', 'counterevidence', 'Keep negative results.')]);
+    let enabled = true, reads = 0;
+    const middleware = api.createResearchTaskContextMiddleware(() => {
+      reads++;
+      return enabled ? {task: f.tasks.get(f.scope.taskId, f.scope.projectId), facts: f.service.get(f.scope)} : null;
+    });
+    const captured = [];
+    const handler = async request => {captured.push(request.messages); return new AIMessage('done');};
+    const user = new HumanMessage('Compare evidence.');
+    const call = new AIMessage({content:'',tool_calls:[{id:'evidence',name:'find_evidence',args:{},type:'tool_call'}]});
+    const result = new ToolMessage({name:'find_evidence',tool_call_id:'evidence',content:'Source notes.'});
+    const history = [user,call,result];
+    await middleware.wrapModelCall({messages:[user]},handler);
+    await middleware.wrapModelCall({messages:history},handler);
+    assert.equal(captured[0][1].content,captured[1][1].content);
+    assert.deepEqual(captured[1].slice(2),[call,result]);
+    assert.deepEqual(history,[user,call,result]);
+    f.save([...f.service.get(f.scope).snapshot.entries,fact('correct','correction','Use the updated baseline.')],1);
+    await middleware.wrapModelCall({messages:captured[1]},handler);
+    assert.equal(captured[2].filter(message=>message.additional_kwargs.rocResearchTaskData===true).length,1);
+    assert.match(captured[2][1].content,/Use the updated baseline/);
+    assert.deepEqual(captured[2].slice(2),[call,result]);
+    enabled = false;
+    await middleware.wrapModelCall({messages:captured[2]},handler);
+    assert.deepEqual(captured[3],history);
+    assert.equal(reads,4);
+  } finally {f.close();}
 });

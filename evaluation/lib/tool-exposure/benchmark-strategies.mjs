@@ -11,6 +11,7 @@ import { createRuntimeBenchmarkMessages } from './benchmark-runtime.mjs';
 const entry = `
   export { createRuntimeToolCatalog } from './src/main/services/deep-agent/tools/runtime-catalog';
   export { createEffectiveToolPolicy } from './src/main/services/deep-agent/model-tool-exposure';
+  export { orderModelToolList } from './src/main/services/deep-agent/tools/dynamic-menu';
   export { createToolDiscovery } from './src/main/services/deep-agent/tools/discovery';
   export { planDynamicTools } from './src/main/services/deep-agent/tools/planning';
   export { createToolRolePolicy, TOOL_ROLE_IDS } from './src/main/services/deep-agent/tools/roles';
@@ -101,9 +102,10 @@ export async function createStrategies({ environment, topK = 5 } = {}) {
           } else {
             const messages = createRuntimeBenchmarkMessages(round);
             const selected = await menuPolicy.planModelTools(messages);
-            // Production wrapModelCall filters the registered tool array in this
-            // order. Preserve that actual menu order instead of Set/ranking order.
-            visibleTools = candidates.filter(tool => selected.has(tool.name)).map(tool => tool.name);
+            const selectedCandidates = candidates.filter(tool => selected.has(tool.name));
+            // Mirror the actual model-bound order, not Set insertion or retrieval rank.
+            visibleTools = (selected.has('tool_search') ? api.orderModelToolList(selectedCandidates) : selectedCandidates)
+              .map(tool => tool.name);
             for (const name of selected) if (!visibleTools.includes(name)) {
               throw new Error(`benchmark_production_selection_unregistered:${name}`);
             }

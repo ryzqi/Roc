@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import { AIMessage, type BaseMessage } from '@langchain/core/messages';
 import type { RunUsageStatus } from '../../../shared/types';
+import {readPromptCacheCounts} from './prompt-cache-usage';
 import { redactUnknown } from './redaction';
 import { hashToolInput } from './tool-effect-store';
 import type { RunUsageLedger, RunModelConfig } from './run-usage-ledger';
@@ -164,28 +165,23 @@ function readMessageUsage(message: unknown): {
   totalTokens: number;
   inputTokens: number;
   outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
 } | null {
   const usage = AIMessage.isInstance(message) ? message.usage_metadata : undefined;
   if (usage === undefined || !isSafeTokenCount(usage.total_tokens) ||
     !isSafeTokenCount(usage.input_tokens) || !isSafeTokenCount(usage.output_tokens) ||
     usage.input_tokens + usage.output_tokens !== usage.total_tokens) return null;
-  const cacheReadTokens = readOptionalSafeTokenCount(usage.input_token_details?.cache_read);
-  const cacheWriteTokens = readOptionalSafeTokenCount(usage.input_token_details?.cache_creation);
-  if (cacheReadTokens === null || cacheWriteTokens === null) return null;
+  // Missing or inconsistent optional cache data must not drop valid spend accounting.
+  const cache = readPromptCacheCounts(usage.input_tokens, usage.input_token_details?.cache_read,
+    usage.input_token_details?.cache_creation);
   return {
     totalTokens: usage.total_tokens,
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
-    cacheReadTokens,
-    cacheWriteTokens
+    cacheReadTokens: cache.read,
+    cacheWriteTokens: cache.write
   };
-}
-
-function readOptionalSafeTokenCount(value: unknown): number | null {
-  if (value === undefined) return 0;
-  return isSafeTokenCount(value) ? value : null;
 }
 
 function isSafeTokenCount(value: unknown): value is number {

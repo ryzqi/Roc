@@ -1,3 +1,4 @@
+import {readPromptCacheCounts} from './deep-agent/prompt-cache-usage';
 import type { HistogramStats, Metric, MetricFilter, MetricsSnapshot } from '../../shared/types';
 
 type StoredMetric = Metric & {
@@ -148,25 +149,25 @@ export class MetricsService {
     return sortedValues[Math.max(0, index)]!;
   }
 
-  /**
-   * 记录提示缓存指标
-   */
+  /** input_tokens is inclusive; absent counters are not evidence of a cache miss. */
   recordPromptCacheMetrics(usage: {
     input_tokens: number;
     cache_read_tokens?: number;
     cache_creation_tokens?: number;
+    observed_calls?: number;
+    unreported_calls?: number;
   }, labels: Record<string, string> = {}): void {
-    const cacheReadTokens = usage.cache_read_tokens === undefined ? 0 : usage.cache_read_tokens;
-    const cacheCreationTokens = usage.cache_creation_tokens === undefined ? 0 : usage.cache_creation_tokens;
-    const inputTokens = usage.input_tokens;
-
-    this.recordHistogram('prompt_cache_read_tokens', cacheReadTokens, labels);
-    this.recordHistogram('prompt_cache_creation_tokens', cacheCreationTokens, labels);
-
-    const cacheAccountingTokens = cacheReadTokens + cacheCreationTokens + inputTokens;
-    if (cacheAccountingTokens > 0) {
-      const hitRatio = cacheReadTokens / cacheAccountingTokens;
-      this.setGauge('prompt_cache_hit_ratio', hitRatio, labels);
+    const cache = readPromptCacheCounts(usage.input_tokens, usage.cache_read_tokens, usage.cache_creation_tokens);
+    if (usage.observed_calls !== undefined) this.recordHistogram('prompt_cache_reported_calls', usage.observed_calls, labels);
+    if (usage.unreported_calls !== undefined) this.recordHistogram('prompt_cache_unreported_calls', usage.unreported_calls, labels);
+    if (cache.write !== null) this.recordHistogram('prompt_cache_creation_tokens', cache.write, labels);
+    if (cache.read === null) return;
+    this.recordHistogram('prompt_cache_read_tokens', cache.read, labels);
+    this.recordHistogram('prompt_cache_observed_input_tokens', usage.input_tokens, labels);
+    this.recordHistogram('prompt_cache_nonread_input_tokens', usage.input_tokens - cache.read, labels);
+    if (cache.write !== null) {
+      this.recordHistogram('prompt_cache_uncached_input_tokens', usage.input_tokens - cache.read - cache.write, labels);
     }
+    if (usage.input_tokens > 0) this.setGauge('prompt_cache_hit_ratio', cache.read / usage.input_tokens, labels);
   }
 }

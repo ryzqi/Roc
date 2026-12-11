@@ -19,6 +19,14 @@ const searchSchema = z.object({
 // File inspection stays reachable even when the task vocabulary has no retrieval match.
 // Catalog candidates already intersect the frozen host and role authority.
 const CORE_TOOLS = new Set(['tool_search', 'ask_user', 'write_todos', 'read_file', 'ls', 'glob', 'grep']);
+const coreToolRanks = new Map([...CORE_TOOLS].map((name, rank) => [name, rank]));
+
+/** Keep a byte-stable navigation prefix when optional schemas arrive or leave. */
+export function orderModelToolList<T extends {name: string}>(tools: readonly T[]): T[] {
+  return [...tools].sort((a, b) =>
+    (coreToolRanks.get(a.name) ?? CORE_TOOLS.size) - (coreToolRanks.get(b.name) ?? CORE_TOOLS.size) ||
+    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 
 // These large, mutating schemas need deliberate discovery. Semantic similarities
 // such as “check writing” or quoted/negated tool names must not preload them.
@@ -157,7 +165,7 @@ export function createDynamicToolMenu(input: {
       const plans = [];
       for (const clause of clauses.length ? clauses : ['']) {
         plans.push(await planDynamicTools(current, discovery, {...planning, query: clause,
-          topK: 5, signal, explicitTaskToolIds: requested, deferredToolIds: [...deferred]}));
+          topK: 5, signal, lexicalOnly: true, explicitTaskToolIds: requested, deferredToolIds: [...deferred]}));
       }
       signal?.throwIfAborted();
       lastPlans = plans;

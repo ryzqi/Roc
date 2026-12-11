@@ -14,6 +14,7 @@ import {
   recordStreamText
 } from '../../services/deep-agent/stream-consumers';
 import { RocDomainError } from '../../services/errors';
+import {summarizePromptCacheUsage} from '../../services/deep-agent/prompt-cache-usage';
 import { createToolOutputProjector } from '../../services/deep-agent/tool-output-projection';
 import { createOutcomeTextCollector } from '../../services/deep-agent/outcome-text';
 import { validateOutcomeConsistency } from '../../services/deep-agent/outcome-validator';
@@ -337,18 +338,8 @@ function recordPromptCacheMetrics(input: {
   providerId: string;
   modelId: string;
 }): void {
-  if (input.metricsService === undefined || input.usageAccumulator.inputTokens === null) {
-    return;
-  }
-  const usage: Parameters<MetricsService['recordPromptCacheMetrics']>[0] = {
-    input_tokens: input.usageAccumulator.inputTokens
-  };
-  if (input.usageAccumulator.cacheReadTokens !== null) {
-    usage.cache_read_tokens = input.usageAccumulator.cacheReadTokens;
-  }
-  if (input.usageAccumulator.cacheCreationTokens !== null) {
-    usage.cache_creation_tokens = input.usageAccumulator.cacheCreationTokens;
-  }
+  if (input.metricsService === undefined || input.usageAccumulator.callUsage.size === 0) return;
+  const usage = summarizePromptCacheUsage(input.usageAccumulator.callUsage.values());
   input.metricsService.recordPromptCacheMetrics(usage, {
     mode: input.mode,
     source: input.source,

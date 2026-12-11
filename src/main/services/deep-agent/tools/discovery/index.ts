@@ -2,7 +2,7 @@ import { compareCatalogStrings, freezeCatalogValue } from '../catalog/schema';
 import { createDenseRetriever } from './dense';
 import { boundedTopK, checkAbort, filteredTools, MAX_TOOL_SEARCH_TOP_K, mentionsExact,
   normalizeSearchText, tokenizeToolQuery, toolSearchText } from './text';
-import type { ToolConfidence, ToolDiscovery, ToolDiscoveryOptions, ToolRetrievalMatch } from './types';
+import type { DenseStatus, ToolConfidence, ToolDiscovery, ToolDiscoveryOptions, ToolRetrievalMatch } from './types';
 import type { ToolDescriptor } from '../catalog';
 
 export type * from './types';
@@ -18,11 +18,11 @@ export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDis
     throw new Error('tool_discovery_options_invalid');
   }
   const dense = createDenseRetriever(options.dense, maxCacheEntries);
-  // The current authorized candidate set owns its index. Replacing it drops old
-  // documents without introducing another count or time limit for discovery.
-  let lexicalIndex: ReturnType<typeof indexDocuments> | undefined;
+  // The implicit menu and explicit discovery (possibly domain-filtered) alternate.
+  // Bound the cache without rebuilding the last authorized index on every switch.
+  const indexes = new Map<string, ReturnType<typeof indexDocuments>>();
   return Object.freeze({
-    clearCache() { dense.clearCache(); lexicalIndex = undefined; },
+    clearCache() { dense.clearCache(); indexes.clear(); },
     async search(catalog, request) {
       checkAbort(request.signal);
       if (typeof request.query !== 'string' || request.query.length > 4096) throw new Error('tool_discovery_query_invalid');
@@ -40,9 +40,14 @@ export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDis
       }
       const queryTokens = [...new Set(tokenizeToolQuery(query))];
       const indexKey = JSON.stringify([catalog.catalogVersion, tools.map(tool => [tool.id, tool.descriptorVersion])]);
-      if (lexicalIndex?.key !== indexKey) lexicalIndex = indexDocuments(indexKey, tools);
-      const {lengths, frequencies, documentFrequency, averageLength} = lexicalIndex;
-      const semantic = await dense.score(catalog.catalogVersion, tools, query, request.signal);
+      const index = indexes.get(indexKey) ?? indexDocuments(tools);
+      indexes.delete(indexKey);
+      indexes.set(indexKey, index);
+      if (indexes.size > 4) indexes.delete(indexes.keys().next().value!);
+      const {lengths, frequencies, documentFrequency, averageLength} = index;
+      const semantic: {status: DenseStatus; scores: ReadonlyMap<string, number>} = request.lexicalOnly
+        ? {status: {status: 'not_used', reason: 'local_menu'}, scores: new Map()}
+        : await dense.score(catalog.catalogVersion, tools, query, request.signal);
       checkAbort(request.signal);
       const matches: ToolRetrievalMatch[] = [];
       for (let index = 0; index < tools.length; index++) {
@@ -78,7 +83,7 @@ export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDis
   } satisfies ToolDiscovery);
 }
 
-function indexDocuments(key: string, tools: readonly ToolDescriptor[]) {
+function indexDocuments(tools: readonly ToolDescriptor[]) {
   const documents = tools.map(tool => tokenizeToolQuery(toolSearchText(tool)));
   const frequencies = documents.map(tokens => {
     const frequency = new Map<string, number>();
@@ -90,6 +95,6 @@ function indexDocuments(key: string, tools: readonly ToolDescriptor[]) {
     documentFrequency.set(token, (documentFrequency.get(token) ?? 0) + 1);
   }
   const lengths = documents.map(document => document.length);
-  return {key, frequencies, documentFrequency, lengths,
+  return {frequencies, documentFrequency, lengths,
     averageLength: lengths.reduce((sum, length) => sum + length, 0) / lengths.length || 1};
 }

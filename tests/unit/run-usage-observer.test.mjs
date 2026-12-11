@@ -268,8 +268,8 @@ test('model observations distinguish agent and summary estimates, actual usage a
     assert.ok(Number.isInteger(durationMs) && durationMs >= 0);
     assert.deepEqual(summary, {
       purpose: 'summary', status: 'completed', estimatedInputTokens: 18,
-      actualInputTokens: 12, actualOutputTokens: 8, actualCacheReadTokens: 0,
-      actualCacheCreationTokens: 0, estimateApproximate: true
+      actualInputTokens: 12, actualOutputTokens: 8, actualCacheReadTokens: null,
+      actualCacheCreationTokens: null, estimateApproximate: true
     });
     const { durationMs: unknownDuration, ...unknown } = observations[1];
     assert.ok(Number.isInteger(unknownDuration) && unknownDuration >= 0);
@@ -384,4 +384,21 @@ test('parallel compaction cycles keep model correlation isolated without persist
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('invalid cache details do not discard otherwise valid provider token totals', async () => {
+  const {directory,RunUsageObserver}=await loadUsageModules();
+  try {
+    const state=makeLedger(), observations=[];
+    const observer=new RunUsageObserver(state.ledger,'run',makeLimits(),'revision',{
+      onInvocation: observation=>observations.push(observation)
+    });
+    for(const details of [{cache_read:9,cache_creation:4},{cache_read:-1}, {cache_read:0,cache_creation:0}]) {
+      await observer.invoke({messages:[new HumanMessage('metered')],purpose:'agent',responseMessage:message=>message,
+        invoke:async()=>new AIMessage({content:'done',usage_metadata:{input_tokens:12,output_tokens:8,total_tokens:20,input_token_details:details}})});
+    }
+    assert.ok(state.settlements.every(settlement=>settlement[2]===20 && settlement[3]==='settled'));
+    assert.deepEqual(observations.map(row=>[row.actualCacheReadTokens,row.actualCacheCreationTokens]),
+      [[null,null],[null,null],[0,0]]);
+  } finally {rmSync(directory,{recursive:true,force:true});}
 });

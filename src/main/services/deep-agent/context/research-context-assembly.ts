@@ -21,7 +21,8 @@ export function assembleResearchTaskContext(value: ResearchTaskContext) {
     return reasons.length === 0 ? [] : [{id: entry.id, reasons: [...new Set(reasons)], evidenceStatus: 'not_verified' as const}];
   });
   const excludedIds = new Set(unavailable.map(entry => entry.id));
-  const current = entries.filter(entry => !excludedIds.has(entry.id));
+  // Provenance is emitted once in references, still keyed by exact entryId and index.
+  const current = entries.filter(entry => !excludedIds.has(entry.id)).map(({sources: _sources, ...entry}) => entry);
   const hardKinds = new Set(['constraint', 'human_decision', 'evaluation_condition', 'correction']);
   return {
     authority: 'research_data_only' as const,

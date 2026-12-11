@@ -28,12 +28,12 @@ export function updateUsageAccumulator(
   }
   const previous = target.callUsage.get(usageKey);
   target.callUsage.set(usageKey, mergeUsage(previous, usage));
-  const aggregate = aggregateUsage(target.callUsage.values());
-  target.inputTokens = aggregate.inputTokens;
-  target.outputTokens = aggregate.outputTokens;
-  target.totalTokens = aggregate.totalTokens;
-  target.cacheReadTokens = aggregate.cacheReadTokens;
-  target.cacheCreationTokens = aggregate.cacheCreationTokens;
+  // Stream updates are snapshots for one call, not additive deltas. Replace
+  // only the known fields of that call without rescanning earlier usage.
+  for (const field of usageFields) {
+    const next = usage[field];
+    if (next !== null) target[field] = (target[field] ?? 0) - (previous?.[field] ?? 0) + next;
+  }
 }
 
 function hasUsage(usage: TokenUsage): boolean {
@@ -61,26 +61,4 @@ function retainPreviousUsage(
   return previous === undefined ? null : previous[field];
 }
 
-function aggregateUsage(usages: Iterable<TokenUsage>): TokenUsage {
-  const values = [...usages];
-  return {
-    inputTokens: sumUsage(values, 'inputTokens'),
-    outputTokens: sumUsage(values, 'outputTokens'),
-    totalTokens: sumUsage(values, 'totalTokens'),
-    cacheReadTokens: sumUsage(values, 'cacheReadTokens'),
-    cacheCreationTokens: sumUsage(values, 'cacheCreationTokens')
-  };
-}
-
-function sumUsage(usages: readonly TokenUsage[], field: keyof TokenUsage): number | null {
-  let total = 0;
-  let observed = false;
-  for (const usage of usages) {
-    const value = usage[field];
-    if (value !== null) {
-      total += value;
-      observed = true;
-    }
-  }
-  return observed ? total : null;
-}
+const usageFields = ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheCreationTokens'] as const satisfies readonly (keyof TokenUsage)[];
