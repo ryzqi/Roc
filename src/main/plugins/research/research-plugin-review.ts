@@ -6,7 +6,7 @@ import { zoteroCapabilities, registerZoteroCapabilities } from './zotero-capabil
 import { pickZoteroAttachment } from './zotero-attachment-dialog';
 import { ResearchDocumentService } from './document-service';
 import {registerResearchDocumentCapabilities, researchDocumentCapabilities, registerResearchDocumentImportBatches,
-  researchDocumentImportBatchCapabilities} from './document-capabilities';
+  researchDocumentImportBatchCapabilities, researchWorkspacePdfTextCapability} from './document-capabilities';
 import {ResearchDocumentImportBatches} from './document-import-batches';
 import { registerResearchSystematicReviewCapabilities, researchSystematicReviewCapabilities } from './systematic-review-capabilities';
 import { ResearchReviewSearchService } from './review-search-service';
@@ -49,6 +49,8 @@ export function registerResearchReview(
   literature: ResearchLiteratureServices, zotero: ZoteroAdapter
 ): ResearchReviewSearchService {
   const { db, researchRepository, toolchain } = production;
+  context.capabilities.register(context.pluginId, researchWorkspacePdfTextCapability, async input =>
+    researchRepository.documents.workspacePdfText(input.workspacePath, input.sourceHash, input.size));
   const { literatureImports } = literature;
   const researchImports = literatureImports;
   let documents: ResearchDocumentService | null = null;

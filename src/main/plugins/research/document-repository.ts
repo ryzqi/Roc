@@ -24,7 +24,7 @@ import {literatureIdentity, literatureSourceIdentity} from './literature-identit
 import type {DocumentImportEntry} from './document-import-metadata';
 import {readResearchDocumentStatuses} from './document-status';
 import type {ResearchDocumentStatusRequest, ResearchDocumentStatusResult} from '../../../shared/schemas/research-document-status';
-import type {ResearchParseTier} from '../../../shared/schemas/research-production';
+import {researchParseContractVersion, type ResearchParseTier} from '../../../shared/schemas/research-production';
 
 type ParseIntent = {tier: ResearchParseTier; origin: 'direct' | 'acquisition' | 'batch'};
 
@@ -58,6 +58,40 @@ export class ResearchDocumentRepository {
 
   statusMany(request: ResearchDocumentStatusRequest): ResearchDocumentStatusResult {
     return readResearchDocumentStatuses(this.db, this.research, request);
+  }
+
+  workspacePdfText(workspacePath: string, sourceHash: string, size: number): string | null {
+    // Project membership and the current publication are checked on every read. Project or
+    // library changes take effect without a cached authorization or a stale parse lookup.
+    const blocks = this.db.prepare(`WITH current AS (
+      SELECT p.data_json AS data FROM research_projects w
+      JOIN research_library_projects lp ON lp.project_id=w.id
+      JOIN research_library l ON l.id=lp.item_id AND l.archived=0
+      JOIN research_documents d ON d.library_item_id=l.id
+      JOIN research_document_parses p ON p.id=d.current_parse_id AND p.document_id=d.id AND p.status='ready'
+      WHERE w.workspace_path=? AND d.source_hash=? AND d.size=? AND d.media_type='application/pdf'
+        AND CASE WHEN json_valid(p.data_json) THEN
+          json_extract(p.data_json,'$.content.contractVersion')=? AND
+          json_extract(p.data_json,'$.content.sourceHash')=d.source_hash AND
+          json_extract(p.data_json,'$.content.quality.status') IS NOT 'failed' END
+      ORDER BY p.finished_at DESC,d.id LIMIT 1
+    )
+    SELECT json_extract(b.value,'$.text') AS text, json_extract(b.value,'$.locations[0].page') AS firstPage,
+      json_extract(b.value,'$.locations[#-1].page') AS lastPage
+    FROM current, json_each(current.data,'$.content.blocks') b ORDER BY b.key`)
+      .iterate(workspacePath, sourceHash, size, researchParseContractVersion) as Iterable<{
+        text: string | null; firstPage: number | null; lastPage: number | null;
+      }>;
+    const parts: string[] = [];
+    let previousMarker = '';
+    for (const {text, firstPage, lastPage} of blocks) {
+      if (typeof text !== 'string' || !text.trim()) continue;
+      const marker = firstPage === null ? '' : lastPage === null || lastPage === firstPage
+        ? `[Page ${firstPage}]` : `[Pages ${firstPage}–${lastPage}]`;
+      parts.push(marker && marker !== previousMarker ? `${marker}\n${text}` : text);
+      previousMarker = marker;
+    }
+    return parts.length === 0 ? null : parts.join('\n\n');
   }
 
   import(input: { id: string; libraryItemId: string | null; entry: { metadata: ResearchLiterature; bibliography: BibliographyEntry } | null;

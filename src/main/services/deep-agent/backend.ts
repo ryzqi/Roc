@@ -24,7 +24,7 @@ import {
   ROC_FILE_TOOL_ROUTE_ERROR,
   validateRocFileToolPath
 } from './filesystem-tool-contract';
-import { RipgrepFilesystemBackend } from './ripgrep-filesystem-backend';
+import { RipgrepFilesystemBackend, type RipgrepFilesystemBackendOptions } from './ripgrep-filesystem-backend';
 import { RocStoreMemoryBackend } from './store-memory-backend';
 import { RipgrepService } from '../ripgrep-service';
 import type { WorkspacePathStructureChangeNotifier } from '../workspace-path-structure-event';
@@ -259,6 +259,7 @@ export type RocBackendInput = {
   selectedSkills: readonly RunCapabilityManifestSkillV1[];
   /** Notify the workspace plugin after atomic workspace-file publication. */
   onWorkspacePathStructureChanged?: WorkspacePathStructureChangeNotifier;
+  readPublishedPdfText?: RipgrepFilesystemBackendOptions['readPublishedPdfText'];
   /** 可注入的 ripgrep 服务；缺省按随包二进制解析。 */
   ripgrep?: RipgrepService;
 };
@@ -316,7 +317,8 @@ export function createBackend(input: RocBackendInput): {
       input.ripgrep ?? new RipgrepService(),
       {
         rootDir: workspace.path,
-        virtualMode: true
+        virtualMode: true,
+        readPublishedPdfText: input.readPublishedPdfText
       },
       input.onWorkspacePathStructureChanged
     );
