@@ -207,6 +207,47 @@ test('deterministic edits restore a removed tool result and leave caller message
   assert.equal(hasEvent(fixture.events, 'context_summary_skipped'), true);
 });
 
+test('large text content blocks are recoverable while adjacent media blocks remain usable', async () => {
+  const largeText = 'Verified PDF evidence with Unicode 汉字.\n'.repeat(1200);
+  const image = {type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo='};
+  for (const mixed of [false, true]) {
+    const blocks = [{type: 'text', text: largeText}, ...(mixed ? [image, {type: 'text', text: 'Image caption.'}] : [])];
+    const call = new AIMessage({content: '', tool_calls: [
+      {id: 'structured-read', name: 'read_file', args: {file_path: '/workspace/article.pdf'}, type: 'tool_call'}
+    ]});
+    const original = new ToolMessage({id: 'structured-result', tool_call_id: 'structured-read', name: 'read_file',
+      status: 'success', content: blocks, additional_kwargs: {source: 'workspace'}});
+    const fixture = createFixture({messages: [new HumanMessage('Review the supplied papers.'), call, original],
+      countTokens: async () => 89});
+    const compacted = await api.runContextCompaction(fixture.input);
+    assert.equal(fixture.persisted.length, 1);
+    assert.equal(fixture.persisted[0].content, largeText);
+    const retained = compacted.find(message => message.id === original.id);
+    assert.ok(ToolMessage.isInstance(retained));
+    assert.equal(retained.tool_call_id, original.tool_call_id);
+    assert.equal(retained.status, original.status);
+    assert.equal(retained.additional_kwargs.source, 'workspace');
+    assert.match(JSON.stringify(retained.content), /read_context_artifact/);
+    assert.ok(!JSON.stringify(retained.content).includes(largeText));
+    if (mixed) {
+      assert.deepEqual(retained.content[1], image);
+      assert.deepEqual(retained.content[2], {type: 'text', text: 'Image caption.'});
+    }
+    const artifact = fixture.persistedArtifacts[0];
+    const reader = artifactToolApi.createContextArtifactReadTool({artifactStore: fixture.artifactStore,
+      threadId: 'thread-1', workspaceHash: 'workspace-hash'});
+    let offset = 0, recovered = '';
+    while (offset !== null) {
+      const page = JSON.parse(await reader.invoke({artifactId: artifact.artifactId, sha256: artifact.sha256, offset, limit: 3000}));
+      recovered += page.content;
+      offset = page.nextOffset;
+    }
+    assert.equal(recovered, largeText);
+    assert.deepEqual(original.content, blocks);
+    assert.equal(hasEvent(fixture.events, 'context_summary_skipped'), true);
+  }
+});
+
 test('context compaction completes after an empty structured summary and accounts for both calls', async () => {
   const original = [new HumanMessage('Keep the current task coherent.'),
     ...Array.from({length: 8}, (_, index) => new AIMessage(`Historical response ${index}.`)),

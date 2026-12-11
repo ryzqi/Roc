@@ -1,4 +1,4 @@
-import type { GrepResult } from 'deepagents';
+import type { GrepResult, ReadResult } from 'deepagents';
 import { AtomicFilesystemBackend } from './atomic-filesystem-backend';
 import type { RipgrepService } from '../ripgrep-service';
 import type { WorkspacePathStructureChangeNotifier } from '../workspace-path-structure-event';
@@ -11,7 +11,7 @@ import type { WorkspacePathStructureChangeNotifier } from '../workspace-path-str
  * 于是实际跑的是 `fg` 全仓枚举 + 逐文件 `includes`——大工作区里一次 grep 就是数秒的同步 IO。
  * 这里的子类把同一次调用交给 `RipgrepService`（显式二进制路径），PATH 不再参与决策。
  *
- * 读取保留上游语义；写入/编辑由 AtomicFilesystemBackend 原子发布，grep 在此替换。
+ * PDF 读取返回可分页的正文；其他读取沿用上游语义，写入/编辑由 AtomicFilesystemBackend 原子发布。
  *
  * 降级：二进制缺失、spawn 失败或 rg 报错时退回 `super.grep`。**注意那条路径不完全等价**：
  * 上游会再试一次 PATH 上的 `rg`，自己没有才落到 `fg` 枚举。也就是说“不看 PATH”只在随包
@@ -45,6 +45,20 @@ export class RipgrepFilesystemBackend extends AtomicFilesystemBackend {
     // 走 ripgrep 时得自己带上，否则「同一后端两种文件大小上限」这件事没人会发现。
     this.grepMaxFileSizeBytes =
       options.maxFileSizeMb === undefined ? null : Math.floor(options.maxFileSizeMb * 1024 * 1024);
+  }
+
+  override async read(filePath: string, offset = 0, limit = 500): Promise<ReadResult> {
+    // Let the upstream backend enforce its root and symlink checks before parsing bytes.
+    const result = await super.read(filePath, offset, limit);
+    if (result.error !== undefined || result.mimeType !== 'application/pdf' || !(result.content instanceof Uint8Array)) {
+      return result;
+    }
+    try {
+      const {readWorkspacePdfText} = await import('./workspace-pdf-read');
+      return await readWorkspacePdfText(result.content, offset, limit);
+    } catch (error) {
+      return {error: `pdf_text_extraction_failed: ${error instanceof Error ? error.message : String(error)}`};
+    }
   }
 
   override async grep(

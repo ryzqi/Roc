@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {after, before, test} from 'node:test';
+import {PDFDocument, StandardFonts} from 'pdf-lib';
+import {createFilesystemMiddleware} from 'deepagents';
+import * as esbuild from 'esbuild';
+
+let directory, workspace, backend;
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'roc-workspace-pdf-read-'));
+  await symlink(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
+  const outfile = join(directory, 'backend.mjs');
+  await esbuild.build({entryPoints: ['src/main/services/deep-agent/ripgrep-filesystem-backend.ts'],
+    outfile, bundle: true, packages: 'external', format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent'});
+  const {RipgrepFilesystemBackend} = await import(outfile);
+  workspace = join(directory, 'workspace');
+  await mkdir(workspace);
+  backend = new RipgrepFilesystemBackend({isAvailable: () => false}, {rootDir: workspace, virtualMode: true});
+  const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (const lines of [
+    ['Article title', 'Method: bounded extraction', 'Results: readable evidence'],
+    ['Second page', 'Conclusion: retain source text']
+  ]) {
+    const page = pdf.addPage([600, 800]);
+    lines.forEach((line, lineIndex) => page.drawText(line, {x: 30, y: 750 - lineIndex * 30, size: 12, font}));
+  }
+  await writeFile(join(workspace, 'article.pdf'), await pdf.save());
+  const blank = await PDFDocument.create(); blank.addPage();
+  await writeFile(join(workspace, 'scanned.pdf'), await blank.save());
+  await writeFile(join(workspace, 'invalid.pdf'), '%PDF-1.7\ninvalid');
+  await writeFile(join(workspace, 'notes.txt'), 'first\nsecond\nthird');
+  await writeFile(join(workspace, 'image.png'), Buffer.from([137, 80, 78, 71]));
+  await writeFile(join(directory, 'outside.pdf'), await pdf.save());
+  await symlink(join(directory, 'outside.pdf'), join(workspace, 'escape.pdf'));
+});
+after(async () => {if (directory) await rm(directory, {recursive: true, force: true});});
+
+test('workspace PDF reads expose source text with stable line pagination instead of binary payloads', async () => {
+  let offset = 0, reconstructed = '', totalLines;
+  do {
+    const result = await backend.read('/article.pdf', offset, 2);
+    assert.equal(result.error, undefined);
+    assert.equal(result.mimeType, 'text/plain');
+    assert.equal(typeof result.content, 'string');
+    assert.ok(result.content.split('\n').length <= 2);
+    assert.equal(result.startLine, offset + 1);
+    totalLines ??= result.totalLines;
+    assert.equal(result.totalLines, totalLines);
+    assert.ok(result.endLine <= offset + 2);
+    reconstructed += result.content + '\n';
+    if (result.nextOffset !== undefined) assert.ok(result.nextOffset > offset);
+    offset = result.nextOffset;
+  } while (offset !== undefined);
+  for (const text of ['[Page 1]', 'Article title', 'Method: bounded extraction', 'Results: readable evidence',
+    '[Page 2]', 'Second page', 'Conclusion: retain source text']) assert.ok(reconstructed.includes(text), text);
+  const normalized = await backend.read('/article.pdf', 1.9, 1.9);
+  assert.equal(normalized.startLine, 2);
+  assert.equal(normalized.endLine, 2);
+  assert.equal(normalized.nextOffset, 2);
+  const eof = await backend.read('/article.pdf', totalLines, 2);
+  assert.match(eof.error, /offset.*exceeds.*length/i);
+  const empty = await backend.read('/article.pdf', 0, 0);
+  assert.equal(empty.content, '');
+  assert.equal(empty.nextOffset, undefined, 'an empty window must not suggest a continuation at the same offset');
+});
+
+test('filesystem read_file delivers PDF text and a continuation header to the model', async () => {
+  const middleware = createFilesystemMiddleware({backend, tools: ['read_file'], toolTokenLimitBeforeEvict: null});
+  const tool = middleware.tools.find(tool => tool.name === 'read_file');
+  const result = await tool.invoke({file_path: '/article.pdf', offset: 0, limit: 2});
+  const content = typeof result === 'string' ? result : JSON.stringify(result);
+  assert.match(content, /Article title/);
+  assert.match(content, /next offset 2/);
+  assert.doesNotMatch(content, /JVBER|application\/pdf/);
+});
+
+test('PDF reads report invalid and textless documents without offering encoded content', async () => {
+  const invalid = await backend.read('/invalid.pdf');
+  assert.match(invalid.error, /pdf_text_extraction_failed/);
+  const scanned = await backend.read('/scanned.pdf');
+  assert.match(scanned.error, /pdf_text_unavailable.*OCR/);
+  assert.equal(scanned.content, undefined);
+});
+
+test('PDF reads retain workspace confinement, binary downloads, and other file reads', async () => {
+  for (const path of ['/../outside.pdf', '/escape.pdf']) {
+    const result = await backend.read(path);
+    assert.ok(result.error, path);
+    assert.equal(result.content, undefined);
+  }
+  const text = await backend.read('/notes.txt', 1, 1);
+  assert.equal(text.content, 'second');
+  const image = await backend.read('/image.png');
+  assert.equal(image.mimeType, 'image/png');
+  assert.ok(image.content instanceof Uint8Array);
+  const [download] = await backend.downloadFiles(['/article.pdf']);
+  assert.equal(download.error, null);
+  assert.deepEqual(Buffer.from(download.content), await readFile(join(workspace, 'article.pdf')));
+});

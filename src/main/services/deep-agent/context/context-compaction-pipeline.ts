@@ -332,26 +332,37 @@ function persistLargeToolResults(
     if (!ToolMessage.isInstance(message)) {
       continue;
     }
-    if (typeof message.content !== 'string' || message.content.length <= threshold) {
-      continue;
-    }
-
-    const artifact = input.artifactStore.persistArtifact({
-      content: message.content,
-      kind: 'tool_result',
-      runId: input.runId,
-      threadId: input.threadId,
-      toolCallId: message.tool_call_id,
-      toolName: message.name,
-      workspaceHash: input.workspaceHash
-    });
-    const reference = formatContextArtifactReference(artifact);
-    artifacts.push(artifact);
+    const messageArtifacts: PersistedContextArtifact[] = [];
+    const persistText = (text: string): string => {
+      if (text.length <= threshold) return text;
+      const artifact = input.artifactStore.persistArtifact({
+        content: text,
+        kind: 'tool_result',
+        runId: input.runId,
+        threadId: input.threadId,
+        toolCallId: message.tool_call_id,
+        toolName: message.name,
+        workspaceHash: input.workspaceHash
+      });
+      artifacts.push(artifact);
+      messageArtifacts.push(artifact);
+      input.emitEvent({
+        ...createEvent(input, 'context_tool_result_persisted', 'persist'),
+        persistedChars: artifact.originalChars
+      });
+      return formatContextArtifactReference(artifact);
+    };
+    // Newer filesystem tools return text blocks, including for ordinary text reads.
+    // Persist their evidence without converting adjacent image/audio/file blocks to JSON.
+    const content = typeof message.content === 'string' ? persistText(message.content) : message.content.map(block =>
+      block.type === 'text' && typeof block.text === 'string' ? {...block, text: persistText(block.text)} : block);
+    if (messageArtifacts.length === 0) continue;
+    const artifact = messageArtifacts[0]!;
     messages[index] = new ToolMessage({
       id: message.id,
       tool_call_id: message.tool_call_id,
       name: message.name,
-      content: reference,
+      content,
       status: message.status,
       artifact: message.artifact,
       additional_kwargs: message.additional_kwargs,
@@ -363,10 +374,6 @@ function persistLargeToolResults(
         }
       },
       metadata: message.metadata
-    });
-    input.emitEvent({
-      ...createEvent(input, 'context_tool_result_persisted', 'persist'),
-      persistedChars: artifact.originalChars
     });
   }
   return { artifacts, messages };

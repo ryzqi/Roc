@@ -41,7 +41,8 @@ export function createCapabilityFilesystemMiddleware(
       read_file: [
         'Read a file using file_path under /workspace/, /memory/, or /skills/.',
         'Text pagination uses a zero-based line offset (default 0) and a line limit (default 100). Read the relevant range; continue with the next offset in the returned @@ header when more evidence is needed.',
-        'The @@ header is metadata, not file content; exclude it from edits. For supported images, audio, video, or PDF files, provide file_path only.'
+        'Workspace PDF files return extracted text with page markers and the same offset/limit pagination; textless pages require document parsing with OCR.',
+        'The @@ header is metadata, not file content; exclude it from edits. For supported images, audio, or video files, provide file_path only.'
       ].join(' '),
       glob: 'Find file paths by glob pattern, such as **/*.tex. Always set path to a directory under /workspace/, /memory/, or /skills/; the default root is not accessible. Narrow path or pattern if results are truncated.',
       grep: [
