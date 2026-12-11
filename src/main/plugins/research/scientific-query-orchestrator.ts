@@ -4,6 +4,7 @@ import {scientificQueryRequestSchema, scientificQueryResultSchema,
 import type {ScientificSearchRequest, ScientificSearchResult, ScientificCandidate} from '../../../shared/schemas/research-scientific-search';
 import type {ResearchEmbeddingService, ResearchQueryVectorMemo} from './embedding-service';
 import type {ScientificRetrievalRouter} from './scientific-retrieval-router';
+import type {ScientificReadRequestMemo} from './scientific-search-snapshot';
 import {normalizeScientificQuery, scientificSubqueryPlan} from './scientific-query-planner';
 import {researchContentHash} from './research-files';
 import {logWarn} from '../../services/errors';
@@ -26,6 +27,7 @@ export class ScientificQueryOrchestrator {
     const bounded = AbortSignal.any([signal, deadline.signal]);
     const rounds: ScientificSearchResult[] = [], candidates = new Set<string>(), degradation: string[] = [];
     const queryVectors: ResearchQueryVectorMemo = new Map();
+    const readMemo: ScientificReadRequestMemo = {};
     let legacy: ScientificQueryResult['legacy'] = null;
     let stopReason: ScientificQueryResult['stopReason'] = 'complete';
     let stage = 'planning';
@@ -44,7 +46,7 @@ export class ScientificQueryOrchestrator {
         seen.add(normalized);
         stage = 'scientific_retrieval';
         const result = await this.scientific.search({...request, query: next.query,
-          candidateLimit: perChannel, limit: Math.min(request.limit, perChannel)}, bounded, next.plan, signal, queryVectors);
+          candidateLimit: perChannel, limit: Math.min(request.limit, perChannel)}, bounded, next.plan, signal, queryVectors, readMemo);
         rounds.push(result);
         spent += result.candidates.length;
         const before = candidates.size;
@@ -88,11 +90,20 @@ export class ScientificQueryOrchestrator {
     const sourceRefs = new Map<string, ScientificQueryResult['sourceRefs'][number]>();
     for (const round of rounds) {
       // sourceRefs validates this exact round and its current sources before constructing references.
-      for (const ref of await this.scientific.sourceRefs(round, signal)) {
+      for (const ref of await this.scientific.sourceRefs(round, signal, readMemo)) {
         if (hits.some(hit => hit.generationId === ref.generationId && hit.objectId === ref.objectId)) sourceRefs.set(hash(ref), ref);
       }
     }
+    // A later round may have yielded after an earlier round's references were
+    // built. Check lightweight fences for *all* referenced rounds at publication.
+    for (const check of readMemo.finalChecks?.values() ?? []) check();
     signal.throwIfAborted();
+    // The provider deadline may have been cleared before local finalization. Do
+    // not claim an on-budget result after a slow, mandatory integrity check.
+    if (stopReason !== 'time_budget' && performance.now() - started >= this.timeBudgetMs) {
+      stopReason = 'time_budget';
+      stage = 'source_validation';
+    }
     if (stopReason === 'time_budget') {
       degradation.push('time_budget');
       logWarn('Scientific query reached its time budget.', {component: 'ScientificQueryOrchestrator',

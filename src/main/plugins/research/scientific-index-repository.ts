@@ -316,7 +316,18 @@ export class ScientificIndexRepository {
     return this.get(id);
   }
 
-  verify(id: string): void {
+  /** Connection-local change detector; never used in place of an initial content verification. */
+  readEpoch(): string | null {
+    // total_changes() does not rewind on rollback. Treat caller-owned write
+    // transactions as uncacheable rather than remembering a speculative epoch.
+    if (this.db.inTransaction && !this.db.readonly) return null;
+    const row = this.db.prepare(`SELECT total_changes() AS writes,
+      (SELECT data_version FROM pragma_data_version) AS version,
+      (SELECT schema_version FROM pragma_schema_version) AS schema`).get() as {writes:number; version:number; schema:number};
+    return `${row.version}:${row.writes}:${row.schema}`;
+  }
+
+  verify(id: string): ScientificChunk[] {
     const generation = this.get(id), chunks = this.chunks(id, generation.snapshot.projectId);
     const fts = this.db.prepare('SELECT chunk_id,content FROM research_scientific_fts WHERE generation_id=?').all(id) as
       Array<{chunk_id: string; content: string}>;
@@ -337,6 +348,7 @@ export class ScientificIndexRepository {
       }
       normalizeEmbeddingBlob(row.embedding, identity.dimensions);
     }
+    return chunks;
   }
 
   embeddings(id: string, projectId: string | null): Array<{chunkId: string; vector: number[]}> {

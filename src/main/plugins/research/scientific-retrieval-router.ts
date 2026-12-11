@@ -8,7 +8,7 @@ import {scientificQueryPlanSchema, type ScientificQueryPlan, type ScientificRetr
 import type {ResearchRepository} from './repository';
 import type {ResearchEmbeddingService, ResearchQueryVectorMemo} from './embedding-service';
 import {planScientificQuery, type ScientificQueryGenerator} from './scientific-query-planner';
-import {ScientificSearchSnapshots, scientificSnapshotId, type ScientificSearchPaper} from './scientific-search-snapshot';
+import {ScientificSearchSnapshots, type ScientificReadRequestMemo, scientificSnapshotId, type ScientificSearchPaper} from './scientific-search-snapshot';
 import {scientificChunkCandidate} from './scientific-search-candidate';
 import type {ScholarlyRelationsRepository} from './scholarly-relations-repository';
 import {normalizeEmbeddingBlob} from './embedding-vectors';
@@ -77,7 +77,7 @@ export class ScientificRetrievalRouter {
   }
 
   async search(input: ScientificSearchRequest, signal: AbortSignal = new AbortController().signal,
-    suppliedPlan?: ScientificQueryPlan, callerSignal: AbortSignal = signal, queryVectors?: ResearchQueryVectorMemo): Promise<ScientificSearchResult> {
+    suppliedPlan?: ScientificQueryPlan, callerSignal: AbortSignal = signal, queryVectors?: ResearchQueryVectorMemo, readMemo?: ScientificReadRequestMemo): Promise<ScientificSearchResult> {
     signal.throwIfAborted();
     // The query deadline stops provider work; local receipt/source validation still uses caller cancellation.
     const requireCurrentQuery = () => {
@@ -94,9 +94,10 @@ export class ScientificRetrievalRouter {
         p.paperId === plan.scope.paperIds[index]) || request.documentIds.length && !request.documentIds.includes(id))) {
       throw new Error('research_scientific_plan_scope_invalid');
     }
-    const papers = await this.snapshots.capture(request.projectId,
+    const verified = await this.snapshots.captureVerified(request.projectId,
       catalog.filter(g => plan.scope.documentIds.includes(g.snapshot.paperIR.identity.documentId) &&
-        (!plan.filters.years.length || plan.filters.years.includes(g.snapshot.paperIR.metadata.year!))), signal);
+        (!plan.filters.years.length || plan.filters.years.includes(g.snapshot.paperIR.metadata.year!))), signal, readMemo, callerSignal);
+    const papers = verified.papers;
     // Bibliographic snapshots are captured synchronously before any embedding provider yields.
     const citations = plan.retrievalChannels.includes('citation') ? this.citation(papers, plan, request.candidateLimit, signal) : null;
     const channels = await Promise.all(plan.retrievalChannels.map(async channel => {
@@ -112,13 +113,13 @@ export class ScientificRetrievalRouter {
     }));
     requireCurrentQuery();
     const receipts = papers.map(p => p.receipt);
-    await this.snapshots.assertCurrent(request.projectId, receipts, callerSignal);
+    verified.checkCurrent();
     const fused = fuseScientificCandidates(channels.map(c => c.candidates), plan);
     const candidates = coverScientificCandidates(fused, plan, Math.min(plan.maxCandidates, fused.length));
     const reranked = await rerankScientificCandidates(plan, candidates, papers, this.reranker,
       request.rerank !== 'none', signal);
     requireCurrentQuery();
-    await this.snapshots.assertCurrent(request.projectId, receipts, callerSignal);
+    verified.checkCurrent();
     return scientificSearchResultSchema.parse({version: scientificSearchVersion, plan,
       snapshot: {id: scientificSnapshotId(receipts), generations: receipts}, channels: channels.map(c => c.receipt),
       candidates, hits: reranked.method === 'rrf' ? coverScientificCandidates(reranked.ordered, plan, request.limit) :
@@ -127,44 +128,44 @@ export class ScientificRetrievalRouter {
   }
 
   async sourceRefs(input: ScientificSearchResult,
-    signal: AbortSignal = new AbortController().signal): Promise<ScientificSourceRef[]> {
-    const search = scientificSearchResultSchema.parse(input), papers = await this.currentPapers(search, signal);
-    const projections = new Map(papers.map(paper => [paper.generation.id, createScientificSourceRefs(paper.receipt, paper.ir)]));
+    signal: AbortSignal = new AbortController().signal, readMemo?: ScientificReadRequestMemo): Promise<ScientificSourceRef[]> {
+    const search = scientificSearchResultSchema.parse(input), verified = await this.currentPapers(search, signal, readMemo);
+    const projections = new Map(verified.papers.map(paper => [paper.generation.id, createScientificSourceRefs(paper.receipt, paper.ir)]));
     const refs = search.hits.flatMap(candidate => {
       signal.throwIfAborted();
       const ref = projections.get(candidate.generationId)!.fromCandidate(candidate);
       return ref === null ? [] : [ref];
     });
-    return [...new Map(refs.map(ref => [hash(ref), ref])).values()];
+    const result = [...new Map(refs.map(ref => [hash(ref), ref])).values()];
+    verified.checkCurrent();
+    if (readMemo) (readMemo.finalChecks ??= new Map()).set(search.snapshot.id, verified.checkCurrent);
+    return result;
   }
 
   async assertCurrent(input: ScientificSearchResult, signal: AbortSignal = new AbortController().signal): Promise<void> {
     await this.currentPapers(scientificSearchResultSchema.parse(input), signal);
   }
 
-  private async currentPapers(result: ScientificSearchResult, signal: AbortSignal): Promise<ScientificSearchPaper[]> {
+  private async currentPapers(result: ScientificSearchResult, signal: AbortSignal, readMemo?: ScientificReadRequestMemo) {
     if (result.snapshot.id !== scientificSnapshotId(result.snapshot.generations) ||
       new Set(result.snapshot.generations.map(g => g.generationId)).size !== result.snapshot.generations.length ||
       new Set(result.snapshot.generations.map(g => g.paperIR.identity.documentId)).size !== result.snapshot.generations.length ||
       result.snapshot.generations.some(g => !result.plan.scope.documentIds.includes(g.paperIR.identity.documentId))) {
       throw new Error('research_scientific_search_snapshot_invalid');
     }
-    await this.snapshots.assertCurrent(result.plan.scope.projectId, result.snapshot.generations, signal);
-    const papers = await this.snapshots.capture(result.plan.scope.projectId,
-      result.snapshot.generations.map(g => this.repository.scientificIndex.get(g.generationId)), signal);
-    assertScientificSearchSources(result, papers, this.scholarly, signal);
-    await this.snapshots.assertCurrent(result.plan.scope.projectId, result.snapshot.generations, signal);
-    return papers;
+    const verified = await this.snapshots.openVerified(result.plan.scope.projectId, result.snapshot.generations, signal, readMemo);
+    assertScientificSearchSources(result, verified.papers, this.scholarly, signal);
+    verified.checkCurrent();
+    return verified;
   }
 
   async readContext(input: ScientificContextRequest,
     signal: AbortSignal = new AbortController().signal): Promise<ScientificContextResult> {
     const request = scientificContextRequestSchema.parse(input);
     request.budget.maxTokens = Math.min(request.budget.maxTokens, request.search.plan.maxContextTokens);
-    const papers = await this.currentPapers(request.search, signal);
-    const projectId = request.search.plan.scope.projectId;
-    const result = await assembleScientificContext(request, papers, this.snapshots.readImage, signal);
-    await this.snapshots.assertCurrent(projectId, request.search.snapshot.generations, signal);
+    const verified = await this.currentPapers(request.search, signal);
+    const result = await assembleScientificContext(request, verified.papers, this.snapshots.readImage, signal);
+    verified.checkCurrent();
     return result;
   }
 
