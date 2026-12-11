@@ -301,3 +301,80 @@ test('production plugin registers both host handlers and honors shutdown of its 
       {status: 'unavailable', reason: 'provider_error'});
   } finally {await f.close(); await pluginApi.dispose();}
 });
+
+test('overlapping versioned embedding requests share the provider without coupling caller cancellation', async () => {
+  let entered, release;
+  const started = new Promise(resolve => {entered = resolve;});
+  const gate = new Promise(resolve => {release = resolve;});
+  const f = fixture({embed: async ({texts, signal}) => {entered(); await gate; signal.throwIfAborted(); return texts.map(() => [1, 2, 3]);}});
+  const cancelled = new AbortController();
+  try {
+    const first = f.service.embedTexts(['same'], 'audit-v1', cancelled.signal);
+    const others = Array.from({length: 5}, () => f.service.embedTexts(['same'], 'audit-v1'));
+    await started;
+    cancelled.abort();
+    await assert.rejects(first, {code: 'research_embedding_cancelled'});
+    assert.ok(f.requests.every(request => !request.signal.aborted));
+    release();
+    const result = await Promise.all(others);
+    assert.equal(f.requests.length, 1);
+    assert.ok(result.every(x => JSON.stringify(x) === JSON.stringify(result[0])));
+    assert.deepEqual(await f.service.embedTexts(['same'], 'audit-v1'), result[0]);
+    assert.equal(f.requests.length, 1);
+  } finally {release(); await f.close();}
+});
+
+test('last embedding subscriber aborts its request and a new caller can retry', async () => {
+  let entered, observedAbort, attempts = 0;
+  const started = new Promise(resolve => {entered = resolve;});
+  const aborted = new Promise(resolve => {observedAbort = resolve;});
+  const f = fixture({embed: async ({signal}) => {
+    if (++attempts !== 1) return [[1, 2, 3]];
+    entered();
+    return await new Promise((resolve, reject) => signal.addEventListener('abort', () => {
+      observedAbort(); reject(signal.reason);
+    }, {once:true}));
+  }});
+  try {
+    const controller = new AbortController();
+    const first = f.service.embedTexts(['abortable'], 'audit-v1', controller.signal);
+    await started;
+    controller.abort();
+    await assert.rejects(first, {code: 'research_embedding_cancelled'});
+    await aborted;
+    assert.equal((await f.service.embedTexts(['abortable'], 'audit-v1')).vectors.length, 1);
+    assert.equal(attempts, 2);
+  } finally {await f.close();}
+});
+
+test('embedding versions and source-sensitive publication guards do not share a flight', async () => {
+  const f = fixture();
+  try {
+    let ownGuardCalls = 0;
+    await Promise.all([
+      f.service.embedTexts(['same'], 'version-1'),
+      f.service.embedTexts(['same'], 'version-2'),
+      f.service.embedTexts(['same'], 'version-1', undefined, () => {ownGuardCalls++; return false;})
+    ]);
+    assert.equal(f.requests.length, 3);
+    assert.equal(ownGuardCalls, 1);
+  } finally {await f.close();}
+});
+
+test('a failed shared embedding does not publish vectors and the next caller retries', async () => {
+  let count = 0;
+  const f = fixture({embed: async ({texts}) => {
+    if (++count === 1) throw new Error('provider fixture temporarily unavailable');
+    return texts.map(() => [1, 2, 3]);
+  }});
+  try {
+    const results = await Promise.allSettled([
+      f.service.embedTexts(['uncached'], 'audit-failure-v1'),
+      f.service.embedTexts(['uncached'], 'audit-failure-v1')
+    ]);
+    assert.ok(results.every(x => x.status === 'rejected' && /temporarily unavailable/.test(x.reason.message)));
+    assert.equal(count, 1);
+    assert.equal((await f.service.embedTexts(['uncached'], 'audit-failure-v1')).vectors.length, 1);
+    assert.equal(count, 2);
+  } finally {await f.close();}
+});

@@ -8,7 +8,7 @@ import {PDFDocument, StandardFonts} from 'pdf-lib';
 import {createFilesystemMiddleware} from 'deepagents';
 import * as esbuild from 'esbuild';
 
-let directory, workspace, backend, RipgrepFilesystemBackend;
+let directory, workspace, backend, RipgrepFilesystemBackend, NativePdfReadCache;
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'roc-workspace-pdf-read-'));
   await symlink(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
@@ -16,6 +16,10 @@ before(async () => {
   await esbuild.build({entryPoints: ['src/main/services/deep-agent/ripgrep-filesystem-backend.ts'],
     outfile, bundle: true, packages: 'external', format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent'});
   ({RipgrepFilesystemBackend} = await import(outfile));
+  const cacheModule = join(directory, 'pdf-cache.mjs');
+  await esbuild.build({entryPoints: ['src/main/services/deep-agent/workspace-pdf-read.ts'],
+    outfile: cacheModule, bundle: true, packages: 'external', format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent'});
+  ({NativePdfReadCache} = await import(cacheModule));
   workspace = join(directory, 'workspace');
   await mkdir(workspace);
   backend = new RipgrepFilesystemBackend({isAvailable: () => false}, {rootDir: workspace, virtualMode: true});
@@ -124,4 +128,55 @@ test('PDF reads retain workspace confinement, binary downloads, and other file r
   const [download] = await backend.downloadFiles(['/article.pdf']);
   assert.equal(download.error, null);
   assert.deepEqual(Buffer.from(download.content), await readFile(join(workspace, 'article.pdf')));
+});
+
+test('native pagination and overlapping reads share one extraction for identical bytes', async () => {
+  const input = Buffer.from('fixture'), key = createHash('sha256').update(input).digest('hex');
+  let release, calls = 0;
+  const waiting = new Promise(resolve => {release = resolve;});
+  const cached = new NativePdfReadCache(async bytes => {
+    assert.equal(bytes, input); calls++; await waiting; return '[Page 1]\nfirst\nsecond';
+  });
+  const pages = [cached.read(key, input, 0, 1), cached.read(key, input, 1, 1)];
+  assert.equal(calls, 1);
+  release();
+  assert.deepEqual((await Promise.all(pages)).map(page => page.content), ['[Page 1]', 'first']);
+  assert.equal((await cached.read(key, input, 2, 1)).content, 'second');
+  assert.equal(calls, 1);
+});
+
+test('native read cache preserves retries, rejects oversize retention and evicts stale LRU entries', async () => {
+  let calls = 0;
+  const cached = new NativePdfReadCache(async bytes => {
+    calls++;
+    const type = bytes.toString();
+    if (type === 'retry' && calls === 1) throw new Error('temporary parser failure');
+    if (type === 'large') return 's'.repeat(1_000_001);
+    return type;
+  });
+  const read = (type, limit = 1) => {
+    const bytes = Buffer.from(type);
+    return cached.read(createHash('sha256').update(bytes).digest('hex'), bytes, 0, limit);
+  };
+  await assert.rejects(read('retry'), /temporary parser failure/);
+  assert.equal((await read('retry')).content, 'retry');
+  await read('large', 0); await read('large', 0);
+  assert.equal(calls, 4);
+  await read('b'); await read('c'); await read('b');
+  assert.equal(calls, 6);
+  await read('retry');
+  assert.equal(calls, 7);
+});
+
+test('a new published PDF projection wins over a warmed native result and is not cached as an authorization', async () => {
+  let projection = null, lookups = 0;
+  const scoped = new RipgrepFilesystemBackend({isAvailable: () => false}, {
+    rootDir: workspace, virtualMode: true, async readPublishedPdfText() {lookups++; return projection;}
+  });
+  assert.match((await scoped.read('/article.pdf', 1, 1)).content, /Article title/);
+  projection = '[Page 1]\nPublished';
+  assert.equal((await scoped.read('/article.pdf', 1, 1)).content, 'Published');
+  projection = null;
+  assert.match((await scoped.read('/article.pdf', 1, 1)).content, /Article title/);
+  assert.equal(lookups, 3);
 });

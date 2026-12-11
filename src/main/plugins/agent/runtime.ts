@@ -55,6 +55,7 @@ import { runDiagnosticsSchema, type RunDiagnostics, type RunDiagnosticsRequest }
 import type { PilotOptInRequest, PilotStatus } from '../../../shared/schemas/harness-pilot';
 import { derivePilotRequest, restrictManifestForPilot } from './pilot-profile';
 import { RetryTelemetry } from '../../services/deep-agent/retry-telemetry';
+import { classifyFailure } from '../../services/deep-agent/structured-failure';
 import { prepareChatAttachments } from './chat-attachments';
 import { AgentActiveRunLifecycle } from './active-run-lifecycle';
 import type { AgentModelFactoryAdapter, AgentModelHandle } from './model-factory-adapter';
@@ -746,6 +747,8 @@ export class AgentPluginRuntime {
     if (run.status !== 'interrupted') throw new Error('chat_resume_run_not_interrupted');
     if (run.modelId === null) throw new Error('chat_resume_run_missing');
     if (!this.options.repository.hasCheckpoint(run.id)) throw new Error('task_handoff_checkpoint_missing');
+    await this.options.repository.assertCheckpointResumeThreadHead(run);
+    signal.throwIfAborted();
     const snapshot = this.options.repository.getRunExecutionSnapshot(run.id);
     this.options.repository.taskContracts.assertMatchesSnapshot(run.id, snapshot.taskContract);
     await this.validateResumeProject(snapshot);
@@ -1380,11 +1383,30 @@ export class AgentPluginRuntime {
           firstFailureAtMs,
           nowMs,
           retryWaitedMs: retryTelemetry.getTotalDelayMs(),
-          retryWaitBudgetMs,
-          telemetry: retryTelemetry
+          retryWaitBudgetMs
         });
         if (decision.action === 'recover') {
-          resumeFromCheckpoint = resumeFromCheckpoint || decision.resumeFromCheckpoint;
+          // A transient model error can occur after successful tools. Never re-submit the initial
+          // input in that case; another tool-call ID would be a distinct durable operation.
+          if (!resumeFromCheckpoint) {
+            try {
+              resumeFromCheckpoint = await this.options.repository.hasOwnedRetryCheckpoint(input.runId, input.threadId);
+              if (!resumeFromCheckpoint && this.options.repository.hasDispatchedEffects(input.runId)) {
+                throw new Error('agent_checkpoint_retry_effects_unbound');
+              }
+            } catch {
+              if (!this.activeRunLifecycle.isActive(input.runId)) return;
+              await this.failRun({input, telemetry, failure: toRunFailure(new RocDomainError({
+                code: 'agent_checkpoint_retry_unverified', category: 'internal', retryable: false,
+                message: '无法验证当前运行的恢复点，已停止自动重试以避免重复执行。',
+                userAction: '请先检查已执行操作和回执，再决定如何继续。'
+              }))});
+              return;
+            }
+          }
+          if (!this.activeRunLifecycle.isActive(input.runId)) return;
+          retryTelemetry.record({attempt, delayMs: decision.delayMs, failure: classifyFailure(failure),
+            operation: 'agent_run', useCheckpointResume: resumeFromCheckpoint});
           const nextRetryAt = new Date(nowMs + decision.delayMs).toISOString();
           this.options.repository.transitionRun({
             endedAt: null,

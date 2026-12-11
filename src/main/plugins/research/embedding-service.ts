@@ -16,6 +16,8 @@ import type {ScientificEmbeddingIdentity} from './scientific-index-repository';
 import {embedTokenBatches, embeddingCacheVersion, embeddingBatchDefaults, type EmbeddingBatchPolicy, type CompletedEmbedding} from './embedding-batches';
 import {isScientificQueryTimeout} from './scientific-query-budget';
 
+const maxSharedDerivedEmbeddingBatches = 32;
+type SharedEmbeddingBatch = {controller: AbortController; result: Promise<Buffer[]>; readers: number};
 type EmbeddingTask = { configId: string | null; controller: AbortController; promise: Promise<unknown> };
 export type ResearchEmbeddingReceipt = { configId: string; revision: number } | null;
 export type PreparedKnowledgeEmbeddings = {
@@ -24,6 +26,7 @@ export type PreparedKnowledgeEmbeddings = {
 
 export class ResearchEmbeddingService {
   private readonly tasks = new Set<EmbeddingTask>();
+  private readonly sharedDerivedBatches = new Map<string, SharedEmbeddingBatch>();
   private readonly requests = new AbortableSemaphore(2, 'research_embedding_cancelled');
   private closed = false;
 
@@ -187,11 +190,16 @@ export class ResearchEmbeddingService {
         if (!blobs.has(hashes[index]!)) missing.set(hashes[index]!, text);
       });
       const inputs = [...missing];
-      const values=await this.embedMissing(inputs.map(([,text])=>text),row,active,cacheVersion===null ? undefined : completed=>{
-        const current = completed.filter(value => cacheCurrent?.(inputs[value.index]![0]) ?? true);
-        this.knowledge.cacheEmbeddings(row.id,row.revision,cacheVersion,
-          current.map(value=>inputs[value.index]![0]),current.map(value=>value.vector));
-      });
+      const produce = (requestSignal: AbortSignal) => this.embedMissing(inputs.map(([,text])=>text),row,requestSignal,
+        cacheVersion===null ? undefined : completed=>{
+          const current = completed.filter(value => cacheCurrent?.(inputs[value.index]![0]) ?? true);
+          this.knowledge.cacheEmbeddings(row.id,row.revision,cacheVersion,
+            current.map(value=>inputs[value.index]![0]),current.map(value=>value.vector));
+        });
+      // Source-sensitive cache guards are per operation. Never share them, or unversioned probes.
+      const values = cacheVersion !== null && cacheCurrent === undefined && inputs.length > 0
+        ? await this.joinDerivedBatch(row.id, cacheVersion, inputs, active, produce)
+        : await produce(active);
       inputs.forEach(([hash],index)=>blobs.set(hash,values[index]!));
       this.requireActive(active);
       this.knowledge.requireEmbeddingConfig(row.id, row.revision);
@@ -201,6 +209,34 @@ export class ResearchEmbeddingService {
       });
       return {configId: row.id, revision: row.revision, vectors};
     });
+  }
+
+  private async joinDerivedBatch(configId: string, cacheVersion: string, inputs: readonly [string, string][],
+    signal: AbortSignal, produce: (signal: AbortSignal) => Promise<Buffer[]>): Promise<Buffer[]> {
+    this.requireActive(signal);
+    // Policy, provider model, configuration revision and dimensions are part of cacheVersion.
+    const key = createHash('sha256').update(JSON.stringify([cacheVersion, inputs.map(([hash]) => hash)])).digest('hex');
+    let batch = this.sharedDerivedBatches.get(key);
+    if (batch === undefined) {
+      if (this.sharedDerivedBatches.size >= maxSharedDerivedEmbeddingBatches) return await produce(signal);
+      const controller = new AbortController();
+      const owned: SharedEmbeddingBatch = {controller, readers: 0, result: this.task(configId, controller.signal, produce)};
+      const forget = () => {
+        if (this.sharedDerivedBatches.get(key) === owned) this.sharedDerivedBatches.delete(key);
+      };
+      void owned.result.then(forget, forget);
+      this.sharedDerivedBatches.set(key, owned);
+      batch = owned;
+    }
+    batch.readers++;
+    try {
+      return await waitForDerivedBatch(batch.result, signal);
+    } finally {
+      if (--batch.readers === 0 && this.sharedDerivedBatches.get(key) === batch) {
+        this.sharedDerivedBatches.delete(key);
+        batch.controller.abort();
+      }
+    }
   }
 
   async embedDocument(documentId: string, configId: string | null, signal?: AbortSignal, trace?: ResearchProcessingTrace): Promise<ResearchEmbeddingReceipt> {
@@ -472,4 +508,14 @@ function transientEmbeddingFailure(error: unknown): 'timeout'|'network'|'rate_li
   if(error.message==='embedding_provider_http_429') return 'rate_limit';
   if(/^embedding_provider_http_5\d\d$/u.test(error.message)) return 'provider_unavailable';
   return null;
+}
+
+function waitForDerivedBatch<T>(result: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    const cleanup = () => signal.removeEventListener('abort', abort);
+    signal.addEventListener('abort', abort, {once: true});
+    void result.then(value => {cleanup(); resolve(value);}, error => {cleanup(); reject(error);});
+  });
 }

@@ -81,7 +81,15 @@ test('automatic real PDF import and parse publish durable artifacts before both 
     assert.ok(await f.documents.paperIR(document.id, parseId));
     const textOf = (workspace = f.workspace, hash = document.sourceHash, size = f.bytes.length) =>
       f.repository.documents.workspacePdfText(workspace, hash, size);
+    // Trace the production block iteration without mocking its SQLite query or changing its results.
+    const prepare = f.db.prepare.bind(f.db);
+    let projections = 0;
+    f.db.prepare = (...args) => {
+      if (args[0].includes('json_each(') && args[0].includes('$.content.blocks')) projections++;
+      return prepare(...args);
+    };
     const text = textOf();
+    assert.equal(textOf(), text);
     assert.match(text, /\[Page 1\]/);
     assert.match(text, /Fulltextuniquesentinel/);
     assert.equal(textOf(f.root), null);
@@ -91,6 +99,8 @@ test('automatic real PDF import and parse publish durable artifacts before both 
     assert.equal(textOf(), null);
     f.repository.library.link(f.item.id, f.project.id, true, {notify: false});
     assert.equal(textOf(), text);
+    assert.equal(projections, 1, 'the active parse is verified per call, but its text is projected only once');
+    f.db.prepare = prepare;
     assert.equal((await f.run()).status, 'queued', 'queued vectors are not a readiness receipt');
     f.startJobs(); await f.repository.knowledgeJobs.idle();
     assert.deepEqual(await f.run(), {stage: 'wiki', status: 'queued', documentId: document.id});

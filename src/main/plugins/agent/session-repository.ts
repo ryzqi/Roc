@@ -155,9 +155,12 @@ const allowedRunTransitions: Readonly<Record<TaskStatus, readonly TaskStatus[]>>
   archived: []
 };
 
+type AgentCheckpointReader = Pick<CheckpointRecoveryReader, 'hasCheckpoint' | 'readPendingInterrupts'> &
+  Partial<Pick<RocSqliteCheckpointer, 'latestRootCheckpointRunId'>>;
+
 export class AgentSessionRepository {
   private readonly runTelemetryRepository: AgentRunTelemetryRepository;
-  private readonly checkpointer: Pick<CheckpointRecoveryReader, 'hasCheckpoint' | 'readPendingInterrupts'>;
+  private readonly checkpointer: AgentCheckpointReader;
   private readonly runEventLog: Pick<AgentRunEventLog, 'recordRunEvent'>;
   private readonly toolEffectStore: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown' | 'markStoppedUnknown'>;
   readonly taskContracts: TaskContractStore;
@@ -167,7 +170,7 @@ export class AgentSessionRepository {
   constructor(
     private readonly db: DatabaseConnection,
     dependencies: {
-      checkpointer?: Pick<CheckpointRecoveryReader, 'hasCheckpoint' | 'readPendingInterrupts'>;
+      checkpointer?: AgentCheckpointReader;
       interruptProjection?: AgentInterruptProjection;
       runEventLog?: Pick<AgentRunEventLog, 'recordRunEvent'>;
       toolEffectStore?: Pick<AgentToolEffectStore, 'hasUnknown' | 'markRestartedUnknown' | 'markStoppedUnknown'>;
@@ -711,6 +714,27 @@ export class AgentSessionRepository {
     return this.checkpointer.hasCheckpoint(this.getRun(runId).threadId);
   }
 
+  async hasOwnedRetryCheckpoint(runId: string, threadId: string): Promise<boolean> {
+    return await this.checkpointer.latestRootCheckpointRunId?.(threadId) === runId;
+  }
+
+  async assertCheckpointResumeThreadHead(run: TaskRun): Promise<void> {
+    this.assertLatestThreadRun(run);
+    const owner = await this.checkpointer.latestRootCheckpointRunId?.(run.threadId);
+    if (owner != null && owner !== run.id) throw createSupersededCheckpointError();
+  }
+
+  private assertLatestThreadRun(run: TaskRun): void {
+    const newer = this.db.prepare('SELECT 1 FROM agent_runs WHERE thread_id=? AND run_number>? LIMIT 1')
+      .get(run.threadId, run.runNumber);
+    if (newer !== undefined) throw createSupersededCheckpointError();
+  }
+
+  hasDispatchedEffects(runId: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM agent_tool_effects WHERE run_id=? AND status <> 'reserved' LIMIT 1`)
+      .get(runId) !== undefined;
+  }
+
   requiresEffectReconciliation(runId: string): boolean {
     return this.db.prepare(`SELECT 1 FROM agent_tool_effects
       WHERE run_id = ? AND status IN ('in_progress', 'unknown') LIMIT 1`).get(runId) !== undefined;
@@ -978,6 +1002,8 @@ export class AgentSessionRepository {
   }): Promise<{ run: TaskRun; stream: TStream }> {
     input.signal?.throwIfAborted();
     const previousRun = this.getRun(input.runId);
+    await this.assertCheckpointResumeThreadHead(previousRun);
+    input.signal?.throwIfAborted();
     const dispatch = this.beginCheckpointResumeDispatch({
       expectedStateVersion: this.getRunTransitionState(input.runId).stateVersion,
       runId: input.runId
@@ -1015,6 +1041,8 @@ export class AgentSessionRepository {
   private beginCheckpointResumeDispatch(input: { expectedStateVersion: number; runId: string }):
     { run: TaskRun; stateVersion: number } {
     return this.db.transaction(() => {
+      // Check again while claiming the run, after asynchronous model/checkpoint preparation.
+      this.assertLatestThreadRun(this.getRun(input.runId));
       const transition = this.transitionRunInTransaction({
         endedAt: null,
         expected: { stateVersion: input.expectedStateVersion, status: 'interrupted' },
@@ -1812,6 +1840,12 @@ function readRestartFailure(evidence: RestartEvidence): { code: string; message:
     message: 'The run was interrupted because Roc restarted before it reached a terminal state.',
     retryable: true
   };
+}
+
+function createSupersededCheckpointError(): RocDomainError {
+  return new RocDomainError({code: 'agent_checkpoint_resume_superseded', category: 'conflict', retryable: false,
+    message: '此运行的恢复点不是当前会话的最新运行，无法安全续跑。',
+    userAction: '请先核对旧运行回执，再在当前会话继续；不要重复执行已完成的操作。'});
 }
 
 function createThreadRunConflictError(threadId: string): RocDomainError {

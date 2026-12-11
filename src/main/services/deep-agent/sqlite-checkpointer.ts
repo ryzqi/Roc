@@ -140,9 +140,13 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
         ? config.configurable.checkpoint_id
         : null;
     const preparedCheckpoint = copyCheckpoint(checkpoint);
+    // Runnable configurable values are not guaranteed to be included in framework checkpoint metadata.
+    const runId = config.configurable?.run_id;
+    const boundMetadata = key.checkpointNs === '' && typeof runId === 'string' && runId.length > 0
+      ? {...metadata, roc_run_id: runId} : metadata;
     const [[checkpointType, checkpointBytes], [metadataType, metadataBytes]] = await Promise.all([
       this.serde.dumpsTyped(preparedCheckpoint),
-      this.serde.dumpsTyped(metadata)
+      this.serde.dumpsTyped(boundMetadata)
     ]);
     this.db
       .prepare(
@@ -530,6 +534,16 @@ export class RocSqliteCheckpointer extends BaseCheckpointSaver implements Checkp
     }
 
     return { valid: issues.length === 0, issues };
+  }
+
+  async latestRootCheckpointRunId(threadId: string): Promise<string | null> {
+    const row = this.db.prepare(`SELECT thread_id, checkpoint_ns, checkpoint_id, metadata_type, metadata_blob
+      FROM langgraph_checkpoints WHERE thread_id=? AND checkpoint_ns=''
+      ORDER BY checkpoint_id DESC LIMIT 1`).get(threadId) as CheckpointMetadataRow | undefined;
+    if (row === undefined) return null;
+    const metadata = await this.readMetadata(row);
+    const owner = (metadata as CheckpointMetadata & {roc_run_id?: unknown}).roc_run_id;
+    return typeof owner === 'string' && owner.length > 0 ? owner : null;
   }
 
   private readLatestCheckpointId(threadId: string, checkpointNs: string): string | null {

@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import type { GrepResult, ReadResult } from 'deepagents';
+import type {NativePdfReadCache} from './workspace-pdf-read';
 import { AtomicFilesystemBackend } from './atomic-filesystem-backend';
 import type { RipgrepService } from '../ripgrep-service';
 import type { WorkspacePathStructureChangeNotifier } from '../workspace-path-structure-event';
@@ -38,6 +39,8 @@ export class RipgrepFilesystemBackend extends AtomicFilesystemBackend {
   private readonly grepMaxFileSizeBytes: number | null;
   private readonly readPublishedPdfText: RipgrepFilesystemBackendOptions['readPublishedPdfText'];
 
+  private nativePdfReadCache?: NativePdfReadCache;
+
   constructor(
     private readonly ripgrep: RipgrepService,
     options: RipgrepFilesystemBackendOptions,
@@ -58,13 +61,13 @@ export class RipgrepFilesystemBackend extends AtomicFilesystemBackend {
       return result;
     }
     try {
-      const {readPdfTextWindow, readWorkspacePdfText} = await import('./workspace-pdf-read');
+      const {readPdfTextWindow, NativePdfReadCache} = await import('./workspace-pdf-read');
+      const hash = createHash('sha256').update(result.content).digest('hex');
       if (this.readPublishedPdfText !== undefined) {
-        const hash = createHash('sha256').update(result.content).digest('hex');
         const text = await this.readPublishedPdfText(hash, result.content.byteLength);
         if (text !== null) return readPdfTextWindow(text, offset, limit);
       }
-      return await readWorkspacePdfText(result.content, offset, limit);
+      return await (this.nativePdfReadCache ??= new NativePdfReadCache()).read(hash, result.content, offset, limit);
     } catch (error) {
       return {error: `pdf_text_extraction_failed: ${error instanceof Error ? error.message : String(error)}`};
     }

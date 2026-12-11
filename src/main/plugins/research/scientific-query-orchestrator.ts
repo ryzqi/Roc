@@ -12,7 +12,7 @@ import {isScientificQueryTimeout, scientificQueryTimeBudgetMs, scientificQueryTi
 const hash = (value: unknown): string => researchContentHash(JSON.stringify(value));
 /** Coordinates existing engines; raw objects and per-round reconstruction receipts stay intact. */
 export class ScientificQueryOrchestrator {
-  constructor(private readonly scientific: Pick<ScientificRetrievalRouter, 'plan' | 'search' | 'sourceRefs' | 'assertCurrent'>,
+  constructor(private readonly scientific: Pick<ScientificRetrievalRouter, 'plan' | 'search' | 'sourceRefs'>,
     private readonly legacy: Pick<ResearchEmbeddingService, 'search'>,
     private readonly timeBudgetMs = scientificQueryTimeBudgetMs,
     private readonly sourcePath?: (projectId: string, documentId: string, sourceHash: string) => string | null) {}
@@ -85,7 +85,7 @@ export class ScientificQueryOrchestrator {
     }
     const sourceRefs = new Map<string, ScientificQueryResult['sourceRefs'][number]>();
     for (const round of rounds) {
-      await this.scientific.assertCurrent(round, signal);
+      // sourceRefs validates this exact round and its current sources before constructing references.
       for (const ref of await this.scientific.sourceRefs(round, signal)) {
         if (hits.some(hit => hit.generationId === ref.generationId && hit.objectId === ref.objectId)) sourceRefs.set(hash(ref), ref);
       }

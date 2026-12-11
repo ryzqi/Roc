@@ -42,6 +42,7 @@ type DocumentRow = { id: string; library_item_id: string; filename: string; medi
 type RunRow = { id: string; document_id: string; status: string; data_json: string | null; error: string | null; created_at: string; finished_at: string | null };
 
 export class ResearchDocumentRepository {
+  private workspacePdfProjection: {parseId: string; text: string} | undefined;
   constructor(private readonly db: Database, private readonly research: ResearchRepository, private readonly now: () => string) {}
 
   get(id: string): ResearchDocument {
@@ -63,8 +64,7 @@ export class ResearchDocumentRepository {
   workspacePdfText(workspacePath: string, sourceHash: string, size: number): string | null {
     // Project membership and the current publication are checked on every read. Project or
     // library changes take effect without a cached authorization or a stale parse lookup.
-    const blocks = this.db.prepare(`WITH current AS (
-      SELECT p.data_json AS data FROM research_projects w
+    const publication = this.db.prepare(`SELECT p.id FROM research_projects w
       JOIN research_library_projects lp ON lp.project_id=w.id
       JOIN research_library l ON l.id=lp.item_id AND l.archived=0
       JOIN research_documents d ON d.library_item_id=l.id
@@ -74,12 +74,16 @@ export class ResearchDocumentRepository {
           json_extract(p.data_json,'$.content.contractVersion')=? AND
           json_extract(p.data_json,'$.content.sourceHash')=d.source_hash AND
           json_extract(p.data_json,'$.content.quality.status') IS NOT 'failed' END
-      ORDER BY p.finished_at DESC,d.id LIMIT 1
-    )
-    SELECT json_extract(b.value,'$.text') AS text, json_extract(b.value,'$.locations[0].page') AS firstPage,
+      ORDER BY p.finished_at DESC,d.id LIMIT 1`)
+      .get(workspacePath, sourceHash, size, researchParseContractVersion) as {id: string} | undefined;
+    if (publication === undefined) return null;
+    const outsideTransaction = !this.db.inTransaction;
+    if (outsideTransaction && this.workspacePdfProjection?.parseId === publication.id) return this.workspacePdfProjection.text;
+    const blocks = this.db.prepare(`SELECT json_extract(b.value,'$.text') AS text,
+      json_extract(b.value,'$.locations[0].page') AS firstPage,
       json_extract(b.value,'$.locations[#-1].page') AS lastPage
-    FROM current, json_each(current.data,'$.content.blocks') b ORDER BY b.key`)
-      .iterate(workspacePath, sourceHash, size, researchParseContractVersion) as Iterable<{
+      FROM research_document_parses p, json_each(p.data_json,'$.content.blocks') b WHERE p.id=? ORDER BY b.key`)
+      .iterate(publication.id) as Iterable<{
         text: string | null; firstPage: number | null; lastPage: number | null;
       }>;
     const parts: string[] = [];
@@ -91,7 +95,11 @@ export class ResearchDocumentRepository {
       parts.push(marker && marker !== previousMarker ? `${marker}\n${text}` : text);
       previousMarker = marker;
     }
-    return parts.length === 0 ? null : parts.join('\n\n');
+    if (parts.length === 0) return null;
+    const text = parts.join('\n\n');
+    // Ready parse rows are immutable; only the current authorized publication above can use this memo.
+    if (outsideTransaction && text.length <= 1_000_000) this.workspacePdfProjection = {parseId: publication.id, text};
+    return text;
   }
 
   import(input: { id: string; libraryItemId: string | null; entry: { metadata: ResearchLiterature; bibliography: BibliographyEntry } | null;

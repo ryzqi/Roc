@@ -13,7 +13,11 @@ test('unified retrieval keeps exact reconstructable rounds and stable raw source
   const f = await scientificSearchFixture(api, {embedded: false});
   try {
     const service = new query.ScientificQueryOrchestrator(f.router, f.embeddings);
+    const assertCurrent = f.router.assertCurrent.bind(f.router);
+    let separateVerifications = 0;
+    f.router.assertCurrent = async (...args) => {separateVerifications++; return await assertCurrent(...args);};
     const result = await service.search(f.request('Compare Table 3 and Equation (7)'));
+    assert.equal(separateVerifications, 0, 'sourceRefs already revalidates each round');
     assert.ok(result.rounds.length >= 1 && result.rounds.length <= 3);
     assert.ok(result.sourceRefs.length);
     assert.ok(result.hits.some(hit => hit.object.kind === 'equation'));

@@ -1041,3 +1041,133 @@ test('real graph replays a reconciled write from the checkpoint before tool comp
     rmSync(root,{recursive:true,force:true});
   }
 });
+
+for (const ownerAvailable of [true, false]) test(ownerAvailable ?
+  'HTTP retry after an applied edit resumes the owning checkpoint without submitting the initial input again' :
+  'HTTP retry after an applied edit refuses automatic replay when checkpoint ownership cannot be verified',
+  {timeout: 20000}, async () => {
+    const workspace = mkdtempSync(join(directory, 'transient-retry-'));
+    const path = join(workspace, 'example.txt');
+    writeFileSync(path, 'x');
+    const {manifestHash: _hash, ...compiled} = api.compileRunCapabilityManifest({
+      mode:'chat', deleteFileApprovalMode:'default', mcpApprovalMode:'default',
+      mcpServers:[], skills:[], workflowHint:null, requestedCapabilities:{mcpServers:[], skills:[]}
+    }).manifest;
+    const base = {...compiled, tools:compiled.tools.filter(item => ['read_file','edit_file'].includes(item.modelVisibleName))};
+    const manifest = {...base, manifestHash:api.createRunCapabilityManifestHash(base)};
+    const input = 'Replace every x in example.txt with xx exactly once.';
+    const toolReply = (name, args, id) => new Response(
+      'data: '+JSON.stringify({id:randomUUID(),object:'chat.completion.chunk',created:0,model:'resume-fixture',
+        choices:[{index:0,delta:{role:'assistant',tool_calls:[{index:0,id,type:'function',
+          function:{name,arguments:JSON.stringify(args)}}]},finish_reason:'tool_calls'}]})+'\n\ndata: [DONE]\n\n',
+      {headers:{'content-type':'text/event-stream'}});
+    const edit = id => toolReply('edit_file',
+      {file_path:'/workspace/example.txt',old_string:'x',new_string:'xx',replace_all:true},id);
+    const requests = [], recoveries = [];
+    const fixture = open(':memory:', async (_url, init) => {
+      const {messages} = JSON.parse(init.body); requests.push(messages);
+      if (requests.length === 1) return toolReply('read_file',{file_path:'/workspace/example.txt'},'read-first');
+      if (requests.length === 2) return edit('edit-first');
+      if (requests.length === 3) {
+        assert.equal(readFileSync(path,'utf8'),'xx');
+        if (!ownerAvailable) {
+          const latest = fixture.db.prepare(`SELECT checkpoint_id, metadata_blob FROM langgraph_checkpoints
+            WHERE checkpoint_ns='' ORDER BY checkpoint_id DESC LIMIT 1`).get();
+          const metadata = JSON.parse(Buffer.from(latest.metadata_blob).toString());
+          delete metadata.roc_run_id;
+          fixture.db.prepare("UPDATE langgraph_checkpoints SET metadata_blob=? WHERE checkpoint_id=? AND checkpoint_ns=''")
+            .run(Buffer.from(JSON.stringify(metadata)), latest.checkpoint_id);
+        }
+        return new Response('{"error":{"message":"temporary","type":"server_error"}}',
+          {status:503,headers:{'content-type':'application/json'}});
+      }
+      if (requests.length === 4 && messages.filter(m => m.role === 'user' && m.content === input).length > 1) {
+        return edit('unwanted-second-edit');
+      }
+      return streamedResponse('Saved once.');
+    },undefined,undefined,manifest);
+    fixture.eventBus.subscribe('agent.chat.run-event', event => {
+      if (event.payload.type === 'run_recovering') recoveries.push(event.payload);
+    });
+    try {
+      const done = waitForCompletion(fixture);
+      const observed = ownerAvailable ? done : assert.rejects(done, /agent_checkpoint_retry_unverified/);
+      const started = await fixture.runtime.startRun({input,mode:'chat',taskSource:'workbench',workspacePath:workspace,
+        enabledCapabilities:{mcpServers:[],skills:[]}});
+      await observed;
+      assert.equal(readFileSync(path,'utf8'),'xx');
+      assert.deepEqual(fixture.db.prepare("SELECT tool_call_id, status FROM agent_tool_effects WHERE run_id=?").all(started.runId),
+        [{tool_call_id:'edit-first',status:'succeeded'}]);
+      assert.equal(requests.length,ownerAvailable ? 4 : 3);
+      if (ownerAvailable) {
+        assert.ok(requests[3].some(m => m.role === 'tool' && m.tool_call_id === 'edit-first'));
+        assert.equal(requests[3].filter(m => m.role === 'user' && m.content === input).length,1);
+        assert.equal(recoveries[0].resetOutput,true);
+      } else assert.equal(recoveries.length,0);
+    } finally {await fixture.close();}
+  });
+
+test('an interrupted run cannot resume a newer run checkpoint on the same thread', {timeout: 20000}, async () => {
+  const database = join(directory, 'checkpoint-superseded.db');
+  const first = open(':memory:', async () => {
+    // Preserve a real in-flight root checkpoint as it would be after a process crash.
+    writeFileSync(database, first.db.serialize());
+    persisted.resolve();
+    return streamedResponse('Run A answered after the fixture snapshot.');
+  });
+  const persisted = Promise.withResolvers();
+  let second;
+  try {
+    const firstDone = waitForCompletion(first);
+    const a = await first.runtime.startRun({input:'Run A',mode:'chat',enabledCapabilities:{mcpServers:[],skills:[]}});
+    await persisted.promise;
+    await firstDone;
+    await first.close();
+    let calls = 0;
+    second = open(database, async () => {
+      calls++;
+      return streamedResponse('Run B.');
+    });
+    second.repository.reconcileStartupRuns();
+    second.ledger.reconcileStartup();
+    assert.equal(second.repository.getRun(a.runId).status, 'interrupted');
+    const done = waitForCompletion(second);
+    await second.runtime.startRun({threadId:a.threadId,input:'Run B',mode:'chat',enabledCapabilities:{mcpServers:[],skills:[]}});
+    await done;
+    await assert.rejects(second.runtime.resumeRun({kind:'checkpoint',...a}), {code:'agent_checkpoint_resume_superseded'});
+    assert.equal(second.repository.getRun(a.runId).status, 'interrupted');
+    assert.equal(calls,1, 'superseded run must not ask the model to submit a new operation');
+  } finally {
+    if(first.db.open) await first.close();
+    if(second) await second.close();
+  }
+});
+
+test('a transient failure before a run has created a checkpoint retries initial input, not an older thread checkpoint',
+  {timeout: 10000}, async () => {
+    const received = [];
+    const usage = {callCount:0,inputTokens:0,outputTokens:0,totalTokens:0,cacheReadTokens:0,cacheCreationTokens:0};
+    const f = open(':memory:', async () => assert.fail('no real model'), {
+      execute(input) {
+        received.push(input);
+        if (received.length === 2) {
+          const error = new TypeError('fetch failed');
+          const outcome = Promise.reject(error); void outcome.catch(() => {});
+          return {events:(async function*(){throw error;})(), outcome};
+        }
+        return {events:(async function*(){})(),outcome:Promise.resolve({status:'completed',finalMessage:'Done',
+          summarySource:{successfulToolNames:[]},usage})};
+      }
+    },{hasCheckpoint:()=>true, readPendingInterrupts:()=>[], latestRootCheckpointRunId:async()=>received[0]?.run.id});
+    try {
+      const caps = {mcpServers:[],skills:[]};
+      const doneFirst = waitForCompletion(f);
+      const previous = await f.runtime.startRun({input:'Earlier run',mode:'chat',enabledCapabilities:caps});
+      await doneFirst;
+      const doneSecond = waitForCompletion(f);
+      const current = await f.runtime.startRun({threadId:previous.threadId,input:'Later run',mode:'chat',enabledCapabilities:caps});
+      await doneSecond;
+      assert.deepEqual(received.map(call => [call.run.id, call.resumeFromCheckpoint === true]),
+        [[previous.runId,false], [current.runId,false], [current.runId,false]]);
+    } finally {await f.close();}
+  });

@@ -139,11 +139,10 @@ export class ScientificRetrievalRouter {
   }
 
   async assertCurrent(input: ScientificSearchResult, signal: AbortSignal = new AbortController().signal): Promise<void> {
-    await this.currentPapers(input, signal);
+    await this.currentPapers(scientificSearchResultSchema.parse(input), signal);
   }
 
-  private async currentPapers(input: ScientificSearchResult, signal: AbortSignal): Promise<ScientificSearchPaper[]> {
-    const result = scientificSearchResultSchema.parse(input);
+  private async currentPapers(result: ScientificSearchResult, signal: AbortSignal): Promise<ScientificSearchPaper[]> {
     if (result.snapshot.id !== scientificSnapshotId(result.snapshot.generations) ||
       new Set(result.snapshot.generations.map(g => g.generationId)).size !== result.snapshot.generations.length ||
       new Set(result.snapshot.generations.map(g => g.paperIR.identity.documentId)).size !== result.snapshot.generations.length ||
