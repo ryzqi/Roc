@@ -207,6 +207,48 @@ test('deterministic edits restore a removed tool result and leave caller message
   assert.equal(hasEvent(fixture.events, 'context_summary_skipped'), true);
 });
 
+test('context compaction completes after an empty structured summary and accounts for both calls', async () => {
+  const original = [new HumanMessage('Keep the current task coherent.'),
+    ...Array.from({length: 8}, (_, index) => new AIMessage(`Historical response ${index}.`)),
+    new HumanMessage('Continue the current task.')];
+  const fixture = createFixture({messages: original});
+  delete fixture.input.summarize;
+  const modelCalls = [], usageCalls = [];
+  fixture.input.model = {
+    withStructuredOutput() {return {async invoke(messages, config) {
+      modelCalls.push({method: 'structured', messages, config});
+      return {parsed: null, raw: new AIMessage({content: '',
+        response_metadata: {finish_reason: 'stop'},
+        usage_metadata: {input_tokens: 1393, output_tokens: 1472, total_tokens: 2865}})};
+    }};},
+    async invoke(messages, config) {
+      modelCalls.push({method: 'plain', messages, config});
+      return new AIMessage({content: JSON.stringify(summary()),
+        usage_metadata: {input_tokens: 1300, output_tokens: 200, total_tokens: 1500}});
+    }
+  };
+  fixture.input.usageObserver = {
+    withContextCycle: (_cycleId, invoke) => invoke(),
+    async invoke(call) {
+      const response = await call.invoke();
+      usageCalls.push({purpose: call.purpose, usage: call.responseMessage(response).usage_metadata});
+      return response;
+    }
+  };
+  const compacted = await api.runContextCompaction(fixture.input);
+  assert.deepEqual(modelCalls.map(call => call.method), ['structured', 'plain']);
+  assert.deepEqual(modelCalls[1].messages, modelCalls[0].messages);
+  assert.deepEqual(modelCalls[1].config.tags, modelCalls[0].config.tags);
+  assert.deepEqual(usageCalls.map(call => [call.purpose, call.usage.total_tokens]), [['summary', 2865], ['summary', 1500]]);
+  assert.equal(hasEvent(fixture.events, 'context_summary_completed'), true);
+  assert.equal(hasEvent(fixture.events, 'context_compaction_failed'), false);
+  assert.equal(fixture.flushes.length, 1);
+  assert.match(fixture.flushes[0].content, /Keep the current task coherent/);
+  assert.ok(compacted.some(message => message.additional_kwargs.roc_context_digest));
+  assert.ok(compacted.some(message => message.id === 'roc-context-contract'));
+  assert.equal(original.length, 10);
+});
+
 test('summary failure stops execution and preserves original evidence for retry', async () => {
   const largeResult = 'search result '.repeat(400);
   const toolCall = new AIMessage({

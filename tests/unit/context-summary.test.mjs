@@ -17,6 +17,7 @@ before(async () => {
       export * from './src/main/services/deep-agent/context/context-summary.ts';
       export {setLogService} from './src/main/services/errors.ts';
       export {withLogContext} from './src/main/services/log-record.ts';
+      export {ReasoningAwareChatOpenAI} from './src/main/services/langchain-openai-compatible-models.ts';
     `, resolveDir: process.cwd()},
     outfile, bundle: true, format: 'esm', platform: 'node',
     packages: 'external', logLevel: 'silent'
@@ -112,6 +113,51 @@ class ResponseModel extends ChatOpenAI {
   get calls() { return this.replay.calls; }
 }
 
+test('empty structured summary falls back to a plain invocation of the same model', async () => {
+  const requests = [];
+  const observed = [];
+  const model = new api.ReasoningAwareChatOpenAI({
+    model: 'auto/deepseek-v4.1-flash',
+    apiKey: 'offline-regression', streaming: true, maxRetries: 0,
+    configuration: {fetch: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      requests.push(request);
+      const structured = request.response_format !== undefined;
+      const chunks = [
+        {choices: [{index: 0, delta: {role: 'assistant', reasoning_content: 'private-provider-reasoning'}, finish_reason: null}]},
+        {choices: [{index: 0, delta: {content: structured ? '' : JSON.stringify(summary)}, finish_reason: 'stop'}]},
+        {choices: [], usage: {prompt_tokens: 1393, completion_tokens: 1472, total_tokens: 2865}}
+      ];
+      return new Response(chunks.map(chunk => `data: ${JSON.stringify({
+        id: 'summary-replay', object: 'chat.completion.chunk', model: request.model, ...chunk
+      })}\n\n`).join('') + 'data: [DONE]\n\n', {headers: {'content-type': 'text/event-stream'}});
+    }}
+  });
+  assert.deepEqual(await api.summarizeWithCurrentModel({...input, model,
+    estimatedInputTokens: 5440, estimateApproximate: true,
+    usageObserver: {async invoke(call) {
+      const response = await call.invoke();
+      const raw = call.responseMessage(response);
+      observed.push({purpose: call.purpose, estimatedInputTokens: call.estimatedInputTokens,
+        textChars: raw.text.length, usage: raw.usage_metadata});
+      return response;
+    }}
+  }), summary);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].response_format.type, 'json_schema');
+  assert.equal(requests[1].response_format, undefined);
+  assert.equal(requests[1].tools, undefined);
+  assert.equal(requests[1].model, requests[0].model);
+  assert.deepEqual(requests[1].messages, requests[0].messages);
+  assert.equal(observed[0].textChars, 0);
+  assert.equal(observed[1].textChars, JSON.stringify(summary).length);
+  for (const observation of observed) {
+    assert.equal(observation.purpose, 'summary');
+    assert.equal(observation.estimatedInputTokens, 5440);
+    assert.equal(observation.usage.output_tokens, 1472);
+  }
+});
+
 for (const {method, modelId, expectedParsed} of [
   {method: 'JSON Schema', modelId: 'deepseek-regression', expectedParsed: summary},
   {method: 'function calling', modelId: 'gpt-4', expectedParsed: undefined}
@@ -148,9 +194,8 @@ test('summary preserves plain and fenced JSON string handling', async t => {
   }
 });
 
-test('invalid raw summaries still fail without another model call', async t => {
+test('invalid nonempty raw summaries still fail without another model call', async t => {
   for (const [name, content] of [
-    ['empty', ''],
     ['malformed JSON', '{"goal":'],
     ['missing fields', '{"goal":"Compile"}'],
     ['wrong field type', JSON.stringify({...summary, facts: 'not an array'})],
@@ -162,6 +207,55 @@ test('invalid raw summaries still fail without another model call', async t => {
       assert.equal(model.calls, 1);
     });
   }
+});
+
+test('empty or whitespace structured summaries get at most one plain fallback', async t => {
+  for (const content of ['', ' \n\t ']) {
+    await t.test(content === '' ? 'empty' : 'whitespace', async () => {
+      const model = new ResponseModel([{type: 'text', text: content}]);
+      await assert.rejects(api.summarizeWithCurrentModel({...input, model}), /context_summary_failed/);
+      assert.equal(model.calls, 2, 'An empty fallback must fail without a third model call.');
+    });
+  }
+});
+
+test('unusable structured replies do not retry truncation, refusal, or malformed tool calls', async t => {
+  for (const [name, fields] of [
+    ['truncated', {response_metadata: {finish_reason: 'length'}}],
+    ['max tokens', {response_metadata: {stop_reason: 'max_tokens'}}],
+    ['filtered', {response_metadata: {finish_reason: 'content_filter'}}],
+    ['refusal', {additional_kwargs: {refusal: 'private-refusal'}}],
+    ['refusal block', {content: [{type: 'refusal', refusal: 'private-refusal'}]}],
+    ['invalid parsed value', {parsed: {...summary, facts: 'invalid'}}],
+    ['invalid tool call', {invalid_tool_calls: [{name: 'roc_context_summary', args: '{', type: 'invalid_tool_call'}]}],
+    ['unparsed tool call', {tool_calls: [{name: 'roc_context_summary', args: {}, id: 'summary-call', type: 'tool_call'}]}]
+  ]) {
+    await t.test(name, async () => {
+      const {parsed = null, ...messageFields} = fields;
+      const raw = new AIMessage({content: '', response_metadata: {finish_reason: 'stop'}, ...messageFields});
+      let calls = 0;
+      const model = {
+        withStructuredOutput() {return {async invoke() {calls++; return {raw, parsed};}};},
+        async invoke() {calls++; throw new Error('unexpected_fallback');}
+      };
+      await assert.rejects(api.summarizeWithCurrentModel({...input, model}), /context_summary_failed/);
+      assert.equal(calls, 1);
+    });
+  }
+});
+
+test('an empty plain summary is not retried and fallback provider errors propagate', async () => {
+  let calls = 0;
+  await assert.rejects(api.summarizeWithCurrentModel({...input, model: {async invoke() {
+    calls++; return new AIMessage('');
+  }}}), /context_summary_failed/);
+  assert.equal(calls, 1);
+  const error = new Error('provider_request_cancelled');
+  const model = {
+    withStructuredOutput() {return {async invoke() {return {raw: new AIMessage(''), parsed: null};}};},
+    async invoke() {throw error;}
+  };
+  await assert.rejects(api.summarizeWithCurrentModel({...input, model}), value => value === error);
 });
 
 test('only an absent parsed result can fall back to valid raw JSON', async () => {
@@ -241,14 +335,23 @@ test('summary failures log safe parse diagnostics with run correlation', async t
       try {
         await assert.rejects(api.withLogContext({runId: 'run-summary', threadId: 'thread-summary'}, () =>
           api.summarizeWithCurrentModel({...input, model: new ResponseModel(content)})), /context_summary_failed/);
-        assert.equal(logs.length, 1);
-        assert.equal(logs[0].eventName, 'agent.context.summary_failed');
-        assert.equal(logs[0].runId, 'run-summary');
-        assert.equal(logs[0].threadId, 'thread-summary');
-        assert.equal(logs[0].metadata.reason, reason);
-        assert.deepEqual(logs[0].metadata.invalidFields, invalidFields);
-        assert.equal(logs[0].metadata.finishReason, 'stop');
-        assert.equal(logs[0].metadata.outputChars, content.length);
+        const failure = logs.at(-1);
+        if (name === 'empty') {
+          assert.equal(logs.length, 2);
+          assert.equal(logs[0].eventName, 'agent.context.summary_fallback');
+          assert.equal(logs[0].metadata.reason, 'empty_response');
+        } else {
+          assert.equal(logs.length, 1);
+        }
+        assert.equal(failure.eventName, 'agent.context.summary_failed');
+        for (const event of logs) {
+          assert.equal(event.runId, 'run-summary');
+          assert.equal(event.threadId, 'thread-summary');
+          assert.equal(event.metadata.reason, reason);
+          assert.deepEqual(event.metadata.invalidFields, invalidFields);
+          assert.equal(event.metadata.finishReason, 'stop');
+          assert.equal(event.metadata.outputChars, content.length);
+        }
         assert.equal(JSON.stringify(logs).includes('private-summary-value'), false);
       } finally {
         api.setLogService(null);

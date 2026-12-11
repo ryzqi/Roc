@@ -64,7 +64,9 @@ Wiki 用于导航，引用须回到可核验来源。批次的元数据完成和
 
 [压缩摘要](../src/main/services/deep-agent/context/context-summary.ts)将摘要规则放入系统消息，历史消息、工具输出与先前摘要放入带角色和调用标识的 JSON 数据。摘要保留任务目标、用户修正、约束、授权来源、待决审批、实际验证和下一步；目标沿现有 digest 的 `facts` 字段传递。恢复时结合原始证据核对状态，摘要本身不能证明操作成功或已获批准。
 
-摘要校验失败时，`agent.context.summary_failed` 日志记录失败分类、未通过校验的已知字段名、响应文本长度及标准化结束原因，并关联 run/thread。日志不保存摘要正文。可运行 `node scripts/query-logs.mjs --grep context_summary_failed` 定位；普通模型调用和结构化调用的文本回退均从消息文本块提取 JSON，再进行相同的 schema 校验。
+摘要返回空正文、结构化解析结果也缺失且正常结束时，使用同一模型做一次普通 JSON 摘要调用；提示包含字段类型示例，两次调用都独立计入用量。回退仍执行完整 schema 校验；再次为空、JSON 无效或字段不合规时终止压缩，不继续重试。截断、拒答及畸形工具调用不触发空摘要回退。
+
+空摘要回退记录 `agent.context.summary_fallback`；最终校验失败记录 `agent.context.summary_failed`。日志包含失败分类、未通过校验的已知字段名、响应文本长度及标准化结束原因，并关联 run/thread，不保存摘要正文或推理内容。可运行 `node scripts/query-logs.mjs --grep context_summary` 定位；普通模型调用和结构化调用的文本回退均从消息文本块提取 JSON，再进行相同的 schema 校验。
 
 校验或永久错误需要修正输入或方法；明确的瞬态失败按工具重试限制处理。副作用结果未知时先核对状态或回执，避免重复提交。
 
