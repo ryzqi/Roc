@@ -13,7 +13,7 @@ import type {
 import { RocToolResolutionError } from '../forge-guardrails/errors';
 import { unwrapMiddlewareError } from '../forge-guardrails/middleware/middleware-error';
 import { toRunFailure } from './error-mapping';
-import { ToolEffectReconciliationRequiredError } from './tool-effect-errors';
+import { ToolEffectNotAppliedError, ToolEffectReconciliationRequiredError } from './tool-effect-errors';
 import { getToolEffectExecutionScope } from './tool-effect-execution-scope';
 import type { CapabilityOperationReceipt } from '../../kernel/capability-operation-context';
 import {
@@ -163,7 +163,11 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
       } catch (error) {
         if (settled) throw error;
         const toolError = unwrapMiddlewareError(error);
-        if (isGraphInterrupt(toolError) && !operationContext.hasPublishedSideEffect()) {
+        if (toolError instanceof ToolEffectNotAppliedError && !operationContext.hasPublishedSideEffect()) {
+          // Only trusted executor validation before staging can prove rejection.
+          // Neither an error string nor the absence of a publish marker suffices.
+          settle(() => options.store.finishError(lease, toolError, false));
+        } else if (isGraphInterrupt(toolError) && !operationContext.hasPublishedSideEffect()) {
           // Graph control flow, not an uncertain failure: resume re-enters the
           // tool under a fresh fenced lease. Published effects remain unknown.
           settle(() => options.store.finishSuspended(lease, toolError));

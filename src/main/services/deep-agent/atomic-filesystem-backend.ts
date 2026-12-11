@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, posix, relative, resolve } from 'node:pa
 import { FilesystemBackend, type EditResult, type WriteResult } from 'deepagents';
 import { getCapabilityOperationContext, type WorkspaceWriteFileIdentity, type WorkspaceWriteRecoveryProof } from '../../kernel/capability-operation-context';
 import type { WorkspacePathStructureChangeNotifier } from '../workspace-path-structure-event';
+import { ToolEffectNotAppliedError } from './tool-effect-errors';
 
 type FileSnapshot = Readonly<{
   version: string | null;
@@ -46,9 +47,22 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
       return { error: formatWriteError(error) };
     }
     return withAtomicFilesystemPathLock(target, async () => {
+      let expected: FileSnapshot;
+      let initialParent: string;
       try {
-        const expected = await this.readTargetSnapshot(target);
-        return await this.publish(path, target, content, expected);
+        // These checks only read filesystem state. Keep their rejection separate
+        // from staging/publication failures, which may already have effects.
+        expected = await this.readTargetSnapshot(target);
+        initialParent = await this.resolveParent(target);
+      } catch (error) {
+        const message = formatWriteError(error);
+        if (getCapabilityOperationContext() !== undefined) {
+          throw new ToolEffectNotAppliedError(message, {cause: error});
+        }
+        return {error: message};
+      }
+      try {
+        return await this.publish(path, target, content, expected, initialParent);
       } catch (error) {
         return { error: formatWriteError(error) };
       }
@@ -79,7 +93,7 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
         if (occurrences === 0) return { error: 'edit_old_string_not_found' };
         if (occurrences > 1 && !replaceAll) return { error: 'edit_old_string_ambiguous' };
         const content = replaceAll ? parts.join(newString) : raw.data.content.replace(oldString, () => newString);
-        const result = await this.publish(path, target, content, expected);
+        const result = await this.publish(path, target, content, expected, await this.resolveParent(target));
         if (result.error !== undefined) return result;
         return { path, filesUpdate: null, occurrences: replaceAll ? occurrences : 1 };
       } catch (error) {
@@ -113,7 +127,7 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
           content = edit.replaceAll ? parts.join(edit.newString) : content.replace(edit.oldString, () => edit.newString);
           changes.push({index, occurrences: edit.replaceAll ? occurrences : 1});
         }
-        const published = await this.publish(path, target, content, expected);
+        const published = await this.publish(path, target, content, expected, await this.resolveParent(target));
         if (published.error !== undefined) return published;
         return {path, filesUpdate: null, occurrences: changes.reduce((sum, edit) => sum + edit.occurrences, 0),
           previousVersion: expected.version!, version: hashContent(content), changes};
@@ -121,9 +135,8 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
     });
   }
 
-  private async publish(path: string, target: string, content: string, expected: FileSnapshot): Promise<WriteResult> {
+  private async publish(path: string, target: string, content: string, expected: FileSnapshot, initialParent: string): Promise<WriteResult> {
     const temporary = posix.join(posix.dirname(path), `.roc-${randomUUID()}-${posix.basename(path)}`);
-    const initialParent = await this.resolveParent(target);
     const staged = await super.write(temporary, content);
     if (staged.error !== undefined) return staged;
     const stagedPath = this.hostPath(temporary);
