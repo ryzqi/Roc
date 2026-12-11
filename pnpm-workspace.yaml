@@ -1,6 +1,11 @@
 strictPeerDependencies: false
 
 overrides:
+  # tar 8 fixes extraction advisories and keeps the builder's async file API.
+  'app-builder-lib>tar': 8.0.2
+  # node-gyp 13.2 migrated streaming downloads to tar 8.
+  # Updating tar alone breaks the old stream API.
+  '@electron/rebuild>node-gyp': 13.2.0
   # electron-builder's file filters use the affected minimatch 9 and 10 releases.
   'minimatch@>=7 <11.0.10': 11.0.10
   # electron-builder still selects retired asar/get trees. Their public APIs are
