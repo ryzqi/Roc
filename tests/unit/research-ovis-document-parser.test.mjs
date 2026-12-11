@@ -1,3 +1,4 @@
+import {tmpdir} from 'node:os';
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile, access, rename, mkdir} from 'node:fs/promises';
@@ -10,7 +11,8 @@ let parser, capture, adapter, writer, collector, exitState;
 before(async () => {
   [parser, capture, adapter, writer, collector, exitState] = await Promise.all([
     'ovis-document-parser', 'ovis-source-artifact', 'ovis-document-adapter', 'ovis-parsed-document', 'document-files', 'process-exit-state'
-  ].map(name => importTypeScriptModule(`src/main/plugins/research/${name}.ts`, {platform: 'node',
+  ].map(name => importTypeScriptModule(name === 'ovis-document-parser'
+        ? 'tests/unit/fixtures/ovis-document-parser.ts' : `src/main/plugins/research/${name}.ts`, {platform: 'node',
     external: ['@napi-rs/canvas', 'pdfjs-dist/legacy/build/pdf.mjs'], tempDir: '.runtime/tmp'})));
 });
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -18,7 +20,7 @@ const identity = {engine: 'ovisocr3-mlx', revision: '702a71f233a208be050b12779ee
   groupSize: 64, visionPrecision: 'bfloat16', device: 'metal', installationReceiptSha256: 'a'.repeat(64),
   inferenceSha256: 'b'.repeat(64), promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'};
 async function fixture(operation) {
-  const root = await mkdtemp('/private/tmp/roc-ovis-parser-test-');
+  const root = await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'roc-ovis-parser-test-'));
   try {
     const pdf = await PDFDocument.create(); pdf.addPage([200, 300]);
     const sourcePath = join(root, 'source.pdf'); await writeFile(sourcePath, await pdf.save());

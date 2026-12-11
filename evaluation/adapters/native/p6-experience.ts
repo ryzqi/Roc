@@ -7,11 +7,11 @@ import { openExecutionGrantBroker } from '../../../src/main/services/deep-agent/
 import { applyMemoryDatabaseSchema } from '../../../src/main/infrastructure/database-schemas';
 import {
   ExperienceRecordStore, experienceContentHash, type ExperienceRecordInput
-} from '../../../src/main/services/memory/experience-records';
+} from './fixtures/experience-records';
 import {
   buildFailureFixture, evaluateUpgradeGate, type VersionFingerprint
-} from '../../../src/main/services/memory/experience-fixtures';
-import { HarnessReleaseStore } from '../../../src/main/services/deep-agent/harness-release';
+} from './fixtures/experience-fixtures';
+import { HarnessReleaseStore } from './fixtures/harness-release';
 import { PilotStateStore, defaultPilotSettings } from '../../../src/main/services/deep-agent/pilot-gate';
 import { PilotRunCoordinator } from '../../../src/main/services/deep-agent/pilot-run';
 import { RunUsageLedger } from '../../../src/main/services/deep-agent/run-usage-ledger';

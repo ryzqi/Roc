@@ -429,7 +429,7 @@ test('dynamic planning keeps low-confidence discovery explicit and combines rela
   assert.equal(write.exposures.at(-1).exposureReason, 'explicit_task');
 });
 
-test('tool_search exposes exact filtered domains and truthful parameter cards without full schemas or grants', async () => {
+test('tool_search returns only exact-domain candidates and truthful parameter cards without full schemas or grants', async () => {
   const input = catalog([
     { name: 'lookup', domain: 'literature', schema: { type: 'object', properties: {
       query: { type: 'string', description: 'Query text.' }, source: { type: 'string', enum: ['a', 'b'] },
@@ -438,10 +438,6 @@ test('tool_search exposes exact filtered domains and truthful parameter cards wi
     { name: 'private', domain: 'wiki' }
   ]);
   const allowed = constraints(input, { allowedCanonicalIds: ['fixture:lookup'] });
-  const definition = api.createToolSearchDefinition(input, allowed);
-  assert.equal(definition.name, 'tool_search');
-  assert.deepEqual(definition.schema.properties.domain.enum, ['literature']);
-  assert.equal(Object.hasOwn(definition, 'invoke'), false);
   const result = await api.searchToolCards(input, api.createToolDiscovery(), allowed, { query: 'lookup', domain: 'literature' });
   assert.equal(result.cards.length, 1);
   assert.equal(Object.hasOwn(result.cards[0], 'inputSchema'), false);

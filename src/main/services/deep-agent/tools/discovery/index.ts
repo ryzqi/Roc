@@ -7,7 +7,7 @@ import type { ToolDescriptor } from '../catalog';
 
 export type * from './types';
 export { tokenizeToolQuery, MAX_TOOL_SEARCH_TOP_K } from './text';
-export { createToolSearchDefinition, searchToolCards, summarizeToolParameters } from './tool-search';
+export { searchToolCards, summarizeToolParameters } from './tool-search';
 export type * from './tool-search';
 
 export function createToolDiscovery(options: ToolDiscoveryOptions = {}): ToolDiscovery {

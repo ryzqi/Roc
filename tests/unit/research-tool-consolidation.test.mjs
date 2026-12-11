@@ -16,7 +16,7 @@ before(async () => {
   await build({stdin: {contents: `
     export {createResearchTools, RESEARCH_TOOL_DESCRIPTORS} from './src/main/plugins/agent/research-tools';
     export {createWikiTools} from './src/main/plugins/agent/wiki-tools';
-    export {currentResearchToolName} from './src/main/plugins/agent/research-tool-compatibility';
+    export {currentResearchToolName, RESEARCH_TOOL_REPLACEMENTS} from './src/main/plugins/agent/research-tool-compatibility';
     export {literatureContext} from './src/main/services/literature-context';
     export {scientificKnowledgeSearchSchema} from './src/shared/schemas/research-scientific-knowledge-search';
     export {z} from 'zod';
@@ -29,7 +29,7 @@ after(async () => {if (directory) await rm(directory, {recursive: true, force: t
 
 const H = 'a'.repeat(64), time = '2026-12-08T00:00:00.000Z';
 const longError = 'Provider failed: ' + 'complete diagnostic\n'.repeat(700);
-function connect(respond = () => assert.fail('unexpected capability'), {controller = new AbortController()} = {}) {
+function connect(respond = () => assert.fail('unexpected capability'), {controller = new AbortController(), frozenToolNames} = {}) {
   const calls = [], capabilities = {invoke: async (name, request, signal) => {
     let context;
     if (name.startsWith('research.library.')) context = api.literatureContext();
@@ -37,7 +37,7 @@ function connect(respond = () => assert.fail('unexpected capability'), {controll
     return await respond(name, request, signal);
   }};
   const tools = api.createResearchTools({capabilities, projectId: 'project', threadId: 'thread', runId: 'conversation-run',
-    signal: controller.signal, dispatchStage: () => assert.fail('unexpected stage dispatch'),
+    signal: controller.signal, frozenToolNames, dispatchStage: () => assert.fail('unexpected stage dispatch'),
     dispatchReviewQuery: () => assert.fail('unexpected review dispatch')});
   return {calls, tools, controller, get: name => {
     const value = tools.find(candidate => candidate.name === name);
@@ -127,6 +127,24 @@ test('consolidated and legacy names remain registered with their original permis
     'research_cancel_literature_import', 'research_run_stage', 'research_cancel_stage_run', 'research_approve_gate']) {
     assert.ok(names.includes(name));
     assert.equal(api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name).effectClass, 'external_call');
+  }
+});
+
+test('current tool construction skips all historical bindings; saved names keep their exact contract and order', () => {
+  const all = connect().tools;
+  const historical = Object.keys(api.RESEARCH_TOOL_REPLACEMENTS);
+  assert.equal(historical.length, 11);
+  const modern = all.filter(tool => !historical.includes(tool.name));
+  const current = connect(undefined, {frozenToolNames: new Set(modern.map(tool => tool.name))});
+  assert.deepEqual(current.tools.map(tool => tool.name), modern.map(tool => tool.name));
+  for (const name of historical) {
+    const restored = connect(undefined, {frozenToolNames: new Set([...modern.map(tool => tool.name), name])}).tools;
+    assert.deepEqual(restored.map(tool => tool.name),
+      all.filter(tool => !historical.includes(tool.name) || tool.name === name).map(tool => tool.name));
+    const exact = restored.find(tool => tool.name === name), original = all.find(tool => tool.name === name);
+    assert.equal(exact.description, original.description);
+    assert.deepEqual(exact.metadata, original.metadata);
+    assert.deepEqual(api.z.toJSONSchema(exact.schema, {io: 'input'}), api.z.toJSONSchema(original.schema, {io: 'input'}));
   }
 });
 

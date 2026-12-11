@@ -1,3 +1,4 @@
+import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
 import {after, before} from 'node:test';
 import {createHash} from 'node:crypto';
@@ -11,7 +12,8 @@ import {createResearchFixture, documentPublicationTools, loadResearchTestApi} fr
 let api, store, capture, adapter, parsed, ovisParser;
 before(async () => {[api, store, capture, adapter, parsed, ovisParser] = await Promise.all([loadResearchTestApi(),
   ...['ovis-model-store', 'ovis-source-artifact', 'ovis-document-adapter', 'ovis-parsed-document', 'ovis-document-parser']
-    .map(name => importTypeScriptModule(`src/main/plugins/research/${name}.ts`, {platform: 'node',
+    .map(name => importTypeScriptModule(name === 'ovis-document-parser'
+        ? 'tests/unit/fixtures/ovis-document-parser.ts' : `src/main/plugins/research/${name}.ts`, {platform: 'node',
       external: ['@napi-rs/canvas', 'pdfjs-dist/legacy/build/pdf.mjs'], tempDir: '.runtime/tmp'}))]);});
 after(() => api?.dispose());
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -55,7 +57,7 @@ async function installation(parent, bytes) {
 asyncProperty(['0ef451d', '3b8acb7'], 'Ovis inventories tolerate only unrecorded regular Finder metadata and lightweight status never authorizes changed model bytes',
   [fc.uint8Array({minLength: 1, maxLength: 4000}), fc.subarray(['', 'runtime', 'model-8bit', 'spec', 'tools']),
     fc.integer({min: 1, max: 8}), fc.constantFrom('directory', 'symlink')], async (raw, directories, count, invalidType) => {
-    const root = await realpath(await mkdtemp('/private/tmp/roc-property-model-'));
+    const root = await realpath(await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'roc-property-model-')));
     try {
       const bytes = Buffer.from(raw), f = await installation(root, bytes), signal = new AbortController().signal;
       for (const directory of directories) await writeFile(join(f.root, directory, '.DS_Store'), raw);
@@ -92,7 +94,7 @@ function responsePage(binding, text) {
 }
 asyncProperty(['456d584', '7c43701'], 'generated Ovis stage handoffs bind selected source pages and reject forged paths, hashes or dimensions before inference',
   [word, fc.integer({min: 1, max: 3}), fc.constantFrom('path', 'source', 'inode', 'model', 'width', 'bytes')], async (text, pages, damage) => {
-    const root = await realpath(await mkdtemp('/private/tmp/roc-property-stages-'));
+    const root = await realpath(await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'roc-property-stages-')));
     try {
       const sourcePath = join(root, 'source.pdf'), bytes = await sourcePdf(sourcePath, text, pages);
       const input = {projectRoot: root, sourcePath, outputDir: join(root, 'output'), sourceKind: 'pdf', pages: [pages],
@@ -122,7 +124,7 @@ asyncProperty(['456d584', '7c43701'], 'generated Ovis stage handoffs bind select
 
 asyncProperty(['9420508'], 'immutable Ovis project generations refuse generated evidence substitutions and preserve the last published index',
   [word, fc.constantFrom('evidence', 'manifest', 'image')], async (text, damage) => {
-    const root = await realpath(await mkdtemp('/private/tmp/roc-property-ovis-index-')), workspace = join(root, 'workspace'); await mkdir(workspace);
+    const root = await realpath(await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'roc-property-ovis-index-'))), workspace = join(root, 'workspace'); await mkdir(workspace);
     const f = createResearchFixture(api, 'reading', workspace); let indexer, embeddings;
     try {
       await sourcePdf(join(workspace, 'paper.pdf'), text);

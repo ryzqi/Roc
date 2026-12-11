@@ -1,3 +1,4 @@
+import {tmpdir} from 'node:os';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {access, cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
@@ -13,7 +14,8 @@ before(async () => {
   const [base, ...modules] = await Promise.all([loadResearchTestApi(),
     ...['ovis-document-parser', 'ovis-source-artifact', 'ovis-document-adapter', 'ovis-parsed-document',
       'scientific-retrieval-router', 'paper-ir-repository'].map(name =>
-      importTypeScriptModule(`src/main/plugins/research/${name}.ts`, {platform: 'node',
+      importTypeScriptModule(name === 'ovis-document-parser'
+        ? 'tests/unit/fixtures/ovis-document-parser.ts' : `src/main/plugins/research/${name}.ts`, {platform: 'node',
         external: ['@napi-rs/canvas', 'pdfjs-dist/legacy/build/pdf.mjs'], tempDir: '.runtime/tmp'}))]);
   api = Object.assign(base, ...modules);
 });
@@ -27,7 +29,7 @@ const latex = '$$x = y \\tag{1}$$';
 
 // Actual source raster, Ovis adapter, index service, SQLite and native vector store; controlled OCR and vectors.
 async function fixture(operation) {
-  const root = await realpath(await mkdtemp('/private/tmp/roc-ovis-project-'));
+  const root = await realpath(await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'roc-ovis-project-')));
   const workspace = join(root, 'workspace'), storage = join(root, 'storage'); await mkdir(workspace);
   const f = createResearchFixture(api, 'reading', workspace); let indexer, embeddings;
   try {

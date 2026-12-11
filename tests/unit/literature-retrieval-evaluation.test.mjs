@@ -15,7 +15,7 @@ before(async () => {
   symlinkSync(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
   const outfile = join(directory, 'fixture.mjs');
   await esbuild.build({stdin: {contents: `
-    export {evaluateLiteratureRetrieval, prepareLiteratureJudgmentPacket} from './src/main/plugins/research/literature-retrieval-evaluation';
+    export {evaluateLiteratureRetrieval, prepareLiteratureJudgmentPacket} from './scripts/lib/literature-retrieval-evaluation';
     export {literatureSearchPoolBodySchema} from './src/shared/schemas/literature-search-pool';
   `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external',
     platform: 'node', format: 'esm', logLevel: 'silent'});

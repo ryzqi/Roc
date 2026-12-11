@@ -20,3 +20,9 @@ export function currentResearchToolName(name: string, available: ReadonlySet<str
   const replacement = RESEARCH_TOOL_REPLACEMENTS[name];
   return !available.has(name) && replacement !== undefined && available.has(replacement) ? replacement : name;
 }
+
+/** Keep compatibility implementations out of a current run unless its frozen manifest selected the exact name. */
+export function selectedResearchBinding<T extends {name: string}>(names: ReadonlySet<string> | undefined,
+  name: string, bind: (name: string) => T): T[] {
+  return names !== undefined && !names.has(name) ? [] : [bind(name)];
+}

@@ -11,7 +11,7 @@ before(async () => {
   directory = mkdtempSync(join(tmpdir(), 'roc-acquisition-eval-'));
   symlinkSync(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
   const outfile = join(directory, 'fixture.mjs');
-  await esbuild.build({entryPoints: ['src/main/plugins/research/literature-acquisition-evaluation.ts'],
+  await esbuild.build({entryPoints: ['scripts/lib/literature-acquisition-evaluation.ts'],
     outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent'});
   evaluate = (await import(outfile)).evaluateLiteratureAcquisition;
 });

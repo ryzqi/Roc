@@ -1,3 +1,4 @@
+import {tmpdir} from 'node:os';
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -19,7 +20,7 @@ const identity = {engine: 'ovisocr3-mlx', revision: '702a71f233a208be050b12779ee
   promptSha256: '1b6139ec72888e087c8af75f2e2dfb78b425e15ae1c1529940b96137613d1db1'};
 const absent = path => assert.rejects(access(path), {code: 'ENOENT'});
 async function fixture(operation) {
-  const root = await mkdtemp('/private/tmp/roc-ovis-source-stages-');
+  const root = await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'roc-ovis-source-stages-'));
   try {
     const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
     for (let page = 1; page <= 3; page++) pdf.addPage([200, 240]).drawText(`Source page ${page}`, {font, x: 20, y: 120, size: 12});

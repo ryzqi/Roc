@@ -15,7 +15,8 @@ before(async () => {
   const [base, ...modules] = await Promise.all([loadResearchTestApi(),
     ...['ovis-document-parser', 'ovis-source-artifact', 'ovis-document-adapter', 'ovis-parsed-document',
       'scientific-library-index', 'scientific-retrieval-router', 'scientific-extraction-service'].map(name =>
-      importTypeScriptModule(`src/main/plugins/research/${name}.ts`, {platform: 'node',
+      importTypeScriptModule(name === 'ovis-document-parser'
+        ? 'tests/unit/fixtures/ovis-document-parser.ts' : `src/main/plugins/research/${name}.ts`, {platform: 'node',
         external: ['@napi-rs/canvas', 'pdfjs-dist/legacy/build/pdf.mjs'], tempDir: '.runtime/tmp'}))]);
   api = Object.assign(base, ...modules);
 });

@@ -1,19 +1,19 @@
 import {lstat, realpath, rm} from 'node:fs/promises';
 import {relative} from 'node:path';
 import type {z} from 'zod';
-import {researchDocumentLimits, type researchOvisParsedDocumentSchema} from '../../../shared/schemas/research-production';
-import {createOvisSourceArtifact, type OvisSourceArtifactInput} from './ovis-source-artifact';
-import type {OvisInstallationManager} from './ovis-installation-manager';
-import {writeOvisParsedDocument} from './ovis-parsed-document';
-import {hasUnprovenResearchProcessExit} from './process-exit-state';
-import {inspectResearchFile, readResearchFile, researchContentHash} from './research-files';
+import {researchDocumentLimits, type researchOvisParsedDocumentSchema} from '../../../src/shared/schemas/research-production';
+import type {createOvisSourceArtifact, OvisSourceArtifactInput} from '../../../src/main/plugins/research/ovis-source-artifact';
+import type {OvisInstallationManager} from '../../../src/main/plugins/research/ovis-installation-manager';
+import type {writeOvisParsedDocument} from '../../../src/main/plugins/research/ovis-parsed-document';
+import {hasUnprovenResearchProcessExit} from '../../../src/main/plugins/research/process-exit-state';
+import {inspectResearchFile, readResearchFile, researchContentHash} from '../../../src/main/plugins/research/research-files';
 
 type Dependencies = {capture: typeof createOvisSourceArtifact; write: typeof writeOvisParsedDocument};
 
-/** Complete source-to-result transaction used by the production complete tier. */
+/** Direct composition for controlled OCR fixtures. The app uses the isolated stage parser. */
 export async function parseOvisDocument(input: Omit<OvisSourceArtifactInput, 'installation'>,
   models: Pick<OvisInstallationManager, 'acquire'>,
-  dependencies: Dependencies = {capture: createOvisSourceArtifact, write: writeOvisParsedDocument}
+  dependencies: Dependencies
 ): Promise<z.infer<typeof researchOvisParsedDocumentSchema>> {
   input.signal.throwIfAborted();
   if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs <= 0 || input.timeoutMs > 2_147_483_647) {

@@ -404,7 +404,7 @@ test('retention prunes terminal diagnostics after 30 days but keeps active and i
 
 test('run diagnostics read checks thread identity and omits internal metadata and stale missing rows', async () => {
   const { AgentPluginRuntime } = await importTypeScriptModule('src/main/plugins/agent/runtime.ts', {
-    ...bundleOptions, external: [...bundleOptions.external, 'deepagents', 'langchain', '@langchain/*']
+    ...bundleOptions, external: [...bundleOptions.external, 'deepagents', 'langchain', '@langchain/*', 'yauzl', 'yazl']
   });
   let reads = 0;
   let value = accumulator().snapshot();
@@ -475,7 +475,7 @@ test('unknown dispatched model calls remain explicit beside known subtotals afte
 
 test('live telemetry round-trips through SQLite and cannot overwrite terminal or mismatched run data', async () => {
   const { AgentSessionRepository } = await importTypeScriptModule('src/main/plugins/agent/session-repository.ts', {
-    ...bundleOptions, external: [...bundleOptions.external, 'deepagents', 'langchain', '@langchain/*']
+    ...bundleOptions, external: [...bundleOptions.external, 'deepagents', 'langchain', '@langchain/*', 'yauzl', 'yazl']
   });
   const { compileRunCapabilityManifest } = await importTypeScriptModule(
     'src/main/plugins/agent/run-capability-manifest.ts', bundleOptions

@@ -1,5 +1,5 @@
-import {executionPayloadHash, parseExecutionEvent} from './execution-events';
-import {researchTaskEventSchema} from '../../shared/schemas/research-tasks';
+import {executionPayloadHash, parseExecutionEvent} from '../../src/main/infrastructure/execution-events';
+import {researchTaskEventSchema} from '../../src/shared/schemas/research-tasks';
 
 export interface TaskReplayProjection {
   status: string | null;

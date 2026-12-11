@@ -1,4 +1,5 @@
 import {artifactPageSchema, evidencePageSchema, artifactCountSchema} from '../research/research-read-pages';
+import {selectedResearchBinding} from './research-tool-compatibility';
 import {createWritingTools, WRITING_TOOL_DESCRIPTORS} from './writing-tools';
 import {createPaperDeepTools, PAPER_DEEP_TOOL_DESCRIPTORS} from './paper-deep-tools';
 import {createWikiTools, WIKI_TOOL_DESCRIPTORS} from './wiki-tools';
@@ -168,6 +169,8 @@ export function createResearchTools(input: {
   signal: AbortSignal;
   dispatchStage: (request: import('../../../shared/types').ResearchStageRunStartRequest) => Promise<ResearchStageRun>;
   dispatchReviewQuery: DispatchReviewQuery;
+  /** Omit only when building the complete inventory or testing historical implementations. */
+  frozenToolNames?: ReadonlySet<string>;
 }): StructuredToolInterface[] {
   const projectId = input.projectId;
   const invoke = async <TOutput>(name: string, request: unknown): Promise<TOutput> => {
@@ -362,15 +365,15 @@ export function createResearchTools(input: {
       ]}},
       description: '只读项目状态。summary 查阶段、闸门与失败；runs 按 runId 读回执，或分页读最近最多 200 次。stored_receipt 不验证当前文件。'
     })),
-    overviewResult.bind(tool(async () => {
+    ...selectedResearchBinding(input.frozenToolNames, 'research_overview', name => overviewResult.bind(tool(async () => {
       const {project, snapshot, artifactCount} = await overview();
       return summarizeOverview(project, snapshot, artifactCount);
     }, {
-      name: 'research_overview',
+      name,
       metadata: toolDiscovery('stage', ['overview']),
       description: '读取当前研究项目的目标、当前阶段、阶段状态、人工闸门、工件数量和下一步建议。任何阶段操作前先看这里。',
       schema: z.object({}).strict()
-    })),
+    }))),
     artifactListResult.bind(tool(async ({stage, offset = 0, limit = 30}) => {
       const {total, items} = artifactPageSchema.parse(await invoke('research.artifacts.listPage',
         {projectId, ...(stage === undefined ? {} : {stage}), offset, limit}));
@@ -503,18 +506,18 @@ export function createResearchTools(input: {
         limit: z.number().int().min(1).max(60).optional().describe('Maximum evidence entries per page, 1–60. Default 60; use a smaller page when only locating a few sources.')
       }).strict()
     })),
-    stageRunsResult.bind(tool(async ({ runId, limit }) => {
+    ...selectedResearchBinding(input.frozenToolNames, 'research_stage_runs', name => stageRunsResult.bind(tool(async ({ runId, limit }) => {
       if (runId !== undefined) {
         return summarizeRun(await getRun(runId));
       }
       const runs = await listRuns(limit ?? 10);
       return stageRunsResult.parse({ runs: runs.map(summarizeRun) });
     }, {
-      name: 'research_stage_runs',
+      name,
       metadata: toolDiscovery('stage', ['status'], {produces: ['stage.runId']}),
       description: '查看阶段运行状态。传 runId 看单次；不传则列出最近若干次。启动阶段运行后用这个跟进。',
       schema: z.object({ runId: z.string().trim().min(1).optional(), limit: z.number().int().min(1).max(50).optional() }).strict()
-    })),
+    }))),
     knowledgeSearchResult.bind(tool(async ({ query, limit, documentId }) => {
       const result = await invoke<ResearchKnowledgeSearchResult>(
         'research.knowledge.search',
@@ -539,9 +542,9 @@ export function createResearchTools(input: {
       runId: input.runId, signal: input.signal }, {
       search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
       get: 'research_get_literature_import', cancel: 'research_cancel_literature_import'
-    }),
+    }, input.frozenToolNames),
     ...createLiteratureProcessingTools(input.capabilities, {owner: `thread:${input.threadId ?? projectId}`, projectId,
-      runId: input.runId, signal: input.signal}),
+      runId: input.runId, signal: input.signal}, input.frozenToolNames),
     captureEvidenceResult.bind(tool(async request => {
       const evidence = await invoke<ResearchEvidence>('research.evidence.capture', { ...request, projectId });
       return captureEvidenceResult.parse({ ...evidence, excerpt: clip(evidence.excerpt, 4000) });

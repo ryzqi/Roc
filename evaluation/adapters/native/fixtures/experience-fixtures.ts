@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { redact } from '../deep-agent/redaction';
+import { redact } from '../../../../src/main/services/deep-agent/redaction';
 import { experienceContentHash } from './experience-records';
 
 /**

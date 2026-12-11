@@ -1,6 +1,6 @@
-import type { CatalogJson, CatalogSchema, ToolCard, ToolCatalog, ToolDescriptor } from '../catalog';
+import type { CatalogJson, ToolCard, ToolCatalog, ToolDescriptor } from '../catalog';
 import { copyCatalogJson, freezeCatalogValue } from '../catalog/schema';
-import { filteredTools, MAX_TOOL_SEARCH_TOP_K } from './text';
+import { filteredTools } from './text';
 import type { ToolDiscovery, ToolDiscoveryConstraints, ToolDiscoveryResult } from './types';
 
 export type ToolParameterSummary = {
@@ -15,23 +15,10 @@ export type ToolParameters = {
   readonly complete: boolean;
   readonly parameters: readonly ToolParameterSummary[];
 };
-export type ToolSearchDefinition = { readonly name: 'tool_search'; readonly description: string; readonly schema: CatalogSchema };
 export type ToolSearchInput = { readonly query: string; readonly domain?: string; readonly topK?: number };
 export type ToolSearchResult = ToolDiscoveryResult & {
   readonly cards: readonly (ToolCard & { readonly parameterSummary: ToolParameters })[];
 };
-
-/** A definition only. The host owns runtime binding and permission checks. Domain names are exact. */
-export function createToolSearchDefinition(catalog: ToolCatalog, constraints: ToolDiscoveryConstraints): ToolSearchDefinition {
-  const domains = [...new Set(filteredTools(catalog, constraints).map(tool => tool.domain))].sort();
-  return freezeCatalogValue({ name: 'tool_search',
-    description: 'Search currently allowed tool names, purposes, parameters and prerequisites. Use exact tool names or a task description.',
-    schema: { type: 'object', additionalProperties: false, required: ['query'], properties: {
-      query: { type: 'string', minLength: 1, maxLength: 4096, description: 'Exact tool name or task description.' },
-      domain: { type: 'string', enum: domains, description: 'Optional exact catalog domain name.' },
-      topK: { type: 'integer', minimum: 1, maximum: MAX_TOOL_SEARCH_TOP_K, description: 'Maximum number of returned cards.' }
-    } } });
-}
 
 export async function searchToolCards(catalog: ToolCatalog, discovery: ToolDiscovery, constraints: ToolDiscoveryConstraints,
   input: ToolSearchInput, signal?: AbortSignal): Promise<ToolSearchResult> {

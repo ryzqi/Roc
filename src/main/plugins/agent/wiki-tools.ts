@@ -1,3 +1,4 @@
+import {selectedResearchBinding} from './research-tool-compatibility';
 import {tool} from 'langchain';
 import {claimComparisonToolSchema, claimComparisonSchema} from '../../../shared/schemas/research-claim-comparison';
 import {z} from 'zod';
@@ -78,7 +79,7 @@ const scienceToolSchema = z.object({
 }).strict().pipe(scienceSearchSchema);
 
 /** Paginated navigation over derived drafts; all factual citations still target original evidence. */
-export function createWikiTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry}): StructuredToolInterface[] {
+export function createWikiTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry; frozenToolNames?: ReadonlySet<string>}): StructuredToolInterface[] {
   const navigationResult = defineToolResult(navigationResultSchema, {
     discovery: {domain: 'wiki', taskTags: ['navigation', 'evidence'], aliases: ['Wiki 搜索'],
       produces: ['wiki.pageId', 'wiki.revision', 'wiki.sectionId']},
@@ -120,9 +121,6 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     input.signal.throwIfAborted();
     const result = await input.capabilities.invoke<unknown, T>(`research.wiki.${name}`, {...request, projectId: input.projectId}, input.signal);
     input.signal.throwIfAborted();return result;
-  };
-  const read = async <T>(action: () => Promise<T>): Promise<T> => {
-    return await action();
   };
   const readSection = async (request: z.output<typeof sectionSchema>) => {
     const result = sectionResult.parse(await invoke('section', request));
@@ -176,8 +174,10 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
         description: '按Method/Model、Dataset、Metric及实验条件分页查找来源有效的科研事实。保留原值、单位、unknown条件和原始PDF定位；科学支持仍未审核。'},
       {kind: 'relation', name: 'relations', schema: scientificRelationSearchSchema.omit({projectId: true, kind: true}),
         description: '按实体端点和有来源的关系类型分页查找科研关系与有意义邻居。返回原始证据，不把相似名称当成关系。'}
-    ] as const).map(({kind, name, schema, description}) => scienceResult.bind(tool(request => searchScience(kind, request), {name: `research_wiki_search_${name}`, description,
-      schema, metadata: toolDiscovery('wiki', ['evidence', name])}))),
+    ] as const).flatMap(({kind, name, schema, description}) =>
+      selectedResearchBinding(input.frozenToolNames, `research_wiki_search_${name}`, binding =>
+        scienceResult.bind(tool(request => searchScience(kind, request), {name: binding, description,
+          schema, metadata: toolDiscovery('wiki', ['evidence', name])})))),
     comparisonResult.bind(tool(async request => {
       input.signal.throwIfAborted();
       const result = await input.capabilities.invoke('research.claims.compare', {...request, projectId: input.projectId}, input.signal);
@@ -185,7 +185,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       return comparisonResult.parse(result);
     }, {name: 'research_compare_claims', description: '比较两个准确主张版本的实验条件。条件差异不能认定矛盾，unknown 返回不可判定；可比的相反结论只产生未审核冲突候选，不确认任何科学关系。引用原始 evidenceIds。',
       schema: claimComparisonToolSchema})),
-    navigationResult.bind(tool(request => read(async () => {
+    navigationResult.bind(tool(async request => {
       const result = await invoke<WikiSearchResult>('search', request);
       if (result.pages.some(page => page.projectId !== input.projectId)) throw new Error('research_wiki_tool_project_mismatch');
       const {offset} = request;
@@ -193,7 +193,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
         nextOffset: result.pages.length > 10 ? offset + 10 : result.nextOffset,
         scientificReview: '章节命中仅供导航；用页面 id、revision 和匹配项的 sectionId 读章节，再核查原文。',
         fallback: '无命中时使用 research_search_scientific_knowledge 检索原文，依据原轮次读取上下文和验证证据。'});
-    }), {name: 'research_wiki_search', description: '搜索当前项目 Wiki 标题和章节。返回页面 id、revision、章节命中与 nextOffset。派生内容仅供导航，不能作为引文或独立证据。',
+    }, {name: 'research_wiki_search', description: '搜索当前项目 Wiki 标题和章节。返回页面 id、revision、章节命中与 nextOffset。派生内容仅供导航，不能作为引文或独立证据。',
       schema: wikiSearchSchema.omit({projectId: true})})),
     contentResult.bind(tool(async request => {
       if (request.view === 'page') return contentResult.parse({view: request.view,
@@ -203,11 +203,13 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     }, {name: 'research_wiki_read_content',
       description: '读取 Wiki。view=page 预览每页最多 3 节，offset 是章节索引；view=section 用 sectionId 和 expectedRevision 读匹配修订，offset 是字符位置。按 nextOffset 续读；引用回到原始来源。',
       schema: contentToolSchema})),
-    pageResult.bind(tool(({pageId, offset}) => read(async () => projectPage(await invoke<WikiPage>('read', {pageId}), offset)), {
-      name: 'research_wiki_read', description: '分页读取派生草稿、修订和依据摘要。每次 3 节，按 nextOffset 继续；检查 lint 和原始 evidenceId。相同修订/页码不可重复访问。', schema: pageSchema})),
-    sectionResult.bind(tool(readSection, {name: 'research_wiki_read_section',
-      description: '按 expectedRevision 分页读一节 Wiki 草稿。paperSources 仅给原文定位；先定位原始对象或知识库命中，再核验，不把草稿存作证据。',
-      schema: sectionSchema})),
+    ...selectedResearchBinding(input.frozenToolNames, 'research_wiki_read', name =>
+      pageResult.bind(tool(async ({pageId, offset}) => projectPage(await invoke<WikiPage>('read', {pageId}), offset), {
+        name, description: '分页读取派生草稿、修订和依据摘要。每次 3 节，按 nextOffset 继续；检查 lint 和原始 evidenceId。相同修订/页码不可重复访问。', schema: pageSchema}))),
+    ...selectedResearchBinding(input.frozenToolNames, 'research_wiki_read_section', name =>
+      sectionResult.bind(tool(readSection, {name,
+        description: '按 expectedRevision 分页读一节 Wiki 草稿。paperSources 仅给原文定位；先定位原始对象或知识库命中，再核验，不把草稿存作证据。',
+        schema: sectionSchema}))),
     draftResult.bind(tool(async request => {
       const result = await invoke<WikiPage>('resynthesize', request);
       return draftResult.parse({page: result.page, basisDigest: result.basisDigest, lint: result.lint.slice(0, 10)});
@@ -227,15 +229,15 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       return retryResult.parse({page: result.page, paperJob: result.paperJob});
     }, {name: 'research_wiki_retry_paper', description: '默认模型配置修复后，重试当前来源页的自动 Paper Card。不会改写人工或助手正文。',
       schema: z.object({pageId: id}).strict()})),
-    followResult.bind(tool(request => read(async () => projectPage(await invoke<WikiPage>('follow', request), 0)), {
+    followResult.bind(tool(async request => projectPage(await invoke<WikiPage>('follow', request), 0), {
       name: 'research_wiki_follow', description: '沿已读取修订中的真实页面链接跳转；传原页的准确 revision。无法沿不存在的链接或其他项目导航。',
       schema: z.object({pageId: id, expectedRevision: z.number().int().positive(), targetPageId: id}).strict()})),
-    lintResult.bind(tool(({pageId, offset}) => read(async () => {
+    lintResult.bind(tool(async ({pageId, offset}) => {
       const page = await invoke<WikiPage>('read', {pageId});
       return lintResult.parse({page: page.page, issues: page.lint.slice(offset, offset + 20),
         nextOffset: page.lint.length > offset + 20 ? offset + 20 : null,
         scope: '仅结构、依赖及已记录反对关系候选检查；不能验证语义支持或代替人工审核。'});
-    }), {name: 'research_wiki_lint', description: '检查来源过期、依赖缺失、断链、无引用章节和反对关系候选。科学支持仍需原始关系审核。', schema: pageSchema})),
+    }, {name: 'research_wiki_lint', description: '检查来源过期、依赖缺失、断链、无引用章节和反对关系候选。科学支持仍需原始关系审核。', schema: pageSchema})),
     createResult.bind(tool(async request => {
       const result = await invoke<WikiPage>('create', request);
       return createResult.parse({page: result.page, instruction: '来源摘录正在编译；之后读取页面，再依据准确原文综合草稿。'});

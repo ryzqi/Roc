@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {paperAcquisitionReceiptSchema} from '../../../shared/schemas/literature-acquisition';
+import {paperAcquisitionReceiptSchema} from '../../src/shared/schemas/literature-acquisition';
 
 const id = z.string().min(1);
 const sample = z.object({

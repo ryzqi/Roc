@@ -1,3 +1,4 @@
+import {selectedResearchBinding} from './research-tool-compatibility';
 import {tool, type StructuredToolInterface} from '@langchain/core/tools';
 import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
@@ -25,7 +26,7 @@ const inspectionResultSchema = z.discriminatedUnion('check', [
   z.object({check: z.literal('impact'), data: writingImpactResultSchema}).strict()
 ]);
 
-export function createWritingTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry}): StructuredToolInterface[] {
+export function createWritingTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry; frozenToolNames?: ReadonlySet<string>}): StructuredToolInterface[] {
   const prepareResult = defineToolResult(writingContextResultSchema, {
     discovery: {domain: 'writing', taskTags: ['context'], aliases: ['写作依据', 'Wiki 原文互补写作', 'Wiki 导航与原文检索'],
       prerequisites: ['research:research_list_artifacts'], consumes: ['artifact.artifactId'],
@@ -76,13 +77,17 @@ export function createWritingTools(input: {projectId: string; signal: AbortSigna
     name: 'research_inspect_writing',
     description: '用同一已保存稿件的 artifactId/contextId 检查：grounding 核对该节已保存主张的来源、数值、单位与条件；impact 查依据和稿件变化及影响范围。不改正文，不替代科学审核。',
     schema: writingInspectionSchema.extend({check: z.enum(['grounding', 'impact'])})
-  })), groundingResult.bind(tool(async request => bound(groundingResult.parse(await invoke('checkGrounding', request)), request), {
-    name: 'research_check_draft_grounding',
-    description: '用同一稿件的 artifactId/contextId 检查对应已保存章节的主张，包括来源、数值、单位和条件。返回问题及定位，不检查未保存编辑或替代人工审核。',
-    schema: writingInspectionSchema
-  })), impactResult.bind(tool(async request => bound(impactResult.parse(await invoke('reviewImpact', request)), request), {
-    name: 'research_review_writing_impact',
-    description: '用同一稿件的 artifactId/contextId 读取来源、依据或稿件变化及受影响章节。current 仅指未发现变化，不代表科学审核通过。',
-    schema: writingInspectionSchema
-  }))];
+  })),
+  ...selectedResearchBinding(input.frozenToolNames, 'research_check_draft_grounding', name =>
+    groundingResult.bind(tool(async request => bound(groundingResult.parse(await invoke('checkGrounding', request)), request), {
+      name,
+      description: '用同一稿件的 artifactId/contextId 检查对应已保存章节的主张，包括来源、数值、单位和条件。返回问题及定位，不检查未保存编辑或替代人工审核。',
+      schema: writingInspectionSchema
+    }))),
+  ...selectedResearchBinding(input.frozenToolNames, 'research_review_writing_impact', name =>
+    impactResult.bind(tool(async request => bound(impactResult.parse(await invoke('reviewImpact', request)), request), {
+      name,
+      description: '用同一稿件的 artifactId/contextId 读取来源、依据或稿件变化及受影响章节。current 仅指未发现变化，不代表科学审核通过。',
+      schema: writingInspectionSchema
+    })))];
 }

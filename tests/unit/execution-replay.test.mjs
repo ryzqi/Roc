@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import Database from 'better-sqlite3';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
-const {verifyTaskReplay} = await importTypeScriptModule('src/main/infrastructure/execution-replay-verifier.ts',
+const {verifyTaskReplay} = await importTypeScriptModule('scripts/lib/execution-replay-verifier.ts',
   {platform:'node',external:['zod'],tempDir:join(process.cwd(),'.runtime/tmp')});
 let api;
 before(async()=>{api=await loadResearchTestApi();});

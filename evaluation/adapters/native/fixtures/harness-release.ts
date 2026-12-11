@@ -4,13 +4,9 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 /**
- * P6-03: a signed release package, an active-release pointer and one-click rollback.
- *
- * The release is the only thing allowed to change the executing harness. It is built from a
- * declarative surface plus a review report that must show a holdout-backed gain with zero verifier
- * failures, and its declared permissions must be a subset of the baseline set: a candidate can
- * never widen access. Runs pin the release they started under, so activating or rolling back a
- * release does not rewrite history.
+ * P6-03 evaluation fixture: exercise a signed release pointer and rollback.
+ * This store is created by the native evaluation adapter, not by Roc at runtime.
+ * Candidates require a holdout-backed gain with zero verifier failures and no wider permissions.
  */
 
 const hashPattern = /^[a-f0-9]{64}$/u;

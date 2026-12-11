@@ -530,6 +530,7 @@ export function createManifestAuthorizedResearchTools(input: {
   const projectId = input.researchProjectId;
   const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
   return createResearchTools({
+    frozenToolNames: manifestToolNames,
     capabilities: input.capabilities,
     projectId,
     threadId: input.threadId,

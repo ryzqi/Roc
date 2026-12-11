@@ -1,3 +1,4 @@
+import {selectedResearchBinding} from './research-tool-compatibility';
 import { tool } from 'langchain';
 import { z } from 'zod';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -30,7 +31,7 @@ const importReceiptSchema = literatureImportResultSchema.extend({statusScope: z.
 
 /** Context is captured by the main-process factory, never accepted as a model argument. */
 export function createLiteratureTools(capabilities: RocCapabilityRegistry, context: LiteratureExecutionContext,
-  names: { search: string; read: string; add: string; get: string; cancel: string }): StructuredToolInterface[] {
+  names: { search: string; read: string; add: string; get: string; cancel: string }, frozenToolNames?: ReadonlySet<string>): StructuredToolInterface[] {
   const searchResult = defineToolResult(searchViewSchema, {
     discovery: {domain: 'literature', taskTags: ['discovery'], aliases: ['文献检索', 'literature search'],
       produces: ['literature.searchId', 'literature.candidateId']},
@@ -47,11 +48,6 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
       consumes: ['literature.candidateId', 'doi'], produces: ['literature.operationId', 'literature.libraryItemId', 'literature.acquisitionBatchId']},
     handles: result => ['literature.operationId', ...(result.items.some(item => item.libraryItemId) ? ['literature.libraryItemId'] : []),
       ...(result.acquisitionBatchId ? ['literature.acquisitionBatchId'] : [])]
-  });
-  const importStatusResult = defineToolResult(importReceiptSchema, {
-    discovery: {domain: 'literature', taskTags: ['import', 'status'], consumes: ['literature.operationId', 'literature.requestId'],
-      produces: ['literature.libraryItemId']},
-    handles: result => result.items.some(item => item.libraryItemId) ? ['literature.libraryItemId'] : []
   });
   const cancelResult = defineToolResult(importReceiptSchema, {
     discovery: {domain: 'literature', taskTags: ['import', 'cancel'], prerequisites: [`research:${names.get}`],
@@ -90,10 +86,17 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
       schema: literatureAddSchema.omit({ projectId: true }).extend({ingestionPolicy: literatureAddSchema.shape.ingestionPolicy
         .describe('默认 fulltext_auto；只有用户明确要求只导入元数据、不获取全文时才用 metadata_only。')})
     })),
-    importStatusResult.bind(tool(async (input) => importReceipt(await invoke('research.library.getImportOperation', input)), {
-      name: names.get, description: '按原 operationId 或 requestId 分页查本会话的元数据导入回执。completed 只指元数据，全文另查后台状态；响应丢失先查回执，勿换 ID 重试。',
-      schema: literatureGetImportToolSchema
-    })),
+    ...selectedResearchBinding(frozenToolNames, names.get, name => {
+      const importStatusResult = defineToolResult(importReceiptSchema, {
+        discovery: {domain: 'literature', taskTags: ['import', 'status'], consumes: ['literature.operationId', 'literature.requestId'],
+          produces: ['literature.libraryItemId']},
+        handles: result => result.items.some(item => item.libraryItemId) ? ['literature.libraryItemId'] : []
+      });
+      return importStatusResult.bind(tool(async (input) => importReceipt(await invoke('research.library.getImportOperation', input)), {
+        name, description: '按原 operationId 或 requestId 分页查本会话的元数据导入回执。completed 只指元数据，全文另查后台状态；响应丢失先查回执，勿换 ID 重试。',
+        schema: literatureGetImportToolSchema
+      }));
+    }),
     cancelResult.bind(tool(async (input) => importReceipt(await invoke('research.library.cancelImportOperation', input)), {
       name: names.cancel, description: '请求取消未完成的元数据导入，不回滚已提交项或停止全文任务。返回当前回执，按原 operationId 检查终态。', schema: literatureCancelImportSchema.omit({ projectId: true })
     })),
@@ -157,7 +160,8 @@ function phaseStatus(job: PaperAcquisitionJob, stages: PaperAcquisitionJob['stag
 }
 
 /** The main conversation can inspect durable jobs from earlier conversations in this project. */
-export function createLiteratureProcessingTools(capabilities: RocCapabilityRegistry, context: LiteratureExecutionContext): StructuredToolInterface[] {
+export function createLiteratureProcessingTools(capabilities: RocCapabilityRegistry, context: LiteratureExecutionContext,
+  frozenToolNames?: ReadonlySet<string>): StructuredToolInterface[] {
   const statusResult = defineToolResult(literatureStatusResultSchema, {
     discovery: {domain: 'literature', taskTags: ['import', 'processing', 'status'],
       aliases: ['文献处理状态', '导入进度', 'research_get_literature_import', 'research_get_literature_processing'],
@@ -165,12 +169,6 @@ export function createLiteratureProcessingTools(capabilities: RocCapabilityRegis
       produces: ['literature.jobId', 'literature.generation', 'literature.libraryItemId']},
     handles: result => 'jobs' in result.processing && result.processing.jobs.length
       ? ['literature.jobId', 'literature.generation', 'literature.libraryItemId'] : []
-  });
-  const processingResult = defineToolResult(listPaperAcquisitionResultSchema, {
-    discovery: {domain: 'literature', taskTags: ['processing', 'status'],
-      consumes: ['literature.acquisitionBatchId', 'literature.libraryItemId'],
-      produces: ['literature.jobId', 'literature.generation']},
-    handles: result => result.jobs.length ? ['literature.jobId', 'literature.generation'] : []
   });
   const jobResult = (action: 'retry' | 'cancel') => defineToolResult(paperAcquisitionJobSchema, {
     discovery: {domain: 'literature', taskTags: ['processing', action], prerequisites: [`research:${literatureProcessingToolNames.get}`],
@@ -219,10 +217,18 @@ export function createLiteratureProcessingTools(capabilities: RocCapabilityRegis
       ]}},
       description: '只读元数据导入与后台全文状态。metadataImport 按原 operationId/requestId 查回执并关联批次；processing 直接筛选后台任务。无参数读当前项目任务。unknown 未观测，只有后台 ready 表示该篇全文链路完成。'
     })),
-    processingResult.bind(tool(getProcessing, {
-      name: literatureProcessingToolNames.get, schema: listPaperAcquisitionToolSchema,
-      description: '分页查询当前项目持久后台文献任务，可按 operationId（导入返回的 acquisitionBatchId）或 libraryItemId 过滤。无需重新检索，跨对话读取真实 stage/status/errorCode。total 是匹配任务总数，jobs 只是当前页，按 nextOffset 继续；不得把当前页完成数当作整批完成。只有 ready 才代表该篇全流程完成，blocked/failed/unavailable/cancelled 均须如实报告。library_only 显式查询全局任务。'
-    })),
+    ...selectedResearchBinding(frozenToolNames, literatureProcessingToolNames.get, name => {
+      const processingResult = defineToolResult(listPaperAcquisitionResultSchema, {
+        discovery: {domain: 'literature', taskTags: ['processing', 'status'],
+          consumes: ['literature.acquisitionBatchId', 'literature.libraryItemId'],
+          produces: ['literature.jobId', 'literature.generation']},
+        handles: result => result.jobs.length ? ['literature.jobId', 'literature.generation'] : []
+      });
+      return processingResult.bind(tool(getProcessing, {
+        name, schema: listPaperAcquisitionToolSchema,
+        description: '分页查询当前项目持久后台文献任务，可按 operationId（导入返回的 acquisitionBatchId）或 libraryItemId 过滤。无需重新检索，跨对话读取真实 stage/status/errorCode。total 是匹配任务总数，jobs 只是当前页，按 nextOffset 继续；不得把当前页完成数当作整批完成。只有 ready 才代表该篇全流程完成，blocked/failed/unavailable/cancelled 均须如实报告。library_only 显式查询全局任务。'
+      }));
+    }),
     jobResult('retry').bind(tool(async input => paperAcquisitionJobSchema.parse(await invoke('research.library.retryAcquisition', input)), {
       name: literatureProcessingToolNames.retry, schema: changePaperAcquisitionToolSchema,
       description: '用户要求重试失败、受阻、不可获取或已取消的后台文献任务时调用。先查询，传准确 jobId 和 generation；返回新 generation 及后台排队状态，不等待完成。保留已获取的 PDF 和已有阶段结果。版本冲突应重新查询，不能盲目重放。'

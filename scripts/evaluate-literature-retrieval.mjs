@@ -13,7 +13,7 @@ const [inputPath, outputPath] = args.slice(prepare ? 1 : 0).map(value => resolve
 const input = JSON.parse(readFileSync(inputPath, 'utf8'));
 const relevantPaths = [
   'scripts/evaluate-literature-retrieval.mjs', 'pnpm-lock.yaml',
-  'src/main/plugins/research/literature-retrieval-evaluation.ts',
+  'scripts/lib/literature-retrieval-evaluation.ts',
   'src/main/plugins/research/literature-reranker.ts',
   'src/main/plugins/research/literature-fusion.ts', 'src/main/plugins/research/literature-identity-graph.ts',
   'src/main/plugins/research/literature-identity.ts', 'src/shared/schemas'
@@ -35,7 +35,7 @@ function publish(value) {
 }
 try {
   const outfile = join(directory, 'evaluator.mjs');
-  await esbuild.build({stdin: {contents: "export {evaluateLiteratureRetrieval, prepareLiteratureJudgmentPacket} from './src/main/plugins/research/literature-retrieval-evaluation';",
+  await esbuild.build({stdin: {contents: "export {evaluateLiteratureRetrieval, prepareLiteratureJudgmentPacket} from './scripts/lib/literature-retrieval-evaluation';",
     resolveDir: root}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', target: 'node22', logLevel: 'silent'});
   const bundleHash = createHash('sha256').update(readFileSync(outfile)).digest('hex');
   const {evaluateLiteratureRetrieval, prepareLiteratureJudgmentPacket} = await import(pathToFileURL(outfile).href);

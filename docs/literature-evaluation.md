@@ -57,7 +57,7 @@ pnpm research:retrieval-eval LABELED_CORPUS.json NEW_RETRIEVAL_REPORT.json
 | `engineering_fixture` | `annotation:null` | 始终 `engineering_only` |
 | `human_reviewed` | `independent_human`、`blindToRanking:true`、至少两名不同且不属于 `producerIds` 的 reviewer、证据 reference/SHA-256；相关源码已提交且无相关工作区改动，捕获 `limit≥20` | `declared_independent_human`；工具不认证身份、独立性或科学代表性 |
 
-[评估实现](../src/main/plugins/research/literature-retrieval-evaluation.ts)同时输出 `baseline`、`rrf`、`lexical`，使用同一当前身份归并和年份规则。baseline 是固定来源优先级/rank/identity 排序，并非优化前产品版本。前 20 位中重复 `paperId` 只首次计增益，错误跨论文归并计入 `falseMerges20`。
+[评估实现](../scripts/lib/literature-retrieval-evaluation.ts)同时输出 `baseline`、`rrf`、`lexical`，使用同一当前身份归并和年份规则。baseline 是固定来源优先级/rank/identity 排序，并非优化前产品版本。前 20 位中重复 `paperId` 只首次计增益，错误跨论文归并计入 `falseMerges20`。
 
 | 输出 | 计算与解释 |
 | --- | --- |
@@ -78,7 +78,7 @@ pnpm research:acquisition-eval \
   NEW_PDF_DIRECTORY/evidence.json NEW_ACQUISITION_REPORT.json
 ```
 
-[获取评估器](../src/main/plugins/research/literature-acquisition-evaluation.ts)要求 `expectedPaperIds` 与样本逐项一致且无重复。输入明确 `environment` 为 `public_network`、`engineering_fixture` 或 `application_export`，报告分别给出全样本、声明为 OA 的子集及各主题指标。声明 OA 不是独立许可核验。
+[获取评估器](../scripts/lib/literature-acquisition-evaluation.ts)要求 `expectedPaperIds` 与样本逐项一致且无重复。输入明确 `environment` 为 `public_network`、`engineering_fixture` 或 `application_export`，报告分别给出全样本、声明为 OA 的子集及各主题指标。声明 OA 不是独立许可核验。
 
 | 指标 | 当前计算 | 解读要求 |
 | --- | --- | --- |

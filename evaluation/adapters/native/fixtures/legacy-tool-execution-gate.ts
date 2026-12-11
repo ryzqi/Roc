@@ -1,4 +1,4 @@
-/** Fair, abortable reader/writer admission. Waiting work holds no execution slot. */
+/** Historical comparison gate for the controlled admission benchmark; not an app worker. */
 export class ToolExecutionGate {
   private readers = 0;
   private writer = false;

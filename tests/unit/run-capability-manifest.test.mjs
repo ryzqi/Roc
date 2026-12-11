@@ -120,9 +120,11 @@ test('project routing exposes authorized workflow tools and refreshes the model 
   const ambiguous = '找几篇关于 Agent 的论文';
   assert.ok(!(await observe(ambiguous)).some(name => name.startsWith('research_')));
   assert.equal(policy.describeDiscovery().needsToolSearch, true);
-  const discovered = await policy.createSearchTool().invoke({ query: '文献检索', topK: 1 });
-  assert.equal(discovered.cards[0].name, 'research_search_literature');
-  assert.ok((await observe(ambiguous)).includes('research_search_literature'));
+  const args = {query: '文献检索', topK: 1}, id = 'literature-discovery';
+  const discovered = await policy.createSearchTool().invoke({type: 'tool_call', id, name: 'tool_search', args});
+  assert.equal(JSON.parse(discovered.content).cards[0].name, 'research_search_literature');
+  const call = new AIMessage({content: '', tool_calls: [{type: 'tool_call', id, name: 'tool_search', args}]});
+  assert.ok((await observe(ambiguous, [call, discovered])).includes('research_search_literature'));
 });
 
 test('the real graph sends fewer tool schemas for a focused research turn on the same test transport', async t => {

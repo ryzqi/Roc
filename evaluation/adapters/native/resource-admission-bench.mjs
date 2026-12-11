@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { importTypeScriptModule } from '../../../scripts/lib/bundle-ts.mjs';
 
 const { ToolExecutionGate } = await importTypeScriptModule(
-  'src/main/services/deep-agent/tool-execution-gate.ts',
+  'evaluation/adapters/native/fixtures/legacy-tool-execution-gate.ts',
   { platform: 'node' }
 );
 const { ToolResourceCoordinator } = await importTypeScriptModule(

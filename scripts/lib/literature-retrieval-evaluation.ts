@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto';
-import {literatureRetrievalEvaluationSchema, literatureRetrievalCaptureSetSchema} from '../../../shared/schemas/literature-retrieval-evaluation';
-import type {LiteratureSearchPool} from '../../../shared/schemas/literature-search-pool';
-import {fuseLiterature, literatureSourcePriority} from './literature-fusion';
-import {literatureMatchesYears, rerankLiterature} from './literature-reranker';
+import {literatureRetrievalEvaluationSchema, literatureRetrievalCaptureSetSchema} from '../../src/shared/schemas/literature-retrieval-evaluation';
+import type {LiteratureSearchPool} from '../../src/shared/schemas/literature-search-pool';
+import {fuseLiterature, literatureSourcePriority} from '../../src/main/plugins/research/literature-fusion';
+import {literatureMatchesYears, rerankLiterature} from '../../src/main/plugins/research/literature-reranker';
 
 type Metrics = {recall20: number; ndcg10: number; duplicateRate20: number | null;
   retrieved20: number; duplicates20: number; falseMerges20: number};

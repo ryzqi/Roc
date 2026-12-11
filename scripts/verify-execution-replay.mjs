@@ -10,7 +10,7 @@ const {values} = parseArgs({options:{
 if (!values.database || !values.project || !values.task) {
   throw new Error('usage: node scripts/verify-execution-replay.mjs --database <agent.db> --project <id> --task <id>');
 }
-const {verifyTaskReplay} = await importTypeScriptModule('src/main/infrastructure/execution-replay-verifier.ts', {
+const {verifyTaskReplay} = await importTypeScriptModule('scripts/lib/execution-replay-verifier.ts', {
   platform:'node', external:['zod'], tempDir:join(process.cwd(),'.runtime/tmp')
 });
 const database = resolve(values.database);

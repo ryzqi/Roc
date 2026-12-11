@@ -109,9 +109,10 @@ the model lease remain reserved. Nested causes and aggregate errors retain this
 state. Durable recovery belongs to the installation lifecycle; restarting Roc
 alone does not prove an orphaned process has exited.
 
-[`ovis-document-parser.ts`](../src/main/plugins/research/ovis-document-parser.ts)
-composes the same capture and result boundaries directly for qualification and
-tests. Production uses the isolated stages above.
+Production uses [the isolated parser](../src/main/plugins/research/ovis-isolated-parser.ts).
+[OCR fixtures](../tests/unit/fixtures/ovis-document-parser.ts) can compose the real
+capture and result boundaries with injected inference; that direct helper is not
+an application entry point.
 
 ## Source capture
 
