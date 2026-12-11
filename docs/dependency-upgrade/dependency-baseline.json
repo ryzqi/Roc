@@ -1,0 +1,6070 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-11T15:55:54.230Z",
+  "baselineCommit": "4a26bd20c6de5034d2af4e87b67b2d02840677f8",
+  "branch": "main",
+  "initialWorkingTree": "?? \"\\344\\276\\235\\350\\265\\226\\345\\215\\207\\347\\272\\247.md\"",
+  "host": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "release": "27.2.0",
+    "cpu": "Apple M1 Pro",
+    "totalMemoryBytes": 34359738368
+  },
+  "toolchain": {
+    "node": "v26.15.0",
+    "nodePin": "26.14.0",
+    "packageManager": "pnpm@12.25.1",
+    "pnpm": "12.25.1"
+  },
+  "dependencies": {
+    "dependencies": {
+      "@langchain/anthropic": "1.6.6",
+      "@langchain/core": "1.5.1",
+      "@langchain/langgraph": "1.7.5",
+      "@langchain/openai": "1.8.5",
+      "@modelcontextprotocol/client": "2.4.0",
+      "@napi-rs/canvas": "1.2.1",
+      "@retorquere/bibtex-parser": "14.0.8",
+      "better-sqlite3": "13.2.0",
+      "croner": "11.0.1",
+      "csv-parse": "7.0.3",
+      "csv-stringify": "6.9.0",
+      "deepagents": "1.17.1",
+      "fast-xml-parser": "5.12.1",
+      "fast-xml-validator": "1.4.4",
+      "htmlparser2": "12.0.0",
+      "js-tiktoken": "1.0.21",
+      "langchain": "1.6.8",
+      "node-pty": "1.1.0",
+      "onnxruntime-node": "1.31.1",
+      "opencc-js": "1.4.2",
+      "p-retry": "9.0.0",
+      "paddleocr": "1.2.1",
+      "pdf-lib": "1.17.1",
+      "pdfjs-dist": "6.5.438",
+      "pino": "10.4.0",
+      "pinyin-pro": "3.29.5",
+      "shell-env": "4.0.3",
+      "simple-statistics": "8.0.0",
+      "sqlite-vec": "0.1.9",
+      "utif": "3.1.0",
+      "vega": "6.4.0",
+      "vega-lite": "6.5.0",
+      "yauzl": "3.4.0",
+      "yazl": "3.3.1",
+      "zod": "4.6.7"
+    },
+    "optionalDependencies": {
+      "sqlite-vec-darwin-arm64": "0.1.9"
+    },
+    "devDependencies": {
+      "@babel/parser": "8.1.3",
+      "@codemirror/commands": "6.11.2",
+      "@codemirror/language": "6.13.1",
+      "@codemirror/legacy-modes": "6.5.5",
+      "@codemirror/search": "6.7.3",
+      "@codemirror/state": "6.7.6",
+      "@codemirror/view": "6.44.2",
+      "@floating-ui/react": "0.27.20",
+      "@fontsource-variable/geist": "5.3.0",
+      "@lezer/highlight": "1.2.5",
+      "@playwright/test": "1.65.1",
+      "@tailwindcss/vite": "4.3.5",
+      "@tiptap/extension-mathematics": "3.35.1",
+      "@tiptap/extension-placeholder": "3.35.1",
+      "@tiptap/extension-table": "3.35.1",
+      "@tiptap/markdown": "3.35.1",
+      "@tiptap/pm": "3.35.1",
+      "@tiptap/react": "3.35.1",
+      "@tiptap/starter-kit": "3.35.1",
+      "@types/better-sqlite3": "9.6.0",
+      "@types/node": "26.6.11",
+      "@types/react": "19.3.3",
+      "@types/react-dom": "19.3.0",
+      "@types/utif": "3.0.6",
+      "@types/yauzl": "3.4.0",
+      "@types/yazl": "3.3.1",
+      "@vitejs/plugin-react": "6.3.0",
+      "@xterm/addon-fit": "0.11.0",
+      "@xterm/xterm": "6.0.0",
+      "electron": "45.5.0",
+      "electron-builder": "26.18.0",
+      "electron-vite": "6.0.0",
+      "esbuild": "0.28.2",
+      "fast-check": "4.11.0",
+      "highlight.js": "11.12.0",
+      "katex": "0.19.1",
+      "lowlight": "3.3.0",
+      "mermaid": "12.4.0",
+      "motion": "14.14.0",
+      "react": "19.3.1",
+      "react-diff-view": "3.3.3",
+      "react-dom": "19.3.1",
+      "react-markdown": "10.1.0",
+      "react-virtuoso": "4.18.24",
+      "rehype-katex": "7.0.1",
+      "reicon-react": "1.2.6",
+      "remark-gfm": "4.0.1",
+      "remark-math": "6.0.0",
+      "streamdown": "2.8.1",
+      "swr": "2.5.1",
+      "tailwindcss": "4.3.5",
+      "tsx": "4.23.15",
+      "typescript": "7.0.2",
+      "vite": "8.4.0",
+      "zustand": "5.1.0"
+    }
+  },
+  "lockfiles": [
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "a607394ba66bb447c06c0f6e397c506797d48e27bf380f2db518e6f1f1631d01",
+      "bytes": 258327
+    },
+    {
+      "path": "resources/ovis-downloads/wheels.lock.json",
+      "sha256": "9b4a188c7e3fa41b18fe349591dbed6af9566dae08b6b162a5c13ac0edf6668f",
+      "bytes": 26801
+    },
+    {
+      "path": "resources/ovis-ocr/prequantized.lock.json",
+      "sha256": "bb2f5b0c0d597974577892c67401c53d86fd10b566bac0f52949d24271f2ec24",
+      "bytes": 5457
+    },
+    {
+      "path": "resources/ovis-ocr/requirements.in",
+      "sha256": "e5ff37cb5a9e54cbc59a363c8a02a89f389b02e0156d3836664adf1ed71ad8c7",
+      "bytes": 99
+    },
+    {
+      "path": "resources/ovis-ocr/requirements.lock",
+      "sha256": "c283acfb5c62c81806251e63b360f0b27f11f1a580e32072f86a4a491ba444e7",
+      "bytes": 162071
+    },
+    {
+      "path": "resources/research-models/models.lock.json",
+      "sha256": "fbe30e229adb0c0b1c12216915090d76808c7dc3b2e735c6f56c943754c5d32f",
+      "bytes": 2694
+    },
+    {
+      "path": "resources/research-runtime/process-guard.lock.json",
+      "sha256": "c794a3d93bf4ebc677909550f6b551a56d4e72468cc5fc56d8967bc58f232b76",
+      "bytes": 68123
+    },
+    {
+      "path": "resources/research-runtime/python-tools.lock.json",
+      "sha256": "f549616d3396c245ce724025fe72bcbb5e1a110a8d8cf9cb8685e910e68c9a16",
+      "bytes": 1445
+    },
+    {
+      "path": "resources/research-runtime/tools.lock.json",
+      "sha256": "9a258dd9e9c8994d6dacac18cfb3176dd5b81b544355e63d7093049c1cb55052",
+      "bytes": 1397
+    },
+    {
+      "path": "resources/ripgrep-binaries/ripgrep.lock.json",
+      "sha256": "8f33800ac03783e5f47f5b67e810f3bf34c42f24063079d911f18ce5d806f22a",
+      "bytes": 777
+    }
+  ],
+  "rollback": {
+    "codeCommit": "4a26bd20c6de5034d2af4e87b67b2d02840677f8",
+    "lockfileSource": "git show 4a26bd20c6de5034d2af4e87b67b2d02840677f8:pnpm-lock.yaml",
+    "localLockfileBackup": ".artifacts/dependency-upgrade/baseline/pnpm-lock.yaml",
+    "data": "No user data is migrated; runtime smoke tests use temporary profiles."
+  },
+  "registryAudit": {
+    "capturedAt": "2026-12-11T15:58:00.443Z",
+    "source": "https://registry.npmjs.org/",
+    "packages": [
+      {
+        "name": "@babel/parser",
+        "current": "8.1.3",
+        "latest": "8.1.7",
+        "deprecated": false,
+        "engines": {
+          "node": "^22.18.0 || >=24.11.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@codemirror/commands",
+        "current": "6.11.2",
+        "latest": "6.11.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@codemirror/language",
+        "current": "6.13.1",
+        "latest": "6.13.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@codemirror/legacy-modes",
+        "current": "6.5.5",
+        "latest": "6.5.5",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@codemirror/search",
+        "current": "6.7.3",
+        "latest": "6.7.3",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@codemirror/state",
+        "current": "6.7.6",
+        "latest": "6.7.6",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@codemirror/view",
+        "current": "6.44.2",
+        "latest": "6.44.3",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@floating-ui/react",
+        "current": "0.27.20",
+        "latest": "0.27.20",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": ">=17.0.0",
+          "react-dom": ">=17.0.0"
+        },
+        "error": null
+      },
+      {
+        "name": "@fontsource-variable/geist",
+        "current": "5.3.0",
+        "latest": "5.3.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@langchain/anthropic",
+        "current": "1.6.6",
+        "latest": "1.6.9",
+        "deprecated": false,
+        "engines": {
+          "node": ">=20"
+        },
+        "peerDependencies": {
+          "@langchain/core": "^1.5.4"
+        },
+        "error": null
+      },
+      {
+        "name": "@langchain/core",
+        "current": "1.5.1",
+        "latest": "1.5.4",
+        "deprecated": false,
+        "engines": {
+          "node": ">=20"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@langchain/langgraph",
+        "current": "1.7.5",
+        "latest": "1.7.9",
+        "deprecated": false,
+        "engines": {
+          "node": ">=18"
+        },
+        "peerDependencies": {
+          "zod": "^3.25.32 || ^4.2.0",
+          "@langchain/core": "^1.3.4"
+        },
+        "error": null
+      },
+      {
+        "name": "@langchain/openai",
+        "current": "1.8.5",
+        "latest": "1.8.8",
+        "deprecated": false,
+        "engines": {
+          "node": ">=22"
+        },
+        "peerDependencies": {
+          "@langchain/core": "^1.5.4"
+        },
+        "error": null
+      },
+      {
+        "name": "@lezer/highlight",
+        "current": "1.2.5",
+        "latest": "1.2.5",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@modelcontextprotocol/client",
+        "current": "2.4.0",
+        "latest": "2.5.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=20"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@napi-rs/canvas",
+        "current": "1.2.1",
+        "latest": "1.2.1",
+        "deprecated": false,
+        "engines": {
+          "node": ">= 10"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@playwright/test",
+        "current": "1.65.1",
+        "latest": "1.66.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=20"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@retorquere/bibtex-parser",
+        "current": "14.0.8",
+        "latest": "14.0.8",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@tailwindcss/vite",
+        "current": "4.3.5",
+        "latest": "4.3.5",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "vite": "^5.2.0 || ^6 || ^7 || ^8"
+        },
+        "error": null
+      },
+      {
+        "name": "@tiptap/extension-mathematics",
+        "current": "3.35.1",
+        "latest": "3.35.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "katex": "^0.16.4 || ^0.17.0 || ^0.18.0",
+          "@tiptap/pm": "3.35.2",
+          "@tiptap/core": "3.35.2"
+        },
+        "error": null
+      },
+      {
+        "name": "@tiptap/extension-placeholder",
+        "current": "3.35.1",
+        "latest": "3.35.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "@tiptap/extensions": "3.35.2"
+        },
+        "error": null
+      },
+      {
+        "name": "@tiptap/extension-table",
+        "current": "3.35.1",
+        "latest": "3.35.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "@tiptap/pm": "3.35.2",
+          "@tiptap/core": "3.35.2"
+        },
+        "error": null
+      },
+      {
+        "name": "@tiptap/markdown",
+        "current": "3.35.1",
+        "latest": "3.35.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "@tiptap/pm": "3.35.2",
+          "@tiptap/core": "3.35.2"
+        },
+        "error": null
+      },
+      {
+        "name": "@tiptap/pm",
+        "current": "3.35.1",
+        "latest": "3.35.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@tiptap/react",
+        "current": "3.35.1",
+        "latest": "3.35.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": "^17.0.0 || ^18.0.0 || ^19.0.0",
+          "react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0",
+          "@tiptap/pm": "3.35.2",
+          "@tiptap/core": "3.35.2",
+          "@types/react": "^17.0.0 || ^18.0.0 || ^19.0.0",
+          "@types/react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0"
+        },
+        "error": null
+      },
+      {
+        "name": "@tiptap/starter-kit",
+        "current": "3.35.1",
+        "latest": "3.35.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@types/better-sqlite3",
+        "current": "9.6.0",
+        "latest": "9.6.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@types/node",
+        "current": "26.6.11",
+        "latest": "26.6.12",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@types/react",
+        "current": "19.3.3",
+        "latest": "19.3.3",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@types/react-dom",
+        "current": "19.3.0",
+        "latest": "19.3.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "@types/react": "^19.3.0"
+        },
+        "error": null
+      },
+      {
+        "name": "@types/utif",
+        "current": "3.0.6",
+        "latest": "3.0.6",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@types/yauzl",
+        "current": "3.4.0",
+        "latest": "3.4.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@types/yazl",
+        "current": "3.3.1",
+        "latest": "3.3.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@vitejs/plugin-react",
+        "current": "6.3.0",
+        "latest": "6.3.1",
+        "deprecated": false,
+        "engines": {
+          "node": "^20.19.0 || >=22.12.0"
+        },
+        "peerDependencies": {
+          "vite": "^8.0.0",
+          "oxc-transform-react": ">=0.152.0 <0.157.0",
+          "@rolldown/plugin-babel": "^0.1.7 || ^0.2.0 || ^0.3.0",
+          "babel-plugin-react-compiler": "^1.0.0"
+        },
+        "error": null
+      },
+      {
+        "name": "@xterm/addon-fit",
+        "current": "0.11.0",
+        "latest": "0.11.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "@xterm/xterm",
+        "current": "6.0.0",
+        "latest": "6.0.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "better-sqlite3",
+        "current": "13.2.0",
+        "latest": "13.2.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=22"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "croner",
+        "current": "11.0.1",
+        "latest": "11.1.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=18.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "csv-parse",
+        "current": "7.0.3",
+        "latest": "7.0.3",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "csv-stringify",
+        "current": "6.9.0",
+        "latest": "6.9.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "deepagents",
+        "current": "1.17.1",
+        "latest": "1.17.3",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "langchain": "^1.6.4",
+          "langsmith": ">=0.11.0 <1.0.0",
+          "@langchain/core": "^1.3.7",
+          "@langchain/openai": "^1.6.3",
+          "@langchain/anthropic": "^1.5.13",
+          "@langchain/langgraph": "^1.6.1",
+          "@langchain/langgraph-sdk": "^1.9.23 || ^2.0.1",
+          "@langchain/langgraph-checkpoint": "^1.2.0"
+        },
+        "error": null
+      },
+      {
+        "name": "electron",
+        "current": "45.5.0",
+        "latest": "45.7.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">= 22.12.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "electron-builder",
+        "current": "26.18.0",
+        "latest": "26.18.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=14.0.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "electron-vite",
+        "current": "6.0.0",
+        "latest": "6.0.0",
+        "deprecated": false,
+        "engines": {
+          "node": "^20.19.0 || >=22.12.0"
+        },
+        "peerDependencies": {
+          "vite": "^6.0.0 || ^7.0.0 || ^8.0.0",
+          "@swc/core": "^1.0.0"
+        },
+        "error": null
+      },
+      {
+        "name": "esbuild",
+        "current": "0.28.2",
+        "latest": "0.28.2",
+        "deprecated": false,
+        "engines": {
+          "node": ">=18"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "fast-check",
+        "current": "4.11.0",
+        "latest": "4.11.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=12.17.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "fast-xml-parser",
+        "current": "5.12.1",
+        "latest": "5.12.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "fast-xml-validator",
+        "current": "1.4.4",
+        "latest": "1.4.4",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "highlight.js",
+        "current": "11.12.0",
+        "latest": "11.12.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=12.0.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "htmlparser2",
+        "current": "12.0.0",
+        "latest": "12.0.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=20.19.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "js-tiktoken",
+        "current": "1.0.21",
+        "latest": "1.0.21",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "katex",
+        "current": "0.19.1",
+        "latest": "0.19.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "langchain",
+        "current": "1.6.8",
+        "latest": "1.6.11",
+        "deprecated": false,
+        "engines": {
+          "node": ">=20"
+        },
+        "peerDependencies": {
+          "@langchain/core": "^1.5.3"
+        },
+        "error": null
+      },
+      {
+        "name": "lowlight",
+        "current": "3.3.0",
+        "latest": "3.3.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "mermaid",
+        "current": "12.4.0",
+        "latest": "12.4.1",
+        "deprecated": false,
+        "engines": {
+          "node": ">=22.12.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "motion",
+        "current": "14.14.0",
+        "latest": "15.0.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": "^18.0.0 || ^19.0.0",
+          "remix": "^3.1.0",
+          "react-dom": "^18.0.0 || ^19.0.0"
+        },
+        "error": null
+      },
+      {
+        "name": "node-pty",
+        "current": "1.1.0",
+        "latest": "1.1.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "onnxruntime-node",
+        "current": "1.31.1",
+        "latest": "1.31.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "opencc-js",
+        "current": "1.4.2",
+        "latest": "1.4.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "p-retry",
+        "current": "9.0.0",
+        "latest": "9.0.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=22"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "paddleocr",
+        "current": "1.2.1",
+        "latest": "1.2.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "pdf-lib",
+        "current": "1.17.1",
+        "latest": "1.17.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "pdfjs-dist",
+        "current": "6.5.438",
+        "latest": "6.5.438",
+        "deprecated": false,
+        "engines": {
+          "node": ">=22.13.0 || >=24"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "pino",
+        "current": "10.4.0",
+        "latest": "10.4.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "pinyin-pro",
+        "current": "3.29.5",
+        "latest": "3.29.5",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "pnpm",
+        "current": "12.25.1",
+        "latest": "12.29.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=18"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "react",
+        "current": "19.3.1",
+        "latest": "19.3.1",
+        "deprecated": false,
+        "engines": {
+          "node": ">=0.10.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "react-diff-view",
+        "current": "3.3.3",
+        "latest": "3.3.3",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": ">=16.14.0"
+        },
+        "error": null
+      },
+      {
+        "name": "react-dom",
+        "current": "19.3.1",
+        "latest": "19.3.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": "^19.3.1"
+        },
+        "error": null
+      },
+      {
+        "name": "react-markdown",
+        "current": "10.1.0",
+        "latest": "10.1.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": ">=18",
+          "@types/react": ">=18"
+        },
+        "error": null
+      },
+      {
+        "name": "react-virtuoso",
+        "current": "4.18.24",
+        "latest": "4.18.26",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": ">=16 || >=17 || >= 18 || >= 19",
+          "react-dom": ">=16 || >=17 || >= 18 || >=19"
+        },
+        "error": null
+      },
+      {
+        "name": "rehype-katex",
+        "current": "7.0.1",
+        "latest": "7.0.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "reicon-react",
+        "current": "1.2.6",
+        "latest": "1.2.7",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": ">=16.8.0"
+        },
+        "error": null
+      },
+      {
+        "name": "remark-gfm",
+        "current": "4.0.1",
+        "latest": "4.0.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "remark-math",
+        "current": "6.0.0",
+        "latest": "6.0.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "shell-env",
+        "current": "4.0.3",
+        "latest": "4.0.3",
+        "deprecated": false,
+        "engines": {
+          "node": "^12.20.0 || ^14.13.1 || >=16.0.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "simple-statistics",
+        "current": "8.0.0",
+        "latest": "8.0.0",
+        "deprecated": false,
+        "engines": {
+          "node": "*"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "sqlite-vec",
+        "current": "0.1.9",
+        "latest": "0.1.9",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "sqlite-vec-darwin-arm64",
+        "current": "0.1.9",
+        "latest": "0.1.9",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "streamdown",
+        "current": "2.8.1",
+        "latest": "2.8.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": "^18.0.0 || ^19.0.0",
+          "react-dom": "^18.0.0 || ^19.0.0"
+        },
+        "error": null
+      },
+      {
+        "name": "swr",
+        "current": "2.5.1",
+        "latest": "2.5.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {
+          "react": "^16.11.0 || ^17.0.0 || ^18.0.0 || ^19.0.0"
+        },
+        "error": null
+      },
+      {
+        "name": "tailwindcss",
+        "current": "4.3.5",
+        "latest": "4.3.5",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "tsx",
+        "current": "4.23.15",
+        "latest": "4.23.15",
+        "deprecated": false,
+        "engines": {
+          "node": ">=18.0.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "typescript",
+        "current": "7.0.2",
+        "latest": "7.0.2",
+        "deprecated": false,
+        "engines": {
+          "node": ">=16.20.0"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "utif",
+        "current": "3.1.0",
+        "latest": "3.1.0",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "vega",
+        "current": "6.4.0",
+        "latest": "6.4.2",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "vega-lite",
+        "current": "6.5.0",
+        "latest": "6.5.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=22"
+        },
+        "peerDependencies": {
+          "vega": "^6.4.0"
+        },
+        "error": null
+      },
+      {
+        "name": "vite",
+        "current": "8.4.0",
+        "latest": "8.4.2",
+        "deprecated": false,
+        "engines": {
+          "node": "^20.19.0 || >=22.12.0"
+        },
+        "peerDependencies": {
+          "tsx": "^4.8.1",
+          "jiti": ">=1.21.0",
+          "less": "^4.0.0",
+          "sass": "^1.70.0",
+          "yaml": "^2.4.2",
+          "stylus": ">=0.54.8",
+          "terser": "^5.16.0",
+          "esbuild": "^0.27.0 || ^0.28.0",
+          "sugarss": "^5.0.0",
+          "@types/node": "^20.19.0 || >=22.12.0",
+          "sass-embedded": "^1.70.0",
+          "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0"
+        },
+        "error": null
+      },
+      {
+        "name": "yauzl",
+        "current": "3.4.0",
+        "latest": "3.4.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=12"
+        },
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "yazl",
+        "current": "3.3.1",
+        "latest": "3.3.1",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "zod",
+        "current": "4.6.7",
+        "latest": "4.6.7",
+        "deprecated": false,
+        "engines": null,
+        "peerDependencies": {},
+        "error": null
+      },
+      {
+        "name": "zustand",
+        "current": "5.1.0",
+        "latest": "5.1.0",
+        "deprecated": false,
+        "engines": {
+          "node": ">=12.20.0"
+        },
+        "peerDependencies": {
+          "immer": ">=9.0.6",
+          "react": ">=18.0.0",
+          "@types/react": ">=18.0.0",
+          "use-sync-external-store": ">=1.2.0"
+        },
+        "error": null
+      }
+    ]
+  },
+  "resolvedInventory": [
+    {
+      "name": "@antfu/install-pkg",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "@anthropic-ai/sdk",
+      "versions": [
+        "1.14.0"
+      ]
+    },
+    {
+      "name": "@babel/code-frame",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/compat-data",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/core",
+      "versions": [
+        "7.29.16"
+      ]
+    },
+    {
+      "name": "@babel/generator",
+      "versions": [
+        "7.29.16"
+      ]
+    },
+    {
+      "name": "@babel/helper-compilation-targets",
+      "versions": [
+        "7.29.13"
+      ]
+    },
+    {
+      "name": "@babel/helper-globals",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/helper-module-imports",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/helper-module-transforms",
+      "versions": [
+        "7.29.16"
+      ]
+    },
+    {
+      "name": "@babel/helper-plugin-utils",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/helper-string-parser",
+      "versions": [
+        "7.29.15",
+        "8.1.3"
+      ]
+    },
+    {
+      "name": "@babel/helper-validator-identifier",
+      "versions": [
+        "7.29.7",
+        "8.0.6"
+      ]
+    },
+    {
+      "name": "@babel/helper-validator-option",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/helpers",
+      "versions": [
+        "7.29.16"
+      ]
+    },
+    {
+      "name": "@babel/parser",
+      "versions": [
+        "7.29.15",
+        "8.1.3"
+      ]
+    },
+    {
+      "name": "@babel/plugin-transform-arrow-functions",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/runtime",
+      "versions": [
+        "7.29.16"
+      ]
+    },
+    {
+      "name": "@babel/template",
+      "versions": [
+        "7.29.7"
+      ]
+    },
+    {
+      "name": "@babel/traverse",
+      "versions": [
+        "7.29.16"
+      ]
+    },
+    {
+      "name": "@babel/types",
+      "versions": [
+        "7.29.15",
+        "8.1.3"
+      ]
+    },
+    {
+      "name": "@braintree/sanitize-url",
+      "versions": [
+        "7.1.2"
+      ]
+    },
+    {
+      "name": "@cfworker/json-schema",
+      "versions": [
+        "4.1.7"
+      ]
+    },
+    {
+      "name": "@chevrotain/cst-dts-gen",
+      "versions": [
+        "13.2.0"
+      ]
+    },
+    {
+      "name": "@chevrotain/gast",
+      "versions": [
+        "13.2.0"
+      ]
+    },
+    {
+      "name": "@chevrotain/regexp-to-ast",
+      "versions": [
+        "13.2.0"
+      ]
+    },
+    {
+      "name": "@chevrotain/types",
+      "versions": [
+        "13.2.0"
+      ]
+    },
+    {
+      "name": "@chevrotain/utils",
+      "versions": [
+        "13.2.0"
+      ]
+    },
+    {
+      "name": "@codemirror/commands",
+      "versions": [
+        "6.11.2"
+      ]
+    },
+    {
+      "name": "@codemirror/language",
+      "versions": [
+        "6.13.1"
+      ]
+    },
+    {
+      "name": "@codemirror/legacy-modes",
+      "versions": [
+        "6.5.5"
+      ]
+    },
+    {
+      "name": "@codemirror/search",
+      "versions": [
+        "6.7.3"
+      ]
+    },
+    {
+      "name": "@codemirror/state",
+      "versions": [
+        "6.7.6"
+      ]
+    },
+    {
+      "name": "@codemirror/streamparser",
+      "versions": [
+        "6.0.0"
+      ]
+    },
+    {
+      "name": "@codemirror/view",
+      "versions": [
+        "6.44.2"
+      ]
+    },
+    {
+      "name": "@electron-internal/extract-zip",
+      "versions": [
+        "1.0.10"
+      ]
+    },
+    {
+      "name": "@electron/asar",
+      "versions": [
+        "4.3.4"
+      ]
+    },
+    {
+      "name": "@electron/fuses",
+      "versions": [
+        "1.8.0"
+      ]
+    },
+    {
+      "name": "@electron/get",
+      "versions": [
+        "5.1.0"
+      ]
+    },
+    {
+      "name": "@electron/notarize",
+      "versions": [
+        "2.5.0"
+      ]
+    },
+    {
+      "name": "@electron/osx-sign",
+      "versions": [
+        "1.3.3"
+      ]
+    },
+    {
+      "name": "@electron/rebuild",
+      "versions": [
+        "4.2.1"
+      ]
+    },
+    {
+      "name": "@electron/universal",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "@emnapi/core",
+      "versions": [
+        "2.0.0-beta.2"
+      ]
+    },
+    {
+      "name": "@emnapi/runtime",
+      "versions": [
+        "2.0.0-beta.2"
+      ]
+    },
+    {
+      "name": "@emnapi/wasi-threads",
+      "versions": [
+        "2.2.0"
+      ]
+    },
+    {
+      "name": "@esbuild/darwin-arm64",
+      "versions": [
+        "0.28.2"
+      ]
+    },
+    {
+      "name": "@esbuild/darwin-x64",
+      "versions": [
+        "0.28.2"
+      ]
+    },
+    {
+      "name": "@floating-ui/core",
+      "versions": [
+        "1.8.0"
+      ]
+    },
+    {
+      "name": "@floating-ui/dom",
+      "versions": [
+        "1.8.0"
+      ]
+    },
+    {
+      "name": "@floating-ui/react",
+      "versions": [
+        "0.27.20"
+      ]
+    },
+    {
+      "name": "@floating-ui/react-dom",
+      "versions": [
+        "2.1.9"
+      ]
+    },
+    {
+      "name": "@floating-ui/utils",
+      "versions": [
+        "0.2.12"
+      ]
+    },
+    {
+      "name": "@fontsource-variable/geist",
+      "versions": [
+        "5.3.0"
+      ]
+    },
+    {
+      "name": "@iconify/types",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "@iconify/utils",
+      "versions": [
+        "3.1.7"
+      ]
+    },
+    {
+      "name": "@isaacs/fs-minipass",
+      "versions": [
+        "4.0.1"
+      ]
+    },
+    {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "versions": [
+        "1.1.0"
+      ]
+    },
+    {
+      "name": "@jridgewell/gen-mapping",
+      "versions": [
+        "0.3.13"
+      ]
+    },
+    {
+      "name": "@jridgewell/remapping",
+      "versions": [
+        "2.3.5"
+      ]
+    },
+    {
+      "name": "@jridgewell/resolve-uri",
+      "versions": [
+        "3.1.3"
+      ]
+    },
+    {
+      "name": "@jridgewell/sourcemap-codec",
+      "versions": [
+        "1.6.0"
+      ]
+    },
+    {
+      "name": "@jridgewell/trace-mapping",
+      "versions": [
+        "0.3.31"
+      ]
+    },
+    {
+      "name": "@langchain/anthropic",
+      "versions": [
+        "1.6.6"
+      ]
+    },
+    {
+      "name": "@langchain/core",
+      "versions": [
+        "1.5.1"
+      ]
+    },
+    {
+      "name": "@langchain/langgraph",
+      "versions": [
+        "1.7.5"
+      ]
+    },
+    {
+      "name": "@langchain/langgraph-checkpoint",
+      "versions": [
+        "1.2.3"
+      ]
+    },
+    {
+      "name": "@langchain/langgraph-sdk",
+      "versions": [
+        "1.17.0"
+      ]
+    },
+    {
+      "name": "@langchain/openai",
+      "versions": [
+        "1.8.5"
+      ]
+    },
+    {
+      "name": "@langchain/protocol",
+      "versions": [
+        "0.0.21"
+      ]
+    },
+    {
+      "name": "@lezer/common",
+      "versions": [
+        "1.5.7"
+      ]
+    },
+    {
+      "name": "@lezer/highlight",
+      "versions": [
+        "1.2.5"
+      ]
+    },
+    {
+      "name": "@lezer/lr",
+      "versions": [
+        "1.4.13"
+      ]
+    },
+    {
+      "name": "@malept/cross-spawn-promise",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "@malept/flatpak-bundler",
+      "versions": [
+        "0.4.0"
+      ]
+    },
+    {
+      "name": "@marijn/find-cluster-break",
+      "versions": [
+        "1.0.4"
+      ]
+    },
+    {
+      "name": "@mermaid-js/parser",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "@modelcontextprotocol/client",
+      "versions": [
+        "2.4.0"
+      ]
+    },
+    {
+      "name": "@modelcontextprotocol/core",
+      "versions": [
+        "2.4.0"
+      ]
+    },
+    {
+      "name": "@napi-rs/canvas",
+      "versions": [
+        "1.2.1"
+      ]
+    },
+    {
+      "name": "@napi-rs/canvas-darwin-arm64",
+      "versions": [
+        "1.2.1"
+      ]
+    },
+    {
+      "name": "@napi-rs/canvas-darwin-x64",
+      "versions": [
+        "1.2.1"
+      ]
+    },
+    {
+      "name": "@napi-rs/wasm-runtime",
+      "versions": [
+        "1.2.6"
+      ]
+    },
+    {
+      "name": "@noble/hashes",
+      "versions": [
+        "1.8.0"
+      ]
+    },
+    {
+      "name": "@nodable/base-output-builder",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "@nodable/compact-builder",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "@nodable/entities",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "@nodable/flexible-xml-parser",
+      "versions": [
+        "1.11.4"
+      ]
+    },
+    {
+      "name": "@nodelib/fs.scandir",
+      "versions": [
+        "2.1.5"
+      ]
+    },
+    {
+      "name": "@nodelib/fs.stat",
+      "versions": [
+        "2.0.5"
+      ]
+    },
+    {
+      "name": "@nodelib/fs.walk",
+      "versions": [
+        "1.2.8"
+      ]
+    },
+    {
+      "name": "@opentelemetry/api",
+      "versions": [
+        "1.10.0"
+      ]
+    },
+    {
+      "name": "@oxc-project/types",
+      "versions": [
+        "0.156.0",
+        "0.160.0"
+      ]
+    },
+    {
+      "name": "@pdf-lib/standard-fonts",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "@pdf-lib/upng",
+      "versions": [
+        "1.0.1"
+      ]
+    },
+    {
+      "name": "@peculiar/asn1-schema",
+      "versions": [
+        "2.11.1"
+      ]
+    },
+    {
+      "name": "@peculiar/json-schema",
+      "versions": [
+        "1.1.12"
+      ]
+    },
+    {
+      "name": "@peculiar/utils",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "@peculiar/webcrypto",
+      "versions": [
+        "1.7.2"
+      ]
+    },
+    {
+      "name": "@pinojs/redact",
+      "versions": [
+        "0.4.0"
+      ]
+    },
+    {
+      "name": "@playwright/test",
+      "versions": [
+        "1.65.1"
+      ]
+    },
+    {
+      "name": "@retorquere/bibtex-parser",
+      "versions": [
+        "14.0.8"
+      ]
+    },
+    {
+      "name": "@rolldown/binding-darwin-arm64",
+      "versions": [
+        "1.2.19",
+        "1.3.4"
+      ]
+    },
+    {
+      "name": "@rolldown/binding-darwin-x64",
+      "versions": [
+        "1.2.19",
+        "1.3.4"
+      ]
+    },
+    {
+      "name": "@rolldown/binding-wasm32-wasi",
+      "versions": [
+        "1.2.19",
+        "1.3.4"
+      ]
+    },
+    {
+      "name": "@rolldown/pluginutils",
+      "versions": [
+        "1.1.1"
+      ]
+    },
+    {
+      "name": "@stablelib/base64",
+      "versions": [
+        "1.0.1"
+      ]
+    },
+    {
+      "name": "@standard-schema/spec",
+      "versions": [
+        "1.1.0"
+      ]
+    },
+    {
+      "name": "@tailwindcss/node",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-android-arm64",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-darwin-arm64",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-darwin-x64",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-freebsd-x64",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-linux-arm-gnueabihf",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-linux-arm64-gnu",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-linux-arm64-musl",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-linux-x64-gnu",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-linux-x64-musl",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-wasm32-wasi",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-win32-arm64-msvc",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/oxide-win32-x64-msvc",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tailwindcss/vite",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "@tiptap/core",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-blockquote",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-bold",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-bubble-menu",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-bullet-list",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-code",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-code-block",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-document",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-dropcursor",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-floating-menu",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-gapcursor",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-hard-break",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-heading",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-horizontal-rule",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-italic",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-link",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-list",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-list-item",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-list-keymap",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-mathematics",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-ordered-list",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-paragraph",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-placeholder",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-strike",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-table",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-text",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extension-underline",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/extensions",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/markdown",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/pm",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/react",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tiptap/starter-kit",
+      "versions": [
+        "3.35.1"
+      ]
+    },
+    {
+      "name": "@tybys/wasm-util",
+      "versions": [
+        "0.10.5"
+      ]
+    },
+    {
+      "name": "@types/better-sqlite3",
+      "versions": [
+        "9.6.0"
+      ]
+    },
+    {
+      "name": "@types/d3",
+      "versions": [
+        "7.4.3"
+      ]
+    },
+    {
+      "name": "@types/d3-array",
+      "versions": [
+        "3.2.2"
+      ]
+    },
+    {
+      "name": "@types/d3-axis",
+      "versions": [
+        "3.0.6"
+      ]
+    },
+    {
+      "name": "@types/d3-brush",
+      "versions": [
+        "3.0.6"
+      ]
+    },
+    {
+      "name": "@types/d3-chord",
+      "versions": [
+        "3.0.6"
+      ]
+    },
+    {
+      "name": "@types/d3-color",
+      "versions": [
+        "3.1.3"
+      ]
+    },
+    {
+      "name": "@types/d3-contour",
+      "versions": [
+        "3.0.6"
+      ]
+    },
+    {
+      "name": "@types/d3-delaunay",
+      "versions": [
+        "6.0.4"
+      ]
+    },
+    {
+      "name": "@types/d3-dispatch",
+      "versions": [
+        "3.0.7"
+      ]
+    },
+    {
+      "name": "@types/d3-drag",
+      "versions": [
+        "3.0.7"
+      ]
+    },
+    {
+      "name": "@types/d3-dsv",
+      "versions": [
+        "3.0.7"
+      ]
+    },
+    {
+      "name": "@types/d3-ease",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "@types/d3-fetch",
+      "versions": [
+        "3.0.7"
+      ]
+    },
+    {
+      "name": "@types/d3-force",
+      "versions": [
+        "3.0.10"
+      ]
+    },
+    {
+      "name": "@types/d3-format",
+      "versions": [
+        "3.0.4"
+      ]
+    },
+    {
+      "name": "@types/d3-geo",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "@types/d3-hierarchy",
+      "versions": [
+        "3.1.7"
+      ]
+    },
+    {
+      "name": "@types/d3-interpolate",
+      "versions": [
+        "3.0.4"
+      ]
+    },
+    {
+      "name": "@types/d3-path",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "@types/d3-polygon",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "@types/d3-quadtree",
+      "versions": [
+        "3.0.6"
+      ]
+    },
+    {
+      "name": "@types/d3-random",
+      "versions": [
+        "3.0.4"
+      ]
+    },
+    {
+      "name": "@types/d3-scale",
+      "versions": [
+        "4.0.9"
+      ]
+    },
+    {
+      "name": "@types/d3-scale-chromatic",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "@types/d3-selection",
+      "versions": [
+        "3.0.13"
+      ]
+    },
+    {
+      "name": "@types/d3-shape",
+      "versions": [
+        "3.2.0"
+      ]
+    },
+    {
+      "name": "@types/d3-time",
+      "versions": [
+        "3.0.4"
+      ]
+    },
+    {
+      "name": "@types/d3-time-format",
+      "versions": [
+        "4.0.3"
+      ]
+    },
+    {
+      "name": "@types/d3-timer",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "@types/d3-transition",
+      "versions": [
+        "3.0.9"
+      ]
+    },
+    {
+      "name": "@types/d3-zoom",
+      "versions": [
+        "3.0.9"
+      ]
+    },
+    {
+      "name": "@types/debug",
+      "versions": [
+        "4.1.13"
+      ]
+    },
+    {
+      "name": "@types/estree",
+      "versions": [
+        "1.0.11"
+      ]
+    },
+    {
+      "name": "@types/estree-jsx",
+      "versions": [
+        "1.0.5"
+      ]
+    },
+    {
+      "name": "@types/fs-extra",
+      "versions": [
+        "9.0.13"
+      ]
+    },
+    {
+      "name": "@types/geojson",
+      "versions": [
+        "7946.0.16"
+      ]
+    },
+    {
+      "name": "@types/hast",
+      "versions": [
+        "3.0.5"
+      ]
+    },
+    {
+      "name": "@types/json-schema",
+      "versions": [
+        "7.0.15"
+      ]
+    },
+    {
+      "name": "@types/katex",
+      "versions": [
+        "0.16.8"
+      ]
+    },
+    {
+      "name": "@types/mdast",
+      "versions": [
+        "4.0.4"
+      ]
+    },
+    {
+      "name": "@types/ms",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "@types/node",
+      "versions": [
+        "24.19.4",
+        "26.6.11"
+      ]
+    },
+    {
+      "name": "@types/react",
+      "versions": [
+        "19.3.3"
+      ]
+    },
+    {
+      "name": "@types/react-dom",
+      "versions": [
+        "19.3.0"
+      ]
+    },
+    {
+      "name": "@types/trusted-types",
+      "versions": [
+        "2.0.7"
+      ]
+    },
+    {
+      "name": "@types/unist",
+      "versions": [
+        "2.0.11",
+        "3.0.3"
+      ]
+    },
+    {
+      "name": "@types/use-sync-external-store",
+      "versions": [
+        "0.0.6"
+      ]
+    },
+    {
+      "name": "@types/utif",
+      "versions": [
+        "3.0.6"
+      ]
+    },
+    {
+      "name": "@types/yauzl",
+      "versions": [
+        "3.4.0"
+      ]
+    },
+    {
+      "name": "@types/yazl",
+      "versions": [
+        "3.3.1"
+      ]
+    },
+    {
+      "name": "@typescript/typescript-darwin-arm64",
+      "versions": [
+        "7.0.2"
+      ]
+    },
+    {
+      "name": "@typescript/typescript-darwin-x64",
+      "versions": [
+        "7.0.2"
+      ]
+    },
+    {
+      "name": "@ungap/structured-clone",
+      "versions": [
+        "1.4.0"
+      ]
+    },
+    {
+      "name": "@upsetjs/venn.js",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "@vitejs/plugin-react",
+      "versions": [
+        "6.3.0"
+      ]
+    },
+    {
+      "name": "@xmldom/xmldom",
+      "versions": [
+        "0.8.15"
+      ]
+    },
+    {
+      "name": "@xterm/addon-fit",
+      "versions": [
+        "0.11.0"
+      ]
+    },
+    {
+      "name": "@xterm/xterm",
+      "versions": [
+        "6.0.0"
+      ]
+    },
+    {
+      "name": "abbrev",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "adm-zip",
+      "versions": [
+        "0.6.1"
+      ]
+    },
+    {
+      "name": "agent-base",
+      "versions": [
+        "7.1.4"
+      ]
+    },
+    {
+      "name": "ajv",
+      "versions": [
+        "8.20.0"
+      ]
+    },
+    {
+      "name": "ansi-regex",
+      "versions": [
+        "5.0.1",
+        "6.6.0"
+      ]
+    },
+    {
+      "name": "ansi-styles",
+      "versions": [
+        "4.3.0",
+        "6.2.3"
+      ]
+    },
+    {
+      "name": "anynum",
+      "versions": [
+        "1.0.1"
+      ]
+    },
+    {
+      "name": "app-builder-lib",
+      "versions": [
+        "26.18.0"
+      ]
+    },
+    {
+      "name": "argparse",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "asn1js",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "async",
+      "versions": [
+        "3.2.6"
+      ]
+    },
+    {
+      "name": "async-exit-hook",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "asynckit",
+      "versions": [
+        "0.4.0"
+      ]
+    },
+    {
+      "name": "at-least-node",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "atomic-sleep",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "aws4",
+      "versions": [
+        "1.13.2"
+      ]
+    },
+    {
+      "name": "bail",
+      "versions": [
+        "2.0.2"
+      ]
+    },
+    {
+      "name": "balanced-match",
+      "versions": [
+        "1.0.2",
+        "4.0.4"
+      ]
+    },
+    {
+      "name": "base64-js",
+      "versions": [
+        "1.5.1"
+      ]
+    },
+    {
+      "name": "baseline-browser-mapping",
+      "versions": [
+        "2.11.41"
+      ]
+    },
+    {
+      "name": "better-sqlite3",
+      "versions": [
+        "13.2.0"
+      ]
+    },
+    {
+      "name": "bluebird",
+      "versions": [
+        "3.7.2"
+      ]
+    },
+    {
+      "name": "brace-expansion",
+      "versions": [
+        "1.1.22",
+        "2.1.8",
+        "5.1.2"
+      ]
+    },
+    {
+      "name": "braces",
+      "versions": [
+        "3.0.3"
+      ]
+    },
+    {
+      "name": "browserslist",
+      "versions": [
+        "4.29.6"
+      ]
+    },
+    {
+      "name": "buffer-crc32",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "buffer-from",
+      "versions": [
+        "1.1.2"
+      ]
+    },
+    {
+      "name": "builder-util",
+      "versions": [
+        "26.16.0"
+      ]
+    },
+    {
+      "name": "builder-util-runtime",
+      "versions": [
+        "9.7.0"
+      ]
+    },
+    {
+      "name": "bytestreamjs",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "cac",
+      "versions": [
+        "7.1.1"
+      ]
+    },
+    {
+      "name": "call-bind-apply-helpers",
+      "versions": [
+        "1.0.2"
+      ]
+    },
+    {
+      "name": "caniuse-lite",
+      "versions": [
+        "1.0.30001829"
+      ]
+    },
+    {
+      "name": "ccount",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "chalk",
+      "versions": [
+        "4.1.2"
+      ]
+    },
+    {
+      "name": "character-entities",
+      "versions": [
+        "2.0.2"
+      ]
+    },
+    {
+      "name": "character-entities-html4",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "character-entities-legacy",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "character-reference-invalid",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "chevrotain",
+      "versions": [
+        "13.2.0"
+      ]
+    },
+    {
+      "name": "chownr",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "chromium-pickle-js",
+      "versions": [
+        "0.2.0"
+      ]
+    },
+    {
+      "name": "ci-info",
+      "versions": [
+        "4.3.1",
+        "4.5.0"
+      ]
+    },
+    {
+      "name": "classnames",
+      "versions": [
+        "2.5.1"
+      ]
+    },
+    {
+      "name": "cliui",
+      "versions": [
+        "8.0.1",
+        "9.0.1"
+      ]
+    },
+    {
+      "name": "clsx",
+      "versions": [
+        "2.1.1"
+      ]
+    },
+    {
+      "name": "color-convert",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "color-name",
+      "versions": [
+        "1.1.4"
+      ]
+    },
+    {
+      "name": "combined-stream",
+      "versions": [
+        "1.0.8"
+      ]
+    },
+    {
+      "name": "comma-separated-tokens",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "commander",
+      "versions": [
+        "15.1.0",
+        "2.20.3",
+        "7.2.0"
+      ]
+    },
+    {
+      "name": "compare-version",
+      "versions": [
+        "0.1.2"
+      ]
+    },
+    {
+      "name": "concat-map",
+      "versions": [
+        "0.0.1"
+      ]
+    },
+    {
+      "name": "convert-source-map",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "core-util-is",
+      "versions": [
+        "1.0.3"
+      ]
+    },
+    {
+      "name": "cose-base",
+      "versions": [
+        "1.0.3",
+        "2.2.0"
+      ]
+    },
+    {
+      "name": "crelt",
+      "versions": [
+        "1.0.7"
+      ]
+    },
+    {
+      "name": "croner",
+      "versions": [
+        "11.0.1"
+      ]
+    },
+    {
+      "name": "cross-spawn",
+      "versions": [
+        "7.1.2"
+      ]
+    },
+    {
+      "name": "csstype",
+      "versions": [
+        "3.2.4"
+      ]
+    },
+    {
+      "name": "csv-parse",
+      "versions": [
+        "7.0.3"
+      ]
+    },
+    {
+      "name": "csv-stringify",
+      "versions": [
+        "6.9.0"
+      ]
+    },
+    {
+      "name": "cytoscape",
+      "versions": [
+        "3.35.0"
+      ]
+    },
+    {
+      "name": "cytoscape-cose-bilkent",
+      "versions": [
+        "4.1.0"
+      ]
+    },
+    {
+      "name": "cytoscape-fcose",
+      "versions": [
+        "2.2.0"
+      ]
+    },
+    {
+      "name": "d3",
+      "versions": [
+        "7.9.2"
+      ]
+    },
+    {
+      "name": "d3-array",
+      "versions": [
+        "2.12.1",
+        "3.2.4",
+        "3.2.5"
+      ]
+    },
+    {
+      "name": "d3-axis",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "d3-brush",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "d3-chord",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-color",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "d3-contour",
+      "versions": [
+        "4.0.3"
+      ]
+    },
+    {
+      "name": "d3-delaunay",
+      "versions": [
+        "6.0.6"
+      ]
+    },
+    {
+      "name": "d3-dispatch",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-drag",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "d3-dsv",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-ease",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-fetch",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-force",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "d3-format",
+      "versions": [
+        "3.1.3"
+      ]
+    },
+    {
+      "name": "d3-geo",
+      "versions": [
+        "3.1.2"
+      ]
+    },
+    {
+      "name": "d3-geo-projection",
+      "versions": [
+        "4.0.1"
+      ]
+    },
+    {
+      "name": "d3-hierarchy",
+      "versions": [
+        "3.1.3"
+      ]
+    },
+    {
+      "name": "d3-interpolate",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-path",
+      "versions": [
+        "1.0.9",
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "d3-polygon",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-quadtree",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-random",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-sankey",
+      "versions": [
+        "0.12.3"
+      ]
+    },
+    {
+      "name": "d3-scale",
+      "versions": [
+        "4.0.3"
+      ]
+    },
+    {
+      "name": "d3-scale-chromatic",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "d3-selection",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "d3-shape",
+      "versions": [
+        "1.3.7",
+        "3.2.1"
+      ]
+    },
+    {
+      "name": "d3-time",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "d3-time-format",
+      "versions": [
+        "4.1.1"
+      ]
+    },
+    {
+      "name": "d3-timer",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-transition",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "d3-zoom",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "dagre-d3-es",
+      "versions": [
+        "7.0.14"
+      ]
+    },
+    {
+      "name": "dayjs",
+      "versions": [
+        "1.11.23"
+      ]
+    },
+    {
+      "name": "debug",
+      "versions": [
+        "4.4.3"
+      ]
+    },
+    {
+      "name": "decode-named-character-reference",
+      "versions": [
+        "1.3.0"
+      ]
+    },
+    {
+      "name": "deepagents",
+      "versions": [
+        "1.17.1"
+      ]
+    },
+    {
+      "name": "default-shell",
+      "versions": [
+        "2.2.0"
+      ]
+    },
+    {
+      "name": "define-data-property",
+      "versions": [
+        "1.1.4"
+      ]
+    },
+    {
+      "name": "define-properties",
+      "versions": [
+        "1.2.1"
+      ]
+    },
+    {
+      "name": "delaunator",
+      "versions": [
+        "5.1.0"
+      ]
+    },
+    {
+      "name": "delayed-stream",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "dequal",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "detailed-xml-validator",
+      "versions": [
+        "2.2.0"
+      ]
+    },
+    {
+      "name": "detect-libc",
+      "versions": [
+        "2.1.2"
+      ]
+    },
+    {
+      "name": "devlop",
+      "versions": [
+        "1.1.0"
+      ]
+    },
+    {
+      "name": "diff-match-patch",
+      "versions": [
+        "1.0.5"
+      ]
+    },
+    {
+      "name": "dir-compare",
+      "versions": [
+        "4.2.0"
+      ]
+    },
+    {
+      "name": "dmg-builder",
+      "versions": [
+        "26.18.0"
+      ]
+    },
+    {
+      "name": "dom-serializer",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "domelementtype",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "domhandler",
+      "versions": [
+        "6.0.1"
+      ]
+    },
+    {
+      "name": "dompurify",
+      "versions": [
+        "3.5.0"
+      ]
+    },
+    {
+      "name": "domutils",
+      "versions": [
+        "4.0.2"
+      ]
+    },
+    {
+      "name": "dotenv",
+      "versions": [
+        "16.6.1"
+      ]
+    },
+    {
+      "name": "dotenv-expand",
+      "versions": [
+        "11.0.7"
+      ]
+    },
+    {
+      "name": "dunder-proto",
+      "versions": [
+        "1.0.1"
+      ]
+    },
+    {
+      "name": "duplexer2",
+      "versions": [
+        "0.1.4"
+      ]
+    },
+    {
+      "name": "ejs",
+      "versions": [
+        "3.1.10"
+      ]
+    },
+    {
+      "name": "electron",
+      "versions": [
+        "45.5.0"
+      ]
+    },
+    {
+      "name": "electron-builder",
+      "versions": [
+        "26.18.0"
+      ]
+    },
+    {
+      "name": "electron-publish",
+      "versions": [
+        "26.18.0"
+      ]
+    },
+    {
+      "name": "electron-to-chromium",
+      "versions": [
+        "1.5.495"
+      ]
+    },
+    {
+      "name": "electron-vite",
+      "versions": [
+        "6.0.0"
+      ]
+    },
+    {
+      "name": "elkjs",
+      "versions": [
+        "0.12.2"
+      ]
+    },
+    {
+      "name": "emoji-regex",
+      "versions": [
+        "10.6.0",
+        "8.0.0"
+      ]
+    },
+    {
+      "name": "enhanced-resolve",
+      "versions": [
+        "5.27.0"
+      ]
+    },
+    {
+      "name": "entities",
+      "versions": [
+        "8.1.0",
+        "9.0.0"
+      ]
+    },
+    {
+      "name": "env-paths",
+      "versions": [
+        "2.2.1",
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "err-code",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "es-define-property",
+      "versions": [
+        "1.0.1"
+      ]
+    },
+    {
+      "name": "es-errors",
+      "versions": [
+        "1.3.0"
+      ]
+    },
+    {
+      "name": "es-object-atoms",
+      "versions": [
+        "1.1.2"
+      ]
+    },
+    {
+      "name": "es-set-tostringtag",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "es-toolkit",
+      "versions": [
+        "1.53.2"
+      ]
+    },
+    {
+      "name": "esbuild",
+      "versions": [
+        "0.28.2"
+      ]
+    },
+    {
+      "name": "escalade",
+      "versions": [
+        "3.2.0"
+      ]
+    },
+    {
+      "name": "escape-string-regexp",
+      "versions": [
+        "4.0.0",
+        "5.0.0"
+      ]
+    },
+    {
+      "name": "estree-util-is-identifier-name",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "eventemitter3",
+      "versions": [
+        "4.0.7",
+        "5.0.4"
+      ]
+    },
+    {
+      "name": "eventsource",
+      "versions": [
+        "3.0.7"
+      ]
+    },
+    {
+      "name": "eventsource-parser",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "execa",
+      "versions": [
+        "5.1.1"
+      ]
+    },
+    {
+      "name": "exponential-backoff",
+      "versions": [
+        "3.1.3"
+      ]
+    },
+    {
+      "name": "extend",
+      "versions": [
+        "3.0.2"
+      ]
+    },
+    {
+      "name": "fast-check",
+      "versions": [
+        "4.11.0"
+      ]
+    },
+    {
+      "name": "fast-deep-equal",
+      "versions": [
+        "3.1.3"
+      ]
+    },
+    {
+      "name": "fast-equals",
+      "versions": [
+        "5.4.6"
+      ]
+    },
+    {
+      "name": "fast-glob",
+      "versions": [
+        "3.3.3"
+      ]
+    },
+    {
+      "name": "fast-sha256",
+      "versions": [
+        "1.3.0"
+      ]
+    },
+    {
+      "name": "fast-uri",
+      "versions": [
+        "3.1.9"
+      ]
+    },
+    {
+      "name": "fast-xml-builder",
+      "versions": [
+        "1.3.2"
+      ]
+    },
+    {
+      "name": "fast-xml-parser",
+      "versions": [
+        "5.12.1"
+      ]
+    },
+    {
+      "name": "fast-xml-validator",
+      "versions": [
+        "1.4.4"
+      ]
+    },
+    {
+      "name": "fastq",
+      "versions": [
+        "1.20.3"
+      ]
+    },
+    {
+      "name": "fdir",
+      "versions": [
+        "6.5.0"
+      ]
+    },
+    {
+      "name": "filelist",
+      "versions": [
+        "1.0.6"
+      ]
+    },
+    {
+      "name": "fill-range",
+      "versions": [
+        "7.1.1"
+      ]
+    },
+    {
+      "name": "form-data",
+      "versions": [
+        "4.0.6"
+      ]
+    },
+    {
+      "name": "framer-motion",
+      "versions": [
+        "14.14.0"
+      ]
+    },
+    {
+      "name": "fs-extra",
+      "versions": [
+        "10.1.0",
+        "11.3.1",
+        "11.4.1",
+        "9.1.0"
+      ]
+    },
+    {
+      "name": "fsevents",
+      "versions": [
+        "2.3.3"
+      ]
+    },
+    {
+      "name": "function-bind",
+      "versions": [
+        "1.1.2"
+      ]
+    },
+    {
+      "name": "gensync",
+      "versions": [
+        "1.0.0-beta.2"
+      ]
+    },
+    {
+      "name": "get-caller-file",
+      "versions": [
+        "2.0.5"
+      ]
+    },
+    {
+      "name": "get-east-asian-width",
+      "versions": [
+        "1.7.0"
+      ]
+    },
+    {
+      "name": "get-intrinsic",
+      "versions": [
+        "1.3.0"
+      ]
+    },
+    {
+      "name": "get-proto",
+      "versions": [
+        "1.0.1"
+      ]
+    },
+    {
+      "name": "get-stream",
+      "versions": [
+        "6.0.1"
+      ]
+    },
+    {
+      "name": "gitdiff-parser",
+      "versions": [
+        "0.3.1"
+      ]
+    },
+    {
+      "name": "glob",
+      "versions": [
+        "14.0.7"
+      ]
+    },
+    {
+      "name": "glob-parent",
+      "versions": [
+        "5.1.2"
+      ]
+    },
+    {
+      "name": "global-agent",
+      "versions": [
+        "4.1.8"
+      ]
+    },
+    {
+      "name": "globalthis",
+      "versions": [
+        "1.0.4"
+      ]
+    },
+    {
+      "name": "gopd",
+      "versions": [
+        "1.2.0"
+      ]
+    },
+    {
+      "name": "graceful-fs",
+      "versions": [
+        "4.2.12"
+      ]
+    },
+    {
+      "name": "hachure-fill",
+      "versions": [
+        "0.5.2"
+      ]
+    },
+    {
+      "name": "has-flag",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "has-property-descriptors",
+      "versions": [
+        "1.0.2"
+      ]
+    },
+    {
+      "name": "has-symbols",
+      "versions": [
+        "1.1.0"
+      ]
+    },
+    {
+      "name": "has-tostringtag",
+      "versions": [
+        "1.0.2"
+      ]
+    },
+    {
+      "name": "hasown",
+      "versions": [
+        "2.0.4"
+      ]
+    },
+    {
+      "name": "hast-util-from-dom",
+      "versions": [
+        "5.0.1"
+      ]
+    },
+    {
+      "name": "hast-util-from-html",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "hast-util-from-html-isomorphic",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "hast-util-from-parse5",
+      "versions": [
+        "8.0.4"
+      ]
+    },
+    {
+      "name": "hast-util-parse-selector",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "hast-util-raw",
+      "versions": [
+        "9.2.1"
+      ]
+    },
+    {
+      "name": "hast-util-sanitize",
+      "versions": [
+        "5.0.2"
+      ]
+    },
+    {
+      "name": "hast-util-to-jsx-runtime",
+      "versions": [
+        "2.3.7"
+      ]
+    },
+    {
+      "name": "hast-util-to-parse5",
+      "versions": [
+        "8.0.1"
+      ]
+    },
+    {
+      "name": "hast-util-to-text",
+      "versions": [
+        "4.0.5"
+      ]
+    },
+    {
+      "name": "hast-util-whitespace",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "hastscript",
+      "versions": [
+        "9.0.3"
+      ]
+    },
+    {
+      "name": "highlight.js",
+      "versions": [
+        "11.11.2",
+        "11.12.0"
+      ]
+    },
+    {
+      "name": "hosted-git-info",
+      "versions": [
+        "4.1.0"
+      ]
+    },
+    {
+      "name": "html-url-attributes",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "html-void-elements",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "htmlparser2",
+      "versions": [
+        "12.0.0"
+      ]
+    },
+    {
+      "name": "http-proxy-agent",
+      "versions": [
+        "7.0.2"
+      ]
+    },
+    {
+      "name": "https-proxy-agent",
+      "versions": [
+        "7.0.6"
+      ]
+    },
+    {
+      "name": "human-signals",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "iconv-lite",
+      "versions": [
+        "0.6.3"
+      ]
+    },
+    {
+      "name": "import-meta-resolve",
+      "versions": [
+        "4.2.0"
+      ]
+    },
+    {
+      "name": "inherits",
+      "versions": [
+        "2.0.4"
+      ]
+    },
+    {
+      "name": "inline-style-parser",
+      "versions": [
+        "0.2.9"
+      ]
+    },
+    {
+      "name": "internmap",
+      "versions": [
+        "1.0.1",
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "is-alphabetical",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "is-alphanumerical",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "is-decimal",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "is-extglob",
+      "versions": [
+        "2.1.1"
+      ]
+    },
+    {
+      "name": "is-fullwidth-code-point",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "is-glob",
+      "versions": [
+        "4.0.3"
+      ]
+    },
+    {
+      "name": "is-hexadecimal",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "is-network-error",
+      "versions": [
+        "1.3.2"
+      ]
+    },
+    {
+      "name": "is-number",
+      "versions": [
+        "7.0.0"
+      ]
+    },
+    {
+      "name": "is-plain-obj",
+      "versions": [
+        "4.1.0"
+      ]
+    },
+    {
+      "name": "is-stream",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "is-unsafe",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "isarray",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "isbinaryfile",
+      "versions": [
+        "4.0.10",
+        "5.0.7"
+      ]
+    },
+    {
+      "name": "isexe",
+      "versions": [
+        "2.0.0",
+        "3.1.5",
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "jake",
+      "versions": [
+        "10.9.4"
+      ]
+    },
+    {
+      "name": "jiti",
+      "versions": [
+        "2.7.0"
+      ]
+    },
+    {
+      "name": "jose",
+      "versions": [
+        "6.2.18"
+      ]
+    },
+    {
+      "name": "js-tiktoken",
+      "versions": [
+        "1.0.21"
+      ]
+    },
+    {
+      "name": "js-tokens",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "js-yaml",
+      "versions": [
+        "4.3.2"
+      ]
+    },
+    {
+      "name": "jsesc",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "json-schema-to-ts",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "json-schema-traverse",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "json-stringify-pretty-compact",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "json5",
+      "versions": [
+        "2.2.3"
+      ]
+    },
+    {
+      "name": "jsonfile",
+      "versions": [
+        "6.2.1"
+      ]
+    },
+    {
+      "name": "katex",
+      "versions": [
+        "0.19.1"
+      ]
+    },
+    {
+      "name": "khroma",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "langchain",
+      "versions": [
+        "1.6.8"
+      ]
+    },
+    {
+      "name": "langsmith",
+      "versions": [
+        "0.14.0"
+      ]
+    },
+    {
+      "name": "layout-base",
+      "versions": [
+        "1.0.2",
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "lazy-val",
+      "versions": [
+        "1.0.5"
+      ]
+    },
+    {
+      "name": "lightningcss",
+      "versions": [
+        "1.33.0"
+      ]
+    },
+    {
+      "name": "lightningcss-darwin-arm64",
+      "versions": [
+        "1.33.0"
+      ]
+    },
+    {
+      "name": "lightningcss-darwin-x64",
+      "versions": [
+        "1.33.0"
+      ]
+    },
+    {
+      "name": "linkifyjs",
+      "versions": [
+        "4.4.0"
+      ]
+    },
+    {
+      "name": "lodash",
+      "versions": [
+        "4.18.1"
+      ]
+    },
+    {
+      "name": "lodash-es",
+      "versions": [
+        "4.18.1"
+      ]
+    },
+    {
+      "name": "longest-streak",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "loose-envify",
+      "versions": [
+        "1.4.0"
+      ]
+    },
+    {
+      "name": "lowlight",
+      "versions": [
+        "3.3.0"
+      ]
+    },
+    {
+      "name": "lru-cache",
+      "versions": [
+        "11.5.4",
+        "5.1.1",
+        "6.0.0"
+      ]
+    },
+    {
+      "name": "magic-string",
+      "versions": [
+        "1.4.5"
+      ]
+    },
+    {
+      "name": "markdown-table",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "marked",
+      "versions": [
+        "16.4.2",
+        "17.0.6",
+        "18.3.0"
+      ]
+    },
+    {
+      "name": "matcher",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "math-intrinsics",
+      "versions": [
+        "1.1.0"
+      ]
+    },
+    {
+      "name": "mdast-util-find-and-replace",
+      "versions": [
+        "3.0.5"
+      ]
+    },
+    {
+      "name": "mdast-util-from-markdown",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-autolink-literal",
+      "versions": [
+        "2.1.2"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-footnote",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-strikethrough",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-table",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "mdast-util-gfm-task-list-item",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "mdast-util-math",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "mdast-util-mdx-expression",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "mdast-util-mdx-jsx",
+      "versions": [
+        "3.2.2"
+      ]
+    },
+    {
+      "name": "mdast-util-mdxjs-esm",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "mdast-util-phrasing",
+      "versions": [
+        "4.1.0"
+      ]
+    },
+    {
+      "name": "mdast-util-to-hast",
+      "versions": [
+        "13.2.2"
+      ]
+    },
+    {
+      "name": "mdast-util-to-markdown",
+      "versions": [
+        "2.2.5"
+      ]
+    },
+    {
+      "name": "mdast-util-to-string",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "merge-stream",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "merge2",
+      "versions": [
+        "1.4.1"
+      ]
+    },
+    {
+      "name": "mermaid",
+      "versions": [
+        "12.4.0"
+      ]
+    },
+    {
+      "name": "micromark",
+      "versions": [
+        "4.0.3"
+      ]
+    },
+    {
+      "name": "micromark-core-commonmark",
+      "versions": [
+        "2.0.4"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-autolink-literal",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-footnote",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-strikethrough",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-table",
+      "versions": [
+        "2.1.2"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-tagfilter",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "micromark-extension-gfm-task-list-item",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "micromark-extension-math",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "micromark-factory-destination",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-factory-label",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-factory-space",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "micromark-factory-title",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-factory-whitespace",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-character",
+      "versions": [
+        "2.1.1"
+      ]
+    },
+    {
+      "name": "micromark-util-chunked",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-classify-character",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-combine-extensions",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-decode-numeric-character-reference",
+      "versions": [
+        "2.0.2"
+      ]
+    },
+    {
+      "name": "micromark-util-decode-string",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-edit-map",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "micromark-util-encode",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-html-tag-name",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-normalize-identifier",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-resolve-all",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-sanitize-uri",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-subtokenize",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "micromark-util-symbol",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "micromark-util-types",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "micromatch",
+      "versions": [
+        "4.0.8"
+      ]
+    },
+    {
+      "name": "mime",
+      "versions": [
+        "2.6.0"
+      ]
+    },
+    {
+      "name": "mime-db",
+      "versions": [
+        "1.52.0"
+      ]
+    },
+    {
+      "name": "mime-types",
+      "versions": [
+        "2.1.35"
+      ]
+    },
+    {
+      "name": "mimic-fn",
+      "versions": [
+        "2.1.0"
+      ]
+    },
+    {
+      "name": "minimatch",
+      "versions": [
+        "11.0.10",
+        "3.1.5",
+        "5.1.9"
+      ]
+    },
+    {
+      "name": "minimist",
+      "versions": [
+        "1.2.8"
+      ]
+    },
+    {
+      "name": "minipass",
+      "versions": [
+        "7.1.3"
+      ]
+    },
+    {
+      "name": "minizlib",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "motion",
+      "versions": [
+        "14.14.0"
+      ]
+    },
+    {
+      "name": "motion-dom",
+      "versions": [
+        "14.14.0"
+      ]
+    },
+    {
+      "name": "motion-utils",
+      "versions": [
+        "14.7.0"
+      ]
+    },
+    {
+      "name": "ms",
+      "versions": [
+        "2.1.3"
+      ]
+    },
+    {
+      "name": "mustache",
+      "versions": [
+        "4.2.0"
+      ]
+    },
+    {
+      "name": "nanoid",
+      "versions": [
+        "3.3.20"
+      ]
+    },
+    {
+      "name": "napi-windows-process-start-time",
+      "versions": [
+        "0.1.0"
+      ]
+    },
+    {
+      "name": "node-abi",
+      "versions": [
+        "4.43.0"
+      ]
+    },
+    {
+      "name": "node-addon-api",
+      "versions": [
+        "7.1.1",
+        "8.9.2"
+      ]
+    },
+    {
+      "name": "node-api-version",
+      "versions": [
+        "0.2.1"
+      ]
+    },
+    {
+      "name": "node-gyp",
+      "versions": [
+        "12.4.0"
+      ]
+    },
+    {
+      "name": "node-int64",
+      "versions": [
+        "0.4.0"
+      ]
+    },
+    {
+      "name": "node-pty",
+      "versions": [
+        "1.1.0"
+      ]
+    },
+    {
+      "name": "node-releases",
+      "versions": [
+        "2.0.66"
+      ]
+    },
+    {
+      "name": "nopt",
+      "versions": [
+        "9.0.0"
+      ]
+    },
+    {
+      "name": "npm-run-path",
+      "versions": [
+        "4.0.1"
+      ]
+    },
+    {
+      "name": "object-keys",
+      "versions": [
+        "1.1.1"
+      ]
+    },
+    {
+      "name": "on-exit-leak-free",
+      "versions": [
+        "2.1.2"
+      ]
+    },
+    {
+      "name": "onetime",
+      "versions": [
+        "5.1.2"
+      ]
+    },
+    {
+      "name": "onnxruntime-common",
+      "versions": [
+        "1.31.1"
+      ]
+    },
+    {
+      "name": "onnxruntime-node",
+      "versions": [
+        "1.31.1"
+      ]
+    },
+    {
+      "name": "openai",
+      "versions": [
+        "7.65.0"
+      ]
+    },
+    {
+      "name": "opencc-js",
+      "versions": [
+        "1.4.2"
+      ]
+    },
+    {
+      "name": "orderedmap",
+      "versions": [
+        "2.1.1"
+      ]
+    },
+    {
+      "name": "p-finally",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "p-limit",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "p-queue",
+      "versions": [
+        "6.6.2",
+        "9.3.5"
+      ]
+    },
+    {
+      "name": "p-retry",
+      "versions": [
+        "7.1.1",
+        "9.0.0"
+      ]
+    },
+    {
+      "name": "p-timeout",
+      "versions": [
+        "3.2.0",
+        "7.0.2"
+      ]
+    },
+    {
+      "name": "package-manager-detector",
+      "versions": [
+        "1.10.0"
+      ]
+    },
+    {
+      "name": "paddleocr",
+      "versions": [
+        "1.2.1"
+      ]
+    },
+    {
+      "name": "pako",
+      "versions": [
+        "1.0.11"
+      ]
+    },
+    {
+      "name": "parse-entities",
+      "versions": [
+        "4.0.2"
+      ]
+    },
+    {
+      "name": "parse5",
+      "versions": [
+        "8.1.1"
+      ]
+    },
+    {
+      "name": "path-data-parser",
+      "versions": [
+        "0.1.0"
+      ]
+    },
+    {
+      "name": "path-expression-matcher",
+      "versions": [
+        "1.6.2"
+      ]
+    },
+    {
+      "name": "path-key",
+      "versions": [
+        "3.1.1"
+      ]
+    },
+    {
+      "name": "path-scurry",
+      "versions": [
+        "3.0.3"
+      ]
+    },
+    {
+      "name": "pdf-lib",
+      "versions": [
+        "1.17.1"
+      ]
+    },
+    {
+      "name": "pdfjs-dist",
+      "versions": [
+        "6.5.438"
+      ]
+    },
+    {
+      "name": "pe-library",
+      "versions": [
+        "0.4.1"
+      ]
+    },
+    {
+      "name": "pend",
+      "versions": [
+        "1.2.0"
+      ]
+    },
+    {
+      "name": "picocolors",
+      "versions": [
+        "1.1.1"
+      ]
+    },
+    {
+      "name": "picomatch",
+      "versions": [
+        "2.3.2",
+        "4.0.7"
+      ]
+    },
+    {
+      "name": "pino",
+      "versions": [
+        "10.4.0"
+      ]
+    },
+    {
+      "name": "pino-abstract-transport",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "pino-std-serializers",
+      "versions": [
+        "7.1.0"
+      ]
+    },
+    {
+      "name": "pinyin-pro",
+      "versions": [
+        "3.29.5"
+      ]
+    },
+    {
+      "name": "pkce-challenge",
+      "versions": [
+        "5.0.2"
+      ]
+    },
+    {
+      "name": "pkijs",
+      "versions": [
+        "3.4.3"
+      ]
+    },
+    {
+      "name": "playwright",
+      "versions": [
+        "1.65.1"
+      ]
+    },
+    {
+      "name": "playwright-core",
+      "versions": [
+        "1.65.1"
+      ]
+    },
+    {
+      "name": "plist",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "points-on-curve",
+      "versions": [
+        "0.2.0"
+      ]
+    },
+    {
+      "name": "points-on-path",
+      "versions": [
+        "0.2.1"
+      ]
+    },
+    {
+      "name": "postcss",
+      "versions": [
+        "8.5.34"
+      ]
+    },
+    {
+      "name": "proc-log",
+      "versions": [
+        "6.1.0"
+      ]
+    },
+    {
+      "name": "process-nextick-args",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "process-warning",
+      "versions": [
+        "5.1.1"
+      ]
+    },
+    {
+      "name": "progress",
+      "versions": [
+        "2.0.3"
+      ]
+    },
+    {
+      "name": "promise-retry",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "proper-lockfile",
+      "versions": [
+        "4.1.2"
+      ]
+    },
+    {
+      "name": "property-information",
+      "versions": [
+        "7.2.0"
+      ]
+    },
+    {
+      "name": "prosemirror-changeset",
+      "versions": [
+        "2.4.6"
+      ]
+    },
+    {
+      "name": "prosemirror-commands",
+      "versions": [
+        "1.7.2"
+      ]
+    },
+    {
+      "name": "prosemirror-dropcursor",
+      "versions": [
+        "1.8.4"
+      ]
+    },
+    {
+      "name": "prosemirror-gapcursor",
+      "versions": [
+        "1.4.1"
+      ]
+    },
+    {
+      "name": "prosemirror-history",
+      "versions": [
+        "1.5.2"
+      ]
+    },
+    {
+      "name": "prosemirror-inputrules",
+      "versions": [
+        "1.7.0"
+      ]
+    },
+    {
+      "name": "prosemirror-keymap",
+      "versions": [
+        "1.2.3"
+      ]
+    },
+    {
+      "name": "prosemirror-model",
+      "versions": [
+        "1.25.13"
+      ]
+    },
+    {
+      "name": "prosemirror-schema-list",
+      "versions": [
+        "1.6.1"
+      ]
+    },
+    {
+      "name": "prosemirror-state",
+      "versions": [
+        "1.4.4"
+      ]
+    },
+    {
+      "name": "prosemirror-tables",
+      "versions": [
+        "1.8.5"
+      ]
+    },
+    {
+      "name": "prosemirror-transform",
+      "versions": [
+        "1.12.7"
+      ]
+    },
+    {
+      "name": "prosemirror-view",
+      "versions": [
+        "1.44.0"
+      ]
+    },
+    {
+      "name": "pure-rand",
+      "versions": [
+        "8.4.2"
+      ]
+    },
+    {
+      "name": "pvtsutils",
+      "versions": [
+        "1.3.6"
+      ]
+    },
+    {
+      "name": "pvutils",
+      "versions": [
+        "1.2.0"
+      ]
+    },
+    {
+      "name": "queue-microtask",
+      "versions": [
+        "1.2.3"
+      ]
+    },
+    {
+      "name": "quick-format-unescaped",
+      "versions": [
+        "4.0.4"
+      ]
+    },
+    {
+      "name": "react",
+      "versions": [
+        "19.3.1"
+      ]
+    },
+    {
+      "name": "react-diff-view",
+      "versions": [
+        "3.3.3"
+      ]
+    },
+    {
+      "name": "react-dom",
+      "versions": [
+        "19.3.1"
+      ]
+    },
+    {
+      "name": "react-markdown",
+      "versions": [
+        "10.1.0"
+      ]
+    },
+    {
+      "name": "react-virtuoso",
+      "versions": [
+        "4.18.24"
+      ]
+    },
+    {
+      "name": "read-binary-file-arch",
+      "versions": [
+        "1.0.6"
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "versions": [
+        "2.3.8"
+      ]
+    },
+    {
+      "name": "real-require",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "rehype-harden",
+      "versions": [
+        "1.1.9"
+      ]
+    },
+    {
+      "name": "rehype-katex",
+      "versions": [
+        "7.0.1"
+      ]
+    },
+    {
+      "name": "rehype-raw",
+      "versions": [
+        "7.0.0"
+      ]
+    },
+    {
+      "name": "rehype-sanitize",
+      "versions": [
+        "6.0.0"
+      ]
+    },
+    {
+      "name": "reicon-react",
+      "versions": [
+        "1.2.6"
+      ]
+    },
+    {
+      "name": "remark-gfm",
+      "versions": [
+        "4.0.1"
+      ]
+    },
+    {
+      "name": "remark-math",
+      "versions": [
+        "6.0.0"
+      ]
+    },
+    {
+      "name": "remark-parse",
+      "versions": [
+        "11.0.0"
+      ]
+    },
+    {
+      "name": "remark-rehype",
+      "versions": [
+        "11.1.2"
+      ]
+    },
+    {
+      "name": "remark-stringify",
+      "versions": [
+        "11.0.0"
+      ]
+    },
+    {
+      "name": "remend",
+      "versions": [
+        "1.5.1"
+      ]
+    },
+    {
+      "name": "require-directory",
+      "versions": [
+        "2.1.1"
+      ]
+    },
+    {
+      "name": "require-from-string",
+      "versions": [
+        "2.0.2"
+      ]
+    },
+    {
+      "name": "resedit",
+      "versions": [
+        "1.7.2"
+      ]
+    },
+    {
+      "name": "retry",
+      "versions": [
+        "0.12.0"
+      ]
+    },
+    {
+      "name": "reusify",
+      "versions": [
+        "1.1.0"
+      ]
+    },
+    {
+      "name": "robust-predicates",
+      "versions": [
+        "3.0.3"
+      ]
+    },
+    {
+      "name": "rolldown",
+      "versions": [
+        "1.2.19",
+        "1.3.4"
+      ]
+    },
+    {
+      "name": "rope-sequence",
+      "versions": [
+        "1.3.4"
+      ]
+    },
+    {
+      "name": "roughjs",
+      "versions": [
+        "4.6.6"
+      ]
+    },
+    {
+      "name": "run-parallel",
+      "versions": [
+        "1.2.0"
+      ]
+    },
+    {
+      "name": "rw",
+      "versions": [
+        "1.3.3"
+      ]
+    },
+    {
+      "name": "safe-buffer",
+      "versions": [
+        "5.1.2"
+      ]
+    },
+    {
+      "name": "safe-stable-stringify",
+      "versions": [
+        "2.5.0"
+      ]
+    },
+    {
+      "name": "safer-buffer",
+      "versions": [
+        "2.1.2"
+      ]
+    },
+    {
+      "name": "sanitize-filename",
+      "versions": [
+        "1.6.5"
+      ]
+    },
+    {
+      "name": "sax",
+      "versions": [
+        "1.6.1"
+      ]
+    },
+    {
+      "name": "scheduler",
+      "versions": [
+        "0.28.0"
+      ]
+    },
+    {
+      "name": "semver",
+      "versions": [
+        "5.7.3",
+        "6.3.2",
+        "7.7.4",
+        "7.8.6"
+      ]
+    },
+    {
+      "name": "serialize-error",
+      "versions": [
+        "8.1.0"
+      ]
+    },
+    {
+      "name": "shallow-equal",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "shebang-command",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "shebang-regex",
+      "versions": [
+        "3.0.0"
+      ]
+    },
+    {
+      "name": "shell-env",
+      "versions": [
+        "4.0.3"
+      ]
+    },
+    {
+      "name": "signal-exit",
+      "versions": [
+        "3.0.7"
+      ]
+    },
+    {
+      "name": "simple-statistics",
+      "versions": [
+        "8.0.0"
+      ]
+    },
+    {
+      "name": "simple-update-notifier",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "sonic-boom",
+      "versions": [
+        "4.2.1"
+      ]
+    },
+    {
+      "name": "source-map",
+      "versions": [
+        "0.6.1"
+      ]
+    },
+    {
+      "name": "source-map-js",
+      "versions": [
+        "1.3.0"
+      ]
+    },
+    {
+      "name": "source-map-support",
+      "versions": [
+        "0.5.21"
+      ]
+    },
+    {
+      "name": "space-separated-tokens",
+      "versions": [
+        "2.0.2"
+      ]
+    },
+    {
+      "name": "split2",
+      "versions": [
+        "4.2.0"
+      ]
+    },
+    {
+      "name": "sqlite-vec",
+      "versions": [
+        "0.1.9"
+      ]
+    },
+    {
+      "name": "sqlite-vec-darwin-arm64",
+      "versions": [
+        "0.1.9"
+      ]
+    },
+    {
+      "name": "sqlite-vec-darwin-x64",
+      "versions": [
+        "0.1.9"
+      ]
+    },
+    {
+      "name": "standardwebhooks",
+      "versions": [
+        "1.3.0"
+      ]
+    },
+    {
+      "name": "stat-mode",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "name": "streamdown",
+      "versions": [
+        "2.8.1"
+      ]
+    },
+    {
+      "name": "string_decoder",
+      "versions": [
+        "1.1.1"
+      ]
+    },
+    {
+      "name": "string-width",
+      "versions": [
+        "4.2.3",
+        "7.2.0",
+        "8.3.0"
+      ]
+    },
+    {
+      "name": "stringify-entities",
+      "versions": [
+        "4.0.5"
+      ]
+    },
+    {
+      "name": "strip-ansi",
+      "versions": [
+        "6.0.1",
+        "7.2.0"
+      ]
+    },
+    {
+      "name": "strip-final-newline",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "strnum",
+      "versions": [
+        "2.5.1"
+      ]
+    },
+    {
+      "name": "style-mod",
+      "versions": [
+        "4.1.5"
+      ]
+    },
+    {
+      "name": "style-to-object",
+      "versions": [
+        "2.0.2"
+      ]
+    },
+    {
+      "name": "stylis",
+      "versions": [
+        "4.4.0"
+      ]
+    },
+    {
+      "name": "sumchecker",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "supports-color",
+      "versions": [
+        "7.2.0"
+      ]
+    },
+    {
+      "name": "swr",
+      "versions": [
+        "2.5.1"
+      ]
+    },
+    {
+      "name": "tabbable",
+      "versions": [
+        "6.5.2"
+      ]
+    },
+    {
+      "name": "tailwind-merge",
+      "versions": [
+        "3.7.1"
+      ]
+    },
+    {
+      "name": "tailwindcss",
+      "versions": [
+        "4.3.5"
+      ]
+    },
+    {
+      "name": "tapable",
+      "versions": [
+        "2.3.4"
+      ]
+    },
+    {
+      "name": "tar",
+      "versions": [
+        "7.5.24"
+      ]
+    },
+    {
+      "name": "temp-file",
+      "versions": [
+        "3.4.0"
+      ]
+    },
+    {
+      "name": "thread-stream",
+      "versions": [
+        "4.2.1"
+      ]
+    },
+    {
+      "name": "tiny-async-pool",
+      "versions": [
+        "1.3.0"
+      ]
+    },
+    {
+      "name": "tinyexec",
+      "versions": [
+        "1.4.0"
+      ]
+    },
+    {
+      "name": "tinyglobby",
+      "versions": [
+        "0.2.17"
+      ]
+    },
+    {
+      "name": "tmp",
+      "versions": [
+        "0.2.7"
+      ]
+    },
+    {
+      "name": "tmp-promise",
+      "versions": [
+        "3.0.3"
+      ]
+    },
+    {
+      "name": "to-regex-range",
+      "versions": [
+        "5.0.1"
+      ]
+    },
+    {
+      "name": "topojson-client",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "trim-lines",
+      "versions": [
+        "3.0.1"
+      ]
+    },
+    {
+      "name": "trough",
+      "versions": [
+        "2.2.0"
+      ]
+    },
+    {
+      "name": "truncate-utf8-bytes",
+      "versions": [
+        "1.0.2"
+      ]
+    },
+    {
+      "name": "ts-algebra",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "ts-dedent",
+      "versions": [
+        "2.3.0"
+      ]
+    },
+    {
+      "name": "tslib",
+      "versions": [
+        "1.14.1",
+        "2.8.1",
+        "2.9.1"
+      ]
+    },
+    {
+      "name": "tsx",
+      "versions": [
+        "4.23.15"
+      ]
+    },
+    {
+      "name": "type-fest",
+      "versions": [
+        "0.20.2"
+      ]
+    },
+    {
+      "name": "typescript",
+      "versions": [
+        "7.0.2"
+      ]
+    },
+    {
+      "name": "undici",
+      "versions": [
+        "6.29.1",
+        "7.30.2"
+      ]
+    },
+    {
+      "name": "undici-types",
+      "versions": [
+        "7.24.6",
+        "8.9.0"
+      ]
+    },
+    {
+      "name": "unified",
+      "versions": [
+        "11.0.5"
+      ]
+    },
+    {
+      "name": "unist-util-is",
+      "versions": [
+        "6.0.1"
+      ]
+    },
+    {
+      "name": "unist-util-position",
+      "versions": [
+        "5.0.0"
+      ]
+    },
+    {
+      "name": "unist-util-remove-position",
+      "versions": [
+        "5.0.0"
+      ]
+    },
+    {
+      "name": "unist-util-stringify-position",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "unist-util-visit",
+      "versions": [
+        "5.2.0"
+      ]
+    },
+    {
+      "name": "unist-util-visit-parents",
+      "versions": [
+        "6.1.0"
+      ]
+    },
+    {
+      "name": "universalify",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "unzipper",
+      "versions": [
+        "0.12.5"
+      ]
+    },
+    {
+      "name": "update-browserslist-db",
+      "versions": [
+        "1.4.0"
+      ]
+    },
+    {
+      "name": "use-sync-external-store",
+      "versions": [
+        "1.7.0"
+      ]
+    },
+    {
+      "name": "utf8-byte-length",
+      "versions": [
+        "1.0.5"
+      ]
+    },
+    {
+      "name": "utif",
+      "versions": [
+        "3.1.0"
+      ]
+    },
+    {
+      "name": "util-deprecate",
+      "versions": [
+        "1.0.2"
+      ]
+    },
+    {
+      "name": "vega",
+      "versions": [
+        "6.4.0"
+      ]
+    },
+    {
+      "name": "vega-canvas",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "vega-crossfilter",
+      "versions": [
+        "5.1.3"
+      ]
+    },
+    {
+      "name": "vega-dataflow",
+      "versions": [
+        "6.1.3"
+      ]
+    },
+    {
+      "name": "vega-encode",
+      "versions": [
+        "5.2.2"
+      ]
+    },
+    {
+      "name": "vega-event-selector",
+      "versions": [
+        "4.0.0"
+      ]
+    },
+    {
+      "name": "vega-expression",
+      "versions": [
+        "6.2.2"
+      ]
+    },
+    {
+      "name": "vega-force",
+      "versions": [
+        "5.1.3"
+      ]
+    },
+    {
+      "name": "vega-format",
+      "versions": [
+        "2.1.3"
+      ]
+    },
+    {
+      "name": "vega-functions",
+      "versions": [
+        "6.2.1"
+      ]
+    },
+    {
+      "name": "vega-geo",
+      "versions": [
+        "5.1.3"
+      ]
+    },
+    {
+      "name": "vega-hierarchy",
+      "versions": [
+        "5.1.3"
+      ]
+    },
+    {
+      "name": "vega-label",
+      "versions": [
+        "2.1.3"
+      ]
+    },
+    {
+      "name": "vega-lite",
+      "versions": [
+        "6.5.0"
+      ]
+    },
+    {
+      "name": "vega-loader",
+      "versions": [
+        "5.1.3"
+      ]
+    },
+    {
+      "name": "vega-parser",
+      "versions": [
+        "7.1.3"
+      ]
+    },
+    {
+      "name": "vega-projection",
+      "versions": [
+        "2.1.3"
+      ]
+    },
+    {
+      "name": "vega-regression",
+      "versions": [
+        "2.1.3"
+      ]
+    },
+    {
+      "name": "vega-runtime",
+      "versions": [
+        "7.1.3"
+      ]
+    },
+    {
+      "name": "vega-scale",
+      "versions": [
+        "8.1.3"
+      ]
+    },
+    {
+      "name": "vega-scenegraph",
+      "versions": [
+        "5.3.0"
+      ]
+    },
+    {
+      "name": "vega-selections",
+      "versions": [
+        "6.1.5"
+      ]
+    },
+    {
+      "name": "vega-statistics",
+      "versions": [
+        "2.0.0"
+      ]
+    },
+    {
+      "name": "vega-time",
+      "versions": [
+        "3.3.0"
+      ]
+    },
+    {
+      "name": "vega-transforms",
+      "versions": [
+        "5.2.2"
+      ]
+    },
+    {
+      "name": "vega-typings",
+      "versions": [
+        "2.3.0"
+      ]
+    },
+    {
+      "name": "vega-util",
+      "versions": [
+        "2.1.3"
+      ]
+    },
+    {
+      "name": "vega-view",
+      "versions": [
+        "6.2.0"
+      ]
+    },
+    {
+      "name": "vega-view-transforms",
+      "versions": [
+        "5.2.2"
+      ]
+    },
+    {
+      "name": "vega-voronoi",
+      "versions": [
+        "5.1.3"
+      ]
+    },
+    {
+      "name": "vega-wordcloud",
+      "versions": [
+        "5.1.3"
+      ]
+    },
+    {
+      "name": "vfile",
+      "versions": [
+        "6.0.3"
+      ]
+    },
+    {
+      "name": "vfile-location",
+      "versions": [
+        "5.0.4"
+      ]
+    },
+    {
+      "name": "vfile-message",
+      "versions": [
+        "4.0.4"
+      ]
+    },
+    {
+      "name": "vite",
+      "versions": [
+        "8.4.0"
+      ]
+    },
+    {
+      "name": "w3c-keyname",
+      "versions": [
+        "2.2.8"
+      ]
+    },
+    {
+      "name": "warning",
+      "versions": [
+        "4.0.3"
+      ]
+    },
+    {
+      "name": "web-namespaces",
+      "versions": [
+        "2.0.1"
+      ]
+    },
+    {
+      "name": "webcrypto-core",
+      "versions": [
+        "1.9.2"
+      ]
+    },
+    {
+      "name": "which",
+      "versions": [
+        "2.0.2",
+        "5.0.0",
+        "6.0.1"
+      ]
+    },
+    {
+      "name": "wrap-ansi",
+      "versions": [
+        "7.0.0",
+        "9.0.2"
+      ]
+    },
+    {
+      "name": "xml-naming",
+      "versions": [
+        "0.3.1"
+      ]
+    },
+    {
+      "name": "xmlbuilder",
+      "versions": [
+        "15.1.1"
+      ]
+    },
+    {
+      "name": "y18n",
+      "versions": [
+        "5.0.8"
+      ]
+    },
+    {
+      "name": "yallist",
+      "versions": [
+        "3.1.1",
+        "4.0.0",
+        "5.0.0"
+      ]
+    },
+    {
+      "name": "yaml",
+      "versions": [
+        "2.9.1"
+      ]
+    },
+    {
+      "name": "yargs",
+      "versions": [
+        "17.7.3",
+        "18.2.0"
+      ]
+    },
+    {
+      "name": "yargs-parser",
+      "versions": [
+        "21.1.1",
+        "22.0.0"
+      ]
+    },
+    {
+      "name": "yauzl",
+      "versions": [
+        "3.4.0"
+      ]
+    },
+    {
+      "name": "yazl",
+      "versions": [
+        "3.3.1"
+      ]
+    },
+    {
+      "name": "yocto-queue",
+      "versions": [
+        "0.1.0"
+      ]
+    },
+    {
+      "name": "zod",
+      "versions": [
+        "4.6.7"
+      ]
+    },
+    {
+      "name": "zustand",
+      "versions": [
+        "5.1.0"
+      ]
+    },
+    {
+      "name": "zwitch",
+      "versions": [
+        "2.0.4"
+      ]
+    }
+  ],
+  "security": {
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 1,
+        "high": 21,
+        "critical": 0
+      },
+      "dependencies": 233,
+      "devDependencies": 607,
+      "optionalDependencies": 55,
+      "totalDependencies": 861
+    },
+    "advisories": [
+      {
+        "id": "GHSA-25mm-r35j-6hgm",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-25mm-r35j-6hgm"
+      },
+      {
+        "id": "GHSA-mhqm-9wj8-w7r4",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4"
+      },
+      {
+        "id": "GHSA-jmj2-9c5q-vw73",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-jmj2-9c5q-vw73"
+      },
+      {
+        "id": "GHSA-hqgx-p3r3-2cfg",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg"
+      },
+      {
+        "id": "GHSA-gvrf-jx37-rjv5",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5"
+      },
+      {
+        "id": "GHSA-6wwr-g865-f46r",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-6wwr-g865-f46r"
+      },
+      {
+        "id": "GHSA-4pf9-5fpx-xmr6",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6"
+      },
+      {
+        "id": "GHSA-3wwj-8j6r-q339",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-3wwj-8j6r-q339"
+      },
+      {
+        "id": "GHSA-98v3-7xjr-fg83",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-98v3-7xjr-fg83"
+      },
+      {
+        "id": "GHSA-wpwg-r92p-fjjh",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh"
+      },
+      {
+        "id": "GHSA-rgjp-p5j7-w36x",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-rgjp-p5j7-w36x"
+      },
+      {
+        "id": "GHSA-qv2w-fc3h-pm27",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27"
+      },
+      {
+        "id": "GHSA-p96f-8xj2-g85p",
+        "package": "tar",
+        "severity": "moderate",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-p96f-8xj2-g85p"
+      },
+      {
+        "id": "GHSA-mpg7-vg3p-wc3m",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m"
+      },
+      {
+        "id": "GHSA-ffhw-4r4q-5cwv",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv"
+      },
+      {
+        "id": "GHSA-7c32-79xj-j3jp",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.2",
+        "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp"
+      },
+      {
+        "id": "GHSA-72fp-85cc-g945",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-72fp-85cc-g945"
+      },
+      {
+        "id": "GHSA-xm6h-2993-3ch9",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-xm6h-2993-3ch9"
+      },
+      {
+        "id": "GHSA-9hmx-4f52-v64x",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x"
+      },
+      {
+        "id": "GHSA-9239-v992-p74f",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-9239-v992-p74f"
+      },
+      {
+        "id": "GHSA-5qxq-cgm8-6j7r",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-5qxq-cgm8-6j7r"
+      },
+      {
+        "id": "GHSA-343g-5v7x-x325",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "url": "https://github.com/advisories/GHSA-343g-5v7x-x325"
+      }
+    ]
+  }
+}
