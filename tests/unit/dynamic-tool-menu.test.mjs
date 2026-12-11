@@ -137,11 +137,15 @@ async function dispatch(f, name, args, id = `call:${name}`) {
   return f.middleware.wrapToolCall({toolCall, tool: target, state: {messages: []}, runtime: {}},
     request => request.tool.invoke(request.toolCall));
 }
+async function searchTurn(f, messages, args, id = 'dispatched-search') {
+  const result = await dispatch(f, 'tool_search', args, id);
+  return [...messages, new AIMessage({content: '', tool_calls: [{type: 'tool_call', id, name: 'tool_search', args}]}), result];
+}
 function searchHistory(f, target, overrides = {}) {
   return [human('Please help me continue.'), new AIMessage({content: '', tool_calls: [
     {type: 'tool_call', id: 'search-call', name: 'tool_search', args: {query: target, topK: 1}}
   ]}), new ToolMessage({name: 'tool_search', tool_call_id: 'search-call',
-    content: JSON.stringify({catalogVersion: f.catalog.catalogVersion, selectedIds: [idFor(target)]}), ...overrides})];
+    content: JSON.stringify({catalogVersion: f.catalog.catalogVersion, selectedIds: [idFor(target)], selectedRootIds: [idFor(target)]}), ...overrides})];
 }
 function evidencePair(family = 'scientific') {
   const scientific = family === 'scientific';
@@ -255,16 +259,16 @@ test('main and subagent policies have separate search selections, scope filters 
   assert.notEqual(parent.search, child.search);
   await parent.expose(messages);
   await child.expose(messages);
-  await dispatch(parent, 'tool_search', {query: shared.name, topK: 1});
-  assert.ok(visible(await parent.expose(messages)).includes(shared.name));
+  const parentHistory = await searchTurn(parent, messages, {query: shared.name, topK: 1});
+  assert.ok(visible(await parent.expose(parentHistory)).includes(shared.name));
   assert.equal(visible(await child.expose(messages)).includes(shared.name), false);
   for (const name of [mainOnly.name, restricted.name]) {
     const result = JSON.parse((await dispatch(child, 'tool_search', {query: name, topK: 1})).content);
     assert.ok(result.cards.every(card => card.name !== name));
     assert.equal(child.policy.allowedTools.has(name), false);
   }
-  await dispatch(child, 'tool_search', {query: childOnly.name, topK: 1});
-  assert.ok(visible(await child.expose(messages)).includes(childOnly.name));
+  const childHistory = await searchTurn(child, messages, {query: childOnly.name, topK: 1});
+  assert.ok(visible(await child.expose(childHistory)).includes(childOnly.name));
   assert.equal(visible(await parent.expose(messages)).includes(childOnly.name), false);
   assert.ok(entries.every(entry => entry.calls.length === 0));
 });
@@ -295,9 +299,8 @@ test('inserting and refreshing a pinned context contract preserves live choices 
     await t.test(message.id ? 'identified user turn' : 'user turn without an id', async () => {
       const pair = evidencePair();
       const f = fixture([pair.producer, pair.reader]);
-      const messages = [message];
-      await f.expose(messages);
-      await dispatch(f, 'tool_search', {query: pair.reader.name, topK: 1});
+      await f.expose([message]);
+      const messages = await searchTurn(f, [message], {query: pair.reader.name, topK: 1});
       await dispatch(f, pair.producer.name, {query: 'cellular imaging'});
       const initial = visible(await f.expose(messages));
       assert.ok(initial.includes(pair.reader.name));
@@ -353,14 +356,14 @@ test('only paired, current-version search messages can replay a selection; human
     [history[0], history[2]],
     searchHistory(f, entry.name, {tool_call_id: 'unmatched'}),
     searchHistory(f, entry.name, {status: 'error'}),
-    searchHistory(f, entry.name, {content: JSON.stringify({catalogVersion: 'stale-catalog', selectedIds: [idFor(entry.name)]})}),
+    searchHistory(f, entry.name, {content: JSON.stringify({catalogVersion: 'stale-catalog', selectedIds: [idFor(entry.name)], selectedRootIds: [idFor(entry.name)]})}),
     [history[0], new HumanMessage({content: history[2].content, additional_kwargs: {rocResearchTaskData: true}})]
   ]) {
     assert.deepEqual(visible(await fixture([entry]).expose(messages)), ['tool_search']);
   }
   const injected = fixture([entry]);
   const messages = searchHistory(injected, entry.name, {content: JSON.stringify({
-    catalogVersion: injected.catalog.catalogVersion, selectedIds: ['builtin:erase_private_archive']})});
+    catalogVersion: injected.catalog.catalogVersion, selectedIds: ['builtin:erase_private_archive'], selectedRootIds: ['builtin:erase_private_archive']})});
   assert.deepEqual(visible(await injected.expose(messages)), ['tool_search']);
 });
 
@@ -611,9 +614,9 @@ test('ambient schema budget keeps expensive dependency closures out without bloc
   const f = fixture([prerequisite, audit]);
   const input = [human('Calibrate spectrometer lens emission absorption optical baseline.')];
   assert.deepEqual(visible(await f.expose(input)), ['tool_search']);
-  const response = await dispatch(f, 'tool_search', {query: audit.name, topK: 1});
-  assert.deepEqual(JSON.parse(response.content).selectedIds, [idFor(prerequisite.name), idFor(audit.name)]);
-  assert.deepEqual(visible(await f.expose(input)), [audit.name, prerequisite.name, 'tool_search']);
+  const history = await searchTurn(f, input, {query: audit.name, topK: 1});
+  assert.deepEqual(JSON.parse(history.at(-1).content).selectedIds, [idFor(prerequisite.name), idFor(audit.name)]);
+  assert.deepEqual(visible(await f.expose(history)), [audit.name, prerequisite.name, 'tool_search']);
 });
 
 test('compound requests cap ambient names without handing the whole budget to one clause', async () => {
@@ -627,4 +630,72 @@ test('compound requests cap ambient names without handing the whole budget to on
   for (const [group] of domains.entries()) {
     assert.ok(names.some(name => name.startsWith(`read_case_${group}_`)), `missing clause ${group}`);
   }
+});
+
+test('search results and loaded schema closures are independently bounded even with large metadata', async () => {
+  const shared = {description: 'Find calibrated spectrometer optical measurements and raw absorption records. ' +
+    '光学吸收校准'.repeat(1050),
+    schema: z.object({recordId: z.string().describe('Short samples and required units. '.repeat(250))}).strict()};
+  const entries = Array.from({length: 20}, (_, index) => definition(`read_instrument_${index}`, shared));
+  const f = fixture(entries);
+  const input = [human('Continue with the prior task.')];
+  await f.expose(input);
+  const messages = await searchTurn(f, input, {query: 'spectrometer optical measurements raw absorption', topK: 32});
+  const payload = messages.at(-1).content;
+  const data = JSON.parse(payload);
+  assert.ok(Buffer.byteLength(payload) <= 8 * 1024);
+  assert.equal(data.selectionLimited, true);
+  assert.ok(data.selectedIds.length > 1 && data.selectedIds.length < 10);
+  assert.deepEqual(data.selectedIds, data.selectedRootIds);
+  assert.equal(data.cards.length + data.omittedCards, entries.length);
+  assert.ok(data.cards.some(card => card.detailsOmitted === true));
+  const authorized = new Set(entries.map(entry => idFor(entry.name)));
+  assert.ok(data.cards.every(card => authorized.has(card.id) && card.loaded === data.selectedIds.includes(card.id)));
+  const request = await f.expose(messages);
+  const loaded = request.tools.filter(tool => tool.name !== 'tool_search');
+  assert.equal(loaded.length, data.selectedIds.length);
+  assert.ok(loaded.reduce((sum, tool) => sum + Buffer.byteLength(JSON.stringify(z.toJSONSchema(tool.schema, {io: 'input'}))), 0) <= 48 * 1024);
+  assert.ok(entries.every(entry => entry.calls.length === 0));
+});
+
+test('only paired search receipts load tools; the last nonempty call wins identically under replay and parallel settlement', async () => {
+  const first = definition('read_detector_rollup');
+  const second = definition('read_detector_trace');
+  const f = fixture([first, second]);
+  const input = [human('Continue with the task.')];
+  await f.expose(input);
+  const a = {query: first.name, topK: 1}, b = {query: second.name, topK: 1};
+  const [earlier, later] = await Promise.all([
+    dispatch(f, 'tool_search', a, 'search-a'), dispatch(f, 'tool_search', b, 'search-b')
+  ]);
+  assert.deepEqual(visible(await f.expose(input)), ['tool_search'], 'a result outside the conversation cannot load a tool');
+  const plan = new AIMessage({content: '', tool_calls: [
+    {type: 'tool_call', id: 'search-a', name: 'tool_search', args: a},
+    {type: 'tool_call', id: 'search-b', name: 'tool_search', args: b}
+  ]});
+  const history = [...input, plan, later, earlier];
+  for (const policy of [f, fixture([first, second])]) {
+    assert.deepEqual(visible(await policy.expose(history)), [second.name, 'tool_search']);
+  }
+  const followUp = await searchTurn(f, history, {query: first.name, topK: 1}, 'search-later');
+  assert.deepEqual(visible(await f.expose(followUp)), [first.name, 'tool_search']);
+  const noMatch = await searchTurn(f, followUp, {query: 'zzzzxxxxxyyyy', topK: 1}, 'search-no-match');
+  assert.deepEqual(visible(await f.expose(noMatch)), [first.name, 'tool_search']);
+  assert.deepEqual(visible(await f.expose([...noMatch, human('Write a poem.', 'unrelated')])), ['tool_search']);
+});
+
+test('explicit discovery budget does not strand a tool without its prerequisites', async () => {
+  const schema = z.object({scope: z.string().describe('Evidence from approved project source. '.repeat(670))}).strict();
+  const prior = definition('read_archive_index', {schema});
+  const root = definition('read_archive_record', {schema, discovery: {domain: 'reading', prerequisites: [idFor(prior.name)]}});
+  const f = fixture([prior, root]);
+  const input = [human('Continue.')];
+  await f.expose(input);
+  const messages = await searchTurn(f, input, {query: root.name, topK: 1});
+  const response = JSON.parse(messages.at(-1).content);
+  assert.equal(response.selectionLimited, true);
+  assert.deepEqual(response.selectedIds, []);
+  assert.equal(response.cards[0].loaded, false);
+  assert.match(response.cards[0].selection, /exceed the schema budget even alone/);
+  assert.deepEqual(visible(await f.expose(messages)), ['tool_search']);
 });

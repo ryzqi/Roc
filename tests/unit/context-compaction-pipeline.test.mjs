@@ -764,3 +764,32 @@ test('old middle human turns enter the attributed transcript when no longer reta
   const contract = JSON.parse(compacted.find(message => message.id === 'roc-context-contract').content);
   assert.deepEqual(contract.userConstraints, [earlierCorrection.content]);
 });
+
+test('artifact read pages cap escaped UTF-8 wire bytes, retain Unicode boundaries, and reconstruct source', async () => {
+  const fixture = createFixture();
+  const content = '🧪汉字\u0000\u0001"\\\r\n'.repeat(2500);
+  const artifact = fixture.artifactStore.persistArtifact({kind:'tool_result',content,threadId:'t',runId:'r',workspaceHash:'same-workspace'});
+  const reader = artifactToolApi.createContextArtifactReadTool({
+    artifactStore: fixture.artifactStore, threadId:'t',workspaceHash:'same-workspace'
+  });
+  const args = {artifactId:artifact.artifactId,sha256:artifact.sha256};
+  let offset = 0, reconstructed = '';
+  while (offset !== null) {
+    const raw = await reader.invoke({...args,offset,limit:12_000});
+    assert.ok(Buffer.byteLength(raw) <= 16 * 1024);
+    const page = JSON.parse(raw);
+    assert.ok(page.content.isWellFormed());
+    assert.ok(page.content.length > 0 && page.content.length <= 12_000);
+    assert.equal(page.originalChars,content.length);
+    assert.equal(page.offset,offset);
+    assert.equal(page.nextOffset,page.complete ? null : offset + page.content.length);
+    reconstructed += page.content;
+    offset = page.nextOffset;
+  }
+  assert.equal(reconstructed,content);
+  assert.equal(JSON.parse(await reader.invoke({...args,offset:content.length})).complete,true);
+  await assert.rejects(reader.invoke({...args,offset:1}), /offset_splits_code_point/);
+  await assert.rejects(reader.invoke({...args,limit:1}), /limit_splits_code_point/);
+  await assert.rejects(reader.invoke({...args,offset:content.length+1}), /offset_out_of_range/);
+  await assert.rejects(reader.invoke({...args,threadId:'forged'}), /schema/);
+});
