@@ -79,6 +79,18 @@ test('automatic real PDF import and parse publish durable artifacts before both 
     const document = f.repository.documents.get(imported.documentId), parseId = document.currentParseId;
     assert.equal(document.status, 'ready');
     assert.ok(await f.documents.paperIR(document.id, parseId));
+    const textOf = (workspace = f.workspace, hash = document.sourceHash, size = f.bytes.length) =>
+      f.repository.documents.workspacePdfText(workspace, hash, size);
+    const text = textOf();
+    assert.match(text, /\[Page 1\]/);
+    assert.match(text, /Fulltextuniquesentinel/);
+    assert.equal(textOf(f.root), null);
+    assert.equal(textOf(f.workspace, '0'.repeat(64)), null);
+    assert.equal(textOf(f.workspace, document.sourceHash, f.bytes.length + 1), null);
+    f.db.prepare('DELETE FROM research_library_projects WHERE project_id=? AND item_id=?').run(f.project.id, f.item.id);
+    assert.equal(textOf(), null);
+    f.repository.library.link(f.item.id, f.project.id, true, {notify: false});
+    assert.equal(textOf(), text);
     assert.equal((await f.run()).status, 'queued', 'queued vectors are not a readiness receipt');
     f.startJobs(); await f.repository.knowledgeJobs.idle();
     assert.deepEqual(await f.run(), {stage: 'wiki', status: 'queued', documentId: document.id});

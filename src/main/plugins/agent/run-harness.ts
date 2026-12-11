@@ -848,10 +848,20 @@ function createRuntimeBackend(input: {
           }
   };
   const memorySettings = input.getMemorySettings === undefined ? defaultSettings.memory : input.getMemorySettings();
+  const workspacePath = input.workspace?.path;
   return createBackend({
     workspaceService: workspaceService as Parameters<typeof createBackend>[0]['workspaceService'],
     paths: input.paths,
     onWorkspacePathStructureChanged: input.onWorkspacePathStructureChanged,
+    readPublishedPdfText: workspacePath === undefined ? undefined : async (sourceHash, size) => {
+      try {
+        return await input.capabilities.invoke<{workspacePath: string; sourceHash: string; size: number}, string | null>(
+          'research.document.workspacePdfText', {workspacePath, sourceHash, size});
+      } catch (error) {
+        if (error instanceof Error && ['capability_not_found', 'capability_not_ready'].includes(error.message)) return null;
+        throw error;
+      }
+    },
     store: input.store,
     securityScan: new SecurityScanService(memorySettings.securityScan),
     capacity: new CapacityService(memorySettings.charLimits),

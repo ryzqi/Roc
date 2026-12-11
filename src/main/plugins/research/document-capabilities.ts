@@ -70,6 +70,10 @@ const capabilities = {
 };
 export const researchDocumentCapabilities = Object.values(capabilities);
 
+export const researchWorkspacePdfTextCapability = descriptor('research.document.workspacePdfText', z.object({
+  workspacePath: z.string().min(1), sourceHash: z.string().regex(/^[a-f0-9]{64}$/u), size: z.number().int().nonnegative()
+}).strict(), z.string().nullable());
+
 export function registerResearchDocumentCapabilities(context: RocPluginContext, repository: ResearchDocumentRepository, service: ResearchDocumentService): void {
   function register<TInput, TOutput>(capability: CapabilityDescriptor<TInput, TOutput>, run: (input: TInput) => TOutput | Promise<TOutput>): void {
     context.capabilities.register(context.pluginId, capability, async (input) => {

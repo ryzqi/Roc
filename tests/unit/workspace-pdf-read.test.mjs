@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -7,14 +8,14 @@ import {PDFDocument, StandardFonts} from 'pdf-lib';
 import {createFilesystemMiddleware} from 'deepagents';
 import * as esbuild from 'esbuild';
 
-let directory, workspace, backend;
+let directory, workspace, backend, RipgrepFilesystemBackend;
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'roc-workspace-pdf-read-'));
   await symlink(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
   const outfile = join(directory, 'backend.mjs');
   await esbuild.build({entryPoints: ['src/main/services/deep-agent/ripgrep-filesystem-backend.ts'],
     outfile, bundle: true, packages: 'external', format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent'});
-  const {RipgrepFilesystemBackend} = await import(outfile);
+  ({RipgrepFilesystemBackend} = await import(outfile));
   workspace = join(directory, 'workspace');
   await mkdir(workspace);
   backend = new RipgrepFilesystemBackend({isAvailable: () => false}, {rootDir: workspace, virtualMode: true});
@@ -74,6 +75,31 @@ test('filesystem read_file delivers PDF text and a continuation header to the mo
   assert.match(content, /Article title/);
   assert.match(content, /next offset 2/);
   assert.doesNotMatch(content, /JVBER|application\/pdf/);
+});
+
+test('read_file paginates published OCR text and falls back after the PDF bytes change', async () => {
+  const path = join(workspace, 'replaceable.pdf');
+  const scanned = await readFile(join(workspace, 'scanned.pdf'));
+  await writeFile(path, scanned);
+  const sourceHash = createHash('sha256').update(scanned).digest('hex');
+  const parsedBackend = new RipgrepFilesystemBackend({isAvailable: () => false}, {rootDir: workspace, virtualMode: true,
+    async readPublishedPdfText(hash, size) {
+      return hash === sourceHash && size === scanned.length ? '[Page 1]\nOCR results\n\n[Page 2]\nOCR conclusion' : null;
+    }});
+  const middleware = createFilesystemMiddleware({backend: parsedBackend, tools: ['read_file'], toolTokenLimitBeforeEvict: null});
+  const tool = middleware.tools.find(tool => tool.name === 'read_file');
+  const first = await tool.invoke({file_path: '/replaceable.pdf', offset: 0, limit: 2});
+  assert.match(JSON.stringify(first), /OCR results/);
+  assert.match(JSON.stringify(first), /next offset 2/);
+  const second = await tool.invoke({file_path: '/replaceable.pdf', offset: 2, limit: 3});
+  assert.match(JSON.stringify(second), /\[Page 2\]/);
+  assert.match(JSON.stringify(second), /OCR conclusion/);
+  assert.doesNotMatch(JSON.stringify(second), /next offset/);
+
+  await writeFile(path, await readFile(join(workspace, 'article.pdf')));
+  const replaced = await parsedBackend.read('/replaceable.pdf', 0, 2);
+  assert.match(replaced.content, /Article title/);
+  assert.doesNotMatch(replaced.content, /OCR/);
 });
 
 test('PDF reads report invalid and textless documents without offering encoded content', async () => {

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import type { GrepResult, ReadResult } from 'deepagents';
 import { AtomicFilesystemBackend } from './atomic-filesystem-backend';
 import type { RipgrepService } from '../ripgrep-service';
@@ -29,11 +30,13 @@ export type RipgrepFilesystemBackendOptions = {
   rootDir: string;
   virtualMode?: boolean;
   maxFileSizeMb?: number;
+  readPublishedPdfText?: (sourceHash: string, size: number) => Promise<string | null>;
 };
 
 export class RipgrepFilesystemBackend extends AtomicFilesystemBackend {
   // 名字不能跟上游的私有 `maxFileSizeBytes` 撞：TS 会判定基类被错误继承。
   private readonly grepMaxFileSizeBytes: number | null;
+  private readonly readPublishedPdfText: RipgrepFilesystemBackendOptions['readPublishedPdfText'];
 
   constructor(
     private readonly ripgrep: RipgrepService,
@@ -41,6 +44,7 @@ export class RipgrepFilesystemBackend extends AtomicFilesystemBackend {
     onWorkspacePathStructureChanged?: WorkspacePathStructureChangeNotifier
   ) {
     super(options, onWorkspacePathStructureChanged);
+    this.readPublishedPdfText = options.readPublishedPdfText;
     // 上游的 `FilesystemBackend` 把 `maxFileSizeMb` 存成私有字段，只用于它的字面量扫描；
     // 走 ripgrep 时得自己带上，否则「同一后端两种文件大小上限」这件事没人会发现。
     this.grepMaxFileSizeBytes =
@@ -54,7 +58,12 @@ export class RipgrepFilesystemBackend extends AtomicFilesystemBackend {
       return result;
     }
     try {
-      const {readWorkspacePdfText} = await import('./workspace-pdf-read');
+      const {readPdfTextWindow, readWorkspacePdfText} = await import('./workspace-pdf-read');
+      if (this.readPublishedPdfText !== undefined) {
+        const hash = createHash('sha256').update(result.content).digest('hex');
+        const text = await this.readPublishedPdfText(hash, result.content.byteLength);
+        if (text !== null) return readPdfTextWindow(text, offset, limit);
+      }
       return await readWorkspacePdfText(result.content, offset, limit);
     } catch (error) {
       return {error: `pdf_text_extraction_failed: ${error instanceof Error ? error.message : String(error)}`};
