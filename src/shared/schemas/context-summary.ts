@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const contextSummaryTag = 'roc-context-summary';
+export const contextDigestMessageId = 'roc-context-digest';
 
 export const contextSummarySchema = z.object({
   goal: z.string(),

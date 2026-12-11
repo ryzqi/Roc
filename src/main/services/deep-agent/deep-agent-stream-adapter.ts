@@ -576,7 +576,10 @@ async function readStreamedAssistantRole(events: AsyncIterable<unknown>): Promis
     // LangGraph omits the role for AI messages. Core assembles every stream
     // into an AIMessage, so check the start event before publishing text.
     const role = readField(start, 'role');
-    if (role === undefined || role === 'ai' || role === 'assistant') return true;
+    if (role === undefined || role === 'ai' || role === 'assistant') {
+      // Compaction emits AI messages too; filter their identity before any text.
+      return !recordUtils.isSummarizationMessage(start);
+    }
     if (role === 'human' || role === 'user' || role === 'system'
       || role === 'developer' || role === 'tool' || role === 'function') return false;
     throw contractError('deep_agents_v3_message_role_invalid');
@@ -941,15 +944,19 @@ function requireRecord(value: unknown, errorCode: string): Record<string, unknow
   return value;
 }
 
-function readRequiredField(value: Record<string, unknown>, key: string, errorCode: string): unknown {
+function readRequiredField(
+  value: Record<string, unknown>,
+  key: string,
+  errorCode: string
+): recordUtils.UntypedField {
   if (!(key in value)) {
     throw contractError(errorCode);
   }
-  return Reflect.get(value, key);
+  return readField(value, key);
 }
 
-function readField(value: Record<string, unknown>, key: string): unknown {
-  return Reflect.get(value, key);
+function readField(value: Record<string, unknown>, key: string): recordUtils.UntypedField {
+  return recordUtils.readRecordValue(value, key);
 }
 
 function requireAsyncIterable(value: unknown, errorCode: string): AsyncIterable<unknown> {
@@ -982,14 +989,14 @@ function readOptionalNonNegativeInteger(
 }
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
-  return isObjectLike(value) && typeof Reflect.get(value, Symbol.asyncIterator) === 'function';
+  return isObjectLike(value) && typeof value[Symbol.asyncIterator] === 'function';
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return isObjectLike(value) && typeof Reflect.get(value, 'then') === 'function';
+  return isObjectLike(value) && typeof value.then === 'function';
 }
 
-function isObjectLike(value: unknown): value is object {
+function isObjectLike(value: unknown): value is Record<PropertyKey, unknown> {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
 

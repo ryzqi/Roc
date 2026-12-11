@@ -1,5 +1,10 @@
 import { isRecord } from '../../../shared/records';
-import { contextSummaryKeys, contextSummarySchema, contextSummaryTag } from '../../../shared/schemas/context-summary';
+import {
+  contextDigestMessageId,
+  contextSummaryKeys,
+  contextSummarySchema,
+  contextSummaryTag
+} from '../../../shared/schemas/context-summary';
 
 export { isRecord };
 
@@ -95,7 +100,11 @@ export function isSummarizationMessage(value: unknown): boolean {
     readRecordValue(value, 'additional_kwargs'),
     readRecordValue(value, 'response_metadata')
   ];
-  return layers.some((layer) => hasSummarizationSource(layer) || hasSummarizationTags(layer));
+  return layers.some((layer) =>
+    readRecordValue(layer, 'id') === contextDigestMessageId ||
+    readRecordValue(layer, 'forge_message_type') === 'forge:context_digest' ||
+    hasSummarizationSource(layer) || hasSummarizationTags(layer)
+  );
 }
 
 export function classifyStreamedAssistantText(text: string): StreamedAssistantTextClassification {

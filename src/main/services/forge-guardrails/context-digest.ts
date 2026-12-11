@@ -1,5 +1,6 @@
 import { AIMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { isRecord } from '../../../shared/records';
+import { contextDigestMessageId } from '../../../shared/schemas/context-summary';
 
 import {
   markIterationOnMessage,
@@ -22,7 +23,6 @@ export type RocContextDigest = {
 type DigestHintCounts = Record<keyof RocContextDigest, number>;
 type DigestLayers = { model: RocContextDigest; hints: RocContextDigest };
 
-const DIGEST_MESSAGE_ID = 'roc-context-digest';
 const MAX_ITEMS_PER_FIELD = 8;
 const digestFields = Object.keys(createEmptyContextDigest()) as Array<keyof RocContextDigest>;
 
@@ -39,7 +39,7 @@ export function createEmptyContextDigest(): RocContextDigest {
 
 export function createContextDigestMessage(digest: RocContextDigest, hintCounts?: DigestHintCounts): AIMessage {
   const message = new AIMessage({
-    id: DIGEST_MESSAGE_ID,
+    id: contextDigestMessageId,
     content: serializeDigest(digest),
     additional_kwargs: {
       roc_context_digest: digest,

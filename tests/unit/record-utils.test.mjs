@@ -32,3 +32,11 @@ test('stream summary detection uses the canonical schema and tag', () => {
   assert.equal(api.isSummarizationMessage({tags: [summaryContract.contextSummaryTag]}), true);
   assert.deepEqual(summaryContract.contextSummaryKeys, Object.keys(summaryContract.contextSummarySchema.shape));
 });
+
+test('internal digest identity is recognized without suppressing quoted syntax', () => {
+  assert.equal(api.isSummarizationMessage({id:summaryContract.contextDigestMessageId}), true);
+  assert.equal(api.isSummarizationMessage({additional_kwargs:{forge_message_type:'forge:context_digest'}}), true);
+  const quoted = {role:'assistant',id:'quoted-example',content:'<roc_context_digest>example</roc_context_digest>'};
+  assert.equal(api.isSummarizationMessage(quoted), false);
+  assert.equal(api.classifyStreamedAssistantText(quoted.content), 'assistant');
+});
