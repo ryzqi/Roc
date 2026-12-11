@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-revision-coach",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "stage": "revision",
   "description": "按审稿意见修订正文并记录逐项回复与证据变化。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "a687e0702d3530f42ace5efd5fc0491be87311dc033f1e6a94d2d5b2a439ead7"
+    "hash": "f6cb09d8d841c36216d489087ef697a3c85a2e84c520d83922fa7b69f4f2969e"
   },
   "references": [],
   "license": {
@@ -19,8 +19,8 @@
   "source": {
     "kind": "project",
     "origin": "Roc/resources/research-skills/revision",
-    "revision": "scientific-rag-p4-1.7.0",
-    "hash": "a687e0702d3530f42ace5efd5fc0491be87311dc033f1e6a94d2d5b2a439ead7"
+    "revision": "wiki-original-complementarity-1.8.0",
+    "hash": "f6cb09d8d841c36216d489087ef697a3c85a2e84c520d83922fa7b69f4f2969e"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",
@@ -61,7 +61,7 @@
   "evalCases": [
     {
       "path": "eval-cases.json",
-      "hash": "ae3103f8c50fdd9eb403e5c87739037e3802a02cabe03d920d1f07f6eb3d9e61"
+      "hash": "685afff77e3c6940a408fecdb423f57ba6671dce58a61bcdfb06b5938a59759a"
     }
   ],
   "runtimeContract": "roc-research-stage/v2",

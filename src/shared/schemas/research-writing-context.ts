@@ -12,12 +12,30 @@ export const prepareWritingContextRequestSchema = z.object({
   sectionGoal: z.string().trim().min(1).max(2000), documentIds: z.array(id).max(100).default([])
 }).strict();
 export const writingContextRequestSchema = z.object({projectId: id, artifactId: id, contextId: id}).strict();
+/** Compiled Wiki prose is an untrusted lead. These IDs are not evidence or citation handles. */
+export const writingWikiNavigationSchema = z.object({
+  status: z.enum(['matched', 'no_match', 'unavailable']),
+  mode: z.enum(['bm25', 'hybrid']).nullable(), degradation: z.string().min(1).max(200).nullable(),
+  hints: z.array(z.object({
+    pageId: id, revision: z.number().int().positive(), pageTitle: z.string().max(300),
+    sectionId: id, sectionTitle: z.string().min(1).max(300), excerpt: z.string().min(1).max(400),
+    sourceDocumentIds: z.array(id).min(1).max(24), conflictCandidate: z.boolean()
+  }).strict()).max(6),
+  focusedDocumentIds: z.array(id).max(6), recoveredDocumentIds: z.array(id).max(6)
+}).strict();
+export type WritingWikiNavigation = z.infer<typeof writingWikiNavigationSchema>;
+export const writingOriginalPassageSchema = z.object({
+  evidenceId: id, documentId: id, page: z.number().int().positive().nullable(),
+  locator: z.string().min(1).max(500), excerpt: z.string().min(1).max(420),
+  routes: z.array(z.enum(['section_search', 'counter_search', 'wiki_focused_search'])).min(1).max(3)
+}).strict();
 export const writingContextResultSchema = z.object({
   contextId: id, basisDigest: digest, projectId: id, artifactId: id,
   sourcePapers: z.array(scientificSourceRefSchema).max(600), relevantFacts: messages,
   originalEvidenceIds: z.array(id).max(600), supportingClaims: z.array(id).max(500),
   counterEvidence: messages, knowledgeGaps: messages, limitations: messages,
-  status: z.enum(['ready', 'incomplete'])
+  status: z.enum(['ready', 'incomplete']), wikiNavigation: writingWikiNavigationSchema.optional(),
+  originalPassages: z.array(writingOriginalPassageSchema).max(10).optional()
 }).strict();
 export const writingGroundingIssueSchema = z.object({
   code: z.enum(['source_stale', 'context_changed', 'claim_changed', 'manuscript_missing', 'manuscript_stale',
@@ -46,7 +64,7 @@ export const writingContextReceiptSchema = z.object({
   version: z.literal('roc-writing-context/1'), result: writingContextResultSchema,
   request: prepareWritingContextRequestSchema, projectGoal: z.string(), artifactDigest: digest,
   config: z.object({retrieval: digest, knowledge: digest}).strict(),
-  retrievals: z.array(scientificQueryResultSchema).min(1).max(2),
+  retrievals: z.array(scientificQueryResultSchema).min(1).max(3),
   wiki: z.array(z.object({pageId: id, revision: z.number().int().nonnegative(), basisDigest: digest}).strict()).max(8),
   facts: z.array(scientificFactSchema).max(200),
   bindings: z.array(z.object({source: scientificSourceRefSchema, evidenceId: id}).strict()).max(600),

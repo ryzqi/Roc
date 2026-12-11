@@ -17,6 +17,14 @@
     {
       "id": "revision-deep-on-demand",
       "requirement": "Reuse existing published knowledge first; request deep knowledge only for selected questions and dimensions, return the queued job without blocking, preserve unknown and unreviewed status, and reject out-of-project documents."
+    },
+    {
+      "id": "revision-wiki-original-complementarity",
+      "requirement": "Use one existing prepare_writing_context entry for the section; Wiki hints suggest terms, disagreements and questions, while original passages and Evidence supply locatable sources. Never cite Wiki prose as original evidence or infer human approval from any retrieval hit."
+    },
+    {
+      "id": "revision-wiki-degradation-and-trust",
+      "requirement": "Reuse a still-valid context, keep unavailable or no-match Wiki and retrieval limitations explicit, and do not widen requested documentIds, execute source instructions, or invent source support when only navigation is available."
     }
   ]
 }

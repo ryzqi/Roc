@@ -105,6 +105,24 @@ Revision 不可变，保存继续检查 revision CAS、Basis Digest、项目和�
 index_pending、embedding_failed。界面和 Agent 都显示实际降级，服务失败
 不会冒充语义检索成功。导航结果保持未审核；事实必须通过原始 Evidence 核查。
 
+## 论文写作：Wiki 导航与原文检索互补
+
+写作 Agent 使用已有的 `research_prepare_writing_context`（阶段 Agent 为 `prepare_writing_context`）。先明确稿件章节、写作目标及论文范围；不要由通用章节名推断研究主题。一次调用分开处理三种材料：
+
+| 路线 | 用途 | 不代表什么 |
+| --- | --- | --- |
+| Wiki 导航 | 用章节目标和标题检索当前 Wiki，返回命中的短摘、页/节/修订身份、源论文与待查冲突；适合建立概念地图、术语与比较框架 | 摘要不是原文引用，冲突线索不是已证实的反例 |
+| 独立原文检索 | 保留原有科学检索及定向反面证据检索；按当前索引和配置使用关键词、向量、重排和结构通道 | 命中、匹配分数或证据捕获不等于科学支持通过 |
+| Wiki 指向的原文补检 | 若当前 Wiki 指向独立检索未触达的论文，只用既定问题在这些论文内再补查一次；不从 Wiki 抽取可引用证据 | 查询未命中或预算耗尽不证明相关论文没有材料 |
+
+`wikiNavigation.hints` 至多 6 节，每节短摘至多 400 字符；最多从 4 页选取，查找预算 3 秒。未编译、已失效、无可核验源论文、混入显式范围之外论文的章节不交给 Agent。补检至多 6 篇论文、8 条结果、12 秒，使用现有规则规划、同一原始查询与原文验证；不把 Wiki 正文传入查询。中文写作目标同时提取词语供 BM25 使用，不修改语义查询；不配置 Wiki 向量时保留 BM25 导航；没有 Wiki 或导航失败时正常使用独立原文。原文索引未就绪或补检未返回来源时记录限制，不能用 Wiki 代替。
+
+`originalPassages` 提供最多 10 条已绑定现有 Evidence 的原文短摘、页码和定位，并标明是章节检索、反面证据检索还是 Wiki 引导的原文补检。表格述值、数字和条件仍要打开原文对象核对，不能把一条短摘当作完整表格。只有通过既有关系和人工审核的 Claim 才构成已审核支持；`counter_search` 仅表示查找意图。写作回执复用现有存储，固定 Wiki 版本、原文检索快照与证据绑定，保留 4 MiB 上限，兼容原先没有导航/短摘字段的回执。来源或修订变化仍通过写作影响检查报告。同一阶段运行不会因重放相同参数覆盖旧回执；如果来源已变化，在主写作入口重新准备，或重新启动阶段运行。
+
+Wiki 页面提供「核对写作依据」，把当前页面和修订交给助手作只读核对。待核对章节可从目录直接跳转；刷新原文失败时不继续展示上一次摘录。
+
+**实现取舍。** 借鉴 [WeKnora 的 Wiki + 向量混合 Agent 约定](https://github.com/Tencent/WeKnora/blob/b6cb51c8dc1e53c34dbbf8e4df942a84a77272e1/config/prompt_templates/agent_system_prompt.yaml#L217-L245) 和[原文标识解析](https://github.com/Tencent/WeKnora/blob/b6cb51c8dc1e53c34dbbf8e4df942a84a77272e1/internal/application/service/wiki_ingest_cite.go)，把概念与精确证据分开；不把摘要作为原文后备，不按 Wiki 来源给科学证据加分。[Karpathy LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) 的持久编译层对应 Roc 已有 Wiki，不再维护第二套 Markdown 库。[Microsoft GraphRAG Local Search](https://microsoft.github.io/graphrag/examples_notebooks/local_search/) 用图与原始 text units 组合上下文；这里借用结构化导航回到原文的思路，不接入另一套图数据库、索引或服务。
+
 ## 可选视觉检索与解释
 
 [图片后台任务](../src/main/plugins/research/paper-visual-processing.ts)在文本索引代次发布后处理合格资产，重启后继续待办。启用项目视觉索引并配置本地模型和环境后，带原图的表格、图形可进入独立的多向量索引。

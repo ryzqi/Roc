@@ -15,6 +15,7 @@ import type {ResearchArtifact, ResearchClaim} from '../../../shared/types';
 import {checkWritingClaim, writingIssue} from './writing-grounding';
 import {indexedPaperBlocks} from './paper-ir';
 import {readWritingContextReceipt, writingContextBasis, type WritingContextRecord} from './writing-context-receipt';
+import {writingWikiNavigation, wikiFocusDocuments, wikiWritingFocusBudgetMs, wikiWritingPaperLimit} from './writing-wiki-navigation';
 
 export type WritingContextDependencies = {
   query(request: ScientificSearchRequest, signal?: AbortSignal): Promise<ScientificQueryResult>;
@@ -34,6 +35,8 @@ const durableAnchorDigest = (artifact: ResearchArtifact): string => {
   const {updatedAt: _updatedAt, ...identity} = artifact;
   return hash(artifact.status === 'draft' ? identity : artifact);
 };
+const writingRoutes = ['section_search', 'counter_search', 'wiki_focused_search'] as const;
+type WritingOriginalPassage = NonNullable<WritingContextResult['originalPassages']>[number];
 const factSources = (fact: WritingContextReceipt['facts'][number]) => [...fact.evidence,
   ...fact.conditionEvidence.flatMap(condition => condition.evidence), ...fact.value?.unitEvidence ?? []];
 
@@ -55,32 +58,79 @@ export class WritingContextService {
       if (hash(this.config()) !== hash(config)) throw new Error('research_writing_config_changed');
     };
     guard();
-    const wiki: WritingContextReceipt['wiki'] = [], gaps: string[] = [], limitations: string[] = [];
-    const navigation = await this.repository.wiki.search(request.projectId, request.sectionTitle.slice(0, 300), 0,
-      {kinds: ['topic', 'comparison', 'dispute']});
-    guard();
-    for (const entry of navigation.pages.slice(0, 8)) {
-      const page = await this.repository.wiki.readCurrent(request.projectId, entry.id, signal);
-      guard();
-      wiki.push({pageId: entry.id, revision: page.page.revision, basisDigest: page.basisDigest});
-      if (page.current?.sections.some(section => section.status === 'stale')) gaps.push(`wiki_stale: ${entry.title}`);
-    }
-    if (!wiki.length) limitations.push('未找到相关 Topic Wiki；本次材料由原文检索提供。');
+    const gaps: string[] = [], limitations: string[] = [];
     const query = `${request.sectionTitle}\n${request.sectionGoal}\n研究目标：${projectGoal}`.slice(0, 3800);
     const retrievals: ScientificQueryResult[] = [];
-    for (const text of [query, `${query}\nlimitations counterevidence negative results 局限性 反面证据`]) {
-      retrievals.push(scientificQueryResultSchema.parse(await this.dependencies.query(scientificSearchRequestSchema.parse({
-        projectId: request.projectId, query: text, documentIds: request.documentIds, limit: 20, candidateLimit: 100
-      }), signal)));
+    const retrieve = async (text: string, documentIds: string[], focused = false,
+      retrievalSignal = signal): Promise<ScientificQueryResult> => {
+      const result = scientificQueryResultSchema.parse(await this.dependencies.query(scientificSearchRequestSchema.parse({
+        projectId: request.projectId, query: text, documentIds,
+        limit: focused ? 8 : 20, candidateLimit: focused ? 32 : 100, ...(focused ? {planning: 'rules'} : {})
+      }), retrievalSignal));
       guard();
-    }
-    const refs = unique(retrievals.flatMap(result => result.sourceRefs));
-    for (const result of retrievals) {
+      const scope = new Set(documentIds);
       if (result.projectId !== request.projectId || result.rounds.some(round => round.plan.scope.projectId !== request.projectId)) {
         throw new Error('research_writing_project_mismatch');
       }
+      if (scope.size && (result.sourceRefs.some(ref => !scope.has(ref.documentId)) ||
+        result.rounds.some(round => round.plan.scope.documentIds.some(id => !scope.has(id))))) {
+        throw new Error('research_writing_document_scope_mismatch');
+      }
+      return result;
+    };
+    // Discovery runs alongside (and never narrows) the ordinary original-text searches.
+    const [{view: wikiNavigation, stamps: wiki}] = await Promise.all([
+      writingWikiNavigation(this.repository, request, signal),
+      (async () => {
+        for (const text of [query, `${query}\nlimitations counterevidence negative results 局限性 反面证据`]) {
+          retrievals.push(await retrieve(text, request.documentIds));
+        }
+      })()
+    ]);
+    guard();
+    if (wikiNavigation.status !== 'matched') limitations.push(wikiNavigation.status === 'no_match'
+      ? '未找到项目和论文范围内可用的当前 Wiki 导航；本次材料由原文检索提供。'
+      : 'Wiki 导航不可用或已超时；独立原文检索继续有效。');
+    else {
+      limitations.push('Wiki 摘要、比较及冲突线索只供导航，不能引用，也不证明科学支持；必须回到已核验的原文。');
+      if (wikiNavigation.degradation) limitations.push(`wiki_navigation: ${wikiNavigation.degradation}`);
+      const baselineRefs = unique(retrievals.flatMap(result => result.sourceRefs));
+      const candidates = wikiFocusDocuments(wikiNavigation, new Set(baselineRefs.map(ref => ref.documentId)));
+      const focused: string[] = [];
+      for (const documentId of candidates) {
+        if (focused.length === wikiWritingPaperLimit) break;
+        if (this.repository.scientificIndex.active(request.projectId, documentId) ??
+          this.repository.scientificIndex.active(null, documentId)) focused.push(documentId);
+      }
+      if (candidates.length && !focused.length) limitations.push('Wiki 指向的论文尚无可检索原文；保留独立检索结果。');
+      if (focused.length && baselineRefs.length < 600) {
+        wikiNavigation.focusedDocumentIds = focused;
+        const timeout = AbortSignal.timeout(wikiWritingFocusBudgetMs);
+        try {
+          // Reuse the user's query, not instructions or invented facts embedded in a Wiki page.
+          const result = await retrieve(query, focused, true, AbortSignal.any([signal, timeout]));
+          guard();
+          // Optional discovery must not make an otherwise preparable context exceed receipt budgets.
+          if (!result.sourceRefs.length) limitations.push('Wiki 指向的补检未返回可定位原文；不得补写证据。');
+          else if (Buffer.byteLength(JSON.stringify([...retrievals, result])) > 2 * 1024 * 1024 ||
+            unique([...baselineRefs, ...result.sourceRefs]).length > 600) limitations.push('Wiki 原文补检达到写作材料预算，未纳入。');
+          else {
+            wikiNavigation.recoveredDocumentIds = [...new Set(result.sourceRefs.map(ref => ref.documentId))];
+            retrievals.push(result);
+          }
+        } catch (error) {
+          guard();
+          if (!timeout.aborted && !['research_scientific_plan_scope_invalid', 'research_scientific_search_scope_invalid'].includes(errorCode(error))) throw error;
+          limitations.push(timeout.aborted ? 'Wiki 原文补检已超时；保留独立检索结果。' : 'Wiki 指向的论文尚无可检索原文；保留独立检索结果。');
+        }
+      }
+    }
+    const refs = unique(retrievals.flatMap(result => result.sourceRefs));
+    for (const [index, result] of retrievals.entries()) {
       if (result.degradation.length) limitations.push(...result.degradation.map(item => `retrieval: ${item}`));
-      if (result.stopReason !== 'complete' && result.stopReason !== 'no_gain') gaps.push(`retrieval_budget: ${result.stopReason}`);
+      if (result.stopReason !== 'complete' && result.stopReason !== 'no_gain') {
+        (index === 2 ? limitations : gaps).push(`retrieval_budget: ${result.stopReason}`);
+      }
     }
     if (!refs.length) gaps.push('source_missing: 没有可定位的原文来源。');
     for (const documentId of request.documentIds) if (!refs.some(ref => ref.documentId === documentId)) {
@@ -111,12 +161,15 @@ export class WritingContextService {
     return this.db.transaction(() => {
       guard();
       this.authorize(request.projectId, refs);
+      this.authorizeWiki(request.projectId, wikiNavigation.hints.flatMap(hint => hint.sourceDocumentIds));
       this.assertFactsCurrent(request.projectId, facts);
       for (const page of wiki) {
         const current = this.repository.wiki.read(request.projectId, page.pageId);
         if (current.page.revision !== page.revision || current.basisDigest !== page.basisDigest) throw new Error('research_writing_wiki_changed');
       }
       const bindings: WritingContextReceipt['bindings'] = [];
+      const passageByRef = new Map<string, WritingOriginalPassage>();
+      const passageByEvidence = new Map<string, WritingOriginalPassage>();
       for (const source of refs) {
         if (!retrievals.some(result => result.rounds.some(round => round.snapshot.generations.some(generation =>
           generation.generationId === source.generationId && generation.paperIR.sha256 === source.paperIrHash)))) {
@@ -126,10 +179,30 @@ export class WritingContextService {
         if (chunkId === null) {gaps.push(`evidence_unbound: ${source.documentId}/${source.objectId}`); continue;}
         const evidence = this.repository.evidence.capture({projectId: request.projectId, chunkId});
         const inspected = this.repository.evidence.inspectEvidence(evidence.id, request.projectId);
-        if (inspected.sourceLocator === null || !sameOriginalBlock(source, inspected.sourceLocator)) {
+        if (inspected.referenceStatus !== 'recorded' || inspected.sourceLocator === null ||
+          !sameOriginalBlock(source, inspected.sourceLocator)) {
           throw new Error('research_writing_source_mismatch');
         }
         bindings.push({source, evidenceId: evidence.id});
+        const passage = passageByEvidence.get(evidence.id) ?? {evidenceId: evidence.id, documentId: source.documentId,
+          page: inspected.sourceLocator.locations[0]?.page ?? null, locator: inspected.sourceLocator.rawLocator.slice(0, 500),
+          excerpt: evidence.excerpt.slice(0, 420), routes: []};
+        passageByEvidence.set(evidence.id, passage);
+        passageByRef.set(hash(source), passage);
+      }
+      const rankedPassages = retrievals.map((retrieval, index) => {
+        const route = writingRoutes[index]!;
+        return [...new Set(retrieval.sourceRefs.flatMap(ref => {
+          const passage = passageByRef.get(hash(ref));
+          if (!passage) return [];
+          if (!passage.routes.includes(route)) passage.routes.push(route);
+          return [passage];
+        }))];
+      });
+      // A repeating table or a dominant positive result must not crowd out the other routes.
+      const passages = new Set<WritingOriginalPassage>();
+      for (let i = 0; passages.size < 10 && rankedPassages.some(list => i < list.length); i++) {
+        for (const list of rankedPassages) if (list[i] && passages.size < 10) passages.add(list[i]!);
       }
       const claims = this.repository.evidence.listClaims({projectId: request.projectId, artifactId: request.artifactId}).slice(0, 500);
       const originalEvidenceIds = [...new Set(bindings.map(binding => binding.evidenceId))];
@@ -154,7 +227,7 @@ export class WritingContextService {
         projectId: request.projectId, artifactId: request.artifactId, sourcePapers: refs,
         relevantFacts: facts.map(fact => `${fact.id}: ${fact.predicate}${fact.value ? ` (${fact.value.raw}${fact.value.rawUnit ? ` ${fact.value.rawUnit}` : ''})` : ''}`),
         originalEvidenceIds, supportingClaims, counterEvidence, knowledgeGaps: unique(gaps), limitations: unique(limitations),
-        status: gaps.length ? 'incomplete' : 'ready'});
+        status: gaps.length ? 'incomplete' : 'ready', wikiNavigation, originalPassages: [...passages]});
       const receipt = writingContextReceiptSchema.parse({version: 'roc-writing-context/1', result, request, projectGoal,
         artifactDigest: durableAnchorDigest(artifact), config, retrievals, wiki, facts, bindings, claims,
         manuscriptDigest: this.manuscriptDigest(request.artifactId),
@@ -275,7 +348,10 @@ export class WritingContextService {
       try {
         const current = await this.repository.wiki.readCurrent(request.projectId, page.pageId, signal);
         if (current.page.revision !== page.revision || current.basisDigest !== page.basisDigest ||
-          current.current?.sections.some(section => section.status === 'stale')) add('wiki', page.pageId, 'Wiki 来源或修订已改变。');
+          (receipt.result.wikiNavigation
+            ? receipt.result.wikiNavigation.hints.filter(hint => hint.pageId === page.pageId).some(hint =>
+              !current.current?.sections.some(section => section.id === hint.sectionId && section.status === 'current'))
+            : current.current?.sections.some(section => section.status === 'stale'))) add('wiki', page.pageId, 'Wiki 来源或修订已改变。');
       } catch (error) {signal.throwIfAborted(); this.authorize(request.projectId, receipt.result.sourcePapers); add('wiki', page.pageId, errorCode(error));}
     }
     for (const evidenceId of receipt.result.originalEvidenceIds) {
@@ -342,6 +418,9 @@ export class WritingContextService {
   }
   private authorize(projectId: string, refs: ScientificSourceRef[]): void {
     for (const documentId of new Set(refs.map(ref => ref.documentId))) this.repository.scientificExtraction.authorizeDocument(projectId, documentId);
+  }
+  private authorizeWiki(projectId: string, documentIds: string[]): void {
+    for (const documentId of new Set(documentIds)) this.repository.scientificExtraction.authorizeDocument(projectId, documentId);
   }
   private config(): WritingContextReceipt['config'] {
     const identity = this.dependencies.configIdentity?.() ?? {retrieval: null, knowledge: null};

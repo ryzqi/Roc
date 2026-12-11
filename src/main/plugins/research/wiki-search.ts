@@ -9,6 +9,7 @@ import {wikiMatchesFilters} from './wiki-templates';
 
 const inputVersion = 'wiki-section-v1';
 type SectionRow = {id: number; page_id: string; revision: number; section_id: string; title: string; body: string; vector_blob?: Buffer};
+export type WikiSearchOptions = {signal?: AbortSignal; limit?: number; lexicalQuery?: string};
 type Navigation = Omit<WikiSearchResult, 'pages'> & {hits: Array<{pageId: string; revision: number;
   matches: WikiSearchResult['pages'][number]['matches']}>};
 
@@ -80,10 +81,14 @@ export class ResearchWikiSearch {
   }
 
   async search(projectId: string, query: string, offset: number, filters: WikiSearchFilters = {},
-    currentSection: (pageId: string, sectionId: string) => boolean | Promise<boolean> = () => true): Promise<Navigation> {
+    currentSection: (pageId: string, sectionId: string) => boolean | Promise<boolean> = () => true,
+    options: WikiSearchOptions = {}): Promise<Navigation> {
+    const bounded = options.signal ? AbortSignal.any([this.controller.signal, options.signal]) : this.controller.signal;
+    bounded.throwIfAborted();
+    const pageSize = options.limit ?? 50;
     const totalSections = this.db.prepare(`SELECT COUNT(*) FROM research_wiki_sections s
       JOIN research_wiki_current_pages p ON p.id=s.page_id AND p.revision=s.revision WHERE p.project_id=?`).pluck().get(projectId) as number;
-    const keywords = keywordQueryV1(query);
+    const keywords = keywordQueryV1(options.lexicalQuery ?? query);
     const lexical = keywords ? this.db.prepare(`SELECT s.* FROM research_wiki_fts
       JOIN research_wiki_sections s ON s.id=research_wiki_fts.rowid
       JOIN research_wiki_current_pages p ON p.id=s.page_id AND p.revision=s.revision
@@ -103,13 +108,13 @@ export class ResearchWikiSearch {
       if (indexed.length) {
         let vector: Buffer | null = null;
         try {
-          const embedded = await this.embeddings!.embedTexts([query], 'wiki-query-v1', this.controller.signal);
+          const embedded = await this.embeddings!.embedTexts([query], 'wiki-query-v1', bounded);
           if (embedded.configId !== config.configId || embedded.revision !== config.revision ||
             this.embeddings!.selectedCache(inputVersion)?.inputVersion !== config.inputVersion) throw new Error('research_embedding_config_changed');
           vector = vectorToBlob(embedded.vectors[0]!);
         } catch (error) {
           const selected = this.embeddings!.selectedCache(inputVersion);
-          if (this.controller.signal.aborted || selected?.configId !== config.configId || selected.revision !== config.revision ||
+          if (bounded.aborted || selected?.configId !== config.configId || selected.revision !== config.revision ||
             selected.inputVersion !== config.inputVersion ||
             (error instanceof Error && 'code' in error && error.code === 'research_embedding_cancelled')) throw error;
           degradation = 'embedding_failed';
@@ -136,10 +141,13 @@ export class ResearchWikiSearch {
     });
     const pages = new Map<string, Navigation['hits'][number]>();
     for (const {row} of [...ranked.values()].sort((a, b) => b.score - a.score || a.row.id - b.row.id)) {
+      bounded.throwIfAborted();
       const current = this.db.prepare('SELECT revision,kind,selection_json FROM research_wiki_current_pages WHERE id=? AND project_id=?')
         .get(row.page_id, projectId) as {revision: number; kind: WikiSummary['kind']; selection_json: string} | undefined;
-      if (current?.revision !== row.revision || !await currentSection(row.page_id, row.section_id) ||
-        !wikiMatchesFilters({kind: current.kind, template: (JSON.parse(current.selection_json) as {template?: WikiTemplate}).template}, filters)) continue;
+      if (current?.revision !== row.revision ||
+        !wikiMatchesFilters({kind: current.kind, template: (JSON.parse(current.selection_json) as {template?: WikiTemplate}).template}, filters) ||
+        !await currentSection(row.page_id, row.section_id)) continue;
+      bounded.throwIfAborted();
       const hit = pages.get(row.page_id) ?? {pageId: row.page_id, revision: row.revision, matches: []};
       if (hit.matches.length < 3) {
         const section = (JSON.parse(this.db.prepare('SELECT snapshot_json FROM research_wiki_revisions WHERE page_id=? AND revision=?')
@@ -148,13 +156,14 @@ export class ResearchWikiSearch {
         hit.matches.push({sectionId: section.id, title: section.title, snippet: section.body.slice(0, 320)});
       }
       pages.set(row.page_id, hit);
+      if (options.limit !== undefined && pages.size > offset + pageSize) break;
     }
     // Each currentSection callback may await source verification. Recheck the whole set
     // synchronously before pagination so a canonical switch cannot return both identities.
     const latest = new Map((this.db.prepare('SELECT id,revision FROM research_wiki_current_pages WHERE project_id=?')
       .all(projectId) as Array<{id: string; revision: number}>).map(page => [page.id, page.revision]));
     const hits = [...pages.values()].filter(hit => latest.get(hit.pageId) === hit.revision);
-    return {hits: hits.slice(offset, offset + 50), mode: searchedSemantic ? 'hybrid' : 'bm25', degradation,
-      indexedSections, totalSections, nextOffset: hits.length > offset + 50 ? offset + 50 : null};
+    return {hits: hits.slice(offset, offset + pageSize), mode: searchedSemantic ? 'hybrid' : 'bm25', degradation,
+      indexedSections, totalSections, nextOffset: hits.length > offset + pageSize ? offset + pageSize : null};
   }
 }

@@ -1,21 +1,22 @@
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {loadScientificSearchApi, scientificSearchFixture, hash} from './fixtures/scientific-search-fixture.mjs';
 import {unknownExperiment, withResearchTestWorker, createResearchTestRoleTools} from './fixtures/research-test-kit.mjs';
 import {scientificWikiCandidates} from './fixtures/scientific-wiki-fixture.mjs';
-let api, writing, query, relations, extraction;
+let api, writing, query, relations, extraction, navigation;
 before(async () => {
   const loaded = await Promise.allSettled([loadScientificSearchApi(), ...[
-    'writing-context-service', 'scientific-query-orchestrator', 'evidence-relation-repository', 'scientific-extraction-service'
+    'writing-context-service', 'scientific-query-orchestrator', 'evidence-relation-repository', 'scientific-extraction-service', 'writing-wiki-navigation'
   ].map(name => importTypeScriptModule(`src/main/plugins/research/${name}.ts`, {
     platform: 'node', tempDir: '.runtime/tmp', external:['@napi-rs/canvas']
   }))]);
   if (loaded[0].status === 'fulfilled') api = loaded[0].value;
   const failed = loaded.find(result => result.status === 'rejected');
   if (failed) throw failed.reason;
-  [api, writing, query, relations, extraction] = loaded.map(result => result.value);
+  [api, writing, query, relations, extraction, navigation] = loaded.map(result => result.value);
 });
 
 test('current extracted facts stay unreviewed until existing human support gates and report later knowledge replacement', async () => {
@@ -400,4 +401,132 @@ test('preparing a draft then saving paragraphs with an advancing clock preserves
     await Promise.all([writer.knowledgeJobs.shutdown(),writer.paperCards.shutdown(),writer.wiki.shutdown()]);
     await f.close();
   }
+});
+
+async function addWritingTestPaper(f) {
+  const bytes = Buffer.concat([f.bytes, Buffer.from('\n% distinct test paper\n')]);
+  await writeFile(join(f.root,'independent.pdf'),bytes);
+  const metadata = {...f.metadata,id:'independent-paper',externalId:'independent-paper',doi:null,title:'Independent scientific paper'};
+  const document = f.repository.documents.import({id:'independent-document',libraryItemId:null,projectId:f.project.id,
+    filename:'independent.pdf',mediaType:'application/pdf',sourcePath:'independent.pdf',sourceHash:hash(bytes),size:bytes.length,
+    entry:{metadata,bibliography:{citationKey:'independent',entryType:'article',fields:{title:metadata.title},preambles:[],
+      csl:null,title:metadata.title,authors:metadata.authors,doi:null,publishedYear:metadata.publishedYear,abstract:null,url:null}}},false).document;
+  const parseId = 'independent-parse', {paperIR: _ignored, ...data} = structuredClone(f.data);
+  data.content.sourceHash = hash(bytes);
+  f.repository.documents.begin(document.id,parseId);
+  const ir = f.repository.documents.buildPaperIR(document.id,parseId,data);
+  data.paperIR = await new api.PaperIRRepository(f.root).publish(ir);
+  const generation = f.repository.scientificIndex.begin({ir,paperIR:data.paperIR,projectId:null,
+    source:{kind:'library'},embedding:null,policy:{tableTokens:64}});
+  f.repository.scientificIndex.publish(generation.id,()=>({paperIR:data.paperIR,embedding:null}),
+    ()=>f.repository.documents.complete(document.id,parseId,data,null));
+  return document;
+}
+
+test('current Wiki can recover a missed paper through bounded original retrieval, without using synthesis as evidence', async () => {
+  const f = await fixture();
+  try {
+    const seed = await f.service.prepare(f.request);
+    const wiki = f.repository.wiki;
+    const originalEvidenceId = seed.originalEvidenceIds[0];
+    let page = wiki.create({projectId:f.project.id,kind:'dispute',title:'Dataset C comparisons',
+      evidenceIds:[originalEvidenceId],claimIds:[]});
+    await wiki.idle();
+    page = wiki.read(f.project.id,page.page.id);
+    const section = {id:'synthesis',title:'Dataset C F1 消融实验',body:'Dataset C F1 contrast is a Wiki-only interpretation.',
+      evidenceIds:[originalEvidenceId],claimIds:[],links:[]};
+    page = wiki.save({projectId:f.project.id,pageId:page.page.id,expectedRevision:page.page.revision,
+      expectedBasisDigest:page.basisDigest,section},'assistant');
+    // No Wiki vectors configured: a Chinese prose goal still locates the shorter term in a section heading.
+    const zh = await navigation.writingWikiNavigation(f.repository,{...f.request,sectionTitle:'讨论',
+      sectionGoal:'我想核对消融实验里的证据能不能用。'},new AbortController().signal);
+    assert.equal(zh.view.mode,'bm25');
+    assert.ok(zh.view.hints.some(hint=>hint.pageId===page.page.id&&hint.sectionId===section.id));
+    const independent = await addWritingTestPaper(f);
+    const realQuery = f.dependencies.query;
+    const calls = [];
+    f.dependencies.query = async (request, signal) => {
+      calls.push(request);
+      // Model a deterministic first-pass recall miss while both papers use real IR, snapshots and Evidence.
+      return await realQuery(request.planning === 'rules' ? request : {...request,documentIds:[independent.id]},signal);
+    };
+    const result = await f.service.prepare({...f.request,sectionTitle:'Related Work',documentIds:[]});
+    assert.equal(calls.length,3);
+    assert.ok(calls[1].query.includes('counterevidence'));
+    assert.equal(calls[2].query,calls[0].query,'do not turn Wiki body into destination query or instructions');
+    assert.equal(calls[2].limit,8);
+    assert.deepEqual(calls[2].documentIds,[f.document.id]);
+    assert.equal(result.wikiNavigation.status,'matched');
+    assert.ok(result.wikiNavigation.hints.some(hint => hint.sectionId === section.id && hint.conflictCandidate &&
+      hint.excerpt.includes('Wiki-only interpretation')));
+    assert.deepEqual(result.wikiNavigation.recoveredDocumentIds,[f.document.id]);
+    assert.deepEqual(new Set(result.sourcePapers.map(source=>source.documentId)),new Set([f.document.id,independent.id]));
+    assert.ok(result.originalPassages.some(passage=>passage.documentId===independent.id&&
+      passage.routes.includes('section_search')&&passage.routes.includes('counter_search')));
+    assert.ok(result.originalPassages.some(passage => passage.routes.includes('wiki_focused_search') &&
+      result.originalEvidenceIds.includes(passage.evidenceId) && passage.documentId===f.document.id));
+    assert.ok(result.originalPassages.every(passage=>!passage.excerpt.includes('Wiki-only interpretation')));
+    assert.deepEqual(result.supportingClaims,[]);
+    assert.ok(!result.counterEvidence.some(item=>item.includes('Wiki-only interpretation')));
+    assert.equal(result.status,'incomplete','recovered source does not replace human approval');
+
+    const persisted = JSON.parse(f.db.prepare('SELECT excerpt FROM research_provenance WHERE locator=?').pluck().get(result.contextId));
+    assert.equal(persisted.retrievals.length,3);
+    assert.equal(persisted.wiki.find(stamp=>stamp.pageId===page.page.id).revision,page.page.revision);
+    assert.equal((await f.service.reviewImpact(f.readRequest(result))).status,'current');
+    const bridged = f.dependencies.query;
+    f.dependencies.query = (request, signal) => request.planning === 'rules'
+      ? Promise.reject(new Error('research_scientific_search_scope_invalid')) : bridged(request, signal);
+    const noIndex = await f.service.prepare({...f.request,documentIds:[]});
+    assert.deepEqual(new Set(noIndex.sourcePapers.map(source=>source.documentId)),new Set([independent.id]));
+    assert.ok(noIndex.limitations.some(item=>item.includes('尚无可检索原文')));
+    assert.deepEqual(noIndex.wikiNavigation.recoveredDocumentIds,[]);
+    wiki.save({projectId:f.project.id,pageId:page.page.id,expectedRevision:page.page.revision,
+      expectedBasisDigest:page.basisDigest,section:{...section,body:'Changed synthesis for Dataset C.'}},'assistant');
+    assert.ok((await f.service.reviewImpact(f.readRequest(result))).impacts.some(item=>item.kind==='wiki'&&item.id===page.page.id));
+  } finally {await f.close();}
+});
+
+test('independent original search survives Wiki failure and an older writing receipt stays readable', async () => {
+  const f = await fixture();
+  try {
+    f.repository.wiki.search = async () => {throw new Error('fixture Wiki navigator offline');};
+    const result = await f.service.prepare(f.request);
+    assert.equal(result.wikiNavigation.status,'unavailable');
+    assert.ok(result.originalPassages.length&&result.sourcePapers.length);
+    assert.ok(result.originalPassages.every(passage=>passage.routes.every(route=>route!=='wiki_focused_search')));
+    const row = f.db.prepare('SELECT id,source_id,excerpt FROM research_provenance WHERE locator=?').get(result.contextId);
+    const receipt = JSON.parse(row.excerpt);
+    delete receipt.result.wikiNavigation; delete receipt.result.originalPassages;
+    receipt.result.basisDigest = null;
+    receipt.result.basisDigest = hash(JSON.stringify(receipt));
+    f.db.prepare('UPDATE research_provenance SET excerpt=? WHERE id=?').run(JSON.stringify(receipt),row.id);
+    f.db.prepare('UPDATE research_workflow_events SET payload_json=? WHERE id=?').run(
+      JSON.stringify({contextId:result.contextId,artifactId:result.artifactId,basisDigest:receipt.result.basisDigest}),row.source_id);
+    const read = await f.service.reviewImpact(f.readRequest(result));
+    assert.equal(read.basisDigest,receipt.result.basisDigest);
+    assert.equal(read.status,'current');
+  } finally {await f.close();}
+});
+
+test('a scoped writer gets no Wiki section mixing an excluded paper, even if one source overlaps', async () => {
+  const f = await fixture();
+  try {
+    const wiki = f.repository.wiki;
+    const realSearch = wiki.search.bind(wiki), realRead = wiki.readCurrent.bind(wiki);
+    const seed = await f.service.prepare(f.request);
+    const page = wiki.create({projectId:f.project.id,kind:'topic',title:'Dataset C',evidenceIds:[seed.originalEvidenceIds[0]],claimIds:[]});
+    await wiki.idle();
+    const current = await realRead(f.project.id,page.page.id);
+    const section = structuredClone(current.current.sections.find(item=>item.evidenceIds.includes(seed.originalEvidenceIds[0])));
+    section.body = 'Private mixed scope synthesis';
+    section.paperSources = [{documentId:'excluded-paper'}];
+    wiki.search = async (...args) => ({...await realSearch(...args),pages:[{...current.page,matches:[{sectionId:section.id}]}]});
+    wiki.readCurrent = async () => ({...current,current:{...current.current,sections:[section]}});
+    const result = await f.service.prepare(f.request);
+    assert.equal(result.wikiNavigation.status,'no_match');
+    assert.deepEqual(result.wikiNavigation.hints,[]);
+    assert.ok(result.sourcePapers.every(source=>source.documentId===f.document.id));
+    assert.ok(!JSON.stringify(result).includes('Private mixed scope synthesis'));
+  } finally {await f.close();}
 });

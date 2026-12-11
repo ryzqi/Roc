@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-academic-writing",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "stage": "writing",
   "description": "基于审核过的证据撰写可追溯论文正文。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "dd62495ff7905eaa6be4134be79d0e311bfb50c771bda5ae40ed6fa7e4ef07dd"
+    "hash": "c97b804849254a32576c1dba7b8cf3bf883c62c187bca4b2123f02add3c73e1a"
   },
   "references": [],
   "license": {
@@ -19,8 +19,8 @@
   "source": {
     "kind": "project",
     "origin": "Roc/resources/research-skills/writing",
-    "revision": "scientific-rag-p4-1.7.0",
-    "hash": "dd62495ff7905eaa6be4134be79d0e311bfb50c771bda5ae40ed6fa7e4ef07dd"
+    "revision": "wiki-original-complementarity-1.8.0",
+    "hash": "c97b804849254a32576c1dba7b8cf3bf883c62c187bca4b2123f02add3c73e1a"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",
@@ -61,7 +61,7 @@
   "evalCases": [
     {
       "path": "eval-cases.json",
-      "hash": "4786f5200096ae7a50dd5f727ec5ccc06880a7fe7694708dcbb1e843fd94720a"
+      "hash": "dad84a642651c8f9cb7349c5e2c43fe3ecfe99d85a96f8186ccbc52e62c73a1b"
     }
   ],
   "runtimeContract": "roc-research-stage/v2",

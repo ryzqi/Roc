@@ -1,5 +1,4 @@
 import {TechnicalDetails} from '../shared/TechnicalDetails';
-import type {knowledgeContextResultSchema} from '../../shared/schemas/research-knowledge-context';
 import {AnchoredPopover} from '../shell/AnchoredPopover';
 import {reasons} from './wiki-page-presentation';
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
@@ -15,7 +14,6 @@ import type {WikiPaperKnowledgeSource} from '../../shared/schemas/research-wiki-
 import {ScientificPaperKnowledge} from './ScientificPaperKnowledge';
 
 import type {PaperSource} from '../../shared/schemas/research-paper-card';
-import type {z} from 'zod';
 
 const button = formSecondaryButtonClass;
 export function ScientificPaperSourceReference({client, projectId, source}: {
@@ -40,14 +38,21 @@ export function ScientificPaperSourceReference({client, projectId, source}: {
 }
 
 export function PaperOriginal({client, projectId, source}: {client: RocClient; projectId: string; source: PaperSource}): React.JSX.Element {
-  const [original, setOriginal] = useState<z.infer<typeof knowledgeContextResultSchema> | null>(null);
-  const read = useAsyncAction(() => client.api.research.readKnowledgeContext({
+  // A changed source must not retain an excerpt, error or in-flight result from the previous scope.
+  return <PaperOriginalContext key={JSON.stringify([projectId, source.documentId, source.knowledgeDocumentId, source.chunkId, source.indexedVersion])}
+    client={client} projectId={projectId} source={source}/>;
+}
+
+function PaperOriginalContext({client, projectId, source}: {client: RocClient; projectId: string; source: PaperSource}): React.JSX.Element {
+  const [request, setRequest] = useState(0);
+  const read = useAsyncResource(request === 0 ? null : `paper-original:${request}`, () => client.api.research.readKnowledgeContext({
     projectId, chunkId: source.chunkId, expectedIndexedVersion: source.indexedVersion, maxChars: 4000, neighbors: true
   }), {label: '读取论文原文'});
+  const original = read.status === 'ready' ? read.data : null;
   return <TechnicalDetails label={`论文原文：${source.sectionPath.join(' / ') || source.locator}`}>
     <p className="text-xs text-ink-muted">{source.locator}</p>
-    <ActionButton variant="compact" aria-label="读取原文上下文" loading={read.pending} loadingLabel="正在读取原文上下文…"
-      onClick={() => {void read.run().then(result => {if (result.ok) setOriginal(result.data);});}}>读取原文上下文</ActionButton>
+    <ActionButton variant="compact" aria-label="读取原文上下文" loading={read.status === 'loading'} loadingLabel="正在读取原文上下文…"
+      onClick={() => setRequest(value => value + 1)}>读取原文上下文</ActionButton>
     <FeedbackMotion>{read.error && <ActionStatus state="error" className="text-xs">{read.error}</ActionStatus>}</FeedbackMotion>
     {original && <blockquote className="ui-scroll-region max-h-60 whitespace-pre-wrap break-words border-l-[0.5px] border-line-default pl-3 text-xs">
       {original.context.content}{original.neighbors.map(context => `\n\n${context.locator ?? ''}\n${context.content}`).join('')}

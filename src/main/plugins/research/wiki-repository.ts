@@ -12,7 +12,7 @@ import {relationSourceDigest, relationClaimHash} from './evidence-relation-repos
 import type {ResearchKnowledgeRepository} from './knowledge-repository';
 import {paperCardRoles, type PaperSource} from '../../../shared/schemas/research-paper-card';
 import type {WikiSynthesizer} from './wiki-synthesis';
-import {ResearchWikiSearch} from './wiki-search';
+import {ResearchWikiSearch, type WikiSearchOptions} from './wiki-search';
 import {ResearchWikiSourceIdentity} from './wiki-source-identity';
 import type {ResearchEmbeddingService} from './embedding-service';
 import type {ResearchProcessingObserver, ResearchProcessingTrace} from './processing-trace';
@@ -327,21 +327,25 @@ export class ResearchWikiRepository {
     for (const {project_id} of projects) this.paperKnowledgeChanged(project_id, null);
   }
 
-  async search(projectId: string, query = '', offset = 0, filters: WikiSearchFilters = {}): Promise<WikiSearchResult> {
+  async search(projectId: string, query = '', offset = 0, filters: WikiSearchFilters = {},
+    options: WikiSearchOptions = {}): Promise<WikiSearchResult> {
+    options.signal?.throwIfAborted();
+    const limit = options.limit ?? 50;
     this.requireProject(projectId);
     this.reconcileSourcePages(projectId);
     if (!query.trim()) {
       const rows = (this.db.prepare('SELECT * FROM research_wiki_current_pages WHERE project_id=? ORDER BY updated_at DESC,id')
         .all(projectId) as PageRow[]).map(row => this.summary(row)).filter(page => wikiMatchesFilters(page, filters));
-      return {pages: rows.slice(offset, offset + 50).map(page => ({...page, matches: []})), mode: 'list', degradation: null,
-        indexedSections: 0, totalSections: 0, nextOffset: rows.length > offset + 50 ? offset + 50 : null};
+      return {pages: rows.slice(offset, offset + limit).map(page => ({...page, matches: []})), mode: 'list', degradation: null,
+        indexedSections: 0, totalSections: 0, nextOffset: rows.length > offset + limit ? offset + limit : null};
     }
     const verified = new Map<string, Promise<WikiPage>>();
     const {hits, ...receipt} = await this.navigation.search(projectId, query, offset, filters, async (pageId, sectionId) => {
       let current = verified.get(pageId);
-      if (!current) {current = this.readCurrent(projectId, pageId); verified.set(pageId, current);}
+      if (!current) {current = this.readCurrent(projectId, pageId, options.signal); verified.set(pageId, current);}
       return (await current).current?.sections.some(section => section.id === sectionId && section.status === 'current') ?? false;
-    });
+    }, options);
+    options.signal?.throwIfAborted();
     return {...receipt, pages: hits.flatMap(hit => {
       const row = this.row(projectId, hit.pageId);
       return row.id === hit.pageId && row.revision === hit.revision ? [{...this.summary(row), matches: hit.matches}] : [];

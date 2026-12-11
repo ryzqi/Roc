@@ -1,5 +1,5 @@
 import type {WikiPagesProps} from './wiki-page-presentation';
-import {useRef, type RefObject} from 'react';
+import {useLayoutEffect, useRef, useState, type RefObject} from 'react';
 import {InspectorPane} from '../shell/InspectorPane';
 import {jobs, reasons} from './wiki-page-presentation';
 import {ToolPopover} from '../shared/ToolPopover';
@@ -20,6 +20,7 @@ import {useWikiPageEditor} from './use-wiki-page-editor';
 import {WikiSectionEditor} from './WikiSectionEditor';
 import {WikiRevisionInspector, PaperOriginal, ScientificPaperSourceReference} from './WikiRevisionInspector';
 import {ClaimComparisonPanel} from './ClaimComparisonPanel';
+import {WikiReadingGuide} from './WikiReadingGuide';
 const ScientificMarkdown = retryableLazy(() => import('./ScientificMarkdown'));
 const button = formSecondaryButtonClass;
 const paperJobs = {queued: '排队中', running: '生成中', ready: '已生成', failed: '生成失败'};
@@ -27,11 +28,21 @@ const jobStates = {queued: 'pending', running: 'pending', ready: 'success', fail
 export function WikiPageDetail({client, projectId, pageId, writable, onAskAssistant, onEditing, onNavigate, onChanged, inspectionAnchor}: Omit<WikiPagesProps, 'snapshot' | 'onLock'> & {
   pageId: string; inspectionAnchor: RefObject<HTMLElement | null>; onEditing: (value: boolean) => void; onNavigate: (id: string) => void; onChanged: () => void}): React.JSX.Element {
   const historyTrigger = useRef<HTMLButtonElement>(null);
+  const sectionHeadings = useRef(new Map<string, HTMLHeadingElement>());
+  const [sectionFocus, setSectionFocus] = useState<string | null>(null);
   const {
     page, edit, setEdit, sectionOffset, setSectionOffset, historyOpen, setHistoryOpen, compile,
     retryPaper, synthesize, editor, pending, locked, onHistoryPending, mutate
   } = useWikiPageEditor({client, projectId, pageId, writable, onEditing, onChanged});
   const data = page.data;
+  useLayoutEffect(() => {
+    if (sectionFocus === null || edit !== null) return;
+    const heading = sectionHeadings.current.get(sectionFocus);
+    if (!heading) return;
+    heading.focus({preventScroll: true});
+    heading.scrollIntoView({block: 'start', behavior: 'instant'});
+    setSectionFocus(null);
+  }, [sectionFocus, sectionOffset, edit]);
   if (data === null) return <div><FeedbackMotion><ActionStatus state={page.error ? 'error' : 'pending'} icon={page.error ? undefined : null}>{page.error ?? '正在读取页面…'}</ActionStatus></FeedbackMotion>
     <ActionButton variant="compact" aria-label="重试读取" loading={page.status === 'loading'} loadingLabel="正在读取页面…" onClick={page.reload}>重试读取</ActionButton></div>;
   // Routine provenance notes stay in the audit data; reading only surfaces actionable issues.
@@ -66,6 +77,8 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
       {writable && onAskAssistant && <button className={button} disabled={locked} onClick={() => onAskAssistant(
         `请用 research_wiki_read 读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
     </div>
+    <WikiReadingGuide projectId={projectId} data={data} disabled={locked || page.status !== 'ready'} onAskAssistant={onAskAssistant}
+      onInspectSection={(id, index) => {setSectionOffset(() => Math.floor(index / 10) * 10); setSectionFocus(id);}}/>
     {synthesize.pending && <ActionStatus state="pending" testId="wiki-synthesis-status">正在更新助手章节…</ActionStatus>}
     <FeedbackMotion>{(page.error || compile.error || retryPaper.error || synthesize.error || data.page.job?.error || data.paperJob?.error) &&
       <ActionStatus state="error">{page.error ?? compile.error ?? retryPaper.error ?? synthesize.error ?? data.page.job?.error ?? data.paperJob?.error}</ActionStatus>}</FeedbackMotion>
@@ -82,7 +95,9 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
     {edit !== null ? <WikiSectionEditor client={client} projectId={projectId} data={edit.page} section={edit.section} writable={writable}
       onClose={() => setEdit(null)} onSaved={() => {setEdit(null); page.reload(); onChanged();}}/> :
       <div>{data.current?.sections.slice(sectionOffset, sectionOffset + 10).map(section => <section key={section.id} className="knowledge-section">
-        <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words text-[length:var(--font-h3-size)] font-semibold">{section.title}</h3>
+        <div className="flex flex-wrap items-start justify-between gap-2"><h3 tabIndex={-1}
+          ref={node => {if (node) sectionHeadings.current.set(section.id, node); else sectionHeadings.current.delete(section.id);}}
+          className="min-w-0 flex-1 break-words text-[length:var(--font-h3-size)] font-semibold">{section.title}</h3>
           {writable && <button className={`${button} shrink-0`} disabled={pending} onClick={() => {
             if (!writable || editor.busy()) return;
             onEditing(true); setEdit({section, page: data});

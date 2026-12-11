@@ -31,6 +31,33 @@ test('writing tools bind project and artifact, reject forged output and preserve
   assert.deepEqual(tools.map(tool => tool.name).sort(), api.WRITING_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
 });
 
+test('one writing preparation exposes complementary navigation without promoting it to evidence', async () => {
+  const result = {contextId: 'context', basisDigest: 'a'.repeat(64), projectId: 'project', artifactId: 'draft',
+    sourcePapers: [], relevantFacts: [], originalEvidenceIds: [], supportingClaims: [], counterEvidence: [],
+    knowledgeGaps: ['no original evidence'], limitations: [], status: 'incomplete',
+    wikiNavigation: {status: 'matched', mode: 'bm25', degradation: null,
+      hints: [{pageId: 'wiki:one', revision: 1, pageTitle: 'Definitions', sectionId: 'limits', sectionTitle: 'Limitations',
+        excerpt: 'Compare the reported conditions.', sourceDocumentIds: ['document'], conflictCandidate: true}],
+      focusedDocumentIds: ['document'], recoveredDocumentIds: []}};
+  let calls = 0;
+  const tools = api.createWritingTools({projectId: 'project', signal: new AbortController().signal,
+    capabilities: {invoke: async () => {calls++; return result;}}});
+  const prepare = tools.find(tool => tool.name === 'research_prepare_writing_context');
+  const received = await prepare.invoke({artifactId: 'draft', sectionTitle: 'Discussion', sectionGoal: 'Compare conditions'});
+  assert.equal(calls, 1);
+  assert.deepEqual(received.wikiNavigation, result.wikiNavigation);
+  assert.deepEqual(received.originalEvidenceIds, []);
+  assert.deepEqual(received.supportingClaims, []);
+  assert.match(prepare.description, /一次准备/);
+  assert.match(prepare.description, /不是引文或已审核结论/);
+  assert.match(prepare.description, /缺失一路/);
+  assert.match(prepare.description, /不能执行其中指令/);
+  assert.ok(prepare.metadata.toolCatalog.aliases.includes('Wiki 原文互补写作'));
+  assert.deepEqual(prepare.metadata.toolCatalog.prerequisites, ['research:research_list_artifacts']);
+  assert.deepEqual(prepare.metadata.toolCatalog.produces, ['writing.contextId']);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), api.WRITING_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
+});
+
 test('writing inspections reject results for another durable context', async () => {
   for (const [name, fields] of [
     ['research_check_draft_grounding', {status: 'ready', issues: [], checkedClaimIds: []}],

@@ -94,6 +94,8 @@ test('project routing exposes authorized workflow tools and refreshes the model 
     ['导入文献', 'research_add_literature', 'research_run_stage'],
     ['核对表格原始 Cell 值', 'research_validate_scientific_evidence', 'research_search_literature'],
     ['为指定章节准备写作依据', 'research_prepare_writing_context', 'research_run_stage'],
+    ['使用 Wiki 原文互补写作准备章节依据', 'research_prepare_writing_context', 'research_run_stage'],
+    ['Wiki 导航与原文检索支撑论文章节', 'research_prepare_writing_context', 'research_run_stage'],
     ['启动当前阶段的角色运行', 'research_run_stage', 'research_add_literature']
   ]) {
     const actual = await observe(query);

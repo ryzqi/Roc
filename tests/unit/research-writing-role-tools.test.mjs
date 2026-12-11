@@ -49,3 +49,70 @@ test('writing role binds project, input artifact and context receipts and reject
     await assert.rejects(check.invoke(request),/writing_role_cancelled/);
   }finally{await f.close();}
 });
+
+
+test('writing worker replay reauthorizes Wiki-only sources even when original retrieval has no passage',async()=>{
+  const f=fixture(),controller=new AbortController();
+  const authorize=f.repository.scientificExtraction.authorizeDocument,readCurrent=f.repository.wiki.readCurrent;
+  try{
+    let calls=0,revoked=false,mutate=page=>page;
+    f.repository.wiki.readCurrent=async(projectId,pageId,signal)=>{
+      assert.equal(projectId,f.project.id);assert.equal(pageId,'wiki:one');assert.equal(signal,controller.signal);
+      return mutate({page:{id:'wiki:one',projectId:f.project.id,revision:1},current:{revision:1,sections:[
+        {id:'section',title:'Open questions',body:'Check the population and measurement conditions.',status:'current'}]}});
+    };
+    const authorized=[];
+    f.repository.scientificExtraction.authorizeDocument=(projectId,documentId)=>{
+      assert.equal(projectId,f.project.id);authorized.push(documentId);
+      if(revoked&&documentId==='wiki-only-document')throw new Error('research_scientific_document_scope_invalid');
+    };
+    const result={contextId:'writing-context:wiki-only',basisDigest:'a'.repeat(64),projectId:f.project.id,artifactId:f.artifactId,
+      sourcePapers:[],relevantFacts:[],originalEvidenceIds:[],supportingClaims:[],counterEvidence:[],
+      knowledgeGaps:['no original evidence'],limitations:[],status:'incomplete',
+      wikiNavigation:{status:'matched',mode:'bm25',degradation:null,
+        hints:[{pageId:'wiki:one',revision:1,pageTitle:'Unreviewed overview',sectionId:'section',sectionTitle:'Open questions',
+          excerpt:'Check the population and measurement conditions.',sourceDocumentIds:['wiki-only-document'],conflictCandidate:false}],
+        focusedDocumentIds:['wiki-only-document'],recoveredDocumentIds:[]}};
+    const tools=createResearchTestRoleTools(api,{run:f.run,context:f.repository.runs.getContext(f.run.id),repository:f.repository,
+      signal:controller.signal,capabilities:{invoke:async(name,request,signal)=>{
+        calls++;assert.equal(name,'research.writing.prepareContext');assert.equal(request.projectId,f.project.id);
+        assert.equal(signal,controller.signal);return result;
+      }}});
+    const prepare=tools.find(tool=>tool.name==='prepare_writing_context');
+    assert.match(prepare.description,/不是引文或审核结论/);
+    const request={artifactId:f.artifactId,sectionTitle:'Discussion',sectionGoal:'Resolve comparison conditions',documentIds:[]};
+    assert.deepEqual(await prepare.invoke(request),result);
+    assert.deepEqual(await prepare.invoke(request),result);
+    assert.equal(calls,1,'same authorized invocation replays the durable preparation');
+    assert.deepEqual(authorized,Array(4).fill('wiki-only-document'));
+    revoked=true;
+    await assert.rejects(prepare.invoke(request),/document_scope_invalid/);
+    assert.equal(calls,1,'revoked Wiki source must not re-run or return the cached preparation');
+    assert.equal(authorized.at(-1),'wiki-only-document');
+    revoked=false;
+    for(const change of [
+      page=>({...page,page:{...page.page,revision:2}}),
+      page=>({...page,current:{...page.current,revision:2}}),
+      page=>({...page,current:null}),
+      page=>({...page,current:{...page.current,sections:[]}}),
+      page=>({...page,current:{...page.current,sections:page.current.sections.map(section=>({...section,status:'stale'}))}}),
+      page=>({...page,current:{...page.current,sections:page.current.sections.map(section=>({...section,body:'Different conclusion.'}))}}),
+      page=>({...page,page:{...page.page,projectId:'foreign'}}),
+      ()=>{throw new Error('wiki_page_not_found');}
+    ]){
+      mutate=change;
+      await assert.rejects(prepare.invoke(request),/research_writing_wiki_context_stale/);
+      assert.equal(calls,1,'stale cached navigation fails closed without duplicating a preparation effect');
+    }
+    mutate=page=>{revoked=true;return page;};
+    await assert.rejects(prepare.invoke(request),/document_scope_invalid/,'membership is rechecked after async Wiki validation');
+    revoked=false;
+    mutate=page=>{f.tasks.setStatus(f.run.taskId,f.project.id,'paused','fixture',['active']);return page;};
+    await assert.rejects(prepare.invoke(request),/task_not_active/);
+    f.tasks.setStatus(f.run.taskId,f.project.id,'active','fixture',['paused']);
+    mutate=page=>{controller.abort(new Error('writing_role_cancelled'));return page;};
+    await assert.rejects(prepare.invoke(request),/writing_role_cancelled/);
+  }finally{
+    f.repository.scientificExtraction.authorizeDocument=authorize;f.repository.wiki.readCurrent=readCurrent;await f.close();
+  }
+});

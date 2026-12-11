@@ -50,6 +50,7 @@ before(async()=>{
   writeFileSync(join(directory,'main.cjs'),`const {app,BrowserWindow}=require('electron');
     app.setPath('userData',${JSON.stringify(join(directory,'data'))});app.whenReady().then(()=>new BrowserWindow({show:false,width:1100,height:800}).loadFile(${JSON.stringify(join(directory,'index.html'))}));`);
   app=await _electron.launch({executablePath:electronPath,args:[join(directory,'main.cjs')]});page=await app.firstWindow();page.setDefaultTimeout(7000);
+  await page.setViewportSize({width:1100,height:800});
   page.on('pageerror',error=>errors.push(error.message));windowId=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.id);
   await page.exposeFunction('fromMain',async(method,input)=>{
     const f=active;
@@ -274,6 +275,45 @@ test('routine audit notes stay out of reading while source problems remain acces
   assert.doesNotMatch(messages.join('\n'),/不能据此确认科学支持|此页尚无到其他 Wiki/);
   await detail.getByRole('button',{name:'刷新页面',exact:true}).click();
   await detail.getByRole('button',{name:'刷新页面',exact:true}).waitFor();
+});
+test('writing guide navigates incomplete sections across pagination and hands off original-evidence checks without writes',async()=>{
+  const f=await scene();
+  let value=f.repository.wiki.read(f.project.id,(await f.repository.wiki.search(f.project.id)).pages[0].id);
+  for(let index=1;index<=11;index++){
+    value=api.withResearchHumanContext({capability:'research.wiki.save',projectId:f.project.id,windowId},()=>
+      f.repository.wiki.save({projectId:f.project.id,pageId:value.page.id,expectedRevision:value.page.revision,
+        expectedBasisDigest:value.basisDigest,section:{id:`writing-note-${index}`,title:`写作笔记 ${index}`,
+          body:`Uncited synthesis ${index}.`,evidenceIds:[],claimIds:[],links:[]}},'human'));
+  }
+  await page.getByTestId('wiki-page-row').click();
+  const detail=page.getByTestId('wiki-page-detail'),guide=detail.getByTestId('wiki-writing-guide');
+  await guide.getByText('待补全依据：11 节',{exact:true}).waitFor();
+  assert.equal(await detail.getByRole('heading',{name:'写作笔记 11',exact:true}).count(),0);
+  await guide.locator('summary').click();
+  await guide.getByRole('button',{name:'写作笔记 11：未绑定原始证据',exact:true}).click();
+  await expect(detail.getByRole('heading',{name:'写作笔记 11',exact:true})).toBeFocused();
+  await expect(detail.getByRole('button',{name:'前 10 节',exact:true})).toBeEnabled();
+  await page.evaluate(()=>window.setWikiWritable(false));
+  await guide.getByRole('button',{name:'核对写作依据',exact:true}).click();
+  const prompt=await page.evaluate(()=>window.promptForAssistant);
+  assert.match(prompt,/research_wiki_read/);assert.match(prompt,/research_search_scientific_knowledge/);
+  assert.match(prompt,/research_read_scientific_context/);assert.match(prompt,/research_validate_scientific_evidence/);
+  assert.match(prompt,/不修改 Wiki、稿件或审核状态/);assert.match(prompt,/不作为可引用的原始证据/);
+  assert.match(prompt,/不要只搜索 Wiki 已列出的论文/);
+  for(const literal of [JSON.stringify(f.project.id),JSON.stringify(value.page.id),`"expectedRevision":${value.page.revision}`,
+    `"expectedBasisDigest":${JSON.stringify(value.basisDigest)}`])assert.ok(prompt.includes(literal),literal);
+  assert.equal((await page.evaluate(()=>window.wikiCalls)).filter(call=>
+    ['saveWiki','compileWiki','rollbackWiki','resynthesizeWiki','retryWikiPaper'].includes(call.method)).length,0);
+  for(const width of [380,1100]){
+    await page.setViewportSize({width,height:800});
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
+    if(process.env.ROC_UI_CAPTURE_DIR)await page.screenshot({path:join(captures,`writing-guide-${width}.png`)});
+  }
+  f.holdMethod='readWiki';f.hold=deferred();
+  // The normal polling read also retires the handoff until the page is current again.
+  await expect(guide.getByRole('button',{name:'核对写作依据',exact:true})).toBeDisabled();
+  f.holdMethod=null;f.hold.release();
+  await expect(guide.getByRole('button',{name:'核对写作依据',exact:true})).toBeEnabled();
 });
 test('layer and template filters query real persisted pages and template creation retains draft protection',async()=>{
   const f=await scene();
