@@ -356,7 +356,7 @@ test('real role preparation preserves approved input identity and can complete w
     const request={artifactId,sectionTitle:'Related Work',sectionGoal:'Dataset C F1 results',documentIds:[]};
     await assert.rejects(prepare.invoke({...request,artifactId:'not-an-input'}),/not_in_run_inputs/);
     assert.equal(calls,0);
-    await assert.rejects(tools.find(tool=>tool.name==='check_draft_grounding').invoke({artifactId,contextId:'context'}),/manuscript_artifact_required/);
+    await assert.rejects(tools.find(tool=>tool.name==='inspect_writing').invoke({check:'grounding',artifactId,contextId:'context'}),/manuscript_artifact_required/);
     const context = await prepare.invoke(request);
     assert.equal(context.artifactId,artifactId);
     assert.ok(context.sourcePapers.some(source=>source.documentId===f.document.id));

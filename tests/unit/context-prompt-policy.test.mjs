@@ -113,7 +113,9 @@ test('context prefixes stay deterministic under tool ordering and keep request t
   assert.equal(first.find(block => block.type === 'task_contract').trustZone, 'user-reference');
   assert.equal((first.find(block => block.type === 'tools').content.match(/^- read_file$/gm) ?? []).length, 0);
   const empty = serializePromptBlocks(otherWorkspace);
-  assert.ok(empty.indexOf('BLOCK:workspace:') < empty.indexOf('BLOCK:tools:'));
+  assert.ok(empty.indexOf('BLOCK:tools:') < empty.indexOf('BLOCK:workspace:'));
+  assert.deepEqual(first.slice(0, stable(first).length), stable(first));
+  assert.deepEqual(otherWorkspace.slice(0, stable(otherWorkspace).length), stable(otherWorkspace));
   const noTools = assembleContextHarness({ ...base, allowedToolNames: [] });
   for (const name of [...unavailable, 'ls', 'read_file']) assert.equal(noTools.systemPrompt.includes(`- ${name}`), false);
 });

@@ -112,14 +112,14 @@ asyncProperty(['b1d1a37'], 'kernel startup faults roll back all acquired resourc
 ], async (count, failureIndex, stage, cleanupFaults, closeFault) => {
   const root = await mkdtemp(join(directory, 'kernel-')), order = [], startupError = new Error('startup_fault');
   const expectedFaults = [startupError];
-  let first = true, bus, received = 0;
+  let first = true, cleanupFailure = true, bus, received = 0;
   const failureAt = failureIndex % count;
   const runtime = new api.KernelRuntime({rootDir: root, safeStorage: {},
     logService: {createPluginLogger: () => ({info() {}, warn() {}, error() {}})},
     createPlugins(pool) {
       if (!first) return [];
       const close = pool.closeAll.bind(pool);
-      pool.closeAll = () => {order.push('database'); close(); if (closeFault) {const error = new Error('close_fault'); expectedFaults.push(error); throw error;}};
+      pool.closeAll = () => {order.push('database'); close(); if (closeFault && cleanupFailure) {const error = new Error('close_fault'); expectedFaults.push(error); throw error;}};
       const stop = runtime.infrastructure.maintenanceService.stopAndWait.bind(runtime.infrastructure.maintenanceService);
       runtime.infrastructure.maintenanceService.stopAndWait = async () => {order.push('maintenance'); await stop();};
       return Array.from({length: count}, (_, index) => plugin(String(index), index, async context => {
@@ -129,7 +129,7 @@ asyncProperty(['b1d1a37'], 'kernel startup faults roll back all acquired resourc
       }, async () => {
         order.push(index);
         assert.equal(pool.getConnection(`@roc/plugin-${index}`).open, true);
-        if (cleanupFaults[index % cleanupFaults.length]) {const error = new Error(`cleanup:${index}`); expectedFaults.push(error); throw error;}
+        if (cleanupFailure && cleanupFaults[index % cleanupFaults.length]) {const error = new Error(`cleanup:${index}`); expectedFaults.push(error); throw error;}
       }, async () => {if (index === failureAt && stage === 'healthCheck') throw startupError; return {status: 'healthy'};}));
     }});
   try {
@@ -139,6 +139,10 @@ asyncProperty(['b1d1a37'], 'kernel startup faults roll back all acquired resourc
     await bus.publish({type: 'property.event', source: 'property', payload: {}, createdAt: new Date().toISOString()});
     assert.equal(received, 0, 'failed plugin subscriptions must be removed');
     assert.deepEqual(runtime.getStatus(), {started: false, plugins: {}});
+    if (closeFault) await assert.rejects(runtime.start(), /kernel_runtime_cleanup_pending/u);
+    cleanupFailure = false;
+    await runtime.shutdown();
+    assert.equal(order.at(-1), 'database');
     first = false; await runtime.start(); assert.equal(runtime.getStatus().started, true);
   } finally {await runtime.shutdown().catch(() => {}); await rm(root, {recursive: true, force: true});}
 }, {numRuns: 20});
@@ -215,7 +219,7 @@ asyncProperty(['23e56cd'], 'verified historical schemas migrate once while prese
     await api.migrateDatabasesOnStartup(fixture.pluginData);
     const db = new Database(fixture.path, {readonly: true});
     try {
-      assert.equal(db.prepare('SELECT current_version FROM schema_metadata').pluck().get(), 79);
+      assert.equal(db.prepare('SELECT current_version FROM schema_metadata').pluck().get(), 80);
       for (const name of preserved) assert.deepEqual(fingerprintTable(db, name), fingerprints[name]);
       assert.equal(db.prepare("SELECT count(*) FROM research_wiki_fts WHERE research_wiki_fts MATCH 'historicaltoken'").pluck().get(), matches);
       assert.deepEqual(db.pragma('foreign_key_check'), []); assert.equal(db.pragma('integrity_check', {simple: true}), 'ok');
@@ -223,7 +227,7 @@ asyncProperty(['23e56cd'], 'verified historical schemas migrate once while prese
     const backupBase = join(fixture.pluginData, 'schema-backups'), entries = readdirSync(backupBase);
     assert.equal(entries.length, 1);
     const receipt = JSON.parse(readFileSync(join(backupBase, entries[0], 'manifest.json'), 'utf8'));
-    assert.equal(receipt.status, 'complete'); assert.deepEqual(receipt.backups.map(item => [item.fromVersion, item.toVersion]), [[version, 79]]);
+    assert.equal(receipt.status, 'complete'); assert.deepEqual(receipt.backups.map(item => [item.fromVersion, item.toVersion]), [[version, 80]]);
     await api.migrateDatabasesOnStartup(fixture.pluginData); assert.deepEqual(readdirSync(backupBase), entries);
   } finally {await rm(fixture.root, {recursive: true, force: true});}
 }, {numRuns: 16});

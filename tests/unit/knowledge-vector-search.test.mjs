@@ -205,11 +205,11 @@ test('vector ranking hydrates only top hits and preserves exact project/global r
         ORDER BY vec_distance_cosine(e.vector_blob, ?) ASC LIMIT ?`);
       const args = projectId === null ? ['space', 32, query, 10] : ['space', 32, projectId, query, 10];
       const expected = legacy.all(...args);
-      const search = () => repo.vectorSearch(projectId, 10, { spaceKey: 'space', dimensions: 32, blob: query });
+      const search = () => repo.vectorSearch(projectId, 10, { spaceKey: 'space', dimensions: 32, blob: query }, null, null);
       const hits = search();
       assert.deepEqual(hits.map(h => h.chunkId), expected.map(h => h.chunk_id));
       assert.deepEqual(hits.map(h => h.content), expected.map(h => h.content));
-      assert.deepEqual(repo.vectorSearch(projectId, 10, { spaceKey: 'absent', dimensions: 32, blob: query }), []);
+      assert.deepEqual(repo.vectorSearch(projectId, 10, { spaceKey: 'absent', dimensions: 32, blob: query }, null, null), []);
     }
   } finally { db.close(); }
 });

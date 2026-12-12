@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before} from 'node:test';
 import {createHash} from 'node:crypto';
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
+import {spawnRepositoryPythonSync} from '../../../scripts/lib/python-toolchain.mjs';
 import {access, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fc, asyncProperty} from '../../property-support.mjs';
@@ -16,7 +15,6 @@ before(async () => {[worker, production, api] = await Promise.all([
 after(() => api?.dispose());
 const hash = value => createHash('sha256').update(value).digest('hex');
 const word = fc.array(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz'), {minLength: 1, maxLength: 30}).map(xs => xs.join(''));
-const exec = promisify(execFile);
 
 asyncProperty(['0ef451d', '3b8acb7'], 'Python verification accepts only unrecorded regular Finder files and consumes each generated trusted handoff exactly once',
   [fc.uint8Array({minLength: 1, maxLength: 3000}), fc.subarray(['runtime', 'model', 'prompts', 'spec']),
@@ -59,7 +57,9 @@ try:
     print('verified=1')
 finally: case.doCleanups()
 `;
-    const result = await exec('python3', ['-I', '-B', '-c', source, JSON.stringify({bytes: [...raw], areas, damage, seconds, bits})], {timeout: 30000});
+    const result = spawnRepositoryPythonSync(['-I', '-B', '-c', source,
+      JSON.stringify({bytes: [...raw], areas, damage, seconds, bits})], {timeout: 30000, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
     assert.equal(result.stdout.trim(), 'verified=1'); assert.equal(result.stderr, '');
   }, {numRuns: 12});
 

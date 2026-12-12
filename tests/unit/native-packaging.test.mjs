@@ -8,6 +8,9 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import {
   createPackagingEnvironment,
+  findLanggraphSdkPackageRoots,
+  hasBundledPnpmRelativeImports,
+  rewriteBundledPnpmRelativeImports,
   verifyWorkspaceBetterSqlite3
 } from '../../scripts/lib/native-packaging.mjs';
 
@@ -35,6 +38,31 @@ async function listen(t, server) {
   }));
   return server.address().port;
 }
+
+test('locked LangGraph SDK 1.17.1 imports are repaired without rewriting data or comments', () => {
+  const retry = '../node_modules/.pnpm/p-retry@7.1.1/node_modules/p-retry/index.js';
+  const queue = '../node_modules/.pnpm/p-queue@9.1.0/node_modules/p-queue/dist/index.cjs';
+  const literal = `from "${retry}"`;
+  const source = `// ${literal}\nconst text = ${JSON.stringify(literal)};\n` +
+    `import retry from '${retry}';\nconst queue = require('${queue}');\n`;
+  const rewritten = rewriteBundledPnpmRelativeImports(source);
+  assert.equal(rewritten, `// ${literal}\nconst text = ${JSON.stringify(literal)};\n` +
+    'import retry from "p-retry";\nconst queue = require("p-queue");\n');
+  assert.equal(hasBundledPnpmRelativeImports(source), true);
+  assert.equal(hasBundledPnpmRelativeImports(rewritten), false);
+  assert.equal(rewriteBundledPnpmRelativeImports(rewritten), rewritten);
+  assert.throws(() => rewriteBundledPnpmRelativeImports(
+    `export * from '${retry.replace('/index.js', '/internal.js')}';`
+  ), /Unsupported SDK bundled import/u);
+});
+
+test('SDK packaging resolves one active dependency instance and tolerates an absent install', async t => {
+  const root = await runtimeRoot(t);
+  assert.deepEqual(findLanggraphSdkPackageRoots(root), []);
+  const roots = findLanggraphSdkPackageRoots();
+  assert.equal(roots.length, 1);
+  assert.equal((await stat(join(roots[0], 'package.json'))).isFile(), true);
+});
 
 test('packaging fetch reaches Electron downloads through an environment proxy', async t => {
   const root = await runtimeRoot(t);

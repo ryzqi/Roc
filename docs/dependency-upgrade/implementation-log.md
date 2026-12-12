@@ -1,5 +1,28 @@
 # 依赖升级实施记录
 
+## 阶段 6：依赖清理与合同修复
+
+状态：**Verified passing**（本阶段定向检查）；完整发布回归由阶段 7 单独记录。
+
+把 `ignoredOptionalDependencies` 迁移为 pnpm 的 `overrides` / `:optional` 选择器，保留 macOS ARM64 平台约束并消除弃用配置。为 `micromark-extension-math>katex` 增加精确 0.18.10 override，修复 GHSA-238p-pmpm-9mq7；`pnpm audit --json` 的 info／low／moderate／high／critical 均为 **0**。剩余直接依赖均有实际调用，不合并职责不同的 PDF、ZIP、CSV 组件。
+
+官方 LangGraph SDK **1.17.1** 归档 integrity 已核验；224 个 JS/CJS 文件中，`utils/async_caller` 仍通过 pnpm 私有路径引用 p-retry 和 p-queue，不能删除修复。改为 Node 解析当前实际依赖实例，替代遍历 pnpm store；用现有 Babel parser 只识别模块语法，保留注释和普通字符串，仅允许已验证的两个入口，未知布局明确失败。回归覆盖 ESM／CJS、幂等、误匹配防护及拒绝未知子路径。
+
+修复既有测试数据合同：schema 80、显式 vectorSearch 参数、运行能力 JSON、inspect_writing 工具入口、回执文案、仓库 Python 解释器和 kernel 清理失败后的显式 shutdown。提示块的稳定 capability 前缀放在 workspace 之前，并补充连续性断言。原生评测的无子工具策略 fixture 不再凭空期望默认权限。重新生成工具清单。
+
+Renderer 的退出图标在动态启用减少动画时清除原生动画留下的变换；Hub／资源取消测试显式延迟 IPC 回执，覆盖真实请求仍待返回的状态。搜索设置测试原先等待系统 Keychain 授权而阻塞，改用仅进程内持有密钥的 AES-GCM backend，仍验证密文存储和 UI 行为；系统 Keychain 交互授权不在这组测试的验收范围。
+
+仓库根执行：
+
+- `pnpm install --frozen-lockfile`、`pnpm build`（11.49 秒）、`pnpm typecheck`、`pnpm verify:native-packaging`、`pnpm audit --json`：通过。
+- 10 文件合同回归：**101/101**；4 文件 Renderer 回归：**49/49**。精确命令保存在 `cleanup.json`。
+- `pnpm evaluation:native:check`：**94/94**；context／工具角色／usage 回归：**30/30**。
+- `node --test tests/renderer/search-settings.test.mjs`：**6/6**；凭据服务、vault 和 secret-storage：**35/35**。
+- `node --test tests/unit/native-packaging.test.mjs`：**5/5**；`node scripts/generate-tool-inventory.mjs --check`、`git diff --check`：通过。
+- 主动 LSP 对最后 3 个变更文件无错误，1 clean、2 silent-on-clean 未确认。
+
+本地证据在 `.artifacts/dependency-upgrade/cleanup*`，可提交报告见 `cleanup.json`。所有阶段 3 既有变更仍留在工作区；本阶段索引使用 HEAD 清单生成独立 lockfile，只提交依赖清理增量。完整 Renderer 基线曾超时并受 Keychain 阻塞，未将该次运行标为通过，最终全量结果由阶段 7 记录。
+
 ## 阶段 5：Python 与独立运行时
 
 状态：**Verified passing**（运行时可复现、固定样本 OCR 和二进制执行验收）；科学语料质量评估仍有下述缺口。

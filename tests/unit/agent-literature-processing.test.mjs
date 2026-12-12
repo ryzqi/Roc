@@ -52,7 +52,7 @@ test('add defaults to fulltext_auto, returns metadata receipt promptly and prese
   assert.equal(output.metadataImported, 3);
   assert.equal(output.processingQueued, 3);
   assert.equal(output.acquisitionBatchId, 'batch-a');
-  assert.match(output.reportingInstruction, /不是完成数/u);
+  assert.match(output.reportingInstruction, /不是全文完成数/u);
   assert.equal(f.calls.length, 1, 'enqueue receipt must not poll or wait for background completion');
   // A completed conversation cannot retroactively cancel already accepted background work.
   f.controller.abort();

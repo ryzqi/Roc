@@ -66,6 +66,7 @@ before(async () => {
     if (method === 'getScholarlyHistory') return {ok: true, data: f.scholarly.history(input)};
     if (f.holdRead === method) {f.readStarted.release(); await f.readHold.promise;}
     const result = await f.bridge.invoke(`research.${method}`, [input], 74);
+    if (method === 'captureResource' && f.captureReplyHold) await f.captureReplyHold.promise;
     if (f.holdReply === method) {f.replyStarted.release(); await f.replyHold.promise;}
     if (f.dropReply === method && result.ok) {
       f.dropReply = null;
@@ -174,8 +175,10 @@ test('resource capture is synchronous and its actual reader toggle cannot unmoun
   await page.getByTestId('reader-resource-observation').waitFor();
 });
 
-test('resource cancellation stays independent and preserves the request until the capture actually exits', async () => {
+test('resource cancellation stays independent until the original capture reply arrives', async () => {
   const f = scene(); f.waitNetwork = true; f.networkStarted = deferred(); f.abortObserved = deferred(); f.abortFinish = deferred();
+  // HTTP cancellation fences late fetches immediately; delay the IPC reply separately.
+  f.captureReplyHold = deferred();
   await mount(f); await open(); await page.getByLabel('数据集或软件 DOI', {exact: true}).fill(doi);
   await page.getByRole('button', {name: '查询并保存资源', exact: true}).click(); await f.networkStarted.promise;
   f.holdReply = 'cancelResourceCapture'; f.replyStarted = deferred(); f.replyHold = deferred();
@@ -189,7 +192,10 @@ test('resource cancellation stays independent and preserves the request until th
   await page.getByText('主进程已接收取消信号；等待查询结束。', {exact: true}).waitFor();
   await expect(page.getByRole('button', {name: '取消资源查询', exact: true})).toBeVisible();
   await expect(page.getByLabel('数据集或软件 DOI', {exact: true})).toBeDisabled();
-  f.abortFinish.release(); await page.getByRole('button', {name: '重试原资源请求', exact: true}).waitFor();
+  await f.abortObserved.promise;
+  f.abortFinish.release(); f.captureReplyHold.release();
+  await page.getByRole('button', {name: '重试原资源请求', exact: true}).waitFor();
+  assert.equal(f.resources.history({projectId: f.project.id, doi: null, offset: 0, limit: 20}).total, 0);
 });
 
 test('association writes synchronously freeze source selection and keep their exact failed request for retry', async () => {

@@ -68,6 +68,7 @@ before(async () => {
     if (method === 'getScholarlyHistory') return {ok: true, data: f.scholarly.history(input)};
     if (method === 'getResourceHistory') return {ok: true, data: f.resources.history(input)};
     const result = await f.bridge.invoke(`research.${method}`, [input], 74);
+    if (method === 'captureHuggingFace' && f.captureReplyHold) await f.captureReplyHold.promise;
     if (f.holdReply === method) {f.replyStarted.release(); await f.replyHold.promise;}
     if (f.dropReply === method && result.ok) {f.dropReply = null;
       return {ok: false, error: {code: 'synthetic_reply_lost', message: '已写入但测试回执丢失', category: 'degraded', retryable: true}};}
@@ -169,8 +170,10 @@ test('Hub capture synchronously freezes its actual reader toggle and sends one r
   await page.getByTestId('reader-hf-observation').waitFor();
 });
 
-test('Hub capture cancellation is independent and keeps the original request until the actual abort finishes', async () => {
+test('Hub capture cancellation stays independent until the original capture reply arrives', async () => {
   const f = await scene(); f.waitNetwork = true; f.networkStarted = deferred(); f.abortObserved = deferred(); f.abortFinish = deferred();
+  // HTTP cancellation fences late fetches immediately; delay the IPC reply separately.
+  f.captureReplyHold = deferred();
   await mount(f); await open(); await page.getByLabel('Hub 仓库', {exact: true}).fill(identity.repo);
   await page.getByLabel('提交 SHA', {exact: true}).fill(identity.revision);
   await page.getByRole('button', {name: '查询并保存 Hub 元数据', exact: true}).click(); await f.networkStarted.promise;
@@ -185,7 +188,9 @@ test('Hub capture cancellation is independent and keeps the original request unt
   await page.getByText('主进程已接收取消信号；等待查询结束。', {exact: true}).waitFor();
   await expect(page.getByLabel('Hub 仓库', {exact: true})).toBeDisabled();
   await expect(page.getByRole('button', {name: '取消 Hub 查询', exact: true})).toBeVisible();
-  f.abortFinish.release(); await page.getByRole('button', {name: '重试原 Hub 请求', exact: true}).waitFor();
+  await f.abortObserved.promise;
+  f.abortFinish.release(); f.captureReplyHold.release();
+  await page.getByRole('button', {name: '重试原 Hub 请求', exact: true}).waitFor();
   assert.equal(f.observations.history({projectId: f.project.id, identity: null, offset: 0, limit: 20}).total, 0);
 });
 

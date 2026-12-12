@@ -1,3 +1,4 @@
+import { parse } from '@babel/parser';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -12,7 +13,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { packageJsonPath, projectRoot } from './project-paths.mjs';
 
@@ -21,49 +22,59 @@ export const betterSqlite3WorkspaceRequireBase = packageJsonPath;
 
 const probeScriptPath = resolve(projectRoot, 'scripts', 'probe-better-sqlite3.cjs');
 
+function moduleSpecifier(node) {
+  if (['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration', 'ImportExpression'].includes(node.type)) {
+    return node.source;
+  }
+  if (node.type === 'CallExpression' && node.callee.type === 'Identifier' &&
+      node.callee.name === 'require' && node.arguments.length === 1) return node.arguments[0];
+  return null;
+}
+
+function bundledPnpmImports(source) {
+  const imports = [];
+  const queue = [parse(source, { sourceType: 'unambiguous' }).program];
+  while (queue.length > 0) {
+    const node = queue.pop();
+    if (node === null || typeof node !== 'object') continue;
+    if (Array.isArray(node)) {
+      queue.push(...node);
+      continue;
+    }
+    const specifier = moduleSpecifier(node);
+    if (specifier?.type === 'StringLiteral' && specifier.value.includes('node_modules/.pnpm/')) imports.push(specifier);
+    for (const [key, value] of Object.entries(node)) {
+      if (key !== 'comments' && key !== 'tokens' && value !== null && typeof value === 'object') queue.push(value);
+    }
+  }
+  return imports;
+}
+
 export function hasBundledPnpmRelativeImports(source) {
-  return typeof source === 'string' && source.includes('node_modules/.pnpm/');
+  return typeof source === 'string' && source.includes('node_modules/.pnpm/') && bundledPnpmImports(source).length > 0;
 }
 
 export function rewriteBundledPnpmRelativeImports(source) {
   if (typeof source !== 'string' || source.length === 0) {
     throw new Error('rewriteBundledPnpmRelativeImports requires a non-empty source string.');
   }
-
   let next = source;
-  next = next.replace(
-    /from\s+["'](?:\.\.\/)+node_modules\/\.pnpm\/[^"']+\/node_modules\/((?:@[^/"']+\/)?[^/"']+)\/[^"']+["']/g,
-    'from "$1"'
-  );
-  next = next.replace(
-    /import\s+["'](?:\.\.\/)+node_modules\/\.pnpm\/[^"']+\/node_modules\/((?:@[^/"']+\/)?[^/"']+)\/[^"']+["']/g,
-    'import "$1"'
-  );
-  next = next.replace(
-    /require\(\s*["'](?:\.\.\/)+node_modules\/\.pnpm\/[^"']+\/node_modules\/((?:@[^/"']+\/)?[^/"']+)\/[^"']+["']\s*\)/g,
-    'require("$1")'
-  );
+  for (const specifier of bundledPnpmImports(source).sort((a, b) => b.start - a.start)) {
+    // The locked SDK's two vendored entrypoints are public package roots.
+    // Reject new layouts rather than silently dropping arbitrary subpaths.
+    const match = /^(?:\.\.\/)+node_modules\/\.pnpm\/[^/]+\/node_modules\/(p-retry\/index\.(?:js|cjs)|p-queue\/dist\/index\.(?:js|cjs))$/u.exec(specifier.value);
+    if (match === null) throw new Error(`Unsupported SDK bundled import: ${specifier.value}`);
+    const packageName = match[1].split('/')[0];
+    next = next.slice(0, specifier.start) + JSON.stringify(packageName) + next.slice(specifier.end);
+  }
   return next;
 }
 
 export function findLanggraphSdkPackageRoots(targetProjectRoot = projectRoot) {
-  const roots = [];
-  const pnpmDir = resolve(targetProjectRoot, 'node_modules', '.pnpm');
-  if (!existsSync(pnpmDir)) {
-    return roots;
-  }
-
-  for (const entry of readdirSync(pnpmDir, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !entry.name.startsWith('@langchain+langgraph-sdk@')) {
-      continue;
-    }
-    const packageRoot = resolve(pnpmDir, entry.name, 'node_modules', '@langchain', 'langgraph-sdk');
-    if (existsSync(resolve(packageRoot, 'package.json'))) {
-      roots.push(packageRoot);
-    }
-  }
-
-  return roots;
+  if (!existsSync(resolve(targetProjectRoot, 'node_modules'))) return [];
+  const workspaceRequire = createRequire(resolve(targetProjectRoot, 'package.json'));
+  const graphRequire = createRequire(workspaceRequire.resolve('@langchain/langgraph'));
+  return [dirname(graphRequire.resolve('@langchain/langgraph-sdk/package.json'))];
 }
 
 function listPackagingCandidateFiles(packageRoot) {

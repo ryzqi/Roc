@@ -15,47 +15,50 @@ overrides:
   # Markdown, Mermaid and Tiptap must render with the version matching our CSS.
   # Old rehype/remark ranges otherwise retain vulnerable KaTeX 0.16 releases.
   katex: 0.19.1
+  # micromark's HTML compiler still accepts the stable renderToString API.
+  # Keep KaTeX above the trust fix without changing editor peers.
+  'micromark-extension-math>katex': 0.18.10
   # 仅构建 macOS，移除非目标平台打包器。
   'app-builder-lib>electron-builder-squirrel-windows': '-'
+  # Skip optional binaries for platforms outside the supported macOS target.
+  '@esbuild/win32-*:optional': '-'
+  '@esbuild/linux-*:optional': '-'
+  '@esbuild/android-*:optional': '-'
+  '@esbuild/freebsd-*:optional': '-'
+  '@esbuild/aix-*:optional': '-'
+  '@esbuild/netbsd-*:optional': '-'
+  '@esbuild/openbsd-*:optional': '-'
+  '@esbuild/sunos-*:optional': '-'
+  '@esbuild/openharmony-*:optional': '-'
+  '@rolldown/binding-win32-*:optional': '-'
+  '@rolldown/binding-linux-*:optional': '-'
+  '@rolldown/binding-android-*:optional': '-'
+  '@rolldown/binding-openharmony-*:optional': '-'
+  '@rolldown/binding-freebsd-*:optional': '-'
+  '@typescript/typescript-win32-*:optional': '-'
+  '@typescript/typescript-linux-*:optional': '-'
+  '@typescript/typescript-aix-*:optional': '-'
+  '@typescript/typescript-freebsd-*:optional': '-'
+  '@typescript/typescript-netbsd-*:optional': '-'
+  '@typescript/typescript-openbsd-*:optional': '-'
+  '@typescript/typescript-sunos-*:optional': '-'
+  '@typescript/typescript-android-*:optional': '-'
+  'lightningcss-win32-*:optional': '-'
+  'lightningcss-linux-*:optional': '-'
+  'lightningcss-android-*:optional': '-'
+  'lightningcss-freebsd-*:optional': '-'
+  'sqlite-vec-linux-*:optional': '-'
+  'sqlite-vec-windows-*:optional': '-'
+  '@napi-rs/canvas-win32-*:optional': '-'
+  '@napi-rs/canvas-linux-*:optional': '-'
+  '@napi-rs/canvas-android-*:optional': '-'
+
 
 packageExtensions:
   '@tiptap/extension-mathematics@3.35.1':
     peerDependencies:
       # The extension uses the unchanged render API; renderer tests cover 0.19.
       katex: '^0.16.4 || ^0.17.0 || ^0.18.0 || ^0.19.0'
-
-ignoredOptionalDependencies:
-  - '@esbuild/win32-*'
-  - '@esbuild/linux-*'
-  - '@esbuild/android-*'
-  - '@esbuild/freebsd-*'
-  - '@esbuild/aix-*'
-  - '@esbuild/netbsd-*'
-  - '@esbuild/openbsd-*'
-  - '@esbuild/sunos-*'
-  - '@esbuild/openharmony-*'
-  - '@rolldown/binding-win32-*'
-  - '@rolldown/binding-linux-*'
-  - '@rolldown/binding-android-*'
-  - '@rolldown/binding-openharmony-*'
-  - '@rolldown/binding-freebsd-*'
-  - '@typescript/typescript-win32-*'
-  - '@typescript/typescript-linux-*'
-  - '@typescript/typescript-aix-*'
-  - '@typescript/typescript-freebsd-*'
-  - '@typescript/typescript-netbsd-*'
-  - '@typescript/typescript-openbsd-*'
-  - '@typescript/typescript-sunos-*'
-  - '@typescript/typescript-android-*'
-  - 'lightningcss-win32-*'
-  - 'lightningcss-linux-*'
-  - 'lightningcss-android-*'
-  - 'lightningcss-freebsd-*'
-  - 'sqlite-vec-linux-*'
-  - 'sqlite-vec-windows-*'
-  - '@napi-rs/canvas-win32-*'
-  - '@napi-rs/canvas-linux-*'
-  - '@napi-rs/canvas-android-*'
 
 allowBuilds:
   better-sqlite3: false

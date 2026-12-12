@@ -188,7 +188,39 @@ overrides:
   '@electron/asar@<4.3.4': 4.3.4
   '@electron/get@<5.1.0': 5.1.0
   katex: 0.19.1
+  micromark-extension-math>katex: 0.18.10
   app-builder-lib>electron-builder-squirrel-windows: '-'
+  '@esbuild/win32-*:optional': '-'
+  '@esbuild/linux-*:optional': '-'
+  '@esbuild/android-*:optional': '-'
+  '@esbuild/freebsd-*:optional': '-'
+  '@esbuild/aix-*:optional': '-'
+  '@esbuild/netbsd-*:optional': '-'
+  '@esbuild/openbsd-*:optional': '-'
+  '@esbuild/sunos-*:optional': '-'
+  '@esbuild/openharmony-*:optional': '-'
+  '@rolldown/binding-win32-*:optional': '-'
+  '@rolldown/binding-linux-*:optional': '-'
+  '@rolldown/binding-android-*:optional': '-'
+  '@rolldown/binding-openharmony-*:optional': '-'
+  '@rolldown/binding-freebsd-*:optional': '-'
+  '@typescript/typescript-win32-*:optional': '-'
+  '@typescript/typescript-linux-*:optional': '-'
+  '@typescript/typescript-aix-*:optional': '-'
+  '@typescript/typescript-freebsd-*:optional': '-'
+  '@typescript/typescript-netbsd-*:optional': '-'
+  '@typescript/typescript-openbsd-*:optional': '-'
+  '@typescript/typescript-sunos-*:optional': '-'
+  '@typescript/typescript-android-*:optional': '-'
+  lightningcss-win32-*:optional: '-'
+  lightningcss-linux-*:optional: '-'
+  lightningcss-android-*:optional: '-'
+  lightningcss-freebsd-*:optional: '-'
+  sqlite-vec-linux-*:optional: '-'
+  sqlite-vec-windows-*:optional: '-'
+  '@napi-rs/canvas-win32-*:optional': '-'
+  '@napi-rs/canvas-linux-*:optional': '-'
+  '@napi-rs/canvas-android-*:optional': '-'
 
 packageExtensionsChecksum: sha256-1qqqdUEzy6AaEfE8YSsIP7HAZrtf1FbdWzK2utBk3Sc=
 
@@ -2441,6 +2473,10 @@ packages:
   jsonfile@6.2.1:
     resolution: {integrity: sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==}
 
+  katex@0.18.10:
+    resolution: {integrity: sha512-/B6p9eY9DX7aHBfpkHdpirDTZ5QH9xTwL9y837PWuzuv41O5jFdqNQwVQEQsimY0/iVNkwBY4+4hMfhQ7d4Dbw==}
+    hasBin: true
+
   katex@0.19.1:
     resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
     hasBin: true
@@ -3778,39 +3814,6 @@ packages:
 
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
-
-ignoredOptionalDependencies:
-  - '@esbuild/win32-*'
-  - '@esbuild/linux-*'
-  - '@esbuild/android-*'
-  - '@esbuild/freebsd-*'
-  - '@esbuild/aix-*'
-  - '@esbuild/netbsd-*'
-  - '@esbuild/openbsd-*'
-  - '@esbuild/sunos-*'
-  - '@esbuild/openharmony-*'
-  - '@rolldown/binding-win32-*'
-  - '@rolldown/binding-linux-*'
-  - '@rolldown/binding-android-*'
-  - '@rolldown/binding-openharmony-*'
-  - '@rolldown/binding-freebsd-*'
-  - '@typescript/typescript-win32-*'
-  - '@typescript/typescript-linux-*'
-  - '@typescript/typescript-aix-*'
-  - '@typescript/typescript-freebsd-*'
-  - '@typescript/typescript-netbsd-*'
-  - '@typescript/typescript-openbsd-*'
-  - '@typescript/typescript-sunos-*'
-  - '@typescript/typescript-android-*'
-  - lightningcss-win32-*
-  - lightningcss-linux-*
-  - lightningcss-android-*
-  - lightningcss-freebsd-*
-  - sqlite-vec-linux-*
-  - sqlite-vec-windows-*
-  - '@napi-rs/canvas-win32-*'
-  - '@napi-rs/canvas-linux-*'
-  - '@napi-rs/canvas-android-*'
 
 snapshots:
 
@@ -5992,6 +5995,10 @@ snapshots:
     optionalDependencies:
       graceful-fs: 4.2.12
 
+  katex@0.18.10:
+    dependencies:
+      commander: 15.1.0
+
   katex@0.19.1:
     dependencies:
       commander: 15.1.0
@@ -6366,7 +6373,7 @@ snapshots:
     dependencies:
       '@types/katex': 0.16.8
       devlop: 1.1.0
-      katex: 0.19.1
+      katex: 0.18.10
       micromark-factory-space: 2.1.0
       micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1

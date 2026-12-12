@@ -99,6 +99,9 @@
 
 }
 
+/* An interrupted glyph must also clear transforms retained by native animations. */
+.ui-icon-transition[data-motion-reduced='true'] { transform: none !important; }
+
 /* Press feedback uses the individual scale property; anchoring transforms stay intact. */
 :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) {
   transition: scale var(--duration-micro) var(--ease-standard), background-color var(--duration-micro) var(--ease-standard), color var(--duration-micro) var(--ease-standard), border-color var(--duration-micro) var(--ease-standard);

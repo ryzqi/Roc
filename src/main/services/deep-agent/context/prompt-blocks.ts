@@ -96,10 +96,10 @@ export function buildPromptBlocks(input: {
     createBlock('static', BlockStability.STATIC, buildStaticPrompt()),
     ...(input.researchProjectId === null || input.mode === 'plan'
       ? [] : [createBlock('research', BlockStability.CAPABILITY, buildResearchPrompt())]),
+    createBlock('tools', BlockStability.CAPABILITY, buildToolsPrompt(toolNames)),
     createBlock('workspace', BlockStability.WORKSPACE, input.workspacePath === null
       ? 'No workspace selected: the /workspace/ route and workspace cwd are unavailable.'
       : `Workspace: ${JSON.stringify(input.workspacePath)}`),
-    createBlock('tools', BlockStability.CAPABILITY, buildToolsPrompt(toolNames)),
     ...(input.explicitSkillContexts.length === 0 ? [] :
       [createBlock('explicit_skills', BlockStability.REQUEST, buildExplicitSkillsPrompt(input.explicitSkillContexts))]),
     ...(input.referencedFileContexts.length === 0 ? [] :

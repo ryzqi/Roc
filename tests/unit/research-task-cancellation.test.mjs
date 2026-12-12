@@ -384,7 +384,7 @@ test('actual agent cancellation capability propagates through a trusted chat ass
       VALUES ('parent-thread','chat','Parent','Research','active',?,?,?)`).run(f.project.id, timestamp, timestamp);
     f.agentDb.prepare(`INSERT INTO agent_runs
       (id,thread_id,run_number,user_input,status,started_at,ended_at,enabled_capabilities_json,run_origin)
-      VALUES ('parent-chat','parent-thread',1,'Research','completed',?,?,'{}','chat')`).run(timestamp, timestamp);
+      VALUES ('parent-chat','parent-thread',1,'Research','completed',?,?,'{"mcpServers":[],"skills":[]}','chat')`).run(timestamp, timestamp);
     const execution = { ...f.tasks.requireExecution('stage',f.run.id,f.project.id), schemaVersion: 3, nodeBinding: {kind: 'none'}, taskId: f.run.taskId, projectId: f.project.id,
       kind: 'chat', executionId: 'parent-chat', parentKind: null, parentExecutionId: null,
       associationSource: 'direct', manifestHash: 'a'.repeat(64), createdAt: timestamp };

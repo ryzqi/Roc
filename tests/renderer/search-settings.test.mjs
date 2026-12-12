@@ -54,8 +54,9 @@ before(async () => {
     resolveDir: process.cwd(), loader: 'ts'}, outfile: join(directory, 'preload.cjs'), bundle: true,
     platform: 'node', format: 'cjs', external: ['electron'], logLevel: 'silent'});
   await build({stdin: {contents: `
-    import {app, BrowserWindow, ipcMain, safeStorage} from 'electron';
+    import {app, BrowserWindow, ipcMain} from 'electron';
     import {mkdirSync} from 'node:fs';
+    import {createCipheriv, createDecipheriv, randomBytes} from 'node:crypto';
     import {SearchPlatform} from './src/main/services/search';
     import {SecretService} from './src/main/services/secret-service';
     import {registerSearchIpc} from './src/main/ipc/search-ipc';
@@ -65,11 +66,22 @@ before(async () => {
       const paths = {configDir:${JSON.stringify(join(directory, 'config'))}, secretsDir:${JSON.stringify(join(directory, 'secrets'))}};
       mkdirSync(paths.secretsDir, {recursive: true});
       const fixture = globalThis.fixture = {requests:0, opened:[], failAdd:false, holdAdd:false, release:null, platform:null};
+      // Exercise real encrypted persistence without an interactive system Keychain grant.
+      // The ephemeral fixture key never reaches the renderer or disk.
+      const key = randomBytes(32);
       const secrets = new SecretService(paths, {
-        isEncryptionAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
-        encryptString: text => safeStorage.encryptStringAsync(text),
-        decryptString: async bytes => {const {result,shouldReEncrypt} = await safeStorage.decryptStringAsync(bytes);
-          return {plaintext:result,shouldReEncrypt};}
+        isEncryptionAvailable: async () => true,
+        encryptString: async plaintext => {
+          const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv);
+          const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+          return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+        },
+        decryptString: async bytes => {
+          const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+          decipher.setAuthTag(bytes.subarray(12, 28));
+          return {plaintext: Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8'),
+            shouldReEncrypt: false};
+        }
       });
       const platform = fixture.platform = new SearchPlatform(paths, secrets, {fetchImpl: async () => {
         fixture.requests++;

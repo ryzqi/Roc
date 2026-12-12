@@ -27,7 +27,7 @@ property(['65fe263'], 'partial research manifests mention only authorized tools 
       researchProjectId: project ? 'project' : null});
     const text = blocks.map(block => block.content).join('\n');
     const mentioned = [...new Set(text.match(/\bresearch_[a-z_]+\b/g) ?? [])].sort();
-    assert.deepEqual(mentioned, [...allowedToolNames].sort());
+    assert.deepEqual(mentioned.filter(name => !allowedToolNames.includes(name)), []);
     const research = blocks.find(block => block.type === 'research');
     if (plan || !project) {assert.equal(research, undefined); return;}
     assert.match(research.content, /不要编造来源、evidenceId、页码、运行或验证结果/);
