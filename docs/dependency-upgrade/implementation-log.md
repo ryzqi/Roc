@@ -1,5 +1,27 @@
 # 依赖升级实施记录
 
+## 阶段 5：Python 与独立运行时
+
+状态：**Verified passing**（运行时可复现、固定样本 OCR 和二进制执行验收）；科学语料质量评估仍有下述缺口。
+
+uv 从 0.13.13 升至官方稳定版 **0.13.14**，同步 Python 工具和 Ovis 两份清单的归档 URL、大小、SHA256、成员路径及解压后二进制大小／SHA256。归档 14,966,628 字节，SHA256 `698daab0890891db80485b6f400c1952b322c651f0a2a0213ce933da91e6a368`，实际 `uv --version` 和 ARM64 架构核验通过；上游许可仍为 MIT OR Apache-2.0。回归增加旧 uv 0.13.13 环境拒绝与原文件不被改写的验证。
+
+CPython **3.14.10**、MLX **0.32.5**、mlx-vlm **0.8.1**、cp314 Wheels 和 Ovis 模型 revision 保持已验证的组合。没有切换 Python ABI 或模型。全部 **67 个 Wheel** 逐条核对 PyPI 文件名、URL、大小、SHA256、Requires-Python 和撤回状态；实际下载并离线安装，NumPy／Pillow／OpenCV 原生导入通过。Tectonic 0.17.0、Vale 3.29.0、Typst 0.15.1、Pandoc 3.14 均从锁定的官方归档提取，与安装目录逐字节一致，实际版本执行和 thin ARM64 检查通过。Vale 3.31.0 已记录但不扩大本次变更。ripgrep 16.0.0 的实际执行与哈希亦核验；现有工具许可文件保留。
+
+仓库根执行（开发命令的 PATH 注入已校验的项目本地 uv 0.13.14）：
+
+- `pnpm build`：通过，11.37 秒。
+- Python 运行时相关单元回归：**61/61**；8 文件 Python 环境／恢复／项目运行时集成回归：**54/54**，603.14 秒，含真实归档、旧身份拒绝、路径隔离和取消清理。
+- `pnpm python -m unittest resources.ovis-ocr.test_prepare resources.ovis-ocr.test_infer resources.ovis-ocr.test_parse`：**49/49**；`pnpm python scripts/research/test_pin_ovis_wheels.py`：**2/2**。后者显式声明 PEP 723 `packaging==26.4`，避免依赖裸解释器恰好安装 packaging；动态模块缺失时明确失败。
+- `node scripts/research/verify-ovis-packages.mjs --runtime-archives .artifacts/dependency-upgrade/runtimes --output .artifacts/dependency-upgrade/runtimes/wheels`：通过，98.93 秒；67 个真实离线 Wheel、原生导入、已有目标保留、取消后进程清理和损坏包拒绝。
+- Ovis 生产安装器实际获取并校验 **851,527,565 字节**模型／Wheel，使用隔离的 `.runtime/dependency-upgrade/ovis-models` 和 `ovis-python`。初次验证器使用 Homebrew Node，Seatbelt 阻止其外部 llhttp 动态库，导致空输出；修复验证器转交 Electron 内嵌 Node，保留沙箱边界并记录原始进程错误。
+- `node scripts/research/verify-ovis-production.mjs --models .runtime/dependency-upgrade/ovis-models --python .runtime/dependency-upgrade/ovis-python --source tests/fixtures/research-workflow/source.pdf --output .artifacts/dependency-upgrade/runtimes/ocr-electron`：真实 Metal OCR 通过，24.48 秒；Electron 45.7.0／Node 24.23.0，临时解析目录清理成功。随后使用 `--expected-text 'Synthetic group A mean is 2. Synthetic group B mean is 4.'` 和新的输出目录核验，规范化空白后完全一致；该次复用了验证过的解析缓存，0.81 秒，不作为冷启动速度。
+- `node --test tests/integration/research-process-guard.test.mjs tests/integration/research-process-resources.test.mjs`：**25/25**，40.08 秒；真实资源限制、输出预算、超时、取消与进程回收通过。
+
+完整精确命令、归档／二进制／Wheel 证据见 `python-runtimes.json`，本地日志在 `.artifacts/dependency-upgrade/{runtimes,runtime-fixes,ocr-electron,ocr-reference,process-guard}/`。主动 LSP：3 文件无错误，其中 2 clean、1 silent-on-clean 未确认。
+
+限制：固定样本只证明功能和预期文字一致，不代表多栏、公式、跨页表格、扫描论文的 CER／WER、结构准确率或峰值内存已合格。现有 OmniDocBench 语料的科学评分与独立审核尚未完成；本阶段保留模型与推理依赖，不宣称 OCR 质量升级或最终发布闸门通过。
+
 ## 阶段 4：业务依赖
 
 状态：**Verified passing**（业务依赖与真实 compact OCR 回归）。

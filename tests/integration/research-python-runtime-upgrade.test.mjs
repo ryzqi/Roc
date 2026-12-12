@@ -14,7 +14,8 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const signal = () => new AbortController().signal;
 const obsoleteSpecs = [
   'a2b5e845ceaa226d75420b073a36c9515cdcd7981fff6ad9108de0b119ca8405', // formerly uv 0.13.9
-  'b30b03e27a822282084d90f45bdc45538b6aa4af878deae13f6c21df089f55eb' // formerly uv 0.13.10
+  'b30b03e27a822282084d90f45bdc45538b6aa4af878deae13f6c21df089f55eb', // formerly uv 0.13.10
+  '564a6b831ea7c9f7f9ef8b9a9c78c714893e53339affe17dc233f66e3feb9112' // formerly uv 0.13.13
 ];
 
 async function download(url, expectedHash, target, options) {
@@ -72,7 +73,7 @@ test('only the current runtime and uv venv are reused; obsolete identities fail 
     await rename(versionOnlyPointer, pointer);
 
     const config = join(project, '.venv/pyvenv.cfg');
-    for (const version of ['0.13.9', '0.13.10']) {
+    for (const version of ['0.13.9', '0.13.10', '0.13.13']) {
       const obsoleteConfig = files[4].toString('utf8').replace(`uv = ${pin.uv.version}`, `uv = ${version}`);
       await writeFile(config, obsoleteConfig);
       await assert.rejects(prepareProjectPythonEnvironment(retry, {store: offline}), /research_python_venv_manager_unsupported/u);

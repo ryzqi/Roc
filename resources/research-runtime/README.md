@@ -8,7 +8,7 @@
 
 ## 实验与科研工具
 
-`python-tools.lock.json` 固定 uv 0.13.13 和 CPython 3.14.10 的下载来源及字节身份；应用项目、OCR 与开发脚本统一使用这一 Python 版本，跟随依赖兼容要求，不单独安装更新的次版本。主进程按需下载到私有 runtime/cache，为项目创建独立 `.venv`，包安装通过 uv 完成。实验支持离线 TypeScript 和已准备的 Python 项目环境；新建和重跑均须符合当前协议，旧 `bundled-python` / `uv` 快照没有兼容执行路径。环境、冻结输入与发布合同见[实验运行](../../docs/research-experiments.md)和[Python 环境](../../docs/research-python-environment.md)。
+`python-tools.lock.json` 固定 uv 0.13.14 和 CPython 3.14.10 的下载来源及字节身份；应用项目、OCR 与开发脚本统一使用这一 Python 版本，跟随依赖兼容要求，不单独安装更新的次版本。主进程按需下载到私有 runtime/cache，为项目创建独立 `.venv`，包安装通过 uv 完成。实验支持离线 TypeScript 和已准备的 Python 项目环境；新建和重跑均须符合当前协议，旧 `bundled-python` / `uv` 快照没有兼容执行路径。环境、冻结输入与发布合同见[实验运行](../../docs/research-experiments.md)和[Python 环境](../../docs/research-python-environment.md)。
 
 Runtime 发布指针包含完整 pin 的 `specHash`，只接受当前清单。历史 pin、旧 uv 创建的 `.venv` 及仅含 Python 版本的发布指针均不再兼容，也不会下载旧版工具。旧环境应保留项目源码、`pyproject.toml`、`uv.lock` 和 `.python-version`，移除已确认归属的旧 `.venv` 后使用当前工具重新准备；不通过改写配置伪造升级。收据仍为 schemaVersion 2，项目与数据库中的历史记录不改写。
 

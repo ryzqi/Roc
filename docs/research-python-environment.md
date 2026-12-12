@@ -1,6 +1,6 @@
 # Python 环境自动准备、预检与执行
 
-Python 统一使用 CPython 3.14.10 和 uv 0.13.13，支持项目绑定的环境、真实隔离探针、文件实验与冻结 Notebook 执行。版本跟随项目依赖共同支持的稳定版本；当前 OCR 的 cp314 wheel 和运行时合同要求 3.14.10，因此不另装 3.15。应用和开发脚本均以[运行时清单](../resources/research-runtime/python-tools.lock.json)为准。项目管理显示进度、取消、重试和历史回执，不要求用户选择解释器或手写初始锁文件。统一实验生命周期见[科研实验运行](research-experiments.md)。
+Python 统一使用 CPython 3.14.10 和 uv 0.13.14，支持项目绑定的环境、真实隔离探针、文件实验与冻结 Notebook 执行。版本跟随项目依赖共同支持的稳定版本；当前 OCR 的 cp314 wheel 和运行时合同要求 3.14.10，因此不另装 3.15。应用和开发脚本均以[运行时清单](../resources/research-runtime/python-tools.lock.json)为准。项目管理显示进度、取消、重试和历史回执，不要求用户选择解释器或手写初始锁文件。统一实验生命周期见[科研实验运行](research-experiments.md)。
 
 ## 准备、状态与项目绑定
 
