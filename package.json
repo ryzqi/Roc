@@ -89,7 +89,7 @@
     "@napi-rs/canvas": "1.2.1",
     "@retorquere/bibtex-parser": "14.0.8",
     "better-sqlite3": "13.2.0",
-    "croner": "11.0.1",
+    "croner": "11.1.0",
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "deepagents": "1.17.3",

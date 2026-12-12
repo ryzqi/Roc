@@ -1,0 +1,407 @@
+{
+  "capturedAt": "2026-12-12T00:49:05.466Z",
+  "records": [
+    {
+      "name": "pdfjs-dist",
+      "installed": "6.5.438",
+      "6.5.438": {
+        "url": "https://registry.npmjs.org/pdfjs-dist/6.5.438",
+        "version": "6.5.438",
+        "engines": {
+          "node": ">=22.13.0 || >=24"
+        },
+        "license": "Apache-2.0",
+        "repository": {
+          "url": "git+https://github.com/mozilla/pdf.js.git",
+          "type": "git"
+        },
+        "integrity": "sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/pdfjs-dist/latest",
+        "version": "6.5.438",
+        "engines": {
+          "node": ">=22.13.0 || >=24"
+        },
+        "license": "Apache-2.0",
+        "repository": {
+          "url": "git+https://github.com/mozilla/pdf.js.git",
+          "type": "git"
+        },
+        "integrity": "sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA=="
+      }
+    },
+    {
+      "name": "pdf-lib",
+      "installed": "1.17.1",
+      "1.17.1": {
+        "url": "https://registry.npmjs.org/pdf-lib/1.17.1",
+        "version": "1.17.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Hopding/pdf-lib.git",
+          "type": "git"
+        },
+        "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/pdf-lib/latest",
+        "version": "1.17.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Hopding/pdf-lib.git",
+          "type": "git"
+        },
+        "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+      }
+    },
+    {
+      "name": "paddleocr",
+      "installed": "1.2.1",
+      "1.2.1": {
+        "url": "https://registry.npmjs.org/paddleocr/1.2.1",
+        "version": "1.2.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/x3zvawq/paddleocr.js.git",
+          "type": "git"
+        },
+        "integrity": "sha512-3XIFEv7A9cPOyyAoPqoj3JqP7SMPgo90J70Aprmy2zvEi6l/YUsZKmc2X7dKwyo4i4XfNfCvGoy+2ZjyGpeRjQ=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/paddleocr/latest",
+        "version": "1.2.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/x3zvawq/paddleocr.js.git",
+          "type": "git"
+        },
+        "integrity": "sha512-3XIFEv7A9cPOyyAoPqoj3JqP7SMPgo90J70Aprmy2zvEi6l/YUsZKmc2X7dKwyo4i4XfNfCvGoy+2ZjyGpeRjQ=="
+      }
+    },
+    {
+      "name": "onnxruntime-node",
+      "installed": "1.31.1",
+      "1.31.1": {
+        "url": "https://registry.npmjs.org/onnxruntime-node/1.31.1",
+        "version": "1.31.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Microsoft/onnxruntime.git",
+          "type": "git"
+        },
+        "integrity": "sha512-ijnSghbDHVWaQ2nDPmVccPlCHI8kH1Mx1aJ4a/qzRP16bBcVs4E3EqZQKZCkhWnbqN1tuQWxagimFtDpbPYYQw=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/onnxruntime-node/latest",
+        "version": "1.31.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Microsoft/onnxruntime.git",
+          "type": "git"
+        },
+        "integrity": "sha512-ijnSghbDHVWaQ2nDPmVccPlCHI8kH1Mx1aJ4a/qzRP16bBcVs4E3EqZQKZCkhWnbqN1tuQWxagimFtDpbPYYQw=="
+      }
+    },
+    {
+      "name": "better-sqlite3",
+      "installed": "13.2.0",
+      "13.2.0": {
+        "url": "https://registry.npmjs.org/better-sqlite3/13.2.0",
+        "version": "13.2.0",
+        "engines": {
+          "node": ">=22"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git://github.com/WiseLibs/better-sqlite3.git",
+          "type": "git"
+        },
+        "integrity": "sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/better-sqlite3/latest",
+        "version": "13.2.0",
+        "engines": {
+          "node": ">=22"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git://github.com/WiseLibs/better-sqlite3.git",
+          "type": "git"
+        },
+        "integrity": "sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ=="
+      }
+    },
+    {
+      "name": "sqlite-vec",
+      "installed": "0.1.9",
+      "0.1.9": {
+        "url": "https://registry.npmjs.org/sqlite-vec/0.1.9",
+        "version": "0.1.9",
+        "license": "MIT OR Apache",
+        "repository": {
+          "url": "git+https://github.com/asg017/sqlite-vec.git",
+          "type": "git",
+          "directory": null
+        },
+        "integrity": "sha512-L7XJWRIBNvR9O5+vh1FQ+IGkh/3D2AzVksW5gdtk28m78Hy8skFD0pqReKH1Yp0/BUKRGcffgKvyO/EON5JXpA=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/sqlite-vec/latest",
+        "version": "0.1.9",
+        "license": "MIT OR Apache",
+        "repository": {
+          "url": "git+https://github.com/asg017/sqlite-vec.git",
+          "type": "git",
+          "directory": null
+        },
+        "integrity": "sha512-L7XJWRIBNvR9O5+vh1FQ+IGkh/3D2AzVksW5gdtk28m78Hy8skFD0pqReKH1Yp0/BUKRGcffgKvyO/EON5JXpA=="
+      }
+    },
+    {
+      "name": "fast-xml-parser",
+      "installed": "5.12.1",
+      "5.12.1": {
+        "url": "https://registry.npmjs.org/fast-xml-parser/5.12.1",
+        "version": "5.12.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/NaturalIntelligence/fast-xml-parser.git",
+          "type": "git"
+        },
+        "integrity": "sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/fast-xml-parser/latest",
+        "version": "5.12.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/NaturalIntelligence/fast-xml-parser.git",
+          "type": "git"
+        },
+        "integrity": "sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ=="
+      }
+    },
+    {
+      "name": "fast-xml-validator",
+      "installed": "1.4.4",
+      "1.4.4": {
+        "url": "https://registry.npmjs.org/fast-xml-validator/1.4.4",
+        "version": "1.4.4",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/NaturalIntelligence/fast-xml-validator.git",
+          "type": "git"
+        },
+        "integrity": "sha512-fWG5d4HDV0z2+325gI5BYZMxNZYJx1RSxvSP+ZGC3eCrwdlHQUxQDN6bBrO3oVnBxrdZoHJHp6lJExt1/OCQGg=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/fast-xml-validator/latest",
+        "version": "1.4.4",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/NaturalIntelligence/fast-xml-validator.git",
+          "type": "git"
+        },
+        "integrity": "sha512-fWG5d4HDV0z2+325gI5BYZMxNZYJx1RSxvSP+ZGC3eCrwdlHQUxQDN6bBrO3oVnBxrdZoHJHp6lJExt1/OCQGg=="
+      }
+    },
+    {
+      "name": "csv-parse",
+      "installed": "7.0.3",
+      "7.0.3": {
+        "url": "https://registry.npmjs.org/csv-parse/7.0.3",
+        "version": "7.0.3",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/adaltas/node-csv.git",
+          "type": "git",
+          "directory": "packages/csv-parse"
+        },
+        "integrity": "sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/csv-parse/latest",
+        "version": "7.0.3",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/adaltas/node-csv.git",
+          "type": "git",
+          "directory": "packages/csv-parse"
+        },
+        "integrity": "sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw=="
+      }
+    },
+    {
+      "name": "csv-stringify",
+      "installed": "6.9.0",
+      "6.9.0": {
+        "url": "https://registry.npmjs.org/csv-stringify/6.9.0",
+        "version": "6.9.0",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/adaltas/node-csv.git",
+          "type": "git",
+          "directory": "packages/csv-stringify"
+        },
+        "integrity": "sha512-6b3e29CILFfSQ2nDRuZMRROzQOpPuJ+s8zPB5H7eK5ncXBbFOyVuRLU5Sx/zAUmVri3Ly49GyC8NEme4SVSAbA=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/csv-stringify/latest",
+        "version": "6.9.0",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/adaltas/node-csv.git",
+          "type": "git",
+          "directory": "packages/csv-stringify"
+        },
+        "integrity": "sha512-6b3e29CILFfSQ2nDRuZMRROzQOpPuJ+s8zPB5H7eK5ncXBbFOyVuRLU5Sx/zAUmVri3Ly49GyC8NEme4SVSAbA=="
+      }
+    },
+    {
+      "name": "yauzl",
+      "installed": "3.4.0",
+      "3.4.0": {
+        "url": "https://registry.npmjs.org/yauzl/3.4.0",
+        "version": "3.4.0",
+        "engines": {
+          "node": ">=12"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/thejoshwolfe/yauzl.git",
+          "type": "git"
+        },
+        "integrity": "sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/yauzl/latest",
+        "version": "3.4.0",
+        "engines": {
+          "node": ">=12"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/thejoshwolfe/yauzl.git",
+          "type": "git"
+        },
+        "integrity": "sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw=="
+      }
+    },
+    {
+      "name": "yazl",
+      "installed": "3.3.1",
+      "3.3.1": {
+        "url": "https://registry.npmjs.org/yazl/3.3.1",
+        "version": "3.3.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/thejoshwolfe/yazl.git",
+          "type": "git"
+        },
+        "integrity": "sha512-BbETDVWG+VcMUle37k5Fqp//7SDOK2/1+T7X8TD96M3D9G8jK5VLUdQVdVjGi8im7FGkazX7kk5hkU8X4L5Bng=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/yazl/latest",
+        "version": "3.3.1",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/thejoshwolfe/yazl.git",
+          "type": "git"
+        },
+        "integrity": "sha512-BbETDVWG+VcMUle37k5Fqp//7SDOK2/1+T7X8TD96M3D9G8jK5VLUdQVdVjGi8im7FGkazX7kk5hkU8X4L5Bng=="
+      }
+    },
+    {
+      "name": "croner",
+      "installed": "11.0.1",
+      "11.0.1": {
+        "url": "https://registry.npmjs.org/croner/11.0.1",
+        "version": "11.0.1",
+        "engines": {
+          "node": ">=18.0"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Hexagon/croner.git",
+          "type": "git"
+        },
+        "integrity": "sha512-/fmHcoczPy5cMcmJ6ex7J7LAwb545V1dNmRrdDGP3hwStg/06IYP56YgBySCSdWGDz2PJYQyDukaR8b8R5o2HA=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/croner/latest",
+        "version": "11.1.0",
+        "engines": {
+          "node": ">=18.0"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Hexagon/croner.git",
+          "type": "git"
+        },
+        "integrity": "sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw=="
+      }
+    },
+    {
+      "name": "@napi-rs/canvas",
+      "installed": "1.2.1",
+      "1.2.1": {
+        "url": "https://registry.npmjs.org/%40napi-rs%2Fcanvas/1.2.1",
+        "version": "1.2.1",
+        "engines": {
+          "node": ">= 10"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Brooooooklyn/canvas.git",
+          "type": "git"
+        },
+        "integrity": "sha512-dTFJYKi4eE9Yr9FlLi7hN/Q+15VVmpnA1HrKkTzGQuWiVw5MWBL2reLXAaXUMENmzKxtlqYCtCp1NIeQqx+uEA=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/%40napi-rs%2Fcanvas/latest",
+        "version": "1.2.1",
+        "engines": {
+          "node": ">= 10"
+        },
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/Brooooooklyn/canvas.git",
+          "type": "git"
+        },
+        "integrity": "sha512-dTFJYKi4eE9Yr9FlLi7hN/Q+15VVmpnA1HrKkTzGQuWiVw5MWBL2reLXAaXUMENmzKxtlqYCtCp1NIeQqx+uEA=="
+      }
+    },
+    {
+      "name": "utif",
+      "installed": "3.1.0",
+      "3.1.0": {
+        "url": "https://registry.npmjs.org/utif/3.1.0",
+        "version": "3.1.0",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/photopea/UTIF.js.git",
+          "type": "git"
+        },
+        "integrity": "sha512-WEo4D/xOvFW53K5f5QTaTbbiORcm2/pCL9P6qmJnup+17eYfKaEhDeX9PeQkuyEoIxlbGklDuGl8xwuXYMrrXQ=="
+      },
+      "latest": {
+        "url": "https://registry.npmjs.org/utif/latest",
+        "version": "3.1.0",
+        "license": "MIT",
+        "repository": {
+          "url": "git+https://github.com/photopea/UTIF.js.git",
+          "type": "git"
+        },
+        "integrity": "sha512-WEo4D/xOvFW53K5f5QTaTbbiORcm2/pCL9P6qmJnup+17eYfKaEhDeX9PeQkuyEoIxlbGklDuGl8xwuXYMrrXQ=="
+      }
+    }
+  ],
+  "selectedChange": {
+    "name": "croner",
+    "from": "11.0.1",
+    "to": "11.1.0",
+    "reason": "Stable upstream calendar, timezone and option isolation fixes; 205 focused regressions and real OCR/toolchain smoke passed."
+  }
+}

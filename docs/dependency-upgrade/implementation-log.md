@@ -1,5 +1,26 @@
 # 依赖升级实施记录
 
+## 阶段 4：业务依赖
+
+状态：**Verified passing**（业务依赖与真实 compact OCR 回归）。
+
+2026-12-12 对 15 项业务依赖逐一查询官方 npm Registry 的精确版本及 `latest`。PDF.js 6.5.438、PDF-lib 1.17.1、PaddleOCR 1.2.1、ONNX Runtime 1.31.1、better-sqlite3 13.2.0、sqlite-vec 0.1.9、XML、CSV、ZIP、Canvas 与 TIFF 均保留已验证稳定版本。没有替换职责不同的 PDF 阅读／修改、ZIP 读／写和 CSV 解析／导出库。
+
+Croner 从 11.0.1 升至稳定版 **11.1.0**，同步精确 pin、lockfile 与 integrity。上游更新修复时间字符串、时区、日期列表和共享 options 的行为；Roc 仍使用现有五字段语法校验、暂停的 Cron 实例及持久化任务队列，未改动任务数据或执行协议。
+
+仓库根执行：
+
+- `pnpm build`：通过，11.51 秒，包含完整类型检查和 Renderer 分块闸门。
+- `node --test --test-concurrency=2 tests/unit/cron-parser-compatibility.test.mjs tests/unit/background-task-first-run.test.mjs tests/unit/research-toolchain-parse-cache.test.mjs tests/unit/research-pdf-document-reading.test.mjs tests/unit/research-pdf-raster-lifetime.test.mjs tests/unit/research-ocr-content.test.mjs tests/unit/research-document-source.test.mjs tests/unit/research-document-result-receipt.test.mjs tests/unit/database-migrations.test.mjs tests/unit/database-restore-preflight.test.mjs tests/unit/database-backup-io.test.mjs tests/unit/research-archive-libraries.test.mjs tests/unit/chat-document-text.test.mjs tests/unit/research-typescript-experiment-csv.test.mjs tests/unit/literature-document-pipeline.test.mjs`：**205/205 通过**，19.65 秒。包含解析缓存复用／失效／取消、数据库历史迁移／备份恢复、DOCX XML、CSV 字节预算、ZIP 完整性和夏令时兼容。
+- `pnpm verify:native-packaging`：通过，含真实 SQLite 和 ONNX 原生边界。
+- `node --import tsx scripts/research/smoke.ts --toolchain .runtime/research-toolchain/darwin-arm64 --models .runtime/research-models --output .artifacts/dependency-upgrade/business/toolchain-smoke`：通过，65.68 秒；真实离线 Tectonic、Vega 输出、PDF.js 渲染、**CoreML OCR**、中英文、多列表格及图形、原生 PDF 与 HTML 解析，工具链前后完整性校验通过。
+- `pnpm install --frozen-lockfile`：通过。
+- `pnpm audit --json`：0 high、0 critical、0 moderate，1 low（已有阶段 3 工作区中 `remark-math > micromark-extension-math > katex@0.16.47` 的 GHSA-238p-pmpm-9mq7）。保留问题，纳入阶段 6 治理，不将审计标为零漏洞。
+
+业务依赖审计记录见 `business-dependencies.json`；完整本地日志为 `.artifacts/dependency-upgrade/business/`。构建在保留的阶段 3 工作区上验证，业务回归直接执行相应服务；提交只含本阶段的 Croner 和审计记录，未提交既有 UI 改动。以上不是 OvisOCR3 全语料 CER／WER 或最终发布通过证据。
+
+依据：https://raw.githubusercontent.com/Hexagon/croner/master/CHANGELOG.md 与 `https://registry.npmjs.org/<package>/<version>`。
+
 ## 阶段 2：Agent Runtime
 
 状态：**Verified passing**（本阶段回归）；原生评测的既有失败另列。
