@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import type {Plugin} from 'vite';
 import {packageNameFromModuleId} from './renderer-chunk-metadata.ts';
 
-const mermaidVersion = '12.4.0';
+const mermaidVersion = '12.4.1';
 const elkWorkerModule = '\0roc-mermaid-elk-worker';
 // These are the default renderers for the formats accepted by
 // src/shared/research-diagram-policy.ts. Keep both flowchart and graph syntax.

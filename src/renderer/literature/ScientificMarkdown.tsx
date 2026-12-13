@@ -1,22 +1,38 @@
-import {memo, useMemo} from 'react';
-import Markdown from 'react-markdown';
+import {isValidElement, memo, useLayoutEffect, useMemo, useRef} from 'react';
+import Markdown, {type Components} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import katex from 'katex';
 import {MarkdownLink} from '../assistant/blocks/markdown-link';
 import 'katex/dist/katex.min.css';
 import './scientific-markdown.css';
 
 const remarkPlugins = [remarkGfm, remarkMath];
-const rehypePlugins: NonNullable<React.ComponentProps<typeof Markdown>['rehypePlugins']> = [
-  [rehypeKatex, {trust: false, strict: 'ignore', maxExpand: 1000}]
-];
-const components = {
+const components: Components = {
+  // remark-math owns syntax; all visible formulas use the app's supported
+  // KaTeX instance and matching CSS, including fenced math blocks.
+  code: ({children, className}) => {
+    if (!className?.split(/\s+/u).includes('language-math')) return <code className={className}>{children}</code>;
+    const text = String(children).replace(/\n$/u, '');
+    const displayMode = !className.split(/\s+/u).includes('math-inline');
+    return <ScientificMath text={text} displayMode={displayMode}/>;
+  },
+  pre: ({children}) => {
+    if (isValidElement<{className?: string}>(children) && children.props.className?.split(/\s+/u).includes('language-math')) return children;
+    return <pre>{children}</pre>;
+  },
   a: MarkdownLink,
   // Reading a note must not fetch arbitrary remote tracking images.
   img: ({alt}: {alt?: string}) => <span className="text-ink-muted">{alt || '图片'}</span>
 };
+
+function ScientificMath({text, displayMode}: {text: string; displayMode: boolean}): React.JSX.Element {
+  const target = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (target.current) katex.render(text, target.current, {displayMode, trust: false, strict: 'ignore', throwOnError: false, maxExpand: 1000});
+  }, [text, displayMode]);
+  return <span ref={target}/>;
+}
 
 /** Safe, shared scientific prose. Raw HTML stays inert; math retains its source on error. */
 const ScientificMarkdown = memo(function ScientificMarkdown({text, className = ''}: {
@@ -24,7 +40,7 @@ const ScientificMarkdown = memo(function ScientificMarkdown({text, className = '
   className?: string;
 }): React.JSX.Element {
   return <div className={`roc-prose scientific-markdown ${className}`}>
-    <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} skipHtml>
+    <Markdown remarkPlugins={remarkPlugins} components={components} skipHtml>
       {text}
     </Markdown>
   </div>;

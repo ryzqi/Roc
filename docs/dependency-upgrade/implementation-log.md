@@ -1,5 +1,13 @@
 # 依赖升级实施记录
 
+## 阶段 3：UI 与编辑器
+
+状态：**Verified passing**（改动和完整定向回归见 [`ui-editor.md`](ui-editor.md)）。
+
+Motion 15.0.2、Tiptap 3.35.2（统一 7 包）、Mermaid 12.4.1、Playwright 1.66.0、Babel Parser 8.1.7 均已升级并完成对应构建和浏览器／Electron 回归。KaTeX 固定在 0.18.10，满足 Tiptap Mathematics 官方 peer 范围；去掉不必要的 KaTeX peer 扩展和 `rehype-katex` 直接依赖。新增 Tiptap 编辑器往返和历史测试，保留 Mermaid worker 构建约束和数学内容的安全渲染。
+
+在仓库根通过冻结安装、`pnpm build`、30 项 UI／打包合同、74 项 Renderer 回归、Mermaid 图表集成、Electron smoke 与完整 `pnpm audit`（0 项告警）。原有未提交的 UI 工作统一整理入本阶段提交。
+
 ## 阶段 6：依赖清理与合同修复
 
 状态：**Verified passing**（本阶段定向检查）；完整发布回归由阶段 7 单独记录。

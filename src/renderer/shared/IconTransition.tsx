@@ -19,7 +19,7 @@ function IconGlyph({children, className}: {children: ReactNode; className?: stri
   // An exiting glyph also observes preference changes while AnimatePresence retains it.
   const reduced = useEffectiveReducedMotion();
   const variants = getMotionVariants('icon', reduced);
-  return <m.span className={className} style={{gridArea: '1 / 1', display: 'inline-flex'}}
+  return <m.span className={`ui-icon-transition ${className ?? ''}`} data-motion-reduced={reduced} style={{gridArea: '1 / 1', display: 'inline-flex'}}
     variants={{...variants, exit: {opacity: 0, scale: reduced ? 1 : 0.72, transition: getMotionTransition('icon', reduced)}}}
     transformTemplate={reduced ? () => 'none' : undefined} initial="initial" animate="animate" exit="exit">
     {children}
