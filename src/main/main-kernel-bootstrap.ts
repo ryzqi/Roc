@@ -41,6 +41,7 @@ import { ProviderRuntimeService } from './services/provider-runtime-service';
 import { SecretService } from './services/secret-service';
 import { SearchPlatform } from './services/search';
 import { SelfConfigService } from './services/self-config';
+import { ShutdownDeadline } from './services/shutdown-deadline';
 import { openExecutionGrantBroker } from './services/deep-agent/execution-grant-broker';
 import { WorkspaceService } from './services/workspace-service';
 import { ResearchTaskRepository } from './plugins/research/research-task-repository';
@@ -55,6 +56,8 @@ export type MainKernelBootstrapOptions = {
   safeStorage: SafeStorageBackend;
   confirmShellRequest?: (request: ShellConfirmationRequest) => Promise<ShellConfirmationResult>;
   plugins?: readonly RocPlugin[];
+  /** Budget per shutdown pass, independently for search preparation and kernel teardown. */
+  shutdownTimeoutMs?: number;
   performanceObserverService?: PerformanceObserverService;
   runtimeMetricsProvider?: RuntimeMetricsProvider;
   version?: string;
@@ -143,6 +146,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
   const providerRuntimeService = new ProviderRuntimeService(configService, modelFactory, metricsService);
   const runtime = new KernelRuntime({
     rootDir: pluginDataDir,
+    shutdownTimeoutMs: options.shutdownTimeoutMs,
     logService,
     performanceObserverService,
     memoryRetentionPolicy: () => {
@@ -182,7 +186,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
   let preparing: Promise<void> | null = null;
   let starting: Promise<void> | null = null;
   let stopping: Promise<void> | null = null;
-  let closeRequested = false;
+  const startup = new AbortController();
   let searchStop: Promise<void> | null = null;
   const stopSearch = () => searchStop ??= Promise.resolve().then(() => searchPlatform.shutdown());
   const closeLog = () => {
@@ -202,19 +206,19 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
     providerRuntimeService,
     performanceObserverService,
     start() {
-      if (closeRequested) return Promise.reject(new Error('main_kernel_startup_cancelled'));
+      if (startup.signal.aborted) return Promise.reject(startup.signal.reason);
       starting ??= (async () => {
         try {
           // Record the preparation promise before the first asynchronous continuation.
-          preparing = Promise.resolve().then(() => searchPlatform.initialize());
+          preparing = Promise.resolve().then(() => searchPlatform.initialize(startup.signal));
           await preparing;
-          if (closeRequested) throw new Error('main_kernel_startup_cancelled');
+          startup.signal.throwIfAborted();
           await runtime.start();
-          if (closeRequested) throw new Error('main_kernel_startup_cancelled');
+          startup.signal.throwIfAborted();
         } catch (error) {
           // A concurrent quit owns cleanup. Otherwise write the genuine startup
           // failure before Electron can perform its immediate unsuccessful exit.
-          if (closeRequested) throw error;
+          if (startup.signal.aborted) throw error;
           logService.error('Application startup failed.', toLogError(error), { service: 'main' });
           const failures: unknown[] = [error];
           // If rollback exceeded its budget, the Electron host will still run
@@ -235,17 +239,26 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
       runtime.startDatabaseMaintenance();
     },
     shutdown() {
-      closeRequested = true;
-      stopping ??= Promise.resolve().then(async () => {
+      if (stopping !== null) return stopping;
+      let waitingForSearch = false;
+      const hasLiveOwners = () => waitingForSearch || runtime.hasOutstandingResources();
+      stopping = Promise.resolve().then(async () => {
         const failures: Array<{phase: string; error: unknown}> = [];
         const attempt = async (phase: string, action: () => Promise<void>) => {
           try { await action(); } catch (error) { failures.push({phase, error}); }
         };
-        // Only the pre-kernel preparation is joined here. KernelRuntime owns
-        // joining (and bounding) any migration/startup work that already began.
-        if (preparing !== null) await attempt('prepare_search', () => preparing!);
+        // A deadline bounds this join, not the underlying I/O. Only a settled
+        // preparation (including a genuine rejection) releases its ownership.
+        const preparation = preparing;
+        if (preparation !== null) await attempt('prepare_search', async () => {
+          waitingForSearch = true;
+          const result = await new ShutdownDeadline(options.shutdownTimeoutMs).wait(
+            preparation.then(() => null, (error: unknown) => ({error})), 'search_preparation');
+          waitingForSearch = false;
+          if (result !== null && result.error !== startup.signal.reason) throw result.error;
+        });
         try {
-          await runtime.shutdown();
+          if (!waitingForSearch) await runtime.shutdown();
         } catch (error) {
           if (!runtime.hasOutstandingResources()) {
             failures.push({phase: 'runtime', error});
@@ -258,7 +271,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
             catch (retryError) { failures.push({phase: 'runtime', error}, {phase: 'runtime_retry', error: retryError}); }
           }
         }
-        if (!runtime.hasOutstandingResources()) await attempt('search_health', stopSearch);
+        if (!hasLiveOwners()) await attempt('search_health', stopSearch);
         if (failures.length === 0) {
           logService.info('Application shutdown complete.', {service: 'main', eventName: 'app.shutdown.completed'});
         } else {
@@ -268,7 +281,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
             });
           }
         }
-        if (runtime.hasOutstandingResources()) {
+        if (hasLiveOwners()) {
           // A live owner may still log or update search health. Flush diagnostics
           // now, but don't dispose the services under it or claim a clean exit.
           await attempt('log_flush', () => logService.flush());
@@ -277,8 +290,10 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
         }
         if (failures.length > 0) throw new AggregateError(failures.map(failure => failure.error), 'main_kernel_shutdown_failed');
       }).finally(() => {
-        if (runtime.hasOutstandingResources()) stopping = null;
+        if (hasLiveOwners()) stopping = null;
       });
+      // Publish the shared shutdown promise before any synchronous abort listeners run.
+      startup.abort(new Error('main_kernel_startup_cancelled'));
       return stopping;
     },
     syncSettingsSnapshot(request) {

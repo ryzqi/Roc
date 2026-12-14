@@ -43,6 +43,7 @@ export class SearchPlatform {
   private readonly readRouter: ReadRouter;
   private readonly router: SearchRouter;
   private academicSearch?: AcademicSearch;
+  private healthStarted = false;
 
   constructor(paths: Pick<RocPaths, 'configDir'>, secrets: SecretService,
     options: {fetchImpl?: typeof fetch; providers?: ReadonlyMap<SearchProviderId, SearchProvider>;
@@ -70,13 +71,22 @@ export class SearchPlatform {
       }});
   }
 
-  async initialize(): Promise<void> {
+  async initialize(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     await this.credentials.initialize();
+    signal?.throwIfAborted();
     await this.quota.initialize();
-    await this.health.initialize(await this.config.get());
+    signal?.throwIfAborted();
+    const config = await this.config.get();
+    signal?.throwIfAborted();
+    this.healthStarted = true;
+    await this.health.initialize(config);
   }
 
-  async shutdown(): Promise<void> { await this.health.flush(); }
+  async shutdown(): Promise<void> {
+    // A quit before health initialization owns no store to verify or flush.
+    if (this.healthStarted) await this.health.flush();
+  }
 
   registerAcademicSearch(search: AcademicSearch): void { this.academicSearch = search; }
 

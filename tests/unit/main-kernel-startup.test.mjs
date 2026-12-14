@@ -14,9 +14,12 @@ before(async () => {
     stdin: {
       contents: `
         import assert from 'node:assert/strict';
+        import { readFile } from 'node:fs/promises';
+        import { join } from 'node:path';
         import { createMainKernelBootstrap } from './src/main/main-kernel-bootstrap';
         const [dataRoot, mode] = process.argv.slice(2);
-        const kernel = createMainKernelBootstrap({ dataRoot, safeStorage: {}, plugins: [] });
+        const kernel = createMainKernelBootstrap({ dataRoot, safeStorage: {}, plugins: [],
+          shutdownTimeoutMs: mode.startsWith('prepare-timeout') ? 30 : undefined });
         if (mode === 'startup-failure') {
           kernel.runtime.start = async () => { throw new Error('fixture_startup_failure'); };
           try {
@@ -68,6 +71,54 @@ before(async () => {
           assert.equal(owned, false);
           await kernel.shutdown();
           assert.equal(order.filter(item => item === 'search').length, 1);
+          process.exit(0);
+        } else if (mode === 'quit-before-preparation') {
+          let credentialStarts = 0;
+          kernel.searchPlatform.credentials.initialize = async () => { credentialStarts++; };
+          const startup = assert.rejects(kernel.start(), /main_kernel_startup_cancelled/);
+          await Promise.all([startup, kernel.shutdown()]);
+          assert.equal(credentialStarts, 0);
+          process.exit(0);
+        } else if (mode === 'prepare-timeout' || mode === 'prepare-timeout-reject') {
+          const entered = Promise.withResolvers(), gate = Promise.withResolvers();
+          const failure = new Error('fixture_search_prepare_failed');
+          const fail = mode === 'prepare-timeout-reject';
+          const order = [];
+          kernel.searchPlatform.credentials.initialize = () => {
+            order.push('credentials');
+            entered.resolve();
+            return gate.promise;
+          };
+          kernel.searchPlatform.quota.initialize = () => { order.push('quota'); };
+          kernel.runtime.start = async () => { order.push('started'); };
+          kernel.runtime.shutdown = async () => { order.push('runtime'); };
+          const stopSearch = kernel.searchPlatform.shutdown.bind(kernel.searchPlatform);
+          kernel.searchPlatform.shutdown = () => { order.push('search'); return stopSearch(); };
+          const closeLog = kernel.logService.close.bind(kernel.logService);
+          kernel.logService.close = () => { order.push('log'); return closeLog(); };
+          const startup = assert.rejects(kernel.start(), error =>
+            fail ? error === failure : error.message === 'main_kernel_startup_cancelled');
+          await entered.promise;
+          const watchdog = setTimeout(() => { throw new Error('search_prepare_not_bounded'); }, 2000);
+          const shutdown = kernel.shutdown();
+          assert.strictEqual(kernel.shutdown(), shutdown);
+          await assert.rejects(shutdown, error => error.message === 'main_kernel_shutdown_failed' &&
+            error.errors.length === 1 && error.errors[0].code === 'shutdown_deadline_exceeded' &&
+            error.errors[0].resource === 'search_preparation');
+          clearTimeout(watchdog);
+          assert.deepEqual(order, ['credentials']);
+          const log = await readFile(join(dataRoot, 'logs/app.jsonl'), 'utf8');
+          assert.match(log, /app.shutdown.failed/);
+          assert.doesNotMatch(log, /app.shutdown.completed/);
+          await assert.rejects(kernel.start(), /main_kernel_startup_cancelled/);
+          const retry = kernel.shutdown();
+          assert.notStrictEqual(retry, shutdown);
+          assert.strictEqual(kernel.shutdown(), retry);
+          if (fail) gate.reject(failure); else gate.resolve();
+          await Promise.all([startup, fail ? assert.rejects(retry, error =>
+            error.errors.length === 1 && error.errors[0] === failure) : retry]);
+          assert.strictEqual(kernel.shutdown(), retry);
+          assert.deepEqual(order, ['credentials', 'runtime', 'search', 'log']);
           process.exit(0);
         } else if (mode === 'quit-during-preparation') {
           let release;
@@ -149,6 +200,30 @@ test('quit during search preparation joins it without starting a late kernel', a
   assert.ok(events.every(event => event.eventName !== 'app.shutdown.failed'));
 });
 
+test('immediate quit skips queued search work without flushing an unopened health store', async () => {
+  const {events} = await run('quit-before-preparation', 0);
+  assert.equal(events.filter(event => event.eventName === 'app.shutdown.completed').length, 1);
+  assert.ok(events.every(event => event.eventName !== 'app.shutdown.failed'));
+});
+
+test('a search startup deadline retains owners and a later shutdown joins the same preparation', async () => {
+  const {events} = await run('prepare-timeout', 0);
+  const failed = events.filter(event => event.eventName === 'app.shutdown.failed');
+  assert.deepEqual(failed.map(event => event.metadata.phase), ['prepare_search']);
+  assert.deepEqual(failed[0].metadata.causes, [{message: 'shutdown_deadline_exceeded:search_preparation',
+    code: 'shutdown_deadline_exceeded', resource: 'search_preparation'}]);
+  assert.equal(events.filter(event => event.eventName === 'app.shutdown.completed').length, 1);
+});
+
+test('a genuine late search preparation failure survives cancellation and a shutdown retry', async () => {
+  const {events} = await run('prepare-timeout-reject', 0);
+  assert.deepEqual(events.filter(event => event.eventName === 'app.shutdown.failed')
+    .map(event => [event.metadata.phase, event.error.message]), [
+    ['prepare_search', 'shutdown_deadline_exceeded:search_preparation'],
+    ['prepare_search', 'fixture_search_prepare_failed']
+  ]);
+  assert.ok(events.every(event => event.eventName !== 'app.shutdown.completed'));
+});
 
 test('application retries a pending kernel drain once and flushes search only after recovery', async () => {
   const {events} = await run('shutdown-recovers-owned-work', 0);

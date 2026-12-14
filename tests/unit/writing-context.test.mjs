@@ -1,6 +1,7 @@
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
+import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {loadScientificSearchApi, scientificSearchFixture, hash} from './fixtures/scientific-search-fixture.mjs';
@@ -625,4 +626,85 @@ test('a failed original retrieval cancels and joins its Wiki sibling without pub
     await result;
     await f.close();
   }
+});
+
+
+async function scopedWritingRounds(f) {
+  const other = await addWritingTestPaper(f);
+  const realQuery = f.dependencies.query;
+  const realCheck = f.dependencies.assertCurrent;
+  const request = {...f.request, documentIds: []};
+  f.dependencies.query = (query, signal) => realQuery({...query,
+    documentIds: [query.query.includes('counterevidence') ? other.id : f.document.id]}, signal);
+  const replaceFirstDuringSecond = () => {
+    let changed = false, verifiedFirst = false;
+    f.dependencies.assertCurrent = async (round, ...args) => {
+      const ids = round.plan.scope.documentIds;
+      if (ids.includes(other.id) && !changed) {
+        assert.equal(verifiedFirst, true, 'first paper must have passed verification before its bytes change');
+        changed = true;
+        const bytes = Buffer.from(f.bytes);
+        bytes[20] ^= 1; // keep size and SQLite publication metadata intact
+        await writeFile(f.source, bytes);
+      }
+      const check = await realCheck(round, ...args);
+      if (ids.includes(f.document.id)) verifiedFirst = true;
+      return check;
+    };
+  };
+  return {request, replaceFirstDuringSecond};
+}
+
+test('cross-round source replacement prevents preparation from publishing evidence or a receipt', async () => {
+  const f = await fixture();
+  try {
+    const {request, replaceFirstDuringSecond} = await scopedWritingRounds(f);
+    replaceFirstDuringSecond();
+    await assert.rejects(f.service.prepare(request), /research_scientific_search_source_changed/);
+    assert.equal(f.repository.evidence.list(f.project.id).length, 0);
+    assert.equal(f.repository.listProvenance({projectId:f.project.id}).length, 0);
+    assert.equal(f.db.prepare("SELECT count(*) AS n FROM research_workflow_events WHERE type='writing_context_prepared'").get().n, 0);
+  } finally {await f.close();}
+});
+
+test('a late source change inside the prepare transaction rolls back captured evidence and the receipt', async () => {
+  const f = await fixture();
+  try {
+    const capture = f.repository.evidence.capture.bind(f.repository.evidence);
+    let captured = false;
+    f.repository.evidence.capture = (...args) => {
+      const result = capture(...args);
+      if (!captured) {
+        captured = true;
+        const bytes = Buffer.from(f.bytes); bytes[20] ^= 1;
+        writeFileSync(f.source, bytes);
+      }
+      return result;
+    };
+    await assert.rejects(f.service.prepare(f.request), /research_scientific_search_source_changed/);
+    assert.equal(captured, true);
+    assert.equal(f.repository.evidence.list(f.project.id).length, 0);
+    assert.equal(f.repository.listProvenance({projectId:f.project.id}).length, 0);
+    assert.equal(f.db.prepare("SELECT count(*) AS n FROM research_workflow_events WHERE type='writing_context_prepared'").get().n, 0);
+  } finally {await f.close();}
+});
+
+test('replay refuses, and impact and grounding report, an earlier round changed during a later check', async () => {
+  const f = await fixture();
+  try {
+    const {request, replaceFirstDuringSecond} = await scopedWritingRounds(f);
+    const saved = await f.service.prepare(request);
+    replaceFirstDuringSecond();
+    await assert.rejects(f.service.replayPrepared(request, saved.contextId), /research_scientific_search_source_changed/);
+    await writeFile(f.source, f.bytes);
+    replaceFirstDuringSecond();
+    const impact = await f.service.reviewImpact(f.readRequest(saved));
+    assert.equal(impact.status, 'changed');
+    assert.ok(impact.impacts.some(item => item.kind === 'source' && item.id === f.document.id));
+    assert.ok(!impact.impacts.some(item => item.kind === 'source' && item.id === 'independent-document'));
+    await writeFile(f.source, f.bytes);
+    replaceFirstDuringSecond();
+    const grounding = await f.service.checkGrounding(f.readRequest(saved));
+    assert.ok(grounding.issues.some(issue => issue.code === 'source_stale' && issue.documentId === f.document.id));
+  } finally {await f.close();}
 });

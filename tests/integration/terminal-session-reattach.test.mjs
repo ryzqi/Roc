@@ -29,7 +29,7 @@ for (const finish of ['explicit close', 'window destroyed', 'application shutdow
     const service = new TerminalSessionService({terminalDir:directory},{
       requireWorkspace:()=>({path:directory}),isPathInsideCurrentWorkspace:path=>path===directory
     });
-    t.after(async()=>{service.shutdown();if(previousShell===undefined)delete process.env.SHELL;else process.env.SHELL=previousShell;await rm(directory,{recursive:true,force:true});});
+    t.after(async()=>{await service.shutdown();if(previousShell===undefined)delete process.env.SHELL;else process.env.SHELL=previousShell;await rm(directory,{recursive:true,force:true});});
     const owner=55, request={projectId:'fixture',cwd:directory,cols:80,rows:24};
     const call=action=>withTerminalOwner(owner,action);
     const events=[];
@@ -60,7 +60,7 @@ for (const finish of ['explicit close', 'window destroyed', 'application shutdow
     assert.ok(resumed.every(event=>event.attachmentId===second.attachmentId));
     if(finish==='explicit close')call(()=>service.closeSession(identity(second)));
     else if(finish==='window destroyed')service.closeOwner(owner);
-    else service.shutdown();
+    else await service.shutdown();
     await until(()=>{try{process.kill(pid,0);return false;}catch(error){return error.code==='ESRCH';}},'PTY remained alive after terminal owner ended');
   });
 }

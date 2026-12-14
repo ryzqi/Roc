@@ -76,7 +76,7 @@ test('replay checks canonical source bytes, effective configuration, and cancell
       if(change==='config')f.setConfig('changed');
       if(change==='cancel'){
         const original=f.dependencies.assertCurrent;
-        f.dependencies.assertCurrent=async(...args)=>{await original(...args);f.controller.abort(new Error('replay_cancelled'));};
+        f.dependencies.assertCurrent=async(...args)=>{const check=await original(...args);f.controller.abort(new Error('replay_cancelled'));return check;};
       }
       await assert.rejects(f.prepare.invoke(f.request),change==='cancel'?/replay_cancelled/:
         change==='config'?/research_writing_context_stale/:/research_document_source_changed/);

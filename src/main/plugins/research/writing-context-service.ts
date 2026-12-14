@@ -9,6 +9,7 @@ import {
 import {scientificSearchRequestSchema, type ScientificSearchRequest, type ScientificSearchResult} from '../../../shared/schemas/research-scientific-search';
 import {scientificQueryResultSchema, type ScientificQueryResult} from '../../../shared/schemas/research-scientific-query';
 import type {ScientificKnowledgeReadRequest, ScientificKnowledgeRead} from '../../../shared/schemas/research-scientific-extraction';
+import type {ScientificReadRequestMemo} from './scientific-search-snapshot';
 import type {ScientificSourceRef} from '../../../shared/schemas/research-scientific-source-ref';
 import type {ResearchRepository} from './repository';
 import type {ResearchArtifact, ResearchClaim} from '../../../shared/types';
@@ -20,7 +21,7 @@ import {assertWritingKnowledgeLeadsCurrent, writingKnowledgeLeads} from './writi
 
 export type WritingContextDependencies = {
   query(request: ScientificSearchRequest, signal?: AbortSignal): Promise<ScientificQueryResult>;
-  assertCurrent(search: ScientificSearchResult, signal?: AbortSignal): Promise<void>;
+  assertCurrent(search: ScientificSearchResult, signal: AbortSignal, memo?: ScientificReadRequestMemo): Promise<() => void>;
   readKnowledge?(request: ScientificKnowledgeReadRequest, signal?: AbortSignal): Promise<ScientificKnowledgeRead>;
   /** Separate effective identities; callers must not include unrelated configuration revisions. */
   configIdentity?(): {retrieval: unknown; knowledge: unknown};
@@ -186,9 +187,11 @@ export class WritingContextService {
       if (!matched.length) gaps.push(`facts_missing: ${documentId}`);
       if (matched.length > remaining) gaps.push('fact_budget: 部分事实超出写作上下文上限。');
     }
-    // Recheck canonical bytes, scope and generation after all asynchronous work, before any evidence write.
-    for (const retrieval of retrievals) for (const round of retrieval.rounds) await this.dependencies.assertCurrent(round, signal);
+    // Byte-verify each round and retain only its synchronous fence. A later
+    // round may have yielded while an earlier original was changed.
+    const sourceFences = await this.roundFences(retrievals, signal);
     guard();
+    for (const check of sourceFences) check();
     return this.db.transaction(() => {
       guard();
       this.authorize(request.projectId, refs);
@@ -285,6 +288,10 @@ export class WritingContextService {
           VALUES (?,?,?,'artifact',?,'workflow_event',?,?,?,?)`).run(randomUUID(), request.projectId, artifact.id,
           artifact.id, eventId, result.contextId, serialized, receipt.createdAt);
       }
+      // Database writes roll back if the original changes while evidence or
+      // provenance is being materialized. This is the last check before commit.
+      guard();
+      for (const check of sourceFences) check();
       return receipt.result;
     })();
   }
@@ -331,17 +338,17 @@ export class WritingContextService {
       }
     };
     guard();
-    for (const retrieval of receipt.retrievals) for (const round of retrieval.rounds) {
-      await this.dependencies.assertCurrent(round, deadline);
-      guard();
-    }
+    const sourceFences = await this.roundFences(receipt.retrievals, deadline, guard);
+    guard();
+    for (const check of sourceFences) check();
     return receipt.result;
   }
 
   async checkGrounding(input: WritingContextRequest, signal = new AbortController().signal): Promise<WritingGroundingResult> {
     const request = writingContextRequestSchema.parse(input), receipt = this.read(request);
     const issues: WritingGroundingIssue[] = [];
-    const impacts = await this.currentImpacts(receipt, request, signal);
+    const finishImpacts = await this.currentImpacts(receipt, request, signal);
+    const impacts = finishImpacts();
     for (const impact of impacts) if (['source', 'configuration', 'wiki'].includes(impact.kind) ||
       impact.kind === 'artifact' && [anchorChanged, goalChanged].includes(impact.reason)) {
       issues.push(writingIssue(impact.kind === 'source' ? 'source_stale' : 'context_changed', impact.reason,
@@ -383,13 +390,14 @@ export class WritingContextService {
 
   async reviewImpact(input: WritingContextRequest, signal = new AbortController().signal): Promise<WritingImpactResult> {
     const request = writingContextRequestSchema.parse(input), receipt = this.read(request);
-    const impacts = await this.currentImpacts(receipt, request, signal);
+    const finishImpacts = await this.currentImpacts(receipt, request, signal);
+    const impacts = finishImpacts();
     return writingImpactResultSchema.parse({...request, basisDigest: receipt.result.basisDigest,
       status: impacts.length ? 'changed' : 'current', impacts, requiresHumanRevision: impacts.length > 0});
   }
 
   private async currentImpacts(receipt: WritingContextReceipt, request: WritingContextRequest,
-    signal: AbortSignal): Promise<WritingImpactResult['impacts']> {
+    signal: AbortSignal): Promise<() => WritingImpactResult['impacts']> {
     const impacts: WritingImpactResult['impacts'] = [];
     this.artifact(request, false);
     this.authorize(request.projectId, receipt.result.sourcePapers);
@@ -425,14 +433,20 @@ export class WritingContextService {
           receipt.bindings.filter(binding => binding.source.documentId === documentId).map(binding => binding.evidenceId));
       }
     }
-    for (const retrieval of receipt.retrievals) for (const round of retrieval.rounds) {
-      try {await this.dependencies.assertCurrent(round, signal);}
-      catch (error) {
-        signal.throwIfAborted();
-        this.authorize(request.projectId, receipt.result.sourcePapers);
-        for (const generation of round.snapshot.generations) add('source', generation.paperIR.identity.documentId, errorCode(error),
-          receipt.bindings.filter(binding => binding.source.documentId === generation.paperIR.identity.documentId).map(binding => binding.evidenceId));
+    const addRoundImpact = (round: ScientificSearchResult, error: unknown): void => {
+      signal.throwIfAborted();
+      this.authorize(request.projectId, receipt.result.sourcePapers);
+      for (const generation of round.snapshot.generations) {
+        const id = generation.paperIR.identity.documentId;
+        add('source', id, errorCode(error),
+          receipt.bindings.filter(binding => binding.source.documentId === id).map(binding => binding.evidenceId));
       }
+    };
+    const sourceFences = new Map<() => void, ScientificSearchResult>();
+    const memo: ScientificReadRequestMemo = {};
+    for (const retrieval of receipt.retrievals) for (const round of retrieval.rounds) {
+      try {sourceFences.set(await this.dependencies.assertCurrent(round, signal, memo), round);}
+      catch (error) {addRoundImpact(round, error);}
     }
     for (const page of receipt.wiki) {
       try {
@@ -456,24 +470,46 @@ export class WritingContextService {
     }
     if (this.manuscriptDigest(request.artifactId) !== receipt.manuscriptDigest) add('paragraph', request.artifactId,
       '正文段落或主张映射已改变。', [], manuscript?.sections.flatMap(section => section.claimIds) ?? []);
-    this.artifact(request, false);
-    this.anchor(receipt.request, false);
-    this.authorize(request.projectId, receipt.result.sourcePapers);
-    try {this.assertFactsCurrent(request.projectId, receipt.facts);}
-    catch (error) {
-      for (const documentId of new Set(receipt.facts.map(fact => fact.documentId))) add('source', documentId, errorCode(error),
-        receipt.bindings.filter(binding => binding.source.documentId === documentId).map(binding => binding.evidenceId));
+    // Finalize synchronously in the caller, after its await boundary as well
+    // as the Wiki reads above. Do not send a fresh-looking report on a stale round.
+    return () => {
+      this.artifact(request, false);
+      this.anchor(receipt.request, false);
+      this.authorize(request.projectId, receipt.result.sourcePapers);
+      try {this.assertFactsCurrent(request.projectId, receipt.facts);}
+      catch (error) {
+        for (const documentId of new Set(receipt.facts.map(fact => fact.documentId))) add('source', documentId, errorCode(error),
+          receipt.bindings.filter(binding => binding.source.documentId === documentId).map(binding => binding.evidenceId));
+      }
+      if (hash(this.config()) !== hash(receipt.config)) add('configuration', receipt.result.contextId, '写作上下文使用的有效检索或知识配置已改变。');
+      if (durableAnchorDigest(this.anchor(receipt.request, false)) !== receipt.artifactDigest) add('artifact', receipt.request.artifactId, anchorChanged);
+      const finalProject = this.repository.getProject(request.projectId);
+      if ([finalProject.title, finalProject.description].filter(Boolean).join('\n') !== receipt.projectGoal) {
+        add('artifact', request.artifactId, goalChanged, [], currentClaims.map(claim => claim.id));
+      }
+      if (hash([this.repository.evidence.listClaims({projectId: request.projectId, artifactId: request.artifactId}),
+        this.repository.manuscripts.getManuscript(request.artifactId)]) !== currentState) throw new Error('research_writing_artifact_changed');
+      signal.throwIfAborted();
+      if (hash(this.repository.evidence.relations.forArtifact(receipt.request.artifactId, request.projectId)) !== receipt.relationsDigest) {
+        add('artifact', receipt.request.artifactId, '证据关系或人工审核决定已改变。', [], currentClaims.map(claim => claim.id));
+      }
+      for (const [check, round] of sourceFences) {
+        try {check();} catch (error) {addRoundImpact(round, error);}
+      }
+      return unique(impacts);
+    };
+  }
+
+  private async roundFences(retrievals: readonly ScientificQueryResult[], signal: AbortSignal,
+    guard?: () => void): Promise<Set<() => void>> {
+    const checks = new Set<() => void>();
+    const memo: ScientificReadRequestMemo = {};
+    for (const retrieval of retrievals) for (const round of retrieval.rounds) {
+      checks.add(await this.dependencies.assertCurrent(round, signal, memo));
+      guard?.();
     }
-    if (hash(this.config()) !== hash(receipt.config)) add('configuration', receipt.result.contextId, '写作上下文使用的有效检索或知识配置已改变。');
-    if (durableAnchorDigest(this.anchor(receipt.request, false)) !== receipt.artifactDigest) add('artifact', receipt.request.artifactId, anchorChanged);
-    const finalProject = this.repository.getProject(request.projectId);
-    if ([finalProject.title, finalProject.description].filter(Boolean).join('\n') !== receipt.projectGoal) {
-      add('artifact', request.artifactId, goalChanged, [], currentClaims.map(claim => claim.id));
-    }
-    if (hash([this.repository.evidence.listClaims({projectId: request.projectId, artifactId: request.artifactId}),
-      this.repository.manuscripts.getManuscript(request.artifactId)]) !== currentState) throw new Error('research_writing_artifact_changed');
     signal.throwIfAborted();
-    return unique(impacts);
+    return checks;
   }
 
   private read(request: WritingContextRequest): WritingContextReceipt {
